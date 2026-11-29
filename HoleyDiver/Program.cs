@@ -296,8 +296,7 @@ public class PolygonTriangulator
                             for (int j = 0; j < uniqueVertices.Count; j++)
                             {
                                 if (Math.Abs(uniqueVertices[j].X - p.X) < 1e-5f
-                                    &&
-                                    Math.Abs(uniqueVertices[j].Y - p.Y) < 1e-5f)
+                                    && Math.Abs(uniqueVertices[j].Y - p.Y) < 1e-5f)
                                 {
                                     uniqueIdx = j;
 
@@ -625,8 +624,7 @@ public class PolygonTriangulator
             {
                 if (float.IsNaN(projected2D[i].X)
                     || float.IsNaN(projected2D[j].X)
-                    ||
-                    float.IsNaN(projected2D[i].Y)
+                    || float.IsNaN(projected2D[i].Y)
                     || float.IsNaN(projected2D[j].Y))
                 {
                     return false;
@@ -1379,11 +1377,9 @@ public class PolygonTriangulator
         for (int i = 0; i < polygon.Count; i++)
         {
             if ((polygon[i].Y > point.Y) != (polygon[j].Y > point.Y)
-                &&
-                point.X
+                && point.X
                 < (polygon[j].X - polygon[i].X) * (point.Y - polygon[i].Y)
-                /
-                (polygon[j].Y - polygon[i].Y)
+                / (polygon[j].Y - polygon[i].Y)
                 + polygon[i].X)
             {
                 inside = !inside;
@@ -1484,8 +1480,7 @@ public class PolygonTriangulator
             Vector2 p2 = vertices[polygon[j]];
 
             if ((p1.Y <= holePoint.Y && p2.Y > holePoint.Y)
-                ||
-                (p2.Y <= holePoint.Y && p1.Y > holePoint.Y))
+                || (p2.Y <= holePoint.Y && p1.Y > holePoint.Y))
             {
                 float t = (holePoint.Y - p1.Y) / (p2.Y - p1.Y);
                 float intersectX = p1.X + t * (p2.X - p1.X);
@@ -1537,8 +1532,7 @@ public class PolygonTriangulator
                 Vector2 p = vertices[polygon[i]];
 
                 if (p.X >= holePoint.X
-                    &&
-                    PointInTriangle(p, holePoint, intersectionPoint, bridgeCandidate))
+                    && PointInTriangle(p, holePoint, intersectionPoint, bridgeCandidate))
                 {
                     float angle = MathF.Abs(MathF.Atan2(p.Y - holePoint.Y, p.X - holePoint.X));
 
@@ -1600,8 +1594,7 @@ public class PolygonTriangulator
         for (int i = 1; i < vertices.Count; i++)
         {
             if (vertices[i].Y < vertices[minIdx].Y
-                ||
-                (vertices[i].Y == vertices[minIdx].Y && vertices[i].X < vertices[minIdx].X))
+                || (vertices[i].Y == vertices[minIdx].Y && vertices[i].X < vertices[minIdx].X))
             {
                 minIdx = i;
             }
@@ -1925,10 +1918,8 @@ public class PolygonTriangulator
             Vector2 p = vertices[idx];
 
             if (Vector2.DistanceSquared(p, a) < 1e-10f
-                ||
-                Vector2.DistanceSquared(p, b) < 1e-10f
-                ||
-                Vector2.DistanceSquared(p, c) < 1e-10f)
+                || Vector2.DistanceSquared(p, b) < 1e-10f
+                || Vector2.DistanceSquared(p, c) < 1e-10f)
 
                 continue;
 
@@ -1965,10 +1956,8 @@ public class PolygonTriangulator
             Vector2 p = vertices[idx];
 
             if (Vector2.DistanceSquared(p, a) < 1e-10f
-                ||
-                Vector2.DistanceSquared(p, b) < 1e-10f
-                ||
-                Vector2.DistanceSquared(p, c) < 1e-10f)
+                || Vector2.DistanceSquared(p, b) < 1e-10f
+                || Vector2.DistanceSquared(p, c) < 1e-10f)
 
                 continue;
 

@@ -25,14 +25,13 @@ internal static class PackageStaging
             {
                 if (redirects == 5
                     || response.Headers.Location is not { } location
-                    ||
-                    !Uri.TryCreate(url, location, out var next)
+                    || !Uri.TryCreate(url, location, out var next)
                     || next.Scheme != Uri.UriSchemeHttps
-                    ||
-                    !next.IsDefaultPort
+                    || !next.IsDefaultPort
                     || next.UserInfo.Length != 0
-                    ||
-                    (next.AbsoluteUri != candidate.Url.AbsoluteUri && next.Host is not ("release-assets.githubusercontent.com" or "objects.githubusercontent.com")))
+                    || (next.AbsoluteUri != candidate.Url.AbsoluteUri
+                        && next
+                        .Host is not ("release-assets.githubusercontent.com" or "objects.githubusercontent.com")))
 
                     throw new InvalidDataException("Unexpected download redirect.");
                 url = next;
@@ -101,10 +100,8 @@ internal static class PackageStaging
                 var mode = (entry.ExternalAttributes >> 16) & 0xf000;
 
                 if ((entry.ExternalAttributes & (int)(FileAttributes.ReparsePoint | FileAttributes.Device)) != 0
-                    ||
-                    (mode != 0 && mode != (dir ? 0x4000 : 0x8000))
-                    ||
-                    (!dir && (entry.ExternalAttributes & (int)FileAttributes.Directory) != 0))
+                    || (mode != 0 && mode != (dir ? 0x4000 : 0x8000))
+                    || (!dir && (entry.ExternalAttributes & (int)FileAttributes.Directory) != 0))
 
                     throw new InvalidDataException($"Unsupported ZIP member: {entry.FullName}");
                 using var data = entry.Open();
@@ -159,8 +156,7 @@ internal static class PackageStaging
             if (++count > InstallLayout.MaxEntries
                 || declared < 0
                 || declared > (4L << 30) - total
-                ||
-                (path == InstallLayout.Manifest && (directory || declared > InstallLayout.MaxManifest))
+                || (path == InstallLayout.Manifest && (directory || declared > InstallLayout.MaxManifest))
                 || InstallLayout.Protected(path))
 
                 throw new InvalidDataException($"Archive limits or protected path: {path}");

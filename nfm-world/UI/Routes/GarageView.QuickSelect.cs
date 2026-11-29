@@ -187,11 +187,11 @@ public static partial class GarageView
             children: [Sx.View(
                 style: () => Sx.Styles(width: 70.Percent()),
                 children: [
-                Sx.For(
-                    () => UiState.Garage.CurrentCar.Value is { } car ? new[] { car.FileName } : [],
-                    (identity, _) => CarThumbnail(identity)
-                )
-            ]
+                    Sx.For(
+                        () => UiState.Garage.CurrentCar.Value is { } car ? new[] { car.FileName } : [],
+                        (identity, _) => CarThumbnail(identity)
+                    )
+                ]
             )]
         );
 

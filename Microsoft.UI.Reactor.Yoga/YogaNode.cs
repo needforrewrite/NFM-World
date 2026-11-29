@@ -874,8 +874,7 @@ internal sealed class YogaNode
             return 0;
 
         if (_style.IsInlineStartPositionDefined(axis, direction)
-            &&
-            !_style.IsInlineStartPositionAuto(axis, direction))
+            && !_style.IsInlineStartPositionAuto(axis, direction))
         {
             return _style.ComputeInlineStartPosition(axis, direction, axisSize);
         }

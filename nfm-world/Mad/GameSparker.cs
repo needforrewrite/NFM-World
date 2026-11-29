@@ -31,10 +31,11 @@ public static partial class GameSparker
     public const string ApplicationVersion = "v0.6.7";
     public static readonly string ExeVersion = ApplicationVersion
                                                + "."
-                                               +
-        (BuildInformation.Read(Assembly.GetEntryAssembly() ?? typeof(GameSparker).Assembly)
-            .BuildNumber?.ToString(System.Globalization.CultureInfo.InvariantCulture)
-         ?? "unknown");
+                                               + (BuildInformation.Read(
+                                                   Assembly.GetEntryAssembly() ?? typeof(GameSparker).Assembly
+                                               )
+                                                   .BuildNumber?.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                                                  ?? "unknown");
 
     private static AccountManager? _accountManager;
 

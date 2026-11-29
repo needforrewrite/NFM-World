@@ -37,8 +37,7 @@ public static class AssetTags
             var end = i + 1;
             while (end < description.Length
                    && Rune.TryGetRuneAt(description, end, out var rune)
-                   &&
-                   IsTagCharacter(rune, end != i + 1))
+                   && IsTagCharacter(rune, end != i + 1))
                 end += rune.Utf16SequenceLength;
 
             if (end == i + 1)

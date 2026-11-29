@@ -27,8 +27,8 @@ public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options) : A
             var pattern = "%" + Sql.LikeEscape(Query.Trim()) + "%";
             var tagPattern = "%" + Sql.LikeEscape(AssetTags.SearchText(Query.Trim())) + "%";
             q = q.Where(a => EF.Functions.Like(a.Name, pattern, "\\")
-                             ||
-                             EF.Functions.Like(a.TagsSearch!, tagPattern, "\\"));
+                             || EF.Functions.Like(a.TagsSearch!, tagPattern, "\\")
+            );
         }
 
         if (!string.IsNullOrWhiteSpace(Type) && Enum.TryParse<AssetType>(Type, true, out var parsed))

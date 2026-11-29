@@ -114,15 +114,15 @@ public static partial class GarageView
                     text: () => label
                 ),
                 Sx.View(style: () => Sx.Styles(
-                    position: Position.Absolute,
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    height: 3,
-                    pointerEvents: false,
-                    backgroundColor: active() ? UiState.Garage.CustomizeTabsFocused.Value
-                        ? RowBorderActive : Theme.MenuBlue : Theme.Transparent
-                )
+                        position: Position.Absolute,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: 3,
+                        pointerEvents: false,
+                        backgroundColor: active() ? UiState.Garage.CustomizeTabsFocused.Value
+                            ? RowBorderActive : Theme.MenuBlue : Theme.Transparent
+                    )
                 )
             ]
         );

@@ -49,8 +49,10 @@ public partial class ClientStageRenderer
 
         while (_pendingDamage.TryDequeue(out var damaged))
             if (damaged.PlaySound)
-                PlayStageSound(SfxLibrary.lowcrash[(int)(((long)damaged.Object.DestructionId + damaged.Damage)
-                                                         % SfxLibrary.lowcrash.Length)], damaged.Object
+                PlayStageSound(
+                    SfxLibrary.lowcrash[(int)(((long)damaged.Object.DestructionId + damaged.Damage)
+                                              % SfxLibrary.lowcrash.Length)],
+                    damaged.Object
                 );
 
         while (_pendingBreaks.TryDequeue(out var broken))

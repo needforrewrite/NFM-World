@@ -603,9 +603,9 @@ internal sealed class GarageController
             UiState.Garage.OnlineStatus.Value = "";
             UiState.Garage.Collections.Value = BackendGameSparker.cars
                 .Select(pair => new CarCollectionViewModel(
-                    pair.Key.ToString(),
-                    DrivableViews(pair.Value, pair.Key.ToString())
-                )
+                        pair.Key.ToString(),
+                        DrivableViews(pair.Value, pair.Key.ToString())
+                    )
                 )
                 .Where(collection => collection.Cars.Count > 0)
                 .ToArray();
@@ -659,19 +659,19 @@ internal sealed class GarageController
         => cars
             .Where(BackendCar.IsDrivable)
             .Select(car => new CarStatsViewModel(
-                car.FileName,
-                car.Stats.Name,
-                collection,
-                0,
-                0,
-                0,
-                0,
-                0,
-                0,
-                0,
-                0,
-                0
-            )
+                    car.FileName,
+                    car.Stats.Name,
+                    collection,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                )
             )
             .ToArray();
 
@@ -904,10 +904,10 @@ internal sealed class GarageController
         var slots = CarWheels.Slots(car.Rad).Select(slot => new UiState.GarageColorSlot(slot.Slot, slot.Color)).ToList();
         var rims = CarWheels.RimSlots(car.Rad);
         slots.AddRange(rims.Select((rim, index) => new UiState.GarageColorSlot(
-            rim.Slot,
-            rim.Color,
-            rims.Count == 1 ? "Rim Color" : $"Rim Color {index + 1}"
-        )
+                rim.Slot,
+                rim.Color,
+                rims.Count == 1 ? "Rim Color" : $"Rim Color {index + 1}"
+            )
         )
         );
         UiState.Garage.WheelColorSlots.Value = slots;
@@ -1121,9 +1121,11 @@ internal sealed class GarageController
                 CarThumbnails.RequestWheel(id, wheelCar.Rad, false);
             }
 
-            CarThumbnails.RenderPending(cb, key => key == previewIdentity
-                                                   || key == CarThumbnails.WheelKey(id, true)
-                                                   || key == CarThumbnails.WheelKey(id, false)
+            CarThumbnails.RenderPending(
+                cb,
+                key => key == previewIdentity
+                       || key == CarThumbnails.WheelKey(id, true)
+                       || key == CarThumbnails.WheelKey(id, false)
             );
         }
         else
@@ -1226,19 +1228,19 @@ internal sealed class GarageController
             var cars = page.Items
                 .Where(item => item.Eligible)
                 .Select(item => new CarStatsViewModel(
-                    RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
-                    item.Name,
-                    GarageView.OnlineCategory,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0
-                )
+                        RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
+                        item.Name,
+                        GarageView.OnlineCategory,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    )
                     {
                         Author = item.AuthorByline,
                         Tags = item.Tags

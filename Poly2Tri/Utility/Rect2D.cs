@@ -262,12 +262,9 @@ namespace Poly2Tri
         public bool Intersects(Rect2D r)
         {
             return (Right > r.Left)
-                   &&
-                    (Left < r.Right)
-                   &&
-                    (Bottom < r.Top)
-                   &&
-                    (Top > r.Bottom);
+                   && (Left < r.Right)
+                   && (Bottom < r.Top)
+                   && (Top > r.Bottom);
         }
 
 

@@ -30,10 +30,10 @@ internal sealed class MenuStagePicker : IDisposable
         _close = close;
         var names = MenuPreferences.GetStageNames(TheVFS.VFS);
         _local = MenuPreferences.GetStages(TheVFS.VFS).Select(id => new StageOption(
-            id,
-            names.GetValueOrDefault(id) ?? id[(id.LastIndexOf('/') + 1)..],
-            Collection(id)
-        )
+                id,
+                names.GetValueOrDefault(id) ?? id[(id.LastIndexOf('/') + 1)..],
+                Collection(id)
+            )
         ).ToArray();
         _state.Collections.Value = ["All", .. _local.Select(stage => stage.Subtitle!)
             .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
@@ -208,10 +208,10 @@ internal sealed class MenuStagePicker : IDisposable
                         return;
                     _state.Stages.Value = page.Items.Where(item => item.Eligible)
                         .Select(item => new StageOption(
-                            RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
-                            item.Name,
-                            item.AuthorByline
-                        )
+                                RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
+                                item.Name,
+                                item.AuthorByline
+                            )
                         ).ToArray();
                     _state.Status.Value = _state.Stages.Value.Count == 0 ? "No public stages matched." : "";
                 }
@@ -254,11 +254,11 @@ internal sealed class MenuStagePicker : IDisposable
             {
                 var token = cancellation.Token;
                 var result = await Task.Run(() => ContentCache.PrepareAsync(
-                    GarageController.ContentClient,
-                    selected,
-                    AssetKind.Stage,
-                    token
-                )
+                        GarageController.ContentClient,
+                        selected,
+                        AssetKind.Stage,
+                        token
+                    )
                 );
 
                 if (!result.Ok)

@@ -50,8 +50,8 @@ public class DesktopUpdaterTests
         using var fixture = new Fixture();
         var next = await PackageStaging.Extract(fixture.Archive(), fixture.Staged, New, Rid, default);
         Assert.ThrowsExactly<IOException>(() => fixture.Apply(
-            next,
-            path =>
+                next,
+                path =>
             {
                 if (path == InstallLayout.Manifest)
 
@@ -191,33 +191,33 @@ public class DesktopUpdaterTests
         using var fixture = new Fixture();
         using var download = new HttpClient(new Handler(_ => new ByteArrayContent([1])));
         await Assert.ThrowsExactlyAsync<InvalidDataException>(() => PackageStaging.Download(
-            download,
-            candidate,
-            Path.Combine(fixture.Root, "test-asset"),
-            _ => { },
-            default
-        )
+                download,
+                candidate,
+                Path.Combine(fixture.Root, "test-asset"),
+                _ => { },
+                default
+            )
         );
         Assert.AreEqual("old binary", fixture.Read("NFMWorld.exe"));
     }
 
     private static HttpClient ReleaseClient(string tag, bool draft, bool prerelease) => new(new Handler(_ => new StringContent(
-        JsonSerializer.Serialize(
-            new GitHubRelease(
-                tag,
-                draft,
-                prerelease,
-                [new(
-                    ReleaseChannel.AssetName(Rid),
-                    "uploaded",
-                    1,
-                    "sha256:" + new string('0', 64),
-                    $"https://github.com/needforrewrite/NFM-World/releases/download/{tag}/{ReleaseChannel.AssetName(Rid)}"
-                )]
-            ),
-            UpdateJson.Default.GitHubRelease
+            JsonSerializer.Serialize(
+                new GitHubRelease(
+                    tag,
+                    draft,
+                    prerelease,
+                    [new(
+                        ReleaseChannel.AssetName(Rid),
+                        "uploaded",
+                        1,
+                        "sha256:" + new string('0', 64),
+                        $"https://github.com/needforrewrite/NFM-World/releases/download/{tag}/{ReleaseChannel.AssetName(Rid)}"
+                    )]
+                ),
+                UpdateJson.Default.GitHubRelease
+            )
         )
-    )
     )
     );
 

@@ -520,7 +520,7 @@ public partial class StageEditorPhase
             MusicNoneEntry,
             .. VFS.EnumerateFiles("data/music", "*.*", SearchOption.AllDirectories)
             .Select(path => path.StartsWith("data/music/", StringComparison.OrdinalIgnoreCase)
-                    ? path["data/music/".Length..]
+                ? path["data/music/".Length..]
                     : path)
             .Where(IsMusicFile)
             .OrderBy(entry => entry, StringComparer.OrdinalIgnoreCase)

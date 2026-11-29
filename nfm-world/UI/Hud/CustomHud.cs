@@ -29,14 +29,14 @@ internal sealed class CustomHud : Component
         _skin = package.Definition;
         _data = data;
         _elements = _skin.Elements.Select(e => new Element(
-            e,
-            ParseColor(e.Color),
-            ParseColor(e.Background),
-            ParseColor(e.Outline),
-            Enum.Parse<FontFamily>(e.Font),
-            HudText.Compile(e.Text),
-            e.Type == "image" ? HudImages.TryLoad($"{package.Directory}/{e.Source}") : null
-        )
+                e,
+                ParseColor(e.Color),
+                ParseColor(e.Background),
+                ParseColor(e.Outline),
+                Enum.Parse<FontFamily>(e.Font),
+                HudText.Compile(e.Text),
+                e.Type == "image" ? HudImages.TryLoad($"{package.Directory}/{e.Source}") : null
+            )
         ).ToArray();
     }
 

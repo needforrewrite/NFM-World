@@ -238,8 +238,8 @@ public static class AssetCatalog
     public static IQueryable<Asset> Listed(this IQueryable<Asset> assets) => assets.Where(asset =>
         asset.IsPublic
         && !asset.IsTakedown
-        &&
-        (asset.ReviewStatus == AssetReviewStatus.Verified || asset.ReviewStatus == AssetReviewStatus.Legacy));
+        && (asset.ReviewStatus == AssetReviewStatus.Verified || asset.ReviewStatus == AssetReviewStatus.Legacy)
+    );
 
     public static string ReviewLabel(this AssetReviewStatus status) => status switch
     {

@@ -376,7 +376,8 @@ public class PvpGamemode : PluginGamemode
                         _clientTick
                     );
                     SendServerEvent<ClientToServerEvent>(player.Info.IsBot
-                        ? new BotCheckpointEvent(player.Index, progress) : progress);
+                        ? new BotCheckpointEvent(player.Index, progress) : progress
+                    );
                 }
 
                 _clientTick++;

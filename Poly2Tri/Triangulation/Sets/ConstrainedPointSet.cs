@@ -239,12 +239,9 @@ namespace Poly2Tri
                     }
 
                     if ((err & PolygonError.AreaTooSmall) == PolygonError.AreaTooSmall
-                        ||
-                        (err & PolygonError.SidesTooCloseToParallel) == PolygonError.SidesTooCloseToParallel
-                        ||
-                        (err & PolygonError.TooThin) == PolygonError.TooThin
-                        ||
-                        (err & PolygonError.Unknown) == PolygonError.Unknown)
+                        || (err & PolygonError.SidesTooCloseToParallel) == PolygonError.SidesTooCloseToParallel
+                        || (err & PolygonError.TooThin) == PolygonError.TooThin
+                        || (err & PolygonError.Unknown) == PolygonError.Unknown)
                     {
                         bListOK = false;
 

@@ -1455,7 +1455,11 @@ public partial class StageEditorPhase
             style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 4, flexShrink: 0),
             children:
             [
-                EditorText(style: () => Sx.TextStyles(fontSize: 12, fontStyle: FontStyle.Bold), text: () => wall.GetDisplayName()),
+                EditorText(
+                    style: () => Sx.TextStyles(fontSize: 12, fontStyle: FontStyle.Bold),
+                    text: () => wall
+                        .GetDisplayName()
+                ),
                 NumberField(
                     "Count",
                     () => wall.Count,
@@ -1655,61 +1659,61 @@ public partial class StageEditorPhase
             ),
             children:
             [
-                        ModeButton(() => "ALL", () => _partsCategory == 0, () => { _partsCategory = 0; Touch(); }),
-                        ModeButton(() => "NFMM", () => _partsCategory == 1, () => { _partsCategory = 1; Touch(); }),
-                        ModeButton(() => "VENDOR", () => _partsCategory == 2, () => { _partsCategory = 2; Touch(); }),
-                        ModeButton(() => "USER", () => _partsCategory == 3, () => { _partsCategory = 3; Touch(); }),
-                        ModeButton(
-                            () => "ONLINE",
-                            () => _partsCategory == OnlinePartsCategory,
-                            () =>
-                            {
-                                _partsCategory = OnlinePartsCategory;
-                                Touch();
-                                SearchOnlinePartsIfNeeded();
-                            }
-                        ),
-                        EditorField(
-                            () => _partsSearch,
-                            value => { _partsSearch = value; Touch(); },
-                            () => "Search parts",
-                            onSubmit: () =>
-                            {
-                                if (_partsCategory == OnlinePartsCategory)
-                                    SearchOnlineParts(_partsSearch);
-                            }
-                        ),
-                        EditorShow(
-                            when: () => { _ = _uiRevision.Value; return _partsCategory == OnlinePartsCategory; },
-                            then: () => ActionButton("SEARCH", () => SearchOnlineParts(_partsSearch))
-                        ),
-                        RevisionButton(
-                            () => _snapEnabled ? "SNAP ON" : "SNAP OFF",
-                            () => { _snapEnabled = !_snapEnabled; Touch(); }
-                        ),
-                        RevisionButton(
-                            () => _gridSnapEnabled ? $"GRID {_gridSnapSize:0}" : "GRID OFF",
-                            () => { _gridSnapEnabled = !_gridSnapEnabled; Touch(); }
-                        ),
-                        EditorShow(
-                            when: () => { _ = _uiRevision.Value; return _gridSnapEnabled; },
-                            then: () => Controls.Dropdown(
-                                options: () => SnapPresets.Select(size => size.ToString("0")).ToArray(),
-                                value: Observe(() => _snapPresetIndex),
-                                onSelect: index =>
-                                {
-                                    _snapPresetIndex = index;
-                                    _gridSnapSize = SnapPresets[index];
-                                    Touch();
-                                },
-                                width: 90
-                            )
-                        ),
-                        EditorShow(
-                            when: () => { _ = _uiRevision.Value; return _pendingPlacementPartIndex >= 0; },
-                            then: () => Sx.View(
-                                style: () => Sx.Styles(flexDirection: FlexDirection.Row, alignItems: Align.Center, gapColumn: 4),
-                                children:
+                ModeButton(() => "ALL", () => _partsCategory == 0, () => { _partsCategory = 0; Touch(); }),
+                ModeButton(() => "NFMM", () => _partsCategory == 1, () => { _partsCategory = 1; Touch(); }),
+                ModeButton(() => "VENDOR", () => _partsCategory == 2, () => { _partsCategory = 2; Touch(); }),
+                ModeButton(() => "USER", () => _partsCategory == 3, () => { _partsCategory = 3; Touch(); }),
+                ModeButton(
+                    () => "ONLINE",
+                    () => _partsCategory == OnlinePartsCategory,
+                    () =>
+                    {
+                        _partsCategory = OnlinePartsCategory;
+                        Touch();
+                        SearchOnlinePartsIfNeeded();
+                    }
+                ),
+                EditorField(
+                    () => _partsSearch,
+                    value => { _partsSearch = value; Touch(); },
+                    () => "Search parts",
+                    onSubmit: () =>
+                    {
+                        if (_partsCategory == OnlinePartsCategory)
+                            SearchOnlineParts(_partsSearch);
+                    }
+                ),
+                EditorShow(
+                    when: () => { _ = _uiRevision.Value; return _partsCategory == OnlinePartsCategory; },
+                    then: () => ActionButton("SEARCH", () => SearchOnlineParts(_partsSearch))
+                ),
+                RevisionButton(
+                    () => _snapEnabled ? "SNAP ON" : "SNAP OFF",
+                    () => { _snapEnabled = !_snapEnabled; Touch(); }
+                ),
+                RevisionButton(
+                    () => _gridSnapEnabled ? $"GRID {_gridSnapSize:0}" : "GRID OFF",
+                    () => { _gridSnapEnabled = !_gridSnapEnabled; Touch(); }
+                ),
+                EditorShow(
+                    when: () => { _ = _uiRevision.Value; return _gridSnapEnabled; },
+                    then: () => Controls.Dropdown(
+                        options: () => SnapPresets.Select(size => size.ToString("0")).ToArray(),
+                        value: Observe(() => _snapPresetIndex),
+                        onSelect: index =>
+                        {
+                            _snapPresetIndex = index;
+                            _gridSnapSize = SnapPresets[index];
+                            Touch();
+                        },
+                        width: 90
+                    )
+                ),
+                EditorShow(
+                    when: () => { _ = _uiRevision.Value; return _pendingPlacementPartIndex >= 0; },
+                    then: () => Sx.View(
+                        style: () => Sx.Styles(flexDirection: FlexDirection.Row, alignItems: Align.Center, gapColumn: 4),
+                        children:
                                 [
                                     EditorText(
                                         style: () => Sx.TextStyles(fontSize: 11, foregroundColor: new Color(26, 230, 255)),
@@ -1733,8 +1737,8 @@ public partial class StageEditorPhase
                                     ),
                                     ActionButton("RESET", () => { _pendingPlacementYaw = 0f; Touch(); })
                                 ]
-                            )
-                        )
+                    )
+                )
             ]
         );
 
@@ -2155,15 +2159,15 @@ public partial class StageEditorPhase
                         each: () => { _ = _uiRevision.Value; return _availableStages.ToArray(); },
                         row: (stage, _) => Sx.View(
                             style: Observe(() => Sx.Styles(
-                                flexShrink: 0,
-                                paddingTop: 7,
-                                paddingBottom: 7,
-                                paddingLeft: 10,
-                                paddingRight: 10,
-                                borderRadius: 4,
-                                backgroundColor: _selectedStageIndex == _availableStages.IndexOf(stage)
-                                    ? new Color(39, 66, 108) : new Color(0, 0, 0, 0)
-                            )
+                                    flexShrink: 0,
+                                    paddingTop: 7,
+                                    paddingBottom: 7,
+                                    paddingLeft: 10,
+                                    paddingRight: 10,
+                                    borderRadius: 4,
+                                    backgroundColor: _selectedStageIndex == _availableStages.IndexOf(stage)
+                                        ? new Color(39, 66, 108) : new Color(0, 0, 0, 0)
+                                )
                             ),
                             onmousedown: _ => { _selectedStageIndex = _availableStages.IndexOf(stage); Touch(); },
                             children: EditorText(style: () => Sx.TextStyles(fontSize: 12), text: () => stage)

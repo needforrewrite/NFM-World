@@ -17,8 +17,7 @@ internal static class HelperProgram
             var temp = Path.GetDirectoryName(helper)!;
 
             if (InstallLayout.IsWithin(root, InstallLayout.CanonicalRoot(temp))
-                ||
-                InstallLayout.Hash(helper) != old.Files[InstallLayout.Helper(options.Rid)])
+                || InstallLayout.Hash(helper) != old.Files[InstallLayout.Helper(options.Rid)])
 
                 throw new InvalidDataException("Run the verified updater from outside the game installation.");
             using var game = Attach(options.GamePid, executable);
@@ -297,14 +296,12 @@ internal static class HelperProgram
             _ = process.SafeHandle;
 
             if (process.MainModule?.FileName is not { } path
-                ||
-                !string.Equals(
+                || !string.Equals(
                     InstallLayout.CanonicalRoot(Path.GetDirectoryName(path)!),
                     Path.GetDirectoryName(executable),
                     InstallLayout.PathComparison
                 )
-                ||
-                !string.Equals(Path.GetFileName(path), Path.GetFileName(executable), InstallLayout.PathComparison)
+                || !string.Equals(Path.GetFileName(path), Path.GetFileName(executable), InstallLayout.PathComparison)
                 || process.HasExited)
 
                 throw new InvalidDataException("The game process is not running from this installation.");
@@ -348,13 +345,10 @@ internal static class HelperProgram
 
             if (i == args.Length
                 || Required("--release-url") != ReleaseChannel.Latest
-                ||
-                ReleaseChannel.ParseTag(Required("--current-tag")) is not { } current
-                ||
-                ReleaseChannel.ParseTag(Required("--target-tag")) is not { } target
+                || ReleaseChannel.ParseTag(Required("--current-tag")) is not { } current
+                || ReleaseChannel.ParseTag(Required("--target-tag")) is not { } target
                 || target <= current
-                ||
-                Required("--rid") != ReleaseChannel.ProcessRid
+                || Required("--rid") != ReleaseChannel.ProcessRid
                 || !Path.IsPathFullyQualified(Required("--working-directory")))
 
                 throw new InvalidDataException("Invalid updater arguments.");

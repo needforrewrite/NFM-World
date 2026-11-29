@@ -143,12 +143,9 @@ internal static class YogaAlgorithm
     )
     {
         return (!node.Style.ResolvesAgainstOwnerWidth()
-                ||
-                YogaFloat.InexactEquals(cachedMeasurement.OwnerWidth, ownerWidth))
-               &&
-               (!node.Style.ResolvesAgainstOwnerHeight()
-                ||
-                YogaFloat.InexactEquals(cachedMeasurement.OwnerHeight, ownerHeight));
+                || YogaFloat.InexactEquals(cachedMeasurement.OwnerWidth, ownerWidth))
+               && (!node.Style.ResolvesAgainstOwnerHeight()
+                   || YogaFloat.InexactEquals(cachedMeasurement.OwnerHeight, ownerHeight));
     }
 
     private static bool CalculateLayoutInternal(
@@ -177,10 +174,8 @@ internal static class YogaAlgorithm
 
         bool needToVisitNode =
             (node.IsDirty && layout.GenerationCount != generationCount)
-            ||
-            layout.ConfigVersion != node.Config.Version
-            ||
-            layout.LastOwnerDirection != ownerDirection;
+            || layout.ConfigVersion != node.Config.Version
+            || layout.LastOwnerDirection != ownerDirection;
 
         if (needToVisitNode)
         {
@@ -218,8 +213,7 @@ internal static class YogaAlgorithm
                 marginAxisColumn,
                 node.Config
             )
-                &&
-                IsCachedForOwnerSize(node, in layout.CachedLayout, ownerWidth, ownerHeight))
+                && IsCachedForOwnerSize(node, in layout.CachedLayout, ownerWidth, ownerHeight))
             {
                 cachedResults = layout.CachedLayout;
                 cachedIndex = -1;
@@ -243,8 +237,7 @@ internal static class YogaAlgorithm
                         marginAxisColumn,
                         node.Config
                     )
-                        &&
-                        IsCachedForOwnerSize(node, in layout.CachedMeasurements[i], ownerWidth, ownerHeight))
+                        && IsCachedForOwnerSize(node, in layout.CachedMeasurements[i], ownerWidth, ownerHeight))
                     {
                         cachedResults = layout.CachedMeasurements[i];
                         cachedIndex = i;
@@ -257,14 +250,10 @@ internal static class YogaAlgorithm
         else if (performLayout)
         {
             if (YogaFloat.InexactEquals(layout.CachedLayout.AvailableWidth, availableWidth)
-                &&
-                YogaFloat.InexactEquals(layout.CachedLayout.AvailableHeight, availableHeight)
-                &&
-                layout.CachedLayout.WidthSizingMode == widthSizingMode
-                &&
-                layout.CachedLayout.HeightSizingMode == heightSizingMode
-                &&
-                IsCachedForOwnerSize(node, in layout.CachedLayout, ownerWidth, ownerHeight))
+                && YogaFloat.InexactEquals(layout.CachedLayout.AvailableHeight, availableHeight)
+                && layout.CachedLayout.WidthSizingMode == widthSizingMode
+                && layout.CachedLayout.HeightSizingMode == heightSizingMode
+                && IsCachedForOwnerSize(node, in layout.CachedLayout, ownerWidth, ownerHeight))
             {
                 cachedResults = layout.CachedLayout;
                 cachedIndex = -1;
@@ -275,14 +264,10 @@ internal static class YogaAlgorithm
             for (int i = 0; i < (int)layout.NextCachedMeasurementsIndex; i++)
             {
                 if (YogaFloat.InexactEquals(layout.CachedMeasurements[i].AvailableWidth, availableWidth)
-                    &&
-                    YogaFloat.InexactEquals(layout.CachedMeasurements[i].AvailableHeight, availableHeight)
-                    &&
-                    layout.CachedMeasurements[i].WidthSizingMode == widthSizingMode
-                    &&
-                    layout.CachedMeasurements[i].HeightSizingMode == heightSizingMode
-                    &&
-                    IsCachedForOwnerSize(node, in layout.CachedMeasurements[i], ownerWidth, ownerHeight))
+                    && YogaFloat.InexactEquals(layout.CachedMeasurements[i].AvailableHeight, availableHeight)
+                    && layout.CachedMeasurements[i].WidthSizingMode == widthSizingMode
+                    && layout.CachedMeasurements[i].HeightSizingMode == heightSizingMode
+                    && IsCachedForOwnerSize(node, in layout.CachedMeasurements[i], ownerWidth, ownerHeight))
                 {
                     cachedResults = layout.CachedMeasurements[i];
                     cachedIndex = i;
@@ -467,8 +452,7 @@ internal static class YogaAlgorithm
         // if we already know the size
 
         if (!performLayout
-            &&
-            MeasureNodeWithFixedSize(
+            && MeasureNodeWithFixedSize(
                 node,
                 direction,
                 availableWidth - marginAxisRow,
@@ -667,14 +651,10 @@ internal static class YogaAlgorithm
                     bool useLegacyStretchBehaviour = node.HasErrata(YogaErrata.StretchFlexBasis);
 
                     if (!useLegacyStretchBehaviour
-                        &&
-                        ((YogaFloat.IsDefined(flexLine.Layout.TotalFlexGrowFactors)
-                          &&
-                          flexLine.Layout.TotalFlexGrowFactors == 0)
-                         ||
-                         (YogaFloat.IsDefined(node.ResolveFlexGrow())
-                          &&
-                          node.ResolveFlexGrow() == 0)))
+                        && ((YogaFloat.IsDefined(flexLine.Layout.TotalFlexGrowFactors)
+                             && flexLine.Layout.TotalFlexGrowFactors == 0)
+                            || (YogaFloat.IsDefined(node.ResolveFlexGrow())
+                                && node.ResolveFlexGrow() == 0)))
                     {
                         availableInnerMainDim = flexLine.SizeConsumed;
                     }
@@ -749,8 +729,7 @@ internal static class YogaAlgorithm
                         crossAxisOwnerSize,
                         ownerWidth
                     )
-                    -
-                    paddingAndBorderAxisCross;
+                    - paddingAndBorderAxisCross;
             }
 
             if (!isNodeFlexWrap && sizingModeCrossDim == SizingMode.StretchFit)
@@ -767,8 +746,7 @@ internal static class YogaAlgorithm
                         crossAxisOwnerSize,
                         ownerWidth
                     )
-                    -
-                    paddingAndBorderAxisCross;
+                    - paddingAndBorderAxisCross;
             }
 
             // STEP 7: CROSS-AXIS ALIGNMENT
@@ -783,10 +761,8 @@ internal static class YogaAlgorithm
                     var alignItem = AlignHelper.ResolveChildAlignment(node, child);
 
                     if (alignItem == FlexAlign.Stretch
-                        &&
-                        !child.Style.FlexStartMarginIsAuto(crossAxis, direction)
-                        &&
-                        !child.Style.FlexEndMarginIsAuto(crossAxis, direction))
+                        && !child.Style.FlexStartMarginIsAuto(crossAxis, direction)
+                        && !child.Style.FlexEndMarginIsAuto(crossAxis, direction))
                     {
                         if (!child.HasDefiniteLength(FlexDirectionHelper.Dimension(crossAxis), availableInnerCrossDim))
                         {
@@ -794,8 +770,7 @@ internal static class YogaAlgorithm
                             var childStyle = child.Style;
                             float childCrossSize = YogaFloat.IsDefined(childStyle.AspectRatio)
                                 ? child.Style.ComputeMarginForAxis(crossAxis, availableInnerWidth)
-                                  +
-                                  (isMainAxisRow
+                                  + (isMainAxisRow
                                       ? childMainSize / childStyle.AspectRatio
                                       : childMainSize * childStyle.AspectRatio)
                                 : flexLine.Layout.CrossDim;
@@ -855,12 +830,10 @@ internal static class YogaAlgorithm
                     else
                     {
                         float remainingCrossDim = containerCrossAxis
-                                                  -
-                            child.DimensionWithMargin(crossAxis, availableInnerWidth);
+                                                  - child.DimensionWithMargin(crossAxis, availableInnerWidth);
 
                         if (child.Style.FlexStartMarginIsAuto(crossAxis, direction)
-                            &&
-                            child.Style.FlexEndMarginIsAuto(crossAxis, direction))
+                            && child.Style.FlexEndMarginIsAuto(crossAxis, direction))
                         {
                             leadingCrossDim += YogaFloat.MaxOrDefined(0.0f, remainingCrossDim / 2);
                         }
@@ -888,8 +861,7 @@ internal static class YogaAlgorithm
 
                     child.SetLayoutPosition(
                         child.Layout.GetPosition(FlexDirectionHelper.FlexStartEdge(crossAxis))
-                        +
-                            totalLineCrossDim
+                        + totalLineCrossDim
                         + leadingCrossDim,
                         FlexDirectionHelper.FlexStartEdge(crossAxis)
                     );
@@ -930,8 +902,7 @@ internal static class YogaAlgorithm
                 crossAxisOwnerSize,
                 ownerWidth
             )
-                                  -
-                paddingAndBorderAxisCross;
+                                  - paddingAndBorderAxisCross;
 
             float remainingAlignContentDim = innerCrossDim - totalLineCrossDim;
 
@@ -1006,20 +977,21 @@ internal static class YogaAlgorithm
                             lineHeight = YogaFloat.MaxOrDefined(
                                 lineHeight,
                                 child.Layout.GetMeasuredDimension(FlexDirectionHelper.Dimension(crossAxis))
-                                +
-                                child.Style.ComputeMarginForAxis(crossAxis, availableInnerWidth)
+                                + child.Style.ComputeMarginForAxis(crossAxis, availableInnerWidth)
                             );
                         }
 
                         if (AlignHelper.ResolveChildAlignment(node, child) == FlexAlign.Baseline)
                         {
                             float ascent = BaselineHelper.CalculateBaseline(child)
-                                           +
-                                child.Style.ComputeFlexStartMargin(FlexDirection.Column, direction, availableInnerWidth);
+                                           + child.Style.ComputeFlexStartMargin(
+                                               FlexDirection.Column,
+                                               direction,
+                                               availableInnerWidth
+                                           );
                             float descent =
                                 child.Layout.GetMeasuredDimension(YogaDimension.Height)
-                                +
-                                child.Style.ComputeMarginForAxis(FlexDirection.Column, availableInnerWidth)
+                                + child.Style.ComputeMarginForAxis(FlexDirection.Column, availableInnerWidth)
                                 - ascent;
                             maxAscentForCurrentLine = YogaFloat.MaxOrDefined(maxAscentForCurrentLine, ascent);
                             maxDescentForCurrentLine = YogaFloat.MaxOrDefined(maxDescentForCurrentLine, descent);
@@ -1060,10 +1032,8 @@ internal static class YogaAlgorithm
                             case FlexAlign.FlexEnd:
                                 child.SetLayoutPosition(
                                     currentLead + lineHeight
-                                    -
-                                    child.Style.ComputeFlexEndMargin(crossAxis, direction, availableInnerWidth)
-                                    -
-                                    child.Layout.GetMeasuredDimension(FlexDirectionHelper.Dimension(crossAxis)),
+                                    - child.Style.ComputeFlexEndMargin(crossAxis, direction, availableInnerWidth)
+                                    - child.Layout.GetMeasuredDimension(FlexDirectionHelper.Dimension(crossAxis)),
                                     FlexDirectionHelper.FlexStartEdge(crossAxis)
                                 );
 
@@ -1090,18 +1060,20 @@ internal static class YogaAlgorithm
                                 {
                                     float cw = isMainAxisRow
                                         ? (child.Layout.GetMeasuredDimension(YogaDimension.Width)
-                                           +
-                                           child.Style.ComputeMarginForAxis(mainAxis, availableInnerWidth))
+                                           + child.Style.ComputeMarginForAxis(mainAxis, availableInnerWidth))
                                         : leadPerLine + lineHeight;
                                     float ch = !isMainAxisRow
                                         ? (child.Layout.GetMeasuredDimension(YogaDimension.Height)
-                                           +
-                                           child.Style.ComputeMarginForAxis(crossAxis, availableInnerWidth))
+                                           + child.Style.ComputeMarginForAxis(crossAxis, availableInnerWidth))
                                         : leadPerLine + lineHeight;
 
                                     if (!(YogaFloat.InexactEquals(cw, child.Layout.GetMeasuredDimension(YogaDimension.Width))
-                                          &&
-                                          YogaFloat.InexactEquals(ch, child.Layout.GetMeasuredDimension(YogaDimension.Height))))
+                                          && YogaFloat.InexactEquals(
+                                              ch,
+                                              child.Layout.GetMeasuredDimension(YogaDimension
+                                                  .Height
+                                          )
+                                          )))
                                     {
                                         CalculateLayoutInternal(
                                             child,
@@ -1123,10 +1095,12 @@ internal static class YogaAlgorithm
                             case FlexAlign.Baseline:
                                 child.SetLayoutPosition(
                                     currentLead + maxAscentForCurrentLine
-                                    -
-                                    BaselineHelper.CalculateBaseline(child)
-                                    +
-                                    child.Style.ComputeFlexStartPosition(FlexDirection.Column, direction, availableInnerCrossDim),
+                                    - BaselineHelper.CalculateBaseline(child)
+                                    + child.Style.ComputeFlexStartPosition(
+                                        FlexDirection.Column,
+                                        direction,
+                                        availableInnerCrossDim
+                                    ),
                                     YogaPhysicalEdge.Top
                                 );
 
@@ -1167,8 +1141,7 @@ internal static class YogaAlgorithm
         );
 
         if (sizingModeMainDim == SizingMode.MaxContent
-            ||
-            (node.Style.Overflow != YogaOverflow.Scroll && sizingModeMainDim == SizingMode.FitContent))
+            || (node.Style.Overflow != YogaOverflow.Scroll && sizingModeMainDim == SizingMode.FitContent))
         {
             node.SetLayoutMeasuredDimension(
                 BoundAxisHelper.BoundAxis(
@@ -1204,8 +1177,7 @@ internal static class YogaAlgorithm
         }
 
         if (sizingModeCrossDim == SizingMode.MaxContent
-            ||
-            (node.Style.Overflow != YogaOverflow.Scroll && sizingModeCrossDim == SizingMode.FitContent))
+            || (node.Style.Overflow != YogaOverflow.Scroll && sizingModeCrossDim == SizingMode.FitContent))
         {
             node.SetLayoutMeasuredDimension(
                 BoundAxisHelper.BoundAxis(
@@ -1250,10 +1222,8 @@ internal static class YogaAlgorithm
                 {
                     child.SetLayoutPosition(
                         node.Layout.GetMeasuredDimension(FlexDirectionHelper.Dimension(crossAxis))
-                        -
-                        child.Layout.GetPosition(FlexDirectionHelper.FlexStartEdge(crossAxis))
-                        -
-                        child.Layout.GetMeasuredDimension(FlexDirectionHelper.Dimension(crossAxis)),
+                        - child.Layout.GetPosition(FlexDirectionHelper.FlexStartEdge(crossAxis))
+                        - child.Layout.GetMeasuredDimension(FlexDirectionHelper.Dimension(crossAxis)),
                         FlexDirectionHelper.FlexStartEdge(crossAxis)
                     );
                 }
@@ -1271,8 +1241,7 @@ internal static class YogaAlgorithm
                 foreach (var child in node.GetLayoutChildren())
                 {
                     if (child.Style.Display == YogaDisplay.None
-                        ||
-                        child.Style.PositionType == FlexPositionType.Absolute)
+                        || child.Style.PositionType == FlexPositionType.Absolute)
 
                         continue;
                     if (needsMainTrailingPos)
@@ -1285,8 +1254,7 @@ internal static class YogaAlgorithm
             // STEP 11: SIZING AND POSITIONING ABSOLUTE CHILDREN
 
             if (node.Style.PositionType != FlexPositionType.Static
-                ||
-                node.AlwaysFormsContainingBlock
+                || node.AlwaysFormsContainingBlock
                 || depth == 1)
             {
                 LayoutAbsoluteDescendants(
@@ -1398,10 +1366,8 @@ internal static class YogaAlgorithm
         if (useResolvedFlexBasis)
         {
             if (YogaFloat.IsUndefined(child.Layout.ComputedFlexBasis)
-                ||
-                (child.Config.IsExperimentalFeatureEnabled(YogaExperimentalFeature.WebFlexBasis)
-                 &&
-                 child.Layout.ComputedFlexBasisGeneration != generationCount))
+                || (child.Config.IsExperimentalFeatureEnabled(YogaExperimentalFeature.WebFlexBasis)
+                    && child.Layout.ComputedFlexBasisGeneration != generationCount))
             {
                 float paddingAndBorder = BoundAxisHelper.PaddingAndBorderForAxis(child, mainAxis, direction, ownerWidth);
                 child.SetLayoutComputedFlexBasis(YogaFloat.MaxOrDefined(resolvedFlexBasis, paddingAndBorder));
@@ -1467,8 +1433,7 @@ internal static class YogaAlgorithm
             bool hasExactWidth = YogaFloat.IsDefined(width) && widthMode == SizingMode.StretchFit;
             bool childWidthStretch =
                 AlignHelper.ResolveChildAlignment(node, child) == FlexAlign.Stretch
-                &&
-                childWidthSizingMode != SizingMode.StretchFit;
+                && childWidthSizingMode != SizingMode.StretchFit;
 
             if (!isMainAxisRow && !isRowStyleDimDefined && hasExactWidth && childWidthStretch)
             {
@@ -1485,8 +1450,7 @@ internal static class YogaAlgorithm
             bool hasExactHeight = YogaFloat.IsDefined(height) && heightMode == SizingMode.StretchFit;
             bool childHeightStretch =
                 AlignHelper.ResolveChildAlignment(node, child) == FlexAlign.Stretch
-                &&
-                childHeightSizingMode != SizingMode.StretchFit;
+                && childHeightSizingMode != SizingMode.StretchFit;
 
             if (isMainAxisRow && !isColumnStyleDimDefined && hasExactHeight && childHeightStretch)
             {
@@ -1503,8 +1467,7 @@ internal static class YogaAlgorithm
             // Overflow scroll logic
 
             if ((!isMainAxisRow && node.Style.Overflow == YogaOverflow.Scroll)
-                ||
-                node.Style.Overflow != YogaOverflow.Scroll)
+                || node.Style.Overflow != YogaOverflow.Scroll)
             {
                 if (YogaFloat.IsUndefined(childWidth) && YogaFloat.IsDefined(width))
                 {
@@ -1518,8 +1481,7 @@ internal static class YogaAlgorithm
             if (fixFlexBasisFitContent)
             {
                 applyHeightFitContent = isMainAxisRow
-                                        ||
-                    (child.HasMeasureFunc && node.Style.Overflow != YogaOverflow.Scroll);
+                                        || (child.HasMeasureFunc && node.Style.Overflow != YogaOverflow.Scroll);
             }
 
             if (applyHeightFitContent && YogaFloat.IsUndefined(childHeight) && YogaFloat.IsDefined(height))
@@ -1600,14 +1562,12 @@ internal static class YogaAlgorithm
         float paddingAndBorderAxisRow =
             layout.GetPadding(YogaPhysicalEdge.Left)
             + layout.GetPadding(YogaPhysicalEdge.Right)
-            +
-            layout.GetBorder(YogaPhysicalEdge.Left)
+            + layout.GetBorder(YogaPhysicalEdge.Left)
             + layout.GetBorder(YogaPhysicalEdge.Right);
         float paddingAndBorderAxisColumn =
             layout.GetPadding(YogaPhysicalEdge.Top)
             + layout.GetPadding(YogaPhysicalEdge.Bottom)
-            +
-            layout.GetBorder(YogaPhysicalEdge.Top)
+            + layout.GetBorder(YogaPhysicalEdge.Top)
             + layout.GetBorder(YogaPhysicalEdge.Bottom);
 
         float innerWidth = YogaFloat.IsUndefined(availableWidth)
@@ -1689,8 +1649,7 @@ internal static class YogaAlgorithm
         {
             w = layout.GetPadding(YogaPhysicalEdge.Left)
                 + layout.GetPadding(YogaPhysicalEdge.Right)
-                +
-                layout.GetBorder(YogaPhysicalEdge.Left)
+                + layout.GetBorder(YogaPhysicalEdge.Left)
                 + layout.GetBorder(YogaPhysicalEdge.Right);
         }
 
@@ -1705,8 +1664,7 @@ internal static class YogaAlgorithm
         {
             h = layout.GetPadding(YogaPhysicalEdge.Top)
                 + layout.GetPadding(YogaPhysicalEdge.Bottom)
-                +
-                layout.GetBorder(YogaPhysicalEdge.Top)
+                + layout.GetBorder(YogaPhysicalEdge.Top)
                 + layout.GetBorder(YogaPhysicalEdge.Bottom);
         }
 
@@ -1722,8 +1680,7 @@ internal static class YogaAlgorithm
 
     private static bool IsFixedSize(float dim, SizingMode sizingMode)
         => sizingMode == SizingMode.StretchFit
-           ||
-           (YogaFloat.IsDefined(dim) && sizingMode == SizingMode.FitContent && dim <= 0.0f);
+           || (YogaFloat.IsDefined(dim) && sizingMode == SizingMode.FitContent && dim <= 0.0f);
 
     private static bool MeasureNodeWithFixedSize(
         YogaNode node,
@@ -1759,7 +1716,7 @@ internal static class YogaAlgorithm
                     || (heightSizingMode == SizingMode.FitContent
                         && availableHeight
                         < 0.0f)
-                        ? 0.0f : availableHeight,
+                            ? 0.0f : availableHeight,
                     ownerHeight,
                     ownerWidth
                 ),
@@ -1902,10 +1859,8 @@ internal static class YogaAlgorithm
                 if (child.IsNodeFlexible())
                 {
                     if (singleFlexChild != null
-                        ||
-                        YogaFloat.InexactEquals(child.ResolveFlexGrow(), 0.0f)
-                        ||
-                        YogaFloat.InexactEquals(child.ResolveFlexShrink(), 0.0f))
+                        || YogaFloat.InexactEquals(child.ResolveFlexGrow(), 0.0f)
+                        || YogaFloat.InexactEquals(child.ResolveFlexShrink(), 0.0f))
                     {
                         singleFlexChild = null;
 
@@ -1966,8 +1921,7 @@ internal static class YogaAlgorithm
 
             totalOuterFlexBasis +=
                 YogaFloat.UnwrapOrDefault(child.Layout.ComputedFlexBasis)
-                +
-                child.Style.ComputeMarginForAxis(mainAxis, availableInnerWidth);
+                + child.Style.ComputeMarginForAxis(mainAxis, availableInnerWidth);
         }
 
         FlexLineHelper.ReturnList(children);
@@ -2016,12 +1970,9 @@ internal static class YogaAlgorithm
                 if (YogaFloat.IsDefined(flexShrinkScaledFactor) && flexShrinkScaledFactor != 0)
                 {
                     baseMainSize = childFlexBasis
-                                   +
-                        flexLine.Layout.RemainingFreeSpace
-                                   /
-                        flexLine.Layout.TotalFlexShrinkScaledFactors
-                                   *
-                        flexShrinkScaledFactor;
+                                   + flexLine.Layout.RemainingFreeSpace
+                                   / flexLine.Layout.TotalFlexShrinkScaledFactors
+                                   * flexShrinkScaledFactor;
                     boundMainSize = BoundAxisHelper.BoundAxis(
                         currentLineChild,
                         mainAxis,
@@ -2033,30 +1984,25 @@ internal static class YogaAlgorithm
 
                     if (YogaFloat.IsDefined(baseMainSize)
                         && YogaFloat.IsDefined(boundMainSize)
-                        &&
-                        baseMainSize != boundMainSize)
+                        && baseMainSize != boundMainSize)
                     {
                         deltaFreeSpace += boundMainSize - childFlexBasis;
                         flexLine.Layout.TotalFlexShrinkScaledFactors -=
                             (-currentLineChild.ResolveFlexShrink()
-                             *
-                             YogaFloat.UnwrapOrDefault(currentLineChild.Layout.ComputedFlexBasis));
+                             * YogaFloat.UnwrapOrDefault(currentLineChild.Layout.ComputedFlexBasis));
                     }
                 }
             }
             else if (YogaFloat.IsDefined(flexLine.Layout.RemainingFreeSpace)
-                     &&
-                     flexLine.Layout.RemainingFreeSpace > 0)
+                     && flexLine.Layout.RemainingFreeSpace > 0)
             {
                 flexGrowFactor = currentLineChild.ResolveFlexGrow();
 
                 if (YogaFloat.IsDefined(flexGrowFactor) && flexGrowFactor != 0)
                 {
                     baseMainSize = childFlexBasis
-                                   +
-                        flexLine.Layout.RemainingFreeSpace
-                                   /
-                        flexLine.Layout.TotalFlexGrowFactors
+                                   + flexLine.Layout.RemainingFreeSpace
+                                   / flexLine.Layout.TotalFlexGrowFactors
                                    * flexGrowFactor;
                     boundMainSize = BoundAxisHelper.BoundAxis(
                         currentLineChild,
@@ -2069,8 +2015,7 @@ internal static class YogaAlgorithm
 
                     if (YogaFloat.IsDefined(baseMainSize)
                         && YogaFloat.IsDefined(boundMainSize)
-                        &&
-                        baseMainSize != boundMainSize)
+                        && baseMainSize != boundMainSize)
                     {
                         deltaFreeSpace += boundMainSize - childFlexBasis;
                         flexLine.Layout.TotalFlexGrowFactors -= flexGrowFactor;
@@ -2130,8 +2075,7 @@ internal static class YogaAlgorithm
             float updatedMainSize = childFlexBasis;
 
             if (YogaFloat.IsDefined(flexLine.Layout.RemainingFreeSpace)
-                &&
-                flexLine.Layout.RemainingFreeSpace < 0)
+                && flexLine.Layout.RemainingFreeSpace < 0)
             {
                 flexShrinkScaledFactor = -currentLineChild.ResolveFlexShrink() * childFlexBasis;
 
@@ -2144,8 +2088,7 @@ internal static class YogaAlgorithm
                     // astronomically large sizes.
 
                     if (YogaFloat.IsDefined(flexLine.Layout.TotalFlexShrinkScaledFactors)
-                        &&
-                        flexLine.Layout.TotalFlexShrinkScaledFactors >= 0)
+                        && flexLine.Layout.TotalFlexShrinkScaledFactors >= 0)
                     {
                         // No shrink capacity left: every shrinkable item froze at its lower
                         // bound in the first pass, so keep it there (the bound below yields
@@ -2157,12 +2100,9 @@ internal static class YogaAlgorithm
                     else
                     {
                         childSize = childFlexBasis
-                                    +
-                            (flexLine.Layout.RemainingFreeSpace
-                             /
-                             flexLine.Layout.TotalFlexShrinkScaledFactors)
-                                    *
-                            flexShrinkScaledFactor;
+                                    + (flexLine.Layout.RemainingFreeSpace
+                                       / flexLine.Layout.TotalFlexShrinkScaledFactors)
+                                    * flexShrinkScaledFactor;
                     }
 
                     updatedMainSize = BoundAxisHelper.BoundAxis(
@@ -2176,8 +2116,7 @@ internal static class YogaAlgorithm
                 }
             }
             else if (YogaFloat.IsDefined(flexLine.Layout.RemainingFreeSpace)
-                     &&
-                     flexLine.Layout.RemainingFreeSpace > 0)
+                     && flexLine.Layout.RemainingFreeSpace > 0)
             {
                 flexGrowFactor = currentLineChild.ResolveFlexGrow();
 
@@ -2188,10 +2127,8 @@ internal static class YogaAlgorithm
                         mainAxis,
                         direction,
                         childFlexBasis
-                        +
-                            flexLine.Layout.RemainingFreeSpace
-                        /
-                            flexLine.Layout.TotalFlexGrowFactors
+                        + flexLine.Layout.RemainingFreeSpace
+                        / flexLine.Layout.TotalFlexGrowFactors
                         * flexGrowFactor,
                         availableInnerMainDim,
                         availableInnerWidth
@@ -2221,18 +2158,12 @@ internal static class YogaAlgorithm
             }
             else if (
                 !float.IsNaN(availableInnerCrossDim)
-                &&
-                !currentLineChild.HasDefiniteLength(FlexDirectionHelper.Dimension(crossAxis), availableInnerCrossDim)
-                &&
-                sizingModeCrossDim == SizingMode.StretchFit
-                &&
-                !(isNodeFlexWrap && mainAxisOverflows)
-                &&
-                AlignHelper.ResolveChildAlignment(node, currentLineChild) == FlexAlign.Stretch
-                &&
-                !currentLineChild.Style.FlexStartMarginIsAuto(crossAxis, direction)
-                &&
-                !currentLineChild.Style.FlexEndMarginIsAuto(crossAxis, direction))
+                && !currentLineChild.HasDefiniteLength(FlexDirectionHelper.Dimension(crossAxis), availableInnerCrossDim)
+                && sizingModeCrossDim == SizingMode.StretchFit
+                && !(isNodeFlexWrap && mainAxisOverflows)
+                && AlignHelper.ResolveChildAlignment(node, currentLineChild) == FlexAlign.Stretch
+                && !currentLineChild.Style.FlexStartMarginIsAuto(crossAxis, direction)
+                && !currentLineChild.Style.FlexEndMarginIsAuto(crossAxis, direction))
             {
                 childCrossSize = availableInnerCrossDim;
                 childCrossSizingMode = SizingMode.StretchFit;
@@ -2255,8 +2186,7 @@ internal static class YogaAlgorithm
                                  + marginCross;
                 bool isLoosePercentageMeasurement =
                     currentLineChild.ProcessedDimensions[(int)FlexDirectionHelper.Dimension(crossAxis)].IsPercent
-                    &&
-                    sizingModeCrossDim != SizingMode.StretchFit;
+                    && sizingModeCrossDim != SizingMode.StretchFit;
                 childCrossSizingMode =
                     YogaFloat.IsUndefined(childCrossSize) || isLoosePercentageMeasurement
                         ? SizingMode.MaxContent
@@ -2284,12 +2214,9 @@ internal static class YogaAlgorithm
 
             bool requiresStretchLayout =
                 !currentLineChild.HasDefiniteLength(FlexDirectionHelper.Dimension(crossAxis), availableInnerCrossDim)
-                &&
-                AlignHelper.ResolveChildAlignment(node, currentLineChild) == FlexAlign.Stretch
-                &&
-                !currentLineChild.Style.FlexStartMarginIsAuto(crossAxis, direction)
-                &&
-                !currentLineChild.Style.FlexEndMarginIsAuto(crossAxis, direction);
+                && AlignHelper.ResolveChildAlignment(node, currentLineChild) == FlexAlign.Stretch
+                && !currentLineChild.Style.FlexStartMarginIsAuto(crossAxis, direction)
+                && !currentLineChild.Style.FlexEndMarginIsAuto(crossAxis, direction);
 
             float childWidth = isMainAxisRow ? childMainSize : childCrossSize;
             float childHeight = !isMainAxisRow ? childMainSize : childCrossSize;
@@ -2414,8 +2341,7 @@ internal static class YogaAlgorithm
         if (sizingModeMainDim == SizingMode.FitContent && flexLine.Layout.RemainingFreeSpace > 0)
         {
             if (style.MinDimensions[(int)FlexDirectionHelper.Dimension(mainAxis)].IsDefined
-                &&
-                YogaFloat.IsDefined(style.ResolvedMinDimension(
+                && YogaFloat.IsDefined(style.ResolvedMinDimension(
                     direction,
                     FlexDirectionHelper.Dimension(mainAxis),
                     mainAxisOwnerSize,
@@ -2430,8 +2356,7 @@ internal static class YogaAlgorithm
                         mainAxisOwnerSize,
                         ownerWidth
                     )
-                    -
-                    leadingPaddingAndBorderMain
+                    - leadingPaddingAndBorderMain
                     - trailingPaddingAndBorderMain;
                 float occupiedSpaceByChildNodes = availableInnerMainDim - flexLine.Layout.RemainingFreeSpace;
                 flexLine.Layout.RemainingFreeSpace = YogaFloat.MaxOrDefined(
@@ -2499,8 +2424,7 @@ internal static class YogaAlgorithm
             var childLayout = child.Layout;
 
             if (child.Style.FlexStartMarginIsAuto(mainAxis, direction)
-                &&
-                flexLine.Layout.RemainingFreeSpace > 0.0f)
+                && flexLine.Layout.RemainingFreeSpace > 0.0f)
             {
                 flexLine.Layout.MainDim += flexLine.Layout.RemainingFreeSpace / (float)flexLine.NumberOfAutoMargins;
             }
@@ -2517,8 +2441,7 @@ internal static class YogaAlgorithm
                 flexLine.Layout.MainDim += betweenMainDim;
 
             if (child.Style.FlexEndMarginIsAuto(mainAxis, direction)
-                &&
-                flexLine.Layout.RemainingFreeSpace > 0.0f)
+                && flexLine.Layout.RemainingFreeSpace > 0.0f)
             {
                 flexLine.Layout.MainDim += flexLine.Layout.RemainingFreeSpace / (float)flexLine.NumberOfAutoMargins;
             }
@@ -2529,8 +2452,7 @@ internal static class YogaAlgorithm
             {
                 flexLine.Layout.MainDim +=
                     child.Style.ComputeMarginForAxis(mainAxis, availableInnerWidth)
-                    +
-                    YogaFloat.UnwrapOrDefault(childLayout.ComputedFlexBasis);
+                    + YogaFloat.UnwrapOrDefault(childLayout.ComputedFlexBasis);
                 flexLine.Layout.CrossDim = availableInnerCrossDim;
             }
             else
@@ -2540,12 +2462,10 @@ internal static class YogaAlgorithm
                 if (isNodeBaselineLayout)
                 {
                     float ascent = BaselineHelper.CalculateBaseline(child)
-                                   +
-                        child.Style.ComputeFlexStartMargin(FlexDirection.Column, direction, availableInnerWidth);
+                                   + child.Style.ComputeFlexStartMargin(FlexDirection.Column, direction, availableInnerWidth);
                     float descent =
                         child.Layout.GetMeasuredDimension(YogaDimension.Height)
-                        +
-                        child.Style.ComputeMarginForAxis(FlexDirection.Column, availableInnerWidth)
+                        + child.Style.ComputeMarginForAxis(FlexDirection.Column, availableInnerWidth)
                         - ascent;
                     maxAscentForCurrentLine = YogaFloat.MaxOrDefined(maxAscentForCurrentLine, ascent);
                     maxDescentForCurrentLine = YogaFloat.MaxOrDefined(maxDescentForCurrentLine, descent);
@@ -2579,8 +2499,7 @@ internal static class YogaAlgorithm
     )
     {
         float position = child.Style.ComputeFlexStartMargin(axis, direction, containingBlockWidth)
-                         +
-            parent.Layout.GetBorder(FlexDirectionHelper.FlexStartEdge(axis));
+                         + parent.Layout.GetBorder(FlexDirectionHelper.FlexStartEdge(axis));
 
         if (!child.HasErrata(YogaErrata.AbsolutePositionWithoutInsetsExcludesPadding))
             position += parent.Layout.GetPadding(FlexDirectionHelper.FlexStartEdge(axis));
@@ -2597,8 +2516,7 @@ internal static class YogaAlgorithm
     )
     {
         float flexEndPosition = parent.Layout.GetBorder(FlexDirectionHelper.FlexEndEdge(axis))
-                                +
-            child.Style.ComputeFlexEndMargin(axis, direction, containingBlockWidth);
+                                + child.Style.ComputeFlexEndMargin(axis, direction, containingBlockWidth);
 
         if (!child.HasErrata(YogaErrata.AbsolutePositionWithoutInsetsExcludesPadding))
             flexEndPosition += parent.Layout.GetPadding(FlexDirectionHelper.FlexEndEdge(axis));
@@ -2619,10 +2537,8 @@ internal static class YogaAlgorithm
     {
         float parentContentBoxSize =
             parent.Layout.GetMeasuredDimension(FlexDirectionHelper.Dimension(axis))
-            -
-            parent.Layout.GetBorder(FlexDirectionHelper.FlexStartEdge(axis))
-            -
-            parent.Layout.GetBorder(FlexDirectionHelper.FlexEndEdge(axis));
+            - parent.Layout.GetBorder(FlexDirectionHelper.FlexStartEdge(axis))
+            - parent.Layout.GetBorder(FlexDirectionHelper.FlexEndEdge(axis));
 
         if (!child.HasErrata(YogaErrata.AbsolutePositionWithoutInsetsExcludesPadding))
         {
@@ -2632,14 +2548,11 @@ internal static class YogaAlgorithm
 
         float childOuterSize =
             child.Layout.GetMeasuredDimension(FlexDirectionHelper.Dimension(axis))
-            +
-            child.Style.ComputeMarginForAxis(axis, containingBlockWidth);
+            + child.Style.ComputeMarginForAxis(axis, containingBlockWidth);
 
         float position = (parentContentBoxSize - childOuterSize) / 2.0f
-                         +
-            parent.Layout.GetBorder(FlexDirectionHelper.FlexStartEdge(axis))
-                         +
-            child.Style.ComputeFlexStartMargin(axis, direction, containingBlockWidth);
+                         + parent.Layout.GetBorder(FlexDirectionHelper.FlexStartEdge(axis))
+                         + child.Style.ComputeFlexStartMargin(axis, direction, containingBlockWidth);
 
         if (!child.HasErrata(YogaErrata.AbsolutePositionWithoutInsetsExcludesPadding))
             position += parent.Layout.GetPadding(FlexDirectionHelper.FlexStartEdge(axis));
@@ -2744,15 +2657,12 @@ internal static class YogaAlgorithm
         float containingBlockSize = isAxisRow ? containingBlockWidth : containingBlockHeight;
 
         if (child.Style.IsInlineStartPositionDefined(axis, direction)
-            &&
-            !child.Style.IsInlineStartPositionAuto(axis, direction))
+            && !child.Style.IsInlineStartPositionAuto(axis, direction))
         {
             float positionRelativeToInlineStart =
                 child.Style.ComputeInlineStartPosition(axis, direction, containingBlockSize)
-                +
-                containingNode.Style.ComputeInlineStartBorder(axis, direction)
-                +
-                child.Style.ComputeInlineStartMargin(axis, direction, containingBlockSize);
+                + containingNode.Style.ComputeInlineStartBorder(axis, direction)
+                + child.Style.ComputeInlineStartMargin(axis, direction, containingBlockSize);
             float positionRelativeToFlexStart =
                 FlexDirectionHelper.InlineStartEdge(axis, direction) != FlexDirectionHelper.FlexStartEdge(axis)
                     ? TrailingPositionHelper.GetPositionOfOppositeEdge(positionRelativeToInlineStart, axis, containingNode, child)
@@ -2760,19 +2670,14 @@ internal static class YogaAlgorithm
             child.SetLayoutPosition(positionRelativeToFlexStart, FlexDirectionHelper.FlexStartEdge(axis));
         }
         else if (child.Style.IsInlineEndPositionDefined(axis, direction)
-                 &&
-                 !child.Style.IsInlineEndPositionAuto(axis, direction))
+                 && !child.Style.IsInlineEndPositionAuto(axis, direction))
         {
             float positionRelativeToInlineStart =
                 containingNode.Layout.GetMeasuredDimension(FlexDirectionHelper.Dimension(axis))
-                -
-                child.Layout.GetMeasuredDimension(FlexDirectionHelper.Dimension(axis))
-                -
-                containingNode.Style.ComputeInlineEndBorder(axis, direction)
-                -
-                child.Style.ComputeInlineEndMargin(axis, direction, containingBlockSize)
-                -
-                child.Style.ComputeInlineEndPosition(axis, direction, containingBlockSize);
+                - child.Layout.GetMeasuredDimension(FlexDirectionHelper.Dimension(axis))
+                - containingNode.Style.ComputeInlineEndBorder(axis, direction)
+                - child.Style.ComputeInlineEndMargin(axis, direction, containingBlockSize)
+                - child.Style.ComputeInlineEndPosition(axis, direction, containingBlockSize);
             float positionRelativeToFlexStart =
                 FlexDirectionHelper.InlineStartEdge(axis, direction) != FlexDirectionHelper.FlexStartEdge(axis)
                     ? TrailingPositionHelper.GetPositionOfOppositeEdge(positionRelativeToInlineStart, axis, containingNode, child)
@@ -2825,23 +2730,16 @@ internal static class YogaAlgorithm
         else
         {
             if (child.Style.IsFlexStartPositionDefined(FlexDirection.Row, direction)
-                &&
-                child.Style.IsFlexEndPositionDefined(FlexDirection.Row, direction)
-                &&
-                !child.Style.IsFlexStartPositionAuto(FlexDirection.Row, direction)
-                &&
-                !child.Style.IsFlexEndPositionAuto(FlexDirection.Row, direction))
+                && child.Style.IsFlexEndPositionDefined(FlexDirection.Row, direction)
+                && !child.Style.IsFlexStartPositionAuto(FlexDirection.Row, direction)
+                && !child.Style.IsFlexEndPositionAuto(FlexDirection.Row, direction))
             {
                 childWidth =
                     containingNode.Layout.GetMeasuredDimension(YogaDimension.Width)
-                    -
-                    (containingNode.Style.ComputeFlexStartBorder(FlexDirection.Row, direction)
-                     +
-                     containingNode.Style.ComputeFlexEndBorder(FlexDirection.Row, direction))
-                    -
-                    (child.Style.ComputeFlexStartPosition(FlexDirection.Row, direction, containingBlockWidth)
-                     +
-                     child.Style.ComputeFlexEndPosition(FlexDirection.Row, direction, containingBlockWidth));
+                    - (containingNode.Style.ComputeFlexStartBorder(FlexDirection.Row, direction)
+                       + containingNode.Style.ComputeFlexEndBorder(FlexDirection.Row, direction))
+                    - (child.Style.ComputeFlexStartPosition(FlexDirection.Row, direction, containingBlockWidth)
+                       + child.Style.ComputeFlexEndPosition(FlexDirection.Row, direction, containingBlockWidth));
                 childWidth = BoundAxisHelper.BoundAxis(
                     child,
                     FlexDirection.Row,
@@ -2861,23 +2759,16 @@ internal static class YogaAlgorithm
         else
         {
             if (child.Style.IsFlexStartPositionDefined(FlexDirection.Column, direction)
-                &&
-                child.Style.IsFlexEndPositionDefined(FlexDirection.Column, direction)
-                &&
-                !child.Style.IsFlexStartPositionAuto(FlexDirection.Column, direction)
-                &&
-                !child.Style.IsFlexEndPositionAuto(FlexDirection.Column, direction))
+                && child.Style.IsFlexEndPositionDefined(FlexDirection.Column, direction)
+                && !child.Style.IsFlexStartPositionAuto(FlexDirection.Column, direction)
+                && !child.Style.IsFlexEndPositionAuto(FlexDirection.Column, direction))
             {
                 childHeight =
                     containingNode.Layout.GetMeasuredDimension(YogaDimension.Height)
-                    -
-                    (containingNode.Style.ComputeFlexStartBorder(FlexDirection.Column, direction)
-                     +
-                     containingNode.Style.ComputeFlexEndBorder(FlexDirection.Column, direction))
-                    -
-                    (child.Style.ComputeFlexStartPosition(FlexDirection.Column, direction, containingBlockHeight)
-                     +
-                     child.Style.ComputeFlexEndPosition(FlexDirection.Column, direction, containingBlockHeight));
+                    - (containingNode.Style.ComputeFlexStartBorder(FlexDirection.Column, direction)
+                       + containingNode.Style.ComputeFlexEndBorder(FlexDirection.Column, direction))
+                    - (child.Style.ComputeFlexStartPosition(FlexDirection.Column, direction, containingBlockHeight)
+                       + child.Style.ComputeFlexEndPosition(FlexDirection.Column, direction, containingBlockHeight));
                 childHeight = BoundAxisHelper.BoundAxis(
                     child,
                     FlexDirection.Column,
@@ -2911,10 +2802,8 @@ internal static class YogaAlgorithm
 
             if (!isMainAxisRow
                 && YogaFloat.IsUndefined(childWidth)
-                &&
-                widthMode != SizingMode.MaxContent
-                &&
-                YogaFloat.IsDefined(containingBlockWidth)
+                && widthMode != SizingMode.MaxContent
+                && YogaFloat.IsDefined(containingBlockWidth)
                 && containingBlockWidth > 0)
             {
                 childWidth = containingBlockWidth;
@@ -2936,11 +2825,9 @@ internal static class YogaAlgorithm
             );
 
             childWidth = child.Layout.GetMeasuredDimension(YogaDimension.Width)
-                         +
-                child.Style.ComputeMarginForAxis(FlexDirection.Row, containingBlockWidth);
+                         + child.Style.ComputeMarginForAxis(FlexDirection.Row, containingBlockWidth);
             childHeight = child.Layout.GetMeasuredDimension(YogaDimension.Height)
-                          +
-                child.Style.ComputeMarginForAxis(FlexDirection.Column, containingBlockWidth);
+                          + child.Style.ComputeMarginForAxis(FlexDirection.Column, containingBlockWidth);
         }
 
         CalculateLayoutInternal(
@@ -3006,13 +2893,11 @@ internal static class YogaAlgorithm
                 float containingBlockWidth = absoluteErrata
                     ? containingNodeAvailableInnerWidth
                     : containingNode.Layout.GetMeasuredDimension(YogaDimension.Width)
-                      -
-                      containingNode.Style.ComputeBorderForAxis(FlexDirection.Row);
+                      - containingNode.Style.ComputeBorderForAxis(FlexDirection.Row);
                 float containingBlockHeight = absoluteErrata
                     ? containingNodeAvailableInnerHeight
                     : containingNode.Layout.GetMeasuredDimension(YogaDimension.Height)
-                      -
-                      containingNode.Style.ComputeBorderForAxis(FlexDirection.Column);
+                      - containingNode.Style.ComputeBorderForAxis(FlexDirection.Column);
 
                 LayoutAbsoluteChild(
                     containingNode,
@@ -3069,18 +2954,15 @@ internal static class YogaAlgorithm
                 child.SetLayoutPosition(childTopOffsetFromParent, YogaPhysicalEdge.Top);
             }
             else if (child.Style.PositionType == FlexPositionType.Static
-                     &&
-                     !child.AlwaysFormsContainingBlock)
+                     && !child.AlwaysFormsContainingBlock)
             {
                 var childDirection = child.ResolveDirection(currentNodeDirection);
                 float childLeftOffsetFromContainingBlock =
                     currentNodeLeftOffsetFromContainingBlock
-                    +
-                    child.Layout.GetPosition(YogaPhysicalEdge.Left);
+                    + child.Layout.GetPosition(YogaPhysicalEdge.Left);
                 float childTopOffsetFromContainingBlock =
                     currentNodeTopOffsetFromContainingBlock
-                    +
-                    child.Layout.GetPosition(YogaPhysicalEdge.Top);
+                    + child.Layout.GetPosition(YogaPhysicalEdge.Top);
 
                 hasNewLayout = LayoutAbsoluteDescendants(
                     containingNode,

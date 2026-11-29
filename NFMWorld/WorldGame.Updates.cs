@@ -78,8 +78,7 @@ public partial class WorldGame
 
                 if (manifest is { Format: 1, Product: "NFMWorld" }
                     && manifest.Rid == rid
-                    &&
-                    ReleaseChannel.ParseTag(manifest.Tag) is not null && manifest.Tag != tag)
+                    && ReleaseChannel.ParseTag(manifest.Tag) is not null && manifest.Tag != tag)
 
                     throw new InvalidDataException(
                         "This apphost does not match the installed game version. Restart from the extracted game folder."
@@ -143,8 +142,7 @@ public partial class WorldGame
             if (_session is { } session)
             {
                 if ((_progress is { } progress && !progress.IsCurrent())
-                    ||
-                    (_installDialog is { } confirmation && !confirmation.IsCurrent() && !_installAccepted))
+                    || (_installDialog is { } confirmation && !confirmation.IsCurrent() && !_installAccepted))
                 {
                     Cancel();
 
@@ -350,10 +348,8 @@ public partial class WorldGame
 
             if (split < 1
                 || !long.TryParse(values[..split], NumberStyles.None, CultureInfo.InvariantCulture, out var received)
-                ||
-                !long.TryParse(values[(split + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var total)
-                ||
-                total is <= 0 or > ReleaseChannel.MaxArchive || received > total)
+                || !long.TryParse(values[(split + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var total)
+                || total is <= 0 or > ReleaseChannel.MaxArchive || received > total)
 
                 return false;
             percent = received * 100 / total;
@@ -385,10 +381,18 @@ public partial class WorldGame
     }
 
     private static bool IsGameApphost(string? path, string root, string rid) => path is not null
-                                                                                &&
-        string.Equals(Path.GetFileName(path), InstallLayout.Apphost(rid), InstallLayout.PathComparison)
-                                                                                &&
-        string.Equals(InstallLayout.CanonicalRoot(Path.GetDirectoryName(path)!), root, InstallLayout.PathComparison);
+                                                                                && string.Equals(
+                                                                                    Path.GetFileName(path),
+                                                                                    InstallLayout.Apphost(rid),
+                                                                                    InstallLayout.PathComparison
+                                                                                )
+                                                                                && string.Equals(
+                                                                                    InstallLayout.CanonicalRoot(
+                                                                                        Path.GetDirectoryName(path)!
+                                                                                    ),
+                                                                                    root,
+                                                                                    InstallLayout.PathComparison
+                                                                                );
 
     private sealed class HelperSession
     {

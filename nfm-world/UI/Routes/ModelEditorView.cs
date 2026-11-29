@@ -1260,12 +1260,12 @@ public sealed class ModelEditorView
                 text: () => title
             ),
             .. lines.Select(line => Sx.Text(
-                style: () => Sx.TextStyles(
-                    fontSize: 10,
-                    foregroundColor: TextBlue
-                ),
-                text: () => line
-            )
+                    style: () => Sx.TextStyles(
+                        fontSize: 10,
+                        foregroundColor: TextBlue
+                    ),
+                    text: () => line
+                )
             )
         ]
     );
@@ -2217,54 +2217,54 @@ public sealed class ModelEditorView
                     Section(
                         "CAR",
                         [
-                        StatRow("Class (class)", "class", 80, 150),
-                        StatRow("Name (name)", "name", 80, 150),
-                        StatEngineRow(),
-                        StatRow("Strength (moment)", "moment", 50, 150),
-                        StatRow("Durability (maxmag)", "maxmag", 60, 150),
-                        StatRow("Damage Mult (dammult)", "dammult", 50, 150)
-                    ],
+                            StatRow("Class (class)", "class", 80, 150),
+                            StatRow("Name (name)", "name", 80, 150),
+                            StatEngineRow(),
+                            StatRow("Strength (moment)", "moment", 50, 150),
+                            StatRow("Durability (maxmag)", "maxmag", 60, 150),
+                            StatRow("Damage Mult (dammult)", "dammult", 50, 150)
+                        ],
                         width: 300
                     ),
                     Section(
                         "PERFORMANCE",
                         [
-                        StatTripleRow("Speed 1/2/3 (swits)", "switsX", "switsY", "switsZ"),
-                        StatTripleRow("Accel 1/2/3 (acelf)", "acelfX", "acelfY", "acelfZ"),
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 9,
-                                foregroundColor: new Color(255, 255, 255, 110)
-                            ),
-                            text: () => "Values are 1st, 2nd and 3rd gear."
-                        )
-                    ]
+                            StatTripleRow("Speed 1/2/3 (swits)", "switsX", "switsY", "switsZ"),
+                            StatTripleRow("Accel 1/2/3 (acelf)", "acelfX", "acelfY", "acelfZ"),
+                            Sx.Text(
+                                style: () => Sx.TextStyles(
+                                    fontSize: 9,
+                                    foregroundColor: new Color(255, 255, 255, 110)
+                                ),
+                                text: () => "Values are 1st, 2nd and 3rd gear."
+                            )
+                        ]
                     ),
                     Section(
                         "COMBAT",
                         [
-                        StatRow("Pushes Others (push)", "push", 50, 160),
-                        StatRow("Gets Pushed (revpush)", "revpush", 50, 160),
-                        StatRow("Lifts Others (lift)", "lift", 50, 160),
-                        StatRow("Gets Lifted (revlift)", "revlift", 50, 160)
-                    ]
+                            StatRow("Pushes Others (push)", "push", 50, 160),
+                            StatRow("Gets Pushed (revpush)", "revpush", 50, 160),
+                            StatRow("Lifts Others (lift)", "lift", 50, 160),
+                            StatRow("Gets Lifted (revlift)", "revlift", 50, 160)
+                        ]
                     ),
                     Section(
                         "STAT BARS (UI)",
                         [
-                        StatRow("Endurance (outdam)", "outdam", 50, 160),
-                        StatRow("Steering Rating (dishandle)", "dishandle", 50, 160),
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 9,
-                                foregroundColor: new Color(255, 255, 255, 110),
-                                breakType: BreakType.Word,
-                                overflowBehavior: OverflowBehavior.ContinueVertically
-                            ),
-                            layout: () => Sx.Styles(width: 210),
-                            text: () => "Used by the car-select meters only; no physics effect."
-                        )
-                    ]
+                            StatRow("Endurance (outdam)", "outdam", 50, 160),
+                            StatRow("Steering Rating (dishandle)", "dishandle", 50, 160),
+                            Sx.Text(
+                                style: () => Sx.TextStyles(
+                                    fontSize: 9,
+                                    foregroundColor: new Color(255, 255, 255, 110),
+                                    breakType: BreakType.Word,
+                                    overflowBehavior: OverflowBehavior.ContinueVertically
+                                ),
+                                layout: () => Sx.Styles(width: 210),
+                                text: () => "Used by the car-select meters only; no physics effect."
+                            )
+                        ]
                     ),
                     StatActions()
                 ]
@@ -2306,45 +2306,45 @@ public sealed class ModelEditorView
                     Section(
                         "HANDLING",
                         [
-                        StatRow("Handbrake (handb)", "handb", 50, 150),
-                        StatRow("Turn Sens (turn)", "turn", 50, 150),
-                        StatRow("Tire Grip (grip)", "grip", 50, 150),
-                        StatRow("Bouncing (bounce)", "bounce", 50, 150)
-                    ]
+                            StatRow("Handbrake (handb)", "handb", 50, 150),
+                            StatRow("Turn Sens (turn)", "turn", 50, 150),
+                            StatRow("Tire Grip (grip)", "grip", 50, 150),
+                            StatRow("Bouncing (bounce)", "bounce", 50, 150)
+                        ]
                     ),
                     Section(
                         "AIR & MOTION",
                         [
-                        StatRow("Aerial Rotation (airs)", "airs", 50, 170),
-                        StatRow("Aerial Control (airc)", "airc", 50, 170),
-                        StatRow("Power Loss (powerloss)", "powerloss", 60, 170),
-                        StatRow("Turn Radius (turnradius)", "turnradius", 60, 170),
-                        StatRow("Dust (simag, visual)", "simag", 50, 170),
-                        StatRow("Roof Height (flipy, visual)", "flipy", 50, 170)
-                    ]
+                            StatRow("Aerial Rotation (airs)", "airs", 50, 170),
+                            StatRow("Aerial Control (airc)", "airc", 50, 170),
+                            StatRow("Power Loss (powerloss)", "powerloss", 60, 170),
+                            StatRow("Turn Radius (turnradius)", "turnradius", 60, 170),
+                            StatRow("Dust (simag, visual)", "simag", 50, 170),
+                            StatRow("Roof Height (flipy, visual)", "flipy", 50, 170)
+                        ]
                     ),
                     Section(
                         "COLLISION",
                         [
-                        StatRow("Hitbox Radius (comprad)", "comprad", 50, 170),
-                        StatRow("Collision Radius (clrad)", "clrad", 60, 170),
-                        StatRow("Roof Damage (msquash)", "msquash", 60, 170)
-                    ]
+                            StatRow("Hitbox Radius (comprad)", "comprad", 50, 170),
+                            StatRow("Collision Radius (clrad)", "clrad", 60, 170),
+                            StatRow("Roof Damage (msquash)", "msquash", 60, 170)
+                        ]
                     ),
                     Section(
                         "SURFACES",
                         [
-                        StatRow("Road Grip (roadgrip)", "roadgrip", 50, 170),
-                        StatRow("Offroad Grip (offroadgrip)", "offroadgrip", 50, 170),
-                        StatRow("Offtrack Grip (offtrackgrip)", "offtrackgrip", 50, 170),
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 10,
-                                foregroundColor: new Color(255, 255, 255, 110)
-                            ),
-                            text: () => "Optional surface-specific grip overrides"
-                        )
-                    ]
+                            StatRow("Road Grip (roadgrip)", "roadgrip", 50, 170),
+                            StatRow("Offroad Grip (offroadgrip)", "offroadgrip", 50, 170),
+                            StatRow("Offtrack Grip (offtrackgrip)", "offtrackgrip", 50, 170),
+                            Sx.Text(
+                                style: () => Sx.TextStyles(
+                                    fontSize: 10,
+                                    foregroundColor: new Color(255, 255, 255, 110)
+                                ),
+                                text: () => "Optional surface-specific grip overrides"
+                            )
+                        ]
                     ),
                     StatActions()
                 ]
@@ -2452,31 +2452,31 @@ public sealed class ModelEditorView
 
             return DialogPanel(
                 () => [
-                        DialogTitle("COPY NFMM STATS", "Choose a car to replace this model's stats and physics settings."),
-                        Sx.View(
-                            style: () => Sx.Styles(
-                                flexGrow: 1,
-                                height: 0,
-                                minHeight: 0,
-                                overflow: Overflow.Scroll,
-                                flexDirection: FlexDirection.Column,
-                                gapRow: 4,
-                                paddingRight: 8
-                            ),
-                            children: cars.Select(car => Button.Create(
+                    DialogTitle("COPY NFMM STATS", "Choose a car to replace this model's stats and physics settings."),
+                    Sx.View(
+                        style: () => Sx.Styles(
+                            flexGrow: 1,
+                            height: 0,
+                            minHeight: 0,
+                            overflow: Overflow.Scroll,
+                            flexDirection: FlexDirection.Column,
+                            gapRow: 4,
+                            paddingRight: 8
+                        ),
+                        children: cars.Select(car => Button.Create(
                                 () => car.Stats.Name,
                                 () => CopyStats(car.Stats),
                                 size: ButtonSize.Sm,
                                 style: () => Sx.Styles(flexShrink: 0, justifyContent: Justify.FlexStart)
                             )
                             ).ToArray()
-                        ),
-                        Button.Create(
-                            () => "CANCEL",
-                            () => _copyStatsOpen.Value = false,
-                            variant: ButtonVariant.Ghost,
-                            style: () => Sx.Styles(flexShrink: 0, alignSelf: Align.FlexEnd)
-                        )
+                    ),
+                    Button.Create(
+                        () => "CANCEL",
+                        () => _copyStatsOpen.Value = false,
+                        variant: ButtonVariant.Ghost,
+                        style: () => Sx.Styles(flexShrink: 0, alignSelf: Align.FlexEnd)
+                    )
                 ],
                 style: () => Sx.Styles(
                     width: 420,
@@ -3676,43 +3676,43 @@ public sealed class ModelEditorView
         () => _newModelOpen.Value,
         () => DialogPanel(
             () => [
-                    DialogTitle("NEW MODEL", "Create a model in data/models/user."),
-                    Sx.Text(
-                        style: () => Sx.TextStyles(fontSize: 11, foregroundColor: TextBlue),
-                        text: () => "MODEL TYPE"
-                    ),
-                    Sx.View(
-                        style: () => Sx.Styles(flexDirection: FlexDirection.Row, gapColumn: 8),
-                        children:
+                DialogTitle("NEW MODEL", "Create a model in data/models/user."),
+                Sx.Text(
+                    style: () => Sx.TextStyles(fontSize: 11, foregroundColor: TextBlue),
+                    text: () => "MODEL TYPE"
+                ),
+                Sx.View(
+                    style: () => Sx.Styles(flexDirection: FlexDirection.Row, gapColumn: 8),
+                    children:
                         [
                             TypeButton("CAR", true),
                             TypeButton("STAGE SCENERY", false)
                         ]
-                    ),
-                    Sx.Text(
-                        style: () => Sx.TextStyles(fontSize: 11, foregroundColor: TextBlue),
-                        text: () => "MODEL NAME"
-                    ),
-                    Controls.TextField(
-                        () => _newName.Value,
-                        value => _newName.Value = value,
-                        () => "model_name"
-                    ),
-                    Controls.Checkbox(
-                        () => _newOpenInTab.Value,
-                        () => _newOpenInTab.Value = !_newOpenInTab.Value,
-                        () => "Open in new tab"
-                    ),
-                    Controls.Checkbox(
-                        () => _newImport.Value,
-                        () => _newImport.Value = !_newImport.Value,
-                        () => "Import reference model"
-                    ),
-                    Sx.Show(
-                        when: () => _newImport.Value,
-                        then: () => Sx.View(
-                            style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 6),
-                            children:
+                ),
+                Sx.Text(
+                    style: () => Sx.TextStyles(fontSize: 11, foregroundColor: TextBlue),
+                    text: () => "MODEL NAME"
+                ),
+                Controls.TextField(
+                    () => _newName.Value,
+                    value => _newName.Value = value,
+                    () => "model_name"
+                ),
+                Controls.Checkbox(
+                    () => _newOpenInTab.Value,
+                    () => _newOpenInTab.Value = !_newOpenInTab.Value,
+                    () => "Open in new tab"
+                ),
+                Controls.Checkbox(
+                    () => _newImport.Value,
+                    () => _newImport.Value = !_newImport.Value,
+                    () => "Import reference model"
+                ),
+                Sx.Show(
+                    when: () => _newImport.Value,
+                    then: () => Sx.View(
+                        style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 6),
+                        children:
                             [
                                 Sx.Text(
                                     style: () => Sx.TextStyles(fontSize: 11, foregroundColor: TextBlue),
@@ -3724,17 +3724,17 @@ public sealed class ModelEditorView
                                     onSelect: index => _newReference.Value = index
                                 )
                             ]
-                        )
+                    )
+                ),
+                Sx.View(
+                    style: () => Sx.Styles(
+                        flexDirection: FlexDirection.Row,
+                        justifyContent: Justify.FlexEnd,
+                        gapColumn: 10,
+                        gapRow: 10,
+                        marginTop: 4
                     ),
-                    Sx.View(
-                        style: () => Sx.Styles(
-                            flexDirection: FlexDirection.Row,
-                            justifyContent: Justify.FlexEnd,
-                            gapColumn: 10,
-                            gapRow: 10,
-                            marginTop: 4
-                        ),
-                        children:
+                    children:
                         [
                             Button.Create(
                                 () => "CANCEL",
@@ -3750,7 +3750,7 @@ public sealed class ModelEditorView
                                 style: () => Sx.Styles(minWidth: 120)
                             )
                         ]
-                    )
+                )
             ],
             style: () => Sx.Styles(width: 470, paddingTop: 22, paddingBottom: 22, paddingLeft: 24, paddingRight: 24)
         ),
@@ -3798,13 +3798,13 @@ public sealed class ModelEditorView
         () => _loadOpen.Value,
         () => DialogPanel(
             () => [
-                    Sx.View(
-                        style: () => Sx.Styles(
-                            flexDirection: FlexDirection.Column,
-                            flexShrink: 0,
-                            gapRow: 10
-                        ),
-                        children:
+                Sx.View(
+                    style: () => Sx.Styles(
+                        flexDirection: FlexDirection.Column,
+                        flexShrink: 0,
+                        gapRow: 10
+                    ),
+                    children:
                         [
                             Sx.View(
                                 style: () => Sx.Styles(
@@ -3838,20 +3838,20 @@ public sealed class ModelEditorView
                                 () => "Open in new tab"
                             )
                         ]
+                ),
+                Sx.View(
+                    style: () => Sx.Styles(
+                        flexGrow: 1,
+                        height: 0,
+                        minHeight: 0,
+                        overflow: Overflow.Scroll,
+                        flexDirection: FlexDirection.Column,
+                        gapRow: 2,
+                        paddingTop: 4,
+                        paddingBottom: 4,
+                        paddingRight: 8
                     ),
-                    Sx.View(
-                        style: () => Sx.Styles(
-                            flexGrow: 1,
-                            height: 0,
-                            minHeight: 0,
-                            overflow: Overflow.Scroll,
-                            flexDirection: FlexDirection.Column,
-                            gapRow: 2,
-                            paddingTop: 4,
-                            paddingBottom: 4,
-                            paddingRight: 8
-                        ),
-                        children:
+                    children:
                         [
                             Sx.Show(
                                 when: () => _loadSearch.Value.Trim().Length == 0 && _loadFiles.Value.Count == 0,
@@ -3880,16 +3880,16 @@ public sealed class ModelEditorView
                             FileSection("CARS", "cars/"),
                             FileSection("STAGE", "stage/")
                         ]
+                ),
+                Sx.View(
+                    style: () => Sx.Styles(
+                        flexDirection: FlexDirection.Row,
+                        flexShrink: 0,
+                        alignItems: Align.Center,
+                        gapColumn: 10,
+                        gapRow: 10
                     ),
-                    Sx.View(
-                        style: () => Sx.Styles(
-                            flexDirection: FlexDirection.Row,
-                            flexShrink: 0,
-                            alignItems: Align.Center,
-                            gapColumn: 10,
-                            gapRow: 10
-                        ),
-                        children:
+                    children:
                         [
                             Sx.Text(
                                 style: () => Sx.TextStyles(
@@ -3906,7 +3906,7 @@ public sealed class ModelEditorView
                                 style: () => Sx.Styles(minWidth: 100)
                             )
                         ]
-                    )
+                )
             ],
             style: () => Sx.Styles(
                 width: 640,
@@ -4090,10 +4090,10 @@ public sealed class ModelEditorView
         var flags = collision ? new[] { "dam()", "notwall()" } : ["gr(-18)", "decal", "noOutline()"];
 
         return flags.Select(flag => (object?)Button.Create(
-            () => flag,
-            () => _phase.InsertPolygonFlag(flag),
-            size: ButtonSize.Sm
-        )
+                () => flag,
+                () => _phase.InsertPolygonFlag(flag),
+                size: ButtonSize.Sm
+            )
         );
     }
 
@@ -4257,7 +4257,8 @@ public sealed class ModelEditorView
                     )
                 )
             )
-        ]),
+        ]
+        ),
         () => _confirm.Value = null,
         style: () => Sx.Styles(backgroundColor: new Color(3, 8, 20, 190), zIndex: 40)
     );

@@ -42,8 +42,7 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options)
         foreach (var entry in ChangeTracker.Entries<Asset>())
         {
             if (entry.State == EntityState.Added
-                ||
-                (entry.State == EntityState.Modified && entry.Property(a => a.Description).IsModified))
+                || (entry.State == EntityState.Modified && entry.Property(a => a.Description).IsModified))
             {
                 entry.Entity.Tags = AssetTags.Extract(entry.Entity.Description);
                 entry.Entity.TagsSearch = AssetTags.SearchText(entry.Entity.Tags);

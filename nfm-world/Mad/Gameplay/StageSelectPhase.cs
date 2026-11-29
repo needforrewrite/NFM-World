@@ -193,10 +193,10 @@ public class StageSelectPhase : BaseStageRenderingPhase
             var options = page.Items
                 .Where(item => item.Eligible)
                 .Select(item => new StageOption(
-                    RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
-                    item.Name,
-                    item.AuthorByline
-                )
+                        RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
+                        item.Name,
+                        item.AuthorByline
+                    )
                 )
                 .ToArray();
 

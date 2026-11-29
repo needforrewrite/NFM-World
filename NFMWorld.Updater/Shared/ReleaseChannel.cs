@@ -20,8 +20,7 @@ internal static class ReleaseChannel
 
         if (parts.Length != 3
             || parts.Any(p => p.Length is < 1 or > 5
-                              ||
-            (p.Length > 1 && p[0] == '0')
+                              || (p.Length > 1 && p[0] == '0')
                               || p.Any(c => !char.IsAsciiDigit(c))
                               || int.Parse(p) > 65534
             ))
@@ -91,8 +90,7 @@ internal static class ReleaseChannel
         var url = Downloads + release.Tag + "/" + name;
 
         if (matches is not [ { State: "uploaded", Size: > 0 and <= MaxArchive, Digest: { } digest } asset]
-            ||
-            asset.Url != url
+            || asset.Url != url
             || !digest.StartsWith("sha256:", StringComparison.Ordinal)
             || !IsHash(digest.AsSpan(7)))
 

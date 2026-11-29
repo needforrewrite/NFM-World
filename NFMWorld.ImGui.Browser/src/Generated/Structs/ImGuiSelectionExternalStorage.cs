@@ -140,8 +140,10 @@ namespace Hexa.NET.ImGui
         public override int GetHashCode() => ((nuint)Handle).GetHashCode();
 
 #if NET5_0_OR_GREATER
-        private string DebuggerDisplay => string.Format("ImGuiSelectionExternalStoragePtr [0x{0}]", ((nuint)Handle)
-            .ToString("X")
+        private string DebuggerDisplay => string.Format(
+            "ImGuiSelectionExternalStoragePtr [0x{0}]",
+            ((nuint)Handle)
+                .ToString("X")
         );
 #endif
         /// <summary>

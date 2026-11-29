@@ -1,3 +1,5 @@
+using Maxine.Extensions.Collections;
+
 namespace NFMWorldLibrary.Hud;
 
 public interface IHudData
@@ -89,7 +91,7 @@ public interface IHudData
 
 /// <summary>A colored stage surface in world XZ coordinates.</summary>
 public readonly record struct MinimapPolygon(
-    IReadOnlyList<(float X, float Z)> Vertices,
+    SafeInlineArray3<Vector2> Vertices,
     byte R,
     byte G,
     byte B

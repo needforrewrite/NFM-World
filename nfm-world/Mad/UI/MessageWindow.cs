@@ -129,9 +129,9 @@ public class MessageWindow
             message.Title,
             message.Text,
             message.Labels.Select((label, index) => new MessageDialog.ActionButton(
-                label,
-                () => Complete(message.Results[index])
-            )
+                    label,
+                    () => Complete(message.Results[index])
+                )
             ).ToArray(),
             _selected
         )

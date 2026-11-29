@@ -713,8 +713,7 @@ namespace Monogame.ImGuiNetSamples
                     "This example implements a console with basic coloring"
                     + //, completion "+//(TAB key) and history (Up/Down keys)
                 ". A more elaborate "
-                    +
-                "implementation may want to store entries along with extra data such as timestamp, emitter, etc."
+                    + "implementation may want to store entries along with extra data such as timestamp, emitter, etc."
                 );
                 ImGui.TextWrapped("Enter 'HELP' for help.");
 
@@ -1413,36 +1412,26 @@ namespace Monogame.ImGuiNetSamples
                 ImGui.InputText("input text", ref str0, 128);
                 ImGui.SameLine();
                 HelpMarker("USER:\n"
-                           +
-                "Hold SHIFT or use mouse to select text.\n"
-                           +
-                "CTRL+Left/Right to word jump.\n"
-                           +
-                "CTRL+A or double-click to select all.\n"
-                           +
-                "CTRL+X,CTRL+C,CTRL+V clipboard.\n"
-                           +
-                "CTRL+Z,CTRL+Y undo/redo.\n"
-                           +
-                "ESCAPE to revert.\n\n"
-                           +
-                "PROGRAMMER:\n"
-                           +
-                "You can use the ImGuiInputTextFlags_CallbackResize facility if you need to wire InputText() "
-                           +
-                "to a dynamic string type. See misc/cpp/imgui_stdlib.h for an example (this is not demonstrated "
-                           +
-                "in imgui_demo.cpp).");
+                           + "Hold SHIFT or use mouse to select text.\n"
+                           + "CTRL+Left/Right to word jump.\n"
+                           + "CTRL+A or double-click to select all.\n"
+                           + "CTRL+X,CTRL+C,CTRL+V clipboard.\n"
+                           + "CTRL+Z,CTRL+Y undo/redo.\n"
+                           + "ESCAPE to revert.\n\n"
+                           + "PROGRAMMER:\n"
+                           + "You can use the ImGuiInputTextFlags_CallbackResize facility if you need to wire InputText() "
+                           + "to a dynamic string type. See misc/cpp/imgui_stdlib.h for an example (this is not demonstrated "
+                           + "in imgui_demo.cpp)."
+                );
 
                 ImGui.InputTextWithHint("input text (w/ hint", "enter text here", ref str1, 10);
 
                 ImGui.InputInt("input int", ref i0);
                 ImGui.SameLine();
                 HelpMarker("You can apply arithmetic operators +,*,/ on numerical values.\n"
-                           +
-                            "  e.g. [ 100 ], input \'*2\', result becomes [ 200 ]\n"
-                           +
-                            "Use +- to subtract.");
+                           + "  e.g. [ 100 ], input \'*2\', result becomes [ 200 ]\n"
+                           + "Use +- to subtract."
+                );
 
                 ImGui.InputFloat("input float", ref f0, 0.01f, 1.0f, "%.3f");
 
@@ -1451,8 +1440,8 @@ namespace Monogame.ImGuiNetSamples
                 ImGui.InputFloat("input scientific", ref f1, 0.0f, 0.0f, "%e");
                 ImGui.SameLine();
                 HelpMarker("You can input value using the scientific notation,\n"
-                           +
-                            "  e.g. \"1e+8\" becomes \"100000000\".");
+                           + "  e.g. \"1e+8\" becomes \"100000000\"."
+                );
 
                 ImGui.InputFloat3("input float 3", ref vec3);
 
@@ -1460,10 +1449,9 @@ namespace Monogame.ImGuiNetSamples
                 ImGui.DragInt("drag int", ref i1, 1);
                 ImGui.SameLine();
                 HelpMarker("Click and drag to edit value.\n"
-                           +
-                "Hold SHIFT/ALT for faster/slower edit.\n"
-                           +
-                "Double-click or CTRL+click to input value.");
+                           + "Hold SHIFT/ALT for faster/slower edit.\n"
+                           + "Double-click or CTRL+click to input value."
+                );
 
                 ImGui.DragInt("drag int 0..100", ref i2, 1, 0, 100, "%d%%");
 
@@ -1482,12 +1470,10 @@ namespace Monogame.ImGuiNetSamples
                 ImGui.ColorEdit3("color 1", ref col1);
                 ImGui.SameLine();
                 HelpMarker("Click on the color square to open a color picker.\n"
-                           +
-                "Click and hold to use drag and drop.\n"
-                           +
-                "Right-click on the color square to show options.\n"
-                           +
-                "CTRL+click on individual component to input value.\n");
+                           + "Click and hold to use drag and drop.\n"
+                           + "Right-click on the color square to show options.\n"
+                           + "CTRL+click on individual component to input value.\n"
+                );
 
                 ImGui.ColorEdit4("color 2", ref col2);
 
@@ -1541,8 +1527,7 @@ namespace Monogame.ImGuiNetSamples
                 {
                     HelpMarker(
                         "This is a more typical looking tree with selectable nodes.\n"
-                        +
-                    "Click to select, CTRL+Click to toggle, click on arrows or double-click to open."
+                        + "Click to select, CTRL+Click to toggle, click on arrows or double-click to open."
                     );
 
                     if (base_flags_first_run)
@@ -1679,8 +1664,7 @@ namespace Monogame.ImGuiNetSamples
                 {
                     ImGui.TextWrapped(
                         "This text should automatically wrap on the edge of the window. The current implementation "
-                        +
-                    "for text wrapping follows simple rules suitable for English and possibly other languages."
+                        + "for text wrapping follows simple rules suitable for English and possibly other languages."
                     );
                     ImGui.Spacing();
 
@@ -1742,10 +1726,8 @@ namespace Monogame.ImGuiNetSamples
                 ImGui
                     .TextWrapped(
                         "Below we are displaying the font texture (which is the only texture we have access to in this demo). "
-                        +
-                "Use the 'ImTextureID' type as storage to pass pointers or identifier to your own texture data. "
-                        +
-                "Hover the texture for a zoomed view!"
+                        + "Use the 'ImTextureID' type as storage to pass pointers or identifier to your own texture data. "
+                        + "Hover the texture for a zoomed view!"
                     );
 
                 System.IntPtr my_tex_id = io.Fonts.TexID;
@@ -1978,10 +1960,9 @@ namespace Monogame.ImGuiNetSamples
                 if (ImGui.TreeNode("Alignment"))
                 {
                     HelpMarker("By default, Selectables uses style.SelectableTextAlign but it can be overridden on a per-item "
-                               +
-                        "basis using PushStyleVar(). You'll probably want to always keep your default situation to "
-                               +
-                        "left-align otherwise it becomes difficult to layout multiple items on a same line");
+                               + "basis using PushStyleVar(). You'll probably want to always keep your default situation to "
+                               + "left-align otherwise it becomes difficult to layout multiple items on a same line"
+                    );
 
                     for (int y = 0; y < 3; y++)
                     {
@@ -2018,24 +1999,15 @@ namespace Monogame.ImGuiNetSamples
                 if (ImGui.TreeNode("Multi-line Text Input"))
                 {
                     string text = "/*\n"
-                                  +
-                    " The Pentium F00F bug, shorthand for F0 0F C7 C8,\n"
-                                  +
-                    " the hexadecimal encoding of one offending instruction,\n"
-                                  +
-                    " more formally, the invalid operand with locked CMPXCHG8B\n"
-                                  +
-                    " instruction bug, is a design flaw in the majority of\n"
-                                  +
-                    " Intel Pentium, Pentium MMX, and Pentium OverDrive\n"
-                                  +
-                    " processors (all in the P5 microarchitecture).\n"
-                                  +
-                    "*/\n\n"
-                                  +
-                    "label:\n"
-                                  +
-                    "\tlock cmpxchg8b eax\n";
+                                  + " The Pentium F00F bug, shorthand for F0 0F C7 C8,\n"
+                                  + " the hexadecimal encoding of one offending instruction,\n"
+                                  + " more formally, the invalid operand with locked CMPXCHG8B\n"
+                                  + " instruction bug, is a design flaw in the majority of\n"
+                                  + " Intel Pentium, Pentium MMX, and Pentium OverDrive\n"
+                                  + " processors (all in the P5 microarchitecture).\n"
+                                  + "*/\n\n"
+                                  + "label:\n"
+                                  + "\tlock cmpxchg8b eax\n";
 
                     if (flags_ti_first_run)
                     {
@@ -2324,8 +2296,7 @@ namespace Monogame.ImGuiNetSamples
                 ImGui.SameLine();
                 HelpMarker(
                     "Click on the color square to open a color picker.\n"
-                    +
-                    "CTRL+click on individual component to input value.\n"
+                    + "CTRL+click on individual component to input value.\n"
                 );
                 ImGui.ColorEdit3("MyColor##1", ref color_vec3, misc_flags);
 
@@ -2338,10 +2309,9 @@ namespace Monogame.ImGuiNetSamples
                 ImGui.Text("Color button with Picker:");
                 ImGui.SameLine();
                 HelpMarker("With the ImGuiColorEditFlags_NoInputs flag you can hide all the slider/text inputs.\n"
-                           +
-                    "With the ImGuiColorEditFlags_NoLabel flag you can pass a non-empty label which will only "
-                           +
-                    "be used for the tooltip and picker popup.");
+                           + "With the ImGuiColorEditFlags_NoLabel flag you can pass a non-empty label which will only "
+                           + "be used for the tooltip and picker popup."
+                );
                 ImGui.ColorEdit4(
                     "MyColor##3",
                     ref color_vec4,
@@ -2373,10 +2343,8 @@ namespace Monogame.ImGuiNetSamples
                 ImGui.SameLine();
                 HelpMarker(
                     "ColorEdit defaults to displaying RGB inputs if you don't specify a display mode, "
-                    +
-                    "but the user can change it with a right-click.\n\nColorPicker defaults to displaying RGB+HSV+Hex "
-                    +
-                    "if you don't specify a display mode.\n\nYou can change the defaults using SetColorEditOptions()."
+                    + "but the user can change it with a right-click.\n\nColorPicker defaults to displaying RGB+HSV+Hex "
+                    + "if you don't specify a display mode.\n\nYou can change the defaults using SetColorEditOptions()."
                 );
                 ImGui.Combo("Picker Mode", ref picker_mode, "Auto/Current\0Hue bar + SV rect\0Hue wheel + SV triangle\0");
                 ImGui.SameLine();
@@ -2433,12 +2401,10 @@ namespace Monogame.ImGuiNetSamples
                 ImGui.Text("Set defaults in code:");
                 ImGui.SameLine();
                 HelpMarker("SetColorEditOptions() is designed to allow you to set boot-time default.\n"
-                           +
-                    "We don't have Push/Pop functions because you can force options on a per-widget basis if needed,"
-                           +
-                    "and the user can change non-forced ones with the options menu.\nWe don't have a getter to avoid"
-                           +
-                    "encouraging you to persistently save values that aren't forward-compatible.");
+                           + "We don't have Push/Pop functions because you can force options on a per-widget basis if needed,"
+                           + "and the user can change non-forced ones with the options menu.\nWe don't have a getter to avoid"
+                           + "encouraging you to persistently save values that aren't forward-compatible."
+                );
 
                 if (ImGui.Button("Default: Uint8 + HSV + Hue Bar"))
                 {
@@ -2459,10 +2425,9 @@ namespace Monogame.ImGuiNetSamples
                 ImGui.Text("HSV encoded colors");
                 ImGui.SameLine();
                 HelpMarker("By default, colors are given to ColorEdit and ColorPicker in RGB, but ImGuiColorEditFlags_InputHSV"
-                           +
-                    "allows you to store colors as HSV and pass them to ColorEdit and ColorPicker as HSV. This comes with the"
-                           +
-                    "added benefit that you can manipulate hue values with the picker even when saturation or value are zero.");
+                           + "allows you to store colors as HSV and pass them to ColorEdit and ColorPicker as HSV. This comes with the"
+                           + "added benefit that you can manipulate hue values with the picker even when saturation or value are zero."
+                );
                 ImGui.Text("Color widget with InputHSV:");
                 ImGui.ColorEdit4(
                     "HSV shown as RGB##1",
@@ -2978,10 +2943,9 @@ namespace Monogame.ImGuiNetSamples
             if (ImGui.TreeNode("Groups"))
             {
                 HelpMarker("BeginGroup() basically locks the horizontal position for new line. "
-                           +
-                "EndGroup() bundles the whole group so that you can use \"item\" functions such as "
-                           +
-                "IsItemHovered()/IsItemActive() or SameLine() etc. on the whole group.");
+                           + "EndGroup() bundles the whole group so that you can use \"item\" functions such as "
+                           + "IsItemHovered()/IsItemActive() or SameLine() etc. on the whole group."
+                );
                 ImGui.BeginGroup();
                 {
                     ImGui.BeginGroup();
@@ -3031,8 +2995,8 @@ namespace Monogame.ImGuiNetSamples
                 ImGui.BulletText("Text baseline:");
                 ImGui.SameLine();
                 HelpMarker("This is testing the vertical alignment that gets applied on text to keep it aligned with widgets. "
-                           +
-                    "Lines only composed of text or \"small\" widgets use less vertical space than lines with framed widgets.");
+                           + "Lines only composed of text or \"small\" widgets use less vertical space than lines with framed widgets."
+                );
                 ImGui.Indent();
 
                 ImGui.Text("KO Blahblah");
@@ -3265,12 +3229,10 @@ namespace Monogame.ImGuiNetSamples
                 //horizontal
                 ImGui.Spacing();
                 HelpMarker("Use SetScrollHereX() or SetScrollFromPosX() to scroll to a given horizontal position.\n\n"
-                           +
-                    "Because the clipping rectangle of most window hides half worth of WindowPadding on the "
-                           +
-                    "left/right, using SetScrollFromPosX(+1) will usually result in clipped text whereas the "
-                           +
-                    "equivalent SetScrollFromPosY(+1) wouldn't.");
+                           + "Because the clipping rectangle of most window hides half worth of WindowPadding on the "
+                           + "left/right, using SetScrollFromPosX(+1) will usually result in clipped text whereas the "
+                           + "equivalent SetScrollFromPosY(+1) wouldn't."
+                );
                 ImGui.PushID("##HorizontalScrolling");
 
                 for (int i = 0; i < 5; i++)
@@ -3362,8 +3324,8 @@ namespace Monogame.ImGuiNetSamples
             if (ImGui.TreeNode("Popups"))
             {
                 ImGui.TextWrapped("When a popup is active, it inhibits interacting with windows that are behind the popup. "
-                                  +
-                "Clicking outside the popup closes it.");
+                                  + "Clicking outside the popup closes it."
+                );
 
                 string[] names = { "Bream", "Haddock", "Mackerel", "Pollock", "Tilefish" };
 

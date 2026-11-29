@@ -656,14 +656,14 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
     {
         Lobby.Players.Value = _players
             .Select(p => new UiState.LobbyPlayer(
-                p.Id,
-                p.PlayerName,
-                CarLabel(p.CarName),
-                ToColor(p.Color),
-                p.Id == _player.Id,
-                PlayerColors(p),
-                p.Role
-            )
+                    p.Id,
+                    p.PlayerName,
+                    CarLabel(p.CarName),
+                    ToColor(p.Color),
+                    p.Id == _player.Id,
+                    PlayerColors(p),
+                    p.Role
+                )
             )
             .ToArray();
 
@@ -673,11 +673,11 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         var humans = _players.ToDictionary(p => p.Id);
         var sessions = _activeSessions
             .Select(s => ToUiSession(
-                s,
-                humans,
-                IsMember(s),
-                s.CreatorId == _player.Id
-            )
+                    s,
+                    humans,
+                    IsMember(s),
+                    s.CreatorId == _player.Id
+                )
             )
             .ToArray();
         Lobby.Sessions.Value = sessions;
@@ -794,32 +794,32 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
 
     private static IReadOnlyList<UiState.LobbyStanding> MapLiveStandings(IReadOnlyList<RaceLiveStanding> live)
         => [.. live.Select(standing => new UiState.LobbyStanding(
-            standing.PlayerId,
-            standing.PlayerName,
-            standing.Position,
-            standing.Lap,
-            standing.Wasted,
-            standing.Forfeited,
-            standing.TotalLaps,
-            standing.PowerPercent,
-            standing.DamagePercent
-        )
+                standing.PlayerId,
+                standing.PlayerName,
+                standing.Position,
+                standing.Lap,
+                standing.Wasted,
+                standing.Forfeited,
+                standing.TotalLaps,
+                standing.PowerPercent,
+                standing.DamagePercent
+            )
         )];
 
     private static IReadOnlyList<UiState.LobbyStanding> FinalStandingsFor(S2C_LobbyState.GameSession session)
         => [.. session.FinalStandings
             .OrderBy(standing => standing.Position)
             .Select(standing => new UiState.LobbyStanding(
-                standing.PlayerId,
-                standing.PlayerName,
-                standing.Position,
-                standing.Lap,
-                standing.Wasted,
-                standing.Dnf,
-                standing.TotalLaps,
-                standing.PowerPercent,
-                standing.DamagePercent
-            )
+                    standing.PlayerId,
+                    standing.PlayerName,
+                    standing.Position,
+                    standing.Lap,
+                    standing.Wasted,
+                    standing.Dnf,
+                    standing.TotalLaps,
+                    standing.PowerPercent,
+                    standing.DamagePercent
+                )
             )];
 
     /// <summary>

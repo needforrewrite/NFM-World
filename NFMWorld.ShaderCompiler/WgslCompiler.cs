@@ -363,7 +363,7 @@ public static class WgslCompiler
 
             TranslatorFailure = said
                                 ?? (Translator is { } host
-                    ? $"the WGSL translator stopped answering: {host.DescribeFailure()}"
+                                    ? $"the WGSL translator stopped answering: {host.DescribeFailure()}"
                     : "the WGSL translator process could not be started");
 
             Translator?.Dispose();
@@ -415,7 +415,9 @@ public static class WgslCompiler
             // The DllImport is a bare "taint", which .NET resolves against the app's own directory
             // rather than this assembly's. The resolver is per assembly and can only be installed
             // once, which is fine: one translator process probes once.
-            NativeLibrary.SetDllImportResolver(typeof(Taint).Assembly, (libraryName, _, _) =>
+            NativeLibrary.SetDllImportResolver(
+                typeof(Taint).Assembly,
+                (libraryName, _, _) =>
                 libraryName == "taint" ? NativeLibrary.Load(path) : IntPtr.Zero
             );
             _ = Taint.LibraryVersion;

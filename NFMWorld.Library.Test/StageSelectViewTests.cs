@@ -428,27 +428,27 @@ public class StageSelectViewTests
         state.Selected.Value = state.Stages.Value[0].Id;
 
         using var mounted = Renderer.Mount(() => Sx.View(
-            style: () => Sx.Styles(
-                width: 460,
-                height: windowHeight,
-                flexDirection: FlexDirection.Column,
-                alignItems: Align.Center,
-                justifyContent: Justify.Center
-            ),
-            children: Sx.View(
-                name: () => "Create dialog",
                 style: () => Sx.Styles(
                     width: 460,
-                    maxHeight: dialogMaxHeight,
+                    height: windowHeight,
                     flexDirection: FlexDirection.Column,
-                    gapRow: 10,
-                    overflow: Overflow.Scroll,
-                    paddingTop: 18,
-                    paddingBottom: 16,
-                    paddingLeft: 20,
-                    paddingRight: 28
+                    alignItems: Align.Center,
+                    justifyContent: Justify.Center
                 ),
-                children:
+                children: Sx.View(
+                    name: () => "Create dialog",
+                    style: () => Sx.Styles(
+                        width: 460,
+                        maxHeight: dialogMaxHeight,
+                        flexDirection: FlexDirection.Column,
+                        gapRow: 10,
+                        overflow: Overflow.Scroll,
+                        paddingTop: 18,
+                        paddingBottom: 16,
+                        paddingLeft: 20,
+                        paddingRight: 28
+                    ),
+                    children:
                 [
                     Sx.Text(
                         style: () => Sx.TextStyles(fontSize: 20),
@@ -468,8 +468,8 @@ public class StageSelectViewTests
                         )
                     )
                 ]
+                )
             )
-        )
         );
 
         Renderer.Flush();

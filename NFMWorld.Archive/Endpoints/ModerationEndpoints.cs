@@ -292,8 +292,10 @@ public static class ModerationEndpoints
     {
         if (error is not { Length: > 0 })
 
-            return Results.Json(new { ok = false, error = "The action was refused." }, statusCode: StatusCodes
-                .Status403Forbidden
+            return Results.Json(
+                new { ok = false, error = "The action was refused." },
+                statusCode: StatusCodes
+                    .Status403Forbidden
             );
 
         if (error.Contains("No such account"))

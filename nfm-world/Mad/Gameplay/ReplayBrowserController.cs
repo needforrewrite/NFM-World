@@ -236,8 +236,10 @@ internal sealed class ReplayBrowserController : IDisposable
         {
             foreach (var file in VFS.EnumerateFiles("data/tts", "*.timetrial", SearchOption.AllDirectories)
                 .OrderBy(file => (writable.Contains(file) ? 0 : 2)
-                                 + (file.StartsWith(TimeTrialSubmissions.PendingDirectory + "/", StringComparison
-                                     .Ordinal
+                                 + (file.StartsWith(
+                                     TimeTrialSubmissions.PendingDirectory + "/",
+                                     StringComparison
+                                         .Ordinal
                                  ) ? 1 : 0)
                 )
                 .Take(MaxListed))

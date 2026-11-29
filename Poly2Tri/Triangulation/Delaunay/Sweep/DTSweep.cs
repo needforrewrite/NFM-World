@@ -1311,8 +1311,10 @@ namespace Poly2Tri
 
                 if (ot.EdgeIsConstrained[oi] || ot.EdgeIsDelaunay[oi])
                 {
-                    t.SetConstrainedEdgeAcross(p, ot
-                        .EdgeIsConstrained[oi]
+                    t.SetConstrainedEdgeAcross(
+                        p,
+                        ot
+                            .EdgeIsConstrained[oi]
                     ); // XXX: have no good way of setting this property when creating new triangles so lets set it here
 
                     continue;

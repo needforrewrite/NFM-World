@@ -36,12 +36,12 @@ internal sealed class MenuAttractDrive : IDisposable
         var side = Vector3.Normalize(new Vector3(road.Direction.Z, 0, -road.Direction.X));
         var heading = -MathF.Atan2(road.Direction.X, road.Direction.Z) * 180 / MathF.PI;
         var players = selected.Select((model, i) => new ClientSidePlayerInfo(
-            $"Attract {i + 1}",
-            model.FileName,
-            default,
-            true,
-            i == 0
-        )
+                $"Attract {i + 1}",
+                model.FileName,
+                default,
+                true,
+                i == 0
+            )
         ).ToArray();
         _gamemode = new AttractGamemode(new ClientGamemodeParameters { Players = players }, new AttractContext(stage));
 

@@ -27,12 +27,12 @@ public static class RaceHudView
         => Sx.View(
             style: () => Sx.Styles(width: 100.Percent(), height: 100.Percent()),
             children: [
-            Sx.Show(() => actions.Finish?.ShowSummary.Value != true, () => BuildHud(actions)),
-            Sx.Show(
-                () => actions.Finish?.ShowSummary.Value == true,
-                () => RaceFinishView.Summary(actions.Finish!, actions.ContinueFinish!)
-            )
-        ]
+                Sx.Show(() => actions.Finish?.ShowSummary.Value != true, () => BuildHud(actions)),
+                Sx.Show(
+                    () => actions.Finish?.ShowSummary.Value == true,
+                    () => RaceFinishView.Summary(actions.Finish!, actions.ContinueFinish!)
+                )
+            ]
         );
 
     private static Node BuildHud(Actions actions)
@@ -50,44 +50,48 @@ public static class RaceHudView
                     () => Sx.View(
                         style: () => Sx.Styles(width: 100.Percent(), height: 100.Percent(), position: Position.Absolute),
                         children: [
-                HudSkinRegistry.BuildWithGamemodeWidgets(
-                    race,
-                    () => Sx.Switch(race.Skin, HudSkinRegistry.Branches(race), () => HudSkinRegistry.BuildDefault(race))
-                ),
-                new RaceOverlays(
-                    race,
-                    () => race.Skin.Value == "world" || HudSkinRegistry.DrawsRadar(race.Skin.Value),
-                    () => HudSkinRegistry.UsesClassicSkin(race.Skin.Value),
-                    () => race.StageSnap.Value
-                ),
-                new RaceMessages(race),
-                Sx.Show(
-                    () => HudSkinRegistry.ShowDefaultMessages(race.Skin.Value)
-                          && race.Message.Length > 0
-                          && !(race.Finished.Value
-                               && (race.ResultTitle.Value is not null
-                                   || race.ClientWon.Value
-                                   || race
-                                   .ClientLost.Value)),
-                    () => new HudScaleHost(
-                        GlassCardUi.CenterText(
-                            () => race.Message,
-                            24,
-                            colorAccessor: () => HudSkinRegistry.UsesClassicSkin(race.Skin.Value)
-                                ? new Color(0, 0, 0)
+                            HudSkinRegistry.BuildWithGamemodeWidgets(
+                                race,
+                                () => Sx.Switch(
+                                    race.Skin,
+                                    HudSkinRegistry.Branches(race),
+                                    () => HudSkinRegistry.BuildDefault(race)
+                                )
+                            ),
+                            new RaceOverlays(
+                                race,
+                                () => race.Skin.Value == "world" || HudSkinRegistry.DrawsRadar(race.Skin.Value),
+                                () => HudSkinRegistry.UsesClassicSkin(race.Skin.Value),
+                                () => race.StageSnap.Value
+                            ),
+                            new RaceMessages(race),
+                            Sx.Show(
+                                () => HudSkinRegistry.ShowDefaultMessages(race.Skin.Value)
+                                      && race.Message.Length > 0
+                                      && !(race.Finished.Value
+                                           && (race.ResultTitle.Value is not null
+                                               || race.ClientWon.Value
+                                               || race
+                                               .ClientLost.Value)),
+                                () => new HudScaleHost(
+                                    GlassCardUi.CenterText(
+                                        () => race.Message,
+                                        24,
+                                        colorAccessor: () => HudSkinRegistry.UsesClassicSkin(race.Skin.Value)
+                                            ? new Color(0, 0, 0)
                                 : Theme.TextSecondary
-                        )
-                    )
-                ),
-                Sx.Show(
-                    () => race.Finished.Value
-                          && (race.ResultTitle.Value is not null
-                              || race.ClientWon.Value
-                              || race.ClientLost
-                              .Value),
-                    () => new HudScaleHost(RaceFinishView.Banner(race, actions.Finish))
-                ),
-                    ]
+                                    )
+                                )
+                            ),
+                            Sx.Show(
+                                () => race.Finished.Value
+                                      && (race.ResultTitle.Value is not null
+                                          || race.ClientWon.Value
+                                          || race.ClientLost
+                                          .Value),
+                                () => new HudScaleHost(RaceFinishView.Banner(race, actions.Finish))
+                            ),
+                        ]
                     )
                 ),
                 Sx.Show(

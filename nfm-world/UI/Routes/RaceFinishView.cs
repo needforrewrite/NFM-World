@@ -31,36 +31,37 @@ internal static class RaceFinishView
                         gapRow: 8
                     ),
                     children: [
-                Sx.Text(
-                    style: () => Sx.TextStyles(
-                        fontFamily: FontFamily.Adventure,
-                        fontStyle: FontStyle.Bold | FontStyle.Italic,
-                        fontSize: 48,
-                        foregroundColor: HudSkinRegistry.UsesClassicSkin(race.Skin.Value) ? new Color(0, 0, 0) : Theme.MenuBlue,
-                        strokeColor: new Color(255, 255, 255),
-                        strokeWidth: 1.5f,
-                        horizontalAlignment: TextHorizontalAlignment.Center
-                    ),
-                    layout: () => Sx.Styles(width: 100.Percent(), flexShrink: 0),
-                    text: () => race.ResultTitle.Value ?? (race.ClientWon.Value ? "YOU WON!" : "YOU LOST!")
-                ),
-                Sx.Show(
-                    () => !string.IsNullOrWhiteSpace(race.StateText.Value),
-                    () => Sx.Text(
-                        style: () => Sx.TextStyles(
-                            fontSize: 20,
-                            fontStyle: FontStyle.Bold,
-                            foregroundColor: new Color(255, 255, 255),
-                            strokeColor: new Color(0, 0, 0),
-                            breakType: BreakType.Word,
-                            overflowBehavior: OverflowBehavior.ContinueVertically,
-                            horizontalAlignment: TextHorizontalAlignment.Center
+                        Sx.Text(
+                            style: () => Sx.TextStyles(
+                                fontFamily: FontFamily.Adventure,
+                                fontStyle: FontStyle.Bold | FontStyle.Italic,
+                                fontSize: 48,
+                                foregroundColor: HudSkinRegistry.UsesClassicSkin(race.Skin.Value) ? new Color(0, 0, 0) : Theme
+                                    .MenuBlue,
+                                strokeColor: new Color(255, 255, 255),
+                                strokeWidth: 1.5f,
+                                horizontalAlignment: TextHorizontalAlignment.Center
+                            ),
+                            layout: () => Sx.Styles(width: 100.Percent(), flexShrink: 0),
+                            text: () => race.ResultTitle.Value ?? (race.ClientWon.Value ? "YOU WON!" : "YOU LOST!")
                         ),
-                        layout: () => Sx.Styles(width: 100.Percent(), flexShrink: 0),
-                        text: () => race.StateText.Value ?? ""
-                    )
-                )
-                ]
+                        Sx.Show(
+                            () => !string.IsNullOrWhiteSpace(race.StateText.Value),
+                            () => Sx.Text(
+                                style: () => Sx.TextStyles(
+                                    fontSize: 20,
+                                    fontStyle: FontStyle.Bold,
+                                    foregroundColor: new Color(255, 255, 255),
+                                    strokeColor: new Color(0, 0, 0),
+                                    breakType: BreakType.Word,
+                                    overflowBehavior: OverflowBehavior.ContinueVertically,
+                                    horizontalAlignment: TextHorizontalAlignment.Center
+                                ),
+                                layout: () => Sx.Styles(width: 100.Percent(), flexShrink: 0),
+                                text: () => race.StateText.Value ?? ""
+                            )
+                        )
+                    ]
                 ),
                 Sx.Show(
                     () => finish?.CanContinue.Value == true,
@@ -156,23 +157,23 @@ internal static class RaceFinishView
                 Sx.View(
                     style: () => Sx.Styles(position: Position.Absolute, bottom: 16.Percent()),
                     children: [
-                    Button.Create(
-                        () => "CONTINUE",
-                        continueAction,
-                        style: () => Sx.Styles(
-                            backgroundColor: new Color(65, 70, 0, 235),
-                            borderColor: new Color(190, 205, 22),
-                            borderRadius: 12,
-                            paddingLeft: 20,
-                            paddingRight: 20
-                        ),
-                        textStyle: () => Sx.TextStyles(
-                            fontFamily: FontFamily.Adventure,
-                            fontSize: 24,
-                            foregroundColor: new Color(255, 224, 35)
+                        Button.Create(
+                            () => "CONTINUE",
+                            continueAction,
+                            style: () => Sx.Styles(
+                                backgroundColor: new Color(65, 70, 0, 235),
+                                borderColor: new Color(190, 205, 22),
+                                borderRadius: 12,
+                                paddingLeft: 20,
+                                paddingRight: 20
+                            ),
+                            textStyle: () => Sx.TextStyles(
+                                fontFamily: FontFamily.Adventure,
+                                fontSize: 24,
+                                foregroundColor: new Color(255, 224, 35)
+                            )
                         )
-                    )
-                ]
+                    ]
                 )
             ]
         );

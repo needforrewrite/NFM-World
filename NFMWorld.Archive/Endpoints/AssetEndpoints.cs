@@ -231,8 +231,8 @@ public static class AssetEndpoints
                     var escaped = Sql.LikeEscape(query.Trim());
                     var tagPattern = "%" + Sql.LikeEscape(AssetTags.SearchText(query.Trim())) + "%";
                     q = q.Where(a => EF.Functions.Like(a.Name, "%" + escaped + "%", "\\")
-                                     ||
-                                     EF.Functions.Like(a.TagsSearch!, tagPattern, "\\"));
+                                     || EF.Functions.Like(a.TagsSearch!, tagPattern, "\\")
+                    );
                 }
 
                 // Newest first by id: SQLite cannot ORDER BY a DateTimeOffset, and ids follow

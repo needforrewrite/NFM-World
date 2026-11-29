@@ -350,18 +350,18 @@ public static partial class GarageView
                 ),
                 entry.Enabled
                     ? null
-                    : Sx.View(
-                        name: () => "Garage home badge " + entry.Label,
-                        style: () => Sx.Styles(
-                            paddingLeft: 8,
-                            paddingRight: 8,
-                            paddingTop: 2,
-                            paddingBottom: 2,
-                            borderRadius: 9,
-                            backgroundColor: new Color(255, 179, 0, 60),
-                            flexShrink: 0
-                        ),
-                        children:
+                : Sx.View(
+                    name: () => "Garage home badge " + entry.Label,
+                    style: () => Sx.Styles(
+                        paddingLeft: 8,
+                        paddingRight: 8,
+                        paddingTop: 2,
+                        paddingBottom: 2,
+                        borderRadius: 9,
+                        backgroundColor: new Color(255, 179, 0, 60),
+                        flexShrink: 0
+                    ),
+                    children:
                         [
                             Sx.Text(
                                 style: () => Sx.TextStyles(
@@ -372,7 +372,7 @@ public static partial class GarageView
                                 text: () => "SOON"
                             )
                         ]
-                    )
+                )
             ]
         );
 
@@ -655,18 +655,18 @@ public static partial class GarageView
                 gapColumn: TileGap
             ),
             children: Enumerable.Range(0, GridColumns).Select(index => Sx.View(
-                style: () => Sx.Styles(
-                    width: 0,
-                    flexGrow: 1,
-                    minWidth: 0,
-                    flexShrink: 0,
-                    flexDirection: FlexDirection.Column,
-                    pointerEvents: index < cars.Length
-                ),
-                children: index < cars.Length
-                    ? CarCard(cars[index], cars[index].Collection, actions, fillWidth: true)
+                    style: () => Sx.Styles(
+                        width: 0,
+                        flexGrow: 1,
+                        minWidth: 0,
+                        flexShrink: 0,
+                        flexDirection: FlexDirection.Column,
+                        pointerEvents: index < cars.Length
+                    ),
+                    children: index < cars.Length
+                        ? CarCard(cars[index], cars[index].Collection, actions, fillWidth: true)
                     : null
-            )
+                )
             )
                 .ToArray()
         );
@@ -1229,7 +1229,7 @@ public static partial class GarageView
                     [
                         back is null
                             ? null
-                            : BackLink(back),
+                        : BackLink(back),
                         Sx.Text(
                             style: () => Sx.TextStyles(
                                 fontSize: back is null ? 34 : 26,

@@ -599,7 +599,7 @@ public static class SettingsView
                                 HudSkinRegistry.Branches(previewData),
                                 () => HudSkinRegistry.BuildDefault(previewData)
                             )
-                            : null,
+                        : null,
                         new HudSafeZoneGuide
                         {
                             Styles = Sx.Styles(
@@ -1014,7 +1014,7 @@ public static class SettingsView
             Row("Skin", HudSkinDropdown(config, options, set)),
             Description(() => options.Value?.HudSkins.FirstOrDefault(candidate => candidate.Id == config.Value?.HudSkin) is
                     { } skin
-                    ? $"{skin.Description}{(skin.Author.Length > 0 ? $" — {skin.Author}" : "")}"
+                        ? $"{skin.Description}{(skin.Author.Length > 0 ? $" — {skin.Author}" : "")}"
                     : ""
             ),
             Sx.View(
@@ -1201,9 +1201,9 @@ public static class SettingsView
                     style: () => Sx.Styles(alignSelf: Align.FlexStart),
                     children: SettingsButton("Choose Stage & Music", preview)
                 )
-                : Sx.View(
-                    style: () => Sx.Styles(flexDirection: FlexDirection.Column),
-                    children:
+            : Sx.View(
+                style: () => Sx.Styles(flexDirection: FlexDirection.Column),
+                children:
                     [
                         Row(
                             "Background Stage",
@@ -1220,7 +1220,7 @@ public static class SettingsView
                             )
                         )
                     ]
-                )
+            )
         ]
     );
 
@@ -1320,7 +1320,7 @@ public static class SettingsView
                 return stage == MenuPreferences.LastPlayedStage ? "Last played stage"
                     : names.GetValueOrDefault(stage)
                       ?? (NFMWorldLibrary.Radpack.RadpackReader.IsArchiveId(stage)
-                        ? "Public stage " + stage[^8..] : stage);
+                          ? "Public stage " + stage[^8..] : stage);
             },
             onPress: chooseStage,
             style: () => Sx.Styles(width: 220, minHeight: 32),

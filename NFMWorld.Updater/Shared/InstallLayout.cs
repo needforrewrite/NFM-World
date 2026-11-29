@@ -18,14 +18,12 @@ internal static class InstallLayout
     internal static string Key(string path) => path.Normalize().ToUpperInvariant();
 
     internal static bool Protected(string path) => path.Split('/')[0].Equals(Workspace, StringComparison.OrdinalIgnoreCase)
-                                                   ||
-        Under(path, "mods")
+                                                   || Under(path, "mods")
                                                    || Under(path, "data/cfg")
                                                    || Under(path, "data/music/custom");
 
     private static bool Under(string path, string prefix) => path.Equals(prefix, StringComparison.OrdinalIgnoreCase)
-                                                             ||
-        path.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase);
+                                                             || path.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase);
 
     internal static void ValidateRelative(string path)
     {
@@ -46,15 +44,13 @@ internal static class InstallLayout
             var stem = part.Split('.')[0].TrimEnd().ToUpperInvariant();
 
             if (stem is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$"
-                ||
-                (stem.Length == 4
-                 && (stem.StartsWith("COM", StringComparison.Ordinal)
-                     || stem.StartsWith(
-                         "LPT",
-                         StringComparison.Ordinal
-                     ))
-                 &&
-                 "0123456789¹²³".Contains(stem[3])))
+                || (stem.Length == 4
+                    && (stem.StartsWith("COM", StringComparison.Ordinal)
+                        || stem.StartsWith(
+                            "LPT",
+                            StringComparison.Ordinal
+                        ))
+                    && "0123456789¹²³".Contains(stem[3])))
 
                 throw new InvalidDataException($"Reserved package path: {path}");
         }
@@ -66,18 +62,19 @@ internal static class InstallLayout
         var candidate = Key(path);
 
         return candidate == parent
-               || candidate.StartsWith(Path.EndsInDirectorySeparator(parent)
-            ? parent : parent + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+               || candidate.StartsWith(
+                   Path.EndsInDirectorySeparator(parent)
+                       ? parent : parent + Path.DirectorySeparatorChar,
+                   StringComparison.Ordinal
+               );
     }
 
     internal static string CanonicalRoot(string input)
     {
         if (!Path.IsPathFullyQualified(input)
             || (OperatingSystem.IsWindows()
-                &&
-            (input.Length < 3 || !char.IsAsciiLetter(input[0]) || input[1] != ':' || input.AsSpan(2).Contains(':')))
-            ||
-            input.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(p => p is "." or ".."))
+                && (input.Length < 3 || !char.IsAsciiLetter(input[0]) || input[1] != ':' || input.AsSpan(2).Contains(':')))
+            || input.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(p => p is "." or ".."))
 
             throw new InvalidDataException("Expected an absolute local game installation path.");
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(input));
@@ -112,8 +109,7 @@ internal static class InstallLayout
                 if (OperatingSystem.IsWindows()
                     && (current.Length < 3
                         || current[1] != ':'
-                        ||
-                    new DriveInfo(Path.GetPathRoot(current)!).DriveType is DriveType.Network))
+                        || new DriveInfo(Path.GetPathRoot(current)!).DriveType is DriveType.Network))
 
                     throw new InvalidDataException("Game installation must be local.");
             }
@@ -203,8 +199,7 @@ internal static class InstallLayout
         var manifest = ReadJson(CheckedPath(root, Manifest), UpdateJson.Default.InstallManifest);
 
         if (manifest is not { Format: 1, Product: "NFMWorld", Files.Count: > 0 and <= MaxEntries }
-            ||
-            manifest.Tag != tag
+            || manifest.Tag != tag
             || manifest.Rid != rid
             || ReleaseChannel.ParseTag(tag) is null
             || ReleaseChannel.AssetName(rid) is null)
@@ -376,8 +371,7 @@ internal sealed class PackagePaths
         var key = InstallLayout.Key(path);
 
         if (_paths.TryGetValue(key, out var old)
-            &&
-            (old.Path != path || old.Directory != directory || (old.Explicit && explicitEntry)))
+            && (old.Path != path || old.Directory != directory || (old.Explicit && explicitEntry)))
 
             throw new InvalidDataException($"Conflicting package path: {path}");
         if (explicitEntry || !_paths.ContainsKey(key))

@@ -49,8 +49,7 @@ internal static class AlignHelper
 
         if (node.Style.Display == YogaDisplay.Flex
             && align == FlexAlign.Baseline
-            &&
-            FlexDirectionHelper.IsColumn(node.Style.FlexDirection))
+            && FlexDirectionHelper.IsColumn(node.Style.FlexDirection))
         {
             return FlexAlign.FlexStart;
         }
@@ -212,8 +211,7 @@ internal static class BaselineHelper
                 continue;
 
             if (AlignHelper.ResolveChildAlignment(node, child) == FlexAlign.Baseline
-                ||
-                child.IsReferenceBaseline)
+                || child.IsReferenceBaseline)
             {
                 baselineChild = child;
 
@@ -244,8 +242,7 @@ internal static class BaselineHelper
         foreach (var child in node.GetLayoutChildren())
         {
             if (child.Style.PositionType != FlexPositionType.Absolute
-                &&
-                child.Style.AlignSelf == FlexAlign.Baseline)
+                && child.Style.AlignSelf == FlexAlign.Baseline)
 
                 return true;
         }
@@ -276,8 +273,7 @@ internal static class PixelGridHelper
             scaledValue -= fractial;
         else
             scaledValue = scaledValue - fractial
-                          +
-                (!double.IsNaN(fractial) && (fractial > 0.5 || InexactEquals(fractial, 0.5)) ? 1.0 : 0.0);
+                          + (!double.IsNaN(fractial) && (fractial > 0.5 || InexactEquals(fractial, 0.5)) ? 1.0 : 0.0);
 
         if (double.IsNaN(scaledValue) || double.IsNaN(pointScaleFactor))
 
@@ -393,8 +389,7 @@ internal static class CacheHelper
     )
     {
         if ((YogaFloat.IsDefined(lastComputedHeight) && lastComputedHeight < 0)
-            ||
-            (YogaFloat.IsDefined(lastComputedWidth) && lastComputedWidth < 0))
+            || (YogaFloat.IsDefined(lastComputedWidth) && lastComputedWidth < 0))
 
             return false;
 
@@ -418,32 +413,40 @@ internal static class CacheHelper
         bool hasSameHeightSpec = lastHeightMode == heightMode && YogaFloat.InexactEquals(effectiveLastHeight, effectiveHeight);
 
         bool widthIsCompatible = hasSameWidthSpec
-                                 ||
-            SizeIsExactAndMatchesOldMeasuredSize(widthMode, availableWidth - marginRow, lastComputedWidth)
-                                 ||
-            OldSizeIsMaxContentAndStillFits(widthMode, availableWidth - marginRow, lastWidthMode, lastComputedWidth)
-                                 ||
-            NewSizeIsStricterAndStillValid(
-                widthMode,
-                availableWidth - marginRow,
-                lastWidthMode,
-                lastAvailableWidth,
-                lastComputedWidth
-            );
+                                 || SizeIsExactAndMatchesOldMeasuredSize(widthMode, availableWidth - marginRow, lastComputedWidth)
+                                 || OldSizeIsMaxContentAndStillFits(
+                                     widthMode,
+                                     availableWidth - marginRow,
+                                     lastWidthMode,
+                                     lastComputedWidth
+                                 )
+                                 || NewSizeIsStricterAndStillValid(
+                                     widthMode,
+                                     availableWidth - marginRow,
+                                     lastWidthMode,
+                                     lastAvailableWidth,
+                                     lastComputedWidth
+                                 );
 
         bool heightIsCompatible = hasSameHeightSpec
-                                  ||
-            SizeIsExactAndMatchesOldMeasuredSize(heightMode, availableHeight - marginColumn, lastComputedHeight)
-                                  ||
-            OldSizeIsMaxContentAndStillFits(heightMode, availableHeight - marginColumn, lastHeightMode, lastComputedHeight)
-                                  ||
-            NewSizeIsStricterAndStillValid(
-                heightMode,
-                availableHeight - marginColumn,
-                lastHeightMode,
-                lastAvailableHeight,
-                lastComputedHeight
-            );
+                                  || SizeIsExactAndMatchesOldMeasuredSize(
+                                      heightMode,
+                                      availableHeight - marginColumn,
+                                      lastComputedHeight
+                                  )
+                                  || OldSizeIsMaxContentAndStillFits(
+                                      heightMode,
+                                      availableHeight - marginColumn,
+                                      lastHeightMode,
+                                      lastComputedHeight
+                                  )
+                                  || NewSizeIsStricterAndStillValid(
+                                      heightMode,
+                                      availableHeight - marginColumn,
+                                      lastHeightMode,
+                                      lastAvailableHeight,
+                                      lastComputedHeight
+                                  );
 
         return widthIsCompatible && heightIsCompatible;
     }
@@ -459,8 +462,7 @@ internal static class CacheHelper
     )
         => sizeMode == SizingMode.FitContent
            && lastSizeMode == SizingMode.MaxContent
-           &&
-           (size >= lastComputedSize || YogaFloat.InexactEquals(size, lastComputedSize));
+           && (size >= lastComputedSize || YogaFloat.InexactEquals(size, lastComputedSize));
 
     private static bool NewSizeIsStricterAndStillValid(
         SizingMode sizeMode,
@@ -471,12 +473,10 @@ internal static class CacheHelper
     )
         => lastSizeMode == SizingMode.FitContent
            && sizeMode == SizingMode.FitContent
-           &&
-           YogaFloat.IsDefined(lastSize)
+           && YogaFloat.IsDefined(lastSize)
            && YogaFloat.IsDefined(size)
            && YogaFloat.IsDefined(lastComputedSize)
-           &&
-           lastSize > size
+           && lastSize > size
            && (lastComputedSize <= size || YogaFloat.InexactEquals(size, lastComputedSize));
 }
 
@@ -584,8 +584,7 @@ internal static class FlexLineHelper
             var child = layoutChildren[childIndex];
 
             if (child.Style.Display == YogaDisplay.None
-                ||
-                child.Style.PositionType == FlexPositionType.Absolute)
+                || child.Style.PositionType == FlexPositionType.Absolute)
 
                 continue;
 
@@ -613,12 +612,10 @@ internal static class FlexLineHelper
 
             if (sizeConsumedIncludingMinConstraint
                 + flexBasisWithMinAndMaxConstraints
-                +
-                    childMarginMainAxis
+                + childMarginMainAxis
                 + childLeadingGapMainAxis
                 > availableInnerMainDim
-                &&
-                isNodeFlexWrap
+                && isNodeFlexWrap
                 && itemsInFlow.Count > 0)
             {
                 break;
@@ -633,8 +630,7 @@ internal static class FlexLineHelper
             {
                 totalFlexGrowFactors += child.ResolveFlexGrow();
                 totalFlexShrinkScaledFactors += -child.ResolveFlexShrink()
-                    *
-                    YogaFloat.UnwrapOrDefault(child.Layout.ComputedFlexBasis);
+                    * YogaFloat.UnwrapOrDefault(child.Layout.ComputedFlexBasis);
             }
 
             itemsInFlow.Add(child);

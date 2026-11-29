@@ -25,17 +25,17 @@ public class ReplayBrowserViewTests
         string? opened = null;
         string? uploaded = null;
         using var mounted = Renderer.Mount(() => ReplayBrowserView.Build(
-            state,
-            new ReplayBrowserView.Actions(
-                id => opened = id,
-                id => uploaded = id,
-                () => { },
-                _ => { },
-                _ => { },
-                () => { },
-                () => { }
+                state,
+                new ReplayBrowserView.Actions(
+                    id => opened = id,
+                    id => uploaded = id,
+                    () => { },
+                    _ => { },
+                    _ => { },
+                    () => { },
+                    () => { }
+                )
             )
-        )
         );
 
         Click(mounted.Root, "Replay row second");
@@ -75,18 +75,18 @@ public class ReplayBrowserViewTests
         ];
         string? deleted = null;
         using var mounted = Renderer.Mount(() => ReplayBrowserView.Build(
-            state,
-            new ReplayBrowserView.Actions(
-                _ => { },
-                _ => { },
-                () => { },
-                _ => { },
-                _ => { },
-                () => { },
-                () => { },
-                Delete: id => deleted = id
+                state,
+                new ReplayBrowserView.Actions(
+                    _ => { },
+                    _ => { },
+                    () => { },
+                    _ => { },
+                    _ => { },
+                    () => { },
+                    () => { },
+                    Delete: id => deleted = id
+                )
             )
-        )
         );
 
         Click(mounted.Root, "Replay row first");
@@ -115,18 +115,18 @@ public class ReplayBrowserViewTests
         state.Entries.Value = [new("archive:42", "stage", "car", "1:00.000", "racer", true, false)];
         string? opened = null;
         using var mounted = Renderer.Mount(() => ReplayBrowserView.Build(
-            state,
-            new ReplayBrowserView.Actions(
-                id => opened = id,
-                _ => Assert.Fail("Uploaded online replay"),
-                () => { },
-                _ => { },
-                _ => { },
-                () => { },
-                () => { },
-                Delete: _ => Assert.Fail("Deleted online replay")
+                state,
+                new ReplayBrowserView.Actions(
+                    id => opened = id,
+                    _ => Assert.Fail("Uploaded online replay"),
+                    () => { },
+                    _ => { },
+                    _ => { },
+                    () => { },
+                    () => { },
+                    Delete: _ => Assert.Fail("Deleted online replay")
+                )
             )
-        )
         );
 
         Click(mounted.Root, "Replay row archive:42");
@@ -147,17 +147,17 @@ public class ReplayBrowserViewTests
         var state = new ReplayBrowserState();
         state.Entries.Value = [new("old", "stage", "car", "1:00.000", "Local only", false, false)];
         using var mounted = Renderer.Mount(() => ReplayBrowserView.Build(
-            state,
-            new ReplayBrowserView.Actions(
-                _ => Assert.Fail("Played incompatible replay"),
-                _ => Assert.Fail("Uploaded incompatible replay"),
-                () => { },
-                _ => { },
-                _ => { },
-                () => { },
-                () => { }
+                state,
+                new ReplayBrowserView.Actions(
+                    _ => Assert.Fail("Played incompatible replay"),
+                    _ => Assert.Fail("Uploaded incompatible replay"),
+                    () => { },
+                    _ => { },
+                    _ => { },
+                    () => { },
+                    () => { }
+                )
             )
-        )
         );
 
         Click(mounted.Root, "Replay row old");
@@ -184,17 +184,17 @@ public class ReplayBrowserViewTests
         string? opened = null;
         bool? online = null;
         using var mounted = Renderer.Mount(() => ReplayBrowserView.Build(
-            state,
-            new ReplayBrowserView.Actions(
-                id => opened = id,
-                _ => { },
-                () => { },
-                value => online = value,
-                _ => { },
-                () => { },
-                () => { }
+                state,
+                new ReplayBrowserView.Actions(
+                    id => opened = id,
+                    _ => { },
+                    () => { },
+                    value => online = value,
+                    _ => { },
+                    () => { },
+                    () => { }
+                )
             )
-        )
         );
         var navigation = new KeyboardNavigation();
         navigation.UpdateFocus(mounted.Root);

@@ -623,8 +623,10 @@ public class AssetCrudTests
 
         var response = await ReplaceAsync(client, id, StagePackage("a stage, not a car"), "replacement.radpack");
         Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
-        StringAssert.Contains((await response.Content.ReadFromJsonAsync<JsonElement>())
-            .GetProperty("error").GetString(), "not a Car"
+        StringAssert.Contains(
+            (await response.Content.ReadFromJsonAsync<JsonElement>())
+                .GetProperty("error").GetString(),
+            "not a Car"
         );
     }
 

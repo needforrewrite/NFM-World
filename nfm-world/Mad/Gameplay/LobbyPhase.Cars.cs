@@ -197,10 +197,10 @@ public partial class LobbyPhase
 
     private static CarColorSlot[] EffectiveColors(CarDetails details, IReadOnlyList<Color3?>? overrides)
         => details.Colors.Select(slot => new CarColorSlot(
-            slot.Slot,
-            overrides is not null && slot.Slot < overrides.Count && overrides[slot.Slot] is { } color
-                ? CarPaint.ClampColor(color) : slot.Color
-        )
+                slot.Slot,
+                overrides is not null && slot.Slot < overrides.Count && overrides[slot.Slot] is { } color
+                    ? CarPaint.ClampColor(color) : slot.Color
+            )
         ).ToArray();
 
     private IEnumerable<string> LobbyCarIdentities()

@@ -138,8 +138,7 @@ internal sealed class TypeModel
     public bool HasSerializationCallbacks =>
         OnSerializing.Count != 0
         || OnSerialized.Count != 0
-        ||
-        OnDeserializing.Count != 0
+        || OnDeserializing.Count != 0
         || OnDeserialized.Count != 0;
 }
 

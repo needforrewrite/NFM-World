@@ -44,13 +44,15 @@ internal sealed class RadarPolygonIndex
                 float.NegativeInfinity,
                 float.NegativeInfinity
             );
-            foreach (var (x, z) in polygons[i].Vertices)
-                bounds = bounds.Union(new Bounds(x, z, x, z));
+            foreach (var vec in polygons[i].Vertices)
+                bounds = bounds.Union(new Bounds(vec.X, vec.Y, vec.X, vec.Y));
             _bounds[i] = bounds;
         }
 
         if (_indices.Length != 0)
             Build(0, _indices.Length);
+
+        _nodes.TrimExcess();
     }
 
     private int Build(int start, int count)

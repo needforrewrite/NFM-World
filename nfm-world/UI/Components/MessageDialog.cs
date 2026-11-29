@@ -80,9 +80,13 @@ public static class MessageDialog
                                     () => button.Label,
                                     button.OnPress,
                                     active: () => selected.Value == index,
-                                    style: () => Sx.Styles(minWidth: 90, backgroundColor: selected.Value == index
-                                    ? Theme.MenuHighlight : Theme.MenuFill, borderColor: selected.Value == index
-                                    ? new Color(205, 227, 255) : Theme.MenuBorder),
+                                    style: () => Sx.Styles(
+                                        minWidth: 90,
+                                        backgroundColor: selected.Value == index
+                                            ? Theme.MenuHighlight : Theme.MenuFill,
+                                        borderColor: selected.Value == index
+                                            ? new Color(205, 227, 255) : Theme.MenuBorder
+                                    ),
                                     textStyle: () => Sx.TextStyles(
                                         fontSize: 13,
                                         fontStyle: FontStyle.Plain,

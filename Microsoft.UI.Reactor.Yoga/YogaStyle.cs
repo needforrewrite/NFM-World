@@ -228,25 +228,17 @@ internal sealed class YogaStyle
 
     public bool HorizontalInsetsDefined =>
         _position[(int)YogaEdge.Left].IsDefined
-        ||
-        _position[(int)YogaEdge.Right].IsDefined
-        ||
-        _position[(int)YogaEdge.All].IsDefined
-        ||
-        _position[(int)YogaEdge.Horizontal].IsDefined
-        ||
-        _position[(int)YogaEdge.Start].IsDefined
-        ||
-        _position[(int)YogaEdge.End].IsDefined;
+        || _position[(int)YogaEdge.Right].IsDefined
+        || _position[(int)YogaEdge.All].IsDefined
+        || _position[(int)YogaEdge.Horizontal].IsDefined
+        || _position[(int)YogaEdge.Start].IsDefined
+        || _position[(int)YogaEdge.End].IsDefined;
 
     public bool VerticalInsetsDefined =>
         _position[(int)YogaEdge.Top].IsDefined
-        ||
-        _position[(int)YogaEdge.Bottom].IsDefined
-        ||
-        _position[(int)YogaEdge.All].IsDefined
-        ||
-        _position[(int)YogaEdge.Vertical].IsDefined;
+        || _position[(int)YogaEdge.Bottom].IsDefined
+        || _position[(int)YogaEdge.All].IsDefined
+        || _position[(int)YogaEdge.Vertical].IsDefined;
 
     // ── Flex-direction-aware computed values ──
 
@@ -290,18 +282,14 @@ internal sealed class YogaStyle
         }
 
         return _dimensions[(int)YogaDimension.Width].IsPercent
-               ||
-               _minDimensions[(int)YogaDimension.Width].IsPercent
-               ||
-               _maxDimensions[(int)YogaDimension.Width].IsPercent;
+               || _minDimensions[(int)YogaDimension.Width].IsPercent
+               || _maxDimensions[(int)YogaDimension.Width].IsPercent;
     }
 
     public bool ResolvesAgainstOwnerHeight() =>
         _dimensions[(int)YogaDimension.Height].IsPercent
-        ||
-        _minDimensions[(int)YogaDimension.Height].IsPercent
-        ||
-        _maxDimensions[(int)YogaDimension.Height].IsPercent;
+        || _minDimensions[(int)YogaDimension.Height].IsPercent
+        || _maxDimensions[(int)YogaDimension.Height].IsPercent;
 
     // ── Computed position values ──
 

@@ -36,7 +36,8 @@ public static class CarWheels
         RimColor = appearance?.RimColor is { } color ? CarPaint.ClampColor(color) : null,
         Colors = CarPaint.NormalizeColors(appearance?.Colors),
         RimColors = appearance?.RimColors?.Select(color => color.HasValue
-            ? (Color3?)CarPaint.ClampColor(color.Value) : null).ToArray()
+            ? (Color3?)CarPaint.ClampColor(color.Value) : null
+        ).ToArray()
     };
 
     public static WheelAppearance Get(string id)
@@ -181,9 +182,9 @@ public static class CarWheels
             .Where(entry => entry.Wheel.Polys is null)
             .DistinctBy(entry => entry.Group)
             .Select(entry => new CarColorSlot(
-                CarPaint.SlotCount + entry.Group,
-                (entry.Wheel.Rims ?? rad.Rims ?? Rad3dRimsDef.Default).Color
-            )
+                    CarPaint.SlotCount + entry.Group,
+                    (entry.Wheel.Rims ?? rad.Rims ?? Rad3dRimsDef.Default).Color
+                )
             )
             .ToArray();
     }

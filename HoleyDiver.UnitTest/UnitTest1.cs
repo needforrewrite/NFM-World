@@ -2509,7 +2509,8 @@ public class Tests
                     expectedInput[result.Triangles[i]],
                     expectedInput[result.Triangles[i + 1]],
                     expectedInput[result.Triangles[i + 2]]
-                ]);
+                ]
+                );
             }
 
             for (int i = 0; i < result.Triangles.Length; i += 3)
@@ -2583,10 +2584,8 @@ public class Tests
         for (int offset = 0; offset < 3; offset++)
         {
             if (triangle1[offset] == triangle2[0]
-                &&
-                triangle1[(offset + 1) % 3] == triangle2[1]
-                &&
-                triangle1[(offset + 2) % 3] == triangle2[2])
+                && triangle1[(offset + 1) % 3] == triangle2[1]
+                && triangle1[(offset + 2) % 3] == triangle2[2])
             {
                 return true;
             }
@@ -2597,10 +2596,8 @@ public class Tests
         for (int offset = 0; offset < 3; offset++)
         {
             if (triangle1[offset] == triangle2[0]
-                &&
-                triangle1[(offset + 2) % 3] == triangle2[1]
-                &&
-                triangle1[(offset + 1) % 3] == triangle2[2])
+                && triangle1[(offset + 2) % 3] == triangle2[1]
+                && triangle1[(offset + 1) % 3] == triangle2[2])
             {
                 return true;
             }

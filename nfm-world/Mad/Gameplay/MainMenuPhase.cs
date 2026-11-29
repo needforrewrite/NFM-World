@@ -594,8 +594,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
             && EnableUiInput
             && _transitionTime < 0
             && _garage is null
-            &&
-            !_replaysOpen.Value
+            && !_replaysOpen.Value
             && !_myContentOpen.Value
             && !AccountView.IsOpen
             && !MainMenuView.HasBlockingOverlay)

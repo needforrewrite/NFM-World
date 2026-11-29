@@ -1323,8 +1323,12 @@ public static class LobbyView
                     : new Node[]
                     {
                         StandingLabel(PositionLabel(standing.Position + 1), 16, TextBlue),
-                        StandingLabel(standing.TotalLaps > 0
-                            ? $"{Math.Min(standing.Lap + 1, standing.TotalLaps)}/{standing.TotalLaps}" : "—", 14, TextBlue),
+                        StandingLabel(
+                            standing.TotalLaps > 0
+                                ? $"{Math.Min(standing.Lap + 1, standing.TotalLaps)}/{standing.TotalLaps}" : "—",
+                            14,
+                            TextBlue
+                        ),
                         StandingMeter(standing.PowerPercent, $"Lobby power {standing.Name}"),
                         StandingMeter(standing.DamagePercent, $"Lobby damage {standing.Name}", damage: true)
                     })
@@ -1690,7 +1694,7 @@ public static class LobbyView
             Sx.Show(
                 CanEdit,
                 () => field.IntegerInput
-                ? IntegerRuleInput(field, setting.RawValue ?? setting.Value, SetValue, $"Lobby game rule {field.Name}")
+                    ? IntegerRuleInput(field, setting.RawValue ?? setting.Value, SetValue, $"Lobby game rule {field.Name}")
                 : Controls.Dropdown(
                     () => labels,
                     () => selected,
@@ -1963,9 +1967,11 @@ public static class LobbyView
                                                 () => Math.Clamp(
                                                     lobby.BotCount.Value,
                                                     0,
-                                                    Math.Max(0, lobby.MaxPlayers.Value
-                                                             - 1
-                                                )
+                                                    Math.Max(
+                                                        0,
+                                                        lobby.MaxPlayers.Value
+                                                        - 1
+                                                    )
                                                 ),
                                                 index => actions.SetBots(index),
                                                 width: 380,
@@ -2135,20 +2141,20 @@ public static class LobbyView
     {
         var invalid = new Signal<bool>(false);
         var input = Sx.TextInput(style: () => Sx.Styles(
-            width: 82,
-            maxWidth: 100.Percent(),
-            paddingTop: 6,
-            paddingBottom: 6,
-            paddingLeft: 10,
-            paddingRight: 10,
-            backgroundColor: Theme.Surface,
-            borderTop: 1,
-            borderBottom: 1,
-            borderLeft: 1,
-            borderRight: 1,
-            borderColor: invalid.Value ? Theme.Danger : Border,
-            borderRadius: 6
-        )
+                width: 82,
+                maxWidth: 100.Percent(),
+                paddingTop: 6,
+                paddingBottom: 6,
+                paddingLeft: 10,
+                paddingRight: 10,
+                backgroundColor: Theme.Surface,
+                borderTop: 1,
+                borderBottom: 1,
+                borderLeft: 1,
+                borderRight: 1,
+                borderColor: invalid.Value ? Theme.Danger : Border,
+                borderRadius: 6
+            )
         );
         input.Name = name;
         input.SetText(currentValue);

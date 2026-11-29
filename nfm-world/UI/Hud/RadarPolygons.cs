@@ -36,23 +36,15 @@ internal static class RadarPolygons
             var polygon = polygons[i];
             var vertices = polygon.Vertices;
 
-            if (vertices.Count < 3)
-
-                continue;
-
-            var triangles = batch.Triangles[i];
-            var vertexCount = triangles?.Length ?? 3;
-            batch.EnsureCapacity(count + vertexCount);
+            batch.EnsureCapacity(count + 3);
             var minX = float.PositiveInfinity;
             var maxX = float.NegativeInfinity;
             var minY = float.PositiveInfinity;
             var maxY = float.NegativeInfinity;
 
-            for (var j = 0; j < vertexCount; j++)
+            for (var j = 0; j < 3; j++)
             {
-                var vertex = triangles == null
-                    ? new Vector2(vertices[j].X, vertices[j].Z)
-                    : triangles[j];
+                var vertex = batch.Triangles[i, j];
                 var p = RadarMap.ToRadar(vertex.X, vertex.Y, clientX, clientZ, sin, cos, centerX, centerY, size, range);
                 minX = MathF.Min(minX, p.X);
                 maxX = MathF.Max(maxX, p.X);
@@ -63,15 +55,14 @@ internal static class RadarPolygons
 
             if (maxX < centerX - half
                 || minX > centerX + half
-                ||
-                maxY < centerY - half
+                || maxY < centerY - half
                 || minY > centerY + half)
 
                 continue;
 
             var color = new Color(polygon.R, polygon.G, polygon.B, 255);
-            batch.Colors.AsSpan(count, vertexCount).Fill(color);
-            count += vertexCount;
+            batch.Colors.AsSpan(count, 3).Fill(color);
+            count += 3;
         }
 
         if (count != 0)
@@ -85,17 +76,14 @@ internal static class RadarPolygons
         public readonly RadarPolygonIndex Index;
 
         // Stage surfaces are already triangles. Tessellate exceptional polygons only once.
-        public readonly Vector2[]?[] Triangles;
+        public readonly Vector2[,] Triangles;
         public Vector2[] Positions = [];
         public Color[] Colors = [];
 
         public Batch(IReadOnlyList<MinimapPolygon> polygons)
         {
             Index = new RadarPolygonIndex(polygons);
-            Triangles = new Vector2[polygons.Count][];
-            for (var i = 0; i < polygons.Count; i++)
-                if (polygons[i].Vertices.Count > 3)
-                    Triangles[i] = Tessellate(polygons[i].Vertices);
+            Triangles = new Vector2[polygons.Count, 3];
         }
 
         public void EnsureCapacity(int count)

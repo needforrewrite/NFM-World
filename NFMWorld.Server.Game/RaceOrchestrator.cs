@@ -935,9 +935,12 @@ public class RaceOrchestrator : IDisposable
             session.CarReadings[reportedId] = (frame.RacePosition.Lap, frame.RacePosition.CheckpointInlap,
                 (byte)Math.Round(Math.Clamp((float)frame.Power, 0, 100)), frame.Damage);
             if (newlyWasted
-                && RaceWastedTracker.Message(session.PlayerInfos, reportedId, playerState.State
-                    .DamageSource
-            ) is { } message)
+                && RaceWastedTracker.Message(
+                    session.PlayerInfos,
+                    reportedId,
+                    playerState.State
+                        .DamageSource
+                ) is { } message)
                 SendSystemChat(session, message);
         }
 

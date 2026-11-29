@@ -135,8 +135,8 @@ public class HudSkinTests
     {
         Assert.ThrowsExactly<JsonException>(() => HudSkinDefinition.Parse(Manifest("custom", """{"fontSze":12}""")));
         Assert.ThrowsExactly<FormatException>(() => HudSkinDefinition.Parse(
-            Manifest("custom", """{"text":"hello"}""").Replace("\"version\":1", "\"version\":2")
-        )
+                Manifest("custom", """{"text":"hello"}""").Replace("\"version\":1", "\"version\":2")
+            )
         );
     }
 

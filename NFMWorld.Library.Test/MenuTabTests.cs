@@ -38,7 +38,11 @@ public class MenuTabTests
         [
             first = MenuTab.Create(() => "First", () => selected.Value == 0, () => selected.Value = 0),
             second = MenuTab.Create(() => "Second", () => selected.Value == 1, () => selected.Value = 1)
-        ]))));
+        ]
+        )
+        )
+            )
+        );
         var root = (View)mounted.Root;
         root.LayoutAndRender(new Vector2(800, 600));
         var navigation = new KeyboardNavigation();
@@ -61,12 +65,12 @@ public class MenuTabTests
         var label = new Signal<string>("Collection");
         View? tab = null;
         using var mounted = Renderer.Mount(() => tab = MenuTab.Create(
-            () => label.Value,
-            () => true,
-            () => { },
-            highlighted: () => highlighted.Value,
-            keyboardNavigation: false
-        )
+                () => label.Value,
+                () => true,
+                () => { },
+                highlighted: () => highlighted.Value,
+                keyboardNavigation: false
+            )
         );
         var text = tab!.Children.OfType<Text>().Single();
         var underline = tab.Children.OfType<View>().Single();

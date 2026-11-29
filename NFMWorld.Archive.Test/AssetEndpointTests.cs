@@ -697,8 +697,10 @@ public class AssetEndpointTests
 
         var response = await UploadAsync(client, writer.WrittenSpan.ToArray(), "radicalone.radpack", "radical one", "Car");
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
-        Assert.AreEqual("Car", (await response.Content.ReadFromJsonAsync<JsonElement>())
-            .GetProperty("asset").GetProperty("type").GetString()
+        Assert.AreEqual(
+            "Car",
+            (await response.Content.ReadFromJsonAsync<JsonElement>())
+                .GetProperty("asset").GetProperty("type").GetString()
         );
     }
 

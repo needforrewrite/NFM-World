@@ -114,12 +114,9 @@ internal sealed class YogaConfig
     public static bool ConfigUpdateInvalidatesLayout(YogaConfig oldConfig, YogaConfig newConfig)
     {
         return oldConfig._errata != newConfig._errata
-               ||
-               oldConfig._pointScaleFactor != newConfig._pointScaleFactor
-               ||
-               oldConfig._useWebDefaults != newConfig._useWebDefaults
-               ||
-               !ExperimentalFeaturesEqual(oldConfig, newConfig);
+               || oldConfig._pointScaleFactor != newConfig._pointScaleFactor
+               || oldConfig._useWebDefaults != newConfig._useWebDefaults
+               || !ExperimentalFeaturesEqual(oldConfig, newConfig);
     }
 
     private static bool ExperimentalFeaturesEqual(YogaConfig a, YogaConfig b)

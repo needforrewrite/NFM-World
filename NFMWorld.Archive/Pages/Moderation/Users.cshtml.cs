@@ -51,17 +51,17 @@ public sealed class UsersModel(ArchiveDbContext db) : ArchivePageModel(db)
             .OrderByDescending(u => u.Id)
             .Take(page + 1)
             .Select(u => new Row(
-                u.Id,
-                u.Username,
-                u.Role,
-                u.BannedUntil != null && u.BannedUntil > DateTimeOffset.UtcNow,
-                u.MutedUntil != null && u.MutedUntil > DateTimeOffset.UtcNow,
-                u.KickedUntil,
-                u.DeletionRequestedAt,
-                u.DeletedAt != null,
-                Db.Assets.Count(a => a.OwnerId == u.Id),
-                u.LastSeenAt
-            )
+                    u.Id,
+                    u.Username,
+                    u.Role,
+                    u.BannedUntil != null && u.BannedUntil > DateTimeOffset.UtcNow,
+                    u.MutedUntil != null && u.MutedUntil > DateTimeOffset.UtcNow,
+                    u.KickedUntil,
+                    u.DeletionRequestedAt,
+                    u.DeletedAt != null,
+                    Db.Assets.Count(a => a.OwnerId == u.Id),
+                    u.LastSeenAt
+                )
             )
             .ToListAsync();
 

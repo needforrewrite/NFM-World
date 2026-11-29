@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using Maxine.Extensions.Collections;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Hud;
@@ -33,12 +35,13 @@ public static class StageMinimap
 
                         continue;
 
-                    surfaces.Add(((a.Y + b.Y + c.Y) / 3, new MinimapPolygon(
-                        [(a.X, a.Z), (b.X, b.Z), (c.X, c.Z)],
-                        (byte)Math.Clamp((int)color.R, 0, 255),
-                        (byte)Math.Clamp((int)color.G, 0, 255),
-                        (byte)Math.Clamp((int)color.B, 0, 255)
-                    ))
+                    surfaces.Add(
+                        ((a.Y + b.Y + c.Y) / 3, new MinimapPolygon(
+                            [new Vector2(a.X, a.Z), new Vector2(b.X, b.Z), new Vector2(c.X, c.Z)],
+                            (byte)Math.Clamp((int)color.R, 0, 255),
+                            (byte)Math.Clamp((int)color.G, 0, 255),
+                            (byte)Math.Clamp((int)color.B, 0, 255)
+                        ))
                     );
                 }
             }

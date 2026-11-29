@@ -27,8 +27,7 @@ internal struct CachedMeasurement
     public bool Equals(CachedMeasurement other)
     {
         bool isEqual = WidthSizingMode == other.WidthSizingMode
-                       &&
-                       HeightSizingMode == other.HeightSizingMode;
+                       && HeightSizingMode == other.HeightSizingMode;
 
         if (!YogaFloat.IsUndefined(AvailableWidth) || !YogaFloat.IsUndefined(other.AvailableWidth))
             isEqual = isEqual && AvailableWidth == other.AvailableWidth;
@@ -164,12 +163,9 @@ internal sealed class LayoutResults
         for (int i = 0; i < 4; i++)
         {
             if (!YogaFloat.InexactEquals(_position[i], other._position[i])
-                ||
-                !YogaFloat.InexactEquals(_margin[i], other._margin[i])
-                ||
-                !YogaFloat.InexactEquals(_border[i], other._border[i])
-                ||
-                !YogaFloat.InexactEquals(_padding[i], other._padding[i]))
+                || !YogaFloat.InexactEquals(_margin[i], other._margin[i])
+                || !YogaFloat.InexactEquals(_border[i], other._border[i])
+                || !YogaFloat.InexactEquals(_padding[i], other._padding[i]))
 
                 return false;
         }

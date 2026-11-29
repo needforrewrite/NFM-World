@@ -491,12 +491,9 @@ namespace Poly2Tri
             outPoly = null;
 
             if (edgeBegin == null
-                ||
-                edgeEnd == null
-                ||
-                poly == null
-                ||
-                poly.Count < 3)
+                || edgeEnd == null
+                || poly == null
+                || poly.Count < 3)
             {
                 return;
             }
@@ -1950,15 +1947,13 @@ namespace Poly2Tri
                 for (int j = i + 1; j < numIntersections; ++j)
                 {
                     if (mIntersections[i].EdgeOne.EdgeStart.Equals(mIntersections[j].EdgeOne.EdgeStart)
-                        &&
-                        mIntersections[i].EdgeOne.EdgeEnd.Equals(mIntersections[j].EdgeOne.EdgeEnd))
+                        && mIntersections[i].EdgeOne.EdgeEnd.Equals(mIntersections[j].EdgeOne.EdgeEnd))
                     {
                         mIntersections[j].EdgeOne.EdgeStart = mIntersections[i].IntersectionPoint;
                     }
 
                     if (mIntersections[i].EdgeTwo.EdgeStart.Equals(mIntersections[j].EdgeTwo.EdgeStart)
-                        &&
-                        mIntersections[i].EdgeTwo.EdgeEnd.Equals(mIntersections[j].EdgeTwo.EdgeEnd))
+                        && mIntersections[i].EdgeTwo.EdgeEnd.Equals(mIntersections[j].EdgeTwo.EdgeEnd))
                     {
                         mIntersections[j].EdgeTwo.EdgeStart = mIntersections[i].IntersectionPoint;
                     }

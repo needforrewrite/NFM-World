@@ -276,9 +276,9 @@ public class LobbyHandshakeTests
                     for (var i = 0; i < perWriter; i++)
                     {
                         rig.Server.SendPacketToClient(
-                            rig.ClientIndex,
-                            new S2C_LobbyChatMessage { SenderId = Guid.Empty, Sender = "w", Message = $"{w}:{i}" }
-                        );
+                                rig.ClientIndex,
+                                new S2C_LobbyChatMessage { SenderId = Guid.Empty, Sender = "w", Message = $"{w}:{i}" }
+                            );
                     }
                 }
             )

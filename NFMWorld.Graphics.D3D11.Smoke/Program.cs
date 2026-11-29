@@ -929,10 +929,13 @@ internal static unsafe class Program
                 Pipelines[index] = (D3D11PipelineState)device.CreatePipeline(new PipelineDesc(
                     _modules[index],
                     _modules[index],
-                    [new VertexLayoutDesc([
-                        new VertexAttributeDesc("POSITION", 0, 0, VertexAttributeFormat.Float2),
-                        new VertexAttributeDesc("TEXCOORD", 0, 8, VertexAttributeFormat.Float2),
-                    ], 16)],
+                    [new VertexLayoutDesc(
+                        [
+                            new VertexAttributeDesc("POSITION", 0, 0, VertexAttributeFormat.Float2),
+                            new VertexAttributeDesc("TEXCOORD", 0, 8, VertexAttributeFormat.Float2),
+                        ],
+                        16
+                    )],
                     BlendStateDesc.Opaque,
                     DepthStencilStateDesc.None,
                     new RasterizerStateDesc(CullMode.None),
@@ -959,8 +962,11 @@ internal static unsafe class Program
                 [0, 0, 255, 255, 255, 255, 0, 255]
             );
             Wrap = device.CreateSampler(new SamplerDesc(TextureFilter.Point, TextureAddressMode.Wrap, TextureAddressMode.Wrap));
-            Clamp = device.CreateSampler(new SamplerDesc(TextureFilter.Point, TextureAddressMode.Clamp, TextureAddressMode
-                .Clamp
+            Clamp = device.CreateSampler(new SamplerDesc(
+                TextureFilter.Point,
+                TextureAddressMode.Clamp,
+                TextureAddressMode
+                    .Clamp
             )
             );
         }
@@ -1041,7 +1047,7 @@ internal static unsafe class Program
             device.ReadTexture(target.ColorTexture, 0, 0, 128, 16, pixels);
             (int R, int G, int B)[] expected =
                 [(255, 0, 0), (128, 0, 0), (0, 255, 0), (64, 64, 32),
-                 (128, 128, 32), (0, 0, 255), (255, 0, 0), (255, 0, 0)];
+                    (128, 128, 32), (0, 0, 255), (255, 0, 0), (255, 0, 0)];
 
             for (var draw = 0; draw < expected.Length; draw++)
             {

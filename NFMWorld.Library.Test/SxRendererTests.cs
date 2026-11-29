@@ -84,8 +84,8 @@ public class SxRendererTests
         var built = new List<string>();
 
         var mounted = Renderer.Mount(() => Sx.For(
-            () => items.Value,
-            (item, _) =>
+                () => items.Value,
+                (item, _) =>
             {
                 built.Add(item);
 
@@ -128,9 +128,9 @@ public class SxRendererTests
             : ["single", "multi", "back"];
 
         var mounted = Renderer.Mount(() => Sx.For(
-            each: Items,
-            row: (item, _) => Sx.Text(text: () => item)
-        )
+                each: Items,
+                row: (item, _) => Sx.Text(text: () => item)
+            )
         );
 
         var host = (View)mounted.Root;
@@ -161,14 +161,14 @@ public class SxRendererTests
         var reads = 0;
 
         using var mounted = Renderer.Mount(() => Sx.For(
-            each: () =>
+                each: () =>
             {
                 reads++;
 
                 return items.Value;
             },
-            row: (item, _) => Sx.Text(text: () => item)
-        )
+                row: (item, _) => Sx.Text(text: () => item)
+            )
         );
         Renderer.Flush();
         var before = reads;
@@ -192,15 +192,15 @@ public class SxRendererTests
         var probe = new Signal<int>(0);
         var runs = 0;
         using var mounted = Renderer.Mount(() => Sx.For(
-            each: () => items.Value,
-            row: (item, _) => Sx.Text(text: () =>
-                {
-                    runs++;
+                each: () => items.Value,
+                row: (item, _) => Sx.Text(text: () =>
+                    {
+                        runs++;
 
-                    return $"{item}{probe.Value}";
-                }
+                        return $"{item}{probe.Value}";
+                    }
+                )
             )
-        )
         );
         Renderer.Flush();
 
@@ -426,15 +426,15 @@ public class SxRendererTests
         var mounts = 0;
 
         var mounted = Renderer.Mount(() => Sx.Show(
-            () => visible.Value,
-            () =>
+                () => visible.Value,
+                () =>
             {
                 mounts++;
 
                 return Sx.Text(text: () => "on");
             },
-            () => Sx.Text(text: () => "off")
-        )
+                () => Sx.Text(text: () => "off")
+            )
         );
 
         Assert.AreEqual(1, mounts);
@@ -462,16 +462,16 @@ public class SxRendererTests
         var runs = 0;
 
         var mounted = Renderer.Mount(() => Sx.Show(
-            () => visible.Value,
-            () => Sx.Text(
-                text: () =>
-                {
-                    runs++;
+                () => visible.Value,
+                () => Sx.Text(
+                    text: () =>
+                    {
+                        runs++;
 
-                    return probe.Value.ToString();
-                }
+                        return probe.Value.ToString();
+                    }
+                )
             )
-        )
         );
 
         Renderer.Flush();
@@ -509,8 +509,8 @@ public class SxRendererTests
         var runs = 0;
 
         var mounted = Renderer.Mount(() => Sx.Switch(
-            tab,
-            new Dictionary<string, Func<Node>>
+                tab,
+                new Dictionary<string, Func<Node>>
                 {
                     ["a"] = () => Sx.Text(
                         text: () =>
@@ -529,7 +529,7 @@ public class SxRendererTests
                         }
                     ),
                 }
-        )
+            )
         );
 
         Renderer.Flush();
@@ -562,7 +562,7 @@ public class SxRendererTests
     public void CollectionsOfChildren_AreFlattened()
     {
         var mounted = Renderer.Mount(() => Sx.View(
-            children:
+                children:
                 [
                     new List<Node>
                     {
@@ -570,7 +570,7 @@ public class SxRendererTests
                         Sx.Text(text: () => "two"),
                     }
                 ]
-        )
+            )
         );
 
         var texts = ((View)mounted.Root).VisualChildren.OfType<Text>()
@@ -705,18 +705,18 @@ public class SxRendererTests
         );
 
         using var mounted = Renderer.Mount(() => Sx.Show(
-            () => menu.Value is not null,
-            () => Sx.View(children: (Func<object?>)(() => rows = Sx.View(
-                style: () => Sx.Styles(flexDirection: FlexDirection.Column),
-                children: menu.Value switch
+                () => menu.Value is not null,
+                () => Sx.View(children: (Func<object?>)(() => rows = Sx.View(
+                    style: () => Sx.Styles(flexDirection: FlexDirection.Column),
+                    children: menu.Value switch
                 {
                     "File" => new object[] { Action("New"), Action("Open") },
                     "Edit" => new object[] { Action("Undo") },
                     _ => new object[] { Action("Top down") }
                 }
-            ))
+                ))
             )
-        )
+            )
         );
 
         foreach (var (name, expected) in new[] { ("File", 2), ("Edit", 1), ("View", 1) })
@@ -767,22 +767,22 @@ public class SxRendererTests
         }
 
         using var mounted = Renderer.Mount(() => Sx.View(
-            style: () => Sx.Styles(width: 200, height: 200),
-            children: Sx.For(
-                each: () => new[] { menu.Value },
-                row: (page, _) =>
-                {
-                    builds++;
+                style: () => Sx.Styles(width: 200, height: 200),
+                children: Sx.For(
+                    each: () => new[] { menu.Value },
+                    row: (page, _) =>
+                    {
+                        builds++;
 
-                    return rows = Sx.View(
-                        style: () => Sx.Styles(width: 100, flexDirection: FlexDirection.Column),
-                        children: page == "File"
-                            ? new object[] { Action("New"), Action("Open") }
+                        return rows = Sx.View(
+                            style: () => Sx.Styles(width: 100, flexDirection: FlexDirection.Column),
+                            children: page == "File"
+                                ? new object[] { Action("New"), Action("Open") }
                             : new object[] { Action("Undo") }
-                    );
-                }
+                        );
+                    }
+                )
             )
-        )
         );
         var root = (View)mounted.Root;
 
@@ -878,8 +878,8 @@ public class SxRendererTests
         View? row = null;
 
         using var mounted = Renderer.Mount(() => Sx.View(
-            style: () => Sx.Styles(width: 200, height: 200),
-            children:
+                style: () => Sx.Styles(width: 200, height: 200),
+                children:
             [
                 (Func<object?>)(() =>
                 {
@@ -897,7 +897,7 @@ public class SxRendererTests
                     );
                 })
             ]
-        )
+            )
         );
 
         var root = (View)mounted.Root;
@@ -966,7 +966,9 @@ public class SxRendererTests
                     }
                 );
             })
-        ]));
+        ]
+            )
+        );
         Renderer.Flush();
 
         revision.Value++;
@@ -998,14 +1000,14 @@ public class SxRendererTests
             : [];
 
         using var mounted = Renderer.Mount(() => Sx.Show(
-            () => open.Value,
-            () => Sx.View(
-                children:
+                () => open.Value,
+                () => Sx.View(
+                    children:
                     [
                         (Func<object?>)(() => controls = Sx.View(children: [.. Options()]))
                     ]
+                )
             )
-        )
         );
 
         open.Value = true;
@@ -1034,19 +1036,19 @@ public class SxRendererTests
         var runs = 0;
 
         var mounted = Renderer.Mount(() => Sx.Show(
-            () => shown.Value,
-            () => Sx.For(
-                each: () => (IReadOnlyList<string>)["a", "b"],
-                row: (item, _) => Sx.Text(
-                    text: () =>
-                    {
-                        runs++;
+                () => shown.Value,
+                () => Sx.For(
+                    each: () => (IReadOnlyList<string>)["a", "b"],
+                    row: (item, _) => Sx.Text(
+                        text: () =>
+                        {
+                            runs++;
 
-                        return $"{item}{probe.Value}";
-                    }
+                            return $"{item}{probe.Value}";
+                        }
+                    )
                 )
             )
-        )
         );
 
         Renderer.Flush();

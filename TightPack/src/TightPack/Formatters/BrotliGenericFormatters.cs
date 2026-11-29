@@ -64,8 +64,7 @@ public sealed class BrotliFormatter<T> : TightPackFormatter<T>
         {
             TightPackSerializationException.ThrowMessage(
                 $"Compressed payload declares {uncompressedLength} bytes, over the "
-                +
-                $"{BrotliFormatter.DefaultDecompressionSizeLimit}-byte limit."
+                + $"{BrotliFormatter.DefaultDecompressionSizeLimit}-byte limit."
             );
         }
 

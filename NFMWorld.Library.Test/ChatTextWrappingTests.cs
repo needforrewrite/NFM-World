@@ -15,14 +15,14 @@ public class ChatTextWrappingTests
     {
         IBackend.Backend = new StageSelectViewTests.MetricsBackend();
         using var mounted = Renderer.Mount(() => Sx.Text(
-            style: () => Sx.TextStyles(
-                fontSize: 13,
-                breakType: BreakType.Character,
-                overflowBehavior: OverflowBehavior.ContinueVertically
-            ),
-            layout: () => Sx.Styles(width: 140),
-            text: () => "Racer: " + new string('f', 120)
-        )
+                style: () => Sx.TextStyles(
+                    fontSize: 13,
+                    breakType: BreakType.Character,
+                    overflowBehavior: OverflowBehavior.ContinueVertically
+                ),
+                layout: () => Sx.Styles(width: 140),
+                text: () => "Racer: " + new string('f', 120)
+            )
         );
         var text = (Text)mounted.Root;
         text.LayoutAndRender(new Vector2(140, 600));

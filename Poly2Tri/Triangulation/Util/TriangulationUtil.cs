@@ -255,12 +255,9 @@ namespace Poly2Tri
         public static bool RectsIntersect(Rect2D r1, Rect2D r2)
         {
             return (r1.Right > r2.Left)
-                   &&
-                    (r1.Left < r2.Right)
-                   &&
-                    (r1.Bottom > r2.Top)
-                   &&
-                    (r1.Top < r2.Bottom);
+                   && (r1.Left < r2.Right)
+                   && (r1.Bottom > r2.Top)
+                   && (r1.Top < r2.Bottom);
         }
 
 
@@ -317,16 +314,14 @@ namespace Poly2Tri
             double t1 = d1 * kOneOverD;
 
             if ((!firstIsSegment || ((t0 >= 0.0) && (t0 <= 1.0)))
-                &&
-                (!secondIsSegment || ((t1 >= 0.0) && (t1 <= 1.0)))
-                &&
-                (coincidentEndPointCollisions
-                 || (!MathUtil.AreValuesEqual(0.0, t0, epsilon)
-                     && !MathUtil.AreValuesEqual(
-                         0.0,
-                         t1,
-                         epsilon
-                     ))))
+                && (!secondIsSegment || ((t1 >= 0.0) && (t1 <= 1.0)))
+                && (coincidentEndPointCollisions
+                    || (!MathUtil.AreValuesEqual(0.0, t0, epsilon)
+                        && !MathUtil.AreValuesEqual(
+                            0.0,
+                            t1,
+                            epsilon
+                        ))))
             {
                 if (pIntersectionPt != null)
                 {

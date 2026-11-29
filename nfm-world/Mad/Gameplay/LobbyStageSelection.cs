@@ -36,10 +36,10 @@ internal static class LobbyStageSelection
         => items
             .Where(item => item.Eligible && item.ContentHash.Length > 0)
             .Select(item => new StageOption(
-                RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
-                string.IsNullOrWhiteSpace(item.Name) ? ShortHash(item.ContentHash) : item.Name,
-                item.AuthorByline
-            )
+                    RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
+                    string.IsNullOrWhiteSpace(item.Name) ? ShortHash(item.ContentHash) : item.Name,
+                    item.AuthorByline
+                )
             )
             .ToArray();
 
@@ -52,8 +52,11 @@ internal static class LobbyStageSelection
         state.Search.Value = "";
         StageSelectView.ClearSearch();
         Show(state, local);
-        Select(state, RadpackReader.IsArchiveId(selectedStage) || local.Any(option => option.Id == selectedStage)
-            ? selectedStage : "");
+        Select(
+            state,
+            RadpackReader.IsArchiveId(selectedStage) || local.Any(option => option.Id == selectedStage)
+                ? selectedStage : ""
+        );
     }
 
     /// <summary>

@@ -62,14 +62,14 @@ public static class GamemodeCatalog
         [.. ConfigProperties(gamemodeId)
             .Where(property => property.Options.Count > 0)
             .Select(property => new GamemodeConfigField(
-                property.Name,
-                property.Label,
-                [.. property.Options.Select(option => new GamemodeConfigChoice(option.Label, option.Value))],
-                IntegerInput: property.Type == typeof(int),
-                property.VisibleWhenProperty,
-                property.VisibleWhenValue,
-                property.InvertVisibility
-            )
+                    property.Name,
+                    property.Label,
+                    [.. property.Options.Select(option => new GamemodeConfigChoice(option.Label, option.Value))],
+                    IntegerInput: property.Type == typeof(int),
+                    property.VisibleWhenProperty,
+                    property.VisibleWhenValue,
+                    property.InvertVisibility
+                )
             )];
 }
 

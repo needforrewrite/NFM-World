@@ -317,7 +317,7 @@ public partial class StageLoader
                              ? VFS.ReadAllLines($"data/stages/{stageName}.txt")
                              : (LegacyAssets.LegacyAssetImporter.TryReadLocal("tracks", stageName)
                                 ?? LegacyAssets.LegacyAssetImporter.TryFetch("tracks", stageName)) is { } legacy
-                                 ? legacy.Split('\n').Select(l => l.TrimEnd('\r'))
+                                    ? legacy.Split('\n').Select(l => l.TrimEnd('\r'))
                                  : []);
 
         var line = "";

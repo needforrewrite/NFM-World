@@ -45,17 +45,17 @@ internal static class RaceChatView
                     () => Sx.View(
                         style: () => Sx.Styles(flexDirection: FlexDirection.Row, flexShrink: 0),
                         children: [
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 12,
-                                fontFamily: classic() ? FontFamily.Adventure : FontFamily.NotoSans,
-                                foregroundColor: classic() ? new Color(190, 245, 255) : Theme.MenuBlue
+                            Sx.Text(
+                                style: () => Sx.TextStyles(
+                                    fontSize: 12,
+                                    fontFamily: classic() ? FontFamily.Adventure : FontFamily.NotoSans,
+                                    foregroundColor: classic() ? new Color(190, 245, 255) : Theme.MenuBlue
+                                ),
+                                text: () => "Chat"
                             ),
-                            text: () => "Chat"
-                        ),
-                        Sx.View(style: () => Sx.Styles(flexGrow: 1)),
-                        Button.Create(() => "×", close, size: ButtonSize.Sm)
-                    ]
+                            Sx.View(style: () => Sx.Styles(flexGrow: 1)),
+                            Button.Create(() => "×", close, size: ButtonSize.Sm)
+                        ]
                     )
                 ),
                 Sx.Show(

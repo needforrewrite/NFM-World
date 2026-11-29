@@ -170,8 +170,7 @@ public static class ReplayView
             layout: () => Sx.Styles(maxWidth: 720),
             style: () => Sx.WrappingText(fontSize: 10, foregroundColor: Theme.TextFaint),
             text: () => $"Frame {state.Frame.Value + 1} / {state.TotalFrames.Value}   ·   "
-                        +
-                        "Space play/pause · ←/→ scrub · ,/. frame · 1-4 speed · C camera"
+                        + "Space play/pause · ←/→ scrub · ,/. frame · 1-4 speed · C camera"
         );
 
     private static double NextSpeed(double current)

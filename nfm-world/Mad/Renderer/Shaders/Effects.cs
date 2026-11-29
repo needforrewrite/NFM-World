@@ -333,10 +333,13 @@ internal static class Effects
         ThumbnailPipeline = graphicsDevice.CreatePipeline(new PipelineDesc(
             VertexShader: ThumbnailModule,
             PixelShader: ThumbnailModule,
-            VertexLayouts: [new VertexLayoutDesc([
-                new VertexAttributeDesc("POSITION", 0, 0, VertexAttributeFormat.Float2),
-                new VertexAttributeDesc("TEXCOORD", 0, 8, VertexAttributeFormat.Float2)
-            ], StrideInBytes: 16)],
+            VertexLayouts: [new VertexLayoutDesc(
+                [
+                    new VertexAttributeDesc("POSITION", 0, 0, VertexAttributeFormat.Float2),
+                    new VertexAttributeDesc("TEXCOORD", 0, 8, VertexAttributeFormat.Float2)
+                ],
+                StrideInBytes: 16
+            )],
             BlendState: BlendStateDesc.Opaque,
             DepthStencilState: DepthStencilStateDesc.None,
             RasterizerState: ScissorRasterizer

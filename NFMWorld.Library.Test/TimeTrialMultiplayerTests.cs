@@ -131,12 +131,12 @@ public class TimeTrialMultiplayerTests
                 new ClientGamemodeParameters
                 {
                     Players = Enumerable.Range(0, multiplayer ? 2 : 1).Select(i => new ClientSidePlayerInfo(
-                        $"Player {i}",
-                        _carName,
-                        new Color3(255, 0, 0),
-                        isBot: false,
-                        isClientPlayer: i == localSlot
-                    )
+                            $"Player {i}",
+                            _carName,
+                            new Color3(255, 0, 0),
+                            isBot: false,
+                            isClientPlayer: i == localSlot
+                        )
                     ).ToList()
                 },
                 Context

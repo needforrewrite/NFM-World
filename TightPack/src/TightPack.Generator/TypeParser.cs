@@ -849,8 +849,7 @@ internal static class TypeParser
 
     private static string Formatter(string name, ITypeSymbol[] arguments) =>
         $"new global::TightPack.Formatters.{name}<"
-        +
-        $"{string.Join(", ", arguments.Select(a => a.ToDisplayString(FullyQualified)))}>()";
+        + $"{string.Join(", ", arguments.Select(a => a.ToDisplayString(FullyQualified)))}>()";
 
     /// <summary>
     /// Records the formatters a wrapper formatter will look up at runtime, so this type registers
@@ -870,8 +869,7 @@ internal static class TypeParser
             {
                 model.DependentFormatters.Add(
                     "global::TightPack.TightPackFormatterProvider.Register("
-                    +
-                    $"new global::TightPack.TightPackableFormatter<{named.ToDisplayString(FullyQualified)}>());"
+                    + $"new global::TightPack.TightPackableFormatter<{named.ToDisplayString(FullyQualified)}>());"
                 );
             }
         }

@@ -33,12 +33,12 @@ public class SliderRangeTests
         var maxPlayers = new Signal<int>(1);
         var bots = new Signal<double>(0);
         using var mounted = Renderer.Mount(() => Controls.Slider(
-            () => bots.Value,
-            value => bots.Value = value,
-            0,
-            () => maxPlayers.Value - 1,
-            1
-        )
+                () => bots.Value,
+                value => bots.Value = value,
+                0,
+                () => maxPlayers.Value - 1,
+                1
+            )
         );
         var slider = (Component)mounted.Root;
         slider.LayoutAndRender(new Vector2(400, 40));
@@ -77,12 +77,12 @@ public class SliderRangeTests
         var capacity = new Signal<int>(0);
         double bots = 0;
         using var mounted = Renderer.Mount(() => Controls.Slider(
-            () => bots,
-            value => bots = value,
-            0,
-            () => capacity.Value,
-            1
-        )
+                () => bots,
+                value => bots = value,
+                0,
+                () => capacity.Value,
+                1
+            )
         );
         var root = (Component)mounted.Root;
         root.LayoutAndRender(new Vector2(400, 40));

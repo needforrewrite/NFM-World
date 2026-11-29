@@ -85,11 +85,11 @@ public class SignalsDotnetLeakTests
         PinScope();
 
         var mounted = Renderer.Mount(() => Sx.View(
-            style: () => Sx.Styles(width: 100.Percent()),
-            children: Enumerable.Range(0, 4)
-                .Select(i => (object?)Sx.Text(text: () => $"{value.Value}-{i}"))
-                .ToArray()
-        )
+                style: () => Sx.Styles(width: 100.Percent()),
+                children: Enumerable.Range(0, 4)
+                    .Select(i => (object?)Sx.Text(text: () => $"{value.Value}-{i}"))
+                    .ToArray()
+            )
         );
 
         for (var i = 0; i < 200; i++)

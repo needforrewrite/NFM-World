@@ -37,16 +37,17 @@ public class EditorControlsTests
         var fontSize = new Signal<float>(11);
         TextInput? field = null;
         using var mounted = Renderer.Mount(() => EditorControls.Modal(
-            () => open.Value,
-            () => EditorControls.DialogPanel(() =>
+                () => open.Value,
+                () => EditorControls.DialogPanel(() =>
             [
                 field = EditorControls.Field(
                     () => value.Value,
                     text => value.Value = text,
                     textStyle: () => Sx.TextStyles(fontSize: fontSize.Value)
                 )
-            ])
-        )
+            ]
+                )
+            )
         );
         Assert.IsNull(field);
         open.Value = true;
@@ -81,16 +82,16 @@ public class EditorControlsTests
         var selections = 0;
         var closes = 0;
         using var mounted = Renderer.Mount(() => Sx.View(
-            style: () => Sx.Styles(width: 400, height: 100, alignItems: Align.FlexStart),
-            children: EditorControls.DocumentTab(
-                () => "Document",
-                () => false,
-                () => selections++,
-                () => closes++,
-                appearance,
-                style: () => Sx.Styles(height: 32)
+                style: () => Sx.Styles(width: 400, height: 100, alignItems: Align.FlexStart),
+                children: EditorControls.DocumentTab(
+                    () => "Document",
+                    () => false,
+                    () => selections++,
+                    () => closes++,
+                    appearance,
+                    style: () => Sx.Styles(height: 32)
+                )
             )
-        )
         );
         var root = (View)mounted.Root;
         root.LayoutAndRender(new Vector2(400, 100));

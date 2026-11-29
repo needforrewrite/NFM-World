@@ -79,10 +79,10 @@ public partial class WorldGame
             "lobby-match-live" => new FixturePhase(() => LobbyMatchFixture(2)),
             "lobby-match-finished" => new FixturePhase(() => LobbyMatchFixture(3)),
             "main-menu" => new FixturePhase(() => MainMenuFixture(
-                config.TryGetProperty("signedIn", out var signedIn) && signedIn.GetBoolean(),
-                config.TryGetProperty("deletionPending", out var deletionPending) ? deletionPending.GetString() ?? "" : "",
-                config.TryGetProperty("updateFixture", out var update) && update.GetBoolean()
-            )
+                    config.TryGetProperty("signedIn", out var signedIn) && signedIn.GetBoolean(),
+                    config.TryGetProperty("deletionPending", out var deletionPending) ? deletionPending.GetString() ?? "" : "",
+                    config.TryGetProperty("updateFixture", out var update) && update.GetBoolean()
+                )
             ),
             "text-input" => new FixturePhase(TextInputFixture),
             "text-area" => new FixturePhase(TextAreaFixture),
@@ -314,7 +314,9 @@ public partial class WorldGame
             });
             File.WriteAllText(
                 Path.Combine(output, name + ".json"),
-                JsonSerializer.Serialize(layout, new JsonSerializerOptions
+                JsonSerializer.Serialize(
+                    layout,
+                    new JsonSerializerOptions
                 {
                     WriteIndented = true
                 }
@@ -748,9 +750,9 @@ public partial class WorldGame
         var stages = ids
             .Where(id => id.StartsWith(collection + "/", StringComparison.OrdinalIgnoreCase))
             .Select(id => new StageOption(
-                id,
-                names.TryGetValue(id, out var name) ? name : id[(id.LastIndexOf('/') + 1)..]
-            )
+                    id,
+                    names.TryGetValue(id, out var name) ? name : id[(id.LastIndexOf('/') + 1)..]
+                )
             )
             .ToArray();
 
@@ -766,9 +768,9 @@ public partial class WorldGame
                                  && name.Contains(search, StringComparison.OrdinalIgnoreCase))
                 )
                 .Select(id => new StageOption(
-                    id,
-                    names.TryGetValue(id, out var name) ? name : id[(id.LastIndexOf('/') + 1)..]
-                )
+                        id,
+                        names.TryGetValue(id, out var name) ? name : id[(id.LastIndexOf('/') + 1)..]
+                    )
                 )
                 .ToArray();
         }
@@ -1268,10 +1270,10 @@ public partial class WorldGame
             .Select(i => new StageOption(
                 // Each id has to be distinct: Sx.For keys rows by value, so a repeated id would
                 // collapse two rows into one and make a click target ambiguous.
-                "archive/" + i.ToString("x2") + new string('a', 62),
-                $"Public Stage {i}",
-                i % 4 == 0 ? "a-rather-long-author-name" : "another-author"
-            )
+                    "archive/" + i.ToString("x2") + new string('a', 62),
+                    $"Public Stage {i}",
+                    i % 4 == 0 ? "a-rather-long-author-name" : "another-author"
+                )
             )
             .ToArray();
 
@@ -1383,10 +1385,10 @@ public partial class WorldGame
                 "a-rather-long-author-name"
             )
         }.Concat(Enumerable.Range(1, 18).Select(i => new StageOption(
-            "archive/" + new string((char)('e' + i % 10), 64),
-            $"Public Stage {i}",
-            "another-author"
-        )
+                "archive/" + new string((char)('e' + i % 10), 64),
+                $"Public Stage {i}",
+                "another-author"
+            )
         )
         ).ToArray();
 
@@ -1778,14 +1780,14 @@ public partial class WorldGame
             )
         }.Concat(
             Enumerable.Range(1, 14).Select(i => new ReplayBrowserEntry(
-                $"data/tts/generated{i}.timetrial",
-                $"nfmm/stage{i % 6 + 1}",
-                "nfmm/radicalone",
-                $"{1 + i / 60}:{i % 60:00}.{i * 7 % 1000:000}",
-                "Local only",
-                true,
-                false
-            )
+                    $"data/tts/generated{i}.timetrial",
+                    $"nfmm/stage{i % 6 + 1}",
+                    "nfmm/radicalone",
+                    $"{1 + i / 60}:{i % 60:00}.{i * 7 % 1000:000}",
+                    "Local only",
+                    true,
+                    false
+                )
             )
         ).ToArray();
 
@@ -1813,14 +1815,14 @@ public partial class WorldGame
             )
         }.Concat(
             Enumerable.Range(1, 12).Select(i => new ReplayBrowserEntry(
-                $"archive:{50 - i}",
-                $"nfmm/stage{i % 6 + 1}",
-                "nfmm/radicalone",
-                $"{1 + i / 60}:{i % 60:00}.{i * 13 % 1000:000}",
-                $"driver{i}  ·  replay #{50 - i}",
-                true,
-                false
-            )
+                    $"archive:{50 - i}",
+                    $"nfmm/stage{i % 6 + 1}",
+                    "nfmm/radicalone",
+                    $"{1 + i / 60}:{i % 60:00}.{i * 13 % 1000:000}",
+                    $"driver{i}  ·  replay #{50 - i}",
+                    true,
+                    false
+                )
             )
         ).ToArray();
 
@@ -2014,13 +2016,13 @@ public partial class WorldGame
         else
             race.Racers.AddRange(
                 [
-                new HudRacer(1, "DragShot", 0.31f, false, false, 1),
-                new HudRacer(2, "You", 0.42f, true, false, 0),
-                new HudRacer(3, "Tornado", 0.66f, false, false, 2),
-                new HudRacer(4, "Mega", 0.91f, false, true, 3),
-                new HudRacer(5, "Drumstick", 0.12f, false, false, 4),
-                new HudRacer(6, "LaFerrari", 0.55f, false, true, 5)
-            ]
+                    new HudRacer(1, "DragShot", 0.31f, false, false, 1),
+                    new HudRacer(2, "You", 0.42f, true, false, 0),
+                    new HudRacer(3, "Tornado", 0.66f, false, false, 2),
+                    new HudRacer(4, "Mega", 0.91f, false, true, 3),
+                    new HudRacer(5, "Drumstick", 0.12f, false, false, 4),
+                    new HudRacer(6, "LaFerrari", 0.55f, false, true, 5)
+                ]
             );
 
         race.Markers.Clear();
@@ -2056,10 +2058,10 @@ public partial class WorldGame
 
         race.MapPolygons =
         [
-            new MinimapPolygon([(-5000, -1500), (5000, -1500), (5000, 1500)], 110, 110, 110),
-            new MinimapPolygon([(-5000, -1500), (5000, 1500), (-5000, 1500)], 110, 110, 110),
-            new MinimapPolygon([(-1500, -5000), (1500, -5000), (1500, 5000)], 145, 145, 145),
-            new MinimapPolygon([(-1500, -5000), (1500, 5000), (-1500, 5000)], 145, 145, 145)
+            new MinimapPolygon([new Vector2(-5000, -1500), new Vector2(5000, -1500), new Vector2(5000, 1500)], 110, 110, 110),
+            new MinimapPolygon([new Vector2(-5000, -1500), new Vector2(5000, 1500), new Vector2(-5000, 1500)], 110, 110, 110),
+            new MinimapPolygon([new Vector2(-1500, -5000), new Vector2(1500, -5000), new Vector2(1500, 5000)], 145, 145, 145),
+            new MinimapPolygon([new Vector2(-1500, -5000), new Vector2(1500, 5000), new Vector2(-1500, 5000)], 145, 145, 145)
         ];
         var node = RaceHudView.Build(
             new RaceHudView.Actions(

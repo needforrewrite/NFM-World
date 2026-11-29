@@ -265,7 +265,9 @@ internal static class DefaultFormatters
 
         // Safety net: a generated type works even if its registration never ran.
 
-        if (Array.Exists(type.GetInterfaces(), i =>
+        if (Array.Exists(
+            type.GetInterfaces(),
+            i =>
                 i.IsGenericType
                 && i.GetGenericTypeDefinition() == typeof(ITightPackable<>)
                 && i.GetGenericArguments()[0] == type

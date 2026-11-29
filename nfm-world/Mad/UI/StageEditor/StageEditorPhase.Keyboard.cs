@@ -183,16 +183,16 @@ public partial class StageEditorPhase
                     (fix64)(pieces.Average(p => (double)p.Position.Z))
                 );
                 _clipboard = pieces.Select(p => new ClipboardPiece(
-                    p.Rad,
-                    new f64Vector3(p.Position.X - centroid.X, p.Position.Y - centroid.Y, p.Position.Z - centroid.Z),
-                    p.Rotation,
-                    p.PiecePlacement.Type,
-                    p.PiecePlacement.NodeKind,
-                    p.PiecePlacement.IsSpecial,
-                    p.PiecePlacement.PileSeed,
-                    p.PiecePlacement.PileWidth,
-                    p.PiecePlacement.PileHeight
-                )
+                        p.Rad,
+                        new f64Vector3(p.Position.X - centroid.X, p.Position.Y - centroid.Y, p.Position.Z - centroid.Z),
+                        p.Rotation,
+                        p.PiecePlacement.Type,
+                        p.PiecePlacement.NodeKind,
+                        p.PiecePlacement.IsSpecial,
+                        p.PiecePlacement.PileSeed,
+                        p.PiecePlacement.PileWidth,
+                        p.PiecePlacement.PileHeight
+                    )
                 ).ToList();
             }
         }

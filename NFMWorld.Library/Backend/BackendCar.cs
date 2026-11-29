@@ -165,8 +165,7 @@ public partial class BackendCar : BackendGameObject
             if (current.Height == 0
                 || wheel.Ground > current.Ground
                 || wheel.Ground == current.Ground
-                &&
-                fix64.Abs(wheel.Position.X) + fix64.Abs(wheel.Width) * (fix64)0.4
+                && fix64.Abs(wheel.Position.X) + fix64.Abs(wheel.Width) * (fix64)0.4
                 > fix64.Abs(current.Position.X) + fix64.Abs(current.Width) * (fix64)0.4)
                 contacts[slot] = wheel;
         }

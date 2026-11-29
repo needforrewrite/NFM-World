@@ -37,8 +37,7 @@ internal static class Emitter
             // layout the analyzer got wrong fails loudly instead of writing padding bytes.
             w.Line(
                 "private static readonly bool __tightPackLayout = "
-                +
-                $"global::TightPack.TightPackBlit.VerifySize<{model.TypeName}>({model.BlittableSize});"
+                + $"global::TightPack.TightPackBlit.VerifySize<{model.TypeName}>({model.BlittableSize});"
             );
             w.Blank();
         }
@@ -146,16 +145,14 @@ internal static class Emitter
     {
         w.Open(
             $"static void global::TightPack.ITightPackable<{model.TypeName}>.Serialize<TBufferWriter>("
-            +
-            $"ref {WriterType} writer, in {model.TypeName} value)"
+            + $"ref {WriterType} writer, in {model.TypeName} value)"
         );
     }
 
     private static void BeginDeserialize(CodeWriter w, TypeModel model) =>
         w.Open(
             $"static void global::TightPack.ITightPackable<{model.TypeName}>.Deserialize("
-            +
-            "ref global::TightPack.TightPackReader reader, ref "
+            + "ref global::TightPack.TightPackReader reader, ref "
             + model.TypeName
             + " value)"
         );
@@ -179,8 +176,7 @@ internal static class Emitter
         w.Open($"if (__header != {model.Members.Count})");
         w.Line(
             "global::TightPack.TightPackSerializationException.ThrowInvalidMemberCount("
-            +
-            $"typeof({model.TypeName}), {model.Members.Count}, __header);"
+            + $"typeof({model.TypeName}), {model.Members.Count}, __header);"
         );
         w.Close();
         w.Blank();
@@ -227,8 +223,7 @@ internal static class Emitter
             // Share the outer state so a circular reference inside this member still resolves.
             w.Line(
                 "var __sw = new global::TightPack.TightPackWriter<global::TightPack.TightPackBufferWriter>("
-                +
-                "ref __scratch, writer.State, writer.Depth);"
+                + "ref __scratch, writer.State, writer.Depth);"
             );
 
             foreach (MemberModel member in model.Members)
@@ -269,8 +264,7 @@ internal static class Emitter
             // The instance exists before its members are read, so a cycle can resolve to it.
             w.Open(
                 "if (!reader.TryReadObjectReferenceHeader("
-                +
-                "out byte __header, out object __existing, out bool __isReference))"
+                + "out byte __header, out object __existing, out bool __isReference))"
             );
             w.Line("value = default;");
             w.Line("return;");
@@ -298,8 +292,7 @@ internal static class Emitter
                 w.Open($"if (__header != {model.Members.Count})");
                 w.Line(
                     "global::TightPack.TightPackSerializationException.ThrowInvalidMemberCount("
-                    +
-                    $"typeof({model.TypeName}), {model.Members.Count}, __header);"
+                    + $"typeof({model.TypeName}), {model.Members.Count}, __header);"
                 );
                 w.Close();
                 w.Blank();
@@ -497,8 +490,7 @@ internal static class Emitter
 
         w.Line(
             "global::TightPack.TightPackSerializationException.ThrowUnionValueNotMapped("
-            +
-            $"value.GetType(), typeof({model.TypeName}));"
+            + $"value.GetType(), typeof({model.TypeName}));"
         );
         w.Close();
         w.Blank();
@@ -525,8 +517,7 @@ internal static class Emitter
         w.Blank();
         w.Line(
             "global::TightPack.TightPackSerializationException.ThrowInvalidUnionTag("
-            +
-            $"__tag, typeof({model.TypeName}));"
+            + $"__tag, typeof({model.TypeName}));"
         );
         w.Close();
     }
@@ -644,10 +635,9 @@ internal static class Emitter
                 }
 
                 w.Line($"{target} = ({member.TypeName})("
-                       +
-                       string.Join(", ", Enumerable.Range(0, member.TupleElements.Count).Select(i => $"{tupleLocal}{i}"))
-                       +
-                       ");");
+                       + string.Join(", ", Enumerable.Range(0, member.TupleElements.Count).Select(i => $"{tupleLocal}{i}"))
+                       + ");"
+                );
 
                 break;
             default:
