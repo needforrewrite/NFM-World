@@ -544,32 +544,15 @@ public static class BackendGameSparker
 
         if (model is not null)
         {
+            // The package carries the author's display name as its file name, which nothing can
+            // resolve again; selection, paint and the race roster all look the car up by this.
+            if (RadpackReader.IsArchiveId(name))
+                model.FileName = identity;
+
             return _carFiles.GetOrAdd(
                 identity,
                 _ => (total + dynamic_models.Count + Interlocked.Increment(ref _nextCarFileIndex) - 1, model)
             );
-        }
-
-        // Read-only legacy import: a .radq the user dropped in data/legacy/cars first, then the
-        // original download host.
-
-        if ((LegacyAssets.LegacyAssetImporter.TryReadLocal("cars", name)
-             ?? LegacyAssets.LegacyAssetImporter.TryFetch("cars", name)) is { } legacyRad)
-        {
-            try
-            {
-                var rad = RadParser.ParseRad(legacyRad, name);
-                Logging.Info($"Imported legacy car '{name}' from .radq.");
-
-                return _carFiles.GetOrAdd(
-                    identity,
-                    _ => (total + dynamic_models.Count + Interlocked.Increment(ref _nextCarFileIndex) - 1, rad)
-                );
-            }
-            catch (Exception ex)
-            {
-                Logging.Info($"Error importing legacy car '{name}': {ex.Message}");
-            }
         }
 
         SentrySdk.CaptureMessage("No results for GetCar: " + name, SentryLevel.Warning);
