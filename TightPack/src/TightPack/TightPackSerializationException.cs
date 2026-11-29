@@ -19,7 +19,8 @@ public class TightPackSerializationException : Exception
     public static void ThrowNotRegistered(Type type) => throw NotRegistered(type);
 
     public static TightPackSerializationException NotRegistered(Type type) =>
-        new($"{type.FullName} has no registered formatter. Mark it [TightPackable], register one with "
+        new(
+            $"{type.FullName} has no registered formatter. Mark it [TightPackable], register one with "
             + "TightPackFormatterProvider.Register, or apply [TightPackCustomFormatter]."
         );
 
