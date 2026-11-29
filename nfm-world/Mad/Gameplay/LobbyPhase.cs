@@ -95,6 +95,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         Join: OnJoin,
         Leave: OnLeave,
         StartRace: OnStartRace,
+        SetReady: OnSetReady,
         Create: OnCreate,
         Refresh: OnRefresh,
         SendChat: OnSendChat,
@@ -115,7 +116,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         },
         SetBots: count => Lobby.BotCount.Value = Math.Clamp(count, 0, Lobby.MaxPlayers.Value - 1),
         SetConfig: OnSetConfig,
-        ApplyRulePreset: preset => Lobby.GamemodeConfig.Value = preset.Apply(Lobby.GamemodeFields.Value),
+        ApplyRulePreset: Lobby.ApplyRulePreset,
+        SaveRulePreset: OnSaveRulePreset,
         SetGameRule: OnSetGameRule,
         KickGamePlayer: OnKickGamePlayer,
         InviteGamePlayer: OnInviteGamePlayer,
@@ -387,6 +389,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                         .Where(session => MultiplayerContentPolicy.IsAcceptedGamemode(session.Gamemode))
                         .ToList();
                     Publish();
+                    RefreshCarPickerRestriction();
 
                     break;
 
@@ -788,7 +791,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             LiveStandingsFor(session),
             FinalStandingsFor(session),
             session.ClosesAtUnixMs,
-            session.RequiresInvite
+            session.RequiresInvite,
+            session.ReadyRevision
         );
     }
 
@@ -863,6 +867,9 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
 
                 continue;
 
+            if (field.Name == MultiplayerCarRestriction.RuleName)
+                value = MultiplayerCarRestriction.Find(value)?.Id ?? value;
+
             var label = field.Choices.FirstOrDefault(choice => choice.Value == value)?.Label ?? value;
             settings.Add(new UiState.LobbySessionSetting(field.Label, label, field, value));
         }
@@ -917,7 +924,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                         IsBot: false,
                         IsEmpty: false,
                         IsSelf: playerId == _player.Id,
-                        PlayerId: playerId
+                        PlayerId: playerId,
+                        IsReady: session.ReadyPlayers.Contains(playerId)
                     )
                 );
 
@@ -1139,8 +1147,27 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
     /// </summary>
     private void OnStartRace(uint id)
     {
-        if (CanAct && RequireRaceableCar())
+        if (CanAct && Lobby.CurrentSession.Value is { CanStart: true } session && session.Id == id && RequireRaceableCar())
             transport.SendPacketToServer(new C2S_LobbyStartRace { SessionId = id });
+    }
+
+    private void OnSetReady(bool ready)
+    {
+        if (!CanAct || Lobby.CurrentSession.Value is not { State: SessionState.NotStarted } session)
+
+            return;
+
+        if (ready && CarSelectionError(MenuHistory.LastPlayed.Car) is { } error)
+        {
+            SetStatus(error);
+
+            return;
+        }
+
+        transport.SendPacketToServer(new C2S_LobbyPlayerReadyState
+        {
+            SessionId = session.Id, IsReady = ready, ReadyRevision = session.ReadyRevision
+        });
     }
 
     /// <summary>
@@ -1400,8 +1427,52 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         Lobby.GamemodeFields.Value = fields;
 
         Lobby.GamemodeConfig.Value = GamemodeCatalog.DefaultRules(fields);
+        Lobby.ActiveSavedRulePreset.Value = null;
+
+        if (id == DefaultGamemodes.PvP)
+        {
+            try
+            {
+                Lobby.SavedRulePresets.Value = PvpRulePresetConfig.Read();
+            }
+            catch (Exception ex)
+            {
+                Logging.Warning($"Could not read PvP rule presets: {ex.Message}");
+                Lobby.SavedRulePresets.Value = [];
+            }
+        }
+
         if (id == DefaultGamemodes.TimeTrial)
             Lobby.BotCount.Value = 0;
+    }
+
+    private static string? OnSaveRulePreset(string name, string? previousName)
+    {
+        try
+        {
+            var presets = PvpRulePresetConfig.WithPreset(
+                PvpRulePresetConfig.Read(),
+                name,
+                previousName,
+                Lobby.GamemodeFields.Value,
+                Lobby.GamemodeConfig.Value
+            );
+            PvpRulePresetConfig.Write(presets);
+            Lobby.SavedRulePresets.Value = presets;
+            Lobby.ActiveSavedRulePreset.Value = name.Trim();
+
+            return null;
+        }
+        catch (ArgumentException ex)
+        {
+            return ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logging.Warning($"Could not save PvP rule presets: {ex.Message}");
+
+            return "Could not save the preset.";
+        }
     }
 
     private void OnSetGameRule(uint sessionId, string name, string value)

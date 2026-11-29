@@ -107,6 +107,73 @@ public class LobbyCreateTests
     }
 
     [TestMethod]
+    [DataRow("Wasting", "wasting", "1")]
+    [DataRow("Both", "both", "7")]
+    public void PvpDefaults_UseConvergingWallsAndNoFixing(string name, string constraint, string walls)
+    {
+        NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        var fields = GamemodeCatalog.ConfigFields(DefaultGamemodes.PvP);
+        var rules = GamemodeCatalog.PvpPresets.Single(preset => preset.Label == name).Apply(fields);
+
+        Assert.AreEqual(constraint, rules["constraint"]);
+        Assert.AreEqual(walls, rules["walls"]);
+        Assert.AreEqual("none", rules["fixing"]);
+    }
+
+    [TestMethod]
+    public void SavedPvpPresets_ReloadAndAllowUpdatesWithoutReplacingBuiltIns()
+    {
+        NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        var fields = GamemodeCatalog.ConfigFields(DefaultGamemodes.PvP);
+        var root = Directory.CreateTempSubdirectory("nfmw-pvp-presets-");
+        var fs = new NFMWorld.PhysicsFS.VirtualFS();
+        fs.MountWriteDestination(root.FullName);
+
+        try
+        {
+            var rules = GamemodeCatalog.DefaultRules(fields);
+            rules["laps"] = "5";
+            rules[MultiplayerCarRestriction.RuleName] = "elo-a";
+            var presets = PvpRulePresetConfig.WithPreset(PvpRulePresetConfig.Read(fs), "ELO Race", null, fields, rules);
+            PvpRulePresetConfig.Write(presets, fs);
+
+            var saved = PvpRulePresetConfig.Read(fs).Single();
+            Assert.AreEqual("5", saved.Apply(fields)["laps"]);
+            Assert.AreEqual("elo-a", saved.Apply(fields)[MultiplayerCarRestriction.RuleName]);
+
+            rules["laps"] = "8";
+            Assert.ThrowsExactly<ArgumentException>(() => PvpRulePresetConfig.WithPreset(presets, "both", null, fields, rules));
+            Assert.ThrowsExactly<ArgumentException>(
+                () => PvpRulePresetConfig.WithPreset(presets, "ELO Race", null, fields, rules)
+            );
+            presets = PvpRulePresetConfig.WithPreset(PvpRulePresetConfig.Read(fs), "ELO Grand Prix", saved.Name, fields, rules);
+            PvpRulePresetConfig.Write(presets, fs);
+            var updated = PvpRulePresetConfig.Read(fs).Single();
+            Assert.AreEqual("ELO Grand Prix", updated.Name);
+            Assert.AreEqual("8", updated.Apply(fields)["laps"]);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("nfmm-b+", "nfmm-b")]
+    [DataRow("nfmm-c+", "nfmm-c")]
+    [DataRow("nfmm-c-", "nfmm-c")]
+    public void SavedPvpPresets_UseTheGroupedNfmmRestriction(string oldId, string groupId)
+    {
+        NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        var fields = GamemodeCatalog.ConfigFields(DefaultGamemodes.PvP);
+        var field = fields.Single(field => field.Name == MultiplayerCarRestriction.RuleName);
+        Assert.IsFalse(field.Choices.Any(choice => choice.Value == oldId));
+
+        var preset = new SavedPvpRulePreset("Stock race", new() { [field.Name] = oldId });
+        Assert.AreEqual(groupId, preset.Apply(fields)[field.Name]);
+    }
+
+    [TestMethod]
     public void GamemodeCatalog_MissingPluginYieldsNoOptions()
     {
         NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);

@@ -247,6 +247,30 @@ public static class UiState
 
         /// <summary>Gamemode config values chosen in the create dialog, keyed by property name.</summary>
         public Signal<IReadOnlyDictionary<string, string>> GamemodeConfig { get; } = new(new Dictionary<string, string>());
+        public Signal<IReadOnlyList<SavedPvpRulePreset>> SavedRulePresets { get; } = new([]);
+        public Signal<string?> ActiveSavedRulePreset { get; } = new((string?)null);
+
+        public void ApplyRulePreset(int index)
+        {
+            var builtIns = GamemodeCatalog.PvpPresets;
+
+            if (index >= 0 && index < builtIns.Count)
+            {
+                ActiveSavedRulePreset.Value = null;
+                GamemodeConfig.Value = builtIns[index].Apply(GamemodeFields.Value);
+
+                return;
+            }
+
+            var saved = SavedRulePresets.Value;
+            index -= builtIns.Count;
+
+            if (index >= 0 && index < saved.Count)
+            {
+                ActiveSavedRulePreset.Value = saved[index].Name;
+                GamemodeConfig.Value = saved[index].Apply(GamemodeFields.Value);
+            }
+        }
 
         public void Reset()
         {
@@ -266,6 +290,8 @@ public static class UiState
             SelectedGamemode.Value = NFMWorldLibrary.Multiplayer.DefaultGamemodes.PvP;
             GamemodeFields.Value = [];
             GamemodeConfig.Value = new Dictionary<string, string>();
+            SavedRulePresets.Value = [];
+            ActiveSavedRulePreset.Value = null;
         }
     }
 
@@ -294,11 +320,15 @@ public static class UiState
         IReadOnlyList<LobbyStanding> LiveStandings,
         IReadOnlyList<LobbyStanding> FinalStandings,
         long ClosesAtUnixMs,
-        bool RequiresInvite = false
+        bool RequiresInvite = false,
+        uint ReadyRevision = 0
     )
     {
         public int EmptySlots => Math.Max(0, MaxPlayers - PlayerCount);
         public bool CanManage => IsCreator && IsMember && State == SessionState.NotStarted;
+        public bool IsSelfReady => Slots.Any(slot => slot.IsSelf && slot.IsReady);
+        public int UnreadyPlayers => Slots.Count(slot => !slot.IsEmpty && !slot.IsBot && !slot.IsReady);
+        public bool CanStart => CanManage && UnreadyPlayers == 0;
     }
 
     /// <summary>One row of the match lobby's live or final order.</summary>
@@ -335,7 +365,8 @@ public static class UiState
         bool IsBot,
         bool IsEmpty,
         bool IsSelf,
-        Guid PlayerId = default
+        Guid PlayerId = default,
+        bool IsReady = false
     );
 
     /// <summary>

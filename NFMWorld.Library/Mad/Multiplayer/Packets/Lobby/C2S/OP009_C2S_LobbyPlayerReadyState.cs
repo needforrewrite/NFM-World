@@ -16,4 +16,6 @@ public partial struct C2S_LobbyPlayerReadyState : IPacketClientToServer<C2S_Lobb
     /// <summary>Whether the player is ready to start.</summary>
     [TightPackOrder(1)]
     public required bool IsReady { get; set; }
+
+    [TightPackOrder(2)] public uint ReadyRevision { get; set; }
 }

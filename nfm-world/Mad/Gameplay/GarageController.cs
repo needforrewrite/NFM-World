@@ -6,6 +6,7 @@ using NFMWorld.UI.ViewModels;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Util;
@@ -51,6 +52,7 @@ internal sealed class GarageController
     private readonly bool _quickSelect;
     private readonly string _confirmLabel;
     private readonly Func<string, string?>? _getSelectionError;
+    private readonly MultiplayerCarRestriction? _carRestriction;
     private bool _painting;
     private long _lastPaintChange;
     private readonly Dictionary<string, Rad3d> _changedCarThumbnails = new(StringComparer.OrdinalIgnoreCase);
@@ -66,7 +68,8 @@ internal sealed class GarageController
         Func<BackendCar, CarVisual?>? visualOf = null,
         bool quickSelect = false,
         string confirmLabel = "Race",
-        Func<string, string?>? getSelectionError = null
+        Func<string, string?>? getSelectionError = null,
+        MultiplayerCarRestriction? carRestriction = null
     )
     {
         _sceneCars = sceneCars;
@@ -75,6 +78,7 @@ internal sealed class GarageController
         _quickSelect = quickSelect;
         _confirmLabel = confirmLabel;
         _getSelectionError = getSelectionError;
+        _carRestriction = carRestriction;
 
         if (currentCar == null)
 
@@ -575,6 +579,10 @@ internal sealed class GarageController
     /// </summary>
     private void SelectCar(string collection, string fileName)
     {
+        if (!AllowsCar(fileName))
+
+            return;
+
         if (collection == GarageView.OnlineCategory)
         {
             _ = PrepareOnlineCarAsync(fileName);
@@ -607,6 +615,10 @@ internal sealed class GarageController
 
     private void SetCategory(string category)
     {
+        if (_carRestriction is not null && !CategoryIds().Contains(category))
+
+            return;
+
         CarPaint.Flush();
         GarageView.ClearSearch();
         _onlineCancellation?.Cancel();
@@ -656,11 +668,12 @@ internal sealed class GarageController
                 .ToArray();
             if (_quickSelect
                 && UiState.Garage.CurrentCar.Value is { } selected
+                && AllowsCar(selected.FileName)
                 && !UiState.Garage.Collections.Value.SelectMany(collection => collection.Cars)
                 .Any(car => car.FileName == selected.FileName))
                 UiState.Garage.Collections.Value = UiState.Garage.Collections.Value
                     .Append(new CarCollectionViewModel(selected.Collection, [selected])).ToArray();
-            foreach (var car in BackendGameSparker.cars.Values.SelectMany(cars => cars).Where(BackendCar.IsDrivable))
+            foreach (var car in BackendGameSparker.cars.Values.SelectMany(cars => cars).Where(IsBrowsableCar))
                 CarThumbnails.Request(car.FileName, car);
 
             return;
@@ -680,7 +693,7 @@ internal sealed class GarageController
             new CarCollectionViewModel(category, DrivableViews(cars, category))
         ];
 
-        foreach (var car in cars.Where(BackendCar.IsDrivable))
+        foreach (var car in cars.Where(IsBrowsableCar))
             CarThumbnails.Request(car.FileName, car);
     }
 
@@ -688,21 +701,26 @@ internal sealed class GarageController
     /// Every installed collection with at least one car the physics can build, then the
     /// archive. An unfinished editor model has no wheels, so it can never be a car here.
     /// </summary>
-    private static IReadOnlyList<string> CategoryIds()
+    private IReadOnlyList<string> CategoryIds()
     {
         var ids = BackendGameSparker.cars
-            .Where(kv => kv.Value.Any(BackendCar.IsDrivable))
+            .Where(kv => kv.Value.Any(IsBrowsableCar))
             .Select(kv => kv.Key.ToString())
             .ToList();
         ids.Insert(0, GarageView.AllCategory);
-        ids.Add(GarageView.OnlineCategory);
+        if (_carRestriction is null)
+            ids.Add(GarageView.OnlineCategory);
 
         return ids;
     }
 
-    private static CarStatsViewModel[] DrivableViews(IEnumerable<Rad3d> cars, string collection)
+    private bool AllowsCar(string fileName) => _carRestriction?.Allows(fileName) != false;
+
+    private bool IsBrowsableCar(Rad3d car) => BackendCar.IsDrivable(car) && AllowsCar(car.FileName);
+
+    private CarStatsViewModel[] DrivableViews(IEnumerable<Rad3d> cars, string collection)
         => cars
-            .Where(BackendCar.IsDrivable)
+            .Where(IsBrowsableCar)
             .Select(car => new CarStatsViewModel(
                     car.FileName,
                     car.Stats.Name,

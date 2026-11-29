@@ -317,7 +317,9 @@ public class LobbyPacketTests
                             DamagePercent = 100
                         }
                     ],
-                    ClosesAtUnixMs = 1_700_000_000_000
+                    ClosesAtUnixMs = 1_700_000_000_000,
+                    ReadyPlayers = [bot.Id],
+                    ReadyRevision = 3
                 }
             ]
         };
@@ -342,6 +344,17 @@ public class LobbyPacketTests
         Assert.AreEqual<byte?>(25, final.PowerPercent);
         Assert.AreEqual<byte?>(100, final.DamagePercent);
         Assert.AreEqual(1_700_000_000_000, session.ClosesAtUnixMs);
+        CollectionAssert.AreEqual(new[] { bot.Id }, session.ReadyPlayers);
+        Assert.AreEqual(3u, session.ReadyRevision);
+    }
+
+    [TestMethod]
+    public void ReadyRequest_CarriesTheRulesRevision()
+    {
+        var packet = RoundTrip(new C2S_LobbyPlayerReadyState { SessionId = 9, IsReady = true, ReadyRevision = 3 }, 9);
+        Assert.AreEqual(9u, packet.SessionId);
+        Assert.IsTrue(packet.IsReady);
+        Assert.AreEqual(3u, packet.ReadyRevision);
     }
 
     [TestMethod]

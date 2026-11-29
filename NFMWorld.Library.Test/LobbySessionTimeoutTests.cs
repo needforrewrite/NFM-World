@@ -80,6 +80,11 @@ public class LobbySessionTimeoutTests
         Assert.IsNotNull(sessions.JoinSession(2, session.Id).Joined);
         Assert.IsFalse(session.Players.Keys.Intersect(session.Bots.Keys).Any());
         Assert.IsNull(sessions.JoinSession(3, session.Id).Joined);
+        Assert.IsFalse(sessions.StartRace(1, session.Id));
+        Assert.IsTrue(sessions.SetPlayerReady(1, session.Id, true, session.ReadyRevision));
+        Assert.IsFalse(sessions.StartRace(1, session.Id));
+        Assert.IsTrue(sessions.SetPlayerReady(2, session.Id, true, session.ReadyRevision));
+        Assert.IsFalse(sessions.StartRace(2, session.Id));
         Assert.IsTrue(sessions.StartRace(1, session.Id));
         Assert.AreEqual(4, session.Players.Count + session.Bots.Count);
         CollectionAssert.AreEquivalent(botIds, session.Bots.Values.Select(bot => bot.Id).ToArray());
@@ -169,6 +174,58 @@ public class LobbySessionTimeoutTests
         }
     }
 
+    [TestMethod, DoNotParallelize]
+    public void NfmmRestrictions_AllowAndAssignCarsByClassLetter()
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        const string bPlus = "mustang", b = "drifter", cMinus = "nimi", cPlus = "maxrevenge", c = "canyenaro";
+        Rad3d LoadCar(string name) => RadParser.ParseRad(
+            TheVFS.VFS.ReadAllText($"data/models/nfmm/cars/{name}.rad"),
+            $"nfmm/{name}"
+        );
+
+        var stock = BackendGameSparker.cars;
+        var previous = stock.GetValueOrDefault(Collection.NFMM);
+        stock[Collection.NFMM] = [LoadCar(bPlus), LoadCar(b), LoadCar(cMinus), LoadCar(cPlus), LoadCar(c)];
+
+        try
+        {
+            var classB = MultiplayerCarRestriction.Find("nfmm-b")!;
+            var classC = MultiplayerCarRestriction.Find("nfmm-c")!;
+            Assert.IsTrue(classB.Allows($"nfmm/{b}"));
+            Assert.IsTrue(classB.Allows($"nfmm/{bPlus}"));
+            Assert.IsFalse(classC.Allows($"nfmm/{bPlus}"));
+            Assert.IsTrue(classC.Allows($"nfmm/{c}"));
+            Assert.IsTrue(classC.Allows($"nfmm/{cPlus}"));
+            Assert.IsTrue(classC.Allows($"nfmm/{cMinus}"));
+
+            var players = new PlayerRegistry();
+            players.GetOrAdd(1, ClientState.Connected);
+            var sessions = new SessionManager(new StubTransport(), players);
+            const string rule = MultiplayerCarRestriction.RuleName;
+            var session = sessions.CreateSession(
+                1,
+                "nfmm/road",
+                4,
+                DefaultGamemodes.PvP,
+                new() { [rule] = "nfmm-b+" },
+                bots: 1
+            )!;
+            Assert.AreEqual("nfmm-b", session.GamemodeParameters[rule]);
+            Assert.AreEqual($"nfmm/{bPlus}", session.Bots[1].CarName);
+            Assert.IsTrue(sessions.SetGameRule(1, session.Id, rule, "nfmm-c+"));
+            Assert.AreEqual("nfmm-c", session.GamemodeParameters[rule]);
+            Assert.AreEqual($"nfmm/{cMinus}", session.Bots[1].CarName);
+        }
+        finally
+        {
+            if (previous is null)
+                stock.Remove(Collection.NFMM);
+            else
+                stock[Collection.NFMM] = previous;
+        }
+    }
+
     [TestMethod]
     public void CreatorLeavingBeforeStart_HandsReservedBotsToTheStartingHuman()
     {
@@ -179,6 +236,7 @@ public class LobbySessionTimeoutTests
         var session = sessions.CreateSession(1, "nfmm/road", 4, DefaultGamemodes.PvP, bots: 2)!;
         sessions.JoinSession(2, session.Id);
         sessions.LeaveSession(1, session.Id);
+        Assert.IsTrue(sessions.SetPlayerReady(2, session.Id, true, session.ReadyRevision));
         Assert.IsTrue(sessions.StartRace(2, session.Id));
         Assert.IsTrue(session.Bots.Values.All(bot => bot.OwnerId == remaining.Id));
     }
@@ -200,6 +258,7 @@ public class LobbySessionTimeoutTests
     {
         var (sessions, _, sessionId) = CreateSession();
 
+        Assert.IsTrue(sessions.SetPlayerReady(1, sessionId, true, 0));
         Assert.IsTrue(sessions.StartRace(1, sessionId));
         Assert.AreEqual(SessionState.Started, sessions.Get(sessionId)!.State);
         Assert.IsNull(

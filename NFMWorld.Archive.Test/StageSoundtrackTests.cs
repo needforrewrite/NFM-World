@@ -28,11 +28,13 @@ public class StageSoundtrackTests
         );
 
         var page = await client.GetStringAsync($"/asset/{asset.Id}");
-        const string player = "<section class=\"asset-soundtrack\"";
+        const string player = "<div class=\"asset-soundtrack\">";
         var playerStart = page.IndexOf(player, StringComparison.Ordinal);
         var viewerStart = page.IndexOf("id=\"preview-host\"", StringComparison.Ordinal);
         Assert.IsTrue(playerStart >= 0);
         Assert.AreEqual(playerStart, page.LastIndexOf(player, StringComparison.Ordinal));
+        StringAssert.Contains(page, "<audio controls preload=\"none\" aria-label=\"Soundtrack preview\"");
+        Assert.IsFalse(page.Contains(">Soundtrack preview<", StringComparison.Ordinal));
 
         if (hasViewer)
         {
@@ -60,7 +62,7 @@ public class StageSoundtrackTests
         });
 
         var page = await client.GetStringAsync($"/asset/{asset.Id}");
-        Assert.IsFalse(page.Contains("Soundtrack preview"));
+        Assert.IsFalse(page.Contains("class=\"asset-soundtrack\"", StringComparison.Ordinal));
         var url = $"/assets/{asset.ContentHash}/soundtrack";
         Assert.AreEqual(HttpStatusCode.NotFound, (await client.GetAsync(url)).StatusCode);
     }

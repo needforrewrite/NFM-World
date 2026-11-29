@@ -875,6 +875,7 @@ public partial class WorldGame
                 Join: _ => { },
                 Leave: () => { },
                 StartRace: _ => { },
+                SetReady: _ => { },
                 Create: () => { },
                 Refresh: () => { },
                 SendChat: _ => { },
@@ -925,13 +926,15 @@ public partial class WorldGame
                 SetBots: value => lobby.BotCount.Value = value,
                 SetConfig: (name, value) => lobby.GamemodeConfig.Value =
                     new Dictionary<string, string>(lobby.GamemodeConfig.Value) { [name] = value },
-                ApplyRulePreset: preset => lobby.GamemodeConfig.Value = preset.Apply(lobby.GamemodeFields.Value),
+                ApplyRulePreset: lobby.ApplyRulePreset,
+                SaveRulePreset: (name, previous) => SaveHarnessRulePreset(lobby, name, previous),
                 SetGameRule: (_, _, _) => { },
                 KickGamePlayer: (_, _) => { },
                 InviteGamePlayer: (_, _) => { },
                 SetGamemode: id =>
                 {
                     lobby.SelectedGamemode.Value = id;
+                    lobby.ActiveSavedRulePreset.Value = null;
                     SeedGamemodeConfig(lobby);
                 },
                 ChangeCar: () => { },
@@ -1205,11 +1208,41 @@ public partial class WorldGame
         return lobby;
     }
 
+    private static string? SaveHarnessRulePreset(UiState.LobbyState lobby, string name, string? previousName)
+    {
+        try
+        {
+            lobby.SavedRulePresets.Value = NFMWorldLibrary.Plugins.PvpRulePresetConfig.WithPreset(
+                lobby.SavedRulePresets.Value,
+                name,
+                previousName,
+                lobby.GamemodeFields.Value,
+                lobby.GamemodeConfig.Value
+            );
+            lobby.ActiveSavedRulePreset.Value = name.Trim();
+
+            return null;
+        }
+        catch (ArgumentException ex)
+        {
+            return ex.Message;
+        }
+    }
+
     private static LobbyView.Actions LobbyActions(UiState.LobbyState lobby)
         => new(
             Join: _ => { },
             Leave: () => { },
             StartRace: _ => { },
+            SetReady: ready =>
+            {
+                lobby.Sessions.Value = lobby.Sessions.Value.Select(session => session.Id == lobby.ViewedSessionId.Value
+                    ? session with
+                    {
+                        Slots = session.Slots.Select(slot => slot.IsSelf ? slot with { IsReady = ready } : slot).ToArray()
+                    }
+                    : session).ToArray();
+            },
             Create: () => { },
             Refresh: () => { },
             SendChat: message => lobby.Chat.Value =
@@ -1245,7 +1278,8 @@ public partial class WorldGame
             SetBots: value => lobby.BotCount.Value = value,
             SetConfig: (name, value) => lobby.GamemodeConfig.Value =
                 new Dictionary<string, string>(lobby.GamemodeConfig.Value) { [name] = value },
-            ApplyRulePreset: preset => lobby.GamemodeConfig.Value = preset.Apply(lobby.GamemodeFields.Value),
+            ApplyRulePreset: lobby.ApplyRulePreset,
+            SaveRulePreset: (name, previous) => SaveHarnessRulePreset(lobby, name, previous),
             SetGameRule: (id, name, value) =>
             {
                 var session = lobby.Sessions.Value.First(match => match.Id == id);

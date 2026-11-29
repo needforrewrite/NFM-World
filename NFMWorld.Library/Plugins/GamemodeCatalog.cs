@@ -19,8 +19,8 @@ public static class GamemodeCatalog
     [
         new("Racing", "racing"),
         new("Ghost Racing", "racing", GhostRacing: true),
-        new("Wasting", "wasting"),
-        new("Racing & Wasting", "both")
+        new("Wasting", "wasting", Fixing: "none", Walls: "1"),
+        new("Both", "both", Fixing: "none", Walls: "7")
     ];
 
     public static Dictionary<string, string> DefaultRules(IEnumerable<GamemodeConfigField> fields)
@@ -92,13 +92,20 @@ public static class GamemodeCatalog
             )];
 }
 
-public sealed record PvpRulePreset(string Label, string Constraint, bool GhostRacing = false)
+public sealed record PvpRulePreset(
+    string Label,
+    string Constraint,
+    bool GhostRacing = false,
+    string Fixing = "unlimited",
+    string Walls = "off")
 {
     public Dictionary<string, string> Apply(IEnumerable<GamemodeConfigField> fields)
     {
         var rules = GamemodeCatalog.DefaultRules(fields);
         rules["constraint"] = Constraint;
         rules["ghost_racing"] = GhostRacing ? "on" : "off";
+        rules["fixing"] = Fixing;
+        rules["walls"] = Walls;
 
         return rules;
     }

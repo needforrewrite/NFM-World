@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using NFMWorldLibrary.Multiplayer.Packets.C2S;
+using NFMWorldLibrary.Multiplayer.Packets.S2C;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Util;
@@ -16,6 +18,31 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
     private readonly Lock _lock = new();
 
     public IEnumerable<KeyValuePair<uint, GameSession>> All => _sessions;
+
+    internal S2C_LobbyState.GameSession[] SnapshotSessions(int accountId)
+    {
+        lock (_lock)
+        {
+            return [.. _sessions.Values.Select(session => new S2C_LobbyState.GameSession
+            {
+                Id = session.Id,
+                CreatorId = session.CreatorId,
+                CreatorName = session.CreatorName,
+                StageName = session.StageName,
+                MaxPlayers = session.MaxPlayers,
+                Players = new Dictionary<byte, Guid>(session.Players),
+                State = session.State,
+                Gamemode = session.Gamemode,
+                GamemodeParameters = new Dictionary<string, string>(session.GamemodeParameters),
+                Bots = new Dictionary<byte, ServerSidePlayerInfo>(session.Bots),
+                FinalStandings = [.. session.FinalStandings],
+                ClosesAtUnixMs = session.ClosesAtUnixMs,
+                RequiresInvite = session.RemovedAccounts.ContainsKey(accountId),
+                ReadyPlayers = [.. session.ReadyPlayers],
+                ReadyRevision = session.ReadyRevision
+            })];
+        }
+    }
 
     public GameSession? Get(uint sessionId)
     {
@@ -206,6 +233,7 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         if (player.InSession is { } current && current.SessionIndex == session.Id)
         {
             session.Players.TryRemove(KeyValuePair.Create(current.PlayerIndex, player.Id));
+            session.ReadyPlayers.Remove(player.Id);
             player.InSession = null;
         }
 
@@ -355,6 +383,12 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
 
                     return false;
 
+                value = restriction.Id;
+
+                if (current == value)
+
+                    return false;
+
                 if (session.Bots.Count > 0)
                 {
                     if (restriction.PickBotCar() is not { } botCar)
@@ -367,53 +401,37 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
 
             // Lobby snapshots can read the old dictionary while the rule is being updated.
             session.GamemodeParameters = new(session.GamemodeParameters) { [name] = value };
+            session.ReadyPlayers.Clear();
+            session.ReadyRevision++;
 
             return true;
         }
     }
 
-    /// <summary>Marks a session as started/loading and sets the load timeout.</summary>
+    /// <summary>Starts an open session when its host and every other human are ready.</summary>
     public bool StartRace(uint clientIndex, uint sessionId)
     {
-        var player = players.Get(clientIndex);
-
-        if (player is null)
-
-            return false;
-
-        // The state check and the transition must be atomic, or two members' start
-        // packets both pass it and two races are created for one session.
-
         lock (_lock)
         {
-            if (_sessions.TryGetValue(sessionId, out var session)
-                && session.Players.Any(e => e.Value == player.Id)
-                && session.State == SessionState.NotStarted)
-            {
-                session.State = SessionState.WaitingToLoad;
-                session.StartTime = DateTimeOffset.UtcNow.AddSeconds(20);
+            if (OpenGameOwnedBy(clientIndex, sessionId) is not { } session
+                || !session.Players.Values.All(session.ReadyPlayers.Contains))
 
-                foreach (var (_, id) in session.Players)
-                {
-                    var aplayer = players.Get(id);
+                return false;
 
-                    if (aplayer is null)
+            var participants = session.Players.Values.Select(players.Get).ToArray();
 
-                        return false;
-                    aplayer.IsInGame = true;
-                }
+            if (participants.Any(participant => participant is null or { Banned: true }))
 
-                // Past this point the load timeout no longer applies: the session is waiting for
-                // the race to finish, not for players to load. Nothing ever cleared it, so every
-                // race was marked timed out - and told it had failed - 20 seconds after starting.
-                session.State = SessionState.Started;
-                session.StartTime = null;
-                session.Invites.Clear();
+                return false;
 
-                return true;
-            }
+            foreach (var participant in participants)
+                participant!.IsInGame = true;
 
-            return false;
+            session.State = SessionState.Started;
+            session.StartTime = null;
+            session.Invites.Clear();
+
+            return true;
         }
     }
 
@@ -515,23 +533,73 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
     }
 
     /// <summary>Marks a player as ready/unready in their session.</summary>
-    public bool SetPlayerReady(uint clientIndex, uint sessionId, bool isReady)
+    public bool SetPlayerReady(uint clientIndex, uint sessionId, bool isReady, uint readyRevision)
     {
         var player = players.Get(clientIndex);
 
-        if (player?.InSession is { } current
-            && current.SessionIndex == sessionId
-            && _sessions.TryGetValue(sessionId, out var session)
-            && session.State == SessionState.NotStarted)
+        lock (_lock)
         {
-            // Readiness is tracked implicitly — all players must be ready before start.
-            // For v1 we just validate that the player is in the session.
-            // A future ReadyState field on ClientInfo could be added here.
+            if (player is null || player.Banned || player.InSession?.SessionIndex != sessionId
+                || !_sessions.TryGetValue(sessionId, out var session) || session.State != SessionState.NotStarted)
 
-            return true;
+                return false;
+
+            if (!isReady)
+
+                return session.ReadyPlayers.Remove(player.Id);
+
+            var restriction = MultiplayerCarRestriction.Find(
+                session.GamemodeParameters.GetValueOrDefault(MultiplayerCarRestriction.RuleName)
+            );
+
+            return session.ReadyRevision == readyRevision && restriction?.Allows(player.Vehicle) == true
+                   && session.ReadyPlayers.Add(player.Id);
         }
+    }
 
-        return false;
+    internal void UpdatePlayerCar(PlayerRegistry.ClientInfo player, C2S_PlayerIdentity identity)
+    {
+        lock (_lock)
+        {
+            var vehicle = MultiplayerContentPolicy.CoerceCar(identity.SelectedVehicle);
+            if (vehicle != player.Vehicle && player.InSession is { } membership
+                && _sessions.TryGetValue(membership.SessionIndex, out var session))
+                session.ReadyPlayers.Remove(player.Id);
+
+            player.Vehicle = vehicle;
+            player.Color = identity.Color;
+            player.CarColors = vehicle == identity.SelectedVehicle ? CarPaint.NormalizeColors(identity.CarColors) : [];
+            player.Wheels = vehicle == identity.SelectedVehicle ? CarWheels.Normalize(identity.Wheels) : null;
+        }
+    }
+
+    internal uint[] ReopenAfterFailedStart(uint sessionId)
+    {
+        lock (_lock)
+        {
+            if (!_sessions.TryGetValue(sessionId, out var session) || session.State != SessionState.Started)
+
+                return [];
+
+            var clients = new List<uint>();
+
+            foreach (var id in session.Players.Values)
+            {
+                if (players.Get(id) is not { } player)
+
+                    continue;
+
+                player.IsInGame = false;
+                clients.Add(player.ClientIndex);
+            }
+
+            session.ReadyPlayers.Clear();
+            session.ReadyRevision++;
+            session.State = session.Players.IsEmpty ? SessionState.Finished : SessionState.NotStarted;
+            session.StartTime = null;
+
+            return [.. clients];
+        }
     }
 
     /// <summary>How long a finished race stays listed with its placings.</summary>
@@ -545,6 +613,8 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         public required string StageName { get; set; }
         public int MaxPlayers { get; set; }
         public ConcurrentDictionary<byte, Guid> Players { get; set; } = [];
+        internal HashSet<Guid> ReadyPlayers { get; } = [];
+        public uint ReadyRevision { get; internal set; }
         internal ConcurrentDictionary<int, byte> RemovedAccounts { get; } = [];
         internal Dictionary<int, (Guid Id, long ExpiresAtUnixMs)> Invites { get; } = [];
 

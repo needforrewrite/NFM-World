@@ -25,6 +25,7 @@ public partial class LobbyPhase
     private bool _carsActive;
     private long _carAction;
     private GarageController? _carPicker;
+    private MultiplayerCarRestriction? _pickerRestriction;
 
     private Node BuildLobbyUi() => Sx.View(
         style: () => Sx.Styles(position: Position.Absolute, left: 0, top: 0, right: 0, bottom: 0),
@@ -94,18 +95,31 @@ public partial class LobbyPhase
         if (!_carsActive || _carPicker is not null)
 
             return;
+        OnSetReady(false);
+
         CancelCarAction();
         var action = _carAction;
         var cancellation = _carCancellation.Token;
         var identity = MenuHistory.LastPlayed.Car;
         var originalColors = CarPaint.SavedColors(identity);
         var originalWheels = CarWheels.Get(identity);
+        var restriction = CarPickerRestriction();
+        var previewIdentity = restriction is not null && !restriction.Allows(identity)
+            ? restriction.PickBotCar() : identity;
+
+        if (previewIdentity is null)
+        {
+            SetStatus("No eligible cars are installed for this game.");
+
+            return;
+        }
+
         Rad3d? rad;
         using var loading = LoadingWork.Begin("Loading car picker...");
 
         try
         {
-            rad = await ReadLobbyCarAsync(identity, cancellation);
+            rad = await ReadLobbyCarAsync(previewIdentity, cancellation);
             await LoadingWork.NextFrame;
         }
         catch (OperationCanceledException)
@@ -123,15 +137,33 @@ public partial class LobbyPhase
         if (cancellation.IsCancellationRequested || action != _carAction)
 
             return;
+
+        if (CarPickerRestriction() != restriction)
+        {
+            OpenCarPicker();
+
+            return;
+        }
+
         var current = rad is not null && BackendCar.IsDrivable(rad)
             ? new BackendCar(CarPaint.CreateInstance(rad), 0, 0, 0, true) : null;
+
+        if (restriction is not null && current is null)
+        {
+            SetStatus("Could not load an eligible car for this game.");
+
+            return;
+        }
+
         _carPicker = new GarageController(
             new ObservableUnlimitedArray<BackendCar>(),
             current,
             quickSelect: true,
             confirmLabel: "Select car",
-            getSelectionError: CarSelectionError
+            getSelectionError: CarSelectionError,
+            carRestriction: restriction
         );
+        _pickerRestriction = restriction;
         _carPicker.CarSelected += (_, _) =>
         {
             CloseCarPicker();
@@ -155,6 +187,27 @@ public partial class LobbyPhase
         _showCarPicker.Value = false;
         _carPicker?.End();
         _carPicker = null;
+        _pickerRestriction = null;
+    }
+
+    private void RefreshCarPickerRestriction()
+    {
+        if (_carPicker is null || _pickerRestriction == CarPickerRestriction())
+
+            return;
+
+        CloseCarPicker();
+        OpenCarPicker();
+    }
+
+    private static MultiplayerCarRestriction? CarPickerRestriction()
+    {
+        var restrictionId = Lobby.Page.Value == UiState.LobbyPage.Create
+            ? Lobby.GamemodeConfig.Value.GetValueOrDefault(MultiplayerCarRestriction.RuleName)
+            : Lobby.CurrentSession.Value?.Settings.FirstOrDefault(setting =>
+                setting.Field?.Name == MultiplayerCarRestriction.RuleName)?.RawValue;
+
+        return MultiplayerCarRestriction.Find(restrictionId) is { Collection: not null } restriction ? restriction : null;
     }
 
     private static string? CarSelectionError(string car)
@@ -163,12 +216,7 @@ public partial class LobbyPhase
 
             return "Pick a stock or published car for multiplayer.";
 
-        var restrictionId = Lobby.Page.Value == UiState.LobbyPage.Create
-            ? Lobby.GamemodeConfig.Value.GetValueOrDefault(MultiplayerCarRestriction.RuleName)
-            : Lobby.CurrentSession.Value?.Settings.FirstOrDefault(setting =>
-                setting.Field?.Name == MultiplayerCarRestriction.RuleName)?.RawValue;
-
-        return MultiplayerCarRestriction.Find(restrictionId) is { } restriction && !restriction.Allows(car)
+        return CarPickerRestriction() is { } restriction && !restriction.Allows(car)
             ? $"Pick an eligible car for this game ({restriction.Label})."
             : null;
     }
