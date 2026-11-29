@@ -18,7 +18,9 @@ public static class MultiplayerContentPolicy
 
     public static IReadOnlyList<string> Gamemodes { get; } = [DefaultGamemodes.PvP, DefaultGamemodes.Rocket];
 
-    private static readonly string[] StockCarPrefixes = ["nfmm/", "world/", "elo/", "football/"];
+    // Only NFMM cars ship locally now; the other collections are published archive content, so a
+    // world/elo/football id names nothing a client can load.
+    private static readonly string[] StockCarPrefixes = ["nfmm/"];
 
     private static readonly string[] RejectedStagePrefixes = ["user/"];
 

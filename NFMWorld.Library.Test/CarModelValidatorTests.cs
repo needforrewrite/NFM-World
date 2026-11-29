@@ -42,19 +42,28 @@ public class CarModelValidatorTests
     [TestMethod]
     public void EveryShippedCar_IsPublishable()
     {
+        // Car trees are discovered, not listed: non-NFMM cars are archive content now and can be
+        // removed without this test needing an edit. An empty tree is skipped (a stale output
+        // directory can remain after its files are deleted), but finding no cars at all means the
+        // data never reached the test output.
         var checkedCars = 0;
 
-        foreach (var directory in new[] { "nfmm", "world", "elo", "football" })
+        var carDirectories = TheVFS.VFS.EnumerateDirectories("data/models")
+            .Select(directory => $"{directory}/cars")
+            .Where(TheVFS.VFS.DirectoryExists);
 
-        foreach (var path in TheVFS.VFS.EnumerateFiles($"data/models/{directory}/cars", "*.rad"))
+        foreach (var directory in carDirectories)
         {
-            var name = path[(path.LastIndexOf('/') + 1)..^".rad".Length];
-            var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText(path), name);
-            checkedCars++;
-            Assert.IsNull(CarModelValidator.Validate(rad), $"{path} was refused: {CarModelValidator.Validate(rad)}");
+            foreach (var path in TheVFS.VFS.EnumerateFiles(directory, "*.rad"))
+            {
+                var name = path[(path.LastIndexOf('/') + 1)..^".rad".Length];
+                var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText(path), name);
+                checkedCars++;
+                Assert.IsNull(CarModelValidator.Validate(rad), $"{path} was refused: {CarModelValidator.Validate(rad)}");
+            }
         }
 
-        Assert.IsTrue(checkedCars > 50, $"Only {checkedCars} cars were checked.");
+        Assert.IsTrue(checkedCars > 0, "No shipped cars were found in the test output.");
     }
 
     [TestMethod]

@@ -13,8 +13,6 @@ public class MultiplayerContentPolicyTests
 
     [TestMethod]
     [DataRow("nfmm/2000tornados")]
-    [DataRow("world/icytower")]
-    [DataRow("elo/whatever")]
     public void ShippedCars_AreAccepted(string id)
         => Assert.IsTrue(MultiplayerContentPolicy.IsAcceptedCar(id));
 
@@ -23,6 +21,9 @@ public class MultiplayerContentPolicyTests
         => Assert.IsTrue(MultiplayerContentPolicy.IsAcceptedCar(ArchiveCar));
 
     [TestMethod]
+    [DataRow("world/icytower")]
+    [DataRow("elo/whatever")]
+    [DataRow("football/bruiser")]
     [DataRow("user/mycar")]
     [DataRow("mycar")]
     [DataRow("content/me/car")]
