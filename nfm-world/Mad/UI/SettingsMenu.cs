@@ -233,6 +233,7 @@ public class SettingsMenu()
 
     public static string MenuStage { get; private set; } = MenuPreferences.LastPlayedStage;
     public static string MenuMusic { get; private set; } = MenuPreferences.StageSoundtrack;
+    public static bool EarlyBuildWarningDismissed { get; private set; }
 
     // Keyboard settings
     private string _settingMessage = "";
@@ -681,6 +682,13 @@ public class SettingsMenu()
         }
     }
 
+    internal static bool DismissEarlyBuildWarning()
+    {
+        EarlyBuildWarningDismissed = true;
+
+        return SaveConfig();
+    }
+
     /// <summary>
     /// Serialize current settings to the config.cfg format as a string.
     /// Used to snapshot state before editing so Cancel can revert.
@@ -740,6 +748,7 @@ public class SettingsMenu()
         sw.WriteLine($"hud_flash {(HudFlash ? 1 : 0)}");
         sw.WriteLine($"menu_stage {MenuStage}");
         sw.WriteLine($"menu_music {MenuMusic}");
+        sw.WriteLine($"menu_early_build_warning_dismissed {(EarlyBuildWarningDismissed ? 1 : 0)}");
         sw.WriteLine();
         sw.WriteLine("// Key Bindings");
         sw.WriteLine($"key_accelerate {(int)Bindings.Accelerate}");
@@ -787,6 +796,7 @@ public class SettingsMenu()
         HudFlash = true;
         MenuStage = MenuPreferences.LastPlayedStage;
         MenuMusic = MenuPreferences.StageSoundtrack;
+        EarlyBuildWarningDismissed = false;
         InitializeCameraConfig(configString);
         using var sr = new StringReader(configString);
         string? line;
@@ -947,6 +957,10 @@ public class SettingsMenu()
                     break;
                 case "menu_music":
                     MenuMusic = MenuPreferences.NormalizeMusic(value);
+
+                    break;
+                case "menu_early_build_warning_dismissed":
+                    EarlyBuildWarningDismissed = value == "1";
 
                     break;
 
@@ -1247,6 +1261,7 @@ public class SettingsMenu()
         HudFlash = true;
         MenuStage = MenuPreferences.LastPlayedStage;
         MenuMusic = MenuPreferences.StageSoundtrack;
+        EarlyBuildWarningDismissed = false;
 
         try
         {

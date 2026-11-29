@@ -355,6 +355,9 @@ public static class UiState
     /// <summary>Garage car list and the selected car's stats.</summary>
     public sealed class GarageState
     {
+        public const int PaintPresetControl = -2;
+        public const int SavePaintPresetControl = -1;
+
         public Signal<IReadOnlyList<CarCollectionViewModel>> Collections { get; } = new([]);
         public Signal<CarStatsViewModel?> CurrentCar { get; } = new(null);
 
@@ -387,6 +390,9 @@ public static class UiState
 
         /// <summary>Editable colour slots of the selected car. Replaced only when the car changes.</summary>
         public Signal<IReadOnlyList<GarageColorSlot>> ColorSlots { get; } = new([]);
+        public Signal<IReadOnlyList<CarPaintPreset>> PaintPresets { get; } = new([]);
+        public Signal<int> PaintPresetIndex { get; } = new(-1);
+        public Signal<bool> NamingPaintPreset { get; } = new(false);
         public Signal<IReadOnlyList<GarageColorSlot>> WheelColorSlots { get; } = new([]);
         public Signal<bool> WheelsTab { get; } = new(false);
         public Signal<bool> HasCustomWheels { get; } = new(false);
@@ -395,6 +401,7 @@ public static class UiState
         public bool HasBodyColors => ColorSlots.Value.Count > 0;
         public bool EditingWheels => !HasBodyColors || WheelsTab.Value;
         public IReadOnlyList<GarageColorSlot> EditingSlots => EditingWheels ? WheelColorSlots.Value : ColorSlots.Value;
+        public int FirstCustomizeControl => EditingWheels ? (HasCustomWheels.Value ? -1 : 0) : PaintPresetControl;
     }
 
     /// <summary>

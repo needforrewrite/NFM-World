@@ -70,12 +70,40 @@ public class LobbyCreateTests
     }
 
     [TestMethod]
-    public void GamemodeCatalog_OffersMultiplayerTimeTrial()
+    public void MultiplayerGamemodes_OfferPvpAndRocket()
     {
-        CollectionAssert.Contains(GamemodeCatalog.Ids.ToArray(), DefaultGamemodes.TimeTrial);
+        CollectionAssert.AreEqual(
+            new[] { DefaultGamemodes.PvP, DefaultGamemodes.Rocket },
+            MultiplayerContentPolicy.Gamemodes.ToArray()
+        );
+    }
+
+    [TestMethod]
+    public void GamemodeCatalog_DescribesTimeTrial()
+    {
         Assert.AreEqual("Time Trial", GamemodeCatalog.DisplayName(DefaultGamemodes.TimeTrial));
         NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
         Assert.IsEmpty(GamemodeCatalog.ConfigProperties(DefaultGamemodes.TimeTrial));
+    }
+
+    [TestMethod]
+    public void GhostRacingPreset_AppliesRacingRulesThroughTheCreateSchema()
+    {
+        NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        var fields = GamemodeCatalog.ConfigFields(DefaultGamemodes.PvP);
+        var ghostField = fields.Single(field => field.Name == "ghost_racing");
+        var preset = GamemodeCatalog.PvpPresets.Single(preset => preset.GhostRacing);
+        var rules = preset.Apply(fields);
+
+        Assert.IsTrue(ghostField.IsVisible(rules.GetValueOrDefault));
+        Assert.AreEqual("racing", rules["constraint"]);
+        Assert.AreEqual("on", rules[ghostField.Name]);
+        Assert.AreEqual("all", rules[MultiplayerCarRestriction.RuleName]);
+        Assert.IsTrue(preset.Matches(fields, rules));
+
+        rules["constraint"] = "both";
+        Assert.IsFalse(ghostField.IsVisible(rules.GetValueOrDefault));
+        Assert.IsFalse(preset.Matches(fields, rules));
     }
 
     [TestMethod]

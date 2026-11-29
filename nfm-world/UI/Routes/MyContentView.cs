@@ -193,7 +193,7 @@ public static class MyContentView
                     ),
                     children:
                     [
-                        Sx.For(each: () => UiState.MyContent.Items.Value, row: (item, index) => Row(item, index)),
+                        Sx.For(each: () => UiState.MyContent.Items.Value, row: (item, _) => Row(item)),
                         Sx.Show(
                             when: () => UiState.MyContent.Items.Value.Count == 0,
                             then: () => Sx.Text(
@@ -209,10 +209,11 @@ public static class MyContentView
             ]
         );
 
-    private static View Row(OwnedAsset item, int index)
+    private static View Row(OwnedAsset item)
     {
+        var state = UiState.MyContent;
         var hovered = new Signal<bool>(false);
-        var selected = () => UiState.MyContent.Cursor.Value == index;
+        var selected = () => state.Selected?.Id == item.Id;
 
         return Sx.View(
             name: () => "My content row " + item.Id,
@@ -234,11 +235,26 @@ public static class MyContentView
                 backgroundColor: selected() ? Theme.MenuHighlight
                     : hovered.Value ? Theme.SurfaceHover : Theme.MenuFill
             ),
-            onmouseenter: _ =>
+            onmousedown: e =>
             {
-                hovered.Value = true;
-                UiState.MyContent.Cursor.Value = index;
+                if (e.Button != MouseButton.Primary)
+
+                    return;
+
+                var items = state.Items.Value;
+
+                for (var i = 0; i < items.Count; i++)
+                {
+                    if (items[i].Id != item.Id)
+
+                        continue;
+
+                    state.Cursor.Value = i;
+
+                    break;
+                }
             },
+            onmouseenter: _ => hovered.Value = true,
             onmouseleave: _ => hovered.Value = false,
             children:
             [

@@ -208,7 +208,8 @@ public partial class StageEditorPhase
 
         foreach (var param in ActiveTab.UnknownParameters)
         {
-            writer.WriteLine(param);
+            if (!string.IsNullOrWhiteSpace(param))
+                writer.WriteLine(param);
         }
 
         // Write known-but-unsupported directives exactly as loaded.

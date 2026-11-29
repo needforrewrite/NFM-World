@@ -34,9 +34,15 @@ public static partial class GarageView
             base.RenderContent(position, size);
             var state = UiState.Garage;
             var index = state.ActiveColorSlot.Value;
-            var name = index >= 0 && index < state.EditingSlots.Count
-                ? "Garage color " + state.EditingSlots[index].Slot
-                : index == -1 ? "Garage wheel " + (state.OriginalWheels.Value ? "Classic" : "Model") : "";
+            var name = index switch
+            {
+                >= 0 when index < state.EditingSlots.Count => "Garage color " + state.EditingSlots[index].Slot,
+                -1 when state.EditingWheels => "Garage wheel " + (state.OriginalWheels.Value ? "Classic" : "Model"),
+                UiState.GarageState.PaintPresetControl when !state.EditingWheels => "Garage paint presets",
+                UiState.GarageState.SavePaintPresetControl when !state.EditingWheels => state.NamingPaintPreset.Value
+                    ? "Garage paint preset name" : "Garage save paint preset",
+                _ => ""
+            };
             var target = state.CustomizeTabsFocused.Value ? null : Find(this, name);
 
             if (ReferenceEquals(target, _revealed))
@@ -60,6 +66,105 @@ public static partial class GarageView
 
             return null;
         }
+    }
+
+    private static Node PaintPresets(Actions actions)
+    {
+        var state = UiState.Garage;
+        bool IsActive(int index) => !state.CustomizeTabsFocused.Value && state.ActiveColorSlot.Value == index;
+
+        return Sx.View(
+            style: () => Sx.Styles(width: 100.Percent(), flexShrink: 0, flexDirection: FlexDirection.Column, gapRow: 6),
+            children:
+            [
+                Sx.View(
+                    style: () => Sx.Styles(flexDirection: FlexDirection.Row, flexWrap: Wrap.Wrap, gapColumn: 8, gapRow: 6),
+                    children:
+                    [
+                        Sx.View(
+                            name: () => "Garage paint presets",
+                            style: () => Sx.Styles(
+                                flexShrink: 0,
+                                backgroundColor: IsActive(UiState.GarageState.PaintPresetControl)
+                                    ? Theme.MenuHighlight : Theme.Transparent
+                            ),
+                            onmousedown: _ =>
+                            {
+                                state.CustomizeTabsFocused.Value = false;
+                                state.ActiveColorSlot.Value = UiState.GarageState.PaintPresetControl;
+                            },
+                            children: Controls.Dropdown(
+                                () => state.PaintPresets.Value.Select(preset => preset.Name).ToArray(),
+                                () => state.PaintPresetIndex.Value,
+                                actions.ApplyPaintPreset,
+                                unselectedLabel: "Choose a paint preset",
+                                width: 220,
+                                name: "Garage paint preset dropdown"
+                            )
+                        ),
+                        MenuButton.Create(
+                            () => "Save preset",
+                            () =>
+                            {
+                                state.CustomizeTabsFocused.Value = false;
+                                state.ActiveColorSlot.Value = UiState.GarageState.SavePaintPresetControl;
+                                state.NamingPaintPreset.Value = true;
+                            },
+                            active: () => IsActive(UiState.GarageState.SavePaintPresetControl),
+                            size: ButtonSize.Sm,
+                            name: () => "Garage save paint preset"
+                        )
+                    ]
+                ),
+                Sx.Show(() => state.NamingPaintPreset.Value, () => PaintPresetNameField(actions))
+            ]
+        );
+    }
+
+    private static Node PaintPresetNameField(Actions actions)
+    {
+        var name = new Signal<string>("");
+        var error = new Signal<string?>((string?)null);
+        void Save() => error.Value = actions.SavePaintPreset(name.Value);
+
+        void Cancel()
+        {
+            UiState.Garage.NamingPaintPreset.Value = false;
+            FocusManager.ClearFocus();
+        }
+
+        var input = EditorControls.Field(
+            () => name.Value,
+            value => { name.Value = value; error.Value = null; },
+            placeholder: () => "Preset name",
+            onSubmit: Save,
+            style: () => Sx.Styles(flexGrow: 1)
+        );
+        input.Name = "Garage paint preset name";
+        input.Focus();
+
+        return Sx.View(
+            style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0, gapRow: 6),
+            children:
+            [
+                Sx.View(
+                    style: () => Sx.Styles(flexDirection: FlexDirection.Row, flexWrap: Wrap.Wrap, gapColumn: 6, gapRow: 6),
+                    children:
+                    [
+                        input,
+                        MenuButton.Create(() => "Save", Save, size: ButtonSize.Sm),
+                        MenuButton.Create(() => "Cancel", Cancel, size: ButtonSize.Sm)
+                    ]
+                ),
+                Sx.Show(
+                    () => error.Value is not null,
+                    () => Sx.Text(
+                        style: () => Sx.WrappingText(fontSize: 11, foregroundColor: Theme.Warning),
+                        text: () => error.Value
+                    )
+                )
+            ]
+        );
     }
 
     private static Node CustomizeTabs(Actions actions)

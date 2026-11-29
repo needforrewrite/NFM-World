@@ -65,6 +65,19 @@ public class MultiplayerContentPolicyTests
     }
 
     [TestMethod]
+    public void ValidateMatch_RefusesTimeTrial()
+    {
+        var info = new MatchGameplayInfo
+        {
+            StageName = "nfm2/1_introductory",
+            Gamemode = DefaultGamemodes.TimeTrial,
+            Players = new Dictionary<byte, ServerSidePlayerInfo> { [0] = Player("nfmm/radicalone") }
+        };
+
+        Assert.IsNotNull(MultiplayerContentPolicy.ValidateMatch(info));
+    }
+
+    [TestMethod]
     public void ValidateMatch_AcceptsStockAndArchiveContent()
     {
         var info = new MatchGameplayInfo

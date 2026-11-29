@@ -791,10 +791,6 @@ public class GameOrchestrator
             return;
         }
 
-        if (!GamemodeIds.IsInstalled(create.GameMode))
-
-            return;
-
         var session = _sessions.CreateSession(
             clientId,
             create.StageName,
@@ -803,8 +799,6 @@ public class GameOrchestrator
             create.GameModeParameters,
             Math.Clamp(create.Bots, 0, MatchGameplayInfo.MaxPlayers - 1)
         );
-
-        // The creator can be gone by the time this runs, and CreateSession reports that as null.
 
         if (session is null)
 
@@ -1246,7 +1240,8 @@ public class GameOrchestrator
 
         if (MultiplayerContentPolicy.ValidateMatch(matchInfo) is { } refusal)
         {
-            _chat.BroadcastSystem(refusal);
+            FailRaceStart(session.Id, refusal);
+            SendGameLobbyNotice(clientId, refusal);
 
             return;
         }

@@ -81,6 +81,8 @@ public static partial class GarageView
         Action<int> ActivateHome,
         Action<int, int, double> SetColorChannel,
         Action ResetColors,
+        Action<int> ApplyPaintPreset,
+        Func<string, string?> SavePaintPreset,
         Action<bool>? CustomizeTab = null,
         Action<bool>? WheelStyle = null,
         Action<bool>? PaintInteraction = null
@@ -786,6 +788,10 @@ public static partial class GarageView
                                 Sx.Show(
                                     when: () => UiState.Garage.EditingWheels && UiState.Garage.HasCustomWheels.Value,
                                     then: () => WheelChoices(actions)
+                                ),
+                                Sx.Show(
+                                    when: () => !UiState.Garage.EditingWheels,
+                                    then: () => PaintPresets(actions)
                                 ),
                                 Sx.For(
                                     each: () => UiState.Garage.EditingSlots,

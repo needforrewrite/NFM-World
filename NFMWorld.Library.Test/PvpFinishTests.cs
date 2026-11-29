@@ -457,10 +457,11 @@ public class PvpFinishTests
         }
     }
 
-    private sealed class ClientContext(BackendStage stage) : IGamemodeContext, IClientCallbacks
+    private sealed class ClientContext(BackendStage stage, bool multiplayer = false) : IGamemodeContext, IClientCallbacks
     {
         public BackendStage CurrentStage { get; } = stage;
         public RaceState RaceState => RaceState.InProgress;
+        public bool IsMultiplayer => multiplayer;
         public IClientCallbacks ClientCallbacks => this;
         public List<byte[]> SentEvents { get; } = [];
         public ushort? FinishSoundCheckpoint { get; private set; }
@@ -484,6 +485,41 @@ public class PvpFinishTests
 
         public void UpdatePlayers(IReadOnlyList<ClientSidePlayer> players)
         {
+        }
+    }
+
+    [TestMethod]
+    [DataRow("racing", "on", true, false)]
+    [DataRow("racing", "off", true, true)]
+    [DataRow("both", "on", true, true)]
+    [DataRow("wasting", "on", true, true)]
+    [DataRow("racing", "on", false, true)]
+    public void GhostRacing_OnlyDisablesCollisionsInMultiplayerPureRacing(
+        string constraint,
+        string ghostRacing,
+        bool multiplayer,
+        bool expectedCollisions
+    )
+    {
+        var factory = CreateFactory(new() { ["constraint"] = constraint, ["ghost_racing"] = ghostRacing });
+        var client = (BaseClientGamemode)factory.CreateGameMode(
+            new ClientGamemodeParameters { Players = new List<ClientSidePlayerInfo>() },
+            new ClientContext(CreateStage(laps: 3, checkpoints: 2), multiplayer)
+        );
+
+        try
+        {
+            client.Begin();
+            var physics = (PhysicsController)client.GetType().GetField(
+                "_physics",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic
+            )!.GetValue(client)!;
+            Assert.AreEqual(expectedCollisions, physics.CarCollisionsEnabled);
+        }
+        finally
+        {
+            client.End();
+            factory.End();
         }
     }
 

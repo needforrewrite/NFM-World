@@ -54,6 +54,7 @@ public static class LobbyView
         Action<int> SetMaxPlayers,
         Action<int> SetBots,
         Action<string, string> SetConfig,
+        Action<PvpRulePreset> ApplyRulePreset,
         Action<uint, string, string> SetGameRule,
         Action<uint, Guid> KickGamePlayer,
         Action<uint, Guid> InviteGamePlayer,
@@ -74,8 +75,10 @@ public static class LobbyView
 
     private static readonly Signal<string> ChatInput = new("");
 
-    private static readonly string[] GamemodeIds = [.. GamemodeCatalog.Ids];
+    private static readonly string[] GamemodeIds = [.. MultiplayerContentPolicy.Gamemodes];
     private static readonly string[] GamemodeLabels = [.. GamemodeIds.Select(GamemodeCatalog.DisplayName)];
+    private static readonly PvpRulePreset[] PvpPresets = [.. GamemodeCatalog.PvpPresets];
+    private static readonly string[] PvpPresetLabels = [.. PvpPresets.Select(preset => preset.Label)];
     private static readonly string[] PlayerCountLabels =
         [.. Enumerable.Range(2, MatchGameplayInfo.MaxPlayers - 1).Select(count => $"{count} players")];
 
@@ -2090,6 +2093,22 @@ public static class LobbyView
             ),
             children:
             [
+                Sx.Show(
+                    () => lobby.SelectedGamemode.Value == DefaultGamemodes.PvP
+                          && lobby.GamemodeFields.Value.Any(field => field.Name == "ghost_racing"),
+                    () => DetailRow(
+                        "Preset",
+                        Controls.Dropdown(
+                            () => PvpPresetLabels,
+                            () => Array.FindIndex(PvpPresets, preset =>
+                                preset.Matches(lobby.GamemodeFields.Value, lobby.GamemodeConfig.Value)),
+                            index => actions.ApplyRulePreset(PvpPresets[index]),
+                            unselectedLabel: "Custom",
+                            width: 380,
+                            name: "PvP rule preset"
+                        )
+                    )
+                ),
                 Sx.For(
                     each: () => lobby.GamemodeFields.Value,
                     row: (field, _) => Sx.Show(

@@ -34,7 +34,7 @@ public static class CarWheels
     {
         OriginalWheels = appearance?.OriginalWheels ?? false,
         RimColor = appearance?.RimColor is { } color ? CarPaint.ClampColor(color) : null,
-        Colors = CarPaint.NormalizeColors(appearance?.Colors),
+        Colors = CarPaint.NormalizeColors(appearance?.Colors, bodyPaint: false),
         RimColors = appearance?.RimColors?.Select(color => color.HasValue
             ? (Color3?)CarPaint.ClampColor(color.Value) : null
         ).ToArray()

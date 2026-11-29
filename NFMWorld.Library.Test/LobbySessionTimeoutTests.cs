@@ -1,6 +1,8 @@
+using NFMWorldLibrary;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Multiplayer.Packets.C2S;
 using NFMWorldLibrary.Multiplayer.Packets.S2C;
+using NFMWorldLibrary.Rad;
 
 namespace NFMWorld.Library.Test;
 
@@ -84,19 +86,87 @@ public class LobbySessionTimeoutTests
     }
 
     [TestMethod]
-    public void BotReservation_ClampsToTotalCapacityAndTimeTrialHasNoBots()
+    public void BotReservation_ClampsToTotalCapacity()
     {
         var players = new PlayerRegistry();
         players.GetOrAdd(1, ClientState.Connected);
-        players.GetOrAdd(2, ClientState.Connected);
         var sessions = new SessionManager(new StubTransport(), players);
         var session = sessions.CreateSession(1, "nfmm/road", 4, DefaultGamemodes.PvP, bots: 15)!;
         Assert.AreEqual(3, session.BotCount);
         Assert.HasCount(3, session.Bots);
         Assert.IsTrue(session.Bots.Keys.All(slot => slot < 4));
-        var trial = sessions.CreateSession(2, "nfmm/road", 4, DefaultGamemodes.TimeTrial, bots: 15)!;
-        Assert.AreEqual(0, trial.BotCount);
-        Assert.IsEmpty(trial.Bots);
+    }
+
+    [TestMethod]
+    public void CreateSession_RefusesTimeTrialAndKeepsCurrentSession()
+    {
+        var players = new PlayerRegistry();
+        var creator = players.GetOrAdd(1, ClientState.Connected);
+        var sessions = new SessionManager(new StubTransport(), players);
+        var session = sessions.CreateSession(1, "nfmm/road", 4, DefaultGamemodes.PvP)!;
+
+        Assert.IsNull(sessions.CreateSession(1, "nfmm/road", 4, DefaultGamemodes.TimeTrial));
+        Assert.AreEqual<uint?>(session.Id, creator.InSession?.SessionIndex);
+        Assert.AreSame(session, sessions.All.Single().Value);
+    }
+
+    [TestMethod, DoNotParallelize]
+    public void CarRestrictions_UseStockClassesAndUpdateReservedBots()
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        const string sId = "elo/s_w_ragnarok";
+        const string aId = "elo/a_br_radicalone";
+        Rad3d LoadCar(string id) => RadParser.ParseRad(
+            TheVFS.VFS.ReadAllText($"data/models/elo/cars/{id[4..]}.rad"),
+            id
+        );
+
+        var stock = BackendGameSparker.cars;
+        var previous = stock.GetValueOrDefault(Collection.Elo);
+        stock[Collection.Elo] = [LoadCar(aId), LoadCar(sId)];
+
+        try
+        {
+            var players = new PlayerRegistry();
+            players.GetOrAdd(1, ClientState.Connected);
+            var sessions = new SessionManager(new StubTransport(), players);
+            string rule = MultiplayerCarRestriction.RuleName;
+            var session = sessions.CreateSession(
+                1,
+                "nfmm/road",
+                4,
+                DefaultGamemodes.PvP,
+                new() { [rule] = "elo-s" },
+                bots: 1
+            )!;
+            var botId = session.Bots[1].Id;
+            Assert.AreEqual(sId, session.Bots[1].CarName);
+
+            var match = new MatchGameplayInfo
+            {
+                StageName = session.StageName,
+                Gamemode = session.Gamemode,
+                Parameters = session.GamemodeParameters,
+                Players = new Dictionary<byte, ServerSidePlayerInfo>(session.Bots)
+            };
+            Assert.IsNull(MultiplayerContentPolicy.ValidateMatch(match));
+            match.Players[1] = match.Players[1] with { CarName = aId };
+            Assert.IsNotNull(MultiplayerContentPolicy.ValidateMatch(match));
+            match.Players[1] = match.Players[1] with { CarName = "archive/" + new string('a', 64) };
+            Assert.IsNotNull(MultiplayerContentPolicy.ValidateMatch(match));
+
+            Assert.IsFalse(sessions.SetGameRule(1, session.Id, rule, "invalid"));
+            Assert.IsTrue(sessions.SetGameRule(1, session.Id, rule, "elo-a"));
+            Assert.AreEqual(botId, session.Bots[1].Id);
+            Assert.AreEqual(aId, session.Bots[1].CarName);
+        }
+        finally
+        {
+            if (previous is null)
+                stock.Remove(Collection.Elo);
+            else
+                stock[Collection.Elo] = previous;
+        }
     }
 
     [TestMethod]

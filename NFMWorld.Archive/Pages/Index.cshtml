@@ -92,7 +92,7 @@ else
                         <td class="table-actions">
                             <a href="/asset/@asset.Id/edit" role="button" class="secondary outline">Edit</a>
                             <form method="post" asp-page-handler="Delete" asp-route-id="@asset.Id"
-                                  onsubmit="return confirm('Delete this upload permanently?');">
+                                  data-asset-confirmation="delete" data-asset-name="@asset.Name">
                                 <button type="submit" class="secondary outline">Delete</button>
                             </form>
                         </td>

@@ -77,6 +77,7 @@ public partial class WorldGame : IDisposable, IGameHost
     static partial void AcquireUpdateLease(ref IDisposable? lease, ref bool blockStartup);
     partial void InitializeUpdates(string[] args);
     partial void FinishUpdates(bool cleanShutdown, ref bool updaterOwnsRestart);
+    partial void SetDesktopIcon();
 
     /// <summary>Compatibility shim for <c>Mad/UI/SettingsMenu.cs</c>'s existing settings-application logic. See <see cref="GraphicsSettingsShim"/>.</summary>
     public GraphicsSettingsShim Graphics { get; }
@@ -781,6 +782,7 @@ public partial class WorldGame : IDisposable, IGameHost
             }
         }
 
+        SetDesktopIcon();
         Graphics = new GraphicsSettingsShim(Window, _device.Swapchain, SettingsMenu.RequestedMultiSampleCount);
 
         // VSync is applied per present rather than at creation (the present interval is an argument

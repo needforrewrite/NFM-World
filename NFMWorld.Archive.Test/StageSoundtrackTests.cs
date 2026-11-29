@@ -14,6 +14,40 @@ namespace NFMWorld.Archive.Test;
 public class StageSoundtrackTests
 {
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task SoundtrackAppearsBelowThePreviewOrInTheDetails(bool hasViewer)
+    {
+        using var factory = new ArchiveAppFactory { GamePreviewUrl = hasViewer ? "https://game.example" : "" };
+        using var client = factory.CreateClient();
+        const string track = "test/tone.wav";
+        var asset = await StoreAsync(
+            factory,
+            new StageLoader { musicPath = track },
+            new Dictionary<string, StageMusic> { [track] = new(track, [1, 2, 3]) }
+        );
+
+        var page = await client.GetStringAsync($"/asset/{asset.Id}");
+        const string player = "<section class=\"asset-soundtrack\"";
+        var playerStart = page.IndexOf(player, StringComparison.Ordinal);
+        var viewerStart = page.IndexOf("id=\"preview-host\"", StringComparison.Ordinal);
+        Assert.IsTrue(playerStart >= 0);
+        Assert.AreEqual(playerStart, page.LastIndexOf(player, StringComparison.Ordinal));
+
+        if (hasViewer)
+        {
+            var frameEnd = page.IndexOf("</iframe>", viewerStart, StringComparison.Ordinal);
+            var viewerEnd = page.IndexOf("</aside>", viewerStart, StringComparison.Ordinal);
+            Assert.IsTrue(frameEnd > viewerStart && playerStart > frameEnd && playerStart < viewerEnd);
+        }
+        else
+        {
+            var mainStart = page.IndexOf("id=\"main-content\"", StringComparison.Ordinal);
+            Assert.IsTrue(playerStart > mainStart && playerStart < viewerStart);
+        }
+    }
+
+    [TestMethod]
     public async Task RemasteredOnlyStageHasNoArchivePreview()
     {
         using var factory = new ArchiveAppFactory();

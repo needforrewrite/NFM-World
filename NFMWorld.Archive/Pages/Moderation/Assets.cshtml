@@ -2,23 +2,74 @@
 @model NFMWorld.Archive.Pages.Moderation.AssetsModel
 @using NFMWorld.Archive.Data
 @{
-    ViewData["Title"] = "Moderation · Assets";
+    var title = Model.PendingOnly ? "Pending asset verification"
+        : Model.RemovedOnly ? "Rejected and taken down"
+        : "All assets";
+    ViewData["Title"] = "Moderation · " + title;
 }
 
-<h1>@(Model.PendingOnly ? "Pending asset verification" : "All assets")</h1>
-<p><a href="/moderation/assets?pending=true">Pending verification</a> · <a href="/moderation/assets">All assets</a></p>
+<h1>@title</h1>
+<p>
+    <a href="/moderation/assets?pending=true" aria-current="@(Model.PendingOnly ? "page" : null)">Pending verification</a> ·
+    <a href="/moderation/assets?removed=true" aria-current="@(Model.RemovedOnly ? "page" : null)">Rejected and taken down</a> ·
+    <a href="/moderation/assets" aria-current="@(!Model.PendingOnly && !Model.RemovedOnly ? "page" : null)">All assets</a>
+</p>
 
 @if (Model.ReviewMessage is { } message)
 {
     <p role="status">@message</p>
 }
 
-@if (Model.PendingOnly && Model.Rows.Count == 0)
+@if (!Model.PendingOnly)
 {
-    <p>No assets are awaiting verification.</p>
+    <form method="get" asp-page="/Moderation/Assets" class="filter-form asset-filters">
+        @if (Model.RemovedOnly)
+        {
+            <input type="hidden" name="removed" value="true" />
+        }
+        <label>Search
+            <input type="search" name="query" value="@Model.Query" placeholder="Name, owner, hashtag, ID or hash" />
+        </label>
+        <label>Type
+            <select name="type">
+                <option value="">Any type</option>
+                @foreach (var type in Enum.GetValues<AssetType>())
+                {
+                    <option value="@type" selected="@(Model.Type == type)">@type</option>
+                }
+            </select>
+        </label>
+        <label>Verification
+            <select name="status">
+                <option value="">Any status</option>
+                @foreach (var status in Enum.GetValues<AssetReviewStatus>())
+                {
+                    <option value="@status" selected="@(Model.Status == status)">@status.ReviewLabel()</option>
+                }
+            </select>
+        </label>
+        <label>Takedown
+            <select name="takedown">
+                <option value="">Any</option>
+                <option value="true" selected="@(Model.Takedown == true)">Taken down</option>
+                <option value="false" selected="@(Model.Takedown == false)">Not taken down</option>
+            </select>
+        </label>
+        <div class="asset-filter-actions">
+            <button type="submit">Search</button>
+            <a asp-page="/Moderation/Assets" asp-route-removed="@(Model.RemovedOnly ? "true" : null)">Clear</a>
+        </div>
+    </form>
 }
 
-<div class="overflow-auto">
+@if (Model.Rows.Count == 0)
+{
+    <p class="muted">@(Model.PendingOnly ? "No assets are awaiting verification."
+        : Model.RemovedOnly ? "No rejected or taken-down assets match your search and filters."
+        : "No assets match your search and filters.")</p>
+}
+
+<div class="overflow-auto" hidden="@(Model.Rows.Count == 0)">
     <table>
         <thead>
             <tr>
@@ -34,6 +85,7 @@
         <tbody>
             @foreach (var asset in Model.Rows)
             {
+                var actionRoute = Model.ListRoute(Model.After, asset.Id);
                 <tr>
                     <td>@asset.Id</td>
                     <td><a href="/asset/@asset.Id/edit">@asset.Name</a></td>
@@ -44,14 +96,15 @@
                         <a asp-page-handler="ReviewFile" asp-route-id="@asset.Id" asp-route-hash="@asset.ContentHash">Download for review</a>
                         @if (asset.ReviewStatus != AssetReviewStatus.Verified)
                         {
-                            <form method="post" asp-page-handler="Verify" asp-route-id="@asset.Id" asp-route-pending="@Model.PendingOnly">
+                            <form method="post" asp-page-handler="Verify" asp-all-route-data="@actionRoute">
                                 <input name="hash" type="hidden" value="@asset.ContentHash" />
                                 <button type="submit" class="secondary outline">Verify</button>
                             </form>
                         }
                         @if (asset.ReviewStatus != AssetReviewStatus.Rejected)
                         {
-                            <form method="post" asp-page-handler="Reject" asp-route-id="@asset.Id" asp-route-pending="@Model.PendingOnly">
+                            <form method="post" asp-page-handler="Reject" asp-all-route-data="@actionRoute"
+                                  data-asset-confirmation="reject" data-asset-name="@asset.Name">
                                 <input name="hash" type="hidden" value="@asset.ContentHash" />
                                 <button type="submit" class="secondary outline">Reject</button>
                             </form>
@@ -61,13 +114,14 @@
                     <td>
                         @if (asset.IsTakedown)
                         {
-                            <form method="post" asp-page-handler="Restore" asp-route-id="@asset.Id" style="display:inline;">
+                            <form method="post" asp-page-handler="Restore" asp-all-route-data="@actionRoute" style="display:inline;">
                                 <button type="submit" class="secondary outline">Restore</button>
                             </form>
                         }
                         else
                         {
-                            <form method="post" asp-page-handler="Takedown" asp-route-id="@asset.Id" style="display:inline;">
+                            <form method="post" asp-page-handler="Takedown" asp-all-route-data="@actionRoute" style="display:inline;"
+                                  data-asset-confirmation="takedown" data-asset-name="@asset.Name">
                                 <button type="submit" class="secondary outline">Take down</button>
                             </form>
                         }
@@ -80,5 +134,5 @@
 
 @if (Model.NextCursor is { } next)
 {
-    <p><a asp-page="/Moderation/Assets" asp-route-after="@next" asp-route-pending="@Model.PendingOnly">Next page</a></p>
+    <p><a asp-page="/Moderation/Assets" asp-all-route-data="@Model.ListRoute(next)">Next page</a></p>
 }

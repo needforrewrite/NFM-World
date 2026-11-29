@@ -194,6 +194,57 @@ public class CarPaintTests
     }
 
     [TestMethod]
+    public void TeamPresetsKeepExactRgbAndLeaveOtherSlotsAlone()
+    {
+        var rad = Car(new Color3(50, 60, 70), new Color3(80, 90, 100), new Color3(10, 20, 30));
+        var third = new Color3(110, 120, 130);
+        var fourth = new Color3(140, 150, 160);
+        rad.Polys = [.. rad.Polys, Poly(third, 2), Poly(fourth, 3)];
+        var presets = CarPaint.GetPresets(CarId);
+        CollectionAssert.AreEqual(new[] { "Team Red", "Team Blue" }, presets.Select(p => p.Name).ToArray());
+
+        CarPaint.ApplyPreset(rad, CarId, presets[0], _fs);
+        Assert.AreEqual(new Color3(255, 0, 0), rad.Polys[0].Color);
+        Assert.AreEqual(new Color3(255, 255, 255), rad.Polys[1].Color);
+        Assert.AreEqual(third, rad.Polys[3].Color);
+        Assert.AreEqual(fourth, rad.Polys[4].Color);
+
+        CarPaint.ApplyPreset(rad, CarId, presets[1], _fs);
+        CarPaint.Load(_fs);
+        var colors = CarPaint.NormalizeColors(CarPaint.SavedColors(CarId));
+        Assert.AreEqual(new Color3(0, 0, 255), colors[0]!.Value);
+        Assert.AreEqual(new Color3(0, 0, 255), CarPaint.CreateInstance(rad, colors).Polys[0].Color);
+        Assert.IsNull(colors[2]);
+        Assert.IsNull(colors[3]);
+    }
+
+    [TestMethod]
+    public void NamedPresetRestoresFourColorsAndBelongsToOneCar()
+    {
+        var rad = Car(new Color3(0, 120, 0), new Color3(120, 0, 0), new Color3(10, 20, 30));
+        rad.Polys = [.. rad.Polys, Poly(new Color3(30, 90, 180), 2), Poly(new Color3(2, 3, 4), 3)];
+        var expected = CarPaint.Slots(rad).ToArray();
+        Assert.IsNull(CarPaint.SavePreset(rad, CarId, " Sunday drive ", _fs));
+        Assert.IsNotNull(CarPaint.SavePreset(rad, CarId, "sunday drive", _fs));
+        Assert.IsNotNull(CarPaint.SavePreset(rad, CarId, "Team Red", _fs));
+
+        foreach (var slot in expected)
+            CarPaint.Set(CarId, slot.Slot, new Color3(40, 50, 60), _fs);
+        CarPaint.Apply(rad, CarId);
+        CarPaint.Save(_fs);
+        CarPaint.Load(_fs);
+
+        Assert.AreEqual(2, CarPaint.GetPresets("nfmm/another-car").Count);
+        var custom = CarPaint.GetPresets(CarId.ToUpperInvariant()).Single(p => p.Name == "Sunday drive");
+        CarPaint.ApplyPreset(rad, CarId, custom, _fs);
+        CollectionAssert.AreEqual(expected, CarPaint.Slots(rad).ToArray());
+
+        CarPaint.Reset(CarId, _fs);
+        CarPaint.Load(_fs);
+        Assert.AreEqual(3, CarPaint.GetPresets(CarId).Count);
+    }
+
+    [TestMethod]
     public void NetworkPaintIsLimitedToFourSlotsAndClamped()
     {
         var colors = CarPaint.NormalizeColors([new Color3(0, 300, -5), null, null, null, new Color3(255, 0, 0)]);

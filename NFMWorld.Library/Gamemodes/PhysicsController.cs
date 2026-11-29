@@ -9,6 +9,8 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
 {
     private int _newTick = 0;
 
+    [PluginVisible] public bool CarCollisionsEnabled { get; set; } = true;
+
     [PluginVisible]
     public void GameTick()
     {
@@ -24,7 +26,7 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
 
         // Inter-car collision at original tickrate (21.4 TPS)
 
-        if (++_newTick == Physics.OriginalTicksPerNewTick)
+        if (CarCollisionsEnabled && ++_newTick == Physics.OriginalTicksPerNewTick)
         {
             for (int i = 0; i < players.Count; i++)
 

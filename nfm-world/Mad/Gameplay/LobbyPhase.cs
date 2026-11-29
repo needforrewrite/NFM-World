@@ -115,6 +115,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         },
         SetBots: count => Lobby.BotCount.Value = Math.Clamp(count, 0, Lobby.MaxPlayers.Value - 1),
         SetConfig: OnSetConfig,
+        ApplyRulePreset: preset => Lobby.GamemodeConfig.Value = preset.Apply(Lobby.GamemodeFields.Value),
         SetGameRule: OnSetGameRule,
         KickGamePlayer: OnKickGamePlayer,
         InviteGamePlayer: OnInviteGamePlayer,
@@ -382,7 +383,9 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                 case S2C_LobbyState lobbyState:
                     _player.Id = lobbyState.ClientId;
                     _players = lobbyState.Players.ToList();
-                    _activeSessions = lobbyState.ActiveSessions.ToList();
+                    _activeSessions = lobbyState.ActiveSessions
+                        .Where(session => MultiplayerContentPolicy.IsAcceptedGamemode(session.Gamemode))
+                        .ToList();
                     Publish();
 
                     break;
@@ -547,6 +550,13 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
 
     private void StartRace(S2C_RaceStarted raceStarted)
     {
+        if (!MultiplayerContentPolicy.IsAcceptedGamemode(raceStarted.MatchGameplayInfo.Gamemode))
+        {
+            SetStatus("This gamemode is not available in multiplayer.");
+
+            return;
+        }
+
         // A late spectator was not part of the race's preparation, so its own missing assets are
         // fetched first. Racers always arrive here already prepared by the lobby handshake.
         var missing = MultiplayerContentPolicy.RequiredArchiveContent(raceStarted.MatchGameplayInfo)
@@ -1369,7 +1379,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
 
     private void OnSetGamemode(string id)
     {
-        if (!GamemodeCatalog.Ids.Contains(id))
+        if (!MultiplayerContentPolicy.IsAcceptedGamemode(id))
 
             return;
         Lobby.SelectedGamemode.Value = id;
@@ -1389,15 +1399,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
 
         Lobby.GamemodeFields.Value = fields;
 
-        var defaults = new Dictionary<string, string>();
-
-        foreach (var field in fields)
-        {
-            if (!defaults.ContainsKey(field.Name))
-                defaults[field.Name] = field.Choices[0].Value;
-        }
-
-        Lobby.GamemodeConfig.Value = defaults;
+        Lobby.GamemodeConfig.Value = GamemodeCatalog.DefaultRules(fields);
         if (id == DefaultGamemodes.TimeTrial)
             Lobby.BotCount.Value = 0;
     }

@@ -10,9 +10,16 @@ public static class MessageDialog
     public sealed record ActionButton(string Label, Action OnPress);
 
     public static View Build(string title, string message, IReadOnlyList<ActionButton> buttons, Signal<int> selected)
-        => Build(title, () => message, buttons, selected);
+        => Build(title, () => message, buttons, index => selected.Value == index);
 
-    public static View Build(string title, Func<string> message, IReadOnlyList<ActionButton> buttons, Signal<int> selected)
+    public static View Build(
+        string title,
+        Func<string> message,
+        IReadOnlyList<ActionButton> buttons,
+        Func<int, bool> isKeyboardSelected,
+        Node? option = null,
+        Action? onPointerEnter = null
+    )
         => Sx.View(
             name: () => "Message dialog " + title,
             style: () => Sx.Styles(
@@ -64,6 +71,7 @@ public static class MessageDialog
                         layout: () => Sx.Styles(width: 100.Percent(), flexShrink: 0),
                         text: message
                     ),
+                    option,
                     Sx.View(
                         style: () => Sx.Styles(
                             width: 100.Percent(),
@@ -76,16 +84,13 @@ public static class MessageDialog
                         ),
                         children: buttons.Select((button, index) =>
                             {
-                                var node = Button.Create(
+                                var node = MenuButton.Create(
                                     () => button.Label,
                                     button.OnPress,
-                                    active: () => selected.Value == index,
+                                    active: () => isKeyboardSelected(index),
                                     style: () => Sx.Styles(
                                         minWidth: 90,
-                                        backgroundColor: selected.Value == index
-                                            ? Theme.MenuHighlight : Theme.MenuFill,
-                                        borderColor: selected.Value == index
-                                            ? new Color(205, 227, 255) : Theme.MenuBorder
+                                        borderColor: isKeyboardSelected(index) ? new Color(205, 227, 255) : null
                                     ),
                                     textStyle: () => Sx.TextStyles(
                                         fontSize: 13,
@@ -94,7 +99,7 @@ public static class MessageDialog
                                     ),
                                     name: () => "Message action " + button.Label
                                 );
-                                node.MouseEntered += _ => selected.Value = index;
+                                node.MouseEntered += _ => onPointerEnter?.Invoke();
 
                                 return node;
                             }

@@ -194,7 +194,12 @@ public static class Controls
 
     // ── Checkbox ──────────────────────────────────────────────────────
 
-    public static Node Checkbox(Func<bool> checkedValue, Action onToggle, Func<string?>? label = null)
+    public static Node Checkbox(
+        Func<bool> checkedValue,
+        Action onToggle,
+        Func<string?>? label = null,
+        Func<bool>? highlighted = null
+    )
     {
         var hovered = new Signal<bool>(false);
         var focused = new Signal<bool>(false);
@@ -220,7 +225,7 @@ public static class Controls
                         borderBottom: 1,
                         borderLeft: 1,
                         borderRight: 1,
-                        borderColor: focused.Value
+                        borderColor: (highlighted?.Invoke() ?? focused.Value)
                             ? new Color(205, 227, 255)
                             : checkedValue()
                                 ? Theme.Accent

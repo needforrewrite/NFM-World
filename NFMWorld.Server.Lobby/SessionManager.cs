@@ -39,9 +39,26 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
     {
         var creator = players.Get(creatorclientIndex);
 
-        if (creator is null)
+        if (creator is null || !MultiplayerContentPolicy.IsAcceptedGamemode(gamemode))
 
             return null;
+
+        var parameters = gamemodeParameters is null ? new Dictionary<string, string>() : new(gamemodeParameters);
+        var restriction = MultiplayerCarRestriction.Find(parameters.GetValueOrDefault(MultiplayerCarRestriction.RuleName));
+
+        if (restriction is null)
+
+            return null;
+
+        maxPlayers = (byte)Math.Clamp((int)maxPlayers, 2, MatchGameplayInfo.MaxPlayers);
+        var botCount = Math.Clamp(bots, 0, maxPlayers - 1);
+        var botCar = botCount > 0 ? restriction.PickBotCar() : MultiplayerContentPolicy.DefaultCar;
+
+        if (botCar is null)
+
+            return null;
+
+        parameters[MultiplayerCarRestriction.RuleName] = restriction.Id;
 
         lock (_lock)
         {
@@ -49,8 +66,6 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
             // alone: nobody else could ever start it, and it stays in the list for ever.
             if (creator.InSession is { } current && _sessions.TryGetValue(current.SessionIndex, out var previous))
                 RemovePlayer(previous, creator);
-
-            maxPlayers = (byte)Math.Clamp((int)maxPlayers, 2, MatchGameplayInfo.MaxPlayers);
 
             var session = new GameSession
             {
@@ -60,11 +75,11 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
                 StageName = stageName,
                 MaxPlayers = maxPlayers,
                 Gamemode = gamemode,
-                GamemodeParameters = gamemodeParameters is null ? [] : new(gamemodeParameters),
+                GamemodeParameters = parameters,
                 Players = new ConcurrentDictionary<byte, Guid> { [0] = creator.Id },
-                BotCount = gamemode == DefaultGamemodes.TimeTrial ? 0 : Math.Clamp(bots, 0, maxPlayers - 1)
+                BotCount = botCount,
+                Bots = SessionBots.Place([0], botCount, creator.Id, maxPlayers, botCar)
             };
-            FillBots(session);
 
             creator.InSession = (0, session.Id);
 
@@ -334,6 +349,22 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
 
                 return false;
 
+            if (name == MultiplayerCarRestriction.RuleName)
+            {
+                if (MultiplayerCarRestriction.Find(value) is not { } restriction)
+
+                    return false;
+
+                if (session.Bots.Count > 0)
+                {
+                    if (restriction.PickBotCar() is not { } botCar)
+
+                        return false;
+
+                    session.Bots = session.Bots.ToDictionary(slot => slot.Key, slot => slot.Value with { CarName = botCar });
+                }
+            }
+
             // Lobby snapshots can read the old dictionary while the rule is being updated.
             session.GamemodeParameters = new(session.GamemodeParameters) { [name] = value };
 
@@ -385,12 +416,6 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
             return false;
         }
     }
-
-    /// <summary>
-    /// Reserves bots within the session's total field size.
-    /// </summary>
-    private static void FillBots(GameSession session)
-        => session.Bots = SessionBots.Place(session.Players.Keys, session.BotCount, session.CreatorId, session.MaxPlayers);
 
     /// <summary>
     /// Checks for timed-out sessions (WaitingToLoad past StartTime).

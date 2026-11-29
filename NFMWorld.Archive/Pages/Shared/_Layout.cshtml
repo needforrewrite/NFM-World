@@ -21,6 +21,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@title · NFM World Archive</title>
+    <link rel="icon" href="~/favicon.ico" type="image/x-icon" asp-append-version="true" />
     <link rel="stylesheet" href="~/lib/blades/blades.min.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/archive.css" asp-append-version="true" />
 </head>
@@ -82,16 +83,15 @@
             }
             @RenderBody()
         </div>
-        @if (preview is null)
-        {
-            <aside class="asset-viewer" id="preview-host" aria-label="3D preview" hidden></aside>
-        }
-        else
-        {
-            <aside class="asset-viewer" id="preview-host" aria-label="3D preview">
+        <aside class="asset-viewer" id="preview-host" aria-label="3D preview" hidden="@(preview is null)">
+            @if (preview is not null)
+            {
                 <iframe id="preview-frame" src="@preview.Url" title="3D preview of @title" allowfullscreen></iframe>
-            </aside>
-        }
+            }
+            <div id="preview-supplement">
+                @await RenderSectionAsync("PreviewSupplement", required: false)
+            </div>
+        </aside>
     </div>
 </main>
 <script src="~/js/shell.js" asp-append-version="true" defer></script>

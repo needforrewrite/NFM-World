@@ -130,7 +130,7 @@ public partial class LobbyPhase
             current,
             quickSelect: true,
             confirmLabel: "Select car",
-            canSelect: MultiplayerContentPolicy.IsAcceptedCar
+            getSelectionError: CarSelectionError
         );
         _carPicker.CarSelected += (_, _) =>
         {
@@ -155,6 +155,22 @@ public partial class LobbyPhase
         _showCarPicker.Value = false;
         _carPicker?.End();
         _carPicker = null;
+    }
+
+    private static string? CarSelectionError(string car)
+    {
+        if (!MultiplayerContentPolicy.IsAcceptedCar(car))
+
+            return "Pick a stock or published car for multiplayer.";
+
+        var restrictionId = Lobby.Page.Value == UiState.LobbyPage.Create
+            ? Lobby.GamemodeConfig.Value.GetValueOrDefault(MultiplayerCarRestriction.RuleName)
+            : Lobby.CurrentSession.Value?.Settings.FirstOrDefault(setting =>
+                setting.Field?.Name == MultiplayerCarRestriction.RuleName)?.RawValue;
+
+        return MultiplayerCarRestriction.Find(restrictionId) is { } restriction && !restriction.Allows(car)
+            ? $"Pick an eligible car for this game ({restriction.Label})."
+            : null;
     }
 
     private void CancelCarAction()
@@ -199,7 +215,7 @@ public partial class LobbyPhase
         => details.Colors.Select(slot => new CarColorSlot(
                 slot.Slot,
                 overrides is not null && slot.Slot < overrides.Count && overrides[slot.Slot] is { } color
-                    ? CarPaint.ClampColor(color) : slot.Color
+                    ? CarPaint.ClampBodyColor(color) : slot.Color
             )
         ).ToArray();
 
@@ -387,9 +403,13 @@ public partial class LobbyPhase
             }
             else
             {
-                if (!MultiplayerContentPolicy.IsAcceptedCar(source.CarName))
+                if (CarSelectionError(source.CarName) is { } error)
+                {
+                    SetStatus(error);
 
                     return;
+                }
+
                 MenuHistory.Remember(car: source.CarName);
             }
 

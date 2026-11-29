@@ -15,8 +15,22 @@ namespace NFMWorldLibrary.Plugins;
 /// </remarks>
 public static class GamemodeCatalog
 {
-    public static IReadOnlyList<string> Ids { get; } =
-        [DefaultGamemodes.PvP, DefaultGamemodes.TimeTrial, DefaultGamemodes.Rocket];
+    public static IReadOnlyList<PvpRulePreset> PvpPresets { get; } =
+    [
+        new("Racing", "racing"),
+        new("Ghost Racing", "racing", GhostRacing: true),
+        new("Wasting", "wasting"),
+        new("Racing & Wasting", "both")
+    ];
+
+    public static Dictionary<string, string> DefaultRules(IEnumerable<GamemodeConfigField> fields)
+    {
+        var rules = new Dictionary<string, string>();
+        foreach (var field in fields)
+            rules.TryAdd(field.Name, field.Choices[0].Value);
+
+        return rules;
+    }
 
     public static string DisplayName(string id) => id switch
     {
@@ -70,7 +84,27 @@ public static class GamemodeCatalog
                     property.VisibleWhenValue,
                     property.InvertVisibility
                 )
+            ),
+            new GamemodeConfigField(
+                MultiplayerCarRestriction.RuleName,
+                "Car restrictions",
+                [.. MultiplayerCarRestriction.Options.Select(option => new GamemodeConfigChoice(option.Label, option.Id))]
             )];
+}
+
+public sealed record PvpRulePreset(string Label, string Constraint, bool GhostRacing = false)
+{
+    public Dictionary<string, string> Apply(IEnumerable<GamemodeConfigField> fields)
+    {
+        var rules = GamemodeCatalog.DefaultRules(fields);
+        rules["constraint"] = Constraint;
+        rules["ghost_racing"] = GhostRacing ? "on" : "off";
+
+        return rules;
+    }
+
+    public bool Matches(IEnumerable<GamemodeConfigField> fields, IReadOnlyDictionary<string, string> rules)
+        => Apply(fields).All(setting => rules.GetValueOrDefault(setting.Key) == setting.Value);
 }
 
 /// <summary>One value a gamemode's config field offers.</summary>

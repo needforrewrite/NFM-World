@@ -345,6 +345,32 @@ tbody tr:last-child :is(td, th) {
     align-items: end;
 }
 
+.asset-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: var(--pico-spacing);
+}
+
+.asset-filters > label {
+    flex: 1 1 9rem;
+    margin: 0;
+}
+
+.asset-filters > label:first-child {
+    flex-basis: 17rem;
+}
+
+.asset-filter-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.asset-filters :is(input, select, button) {
+    margin-bottom: 0;
+}
+
 .error {
     color: var(--pico-del-color);
 }
@@ -451,6 +477,14 @@ tbody tr:last-child :is(td, th) {
     border: 1px solid var(--archive-line);
     border-radius: var(--pico-border-radius);
     background: #101014;
+}
+
+.asset-viewer .asset-soundtrack {
+    margin-top: var(--pico-spacing);
+}
+
+.asset-viewer .asset-soundtrack audio {
+    width: 100%;
 }
 
 @media (min-width: 900px) {

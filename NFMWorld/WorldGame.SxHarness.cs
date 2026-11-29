@@ -672,6 +672,9 @@ public partial class WorldGame
             new UiState.GarageColorSlot(0, new Color3(41, 41, 41)),
             new UiState.GarageColorSlot(1, new Color3(215, 215, 215))
         ];
+        garage.PaintPresets.Value = CarPaint.GetPresets("");
+        garage.PaintPresetIndex.Value = -1;
+        garage.NamingPaintPreset.Value = false;
 
         return GarageView.Build(new GarageView.Actions(
             CarSelected: (collection, fileName) =>
@@ -723,7 +726,36 @@ public partial class WorldGame
                 garage.ColorSlots.Value
                     .FirstOrDefault(entry => entry.Slot == slot)
                     ?.SetChannel(channel, value),
-            ResetColors: () => { }
+            ResetColors: () => { },
+            ApplyPaintPreset: index =>
+            {
+                var colors = garage.PaintPresets.Value[index].Colors;
+                foreach (var slot in garage.ColorSlots.Value)
+                    if (slot.Slot < colors.Count && colors[slot.Slot] is { } color)
+                        slot.Set(color);
+                garage.PaintPresetIndex.Value = index;
+            },
+            SavePaintPreset: name =>
+            {
+                name = name.Trim();
+
+                if (name.Length == 0 || garage.PaintPresets.Value.Any(
+                        preset => preset.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
+                ))
+
+                    return "Choose a new preset name.";
+
+                var colors = new Color3?[CarPaint.SlotCount];
+                foreach (var slot in garage.ColorSlots.Value)
+                    colors[slot.Slot] = slot.Color;
+                garage.PaintPresetIndex.Value = garage.PaintPresets.Value.Count;
+                garage.PaintPresets.Value = [.. garage.PaintPresets.Value, new CarPaintPreset(name, colors)];
+                garage.NamingPaintPreset.Value = false;
+                garage.ActiveColorSlot.Value = 0;
+                FocusManager.ClearFocus();
+
+                return null;
+            }
         )
         );
     }
@@ -827,15 +859,7 @@ public partial class WorldGame
             );
             state.GamemodeFields.Value = fields;
 
-            var defaults = new Dictionary<string, string>();
-
-            foreach (var field in fields)
-            {
-                if (!defaults.ContainsKey(field.Name))
-                    defaults[field.Name] = field.Choices[0].Value;
-            }
-
-            state.GamemodeConfig.Value = defaults;
+            state.GamemodeConfig.Value = NFMWorldLibrary.Plugins.GamemodeCatalog.DefaultRules(fields);
         }
 
         SeedGamemodeConfig(lobby);
@@ -901,6 +925,7 @@ public partial class WorldGame
                 SetBots: value => lobby.BotCount.Value = value,
                 SetConfig: (name, value) => lobby.GamemodeConfig.Value =
                     new Dictionary<string, string>(lobby.GamemodeConfig.Value) { [name] = value },
+                ApplyRulePreset: preset => lobby.GamemodeConfig.Value = preset.Apply(lobby.GamemodeFields.Value),
                 SetGameRule: (_, _, _) => { },
                 KickGamePlayer: (_, _) => { },
                 InviteGamePlayer: (_, _) => { },
@@ -1220,6 +1245,7 @@ public partial class WorldGame
             SetBots: value => lobby.BotCount.Value = value,
             SetConfig: (name, value) => lobby.GamemodeConfig.Value =
                 new Dictionary<string, string>(lobby.GamemodeConfig.Value) { [name] = value },
+            ApplyRulePreset: preset => lobby.GamemodeConfig.Value = preset.Apply(lobby.GamemodeFields.Value),
             SetGameRule: (id, name, value) =>
             {
                 var session = lobby.Sessions.Value.First(match => match.Id == id);
