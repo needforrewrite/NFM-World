@@ -27,7 +27,7 @@
         <EnableDefaultRazorComponentItems>true</EnableDefaultRazorComponentItems>
     </PropertyGroup>
     <ItemGroup>
-        <Content Include="..\nfm-world\data\images\icon.ico" Link="wwwroot\favicon.ico"
+        <Content Include="..\nfm-world\Icon.ico" Link="wwwroot\favicon.ico"
                  CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
         <Content Update="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest"/>
         <Content Remove="Pages\**\*.cshtml"/>

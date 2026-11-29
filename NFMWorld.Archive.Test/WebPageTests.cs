@@ -160,14 +160,14 @@ public class WebPageTests
     }
 
     [TestMethod]
-    public async Task LoginPage_ServesVersionedBladesAndSiteStylesLocally()
+    public async Task LoginPage_ServesVersionedStylesAndFaviconLocally()
     {
         using var factory = new ArchiveAppFactory();
         using var client = Browser(factory);
         var html = await client.GetStringAsync("/account/login");
         StringAssert.Contains(html, "data-theme=\"dark\"");
         StringAssert.Contains(html, "class=\"account-form\"");
-        var styles = Regex.Matches(html, "<link[^>]*href=\"([^\"]+)\"")
+        var styles = Regex.Matches(html, "<link(?=[^>]*\\brel=\"stylesheet\")[^>]*href=\"([^\"]+)\"")
             .Select(match => WebUtility.HtmlDecode(match.Groups[1].Value)).ToArray();
         Assert.HasCount(2, styles);
         StringAssert.StartsWith(styles[0], "/lib/blades/blades.min.css?v=");
@@ -182,6 +182,14 @@ public class WebPageTests
             var css = await response.Content.ReadAsStringAsync();
             StringAssert.Contains(css, "--pico-");
         }
+
+        var favicon = Regex.Match(html, "<link(?=[^>]*\\brel=\"icon\")[^>]*href=\"([^\"]+)\"");
+        Assert.IsTrue(favicon.Success);
+        var iconUrl = WebUtility.HtmlDecode(favicon.Groups[1].Value);
+        StringAssert.StartsWith(iconUrl, "/favicon.ico?v=");
+        using var iconResponse = await client.GetAsync(iconUrl);
+        Assert.AreEqual(HttpStatusCode.OK, iconResponse.StatusCode);
+        Assert.AreEqual("image/x-icon", iconResponse.Content.Headers.ContentType?.MediaType);
     }
 
     /// <summary>
