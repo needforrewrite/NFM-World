@@ -426,6 +426,11 @@ tbody tr:last-child :is(td, th) {
     width: auto;
 }
 
+.asset-soundtrack audio {
+    display: block;
+    width: min(100%, 24rem);
+}
+
 /* The preview sits in the page's top-right corner, beside the details rather than above them.
    It is a frame, so it needs an explicit aspect ratio; the game fills whatever it is given.
    The aside is a sibling of the swap target and is never rebuilt, so moving it between the two

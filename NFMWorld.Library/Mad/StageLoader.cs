@@ -261,6 +261,14 @@ public partial class StageLoader
     public static StageLoader FromLines(string stageName, IEnumerable<string> stageLines)
         => new(stageName, stageName, stageLines);
 
+    public StageLoader WithoutRemasteredMusic()
+    {
+        var copy = (StageLoader)MemberwiseClone();
+        copy.remasteredMusicPath = "";
+
+        return copy;
+    }
+
     /// <summary>
     /// The <c>archive/&lt;sha256&gt;</c> models a stage's placement lines refer to. A piece is
     /// resolved while the stage is parsed, so these have to be prepared before its loader is

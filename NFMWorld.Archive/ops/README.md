@@ -35,6 +35,9 @@ project (`NFMWorld.Archive.Validator/bin/<Configuration>/net11.0/`), so `dotnet 
 and restart the archive. A deployed archive must set the variable; otherwise startup logs that
 uploads and time trials will be refused.
 
+Stage soundtrack previews use FFmpeg with libopenmpt and libmp3lame. The Archive image includes it.
+On other hosts install it on the executable search path or set `Archive__SoundtrackFfmpegPath`.
+
 ### Turnstile
 
 In Production and Staging, set `TURNSTILE_SECRET` to the secret for the existing widget with public sitekey

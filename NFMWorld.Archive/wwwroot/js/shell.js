@@ -138,6 +138,7 @@ async function navigate(url, push) {
 
     adopt(next.getElementById('preview-host'));
 
+    main.querySelector('.asset-soundtrack audio')?.pause();
     main.innerHTML = nextMain.innerHTML;
     document.title = next.title;
 
@@ -169,6 +170,13 @@ addEventListener('message', event => {
     ready = true;
     if (pending) deliver(pending);
 });
+
+document.addEventListener('error', event => {
+    const audio = event.target;
+    if (audio instanceof HTMLAudioElement && audio.matches('.asset-soundtrack audio')) {
+        audio.parentElement.querySelector('[role="status"]').hidden = false;
+    }
+}, true);
 
 addEventListener('click', event => {
     if (event.defaultPrevented || event.button !== 0) return;

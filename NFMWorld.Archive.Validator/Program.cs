@@ -190,6 +190,12 @@ public static class Program
 
         var asset = RadpackSerializer.Deserialize(data, RadpackLimits.MaxCompressedBytes, RadpackLimits.MaxDecompressedBytes);
 
+        if (asset is RadpackStage track && (!string.IsNullOrEmpty(track.Stage.remasteredMusicPath)
+                                            || track.Stage.EmbeddedMusic?.Keys.Any(path => path != track.Stage.musicPath)
+                                            == true))
+
+            return Fail("Only the original soundtrack can be published to the Archive.");
+
         // A car is downloaded into every player's race, so its values are checked here: an upload
         // is otherwise only proven to be a well-formed radpack.
         var assetType = AssetKinds.FromRadpackType(asset.Metadata.Type);

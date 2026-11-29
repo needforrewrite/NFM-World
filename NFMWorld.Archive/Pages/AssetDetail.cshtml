@@ -52,6 +52,16 @@
         <dd><code class="asset-hash">@Model.Asset.ContentHash</code></dd>
     </dl>
 
+    @if (Model.HasSoundtrack)
+    {
+        <section class="asset-soundtrack" aria-labelledby="soundtrack-heading">
+            <h2 id="soundtrack-heading">Soundtrack preview</h2>
+            <audio controls preload="none" aria-labelledby="soundtrack-heading"
+                   src="/assets/@Model.Asset.ContentHash/soundtrack"></audio>
+            <p role="status" hidden>The soundtrack preview is unavailable.</p>
+        </section>
+    }
+
     <p class="asset-actions">
         <a href="/assets/@Model.Asset.ContentHash" role="button" data-spa="off">Download @Model.Asset.Type</a>
     </p>

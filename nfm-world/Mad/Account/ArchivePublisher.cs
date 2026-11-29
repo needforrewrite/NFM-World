@@ -64,6 +64,7 @@ public static class ArchivePublisher
     {
         try
         {
+            stage = stage.WithoutRemasteredMusic();
             var limit = await GameSparker.AccountManager.GetAssetUploadLimitAsync()
                         ?? RadpackLimits.MaxCompressedBytes;
             var music = StockCatalog.ReadStageMusic(stage);

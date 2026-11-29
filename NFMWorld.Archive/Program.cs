@@ -41,6 +41,7 @@ builder.Services.AddSingleton(options);
 builder.Services.AddScoped<NFMWorld.Archive.Moderation.ModerationService>();
 builder.Services.AddHostedService<NFMWorld.Archive.Moderation.DeletionSweeper>();
 builder.Services.AddSingleton(new FileStorage(options.StorageRoot));
+builder.Services.AddSingleton<StageSoundtracks>();
 builder.Services.AddDbContext<ArchiveDbContext>(o => o.UseSqlite(options.Database));
 builder.Services.AddScoped<SessionService>();
 builder.Services.AddSingleton<LoginThrottle>();

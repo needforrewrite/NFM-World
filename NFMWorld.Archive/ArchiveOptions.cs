@@ -20,6 +20,9 @@ public sealed class ArchiveOptions
     /// </summary>
     public string GamePreviewUrl { get; set; } = "";
 
+    /// <summary>FFmpeg executable used to render stage soundtrack previews.</summary>
+    public string SoundtrackFfmpegPath { get; set; } = "ffmpeg";
+
     /// <summary>
     /// Keys trusted to report match results, in <c>id=base64secret</c> form, comma separated.
     /// The lobby signs with one of these; nothing else may write ratings.

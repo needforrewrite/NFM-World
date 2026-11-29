@@ -647,6 +647,27 @@ public static class AssetEndpoints
             }
         );
 
+        assets.MapGet(
+            "/{hash}/soundtrack",
+            async (string hash, ArchiveDbContext db, StageSoundtracks soundtracks, HttpContext http, CancellationToken ct) =>
+            {
+                if (!IsHash(hash))
+
+                    return Results.BadRequest();
+
+                var asset = await db.Assets.Listed()
+                    .FirstOrDefaultAsync(a => a.ContentHash == hash && a.Type == AssetType.Stage, ct);
+
+                if (asset is null || await soundtracks.PreviewAsync(asset, ct) is not { } preview)
+
+                    return Results.NotFound();
+
+                http.Response.Headers.CacheControl = "no-store";
+
+                return Results.File(preview, "audio/mpeg", enableRangeProcessing: true);
+            }
+        );
+
         // Fetched by hash so a client can verify what it got and cache immutably.
         assets.MapGet(
             "/{hash}",
