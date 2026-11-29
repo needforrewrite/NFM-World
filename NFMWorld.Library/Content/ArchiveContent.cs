@@ -125,7 +125,7 @@ public sealed class ArchiveContentClient : IDisposable
         CancellationToken ct
     )
     {
-        var url = "lists?include=" + (includeMembers ? "true" : "false");
+        var url = "api/lists?include=" + (includeMembers ? "true" : "false");
 
         if (!string.IsNullOrWhiteSpace(kind))
             url += "&kind=" + Uri.EscapeDataString(kind.Trim());
@@ -170,7 +170,7 @@ public sealed class ArchiveContentClient : IDisposable
     public async Task<IReadOnlyList<RemoteAsset>> ListAssetsAsync(string publicId, CancellationToken ct)
     {
         using var response = await _http.GetAsync(
-            new Uri(_baseUri, "lists/" + Uri.EscapeDataString(publicId)),
+            new Uri(_baseUri, "api/lists/" + Uri.EscapeDataString(publicId)),
             ct
         );
 

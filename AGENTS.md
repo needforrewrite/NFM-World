@@ -951,8 +951,8 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   content without either element moving in the DOM.
 - **Content lists.** `AssetLists`/`AssetListEntries` group public assets for the game: a PvP car pool, the
   stages a competition runs. A list is addressed by its immutable `PublicId` (32 hex, generated once), never by its
-  name, so renaming it cannot break a saved game rule; the game refers to it as `list:<publicId>`. `GET /lists`
-  and `GET /lists/{publicId}` are public and CORS-enabled, but only ever return assets that pass `Listed()` — a
+  name, so renaming it cannot break a saved game rule; the game refers to it as `list:<publicId>`. `GET /api/lists`
+  and `GET /api/lists/{publicId}` are public and CORS-enabled, but only ever return assets that pass `Listed()` — a
   membership survives an asset being hidden or taken down, and the list simply stops showing it. Administrators
   manage lists at `/admin/lists` (create, publish, delete, add/remove/reorder) and the public pages are `/lists`
   and `/lists/{publicId}`; `/asset/{id}` lists the published lists it belongs to. A list may pin one asset kind, and
@@ -960,7 +960,7 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   "all cars", so a curated pool cannot silently widen. The game keeps a snapshot in `MultiplayerCarLists`
   (`NFMWorld.Library/Mad/Multiplayer/`), refreshed by the lobby client, the lobby server and the game master;
   `MultiplayerCarRestriction.Find("list:<publicId>")` resolves it, the garage lists the pool's members from
-  `/lists/{publicId}`, and the pre-race check refuses a car outside it.
+  `/api/lists/{publicId}`, and the pre-race check refuses a car outside it.
 - **Trust boundaries.** Accounts are the archive's; ratings are only written by a request signed with a trusted
   server key, and only the lobby holds one. A game master is run by anyone, so it reports a finished race to the
   lobby (`LOBBY_RESULTS_URL`) and the lobby forwards it to `/results/match`.

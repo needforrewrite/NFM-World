@@ -46,7 +46,7 @@ public static class ListEndpoints
 {
     public static void MapListEndpoints(this WebApplication app)
     {
-        var lists = app.MapGroup("/lists").RequireCors(CorsPolicies.CrossOrigin);
+        var lists = app.MapGroup("/api/lists").RequireCors(CorsPolicies.CrossOrigin);
 
         // Public: published lists only, optionally filtered by the asset kind they accept.
         lists.MapGet(
@@ -207,7 +207,7 @@ public static class ListEndpoints
                 await db.SaveChangesAsync(ct);
 
                 return Results.Created(
-                    $"/lists/{list.PublicId}",
+                    $"/api/lists/{list.PublicId}",
                     new AssetListSummary(
                         list.PublicId,
                         list.Name,

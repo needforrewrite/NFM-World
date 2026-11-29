@@ -84,7 +84,7 @@ public class AssetListTests
     )
     {
         var response = await admin.PostAsJsonAsync(
-            "/lists",
+            "/api/lists",
             new { name, description = "A test list", kind, isPublic }
         );
         Assert.AreEqual(HttpStatusCode.Created, response.StatusCode, await response.Content.ReadAsStringAsync());
@@ -108,24 +108,24 @@ public class AssetListTests
 
         Assert.AreEqual(
             HttpStatusCode.BadRequest,
-            (await admin.PutAsync($"/lists/{publishedId}/assets/{hidden}", null)).StatusCode,
+            (await admin.PutAsync($"/api/lists/{publishedId}/assets/{hidden}", null)).StatusCode,
             "A list must not expose an asset the public archive does not list."
         );
         Assert.AreEqual(
             HttpStatusCode.OK,
-            (await admin.PutAsync($"/lists/{publishedId}/assets/{listed}", null)).StatusCode
+            (await admin.PutAsync($"/api/lists/{publishedId}/assets/{listed}", null)).StatusCode
         );
 
         using var anonymous = factory.CreateClient();
-        var index = await anonymous.GetFromJsonAsync<JsonElement>("/lists");
+        var index = await anonymous.GetFromJsonAsync<JsonElement>("/api/lists");
         var items = index.GetProperty("items").EnumerateArray().ToArray();
         Assert.AreEqual(1, items.Length);
         Assert.AreEqual(publishedId, items[0].GetProperty("publicId").GetString());
         Assert.AreEqual(1, items[0].GetProperty("count").GetInt32());
 
-        Assert.AreEqual(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/lists/{draftId}")).StatusCode);
+        Assert.AreEqual(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/api/lists/{draftId}")).StatusCode);
 
-        var detail = await anonymous.GetFromJsonAsync<JsonElement>($"/lists/{publishedId}");
+        var detail = await anonymous.GetFromJsonAsync<JsonElement>($"/api/lists/{publishedId}");
         var members = detail.GetProperty("items").EnumerateArray().ToArray();
         Assert.AreEqual(1, members.Length);
         Assert.AreEqual(Hash('a'), members[0].GetProperty("contentHash").GetString());
@@ -142,11 +142,11 @@ public class AssetListTests
 
         Assert.AreEqual(
             HttpStatusCode.Unauthorized,
-            (await anonymous.PostAsJsonAsync("/lists", body)).StatusCode
+            (await anonymous.PostAsJsonAsync("/api/lists", body)).StatusCode
         );
         Assert.AreEqual(
             HttpStatusCode.Forbidden,
-            (await user.PostAsJsonAsync("/lists", body)).StatusCode
+            (await user.PostAsJsonAsync("/api/lists", body)).StatusCode
         );
     }
 
@@ -159,7 +159,7 @@ public class AssetListTests
         var list = await CreateListAsync(admin, "Car pool", "Car");
         var id = list.GetProperty("publicId").GetString()!;
 
-        var response = await admin.PutAsync($"/lists/{id}/assets/{stage}", null);
+        var response = await admin.PutAsync($"/api/lists/{id}/assets/{stage}", null);
 
         Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -174,17 +174,17 @@ public class AssetListTests
         var list = await CreateListAsync(admin, "Ordered");
         var id = list.GetProperty("publicId").GetString()!;
 
-        Assert.AreEqual(HttpStatusCode.OK, (await admin.PutAsync($"/lists/{id}/assets/{first}", null)).StatusCode);
-        Assert.AreEqual(HttpStatusCode.OK, (await admin.PutAsync($"/lists/{id}/assets/{second}", null)).StatusCode);
+        Assert.AreEqual(HttpStatusCode.OK, (await admin.PutAsync($"/api/lists/{id}/assets/{first}", null)).StatusCode);
+        Assert.AreEqual(HttpStatusCode.OK, (await admin.PutAsync($"/api/lists/{id}/assets/{second}", null)).StatusCode);
 
         using var anonymous = factory.CreateClient();
-        var detail = await anonymous.GetFromJsonAsync<JsonElement>($"/lists/{id}");
+        var detail = await anonymous.GetFromJsonAsync<JsonElement>($"/api/lists/{id}");
         var names = detail.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("name").GetString()).ToArray();
         CollectionAssert.AreEqual(new[] { "First car", "Second car" }, names);
 
-        Assert.AreEqual(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/lists/{id}/assets/{first}")).StatusCode);
+        Assert.AreEqual(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/lists/{id}/assets/{first}")).StatusCode);
 
-        detail = await anonymous.GetFromJsonAsync<JsonElement>($"/lists/{id}");
+        detail = await anonymous.GetFromJsonAsync<JsonElement>($"/api/lists/{id}");
         names = detail.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("name").GetString()).ToArray();
         CollectionAssert.AreEqual(new[] { "Second car" }, names);
     }
@@ -197,7 +197,7 @@ public class AssetListTests
         var asset = await SeedAssetAsync(factory, "Pooled car");
         var list = await CreateListAsync(admin, "Elo Class A");
         var id = list.GetProperty("publicId").GetString()!;
-        await admin.PutAsync($"/lists/{id}/assets/{asset}", null);
+        await admin.PutAsync($"/api/lists/{id}/assets/{asset}", null);
 
         using var anonymous = factory.CreateClient();
         var html = await anonymous.GetStringAsync($"/asset/{asset}");
@@ -279,6 +279,30 @@ public class AssetListTests
         var html = await edit.Content.ReadAsStringAsync();
         StringAssert.Contains(html, "Page cars");
         StringAssert.Contains(html, "list:");
+    }
+
+    [TestMethod]
+    public async Task PublishedListPage_RendersHtmlRatherThanTheJsonApi()
+    {
+        using var factory = new ArchiveAppFactory();
+        var (admin, _) = await SignedInClient(factory, "pageviewadmin", UserRole.Admin);
+        var asset = await SeedAssetAsync(factory, "Viewed car");
+        var list = await CreateListAsync(admin, "Elo Class S");
+        var id = list.GetProperty("publicId").GetString()!;
+        await admin.PutAsync($"/api/lists/{id}/assets/{asset}", null);
+
+        using var anonymous = factory.CreateClient();
+
+        foreach (var url in new[] { "/lists", $"/lists/{id}" })
+        {
+            var response = await anonymous.GetAsync(url);
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, url);
+            Assert.AreEqual("text/html", response.Content.Headers.ContentType?.MediaType, url);
+        }
+
+        var html = await anonymous.GetStringAsync($"/lists/{id}");
+        StringAssert.Contains(html, "Elo Class S");
+        StringAssert.Contains(html, "Viewed car");
     }
 
     private static string ExtractAntiforgery(string html)
