@@ -183,15 +183,8 @@ public partial class StageEditorPhase
                     (fix64)(pieces.Average(p => (double)p.Position.Z))
                 );
                 _clipboard = pieces.Select(p => new ClipboardPiece(
-                        p.Rad,
-                        new f64Vector3(p.Position.X - centroid.X, p.Position.Y - centroid.Y, p.Position.Z - centroid.Z),
-                        p.Rotation,
-                        p.PiecePlacement.Type,
-                        p.PiecePlacement.NodeKind,
-                        p.PiecePlacement.IsSpecial,
-                        p.PiecePlacement.PileSeed,
-                        p.PiecePlacement.PileWidth,
-                        p.PiecePlacement.PileHeight
+                        p.PiecePlacement,
+                        p.Position - centroid
                     )
                 ).ToList();
             }
@@ -203,7 +196,7 @@ public partial class StageEditorPhase
             ActiveTab.SelectedPieceIds.Clear();
             // Clear the copied pieces' own footprint. A small nudge (one grid cell) leaves the
             // copies inside the originals, where the coplanar-surface resolver hides them.
-            var clearance = _clipboard.Max(piece => piece.Rad.MaxRadius) * 2f + 100f;
+            var clearance = _clipboard.Max(piece => piece.Placement.Object.MaxRadius) * 2f + 100f;
             float pasteOffsetXZ = _gridSnapEnabled && _gridSnapSize > 0f
                 ? MathF.Max(_gridSnapSize, clearance)
                 : MathF.Max(200f, clearance);
@@ -243,28 +236,10 @@ public partial class StageEditorPhase
                 }
 
                 var worldPos = new f64Vector3((fix64)wx, (fix64)wy, (fix64)wz);
-                var mesh = new StageObject(
-                    clip.Rad,
-                    worldPos,
-                    clip.Rotation,
-                    new PiecePlacement(
-                        clip.PlacementType,
-                        clip.Rad,
-                        worldPos,
-                        clip.Rotation,
-                        clip.AiNodeKind,
-                        IsSpecial: clip.IsSpecial,
-                        PileSeed: clip.PileSeed,
-                        PileWidth: clip.PileWidth,
-                        PileHeight: clip.PileHeight
-                    )
-                );
+                var placement = clip.Placement with { Position = worldPos, IsWall = false, WallSide = null };
+                var mesh = new StageObject(placement.Object, worldPos, placement.Rotation, placement);
                 ActiveTab.Stage.Pieces[ActiveTab.Stage.StagePartCount] = mesh;
-                var instance = new StagePieceInstance(mesh, ActiveTab.GetNextPieceId())
-                {
-                    Position = worldPos,
-                    Rotation = clip.Rotation,
-                };
+                var instance = new StagePieceInstance(mesh, ActiveTab.GetNextPieceId());
                 ActiveTab.ScenePieces.Add(instance);
                 ActiveTab.SelectedPieceIds.Add(instance.Id);
                 lastId = instance.Id;

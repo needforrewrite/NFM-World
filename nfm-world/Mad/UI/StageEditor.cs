@@ -43,7 +43,10 @@ public class StagePieceInstance
     public void ReplaceObject(StageObject obj)
     {
         Obj = obj;
-        PiecePlacement = PiecePlacement with { Object = obj.Rad };
+        var source = PiecePlacement.TextSource;
+        if (source is { } original && !ReferenceEquals(PiecePlacement.Object, obj.Rad))
+            source = original with { NumericId = null };
+        PiecePlacement = PiecePlacement with { Object = obj.Rad, TextSource = source };
     }
 
     public f64Vector3 Position
@@ -457,24 +460,13 @@ public partial class StageEditorPhase : BasePhase
     // properties tabs write is deliberately absent from this list.
     private static readonly string[] _preservedDirectivePrefixes =
     [
-        "modeloffset(",
-        "swapRotY(",
-        "reverseChkY(",
         "stagemaker(",
         "publish("
     ];
 
-    // Copy/paste clipboard: stores (name, relativePos, rotation, type, tags, rad)
     private readonly record struct ClipboardPiece(
-        Rad3d Rad,
-        f64Vector3 RelativePosition,
-        f64Euler Rotation,
-        PiecePlacementType PlacementType,
-        AiNodeKind? AiNodeKind,
-        bool IsSpecial,
-        int PileSeed,
-        int PileWidth,
-        int PileHeight
+        PiecePlacement Placement,
+        f64Vector3 RelativePosition
     );
 
     private List<ClipboardPiece> _clipboard = new();

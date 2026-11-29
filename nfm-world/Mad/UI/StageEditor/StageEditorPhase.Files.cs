@@ -103,6 +103,8 @@ public partial class StageEditorPhase
         }
 
         using var writer = new StringWriter();
+        var stageLoader = ActiveTab.Stage.StageLoader;
+        var placementWriter = new StagePlacementWriter(writer, stageLoader.SwapYAndRotation, stageLoader.ReverseCheckpointY);
 
         // Write stage parameters from active tab's stored values
         writer.WriteLine($"name({ActiveTab.TabName})");
@@ -216,6 +218,11 @@ public partial class StageEditorPhase
             writer.WriteLine(directive);
         }
 
+        placementWriter.SetModelOffset(stageLoader.indexOffset);
+        if (stageLoader.SwapYAndRotation)
+            writer.WriteLine("swapRotY()");
+        if (stageLoader.ReverseCheckpointY)
+            writer.WriteLine("reverseChkY()");
         writer.WriteLine();
 
         // ── Build piece lists ──────────────────────────────────────────────────
@@ -227,86 +234,6 @@ public partial class StageEditorPhase
         int ungroupedSlotSave = ActiveTab.UngroupedOrderIndex >= 0
                 ? Math.Clamp(ActiveTab.UngroupedOrderIndex, 0, ActiveTab.HierarchyGroups.Count)
                 : ActiveTab.HierarchyGroups.Count; // default: after all groups
-
-        // Local helper: serialise one piece as set/chk/fix
-        void WritePiece(StagePieceInstance piece)
-        {
-            if (piece.Obj == null)
-
-                return;
-            var pos = piece.Position;
-            var rot = piece.Rotation;
-            string pieceId;
-#if WRITE_NFMM_PIECES_AS_STRING
-            int numericId = -1;
-
-            if (piece.Name.StartsWith("nfmm/"))
-            {
-                var baseName = piece.Name.Substring(5);
-                var idx = Array.IndexOf(BackendGameSparker.StageRads, baseName);
-
-                if (idx >= 0)
-                {
-                    numericId = idx + 10;
-                    pieceId = numericId.ToString();
-                }
-                else
-                    pieceId = piece.Name;
-            }
-
-            else
-#endif
-            {
-                pieceId = piece.Name;
-            }
-            int yCoord = (int)pos.Y;
-            int rotX = (int)rot.Xz.Degrees;
-
-            if (piece.PiecePlacement.Type == PiecePlacementType.Pile)
-            {
-                var pile = piece.PiecePlacement;
-                writer.WriteLine($"pile({pile.PileSeed},{pile.PileWidth},{pile.PileHeight},{(int)pos.X},{(int)pos.Z})");
-
-                return;
-            }
-
-            // A fractional height only survives as fset/fchk, whose absolute height precedes the
-            // angle. `set`/`chk` carry an integer height, so rounding one would move the piece.
-            double exactY = (double)pos.Y;
-            var fractionalY = Math.Abs(exactY - Math.Round(exactY)) > 0.0005;
-
-            if (piece.PiecePlacement.Type == PiecePlacementType.FixHoop)
-            {
-                writer.WriteLine($"fix({pieceId},{(int)pos.X},{(int)pos.Z},{yCoord},{rotX})");
-            }
-            else if (piece.PiecePlacement.Type == PiecePlacementType.CheckPoint)
-            {
-                bool isAir = piece.Name.Contains("nfmm/aircheckpoint");
-
-                if (fractionalY)
-                {
-                    writer.WriteLine($"fchk({pieceId},{(int)pos.X},{(int)pos.Z},{Fmt((float)exactY)},{rotX})");
-                }
-                else if (yCoord == 250)
-                    writer.WriteLine($"chk({pieceId},{(int)pos.X},{(int)pos.Z},{rotX})");
-                else
-                {
-                    int fileY = isAir ? yCoord : 250 - yCoord;
-                    writer.WriteLine($"chk({pieceId},{(int)pos.X},{(int)pos.Z},{rotX},{fileY})");
-                }
-            }
-            else if (fractionalY)
-            {
-                writer.WriteLine($"fset({pieceId},{(int)pos.X},{(int)pos.Z},{Fmt((float)exactY)},{rotX})");
-            }
-            else
-            {
-                if (yCoord == 250)
-                    writer.WriteLine($"set({pieceId},{(int)pos.X},{(int)pos.Z},{rotX})");
-                else
-                    writer.WriteLine($"set({pieceId},{(int)pos.X},{(int)pos.Z},{rotX},{250 - yCoord})");
-            }
-        }
 
         // ── Write pieces in visual order ────────────────────────────────────────
         // New format: each group is preceded by  #editor_group(Name)
@@ -321,7 +248,7 @@ public partial class StageEditorPhase
                 // ungrouped pieces written after the last group would be read back into it.
                 writer.WriteLine("#editor_ungrouped");
                 foreach (var piece in ungroupedPieces)
-                    WritePiece(piece);
+                    placementWriter.Write(piece.PiecePlacement);
                 writer.WriteLine();
             }
 
@@ -334,10 +261,12 @@ public partial class StageEditorPhase
                     .ToList();
                 writer.WriteLine($"#editor_group({group.Name})");
                 foreach (var piece in groupPieces)
-                    WritePiece(piece);
+                    placementWriter.Write(piece.PiecePlacement);
                 writer.WriteLine();
             }
         }
+
+        placementWriter.SetModelOffset(stageLoader.indexOffset);
 
         // ── Stage walls ─────────────────────────────────────────────────────────
 
@@ -817,8 +746,7 @@ public partial class StageEditorPhase
             {
                 var piece = tab.Stage.Pieces[i];
 
-                if (piece is StageObject collisionObject
-                    && (collisionObject.FileName == "thewall" || collisionObject.FileName.Contains("wall")))
+                if (piece is StageObject { OriginalPlacement.IsWall: true })
                 {
                     tab.Stage.Pieces.RemoveAt(i);
                     removedCount++;
