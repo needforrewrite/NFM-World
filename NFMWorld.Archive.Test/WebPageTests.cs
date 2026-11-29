@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using NFMWorld.Archive.Data;
+using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.Archive.Test;
 
@@ -400,6 +401,90 @@ public class WebPageTests
         var detail = await client.GetStringAsync($"/asset/{id}");
         StringAssert.Contains(detail, "new name");
         StringAssert.Contains(detail, "edited on the website");
+    }
+
+    [TestMethod]
+    [DataRow(NFMWorldLibrary.Multiplayer.UserRole.Moderator)]
+    [DataRow(NFMWorldLibrary.Multiplayer.UserRole.Admin)]
+    public async Task PublishedCarStats_RequireStaffAndPublishAValidatedVersion(NFMWorldLibrary.Multiplayer.UserRole role)
+    {
+        if (ArchiveAppFactory.ValidatorPath is null)
+            Assert.Inconclusive("The validator executable was not built beside the tests.");
+
+        var source = Path.Combine(
+            Path.GetDirectoryName(ArchiveAppFactory.ValidatorPath)!,
+            "data",
+            "models",
+            "nfmm",
+            "cars",
+            "radicalone.rad"
+        );
+        if (!File.Exists(source))
+            Assert.Inconclusive("The validator's data tree is missing.");
+
+        using var factory = new ArchiveAppFactory();
+        using var owner = Browser(factory);
+        using var staff = Browser(factory);
+        await SignUpAsync(owner, "artist");
+        await SignUpAsync(staff, "reviewer");
+        var id = await SeedOwnedAsync(factory, "artist", "Published car");
+        string previousHash;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+            var stored = await storage.PutAsync(await File.ReadAllBytesAsync(source), CancellationToken.None);
+            var asset = db.Assets.Single(row => row.Id == id);
+            asset.Type = AssetType.Car;
+            asset.ReviewStatus = AssetReviewStatus.Verified;
+            asset.ContentHash = previousHash = stored.Hash;
+            asset.StoragePath = stored.RelativePath;
+            asset.SizeBytes = stored.Size;
+            db.Users.Single(user => user.UsernameNormalized == "reviewer").Role = role;
+            await db.SaveChangesAsync();
+        }
+
+        var editUrl = $"/asset/{id}/edit";
+        var ownerPage = await owner.GetStringAsync(editUrl);
+        Assert.IsFalse(ownerPage.Contains("Apply car stats"));
+        var denied = await Submit(owner, ownerPage, "120");
+        Assert.AreEqual(HttpStatusCode.NotFound, denied.StatusCode);
+
+        var staffPage = await staff.GetStringAsync(editUrl);
+        StringAssert.Contains(staffPage, "Apply car stats");
+        var invalid = await Submit(staff, staffPage, "0");
+        Assert.AreEqual(HttpStatusCode.OK, invalid.StatusCode);
+        StringAssert.Contains(await invalid.Content.ReadAsStringAsync(), "The model is missing its Powerloss stat.");
+        var saved = await Submit(staff, staffPage, "4200000");
+        Assert.AreEqual(HttpStatusCode.Redirect, saved.StatusCode, await saved.Content.ReadAsStringAsync());
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var asset = db.Assets.Single(row => row.Id == id);
+            Assert.AreNotEqual(previousHash, asset.ContentHash);
+            Assert.AreEqual(AssetReviewStatus.Verified, asset.ReviewStatus);
+            var bytes = await owner.GetByteArrayAsync($"/assets/{asset.ContentHash}");
+            var model = (RadpackRad3d)RadpackSerializer.Deserialize(bytes);
+            Assert.AreEqual(4200000, model.Rad.Stats.Powerloss);
+            var original = NFMWorldLibrary.Rad.RadParser.ParseRad(await File.ReadAllTextAsync(source), "original");
+            Assert.AreEqual(original.Stats with { Powerloss = 4200000 }, model.Rad.Stats);
+            Assert.AreEqual(original.Polys.Length, model.Rad.Polys.Length);
+        }
+
+        var stale = await Submit(staff, staffPage, "4500000");
+        StringAssert.Contains(await stale.Content.ReadAsStringAsync(), "The published car has changed");
+
+        Task<HttpResponseMessage> Submit(HttpClient client, string page, string value) => client.PostAsync(
+            editUrl + "?handler=Stats",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = ExtractAntiforgery(page),
+                ["StatsVersion"] = previousHash,
+                ["StatsValues[powerloss]"] = value
+            })
+        );
     }
 
     [TestMethod]

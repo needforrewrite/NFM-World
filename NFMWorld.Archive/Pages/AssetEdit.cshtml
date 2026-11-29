@@ -26,6 +26,45 @@
 {
     <p class="muted">This upload is hidden: it is not listed, searched or downloadable until you publish it again.</p>
 }
+
+@if (Model.CanEditStats && Model.StatsVersion is not null)
+{
+    <section id="car-stats">
+        <h2>Car stats</h2>
+        <p>Applying changes publishes a new car version. Time trials recorded with the previous version stop ranking.</p>
+        <form method="post" asp-page-handler="Stats" asp-route-id="@asset.Id">
+            <input type="hidden" name="StatsVersion" value="@Model.StatsVersion" />
+            @foreach (var group in NFMWorld.Archive.PublishedCarStats.Groups)
+            {
+                <fieldset>
+                    <legend>@group.Label</legend>
+                    <div class="grid">
+                        @foreach (var field in group.Fields)
+                        {
+                            <label>
+                                @field.Label (@field.Key)
+                                @if (field.Key == "enginsignature")
+                                {
+                                    <select name="StatsValues[@field.Key]">
+                                        @for (var i = 0; i < NFMWorld.Archive.PublishedCarStats.Engines.Count; i++)
+                                        {
+                                            <option value="@i" selected="@(Model.StatsValues.GetValueOrDefault(field.Key) == i.ToString())">@NFMWorld.Archive.PublishedCarStats.Engines[i]</option>
+                                        }
+                                    </select>
+                                }
+                                else
+                                {
+                                    <input name="StatsValues[@field.Key]" value="@Model.StatsValues.GetValueOrDefault(field.Key)" />
+                                }
+                            </label>
+                        }
+                    </div>
+                </fieldset>
+            }
+            <button type="submit">Apply car stats</button>
+        </form>
+    </section>
+}
 @if (asset.IsTakedown)
 {
     <p class="error">This upload was removed by a moderator and is not served.</p>

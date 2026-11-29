@@ -199,6 +199,8 @@ public class PvpGamemode : PluginGamemode
             car.Position = new f64Vector3(start.Position.X, start.Position.Y - car.GroundAt, start.Position.Z);
             car.Rotation = start.Rotation;
             player.Car = car;
+            if (!_physics.CarCollisionsEnabled && player != ClientPlayer)
+                ClientCallbacks.GetClientCarCallbacks(car).AlphaOverride = 0.5f;
 
             car.CurrentCheckpoint = 0;
             car.CurrentLap = 0;

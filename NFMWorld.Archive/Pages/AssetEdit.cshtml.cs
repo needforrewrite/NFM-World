@@ -1,5 +1,8 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Buffers;
+using System.Text;
+using NFMWorldLibrary.Rad;
 using NFMWorld.Archive.Cache;
 using NFMWorld.Archive.Data;
 using NFMWorld.Archive.Validation;
@@ -28,6 +31,10 @@ public sealed class AssetEditModel(
     [BindProperty] public bool IsPublic { get; set; }
     [BindProperty] public bool IsTakedown { get; set; }
     [BindProperty] public IFormFile? Replacement { get; set; }
+    [BindProperty] public string? StatsVersion { get; set; }
+    [BindProperty] public Dictionary<string, string?> StatsValues { get; set; } = [];
+
+    public bool CanEditStats => IsModerator && !options.ReadOnly && Asset is { Type: AssetType.Car, IsListed: true };
 
     public Asset? Asset { get; private set; }
     public string? Error { get; private set; }
@@ -49,6 +56,21 @@ public sealed class AssetEditModel(
         Description = Asset.Description;
         IsPublic = Asset.IsPublic;
         IsTakedown = Asset.IsTakedown;
+
+        if (CanEditStats)
+        {
+            try
+            {
+                var package = await ReadCarAsync();
+                foreach (var field in PublishedCarStats.Groups.SelectMany(group => group.Fields))
+                    StatsValues[field.Key] = field.Read(package.Rad.Stats);
+                StatsVersion = Asset.ContentHash;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException)
+            {
+                Error = "The stored car could not be opened for stat editing.";
+            }
+        }
 
         return Page();
     }
@@ -136,6 +158,110 @@ public sealed class AssetEditModel(
             return Refuse(claimError);
 
         await using var source = Replacement.OpenReadStream();
+
+        return await SaveReplacementAsync(source, kind, statsEdit: false);
+    }
+
+    public async Task<IActionResult> OnPostStatsAsync(int id)
+    {
+        var redirect = await LoadAsync(id);
+
+        if (redirect is not null)
+
+            return redirect;
+        if (!CanEditStats)
+
+            return NotFound();
+        if (StatsVersion != Asset!.ContentHash)
+
+            return Refuse("The published car has changed. Reload before editing its stats.");
+
+        RadpackRad3d package;
+
+        try
+        {
+            package = await ReadCarAsync();
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException)
+        {
+            return Refuse("The stored car could not be opened for stat editing.");
+        }
+
+        var original = package.Rad.Stats;
+        var updated = original;
+        var fields = PublishedCarStats.Groups.SelectMany(group => group.Fields);
+        foreach (var field in fields)
+            StatsValues.TryAdd(field.Key, field.Read(original));
+
+        foreach (var field in fields)
+        {
+            var value = StatsValues[field.Key]?.Trim() ?? "";
+
+            if (value == field.Read(original).Trim())
+
+                continue;
+
+            try
+            {
+                updated = field.Apply(updated, value);
+            }
+            catch (Exception ex) when (ex is FormatException or OverflowException)
+            {
+                return Refuse($"{field.Label} ({field.Key}) has an invalid value.");
+            }
+        }
+
+        if (updated == original)
+
+            return Redirect($"/asset/{Asset.Id}/edit");
+
+        package.Rad.Stats = updated;
+        var buffer = new ArrayBufferWriter<byte>();
+        RadpackSerializer.Serialize(package, buffer);
+
+        if (buffer.WrittenCount > MaxUploadBytes)
+
+            return Refuse(AssetUpload.SizeLimitMessage(MaxUploadBytes));
+        await using var source = new MemoryStream(buffer.WrittenMemory.ToArray(), writable: false);
+
+        return await SaveReplacementAsync(source, (byte)Asset.Type, statsEdit: true);
+    }
+
+    private async Task<RadpackRad3d> ReadCarAsync()
+    {
+        var asset = Asset!;
+        await using var source = storage.OpenRead(asset.StoragePath) ?? throw new FileNotFoundException();
+
+        if (source.Length > RadpackLimits.MaxCompressedBytes)
+
+            throw new InvalidDataException("The stored car exceeds the package size limit.");
+
+        var bytes = new byte[(int)source.Length];
+        await source.ReadExactlyAsync(bytes, HttpContext.RequestAborted);
+
+        if (bytes.AsSpan().StartsWith("RAD"u8))
+        {
+            return RadpackReader.Read(
+                bytes,
+                asset.Name,
+                RadpackType.Car,
+                RadpackLimits.MaxCompressedBytes,
+                RadpackLimits.MaxDecompressedBytes
+            ) as RadpackRad3d ?? throw new InvalidDataException();
+        }
+
+        using var reader = new StreamReader(new MemoryStream(bytes, writable: false), Encoding.UTF8);
+
+        return new RadpackRad3d
+        {
+            Metadata = new RadpackMetadata { Type = RadpackType.Car, Name = asset.Name, CreationDate = asset.CreatedAt },
+            Rad = RadParser.ParseRad(await reader.ReadToEndAsync(HttpContext.RequestAborted), asset.Name)
+        };
+    }
+
+    private async Task<IActionResult> SaveReplacementAsync(Stream source, byte kind, bool statsEdit)
+    {
+        var asset = Asset!;
         var stored = await AssetUpload.StoreAndValidateReplacementAsync(
             storage,
             validator,
@@ -150,7 +276,7 @@ public sealed class AssetEditModel(
 
             return Refuse(validationError);
 
-        if (string.Equals(stored.Hash, Asset.ContentHash, StringComparison.Ordinal))
+        if (string.Equals(stored.Hash, asset.ContentHash, StringComparison.Ordinal))
         {
             Message = "Those are the bytes already published; nothing changed.";
 
@@ -158,7 +284,7 @@ public sealed class AssetEditModel(
         }
 
         var other = await Db.Assets.FirstOrDefaultAsync(
-            a => a.ContentHash == stored.Hash && a.Id != Asset.Id,
+            a => a.ContentHash == stored.Hash && a.Id != asset.Id,
             HttpContext.RequestAborted
         );
 
@@ -168,19 +294,48 @@ public sealed class AssetEditModel(
                 ? $"Those bytes are already uploaded as \"{other.Name}\"."
                 : "These bytes are already in the Archive.");
 
-        var previousPath = Asset.StoragePath;
-        var previousHash = Asset.ContentHash;
-        Asset.ContentHash = stored.Hash;
-        Asset.StoragePath = stored.RelativePath;
-        Asset.SizeBytes = stored.SizeBytes;
-        Asset.IsValidated = true;
-        var review = await AssetUpload.ReviewStatusForUploadAsync(Db, Account!.Id, HttpContext.RequestAborted);
-        AssetUpload.SetReplacementReview(Db, Asset, review);
-        await Db.SaveChangesAsync();
+        var previousPath = asset.StoragePath;
+        var previousHash = asset.ContentHash;
+        var review = asset.ReviewStatus;
+
+        if (statsEdit)
+        {
+            var affected = await Db.Assets.Where(row => row.Id == asset.Id && row.ContentHash == previousHash
+                                                        && row.IsPublic && !row.IsTakedown
+                                                        && (row.ReviewStatus == AssetReviewStatus.Verified || row.ReviewStatus
+                                                            == AssetReviewStatus.Legacy)
+            )
+                .ExecuteUpdateAsync(set => set.SetProperty(row => row.ContentHash, stored.Hash)
+                    .SetProperty(row => row.StoragePath, stored.RelativePath)
+                    .SetProperty(row => row.SizeBytes, stored.SizeBytes)
+                    .SetProperty(row => row.IsValidated, true), HttpContext.RequestAborted
+                );
+
+            if (affected == 0)
+            {
+                await storage.DeleteIfUnreferencedAsync(stored.RelativePath, Db, HttpContext.RequestAborted);
+
+                return Refuse("The published car has changed. Reload before editing its stats.");
+            }
+        }
+        else
+        {
+            asset.ContentHash = stored.Hash;
+            asset.StoragePath = stored.RelativePath;
+            asset.SizeBytes = stored.SizeBytes;
+            asset.IsValidated = true;
+            review = await AssetUpload.ReviewStatusForUploadAsync(Db, Account!.Id, HttpContext.RequestAborted);
+            AssetUpload.SetReplacementReview(Db, asset, review);
+            await Db.SaveChangesAsync();
+        }
 
         await storage.DeleteIfUnreferencedAsync(previousPath, Db, HttpContext.RequestAborted);
         await TimeTrialInvalidation.InvalidateForAssetAsync(Db, previousHash, HttpContext.RequestAborted);
         await HttpContext.PurgeAssetsAsync([previousHash]);
+
+        if (statsEdit)
+
+            return Redirect($"/asset/{asset.Id}");
 
         Message = review == AssetReviewStatus.Pending
             ? "The replacement is awaiting verification. Time trials recorded against the old file no longer rank."

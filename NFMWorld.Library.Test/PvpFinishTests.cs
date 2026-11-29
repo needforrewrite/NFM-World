@@ -457,6 +457,15 @@ public class PvpFinishTests
         }
     }
 
+    private sealed class CarCallbacks : IClientCarCallbacks
+    {
+        public bool CastsShadow { get; set; }
+        public bool? GetsShadowed { get; set; }
+        public float? AlphaOverride { get; set; }
+        public bool? Glow { get; set; }
+        public bool? Finish { get; set; }
+    }
+
     private sealed class ClientContext(BackendStage stage, bool multiplayer = false) : IGamemodeContext, IClientCallbacks
     {
         public BackendStage CurrentStage { get; } = stage;
@@ -464,6 +473,7 @@ public class PvpFinishTests
         public bool IsMultiplayer => multiplayer;
         public IClientCallbacks ClientCallbacks => this;
         public List<byte[]> SentEvents { get; } = [];
+        public Dictionary<BackendCar, CarCallbacks> Cars { get; } = [];
         public ushort? FinishSoundCheckpoint { get; private set; }
 
         public void RaceRestarted()
@@ -480,7 +490,14 @@ public class PvpFinishTests
 
         public void PlayFinishCheckpointSound(ushort checkpoint) => FinishSoundCheckpoint = checkpoint;
 
-        public IClientCarCallbacks GetClientCarCallbacks(BackendCar car) => throw new NotSupportedException();
+        public IClientCarCallbacks GetClientCarCallbacks(BackendCar car)
+        {
+            if (!Cars.TryGetValue(car, out var callbacks))
+                Cars.Add(car, callbacks = new CarCallbacks());
+
+            return callbacks;
+        }
+
         public void SendServerEvent(ReadOnlySpan<byte> payload) => SentEvents.Add(payload.ToArray());
 
         public void UpdatePlayers(IReadOnlyList<ClientSidePlayer> players)
@@ -494,7 +511,7 @@ public class PvpFinishTests
     [DataRow("both", "on", true, true)]
     [DataRow("wasting", "on", true, true)]
     [DataRow("racing", "on", false, true)]
-    public void GhostRacing_OnlyDisablesCollisionsInMultiplayerPureRacing(
+    public void GhostRacing_OnlyGhostsOpponentsInMultiplayerPureRacing(
         string constraint,
         string ghostRacing,
         bool multiplayer,
@@ -502,22 +519,41 @@ public class PvpFinishTests
     )
     {
         var factory = CreateFactory(new() { ["constraint"] = constraint, ["ghost_racing"] = ghostRacing });
+        var carName = $"pvp-test/{Guid.NewGuid():N}";
+        var context = new ClientContext(CreateStage(laps: 3, checkpoints: 2), multiplayer);
         var client = (BaseClientGamemode)factory.CreateGameMode(
-            new ClientGamemodeParameters { Players = new List<ClientSidePlayerInfo>() },
-            new ClientContext(CreateStage(laps: 3, checkpoints: 2), multiplayer)
+            new ClientGamemodeParameters
+            {
+                Players =
+                [
+                    new ClientSidePlayerInfo("local", carName, default, isBot: false, isClientPlayer: true),
+                    new ClientSidePlayerInfo("opponent", carName, default, isBot: false, isClientPlayer: false)
+                ]
+            },
+            context
         );
 
         try
         {
+            BackendGameSparker.dynamic_models.Add(
+                carName,
+                (0, new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], carName))
+            );
             client.Begin();
             var physics = (PhysicsController)client.GetType().GetField(
                 "_physics",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic
             )!.GetValue(client)!;
             Assert.AreEqual(expectedCollisions, physics.CarCollisionsEnabled);
+            Assert.IsNull(context.Cars.GetValueOrDefault(client.Players[0].Car!)?.AlphaOverride);
+            Assert.AreEqual<float?>(
+                expectedCollisions ? null : 0.5f,
+                context.Cars.GetValueOrDefault(client.Players[1].Car!)?.AlphaOverride
+            );
         }
         finally
         {
+            BackendGameSparker.dynamic_models.Remove(carName);
             client.End();
             factory.End();
         }
