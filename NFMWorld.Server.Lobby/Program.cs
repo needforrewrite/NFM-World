@@ -2,6 +2,7 @@
 using Maxine.Extensions;
 using TightPack;
 using NFMWorldLibrary;
+using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Multiplayer.Archive;
 using NFMWorldLibrary.Multiplayer.HttpMessages;
@@ -52,6 +53,43 @@ Console.CancelKeyPress += (_, _) =>
     Console.WriteLine("[Lobby] Shutting down...");
     cts.Cancel();
 };
+
+// A game may name a published archive list as its car pool. Keep a snapshot in this process so
+// session creation and the pre-race check can resolve the membership; without ARCHIVE_URL there
+// is nothing to fetch and list restrictions are refused.
+
+if (Environment.GetEnvironmentVariable("ARCHIVE_URL") is { Length: > 0 } contentUrl)
+{
+    var content = new ArchiveContentClient(contentUrl);
+    _ = Task.Run(
+        async () =>
+        {
+            while (!cts.IsCancellationRequested)
+            {
+                try
+                {
+                    await MultiplayerCarLists.RefreshAsync(content, cts.Token);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+                {
+                    Logging.Info($"[Lobby] Could not load Archive car lists: {ex.Message}");
+                }
+
+                try
+                {
+                    await Task.Delay(TimeSpan.FromMinutes(1), cts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+            }
+
+            content.Dispose();
+        },
+        cts.Token
+    );
+}
 
 LobbyHeartbeat.Start(transport, cts.Token);
 

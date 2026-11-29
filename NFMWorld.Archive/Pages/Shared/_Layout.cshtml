@@ -5,6 +5,7 @@
     var currentTab = page switch
     {
         "/AssetDetail" or "/AssetEdit" => "/Browse",
+        "/ListDetail" => "/Lists",
         "/Profile" => "/Profiles",
         _ when page.StartsWith("/Account/") => "/Index",
         _ when page.StartsWith("/Moderation/") => "/Moderation/Users",
@@ -51,6 +52,7 @@
         <ul class="archive-tabs">
             <li><a href="/" aria-current="@Current("/Index")">Account</a></li>
             <li><a href="/browse" aria-current="@Current("/Browse")">Browse</a></li>
+            <li><a href="/lists" aria-current="@Current("/Lists")">Lists</a></li>
             <li><a asp-page="/Profiles" aria-current="@Current("/Profiles")">Profiles</a></li>
             <li><a href="/leaderboards" aria-current="@Current("/Leaderboards")">Time trials</a></li>
             <li><a href="/clans" aria-current="@Current("/Clans")">Clans</a></li>

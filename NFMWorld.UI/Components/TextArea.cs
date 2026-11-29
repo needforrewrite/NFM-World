@@ -79,6 +79,7 @@ public partial class TextArea : View
     /// history. Used by the model editor's code view so structural edits share one stack.
     /// </summary>
     public bool UseLocalHistory { get; set; } = true;
+    public bool ReadOnly { get; set; }
 
     public string Value => _value;
     public int CursorIndex => _cursor;
@@ -147,11 +148,12 @@ public partial class TextArea : View
         _contextMenu = new TextEditContextMenu(
             hasSelection: () => Selection is not null,
             hasText: () => _value.Length > 0,
-            canPaste: () => ResolveGetClipboard is not null,
+            canPaste: () => !ReadOnly && ResolveGetClipboard is not null,
             cut: CutSelection,
             copy: CopySelection,
             paste: PasteClipboard,
-            selectAll: SelectAll
+            selectAll: SelectAll,
+            canCut: () => !ReadOnly
         );
         AddChild(_contextMenu);
     }
@@ -239,7 +241,7 @@ public partial class TextArea : View
 
     private void CutSelection()
     {
-        if (Selection is not { } cut)
+        if (ReadOnly || Selection is not { } cut)
 
             return;
 
@@ -251,7 +253,7 @@ public partial class TextArea : View
 
     private void PasteClipboard()
     {
-        if (ResolveGetClipboard?.Invoke() is not { } pasted)
+        if (ReadOnly || ResolveGetClipboard?.Invoke() is not { } pasted)
 
             return;
 
@@ -536,7 +538,7 @@ public partial class TextArea : View
     {
         var c = @event.KeyChar;
 
-        if (c is '\r' or '\n' || char.IsControl(c))
+        if (ReadOnly || c is '\r' or '\n' || char.IsControl(c))
 
             return;
 
@@ -611,7 +613,7 @@ public partial class TextArea : View
 
                 break;
             }
-            case Key.Back:
+            case Key.Back when !ReadOnly:
 
                 if (Selection is not null)
                 {
@@ -630,7 +632,7 @@ public partial class TextArea : View
                 }
 
                 break;
-            case Key.Delete:
+            case Key.Delete when !ReadOnly:
 
                 if (Selection is not null)
                 {
@@ -647,7 +649,7 @@ public partial class TextArea : View
                 }
 
                 break;
-            case Key.Enter:
+            case Key.Enter when !ReadOnly:
                 PushHistory(typing: false);
                 DeleteSelection();
                 var insertAt = Math.Clamp(_cursor, 0, _value.Length);
@@ -656,7 +658,7 @@ public partial class TextArea : View
                 _selectionAnchor = null;
 
                 break;
-            case Key.Tab:
+            case Key.Tab when !ReadOnly:
                 PushHistory(typing: false);
                 DeleteSelection();
                 var tabAt = Math.Clamp(_cursor, 0, _value.Length);
@@ -667,17 +669,17 @@ public partial class TextArea : View
 
                 break;
             case Key.Z when ctrl && shift:
-                if (UseLocalHistory)
+                if (!ReadOnly && UseLocalHistory)
                     Redo();
 
                 break;
             case Key.Z when ctrl:
-                if (UseLocalHistory)
+                if (!ReadOnly && UseLocalHistory)
                     Undo();
 
                 break;
             case Key.Y when ctrl:
-                if (UseLocalHistory)
+                if (!ReadOnly && UseLocalHistory)
                     Redo();
 
                 break;

@@ -668,6 +668,30 @@ public static class AssetEndpoints
             }
         );
 
+        assets.MapGet("/mine/{id:int}/content", async (
+            int id, ArchiveDbContext db, FileStorage storage, HttpContext http, CancellationToken ct) =>
+            {
+                var user = await http.GetUserAsync(db, ct);
+
+                if (user is null)
+
+                    return Results.Unauthorized();
+
+                var asset = await db.Assets.FirstOrDefaultAsync(
+                row => row.Id == id && row.OwnerId == user.Id && !row.IsTakedown,
+                    ct
+                );
+
+                if (asset is null || storage.OpenRead(asset.StoragePath) is not { } stream)
+
+                    return Results.NotFound();
+
+                http.Response.Headers.CacheControl = "private, no-store";
+
+                return Results.File(stream, "application/octet-stream");
+            }
+        );
+
         // Fetched by hash so a client can verify what it got and cache immutably.
         assets.MapGet(
             "/{hash}",

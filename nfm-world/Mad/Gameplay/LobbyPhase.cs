@@ -27,6 +27,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
     private long _nextChatLineId;
     private bool _sentAuthentication;
     private bool _authenticated;
+    private bool _carListsRefreshing;
     private bool _subscribed;
     private int _reconnectPending;
     private string? _lastStatus;
@@ -378,6 +379,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                         _authenticationAttempts = 0;
                         SendUpdatePlayerIdentity();
                         UpdateStatus();
+                        RefreshCarListsIfStale();
                     }
 
                     break;
@@ -868,7 +870,18 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                 continue;
 
             if (field.Name == MultiplayerCarRestriction.RuleName)
-                value = MultiplayerCarRestriction.Find(value)?.Id ?? value;
+            {
+                var restriction = MultiplayerCarRestriction.Find(value);
+
+                if (restriction is { Cars: not null })
+                {
+                    settings.Add(new UiState.LobbySessionSetting(field.Label, restriction.Label, field, restriction.Id));
+
+                    continue;
+                }
+
+                value = restriction?.Id ?? value;
+            }
 
             var label = field.Choices.FirstOrDefault(choice => choice.Value == value)?.Label ?? value;
             settings.Add(new UiState.LobbySessionSetting(field.Label, label, field, value));
@@ -1259,6 +1272,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         // Drop a previous failure notice; the page is a fresh attempt.
         _lastStatus = null;
         UpdateStatus();
+        RefreshCarListsIfStale();
         OnSetGamemode(Lobby.SelectedGamemode.Value);
         Lobby.BotCount.Value = 0;
         var stages = LocalStages;
@@ -1267,6 +1281,99 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         // The create page renders this state, so it has to be filled before it is shown.
         LobbyStageSelection.ShowLocal(Lobby.CreateStages, stages, Lobby.SelectedStage.Value);
         Lobby.Page.Value = UiState.LobbyPage.Create;
+    }
+
+    /// <summary>
+    /// Loads the archive's published car lists in the background; each becomes a car-pool choice.
+    /// The lobby is usable meanwhile, and the choices appear when the fetch lands.
+    /// </summary>
+    private void RefreshCarListsIfStale()
+    {
+        if (_carListsRefreshing || !MultiplayerCarLists.IsStale)
+
+            return;
+
+        _carListsRefreshing = true;
+        _ = RefreshCarListsAsync();
+    }
+
+    private async Task RefreshCarListsAsync()
+    {
+        try
+        {
+            if (await MultiplayerCarLists.RefreshAsync(GarageController.ContentClient, CancellationToken.None))
+            {
+                // Signals may only be written from the game thread; the fetch completed on the pool.
+                await LoadingWork.NextFrame;
+                UpdateCarRestrictionChoices();
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Logging.Info($"Could not load Archive car lists: {ex.Message}");
+        }
+        finally
+        {
+            _carListsRefreshing = false;
+        }
+    }
+
+    /// <summary>Adds one choice per published archive car list to the car-restriction field.</summary>
+    private static IReadOnlyList<GamemodeConfigField> WithCarLists(IReadOnlyList<GamemodeConfigField> fields)
+    {
+        var lists = MultiplayerCarLists.All;
+
+        if (lists.Count == 0)
+
+            return fields;
+
+        return
+        [
+            .. fields.Select(field =>
+                {
+                    if (field.Name != MultiplayerCarRestriction.RuleName)
+
+                        return field;
+
+                    var choices = field.Choices.ToList();
+                    var known = choices.Select(choice => choice.Value).ToHashSet(StringComparer.Ordinal);
+
+                    foreach (var list in lists)
+                    {
+                        if (known.Add(list.RestrictionId))
+                            choices.Add(new GamemodeConfigChoice(list.Name, list.RestrictionId));
+                    }
+
+                    return field with { Choices = choices };
+                }
+            )
+        ];
+    }
+
+    /// <summary>
+    /// Replaces the open create page's choices without touching the selected values: a fetch may
+    /// land after the host has already adjusted the form, and resetting it would discard that.
+    /// </summary>
+    private void UpdateCarRestrictionChoices()
+    {
+        var fields = Lobby.GamemodeFields.Value;
+
+        if (fields.Count == 0)
+
+            return;
+
+        var updated = WithCarLists(fields);
+
+        for (var index = 0; index < fields.Count; index++)
+        {
+            if (updated[index].Choices.Count == fields[index].Choices.Count)
+
+                continue;
+
+            Lobby.GamemodeFields.Value = updated;
+
+            return;
+        }
     }
 
     /// <summary>Leaves the create page and drops anything it was still doing, so a search cannot land later.</summary>
@@ -1424,7 +1531,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             fields = [];
         }
 
-        Lobby.GamemodeFields.Value = fields;
+        Lobby.GamemodeFields.Value = WithCarLists(fields);
 
         Lobby.GamemodeConfig.Value = GamemodeCatalog.DefaultRules(fields);
         Lobby.ActiveSavedRulePreset.Value = null;

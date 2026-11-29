@@ -285,47 +285,34 @@ public partial class StageEditorPhase
 
             return;
 
-        // Find bounding sphere to set up camera
-        float maxR = rad.MaxRadius > 0 ? rad.MaxRadius : 300;
+        NFMWorld.Graphics.IRenderTarget? target = null;
 
-        var rt = GameSparker.GraphicsDevice.CreateRenderTarget(
-            new NFMWorld.Graphics.RenderTargetDesc(PreviewSize, PreviewSize, NFMWorld.Graphics.TextureFormat.Rgba8)
-        );
-
-        cb.SetRenderTarget(rt);
-        cb.SetViewport(new NFMWorld.Graphics.Viewport(0, 0, PreviewSize, PreviewSize));
-        cb.SetScissorRect(new NFMWorld.Graphics.ScissorRect(0, 0, PreviewSize, PreviewSize));
-        cb.Clear(
-            NFMWorld.Graphics.ClearOptions.Color | NFMWorld.Graphics.ClearOptions.Depth,
-            new NFMWorld.Graphics.ColorRgba(45 / 255f, 45 / 255f, 48 / 255f, 1f)
-        );
-
-        // Set up a simple isometric-ish view camera for the preview
-        float camDist = maxR * 3f;
-        var eye = new Vector3(camDist * 0.7f, camDist * 0.6f, camDist * 0.7f);
-        var target = Vector3.Zero;
-
-        var oldSnap = World.Snap;
-        World.Snap = new Color3(100, 100, 100);
-        using var mesh = new ImmediateMesh(rad);
-
-        var camera = new PerspectiveCamera()
+        try
         {
-            Fov = 40f,
-            Position = eye,
-            LookAt = target
-        };
-        camera.OnBeforeRender(1f);
-        mesh.Render(cb, camera, null);
+            target = CarThumbnails.RenderModel(
+                cb,
+                rad,
+                (int)(2 * PartPreviewWidth),
+                (int)(2 * PartPreviewHeight),
+                new Vector3(0.7f, -0.65f, 0.85f)
+            );
 
-        cb.SetRenderTarget(null);
-        cb.SetViewport(new NFMWorld.Graphics.Viewport(0, 0, GameSparker.Game.Window.Width, GameSparker.Game.Window.Height));
-        GameSparker.Game.SetFullScreenScissor(cb);
-        World.Snap = oldSnap;
+            if (TheGraphics.G.WrapTexture(target.ColorTexture) is not { } image)
 
-        _partPreviews[name] = (rt, TheGraphics.G.WrapTexture(rt.ColorTexture)!);
-        _previewRevision.Value = _previewRevision.Value + 1;
-        Touch();
+                return;
+
+            _partPreviews[name] = (target, image);
+            target = null;
+            _previewRevision.Value++;
+        }
+        catch (Exception ex)
+        {
+            Logging.Warning($"Could not render stage part thumbnail '{name}': {ex.Message}");
+        }
+        finally
+        {
+            target?.Dispose();
+        }
     }
 
     private void QueuePartPreview(string name, Rad3d rad)

@@ -1,0 +1,103 @@
+using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Radpack;
+
+namespace NFMWorldLibrary.Multiplayer;
+
+/// <summary>
+/// One published archive list of cars. <see cref="Cars"/> holds canonical
+/// <c>archive/&lt;sha256&gt;</c> ids in the curator's order, which is also the order a bot picks from.
+/// </summary>
+public sealed record MultiplayerCarList(string PublicId, string Name, IReadOnlyList<string> Cars)
+{
+    public string RestrictionId => MultiplayerCarLists.RestrictionId(PublicId);
+}
+
+/// <summary>
+/// The public archive lists this process knows about, shared by the lobby UI, the lobby server and
+/// the game master. A game refers to a list as <c>list:&lt;publicId&gt;</c>; the immutable id is
+/// what survives a rename.
+/// </summary>
+/// <remarks>
+/// A restriction that names a list the process does not know is refused rather than treated as
+/// "all cars": the fallback would silently widen a curated pool.
+/// </remarks>
+public static class MultiplayerCarLists
+{
+    public const string RestrictionPrefix = "list:";
+
+    /// <summary>How long a fetched snapshot is trusted before another request is made.</summary>
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(2);
+
+    private static readonly SemaphoreSlim RefreshGate = new(1, 1);
+
+    // Copy-on-write so readers never see a half-built snapshot.
+    private static volatile IReadOnlyDictionary<string, MultiplayerCarList> _lists =
+        new Dictionary<string, MultiplayerCarList>(StringComparer.Ordinal);
+
+    private static long _fetchedAtTicks = DateTimeOffset.MinValue.UtcTicks;
+
+    public static IReadOnlyList<MultiplayerCarList> All =>
+    [
+        .. _lists.Values.OrderBy(list => list.Name, StringComparer.OrdinalIgnoreCase)
+        .ThenBy(list => list.PublicId, StringComparer.Ordinal)
+    ];
+
+    public static MultiplayerCarList? Find(string? publicId) =>
+        publicId is not null && _lists.TryGetValue(publicId, out var list) ? list : null;
+
+    public static string RestrictionId(string publicId) => RestrictionPrefix + publicId;
+
+    public static bool IsStale =>
+        DateTimeOffset.UtcNow.UtcTicks - Interlocked.Read(ref _fetchedAtTicks) > RefreshInterval.Ticks;
+
+    /// <summary>Replaces the snapshot. Public for tests and for a caller that already fetched it.</summary>
+    public static void Replace(IEnumerable<MultiplayerCarList> lists)
+    {
+        _lists = lists
+            .Where(list => list.PublicId.Length > 0)
+            .GroupBy(list => list.PublicId, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        Interlocked.Exchange(ref _fetchedAtTicks, DateTimeOffset.UtcNow.UtcTicks);
+    }
+
+    /// <summary>
+    /// Fetches the published car lists when the snapshot is stale. Returns true when the snapshot
+    /// was replaced. Concurrent callers share one request.
+    /// </summary>
+    public static async Task<bool> RefreshAsync(ArchiveContentClient client, CancellationToken ct)
+    {
+        if (!IsStale)
+
+            return false;
+
+        await RefreshGate.WaitAsync(ct);
+
+        try
+        {
+            if (!IsStale)
+
+                return false;
+
+            var remote = await client.ListsAsync("Car", includeMembers: true, ct);
+
+            Replace(
+                remote.Select(list => new MultiplayerCarList(
+                        list.PublicId,
+                        list.Name,
+                        [
+                            .. list.ContentHashes
+                            .Where(ContentHashes.IsCanonical)
+                            .Select(hash => RadpackReader.ArchivePrefix + hash.ToLowerInvariant())
+                        ]
+                    )
+                )
+            );
+
+            return true;
+        }
+        finally
+        {
+            RefreshGate.Release();
+        }
+    }
+}

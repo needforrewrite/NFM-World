@@ -83,6 +83,43 @@ public class AssetCrudTests
     }
 
     [TestMethod]
+    public async Task DownloadOwnedContent_AllowsTheOwnerAndServesTheStoredBytes()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var anonymous = factory.CreateClient();
+        var (owner, _) = await SignedInClient(factory, "artist");
+        var (stranger, _) = await SignedInClient(factory, "intruder");
+        var id = await SeedAssetAsync(factory, "artist", isPublic: false);
+        byte[] bytes = [1, 2, 3];
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+            var stored = await storage.PutAsync(bytes, CancellationToken.None);
+            db.Assets.Single(a => a.Id == id).StoragePath = stored.RelativePath;
+            await db.SaveChangesAsync();
+        }
+
+        var url = $"/assets/mine/{id}/content";
+        Assert.AreEqual(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(url)).StatusCode);
+        Assert.AreEqual(HttpStatusCode.NotFound, (await stranger.GetAsync(url)).StatusCode);
+        using var download = await owner.GetAsync(url);
+        Assert.AreEqual(HttpStatusCode.OK, download.StatusCode);
+        Assert.IsTrue(download.Headers.CacheControl?.NoStore);
+        CollectionAssert.AreEqual(bytes, await download.Content.ReadAsByteArrayAsync());
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            db.Assets.Single(a => a.Id == id).IsTakedown = true;
+            await db.SaveChangesAsync();
+        }
+
+        Assert.AreEqual(HttpStatusCode.NotFound, (await owner.GetAsync(url)).StatusCode);
+    }
+
+    [TestMethod]
     public async Task Update_ReplacesAndClearsDerivedTagsAcrossOwnerAndPublicApis()
     {
         using var factory = new ArchiveAppFactory();

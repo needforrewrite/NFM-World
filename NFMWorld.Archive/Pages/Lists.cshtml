@@ -1,0 +1,39 @@
+@page "/lists"
+@model NFMWorld.Archive.Pages.ListsModel
+@{
+    ViewData["Title"] = "Lists";
+}
+
+<h1>Lists</h1>
+<p class="muted">Curated sets of content. The game can use a list as a car pool or a stage pool.</p>
+
+@if (Model.IsAdmin)
+{
+    <p><a href="/admin/lists" role="button" class="secondary">Manage lists</a></p>
+}
+
+@if (Model.Lists.Count == 0)
+{
+    <p class="muted">No published lists yet.</p>
+}
+else
+{
+    <div class="overflow-auto">
+        <table>
+            <thead>
+                <tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Assets</th><th scope="col">Description</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var list in Model.Lists)
+                {
+                    <tr>
+                        <td><a href="/lists/@list.PublicId">@list.Name</a></td>
+                        <td>@(list.Kind ?? "Mixed")</td>
+                        <td>@list.Count</td>
+                        <td>@list.Description</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

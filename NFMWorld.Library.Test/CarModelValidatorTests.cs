@@ -19,6 +19,27 @@ public class CarModelValidatorTests
     public void MountData() => TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
 
     [TestMethod]
+    public void DetectFlipy_MeasuresTheScaledBodyAndIgnoresWheels()
+    {
+        var model = RadParser.ParseRad(
+            """
+            ScaleY(200)
+            <p>
+            c(120,120,120)
+            p(0,-43,0)
+            p(40,-10,0)
+            p(0,-43,40)
+            </p>
+            w(-42,-150,72,11,17,12)
+            """,
+            "roof-test"
+        );
+
+        Assert.AreEqual<int?>(-86, CarModelMeasurements.DetectFlipy(model));
+        Assert.IsNull(CarModelMeasurements.DetectFlipy(RadParser.ParseRad("", "empty")));
+    }
+
+    [TestMethod]
     public void EveryShippedCar_IsPublishable()
     {
         var checkedCars = 0;
@@ -44,6 +65,20 @@ public class CarModelValidatorTests
             "nfmm/radicalone"
         );
         Assert.IsNull(CarModelValidator.Validate(rad));
+    }
+
+    [TestMethod]
+    public void ReconstructedCar_RemainsDrivableAndPreservesStatsAndGeometry()
+    {
+        var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/radicalone.rad"));
+        var restored = RadParser.ParseRad(RadModelSource.Write(rad, isCar: true));
+
+        Assert.IsNull(CarModelValidator.Validate(restored));
+        Assert.AreEqual(rad.Stats.Flipy, restored.Stats.Flipy);
+        Assert.AreEqual(rad.Stats.Swits, restored.Stats.Swits);
+        Assert.AreEqual(rad.Polys.Length, restored.Polys.Length);
+        Assert.AreEqual(rad.Wheels.Length, restored.Wheels.Length);
+        CollectionAssert.AreEqual(rad.Colors.ToArray(), restored.Colors.ToArray());
     }
 
     [TestMethod]

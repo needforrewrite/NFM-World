@@ -37,6 +37,16 @@ public partial class StageEditorPhase
             return;
         }
 
+        if (_stageCode.Value is not null)
+        {
+            if (key == Key.Escape)
+                HideStageCode();
+            else if (key == Key.S && keys.ControlKey)
+                SaveStageCode(preview: false);
+
+            return;
+        }
+
         if (imguiWantsKeyboard || UiWantsKeyboard() || EditorModalOpen())
 
             return;

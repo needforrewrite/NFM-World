@@ -46,6 +46,21 @@ public static class LegacyAssetImporter
 
     private static readonly ConcurrentDictionary<string, byte[]?> Cache = new();
 
+    public static string EncodeEmbeddedRad(string text)
+    {
+        var source = Encoding.UTF8.GetBytes(text);
+
+        if (source.Length > MaxAssetBytes)
+
+            throw new InvalidDataException($"The embedded model exceeds {MaxAssetBytes} bytes.");
+
+        using var output = new MemoryStream();
+        using (var compress = new ZLibStream(output, CompressionLevel.Optimal, leaveOpen: true))
+            compress.Write(source);
+
+        return Convert.ToBase64String(output.ToArray());
+    }
+
     /// <summary>
     /// Decodes an embedded stage model (<c>amodel</c>/<c>amodel2</c>): base64 of a compressed
     /// <c>.rad</c>. Returns null when the payload is not a model.

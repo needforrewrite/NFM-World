@@ -74,6 +74,17 @@
     }
 }
 
+@if (Model.Lists.Count > 0)
+{
+    <h2>Part of</h2>
+    <ul class="asset-list">
+        @foreach (var list in Model.Lists)
+        {
+            <li><a href="/lists/@list.PublicId">@list.Name</a></li>
+        }
+    </ul>
+}
+
 @if (Model.More.Count > 0)
 {
     <h2>More from <partial name="_AssetCreator" model="@Model.Asset.Owner" /></h2>

@@ -1,8 +1,20 @@
 using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.Radpack;
 
 namespace NFMWorldLibrary.Multiplayer;
 
-public sealed record MultiplayerCarRestriction(string Id, string Label, Collection? Collection = null, string? Class = null)
+/// <summary>
+/// The car pool a game allows. A shipped collection is selected by <see cref="Collection"/> and
+/// optional <see cref="Class"/>; a published archive list by <see cref="Cars"/>, whose ids are
+/// canonical archive references.
+/// </summary>
+public sealed record MultiplayerCarRestriction(
+    string Id,
+    string Label,
+    Collection? Collection = null,
+    string? Class = null,
+    IReadOnlySet<string>? Cars = null
+)
 {
     public const string RuleName = "car_restriction";
     public static MultiplayerCarRestriction All { get; } = new("all", "All cars");
@@ -20,6 +32,19 @@ public sealed record MultiplayerCarRestriction(string Id, string Label, Collecti
         new("elo-b", "ELO · Class B", NFMWorldLibrary.Collection.Elo, "B")
     ];
 
+    /// <summary>True when the pool is an archive list, so archive cars can be eligible.</summary>
+    public bool AllowsArchiveCars => Cars is not null;
+
+    /// <summary>The archive list's public id when this restriction names one, else null.</summary>
+    public string? ListPublicId =>
+        Id.StartsWith(MultiplayerCarLists.RestrictionPrefix, StringComparison.Ordinal)
+            ? Id[MultiplayerCarLists.RestrictionPrefix.Length..]
+            : null;
+
+    /// <summary>
+    /// Resolves a rule value. An unknown <c>list:</c> id returns null - never "all cars" - so a
+    /// curated pool cannot silently widen when its list is unpublished or not loaded yet.
+    /// </summary>
     public static MultiplayerCarRestriction? Find(string? id)
     {
         id = id switch
@@ -28,6 +53,21 @@ public sealed record MultiplayerCarRestriction(string Id, string Label, Collecti
             "nfmm-c+" or "nfmm-c-" => "nfmm-c",
             _ => id
         };
+
+        if (id is not null && id.StartsWith(MultiplayerCarLists.RestrictionPrefix, StringComparison.Ordinal))
+        {
+            var list = MultiplayerCarLists.Find(id[MultiplayerCarLists.RestrictionPrefix.Length..]);
+
+            if (list is null)
+
+                return null;
+
+            return new MultiplayerCarRestriction(
+                id,
+                list.Name,
+                Cars: new HashSet<string>(list.Cars, StringComparer.Ordinal)
+            );
+        }
 
         return id is null ? All : Options.FirstOrDefault(option => option.Id == id);
     }
@@ -38,6 +78,12 @@ public sealed record MultiplayerCarRestriction(string Id, string Label, Collecti
 
             return false;
 
+        carId = RadpackReader.Identity(carId!.Replace('\\', '/').Trim());
+
+        if (Cars is not null)
+
+            return Cars.Contains(carId);
+
         return Collection is not { } collection
                || (BackendGameSparker.cars.TryGetValue(collection, out var cars)
                    && cars.Any(car => car is not null && car.FileName == carId && MatchesClass(car.Stats.Class)));
@@ -45,6 +91,10 @@ public sealed record MultiplayerCarRestriction(string Id, string Label, Collecti
 
     public string? PickBotCar()
     {
+        if (Cars is { } pool)
+
+            return pool.FirstOrDefault(car => MultiplayerContentPolicy.IsAcceptedCar(car));
+
         if (Collection is not { } collection)
 
             return MultiplayerContentPolicy.DefaultCar;

@@ -1,0 +1,115 @@
+@page "/admin/lists/{publicId}"
+@model NFMWorld.Archive.Pages.AdminListEditModel
+@{
+    ViewData["Title"] = Model.List!.Name;
+}
+
+<p><a href="/admin/lists">← Content lists</a></p>
+
+<h1>@Model.List.Name</h1>
+<p class="muted">Public id <code>@Model.List.PublicId</code> · games refer to this list as <code>list:@Model.List.PublicId</code></p>
+
+@if (Model.Message is { } message)
+{
+    <p class="notice">@message</p>
+}
+
+<h2>Details</h2>
+<form method="post" asp-page-handler="Save" class="grid">
+    <label>Name<input name="Name" value="@Model.List.Name" maxlength="80" required /></label>
+    <label>Kind
+        <select name="Kind">
+            <option value="any" selected="@(Model.List.Kind is null)">Any kind</option>
+            @foreach (var type in Enum.GetNames<NFMWorld.Archive.Data.AssetType>())
+            {
+                <option value="@type" selected="@(Model.List.Kind?.ToString() == type)">@type</option>
+            }
+        </select>
+    </label>
+    <label>Description<input name="Description" value="@Model.List.Description" maxlength="4000" /></label>
+    <label><input type="checkbox" name="IsPublic" value="true" checked="@Model.List.IsPublic" /> Published</label>
+    <button type="submit">Save</button>
+    <button type="submit" asp-page-handler="Delete" class="secondary outline">Delete list</button>
+</form>
+
+<h2>Members (@Model.Members.Count)</h2>
+@if (Model.Members.Count == 0)
+{
+    <p class="muted">This list is empty. Add assets below.</p>
+}
+else
+{
+    <div class="overflow-auto">
+        <table>
+            <thead>
+                <tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Listed</th><th scope="col"></th></tr>
+            </thead>
+            <tbody>
+                @{ var index = 0; }
+                @foreach (var member in Model.Members)
+                {
+                    <tr>
+                        <td>@(++index)</td>
+                        <td><a href="/asset/@member.AssetId">@member.Name</a></td>
+                        <td>@member.Type</td>
+                        <td>@(member.Listed ? "Yes" : "No")</td>
+                        <td class="list-actions">
+                            <form method="post" asp-page-handler="Move">
+                                <input type="hidden" name="assetId" value="@member.AssetId" />
+                                <input type="hidden" name="delta" value="-1" />
+                                <button type="submit" class="secondary outline" title="Move up">↑</button>
+                            </form>
+                            <form method="post" asp-page-handler="Move">
+                                <input type="hidden" name="assetId" value="@member.AssetId" />
+                                <input type="hidden" name="delta" value="1" />
+                                <button type="submit" class="secondary outline" title="Move down">↓</button>
+                            </form>
+                            <form method="post" asp-page-handler="Remove">
+                                <input type="hidden" name="assetId" value="@member.AssetId" />
+                                <button type="submit" class="secondary outline">Remove</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<h2>Add assets</h2>
+<form method="get" class="grid filter-form">
+    <label>Search by name or hashtag<input name="query" value="@Model.Query" /></label>
+    <button type="submit">Search</button>
+</form>
+
+@if (Model.Candidates.Count == 0)
+{
+    <p class="muted">Nothing to add.</p>
+}
+else
+{
+    <div class="overflow-auto">
+        <table>
+            <thead>
+                <tr><th scope="col">Name</th><th scope="col">Creator</th><th scope="col">Type</th><th scope="col"></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var candidate in Model.Candidates)
+                {
+                    <tr>
+                        <td><a href="/asset/@candidate.AssetId">@candidate.Name</a></td>
+                        <td>@(candidate.Author ?? "Unknown")</td>
+                        <td>@candidate.Type</td>
+                        <td>
+                            <form method="post" asp-page-handler="Add">
+                                <input type="hidden" name="assetId" value="@candidate.AssetId" />
+                                <input type="hidden" name="query" value="@Model.Query" />
+                                <button type="submit">Add</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

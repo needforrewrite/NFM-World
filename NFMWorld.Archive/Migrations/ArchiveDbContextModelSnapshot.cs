@@ -105,6 +105,79 @@ namespace NFMWorld.Archive.Migrations
             );
 
             modelBuilder.Entity(
+                "NFMWorld.Archive.Data.AssetList",
+                b =>
+                {
+                    b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                    .HasMaxLength(4000)
+                    .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsPublic")
+                    .HasColumnType("INTEGER");
+
+                    b.Property<byte?>("Kind")
+                    .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("TEXT");
+
+                    b.Property<string>("PublicId")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsPublic");
+
+                    b.HasIndex("PublicId")
+                    .IsUnique();
+
+                    b.ToTable("AssetLists");
+                }
+            );
+
+            modelBuilder.Entity(
+                "NFMWorld.Archive.Data.AssetListEntry",
+                b =>
+                {
+                    b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                    b.Property<int>("AssetId")
+                    .HasColumnType("INTEGER");
+
+                    b.Property<int>("ListId")
+                    .HasColumnType("INTEGER");
+
+                    b.Property<int>("Position")
+                    .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("ListId", "AssetId")
+                    .IsUnique();
+
+                    b.ToTable("AssetListEntries");
+                }
+            );
+
+            modelBuilder.Entity(
                 "NFMWorld.Archive.Data.AuthAudit",
                 b =>
                 {
@@ -600,6 +673,36 @@ namespace NFMWorld.Archive.Migrations
                     .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Owner");
+                }
+            );
+
+            modelBuilder.Entity(
+                "NFMWorld.Archive.Data.AssetListEntry",
+                b =>
+                {
+                    b.HasOne("NFMWorld.Archive.Data.Asset", "Asset")
+                    .WithMany()
+                    .HasForeignKey("AssetId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                    b.HasOne("NFMWorld.Archive.Data.AssetList", "List")
+                    .WithMany("Entries")
+                    .HasForeignKey("ListId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                    b.Navigation("Asset");
+
+                    b.Navigation("List");
+                }
+            );
+
+            modelBuilder.Entity(
+                "NFMWorld.Archive.Data.AssetList",
+                b =>
+                {
+                    b.Navigation("Entries");
                 }
             );
 

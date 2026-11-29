@@ -153,6 +153,7 @@ app.MapDiscordEndpoints();
 app.MapResultEndpoints();
 app.MapTimeTrialEndpoints();
 app.MapAssetEndpoints();
+app.MapListEndpoints();
 app.MapModerationEndpoints();
 app.MapRazorPages();
 

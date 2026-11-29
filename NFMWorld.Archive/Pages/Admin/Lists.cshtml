@@ -1,0 +1,66 @@
+@page "/admin/lists"
+@model NFMWorld.Archive.Pages.AdminListsModel
+@{
+    ViewData["Title"] = "Content lists";
+}
+
+<p><a href="/lists">← Public lists</a></p>
+
+<h1>Content lists</h1>
+<p class="muted">Lists are addressed by an immutable id, so renaming one never breaks a saved game rule.</p>
+
+@if (Model.Message is { } message)
+{
+    <p class="notice">@message</p>
+}
+
+<h2>Create a list</h2>
+<form method="post" asp-page-handler="Create" class="grid">
+    <label>Name<input name="Name" maxlength="80" required /></label>
+    <label>Kind
+        <select name="Kind">
+            <option value="any">Any kind</option>
+            @foreach (var type in Enum.GetNames<NFMWorld.Archive.Data.AssetType>())
+            {
+                <option value="@type">@type</option>
+            }
+        </select>
+    </label>
+    <label>Description<input name="Description" maxlength="4000" /></label>
+    <label><input type="checkbox" name="IsPublic" value="true" /> Publish immediately</label>
+    <button type="submit">Create</button>
+</form>
+
+<h2>All lists</h2>
+@if (Model.Rows.Count == 0)
+{
+    <p class="muted">No lists yet.</p>
+}
+else
+{
+    <div class="overflow-auto">
+        <table>
+            <thead>
+                <tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Assets</th><th scope="col">Published</th><th scope="col">Id</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var list in Model.Rows)
+                {
+                    <tr>
+                        <td><a href="/admin/lists/@list.PublicId">@list.Name</a></td>
+                        <td>@(list.Kind ?? "Mixed")</td>
+                        <td>@list.Count</td>
+                        <td>@(list.IsPublic ? "Yes" : "No")</td>
+                        <td><code>@list.PublicId</code></td>
+                        <td>
+                            <form method="post" asp-page-handler="Delete">
+                                <input type="hidden" name="publicId" value="@list.PublicId" />
+                                <button type="submit" class="secondary outline">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

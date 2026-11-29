@@ -94,6 +94,34 @@ public class TextAreaContextMenuTests
     private static Keys Shift => default(Keys) | Key.LShiftKey;
 
     [TestMethod]
+    public void ReadOnly_AllowsCopyAndBlocksEdits()
+    {
+        var root = AreaRoot(out var area);
+        area.ReadOnly = true;
+        var original = area.Value;
+
+        Press(area, Key.A, Ctrl);
+        Press(area, Key.C, Ctrl);
+        Assert.AreEqual(original, _clipboard);
+
+        _clipboard = "replacement";
+        Press(area, Key.X, Ctrl);
+        Press(area, Key.V, Ctrl);
+        Press(area, Key.Delete);
+        Press(area, Key.Back);
+        Press(area, Key.Enter);
+        Press(area, Key.Tab);
+        area.DispatchKeyTyped(new KeyboardTypingEvent('x'));
+        Assert.AreEqual(original, area.Value);
+        Assert.AreEqual("replacement", _clipboard);
+
+        RightPress(root, new Vector2(300, 100));
+        ClickMenuRow(root, area, 0);
+        Assert.AreEqual(original, area.Value);
+        Assert.AreEqual("replacement", _clipboard);
+    }
+
+    [TestMethod]
     public void SecondaryPress_OpensTheMenu_AndKeepsFocus()
     {
         var root = AreaRoot(out var area);

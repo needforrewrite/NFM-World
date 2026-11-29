@@ -277,7 +277,7 @@ public class VirtualFS
         return stream is FileStream file ? File.GetLastWriteTimeUtc(file.Name) : null;
     }
 
-    public void WriteAllBytesAtomic(string path, byte[] bytes)
+    public void WriteAllBytesAtomic(string path, byte[] bytes, bool overwrite = true)
     {
         var fullPath = ResolveWritePath(path);
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
@@ -287,7 +287,7 @@ public class VirtualFS
         {
             File.WriteAllBytes(temporary, bytes);
             // Windows cannot reliably overwrite an open destination with MoveFileEx.
-            if (File.Exists(fullPath))
+            if (overwrite && File.Exists(fullPath))
                 File.Replace(temporary, fullPath, destinationBackupFileName: null);
             else
                 File.Move(temporary, fullPath);

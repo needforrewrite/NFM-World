@@ -14,6 +14,8 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options)
     public DbSet<OauthPending> OauthPending => Set<OauthPending>();
     public DbSet<AuthAudit> AuthAudit => Set<AuthAudit>();
     public DbSet<Asset> Assets => Set<Asset>();
+    public DbSet<AssetList> AssetLists => Set<AssetList>();
+    public DbSet<AssetListEntry> AssetListEntries => Set<AssetListEntry>();
     public DbSet<Clan> Clans => Set<Clan>();
     public DbSet<ClanMember> ClanMembers => Set<ClanMember>();
     public DbSet<Rating> Ratings => Set<Rating>();
@@ -89,6 +91,26 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options)
                 e.HasIndex(a => new { a.Type, a.OwnerId });
                 e.HasIndex(a => new { a.ReviewStatus, a.Id });
                 e.HasOne(a => a.Owner).WithMany().OnDelete(DeleteBehavior.SetNull);
+            }
+        );
+
+        model.Entity<AssetList>(e =>
+            {
+                e.HasIndex(l => l.PublicId).IsUnique();
+                e.HasIndex(l => l.IsPublic);
+                e.Property(l => l.PublicId).HasMaxLength(32);
+                e.Property(l => l.Name).HasMaxLength(AssetListRules.MaxNameLength);
+                e.Property(l => l.Description).HasMaxLength(AssetUpload.MaxDescriptionLength);
+            }
+        );
+
+        model.Entity<AssetListEntry>(e =>
+            {
+                e.HasIndex(entry => new { entry.ListId, entry.AssetId }).IsUnique();
+                e.HasIndex(entry => entry.AssetId);
+                e.HasOne(entry => entry.List).WithMany(list => list.Entries).OnDelete(DeleteBehavior.Cascade);
+                // Deleting an asset drops its memberships too; a stale entry would point at nothing.
+                e.HasOne(entry => entry.Asset).WithMany().OnDelete(DeleteBehavior.Cascade);
             }
         );
 

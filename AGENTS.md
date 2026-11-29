@@ -415,6 +415,9 @@ coverage is `CarPhysicsArcadeHookTests` and `RocketArcadeBehaviourTests`.
   is global, so anything else (an id, a folder) would also reach every project the plugin references and give each
   plugin its own build of the shared libraries. Restore is skipped when the plugin already has
   `obj/project.assets.json`, so a host rebuild costs a no-op Build per plugin.
+  `PublishPlugins` publishes the plugin's whole destination folder, not just the assembly and its
+  `.pdb`, so a plugin's own assets (Rocket's `sound/`) reach a release; a plain build always shipped
+  them because the copy is the whole folder, which is why the gap only showed in shipped builds.
 - **Resolution** — `GamemodeFactory.Create(id, config)` in `NFMWorld.Library/Mad/Multiplayer/GameModes.cs` loads the
   plugin fresh (no cache) and returns a `NativeGamemodeFactory`. There is **no fallback**: a missing plugin throws.
   `BaseGamemodeFactory.Config` lets a caller build a second factory for the same run.
@@ -946,6 +949,18 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   `.overflow-auto` rather than rebuilding its controls. No npm or frontend build step is needed. Layout is
   `.page-shell` > `.page-columns` (one column; two at ≥900px when it carries `preview-on`) so the preview sits beside the
   content without either element moving in the DOM.
+- **Content lists.** `AssetLists`/`AssetListEntries` group public assets for the game: a PvP car pool, the
+  stages a competition runs. A list is addressed by its immutable `PublicId` (32 hex, generated once), never by its
+  name, so renaming it cannot break a saved game rule; the game refers to it as `list:<publicId>`. `GET /lists`
+  and `GET /lists/{publicId}` are public and CORS-enabled, but only ever return assets that pass `Listed()` — a
+  membership survives an asset being hidden or taken down, and the list simply stops showing it. Administrators
+  manage lists at `/admin/lists` (create, publish, delete, add/remove/reorder) and the public pages are `/lists`
+  and `/lists/{publicId}`; `/asset/{id}` lists the published lists it belongs to. A list may pin one asset kind, and
+  membership is refused for anything else. Unknown list ids are refused by the game rather than falling back to
+  "all cars", so a curated pool cannot silently widen. The game keeps a snapshot in `MultiplayerCarLists`
+  (`NFMWorld.Library/Mad/Multiplayer/`), refreshed by the lobby client, the lobby server and the game master;
+  `MultiplayerCarRestriction.Find("list:<publicId>")` resolves it, the garage lists the pool's members from
+  `/lists/{publicId}`, and the pre-race check refuses a car outside it.
 - **Trust boundaries.** Accounts are the archive's; ratings are only written by a request signed with a trusted
   server key, and only the lobby holds one. A game master is run by anyone, so it reports a finished race to the
   lobby (`LOBBY_RESULTS_URL`) and the lobby forwards it to `/results/match`.

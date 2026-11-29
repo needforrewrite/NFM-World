@@ -32,9 +32,10 @@ public partial class StageEditorPhase
     private const float HierarchyWidth = 200;
     private const float InspectorWidth = 240;
     private const float BottomPanelHeight = 224;
-    private const float PartTileSize = 112;
-    private const float PartPreviewWidth = 54;
-    private const float PartPreviewHeight = 38;
+    private const float PartTileWidth = 106;
+    private const float PartTileHeight = 86;
+    private const float PartPreviewWidth = 96;
+    private const float PartPreviewHeight = 54;
 
     private bool CommandMenuOpen
     {
@@ -59,6 +60,11 @@ public partial class StageEditorPhase
     private View? _viewportView;
     private long _lastInspectorEditAt;
     private int _lastSelectionStamp;
+    private readonly Signal<string?> _stageCode = new(null);
+    private readonly Signal<string?> _stageCodeError = new(null);
+    private readonly Signal<bool> _savingStageCode = new(false);
+    private StageEditorTab? _codeDocument;
+    private TextArea? _stageCodeArea;
 
     // Hierarchy drag/context state. Rows are rebuilt from _uiRevision, so plain fields are enough.
     private readonly List<int> _hierDragPieceIds = [];
@@ -82,7 +88,8 @@ public partial class StageEditorPhase
                                        || _showExitWarningDialog
                                        || _showCloseTabWarningDialog
                                        || _showRenameGroupDialog
-                                       || _showTestDriveSaveDialog;
+                                       || _showTestDriveSaveDialog
+                                       || _stageCode.Value is not null;
 
     private bool EditorModalOpen() => EditorDialogOpen() || _contextMenuOpen || _openEditorMenu.Value is not null;
 
@@ -244,6 +251,10 @@ public partial class StageEditorPhase
                     }
                 ),
                 Sx.View(style: () => Sx.Styles(flexGrow: 1, pointerEvents: false)),
+                EditorShow(
+                    () => ActiveTab?.Stage is not null,
+                    () => ActionButton("CODE", OpenStageCode)
+                ),
                 EditorText(
                     style: () => Sx.TextStyles(fontSize: 10, foregroundColor: new Color(140, 166, 202)),
                     layout: () => Sx.Styles(flexShrink: 0),
@@ -347,6 +358,10 @@ public partial class StageEditorPhase
                                 () => { _exportResultMessage = ""; _showExportDialog = true; }
                             ),
                             MenuAction("Close tab", "", () => { if (ActiveTab != null) CloseTab(_activeTabIndex); }),
+                            Sx.Show(
+                                Observe(() => GetLocalStageFile(ActiveTab) is not null),
+                                () => MenuAction("Delete local stage…", "", RequestDeleteStage)
+                            ),
                             MenuAction("Exit editor", "", RequestExit)
                         },
                         "Edit" => new object[]
@@ -434,8 +449,11 @@ public partial class StageEditorPhase
         );
     }
 
+    private int _newStageSession;
+
     private void OpenNewStage()
     {
+        _newStageSession++;
         _newStageName = "";
         _showNewStageDialog = true;
         Touch();
@@ -470,7 +488,7 @@ public partial class StageEditorPhase
         );
 
     private Node TabChip(StageEditorTab tab) => DocumentTab(
-        Observe(() => tab.TabName + (tab.HasUnsavedChanges ? " •" : "")),
+        Observe(() => tab.TabName + (tab.IsDirty ? " •" : "")),
         Observe(() => ReferenceEquals(ActiveTab, tab)),
         () => SelectTab(_tabs.IndexOf(tab)),
         () => { CloseTab(_tabs.IndexOf(tab)); Touch(); }
@@ -492,9 +510,26 @@ public partial class StageEditorPhase
         Touch();
     }
 
+    private void RequestDeleteStage()
+    {
+        if (ActiveTab is not { } tab || GetLocalStageFile(tab) is not { } path)
+
+            return;
+
+        GameSparker.MessageWindow.ShowYesNo(
+            "Delete local stage?",
+            $"Permanently delete '{Path.GetFileName(path)}' from your local files? Unsaved edits will be lost.",
+            result =>
+            {
+                if (result == MessageWindow.MessageResult.Yes)
+                    DeleteLocalStage(tab, path);
+            }
+        );
+    }
+
     private void RequestExit()
     {
-        if (_tabs.Any(t => t.HasUnsavedChanges))
+        if (_tabs.Any(t => t.IsDirty))
             _showExitWarningDialog = true;
         else
             GameSparker.ReturnToMainMenu();
@@ -1673,15 +1708,17 @@ public partial class StageEditorPhase
                         SearchOnlinePartsIfNeeded();
                     }
                 ),
-                EditorField(
-                    () => _partsSearch,
+                Field(
+                    Observe(() => _partsSearch),
                     value => { _partsSearch = value; Touch(); },
                     () => "Search parts",
+                    minWidth: 124,
                     onSubmit: () =>
                     {
                         if (_partsCategory == OnlinePartsCategory)
                             SearchOnlineParts(_partsSearch);
-                    }
+                    },
+                    style: () => Sx.Styles(width: 196)
                 ),
                 EditorShow(
                     when: () => { _ = _uiRevision.Value; return _partsCategory == OnlinePartsCategory; },
@@ -1796,8 +1833,8 @@ public partial class StageEditorPhase
 
     private Node PartButton((int Index, Rad3d Part) part)
     {
-        QueuePartPreview(part.Part.FileName, part.Part);
-
+        var name = ShortName(part.Part.FileName, part.Part.Stats.Name);
+        var hovered = new Signal<bool>(false);
         var active = () => { _ = _uiRevision.Value; return _pendingPlacementPartIndex == part.Index; };
         var swapTarget = () =>
         {
@@ -1816,32 +1853,31 @@ public partial class StageEditorPhase
         };
 
         return Sx.View(
+            name: () => $"Stage part {name}",
             style: () =>
             {
                 // DrawVariableBorderRect strokes whenever a colour is set, so the swap
                 // outline has to be absent rather than zero-width.
                 var swapping = swapTarget();
 
-                return Sx.Styles(
-                    width: PartTileSize,
-                    height: PartTileSize,
-                    flexShrink: 0,
-                    flexDirection: FlexDirection.Column,
-                    alignItems: Align.Center,
-                    gapRow: 2,
-                    paddingTop: 4,
-                    paddingBottom: 4,
-                    borderRadius: 4,
-                    backgroundColor: active() ? new Color(55, 90, 150, 220) : new Color(22, 42, 80, 120),
+                return PartTileStyle.Over(Sx.Styles(
+                    backgroundColor: active() ? new Color(55, 90, 150, 220)
+                        : hovered.Value ? new Color(39, 66, 108) : PartTileStyle.BackgroundColor,
                     borderTop: swapping ? 2 : 0,
                     borderBottom: swapping ? 2 : 0,
                     borderLeft: swapping ? 2 : 0,
                     borderRight: swapping ? 2 : 0,
                     borderColor: swapping ? new Color(255, 190, 30) : null
-                );
+                ));
             },
-            onmousedown: _ =>
+            onmouseenter: _ => hovered.Value = true,
+            onmouseleave: _ => hovered.Value = false,
+            onmousedown: e =>
             {
+                if (e.Button != MouseButton.Primary)
+
+                    return;
+
                 if (_isSwapMode)
                 {
                     SwapSelection(part.Part);
@@ -1853,6 +1889,17 @@ public partial class StageEditorPhase
             },
             children:
             [
+                new VisiblePartTileView(() => QueuePartPreview(part.Part.FileName, part.Part))
+                {
+                    Styles = Sx.Styles(
+                        position: Position.Absolute,
+                        top: 0,
+                        right: 0,
+                        bottom: 0,
+                        left: 0,
+                        pointerEvents: false
+                    )
+                },
                 EditorShow(
                     when: () => preview() is not null,
                     then: () => new NFMWorld.DriverInterface.UI.Image
@@ -1870,21 +1917,41 @@ public partial class StageEditorPhase
                             width: PartPreviewWidth,
                             height: PartPreviewHeight,
                             flexShrink: 0,
-                            borderRadius: 3,
-                            backgroundColor: PartTileColor(part.Part.FileName)
+                            pointerEvents: false
                         )
                     )
                 ),
-                EditorText(
-                    style: () => Sx.TextStyles(
-                        fontSize: 9,
-                        foregroundColor: active() ? new Color(128, 170, 255) : new Color(185, 211, 255)
-                    ),
-                    text: () => ShortName(part.Part.FileName, part.Part.Stats.Name)
-                )
+                PartTileLabel(name, active)
             ]
         );
     }
+
+    private static readonly Styles PartTileStyle = Sx.Styles(
+        position: Position.Relative,
+        width: PartTileWidth,
+        height: PartTileHeight,
+        flexShrink: 0,
+        flexDirection: FlexDirection.Column,
+        alignItems: Align.Center,
+        gapRow: 2,
+        paddingTop: 4,
+        paddingBottom: 2,
+        paddingLeft: 3,
+        paddingRight: 3,
+        borderRadius: 4,
+        overflow: Overflow.Hidden,
+        backgroundColor: new Color(22, 42, 80, 120)
+    );
+
+    private static Node PartTileLabel(string name, Func<bool> active) => Sx.Text(
+        style: () => Sx.WrappingText(
+            fontSize: 9,
+            horizontalAlignment: TextHorizontalAlignment.Center,
+            foregroundColor: active() ? new Color(128, 170, 255) : new Color(185, 211, 255)
+        ),
+        layout: () => Sx.Styles(width: 100.Percent(), pointerEvents: false),
+        text: () => Clip(name, 36)
+    );
 
     private void BeginPlacement(Rad3d part)
     {
@@ -1967,22 +2034,11 @@ public partial class StageEditorPhase
 
             return _onlinePartDownloads.Contains(reference);
         };
-        var tile = new VisibleOnlinePartTileView(() => DownloadOnlinePart(asset, placeWhenReady: false))
+        var tile = new VisiblePartTileView(() => DownloadOnlinePart(asset, placeWhenReady: false))
         {
             Name = $"Online stage part {reference}",
-            Styles = Sx.Styles(
-                width: PartTileSize,
-                height: PartTileSize,
-                flexShrink: 0,
-                flexDirection: FlexDirection.Column,
-                alignItems: Align.Center,
-                gapRow: 2,
-                paddingTop: 4,
-                paddingBottom: 4,
-                borderRadius: 4,
-                backgroundColor: new Color(22, 42, 80, 120)
-            ),
-            MousePressed = _ => DownloadOnlinePart(asset)
+            Styles = PartTileStyle,
+            MousePressed = e => { if (e.Button == MouseButton.Primary) DownloadOnlinePart(asset); }
         };
         tile.Children.Add(
             Sx.View(
@@ -1990,29 +2046,22 @@ public partial class StageEditorPhase
                     width: PartPreviewWidth,
                     height: PartPreviewHeight,
                     flexShrink: 0,
-                    borderRadius: 3,
-                    backgroundColor: new Color(30, 60, 105, 220)
+                    alignItems: Align.Center,
+                    justifyContent: Justify.Center,
+                    pointerEvents: false
                 ),
                 children: Sx.Text(
                     style: () => Sx.TextStyles(fontSize: 9, foregroundColor: new Color(150, 190, 255)),
-                    text: () => downloading() ? "..." : "WEB"
+                    text: () => downloading() ? "Loading…" : "Online"
                 )
             )
         );
-        tile.Children.Add(
-            EditorText(
-                style: () => Sx.TextStyles(
-                    fontSize: 9,
-                    foregroundColor: downloading() ? new Color(128, 170, 255) : new Color(185, 211, 255)
-                ),
-                text: () => Clip(asset.Name, 16)
-            )
-        );
+        tile.Children.Add(PartTileLabel(asset.Name, downloading));
 
         return tile;
     }
 
-    private sealed class VisibleOnlinePartTileView(Action onVisible) : View
+    private sealed class VisiblePartTileView(Action onVisible) : View
     {
         private bool _requested;
 
@@ -2030,26 +2079,6 @@ public partial class StageEditorPhase
     private static string Clip(string text, int length)
         => text.Length <= length ? text : text[..(length - 1)] + "…";
 
-    private static Color PartTileColor(string name)
-    {
-        if (name.Contains("checkpoint") || name.Contains("chk"))
-
-            return new Color(46, 140, 46, 220);
-        if (name.Contains("fix") || name.Contains("hoop"))
-
-            return new Color(166, 51, 51, 220);
-        if (name.Contains("road") || name.Contains("ramp") || name.Contains("roll"))
-
-            return new Color(97, 77, 51, 220);
-        if (name.Contains("wall") || name.Contains("border"))
-
-            return new Color(64, 64, 115, 220);
-        if (name.Contains("turn") || name.Contains("twist") || name.Contains("bend"))
-
-            return new Color(115, 77, 26, 220);
-
-        return new Color(64, 77, 97, 220);
-    }
 
     private void SwapSelection(Rad3d replacement)
     {
@@ -2100,22 +2129,120 @@ public partial class StageEditorPhase
                 ExportDialog(),
                 ExitDialog(),
                 CloseTabDialog(),
+                StageCodeDialog(),
                 RenameGroupDialog(),
                 _publish.Build(),
                 TestDriveSaveDialog()
             ]
         );
 
+    private void OpenStageCode()
+    {
+        if (_stageCode.Value is not null || ActiveTab is not { } tab || BuildStageText() is not { } serialized)
+
+            return;
+
+        _codeDocument = tab;
+        _stageCodeError.Value = null;
+        if (tab.CodeDraft is null)
+            tab.CodeDraftBaseline = serialized;
+        _stageCode.Value = tab.CodeDraft ?? GetStageSource(tab, serialized);
+        Touch();
+    }
+
+    private void HideStageCode()
+    {
+        if (_savingStageCode.Value)
+
+            return;
+
+        _stageCode.Value = null;
+        _codeDocument = null;
+        _stageCodeArea = null;
+        Touch();
+    }
+
+    private Node StageCodeDialog() => Modal(
+        () => _stageCode.Value is not null,
+        () => DialogPanel(
+            () =>
+            {
+                var editor = _stageCodeArea = Sx.TextArea(
+                    style: () => Sx.Styles(flexGrow: 1, minHeight: 0),
+                    textStyle: () => Sx.TextStyles(
+                        fontFamily: FontFamily.NotoSans,
+                        fontSize: 12,
+                        foregroundColor: EditorPalette.TextBlue
+                    ),
+                    text: () => _stageCode.Value,
+                    onchange: text =>
+                    {
+                        if (_codeDocument is not { } tab)
+
+                            return;
+                        tab.CodeDraft = text;
+                        _stageCodeError.Value = null;
+                        Touch();
+                    }
+                );
+                editor.ReadOnly = _savingStageCode.Value;
+
+                return [
+                    Sx.View(
+                        style: () => Sx.Styles(flexDirection: FlexDirection.Row, alignItems: Align.Center, gapColumn: 8),
+                        children: [
+                            Sx.Text(
+                                style: () => Sx.TextStyles(fontSize: 16, fontStyle: FontStyle.Bold, foregroundColor: Blue),
+                                text: () => "STAGE CODE",
+                                layout: () => Sx.Styles(flexGrow: 1)
+                            ),
+                            EditorText(
+                                style: () => Sx.TextStyles(fontSize: 11, foregroundColor: new Color(255, 200, 100)),
+                                text: () => _savingStageCode.Value ? "SAVING…" : _codeDocument?.CodeDraft is not null ? "MODIFIED" : ""
+                            ),
+                            ActionButton("SAVE", () => SaveStageCode(preview: false)),
+                            ActionButton("SAVE & PREVIEW", () => SaveStageCode(preview: true)),
+                            Sx.Show(
+                                () => !OperatingSystem.IsBrowser(),
+                                () => ActionButton("EXTERNAL", OpenStageCodeExternally)
+                            ),
+                            EditorShow(
+                                () => _codeDocument?.CodeDraft is not null,
+                                () => ActionButton("DISCARD DRAFT", RequestDiscardStageCode)
+                            ),
+                            ActionButton("HIDE", HideStageCode)
+                        ]
+                    ),
+                    Sx.Show(
+                        () => _stageCodeError.Value is not null,
+                        () => Sx.Text(
+                            style: () => Sx.WrappingText(fontSize: 12, foregroundColor: new Color(255, 160, 160)),
+                            text: () => _stageCodeError.Value
+                        )
+                    ),
+                    editor
+                ];
+            },
+            style: () => Sx.Styles(width: 86.Percent(), maxWidth: 1050, height: 78.Percent())
+        ),
+        style: () => Sx.Styles(backgroundColor: new Color(3, 8, 20, 200), zIndex: 60),
+        name: () => "Stage code editor"
+    );
+
     private Node NewStageDialog()
         => Dialog(
             () => _showNewStageDialog,
             "NEW STAGE",
             () => [
-                EditorField(() => _newStageName, value => { _newStageName = value; Touch(); }, () => "Stage name"),
-                EditorText(
+                EditorField(
+                    () => _newStageName,
+                    value => { _newStageName = value; Touch(); },
+                    () => "Stage name (optional for Archive imports)"
+                ),
+                Sx.Show(Observe(() => !string.IsNullOrWhiteSpace(_newStageName)), () => EditorText(
                     style: () => Sx.TextStyles(fontSize: 11),
                     text: () => $"File: {ConvertStageNameToFilename(_newStageName)}.txt"
-                ),
+                )),
                 EditorText(
                     style: () => Sx.TextStyles(fontSize: 12, foregroundColor: new Color(140, 166, 202)),
                     text: () => "Starting road"
@@ -2126,8 +2253,13 @@ public partial class StageEditorPhase
                     onSelect: index => { _newStageStartPartIndex = index; Touch(); },
                     width: 370
                 ),
-                DialogButtons(
-                    "CREATE",
+                OwnedAssetImport.Build(
+                    () => _showNewStageDialog && !_editorDisposed,
+                    () => _newStageSession,
+                    () => "Stage",
+                    () => _newStageName,
+                    ImportOwnedStageAsync,
+                    () => { _showNewStageDialog = false; Touch(); },
                     () =>
                     {
                         if (string.IsNullOrWhiteSpace(_newStageName))
@@ -2138,7 +2270,13 @@ public partial class StageEditorPhase
                         _showNewStageDialog = false;
                         Touch();
                     },
-                    () => { _showNewStageDialog = false; Touch(); }
+                    (label, submit) => Sx.View(
+                        style: () => Sx.Styles(flexDirection: FlexDirection.Row, gapColumn: 8),
+                        children: [
+                            CompactButton(label, submit, style: CompactStyle(minHeight: 26)),
+                            ActionButton("CANCEL", () => { _showNewStageDialog = false; Touch(); })
+                        ]
+                    )
                 )
             ]
         );
@@ -2214,6 +2352,15 @@ public partial class StageEditorPhase
 
             return;
 
+        if (tab.CodeDraft is not null)
+        {
+            OpenStageCode();
+            _stageCodeError.Value = "Save the code draft before publishing or exporting the stage.";
+            Touch();
+
+            return;
+        }
+
         if (SnapshotActiveStage(tab.TabName) is not { } stage)
         {
             GameSparker.MessageWindow.ShowMessage("Publish unavailable", "The stage could not be prepared.");
@@ -2235,7 +2382,7 @@ public partial class StageEditorPhase
     /// </summary>
     private NFMWorldLibrary.StageLoader? SnapshotActiveStage(string name)
     {
-        if (BuildStageText() is not { } text)
+        if (ActiveTab is not { } tab || BuildStageText() is not { } serialized)
 
             return null;
 
@@ -2243,7 +2390,7 @@ public partial class StageEditorPhase
 
         try
         {
-            var stage = NFMWorldLibrary.StageLoader.FromLines(id, text.Split('\n'));
+            var stage = NFMWorldLibrary.StageLoader.FromLines(id, GetStageSource(tab, serialized).Split('\n'));
             stage.EmbeddedMusic = ActiveTab?.Stage?.StageLoader.EmbeddedMusic;
 
             return stage;

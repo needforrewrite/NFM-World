@@ -207,7 +207,9 @@ public partial class LobbyPhase
             : Lobby.CurrentSession.Value?.Settings.FirstOrDefault(setting =>
                 setting.Field?.Name == MultiplayerCarRestriction.RuleName)?.RawValue;
 
-        return MultiplayerCarRestriction.Find(restrictionId) is { Collection: not null } restriction ? restriction : null;
+        var restriction = MultiplayerCarRestriction.Find(restrictionId);
+
+        return restriction is { Collection: not null } or { Cars: not null } ? restriction : null;
     }
 
     private static string? CarSelectionError(string car)

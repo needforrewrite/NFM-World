@@ -36,16 +36,6 @@ public class SettingsMenu()
         public Key Enter { get; set; } = Key.Enter;
         public Key AerialBounce { get; set; } = Key.Q;
         public Key AerialStrafe { get; set; } = Key.E;
-        public Key GamemodeAction1 { get; set; } = Key.F;
-        public Key GamemodeAction2 { get; set; } = Key.LShiftKey;
-        public Key GamemodeAction3 { get; set; } = Key.Q;
-        public Key GamemodeAction4 { get; set; } = Key.E;
-        public Key GamemodeAction5 { get; set; } = Key.None;
-        public Key GamemodeAction6 { get; set; } = Key.None;
-        public Key GamemodeAction7 { get; set; } = Key.None;
-        public Key GamemodeAction8 { get; set; } = Key.None;
-        public Key GamemodeAction9 { get; set; } = Key.None;
-        public Key GamemodeAction10 { get; set; } = Key.None;
         public Key LookLeft { get; set; } = Key.Z;
         public Key LookBack { get; set; } = Key.X;
         public Key LookRight { get; set; } = Key.C;
@@ -74,6 +64,18 @@ public class SettingsMenu()
         public Key LockSlot8 { get; set; } = Key.D8;
         public Key LockSlot9 { get; set; } = Key.D9;
         public Key LockSlot10 { get; set; } = Key.D0;
+
+        // Declared last so the settings UI lists them below the lock-arrow rows.
+        public Key GamemodeAction1 { get; set; } = Key.F;
+        public Key GamemodeAction2 { get; set; } = Key.LShiftKey;
+        public Key GamemodeAction3 { get; set; } = Key.Q;
+        public Key GamemodeAction4 { get; set; } = Key.E;
+        public Key GamemodeAction5 { get; set; } = Key.None;
+        public Key GamemodeAction6 { get; set; } = Key.None;
+        public Key GamemodeAction7 { get; set; } = Key.None;
+        public Key GamemodeAction8 { get; set; } = Key.None;
+        public Key GamemodeAction9 { get; set; } = Key.None;
+        public Key GamemodeAction10 { get; set; } = Key.None;
 
         /// <summary>The ten lock keys, in slot order.</summary>
         public Key[] LockSlots =>

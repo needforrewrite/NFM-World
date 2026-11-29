@@ -23,7 +23,6 @@ internal static class CarThumbnails
     private const int Width = 512;
     private const int Height = 256;
     private const int Supersampling = 4;
-    private const int RenderWidth = Width * Supersampling;
     private const float Fov = 34f;
     private const float NearPlane = 50f;
     private const float FrameFill = 0.88f;
@@ -293,8 +292,6 @@ internal static class CarThumbnails
     private static void Render(ICommandBuffer cb, string id, Rad3d rad)
     {
         var square = id.StartsWith("$wheel/", StringComparison.Ordinal);
-        var height = square ? Width : Height;
-        var renderHeight = height * Supersampling;
 
         if (!square)
         {
@@ -302,18 +299,29 @@ internal static class CarThumbnails
             CarPaint.Apply(rad, id);
         }
 
+        var target = RenderModel(cb, rad, Width, square ? Width : Height, new Vector3(0.85f, -0.24f, 0.46f));
+        if (Cache.Remove(id, out var previous))
+            Retired.Add((previous.Target, LoadingWork.FrameId + 1));
+        Cache[id] = new(target, TheGraphics.G.WrapTexture(target.ColorTexture)!, rad);
+        ReadySignal(id).Value = true;
+    }
+
+    internal static IRenderTarget RenderModel(ICommandBuffer cb, Rad3d rad, int width, int height, Vector3 direction)
+    {
+        var renderWidth = width * Supersampling;
+        var renderHeight = height * Supersampling;
         var target = GameSparker.GraphicsDevice.CreateRenderTarget(
-            new RenderTargetDesc(Width, height, TextureFormat.Rgba8, HasDepthStencil: false)
+            new RenderTargetDesc(width, height, TextureFormat.Rgba8, HasDepthStencil: false)
         );
 
         try
         {
             using var samples = GameSparker.GraphicsDevice.CreateRenderTarget(
-                new RenderTargetDesc(RenderWidth, renderHeight, TextureFormat.Rgba8)
+                new RenderTargetDesc(renderWidth, renderHeight, TextureFormat.Rgba8)
             );
             cb.SetRenderTarget(samples);
-            cb.SetViewport(new Viewport(0, 0, RenderWidth, renderHeight));
-            cb.SetScissorRect(new ScissorRect(0, 0, RenderWidth, renderHeight));
+            cb.SetViewport(new Viewport(0, 0, renderWidth, renderHeight));
+            cb.SetScissorRect(new ScissorRect(0, 0, renderWidth, renderHeight));
             cb.Clear(ClearOptions.Color | ClearOptions.Depth, new ColorRgba(0, 0, 0, 0));
 
             using var mesh = new Mesh(rad);
@@ -336,7 +344,7 @@ internal static class CarThumbnails
                 AddMeshPoints(body, points);
                 foreach (var wheel in wheels)
                     AddMeshPoints(wheel, points);
-                var camera = FitCamera(points, height);
+                var camera = FitCamera(points, renderWidth, renderHeight, Vector3.Normalize(direction));
 
                 World.Snap = new Color3(0, 0, 0);
                 World.FadeFrom = 100_000;
@@ -359,7 +367,9 @@ internal static class CarThumbnails
                     wheel.Mesh.Dispose();
             }
 
-            Downsample(cb, samples.ColorTexture, target, height);
+            Downsample(cb, samples.ColorTexture, target, width, height);
+
+            return target;
         }
         catch
         {
@@ -373,14 +383,9 @@ internal static class CarThumbnails
             cb.SetViewport(new Viewport(0, 0, GameSparker.Game.Window.Width, GameSparker.Game.Window.Height));
             GameSparker.Game.SetFullScreenScissor(cb);
         }
-
-        if (Cache.Remove(id, out var previous))
-            Retired.Add((previous.Target, LoadingWork.FrameId + 1));
-        Cache[id] = new(target, TheGraphics.G.WrapTexture(target.ColorTexture)!, rad);
-        ReadySignal(id).Value = true;
     }
 
-    private static void Downsample(ICommandBuffer cb, ITexture source, IRenderTarget target, int height)
+    private static void Downsample(ICommandBuffer cb, ITexture source, IRenderTarget target, int width, int height)
     {
         var device = GameSparker.GraphicsDevice;
         // Store the image's top row at V=0 for UI sampling, including on GL.
@@ -397,11 +402,14 @@ internal static class CarThumbnails
         )
         );
         cb.SetRenderTarget(target);
-        cb.SetViewport(new Viewport(0, 0, Width, height));
-        cb.SetScissorRect(new ScissorRect(0, 0, Width, height));
+        cb.SetViewport(new Viewport(0, 0, width, height));
+        cb.SetScissorRect(new ScissorRect(0, 0, width, height));
         cb.SetPipeline(Effects.ThumbnailPipeline);
         cb.SetVertexBuffer(0, buffer, 16);
-        Effects.ThumbnailParameters.TexelSize.SetValue(cb, new Vector2(1f / RenderWidth, 1f / (height * Supersampling)));
+        Effects.ThumbnailParameters.TexelSize.SetValue(
+            cb,
+            new Vector2(1f / (width * Supersampling), 1f / (height * Supersampling))
+        );
         Effects.ThumbnailParameters.Texture.SetValue(cb, source, sampler);
         cb.Draw(0, 1);
     }
@@ -414,16 +422,15 @@ internal static class CarThumbnails
             points.Add(Vector3.Transform(point, transform));
     }
 
-    private static PerspectiveCamera FitCamera(IReadOnlyList<Vector3> points, int height)
+    private static PerspectiveCamera FitCamera(IReadOnlyList<Vector3> points, int width, int height, Vector3 direction)
     {
         var center = points.Count > 0
             ? (points.Aggregate(Vector3.Min) + points.Aggregate(Vector3.Max)) * 0.5f
             : Vector3.Zero;
-        var direction = Vector3.Normalize(new Vector3(0.85f, -0.24f, 0.46f));
         var right = Vector3.Normalize(Vector3.Cross(-direction, -Vector3.UnitY));
         var up = Vector3.Cross(right, -direction);
         var tanVertical = MathF.Tan(Fov * MathF.PI / 360);
-        var tanHorizontal = tanVertical * Width / height;
+        var tanHorizontal = tanVertical * width / height;
         var distance = 50f;
 
         foreach (var point in points)
@@ -444,7 +451,7 @@ internal static class CarThumbnails
 
         var camera = new ThumbnailCamera(points)
         {
-            Fov = Fov, Width = RenderWidth, Height = height * Supersampling, Near = NearPlane,
+            Fov = Fov, Width = width, Height = height, Near = NearPlane,
             PositionWithoutInterpolation = center + direction * distance,
             LookAtWithoutInterpolation = center,
             UpWithoutInterpolation = -Vector3.UnitY
