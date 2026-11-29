@@ -848,7 +848,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         {
             try
             {
-                fields = GamemodeCatalog.ConfigFields(session.Gamemode);
+                fields = WithCarLists(GamemodeCatalog.ConfigFields(session.Gamemode));
             }
             catch (Exception ex)
             {
@@ -1358,22 +1358,31 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
     {
         var fields = Lobby.GamemodeFields.Value;
 
-        if (fields.Count == 0)
+        // The create page may not be open; the match lobby still needs the refreshed schema, so
+        // only the field update is conditional.
 
-            return;
-
-        var updated = WithCarLists(fields);
-
-        for (var index = 0; index < fields.Count; index++)
+        if (fields.Count > 0)
         {
-            if (updated[index].Choices.Count == fields[index].Choices.Count)
+            var updated = WithCarLists(fields);
 
-                continue;
+            for (var index = 0; index < fields.Count; index++)
+            {
+                if (updated[index].Choices.Count == fields[index].Choices.Count)
 
-            Lobby.GamemodeFields.Value = updated;
+                    continue;
 
-            return;
+                Lobby.GamemodeFields.Value = updated;
+
+                break;
+            }
         }
+
+        // Match lobbies label and edit the same field from a cached schema read, so a refresh has
+        // to invalidate it or a game created before the fetch keeps showing only built-in pools.
+        _configFields.Clear();
+
+        if (Lobby.Page.Value == UiState.LobbyPage.Match)
+            Publish();
     }
 
     /// <summary>Leaves the create page and drops anything it was still doing, so a search cannot land later.</summary>

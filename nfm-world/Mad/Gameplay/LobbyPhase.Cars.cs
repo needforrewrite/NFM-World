@@ -138,7 +138,7 @@ public partial class LobbyPhase
 
             return;
 
-        if (CarPickerRestriction() != restriction)
+        if (CarPickerRestriction()?.Id != restriction?.Id)
         {
             OpenCarPicker();
 
@@ -192,7 +192,11 @@ public partial class LobbyPhase
 
     private void RefreshCarPickerRestriction()
     {
-        if (_carPicker is null || _pickerRestriction == CarPickerRestriction())
+        // Compare by id: a list restriction carries a HashSet, so record equality cannot see two
+        // resolutions of the same list as equal and would reopen the picker on every state packet.
+        var current = CarPickerRestriction();
+
+        if (_carPicker is null || _pickerRestriction?.Id == current?.Id)
 
             return;
 

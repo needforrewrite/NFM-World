@@ -960,7 +960,11 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   "all cars", so a curated pool cannot silently widen. The game keeps a snapshot in `MultiplayerCarLists`
   (`NFMWorld.Library/Mad/Multiplayer/`), refreshed by the lobby client, the lobby server and the game master;
   `MultiplayerCarRestriction.Find("list:<publicId>")` resolves it, the garage lists the pool's members from
-  `/api/lists/{publicId}`, and the pre-race check refuses a car outside it.
+  `/api/lists/{publicId}`, and the pre-race check refuses a car outside it. The built-in restriction options are
+  NFMM only; ELO pools exist solely as archive lists, so they can be curated without shipping a build. A list
+  restriction holds a `HashSet`, so record equality compares the set by reference: `Find` returns one cached
+  instance per snapshot and picker re-entry decisions compare `Id`, or the car picker reopens itself forever. The
+  match-lobby rules cache (`_configFields`) must be invalidated when the snapshot refreshes.
 - **Trust boundaries.** Accounts are the archive's; ratings are only written by a request signed with a trusted
   server key, and only the lobby holds one. A game master is run by anyone, so it reports a finished race to the
   lobby (`LOBBY_RESULTS_URL`) and the lobby forwards it to `/results/match`.

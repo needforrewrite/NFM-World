@@ -133,13 +133,13 @@ public class LobbyCreateTests
         {
             var rules = GamemodeCatalog.DefaultRules(fields);
             rules["laps"] = "5";
-            rules[MultiplayerCarRestriction.RuleName] = "elo-a";
+            rules[MultiplayerCarRestriction.RuleName] = "nfmm-a";
             var presets = PvpRulePresetConfig.WithPreset(PvpRulePresetConfig.Read(fs), "ELO Race", null, fields, rules);
             PvpRulePresetConfig.Write(presets, fs);
 
             var saved = PvpRulePresetConfig.Read(fs).Single();
             Assert.AreEqual("5", saved.Apply(fields)["laps"]);
-            Assert.AreEqual("elo-a", saved.Apply(fields)[MultiplayerCarRestriction.RuleName]);
+            Assert.AreEqual("nfmm-a", saved.Apply(fields)[MultiplayerCarRestriction.RuleName]);
 
             rules["laps"] = "8";
             Assert.ThrowsExactly<ArgumentException>(() => PvpRulePresetConfig.WithPreset(presets, "both", null, fields, rules));

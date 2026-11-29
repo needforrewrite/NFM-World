@@ -849,7 +849,12 @@ public static class LobbyView
                     ),
                     children:
                     [
-                        SlotsPanel(Session, openKickMenu, () => showInvites.Value = true),
+                        SlotsPanel(
+                            Session,
+                            openKickMenu,
+                            () => actions.Join(lobby.ViewedSessionId.Value ?? 0),
+                            () => showInvites.Value = true
+                        ),
                         Sx.View(
                             style: () => Sx.Styles(
                                 flexDirection: FlexDirection.Column,
@@ -908,6 +913,7 @@ public static class LobbyView
     private static Node SlotsPanel(
         Func<UiState.LobbySession?> session,
         Action<uint, UiState.LobbySessionSlot, Vector2> openKickMenu,
+        Action join,
         Action openInvites
     )
     {
@@ -972,7 +978,7 @@ public static class LobbyView
                     ),
                     children: Sx.For(
                         each: () => session()?.Slots ?? [],
-                        row: (slot, _) => SlotRow(slot, session, openKickMenu, openInvites)
+                        row: (slot, _) => SlotRow(slot, session, openKickMenu, join, openInvites)
                     )
                 )
             ]
@@ -983,6 +989,7 @@ public static class LobbyView
         UiState.LobbySessionSlot slot,
         Func<UiState.LobbySession?> session,
         Action<uint, UiState.LobbySessionSlot, Vector2> openKickMenu,
+        Action join,
         Action openInvites
     )
     {
@@ -1062,6 +1069,20 @@ public static class LobbyView
                         openInvites,
                         small: true,
                         name: () => $"Lobby invite slot {slot.Slot + 1}"
+                    )
+                ),
+                // Anyone viewing a game they are not in can take an empty slot, the same way the
+                // header's JOIN GAME works; the server places them in the lowest free slot.
+                Sx.Show(
+                    () => slot.IsEmpty
+                          && UiState.Lobby.Connected.Value
+                          && session() is { IsMember: false, RequiresInvite: false, State: SessionState.NotStarted },
+                    () => ActionButton(
+                        "JOIN",
+                        join,
+                        primary: true,
+                        small: true,
+                        name: () => $"Lobby join slot {slot.Slot + 1}"
                     )
                 ),
                 Sx.For(

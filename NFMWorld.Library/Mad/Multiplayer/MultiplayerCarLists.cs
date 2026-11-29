@@ -34,6 +34,12 @@ public static class MultiplayerCarLists
     private static volatile IReadOnlyDictionary<string, MultiplayerCarList> _lists =
         new Dictionary<string, MultiplayerCarList>(StringComparer.Ordinal);
 
+    // One restriction instance per list in the current snapshot. Find is called per frame by the
+    // garage and picker, so rebuilding a set each time is both wasteful and breaks identity
+    // comparisons (a record holding a HashSet compares the set by reference).
+    private static volatile IReadOnlyDictionary<string, MultiplayerCarRestriction> _restrictions =
+        new Dictionary<string, MultiplayerCarRestriction>(StringComparer.Ordinal);
+
     private static long _fetchedAtTicks = DateTimeOffset.MinValue.UtcTicks;
 
     public static IReadOnlyList<MultiplayerCarList> All =>
@@ -45,6 +51,10 @@ public static class MultiplayerCarLists
     public static MultiplayerCarList? Find(string? publicId) =>
         publicId is not null && _lists.TryGetValue(publicId, out var list) ? list : null;
 
+    /// <summary>The shared restriction for a list, or null when the snapshot does not hold it.</summary>
+    public static MultiplayerCarRestriction? FindRestriction(string? publicId) =>
+        publicId is not null && _restrictions.TryGetValue(publicId, out var restriction) ? restriction : null;
+
     public static string RestrictionId(string publicId) => RestrictionPrefix + publicId;
 
     public static bool IsStale =>
@@ -53,10 +63,21 @@ public static class MultiplayerCarLists
     /// <summary>Replaces the snapshot. Public for tests and for a caller that already fetched it.</summary>
     public static void Replace(IEnumerable<MultiplayerCarList> lists)
     {
-        _lists = lists
+        var snapshot = lists
             .Where(list => list.PublicId.Length > 0)
             .GroupBy(list => list.PublicId, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+
+        _lists = snapshot;
+        _restrictions = snapshot.ToDictionary(
+            pair => pair.Key,
+            pair => new MultiplayerCarRestriction(
+                RestrictionId(pair.Value.PublicId),
+                pair.Value.Name,
+                Cars: new HashSet<string>(pair.Value.Cars, StringComparer.Ordinal)
+            ),
+            StringComparer.Ordinal
+        );
         Interlocked.Exchange(ref _fetchedAtTicks, DateTimeOffset.UtcNow.UtcTicks);
     }
 

@@ -116,36 +116,30 @@ public class LobbySessionTimeoutTests
     }
 
     [TestMethod, DoNotParallelize]
-    public void CarRestrictions_UseStockClassesAndUpdateReservedBots()
+    public void CarListRestrictions_AssignPoolMembersToReservedBotsAndUpdateOnRuleChange()
     {
-        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
-        const string sId = "elo/s_w_ragnarok";
-        const string aId = "elo/a_br_radicalone";
-        Rad3d LoadCar(string id) => RadParser.ParseRad(
-            TheVFS.VFS.ReadAllText($"data/models/elo/cars/{id[4..]}.rad"),
-            id
-        );
-
-        var stock = BackendGameSparker.cars;
-        var previous = stock.GetValueOrDefault(Collection.Elo);
-        stock[Collection.Elo] = [LoadCar(aId), LoadCar(sId)];
+        const string firstList = "0123456789abcdef0123456789abcdef";
+        const string secondList = "fedcba9876543210fedcba9876543210";
+        var memberA = "archive/" + new string('a', 64);
+        var memberB = "archive/" + new string('b', 64);
+        MultiplayerCarLists.Replace([new MultiplayerCarList(firstList, "Elo S", [memberA])]);
 
         try
         {
             var players = new PlayerRegistry();
             players.GetOrAdd(1, ClientState.Connected);
             var sessions = new SessionManager(new StubTransport(), players);
-            string rule = MultiplayerCarRestriction.RuleName;
+            const string rule = MultiplayerCarRestriction.RuleName;
             var session = sessions.CreateSession(
                 1,
                 "nfmm/road",
                 4,
                 DefaultGamemodes.PvP,
-                new() { [rule] = "elo-s" },
+                new() { [rule] = MultiplayerCarLists.RestrictionId(firstList) },
                 bots: 1
             )!;
             var botId = session.Bots[1].Id;
-            Assert.AreEqual(sId, session.Bots[1].CarName);
+            Assert.AreEqual(memberA, session.Bots[1].CarName);
 
             var match = new MatchGameplayInfo
             {
@@ -155,22 +149,27 @@ public class LobbySessionTimeoutTests
                 Players = new Dictionary<byte, ServerSidePlayerInfo>(session.Bots)
             };
             Assert.IsNull(MultiplayerContentPolicy.ValidateMatch(match));
-            match.Players[1] = match.Players[1] with { CarName = aId };
+            match.Players[1] = match.Players[1] with { CarName = memberB };
             Assert.IsNotNull(MultiplayerContentPolicy.ValidateMatch(match));
-            match.Players[1] = match.Players[1] with { CarName = "archive/" + new string('a', 64) };
+            match.Players[1] = match.Players[1] with { CarName = "nfmm/radicalone" };
             Assert.IsNotNull(MultiplayerContentPolicy.ValidateMatch(match));
 
             Assert.IsFalse(sessions.SetGameRule(1, session.Id, rule, "invalid"));
-            Assert.IsTrue(sessions.SetGameRule(1, session.Id, rule, "elo-a"));
+
+            // A second published list, then switching the rule re-places the reserved bots.
+            MultiplayerCarLists.Replace(
+                [
+                    new MultiplayerCarList(firstList, "Elo S", [memberA]),
+                    new MultiplayerCarList(secondList, "Elo A", [memberB])
+                ]
+            );
+            Assert.IsTrue(sessions.SetGameRule(1, session.Id, rule, MultiplayerCarLists.RestrictionId(secondList)));
             Assert.AreEqual(botId, session.Bots[1].Id);
-            Assert.AreEqual(aId, session.Bots[1].CarName);
+            Assert.AreEqual(memberB, session.Bots[1].CarName);
         }
         finally
         {
-            if (previous is null)
-                stock.Remove(Collection.Elo);
-            else
-                stock[Collection.Elo] = previous;
+            MultiplayerCarLists.Replace([]);
         }
     }
 

@@ -24,6 +24,9 @@ public class MultiplayerCarListsTests
 
         Assert.IsNotNull(restriction);
         Assert.AreEqual("Elo S", restriction.Label);
+        // Same instance on every resolution: the picker reopens itself when two resolutions of one
+        // list compare unequal, which a per-call HashSet made them do.
+        Assert.AreSame(restriction, MultiplayerCarRestriction.Find("list:0123456789abcdef0123456789abcdef"));
         Assert.IsTrue(restriction.Allows(member));
         Assert.IsFalse(restriction.Allows(stranger));
         Assert.IsFalse(restriction.Allows("nfmm/radicalone"));

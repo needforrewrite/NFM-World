@@ -19,17 +19,17 @@ public sealed record MultiplayerCarRestriction(
     public const string RuleName = "car_restriction";
     public static MultiplayerCarRestriction All { get; } = new("all", "All cars");
 
+    /// <summary>
+    /// Built-in pools for shipped content. ELO pools are published archive lists
+    /// (<c>list:&lt;publicId&gt;</c>), not built-in options, so they can be curated without a build.
+    /// </summary>
     public static IReadOnlyList<MultiplayerCarRestriction> Options { get; } =
     [
         All,
         new("nfmm", "NFMM · Any class", NFMWorldLibrary.Collection.NFMM),
         new("nfmm-a", "NFMM · Class A", NFMWorldLibrary.Collection.NFMM, "A"),
         new("nfmm-b", "NFMM · Class B", NFMWorldLibrary.Collection.NFMM, "B"),
-        new("nfmm-c", "NFMM · Class C", NFMWorldLibrary.Collection.NFMM, "C"),
-        new("elo", "ELO · Any class", NFMWorldLibrary.Collection.Elo),
-        new("elo-s", "ELO · Class S", NFMWorldLibrary.Collection.Elo, "S"),
-        new("elo-a", "ELO · Class A", NFMWorldLibrary.Collection.Elo, "A"),
-        new("elo-b", "ELO · Class B", NFMWorldLibrary.Collection.Elo, "B")
+        new("nfmm-c", "NFMM · Class C", NFMWorldLibrary.Collection.NFMM, "C")
     ];
 
     /// <summary>True when the pool is an archive list, so archive cars can be eligible.</summary>
@@ -56,17 +56,7 @@ public sealed record MultiplayerCarRestriction(
 
         if (id is not null && id.StartsWith(MultiplayerCarLists.RestrictionPrefix, StringComparison.Ordinal))
         {
-            var list = MultiplayerCarLists.Find(id[MultiplayerCarLists.RestrictionPrefix.Length..]);
-
-            if (list is null)
-
-                return null;
-
-            return new MultiplayerCarRestriction(
-                id,
-                list.Name,
-                Cars: new HashSet<string>(list.Cars, StringComparer.Ordinal)
-            );
+            return MultiplayerCarLists.FindRestriction(id[MultiplayerCarLists.RestrictionPrefix.Length..]);
         }
 
         return id is null ? All : Options.FirstOrDefault(option => option.Id == id);
