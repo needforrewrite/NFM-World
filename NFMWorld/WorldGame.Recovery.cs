@@ -104,11 +104,10 @@ public partial class WorldGame
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = false,
-            // The console-subsystem child normally inherits this process's console, so it does
-            // not get a window of its own; these make that explicit rather than relying on it,
-            // and cover the case of the game being started without a console to inherit.
-            CreateNoWindow = true,
-            WindowStyle = ProcessWindowStyle.Hidden,
+            // CreateNoWindow gives the child a console of its own, so it would stop writing to the
+            // console an IDE run window or terminal attached to this process. Only ask for it when
+            // there is no console to inherit; otherwise the child shares this one and opens no window.
+            CreateNoWindow = GetConsoleWindow() == IntPtr.Zero,
             WorkingDirectory = System.Environment.CurrentDirectory
         };
         foreach (var argument in args)
@@ -173,6 +172,9 @@ public partial class WorldGame
 
 #endif
     }
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetConsoleWindow();
 
     private static string[] RecoveryRetryArguments(string[] args) => args.Where(arg =>
         arg != GraphicsRecoveryArgument

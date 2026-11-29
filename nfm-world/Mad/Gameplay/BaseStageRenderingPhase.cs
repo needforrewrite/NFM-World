@@ -216,7 +216,7 @@ public abstract class BaseStageRenderingPhase : BasePhase
 
                 return;
             IsStageLoading = false;
-            Logging.Error($"Could not load stage '{stageName}': {ex.Message}");
+            Logging.Error($"Could not load stage '{stageName}': {ex.Message}\n{ex.StackTrace}");
             OnStageLoadFailed(ex);
         }
     }

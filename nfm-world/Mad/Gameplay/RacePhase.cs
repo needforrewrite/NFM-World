@@ -201,6 +201,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             if (_raceDisposed || CurrentStage is null)
 
                 return;
+            Logging.Error($"Could not load stage '{CurrentStage?.Backend.Path}': {ex.Message}\n{ex.StackTrace}");
             OnStageLoadFailed(ex);
         }
     }
