@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Compression;
 using Microsoft.Extensions.Caching.Memory;
 using NFMWorld.Archive.Data;
@@ -12,6 +13,7 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
     : IDisposable
 {
     private const int MaxTrackBytes = RadpackLimits.MaxCompressedBytes;
+    private const int PreviewSampleRate = 44100;
     private static readonly string MusicRoot = Path.Combine(AppContext.BaseDirectory, "data", "music");
     private readonly MemoryCache _cache = new(new MemoryCacheOptions { SizeLimit = 32 * 1024 * 1024 });
     private readonly SemaphoreSlim _work = new(2);
@@ -72,7 +74,8 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
 
                 return null;
 
-            var preview = await TranscodeAsync(source, Path.GetExtension(stage.musicPath), ct);
+            var filters = PlaybackFilters(stage.musicTempoMul, stage.musicFreqMul);
+            var preview = await TranscodeAsync(source, Path.GetExtension(stage.musicPath), filters, ct);
             if (preview is not null)
                 _cache.Set(key, preview, new MemoryCacheEntryOptions().SetSize(preview.Length)
                     .SetSlidingExpiration(TimeSpan.FromHours(1))
@@ -180,15 +183,51 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
         _ => null
     };
 
-    private async Task<byte[]?> TranscodeAsync(Stream source, string? extension, CancellationToken ct)
+    private static string PlaybackFilters(double tempo, double frequency)
+    {
+        List<string> filters = [];
+
+        if (double.IsFinite(tempo) && tempo > 0)
+        {
+            tempo = Math.Clamp(tempo, 0.01, 100);
+
+            while (tempo < 0.5)
+            {
+                filters.Add("atempo=0.5");
+                tempo *= 2;
+            }
+
+            while (tempo > 2)
+            {
+                filters.Add("atempo=2");
+                tempo /= 2;
+            }
+
+            if (tempo != 1)
+                filters.Add($"atempo={tempo.ToString("R", CultureInfo.InvariantCulture)}");
+        }
+
+        if (double.IsFinite(frequency) && frequency > 0)
+        {
+            var rate = (int)Math.Round(PreviewSampleRate * Math.Clamp(frequency, 0.5, 2));
+            if (rate != PreviewSampleRate)
+                filters.Add(
+                    FormattableString.Invariant($"aresample={PreviewSampleRate},asetrate={rate},aresample={PreviewSampleRate}")
+                );
+        }
+
+        return string.Join(',', filters);
+    }
+
+    private async Task<byte[]?> TranscodeAsync(Stream source, string? extension, string filters, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
 
-        return await DecodeAsync(source, Demuxer(extension), timeout.Token);
+        return await DecodeAsync(source, Demuxer(extension), filters, timeout.Token);
     }
 
-    private async Task<byte[]?> DecodeAsync(Stream source, string? format, CancellationToken ct)
+    private async Task<byte[]?> DecodeAsync(Stream source, string? format, string filters, CancellationToken ct)
     {
         if (format is null)
 
@@ -206,13 +245,13 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
 
             await using var unpacked = entry.Open();
 
-            return await EncodeMp3Async(unpacked, inner, ct);
+            return await EncodeMp3Async(unpacked, inner, filters, ct);
         }
 
-        return await EncodeMp3Async(source, format, ct);
+        return await EncodeMp3Async(source, format, filters, ct);
     }
 
-    private async Task<byte[]?> EncodeMp3Async(Stream source, string format, CancellationToken ct)
+    private async Task<byte[]?> EncodeMp3Async(Stream source, string format, string filters, CancellationToken ct)
     {
         var start = new ProcessStartInfo(options.SoundtrackFfmpegPath)
         {
@@ -231,11 +270,20 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
         string[] arguments = [
             "-loglevel", "quiet", "-nostdin", "-protocol_whitelist", "cache,pipe", "-f", format,
             "-read_ahead_limit", "-1", "-i", "cache:pipe:0", "-map", "0:a:0", "-map_metadata", "-1",
-            "-t", "30", "-c:a", "libmp3lame", "-b:a", "128k", "-ac", "2", "-ar", "44100",
-            "-fs", "600000", "-f", "mp3", "pipe:1"
+            "-t", "30", "-c:a", "libmp3lame", "-b:a", "128k", "-ac", "2",
+            "-ar", PreviewSampleRate.ToString(CultureInfo.InvariantCulture),
+            "-fs", "600000", "-f", "mp3"
         ];
         foreach (var argument in arguments)
             start.ArgumentList.Add(argument);
+
+        if (filters.Length > 0)
+        {
+            start.ArgumentList.Add("-af");
+            start.ArgumentList.Add(filters);
+        }
+
+        start.ArgumentList.Add("pipe:1");
 
         using var process = Process.Start(start) ?? throw new IOException("Could not start FFmpeg.");
         using var cancel = ct.Register(() =>

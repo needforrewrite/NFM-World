@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Net;
 using System.Net.Http.Headers;
 using Microsoft.Extensions.DependencyInjection;
@@ -78,6 +79,80 @@ public class StageSoundtrackTests
         row.IsTakedown = true;
         await db.SaveChangesAsync();
         Assert.AreEqual(HttpStatusCode.NotFound, (await client.GetAsync(url)).StatusCode);
+    }
+
+    [TestMethod]
+    [DataRow(1.5, 1.0, 660, 2.67)]
+    [DataRow(1.0, 1.6, 440, 2.50)]
+    [DataRow(0.75, 0.4, 330, 13.33)]
+    public async Task PreviewAppliesFrequencyAndTempo(double frequency, double tempo, int expectedHertz, double expectedSeconds)
+    {
+        await RequireFfmpegAsync();
+        using var factory = new ArchiveAppFactory();
+        using var client = factory.CreateClient();
+        const string track = "test/tone.wav";
+        var stage = StageLoader.FromLines("tone", [
+            "soundtrack(test,tone.wav)",
+            FormattableString.Invariant($"soundtrackfreqmul({frequency})"),
+            FormattableString.Invariant($"soundtracktempomul({tempo})")
+        ]);
+        var asset = await StoreAsync(factory, stage, new Dictionary<string, StageMusic> { [track] = new(track, Tone()) });
+        var preview = await client.GetByteArrayAsync($"/assets/{asset.ContentHash}/soundtrack");
+        var pcm = await DecodePreviewAsync(preview);
+        var samples = MemoryMarshal.Cast<byte, short>(pcm);
+        const int sampleRate = 44100;
+        Assert.AreEqual(expectedSeconds, (double)samples.Length / sampleRate, 0.15);
+        int upwardCrossings = 0;
+        for (int i = sampleRate / 2; i < sampleRate * 3 / 2; i++)
+            if (samples[i - 1] < 0 && samples[i] >= 0)
+                upwardCrossings++;
+        Assert.AreEqual((double)expectedHertz, upwardCrossings, 8);
+    }
+
+    private static byte[] Tone()
+    {
+        const int sampleRate = 22050;
+        const int sampleCount = 4 * sampleRate;
+        using var wav = new MemoryStream();
+        using var writer = new BinaryWriter(wav);
+        writer.Write("RIFF"u8);
+        writer.Write(36 + sampleCount * sizeof(short));
+        writer.Write("WAVEfmt "u8);
+        writer.Write(16);
+        writer.Write((short)1);
+        writer.Write((short)1);
+        writer.Write(sampleRate);
+        writer.Write(sampleRate * sizeof(short));
+        writer.Write((short)sizeof(short));
+        writer.Write((short)16);
+        writer.Write("data"u8);
+        writer.Write(sampleCount * sizeof(short));
+        for (int i = 0; i < sampleCount; i++)
+            writer.Write((short)(12000 * Math.Sin(2 * Math.PI * 440 * i / sampleRate)));
+
+        return wav.ToArray();
+    }
+
+    private static async Task<byte[]> DecodePreviewAsync(byte[] preview)
+    {
+        using var ffmpeg = Process.Start(new ProcessStartInfo(
+            "ffmpeg",
+            "-v error -f mp3 -i pipe:0 -ac 1 -ar 44100 -f s16le pipe:1"
+        )
+        {
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true
+        })!;
+        using var output = new MemoryStream();
+        var reading = ffmpeg.StandardOutput.BaseStream.CopyToAsync(output);
+        await ffmpeg.StandardInput.BaseStream.WriteAsync(preview);
+        ffmpeg.StandardInput.Close();
+        await reading;
+        await ffmpeg.WaitForExitAsync();
+        Assert.AreEqual(0, ffmpeg.ExitCode);
+
+        return output.ToArray();
     }
 
     [TestMethod]
