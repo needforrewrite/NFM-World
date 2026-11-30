@@ -1,3 +1,4 @@
+using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Multiplayer;
 
 namespace NFMWorld.Library.Test;
@@ -31,6 +32,38 @@ public class MultiplayerCarListsTests
         Assert.IsFalse(restriction.Allows(stranger));
         Assert.IsFalse(restriction.Allows("nfmm/radicalone"));
         Assert.AreEqual(member, restriction.PickBotCar());
+    }
+
+    [TestMethod]
+    public void AStockListMemberUsesTheShippedCarIdentity()
+    {
+        const string radicalOne = "nfmm/radicalone";
+        var stockHash = Hash('a');
+        var uploadHash = Hash('b');
+        var stockAlias = "archive/" + stockHash;
+        var uploadIdentity = "archive/" + uploadHash;
+        var remote = new RemoteAssetList(
+            "mixed-pool",
+            "Mixed pool",
+            null,
+            "Car",
+            2,
+            [stockHash, uploadHash],
+            [new ArchiveListReference(stockHash, radicalOne), new ArchiveListReference(uploadHash, null)]
+        );
+        var list = MultiplayerCarLists.ResolveList(remote);
+        MultiplayerCarLists.Replace([list]);
+
+        var restriction = MultiplayerCarLists.FindRestriction(remote.PublicId)!;
+        CollectionAssert.AreEqual(new[] { radicalOne, uploadIdentity }, list.Cars.ToArray());
+        Assert.IsTrue(restriction.Allows(radicalOne));
+        Assert.IsTrue(restriction.Allows(uploadIdentity));
+        Assert.IsFalse(restriction.Allows(stockAlias));
+        Assert.AreEqual(radicalOne, restriction.ResolveSavedCar(stockAlias));
+        Assert.AreEqual(radicalOne, restriction.PickBotCar());
+
+        var oldList = MultiplayerCarLists.ResolveList(remote with { Members = null });
+        CollectionAssert.AreEqual(new[] { stockAlias, uploadIdentity }, oldList.Cars.ToArray());
     }
 
     [TestMethod]

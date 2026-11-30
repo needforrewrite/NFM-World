@@ -9,7 +9,8 @@ public sealed record PublicListMember(
     string ContentHash,
     long SizeBytes,
     string? Description,
-    string? Author
+    string? Author,
+    string? StockGameId
 );
 
 /// <summary>
@@ -74,7 +75,8 @@ public static class AssetListRules
                 entry.StockAsset != null ? entry.StockAsset.SizeBytes : entry.Asset!.SizeBytes,
                 entry.Asset != null ? entry.Asset.Description : null,
                 entry.StockAsset != null ? StockAssetIndex.Author
-                    : entry.Asset!.Owner != null && entry.Asset.Owner.DeletedAt == null ? entry.Asset.Owner.Username : null
+                    : entry.Asset!.Owner != null && entry.Asset.Owner.DeletedAt == null ? entry.Asset.Owner.Username : null,
+                entry.StockAsset != null ? entry.StockAsset.GameId : null
             ));
 
     public static Task<bool> HasOtherKindAsync(ArchiveDbContext db, int listId, AssetType kind, CancellationToken ct)

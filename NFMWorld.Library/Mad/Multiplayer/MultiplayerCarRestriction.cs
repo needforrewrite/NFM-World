@@ -6,14 +6,15 @@ namespace NFMWorldLibrary.Multiplayer;
 /// <summary>
 /// The car pool a game allows. A shipped collection is selected by <see cref="Collection"/> and
 /// optional <see cref="Class"/>; a published archive list by <see cref="Cars"/>, whose ids are
-/// canonical archive references.
+/// shipped or canonical archive references.
 /// </summary>
 public sealed record MultiplayerCarRestriction(
     string Id,
     string Label,
     Collection? Collection = null,
     string? Class = null,
-    IReadOnlySet<string>? Cars = null
+    IReadOnlySet<string>? Cars = null,
+    IReadOnlyDictionary<string, string>? StockAliases = null
 )
 {
     public const string RuleName = "car_restriction";
@@ -34,6 +35,8 @@ public sealed record MultiplayerCarRestriction(
 
     /// <summary>True when the pool is an archive list, so archive cars can be eligible.</summary>
     public bool AllowsArchiveCars => Cars is not null;
+
+    public string ResolveSavedCar(string identity) => StockAliases?.GetValueOrDefault(identity) ?? identity;
 
     /// <summary>The archive list's public id when this restriction names one, else null.</summary>
     public string? ListPublicId =>

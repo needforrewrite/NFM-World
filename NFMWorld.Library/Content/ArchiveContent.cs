@@ -20,13 +20,16 @@ public sealed record RemoteAsset(
     string? Author,
     bool Eligible,
     bool AuthorVerified = false,
-    IReadOnlyList<string>? Tags = null
+    IReadOnlyList<string>? Tags = null,
+    string? StockGameId = null
 )
 {
     public string? AuthorByline => string.IsNullOrWhiteSpace(Author) ? null : AuthorVerified ? $"{Author} ✓" : Author;
 }
 
 public sealed record RemoteAssetPage(IReadOnlyList<RemoteAsset> Items, int? NextCursor);
+
+public sealed record ArchiveListReference(string ContentHash, string? StockGameId);
 
 /// <summary>
 /// One public content list. <see cref="ContentHashes"/> is empty unless the request asked for
@@ -38,7 +41,8 @@ public sealed record RemoteAssetList(
     string? Description,
     string? Kind,
     int Count,
-    IReadOnlyList<string> ContentHashes
+    IReadOnlyList<string> ContentHashes,
+    IReadOnlyList<ArchiveListReference>? Members = null
 );
 
 public sealed record ContentPrepareResult(bool Ok, string? Error)
@@ -158,7 +162,13 @@ public sealed class ArchiveContentClient : IDisposable
                         ? kindName.GetString()
                         : null,
                     item.TryGetProperty("count", out var count) ? count.GetInt32() : 0,
-                    hashes
+                    hashes,
+                    item.TryGetProperty("members", out var members) && members.ValueKind == JsonValueKind.Array
+                        ? members.EnumerateArray().Select(member => new ArchiveListReference(
+                            member.GetProperty("contentHash").GetString() ?? "",
+                            member.TryGetProperty("stockGameId", out var gameId) && gameId.ValueKind == JsonValueKind.String
+                                ? gameId.GetString() : null
+                        )).ToArray() : null
                 )
             );
         }
@@ -200,7 +210,9 @@ public sealed class ArchiveContentClient : IDisposable
                     item.TryGetProperty("author", out var author) && author.ValueKind == JsonValueKind.String
                         ? author.GetString()
                         : null,
-                    true
+                    true,
+                    StockGameId: item.TryGetProperty("stockGameId", out var stockGameId)
+                          && stockGameId.ValueKind == JsonValueKind.String ? stockGameId.GetString() : null
                 )
             );
         }

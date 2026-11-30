@@ -100,10 +100,11 @@ public partial class LobbyPhase
         CancelCarAction();
         var action = _carAction;
         var cancellation = _carCancellation.Token;
-        var identity = MenuHistory.LastPlayed.Car;
+        var restriction = CarPickerRestriction();
+        var savedIdentity = MenuHistory.LastPlayed.Car;
+        var identity = restriction?.ResolveSavedCar(savedIdentity) ?? savedIdentity;
         var originalColors = CarPaint.SavedColors(identity);
         var originalWheels = CarWheels.Get(identity);
-        var restriction = CarPickerRestriction();
         var previewIdentity = restriction is not null && !restriction.Allows(identity)
             ? restriction.PickBotCar() : identity;
 

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Data;
+using NFMWorldLibrary.Content;
 
 namespace NFMWorld.Archive.Endpoints;
 
@@ -11,7 +12,8 @@ public sealed record AssetListSummary(
     string? Kind,
     int Count,
     DateTimeOffset UpdatedAt,
-    IReadOnlyList<string>? ContentHashes
+    IReadOnlyList<string>? ContentHashes,
+    IReadOnlyList<ArchiveListReference>? Members = null
 );
 
 public sealed record AssetListDetail(AssetListSummary List, IReadOnlyList<PublicListMember> Items);
@@ -66,7 +68,7 @@ public static class ListEndpoints
                     })
                     .ToListAsync(ct);
 
-                IReadOnlyDictionary<string, IReadOnlyList<string>>? hashes = null;
+                var members = new Dictionary<string, ArchiveListReference[]>(StringComparer.Ordinal);
 
                 if (include == true)
                 {
@@ -76,15 +78,20 @@ public static class ListEndpoints
                         .OrderBy(entry => entry.ListId)
                         .ThenBy(entry => entry.Position)
                         .ThenBy(entry => entry.Id)
-                        .Select(entry => new { entry.List.PublicId, ContentHash = entry.StockHash ?? entry.Asset!.ContentHash })
+                        .Select(entry => new
+                        {
+                            entry.List.PublicId,
+                            ContentHash = entry.StockHash ?? entry.Asset!.ContentHash,
+                            StockGameId = entry.StockAsset != null ? entry.StockAsset.GameId : null
+                        })
                         .ToListAsync(ct);
 
-                    hashes = rowsWithHashes
-                        .GroupBy(row => row.PublicId)
-                        .ToDictionary(
-                            group => group.Key,
-                            group => (IReadOnlyList<string>)group.Select(row => row.ContentHash).ToArray()
+                    foreach (var group in rowsWithHashes.GroupBy(row => row.PublicId))
+                    {
+                        members.Add(group.Key, group.Select(row => new ArchiveListReference(row.ContentHash, row.StockGameId))
+                            .ToArray()
                         );
+                    }
                 }
 
                 var items = rows.Select(row => new AssetListSummary(
@@ -94,7 +101,8 @@ public static class ListEndpoints
                         row.Kind?.ToString(),
                         row.Count,
                         row.UpdatedAt,
-                        hashes is not null && hashes.TryGetValue(row.PublicId, out var list) ? list : null
+                        members.GetValueOrDefault(row.PublicId)?.Select(member => member.ContentHash).ToArray(),
+                        members.GetValueOrDefault(row.PublicId)
                     )
                 ).ToList();
 
@@ -126,7 +134,8 @@ public static class ListEndpoints
                     list.Kind?.ToString(),
                     entries.Count,
                     list.UpdatedAt,
-                    entries.Select(entry => entry.ContentHash).ToArray()
+                    entries.Select(entry => entry.ContentHash).ToArray(),
+                    entries.Select(entry => new ArchiveListReference(entry.ContentHash, entry.StockGameId)).ToArray()
                 );
 
                 return Results.Ok(new AssetListDetail(summary, entries));

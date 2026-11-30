@@ -5,9 +5,14 @@ namespace NFMWorldLibrary.Multiplayer;
 
 /// <summary>
 /// One published archive list of cars. <see cref="Cars"/> holds canonical
-/// <c>archive/&lt;sha256&gt;</c> ids in the curator's order, which is also the order a bot picks from.
+/// shipped and archive car identities in the curator's order.
 /// </summary>
-public sealed record MultiplayerCarList(string PublicId, string Name, IReadOnlyList<string> Cars)
+public sealed record MultiplayerCarList(
+    string PublicId,
+    string Name,
+    IReadOnlyList<string> Cars,
+    IReadOnlyDictionary<string, string>? StockAliases = null
+)
 {
     public string RestrictionId => MultiplayerCarLists.RestrictionId(PublicId);
 }
@@ -74,7 +79,8 @@ public static class MultiplayerCarLists
             pair => new MultiplayerCarRestriction(
                 RestrictionId(pair.Value.PublicId),
                 pair.Value.Name,
-                Cars: new HashSet<string>(pair.Value.Cars, StringComparer.Ordinal)
+                Cars: new HashSet<string>(pair.Value.Cars, StringComparer.Ordinal),
+                StockAliases: pair.Value.StockAliases
             ),
             StringComparer.Ordinal
         );
@@ -101,18 +107,7 @@ public static class MultiplayerCarLists
 
             var remote = await client.ListsAsync("Car", includeMembers: true, ct);
 
-            Replace(
-                remote.Select(list => new MultiplayerCarList(
-                        list.PublicId,
-                        list.Name,
-                        [
-                            .. list.ContentHashes
-                            .Where(ContentHashes.IsCanonical)
-                            .Select(hash => RadpackReader.ArchivePrefix + hash.ToLowerInvariant())
-                        ]
-                    )
-                )
-            );
+            Replace(remote.Select(ResolveList));
 
             return true;
         }
@@ -120,5 +115,37 @@ public static class MultiplayerCarLists
         {
             RefreshGate.Release();
         }
+    }
+
+    public static string? MemberIdentity(string hash, string? stockGameId)
+    {
+        if (stockGameId is not null)
+
+            return MultiplayerContentPolicy.IsStockCar(stockGameId) ? stockGameId : null;
+
+        return ContentHashes.IsCanonical(hash) ? RadpackReader.ArchivePrefix + hash.ToLowerInvariant() : null;
+    }
+
+    internal static MultiplayerCarList ResolveList(RemoteAssetList list)
+    {
+        var cars = new List<string>();
+        var aliases = new Dictionary<string, string>(StringComparer.Ordinal);
+        var members = list.Members ?? list.ContentHashes.Select(hash => new ArchiveListReference(hash, null));
+
+        foreach (var member in members)
+        {
+            if (MemberIdentity(member.ContentHash, member.StockGameId) is not { } identity)
+
+                continue;
+
+            cars.Add(identity);
+            if (member.StockGameId is not null && MemberIdentity(member.ContentHash, null) is { } alias)
+                aliases[alias] = identity;
+        }
+
+        foreach (var car in cars)
+            aliases.Remove(car);
+
+        return new MultiplayerCarList(list.PublicId, list.Name, cars, aliases);
     }
 }

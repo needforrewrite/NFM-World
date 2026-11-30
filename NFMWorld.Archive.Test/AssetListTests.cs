@@ -131,6 +131,14 @@ public class AssetListTests
             Assert.AreEqual(asset.ContentHash, entry.GetProperty("contentHash").GetString());
             Assert.AreEqual(0, entry.GetProperty("id").GetInt32());
             Assert.AreEqual(StockAssetIndex.Author, entry.GetProperty("author").GetString());
+            Assert.AreEqual(asset.GameId, entry.GetProperty("stockGameId").GetString());
+
+            using var archive = new ArchiveContentClient(admin.BaseAddress!.ToString(), admin);
+            var member = (await archive.ListAssetsAsync(listId!, CancellationToken.None)).Single();
+            Assert.AreEqual(asset.GameId, member.StockGameId);
+            var pool = (await archive.ListsAsync(kind.ToString(), true, CancellationToken.None))
+                .Single(item => item.PublicId == listId);
+            Assert.AreEqual(new ArchiveListReference(asset.ContentHash, asset.GameId), pool.Members!.Single());
 
             var downloadPath = $"/assets/{asset.ContentHash}";
             var page = await admin.GetStringAsync($"/lists/{listId}");

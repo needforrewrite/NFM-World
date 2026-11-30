@@ -1422,11 +1422,15 @@ internal sealed class GarageController
             {
                 var members = await Content.Value.ListAssetsAsync(publicId, cancellation.Token);
                 results = members
-                    .Select(item => (Asset: item, Identity: RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant()))
-                    .Where(pair => AllowsCar(pair.Identity))
+                    .Select(
+                        item => (Asset: item, Identity: MultiplayerCarLists.MemberIdentity(item.ContentHash, item.StockGameId))
+                    )
+                    .Where(pair => pair.Identity is { } identity && AllowsCar(identity))
                     .Where(pair => string.IsNullOrWhiteSpace(query)
                                    || pair.Asset.Name.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)
                     )
+                    .Select(pair => (pair.Asset, Identity: pair.Identity!))
+                    .DistinctBy(pair => pair.Identity, StringComparer.Ordinal)
                     .ToArray();
             }
             else
@@ -1449,7 +1453,7 @@ internal sealed class GarageController
                 .Select(pair => new CarStatsViewModel(
                         pair.Identity,
                         pair.Asset.Name,
-                        GarageView.OnlineCategory,
+                        MultiplayerContentPolicy.IsStockCar(pair.Identity) ? Collection.NFMM.ToString() : GarageView.OnlineCategory,
                         0,
                         0,
                         0,
@@ -1461,13 +1465,16 @@ internal sealed class GarageController
                         0
                     )
                     {
-                        Author = pair.Asset.AuthorByline,
+                        Author = RadpackReader.IsArchiveId(pair.Identity) ? pair.Asset.AuthorByline : null,
                         Tags = pair.Asset.Tags
                     }
                 )
                 .ToArray();
 
             UiState.Garage.Collections.Value = [new CarCollectionViewModel(GarageView.OnlineCategory, cars)];
+            if (_carRestriction?.ListPublicId is not null && _backendCar is not null
+                && CurrentIdentity() is { } current && AllowsCar(current))
+                _selectionReady = true;
             UiState.Garage.OnlineStatus.Value = _carRestriction?.ListPublicId is not null
                 ? cars.Length == 0
                     ? "This pool has no cars to show."
