@@ -204,7 +204,8 @@ class DesktopReleaseTests(unittest.TestCase):
 
     def test_stable_package_inventories_payload_without_user_data(self):
         root = self.root / "game"
-        names = ["NFMWorld.exe", "NFMWorld.CrashReporter.exe", "NFMWorld.Updater.exe", "data/images/logo.svg"]
+        names = ["NFMWorld.exe", "NFMWorld.CrashReporter.exe", "NFMWorld.Updater.exe", "data/images/logo.svg",
+                 "wgpu_native.dll"]
         for name in names + ["mods/settings.txt", "data/cfg/config.cfg", "data/music/custom/user.ogg"]:
             path = root / name
             path.parent.mkdir(exist_ok=True, parents=True)
@@ -216,11 +217,21 @@ class DesktopReleaseTests(unittest.TestCase):
             manifest = json.loads(archive.read(release.MANIFEST))
             self.assertEqual(manifest["files"], {name: release.digest(root / name) for name in names})
 
+    def test_package_rejects_missing_webgpu_library(self):
+        root = self.root / "game"
+        for name in ["NFMWorld.exe", "NFMWorld.CrashReporter.exe", "data/images/logo.svg"]:
+            path = root / name
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_bytes(b"content")
+        with self.assertRaisesRegex(ValueError, "wgpu_native.dll"):
+            release.package(root, "win-x64", self.root / "game.zip", None)
+
     @unittest.skipIf(os.name == "nt", "requires Unix file modes")
     def test_unix_archive_keeps_apphosts_executable(self):
         root = self.root / "game"
         (root / "data/images").mkdir(parents=True)
         (root / "data/images/logo.svg").write_bytes(b"logo")
+        (root / "libwgpu_native.so").write_bytes(b"native")
         names = ["NFMWorld", "NFMWorld.CrashReporter", "NFMWorld.Updater"]
         for name in names:
             path = root / name

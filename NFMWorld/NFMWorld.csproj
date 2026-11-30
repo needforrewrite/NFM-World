@@ -66,7 +66,7 @@
             <!-- Loaded by name from the output folder, not from libs/. -->
             <ResolvedFileToPublish Update="@(ResolvedFileToPublish)"
                                    ExcludeFromSingleFile="true"
-                                   Condition="'%(Filename)' == 'libEGL' or '%(Filename)' == 'libGLESv2' or '%(Filename)' == 'vulkan-1' or '%(Filename)' == 'steam_api64'" />
+                                   Condition="'%(Filename)' == 'libEGL' or '%(Filename)' == 'libGLESv2' or '%(Filename)' == 'vulkan-1' or '%(Filename)' == 'steam_api64' or '%(Filename)' == 'wgpu_native' or '%(Filename)' == 'libwgpu_native'" />
             <!-- The bundler keeps only the entry app's runtimeconfig and drops every other one, which
                  the SDK's own pre-computation cannot predict: it warns NETSDK1236 for each referenced
                  Exe (HoleyDiver, the crash reporter). They mean nothing to a referenced Exe, and
