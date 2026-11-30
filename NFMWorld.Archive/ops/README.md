@@ -54,9 +54,9 @@ challenge from `/altcha/challenge?action=register` and solve it using the ALTCHA
 The web sign-in, registration and Discord start forms use their respective action automatically.
 Native password sign-in remains unchanged.
 
-Account creation is limited to five attempts per IP per rolling hour, shared by password
-registration on the website and API, and new Discord accounts. Password registration failures
-consume a slot; Discord sign-in for an existing account does not. Exceeding the limit returns
+Account creation is limited to five successful creations per IP per rolling hour, shared by password
+registration on the website and API, and new Discord accounts. Failed registrations and Discord
+sign-in for an existing account do not consume a slot. Exceeding the limit returns
 HTTP 429 with `Retry-After`. The limit is per process and resets on restart; clients behind a
 shared public IP share a quota. Deploy behind a trusted proxy as described below.
 

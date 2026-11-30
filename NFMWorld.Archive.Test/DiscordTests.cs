@@ -100,8 +100,8 @@ public class DiscordTests
         using var client = factory.CreateClient(new() { AllowAutoRedirect = false });
         for (var i = 0; i < 5; i++)
             Assert.AreEqual(
-                HttpStatusCode.BadRequest,
-                (await client.PostAsJsonAsync("/auth/register", new { username = "invalid" })).StatusCode
+                HttpStatusCode.OK,
+                (await client.PostAsJsonAsync("/auth/register", ArchiveAppFactory.Registration("user" + i))).StatusCode
             );
 
         var html = await client.GetStringAsync("/account/login?flow=discord");

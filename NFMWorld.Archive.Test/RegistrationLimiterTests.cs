@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Http;
 using NFMWorld.Archive.Auth;
 
 namespace NFMWorld.Archive.Test;
@@ -16,77 +17,78 @@ public class RegistrationLimiterTests
         public void Advance(TimeSpan duration) => _timestamp += duration.Ticks;
     }
 
+    private static DefaultHttpContext Context(string address = "192.0.2.1")
+        => new() { Connection = { RemoteIpAddress = IPAddress.Parse(address) } };
+
     [TestMethod]
-    public void SlidingWindow_ExpiresAtBoundaryAndSeparatesAddresses()
+    public async Task SlidingWindow_CountsOnlyCommittedCreationsAndExpires()
     {
         var clock = new ManualClock();
         var limiter = new RegistrationLimiter(clock);
-        var first = IPAddress.Parse("192.0.2.1");
-        var second = IPAddress.Parse("192.0.2.2");
-
+        var context = Context();
+        for (var i = 0; i < 10; i++)
+            (await limiter.AcquireAsync(context))!.Dispose();
         for (var i = 0; i < RegistrationLimiter.MaxAttempts; i++)
-            Assert.IsTrue(limiter.TryAcquire(first, out _));
+            (await limiter.AcquireAsync(context))!.Commit();
 
-        Assert.IsFalse(limiter.TryAcquire(first, out var retry));
-        Assert.AreEqual(RegistrationLimiter.Window, retry);
-        Assert.IsTrue(limiter.TryAcquire(second, out _));
-        clock.Advance(RegistrationLimiter.Window - TimeSpan.FromTicks(1));
-        Assert.IsFalse(limiter.TryAcquire(first, out retry));
-        Assert.AreEqual(TimeSpan.FromTicks(1), retry);
-        clock.Advance(TimeSpan.FromTicks(1));
-        Assert.IsTrue(limiter.TryAcquire(first, out _));
+        Assert.IsNull(await limiter.AcquireAsync(context));
+        Assert.AreEqual("3600", context.Response.Headers.RetryAfter.ToString());
+        (await limiter.AcquireAsync(Context("192.0.2.2")))!.Commit();
+        clock.Advance(RegistrationLimiter.Window);
+        using var next = await limiter.AcquireAsync(context);
+        Assert.IsNotNull(next);
     }
 
     [TestMethod]
-    public void AddressAliasesAndMissingAddressesShareTheirBuckets()
+    public async Task ConcurrentCreations_WaitForFailureAndCannotOverbook()
     {
         var limiter = new RegistrationLimiter();
-        var ip = IPAddress.Parse("192.0.2.10");
+        using var pending = await limiter.AcquireAsync(Context());
+        Assert.IsNotNull(pending);
+        var waiting = limiter.AcquireAsync(Context("::ffff:192.0.2.1"));
+        Assert.IsFalse(waiting.IsCompleted);
+        pending.Dispose();
+        (await waiting)!.Commit();
 
-        for (var i = 0; i < RegistrationLimiter.MaxAttempts; i++)
-        {
-            Assert.IsTrue(limiter.TryAcquire(ip, out _));
-            Assert.IsTrue(limiter.TryAcquire(null, out _));
-        }
-
-        Assert.IsFalse(limiter.TryAcquire(ip.MapToIPv6(), out _));
-        Assert.IsFalse(limiter.TryAcquire(null, out _));
-    }
-
-    [TestMethod]
-    public void ConcurrentAttemptsCannotOverbookTheWindow()
-    {
-        var limiter = new RegistrationLimiter();
-        var ip = IPAddress.Parse("192.0.2.20");
-        var admitted = 0;
-        Parallel.For(0, 500, index =>
+        var tasks = Enumerable.Range(0, 20).Select(async _ =>
             {
-                if (limiter.TryAcquire(ip, out _))
-                    Interlocked.Increment(ref admitted);
+                using var lease = await limiter.AcquireAsync(Context());
+
+                if (lease is null)
+
+                    return false;
+                lease.Commit();
+
+                return true;
             }
         );
-        Assert.AreEqual(RegistrationLimiter.MaxAttempts, admitted);
+        Assert.AreEqual(RegistrationLimiter.MaxAttempts - 1, (await Task.WhenAll(tasks)).Count(x => x));
     }
 
     [TestMethod]
-    public async Task HttpHandlers_ShareAttemptsAndReturnRetryAfter()
+    public async Task HttpHandlers_ShareSuccessfulCreationsButNotFailures()
     {
         using var factory = new ArchiveAppFactory();
         using var client = factory.CreateClient();
-        var html = await client.GetStringAsync("/account/login?flow=register");
-        var token = Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < 8; i++)
             Assert.AreEqual(
                 HttpStatusCode.BadRequest,
-                (await client.PostAsJsonAsync("/auth/register", new
-                {
-                    username = "invalid"
-                }
-                )).StatusCode
+                (await client.PostAsJsonAsync("/auth/register", new { username = "invalid" })).StatusCode
             );
-        var form = new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token });
-        Assert.AreEqual(HttpStatusCode.OK, (await client.PostAsync("/account/login?handler=Register", form)).StatusCode);
-        using var rejected = await client.PostAsJsonAsync("/auth/register", new { username = "blocked" });
+        for (var i = 0; i < RegistrationLimiter.MaxAttempts; i++)
+            Assert.AreEqual(
+                HttpStatusCode.OK,
+                (await client.PostAsJsonAsync("/auth/register", ArchiveAppFactory.Registration("user" + i))).StatusCode
+            );
+
+        var html = await client.GetStringAsync("/account/login?flow=register");
+        var token = Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token, ["Username"] = "another",
+            ["RegisterPassword"] = "password123", ["cf-turnstile-response"] = ArchiveAppFactory.Challenge("register")
+        });
+        using var rejected = await client.PostAsync("/account/login?handler=Register", form);
         Assert.AreEqual(HttpStatusCode.TooManyRequests, rejected.StatusCode);
         Assert.IsTrue(rejected.Headers.RetryAfter!.Delta > TimeSpan.Zero);
     }

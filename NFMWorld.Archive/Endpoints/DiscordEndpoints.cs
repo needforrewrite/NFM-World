@@ -307,9 +307,6 @@ public static class DiscordEndpoints
                     if (options.ReadOnly)
 
                         return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
-                    if (!limiter.TryAcquire(http))
-
-                        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
 
                     var baseName = SanitizeUsername(discordUser.Username) ?? $"discord{discordUser.Id}";
                     user = new User
@@ -323,8 +320,15 @@ public static class DiscordEndpoints
                     while (await db.Users.AnyAsync(u => u.UsernameNormalized == user.UsernameNormalized, ct))
                         user.UsernameNormalized = UsernamePolicy.Normalize($"{baseName}#{++suffix}");
 
+                    using var creation = await limiter.AcquireAsync(http);
+
+                    if (creation is null)
+
+                        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+
                     db.Users.Add(user);
                     await db.SaveChangesAsync(ct);
+                    creation.Commit();
                     db.ExternalLogins.Add(
                         new ExternalLogin
                         {

@@ -56,12 +56,6 @@ public static class AuthEndpoints
 
                     return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
-                if (!limiter.TryAcquire(http))
-
-                    return Results.Json(
-                        new { error = "Too many account creation attempts. Try again later." },
-                        statusCode: StatusCodes.Status429TooManyRequests
-                    );
 
                 var challenge = await verification.VerifyAsync(
                     request.TurnstileResponse,
@@ -87,6 +81,15 @@ public static class AuthEndpoints
                 if (await db.Users.AnyAsync(u => u.UsernameNormalized == normalized, ct))
 
                     return Results.Conflict(new { error = "That username is taken." });
+                using var creation = await limiter.AcquireAsync(http);
+
+                if (creation is null)
+
+                    return Results.Json(
+                        new { error = "Too many accounts created. Try again later." },
+                        statusCode: StatusCodes.Status429TooManyRequests
+                    );
+
 
                 var user = new User
                 {
@@ -96,6 +99,7 @@ public static class AuthEndpoints
                 };
                 db.Users.Add(user);
                 await db.SaveChangesAsync(ct);
+                creation.Commit();
 
                 Audit(db, user.Id, "register", null, http);
                 var token = await sessions.CreateAsync(user, UserAgent(http), Ip(http), ct);

@@ -1,21 +1,23 @@
 using System.Globalization;
-using System.Net;
 
 namespace NFMWorld.Archive.Auth;
 
-/// <summary>
-/// A single-node, per-IP sliding window for account creation attempts. Each admitted attempt
-/// consumes a slot immediately, including failed validation and failed database writes. Register
-/// one instance as a singleton and use it for every account-creation path.
-/// </summary>
+/// <summary>Per-IP sliding window of successful account creations.</summary>
 public sealed class RegistrationLimiter
 {
     public const int MaxAttempts = 5;
     public static readonly TimeSpan Window = TimeSpan.FromHours(1);
 
+    internal sealed class Bucket
+    {
+        public readonly SemaphoreSlim Gate = new(1, 1);
+        public readonly Queue<long> Creations = new();
+        public int Users;
+    }
+
     private readonly TimeProvider _clock;
     private readonly Lock _lock = new();
-    private readonly Dictionary<string, Queue<long>> _attempts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Bucket> _buckets = new(StringComparer.Ordinal);
     private int _callsSincePrune;
 
     public RegistrationLimiter() : this(TimeProvider.System)
@@ -24,57 +26,57 @@ public sealed class RegistrationLimiter
 
     public RegistrationLimiter(TimeProvider clock) => _clock = clock;
 
-    /// <summary>
-    /// Atomically consumes an attempt, or sets Retry-After and returns false. The address must
-    /// already have been resolved by the trusted forwarded-headers middleware.
-    /// </summary>
-    public bool TryAcquire(HttpContext context)
+    public async Task<Lease?> AcquireAsync(HttpContext context)
     {
-        if (TryAcquire(context.Connection.RemoteIpAddress, out var retryAfter))
-
-            return true;
-
-        context.Response.Headers.RetryAfter = Math.Ceiling(retryAfter.TotalSeconds)
-            .ToString(CultureInfo.InvariantCulture);
-
-        return false;
-    }
-
-    /// <summary>Atomically consumes an attempt for an IP, or returns the remaining wait.</summary>
-    public bool TryAcquire(IPAddress? address, out TimeSpan retryAfter)
-    {
-        // IPv4-mapped IPv6 and IPv4 representations must share a bucket. Missing addresses
-        // deliberately share one bucket rather than bypassing the limit.
+        var address = context.Connection.RemoteIpAddress;
         var key = address is null ? "unknown" :
             (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
+        Bucket bucket;
 
         lock (_lock)
         {
-            var now = _clock.GetTimestamp();
-
             if (++_callsSincePrune >= 256)
             {
                 _callsSincePrune = 0;
-                Prune(now);
+                Prune(_clock.GetTimestamp());
             }
 
-            if (!_attempts.TryGetValue(key, out var queue))
-                _attempts[key] = queue = new Queue<long>();
-
-            RemoveExpired(queue, now);
-
-            if (queue.Count >= MaxAttempts)
-            {
-                retryAfter = Window - _clock.GetElapsedTime(queue.Peek(), now);
-
-                return false;
-            }
-
-            queue.Enqueue(now);
-            retryAfter = TimeSpan.Zero;
-
-            return true;
+            if (!_buckets.TryGetValue(key, out bucket!))
+                _buckets[key] = bucket = new Bucket();
+            bucket.Users++;
         }
+
+        try
+        {
+            await bucket.Gate.WaitAsync(context.RequestAborted);
+        }
+        catch
+        {
+            ReleaseReference(bucket);
+
+            throw;
+        }
+
+        var now = _clock.GetTimestamp();
+        RemoveExpired(bucket.Creations, now);
+
+        if (bucket.Creations.Count >= MaxAttempts)
+        {
+            var retry = Window - _clock.GetElapsedTime(bucket.Creations.Peek(), now);
+            context.Response.Headers.RetryAfter = Math.Ceiling(retry.TotalSeconds).ToString(CultureInfo.InvariantCulture);
+            bucket.Gate.Release();
+            ReleaseReference(bucket);
+
+            return null;
+        }
+
+        return new Lease(this, bucket);
+    }
+
+    private void ReleaseReference(Bucket bucket)
+    {
+        lock (_lock)
+            bucket.Users--;
     }
 
     private void RemoveExpired(Queue<long> queue, long now)
@@ -85,11 +87,40 @@ public sealed class RegistrationLimiter
 
     private void Prune(long now)
     {
-        foreach (var (key, queue) in _attempts)
+        foreach (var (key, bucket) in _buckets)
         {
-            RemoveExpired(queue, now);
-            if (queue.Count == 0)
-                _attempts.Remove(key);
+            if (bucket.Users != 0)
+
+                continue;
+            RemoveExpired(bucket.Creations, now);
+            if (bucket.Creations.Count == 0)
+                _buckets.Remove(key);
+        }
+    }
+
+    public sealed class Lease : IDisposable
+    {
+        private readonly RegistrationLimiter _owner;
+        private Bucket? _bucket;
+
+        internal Lease(RegistrationLimiter owner, Bucket bucket) => (_owner, _bucket) = (owner, bucket);
+
+        public void Commit()
+        {
+            var bucket = _bucket ?? throw new ObjectDisposedException(nameof(Lease));
+            bucket.Creations.Enqueue(_owner._clock.GetTimestamp());
+            Dispose();
+        }
+
+        public void Dispose()
+        {
+            var bucket = Interlocked.Exchange(ref _bucket, null);
+
+            if (bucket is null)
+
+                return;
+            bucket.Gate.Release();
+            _owner.ReleaseReference(bucket);
         }
     }
 }

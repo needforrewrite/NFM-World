@@ -94,10 +94,6 @@ public sealed class LoginModel(
             return Page();
         }
 
-        if (!limiter.TryAcquire(HttpContext))
-
-            return StatusCode(StatusCodes.Status429TooManyRequests);
-
         if (!await VerifyTurnstileAsync("register"))
 
             return Page();
@@ -125,6 +121,13 @@ public sealed class LoginModel(
             return Page();
         }
 
+        using var creation = await limiter.AcquireAsync(HttpContext);
+
+        if (creation is null)
+
+            return StatusCode(StatusCodes.Status429TooManyRequests);
+
+
         var user = new User
         {
             Username = Username!,
@@ -133,6 +136,7 @@ public sealed class LoginModel(
         };
         Db.Users.Add(user);
         await Db.SaveChangesAsync();
+        creation.Commit();
 
         var token = await sessions.CreateAsync(
             user,
