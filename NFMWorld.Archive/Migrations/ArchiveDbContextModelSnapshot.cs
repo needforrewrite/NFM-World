@@ -157,7 +157,7 @@ namespace NFMWorld.Archive.Migrations
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
 
-                    b.Property<int>("AssetId")
+                    b.Property<int?>("AssetId")
                     .HasColumnType("INTEGER");
 
                     b.Property<int>("ListId")
@@ -166,14 +166,43 @@ namespace NFMWorld.Archive.Migrations
                     b.Property<int>("Position")
                     .HasColumnType("INTEGER");
 
+                    b.Property<string>("StockHash")
+                    .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AssetId");
 
+                    b.HasIndex("StockHash");
+
                     b.HasIndex("ListId", "AssetId")
                     .IsUnique();
 
-                    b.ToTable("AssetListEntries");
+                    b.HasIndex("ListId", "StockHash")
+                    .IsUnique();
+
+                    b.ToTable("AssetListEntries", t => t.HasCheckConstraint(
+                        "CK_AssetListEntries_AssetSource",
+                        "(AssetId IS NULL) <> (StockHash IS NULL)"
+                    )
+                    );
+                }
+            );
+
+            modelBuilder.Entity(
+                "NFMWorld.Archive.Data.StockAsset",
+                b =>
+                {
+                    b.Property<string>("ContentHash").HasColumnType("TEXT");
+                    b.Property<string>("GameId").IsRequired().HasColumnType("TEXT");
+                    b.Property<bool>("IsListed").HasColumnType("INTEGER");
+                    b.Property<bool>("IsShipped").HasColumnType("INTEGER");
+                    b.Property<string>("Name").IsRequired().HasColumnType("TEXT");
+                    b.Property<long>("SizeBytes").HasColumnType("INTEGER");
+                    b.Property<string>("StoragePath").IsRequired().HasColumnType("TEXT");
+                    b.Property<byte>("Type").HasColumnType("INTEGER");
+                    b.HasKey("ContentHash");
+                    b.ToTable("StockAssets");
                 }
             );
 
@@ -683,8 +712,12 @@ namespace NFMWorld.Archive.Migrations
                     b.HasOne("NFMWorld.Archive.Data.Asset", "Asset")
                     .WithMany()
                     .HasForeignKey("AssetId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("NFMWorld.Archive.Data.StockAsset", "StockAsset")
+                    .WithMany()
+                    .HasForeignKey("StockHash")
+                    .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("NFMWorld.Archive.Data.AssetList", "List")
                     .WithMany("Entries")
@@ -695,6 +728,8 @@ namespace NFMWorld.Archive.Migrations
                     b.Navigation("Asset");
 
                     b.Navigation("List");
+
+                    b.Navigation("StockAsset");
                 }
             );
 

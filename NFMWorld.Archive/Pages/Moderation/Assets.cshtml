@@ -12,7 +12,8 @@
 <p>
     <a href="/moderation/assets?pending=true" aria-current="@(Model.PendingOnly ? "page" : null)">Pending verification</a> ·
     <a href="/moderation/assets?removed=true" aria-current="@(Model.RemovedOnly ? "page" : null)">Rejected and taken down</a> ·
-    <a href="/moderation/assets" aria-current="@(!Model.PendingOnly && !Model.RemovedOnly ? "page" : null)">All assets</a>
+    <a href="/moderation/assets" aria-current="@(!Model.PendingOnly && !Model.RemovedOnly ? "page" : null)">All assets</a> ·
+    <a asp-page="/Moderation/StockStages">Retired stock stages</a>
 </p>
 
 @if (Model.ReviewMessage is { } message)

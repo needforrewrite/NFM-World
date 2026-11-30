@@ -54,7 +54,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Test release tooling
-        run: python -m unittest discover -s tools -p test_desktop_release.py
+        run: python -m unittest discover -s tools -p "test_*.py"
 
   build:
     needs: [prepare, test]

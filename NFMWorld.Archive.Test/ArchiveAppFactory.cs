@@ -21,6 +21,7 @@ public class ArchiveAppFactory : WebApplicationFactory<Program>
     /// test that expects one sets it before the first request.
     /// </summary>
     public string GamePreviewUrl { get; set; } = "";
+    public bool IndexStockAssets { get; set; }
 
     /// <summary>
     /// The real validator executable, so upload tests exercise the process boundary instead of a
@@ -89,6 +90,7 @@ public class ArchiveAppFactory : WebApplicationFactory<Program>
         builder.UseSetting("Archive:Database", $"Data Source={Path.Combine(_root, "test.db")}");
         builder.UseSetting("Archive:StorageRoot", Path.Combine(_root, "storage"));
         builder.UseSetting("Archive:GamePreviewUrl", GamePreviewUrl);
+        builder.UseSetting("Archive:IndexStockAssets", IndexStockAssets.ToString());
 
         if (ValidatorPath is { } validator)
         {

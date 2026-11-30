@@ -38,7 +38,9 @@ replay_pid*
 /publish
 /tools/*
 !/tools/desktop_release.py
+!/tools/release_gui.py
 !/tools/test_desktop_release.py
+!/tools/test_release_gui.py
 /data
 /nfm-world/GPUCache
 /nfm-world/DawnCache
@@ -77,3 +79,5 @@ gamemode.deps.json
 
 # Local deploy secrets for docker-compose.yml. The example is committed, the real one is not.
 /.env
+/tools/release_gui.py
+/tools/test_release_gui.py

@@ -29,7 +29,16 @@ else
                 @foreach (var member in Model.Members)
                 {
                     <tr>
-                        <td><a href="/asset/@member.Id">@member.Name</a></td>
+                        <td>
+                            @if (member.Id > 0)
+                            {
+                                <a href="/asset/@member.Id">@member.Name</a>
+                            }
+                            else
+                            {
+                                <a href="/assets/@member.ContentHash" data-spa="off">@member.Name</a>
+                            }
+                        </td>
                         <td>@(member.Author ?? "Unknown")</td>
                         <td>@member.Type</td>
                         <td>@AssetDetailModel.FormatSize(member.SizeBytes)</td>

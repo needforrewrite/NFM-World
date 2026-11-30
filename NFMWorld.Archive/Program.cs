@@ -128,9 +128,13 @@ using (var scope = app.Services.CreateScope())
     db.Database.Migrate();
     await AssetTags.BackfillAsync(db, CancellationToken.None);
 
-    var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
-    var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("StockAssetCleanup");
-    await StockAssetCleanup.RunAsync(db, storage, logger, CancellationToken.None);
+    if (options.IndexStockAssets && File.Exists(options.ValidatorPath))
+    {
+        var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+        var validator = scope.ServiceProvider.GetRequiredService<ValidatorRunner>();
+        var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("StockAssetIndex");
+        await StockAssetIndex.RefreshAsync(db, storage, validator, logger, CancellationToken.None);
+    }
 }
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));

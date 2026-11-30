@@ -890,6 +890,8 @@ reference it) but **no NFMWorld code uses it** — treat any MemoryPack referenc
 ## Desktop updates and releases
 
 - Branch builds remain GitHub prereleases. Push an explicit `vMAJOR.MINOR.PATCH` tag on the intended commit to publish stable. Tag in version and ancestry order. The stable job makes the release latest only after verifying all four desktop archives. Use `artifacts_only` on a manual workflow run to build without releasing.
+- `tools/release_gui.py` drives that flow locally: it shows the pending commits, refuses a dirty tree / a tag that is not newer than the current stable / a commit that does not descend from it, creates the annotated tag, pushes the branch when needed, then follows the Actions run and verifies the published release is GitHub's latest with all four assets and their SHA-256 digests. `--check` prints the same preflight without side effects; `--dry-run` opens the window with tag and delete disabled. CI still publishes through `tools/desktop_release.py`.
+- Clients read only `releases/latest`: the update appears after the stable workflow promotes a non-draft, non-prerelease release whose expected RID asset is uploaded with a `sha256:` digest. A pushed tag whose build failed stays invisible to them, and its tag can be deleted before retrying.
 - Set `DISCORD_RELEASE_WEBHOOK_URL` in repository Actions secrets. Only newly published stable releases announce, with per-platform links and commit subjects since the previous stable release. A failed announcement warns without changing the release; post its notes manually if needed.
 - Install the first stable package in a fresh writable folder. **Extras → Check for updates** is available in stable desktop builds only. The temp NativeAOT helper verifies `nfmworld-install.json` and the GitHub asset's SHA-256, then waits for clean game shutdown before replacing managed files. `data/cfg/`, `data/music/custom/`, `mods/` and unmanaged files are preserved.
 - If an interrupted update blocks startup, keep `.nfmw-update/journal.json` and its `backup/`. With the game closed, restore the backed-up entries, remove only journal paths marked `hadOriginal: false`, then move `.nfmw-update` aside. Alternatively extract the stable archive into a fresh folder and copy user files separately. Logs are under `<LocalApplicationData>/NFMWorld/updates/`.
@@ -1442,11 +1444,11 @@ Added with the archive/content work; read this before touching content loading, 
   also match tags case-insensitively, with or without the leading `#`; ordinary description text is
   not searched.
 - **Stock content** — `StockCatalog` builds deterministic packages from an explicit shipped root with
-  fixed metadata (`UnixEpoch`, no description). Stock is never inserted into Archive's asset table
-  or upload storage. For replay validation, `stock:<hash>` asks the validator to resolve the claimed
-  game id from its shipped local files and verify the canonical hash. Custom content still comes
-  from public validated uploads. Startup removes legacy ownerless `Base game content` rows and
-  their unreferenced files; user-owned assets and replay records are preserved.
+  fixed metadata (`UnixEpoch`, no description). The Archive imports the validator's stock cars and
+  stages into a separate `StockAssets` catalog for curated lists. A stock list entry pins the
+  package hash; an upload entry references its numeric asset ID. Only uploads consume asset IDs.
+  For a replay using a local stock identity, `stock:<hash>` still asks the validator to verify the
+  canonical hash against its shipped files.
 - **Stage browsing** — `StageSelectView` has LOCAL/ONLINE sources. Local options come from
   `MenuPreferences.GetStages`, labelled by `MenuPreferences.GetStageNames`, which reads each stage's
   `name(...)` line without parsing the stage (packed stages keep their file name). The content

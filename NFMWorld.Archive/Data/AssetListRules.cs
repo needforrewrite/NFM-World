@@ -1,4 +1,16 @@
+using Microsoft.EntityFrameworkCore;
+
 namespace NFMWorld.Archive.Data;
+
+public sealed record PublicListMember(
+    int Id,
+    string Name,
+    string Type,
+    string ContentHash,
+    long SizeBytes,
+    string? Description,
+    string? Author
+);
 
 /// <summary>
 /// Rules shared by the list endpoints and the admin pages, so the two surfaces cannot drift the
@@ -43,5 +55,73 @@ public static class AssetListRules
         kind = parsed;
 
         return true;
+    }
+
+    public static IQueryable<AssetListEntry> PublicMembers(this IQueryable<AssetListEntry> entries)
+        => entries.Where(entry => (entry.StockAsset != null && entry.StockAsset.IsListed)
+                                  || (entry.Asset != null && entry.Asset.IsPublic && !entry.Asset.IsTakedown
+                                      && (entry.Asset.ReviewStatus == AssetReviewStatus.Verified
+                                          || entry.Asset.ReviewStatus == AssetReviewStatus.Legacy))
+        );
+
+    public static IQueryable<PublicListMember> DescribePublicMembers(this IQueryable<AssetListEntry> entries)
+        => entries.PublicMembers().OrderBy(entry => entry.Position).ThenBy(entry => entry.Id)
+            .Select(entry => new PublicListMember(
+                entry.AssetId ?? 0,
+                entry.StockAsset != null ? entry.StockAsset.Name : entry.Asset!.Name,
+                (entry.StockAsset != null ? entry.StockAsset.Type : entry.Asset!.Type).ToString(),
+                entry.StockHash ?? entry.Asset!.ContentHash,
+                entry.StockAsset != null ? entry.StockAsset.SizeBytes : entry.Asset!.SizeBytes,
+                entry.Asset != null ? entry.Asset.Description : null,
+                entry.StockAsset != null ? StockAssetIndex.Author
+                    : entry.Asset!.Owner != null && entry.Asset.Owner.DeletedAt == null ? entry.Asset.Owner.Username : null
+            ));
+
+    public static Task<bool> HasOtherKindAsync(ArchiveDbContext db, int listId, AssetType kind, CancellationToken ct)
+        => db.AssetListEntries.AnyAsync(entry => entry.ListId == listId
+                                                 && (entry.StockAsset != null ? entry.StockAsset.Type : entry.Asset!.Type)
+                                                 != kind, ct
+        );
+
+    public static async Task<string?> AddMemberAsync(
+        ArchiveDbContext db,
+        AssetList list,
+        int? assetId,
+        string? stockHash,
+        CancellationToken ct
+    )
+    {
+        if ((assetId is null) == (stockHash is null))
+
+            return "Choose one asset to add.";
+
+        var type = stockHash is not null
+            ? await db.StockAssets.Where(asset => asset.ContentHash == stockHash && asset.IsListed)
+                .Select(asset => (AssetType?)asset.Type).FirstOrDefaultAsync(ct)
+            : await db.Assets.Listed().Where(asset => asset.Id == assetId)
+                .Select(asset => (AssetType?)asset.Type).FirstOrDefaultAsync(ct);
+
+        if (type is null)
+
+            return "Only a publicly listed asset can join a list.";
+        if (list.Kind is { } kind && type != kind)
+
+            return $"This list only accepts {kind} assets.";
+
+        var members = db.AssetListEntries.Where(entry => entry.ListId == list.Id);
+
+        if (await members.AnyAsync(entry => entry.AssetId == assetId && entry.StockHash == stockHash, ct))
+
+            return null;
+
+        var position = await members.Select(entry => (int?)entry.Position).MaxAsync(ct) ?? -1;
+        db.AssetListEntries.Add(new AssetListEntry
+        {
+            ListId = list.Id, AssetId = assetId, StockHash = stockHash, Position = position + 1
+        });
+        list.UpdatedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(ct);
+
+        return null;
     }
 }

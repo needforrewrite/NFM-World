@@ -971,6 +971,7 @@ public partial class WorldGame
         lobby.ViewedSessionId.Value = session.Id;
         lobby.Page.Value = LobbyPage.Match;
         var previewName = new Signal<string?>(null);
+        var soundtrackPlaying = new Signal<bool>(false);
         var preview = new StageSelectState();
         preview.DescriptionLines.Value = ["Keep the inside line at the final hall."];
 
@@ -978,7 +979,10 @@ public partial class WorldGame
             LobbyActions(lobby) with
             {
                 PreviewStage = id =>
-                    previewName.Value = lobby.Sessions.Value.FirstOrDefault(candidate => candidate.Id == id)?.StageName
+            {
+                soundtrackPlaying.Value = false;
+                previewName.Value = lobby.Sessions.Value.FirstOrDefault(candidate => candidate.Id == id)?.StageName;
+            }
             },
             Sx.Show(
                 () => previewName.Value is not null,
@@ -986,7 +990,10 @@ public partial class WorldGame
                     () => previewName.Value!,
                     preview,
                     () => null,
-                    () => previewName.Value = null
+                    () => previewName.Value = null,
+                    soundtrackLabel: () => soundtrackPlaying.Value ? "STOP SOUNDTRACK" : "PLAY SOUNDTRACK",
+                    soundtrackLoading: () => false,
+                    toggleSoundtrack: () => soundtrackPlaying.Value = !soundtrackPlaying.Value
                 )
             )
         );

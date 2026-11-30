@@ -127,6 +127,8 @@ public partial class RadParser
     private List<Rad3dPoly> _currentPolys;
 
     private Rad3dPoly _currentPoly;
+    private (Color3 Color, int? ColNum) _lastExplicitPolyColor;
+    private bool _hasPolyColor;
     private bool _inPoly;
 
     private List<f64Vector3> _meshCollisionVerts = [];
@@ -670,6 +672,7 @@ public partial class RadParser
         else if (line.StartsWith("<p>") || line.StartsWith("[p]"))
         {
             _currentPoly = new Rad3dPoly(new Color3(), null, PolyType.Flat, LineType.Flat, 0.0f, []);
+            _hasPolyColor = false;
             _inPoly = true;
             _noOutline = false;
             _phyAddonsWheelId = null;
@@ -679,17 +682,19 @@ public partial class RadParser
         {
             if (line.StartsWith("c(g)")) // SRC extension
             {
+                _hasPolyColor = true;
                 _currentPoly = _currentPoly with { PolyType = PolyType.CGround };
             }
             else if (line.StartsWith("c("))
             {
+                _hasPolyColor = true;
                 var color = Color3.FromSpan(BracketParser.GetShorts(line, stackalloc short[3]));
-                _currentPoly = _currentPoly with { Color = color };
-
-                if (_colors.TryGetValue(color, out var colNum))
+                _currentPoly = _currentPoly with
                 {
-                    _currentPoly = _currentPoly with { ColNum = colNum };
-                }
+                    Color = color,
+                    ColNum = _colors.TryGetValue(color, out var colNum) ? colNum : null
+                };
+                _lastExplicitPolyColor = (_currentPoly.Color, _currentPoly.ColNum);
             }
 
             else if (line.StartsWith("phyangulation"))
@@ -775,6 +780,17 @@ public partial class RadParser
 
             else if (line.StartsWith("</p>") || line.StartsWith("[/p]"))
             {
+                _inPoly = false;
+
+                if (!_hasPolyColor)
+                {
+                    _currentPoly = _currentPoly with
+                    {
+                        Color = _lastExplicitPolyColor.Color,
+                        ColNum = _lastExplicitPolyColor.ColNum
+                    };
+                }
+
                 _currentPoly = _currentPoly.WithPoints(_points.ToArray(), _tris.Count > 0 ? _tris.ToImmutableArray() : null);
                 _points.Clear();
                 _tris.Clear();

@@ -239,7 +239,7 @@ internal sealed class GarageController
     {
         var categories = UiState.Garage.Categories.Value;
 
-        if (categories.Count == 0)
+        if (categories.Count <= 1)
 
             return;
         var index = categories.ToList().IndexOf(UiState.Garage.Category.Value);
@@ -428,7 +428,8 @@ internal sealed class GarageController
                 _painting = active;
                 if (!active)
                     FlushThumbnailChanges();
-            }
+            },
+            RequestOnlineThumbnail: id => CarThumbnails.RequestKnown(id, ContentClient)
         );
 
         return _quickSelect
@@ -442,7 +443,7 @@ internal sealed class GarageController
         GarageView.NavigatingCategories.Value = false;
         GarageView.ClearSearch();
         _selectionReady = true;
-        UiState.Garage.Page.Value = GaragePage.Home;
+        UiState.Garage.Page.Value = _quickSelect ? GaragePage.Cars : GaragePage.Home;
         UiState.Garage.HomeCursor.Value = 0;
         UiState.Garage.WheelsTab.Value = false;
         UiState.Garage.NamingPaintPreset.Value = false;
@@ -463,25 +464,18 @@ internal sealed class GarageController
             PushColorSlots();
         }
 
-        // The view reads these signals directly; in Luau it asked for them on mount.
-        // Reopening starts on the tab the committed car lives in.
-        UiState.Garage.Category.Value = _currentCollection.ToString();
-        GarageDataRequested();
-
         if (_quickSelect)
         {
-            SetPage(GaragePage.Cars);
-            // A curated archive pool has no local cars to show; start where its members are.
-            SetCategory(
-                _carRestriction is { AllowsArchiveCars: true } && !HasBrowsableLocalCar()
-                    ? GarageView.OnlineCategory
-                    : GarageView.AllCategory
-            );
+            var categories = CategoryIds();
+            UiState.Garage.Categories.Value = categories;
+            SetCategory(categories[0]);
+        }
+        else
+        {
+            UiState.Garage.Category.Value = _currentCollection.ToString();
+            GarageDataRequested();
         }
     }
-
-    private bool HasBrowsableLocalCar() =>
-        BackendGameSparker.cars.Any(entry => entry.Value.Any(IsBrowsableCar));
 
     /// <summary>Persists whatever paint is still pending. The host calls this when it closes the garage.</summary>
     public void End()
@@ -787,13 +781,19 @@ internal sealed class GarageController
     /// </summary>
     private IReadOnlyList<string> CategoryIds()
     {
+        if (_carRestriction is { AllowsArchiveCars: true })
+
+            return [GarageView.OnlineCategory];
+        if (_carRestriction?.Collection is { } collection)
+
+            return [collection.ToString()];
+
         var ids = BackendGameSparker.cars
             .Where(kv => kv.Value.Any(IsBrowsableCar))
             .Select(kv => kv.Key.ToString())
             .ToList();
         ids.Insert(0, GarageView.AllCategory);
-        if (_carRestriction is null || _carRestriction.AllowsArchiveCars)
-            ids.Add(GarageView.OnlineCategory);
+        ids.Add(GarageView.OnlineCategory);
 
         return ids;
     }

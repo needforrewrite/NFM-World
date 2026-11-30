@@ -50,22 +50,31 @@ else
                 {
                     <tr>
                         <td>@(++index)</td>
-                        <td><a href="/asset/@member.AssetId">@member.Name</a></td>
+                        <td>
+                            @if (member.AssetId is { } assetId)
+                            {
+                                <a href="/asset/@assetId">@member.Name</a>
+                            }
+                            else
+                            {
+                                @member.Name <span class="muted">Stock</span>
+                            }
+                        </td>
                         <td>@member.Type</td>
                         <td>@(member.Listed ? "Yes" : "No")</td>
                         <td class="list-actions">
                             <form method="post" asp-page-handler="Move">
-                                <input type="hidden" name="assetId" value="@member.AssetId" />
+                                <input type="hidden" name="entryId" value="@member.EntryId" />
                                 <input type="hidden" name="delta" value="-1" />
                                 <button type="submit" class="secondary outline" title="Move up">↑</button>
                             </form>
                             <form method="post" asp-page-handler="Move">
-                                <input type="hidden" name="assetId" value="@member.AssetId" />
+                                <input type="hidden" name="entryId" value="@member.EntryId" />
                                 <input type="hidden" name="delta" value="1" />
                                 <button type="submit" class="secondary outline" title="Move down">↓</button>
                             </form>
                             <form method="post" asp-page-handler="Remove">
-                                <input type="hidden" name="assetId" value="@member.AssetId" />
+                                <input type="hidden" name="entryId" value="@member.EntryId" />
                                 <button type="submit" class="secondary outline">Remove</button>
                             </form>
                         </td>
@@ -78,7 +87,15 @@ else
 
 <h2>Add assets</h2>
 <form method="get" class="grid filter-form">
-    <label>Search by name or hashtag<input name="query" value="@Model.Query" /></label>
+    <label>Search by name, game ID, or hashtag<input name="query" value="@Model.Query" /></label>
+    <label>
+        Source
+        <select asp-for="Source">
+            <option value="">All assets</option>
+            <option value="stock">Stock game content</option>
+            <option value="uploads">Uploads</option>
+        </select>
+    </label>
     <button type="submit">Search</button>
 </form>
 
@@ -97,13 +114,24 @@ else
                 @foreach (var candidate in Model.Candidates)
                 {
                     <tr>
-                        <td><a href="/asset/@candidate.AssetId">@candidate.Name</a></td>
+                        <td>
+                            @if (candidate.AssetId is { } assetId)
+                            {
+                                <a href="/asset/@assetId">@candidate.Name</a>
+                            }
+                            else
+                            {
+                                @candidate.Name
+                            }
+                        </td>
                         <td>@(candidate.Author ?? "Unknown")</td>
                         <td>@candidate.Type</td>
                         <td>
                             <form method="post" asp-page-handler="Add">
                                 <input type="hidden" name="assetId" value="@candidate.AssetId" />
+                                <input type="hidden" name="stockHash" value="@candidate.StockHash" />
                                 <input type="hidden" name="query" value="@Model.Query" />
+                                <input type="hidden" name="source" value="@Model.Source" />
                                 <button type="submit">Add</button>
                             </form>
                         </td>

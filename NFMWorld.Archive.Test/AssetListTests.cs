@@ -2,9 +2,15 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using NFMWorld.Archive.Data;
+using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Multiplayer;
+using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.Archive.Test;
 
@@ -90,6 +96,198 @@ public class AssetListTests
         Assert.AreEqual(HttpStatusCode.Created, response.StatusCode, await response.Content.ReadAsStringAsync());
 
         return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    [TestMethod]
+    public async Task ShippedCarsAndStages_CanBeListedAndDownloaded()
+    {
+        if (ArchiveAppFactory.ValidatorPath is null)
+            Assert.Inconclusive("The stock catalog requires the archive validator.");
+
+        using var factory = new ArchiveAppFactory { IndexStockAssets = true };
+        var (client, _) = await SignedInClient(factory, "stocklistadmin", UserRole.Admin);
+        using var admin = client;
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        var stock = await db.StockAssets.ToListAsync();
+        Assert.AreEqual(
+            1,
+            await SeedAssetAsync(factory, "First user asset"),
+            "Stock indexing must leave the upload ID sequence untouched."
+        );
+
+        foreach (var kind in new[] { AssetKind.Car, AssetKind.Stage })
+        {
+            var asset = stock.FirstOrDefault(asset => asset.Type == (AssetType)kind);
+            Assert.IsNotNull(asset, $"The shipped {kind} catalog was empty.");
+            var list = await CreateListAsync(admin, $"Stock {kind}", kind.ToString());
+            var listId = list.GetProperty("publicId").GetString();
+            var add = await admin.PutAsync($"/api/lists/{listId}/stock/{asset.ContentHash}", null);
+            Assert.AreEqual(HttpStatusCode.OK, add.StatusCode, await add.Content.ReadAsStringAsync());
+
+            var response = await admin.GetAsync($"/api/lists/{listId}");
+            var detail = await response.Content.ReadFromJsonAsync<JsonElement>();
+            var entry = detail.GetProperty("items").EnumerateArray().Single();
+            Assert.AreEqual(asset.ContentHash, entry.GetProperty("contentHash").GetString());
+            Assert.AreEqual(0, entry.GetProperty("id").GetInt32());
+            Assert.AreEqual(StockAssetIndex.Author, entry.GetProperty("author").GetString());
+
+            var payload = await admin.GetByteArrayAsync($"/assets/{asset.ContentHash}");
+            Assert.AreEqual(asset.ContentHash, StockCatalog.HashOf(payload));
+            var page = await admin.GetStringAsync($"/lists/{listId}");
+            StringAssert.Contains(page, $"/assets/{asset.ContentHash}");
+            var metadata = await admin.GetFromJsonAsync<JsonElement>($"/assets/meta/{asset.ContentHash}");
+            Assert.IsTrue(metadata.GetProperty("eligible").GetBoolean());
+        }
+
+        var entries = stock.Select(asset => new StockListing(asset.GameId, (AssetKind)asset.Type, asset.Name, asset.ContentHash))
+            .ToArray();
+        Assert.AreEqual(0, await StockAssetIndex.ImportAsync(
+            db,
+            scope.ServiceProvider.GetRequiredService<FileStorage>(),
+            AppContext.BaseDirectory,
+            entries,
+            CancellationToken.None
+        ));
+        Assert.AreEqual(stock.Count, await db.StockAssets.CountAsync());
+        Assert.AreEqual(1, await db.Assets.CountAsync());
+    }
+
+    [TestMethod]
+    [DataRow(UserRole.Admin)]
+    [DataRow(UserRole.Moderator)]
+    [DataRow(UserRole.User)]
+    public async Task RetiredStages_CanBeRemovedByModeratorsAndAdmins(UserRole role)
+    {
+        using var factory = new ArchiveAppFactory();
+        using var browser = Browser(factory);
+        var login = await browser.GetStringAsync("/account/login?flow=register");
+        using var registration = await browser.PostAsync("/account/login?handler=Register", new FormUrlEncodedContent(
+            new Dictionary<string, string>
+            {
+                ["Username"] = "cataloguser", ["RegisterPassword"] = "password123",
+                ["cf-turnstile-response"] = ArchiveAppFactory.Challenge("register"),
+                ["__RequestVerificationToken"] = ExtractAntiforgery(login)
+            }
+        ));
+        Assert.AreEqual(HttpStatusCode.Redirect, registration.StatusCode);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+        var actor = await db.Users.SingleAsync();
+        actor.Role = role;
+        var retired = await storage.PutAsync(new byte[] { 1, 3 }, CancellationToken.None);
+        var current = await storage.PutAsync(new byte[] { 3, 1 }, CancellationToken.None);
+        db.StockAssets.AddRange(
+            new StockAsset
+            {
+                ContentHash = retired.Hash, GameId = "custom/retired", Name = "Retired stage", Type = AssetType.Stage,
+                StoragePath = retired.RelativePath
+            },
+            new StockAsset
+            {
+                ContentHash = current.Hash, GameId = "nfm1/current", Name = "Current stage", Type = AssetType.Stage,
+                StoragePath = current.RelativePath
+            }
+        );
+        var list = new AssetList { PublicId = "retired-stage-test", Name = "Mixed stages", IsPublic = true };
+        list.Entries.Add(new AssetListEntry { StockHash = retired.Hash, Position = 0 });
+        list.Entries.Add(new AssetListEntry { StockHash = current.Hash, Position = 1 });
+        db.AssetLists.Add(list);
+        db.Assets.Add(new Asset
+        {
+            Name = "Shared upload", ContentHash = retired.Hash, Type = AssetType.Stage,
+            OwnerId = actor.Id, StoragePath = retired.RelativePath
+        });
+        await db.SaveChangesAsync();
+        await StockAssetIndex.ImportAsync(
+            db,
+            storage,
+            AppContext.BaseDirectory,
+            [],
+            CancellationToken.None,
+            new HashSet<string> { "nfm1/current" }
+        );
+
+        const string url = "/moderation/stock-stages";
+        using var page = await browser.GetAsync(url);
+
+        if (role == UserRole.User)
+        {
+            Assert.AreEqual(HttpStatusCode.NotFound, page.StatusCode);
+            Assert.AreEqual(2, await db.StockAssets.CountAsync());
+
+            return;
+        }
+
+        Assert.AreEqual(HttpStatusCode.OK, page.StatusCode);
+        var html = await page.Content.ReadAsStringAsync();
+        StringAssert.Contains(html, "Retired stage");
+        Assert.IsFalse(html.Contains("Current stage", StringComparison.Ordinal));
+        var token = ExtractAntiforgery(html);
+
+        Task<HttpResponseMessage> RemoveAsync(string hash) => browser.PostAsync(
+            url + "?handler=Delete",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["hash"] = hash, ["__RequestVerificationToken"] = token
+            })
+        );
+
+        using var refused = await RemoveAsync(current.Hash);
+        Assert.AreEqual(HttpStatusCode.NotFound, refused.StatusCode);
+        using var removed = await RemoveAsync(retired.Hash);
+        Assert.AreEqual(HttpStatusCode.Redirect, removed.StatusCode);
+        Assert.AreEqual(current.Hash, (await db.StockAssets.AsNoTracking().SingleAsync()).ContentHash);
+        Assert.AreEqual(current.Hash, (await db.AssetListEntries.AsNoTracking().SingleAsync()).StockHash);
+        Assert.IsTrue(storage.Exists(retired.RelativePath), "The upload still shares the retired stage's package.");
+    }
+
+    [TestMethod]
+    public async Task Upgrade_PreservesExistingAssetAndListMembership()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<ArchiveDbContext>().UseSqlite(connection).Options;
+        await using var db = new ArchiveDbContext(options);
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261130120000_StockAssetIndex");
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            INSERT INTO Assets (Id, Type, Name, ContentHash, StoragePath, SizeBytes,
+                IsPublic, IsTakedown, IsValidated, ReviewStatus, CreatedAt, DownloadCount)
+            VALUES (8, 0, 'Existing car', 'original-hash', 'original-path', 120,
+                1, 0, 1, 2, '2026-01-01T00:00:00+00:00', 5);
+            INSERT INTO AssetLists (Id, PublicId, Name, Kind, IsPublic, CreatedAt, UpdatedAt)
+            VALUES (9, 'original-list', 'Existing list', 0, 1,
+                '2026-01-01T00:00:00+00:00', '2026-01-01T00:00:00+00:00');
+            INSERT INTO AssetListEntries (ListId, AssetId, Position) VALUES (9, 8, 2);
+            INSERT INTO Assets (Id, Type, Name, StockId, ContentHash, StoragePath, SizeBytes,
+                IsPublic, IsTakedown, IsValidated, ReviewStatus, CreatedAt, DownloadCount)
+            VALUES (10, 0, 'Stock car', 'nfmm/test', 'stock-hash', 'stock-path', 120,
+                1, 0, 1, 2, '2026-01-01T00:00:00+00:00', 0);
+            INSERT INTO AssetListEntries (ListId, AssetId, Position) VALUES (9, 10, 3);
+            """
+        );
+
+        await migrator.MigrateAsync();
+
+        var members = await db.AssetListEntries.Include(entry => entry.Asset).Include(entry => entry.StockAsset)
+            .Include(entry => entry.List).OrderBy(entry => entry.Position).ToArrayAsync();
+        Assert.HasCount(2, members);
+        var member = members[0];
+        Assert.AreEqual("original-list", member.List.PublicId);
+        Assert.AreEqual(2, member.Position);
+        Assert.AreEqual(8, member.Asset!.Id);
+        Assert.AreEqual("original-hash", member.Asset.ContentHash);
+        Assert.AreEqual("original-path", member.Asset.StoragePath);
+        Assert.AreEqual(5, member.Asset.DownloadCount);
+        Assert.IsNull(member.StockHash);
+        Assert.IsNull(members[1].AssetId);
+        Assert.AreEqual(3, members[1].Position);
+        Assert.AreEqual("nfmm/test", members[1].StockAsset!.GameId);
+        Assert.AreEqual(1, await db.Assets.CountAsync());
     }
 
     [TestMethod]
@@ -279,6 +477,42 @@ public class AssetListTests
         var html = await edit.Content.ReadAsStringAsync();
         StringAssert.Contains(html, "Page cars");
         StringAssert.Contains(html, "list:");
+
+        var stockHash = Hash('a');
+        using var stockScope = factory.Services.CreateScope();
+        var stockDb = stockScope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        stockDb.StockAssets.Add(new StockAsset
+        {
+            ContentHash = stockHash, GameId = "nfmm/pagecar", Name = "Stock page car",
+            Type = AssetType.Car, StoragePath = "stock-test", SizeBytes = 1
+        });
+        await stockDb.SaveChangesAsync();
+
+        var editorPath = create.Headers.Location!.ToString();
+        var candidateHtml = await browser.GetStringAsync(editorPath + "?source=stock&query=pagecar");
+        StringAssert.Contains(candidateHtml, "Stock page car");
+        var add = await browser.PostAsync(editorPath + "?handler=Add", new FormUrlEncodedContent(
+            new Dictionary<string, string>
+            {
+                ["stockHash"] = stockHash, ["source"] = "stock", ["assetId"] = "",
+                ["__RequestVerificationToken"] = ExtractAntiforgery(candidateHtml)
+            }
+        ));
+        Assert.AreEqual(HttpStatusCode.Redirect, add.StatusCode);
+        var entry = await stockDb.AssetListEntries.AsNoTracking().SingleAsync();
+        Assert.AreEqual(stockHash, entry.StockHash);
+        Assert.IsNull(entry.AssetId);
+
+        var memberHtml = await browser.GetStringAsync(editorPath);
+        var remove = await browser.PostAsync(editorPath + "?handler=Remove", new FormUrlEncodedContent(
+            new Dictionary<string, string>
+            {
+                ["entryId"] = entry.Id.ToString(), ["__RequestVerificationToken"] = ExtractAntiforgery(memberHtml)
+            }
+        ));
+        Assert.AreEqual(HttpStatusCode.Redirect, remove.StatusCode);
+        Assert.IsFalse(await stockDb.AssetListEntries.AnyAsync());
+        Assert.IsTrue(await stockDb.StockAssets.AnyAsync());
     }
 
     [TestMethod]

@@ -287,10 +287,24 @@ public sealed class AssetListEntry
     public int ListId { get; set; }
     public AssetList List { get; set; } = null!;
 
-    public int AssetId { get; set; }
-    public Asset Asset { get; set; } = null!;
+    public int? AssetId { get; set; }
+    public Asset? Asset { get; set; }
+    public string? StockHash { get; set; }
+    public StockAsset? StockAsset { get; set; }
 
     public int Position { get; set; }
+}
+
+public sealed class StockAsset
+{
+    public required string ContentHash { get; set; }
+    public required string GameId { get; set; }
+    public required string Name { get; set; }
+    public AssetType Type { get; set; }
+    public required string StoragePath { get; set; }
+    public long SizeBytes { get; set; }
+    public bool IsListed { get; set; } = true;
+    public bool IsShipped { get; set; } = true;
 }
 
 public sealed class Clan

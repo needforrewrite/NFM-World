@@ -15,6 +15,7 @@ public sealed class ListsModel(ArchiveDbContext db) : ArchivePageModel(db)
     {
         await ResolveAccountAsync();
 
+        var publicMembers = Db.AssetListEntries.PublicMembers();
         var rows = await Db.AssetLists.AsNoTracking()
             .Where(list => list.IsPublic)
             .OrderBy(list => list.Name)
@@ -24,11 +25,7 @@ public sealed class ListsModel(ArchiveDbContext db) : ArchivePageModel(db)
                 list.Name,
                 list.Description,
                 list.Kind,
-                Count = list.Entries.Count(entry => entry.Asset.IsPublic
-                                                    && !entry.Asset.IsTakedown
-                                                    && (entry.Asset.ReviewStatus == AssetReviewStatus.Verified
-                                                        || entry.Asset.ReviewStatus == AssetReviewStatus.Legacy)
-                )
+                Count = publicMembers.Count(entry => entry.ListId == list.Id)
             })
             .ToListAsync(HttpContext.RequestAborted);
 

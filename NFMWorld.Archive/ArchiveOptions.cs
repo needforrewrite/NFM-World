@@ -49,6 +49,9 @@ public sealed class ArchiveOptions
     /// <summary>Directory the validator runs in; it needs the game's data tree beside it.</summary>
     public string? ValidatorWorkingDirectory { get; set; }
 
+    /// <summary>Index the validator build's shipped cars and stages for curated lists.</summary>
+    public bool IndexStockAssets { get; set; } = true;
+
     /// <summary>Hard wall clock for one validation. The validator is killed when it expires.</summary>
     public TimeSpan ValidationTimeout { get; set; } = TimeSpan.FromSeconds(30);
 

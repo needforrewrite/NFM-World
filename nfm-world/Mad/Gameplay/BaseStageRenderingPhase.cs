@@ -233,16 +233,7 @@ public abstract class BaseStageRenderingPhase : BasePhase
         => GameSparker.MessageWindow.ShowMessage("Could not load stage", error.Message);
 
     protected virtual (string Path, double Tempo, double Frequency)? GetMusicTrack()
-    {
-        if (CurrentStage == null || string.IsNullOrEmpty(CurrentStage.MusicPath))
-
-            return null;
-        var remastered = GameSparker.UseRemasteredMusic && !string.IsNullOrEmpty(CurrentStage.RemasteredMusicPath);
-
-        return ($"data/music/{(remastered ? CurrentStage.RemasteredMusicPath : CurrentStage.MusicPath)}",
-            remastered ? 1d : CurrentStage.MusicTempoMul,
-            remastered ? 1d : CurrentStage.MusicFreqMul);
-    }
+        => MusicLoader.GetStageTrack(CurrentStage);
 
     protected virtual void LoadStageMusic(bool reloadIfLoaded = false)
     {

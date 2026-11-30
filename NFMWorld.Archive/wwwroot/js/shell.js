@@ -193,6 +193,8 @@ document.addEventListener('submit', event => {
         prompt = `Permanently delete “${assetName}”?\n\n`
             + 'This removes the upload from the Archive and breaks existing links to it. '
             + 'Any time trials using this file stop ranking.';
+    } else if (assetConfirmation === 'delete-stock') {
+        prompt = `Remove “${assetName}” from the Archive?\n\nThis also removes it from curated lists.`;
     } else if (assetConfirmation === 'reject') {
         prompt = `Reject “${assetName}”?\n\n`
             + 'Rejecting marks the asset Rejected and hides it from public browsing and downloads. '

@@ -14,17 +14,7 @@ public sealed record AssetListSummary(
     IReadOnlyList<string>? ContentHashes
 );
 
-public sealed record AssetListAsset(
-    int Id,
-    string Name,
-    string Type,
-    string ContentHash,
-    long SizeBytes,
-    string? Description,
-    string? Author
-);
-
-public sealed record AssetListDetail(AssetListSummary List, IReadOnlyList<AssetListAsset> Items);
+public sealed record AssetListDetail(AssetListSummary List, IReadOnlyList<PublicListMember> Items);
 
 public sealed record AssetListCreate(string? Name, string? Description, string? Kind, bool? IsPublic);
 
@@ -62,6 +52,7 @@ public static class ListEndpoints
                 if (parsed is { } filter)
                     publicLists = publicLists.Where(list => list.Kind == filter);
 
+                var publicMembers = db.AssetListEntries.PublicMembers();
                 var rows = await publicLists
                     .OrderBy(list => list.Name)
                     .Select(list => new
@@ -71,12 +62,7 @@ public static class ListEndpoints
                         list.Description,
                         list.Kind,
                         list.UpdatedAt,
-                        Count = list.Entries.Count(entry => entry.Asset.IsPublic
-                                                            && !entry.Asset.IsTakedown
-                                                            && (entry.Asset.ReviewStatus == AssetReviewStatus.Verified
-                                                                || entry.Asset.ReviewStatus
-                                                                == AssetReviewStatus.Legacy)
-                        )
+                        Count = publicMembers.Count(entry => entry.ListId == list.Id)
                     })
                     .ToListAsync(ct);
 
@@ -84,18 +70,13 @@ public static class ListEndpoints
 
                 if (include == true)
                 {
-                    var rowsWithHashes = await db.AssetListEntries
+                    var rowsWithHashes = await publicMembers
                         .AsNoTracking()
-                        .Where(entry => entry.List.IsPublic
-                                        && entry.Asset.IsPublic
-                                        && !entry.Asset.IsTakedown
-                                        && (entry.Asset.ReviewStatus == AssetReviewStatus.Verified
-                                            || entry.Asset.ReviewStatus == AssetReviewStatus.Legacy)
-                        )
+                        .Where(entry => entry.List.IsPublic)
                         .OrderBy(entry => entry.ListId)
                         .ThenBy(entry => entry.Position)
                         .ThenBy(entry => entry.Id)
-                        .Select(entry => new { entry.List.PublicId, entry.Asset.ContentHash })
+                        .Select(entry => new { entry.List.PublicId, ContentHash = entry.StockHash ?? entry.Asset!.ContentHash })
                         .ToListAsync(ct);
 
                     hashes = rowsWithHashes
@@ -134,26 +115,8 @@ public static class ListEndpoints
                     return Results.NotFound();
 
                 var entries = await db.AssetListEntries.AsNoTracking()
-                    .Where(entry => entry.ListId == list.Id
-                                    && entry.Asset.IsPublic
-                                    && !entry.Asset.IsTakedown
-                                    && (entry.Asset.ReviewStatus == AssetReviewStatus.Verified
-                                        || entry.Asset.ReviewStatus == AssetReviewStatus.Legacy)
-                    )
-                    .OrderBy(entry => entry.Position)
-                    .ThenBy(entry => entry.Id)
-                    .Select(entry => new AssetListAsset(
-                            entry.Asset.Id,
-                            entry.Asset.Name,
-                            entry.Asset.Type.ToString(),
-                            entry.Asset.ContentHash,
-                            entry.Asset.SizeBytes,
-                            entry.Asset.Description,
-                            entry.Asset.Owner != null && entry.Asset.Owner.DeletedAt == null
-                                ? entry.Asset.Owner.Username
-                                : null
-                        )
-                    )
+                    .Where(entry => entry.ListId == list.Id)
+                    .DescribePublicMembers()
                     .ToListAsync(ct);
 
                 var summary = new AssetListSummary(
@@ -266,10 +229,7 @@ public static class ListEndpoints
                     // longer accepts them; refuse instead of silently dropping them.
 
                     if (kind is { } narrowed
-                        && await db.AssetListEntries.AnyAsync(
-                            entry => entry.ListId == list.Id && entry.Asset.Type != narrowed,
-                            ct
-                        ))
+                        && await AssetListRules.HasOtherKindAsync(db, list.Id, narrowed, ct))
 
                         return Results.BadRequest(new { error = "Remove members of the other kind first." });
 
@@ -317,80 +277,67 @@ public static class ListEndpoints
         lists.MapPut(
             "/{publicId}/assets/{assetId:int}",
             async (ArchiveDbContext db, string publicId, int assetId, HttpContext http, CancellationToken ct) =>
-            {
-                var (_, refusal) = await ResolveAdminAsync(db, http, ct);
+                await UpdateMemberAsync(db, publicId, assetId, null, http, ct)
+        );
 
-                if (refusal is not null)
-
-                    return refusal;
-
-                var list = await db.AssetLists.FirstOrDefaultAsync(candidate => candidate.PublicId == publicId, ct);
-
-                if (list is null)
-
-                    return Results.NotFound();
-
-                var asset = await db.Assets.Listed().FirstOrDefaultAsync(candidate => candidate.Id == assetId, ct);
-
-                if (asset is null)
-
-                    return Results.BadRequest(new { error = "Only a publicly listed asset can join a list." });
-
-                if (list.Kind is { } kind && asset.Type != kind)
-
-                    return Results.BadRequest(new { error = $"This list only accepts {kind} assets." });
-
-                if (await db.AssetListEntries.AnyAsync(
-                        entry => entry.ListId == list.Id && entry.AssetId == assetId,
-                        ct
-                    ))
-
-                    return Results.Ok(new { ok = true });
-
-                var position = await db.AssetListEntries
-                    .Where(entry => entry.ListId == list.Id)
-                    .Select(entry => (int?)entry.Position)
-                    .MaxAsync(ct) ?? -1;
-
-                db.AssetListEntries.Add(
-                    new AssetListEntry { ListId = list.Id, AssetId = assetId, Position = position + 1 }
-                );
-                list.UpdatedAt = DateTimeOffset.UtcNow;
-                await db.SaveChangesAsync(ct);
-
-                return Results.Ok(new { ok = true });
-            }
+        lists.MapPut(
+            "/{publicId}/stock/{hash}",
+            async (ArchiveDbContext db, string publicId, string hash, HttpContext http, CancellationToken ct) =>
+                await UpdateMemberAsync(db, publicId, null, hash, http, ct)
         );
 
         lists.MapDelete(
             "/{publicId}/assets/{assetId:int}",
             async (ArchiveDbContext db, string publicId, int assetId, HttpContext http, CancellationToken ct) =>
-            {
-                var (_, refusal) = await ResolveAdminAsync(db, http, ct);
-
-                if (refusal is not null)
-
-                    return refusal;
-
-                var list = await db.AssetLists.FirstOrDefaultAsync(candidate => candidate.PublicId == publicId, ct);
-
-                if (list is null)
-
-                    return Results.NotFound();
-
-                var removed = await db.AssetListEntries
-                    .Where(entry => entry.ListId == list.Id && entry.AssetId == assetId)
-                    .ExecuteDeleteAsync(ct);
-
-                if (removed > 0)
-                {
-                    list.UpdatedAt = DateTimeOffset.UtcNow;
-                    await db.SaveChangesAsync(ct);
-                }
-
-                return Results.NoContent();
-            }
+                await UpdateMemberAsync(db, publicId, assetId, null, http, ct, remove: true)
         );
+        lists.MapDelete(
+            "/{publicId}/stock/{hash}",
+            async (ArchiveDbContext db, string publicId, string hash, HttpContext http, CancellationToken ct) =>
+                await UpdateMemberAsync(db, publicId, null, hash, http, ct, remove: true)
+        );
+    }
+
+    private static async Task<IResult> UpdateMemberAsync(
+        ArchiveDbContext db,
+        string publicId,
+        int? assetId,
+        string? stockHash,
+        HttpContext http,
+        CancellationToken ct,
+        bool remove = false
+    )
+    {
+        var (_, refusal) = await ResolveAdminAsync(db, http, ct);
+
+        if (refusal is not null)
+
+            return refusal;
+
+        var list = await db.AssetLists.FirstOrDefaultAsync(candidate => candidate.PublicId == publicId, ct);
+
+        if (list is null)
+
+            return Results.NotFound();
+
+        if (!remove)
+        {
+            var error = await AssetListRules.AddMemberAsync(db, list, assetId, stockHash, ct);
+
+            return error is null ? Results.Ok(new { ok = true }) : Results.BadRequest(new { error });
+        }
+
+        var removed = await db.AssetListEntries
+            .Where(entry => entry.ListId == list.Id && entry.AssetId == assetId && entry.StockHash == stockHash)
+            .ExecuteDeleteAsync(ct);
+
+        if (removed > 0)
+        {
+            list.UpdatedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(ct);
+        }
+
+        return Results.NoContent();
     }
 
     private static async Task<(User? Admin, IResult? Refusal)> ResolveAdminAsync(

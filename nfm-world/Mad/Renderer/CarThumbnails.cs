@@ -23,6 +23,7 @@ internal static class CarThumbnails
     private const int Width = 512;
     private const int Height = 256;
     private const int Supersampling = 4;
+    private const int MaxOnlineModelLoads = 2;
     private const float Fov = 34f;
     private const float NearPlane = 50f;
     private const float FrameFill = 0.88f;
@@ -44,8 +45,9 @@ internal static class CarThumbnails
     private static readonly HashSet<string> Queued = new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<object> Users = new(ReferenceEqualityComparer.Instance);
     private static int _nextVersion;
-    private static int _generation;
     private static readonly HashSet<string> LoadingModels = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> FailedModels = new(StringComparer.OrdinalIgnoreCase);
+    private static CancellationTokenSource? _modelLoads;
 
     /// <summary>Flips when a card's image is (re)rendered. Cards bind to their own signal.</summary>
     public static Signal<bool> ReadySignal(string id)
@@ -78,8 +80,7 @@ internal static class CarThumbnails
         if (Users.Count != 0)
 
             return;
-        _generation++;
-        LoadingModels.Clear();
+        CancelModelLoads();
         Pending.Clear();
         Queued.Clear();
         Versions.Clear();
@@ -95,42 +96,88 @@ internal static class CarThumbnails
         Pending.Enqueue((id, rad, version, LoadingWork.FrameId + 1));
     }
 
-    public static void RequestKnown(string id)
+    public static bool RequestKnown(string id, ArchiveContentClient? archive = null)
     {
         if (Cache.ContainsKey(id) || Queued.Contains(id) || LoadingModels.Contains(id))
 
-            return;
+            return true;
+
+        if (FailedModels.Contains(id))
+
+            return false;
 
         if (BackendGameSparker.FindLoadedCar(id) is { } model)
+        {
             Request(id, model);
-        else if (RadpackReader.IsArchiveId(id) && ContentCache.IsPrepared(id))
+
+            return true;
+        }
+
+        if (Users.Count > 0 && RadpackReader.IsArchiveId(id)
+            && (archive is null ? ContentCache.IsPrepared(id) : LoadingModels.Count < MaxOnlineModelLoads))
         {
             LoadingModels.Add(id);
-            _ = LoadPreparedModelAsync(id, _generation);
+            _modelLoads ??= new CancellationTokenSource();
+            _ = LoadModelAsync(id, archive, _modelLoads.Token);
         }
+
+        return true;
     }
 
-    private static async Task LoadPreparedModelAsync(string id, int generation)
+    private static async Task LoadModelAsync(string id, ArchiveContentClient? archive, CancellationToken cancellation)
     {
-        using var loading = LoadingWork.Begin("Loading car preview...");
+        using var loading = archive is null ? LoadingWork.Begin("Loading car preview...") : null;
+        Rad3d? model = null;
 
         try
         {
-            var model = await Task.Run(() => RadpackReader.TryReadModel(id, RadpackType.Car, out _));
-            await LoadingWork.NextFrame;
-            if (generation == _generation && Users.Count > 0 && model is not null)
-                Request(id, model);
+            model = await Task.Run(async () =>
+                {
+                    if (archive is not null)
+                    {
+                        var prepared = await ContentCache.PrepareAsync(archive, id, AssetKind.Car, cancellation);
+
+                        if (!prepared.Ok)
+
+                            throw new InvalidDataException(prepared.Error);
+                    }
+
+                    cancellation.ThrowIfCancellationRequested();
+
+                    return RadpackReader.TryReadModel(id, RadpackType.Car, out _);
+                }, cancellation
+            );
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            return;
         }
         catch (Exception ex)
         {
-            Logging.Warning($"Could not load car thumbnail '{id}': {ex.Message}");
+            if (!cancellation.IsCancellationRequested)
+                Logging.Warning($"Could not load car thumbnail '{id}': {ex.Message}");
         }
-        finally
-        {
-            await LoadingWork.NextFrame;
-            if (generation == _generation)
-                LoadingModels.Remove(id);
-        }
+
+        await LoadingWork.NextFrame;
+
+        if (cancellation.IsCancellationRequested)
+
+            return;
+
+        LoadingModels.Remove(id);
+        if (model is not null)
+            Request(id, model);
+        else if (archive is not null)
+            FailedModels.Add(id);
+    }
+
+    private static void CancelModelLoads()
+    {
+        _modelLoads?.Cancel();
+        _modelLoads?.Dispose();
+        _modelLoads = null;
+        LoadingModels.Clear();
+        FailedModels.Clear();
     }
 
     public static string WheelKey(string id, bool original) => "$wheel/" + id + (original ? "/nfm" : "/model");
@@ -160,6 +207,7 @@ internal static class CarThumbnails
         if (Cache.Remove(id, out var entry))
             Retired.Add((entry.Target, LoadingWork.FrameId + 1));
 
+        FailedModels.Remove(id);
         Queued.Remove(id);
         Versions.Remove(id);
         if (Ready.TryGetValue(id, out var reference) && reference.TryGetTarget(out var signal))
@@ -223,6 +271,7 @@ internal static class CarThumbnails
         catch (Exception ex)
         {
             // A model that cannot be drawn only costs its card image.
+            FailedModels.Add(id);
             Logging.Warning($"Could not render a car thumbnail for '{id}': {ex.Message}");
         }
         finally
@@ -266,8 +315,7 @@ internal static class CarThumbnails
 
             if (clear)
             {
-                _generation++;
-                LoadingModels.Clear();
+                CancelModelLoads();
                 Users.Clear();
             }
         }

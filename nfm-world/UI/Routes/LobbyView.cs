@@ -1612,15 +1612,38 @@ public static class LobbyView
             name: name
         );
 
-    internal static Node StagePreviewWindow(Func<string> title, StageSelectState state, Func<IImage?> image, Action close)
-        => MatchOverlayView(title, StageSelectView.ReadOnlyPreview(state, image), close, stagePreview: true);
+    internal static Node StagePreviewWindow(
+        Func<string> title,
+        StageSelectState state,
+        Func<IImage?> image,
+        Action close,
+        Func<string?> soundtrackLabel,
+        Func<bool> soundtrackLoading,
+        Action toggleSoundtrack
+    ) => MatchOverlayView(
+        title,
+        StageSelectView.ReadOnlyPreview(state, image),
+        close,
+        stagePreview: true,
+        headerAction: Sx.Show(
+            () => soundtrackLabel() is not null,
+            () => ActionButton(
+                () => soundtrackLabel() ?? "",
+                toggleSoundtrack,
+                small: true,
+                disabled: soundtrackLoading,
+                name: () => "Lobby stage soundtrack"
+            )
+        )
+    );
 
     private static Node MatchOverlayView(
         Func<string> title,
         Node content,
         Action close,
         bool stagePreview = false,
-        bool allowDropdownOverflow = false
+        bool allowDropdownOverflow = false,
+        Node? headerAction = null
     )
         => Sx.View(
             name: () => "Lobby match overlay",
@@ -1684,6 +1707,7 @@ public static class LobbyView
                                     layout: () => Sx.Styles(flexGrow: 1, minWidth: 0),
                                     text: title
                                 ),
+                                headerAction,
                                 ActionButton(
                                     "CLOSE",
                                     close,

@@ -14,6 +14,7 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options)
     public DbSet<OauthPending> OauthPending => Set<OauthPending>();
     public DbSet<AuthAudit> AuthAudit => Set<AuthAudit>();
     public DbSet<Asset> Assets => Set<Asset>();
+    public DbSet<StockAsset> StockAssets => Set<StockAsset>();
     public DbSet<AssetList> AssetLists => Set<AssetList>();
     public DbSet<AssetListEntry> AssetListEntries => Set<AssetListEntry>();
     public DbSet<Clan> Clans => Set<Clan>();
@@ -104,13 +105,24 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options)
             }
         );
 
+        model.Entity<StockAsset>().HasKey(asset => asset.ContentHash);
+
         model.Entity<AssetListEntry>(e =>
             {
                 e.HasIndex(entry => new { entry.ListId, entry.AssetId }).IsUnique();
                 e.HasIndex(entry => entry.AssetId);
+                e.HasIndex(entry => new { entry.ListId, entry.StockHash }).IsUnique();
+                e.HasIndex(entry => entry.StockHash);
                 e.HasOne(entry => entry.List).WithMany(list => list.Entries).OnDelete(DeleteBehavior.Cascade);
                 // Deleting an asset drops its memberships too; a stale entry would point at nothing.
                 e.HasOne(entry => entry.Asset).WithMany().OnDelete(DeleteBehavior.Cascade);
+                e.HasOne(entry => entry.StockAsset).WithMany().HasForeignKey(entry => entry.StockHash)
+                .OnDelete(DeleteBehavior.Cascade);
+                e.ToTable(table => table.HasCheckConstraint(
+                    "CK_AssetListEntries_AssetSource",
+                    "(AssetId IS NULL) <> (StockHash IS NULL)"
+                )
+                );
             }
         );
 
