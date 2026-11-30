@@ -231,45 +231,15 @@ public partial class StageEditorPhase
             writer.WriteLine("reverseChkY()");
         writer.WriteLine();
 
-        // ── Build piece lists ──────────────────────────────────────────────────
-        var allNonWall = ActiveTab.ScenePieces
-            .Where(p => !p.PiecePlacement.IsWall)
-            .ToList();
-        var groupedIds = new HashSet<int>(ActiveTab.HierarchyGroups.SelectMany(g => g.PieceIds));
-        var ungroupedPieces = allNonWall.Where(p => !groupedIds.Contains(p.Id)).ToList();
-        int ungroupedSlotSave = ActiveTab.UngroupedOrderIndex >= 0
-                ? Math.Clamp(ActiveTab.UngroupedOrderIndex, 0, ActiveTab.HierarchyGroups.Count)
-                : ActiveTab.HierarchyGroups.Count; // default: after all groups
-
-        // ── Write pieces in visual order ────────────────────────────────────────
-        // New format: each group is preceded by  #editor_group(Name)
-        // and its pieces appear immediately below.  Ungrouped pieces appear at
-        // ungroupedSlotSave (0 = before all groups, groups.Count = after all groups).
-
-        for (int slot = 0; slot <= ActiveTab.HierarchyGroups.Count; slot++)
+        foreach (var (group, pieces) in PieceGroupsInSaveOrder(ActiveTab))
         {
-            if (slot == ungroupedSlotSave && ungroupedPieces.Count > 0)
-            {
-                // Without this marker the loader keeps the previous `#editor_group` current, so
-                // ungrouped pieces written after the last group would be read back into it.
+            if (group is null)
                 writer.WriteLine("#editor_ungrouped");
-                foreach (var piece in ungroupedPieces)
-                    placementWriter.Write(piece.PiecePlacement);
-                writer.WriteLine();
-            }
-
-            if (slot < ActiveTab.HierarchyGroups.Count)
-            {
-                var group = ActiveTab.HierarchyGroups.ByIndex(slot);
-                var groupPieces = group.PieceIds
-                    .Select(id => allNonWall.Find(p => p.Id == id))
-                    .OfType<StagePieceInstance>()
-                    .ToList();
+            else
                 writer.WriteLine($"#editor_group({group.Name})");
-                foreach (var piece in groupPieces)
-                    placementWriter.Write(piece.PiecePlacement);
-                writer.WriteLine();
-            }
+            foreach (var piece in pieces)
+                placementWriter.Write(piece.PiecePlacement);
+            writer.WriteLine();
         }
 
         placementWriter.SetModelOffset(stageLoader.indexOffset);
@@ -299,6 +269,31 @@ public partial class StageEditorPhase
             writer.WriteLine($"#editor_ungrouped_order({ActiveTab.UngroupedOrderIndex})");
 
         return writer.ToString();
+    }
+
+    private static IEnumerable<(HierarchyGroup? Group, IEnumerable<StagePieceInstance> Pieces)> PieceGroupsInSaveOrder(
+        StageEditorTab tab
+    )
+    {
+        var groups = tab.HierarchyGroups;
+        var groupedIds = groups.SelectMany(group => group.PieceIds).ToHashSet();
+        var ungrouped = tab.ScenePieces.Where(piece => !piece.PiecePlacement.IsWall && !groupedIds.Contains(piece.Id));
+        int ungroupedSlot = tab.UngroupedOrderIndex < 0 ? groups.Count : Math.Min(tab.UngroupedOrderIndex, groups.Count);
+
+        for (var slot = 0; slot <= groups.Count; slot++)
+        {
+            if (slot == ungroupedSlot && ungrouped.Any())
+
+                yield return (null, ungrouped);
+
+            if (slot < groups.Count)
+            {
+                var group = groups.ByIndex(slot);
+
+                yield return (group, group.PieceIds.Select(id => tab.ScenePieces.GetValueOrDefault(id))
+                    .OfType<StagePieceInstance>().Where(piece => !piece.PiecePlacement.IsWall));
+            }
+        }
     }
 
     private static string? GetLocalStageFile(StageEditorTab? tab)

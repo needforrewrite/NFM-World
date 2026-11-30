@@ -31,6 +31,13 @@ public class StagePieceInstance
             field = value;
             Obj.Position = value.Position;
             Obj.Rotation = value.Rotation;
+            Obj.IsSpecial = value.Type == PiecePlacementType.FixHoop && value.IsSpecial;
+            Obj.Kind = value.Type switch
+            {
+                PiecePlacementType.CheckPoint => AiNodeKind.CheckPoint,
+                PiecePlacementType.FixHoop => AiNodeKind.FixHoop,
+                _ => value.NodeKind ?? AiNodeKind.Auto
+            };
         }
     }
 

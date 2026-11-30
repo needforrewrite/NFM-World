@@ -47,7 +47,8 @@ public readonly record struct PlacementText(
     string? NumericId,
     int ModelOffset,
     string Suffix,
-    bool FloatHeight
+    bool FloatHeight,
+    AiNodeKind? OriginalAiTag = null
 );
 
 [PluginVisible]
@@ -732,7 +733,13 @@ public partial class StageLoader
                     else if (line.Contains(")nfmw_Reset"))
                         obj = obj with { NodeKind = AiNodeKind.Reset };
 
-                    obj = obj with { TextSource = ReadPlacementText(obj.Type, setModel, line, floatCompat) };
+                    obj = obj with
+                    {
+                        TextSource = ReadPlacementText(obj.Type, setModel, line, floatCompat) with
+                        {
+                            OriginalAiTag = obj.NodeKind
+                        }
+                    };
                     pieces.Add(obj);
                     // if (Medium.Loadnew)
                     // {
@@ -848,7 +855,10 @@ public partial class StageLoader
                         AiNodeKind.FixHoop
                     );
 
-                    if (line.EndsWith(")s"))
+                    var comment = line.IndexOf("//", StringComparison.Ordinal);
+                    var directive = comment < 0 ? line.AsSpan() : line.AsSpan(0, comment).TrimEnd();
+
+                    if (directive.EndsWith(")s", StringComparison.Ordinal))
                     {
                         fix = fix with { IsSpecial = true };
                     }

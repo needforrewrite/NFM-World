@@ -23,13 +23,13 @@ public class ScrollView : View
         var size = LayoutPaddingSize;
 
         if (ScrollableHeight > 0
-            && e.Position.X >= origin.X + size.X - 6
+            && e.Position.X >= origin.X + size.X - ScrollbarThickness
             && e.Position.X <= origin.X + size.X
             && e.Position.Y >= origin.Y
             && e.Position.Y <= origin.Y + size.Y)
             _horizontal = false;
         else if (ScrollableWidth > 0
-                 && e.Position.Y >= origin.Y + size.Y - 6
+                 && e.Position.Y >= origin.Y + size.Y - ScrollbarThickness
                  && e.Position.Y <= origin.Y + size.Y
                  && e.Position.X >= origin.X
                  && e.Position.X <= origin.X + size.X)

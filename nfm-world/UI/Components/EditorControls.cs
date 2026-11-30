@@ -207,13 +207,12 @@ public static class EditorControls
 
     public static ScrollView ScrollableDocumentTabs(Node tabs)
     {
-        var strip = new ScrollView
+        var strip = new DocumentTabScrollView
         {
             Styles = Sx.Styles(
                 flexDirection: FlexDirection.Row,
                 flexGrow: 1,
                 minWidth: 0,
-                paddingBottom: 10,
                 overflow: Overflow.Scroll
             )
         };
@@ -221,6 +220,24 @@ public static class EditorControls
         strip.AddChild(tabs);
 
         return strip;
+    }
+
+    private sealed class DocumentTabScrollView : ScrollView
+    {
+        protected override bool OnPostLayout()
+        {
+            UpdateScrollExtent();
+            var gutter = ScrollableWidth > 0 ? ScrollbarThickness / Math.Max(TheGraphics.G.Scale, 0.01f) : 0f;
+            var style = Styles with { PaddingBottom = gutter };
+
+            if (Styles == style)
+
+                return false;
+
+            Styles = style;
+
+            return true;
+        }
     }
 
     public static Node DocumentTab(

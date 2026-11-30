@@ -374,7 +374,8 @@ public partial class StageEditorPhase
                         _ => new object[]
                         {
                             MenuAction("3D scene", "", () => SetViewMode(StageEditorTab.ViewModeEnum.Scene)),
-                            MenuAction("Top down", "", () => SetViewMode(StageEditorTab.ViewModeEnum.TopDown))
+                            MenuAction("Top down", "", () => SetViewMode(StageEditorTab.ViewModeEnum.TopDown)),
+                            MenuAction(_showAiPaths ? "Hide AI paths" : "Show AI paths", "", () => _showAiPaths = !_showAiPaths)
                         }
                     }
                         )
@@ -1301,21 +1302,25 @@ public partial class StageEditorPhase
                 bottom: BottomPanelHeight,
                 pointerEvents: false
             ),
-            children: EditorShow(
-                when: () => ActiveTab?.Stage != null,
-                then: () => EditorText(
-                    style: () => Sx.TextStyles(fontSize: 10, foregroundColor: new Color(255, 255, 255, 140)),
-                    layout: () => Sx.Styles(position: Position.Absolute, top: 8, left: 12),
-                    text: StatusText
-                ),
-                otherwise: () => Sx.View(
-                    style: () => Sx.Styles(flexGrow: 1, alignItems: Align.Center, justifyContent: Justify.Center),
-                    children: EditorText(
-                        style: () => Sx.TextStyles(fontSize: 14, foregroundColor: new Color(255, 255, 255, 130)),
-                        text: () => "No stage is loaded. Use NEW or LOAD."
+            children:
+            [
+                EditorShow(
+                    when: () => ActiveTab?.Stage != null,
+                    then: () => EditorText(
+                        style: () => Sx.TextStyles(fontSize: 10, foregroundColor: new Color(255, 255, 255, 140)),
+                        layout: () => Sx.Styles(position: Position.Absolute, top: 8, left: 12),
+                        text: StatusText
+                    ),
+                    otherwise: () => Sx.View(
+                        style: () => Sx.Styles(flexGrow: 1, alignItems: Align.Center, justifyContent: Justify.Center),
+                        children: EditorText(
+                            style: () => Sx.TextStyles(fontSize: 14, foregroundColor: new Color(255, 255, 255, 130)),
+                            text: () => "No stage is loaded. Use NEW or LOAD."
+                        )
                     )
-                )
-            )
+                ),
+                EditorShow(() => _showAiPaths && ActiveTab?.Stage != null, AiPathLegend)
+            ]
         );
         _viewportView = surface;
 
@@ -1450,7 +1455,13 @@ public partial class StageEditorPhase
                         ActiveTab!.HasUnsavedChanges = true;
                         Touch();
                     },
-                    width: 210
+                    width: 210,
+                    compact: true,
+                    compactOptions: true
+                ),
+                EditorShow(
+                    () => CanEditAiTag(piece),
+                    () => AiTagInspector(piece)
                 ),
                 RevisionButton(
                     () => ActiveTab?.SelectedPieceIds.Count > 1 ? "DELETE ALL SELECTED" : "DELETE PIECE",

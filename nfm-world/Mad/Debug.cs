@@ -42,7 +42,7 @@ public static class Debug
         return _lineVertexBuffer!;
     }
 
-    private static void DrawLines(
+    internal static void DrawLines(
         ICommandBuffer cb,
         IGraphicsDevice device,
         ReadOnlySpan<PositionColorVertex> vertices,
