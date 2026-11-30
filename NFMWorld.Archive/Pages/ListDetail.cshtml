@@ -34,9 +34,13 @@ else
                             {
                                 <a href="/asset/@member.Id">@member.Name</a>
                             }
-                            else
+                            else if (member.Type != nameof(NFMWorld.Archive.Data.AssetType.Stage))
                             {
                                 <a href="/assets/@member.ContentHash" data-spa="off">@member.Name</a>
+                            }
+                            else
+                            {
+                                @member.Name
                             }
                         </td>
                         <td>@(member.Author ?? "Unknown")</td>

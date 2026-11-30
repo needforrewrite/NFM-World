@@ -59,6 +59,10 @@ else
                             {
                                 @member.Name <span class="muted">Stock</span>
                             }
+                            @if (member.StockGameId is { } gameId)
+                            {
+                                <span class="asset-kind" title="@gameId">@AdminListEditModel.StockFolder(gameId)</span>
+                            }
                         </td>
                         <td>@member.Type</td>
                         <td>@(member.Listed ? "Yes" : "No")</td>
@@ -122,6 +126,10 @@ else
                             else
                             {
                                 @candidate.Name
+                            }
+                            @if (candidate.StockGameId is { } gameId)
+                            {
+                                <span class="asset-kind" title="@gameId">@AdminListEditModel.StockFolder(gameId)</span>
                             }
                         </td>
                         <td>@(candidate.Author ?? "Unknown")</td>

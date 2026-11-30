@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive;
 using NFMWorld.Archive.Auth;
+using NFMWorld.Archive.Cache;
 using NFMWorld.Archive.Data;
 using NFMWorld.Archive.Endpoints;
 using NFMWorld.Archive.Validation;
@@ -51,7 +52,7 @@ builder.Services.AddSingleton<ValidatorRunner>();
 builder.Services.AddHttpClient();
 builder.Services.AddHttpClient<TurnstileVerifier>(client => client.Timeout = TimeSpan.FromSeconds(10));
 // Edge purges are opt-in; the client only makes a request when a zone and token are configured.
-builder.Services.AddHttpClient<NFMWorld.Archive.Cache.CloudflareCache>(
+builder.Services.AddHttpClient<CloudflareCache>(
     client => client.Timeout = TimeSpan.FromSeconds(10)
 );
 // Pages carry a form that signs someone in, so the antiforgery token is validated, not just
@@ -134,6 +135,20 @@ using (var scope = app.Services.CreateScope())
         var validator = scope.ServiceProvider.GetRequiredService<ValidatorRunner>();
         var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("StockAssetIndex");
         await StockAssetIndex.RefreshAsync(db, storage, validator, logger, CancellationToken.None);
+    }
+
+    var edge = scope.ServiceProvider.GetRequiredService<CloudflareCache>();
+
+    if (edge.IsConfigured)
+    {
+        var uploads = db.Assets.Listed();
+        var stockStageHashes = await db.StockAssets.Where(stage => stage.Type == AssetType.Stage
+                                                                   && !uploads.Any(
+                                                                       upload => upload.ContentHash == stage.ContentHash
+                                                                   )
+        )
+            .Select(stage => stage.ContentHash).ToArrayAsync();
+        await edge.PurgeAssetsAsync(stockStageHashes);
     }
 }
 

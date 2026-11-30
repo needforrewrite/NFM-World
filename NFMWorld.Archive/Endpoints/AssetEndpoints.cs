@@ -380,7 +380,7 @@ public static class AssetEndpoints
                     [],
                     StockAssetIndex.Author,
                     DateTimeOffset.UnixEpoch,
-                    true,
+                    stock.Type != AssetType.Stage,
                     AssetReviewStatus.Verified.ToString(),
                     false
                 ));
@@ -726,7 +726,8 @@ public static class AssetEndpoints
 
                 var asset = await db.Assets.Listed().FirstOrDefaultAsync(a => a.ContentHash == hash, ct);
                 var stock = asset is null
-                    ? await db.StockAssets.AsNoTracking().FirstOrDefaultAsync(a => a.ContentHash == hash && a.IsListed, ct)
+                    ? await db.StockAssets.AsNoTracking().FirstOrDefaultAsync(a =>
+                        a.ContentHash == hash && a.IsListed && a.Type != AssetType.Stage, ct)
                     : null;
                 var path = asset?.StoragePath ?? stock?.StoragePath;
 

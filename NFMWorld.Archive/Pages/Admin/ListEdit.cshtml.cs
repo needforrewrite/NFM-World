@@ -4,9 +4,24 @@ using NFMWorld.Archive.Data;
 
 namespace NFMWorld.Archive.Pages;
 
-public sealed record AdminListMember(int EntryId, int? AssetId, string? StockHash, string Name, string Type, bool Listed);
+public sealed record AdminListMember(
+    int EntryId,
+    int? AssetId,
+    string? StockHash,
+    string Name,
+    string Type,
+    bool Listed,
+    string? StockGameId
+);
 
-public sealed record AdminListCandidate(int? AssetId, string? StockHash, string Name, string Type, string? Author);
+public sealed record AdminListCandidate(
+    int? AssetId,
+    string? StockHash,
+    string Name,
+    string Type,
+    string? Author,
+    string? StockGameId = null
+);
 
 public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(db)
 {
@@ -25,6 +40,13 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
     public IReadOnlyList<AdminListMember> Members { get; private set; } = [];
 
     public IReadOnlyList<AdminListCandidate> Candidates { get; private set; } = [];
+
+    public static string StockFolder(string gameId)
+    {
+        var separator = gameId.LastIndexOf('/');
+
+        return separator < 0 ? "data/stages" : gameId[..separator];
+    }
 
     public async Task<IActionResult> OnGetAsync(string publicId)
     {
@@ -224,7 +246,8 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
                                                                            && (entry.Asset.ReviewStatus == AssetReviewStatus
                                                                                .Verified
                                                                                || entry.Asset.ReviewStatus == AssetReviewStatus
-                                                                               .Legacy)
+                                                                               .Legacy),
+                    entry.StockAsset != null ? entry.StockAsset.GameId : null
                 )
             )
             .ToListAsync(HttpContext.RequestAborted);
@@ -270,16 +293,17 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
             );
         }
 
-        if (Source != "uploads" && candidates.Count < 30)
+        if (Source != "uploads")
         {
-            candidates.AddRange(await stock.OrderBy(asset => asset.Name).ThenBy(asset => asset.ContentHash)
-                .Take(30 - candidates.Count)
+            candidates.AddRange(await stock.OrderBy(asset => asset.Name).ThenBy(asset => asset.GameId)
+                .ThenBy(asset => asset.ContentHash)
                 .Select(asset => new AdminListCandidate(
                     null,
                     asset.ContentHash,
                     asset.Name,
                     asset.Type.ToString(),
-                    StockAssetIndex.Author
+                    StockAssetIndex.Author,
+                    asset.GameId
                 )
                 )
                 .ToListAsync(HttpContext.RequestAborted)

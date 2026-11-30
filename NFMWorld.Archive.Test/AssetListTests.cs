@@ -99,7 +99,7 @@ public class AssetListTests
     }
 
     [TestMethod]
-    public async Task ShippedCarsAndStages_CanBeListedAndDownloaded()
+    public async Task ShippedCarsAndStages_CanBeListed_OnlyCarsCanBeDownloaded()
     {
         if (ArchiveAppFactory.ValidatorPath is null)
             Assert.Inconclusive("The stock catalog requires the archive validator.");
@@ -132,12 +132,24 @@ public class AssetListTests
             Assert.AreEqual(0, entry.GetProperty("id").GetInt32());
             Assert.AreEqual(StockAssetIndex.Author, entry.GetProperty("author").GetString());
 
-            var payload = await admin.GetByteArrayAsync($"/assets/{asset.ContentHash}");
-            Assert.AreEqual(asset.ContentHash, StockCatalog.HashOf(payload));
+            var downloadPath = $"/assets/{asset.ContentHash}";
             var page = await admin.GetStringAsync($"/lists/{listId}");
-            StringAssert.Contains(page, $"/assets/{asset.ContentHash}");
             var metadata = await admin.GetFromJsonAsync<JsonElement>($"/assets/meta/{asset.ContentHash}");
-            Assert.IsTrue(metadata.GetProperty("eligible").GetBoolean());
+
+            if (kind == AssetKind.Stage)
+            {
+                using var download = await admin.GetAsync(downloadPath);
+                Assert.AreEqual(HttpStatusCode.NotFound, download.StatusCode);
+                Assert.IsFalse(page.Contains(downloadPath, StringComparison.Ordinal));
+                Assert.IsFalse(metadata.GetProperty("eligible").GetBoolean());
+            }
+            else
+            {
+                var payload = await admin.GetByteArrayAsync(downloadPath);
+                Assert.AreEqual(asset.ContentHash, StockCatalog.HashOf(payload));
+                StringAssert.Contains(page, downloadPath);
+                Assert.IsTrue(metadata.GetProperty("eligible").GetBoolean());
+            }
         }
 
         var entries = stock.Select(asset => new StockListing(asset.GameId, (AssetKind)asset.Type, asset.Name, asset.ContentHash))
@@ -464,7 +476,7 @@ public class AssetListTests
             new FormUrlEncodedContent(
                 new Dictionary<string, string>
                 {
-                    ["Name"] = "Page cars", ["Kind"] = "Car", ["IsPublic"] = "true",
+                    ["Name"] = "Page stages", ["Kind"] = "Stage", ["IsPublic"] = "true",
                     ["__RequestVerificationToken"] = adminToken
                 }
             )
@@ -475,22 +487,37 @@ public class AssetListTests
         Assert.AreEqual(HttpStatusCode.OK, edit.StatusCode);
 
         var html = await edit.Content.ReadAsStringAsync();
-        StringAssert.Contains(html, "Page cars");
+        StringAssert.Contains(html, "Page stages");
         StringAssert.Contains(html, "list:");
 
         var stockHash = Hash('a');
         using var stockScope = factory.Services.CreateScope();
         var stockDb = stockScope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
-        stockDb.StockAssets.Add(new StockAsset
+        stockDb.StockAssets.AddRange(Enumerable.Range(0, 31).Select(index => new StockAsset
         {
-            ContentHash = stockHash, GameId = "nfmm/pagecar", Name = "Stock page car",
-            Type = AssetType.Car, StoragePath = "stock-test", SizeBytes = 1
-        });
+            ContentHash = $"{index:x64}", GameId = $"early/stage{index}", Name = $"Earlier stage {index}",
+            Type = AssetType.Stage, StoragePath = "stock-test", SizeBytes = 1
+        }));
+        stockDb.StockAssets.AddRange(
+            new StockAsset
+            {
+                ContentHash = stockHash, GameId = "nfm1/pagestage", Name = "Stock page stage",
+                Type = AssetType.Stage, StoragePath = "stock-test", SizeBytes = 1
+            },
+            new StockAsset
+            {
+                ContentHash = Hash('b'), GameId = "nfm2/pagestage", Name = "Stock page stage",
+                Type = AssetType.Stage, StoragePath = "stock-test", SizeBytes = 1
+            }
+        );
         await stockDb.SaveChangesAsync();
 
         var editorPath = create.Headers.Location!.ToString();
-        var candidateHtml = await browser.GetStringAsync(editorPath + "?source=stock&query=pagecar");
-        StringAssert.Contains(candidateHtml, "Stock page car");
+        var allCandidates = await browser.GetStringAsync(editorPath);
+        StringAssert.Contains(allCandidates, "Stock page stage");
+        var candidateHtml = await browser.GetStringAsync(editorPath + "?source=stock&query=pagestage");
+        StringAssert.Contains(candidateHtml, "title=\"nfm1/pagestage\">nfm1</span>");
+        StringAssert.Contains(candidateHtml, "title=\"nfm2/pagestage\">nfm2</span>");
         var add = await browser.PostAsync(editorPath + "?handler=Add", new FormUrlEncodedContent(
             new Dictionary<string, string>
             {
@@ -504,6 +531,7 @@ public class AssetListTests
         Assert.IsNull(entry.AssetId);
 
         var memberHtml = await browser.GetStringAsync(editorPath);
+        StringAssert.Contains(memberHtml, "title=\"nfm1/pagestage\">nfm1</span>");
         var remove = await browser.PostAsync(editorPath + "?handler=Remove", new FormUrlEncodedContent(
             new Dictionary<string, string>
             {
