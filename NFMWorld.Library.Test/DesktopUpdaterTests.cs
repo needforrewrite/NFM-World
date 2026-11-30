@@ -34,7 +34,14 @@ public class DesktopUpdaterTests
         pipe.Send("COMMIT");
         var staged = await update;
         Assert.IsNotNull(staged);
-        fixture.Apply(staged);
+        var progress = new List<(InstallStage Stage, int Done, int Total)>();
+        fixture.Apply(staged, progress: (stage, done, total) => progress.Add((stage, done, total)));
+        CollectionAssert.AreEqual(
+            new[] { InstallStage.PreparingFiles, InstallStage.InstallingFiles },
+            progress.Select(step => step.Stage).Distinct().ToArray()
+        );
+        Assert.AreEqual(0, progress[0].Done);
+        Assert.AreEqual(progress[^1].Total, progress[^1].Done);
         Assert.AreEqual("next plugin", fixture.Read("data/gamemodes/plugin.dll"));
         Assert.AreEqual("next binary", fixture.Read("NFMWorld.exe"));
         Assert.IsFalse(File.Exists(Path.Combine(fixture.Root, "obsolete.txt")));
@@ -49,6 +56,7 @@ public class DesktopUpdaterTests
     {
         using var fixture = new Fixture();
         var next = await PackageStaging.Extract(fixture.Archive(), fixture.Staged, New, Rid, default);
+        var progress = new List<(InstallStage Stage, int Done, int Total)>();
         Assert.ThrowsExactly<IOException>(() => fixture.Apply(
                 next,
                 path =>
@@ -56,9 +64,13 @@ public class DesktopUpdaterTests
                 if (path == InstallLayout.Manifest)
 
                     throw new IOException("Injected write failure");
-            }
+            },
+            (stage, done, total) => progress.Add((stage, done, total))
         )
         );
+        Assert.AreEqual(InstallStage.RestoringFiles, progress[^1].Stage);
+        Assert.IsTrue(progress[^1].Done > 0);
+        Assert.AreEqual(progress[^1].Total, progress[^1].Done);
         Assert.AreEqual("previous plugin", fixture.Read("data/gamemodes/plugin.dll"));
         Assert.AreEqual("old binary", fixture.Read("NFMWorld.exe"));
         Assert.AreEqual("obsolete", fixture.Read("obsolete.txt"));
@@ -302,13 +314,15 @@ public class DesktopUpdaterTests
         }
 
         internal string Read(string path) => File.ReadAllText(Path.Combine(Root, path));
-        internal void Apply(InstallManifest next, Action<string>? fault = null) => InstallTransaction.Apply(
+        internal void Apply(InstallManifest next, Action<string>? fault = null, Action<InstallStage, int, int>? progress = null)
+            => InstallTransaction.Apply(
             Root,
             Staged,
             _old,
             next,
             _ => { },
-            fault
+            fault,
+            progress
         );
 
         public void Dispose() => _temp.Delete(recursive: true);

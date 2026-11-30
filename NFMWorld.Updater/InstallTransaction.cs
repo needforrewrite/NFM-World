@@ -2,6 +2,13 @@ using System.Text.Json;
 
 namespace NFMWorld.Updates;
 
+internal enum InstallStage
+{
+    PreparingFiles,
+    InstallingFiles,
+    RestoringFiles
+}
+
 internal static class InstallTransaction
 {
     private sealed record Change(string Path, string? Before, string? After);
@@ -12,7 +19,8 @@ internal static class InstallTransaction
         InstallManifest old,
         InstallManifest next,
         Action<string> log,
-        Action<string>? beforeWrite = null
+        Action<string>? beforeWrite = null,
+        Action<InstallStage, int, int>? progress = null
     )
     {
         var changes = new List<Change>();
@@ -73,6 +81,9 @@ internal static class InstallTransaction
 
         try
         {
+            var completed = 0;
+            progress?.Invoke(InstallStage.PreparingFiles, completed, changes.Count);
+
             foreach (var change in changes)
             {
                 var live = VerifyLive(change, change.Before);
@@ -84,6 +95,7 @@ internal static class InstallTransaction
                         WorkspaceFile("new", change.Path),
                         change.After
                     );
+                progress?.Invoke(InstallStage.PreparingFiles, ++completed, changes.Count);
             }
 
             var entries = changes.Select(c => new JournalEntry(c.Path, c.Before is not null)).ToArray();
@@ -106,6 +118,8 @@ internal static class InstallTransaction
                 $"Recovery if interrupted: use {journal}. Restore files from backup, remove only entries with hadOriginal=false, then move the workspace aside."
             );
 
+            progress?.Invoke(InstallStage.InstallingFiles, 0, changes.Count);
+
             foreach (var change in changes)
             {
                 beforeWrite?.Invoke(change.Path);
@@ -121,12 +135,15 @@ internal static class InstallTransaction
                 }
 
                 applied.Add(change);
+                progress?.Invoke(InstallStage.InstallingFiles, applied.Count, changes.Count);
             }
         }
         catch
         {
             try
             {
+                progress?.Invoke(InstallStage.RestoringFiles, 0, applied.Count);
+
                 for (var i = applied.Count - 1; i >= 0; i--)
                 {
                     var change = applied[i];
@@ -141,6 +158,8 @@ internal static class InstallTransaction
                         Copy(backup, restore, change.Before);
                         File.Move(restore, VerifyLive(change, change.After), overwrite: change.After is not null);
                     }
+
+                    progress?.Invoke(InstallStage.RestoringFiles, applied.Count - i, applied.Count);
                 }
 
                 for (var i = createdDirs.Count - 1; i >= 0; i--)

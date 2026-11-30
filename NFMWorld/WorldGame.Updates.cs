@@ -1,3 +1,5 @@
+extern alias SDL3New;
+
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
@@ -6,6 +8,7 @@ using NFMWorld.UI;
 using NFMWorld.Updates;
 using NFMWorldLibrary;
 using SignalsDotnet;
+using SDL = SDL3New::SDL3.SDL;
 
 namespace NFMWorld;
 
@@ -157,7 +160,7 @@ public partial class WorldGame
                         _progress = null;
                         Dialog.ShowYesNo(
                             "Install update",
-                            $"Restart NFM World to install {session.Tag}?",
+                            $"Restart NFM World to install {session.Tag}? The updater will show progress on your desktop.",
                             result =>
                             {
                                 _installDialog = null;
@@ -372,8 +375,29 @@ public partial class WorldGame
             _lifetime.Cancel();
 
             if (clean && _installAccepted && _session is { } session)
+            {
+                if (session.Commit())
 
-                return session.Commit();
+                    return true;
+
+                const string message = "Installation could not start. Reopen NFM World and check for updates again.";
+                Logging.Error(message);
+
+                try
+                {
+                    SDL.SDL_ShowSimpleMessageBox(
+                        SDL.SDL_MessageBoxFlags.SDL_MESSAGEBOX_ERROR,
+                        "NFM World - Update failed",
+                        message,
+                        IntPtr.Zero
+                    );
+                }
+                catch (Exception ex)
+                {
+                    Logging.Warning($"Updater message: {ex.Message}");
+                }
+            }
+
             _session?.Cancel();
 
             return false;
