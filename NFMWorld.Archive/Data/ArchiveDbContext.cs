@@ -28,27 +28,35 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options)
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        UpdateAssetTags();
+        UpdateAssetMetadata();
 
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
-        UpdateAssetTags();
+        UpdateAssetMetadata();
 
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
-    private void UpdateAssetTags()
+    private void UpdateAssetMetadata()
     {
         foreach (var entry in ChangeTracker.Entries<Asset>())
         {
-            if (entry.State == EntityState.Added
-                || (entry.State == EntityState.Modified && entry.Property(a => a.Description).IsModified))
+            var descriptionChanged = entry.Property(a => a.Description).IsModified;
+
+            if (entry.State == EntityState.Added || descriptionChanged)
             {
                 entry.Entity.Tags = AssetTags.Extract(entry.Entity.Description);
                 entry.Entity.TagsSearch = AssetTags.SearchText(entry.Entity.Tags);
+            }
+
+            if (entry.State == EntityState.Modified
+                && (descriptionChanged || entry.Property(a => a.Name).IsModified
+                    || entry.Property(a => a.IsPublic).IsModified || entry.Property(a => a.ContentHash).IsModified))
+            {
+                entry.Property(a => a.UpdatedAt).CurrentValue = DateTimeOffset.UtcNow;
             }
         }
     }

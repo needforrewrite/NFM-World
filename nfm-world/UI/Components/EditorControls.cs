@@ -205,6 +205,24 @@ public static class EditorControls
         ]
     );
 
+    public static ScrollView ScrollableDocumentTabs(Node tabs)
+    {
+        var strip = new ScrollView
+        {
+            Styles = Sx.Styles(
+                flexDirection: FlexDirection.Row,
+                flexGrow: 1,
+                minWidth: 0,
+                paddingBottom: 10,
+                overflow: Overflow.Scroll
+            )
+        };
+        strip.MouseScrolled = e => strip.TryScroll(e.Delta.Y, 0);
+        strip.AddChild(tabs);
+
+        return strip;
+    }
+
     public static Node DocumentTab(
         Func<string?> label,
         Func<bool> active,

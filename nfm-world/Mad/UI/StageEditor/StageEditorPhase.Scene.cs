@@ -162,25 +162,13 @@ public partial class StageEditorPhase
 
     private void RecreateEnvironment()
     {
-        if (ActiveTab?.StageRenderer is not { } renderer)
+        if (ActiveTab?.StageRenderer is null)
 
             return;
 
         RecreateSky();
         RecreateGround();
-
-        if (ActiveTab.PolysEnabled && ActiveTab.Stage != null)
-        {
-            if (_autoGeneratePolys)
-                RecreatePolys();
-            // else: preserve existing polys (don't touch) so manually-generated polys from the
-            //        Properties dialog survive across piece placements when auto-generate is off.
-        }
-        else
-        {
-            RecreatePolys();
-        }
-
+        RecreatePolys();
         RecreateScenery();
     }
 

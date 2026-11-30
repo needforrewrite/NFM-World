@@ -104,4 +104,80 @@ public class EditorControlsTests
         Assert.AreEqual(1, closes);
         Assert.AreEqual(0, selections, "The close press must not bubble to the document tab.");
     }
+
+    [TestMethod]
+    [DataRow(1f)]
+    [DataRow(480f / 720f)]
+    public void DocumentTabs_ScrollWithWheelAndDragWithoutSelectingATab(float scale)
+    {
+        IBackend.Backend.Graphics.Scale = scale;
+        var selected = -1;
+        var closes = 0;
+        var tabs = Enumerable.Range(0, 8).ToArray();
+        ScrollView strip = null!;
+        using var mounted = Renderer.Mount(() => Sx.View(
+            style: () => Sx.Styles(width: 400, height: 30, flexDirection: FlexDirection.Row),
+            children:
+            [
+                strip = EditorControls.ScrollableDocumentTabs(Sx.For(
+                    each: () => tabs,
+                    row: (tab, _) => EditorControls.DocumentTab(
+                        () => $"Stage {tab}",
+                        () => selected == tab,
+                        () => selected = tab,
+                        () => closes++
+                    )
+                )),
+                Sx.View(style: () => Sx.Styles(width: 26, flexShrink: 0))
+            ]
+        ));
+        var root = (View)mounted.Root;
+        var size = new Vector2(400, 30) * scale;
+        root.LayoutAndRender(size);
+        Assert.IsTrue(strip.ScrollableWidth > 120);
+        Assert.AreEqual(0f, strip.ScrollableHeight);
+
+        var wheel = new BaseMouseWheelEvent(
+            new Vector3(0, -120, 0),
+            new Vector2(30, 8),
+            MouseButtons.None,
+            false,
+            false,
+            false
+        );
+        Assert.IsTrue(root.DispatchMouseScrolled(wheel));
+        Assert.AreEqual(120f, strip.ScrollLeft, 0.01f);
+        Assert.IsTrue(root.DispatchMouseScrolled(wheel with { Delta = -wheel.Delta }));
+        Assert.AreEqual(0f, strip.ScrollLeft, 0.01f);
+
+        root.LayoutAndRender(size);
+        var bottom = strip.LayoutPaddingPosition.Y + strip.LayoutPaddingSize.Y;
+        var start = new Vector2(25, bottom - 3);
+        root.DispatchMousePressed(new BaseMouseEvent(start, MouseButton.Primary, MouseButtons.Primary, false, false, false));
+        root.DispatchMouseDragged(new BaseMouseDragEvent(
+            start,
+            new Vector2(size.X - 1, bottom + 15),
+            (byte)MouseButton.Primary,
+            MouseButtons.Primary,
+            false,
+            false,
+            false
+        )
+        );
+        Assert.AreEqual(strip.ScrollableWidth, strip.ScrollLeft, 0.01f);
+        Assert.AreEqual(-1, selected);
+        Assert.AreEqual(0, closes);
+
+        root.LayoutAndRender(size);
+        root.DispatchMousePressed(new BaseMouseEvent(
+            new Vector2(30, 8),
+            MouseButton.Primary,
+            MouseButtons.Primary,
+            false,
+            false,
+            false
+        )
+        );
+        Assert.IsTrue(selected > 0);
+    }
 }

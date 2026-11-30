@@ -374,17 +374,7 @@ public partial class StageEditorPhase
                         _ => new object[]
                         {
                             MenuAction("3D scene", "", () => SetViewMode(StageEditorTab.ViewModeEnum.Scene)),
-                            MenuAction("Top down", "", () => SetViewMode(StageEditorTab.ViewModeEnum.TopDown)),
-                            MenuAction(
-                                _autoGeneratePolys ? "Disable ground polys" : "Enable ground polys",
-                                "",
-                                () =>
-                                {
-                                    _autoGeneratePolys = !_autoGeneratePolys;
-                                    if (ActiveTab != null)
-                                        RecreateEnvironment();
-                                }
-                            )
+                            MenuAction("Top down", "", () => SetViewMode(StageEditorTab.ViewModeEnum.TopDown))
                         }
                     }
                         )
@@ -478,10 +468,7 @@ public partial class StageEditorPhase
             ),
             children:
             [
-                Sx.View(
-                    style: () => Sx.Styles(flexDirection: FlexDirection.Row, flexGrow: 1, minWidth: 0, overflow: Overflow.Scroll),
-                    children: Sx.For(each: Observe(() => _tabs.ToArray()), row: (tab, _) => TabChip(tab))
-                ),
+                ScrollableDocumentTabs(Sx.For(each: Observe(() => _tabs.ToArray()), row: (tab, _) => TabChip(tab))),
                 ActionButton("+", OpenNewStage)
             ]
         )

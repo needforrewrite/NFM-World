@@ -208,6 +208,9 @@ public class AssetCrudTests
         using var factory = new ArchiveAppFactory();
         var (client, _) = await SignedInClient(factory, "artist");
         var id = await SeedAssetAsync(factory, "artist", "old name");
+        var original = await client.GetFromJsonAsync<JsonElement>($"/assets/meta/{Hash('a')}");
+        var uploaded = original.GetProperty("createdAt").GetDateTimeOffset();
+        Assert.AreEqual(JsonValueKind.Null, original.GetProperty("updatedAt").ValueKind);
 
         var response = await client.PatchAsJsonAsync(
             $"/assets/{id}",
@@ -220,11 +223,20 @@ public class AssetCrudTests
         Assert.AreEqual("new name", asset.GetProperty("name").GetString());
         Assert.AreEqual("a description", asset.GetProperty("description").GetString());
         Assert.IsFalse(asset.GetProperty("isPublic").GetBoolean());
+        Assert.AreEqual(uploaded, asset.GetProperty("createdAt").GetDateTimeOffset());
+        var edited = asset.GetProperty("updatedAt").GetDateTimeOffset();
+        Assert.IsTrue(edited >= uploaded);
+
+        var unchanged = await client.PatchAsJsonAsync($"/assets/{id}", new { Name = "new name" });
+        Assert.AreEqual(HttpStatusCode.OK, unchanged.StatusCode);
+        var unchangedAsset = (await unchanged.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("asset");
+        Assert.AreEqual(edited, unchangedAsset.GetProperty("updatedAt").GetDateTimeOffset());
 
         // Hidden means gone from every public surface, but still the owner's.
         Assert.AreEqual(HttpStatusCode.NotFound, (await client.GetAsync($"/assets/meta/{Hash('a')}")).StatusCode);
         var mine = await client.GetFromJsonAsync<JsonElement>("/assets/mine");
         Assert.AreEqual("new name", mine.GetProperty("items")[0].GetProperty("name").GetString());
+        Assert.AreEqual(edited, mine.GetProperty("items")[0].GetProperty("updatedAt").GetDateTimeOffset());
 
         var relist = await client.PatchAsJsonAsync($"/assets/{id}", new { IsPublic = true });
         Assert.AreEqual(HttpStatusCode.OK, relist.StatusCode);
@@ -500,6 +512,7 @@ public class AssetCrudTests
         var id = original.GetProperty("id").GetInt32();
         var originalHash = original.GetProperty("contentHash").GetString();
         Assert.IsFalse(original.GetProperty("isPublic").GetBoolean());
+        Assert.AreEqual(JsonValueKind.Null, original.GetProperty("updatedAt").ValueKind);
         Assert.AreEqual(HttpStatusCode.NotFound, (await client.GetAsync($"/assets/meta/{originalHash}")).StatusCode);
 
         var updatedBytes = StagePackage("updated stage");
@@ -518,6 +531,9 @@ public class AssetCrudTests
         Assert.AreEqual("New listing name", updatedAsset.GetProperty("name").GetString());
         Assert.AreEqual("Updated description", updatedAsset.GetProperty("description").GetString());
         Assert.IsTrue(updatedAsset.GetProperty("isPublic").GetBoolean());
+        var uploaded = original.GetProperty("createdAt").GetDateTimeOffset();
+        Assert.AreEqual(uploaded, updatedAsset.GetProperty("createdAt").GetDateTimeOffset());
+        Assert.IsTrue(updatedAsset.GetProperty("updatedAt").GetDateTimeOffset() >= uploaded);
         var updatedHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(updatedBytes));
         Assert.AreEqual(updatedHash, updatedAsset.GetProperty("contentHash").GetString());
 

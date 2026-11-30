@@ -332,9 +332,6 @@ public partial class StageEditorPhase : BasePhase
     // Auto-update stage walls when pieces are placed/moved
     private bool _autoUpdateWalls = false;
 
-    // Auto-generate ground polys mesh (disable for performance with large stages)
-    private bool _autoGeneratePolys = true;
-
     // Snapping
     private bool _snapEnabled = false;
 

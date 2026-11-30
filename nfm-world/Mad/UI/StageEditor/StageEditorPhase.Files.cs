@@ -135,6 +135,9 @@ public partial class StageEditorPhase
             $"ground({(int)ActiveTab.GroundColor.R},{(int)ActiveTab.GroundColor.G},{(int)ActiveTab.GroundColor.B})"
         );
 
+        if (ActiveTab.Texture is { Length: 4 } texture)
+            writer.WriteLine($"texture({texture[0]},{texture[1]},{texture[2]},{texture[3]})");
+
         // Write polys parameter
 
         if (ActiveTab.PolysEnabled)
@@ -182,9 +185,6 @@ public partial class StageEditorPhase
 
         if (ActiveTab.FogDensity is { } fogDensity)
             writer.WriteLine($"density({fogDensity})");
-
-        if (ActiveTab.Texture is { Length: 4 } texture)
-            writer.WriteLine($"texture({texture[0]},{texture[1]},{texture[2]},{texture[3]})");
 
         if (ActiveTab.StarsEnabled)
             writer.WriteLine("stars()");
@@ -396,7 +396,9 @@ public partial class StageEditorPhase
     }
 
     private static string GetStageSource(StageEditorTab tab, string serialized)
-        => tab.SourceBaseline == serialized && tab.SourceText is { } source ? source : serialized;
+        => tab.SourceBaseline is { } baseline && tab.SourceText is { } source
+            ? StageSourceMerge.Apply(source, baseline, serialized)
+            : serialized;
 
     private static void WriteStageSource(StageEditorTab tab, string text)
     {
@@ -884,7 +886,7 @@ public partial class StageEditorPhase
             tab.Stage = await Task.Run(() =>
                 {
                     var id = $"user/{stageFileName}";
-                    var loader = sourceEdit is null ? importedStage : StageLoader.FromLines(id, sourceEdit.Text.Split('\n'));
+                    var loader = importedStage ?? (source is null ? null : StageLoader.FromLines(id, source.Split('\n')));
 
                     return new BackendStage(id, loader, throwOnError: true);
                 }, token
@@ -1046,31 +1048,15 @@ public partial class StageEditorPhase
             tab.SkyColor = World.Sky;
             tab.FogColor = World.Fog;
             tab.GroundColor = World.GroundColor;
-            tab.PolysEnabled = World.HasPolys;
-
-            if (World.HasPolys)
-            {
-                tab.PolysColor = World.GroundPolysColor;
-            }
-            else
-            {
-                // Auto-calculate from ground color (reduce by 10 points)
-                tab.PolysColor = new Color3(
-                    (short)Math.Max(0, World.GroundColor.R - 10),
-                    (short)Math.Max(0, World.GroundColor.G - 10),
-                    (short)Math.Max(0, World.GroundColor.B - 10)
-                );
-            }
-
-            tab.CloudsEnabled = World.HasClouds;
-
-            if (World.HasClouds)
-            {
-                tab.CloudsColor = new Color3((short)World.Clouds[0], (short)World.Clouds[1], (short)World.Clouds[2]);
-                tab.CloudsParam4 = World.Clouds[3];
-                tab.CloudsHeight = World.Clouds[4];
-                tab.CloudCoverage = World.CloudCoverage;
-            }
+            tab.PolysEnabled = stageLoader.DrawPolys;
+            tab.PolysColor = World.GroundPolysColor;
+            var clouds = stageLoader.EnvironmentInstructions.OfType<CloudsInstruction>().LastOrDefault()?.Clouds
+                         ?? World.Clouds;
+            tab.CloudsEnabled = stageLoader.DrawClouds;
+            tab.CloudsColor = new Color3((short)clouds[0], (short)clouds[1], (short)clouds[2]);
+            tab.CloudsParam4 = clouds[3];
+            tab.CloudsHeight = clouds[4];
+            tab.CloudCoverage = World.CloudCoverage;
 
             tab.MountainsEnabled = World.DrawMountains;
             tab.MountainsSeed = World.MountainSeed;
@@ -1121,13 +1107,14 @@ public partial class StageEditorPhase
                 {
                     tab.MusicPath = SaveImportedMusic(importedStage, tab.MusicPath);
                     tab.RemasteredMusicPath = SaveImportedMusic(importedStage, tab.RemasteredMusicPath);
-                    VFS.WriteAllBytesAtomic(path, Encoding.UTF8.GetBytes(BuildStageText()!), overwrite: false);
+                    source = BuildStageText()!;
+                    VFS.WriteAllBytesAtomic(path, Encoding.UTF8.GetBytes(source), overwrite: false);
                 }
 
                 if (source is not null)
                 {
                     tab.SourceText = source;
-                    tab.SourceBaseline = BuildStageText();
+                    tab.SourceBaseline = importedStage is not null ? source : BuildStageText();
                 }
 
                 if (sourceEdit is not null)
@@ -1271,7 +1258,7 @@ public partial class StageEditorPhase
         }
     }
 
-    private static string Fmt(float value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+    private static string Fmt(float value) => value.ToString("R", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Writes the briefing as one <c>desc()</c> line, escaping the breaks the reader turns back
@@ -1323,7 +1310,7 @@ public partial class StageEditorPhase
         }
     }
 
-    private static string Fmt(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+    private static string Fmt(double value) => value.ToString("R", CultureInfo.InvariantCulture);
 
     /// <summary>Writes <c>directive(folder,file)</c>; the loader rejects a path without both.</summary>
     private static void WriteSoundtrack(TextWriter writer, string directive, string path)

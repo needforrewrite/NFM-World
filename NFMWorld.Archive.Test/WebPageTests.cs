@@ -401,6 +401,7 @@ public class WebPageTests
         var detail = await client.GetStringAsync($"/asset/{id}");
         StringAssert.Contains(detail, "new name");
         StringAssert.Contains(detail, "edited on the website");
+        StringAssert.Contains(detail, "<dt>Last updated</dt>");
     }
 
     [TestMethod]
@@ -456,6 +457,7 @@ public class WebPageTests
         var invalid = await Submit(staff, staffPage, "0");
         Assert.AreEqual(HttpStatusCode.OK, invalid.StatusCode);
         StringAssert.Contains(await invalid.Content.ReadAsStringAsync(), "The model is missing its Powerloss stat.");
+        var beforeSave = DateTimeOffset.UtcNow;
         var saved = await Submit(staff, staffPage, "4200000");
         Assert.AreEqual(HttpStatusCode.Redirect, saved.StatusCode, await saved.Content.ReadAsStringAsync());
 
@@ -465,6 +467,7 @@ public class WebPageTests
             var asset = db.Assets.Single(row => row.Id == id);
             Assert.AreNotEqual(previousHash, asset.ContentHash);
             Assert.AreEqual(AssetReviewStatus.Verified, asset.ReviewStatus);
+            Assert.IsTrue(asset.UpdatedAt >= beforeSave);
             var bytes = await owner.GetByteArrayAsync($"/assets/{asset.ContentHash}");
             var model = (RadpackRad3d)RadpackSerializer.Deserialize(bytes);
             Assert.AreEqual(4200000, model.Rad.Stats.Powerloss);

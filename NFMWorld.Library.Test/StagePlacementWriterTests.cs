@@ -11,6 +11,29 @@ namespace NFMWorld.Library.Test;
 public class StagePlacementWriterTests
 {
     [TestMethod]
+    public void FreePlacedModelsKeepAllRotationAxesWhenWritten()
+    {
+        var originalParts = BackendGameSparker.stage_parts;
+        BackendGameSparker.stage_parts = [RadParser.ParseRad("", "nfmm/road")];
+
+        try
+        {
+            var stage = StageLoader.FromLines("custom", ["model(10,120,30,-15,25,90,-35)"]);
+            var piece = stage.pieces[0];
+            using var text = new StringWriter();
+            new StagePlacementWriter(text, false, false).Write(piece);
+            var reloaded = StageLoader.FromLines("custom", text.ToString().Split('\n')).pieces[0];
+
+            Assert.AreEqual(piece.Position, reloaded.Position);
+            Assert.AreEqual(piece.Rotation, reloaded.Rotation);
+        }
+        finally
+        {
+            BackendGameSparker.stage_parts = originalParts;
+        }
+    }
+
+    [TestMethod]
     public void EditedLegacyPlacementsKeepIdsAndTagsThroughSaveAndPackaging()
     {
         var originalParts = BackendGameSparker.stage_parts;

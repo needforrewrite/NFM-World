@@ -300,6 +300,7 @@ public sealed class AssetEditModel(
 
         if (statsEdit)
         {
+            var updatedAt = DateTimeOffset.UtcNow;
             var affected = await Db.Assets.Where(row => row.Id == asset.Id && row.ContentHash == previousHash
                                                         && row.IsPublic && !row.IsTakedown
                                                         && (row.ReviewStatus == AssetReviewStatus.Verified || row.ReviewStatus
@@ -308,6 +309,7 @@ public sealed class AssetEditModel(
                 .ExecuteUpdateAsync(set => set.SetProperty(row => row.ContentHash, stored.Hash)
                     .SetProperty(row => row.StoragePath, stored.RelativePath)
                     .SetProperty(row => row.SizeBytes, stored.SizeBytes)
+                    .SetProperty(row => row.UpdatedAt, updatedAt)
                     .SetProperty(row => row.IsValidated, true), HttpContext.RequestAborted
                 );
 

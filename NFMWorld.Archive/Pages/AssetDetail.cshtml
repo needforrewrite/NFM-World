@@ -42,6 +42,12 @@
         <dt>Uploaded</dt>
         <dd>@Model.Asset.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</dd>
 
+        @if (Model.Asset.UpdatedAt is { } updatedAt)
+        {
+            <dt>Last updated</dt>
+            <dd>@updatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</dd>
+        }
+
         <dt>Size</dt>
         <dd>@AssetDetailModel.FormatSize(Model.Asset.SizeBytes)</dd>
 

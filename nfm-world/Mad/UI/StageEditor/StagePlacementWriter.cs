@@ -51,6 +51,16 @@ internal sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotat
         double height = (double)piece.Position.Y;
         var coordinates = $"{id},{x},{z}";
 
+        int roll = (int)Math.Round((double)piece.Rotation.Xy.Degrees);
+        int pitch = (int)Math.Round((double)piece.Rotation.Zy.Degrees);
+
+        if (piece.Type == PiecePlacementType.CollisionObject && piece.NodeKind is null && (roll != 0 || pitch != 0))
+        {
+            writer.WriteLine($"model({id},{x},{World.Ground - (int)Math.Round(height)},{z},{roll},{yaw},{pitch})");
+
+            return;
+        }
+
         if (piece.Type == PiecePlacementType.FixHoop)
         {
             writer.WriteLine($"fix({coordinates},{(int)height},{yaw}){suffix}");
