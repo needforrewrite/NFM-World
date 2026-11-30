@@ -35,9 +35,31 @@ project (`NFMWorld.Archive.Validator/bin/<Configuration>/net11.0/`), so `dotnet 
 and restart the archive. A deployed archive must set the variable; otherwise startup logs that
 uploads and time trials will be refused.
 
+### Human verification and registration limits
+
+Turnstile remains the default. To use self-hosted ALTCHA proof-of-work instead, set
+`HUMAN_VERIFICATION=altcha` and `ALTCHA_SECRET` to a long, random secret (at least 32 bytes
+of entropy, generated independently of other keys). Keep it stable across restarts and out of
+source control. Missing `ALTCHA_SECRET` fails closed; `TURNSTILE_SECRET` and
+`TURNSTILE_HOSTNAMES` are not needed in this mode. The widget JavaScript is loaded from
+jsDelivr; the signed challenges and verification are handled by the archive. The widget
+requires JavaScript and Web Workers. Challenges expire after ten minutes, are action-bound and
+single-use; replay protection is in memory and resets on restart.
+
+The JSON `POST /auth/register` accepts the widget's `altcha` field in this mode. Obtain a
+challenge from `/altcha/challenge?action=register` and solve it using the ALTCHA v2 protocol.
+The web sign-in, registration and Discord start forms use their respective action automatically.
+Native password sign-in remains unchanged.
+
+Account creation is limited to five attempts per IP per rolling hour, shared by password
+registration on the website and API, and new Discord accounts. Password registration failures
+consume a slot; Discord sign-in for an existing account does not. Exceeding the limit returns
+HTTP 429 with `Retry-After`. The limit is per process and resets on restart; clients behind a
+shared public IP share a quota. Deploy behind a trusted proxy as described below.
+
 ### Turnstile
 
-In Production and Staging, set `TURNSTILE_SECRET` to the secret for the existing widget with public sitekey
+When using the default Turnstile provider in Production or Staging, set `TURNSTILE_SECRET` to the secret for the existing widget with public sitekey
 `0x4AAAAAAF8y76GGmumUX1_K`, and `TURNSTILE_HOSTNAMES` to a comma-separated allowlist
 of archive website hostnames (no schemes, ports, paths or wildcards). Obtain the secret from
 Cloudflare yourself and supply it through deployment secrets; never commit it or expose it to clients.
@@ -73,7 +95,7 @@ sitekey and secret automatically; no `TURNSTILE_*` settings are needed. Verifica
 and rejects missing tokens and network/errors, but skips hostname/action matching because dummy responses
 report `example.com` without an action. A custom IDE run configuration must also select `Development`.
 Never run a public deployment with `ASPNETCORE_ENVIRONMENT=Development` or `DOTNET_ENVIRONMENT=Development`;
-production must use the real widget and configured hostname/action checks.
+production must use the selected provider's real secret and, for Turnstile, hostname/action checks.
 
 ### Generating keys
 

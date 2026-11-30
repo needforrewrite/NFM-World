@@ -92,4 +92,29 @@ public class DiscordTests
         Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.AreEqual(0, factory.Siteverify.Calls);
     }
+
+    [TestMethod]
+    public async Task DiscordCreation_SharesRegistrationLimit()
+    {
+        using var factory = new DiscordArchiveAppFactory();
+        using var client = factory.CreateClient(new() { AllowAutoRedirect = false });
+        for (var i = 0; i < 5; i++)
+            Assert.AreEqual(
+                HttpStatusCode.BadRequest,
+                (await client.PostAsJsonAsync("/auth/register", new { username = "invalid" })).StatusCode
+            );
+
+        var html = await client.GetStringAsync("/account/login?flow=discord");
+        var antiforgery = Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        var start = await client.PostAsync("/auth/discord/start", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = antiforgery,
+            ["cf-turnstile-response"] = ArchiveAppFactory.Challenge("discord")
+        }));
+        Assert.AreEqual(HttpStatusCode.Redirect, start.StatusCode);
+        var state = Regex.Match(start.Headers.Location!.Query, "[?&]state=([^&]+)").Groups[1].Value;
+        var response = await client.GetAsync("/auth/discord/callback?code=test-code&state=" + state);
+        Assert.AreEqual(HttpStatusCode.TooManyRequests, response.StatusCode);
+        Assert.IsNotNull(response.Headers.RetryAfter);
+    }
 }

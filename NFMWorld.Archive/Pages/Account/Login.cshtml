@@ -1,6 +1,7 @@
 @page
 @model NFMWorld.Archive.Pages.Account.LoginModel
 @inject NFMWorld.Archive.Auth.TurnstileVerifier Turnstile
+@inject NFMWorld.Archive.Auth.HumanVerifier Human
 @{
     var title = Model.Flow switch
     {
@@ -14,7 +15,14 @@
         : Url.Page("/Account/Login", Model.Flow == "register" ? "Register" : "SignIn");
 }
 
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+@if (Human.IsAltcha)
+{
+    <script type="module" src="https://cdn.jsdelivr.net/npm/altcha@3.7.0/dist/main/altcha.min.js"></script>
+}
+else
+{
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+}
 <article class="account-form">
     <h1>@title</h1>
 
@@ -38,7 +46,14 @@
                 <label>Password<input asp-for="Password" type="password" autocomplete="current-password" /></label>
             }
         }
-        <div class="cf-turnstile" data-sitekey="@Turnstile.SiteKey" data-action="@Model.Flow"></div>
+        @if (Human.IsAltcha)
+        {
+            <altcha-widget name="altcha" challenge="/altcha/challenge?action=@Model.Flow"></altcha-widget>
+        }
+        else
+        {
+            <div class="cf-turnstile" data-sitekey="@Turnstile.SiteKey" data-action="@Model.Flow"></div>
+        }
         <button type="submit">@(Model.Flow == "register" ? "Register" : title)</button>
     </form>
 

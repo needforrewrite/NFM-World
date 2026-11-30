@@ -10,7 +10,8 @@ public sealed record RegisterRequest(
     string? Username,
     string? Password,
     [property: System.Text.Json.Serialization.JsonPropertyName("cf-turnstile-response")]
-    string? TurnstileResponse
+    string? TurnstileResponse,
+    string? Altcha = null
 );
 
 public sealed record LoginRequest(string? Username, string? Password);
@@ -47,25 +48,28 @@ public static class AuthEndpoints
         auth.MapPost(
             "/register",
             async (
-                RegisterRequest request, ArchiveDbContext db, ArchiveOptions options, LoginThrottle throttle,
-                SessionService sessions, TurnstileVerifier turnstile, HttpContext http, CancellationToken ct
+                RegisterRequest request, ArchiveDbContext db, ArchiveOptions options, RegistrationLimiter limiter,
+                SessionService sessions, HumanVerifier verification, HttpContext http, CancellationToken ct
             ) =>
             {
                 if (options.ReadOnly)
 
                     return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
-                // Each attempt costs a full PBKDF2 hash and a row, so registration is throttled by
-                // the same per-IP limiter as login.
-
-                if (throttle.IsBlocked("ip:" + (Ip(http) ?? "unknown"), out _))
+                if (!limiter.TryAcquire(http))
 
                     return Results.Json(
-                        new { error = "Too many attempts. Try again later." },
+                        new { error = "Too many account creation attempts. Try again later." },
                         statusCode: StatusCodes.Status429TooManyRequests
                     );
 
-                var challenge = await turnstile.VerifyAsync(request.TurnstileResponse, "register", ct, Ip(http));
+                var challenge = await verification.VerifyAsync(
+                    request.TurnstileResponse,
+                    request.Altcha,
+                    "register",
+                    ct,
+                    Ip(http)
+                );
 
                 if (!challenge.Accepted)
 
@@ -93,7 +97,6 @@ public static class AuthEndpoints
                 db.Users.Add(user);
                 await db.SaveChangesAsync(ct);
 
-                throttle.RecordFailure("ip:" + (Ip(http) ?? "unknown"));
                 Audit(db, user.Id, "register", null, http);
                 var token = await sessions.CreateAsync(user, UserAgent(http), Ip(http), ct);
                 await db.SaveChangesAsync(ct);

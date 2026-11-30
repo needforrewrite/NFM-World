@@ -11,7 +11,8 @@ public sealed class LoginModel(
     SessionService sessions,
     ArchiveOptions options,
     LoginThrottle throttle,
-    TurnstileVerifier turnstile
+    RegistrationLimiter limiter,
+    HumanVerifier human
 )
     : ArchivePageModel(db)
 {
@@ -22,6 +23,7 @@ public sealed class LoginModel(
 
     [BindProperty(Name = "cf-turnstile-response")]
     public string? TurnstileResponse { get; set; }
+    [BindProperty(Name = "altcha")] public string? AltchaResponse { get; set; }
 
     public string? Error { get; private set; }
     public string Flow { get; private set; } = "signin";
@@ -92,14 +94,9 @@ public sealed class LoginModel(
             return Page();
         }
 
-        var ipKey = "ip:" + (HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+        if (!limiter.TryAcquire(HttpContext))
 
-        if (throttle.IsBlocked(ipKey, out _))
-        {
-            Error = "Too many attempts. Try again in a few minutes.";
-
-            return Page();
-        }
+            return StatusCode(StatusCodes.Status429TooManyRequests);
 
         if (!await VerifyTurnstileAsync("register"))
 
@@ -143,7 +140,6 @@ public sealed class LoginModel(
             HttpContext.Connection.RemoteIpAddress?.ToString(),
             HttpContext.RequestAborted
         );
-        throttle.RecordFailure(ipKey);
         AuthEndpoints.Audit(Db, user.Id, "web_register", null, HttpContext);
         await Db.SaveChangesAsync();
         AuthEndpoints.SetSessionCookie(HttpContext, token, options);
@@ -153,8 +149,9 @@ public sealed class LoginModel(
 
     private async Task<bool> VerifyTurnstileAsync(string action)
     {
-        var challenge = await turnstile.VerifyAsync(
+        var challenge = await human.VerifyAsync(
             TurnstileResponse,
+            AltchaResponse,
             action,
             HttpContext.RequestAborted,
             HttpContext.Connection.RemoteIpAddress?.ToString()

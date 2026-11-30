@@ -358,6 +358,7 @@ public class TurnstileTests
         var registration = ArchiveAppFactory.Registration("someone");
         Assert.AreEqual(HttpStatusCode.OK, (await client.PostAsJsonAsync("/auth/register", registration)).StatusCode);
         registration["Username"] = "another";
+        client.DefaultRequestHeaders.Add("X-Forwarded-For", "192.0.2.10");
         Assert.AreEqual(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/auth/register", registration)).StatusCode);
     }
 

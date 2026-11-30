@@ -36,7 +36,7 @@ public static class DiscordEndpoints
         app.MapPost(
             "/auth/discord/start",
             async (
-                ArchiveOptions options, ArchiveDbContext db, TurnstileVerifier turnstile, LoginThrottle throttle,
+                ArchiveOptions options, ArchiveDbContext db, HumanVerifier human, LoginThrottle throttle,
                 Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery, HttpContext http, CancellationToken ct
             ) =>
             {
@@ -59,8 +59,9 @@ public static class DiscordEndpoints
 
                     return Results.StatusCode(StatusCodes.Status429TooManyRequests);
                 var form = await http.Request.ReadFormAsync(ct);
-                var verification = await turnstile.VerifyAsync(
+                var verification = await human.VerifyAsync(
                     form["cf-turnstile-response"],
+                    form["altcha"],
                     "discord",
                     ct,
                     http.Connection.RemoteIpAddress?.ToString()
@@ -179,7 +180,7 @@ public static class DiscordEndpoints
             "/auth/discord/callback",
             async (
                 string? code, string? state, ArchiveOptions options, ArchiveDbContext db,
-                SessionService sessions, IHttpClientFactory clients, HttpContext http, CancellationToken ct
+                SessionService sessions, IHttpClientFactory clients, RegistrationLimiter limiter, HttpContext http, CancellationToken ct
             ) =>
             {
                 var isLink = state.StartsWith("link.", StringComparison.Ordinal);
@@ -306,6 +307,9 @@ public static class DiscordEndpoints
                     if (options.ReadOnly)
 
                         return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+                    if (!limiter.TryAcquire(http))
+
+                        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
 
                     var baseName = SanitizeUsername(discordUser.Username) ?? $"discord{discordUser.Id}";
                     user = new User
