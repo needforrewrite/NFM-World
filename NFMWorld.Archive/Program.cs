@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive;
 using NFMWorld.Archive.Auth;
+using NFMWorld.Archive.Cache;
 using NFMWorld.Archive.Data;
 using NFMWorld.Archive.Endpoints;
 using NFMWorld.Archive.Validation;
@@ -42,6 +43,7 @@ builder.Services.AddSingleton(options);
 builder.Services.AddScoped<NFMWorld.Archive.Moderation.ModerationService>();
 builder.Services.AddHostedService<NFMWorld.Archive.Moderation.DeletionSweeper>();
 builder.Services.AddSingleton(new FileStorage(options.StorageRoot));
+builder.Services.AddSingleton<StageSoundtracks>();
 builder.Services.AddDbContext<ArchiveDbContext>(o => o.UseSqlite(options.Database));
 builder.Services.AddScoped<SessionService>();
 builder.Services.AddSingleton<LoginThrottle>();
@@ -61,7 +63,7 @@ builder.Services.AddAltcha(o =>
 );
 builder.Services.AddTransient<HumanVerifier>();
 // Edge purges are opt-in; the client only makes a request when a zone and token are configured.
-builder.Services.AddHttpClient<NFMWorld.Archive.Cache.CloudflareCache>(
+builder.Services.AddHttpClient<CloudflareCache>(
     client => client.Timeout = TimeSpan.FromSeconds(10)
 );
 // Pages carry a form that signs someone in, so the antiforgery token is validated, not just
@@ -144,9 +146,27 @@ using (var scope = app.Services.CreateScope())
     db.Database.Migrate();
     await AssetTags.BackfillAsync(db, CancellationToken.None);
 
-    var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
-    var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("StockAssetCleanup");
-    await StockAssetCleanup.RunAsync(db, storage, logger, CancellationToken.None);
+    if (options.IndexStockAssets && File.Exists(options.ValidatorPath))
+    {
+        var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+        var validator = scope.ServiceProvider.GetRequiredService<ValidatorRunner>();
+        var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("StockAssetIndex");
+        await StockAssetIndex.RefreshAsync(db, storage, validator, logger, CancellationToken.None);
+    }
+
+    var edge = scope.ServiceProvider.GetRequiredService<CloudflareCache>();
+
+    if (edge.IsConfigured)
+    {
+        var uploads = db.Assets.Listed();
+        var stockStageHashes = await db.StockAssets.Where(stage => stage.Type == AssetType.Stage
+                                                                   && !uploads.Any(
+                                                                       upload => upload.ContentHash == stage.ContentHash
+                                                                   )
+        )
+            .Select(stage => stage.ContentHash).ToArrayAsync();
+        await edge.PurgeAssetsAsync(stockStageHashes);
+    }
 }
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
@@ -188,6 +208,7 @@ app.MapDiscordEndpoints();
 app.MapResultEndpoints();
 app.MapTimeTrialEndpoints();
 app.MapAssetEndpoints();
+app.MapListEndpoints();
 app.MapModerationEndpoints();
 app.MapRazorPages();
 

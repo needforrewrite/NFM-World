@@ -362,7 +362,28 @@ public static class AssetEndpoints
                 var asset = await db.Assets.Listed().Include(a => a.Owner)
                     .FirstOrDefaultAsync(a => a.ContentHash == hash, ct);
 
-                return asset is null ? Results.NotFound() : Results.Ok(ToInfo(asset));
+                if (asset is not null)
+
+                    return Results.Ok(ToInfo(asset));
+
+                var stock = await db.StockAssets.AsNoTracking()
+                    .FirstOrDefaultAsync(a => a.ContentHash == hash && a.IsListed, ct);
+
+                return stock is null ? Results.NotFound() : Results.Ok(new AssetInfo(
+                    0,
+                    stock.Name,
+                    stock.Type.ToString(),
+                    stock.ContentHash,
+                    stock.SizeBytes,
+                    0,
+                    null,
+                    [],
+                    StockAssetIndex.Author,
+                    DateTimeOffset.UnixEpoch,
+                    stock.Type != AssetType.Stage,
+                    AssetReviewStatus.Verified.ToString(),
+                    false
+                ));
             }
         );
 
@@ -647,6 +668,51 @@ public static class AssetEndpoints
             }
         );
 
+        assets.MapGet(
+            "/{hash}/soundtrack",
+            async (string hash, ArchiveDbContext db, StageSoundtracks soundtracks, HttpContext http, CancellationToken ct) =>
+            {
+                if (!IsHash(hash))
+
+                    return Results.BadRequest();
+
+                var asset = await db.Assets.Listed()
+                    .FirstOrDefaultAsync(a => a.ContentHash == hash && a.Type == AssetType.Stage, ct);
+
+                if (asset is null || await soundtracks.PreviewAsync(asset, ct) is not { } preview)
+
+                    return Results.NotFound();
+
+                http.Response.Headers.CacheControl = "no-store";
+
+                return Results.File(preview, "audio/mpeg", enableRangeProcessing: true);
+            }
+        );
+
+        assets.MapGet("/mine/{id:int}/content", async (
+            int id, ArchiveDbContext db, FileStorage storage, HttpContext http, CancellationToken ct) =>
+            {
+                var user = await http.GetUserAsync(db, ct);
+
+                if (user is null)
+
+                    return Results.Unauthorized();
+
+                var asset = await db.Assets.FirstOrDefaultAsync(
+                row => row.Id == id && row.OwnerId == user.Id && !row.IsTakedown,
+                    ct
+                );
+
+                if (asset is null || storage.OpenRead(asset.StoragePath) is not { } stream)
+
+                    return Results.NotFound();
+
+                http.Response.Headers.CacheControl = "private, no-store";
+
+                return Results.File(stream, "application/octet-stream");
+            }
+        );
+
         // Fetched by hash so a client can verify what it got and cache immutably.
         assets.MapGet(
             "/{hash}",
@@ -659,19 +725,27 @@ public static class AssetEndpoints
                     return Results.BadRequest();
 
                 var asset = await db.Assets.Listed().FirstOrDefaultAsync(a => a.ContentHash == hash, ct);
+                var stock = asset is null
+                    ? await db.StockAssets.AsNoTracking().FirstOrDefaultAsync(a =>
+                        a.ContentHash == hash && a.IsListed && a.Type != AssetType.Stage, ct)
+                    : null;
+                var path = asset?.StoragePath ?? stock?.StoragePath;
 
-                if (asset is null)
+                if (path is null)
 
                     return Results.NotFound();
 
-                var stream = storage.OpenRead(asset.StoragePath);
+                var stream = storage.OpenRead(path);
 
                 if (stream is null)
 
                     return Results.NotFound();
 
-                asset.DownloadCount++;
-                await db.SaveChangesAsync(ct);
+                if (asset is not null)
+                {
+                    asset.DownloadCount++;
+                    await db.SaveChangesAsync(ct);
+                }
 
                 // Content-addressed, so it never changes: cache it hard. CDN-Cache-Control is the
                 // edge-only half (Cloudflare honours it and does not forward it), which keeps the
@@ -682,7 +756,7 @@ public static class AssetEndpoints
                 return Results.File(
                     stream,
                     contentType: "application/octet-stream",
-                    fileDownloadName: $"{asset.Name}{DefaultExtension(asset)}",
+                    fileDownloadName: $"{asset?.Name ?? stock?.Name}.radpack",
                     enableRangeProcessing: true
                 );
             }
@@ -696,9 +770,6 @@ public static class AssetEndpoints
     );
 
     private static bool IsHash(string hash) => hash.Length == 64 && hash.All(Uri.IsHexDigit);
-
-    // Stored bytes are extensionless, so the download name gets the format's own extension.
-    private static string DefaultExtension(Asset asset) => ".radpack";
 
     private sealed record AssetRow(
         int Id,

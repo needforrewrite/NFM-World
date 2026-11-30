@@ -1,6 +1,7 @@
 ﻿using System.Globalization;
 using System.Text;
 using Maxine.Extensions.Mathematics;
+using NFMWorld.Accounts;
 using NFMWorld.DriverInterface;
 using NFMWorld.Gameplay;
 using NFMWorld.Platform.SDL3;
@@ -11,6 +12,7 @@ using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.RaceHost;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Rad;
+using NFMWorldLibrary.Radpack;
 using NFMWorld.Sentry;
 using NFMWorld.UI.Routes;
 
@@ -440,6 +442,44 @@ public class ModelEditorPhase : BasePhase
     internal bool TabHasUnsavedChanges(int index)
         => index >= 0 && index < _tabs.Count && _tabs[index].TextEditorDirty && _tabs[index].ModelPath != null;
 
+    internal static string? GetLocalModelFile(ModelEditorTab? tab)
+    {
+        if (tab?.ModelPath is not { } path || !Path.GetExtension(path).Equals(".rad", StringComparison.OrdinalIgnoreCase))
+
+            return null;
+
+        var fullPath = Path.GetFullPath(path);
+        var relative = Path.GetRelativePath("./data/models/user", fullPath).Replace('\\', '/');
+
+        return relative.StartsWith("cars/", StringComparison.OrdinalIgnoreCase)
+               || relative.StartsWith("stage/", StringComparison.OrdinalIgnoreCase)
+            ? fullPath
+            : null;
+    }
+
+    internal void DeleteLocalModel(ModelEditorTab tab, string path)
+    {
+        var index = _tabs.IndexOf(tab);
+
+        if (!_isOpen || index < 0 || GetLocalModelFile(tab) != path)
+
+            return;
+
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            GameSparker.MessageWindow.ShowMessage("Could not delete model", ex.Message);
+
+            return;
+        }
+
+        PerformCloseTab(index);
+        RefreshUserModels();
+    }
+
     internal void PerformCloseTab(int index)
     {
         if (index < 0 || index >= _tabs.Count)
@@ -477,7 +517,7 @@ public class ModelEditorPhase : BasePhase
 
         try
         {
-            tab.Object = new EditorObject(RadParser.ParseRad(tab.TextContent, "editing"));
+            tab.Object = new EditorObject(ParseEditedModel(tab.TextContent, tab.ModelType));
         }
         catch (Exception ex)
         {
@@ -503,11 +543,32 @@ public class ModelEditorPhase : BasePhase
 
         try
         {
-            File.WriteAllText(tab.ModelPath, tab.TextContent);
-            tab.SavedText = tab.TextContent;
-            tab.TextEditorDirty = false;
-            tab.AlignBaseline = null;
-            tab.Object = new EditorObject(RadParser.ParseRad(tab.TextContent, "editing"));
+            var text = tab.TextContent;
+            Rad3d model;
+
+            try
+            {
+                model = RadParser.ParseRad(text, "editing");
+
+                if (tab.ModelType == ModelEditorTab.ModelTypeEnum.Car && !HasFlipy(text)
+                    && CarModelMeasurements.DetectFlipy(model) is { } flipy)
+                {
+                    model.Stats = model.Stats with { Flipy = flipy };
+                    var newline = text.Contains("\r\n") ? "\r\n" : "\n";
+                    text += (text.EndsWith('\n') ? "" : newline) + FormattableString.Invariant($"flipy({flipy})") + newline;
+                }
+            }
+            finally
+            {
+                // Keep saving source text even when the preview cannot parse it.
+                File.WriteAllText(tab.ModelPath, text);
+                tab.TextContent = text;
+                tab.SavedText = text;
+                tab.TextEditorDirty = false;
+                tab.AlignBaseline = null;
+            }
+
+            tab.Object = new EditorObject(model);
             if (collapseEditor)
                 tab.TextEditorExpanded = false;
             _view?.Refresh();
@@ -611,6 +672,61 @@ public class ModelEditorPhase : BasePhase
         return null;
     }
 
+    internal async Task ImportOwnedModelAsync(OwnedAsset asset, byte[] bytes, string name, Func<bool> isCurrent)
+    {
+        bool isCar = asset.Type == "Car";
+        var type = isCar ? RadpackType.Car : RadpackType.TrackPiece;
+        var category = isCar ? "cars" : "stage";
+        var path = $"data/models/user/{category}/{name}.rad";
+
+        if (File.Exists(path))
+
+            throw new IOException($"A local model named '{name}' already exists. Enter another model name to import a copy.");
+
+        var source = await Task.Run(() =>
+            {
+                using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
+                var text = bytes.AsSpan().StartsWith("RAD"u8)
+                ? RadModelSource.Write(((RadpackRad3d)RadpackReader.Read(
+                    bytes,
+                    asset.Name,
+                    type,
+                    RadpackLimits.MaxCompressedBytes,
+                    RadpackLimits.MaxDecompressedBytes
+                )).Rad, isCar
+                )
+                : reader.ReadToEnd();
+                ParseEditedModel(text, ModelTypeForPath(path));
+
+                return text;
+            }
+        );
+        await LoadingWork.NextFrame;
+
+        if (!_isOpen || !isCurrent())
+
+            return;
+
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temporary = $"{path}.tmp-{Guid.NewGuid():N}";
+
+        try
+        {
+            File.WriteAllText(temporary, source);
+            File.Move(temporary, path);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+
+        RefreshUserModels();
+
+        if (await LoadModelAsync(path, openInNewTab: true) is { } error)
+
+            throw new InvalidOperationException(error);
+    }
+
     private string CreateEmptyRadFile()
     {
         // Create a minimal valid .rad file
@@ -664,7 +780,7 @@ public class ModelEditorPhase : BasePhase
                 {
                     try
                     {
-                        return (Mesh: (Mesh.Prepared?)Mesh.Prepare(RadParser.ParseRad(radContent, "editing")),
+                        return (Mesh: (Mesh.Prepared?)Mesh.Prepare(ParseEditedModel(radContent, ModelTypeForPath(filePath))),
                             Error: (string?)null);
                     }
                     catch (Exception ex)
@@ -734,10 +850,7 @@ public class ModelEditorPhase : BasePhase
         tab.SavedText = radContent;
         tab.TextEditorDirty = false;
 
-        var modelPath = Path.GetRelativePath("./data/models/user", filePath).Replace('\\', '/');
-        tab.ModelType = modelPath.StartsWith("stage/", StringComparison.OrdinalIgnoreCase)
-            ? ModelEditorTab.ModelTypeEnum.Stage
-            : ModelEditorTab.ModelTypeEnum.Car;
+        tab.ModelType = ModelTypeForPath(filePath);
 
         // Try to parse the model, but keep the file loaded even if it fails
 
@@ -1495,7 +1608,7 @@ public class ModelEditorPhase : BasePhase
 
         try
         {
-            tab.Object = new EditorObject(RadParser.ParseRad(text, "editing"));
+            tab.Object = new EditorObject(ParseEditedModel(text, tab.ModelType));
         }
         catch (Exception ex)
         {
@@ -2149,6 +2262,39 @@ public class ModelEditorPhase : BasePhase
 
     private static bool HasDirective(string raw, string directive)
         => string.Equals(DirectiveKey(raw), directive, StringComparison.Ordinal);
+
+    private static ModelEditorTab.ModelTypeEnum ModelTypeForPath(string filePath)
+        => Path.GetRelativePath("./data/models/user", filePath).Replace('\\', '/')
+            .StartsWith("stage/", StringComparison.OrdinalIgnoreCase)
+            ? ModelEditorTab.ModelTypeEnum.Stage : ModelEditorTab.ModelTypeEnum.Car;
+
+    private static bool HasFlipy(string text)
+    {
+        var lines = text.Split('\n');
+
+        for (var i = lines.Length - 1; i >= 0; i--)
+        {
+            if (HasDirective(lines[i], "flipy"))
+
+                return true;
+
+            if (HasDirective(lines[i], "stats"))
+
+                break;
+        }
+
+        return false;
+    }
+
+    internal static Rad3d ParseEditedModel(string text, ModelEditorTab.ModelTypeEnum type, string name = "editing")
+    {
+        var model = RadParser.ParseRad(text, name);
+        if (type == ModelEditorTab.ModelTypeEnum.Car && !HasFlipy(text)
+            && CarModelMeasurements.DetectFlipy(model) is { } flipy)
+            model.Stats = model.Stats with { Flipy = flipy };
+
+        return model;
+    }
 
     private static string? DirectiveKey(string raw)
     {
@@ -3844,7 +3990,7 @@ public class ModelEditorPhase : BasePhase
 
         try
         {
-            tab.Object = new EditorObject(RadParser.ParseRad(tab.TextContent, "editing"));
+            tab.Object = new EditorObject(ParseEditedModel(tab.TextContent, tab.ModelType));
             tab.PolygonEditorDirty = false;
 
             if (removeElement)

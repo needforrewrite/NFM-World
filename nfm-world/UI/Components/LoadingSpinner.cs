@@ -5,7 +5,7 @@ using static NFMWorld.DriverInterface.DriverInterface.TheGraphics;
 
 namespace NFMWorld.UI.Components;
 
-internal sealed class LoadingSpinner : View
+internal class LoadingSpinner : View
 {
     public float Radius { get; init; } = 12;
 

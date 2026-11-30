@@ -52,6 +52,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private bool _appliedRemasteredMusic;
     private (string Host, ushort Port, bool Insecure)? _lobbyAfterSignIn;
     private bool _warnedDeletion;
+    private bool _shownEarlyBuildWarning;
 
     public override bool EnableUiInput => CurrentStage is not null
                                           && _menuVisible
@@ -332,12 +333,11 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private void OnActiveAccountChanged(Account? account)
     {
         UiState.MainMenu.Set(account?.Username, account != null);
-        WarnIfDeletionPending();
     }
 
     private void WarnIfDeletionPending()
     {
-        if (_warnedDeletion)
+        if (_warnedDeletion || GameSparker.MessageWindow.IsOpen)
 
             return;
 
@@ -352,6 +352,25 @@ public class MainMenuPhase : BaseStageRenderingPhase
             "Account deletion scheduled",
             $"Your account is scheduled for deletion on {until.UtcDateTime:yyyy-MM-dd}. "
             + "Manage it from the account security page in your browser."
+        );
+    }
+
+    private void WarnIfEarlyBuild()
+    {
+        if (_shownEarlyBuildWarning || SettingsMenu.EarlyBuildWarningDismissed || GameSparker.MessageWindow.IsOpen)
+
+            return;
+
+        _shownEarlyBuildWarning = true;
+        GameSparker.MessageWindow.ShowMessageWithCheckbox(
+            "Early build",
+            "You're playing an early build of NFM World. A lot of things are subject to change and a lot of things have a potential to break.",
+            "Don't show this again",
+            suppress =>
+            {
+                if (suppress && !SettingsMenu.DismissEarlyBuildWarning())
+                    GameSparker.MessageWindow.ShowMessage("Settings", "The warning preference could not be saved.");
+            }
         );
     }
 
@@ -590,6 +609,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
         if (CurrentStage is null)
 
             return;
+
         if (ReferenceEquals(GameSparker.CurrentPhase, this)
             && EnableUiInput
             && _transitionTime < 0
@@ -598,7 +618,11 @@ public class MainMenuPhase : BaseStageRenderingPhase
             && !_myContentOpen.Value
             && !AccountView.IsOpen
             && !MainMenuView.HasBlockingOverlay)
+        {
+            WarnIfDeletionPending();
+            WarnIfEarlyBuild();
             GameSparker.PumpDesktopUpdates?.Invoke();
+        }
 
         if (_menuVisible)
         {

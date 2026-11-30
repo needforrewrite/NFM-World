@@ -243,7 +243,7 @@ def is_ancestor(base, head):
     return status == 0
 
 
-def commit_notes(releases, tag, sha):
+def stable_notes(releases, tag, sha):
     published = [release for release in releases if not release["draft"]]
     stable = [r["tag_name"] for r in published if not r["prerelease"] and stable_version(r["tag_name"]) is not None]
     previous = None
@@ -262,6 +262,9 @@ def commit_notes(releases, tag, sha):
             if candidate and candidate != sha and is_ancestor(candidate, sha):
                 previous = candidate
                 break
+    notes = invoke("git", "for-each-ref", "--format=%(contents:body)", f"refs/tags/{tag}").stdout
+    if notes.strip():
+        return notes.rstrip("\n") + "\n"
     subjects = invoke("git", "log", "--format=%s", f"{previous}..{sha}" if previous else sha, "--").stdout
     lines = []
     for subject in subjects.split("\n"):
@@ -296,9 +299,9 @@ def publish(args, github, state):
     if not all(0 < size <= MAX_ARCHIVE for size in sizes.values()):
         raise ValueError("Invalid package artifact size.")
     hashes = {name: (sizes[name], digest(path)) for name, path in available.items()}
-    notes = commit_notes(releases, tag, sha) if channel == "stable" else f"Development snapshot of {sha}.\n"
+    notes = stable_notes(releases, tag, sha) if channel == "stable" else f"Development snapshot of {sha}.\n"
     state.mkdir(parents=True, exist_ok=True)
-    notes_path = state / "commits.txt"
+    notes_path = state / "release-notes.md"
     notes_path.write_text(notes, encoding="utf-8")
     title = f"NFM World {tag}" if channel == "stable" else f"Build {args.ref} - {sha[:8]}"
     github.ensure_tag(channel, tag, sha, create=existing is None)
@@ -338,16 +341,16 @@ def discord_payload(release, notes, repo):
     lines = [f"[NFM World {tag}](https://github.com/{repo}/releases/tag/{tag})"]
     lines.extend(f"[{label}]({assets[asset_name(rid)]['browser_download_url']})" for rid, label in PLATFORMS.items())
     header = "\n".join(lines) + "\n\n"
-    content = header + notes.rstrip()
+    content = header + notes.rstrip("\n")
     attachment = len(content.encode("utf-16-le")) > 4000
-    body = json.dumps({"content": header + "Commit messages are attached." if attachment else content,
-                       "allowed_mentions": {"parse": []}, **({"attachments": [{"id": 0, "filename": "commits.txt"}]} if attachment else {})}).encode()
+    body = json.dumps({"content": header + "Release notes are attached." if attachment else content,
+                       "allowed_mentions": {"parse": []}, **({"attachments": [{"id": 0, "filename": "release-notes.md"}]} if attachment else {})}).encode()
     if not attachment:
         return "application/json", body
     boundary = uuid.uuid4().hex
     return (f"multipart/form-data; boundary={boundary}",
             f'--{boundary}\r\nContent-Disposition: form-data; name="payload_json"\r\nContent-Type: application/json\r\n\r\n'.encode()
-            + body + f'\r\n--{boundary}\r\nContent-Disposition: form-data; name="files[0]"; filename="commits.txt"\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n'.encode()
+            + body + f'\r\n--{boundary}\r\nContent-Disposition: form-data; name="files[0]"; filename="release-notes.md"\r\nContent-Type: text/markdown; charset=utf-8\r\n\r\n'.encode()
             + notes.encode("utf-8") + f"\r\n--{boundary}--\r\n".encode())
 
 

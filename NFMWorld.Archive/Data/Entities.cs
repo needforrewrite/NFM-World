@@ -251,6 +251,62 @@ public static class AssetCatalog
     };
 }
 
+/// <summary>
+/// An administrator-curated set of assets: a game's car pool, the stages a competition runs, and
+/// so on. Addressed by <see cref="PublicId"/> so renaming it never breaks a reference; the id is
+/// generated once and never changes.
+/// </summary>
+public sealed class AssetList
+{
+    public int Id { get; set; }
+
+    /// <summary>Immutable reference; lower-case 32 hex characters. Never derived from the name.</summary>
+    public required string PublicId { get; set; }
+
+    public required string Name { get; set; }
+
+    public string? Description { get; set; }
+
+    /// <summary>The only asset type the list accepts, or null for a mixed list.</summary>
+    public AssetType? Kind { get; set; }
+
+    /// <summary>Published lists are readable without signing in; drafts are admin-only.</summary>
+    public bool IsPublic { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public List<AssetListEntry> Entries { get; set; } = [];
+}
+
+/// <summary>One asset in a list. Position orders the list; membership is unique per list.</summary>
+public sealed class AssetListEntry
+{
+    public int Id { get; set; }
+
+    public int ListId { get; set; }
+    public AssetList List { get; set; } = null!;
+
+    public int? AssetId { get; set; }
+    public Asset? Asset { get; set; }
+    public string? StockHash { get; set; }
+    public StockAsset? StockAsset { get; set; }
+
+    public int Position { get; set; }
+}
+
+public sealed class StockAsset
+{
+    public required string ContentHash { get; set; }
+    public required string GameId { get; set; }
+    public required string Name { get; set; }
+    public AssetType Type { get; set; }
+    public required string StoragePath { get; set; }
+    public long SizeBytes { get; set; }
+    public bool IsListed { get; set; } = true;
+    public bool IsShipped { get; set; } = true;
+}
+
 public sealed class Clan
 {
     public int Id { get; set; }

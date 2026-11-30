@@ -27,6 +27,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
     private long _nextChatLineId;
     private bool _sentAuthentication;
     private bool _authenticated;
+    private bool _carListsRefreshing;
     private bool _subscribed;
     private int _reconnectPending;
     private string? _lastStatus;
@@ -95,6 +96,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         Join: OnJoin,
         Leave: OnLeave,
         StartRace: OnStartRace,
+        SetReady: OnSetReady,
         Create: OnCreate,
         Refresh: OnRefresh,
         SendChat: OnSendChat,
@@ -115,6 +117,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         },
         SetBots: count => Lobby.BotCount.Value = Math.Clamp(count, 0, Lobby.MaxPlayers.Value - 1),
         SetConfig: OnSetConfig,
+        ApplyRulePreset: Lobby.ApplyRulePreset,
+        SaveRulePreset: OnSaveRulePreset,
         SetGameRule: OnSetGameRule,
         KickGamePlayer: OnKickGamePlayer,
         InviteGamePlayer: OnInviteGamePlayer,
@@ -375,6 +379,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                         _authenticationAttempts = 0;
                         SendUpdatePlayerIdentity();
                         UpdateStatus();
+                        RefreshCarListsIfStale();
                     }
 
                     break;
@@ -382,8 +387,11 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                 case S2C_LobbyState lobbyState:
                     _player.Id = lobbyState.ClientId;
                     _players = lobbyState.Players.ToList();
-                    _activeSessions = lobbyState.ActiveSessions.ToList();
+                    _activeSessions = lobbyState.ActiveSessions
+                        .Where(session => MultiplayerContentPolicy.IsAcceptedGamemode(session.Gamemode))
+                        .ToList();
                     Publish();
+                    RefreshCarPickerRestriction();
 
                     break;
 
@@ -547,6 +555,13 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
 
     private void StartRace(S2C_RaceStarted raceStarted)
     {
+        if (!MultiplayerContentPolicy.IsAcceptedGamemode(raceStarted.MatchGameplayInfo.Gamemode))
+        {
+            SetStatus("This gamemode is not available in multiplayer.");
+
+            return;
+        }
+
         // A late spectator was not part of the race's preparation, so its own missing assets are
         // fetched first. Racers always arrive here already prepared by the lobby handshake.
         var missing = MultiplayerContentPolicy.RequiredArchiveContent(raceStarted.MatchGameplayInfo)
@@ -778,7 +793,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             LiveStandingsFor(session),
             FinalStandingsFor(session),
             session.ClosesAtUnixMs,
-            session.RequiresInvite
+            session.RequiresInvite,
+            session.ReadyRevision
         );
     }
 
@@ -832,7 +848,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         {
             try
             {
-                fields = GamemodeCatalog.ConfigFields(session.Gamemode);
+                fields = WithCarLists(GamemodeCatalog.ConfigFields(session.Gamemode));
             }
             catch (Exception ex)
             {
@@ -852,6 +868,20 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                 || !session.GamemodeParameters.TryGetValue(field.Name, out var value))
 
                 continue;
+
+            if (field.Name == MultiplayerCarRestriction.RuleName)
+            {
+                var restriction = MultiplayerCarRestriction.Find(value);
+
+                if (restriction is { Cars: not null })
+                {
+                    settings.Add(new UiState.LobbySessionSetting(field.Label, restriction.Label, field, restriction.Id));
+
+                    continue;
+                }
+
+                value = restriction?.Id ?? value;
+            }
 
             var label = field.Choices.FirstOrDefault(choice => choice.Value == value)?.Label ?? value;
             settings.Add(new UiState.LobbySessionSetting(field.Label, label, field, value));
@@ -907,7 +937,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                         IsBot: false,
                         IsEmpty: false,
                         IsSelf: playerId == _player.Id,
-                        PlayerId: playerId
+                        PlayerId: playerId,
+                        IsReady: session.ReadyPlayers.Contains(playerId)
                     )
                 );
 
@@ -1129,8 +1160,27 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
     /// </summary>
     private void OnStartRace(uint id)
     {
-        if (CanAct && RequireRaceableCar())
+        if (CanAct && Lobby.CurrentSession.Value is { CanStart: true } session && session.Id == id && RequireRaceableCar())
             transport.SendPacketToServer(new C2S_LobbyStartRace { SessionId = id });
+    }
+
+    private void OnSetReady(bool ready)
+    {
+        if (!CanAct || Lobby.CurrentSession.Value is not { State: SessionState.NotStarted } session)
+
+            return;
+
+        if (ready && CarSelectionError(MenuHistory.LastPlayed.Car) is { } error)
+        {
+            SetStatus(error);
+
+            return;
+        }
+
+        transport.SendPacketToServer(new C2S_LobbyPlayerReadyState
+        {
+            SessionId = session.Id, IsReady = ready, ReadyRevision = session.ReadyRevision
+        });
     }
 
     /// <summary>
@@ -1222,6 +1272,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         // Drop a previous failure notice; the page is a fresh attempt.
         _lastStatus = null;
         UpdateStatus();
+        RefreshCarListsIfStale();
         OnSetGamemode(Lobby.SelectedGamemode.Value);
         Lobby.BotCount.Value = 0;
         var stages = LocalStages;
@@ -1230,6 +1281,108 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         // The create page renders this state, so it has to be filled before it is shown.
         LobbyStageSelection.ShowLocal(Lobby.CreateStages, stages, Lobby.SelectedStage.Value);
         Lobby.Page.Value = UiState.LobbyPage.Create;
+    }
+
+    /// <summary>
+    /// Loads the archive's published car lists in the background; each becomes a car-pool choice.
+    /// The lobby is usable meanwhile, and the choices appear when the fetch lands.
+    /// </summary>
+    private void RefreshCarListsIfStale()
+    {
+        if (_carListsRefreshing || !MultiplayerCarLists.IsStale)
+
+            return;
+
+        _carListsRefreshing = true;
+        _ = RefreshCarListsAsync();
+    }
+
+    private async Task RefreshCarListsAsync()
+    {
+        try
+        {
+            if (await MultiplayerCarLists.RefreshAsync(GarageController.ContentClient, CancellationToken.None))
+            {
+                // Signals may only be written from the game thread; the fetch completed on the pool.
+                await LoadingWork.NextFrame;
+                UpdateCarRestrictionChoices();
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Logging.Info($"Could not load Archive car lists: {ex.Message}");
+        }
+        finally
+        {
+            _carListsRefreshing = false;
+        }
+    }
+
+    /// <summary>Adds one choice per published archive car list to the car-restriction field.</summary>
+    private static IReadOnlyList<GamemodeConfigField> WithCarLists(IReadOnlyList<GamemodeConfigField> fields)
+    {
+        var lists = MultiplayerCarLists.All;
+
+        if (lists.Count == 0)
+
+            return fields;
+
+        return
+        [
+            .. fields.Select(field =>
+                {
+                    if (field.Name != MultiplayerCarRestriction.RuleName)
+
+                        return field;
+
+                    var choices = field.Choices.ToList();
+                    var known = choices.Select(choice => choice.Value).ToHashSet(StringComparer.Ordinal);
+
+                    foreach (var list in lists)
+                    {
+                        if (known.Add(list.RestrictionId))
+                            choices.Add(new GamemodeConfigChoice(list.Name, list.RestrictionId));
+                    }
+
+                    return field with { Choices = choices };
+                }
+            )
+        ];
+    }
+
+    /// <summary>
+    /// Replaces the open create page's choices without touching the selected values: a fetch may
+    /// land after the host has already adjusted the form, and resetting it would discard that.
+    /// </summary>
+    private void UpdateCarRestrictionChoices()
+    {
+        var fields = Lobby.GamemodeFields.Value;
+
+        // The create page may not be open; the match lobby still needs the refreshed schema, so
+        // only the field update is conditional.
+
+        if (fields.Count > 0)
+        {
+            var updated = WithCarLists(fields);
+
+            for (var index = 0; index < fields.Count; index++)
+            {
+                if (updated[index].Choices.Count == fields[index].Choices.Count)
+
+                    continue;
+
+                Lobby.GamemodeFields.Value = updated;
+
+                break;
+            }
+        }
+
+        // Match lobbies label and edit the same field from a cached schema read, so a refresh has
+        // to invalidate it or a game created before the fetch keeps showing only built-in pools.
+        _configFields.Clear();
+
+        if (Lobby.Page.Value == UiState.LobbyPage.Match)
+            Publish();
     }
 
     /// <summary>Leaves the create page and drops anything it was still doing, so a search cannot land later.</summary>
@@ -1369,7 +1522,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
 
     private void OnSetGamemode(string id)
     {
-        if (!GamemodeCatalog.Ids.Contains(id))
+        if (!MultiplayerContentPolicy.IsAcceptedGamemode(id))
 
             return;
         Lobby.SelectedGamemode.Value = id;
@@ -1387,19 +1540,55 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             fields = [];
         }
 
-        Lobby.GamemodeFields.Value = fields;
+        Lobby.GamemodeFields.Value = WithCarLists(fields);
 
-        var defaults = new Dictionary<string, string>();
+        Lobby.GamemodeConfig.Value = GamemodeCatalog.DefaultRules(fields);
+        Lobby.ActiveSavedRulePreset.Value = null;
 
-        foreach (var field in fields)
+        if (id == DefaultGamemodes.PvP)
         {
-            if (!defaults.ContainsKey(field.Name))
-                defaults[field.Name] = field.Choices[0].Value;
+            try
+            {
+                Lobby.SavedRulePresets.Value = PvpRulePresetConfig.Read();
+            }
+            catch (Exception ex)
+            {
+                Logging.Warning($"Could not read PvP rule presets: {ex.Message}");
+                Lobby.SavedRulePresets.Value = [];
+            }
         }
 
-        Lobby.GamemodeConfig.Value = defaults;
         if (id == DefaultGamemodes.TimeTrial)
             Lobby.BotCount.Value = 0;
+    }
+
+    private static string? OnSaveRulePreset(string name, string? previousName)
+    {
+        try
+        {
+            var presets = PvpRulePresetConfig.WithPreset(
+                PvpRulePresetConfig.Read(),
+                name,
+                previousName,
+                Lobby.GamemodeFields.Value,
+                Lobby.GamemodeConfig.Value
+            );
+            PvpRulePresetConfig.Write(presets);
+            Lobby.SavedRulePresets.Value = presets;
+            Lobby.ActiveSavedRulePreset.Value = name.Trim();
+
+            return null;
+        }
+        catch (ArgumentException ex)
+        {
+            return ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logging.Warning($"Could not save PvP rule presets: {ex.Message}");
+
+            return "Could not save the preset.";
+        }
     }
 
     private void OnSetGameRule(uint sessionId, string name, string value)

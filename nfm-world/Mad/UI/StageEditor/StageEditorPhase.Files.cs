@@ -1,11 +1,16 @@
 ﻿using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 using Maxine.Extensions;
+using NFMWorld.Accounts;
+using NFMWorld.Sentry;
 using NFMWorld.Util;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.FixedMath;
-using NFMWorld.Sentry;
+using NFMWorldLibrary.LegacyAssets;
+using NFMWorldLibrary.Rad;
+using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.UI;
 
@@ -103,9 +108,11 @@ public partial class StageEditorPhase
         }
 
         using var writer = new StringWriter();
+        var stageLoader = ActiveTab.Stage.StageLoader;
+        var placementWriter = new StagePlacementWriter(writer, stageLoader.SwapYAndRotation, stageLoader.ReverseCheckpointY);
 
         // Write stage parameters from active tab's stored values
-        writer.WriteLine($"name({ActiveTab.TabName})");
+        writer.WriteLine($"name({ActiveTab.TabName.Replace(',', '|')})");
         writer.WriteLine($"nlaps({ActiveTab.Stage.Nlaps})");
         WriteDescription(writer);
         WriteStarts(writer);
@@ -206,7 +213,8 @@ public partial class StageEditorPhase
 
         foreach (var param in ActiveTab.UnknownParameters)
         {
-            writer.WriteLine(param);
+            if (!string.IsNullOrWhiteSpace(param))
+                writer.WriteLine(param);
         }
 
         // Write known-but-unsupported directives exactly as loaded.
@@ -216,6 +224,11 @@ public partial class StageEditorPhase
             writer.WriteLine(directive);
         }
 
+        placementWriter.SetModelOffset(stageLoader.indexOffset);
+        if (stageLoader.SwapYAndRotation)
+            writer.WriteLine("swapRotY()");
+        if (stageLoader.ReverseCheckpointY)
+            writer.WriteLine("reverseChkY()");
         writer.WriteLine();
 
         // ── Build piece lists ──────────────────────────────────────────────────
@@ -227,86 +240,6 @@ public partial class StageEditorPhase
         int ungroupedSlotSave = ActiveTab.UngroupedOrderIndex >= 0
                 ? Math.Clamp(ActiveTab.UngroupedOrderIndex, 0, ActiveTab.HierarchyGroups.Count)
                 : ActiveTab.HierarchyGroups.Count; // default: after all groups
-
-        // Local helper: serialise one piece as set/chk/fix
-        void WritePiece(StagePieceInstance piece)
-        {
-            if (piece.Obj == null)
-
-                return;
-            var pos = piece.Position;
-            var rot = piece.Rotation;
-            string pieceId;
-#if WRITE_NFMM_PIECES_AS_STRING
-            int numericId = -1;
-
-            if (piece.Name.StartsWith("nfmm/"))
-            {
-                var baseName = piece.Name.Substring(5);
-                var idx = Array.IndexOf(BackendGameSparker.StageRads, baseName);
-
-                if (idx >= 0)
-                {
-                    numericId = idx + 10;
-                    pieceId = numericId.ToString();
-                }
-                else
-                    pieceId = piece.Name;
-            }
-
-            else
-#endif
-            {
-                pieceId = piece.Name;
-            }
-            int yCoord = (int)pos.Y;
-            int rotX = (int)rot.Xz.Degrees;
-
-            if (piece.PiecePlacement.Type == PiecePlacementType.Pile)
-            {
-                var pile = piece.PiecePlacement;
-                writer.WriteLine($"pile({pile.PileSeed},{pile.PileWidth},{pile.PileHeight},{(int)pos.X},{(int)pos.Z})");
-
-                return;
-            }
-
-            // A fractional height only survives as fset/fchk, whose absolute height precedes the
-            // angle. `set`/`chk` carry an integer height, so rounding one would move the piece.
-            double exactY = (double)pos.Y;
-            var fractionalY = Math.Abs(exactY - Math.Round(exactY)) > 0.0005;
-
-            if (piece.PiecePlacement.Type == PiecePlacementType.FixHoop)
-            {
-                writer.WriteLine($"fix({pieceId},{(int)pos.X},{(int)pos.Z},{yCoord},{rotX})");
-            }
-            else if (piece.PiecePlacement.Type == PiecePlacementType.CheckPoint)
-            {
-                bool isAir = piece.Name.Contains("nfmm/aircheckpoint");
-
-                if (fractionalY)
-                {
-                    writer.WriteLine($"fchk({pieceId},{(int)pos.X},{(int)pos.Z},{Fmt((float)exactY)},{rotX})");
-                }
-                else if (yCoord == 250)
-                    writer.WriteLine($"chk({pieceId},{(int)pos.X},{(int)pos.Z},{rotX})");
-                else
-                {
-                    int fileY = isAir ? yCoord : 250 - yCoord;
-                    writer.WriteLine($"chk({pieceId},{(int)pos.X},{(int)pos.Z},{rotX},{fileY})");
-                }
-            }
-            else if (fractionalY)
-            {
-                writer.WriteLine($"fset({pieceId},{(int)pos.X},{(int)pos.Z},{Fmt((float)exactY)},{rotX})");
-            }
-            else
-            {
-                if (yCoord == 250)
-                    writer.WriteLine($"set({pieceId},{(int)pos.X},{(int)pos.Z},{rotX})");
-                else
-                    writer.WriteLine($"set({pieceId},{(int)pos.X},{(int)pos.Z},{rotX},{250 - yCoord})");
-            }
-        }
 
         // ── Write pieces in visual order ────────────────────────────────────────
         // New format: each group is preceded by  #editor_group(Name)
@@ -321,7 +254,7 @@ public partial class StageEditorPhase
                 // ungrouped pieces written after the last group would be read back into it.
                 writer.WriteLine("#editor_ungrouped");
                 foreach (var piece in ungroupedPieces)
-                    WritePiece(piece);
+                    placementWriter.Write(piece.PiecePlacement);
                 writer.WriteLine();
             }
 
@@ -334,10 +267,12 @@ public partial class StageEditorPhase
                     .ToList();
                 writer.WriteLine($"#editor_group({group.Name})");
                 foreach (var piece in groupPieces)
-                    WritePiece(piece);
+                    placementWriter.Write(piece.PiecePlacement);
                 writer.WriteLine();
             }
         }
+
+        placementWriter.SetModelOffset(stageLoader.indexOffset);
 
         // ── Stage walls ─────────────────────────────────────────────────────────
 
@@ -366,30 +301,108 @@ public partial class StageEditorPhase
         return writer.ToString();
     }
 
-    private void SaveStage()
+    private static string? GetLocalStageFile(StageEditorTab? tab)
     {
-        var filePath = $"data/stages/user/{ActiveTab!.StageFileName}.txt";
+        if (tab?.StageFileName is not { Length: > 0 } name)
+
+            return null;
+
+        var relative = name.Replace('\\', '/');
+
+        if (Path.IsPathRooted(relative) || relative.Contains(':')
+            || relative.Split('/').Any(part => part.TrimEnd(' ') is "" or "." or ".."
+                                               || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+            ))
+
+            return null;
+
+        return $"data/stages/user/{relative}.txt";
+    }
+
+    private void DeleteLocalStage(StageEditorTab tab, string path)
+    {
+        var index = _tabs.IndexOf(tab);
+
+        if (!_isOpen || index < 0 || GetLocalStageFile(tab) != path)
+
+            return;
 
         try
         {
-            var text = BuildStageText();
-
-            if (text is null)
+            if (!VFS.DeleteWriteFile(path))
+            {
+                GameSparker.MessageWindow.ShowMessage(
+                    "Could not delete stage",
+                    "The stage file was not found in your local user files."
+                );
 
                 return;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            GameSparker.MessageWindow.ShowMessage("Could not delete stage", ex.Message);
 
-            using (var stream = VFS.OpenWrite(filePath))
-            using (var writer = new StreamWriter(stream))
-                writer.Write(text);
+            return;
+        }
 
-            Logging.Info($"Stage saved to: {filePath}");
-            ActiveTab.HasUnsavedChanges = false;
+        PerformCloseTab(index);
+        RefreshAvailableStages();
+        Touch();
+    }
+
+    private void SaveStage()
+    {
+        if (ActiveTab is not { } tab)
+
+            return;
+
+        if (tab.CodeDraft is not null)
+        {
+            OpenStageCode();
+            SaveStageCode(preview: false);
+
+            return;
+        }
+
+        SaveVisualStage(tab);
+    }
+
+    private bool SaveVisualStage(StageEditorTab tab)
+    {
+        try
+        {
+            if (BuildStageText() is not { } serialized)
+
+                return false;
+
+            var text = GetStageSource(tab, serialized);
+            WriteStageSource(tab, text);
+            tab.SourceText = text;
+            tab.SourceBaseline = serialized;
+            tab.HasUnsavedChanges = false;
+            Touch();
+
+            return true;
         }
         catch (Exception ex)
         {
             SentrySdk.CaptureException(ex);
             Logging.Error($"Error saving stage: {ex.Message}");
+            GameSparker.MessageWindow.ShowMessage("Could not save stage", ex.Message);
+
+            return false;
         }
+    }
+
+    private static string GetStageSource(StageEditorTab tab, string serialized)
+        => tab.SourceBaseline == serialized && tab.SourceText is { } source ? source : serialized;
+
+    private static void WriteStageSource(StageEditorTab tab, string text)
+    {
+        var path = GetLocalStageFile(tab) ?? throw new IOException("The stage has no valid local file path.");
+        VFS.WriteAllBytesAtomic(path, Encoding.UTF8.GetBytes(text));
+        Logging.Info($"Stage saved to: {path}");
     }
 
     /// <summary>
@@ -702,15 +715,9 @@ public partial class StageEditorPhase
     /// Downloads the public stage parts a stage places, so its loader can resolve them. A part is
     /// looked up while the stage is parsed, and that is synchronous.
     /// </summary>
-    private async Task PrepareStageArchivePartsAsync(string stageFileName, CancellationToken token)
+    private async Task PrepareStageArchivePartsAsync(IEnumerable<string> lines, CancellationToken token, bool strict)
     {
-        var path = $"data/stages/user/{stageFileName}.txt";
-
-        if (!VFS.FileExists(path))
-
-            return;
-
-        foreach (var reference in NFMWorldLibrary.StageLoader.ReferencedArchiveModels(VFS.ReadAllLines(path)))
+        foreach (var reference in StageLoader.ReferencedArchiveModels(lines))
         {
             var result = await NFMWorldLibrary.Content.ContentCache.PrepareAsync(
                 NFMWorld.Gameplay.GarageController.ContentClient,
@@ -721,6 +728,9 @@ public partial class StageEditorPhase
 
             if (!result.Ok)
             {
+                if (strict)
+
+                    throw new IOException($"Could not load stage part '{reference}': {result.Error}");
                 Logging.Warning($"Could not prepare stage part '{reference}': {result.Error}");
 
                 continue;
@@ -761,13 +771,56 @@ public partial class StageEditorPhase
 
     private readonly HashSet<string> _openingStages = new(StringComparer.OrdinalIgnoreCase);
 
-    private async Task LoadStageAsync(string stageFileName)
+    private async Task ImportOwnedStageAsync(OwnedAsset asset, byte[] bytes, string name, Func<bool> isCurrent)
     {
+        var fileName = ConvertStageNameToFilename(name);
+        var loader = await Task.Run(() => ((RadpackStage)RadpackReader.Read(
+            bytes,
+            asset.Name,
+            RadpackType.Track,
+            RadpackLimits.MaxCompressedBytes,
+            RadpackLimits.MaxDecompressedBytes
+        )).Stage
+        );
+        await LoadingWork.NextFrame;
+
+        if (!isCurrent())
+
+            return;
+        await LoadStageAsync(fileName, loader, isCurrent);
+        await LoadingWork.NextFrame;
+        RefreshAvailableStages();
+    }
+
+    private sealed record StageSourceEdit(StageEditorTab Document, string Text);
+
+    private async Task LoadStageAsync(
+        string stageFileName,
+        StageLoader? importedStage = null,
+        Func<bool>? importIsCurrent = null,
+        StageSourceEdit? sourceEdit = null
+    )
+    {
+        var path = $"data/stages/user/{stageFileName}.txt";
+
+        if (importedStage is not null && (VFS.FileExists(path) || _openingStages.Contains(stageFileName)
+                                          || _tabs.Any(
+                                              tab => string.Equals(
+                                                  tab.StageFileName,
+                                                  stageFileName,
+                                                  StringComparison.OrdinalIgnoreCase
+                                              )
+                                          )))
+
+            throw new IOException(
+                $"A local stage named '{stageFileName}' already exists. Enter another stage name to import a copy."
+            );
+
         // Check if this stage is already open in a tab
 
         foreach (var tab in _tabs)
         {
-            if (tab.StageFileName == stageFileName)
+            if (sourceEdit is null && tab.StageFileName == stageFileName)
             {
                 // Stage already open, switch to that tab
 
@@ -789,10 +842,17 @@ public partial class StageEditorPhase
         }
 
         if (!_openingStages.Add(stageFileName))
+        {
+            if (sourceEdit is not null)
+
+                throw new InvalidOperationException("This stage is already loading.");
 
             return;
+        }
+
         using var loading = LoadingWork.Begin("Loading stage in editor...");
         StageEditorTab? pendingTab = null;
+        StageEditorTab? previousEnvironment = null;
 
         try
         {
@@ -803,8 +863,32 @@ public partial class StageEditorPhase
 
             // Load the stage using the Stage class (it expects filename without extension)
             var token = _editorLoading.Token;
-            await PrepareStageArchivePartsAsync(stageFileName, token);
-            tab.Stage = await Task.Run(() => new BackendStage($"user/{stageFileName}", null, throwOnError: true), token);
+            var source = sourceEdit?.Text;
+
+            if (importedStage is null)
+            {
+                if (source is null && VFS.FileExists(path))
+                    source = VFS.ReadAllText(path);
+                if (source is not null)
+                    await PrepareStageArchivePartsAsync(source.Split('\n'), token, strict: sourceEdit is not null);
+            }
+            else
+            {
+                var stockParts = BackendGameSparker.stage_parts.Concat(BackendGameSparker.vendor_stage_parts)
+                    .OfType<Rad3d>().Select(part => part.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var directives = await Task.Run(() => EmbedImportedParts(importedStage, stockParts), token);
+                await LoadingWork.NextFrame;
+                tab.PreservedDirectives.AddRange(directives);
+            }
+
+            tab.Stage = await Task.Run(() =>
+                {
+                    var id = $"user/{stageFileName}";
+                    var loader = sourceEdit is null ? importedStage : StageLoader.FromLines(id, sourceEdit.Text.Split('\n'));
+
+                    return new BackendStage(id, loader, throwOnError: true);
+                }, token
+            );
             await LoadingWork.NextFrame;
             token.ThrowIfCancellationRequested();
             tab.TabName = tab.Stage.Name;
@@ -817,8 +901,7 @@ public partial class StageEditorPhase
             {
                 var piece = tab.Stage.Pieces[i];
 
-                if (piece is StageObject collisionObject
-                    && (collisionObject.FileName == "thewall" || collisionObject.FileName.Contains("wall")))
+                if (piece is StageObject { OriginalPlacement.IsWall: true })
                 {
                     tab.Stage.Pieces.RemoveAt(i);
                     removedCount++;
@@ -831,19 +914,33 @@ public partial class StageEditorPhase
             await LoadingWork.NextFrame;
             token.ThrowIfCancellationRequested();
 
-            while (!ReferenceEquals(GameSparker.CurrentPhase, this))
+            while (!ReferenceEquals(GameSparker.CurrentPhase, this)
+                   || (sourceEdit is null && _stageCode.Value is not null))
             {
                 await LoadingWork.NextFrame;
                 token.ThrowIfCancellationRequested();
             }
 
+            if (importIsCurrent?.Invoke() == false)
+            {
+                tab.StageRenderer.Dispose();
+
+                return;
+            }
+
+            if (sourceEdit is { } edit && !ReferenceEquals(ActiveTab, edit.Document))
+
+                throw new InvalidOperationException("The stage changed while the code was loading.");
+
+            previousEnvironment = ActiveTab;
             tab.StageRenderer.Activate();
 
             var stageLoader = tab.Stage.StageLoader;
 
             tab.UngroupedOrderIndex = stageLoader.UngroupedOrderIndex;
             tab.UnknownParameters.AddRange(stageLoader.unknownParameters);
-            LoadPreservedDirectives(tab, stageFileName);
+            if (source is not null)
+                LoadPreservedDirectives(tab, source.Split('\n'));
 
             foreach (var wallDef in stageLoader.wallDefs)
             {
@@ -1005,10 +1102,64 @@ public partial class StageEditorPhase
             tab.FlameColors = stageLoader.FlameColors;
 
             // Add tab and activate it
-            _tabs.Add(tab);
+            var previousTabIndex = _activeTabIndex;
+
+            if (sourceEdit is { Document: var replaced })
+            {
+                CopyStageView(replaced, tab);
+                _tabs[_activeTabIndex] = tab;
+            }
+            else
+            {
+                _tabs.Add(tab);
+                _activeTabIndex = _tabs.Count - 1;
+            }
+
+            try
+            {
+                if (importedStage is not null)
+                {
+                    tab.MusicPath = SaveImportedMusic(importedStage, tab.MusicPath);
+                    tab.RemasteredMusicPath = SaveImportedMusic(importedStage, tab.RemasteredMusicPath);
+                    VFS.WriteAllBytesAtomic(path, Encoding.UTF8.GetBytes(BuildStageText()!), overwrite: false);
+                }
+
+                if (source is not null)
+                {
+                    tab.SourceText = source;
+                    tab.SourceBaseline = BuildStageText();
+                }
+
+                if (sourceEdit is not null)
+                    WriteStageSource(tab, sourceEdit.Text);
+            }
+            catch
+            {
+                if (sourceEdit is { Document: var original })
+                    _tabs[_activeTabIndex] = original;
+                else
+                    _tabs.RemoveAt(_activeTabIndex);
+                _activeTabIndex = previousTabIndex;
+
+                throw;
+            }
+
             tab.StageRenderer.Adopt();
             pendingTab = null;
-            _activeTabIndex = _tabs.Count - 1;
+            previousEnvironment = null;
+
+            if (sourceEdit is { Document: var old })
+            {
+                if (_rendererRequests.Remove(old, out var request))
+                    request.Cancel();
+                DisposeStageTab(old);
+                _undoStack.Clear();
+                _redoStack.Clear();
+                StopMusicPreview(notify: false);
+                _pendingPlacementPartIndex = -1;
+                _hasValidPlacementPos = false;
+                UpdateCameraPosition();
+            }
 
             // Recreate scene at the very end to ensure it has the final clean pieces array
             RecreateScene();
@@ -1017,12 +1168,19 @@ public partial class StageEditorPhase
             RebuildAllWalls();
 
             Logging.Info($"Loaded stage: {tab.Stage.Name}");
+            Touch();
         }
         catch (Exception ex)
         {
             await LoadingWork.NextFrame;
             pendingTab?.StageRenderer?.Dispose();
             pendingTab?.Scene?.Dispose();
+            if (previousEnvironment is not null && ReferenceEquals(ActiveTab, previousEnvironment))
+                ApplyTabWorldValuesToWorld();
+
+            if (importedStage is not null || sourceEdit is not null)
+
+                throw;
 
             if (_editorDisposed || ex is OperationCanceledException)
 
@@ -1035,6 +1193,59 @@ public partial class StageEditorPhase
             await LoadingWork.NextFrame;
             _openingStages.Remove(stageFileName);
         }
+    }
+
+    private static void CopyStageView(StageEditorTab from, StageEditorTab to)
+    {
+        to.CameraPosition = from.CameraPosition;
+        to.CameraYaw = from.CameraYaw;
+        to.CameraPitch = from.CameraPitch;
+        to.CameraDistance = from.CameraDistance;
+        to.ViewMode = from.ViewMode;
+        to.TopDownHeight = from.TopDownHeight;
+        to.TopDownOrtho = from.TopDownOrtho;
+        to.TopDownPanPosition = from.TopDownPanPosition;
+    }
+
+    private static List<string> EmbedImportedParts(StageLoader stage, HashSet<string> stockParts)
+    {
+        var directives = new List<string>();
+        var embedded = new HashSet<Rad3d>(ReferenceEqualityComparer.Instance);
+
+        foreach (var placement in stage.pieces)
+        {
+            var part = placement.Object;
+
+            if (placement.Type == PiecePlacementType.Pile || placement.IsWall || stockParts.Contains(part.FileName)
+                || !embedded.Add(part))
+
+                continue;
+
+            part.FileName = $"imported-part-{directives.Count + 1}";
+            var model = LegacyAssetImporter.EncodeEmbeddedRad(RadModelSource.Write(part, isCar: false));
+            directives.Add($"amodel({part.FileName},{model})");
+        }
+
+        return directives;
+    }
+
+    private static string SaveImportedMusic(StageLoader stage, string path)
+    {
+        if (stage.EmbeddedMusic?.TryGetValue(path, out var bytes) != true)
+
+            return path;
+        var extension = Path.GetExtension(path);
+
+        if (extension.Length is < 2 or > 12 || !extension.Skip(1).All(char.IsAsciiLetterOrDigit))
+
+            throw new InvalidDataException("The embedded soundtrack has an invalid file extension.");
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+        var local = $"custom/archive-{hash}{extension.ToLowerInvariant()}";
+        var file = $"data/music/{local}";
+        if (!VFS.FileExists(file))
+            VFS.WriteAllBytesAtomic(file, bytes, overwrite: false);
+
+        return local;
     }
 
     private static bool ShouldPreserveDirective(string line)
@@ -1050,38 +1261,13 @@ public partial class StageEditorPhase
         return false;
     }
 
-    private void LoadPreservedDirectives(StageEditorTab tab, string stageFileName)
+    private static void LoadPreservedDirectives(StageEditorTab tab, IEnumerable<string> lines)
     {
-        tab.PreservedDirectives.Clear();
-
-        var filePath = $"data/stages/user/{stageFileName}.txt";
-
-        if (!VFS.FileExists(filePath))
+        foreach (var rawLine in lines)
         {
-            return;
-        }
-
-        try
-        {
-            foreach (var rawLine in VFS.ReadAllLines(filePath))
-            {
-                var line = rawLine.Trim();
-
-                if (string.IsNullOrEmpty(line))
-                {
-                    continue;
-                }
-
-                if (ShouldPreserveDirective(line))
-                {
-                    tab.PreservedDirectives.Add(line);
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            SentrySdk.CaptureException(ex);
-            Logging.Warning($"Failed to load preserved directives from '{filePath}': {ex.Message}");
+            var line = rawLine.Trim();
+            if (ShouldPreserveDirective(line))
+                tab.PreservedDirectives.Add(line);
         }
     }
 

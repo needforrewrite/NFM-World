@@ -37,6 +37,23 @@ public class EmbeddedStageModelTests
     private static string Encode(string rad) => Convert.ToBase64String(ZLib(Encoding.UTF8.GetBytes(rad)));
 
     [TestMethod]
+    public void ReconstructedStagePiece_LoadsFromEmbeddedModelDirective()
+    {
+        var model = RadParser.ParseRad(RadText);
+        var source = RadModelSource.Write(model, isCar: false);
+        var encoded = LegacyAssetImporter.EncodeEmbeddedRad(source);
+        var stage = StageLoader.FromLines("import-test", [
+            $"amodel(imported-part-1,{encoded})",
+            "set(imported-part-1,0,0,0)"
+        ]);
+
+        var restored = stage.pieces.Single().Object;
+        Assert.AreEqual("imported-part-1", restored.FileName);
+        Assert.AreEqual((double)model.Boxes[0].Radius.Z, (double)restored.Boxes[0].Radius.Z, 0.01);
+        Assert.IsFalse(restored.Stats.HasMaxmag);
+    }
+
+    [TestMethod]
     public void Amodel2_JoinsContinuationLines()
     {
         var base64 = Encode(RadText);

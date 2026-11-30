@@ -95,8 +95,8 @@ public static class TimeTrialEndpoints
 
                     return Results.BadRequest(new { error = "Replay exceeds the size limit." });
 
-                var stagePath = stageAsset is null ? $"stock:{stageHash}" : Path.Combine(storage.Root, stageAsset.StoragePath);
-                var carPath = carAsset is null ? $"stock:{carHash}" : Path.Combine(storage.Root, carAsset.StoragePath);
+                var stagePath = await ReplayAssetPathAsync(db, storage, stageAsset, stageHash, stageName, AssetType.Stage, ct);
+                var carPath = await ReplayAssetPathAsync(db, storage, carAsset, carHash, carName, AssetType.Car, ct);
 
                 await using var received = file.OpenReadStream();
                 var stored = await StoreAndValidateAsync(
@@ -302,6 +302,33 @@ public static class TimeTrialEndpoints
     /// byte-for-byte the file that later gets served. The name is content-addressed, so a
     /// rejected replay leaves nothing behind once it is deleted.
     /// </summary>
+    private static async Task<string> ReplayAssetPathAsync(
+        ArchiveDbContext db,
+        FileStorage storage,
+        Asset? asset,
+        string hash,
+        string identity,
+        AssetType type,
+        CancellationToken ct
+    )
+    {
+        if (asset is not null)
+
+            return Path.Combine(storage.Root, asset.StoragePath);
+
+        if (identity == RadpackReader.ArchivePrefix + hash)
+        {
+            var stockPath = await db.StockAssets.Where(stock => stock.ContentHash == hash && stock.Type == type && stock.IsListed)
+                .Select(stock => stock.StoragePath).FirstOrDefaultAsync(ct);
+
+            if (stockPath is not null)
+
+                return Path.Combine(storage.Root, stockPath);
+        }
+
+        return $"stock:{hash}";
+    }
+
     private static async Task<StoredReplay> StoreAndValidateAsync(
         ArchiveDbContext db,
         ValidatorRunner validator,

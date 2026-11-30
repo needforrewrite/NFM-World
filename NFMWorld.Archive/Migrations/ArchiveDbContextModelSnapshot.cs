@@ -105,6 +105,108 @@ namespace NFMWorld.Archive.Migrations
             );
 
             modelBuilder.Entity(
+                "NFMWorld.Archive.Data.AssetList",
+                b =>
+                {
+                    b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                    .HasMaxLength(4000)
+                    .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsPublic")
+                    .HasColumnType("INTEGER");
+
+                    b.Property<byte?>("Kind")
+                    .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("TEXT");
+
+                    b.Property<string>("PublicId")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsPublic");
+
+                    b.HasIndex("PublicId")
+                    .IsUnique();
+
+                    b.ToTable("AssetLists");
+                }
+            );
+
+            modelBuilder.Entity(
+                "NFMWorld.Archive.Data.AssetListEntry",
+                b =>
+                {
+                    b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                    b.Property<int?>("AssetId")
+                    .HasColumnType("INTEGER");
+
+                    b.Property<int>("ListId")
+                    .HasColumnType("INTEGER");
+
+                    b.Property<int>("Position")
+                    .HasColumnType("INTEGER");
+
+                    b.Property<string>("StockHash")
+                    .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("StockHash");
+
+                    b.HasIndex("ListId", "AssetId")
+                    .IsUnique();
+
+                    b.HasIndex("ListId", "StockHash")
+                    .IsUnique();
+
+                    b.ToTable("AssetListEntries", t => t.HasCheckConstraint(
+                        "CK_AssetListEntries_AssetSource",
+                        "(AssetId IS NULL) <> (StockHash IS NULL)"
+                    )
+                    );
+                }
+            );
+
+            modelBuilder.Entity(
+                "NFMWorld.Archive.Data.StockAsset",
+                b =>
+                {
+                    b.Property<string>("ContentHash").HasColumnType("TEXT");
+                    b.Property<string>("GameId").IsRequired().HasColumnType("TEXT");
+                    b.Property<bool>("IsListed").HasColumnType("INTEGER");
+                    b.Property<bool>("IsShipped").HasColumnType("INTEGER");
+                    b.Property<string>("Name").IsRequired().HasColumnType("TEXT");
+                    b.Property<long>("SizeBytes").HasColumnType("INTEGER");
+                    b.Property<string>("StoragePath").IsRequired().HasColumnType("TEXT");
+                    b.Property<byte>("Type").HasColumnType("INTEGER");
+                    b.HasKey("ContentHash");
+                    b.ToTable("StockAssets");
+                }
+            );
+
+            modelBuilder.Entity(
                 "NFMWorld.Archive.Data.AuthAudit",
                 b =>
                 {
@@ -600,6 +702,42 @@ namespace NFMWorld.Archive.Migrations
                     .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Owner");
+                }
+            );
+
+            modelBuilder.Entity(
+                "NFMWorld.Archive.Data.AssetListEntry",
+                b =>
+                {
+                    b.HasOne("NFMWorld.Archive.Data.Asset", "Asset")
+                    .WithMany()
+                    .HasForeignKey("AssetId")
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("NFMWorld.Archive.Data.StockAsset", "StockAsset")
+                    .WithMany()
+                    .HasForeignKey("StockHash")
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("NFMWorld.Archive.Data.AssetList", "List")
+                    .WithMany("Entries")
+                    .HasForeignKey("ListId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                    b.Navigation("Asset");
+
+                    b.Navigation("List");
+
+                    b.Navigation("StockAsset");
+                }
+            );
+
+            modelBuilder.Entity(
+                "NFMWorld.Archive.Data.AssetList",
+                b =>
+                {
+                    b.Navigation("Entries");
                 }
             );
 

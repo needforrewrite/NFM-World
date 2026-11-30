@@ -37,6 +37,17 @@ public readonly partial record struct PiecePlacement(
     // Set on the pieces a maxr/maxl/maxt/maxb line generates, so converging walls move their own side.
     [property: TightPackOrder(10), PluginVisible]
     WallDirection? WallSide = null
+)
+{
+    [TightPackIgnore] public PlacementText? TextSource { get; init; }
+}
+
+public readonly record struct PlacementText(
+    PiecePlacementType Type,
+    string? NumericId,
+    int ModelOffset,
+    string Suffix,
+    bool FloatHeight
 );
 
 [PluginVisible]
@@ -165,8 +176,8 @@ public partial class StageLoader
     [TightPackOrder(6), PluginVisible] public string Name = "hogan rewish";
     [TightPackOrder(7), PluginVisible] public int indexOffset = 10;
 
-    private bool swapYandRot = false;
-    private bool reverseChkY = false;
+    [TightPackIgnore] public bool SwapYAndRotation { get; private set; }
+    [TightPackIgnore] public bool ReverseCheckpointY { get; private set; }
 
     // left
     [TightPackOrder(8), PluginVisible] public int Sx;
@@ -249,6 +260,14 @@ public partial class StageLoader
     /// </summary>
     public static StageLoader FromLines(string stageName, IEnumerable<string> stageLines)
         => new(stageName, stageName, stageLines);
+
+    public StageLoader WithoutRemasteredMusic()
+    {
+        var copy = (StageLoader)MemberwiseClone();
+        copy.remasteredMusicPath = "";
+
+        return copy;
+    }
 
     /// <summary>
     /// The <c>archive/&lt;sha256&gt;</c> models a stage's placement lines refer to. A piece is
@@ -594,12 +613,12 @@ public partial class StageLoader
 
                 else if (line.StartsWith("swapRotY"))
                 {
-                    swapYandRot = true;
+                    SwapYAndRotation = true;
                 }
 
                 else if (line.StartsWith("reverseChkY"))
                 {
-                    reverseChkY = true;
+                    ReverseCheckpointY = true;
                 }
 
                 else if (line.StartsWith("set") || line.StartsWith("fset"))
@@ -628,10 +647,11 @@ public partial class StageLoader
                         );
                     }
 
-                    var absoluteY = setPrefix == "fset" || swapYandRot;
+                    var floatCompat = setPrefix == "fset";
+                    var absoluteY = floatCompat || SwapYAndRotation;
                     var setheight = (double)World.Ground;
 
-                    var hasCustomY = line.Split(',').Length >= 5;
+                    var hasCustomY = HasPlacementHeight(line);
 
                     if (hasCustomY)
                     {
@@ -712,6 +732,7 @@ public partial class StageLoader
                     else if (line.Contains(")nfmw_Reset"))
                         obj = obj with { NodeKind = AiNodeKind.Reset };
 
+                    obj = obj with { TextSource = ReadPlacementText(obj.Type, setModel, line, floatCompat) };
                     pieces.Add(obj);
                     // if (Medium.Loadnew)
                     // {
@@ -727,7 +748,9 @@ public partial class StageLoader
                     var ymult = -1;
                     var isAirCheckpoint = false;
 
-                    if (!TryGetPieceToPlace(Utility.GetString(chkPrefix, line, 0), out var mesh))
+                    var chkModel = Utility.GetString(chkPrefix, line, 0);
+
+                    if (!TryGetPieceToPlace(chkModel, out var mesh))
 
                         continue;
 
@@ -737,19 +760,19 @@ public partial class StageLoader
                         isAirCheckpoint = true;
                     }
 
-                    if (reverseChkY)
+                    if (ReverseCheckpointY)
                     {
                         ymult = 1;
                     }
 
                     var chkheight = (double)World.Ground;
 
-                    var rotPlace = floatCompat || swapYandRot ? 4 : 3;
+                    var rotPlace = floatCompat || SwapYAndRotation ? 4 : 3;
 
                     f64AngleSingle rotation = f64AngleSingle.FromDegrees(Utility.GetInt(chkPrefix, line, rotPlace));
 
                     // Check if optional Y coordinate is provided (5 parameters instead of 4)
-                    var hasCustomY = line.Split(',').Length >= 5;
+                    var hasCustomY = HasPlacementHeight(line);
 
                     if (hasCustomY)
                     {
@@ -758,7 +781,7 @@ public partial class StageLoader
                             // fchk: the height is absolute and precedes the angle.
                             chkheight = Utility.GetFloat(chkPrefix, line, 3);
                         }
-                        else if (swapYandRot)
+                        else if (SwapYAndRotation)
                         {
                             chkheight = Utility.GetFloat(chkPrefix, line, 3) * ymult * -1;
                         }
@@ -780,6 +803,7 @@ public partial class StageLoader
                         new f64Euler(rotation, f64AngleSingle.ZeroAngle, f64AngleSingle.ZeroAngle),
                         AiNodeKind.CheckPoint
                     );
+                    obj = obj with { TextSource = ReadPlacementText(obj.Type, chkModel, line, floatCompat) };
                     pieces.Add(obj);
 
                     // CheckPoints.X[CheckPoints.N] = Utility.GetInt("chk", astring, 1);
@@ -802,7 +826,9 @@ public partial class StageLoader
                 }
                 else if (line.StartsWith("fix"))
                 {
-                    if (!TryGetPieceToPlace(Utility.GetString("set", line, 0), out var mesh))
+                    var fixModel = Utility.GetString("fix", line, 0);
+
+                    if (!TryGetPieceToPlace(fixModel, out var mesh))
 
                         continue;
 
@@ -827,6 +853,7 @@ public partial class StageLoader
                         fix = fix with { IsSpecial = true };
                     }
 
+                    fix = fix with { TextSource = ReadPlacementText(fix.Type, fixModel, line, false) };
                     pieces.Add(fix);
 
                     currentGroup.Pieces.Add(fix);
@@ -1388,6 +1415,27 @@ public partial class StageLoader
             // A stage's embedded model is untrusted input; it must not take the stage down.
             Logging.Error($"Could not parse embedded stage model '{label}': {ex.Message}");
         }
+    }
+
+    private static bool HasPlacementHeight(string line)
+    {
+        var end = line.IndexOf(')');
+        var args = end < 0 ? line.AsSpan() : line.AsSpan(0, end);
+
+        return args.Count(',') >= 4;
+    }
+
+    private PlacementText ReadPlacementText(PiecePlacementType type, string id, string line, bool floatHeight)
+    {
+        var end = line.IndexOf(')');
+
+        return new PlacementText(
+            type,
+            int.TryParse(id, out _) ? id : null,
+            indexOffset,
+            end < 0 ? "" : line[(end + 1)..],
+            floatHeight
+        );
     }
 
     private bool TryGetPieceToPlace(string setstring, out Rad3d mesh)

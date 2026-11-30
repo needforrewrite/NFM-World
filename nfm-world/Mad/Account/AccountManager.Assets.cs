@@ -1,8 +1,11 @@
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 using NFMWorldLibrary.Accounts;
+using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.Accounts;
@@ -42,6 +45,74 @@ public sealed record OwnedAssetPage(IReadOnlyList<OwnedAsset> Items, int? NextCu
 public sealed partial class AccountManager
 {
     private const int OwnedPageSize = 100;
+
+    internal async Task<byte[]> DownloadOwnedAssetAsync(OwnedAsset asset, CancellationToken ct)
+    {
+        if (ActiveAccount is not { } account)
+
+            throw new InvalidOperationException("Sign in to import one of your uploads.");
+        if (asset.SizeBytes is <= 0 or > RadpackLimits.MaxCompressedBytes)
+
+            throw new InvalidDataException("The upload exceeds the model or stage size limit.");
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_baseUri, $"assets/mine/{asset.Id}/content"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", account.Token);
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            // An older Archive can still serve published uploads by their content hash.
+
+            if (asset.IsPublic && !asset.IsTakedown && (asset.ReviewStatus is null or "Verified" or "Legacy"))
+            {
+                using var archive = new ArchiveContentClient(_baseUri.AbsoluteUri, _http);
+
+                try
+                {
+                    var publishedBytes = await archive.DownloadAsync(asset.ContentHash, (int)asset.SizeBytes, ct);
+
+                    if (publishedBytes.Length != asset.SizeBytes)
+
+                        throw new InvalidDataException("The upload changed. Browse your uploads again to refresh the list.");
+
+                    return publishedBytes;
+                }
+                catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+                {
+                    throw new InvalidOperationException(
+                        "The published file is unavailable. Browse your uploads again to refresh the list.",
+                        ex
+                    );
+                }
+            }
+
+            throw new InvalidOperationException(
+                "The Archive could not provide this upload. Hidden or unpublished uploads require private download support on the Archive server."
+            );
+        }
+
+        response.EnsureSuccessStatusCode();
+
+        if (response.Content.Headers.ContentLength is { } size && size != asset.SizeBytes)
+
+            throw new InvalidDataException("The upload changed. Browse your uploads again to refresh the list.");
+
+        await using var stream = await response.Content.ReadAsStreamAsync(ct);
+        var bytes = new byte[(int)asset.SizeBytes];
+        await stream.ReadExactlyAsync(bytes, ct);
+        var extra = new byte[1];
+
+        if (await stream.ReadAsync(extra, ct) != 0
+            || !string.Equals(
+                Convert.ToHexStringLower(SHA256.HashData(bytes)),
+                asset.ContentHash,
+                StringComparison.OrdinalIgnoreCase
+            ))
+
+            throw new InvalidDataException("The upload changed. Browse your uploads again to refresh the list.");
+
+        return bytes;
+    }
 
     public async Task<int?> GetAssetUploadLimitAsync()
     {

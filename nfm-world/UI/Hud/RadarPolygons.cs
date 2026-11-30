@@ -1,6 +1,5 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
-using LibTessDotNet;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorldLibrary.Hud;
 
@@ -44,7 +43,7 @@ internal static class RadarPolygons
 
             for (var j = 0; j < 3; j++)
             {
-                var vertex = batch.Triangles[i, j];
+                var vertex = vertices[j];
                 var p = RadarMap.ToRadar(vertex.X, vertex.Y, clientX, clientZ, sin, cos, centerX, centerY, size, range);
                 minX = MathF.Min(minX, p.X);
                 maxX = MathF.Max(maxX, p.X);
@@ -75,15 +74,12 @@ internal static class RadarPolygons
     {
         public readonly RadarPolygonIndex Index;
 
-        // Stage surfaces are already triangles. Tessellate exceptional polygons only once.
-        public readonly Vector2[,] Triangles;
         public Vector2[] Positions = [];
         public Color[] Colors = [];
 
         public Batch(IReadOnlyList<MinimapPolygon> polygons)
         {
             Index = new RadarPolygonIndex(polygons);
-            Triangles = new Vector2[polygons.Count, 3];
         }
 
         public void EnsureCapacity(int count)
@@ -94,25 +90,6 @@ internal static class RadarPolygons
             var capacity = Math.Max(count, Math.Max(Positions.Length * 2, 256));
             Array.Resize(ref Positions, capacity);
             Array.Resize(ref Colors, capacity);
-        }
-
-        private static Vector2[] Tessellate(IReadOnlyList<(float X, float Z)> vertices)
-        {
-            var contour = new ContourVertex[vertices.Count];
-            for (var i = 0; i < vertices.Count; i++)
-                contour[i] = new ContourVertex(new Vec3(vertices[i].X, vertices[i].Z, 0));
-            var tess = new Tess();
-            tess.AddContour(contour);
-            tess.Tessellate(WindingRule.NonZero, ElementType.Polygons, 3, null, new Vec3(0, 0, 1));
-            var result = new Vector2[tess.ElementCount * 3];
-
-            for (var i = 0; i < result.Length; i++)
-            {
-                var p = tess.Vertices[tess.Elements[i]].Position;
-                result[i] = new Vector2(p.X, p.Y);
-            }
-
-            return result;
         }
     }
 }

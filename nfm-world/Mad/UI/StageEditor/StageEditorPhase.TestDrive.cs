@@ -30,6 +30,15 @@ public partial class StageEditorPhase
             return;
         }
 
+        if (tab.CodeDraft is not null)
+        {
+            OpenStageCode();
+            _stageCodeError.Value = "Save the code draft before starting a test drive.";
+            Touch();
+
+            return;
+        }
+
         if (tab.HasUnsavedChanges)
         {
             _showTestDriveSaveDialog = true;

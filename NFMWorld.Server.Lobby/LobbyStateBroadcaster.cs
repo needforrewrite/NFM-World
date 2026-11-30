@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using NFMWorldLibrary.Multiplayer.Packets.S2C;
 
 namespace NFMWorldLibrary.Multiplayer;
@@ -18,6 +17,7 @@ public class LobbyStateBroadcaster(
         foreach (var (clientIndex, player) in players.All)
         {
             if (!player.IsAuthenticated || player.AccountId <= 0)
+
                 continue;
 
             var packet = BuildSnapshot(player.Id);
@@ -30,13 +30,14 @@ public class LobbyStateBroadcaster(
     {
         var accountId = players.Get(playerId)?.AccountId ?? 0;
         var playerList = new List<ServerSidePlayerInfo>();
-        var sessionList = new List<S2C_LobbyState.GameSession>();
 
         foreach (var (id, client) in players.All)
         {
             // A connection that has not authenticated yet is not a player: listing it showed
             // the registry's placeholder name until the handshake finished.
+
             if (!client.IsAuthenticated || client.AccountId <= 0)
+
                 continue;
 
             playerList.Add(
@@ -53,38 +54,11 @@ public class LobbyStateBroadcaster(
             );
         }
 
-        foreach (var (_, session) in sessions.All)
-        {
-            // Copy the live membership dictionaries: the packet is serialized off-thread
-            // while joins and leaves mutate them.
-            var players = new ConcurrentDictionary<byte, Guid>(session.Players);
-            var bots = new Dictionary<byte, ServerSidePlayerInfo>(session.Bots);
-
-            sessionList.Add(
-                new S2C_LobbyState.GameSession
-                {
-                    Id = session.Id,
-                    CreatorId = session.CreatorId,
-                    CreatorName = session.CreatorName,
-                    StageName = session.StageName,
-                    MaxPlayers = session.MaxPlayers,
-                    Players = players,
-                    State = session.State,
-                    Gamemode = session.Gamemode,
-                    GamemodeParameters = new Dictionary<string, string>(session.GamemodeParameters),
-                    Bots = bots,
-                    FinalStandings = [.. session.FinalStandings],
-                    ClosesAtUnixMs = session.ClosesAtUnixMs,
-                    RequiresInvite = session.RemovedAccounts.ContainsKey(accountId)
-                }
-            );
-        }
-
         return new S2C_LobbyState
         {
             ClientId = playerId,
             Players = playerList,
-            ActiveSessions = sessionList
+            ActiveSessions = sessions.SnapshotSessions(accountId)
         };
     }
 }

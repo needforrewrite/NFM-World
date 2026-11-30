@@ -26,6 +26,17 @@ using f64Vector3 = FixedMathSharp.Vector3d;
 [assembly: GamemodeConfigPropertyOption("constraint", Label = "Both", Value = "both")]
 
 [assembly: GamemodeConfigProperty(
+    Name = "ghost_racing",
+    Type = typeof(string),
+    Label = "Ghost racing",
+    Description = "Cars pass through each other while racing.",
+    VisibleWhenProperty = "constraint",
+    VisibleWhenValue = "racing"
+)]
+[assembly: GamemodeConfigPropertyOption("ghost_racing", Label = "Off", Value = "off")]
+[assembly: GamemodeConfigPropertyOption("ghost_racing", Label = "On", Value = "on")]
+
+[assembly: GamemodeConfigProperty(
     Name = "laps",
     Type = typeof(string),
     Label = "Laps",
@@ -188,6 +199,8 @@ public class PvpGamemode : PluginGamemode
             car.Position = new f64Vector3(start.Position.X, start.Position.Y - car.GroundAt, start.Position.Z);
             car.Rotation = start.Rotation;
             player.Car = car;
+            if (!_physics.CarCollisionsEnabled && player != ClientPlayer)
+                ClientCallbacks.GetClientCarCallbacks(car).AlphaOverride = 0.5f;
 
             car.CurrentCheckpoint = 0;
             car.CurrentLap = 0;
@@ -205,6 +218,8 @@ public class PvpGamemode : PluginGamemode
     {
         base.Begin();
         _constraint = RaceConstraint.From(Config);
+        _physics.CarCollisionsEnabled = !IsMultiplayer || !_constraint.Racing || _constraint.Wasting
+                                        || Config?.GetValueOrDefault("ghost_racing") is not "on";
         CurrentStage.Nlaps = PvpRules.Laps(CurrentStage, _constraint, Config);
         _fixesPerHoop = PvpRules.FixesPerHoop(Config);
         for (var i = 0; i < CurrentStage.FixHoops.Count; i++)

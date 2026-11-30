@@ -52,6 +52,11 @@
         <dd><code class="asset-hash">@Model.Asset.ContentHash</code></dd>
     </dl>
 
+    @if (Model.HasSoundtrack && Model.Preview is null)
+    {
+        <partial name="_StageSoundtrack" model="@Model.Asset.ContentHash" />
+    }
+
     <p class="asset-actions">
         <a href="/assets/@Model.Asset.ContentHash" role="button" data-spa="off">Download @Model.Asset.Type</a>
     </p>
@@ -60,6 +65,24 @@
 @if (Model.CanEdit)
 {
     <p><a href="/asset/@Model.Asset.Id/edit" role="button" class="secondary">Edit this upload</a></p>
+}
+
+@section PreviewSupplement {
+    @if (Model.HasSoundtrack && Model.Preview is not null)
+    {
+        <partial name="_StageSoundtrack" model="@Model.Asset.ContentHash" />
+    }
+}
+
+@if (Model.Lists.Count > 0)
+{
+    <h2>Part of</h2>
+    <ul class="asset-list">
+        @foreach (var list in Model.Lists)
+        {
+            <li><a href="/lists/@list.PublicId">@list.Name</a></li>
+        }
+    </ul>
 }
 
 @if (Model.More.Count > 0)

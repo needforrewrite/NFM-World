@@ -81,9 +81,12 @@ public static partial class GarageView
         Action<int> ActivateHome,
         Action<int, int, double> SetColorChannel,
         Action ResetColors,
+        Action<int> ApplyPaintPreset,
+        Func<string, string?> SavePaintPreset,
         Action<bool>? CustomizeTab = null,
         Action<bool>? WheelStyle = null,
-        Action<bool>? PaintInteraction = null
+        Action<bool>? PaintInteraction = null,
+        Func<string, bool>? RequestOnlineThumbnail = null
     );
 
     private static readonly Color MenuBlue = Theme.MenuBlue;
@@ -693,7 +696,7 @@ public static partial class GarageView
             onmouseleave: _ => hovered.Value = false,
             children:
             [
-                CarThumbnail(car.FileName),
+                CarThumbnail(car.FileName, collectionId == OnlineCategory ? actions.RequestOnlineThumbnail : null),
                 Sx.Text(
                     style: () => Sx.WrappingText(
                         fontSize: 14,
@@ -714,7 +717,7 @@ public static partial class GarageView
     /// card holds a placeholder until its bake lands; the per-car signal keeps that swap local
     /// to the one card instead of rebuilding the grid.
     /// </summary>
-    private static Node CarThumbnail(string id)
+    private static Node CarThumbnail(string id, Func<string, bool>? requestOnline = null)
     {
         var ready = CarThumbnails.ReadySignal(id);
 
@@ -732,9 +735,10 @@ public static partial class GarageView
             },
             otherwise: () =>
             {
-                CarThumbnails.RequestKnown(id);
+                if (requestOnline is null)
+                    CarThumbnails.RequestKnown(id);
 
-                return new LoadingSpinner
+                return new CarThumbnailSpinner(id, requestOnline)
                 {
                     Name = "Garage car placeholder " + id,
                     Styles = Sx.Styles(
@@ -747,6 +751,15 @@ public static partial class GarageView
                 };
             }
         );
+    }
+
+    private sealed class CarThumbnailSpinner(string id, Func<string, bool>? requestOnline) : LoadingSpinner
+    {
+        protected override void RenderContent(System.Numerics.Vector2 position, System.Numerics.Vector2 size)
+        {
+            if (requestOnline?.Invoke(id) != false)
+                base.RenderContent(position, size);
+        }
     }
 
     // ── Paint ─────────────────────────────────────────────────────────
@@ -786,6 +799,10 @@ public static partial class GarageView
                                 Sx.Show(
                                     when: () => UiState.Garage.EditingWheels && UiState.Garage.HasCustomWheels.Value,
                                     then: () => WheelChoices(actions)
+                                ),
+                                Sx.Show(
+                                    when: () => !UiState.Garage.EditingWheels,
+                                    then: () => PaintPresets(actions)
                                 ),
                                 Sx.For(
                                     each: () => UiState.Garage.EditingSlots,

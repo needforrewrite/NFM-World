@@ -1,0 +1,45 @@
+@page "/moderation/stock-stages"
+@model NFMWorld.Archive.Pages.Moderation.StockStagesModel
+@{
+    ViewData["Title"] = "Moderation · Retired stock stages";
+}
+
+<h1>Retired stock stages</h1>
+<p><a asp-page="/Moderation/Assets">Back to assets</a></p>
+
+@if (Model.Message is { } message)
+{
+    <p role="status">@message</p>
+}
+
+@if (Model.Stages.Count == 0)
+{
+    <p class="muted">No retired stock stages.</p>
+}
+else
+{
+    <p>These stages are absent from the shipped game files. Removing a stage also removes it from curated lists.</p>
+    <div class="overflow-auto">
+        <table>
+            <thead>
+                <tr><th scope="col">Stage</th><th scope="col">Game ID</th><th scope="col">Lists</th><th scope="col">Action</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var stage in Model.Stages)
+                {
+                    <tr>
+                        <td>@stage.Name</td>
+                        <td><code>@stage.GameId</code></td>
+                        <td>@stage.ListCount</td>
+                        <td>
+                            <form method="post" asp-page-handler="Delete" data-asset-confirmation="delete-stock" data-asset-name="@stage.Name">
+                                <input type="hidden" name="hash" value="@stage.Hash" />
+                                <button type="submit" class="secondary outline">Remove from Archive</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

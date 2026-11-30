@@ -2,6 +2,8 @@
 using System.Text;
 using TightPack;
 using NFMWorldLibrary;
+using NFMWorld.Gameplay;
+using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Multiplayer.HttpMessages;
 
@@ -38,6 +40,48 @@ Console.CancelKeyPress += (_, _) =>
     Logging.Info("[GameMaster] Shutting down...");
     cts.Cancel();
 };
+
+// A game's car pool may be a published archive list. CreateRace is synchronous, so the snapshot
+// is loaded here and kept fresh in the background rather than fetched per request.
+var contentClient = new ArchiveContentClient(
+    Environment.GetEnvironmentVariable("ARCHIVE_URL") ?? ArchiveEndpoint.Url
+);
+
+try
+{
+    await MultiplayerCarLists.RefreshAsync(contentClient, cts.Token);
+}
+catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+{
+    Logging.Info($"[GameMaster] Could not load Archive car lists: {ex.Message}");
+}
+
+_ = Task.Run(
+    async () =>
+    {
+        while (!cts.IsCancellationRequested)
+        {
+            try
+            {
+                await MultiplayerCarLists.RefreshAsync(contentClient, cts.Token);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                Logging.Info($"[GameMaster] Could not load Archive car lists: {ex.Message}");
+            }
+
+            try
+            {
+                await Task.Delay(TimeSpan.FromMinutes(1), cts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+        }
+    },
+    cts.Token
+);
 
 try
 {

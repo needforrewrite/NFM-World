@@ -157,35 +157,34 @@
     <Target Name="PublishPlugins"
             BeforeTargets="ComputeResolvedFilesToPublishList"
             DependsOnTargets="BuildPlugins">
+        <!-- The glob roots are expanded in a property, not in the item's Include: metadata
+             references inside an ItemGroup in a target resolve against the item the target is
+             batched over, so a literal `%(Plugin.PluginDirectory)` there would also make
+             `%(Filename)` name the plugin ("Rocket") instead of the file. In a transform the
+             metadata names are unqualified. -->
+        <PropertyGroup>
+            <_PluginPublishSpecs>@(Plugin->'$(PluginOutputRoot)data/%(PluginDirectory)/%(PluginId)/**/*')</_PluginPublishSpecs>
+        </PropertyGroup>
         <ItemGroup>
-            <!-- Read from the output of the project that built the plugins (PluginOutputRoot),
-                 not from this host's, and not from the plugin's own bin, which still holds
-                 the original assembly name rather than the shipped one. `**` rather than `*`
-                 because only the recursive wildcard fills in RecursiveDir, which carries the
-                 kind and id.
-
-                 A private item type, updated with a qualified self-reference, rather than
-                 setting RelativePath directly on ResolvedFileToPublish: that item already has
-                 RelativePath from the SDK, so `%(Filename)` there is a self-reference and MSBuild
-                 applies it over every existing publish item instead of just these.
-
-                 Built from @(Plugin) rather than a wildcard: the shipped file name is a
-                 per-item property (gamemode.dll, ai.dll), which a single glob can only
-                 approximate, and a wildcard would also sweep in the .luau scripts that
-                 the data/** copy already publishes. -->
-            <PluginPublish Include="$(PluginOutputRoot)data/%(Plugin.PluginDirectory)/%(Plugin.PluginId)/%(Plugin.PluginFileName).dll">
+            <!-- Everything in the plugin's own destination folder, which Plugin.props writes with
+                 only that plugin's files under the shipped names - the assembly is already renamed
+                 there. Naming gamemode.dll and its .pdb explicitly published nothing else, so a
+                 release shipped a Rocket gamemode without sound/ while a plain build had it (its
+                 copy is the whole folder). -->
+            <PluginPublish Include="$(_PluginPublishSpecs)">
                 <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-                <RelativePath>data/%(Plugin.PluginDirectory)/%(Plugin.PluginId)/%(Plugin.PluginFileName).dll</RelativePath>
-                <!-- A single-file publish would gather this into the app's bundle and delete it from
-                     the folder, and none is loadable from there: GamemodeFactory opens the plugin by
-                     path into its own AssemblyLoadContext. -->
+                <!-- A single-file publish would gather these into the app's bundle and delete them
+                     from the folder, and none is loadable from there: GamemodeFactory opens the
+                     plugin by path into its own AssemblyLoadContext, and its assets are read
+                     through the VFS from disk. -->
                 <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
             </PluginPublish>
-            <PluginPublish Include="$(PluginOutputRoot)data/%(Plugin.PluginDirectory)/%(Plugin.PluginId)/%(Plugin.PluginFileName).pdb"
-                           Condition="Exists('$(PluginOutputRoot)data/%(Plugin.PluginDirectory)/%(Plugin.PluginId)/%(Plugin.PluginFileName).pdb')">
-                <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-                <RelativePath>data/%(Plugin.PluginDirectory)/%(Plugin.PluginId)/%(Plugin.PluginFileName).pdb</RelativePath>
-                <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+        </ItemGroup>
+        <ItemGroup>
+            <!-- Separate ItemGroup: an item's own metadata is not readable in the one that creates
+                 it. RelativePath is relative to the publish root, not to the plugin folder. -->
+            <PluginPublish Update="@(PluginPublish)">
+                <RelativePath>$([MSBuild]::MakeRelative($(PluginOutputRoot), %(FullPath)))</RelativePath>
             </PluginPublish>
             <ResolvedFileToPublish Include="@(PluginPublish)" />
         </ItemGroup>

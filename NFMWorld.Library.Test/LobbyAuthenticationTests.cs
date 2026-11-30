@@ -77,10 +77,10 @@ public class LobbyAuthenticationTests
         }
     }
 
-    private static HttpResponseMessage Account() => new(HttpStatusCode.OK)
+    private static HttpResponseMessage Account(int id = 42) => new(HttpStatusCode.OK)
     {
         Content = JsonContent.Create(
-            new ArchiveAccount(42, "account-name", UserRole.User, 0, false, null, null, null, false, null, null)
+            new ArchiveAccount(id, "account-name", UserRole.User, 0, false, null, null, null, false, null, null)
         )
     };
 
@@ -188,6 +188,64 @@ public class LobbyAuthenticationTests
         Assert.AreEqual("nfmm/other-car", Snapshot(transport).Players.Single().CarName);
         Assert.HasCount(1, Snapshot(transport).ActiveSessions);
         lobby.Stop();
+    }
+
+    [TestMethod]
+    public void RuleChanges_AnnounceInGameChatAndInvalidateReadiness()
+    {
+        var transport = new StubTransport();
+        var accountId = 42;
+        var lobby = new GameOrchestrator(transport, Archive(new StubArchive(() => Task.FromResult(Account(accountId++)))));
+
+        try
+        {
+            foreach (uint client in new uint[] { 1, 2, 3 })
+            {
+                transport.Connect(client);
+                transport.Receive(client, new C2S_Authenticate { Token = $"token-{client}" });
+            }
+
+            var create = Create();
+            create.GameModeParameters["walls"] = "off";
+            transport.Receive(1, create);
+            var game = Snapshot(transport).ActiveSessions.Single();
+            transport.Receive(2, new C2S_JoinSession { SessionId = game.Id });
+
+            var ready = new C2S_LobbyPlayerReadyState { SessionId = game.Id, IsReady = true, ReadyRevision = game.ReadyRevision };
+            transport.Receive(1, ready);
+            transport.Receive(2, ready);
+            Assert.HasCount(2, Snapshot(transport).ActiveSessions.Single().ReadyPlayers);
+
+            transport.Receive(2, ready with { IsReady = false });
+            CollectionAssert.AreEqual(
+                new[] { Snapshot(transport).ClientId },
+                Snapshot(transport).ActiveSessions.Single().ReadyPlayers
+            );
+            transport.Receive(2, ready);
+
+            transport.Sent.Clear();
+            transport.Receive(1, new C2S_SetGameRule { SessionId = game.Id, Name = "walls", Value = "1" });
+            var updated = Snapshot(transport).ActiveSessions.Single();
+            Assert.AreEqual("1", updated.GamemodeParameters["walls"]);
+            Assert.IsEmpty(updated.ReadyPlayers);
+            Assert.AreNotEqual(game.ReadyRevision, updated.ReadyRevision);
+            var notices = transport.Sent.Where(entry => entry.Packet is S2C_LobbyChatMessage chat
+                                                        && chat.SessionId == game.Id && chat.Message
+                .Contains("changed the game rules")
+            ).ToArray();
+            CollectionAssert.AreEquivalent(new uint[] { 1, 2 }, notices.Select(entry => entry.Client).ToArray());
+
+            transport.Receive(2, ready);
+            Assert.IsEmpty(Snapshot(transport).ActiveSessions.Single().ReadyPlayers);
+            transport.Receive(2, ready with { ReadyRevision = updated.ReadyRevision });
+            Assert.HasCount(1, Snapshot(transport).ActiveSessions.Single().ReadyPlayers);
+            transport.Receive(2, Identity());
+            Assert.IsEmpty(Snapshot(transport).ActiveSessions.Single().ReadyPlayers);
+        }
+        finally
+        {
+            lobby.Stop();
+        }
     }
 
     /// <summary>

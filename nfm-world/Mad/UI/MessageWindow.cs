@@ -28,20 +28,32 @@ public class MessageWindow
         Custom3
     }
 
+    private const int CheckboxSelection = -1;
+
+    private sealed record Checkbox(string Label, Signal<bool> Checked);
+
     private sealed record Message(
         string Title,
         Func<string> Text,
         string[] Labels,
         MessageResult[] Results,
-        Action<MessageResult>? Callback);
+        Action<MessageResult>? Callback,
+        Checkbox? Option);
 
     private readonly Signal<Message?> _message = new(null);
     private readonly Signal<int> _selected = new(0);
+    private readonly Signal<bool> _showKeyboardSelection = new(false);
     public bool IsOpen => _message.Value is not null;
     public View? ActiveView { get; private set; }
 
     public void ShowMessage(string title, string message, Action<MessageResult>? callback = null)
         => Show(title, () => message, ["OK"], [MessageResult.OK], callback);
+
+    public void ShowMessageWithCheckbox(string title, string message, string label, Action<bool> completed)
+    {
+        var option = new Checkbox(label, new Signal<bool>(false));
+        Show(title, () => message, ["OK"], [MessageResult.OK], _ => completed(option.Checked.Value), option: option);
+    }
 
     public void ShowYesNo(string title, string message, Action<MessageResult>? callback = null)
         => Show(title, () => message, ["Yes", "No"], [MessageResult.Yes, MessageResult.No], callback, 1);
@@ -83,12 +95,14 @@ public class MessageWindow
         string[] labels,
         MessageResult[] results,
         Action<MessageResult>? callback,
-        int selected = 0
+        int selected = 0,
+        Checkbox? option = null
     )
     {
         FocusManager.ClearFocus();
         _selected.Value = selected;
-        _message.Value = new Message(title, text, labels, results, callback);
+        _showKeyboardSelection.Value = false;
+        _message.Value = new Message(title, text, labels, results, callback, option);
     }
 
     public void Close()
@@ -110,15 +124,24 @@ public class MessageWindow
         if (_message.Value is not { } message)
 
             return false;
+
         if (key == Key.Escape)
             Complete(message.Results.Length == 1 ? message.Results[0] : MessageResult.Cancel);
         else if (key is (Key.Left or Key.Right or Key.Up or Key.Down or Key.Tab) && message.Labels.Length > 0)
-            _selected.Value = (_selected.Value
-                               + (key is Key.Left or Key.Up ? -1 : 1)
-                               + message.Labels.Length)
-                              % message.Labels.Length;
+        {
+            var first = message.Option is null ? 0 : CheckboxSelection;
+            var count = message.Labels.Length - first;
+            var direction = key is Key.Left or Key.Up ? -1 : 1;
+            _selected.Value = first + (_selected.Value - first + direction + count) % count;
+            _showKeyboardSelection.Value = true;
+        }
         else if (key is (Key.Enter or Key.Space) && message.Results.Length > 0)
-            Complete(message.Results[Math.Clamp(_selected.Value, 0, message.Results.Length - 1)]);
+        {
+            if (_selected.Value == CheckboxSelection && message.Option is { } option)
+                option.Checked.Value = !option.Checked.Value;
+            else
+                Complete(message.Results[Math.Clamp(_selected.Value, 0, message.Results.Length - 1)]);
+        }
 
         return true;
     }
@@ -133,7 +156,21 @@ public class MessageWindow
                     () => Complete(message.Results[index])
                 )
             ).ToArray(),
-            _selected
+            index => _showKeyboardSelection.Value && _selected.Value == index,
+            message.Option is { } option
+                ? Controls.Checkbox(
+                    () => option.Checked.Value,
+                    () =>
+                    {
+                        _selected.Value = CheckboxSelection;
+                        _showKeyboardSelection.Value = false;
+                        option.Checked.Value = !option.Checked.Value;
+                    },
+                    () => option.Label,
+                    highlighted: () => _showKeyboardSelection.Value && _selected.Value == CheckboxSelection
+                )
+                : null,
+            onPointerEnter: () => _showKeyboardSelection.Value = false
         )
     );
 }

@@ -1,3 +1,4 @@
+using NFMWorld.Audio;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Graphics;
 using NFMWorld.Reactor;
@@ -26,7 +27,10 @@ public partial class LobbyPhase
                           ?? "Stage preview",
                     preview.State,
                     () => preview.Image,
-                    CloseStagePreview
+                    CloseStagePreview,
+                    () => preview.SoundtrackLabel,
+                    () => preview.SoundtrackLoading,
+                    preview.ToggleSoundtrack
                 );
             }
         );
@@ -61,20 +65,40 @@ public partial class LobbyPhase
 
     private sealed class LobbyStagePreview(uint sessionId) : IDisposable
     {
+        private enum SoundtrackState
+        {
+            Unavailable,
+            Ready,
+            Loading,
+            Playing
+        }
+
         private const int Width = 960;
         private const int Height = 540;
 
         private readonly CancellationTokenSource _cancellation = new(TimeSpan.FromMinutes(2));
         private readonly PerspectiveCamera _camera = new() { Width = Width, Height = Height };
         private readonly AroundStageCamera _flyover = new();
+        private readonly Signal<SoundtrackState> _soundtrackState = new(SoundtrackState.Unavailable);
         private ClientStage? _stage;
         private IRenderTarget? _target;
+        private IRadicalMusic? _soundtrack;
+        private IRadicalMusic? _previousMusic;
         private int _floatTick;
         private bool _disposed;
 
         public uint SessionId { get; } = sessionId;
         public StageSelectState State { get; } = new();
         public IImage? Image { get; private set; }
+        public bool SoundtrackLoading => _soundtrackState.Value == SoundtrackState.Loading;
+
+        public string? SoundtrackLabel => _soundtrackState.Value switch
+        {
+            SoundtrackState.Ready => "PLAY SOUNDTRACK",
+            SoundtrackState.Loading => "LOADING SOUNDTRACK…",
+            SoundtrackState.Playing => "STOP SOUNDTRACK",
+            _ => null
+        };
 
         public async Task LoadAsync(string stageId)
         {
@@ -101,6 +125,8 @@ public partial class LobbyPhase
                 stage.Adopt();
                 _stage = stage;
                 stage = null;
+                if (MusicLoader.GetStageTrack(_stage) is not null)
+                    _soundtrackState.Value = SoundtrackState.Ready;
                 State.Status.Value = "";
             }
             catch (Exception error)
@@ -123,6 +149,77 @@ public partial class LobbyPhase
                 if (!_disposed)
                     State.Busy.Value = false;
             }
+        }
+
+        public void ToggleSoundtrack()
+        {
+            if (_disposed)
+
+                return;
+
+            if (_soundtrackState.Value == SoundtrackState.Playing)
+                StopSoundtrack();
+            else if (_soundtrackState.Value == SoundtrackState.Ready && _stage is { } stage
+                     && MusicLoader.GetStageTrack(stage) is { } track)
+            {
+                byte[]? embedded = null;
+                stage.Backend.StageLoader.EmbeddedMusic?.TryGetValue(track.Path["data/music/".Length..], out embedded);
+                _ = PlaySoundtrackAsync(track, embedded);
+            }
+        }
+
+        private async Task PlaySoundtrackAsync((string Path, double Tempo, double Frequency) track, byte[]? embedded)
+        {
+            _soundtrackState.Value = SoundtrackState.Loading;
+            State.Status.Value = "";
+            IRadicalMusic? music = null;
+
+            try
+            {
+                music = await MusicLoader.LoadAsync(track.Path, track.Tempo, embedded);
+                await LoadingWork.NextFrame;
+
+                if (_disposed)
+
+                    return;
+
+                music.SetFreqMultiplier(track.Frequency);
+                _previousMusic = GameSparker.CurrentMusic;
+                _soundtrack = music;
+                music = null;
+                GameSparker.CurrentMusic = _soundtrack;
+                _soundtrackState.Value = SoundtrackState.Playing;
+            }
+            catch (Exception ex)
+            {
+                await LoadingWork.NextFrame;
+
+                if (!_disposed)
+                {
+                    StopSoundtrack();
+                    _soundtrackState.Value = SoundtrackState.Ready;
+                    State.Status.Value = "Could not play the stage soundtrack.";
+                    Logging.Warning($"Could not preview stage music '{track.Path}': {ex.Message}");
+                }
+            }
+            finally
+            {
+                music?.Dispose();
+            }
+        }
+
+        private void StopSoundtrack()
+        {
+            if (_soundtrack is not { } music)
+
+                return;
+
+            if (ReferenceEquals(GameSparker.CurrentMusic, music))
+                GameSparker.CurrentMusic = _previousMusic;
+            _previousMusic = null;
+            _soundtrack = null;
+            music.Dispose();
+            _soundtrackState.Value = SoundtrackState.Ready;
         }
 
         public void Tick()
@@ -162,6 +259,7 @@ public partial class LobbyPhase
         public void Dispose()
         {
             _disposed = true;
+            StopSoundtrack();
             _cancellation.Cancel();
             _cancellation.Dispose();
             _stage?.Dispose();

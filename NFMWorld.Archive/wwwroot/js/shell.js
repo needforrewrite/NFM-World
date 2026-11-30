@@ -10,6 +10,7 @@
 // asset is handed to it as a message instead.
 
 const host = document.getElementById('preview-host');
+const supplement = document.getElementById('preview-supplement');
 const columns = document.getElementById('page-columns');
 
 let frame = host.querySelector('iframe');
@@ -63,12 +64,15 @@ function create(request) {
     shownHash = request.hash;
     ready = false;
     pending = null;
-    host.append(frame);
+    host.insertBefore(frame, supplement);
 }
 
 // Applies the preview state of the page being entered, read from the document that will replace
 // the current one. Its own frame is never attached - that would boot a second runtime.
 function adopt(nextHost) {
+    supplement.querySelector('.asset-soundtrack audio')?.pause();
+    supplement.innerHTML = nextHost?.querySelector('#preview-supplement')?.innerHTML ?? '';
+
     if (!nextHost || nextHost.hasAttribute('hidden')) {
         host.hidden = true;
         columns.classList.remove('preview-on');
@@ -138,6 +142,7 @@ async function navigate(url, push) {
 
     adopt(next.getElementById('preview-host'));
 
+    main.querySelector('.asset-soundtrack audio')?.pause();
     main.innerHTML = nextMain.innerHTML;
     document.title = next.title;
 
@@ -168,6 +173,44 @@ addEventListener('message', event => {
 
     ready = true;
     if (pending) deliver(pending);
+});
+
+document.addEventListener('error', event => {
+    const audio = event.target;
+    if (audio instanceof HTMLAudioElement && audio.matches('.asset-soundtrack audio')) {
+        audio.parentElement.querySelector('[role="status"]').hidden = false;
+    }
+}, true);
+
+document.addEventListener('submit', event => {
+    const form = event.target;
+    if (event.defaultPrevented || !(form instanceof HTMLFormElement)) return;
+
+    const { assetConfirmation, assetName } = form.dataset;
+    let prompt;
+
+    if (assetConfirmation === 'delete') {
+        prompt = `Permanently delete “${assetName}”?\n\n`
+            + 'This removes the upload from the Archive and breaks existing links to it. '
+            + 'Any time trials using this file stop ranking.';
+    } else if (assetConfirmation === 'delete-stock') {
+        prompt = `Remove “${assetName}” from the Archive?\n\nThis also removes it from curated lists.`;
+    } else if (assetConfirmation === 'reject') {
+        prompt = `Reject “${assetName}”?\n\n`
+            + 'Rejecting marks the asset Rejected and hides it from public browsing and downloads. '
+            + 'Any time trials using this file stop ranking. Verify changes the review decision.';
+    } else if (assetConfirmation === 'takedown') {
+        const checkbox = form.querySelector('input[type="checkbox"][name="IsTakedown"]');
+        if (checkbox && (!checkbox.checked || checkbox.defaultChecked)) return;
+
+        prompt = `Take down “${assetName}”?\n\n`
+            + 'A takedown hides the asset from public browsing and downloads while keeping its verification status. '
+            + 'Restore lifts the takedown.';
+    } else {
+        return;
+    }
+
+    if (!window.confirm(prompt)) event.preventDefault();
 });
 
 addEventListener('click', event => {

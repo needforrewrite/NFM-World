@@ -1,0 +1,54 @@
+@page "/lists/{publicId}"
+@model NFMWorld.Archive.Pages.ListDetailModel
+@{
+    ViewData["Title"] = Model.List!.Name;
+}
+
+<p><a href="/lists">← Back to lists</a></p>
+
+<h1>@Model.List.Name</h1>
+<p class="asset-kind">@(Model.List.Kind?.ToString() ?? "Mixed") · @Model.Members.Count assets</p>
+
+@if (!string.IsNullOrWhiteSpace(Model.List.Description))
+{
+    <p>@Model.List.Description</p>
+}
+
+@if (Model.Members.Count == 0)
+{
+    <p class="muted">This list is empty.</p>
+}
+else
+{
+    <div class="overflow-auto">
+        <table>
+            <thead>
+                <tr><th scope="col">Name</th><th scope="col">Creator</th><th scope="col">Type</th><th scope="col">Size</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var member in Model.Members)
+                {
+                    <tr>
+                        <td>
+                            @if (member.Id > 0)
+                            {
+                                <a href="/asset/@member.Id">@member.Name</a>
+                            }
+                            else if (member.Type != nameof(NFMWorld.Archive.Data.AssetType.Stage))
+                            {
+                                <a href="/assets/@member.ContentHash" data-spa="off">@member.Name</a>
+                            }
+                            else
+                            {
+                                @member.Name
+                            }
+                        </td>
+                        <td>@(member.Author ?? "Unknown")</td>
+                        <td>@member.Type</td>
+                        <td>@AssetDetailModel.FormatSize(member.SizeBytes)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

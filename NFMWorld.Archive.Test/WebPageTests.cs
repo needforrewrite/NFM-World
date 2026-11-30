@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using NFMWorld.Archive.Data;
+using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.Archive.Test;
 
@@ -160,14 +161,14 @@ public class WebPageTests
     }
 
     [TestMethod]
-    public async Task LoginPage_ServesVersionedBladesAndSiteStylesLocally()
+    public async Task LoginPage_ServesVersionedStylesAndFaviconLocally()
     {
         using var factory = new ArchiveAppFactory();
         using var client = Browser(factory);
         var html = await client.GetStringAsync("/account/login");
         StringAssert.Contains(html, "data-theme=\"dark\"");
         StringAssert.Contains(html, "class=\"account-form\"");
-        var styles = Regex.Matches(html, "<link[^>]*href=\"([^\"]+)\"")
+        var styles = Regex.Matches(html, "<link(?=[^>]*\\brel=\"stylesheet\")[^>]*href=\"([^\"]+)\"")
             .Select(match => WebUtility.HtmlDecode(match.Groups[1].Value)).ToArray();
         Assert.HasCount(2, styles);
         StringAssert.StartsWith(styles[0], "/lib/blades/blades.min.css?v=");
@@ -182,6 +183,14 @@ public class WebPageTests
             var css = await response.Content.ReadAsStringAsync();
             StringAssert.Contains(css, "--pico-");
         }
+
+        var favicon = Regex.Match(html, "<link(?=[^>]*\\brel=\"icon\")[^>]*href=\"([^\"]+)\"");
+        Assert.IsTrue(favicon.Success);
+        var iconUrl = WebUtility.HtmlDecode(favicon.Groups[1].Value);
+        StringAssert.StartsWith(iconUrl, "/favicon.ico?v=");
+        using var iconResponse = await client.GetAsync(iconUrl);
+        Assert.AreEqual(HttpStatusCode.OK, iconResponse.StatusCode);
+        Assert.AreEqual("image/x-icon", iconResponse.Content.Headers.ContentType?.MediaType);
     }
 
     /// <summary>
@@ -395,6 +404,90 @@ public class WebPageTests
     }
 
     [TestMethod]
+    [DataRow(NFMWorldLibrary.Multiplayer.UserRole.Moderator)]
+    [DataRow(NFMWorldLibrary.Multiplayer.UserRole.Admin)]
+    public async Task PublishedCarStats_RequireStaffAndPublishAValidatedVersion(NFMWorldLibrary.Multiplayer.UserRole role)
+    {
+        if (ArchiveAppFactory.ValidatorPath is null)
+            Assert.Inconclusive("The validator executable was not built beside the tests.");
+
+        var source = Path.Combine(
+            Path.GetDirectoryName(ArchiveAppFactory.ValidatorPath)!,
+            "data",
+            "models",
+            "nfmm",
+            "cars",
+            "radicalone.rad"
+        );
+        if (!File.Exists(source))
+            Assert.Inconclusive("The validator's data tree is missing.");
+
+        using var factory = new ArchiveAppFactory();
+        using var owner = Browser(factory);
+        using var staff = Browser(factory);
+        await SignUpAsync(owner, "artist");
+        await SignUpAsync(staff, "reviewer");
+        var id = await SeedOwnedAsync(factory, "artist", "Published car");
+        string previousHash;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+            var stored = await storage.PutAsync(await File.ReadAllBytesAsync(source), CancellationToken.None);
+            var asset = db.Assets.Single(row => row.Id == id);
+            asset.Type = AssetType.Car;
+            asset.ReviewStatus = AssetReviewStatus.Verified;
+            asset.ContentHash = previousHash = stored.Hash;
+            asset.StoragePath = stored.RelativePath;
+            asset.SizeBytes = stored.Size;
+            db.Users.Single(user => user.UsernameNormalized == "reviewer").Role = role;
+            await db.SaveChangesAsync();
+        }
+
+        var editUrl = $"/asset/{id}/edit";
+        var ownerPage = await owner.GetStringAsync(editUrl);
+        Assert.IsFalse(ownerPage.Contains("Apply car stats"));
+        var denied = await Submit(owner, ownerPage, "120");
+        Assert.AreEqual(HttpStatusCode.NotFound, denied.StatusCode);
+
+        var staffPage = await staff.GetStringAsync(editUrl);
+        StringAssert.Contains(staffPage, "Apply car stats");
+        var invalid = await Submit(staff, staffPage, "0");
+        Assert.AreEqual(HttpStatusCode.OK, invalid.StatusCode);
+        StringAssert.Contains(await invalid.Content.ReadAsStringAsync(), "The model is missing its Powerloss stat.");
+        var saved = await Submit(staff, staffPage, "4200000");
+        Assert.AreEqual(HttpStatusCode.Redirect, saved.StatusCode, await saved.Content.ReadAsStringAsync());
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var asset = db.Assets.Single(row => row.Id == id);
+            Assert.AreNotEqual(previousHash, asset.ContentHash);
+            Assert.AreEqual(AssetReviewStatus.Verified, asset.ReviewStatus);
+            var bytes = await owner.GetByteArrayAsync($"/assets/{asset.ContentHash}");
+            var model = (RadpackRad3d)RadpackSerializer.Deserialize(bytes);
+            Assert.AreEqual(4200000, model.Rad.Stats.Powerloss);
+            var original = NFMWorldLibrary.Rad.RadParser.ParseRad(await File.ReadAllTextAsync(source), "original");
+            Assert.AreEqual(original.Stats with { Powerloss = 4200000 }, model.Rad.Stats);
+            Assert.AreEqual(original.Polys.Length, model.Rad.Polys.Length);
+        }
+
+        var stale = await Submit(staff, staffPage, "4500000");
+        StringAssert.Contains(await stale.Content.ReadAsStringAsync(), "The published car has changed");
+
+        Task<HttpResponseMessage> Submit(HttpClient client, string page, string value) => client.PostAsync(
+            editUrl + "?handler=Stats",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = ExtractAntiforgery(page),
+                ["StatsVersion"] = previousHash,
+                ["StatsValues[powerloss]"] = value
+            })
+        );
+    }
+
+    [TestMethod]
     public async Task EditPage_IsNotFoundForAStranger()
     {
         using var factory = new ArchiveAppFactory();
@@ -438,16 +531,21 @@ public class WebPageTests
     }
 
     [TestMethod]
-    public async Task EditPage_DeletesTheUpload()
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task OwnerDeleteFormsPromptForConfirmationAndDeleteTheUpload(bool editPage)
     {
         using var factory = new ArchiveAppFactory();
         using var client = Browser(factory);
         await SignUpAsync(client, "artist");
         var id = await SeedOwnedAsync(factory, "artist", "doomed");
 
-        var token = ExtractAntiforgery(await client.GetStringAsync($"/asset/{id}/edit"));
+        var path = editPage ? $"/asset/{id}/edit" : "/";
+        var page = await client.GetStringAsync(path);
+        StringAssert.Contains(page, "data-asset-confirmation=\"delete\" data-asset-name=\"doomed\"");
+        var token = ExtractAntiforgery(page);
         var response = await client.PostAsync(
-            $"/asset/{id}/edit?handler=Delete",
+            $"{path}?handler=Delete&id={id}",
             new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token })
         );
         Assert.AreEqual(HttpStatusCode.Redirect, response.StatusCode);
@@ -633,6 +731,12 @@ public class WebPageTests
 
         var page = await moderator.GetStringAsync("/moderation/assets?pending=true");
         StringAssert.Contains(page, "Pending course");
+        const string rejectPrompt = "data-asset-confirmation=\"reject\" data-asset-name=\"Pending course\"";
+        const string takedownPrompt = "data-asset-confirmation=\"takedown\" data-asset-name=\"Pending course\"";
+        StringAssert.Contains(page, rejectPrompt);
+        StringAssert.Contains(page, takedownPrompt);
+        var editPage = await moderator.GetStringAsync($"/asset/{id}/edit");
+        StringAssert.Contains(editPage, takedownPrompt);
         var moderatorToken = ExtractAntiforgery(page);
         var ownerToken = ExtractAntiforgery(await owner.GetStringAsync($"/asset/{id}/edit"));
         Assert.AreEqual(HttpStatusCode.NotFound, (await Review(owner, ownerToken, "Verify", hash)).StatusCode);
@@ -660,6 +764,155 @@ public class WebPageTests
                     new Dictionary<string, string> { ["__RequestVerificationToken"] = token, ["hash"] = version }
                 )
             );
+    }
+
+    [TestMethod]
+    public async Task ModerationAssetFiltersApplyAcrossPagesAndSurviveActions()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var moderator = Browser(factory);
+        await SignUpAsync(moderator, "reviewer");
+        var matchingId = await SeedOwnedAsync(factory, "track_author", "First % course");
+        var otherOwnerId = await SeedOwnedAsync(factory, "other_author", "Other creator");
+        string hash;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            db.Users.Single(u => u.UsernameNormalized == "reviewer").Role = NFMWorldLibrary.Multiplayer.UserRole.Moderator;
+            var match = db.Assets.Single(a => a.Id == matchingId);
+            var otherOwner = db.Assets.Single(a => a.Id == otherOwnerId);
+            match.ReviewStatus = otherOwner.ReviewStatus = AssetReviewStatus.Verified;
+            match.TagsSearch = "#ÖPN";
+            match.IsPublic = false;
+            hash = match.ContentHash;
+
+            for (int i = 0; i < 50; i++)
+                db.Assets.Add(NewAsset($"Newer course {i}"));
+            db.Assets.Add(NewAsset("Wrong type", type: AssetType.Car));
+            db.Assets.Add(NewAsset("Wrong verification", status: AssetReviewStatus.Pending));
+            db.Assets.Add(NewAsset("Wrong takedown", takenDown: true));
+            await db.SaveChangesAsync();
+
+            Asset NewAsset(
+                string name,
+                AssetType type = AssetType.Stage,
+                AssetReviewStatus status = AssetReviewStatus.Verified,
+                bool takenDown = false
+            ) => new()
+            {
+                Name = name,
+                Type = type,
+                OwnerId = match.OwnerId,
+                ContentHash = Guid.NewGuid().ToString("N").PadLeft(64, '0'),
+                StoragePath = match.StoragePath,
+                ReviewStatus = status,
+                IsTakedown = takenDown
+            };
+        }
+
+        const string path = "/moderation/assets";
+        const string filters = "query=TRACK_AUTHOR&type=Stage&status=Verified&takedown=false";
+        var first = await moderator.GetStringAsync($"{path}?{filters}");
+        StringAssert.Contains(first, "Newer course 49");
+        Assert.IsFalse(first.Contains($"href=\"/asset/{matchingId}/edit\""));
+        Assert.IsFalse(first.Contains("Wrong "));
+        Assert.IsFalse(first.Contains("Other creator"));
+
+        var nextHref = LinkAttribute(first, "href=\"([^\"]+)\">Next page");
+        var second = await moderator.GetStringAsync(nextHref);
+        StringAssert.Contains(second, $"href=\"/asset/{matchingId}/edit\"");
+        Assert.IsFalse(second.Contains("Newer course"));
+        Assert.IsFalse(second.Contains("Other creator"));
+
+        foreach (var query in new[] { matchingId.ToString(), hash.ToUpperInvariant(), "%25", "%23%C3%B6pn" })
+        {
+            var search = await moderator.GetStringAsync($"{path}?query={query}");
+            StringAssert.Contains(search, $"href=\"/asset/{matchingId}/edit\"");
+            Assert.IsFalse(search.Contains("Newer course"));
+        }
+
+        var rejectUrl = LinkAttribute(second, "action=\"([^\"]*handler=Reject[^\"]*)\"");
+        using var rejected = await moderator.PostAsync(rejectUrl, new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = ExtractAntiforgery(second),
+            ["hash"] = hash
+        }));
+        Assert.AreEqual(HttpStatusCode.Redirect, rejected.StatusCode);
+        var location = rejected.Headers.Location!.OriginalString;
+        foreach (var filter in filters.Split('&'))
+            StringAssert.Contains(location, filter);
+        StringAssert.Contains(location, "after=");
+        StringAssert.Contains(await moderator.GetStringAsync(location), "No assets match your search and filters.");
+
+        static string LinkAttribute(string html, string pattern)
+        {
+            var match = Regex.Match(html, pattern);
+            Assert.IsTrue(match.Success, pattern);
+
+            return WebUtility.HtmlDecode(match.Groups[1].Value);
+        }
+    }
+
+    [TestMethod]
+    public async Task ModerationRemovedViewIncludesEitherStatusAndKeepsTheViewAfterRestore()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var moderator = Browser(factory);
+        using var owner = Browser(factory);
+        await SignUpAsync(moderator, "reviewer");
+        await SignUpAsync(owner, "artist");
+        var rejectedId = await SeedOwnedAsync(factory, "artist", "Rejected course");
+        var takenDownId = await SeedOwnedAsync(factory, "artist", "Taken down course");
+        var bothId = await SeedOwnedAsync(factory, "artist", "Rejected and hidden course");
+        var listedId = await SeedOwnedAsync(factory, "artist", "Listed course");
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            db.Users.Single(u => u.UsernameNormalized == "reviewer").Role = NFMWorldLibrary.Multiplayer.UserRole.Moderator;
+            db.Assets.Single(a => a.Id == rejectedId).ReviewStatus = AssetReviewStatus.Rejected;
+            db.Assets.Single(a => a.Id == takenDownId).IsTakedown = true;
+            var both = db.Assets.Single(a => a.Id == bothId);
+            both.ReviewStatus = AssetReviewStatus.Rejected;
+            both.IsTakedown = true;
+            await db.SaveChangesAsync();
+        }
+
+        const string url = "/moderation/assets?removed=true";
+        Assert.AreEqual(HttpStatusCode.NotFound, (await owner.GetAsync(url)).StatusCode);
+        var pending = await moderator.GetStringAsync("/moderation/assets?pending=true");
+        StringAssert.Contains(pending, $"href=\"{url}\"");
+        var page = await moderator.GetStringAsync(url);
+        StringAssert.Contains(page, "<h1>Rejected and taken down</h1>");
+        StringAssert.Contains(page, EditLink(rejectedId));
+        StringAssert.Contains(page, EditLink(takenDownId));
+        StringAssert.Contains(page, EditLink(bothId));
+        Assert.AreEqual(
+            page.IndexOf(EditLink(bothId), StringComparison.Ordinal),
+            page.LastIndexOf(EditLink(bothId), StringComparison.Ordinal)
+        );
+        Assert.IsFalse(page.Contains(EditLink(listedId)));
+
+        var filtered = await moderator.GetStringAsync(url + "&status=Rejected");
+        StringAssert.Contains(filtered, EditLink(rejectedId));
+        Assert.IsFalse(filtered.Contains(EditLink(takenDownId)));
+
+        var action = Regex.Matches(page, "action=\"([^\"]*handler=Restore[^\"]*)\"")
+            .Select(form => WebUtility.HtmlDecode(form.Groups[1].Value))
+            .Single(link => Regex.IsMatch(link, $"[?&]id={takenDownId}(&|$)"));
+        StringAssert.Contains(action, "removed=true");
+        using var restored = await moderator.PostAsync(action, new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = ExtractAntiforgery(page)
+        }));
+        Assert.AreEqual(HttpStatusCode.Redirect, restored.StatusCode);
+        StringAssert.Contains(restored.Headers.Location!.OriginalString, "removed=true");
+        var updated = await moderator.GetStringAsync(restored.Headers.Location);
+        Assert.IsFalse(updated.Contains(EditLink(takenDownId)));
+        StringAssert.Contains(updated, EditLink(rejectedId));
+
+        static string EditLink(int id) => $"href=\"/asset/{id}/edit\"";
     }
 
     [TestMethod]
@@ -738,17 +991,19 @@ public class WebPageTests
         }
 
         var profile = await visitor.GetStringAsync($"/profile/{profileId}");
-        StringAssert.Contains(profile, "Verified uploader");
+        StringAssert.Contains(profile, """<span aria-hidden="true">Verified</span>""");
+        const string verifiedBadge = "aria-label=\"Verified\"";
+        StringAssert.Contains(profile, verifiedBadge);
         StringAssert.Contains(profile, "Visible course");
         Assert.IsFalse(profile.Contains("Hidden course"));
         Assert.IsFalse(profile.Contains("Pending course"));
 
         var detail = await visitor.GetStringAsync($"/asset/{publicId}");
         StringAssert.Contains(detail, $"href=\"/profile/{profileId}\"");
-        StringAssert.Contains(detail, "Verified uploader");
+        StringAssert.Contains(detail, verifiedBadge);
         var browse = await visitor.GetStringAsync("/browse?query=Visible");
         StringAssert.Contains(browse, $"href=\"/profile/{profileId}\"");
-        StringAssert.Contains(browse, "Verified uploader");
+        StringAssert.Contains(browse, verifiedBadge);
 
         var directory = await visitor.GetStringAsync("/profiles?query=ARTIST");
         StringAssert.Contains(directory, $"href=\"/profile/{profileId}\"");
@@ -757,7 +1012,7 @@ public class WebPageTests
         var deletedDetail = await visitor.GetStringAsync($"/asset/{deletedAssetId}");
         StringAssert.Contains(deletedDetail, "Deleted account");
         Assert.IsFalse(deletedDetail.Contains($"href=\"/profile/{deletedId}\""));
-        Assert.IsFalse((await visitor.GetStringAsync($"/asset/{ordinaryAssetId}")).Contains("Verified uploader"));
+        Assert.IsFalse((await visitor.GetStringAsync($"/asset/{ordinaryAssetId}")).Contains("class=\"verified-uploader\""));
 
         var assetInfo = await visitor.GetFromJsonAsync<JsonElement>($"/assets/meta/{hash}");
         Assert.IsTrue(assetInfo.GetProperty("authorVerified").GetBoolean());

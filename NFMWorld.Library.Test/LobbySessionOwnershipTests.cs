@@ -86,6 +86,7 @@ public class LobbySessionOwnershipTests
         Assert.AreEqual(friend.Id, shared.CreatorId, "whoever is left owns it, or nobody can start it");
         Assert.AreEqual("friend", shared.CreatorName);
         Assert.IsTrue(shared.Bots.Values.All(bot => bot.OwnerId == friend.Id), "bots are simulated by their owner");
+        Assert.IsTrue(sessions.SetPlayerReady(2, shared.Id, true, shared.ReadyRevision));
         Assert.IsTrue(sessions.StartRace(2, shared.Id), "the remaining player has to be able to start");
     }
 
@@ -110,6 +111,8 @@ public class LobbySessionOwnershipTests
         Assert.AreEqual("off", session.GamemodeParameters["walls"]);
         Assert.AreEqual(2, session.Players.Count);
 
+        Assert.IsTrue(sessions.SetPlayerReady(creator.ClientIndex, session.Id, true, session.ReadyRevision));
+        Assert.IsTrue(sessions.SetPlayerReady(guest.ClientIndex, session.Id, true, session.ReadyRevision));
         Assert.IsTrue(sessions.StartRace(creator.ClientIndex, session.Id));
         Assert.IsFalse(sessions.SetGameRule(creator.ClientIndex, session.Id, "constraint", "wasting"));
         Assert.AreEqual("racing", session.GamemodeParameters["constraint"]);
@@ -179,6 +182,7 @@ public class LobbySessionOwnershipTests
         Assert.IsNull(sessions.JoinSession(guest.ClientIndex, game.Id, invitation.Value.Id).Joined);
         sessions.LeaveSession(otherPlayer.ClientIndex, game.Id);
 
+        Assert.IsTrue(sessions.SetPlayerReady(creator.ClientIndex, game.Id, true, game.ReadyRevision));
         Assert.IsTrue(sessions.StartRace(creator.ClientIndex, game.Id));
         Assert.IsNull(sessions.InviteGamePlayer(creator.ClientIndex, game.Id, guest.Id));
         Assert.IsNull(sessions.JoinSession(guest.ClientIndex, game.Id, invitation.Value.Id).Joined);
@@ -242,6 +246,7 @@ public class LobbySessionOwnershipTests
         Assert.AreSame(session, joined);
         Assert.IsNull(left);
         Assert.AreEqual(SessionState.NotStarted, session.State);
+        Assert.IsTrue(sessions.SetPlayerReady(1, session.Id, true, session.ReadyRevision));
         Assert.IsTrue(sessions.StartRace(1, session.Id));
     }
 }

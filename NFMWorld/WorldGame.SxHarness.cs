@@ -672,6 +672,9 @@ public partial class WorldGame
             new UiState.GarageColorSlot(0, new Color3(41, 41, 41)),
             new UiState.GarageColorSlot(1, new Color3(215, 215, 215))
         ];
+        garage.PaintPresets.Value = CarPaint.GetPresets("");
+        garage.PaintPresetIndex.Value = -1;
+        garage.NamingPaintPreset.Value = false;
 
         return GarageView.Build(new GarageView.Actions(
             CarSelected: (collection, fileName) =>
@@ -723,7 +726,36 @@ public partial class WorldGame
                 garage.ColorSlots.Value
                     .FirstOrDefault(entry => entry.Slot == slot)
                     ?.SetChannel(channel, value),
-            ResetColors: () => { }
+            ResetColors: () => { },
+            ApplyPaintPreset: index =>
+            {
+                var colors = garage.PaintPresets.Value[index].Colors;
+                foreach (var slot in garage.ColorSlots.Value)
+                    if (slot.Slot < colors.Count && colors[slot.Slot] is { } color)
+                        slot.Set(color);
+                garage.PaintPresetIndex.Value = index;
+            },
+            SavePaintPreset: name =>
+            {
+                name = name.Trim();
+
+                if (name.Length == 0 || garage.PaintPresets.Value.Any(
+                        preset => preset.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
+                ))
+
+                    return "Choose a new preset name.";
+
+                var colors = new Color3?[CarPaint.SlotCount];
+                foreach (var slot in garage.ColorSlots.Value)
+                    colors[slot.Slot] = slot.Color;
+                garage.PaintPresetIndex.Value = garage.PaintPresets.Value.Count;
+                garage.PaintPresets.Value = [.. garage.PaintPresets.Value, new CarPaintPreset(name, colors)];
+                garage.NamingPaintPreset.Value = false;
+                garage.ActiveColorSlot.Value = 0;
+                FocusManager.ClearFocus();
+
+                return null;
+            }
         )
         );
     }
@@ -827,15 +859,7 @@ public partial class WorldGame
             );
             state.GamemodeFields.Value = fields;
 
-            var defaults = new Dictionary<string, string>();
-
-            foreach (var field in fields)
-            {
-                if (!defaults.ContainsKey(field.Name))
-                    defaults[field.Name] = field.Choices[0].Value;
-            }
-
-            state.GamemodeConfig.Value = defaults;
+            state.GamemodeConfig.Value = NFMWorldLibrary.Plugins.GamemodeCatalog.DefaultRules(fields);
         }
 
         SeedGamemodeConfig(lobby);
@@ -851,6 +875,7 @@ public partial class WorldGame
                 Join: _ => { },
                 Leave: () => { },
                 StartRace: _ => { },
+                SetReady: _ => { },
                 Create: () => { },
                 Refresh: () => { },
                 SendChat: _ => { },
@@ -901,12 +926,15 @@ public partial class WorldGame
                 SetBots: value => lobby.BotCount.Value = value,
                 SetConfig: (name, value) => lobby.GamemodeConfig.Value =
                     new Dictionary<string, string>(lobby.GamemodeConfig.Value) { [name] = value },
+                ApplyRulePreset: lobby.ApplyRulePreset,
+                SaveRulePreset: (name, previous) => SaveHarnessRulePreset(lobby, name, previous),
                 SetGameRule: (_, _, _) => { },
                 KickGamePlayer: (_, _) => { },
                 InviteGamePlayer: (_, _) => { },
                 SetGamemode: id =>
                 {
                     lobby.SelectedGamemode.Value = id;
+                    lobby.ActiveSavedRulePreset.Value = null;
                     SeedGamemodeConfig(lobby);
                 },
                 ChangeCar: () => { },
@@ -943,6 +971,7 @@ public partial class WorldGame
         lobby.ViewedSessionId.Value = session.Id;
         lobby.Page.Value = LobbyPage.Match;
         var previewName = new Signal<string?>(null);
+        var soundtrackPlaying = new Signal<bool>(false);
         var preview = new StageSelectState();
         preview.DescriptionLines.Value = ["Keep the inside line at the final hall."];
 
@@ -950,7 +979,10 @@ public partial class WorldGame
             LobbyActions(lobby) with
             {
                 PreviewStage = id =>
-                    previewName.Value = lobby.Sessions.Value.FirstOrDefault(candidate => candidate.Id == id)?.StageName
+            {
+                soundtrackPlaying.Value = false;
+                previewName.Value = lobby.Sessions.Value.FirstOrDefault(candidate => candidate.Id == id)?.StageName;
+            }
             },
             Sx.Show(
                 () => previewName.Value is not null,
@@ -958,7 +990,10 @@ public partial class WorldGame
                     () => previewName.Value!,
                     preview,
                     () => null,
-                    () => previewName.Value = null
+                    () => previewName.Value = null,
+                    soundtrackLabel: () => soundtrackPlaying.Value ? "STOP SOUNDTRACK" : "PLAY SOUNDTRACK",
+                    soundtrackLoading: () => false,
+                    toggleSoundtrack: () => soundtrackPlaying.Value = !soundtrackPlaying.Value
                 )
             )
         );
@@ -1180,11 +1215,41 @@ public partial class WorldGame
         return lobby;
     }
 
+    private static string? SaveHarnessRulePreset(UiState.LobbyState lobby, string name, string? previousName)
+    {
+        try
+        {
+            lobby.SavedRulePresets.Value = NFMWorldLibrary.Plugins.PvpRulePresetConfig.WithPreset(
+                lobby.SavedRulePresets.Value,
+                name,
+                previousName,
+                lobby.GamemodeFields.Value,
+                lobby.GamemodeConfig.Value
+            );
+            lobby.ActiveSavedRulePreset.Value = name.Trim();
+
+            return null;
+        }
+        catch (ArgumentException ex)
+        {
+            return ex.Message;
+        }
+    }
+
     private static LobbyView.Actions LobbyActions(UiState.LobbyState lobby)
         => new(
             Join: _ => { },
             Leave: () => { },
             StartRace: _ => { },
+            SetReady: ready =>
+            {
+                lobby.Sessions.Value = lobby.Sessions.Value.Select(session => session.Id == lobby.ViewedSessionId.Value
+                    ? session with
+                    {
+                        Slots = session.Slots.Select(slot => slot.IsSelf ? slot with { IsReady = ready } : slot).ToArray()
+                    }
+                    : session).ToArray();
+            },
             Create: () => { },
             Refresh: () => { },
             SendChat: message => lobby.Chat.Value =
@@ -1220,6 +1285,8 @@ public partial class WorldGame
             SetBots: value => lobby.BotCount.Value = value,
             SetConfig: (name, value) => lobby.GamemodeConfig.Value =
                 new Dictionary<string, string>(lobby.GamemodeConfig.Value) { [name] = value },
+            ApplyRulePreset: lobby.ApplyRulePreset,
+            SaveRulePreset: (name, previous) => SaveHarnessRulePreset(lobby, name, previous),
             SetGameRule: (id, name, value) =>
             {
                 var session = lobby.Sessions.Value.First(match => match.Id == id);

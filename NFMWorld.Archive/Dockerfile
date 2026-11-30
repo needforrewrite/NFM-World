@@ -6,6 +6,7 @@ RUN dotnet publish NFMWorld.Archive/NFMWorld.Archive.csproj -c Release -o /app
 RUN dotnet publish NFMWorld.Archive.Validator/NFMWorld.Archive.Validator.csproj -c Release -o /validator
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app .
 COPY --from=build /validator /validator

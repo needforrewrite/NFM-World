@@ -58,6 +58,9 @@ public partial struct S2C_LobbyState : IPacketServerToClient<S2C_LobbyState>
 
         [TightPackOrder(12)] public bool RequiresInvite { get; set; }
 
+        [TightPackOrder(13)] public Guid[] ReadyPlayers { get; set; } = [];
+        [TightPackOrder(14)] public uint ReadyRevision { get; set; }
+
         [TightPackIgnore] public int PlayerCount => Players.Count + Bots.Count;
 
         public GameSession()

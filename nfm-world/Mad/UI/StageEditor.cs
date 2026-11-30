@@ -43,7 +43,10 @@ public class StagePieceInstance
     public void ReplaceObject(StageObject obj)
     {
         Obj = obj;
-        PiecePlacement = PiecePlacement with { Object = obj.Rad };
+        var source = PiecePlacement.TextSource;
+        if (source is { } original && !ReferenceEquals(PiecePlacement.Object, obj.Rad))
+            source = original with { NumericId = null };
+        PiecePlacement = PiecePlacement with { Object = obj.Rad, TextSource = source };
     }
 
     public f64Vector3 Position
@@ -192,6 +195,11 @@ public class StageEditorTab
     public Scene? Scene { get; set; }
     public string? StageFileName { get; set; }
     public bool HasUnsavedChanges { get; set; } = false;
+    internal string? SourceText { get; set; }
+    internal string? SourceBaseline { get; set; }
+    internal string? CodeDraft { get; set; }
+    internal string? CodeDraftBaseline { get; set; }
+    internal bool IsDirty => HasUnsavedChanges || CodeDraft is not null;
 
     // Stage properties (stored per tab)
     public Color3 SkyColor { get; set; } = new(135, 206, 235);
@@ -403,7 +411,6 @@ public partial class StageEditorPhase : BasePhase
 
     private readonly Queue<(string Name, Rad3d Rad)> _previewQueue = new();
     private readonly HashSet<string> _previewQueued = new();
-    private const int PreviewSize = 64;
 
     // Gizmo state
     private GizmoAxis _gizmoHovered = GizmoAxis.None;
@@ -457,24 +464,14 @@ public partial class StageEditorPhase : BasePhase
     // properties tabs write is deliberately absent from this list.
     private static readonly string[] _preservedDirectivePrefixes =
     [
-        "modeloffset(",
-        "swapRotY(",
-        "reverseChkY(",
         "stagemaker(",
-        "publish("
+        "publish(",
+        "amodel("
     ];
 
-    // Copy/paste clipboard: stores (name, relativePos, rotation, type, tags, rad)
     private readonly record struct ClipboardPiece(
-        Rad3d Rad,
-        f64Vector3 RelativePosition,
-        f64Euler Rotation,
-        PiecePlacementType PlacementType,
-        AiNodeKind? AiNodeKind,
-        bool IsSpecial,
-        int PileSeed,
-        int PileWidth,
-        int PileHeight
+        PiecePlacement Placement,
+        f64Vector3 RelativePosition
     );
 
     private List<ClipboardPiece> _clipboard = new();
@@ -517,7 +514,7 @@ public partial class StageEditorPhase : BasePhase
 
         var tab = _tabs[index];
 
-        if (tab.HasUnsavedChanges)
+        if (tab.IsDirty)
         {
             _tabToClose = index;
             _showCloseTabWarningDialog = true;
@@ -530,17 +527,41 @@ public partial class StageEditorPhase : BasePhase
 
     private void PerformCloseTab(int index)
     {
-        StopMusicPreview(notify: false);
-        _tabs.RemoveAt(index);
+        if (index < 0 || index >= _tabs.Count)
 
-        if (_tabs.Count == 0)
+            return;
+
+        var tab = _tabs[index];
+        var wasActive = index == _activeTabIndex;
+        if (wasActive)
+            StopMusicPreview(notify: false);
+        if (_rendererRequests.Remove(tab, out var request))
+            request.Cancel();
+        _tabs.RemoveAt(index);
+        DisposeStageTab(tab);
+
+        if (wasActive)
         {
             _activeTabIndex = -1;
+            if (_tabs.Count > 0)
+                SelectTab(Math.Min(index, _tabs.Count - 1));
         }
-        else if (_activeTabIndex >= _tabs.Count)
+        else if (index < _activeTabIndex)
         {
-            _activeTabIndex = _tabs.Count - 1;
+            _activeTabIndex--;
         }
+    }
+
+    private static void DisposeStageTab(StageEditorTab tab)
+    {
+        foreach (var wall in tab.WallMeshes)
+            wall.Mesh.Dispose();
+
+        tab.WallMeshes.Clear();
+        tab.StageRenderer?.Dispose();
+        tab.StageRenderer = null;
+        tab.Scene?.Dispose();
+        tab.Scene = null;
     }
 
     public override void Enter()
@@ -723,18 +744,7 @@ public partial class StageEditorPhase : BasePhase
         _onlinePartSearch = null;
 
         foreach (var tab in _tabs)
-        {
-            foreach (var wall in tab.WallMeshes)
-            {
-                wall.Mesh.Dispose();
-            }
-
-            tab.WallMeshes.Clear();
-            tab.StageRenderer?.Dispose();
-            tab.StageRenderer = null;
-            tab.Scene?.Dispose();
-            tab.Scene = null;
-        }
+            DisposeStageTab(tab);
 
         _tabs.Clear();
 

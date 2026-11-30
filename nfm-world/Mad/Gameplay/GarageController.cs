@@ -6,6 +6,7 @@ using NFMWorld.UI.ViewModels;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Util;
@@ -50,12 +51,14 @@ internal sealed class GarageController
     private readonly Func<BackendCar, CarVisual?>? _visualOf;
     private readonly bool _quickSelect;
     private readonly string _confirmLabel;
-    private readonly Func<string, bool>? _canSelect;
+    private readonly Func<string, string?>? _getSelectionError;
+    private readonly MultiplayerCarRestriction? _carRestriction;
     private bool _painting;
     private long _lastPaintChange;
     private readonly Dictionary<string, Rad3d> _changedCarThumbnails = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Id, bool Original), Rad3d> _changedWheelThumbnails = new();
     private readonly KeyboardNavigation _quickCategoryNavigation = new();
+    private readonly KeyboardNavigation _paintPresetNavigation = new();
 
     public BackendCar? CurrentCar => _backendCar;
 
@@ -65,7 +68,8 @@ internal sealed class GarageController
         Func<BackendCar, CarVisual?>? visualOf = null,
         bool quickSelect = false,
         string confirmLabel = "Race",
-        Func<string, bool>? canSelect = null
+        Func<string, string?>? getSelectionError = null,
+        MultiplayerCarRestriction? carRestriction = null
     )
     {
         _sceneCars = sceneCars;
@@ -73,7 +77,8 @@ internal sealed class GarageController
         _visualOf = visualOf;
         _quickSelect = quickSelect;
         _confirmLabel = confirmLabel;
-        _canSelect = canSelect;
+        _getSelectionError = getSelectionError;
+        _carRestriction = carRestriction;
 
         if (currentCar == null)
 
@@ -234,7 +239,7 @@ internal sealed class GarageController
     {
         var categories = UiState.Garage.Categories.Value;
 
-        if (categories.Count == 0)
+        if (categories.Count <= 1)
 
             return;
         var index = categories.ToList().IndexOf(UiState.Garage.Category.Value);
@@ -284,10 +289,29 @@ internal sealed class GarageController
     {
         var state = UiState.Garage;
 
+        if (state.NamingPaintPreset.Value)
+        {
+            if (key == Key.Escape)
+            {
+                state.NamingPaintPreset.Value = false;
+                FocusManager.ClearFocus();
+            }
+
+            return;
+        }
+
         if (key == Key.Tab && state.HasBodyColors)
         {
             SetCustomizeTab(!state.WheelsTab.Value);
             state.CustomizeTabsFocused.Value = true;
+
+            return;
+        }
+
+        if (FocusManager.FocusedNode is Component { Name: "Garage paint preset dropdown" } dropdown)
+        {
+            if (!_paintPresetNavigation.HandleKey(dropdown, key) && key == Key.Escape)
+                FocusManager.ClearFocus();
 
             return;
         }
@@ -303,10 +327,31 @@ internal sealed class GarageController
         if (state.CustomizeTabsFocused.Value && key is (Key.Down or Key.Up or Key.Enter))
         {
             state.CustomizeTabsFocused.Value = false;
-            state.ActiveColorSlot.Value = key == Key.Up ? state.EditingSlots.Count
-                : state.EditingWheels && state.HasCustomWheels.Value ? -1 : 0;
+            state.ActiveColorSlot.Value = key == Key.Up ? state.EditingSlots.Count : state.FirstCustomizeControl;
 
             return;
+        }
+
+        if (!state.EditingWheels)
+        {
+            int count = state.PaintPresets.Value.Count;
+
+            if (state.ActiveColorSlot.Value == UiState.GarageState.PaintPresetControl
+                && key is (Key.Left or Key.Right or Key.Enter) && count > 0)
+            {
+                int index = state.PaintPresetIndex.Value;
+                int step = key == Key.Left ? -1 : key == Key.Right ? 1 : 0;
+                ApplyPaintPreset(index < 0 ? (step < 0 ? count - 1 : 0) : (index + count + step) % count);
+
+                return;
+            }
+
+            if (state.ActiveColorSlot.Value == UiState.GarageState.SavePaintPresetControl && key == Key.Enter)
+            {
+                state.NamingPaintPreset.Value = true;
+
+                return;
+            }
         }
 
         if (state.EditingWheels
@@ -374,6 +419,8 @@ internal sealed class GarageController
             ActivateHome: ActivateHome,
             SetColorChannel: SetColorChannel,
             ResetColors: ResetColors,
+            ApplyPaintPreset: ApplyPaintPreset,
+            SavePaintPreset: SavePaintPreset,
             CustomizeTab: SetCustomizeTab,
             WheelStyle: SetWheelStyle,
             PaintInteraction: active =>
@@ -381,7 +428,8 @@ internal sealed class GarageController
                 _painting = active;
                 if (!active)
                     FlushThumbnailChanges();
-            }
+            },
+            RequestOnlineThumbnail: id => CarThumbnails.RequestKnown(id, ContentClient)
         );
 
         return _quickSelect
@@ -395,9 +443,10 @@ internal sealed class GarageController
         GarageView.NavigatingCategories.Value = false;
         GarageView.ClearSearch();
         _selectionReady = true;
-        UiState.Garage.Page.Value = GaragePage.Home;
+        UiState.Garage.Page.Value = _quickSelect ? GaragePage.Cars : GaragePage.Home;
         UiState.Garage.HomeCursor.Value = 0;
         UiState.Garage.WheelsTab.Value = false;
+        UiState.Garage.NamingPaintPreset.Value = false;
         UiState.Garage.CustomizeTabsFocused.Value = false;
         UiState.Garage.OnlineStatus.Value = "";
 
@@ -415,15 +464,16 @@ internal sealed class GarageController
             PushColorSlots();
         }
 
-        // The view reads these signals directly; in Luau it asked for them on mount.
-        // Reopening starts on the tab the committed car lives in.
-        UiState.Garage.Category.Value = _currentCollection.ToString();
-        GarageDataRequested();
-
         if (_quickSelect)
         {
-            SetPage(GaragePage.Cars);
-            SetCategory(GarageView.AllCategory);
+            var categories = CategoryIds();
+            UiState.Garage.Categories.Value = categories;
+            SetCategory(categories[0]);
+        }
+        else
+        {
+            UiState.Garage.Category.Value = _currentCollection.ToString();
+            GarageDataRequested();
         }
     }
 
@@ -456,6 +506,7 @@ internal sealed class GarageController
 
         CarPaint.Flush();
         GarageView.NavigatingCategories.Value = false;
+        UiState.Garage.NamingPaintPreset.Value = false;
         UiState.Garage.Page.Value = page;
 
         if (page == GaragePage.Cars && UiState.Garage.Collections.Value.Count == 0)
@@ -530,6 +581,10 @@ internal sealed class GarageController
     /// </summary>
     private void SelectCar(string collection, string fileName)
     {
+        if (!AllowsCar(fileName))
+
+            return;
+
         if (collection == GarageView.OnlineCategory)
         {
             _ = PrepareOnlineCarAsync(fileName);
@@ -555,6 +610,7 @@ internal sealed class GarageController
                 _selectedCarIdentity = fileName;
                 _selectedCarAuthor = null;
                 _selectionReady = true;
+                UiState.Garage.OnlineStatus.Value = "";
                 SetupCurrentCar();
             }
         }
@@ -562,6 +618,10 @@ internal sealed class GarageController
 
     private void SetCategory(string category)
     {
+        if (_carRestriction is not null && !CategoryIds().Contains(category))
+
+            return;
+
         CarPaint.Flush();
         GarageView.ClearSearch();
         _onlineCancellation?.Cancel();
@@ -581,9 +641,16 @@ internal sealed class GarageController
         }
 
         _selectionReady = true;
-        FillCategory(category);
 
-        // The grid changed under the selection, so keep it only if the car is in this tab.
+        if (FillCategory(category))
+
+            return;
+
+        SelectVisibleCar();
+    }
+
+    private void SelectVisibleCar()
+    {
         var identity = CurrentIdentity();
         var shown = UiState.Garage.Collections.Value.SelectMany(collection => collection.Cars).ToArray();
 
@@ -595,7 +662,7 @@ internal sealed class GarageController
     }
 
     /// <summary>Publishes one local category's drivable cars and queues their card images.</summary>
-    private void FillCategory(string category)
+    private bool FillCategory(string category)
     {
         if (category == GarageView.AllCategory)
         {
@@ -609,22 +676,35 @@ internal sealed class GarageController
                 )
                 .Where(collection => collection.Cars.Count > 0)
                 .ToArray();
+            var checkingArchiveCar = false;
+
             if (_quickSelect
                 && UiState.Garage.CurrentCar.Value is { } selected
+                && AllowsCar(selected.FileName)
                 && !UiState.Garage.Collections.Value.SelectMany(collection => collection.Cars)
                 .Any(car => car.FileName == selected.FileName))
-                UiState.Garage.Collections.Value = UiState.Garage.Collections.Value
-                    .Append(new CarCollectionViewModel(selected.Collection, [selected])).ToArray();
-            foreach (var car in BackendGameSparker.cars.Values.SelectMany(cars => cars).Where(BackendCar.IsDrivable))
+            {
+                if (RadpackReader.IsArchiveId(selected.FileName))
+                {
+                    checkingArchiveCar = true;
+                    _ = CheckArchiveCarForAllAsync(selected);
+                }
+                else
+                {
+                    AppendCarToAll(selected);
+                }
+            }
+
+            foreach (var car in BackendGameSparker.cars.Values.SelectMany(cars => cars).Where(IsBrowsableCar))
                 CarThumbnails.Request(car.FileName, car);
 
-            return;
+            return checkingArchiveCar;
         }
 
         if (!Enum.TryParse<Collection>(category, out var collection)
             || !BackendGameSparker.cars.TryGetValue(collection, out var cars))
 
-            return;
+            return false;
 
         _currentCollection = collection;
         _cars = cars;
@@ -635,18 +715,81 @@ internal sealed class GarageController
             new CarCollectionViewModel(category, DrivableViews(cars, category))
         ];
 
-        foreach (var car in cars.Where(BackendCar.IsDrivable))
+        foreach (var car in cars.Where(IsBrowsableCar))
             CarThumbnails.Request(car.FileName, car);
+
+        return false;
+    }
+
+    private void AppendCarToAll(CarStatsViewModel car)
+        => UiState.Garage.Collections.Value =
+            [.. UiState.Garage.Collections.Value, new CarCollectionViewModel(car.Collection, [car])];
+
+    private async Task CheckArchiveCarForAllAsync(CarStatsViewModel selected)
+    {
+        _onlineCancellation?.Cancel();
+        _onlineCancellation?.Dispose();
+        _onlineCancellation = new CancellationTokenSource();
+        var cancellation = _onlineCancellation.Token;
+        var generation = ++_onlineGeneration;
+        _selectionReady = false;
+        UiState.Garage.OnlineStatus.Value = "Checking the selected Archive car...";
+
+        RemoteAsset? asset = null;
+        var failure = "This car version is no longer listed. Check Online for the current version.";
+
+        try
+        {
+            asset = await Content.Value.MetadataAsync(selected.FileName[RadpackReader.ArchivePrefix.Length..], cancellation);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            failure = "Could not verify the selected Archive car.";
+        }
+
+        await LoadingWork.NextFrame;
+
+        if (generation != _onlineGeneration || cancellation.IsCancellationRequested)
+
+            return;
+
+        if (asset is { Eligible: true, Type: "Car" }
+            && string.Equals(
+                RadpackReader.ArchivePrefix + asset.ContentHash,
+                selected.FileName,
+                StringComparison.OrdinalIgnoreCase
+            ))
+        {
+            AppendCarToAll(selected);
+            _selectionReady = true;
+            UiState.Garage.OnlineStatus.Value = "";
+
+            return;
+        }
+
+        SelectVisibleCar();
+        UiState.Garage.OnlineStatus.Value = failure;
     }
 
     /// <summary>
     /// Every installed collection with at least one car the physics can build, then the
     /// archive. An unfinished editor model has no wheels, so it can never be a car here.
     /// </summary>
-    private static IReadOnlyList<string> CategoryIds()
+    private IReadOnlyList<string> CategoryIds()
     {
+        if (_carRestriction is { AllowsArchiveCars: true })
+
+            return [GarageView.OnlineCategory];
+        if (_carRestriction?.Collection is { } collection)
+
+            return [collection.ToString()];
+
         var ids = BackendGameSparker.cars
-            .Where(kv => kv.Value.Any(BackendCar.IsDrivable))
+            .Where(kv => kv.Value.Any(IsBrowsableCar))
             .Select(kv => kv.Key.ToString())
             .ToList();
         ids.Insert(0, GarageView.AllCategory);
@@ -655,9 +798,13 @@ internal sealed class GarageController
         return ids;
     }
 
-    private static CarStatsViewModel[] DrivableViews(IEnumerable<Rad3d> cars, string collection)
+    private bool AllowsCar(string fileName) => _carRestriction?.Allows(fileName) != false;
+
+    private bool IsBrowsableCar(Rad3d car) => BackendCar.IsDrivable(car) && AllowsCar(car.FileName);
+
+    private CarStatsViewModel[] DrivableViews(IEnumerable<Rad3d> cars, string collection)
         => cars
-            .Where(BackendCar.IsDrivable)
+            .Where(IsBrowsableCar)
             .Select(car => new CarStatsViewModel(
                     car.FileName,
                     car.Stats.Name,
@@ -886,6 +1033,10 @@ internal sealed class GarageController
         _painting = false;
         FlushThumbnailChanges();
         CarPaint.Flush();
+        if (UiState.Garage.NamingPaintPreset.Value
+            || FocusManager.FocusedNode is Component { Name: "Garage paint preset dropdown" })
+            FocusManager.ClearFocus();
+        UiState.Garage.NamingPaintPreset.Value = false;
         UiState.Garage.WheelsTab.Value = wheels;
         UiState.Garage.CustomizeTabsFocused.Value = false;
         UiState.Garage.ActiveColorSlot.Value = wheels && UiState.Garage.HasCustomWheels.Value ? -1 : 0;
@@ -953,6 +1104,9 @@ internal sealed class GarageController
                 .Slots(rad)
                 .Select(slot => new UiState.GarageColorSlot(slot.Slot, slot.Color))
                 .ToArray();
+        UiState.Garage.PaintPresets.Value = CurrentIdentity() is { Length: > 0 } identity
+            ? CarPaint.GetPresets(identity) : [];
+        UiState.Garage.PaintPresetIndex.Value = -1;
 
         PushWheelSlots();
 
@@ -960,6 +1114,45 @@ internal sealed class GarageController
             UiState.Garage.CustomizeTabsFocused.Value = false;
         UiState.Garage.ActiveColorSlot.Value = !UiState.Garage.HasBodyColors && UiState.Garage.HasCustomWheels.Value ? -1 : 0;
         UiState.Garage.ActiveColorChannel.Value = 0;
+    }
+
+    private void ApplyPaintPreset(int index)
+    {
+        var state = UiState.Garage;
+        var presets = state.PaintPresets.Value;
+
+        if (state.EditingWheels || (uint)index >= (uint)presets.Count
+            || _backendCar is not { } car || CurrentIdentity() is not { Length: > 0 } identity)
+
+            return;
+
+        CarPaint.ApplyPreset(car.Rad, identity, presets[index]);
+        foreach (var color in CarPaint.Slots(car.Rad))
+            state.ColorSlots.Value.First(slot => slot.Slot == color.Slot).Set(color.Color);
+        state.CustomizeTabsFocused.Value = false;
+        state.ActiveColorSlot.Value = UiState.GarageState.PaintPresetControl;
+        state.PaintPresetIndex.Value = index;
+        RefreshPreviewPaint(car);
+        MarkCarThumbnailChanged(car, identity);
+    }
+
+    private string? SavePaintPreset(string name)
+    {
+        if (_backendCar is not { } car || CurrentIdentity() is not { Length: > 0 } identity)
+
+            return "Choose a car before saving a preset.";
+        if (CarPaint.SavePreset(car.Rad, identity, name) is { } error)
+
+            return error;
+
+        var state = UiState.Garage;
+        state.PaintPresets.Value = CarPaint.GetPresets(identity);
+        state.PaintPresetIndex.Value = state.PaintPresets.Value.Count - 1;
+        state.NamingPaintPreset.Value = false;
+        state.ActiveColorSlot.Value = 0;
+        FocusManager.ClearFocus();
+
+        return null;
     }
 
     private void SetColorChannel(int slot, int channel, double value)
@@ -1005,6 +1198,7 @@ internal sealed class GarageController
             return;
         }
 
+        UiState.Garage.PaintPresetIndex.Value = -1;
         CarPaint.Set(identity, slot, color);
         CarPaint.Apply(car.Rad, identity);
         RefreshPreviewPaint(car);
@@ -1137,7 +1331,7 @@ internal sealed class GarageController
         var state = UiState.Garage;
         var count = state.EditingSlots.Count;
         var next = state.ActiveColorSlot.Value + delta;
-        var minimum = state.EditingWheels && state.HasCustomWheels.Value ? -1 : 0;
+        var minimum = state.FirstCustomizeControl;
 
         if (next < minimum || next > count)
         {
@@ -1152,6 +1346,7 @@ internal sealed class GarageController
     private void MoveColorChannel(int delta)
     {
         if (UiState.Garage.EditingSlots.Count == 0
+            || UiState.Garage.ActiveColorSlot.Value < 0
             || UiState.Garage.ActiveColorSlot.Value >= UiState.Garage.EditingSlots.Count)
 
             return;
@@ -1218,19 +1413,47 @@ internal sealed class GarageController
 
         try
         {
-            var page = await Content.Value.SearchAsync(query, "Car", 30, null, cancellation.Token);
+            // A curated pool is shown whole, in the curator's order; a plain archive search is
+            // still filtered by the restriction, which is what keeps an ineligible car out of a
+            // collection-restricted picker.
+            IReadOnlyList<(RemoteAsset Asset, string Identity)> results;
+
+            if (_carRestriction?.ListPublicId is { } publicId)
+            {
+                var members = await Content.Value.ListAssetsAsync(publicId, cancellation.Token);
+                results = members
+                    .Select(
+                        item => (Asset: item, Identity: MultiplayerCarLists.MemberIdentity(item.ContentHash, item.StockGameId))
+                    )
+                    .Where(pair => pair.Identity is { } identity && AllowsCar(identity))
+                    .Where(pair => string.IsNullOrWhiteSpace(query)
+                                   || pair.Asset.Name.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)
+                    )
+                    .Select(pair => (pair.Asset, Identity: pair.Identity!))
+                    .DistinctBy(pair => pair.Identity, StringComparer.Ordinal)
+                    .ToArray();
+            }
+            else
+            {
+                var page = await Content.Value.SearchAsync(query, "Car", 30, null, cancellation.Token);
+                results = page.Items
+                    .Where(item => item.Eligible)
+                    .Select(item => (Asset: item, Identity: RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant()))
+                    .Where(pair => AllowsCar(pair.Identity))
+                    .ToArray();
+            }
+
             await LoadingWork.NextFrame;
 
             if (generation != _onlineGeneration)
 
                 return;
 
-            var cars = page.Items
-                .Where(item => item.Eligible)
-                .Select(item => new CarStatsViewModel(
-                        RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
-                        item.Name,
-                        GarageView.OnlineCategory,
+            var cars = results
+                .Select(pair => new CarStatsViewModel(
+                        pair.Identity,
+                        pair.Asset.Name,
+                        MultiplayerContentPolicy.IsStockCar(pair.Identity) ? Collection.NFMM.ToString() : GarageView.OnlineCategory,
                         0,
                         0,
                         0,
@@ -1242,16 +1465,23 @@ internal sealed class GarageController
                         0
                     )
                     {
-                        Author = item.AuthorByline,
-                        Tags = item.Tags
+                        Author = RadpackReader.IsArchiveId(pair.Identity) ? pair.Asset.AuthorByline : null,
+                        Tags = pair.Asset.Tags
                     }
                 )
                 .ToArray();
 
             UiState.Garage.Collections.Value = [new CarCollectionViewModel(GarageView.OnlineCategory, cars)];
-            UiState.Garage.OnlineStatus.Value = cars.Length == 0
-                ? "No public cars matched."
-                : $"{cars.Length} public car(s). Select one to preview it.";
+            if (_carRestriction?.ListPublicId is not null && _backendCar is not null
+                && CurrentIdentity() is { } current && AllowsCar(current))
+                _selectionReady = true;
+            UiState.Garage.OnlineStatus.Value = _carRestriction?.ListPublicId is not null
+                ? cars.Length == 0
+                    ? "This pool has no cars to show."
+                    : $"{cars.Length} car(s) in this pool. Select one to preview it."
+                : cars.Length == 0
+                    ? "No public cars matched."
+                    : $"{cars.Length} public car(s). Select one to preview it.";
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
@@ -1353,9 +1583,9 @@ internal sealed class GarageController
 
             throw new ArgumentNullException(nameof(CarSelected), "Attempted to invoke CarSelected, but it was null.");
 
-        if (_canSelect?.Invoke(_selectedCarIdentity ?? _backendCar.Rad.FileName) == false)
+        if (_getSelectionError?.Invoke(_selectedCarIdentity ?? _backendCar.Rad.FileName) is { } error)
         {
-            UiState.Garage.OnlineStatus.Value = "Pick a stock or published car for multiplayer.";
+            UiState.Garage.OnlineStatus.Value = error;
 
             return;
         }

@@ -9,6 +9,8 @@ namespace NFMWorldLibrary.Content;
 /// <summary>A canonical package for one piece of shipped content.</summary>
 public sealed record StockPackage(string Id, AssetKind Kind, byte[] Bytes, string Hash, long Size);
 
+public sealed record StockListing(string Id, AssetKind Kind, string Name, string Hash);
+
 /// <summary>A soundtrack's packaged path and bytes, keyed by its original path when packaging a stage.</summary>
 public sealed record StageMusic(string Path, byte[] Bytes);
 
@@ -22,7 +24,7 @@ public sealed record StageMusic(string Path, byte[] Bytes);
 /// the same hashes every run and an upload of stock bytes is recognised as stock.
 ///
 /// Text stages require the game's loaded piece set; the validator loads it before resolving
-/// stock content. The web process does not load or register these packages.
+/// stock content without loading the game into the web process.
 /// </remarks>
 public static class StockCatalog
 {

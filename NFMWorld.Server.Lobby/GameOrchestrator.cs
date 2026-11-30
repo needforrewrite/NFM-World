@@ -541,8 +541,12 @@ public class GameOrchestrator
                 break;
 
             case C2S_SetGameRule rule:
+
                 if (_sessions.SetGameRule(e.ClientIndex, rule.SessionId, rule.Name, rule.Value))
+                {
                     _broadcaster.BroadcastToAll();
+                    _chat.SendSystemToSession(rule.SessionId, "The host changed the game rules. Please ready up again.");
+                }
 
                 break;
 
@@ -761,11 +765,7 @@ public class GameOrchestrator
 
         // A client's chosen car is a claim. Only shipped ids and canonical archive hashes are
         // allowed; anything else (a local path, a URL, a malformed hash) falls back to a stock car.
-        client.Vehicle = MultiplayerContentPolicy.CoerceCar(identity.SelectedVehicle);
-        client.Color = identity.Color;
-        client.CarColors = client.Vehicle == identity.SelectedVehicle
-            ? CarPaint.NormalizeColors(identity.CarColors) : [];
-        client.Wheels = client.Vehicle == identity.SelectedVehicle ? CarWheels.Normalize(identity.Wheels) : null;
+        _sessions.UpdatePlayerCar(client, identity);
 
         // A selection that changes mid-preparation leaves the frozen roster stale, so the start
         // is called off rather than racing a car nobody downloaded.
@@ -791,10 +791,6 @@ public class GameOrchestrator
             return;
         }
 
-        if (!GamemodeIds.IsInstalled(create.GameMode))
-
-            return;
-
         var session = _sessions.CreateSession(
             clientId,
             create.StageName,
@@ -803,8 +799,6 @@ public class GameOrchestrator
             create.GameModeParameters,
             Math.Clamp(create.Bots, 0, MatchGameplayInfo.MaxPlayers - 1)
         );
-
-        // The creator can be gone by the time this runs, and CreateSession reports that as null.
 
         if (session is null)
 
@@ -1178,7 +1172,8 @@ public class GameOrchestrator
 
     private void HandlePlayerReady(uint clientId, C2S_LobbyPlayerReadyState ready)
     {
-        _sessions.SetPlayerReady(clientId, ready.SessionId, ready.IsReady);
+        if (_sessions.SetPlayerReady(clientId, ready.SessionId, ready.IsReady, ready.ReadyRevision))
+            _broadcaster.BroadcastToAll();
     }
 
     private async Task HandleStartRaceAsync(uint clientId, C2S_LobbyStartRace startRace)
@@ -1246,7 +1241,8 @@ public class GameOrchestrator
 
         if (MultiplayerContentPolicy.ValidateMatch(matchInfo) is { } refusal)
         {
-            _chat.BroadcastSystem(refusal);
+            FailRaceStart(session.Id, refusal);
+            SendGameLobbyNotice(clientId, refusal);
 
             return;
         }
@@ -1472,31 +1468,9 @@ public class GameOrchestrator
     {
         _chat.BroadcastSystem(reason);
 
-        var session = _sessions.Get(sessionId);
-
-        if (session is null)
-
-            return;
-
-        session.State = SessionState.NotStarted;
-        session.StartTime = null;
-
-        var clients = new List<uint>();
-
-        foreach (var (_, id) in session.Players)
-        {
-            var player = _players.Get(id);
-
-            if (player is null)
-
-                continue;
-
-            player.IsInGame = false;
-            clients.Add(player.ClientIndex);
-        }
-
-        if (clients.Count > 0)
-            _transport.SendPacketToClients(clients.ToArray(), new S2C_RaceFailedToStart(), false);
+        var clients = _sessions.ReopenAfterFailedStart(sessionId);
+        if (clients.Length > 0)
+            _transport.SendPacketToClients(clients, new S2C_RaceFailedToStart(), false);
 
         _broadcaster.BroadcastToAll();
     }

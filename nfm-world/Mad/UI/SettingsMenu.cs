@@ -36,16 +36,6 @@ public class SettingsMenu()
         public Key Enter { get; set; } = Key.Enter;
         public Key AerialBounce { get; set; } = Key.Q;
         public Key AerialStrafe { get; set; } = Key.E;
-        public Key GamemodeAction1 { get; set; } = Key.F;
-        public Key GamemodeAction2 { get; set; } = Key.LShiftKey;
-        public Key GamemodeAction3 { get; set; } = Key.Q;
-        public Key GamemodeAction4 { get; set; } = Key.E;
-        public Key GamemodeAction5 { get; set; } = Key.None;
-        public Key GamemodeAction6 { get; set; } = Key.None;
-        public Key GamemodeAction7 { get; set; } = Key.None;
-        public Key GamemodeAction8 { get; set; } = Key.None;
-        public Key GamemodeAction9 { get; set; } = Key.None;
-        public Key GamemodeAction10 { get; set; } = Key.None;
         public Key LookLeft { get; set; } = Key.Z;
         public Key LookBack { get; set; } = Key.X;
         public Key LookRight { get; set; } = Key.C;
@@ -74,6 +64,18 @@ public class SettingsMenu()
         public Key LockSlot8 { get; set; } = Key.D8;
         public Key LockSlot9 { get; set; } = Key.D9;
         public Key LockSlot10 { get; set; } = Key.D0;
+
+        // Declared last so the settings UI lists them below the lock-arrow rows.
+        public Key GamemodeAction1 { get; set; } = Key.F;
+        public Key GamemodeAction2 { get; set; } = Key.LShiftKey;
+        public Key GamemodeAction3 { get; set; } = Key.Q;
+        public Key GamemodeAction4 { get; set; } = Key.E;
+        public Key GamemodeAction5 { get; set; } = Key.None;
+        public Key GamemodeAction6 { get; set; } = Key.None;
+        public Key GamemodeAction7 { get; set; } = Key.None;
+        public Key GamemodeAction8 { get; set; } = Key.None;
+        public Key GamemodeAction9 { get; set; } = Key.None;
+        public Key GamemodeAction10 { get; set; } = Key.None;
 
         /// <summary>The ten lock keys, in slot order.</summary>
         public Key[] LockSlots =>
@@ -233,6 +235,7 @@ public class SettingsMenu()
 
     public static string MenuStage { get; private set; } = MenuPreferences.LastPlayedStage;
     public static string MenuMusic { get; private set; } = MenuPreferences.StageSoundtrack;
+    public static bool EarlyBuildWarningDismissed { get; private set; }
 
     // Keyboard settings
     private string _settingMessage = "";
@@ -681,6 +684,13 @@ public class SettingsMenu()
         }
     }
 
+    internal static bool DismissEarlyBuildWarning()
+    {
+        EarlyBuildWarningDismissed = true;
+
+        return SaveConfig();
+    }
+
     /// <summary>
     /// Serialize current settings to the config.cfg format as a string.
     /// Used to snapshot state before editing so Cancel can revert.
@@ -740,6 +750,7 @@ public class SettingsMenu()
         sw.WriteLine($"hud_flash {(HudFlash ? 1 : 0)}");
         sw.WriteLine($"menu_stage {MenuStage}");
         sw.WriteLine($"menu_music {MenuMusic}");
+        sw.WriteLine($"menu_early_build_warning_dismissed {(EarlyBuildWarningDismissed ? 1 : 0)}");
         sw.WriteLine();
         sw.WriteLine("// Key Bindings");
         sw.WriteLine($"key_accelerate {(int)Bindings.Accelerate}");
@@ -787,6 +798,7 @@ public class SettingsMenu()
         HudFlash = true;
         MenuStage = MenuPreferences.LastPlayedStage;
         MenuMusic = MenuPreferences.StageSoundtrack;
+        EarlyBuildWarningDismissed = false;
         InitializeCameraConfig(configString);
         using var sr = new StringReader(configString);
         string? line;
@@ -947,6 +959,10 @@ public class SettingsMenu()
                     break;
                 case "menu_music":
                     MenuMusic = MenuPreferences.NormalizeMusic(value);
+
+                    break;
+                case "menu_early_build_warning_dismissed":
+                    EarlyBuildWarningDismissed = value == "1";
 
                     break;
 
@@ -1247,6 +1263,7 @@ public class SettingsMenu()
         HudFlash = true;
         MenuStage = MenuPreferences.LastPlayedStage;
         MenuMusic = MenuPreferences.StageSoundtrack;
+        EarlyBuildWarningDismissed = false;
 
         try
         {

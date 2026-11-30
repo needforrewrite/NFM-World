@@ -105,17 +105,7 @@ public static partial class GarageView
             )
         )
         );
-        var categoryPicker = (View)Controls.Dropdown(
-            options: () => UiState.Garage.Categories.Value,
-            value: () => UiState.Garage.Categories.Value.ToList().IndexOf(UiState.Garage.Category.Value),
-            onSelect: index =>
-            {
-                actions.CategorySelected(UiState.Garage.Categories.Value[index]);
-                FocusManager.ClearFocus();
-            },
-            width: 120
-        );
-        categoryPicker.Name = "Quick car category";
+        bool HasCategoryChoice() => UiState.Garage.Categories.Value.Count > 1;
         var dock = Sx.View(
             name: () => "Quick car picker",
             style: () => Sx.Styles(
@@ -149,9 +139,11 @@ public static partial class GarageView
                     Sx.Text(
                         style: () => Sx.TextStyles(fontSize: 10, foregroundColor: TextBlue),
                         layout: () => Sx.Styles(flexGrow: 1, minWidth: 0),
-                        text: () => "← → car  ·  ↑ ↓ category  ·  Enter race  ·  C customize  ·  Esc back"
+                        text: () => HasCategoryChoice()
+                            ? "← → car  ·  ↑ ↓ category  ·  Enter race  ·  C customize  ·  Esc back"
+                            : "← → car  ·  Enter race  ·  C customize  ·  Esc back"
                     ),
-                    categoryPicker,
+                    Sx.Show(HasCategoryChoice, () => QuickCategoryPicker(actions)),
                     SearchBox(actions, releaseFocus: true, compact: true)
                 ]
                 ),
@@ -169,6 +161,23 @@ public static partial class GarageView
                 Sx.Show(() => thumbnailPreview, () => ThumbnailPreview(QuickSidebarWidth, 210)),
                 sidebar, dock]
         );
+    }
+
+    private static View QuickCategoryPicker(Actions actions)
+    {
+        var picker = (View)Controls.Dropdown(
+            options: () => UiState.Garage.Categories.Value,
+            value: () => UiState.Garage.Categories.Value.ToList().IndexOf(UiState.Garage.Category.Value),
+            onSelect: index =>
+            {
+                actions.CategorySelected(UiState.Garage.Categories.Value[index]);
+                FocusManager.ClearFocus();
+            },
+            width: 120
+        );
+        picker.Name = "Quick car category";
+
+        return picker;
     }
 
     private static Node ThumbnailPreview(float left, float bottom = 0)

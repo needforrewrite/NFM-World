@@ -95,7 +95,7 @@ public class ClientStage : IDisposable
 
         // ── Music metadata ──
         MusicPath = Backend.StageLoader.musicPath;
-        RemasteredMusicPath = Backend.StageLoader.remasteredMusicPath;
+        RemasteredMusicPath = RadpackReader.IsArchiveId(Backend.Path) ? "" : Backend.StageLoader.remasteredMusicPath;
         MusicFreqMul = Backend.StageLoader.musicFreqMul;
         MusicTempoMul = Backend.StageLoader.musicTempoMul;
 

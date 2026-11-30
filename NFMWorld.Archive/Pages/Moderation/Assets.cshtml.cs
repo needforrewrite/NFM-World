@@ -1,23 +1,33 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using NFMWorld.Archive.Auth;
 using NFMWorld.Archive.Data;
 using NFMWorld.Archive.Moderation;
 
 namespace NFMWorld.Archive.Pages.Moderation;
 
 /// <summary>
-/// The same list as <c>/browse</c> without the visibility filter, so a moderator can find a
-/// taken-down row, with per-row take-down/restore.
+/// Asset inventory and review queues for moderators.
 /// </summary>
 public sealed class AssetsModel(ArchiveDbContext db, FileStorage storage) : ArchivePageModel(db)
 {
     public IReadOnlyList<Asset> Rows { get; private set; } = [];
-    public int? After { get; private set; }
+    [BindProperty(SupportsGet = true)] public int? After { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Query { get; set; }
+    [BindProperty(SupportsGet = true)] public AssetType? Type { get; set; }
+    [BindProperty(SupportsGet = true)] public AssetReviewStatus? Status { get; set; }
+    [BindProperty(SupportsGet = true)] public bool? Takedown { get; set; }
+
+    [BindProperty(Name = "pending", SupportsGet = true)]
+    public bool PendingOnly { get; set; }
+
+    [BindProperty(Name = "removed", SupportsGet = true)]
+    public bool RemovedOnly { get; set; }
     public int? NextCursor { get; private set; }
-    public bool PendingOnly { get; private set; }
     [TempData] public string? ReviewMessage { get; set; }
 
-    public async Task<IActionResult> OnGetAsync(int? after, bool pending = false)
+    public async Task<IActionResult> OnGetAsync()
     {
         if (await ResolveAccountAsync() is null)
 
@@ -26,21 +36,78 @@ public sealed class AssetsModel(ArchiveDbContext db, FileStorage storage) : Arch
 
             return NotFound();
 
-        After = after;
-        PendingOnly = pending;
         const int page = 50;
 
+        RemovedOnly = RemovedOnly && !PendingOnly;
         var q = Db.Assets.Include(a => a.Owner).AsQueryable();
-        if (pending)
-            q = q.Where(a => a.ReviewStatus == AssetReviewStatus.Pending);
-        if (after is { } cursor)
+        if (RemovedOnly)
+            q = q.Where(a => a.ReviewStatus == AssetReviewStatus.Rejected || a.IsTakedown);
+
+        Query = Query?.Trim();
+
+        if (Query is { Length: > 0 } query)
+        {
+            if (int.TryParse(query, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+                q = q.Where(a => a.Id == id);
+            else if (query.Length == 64 && query.All(Uri.IsHexDigit))
+            {
+                var hash = query.ToLowerInvariant();
+                q = q.Where(a => a.ContentHash == hash);
+            }
+            else
+            {
+                var pattern = "%" + Sql.LikeEscape(query) + "%";
+                var ownerPattern = "%" + Sql.LikeEscape(UsernamePolicy.Normalize(query)) + "%";
+                var tagPattern = "%" + Sql.LikeEscape(AssetTags.SearchText(query)) + "%";
+                q = q.Where(a => EF.Functions.Like(a.Name, pattern, "\\")
+                                 || (a.Owner != null && EF.Functions.Like(a.Owner.UsernameNormalized, ownerPattern, "\\"))
+                                 || EF.Functions.Like(a.TagsSearch!, tagPattern, "\\")
+                );
+            }
+        }
+
+        if (Type is { } type)
+            q = q.Where(a => a.Type == type);
+        if ((PendingOnly ? AssetReviewStatus.Pending : Status) is { } status)
+            q = q.Where(a => a.ReviewStatus == status);
+        if (Takedown is { } takedown)
+            q = q.Where(a => a.IsTakedown == takedown);
+        if (After is { } cursor)
             q = q.Where(a => a.Id < cursor);
 
-        var rows = await q.OrderByDescending(a => a.Id).Take(page + 1).ToListAsync();
+        var rows = await q.OrderByDescending(a => a.Id).Take(page + 1).ToListAsync(HttpContext.RequestAborted);
         NextCursor = rows.Count > page ? rows[page - 1].Id : null;
         Rows = rows.Take(page).ToList();
 
         return Page();
+    }
+
+    public Dictionary<string, string> ListRoute(int? after, int? id = null)
+    {
+        Dictionary<string, string> route = [];
+        if (after is { } cursor)
+            route["after"] = cursor.ToString(CultureInfo.InvariantCulture);
+        if (!string.IsNullOrWhiteSpace(Query))
+            route["query"] = Query;
+        if (Type is { } type)
+            route["type"] = type.ToString();
+
+        if (PendingOnly)
+            route["pending"] = "true";
+        else
+        {
+            if (RemovedOnly)
+                route["removed"] = "true";
+            if (Status is { } status)
+                route["status"] = status.ToString();
+        }
+
+        if (Takedown is { } takedown)
+            route["takedown"] = takedown ? "true" : "false";
+        if (id is { } assetId)
+            route["id"] = assetId.ToString(CultureInfo.InvariantCulture);
+
+        return route;
     }
 
     public async Task<IActionResult> OnGetReviewFileAsync(int id, string hash)
@@ -79,13 +146,13 @@ public sealed class AssetsModel(ArchiveDbContext db, FileStorage storage) : Arch
         return File(stream, "application/octet-stream", $"{asset.Name}{extension}");
     }
 
-    public Task<IActionResult> OnPostVerifyAsync(int id, string hash, bool pending)
-        => ReviewAsync(id, hash, pending, AssetReviewStatus.Verified);
+    public Task<IActionResult> OnPostVerifyAsync(int id, string hash)
+        => ReviewAsync(id, hash, AssetReviewStatus.Verified);
 
-    public Task<IActionResult> OnPostRejectAsync(int id, string hash, bool pending)
-        => ReviewAsync(id, hash, pending, AssetReviewStatus.Rejected);
+    public Task<IActionResult> OnPostRejectAsync(int id, string hash)
+        => ReviewAsync(id, hash, AssetReviewStatus.Rejected);
 
-    private async Task<IActionResult> ReviewAsync(int id, string hash, bool pending, AssetReviewStatus status)
+    private async Task<IActionResult> ReviewAsync(int id, string hash, AssetReviewStatus status)
     {
         if (await ResolveAccountAsync() is null)
 
@@ -98,7 +165,7 @@ public sealed class AssetsModel(ArchiveDbContext db, FileStorage storage) : Arch
             ? $"Asset {status.ToString().ToLowerInvariant()}."
             : "The file changed or was removed. Refresh the queue before reviewing it again.";
 
-        return RedirectToPage(new { pending });
+        return RedirectToPage(ListRoute(After));
     }
 
     public async Task<IActionResult> OnPostTakedownAsync(int id)
@@ -131,6 +198,6 @@ public sealed class AssetsModel(ArchiveDbContext db, FileStorage storage) : Arch
             HttpContext.RequestAborted
         );
 
-        return RedirectToPage(new { after = After });
+        return RedirectToPage(ListRoute(After));
     }
 }

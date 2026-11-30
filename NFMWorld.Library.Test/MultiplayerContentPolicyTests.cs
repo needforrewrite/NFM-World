@@ -13,8 +13,6 @@ public class MultiplayerContentPolicyTests
 
     [TestMethod]
     [DataRow("nfmm/2000tornados")]
-    [DataRow("world/icytower")]
-    [DataRow("elo/whatever")]
     public void ShippedCars_AreAccepted(string id)
         => Assert.IsTrue(MultiplayerContentPolicy.IsAcceptedCar(id));
 
@@ -23,6 +21,9 @@ public class MultiplayerContentPolicyTests
         => Assert.IsTrue(MultiplayerContentPolicy.IsAcceptedCar(ArchiveCar));
 
     [TestMethod]
+    [DataRow("world/icytower")]
+    [DataRow("elo/whatever")]
+    [DataRow("football/bruiser")]
     [DataRow("user/mycar")]
     [DataRow("mycar")]
     [DataRow("content/me/car")]
@@ -59,6 +60,19 @@ public class MultiplayerContentPolicyTests
                 [0] = Player("nfmm/radicalone"),
                 [1] = Player("user/mine")
             }
+        };
+
+        Assert.IsNotNull(MultiplayerContentPolicy.ValidateMatch(info));
+    }
+
+    [TestMethod]
+    public void ValidateMatch_RefusesTimeTrial()
+    {
+        var info = new MatchGameplayInfo
+        {
+            StageName = "nfm2/1_introductory",
+            Gamemode = DefaultGamemodes.TimeTrial,
+            Players = new Dictionary<byte, ServerSidePlayerInfo> { [0] = Player("nfmm/radicalone") }
         };
 
         Assert.IsNotNull(MultiplayerContentPolicy.ValidateMatch(info));

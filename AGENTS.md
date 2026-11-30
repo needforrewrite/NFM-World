@@ -415,6 +415,9 @@ coverage is `CarPhysicsArcadeHookTests` and `RocketArcadeBehaviourTests`.
   is global, so anything else (an id, a folder) would also reach every project the plugin references and give each
   plugin its own build of the shared libraries. Restore is skipped when the plugin already has
   `obj/project.assets.json`, so a host rebuild costs a no-op Build per plugin.
+  `PublishPlugins` publishes the plugin's whole destination folder, not just the assembly and its
+  `.pdb`, so a plugin's own assets (Rocket's `sound/`) reach a release; a plain build always shipped
+  them because the copy is the whole folder, which is why the gap only showed in shipped builds.
 - **Resolution** — `GamemodeFactory.Create(id, config)` in `NFMWorld.Library/Mad/Multiplayer/GameModes.cs` loads the
   plugin fresh (no cache) and returns a `NativeGamemodeFactory`. There is **no fallback**: a missing plugin throws.
   `BaseGamemodeFactory.Config` lets a caller build a second factory for the same run.
@@ -887,7 +890,9 @@ reference it) but **no NFMWorld code uses it** — treat any MemoryPack referenc
 ## Desktop updates and releases
 
 - Branch builds remain GitHub prereleases. Push an explicit `vMAJOR.MINOR.PATCH` tag on the intended commit to publish stable. Tag in version and ancestry order. The stable job makes the release latest only after verifying all four desktop archives. Use `artifacts_only` on a manual workflow run to build without releasing.
-- Set `DISCORD_RELEASE_WEBHOOK_URL` in repository Actions secrets. Only newly published stable releases announce, with per-platform links and commit subjects since the previous stable release. A failed announcement warns without changing the release; post its notes manually if needed.
+- `tools/release_gui.py` drives that flow locally: it shows the pending commits, refuses a dirty tree / a tag that is not newer than the current stable / a commit that does not descend from it, creates the annotated tag, pushes the branch when needed, then follows the Actions run and verifies the published release is GitHub's latest with all four assets and their SHA-256 digests. `--check` prints the same preflight without side effects; `--dry-run` opens the window with tag and delete disabled. CI still publishes through `tools/desktop_release.py`.
+- Clients read only `releases/latest`: the update appears after the stable workflow promotes a non-draft, non-prerelease release whose expected RID asset is uploaded with a `sha256:` digest. A pushed tag whose build failed stays invisible to them, and its tag can be deleted before retrying.
+- Enter curated Markdown in the release GUI's **Release notes** field. The GUI saves it in the annotated tag body and CI uses it as the GitHub release body. A manually pushed tag with no annotation body falls back to commit subjects. Set `DISCORD_RELEASE_WEBHOOK_URL` in repository Actions secrets to announce newly published stable releases with platform links and the same release notes. A failed webhook warns without changing the release.
 - Install the first stable package in a fresh writable folder. **Extras → Check for updates** is available in stable desktop builds only. The temp NativeAOT helper verifies `nfmworld-install.json` and the GitHub asset's SHA-256, then waits for clean game shutdown before replacing managed files. `data/cfg/`, `data/music/custom/`, `mods/` and unmanaged files are preserved.
 - If an interrupted update blocks startup, keep `.nfmw-update/journal.json` and its `backup/`. With the game closed, restore the backed-up entries, remove only journal paths marked `hadOriginal: false`, then move `.nfmw-update` aside. Alternatively extract the stable archive into a fresh folder and copy user files separately. Logs are under `<LocalApplicationData>/NFMWorld/updates/`.
 
@@ -946,6 +951,22 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   `.overflow-auto` rather than rebuilding its controls. No npm or frontend build step is needed. Layout is
   `.page-shell` > `.page-columns` (one column; two at ≥900px when it carries `preview-on`) so the preview sits beside the
   content without either element moving in the DOM.
+- **Content lists.** `AssetLists`/`AssetListEntries` group public assets for the game: a PvP car pool, the
+  stages a competition runs. A list is addressed by its immutable `PublicId` (32 hex, generated once), never by its
+  name, so renaming it cannot break a saved game rule; the game refers to it as `list:<publicId>`. `GET /api/lists`
+  and `GET /api/lists/{publicId}` are public and CORS-enabled, but only ever return assets that pass `Listed()` — a
+  membership survives an asset being hidden or taken down, and the list simply stops showing it. Administrators
+  manage lists at `/admin/lists` (create, publish, delete, add/remove/reorder) and the public pages are `/lists`
+  and `/lists/{publicId}`; `/asset/{id}` lists the published lists it belongs to. A list may pin one asset kind, and
+  membership is refused for anything else. Unknown list ids are refused by the game rather than falling back to
+  "all cars", so a curated pool cannot silently widen. The game keeps a snapshot in `MultiplayerCarLists`
+  (`NFMWorld.Library/Mad/Multiplayer/`), refreshed by the lobby client, the lobby server and the game master;
+  `MultiplayerCarRestriction.Find("list:<publicId>")` resolves it, the garage lists the pool's members from
+  `/api/lists/{publicId}`, and the pre-race check refuses a car outside it. The built-in restriction options are
+  NFMM only; ELO pools exist solely as archive lists, so they can be curated without shipping a build. A list
+  restriction holds a `HashSet`, so record equality compares the set by reference: `Find` returns one cached
+  instance per snapshot and picker re-entry decisions compare `Id`, or the car picker reopens itself forever. The
+  match-lobby rules cache (`_configFields`) must be invalidated when the snapshot refreshes.
 - **Trust boundaries.** Accounts are the archive's; ratings are only written by a request signed with a trusted
   server key, and only the lobby holds one. A game master is run by anyone, so it reports a finished race to the
   lobby (`LOBBY_RESULTS_URL`) and the lobby forwards it to `/results/match`.
@@ -1423,11 +1444,11 @@ Added with the archive/content work; read this before touching content loading, 
   also match tags case-insensitively, with or without the leading `#`; ordinary description text is
   not searched.
 - **Stock content** — `StockCatalog` builds deterministic packages from an explicit shipped root with
-  fixed metadata (`UnixEpoch`, no description). Stock is never inserted into Archive's asset table
-  or upload storage. For replay validation, `stock:<hash>` asks the validator to resolve the claimed
-  game id from its shipped local files and verify the canonical hash. Custom content still comes
-  from public validated uploads. Startup removes legacy ownerless `Base game content` rows and
-  their unreferenced files; user-owned assets and replay records are preserved.
+  fixed metadata (`UnixEpoch`, no description). The Archive imports the validator's stock cars and
+  stages into a separate `StockAssets` catalog for curated lists. A stock list entry pins the
+  package hash; an upload entry references its numeric asset ID. Only uploads consume asset IDs.
+  For a replay using a local stock identity, `stock:<hash>` still asks the validator to verify the
+  canonical hash against its shipped files.
 - **Stage browsing** — `StageSelectView` has LOCAL/ONLINE sources. Local options come from
   `MenuPreferences.GetStages`, labelled by `MenuPreferences.GetStageNames`, which reads each stage's
   `name(...)` line without parsing the stage (packed stages keep their file name). The content

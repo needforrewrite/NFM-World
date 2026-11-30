@@ -14,7 +14,8 @@ public static class SessionBots
         IEnumerable<byte> occupied,
         int count,
         Guid ownerId,
-        int maxPlayers = MatchGameplayInfo.MaxPlayers
+        int maxPlayers = MatchGameplayInfo.MaxPlayers,
+        string carId = MultiplayerContentPolicy.DefaultCar
     )
     {
         var taken = occupied.ToHashSet();
@@ -34,7 +35,7 @@ public static class SessionBots
                 // own; a fresh one per race keeps it out of the human id space entirely.
                 Id = Guid.NewGuid(),
                 PlayerName = $"Bot {slot}",
-                CarName = "nfmm/radicalone",
+                CarName = carId,
                 Color = new Color3(200, 60, 60),
                 IsBot = true,
                 OwnerId = ownerId

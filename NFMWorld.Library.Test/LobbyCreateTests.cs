@@ -70,12 +70,107 @@ public class LobbyCreateTests
     }
 
     [TestMethod]
-    public void GamemodeCatalog_OffersMultiplayerTimeTrial()
+    public void MultiplayerGamemodes_OfferPvpAndRocket()
     {
-        CollectionAssert.Contains(GamemodeCatalog.Ids.ToArray(), DefaultGamemodes.TimeTrial);
+        CollectionAssert.AreEqual(
+            new[] { DefaultGamemodes.PvP, DefaultGamemodes.Rocket },
+            MultiplayerContentPolicy.Gamemodes.ToArray()
+        );
+    }
+
+    [TestMethod]
+    public void GamemodeCatalog_DescribesTimeTrial()
+    {
         Assert.AreEqual("Time Trial", GamemodeCatalog.DisplayName(DefaultGamemodes.TimeTrial));
         NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
         Assert.IsEmpty(GamemodeCatalog.ConfigProperties(DefaultGamemodes.TimeTrial));
+    }
+
+    [TestMethod]
+    public void GhostRacingPreset_AppliesRacingRulesThroughTheCreateSchema()
+    {
+        NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        var fields = GamemodeCatalog.ConfigFields(DefaultGamemodes.PvP);
+        var ghostField = fields.Single(field => field.Name == "ghost_racing");
+        var preset = GamemodeCatalog.PvpPresets.Single(preset => preset.GhostRacing);
+        var rules = preset.Apply(fields);
+
+        Assert.IsTrue(ghostField.IsVisible(rules.GetValueOrDefault));
+        Assert.AreEqual("racing", rules["constraint"]);
+        Assert.AreEqual("on", rules[ghostField.Name]);
+        Assert.AreEqual("all", rules[MultiplayerCarRestriction.RuleName]);
+        Assert.IsTrue(preset.Matches(fields, rules));
+
+        rules["constraint"] = "both";
+        Assert.IsFalse(ghostField.IsVisible(rules.GetValueOrDefault));
+        Assert.IsFalse(preset.Matches(fields, rules));
+    }
+
+    [TestMethod]
+    [DataRow("Wasting", "wasting", "1")]
+    [DataRow("Both", "both", "7")]
+    public void PvpDefaults_UseConvergingWallsAndNoFixing(string name, string constraint, string walls)
+    {
+        NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        var fields = GamemodeCatalog.ConfigFields(DefaultGamemodes.PvP);
+        var rules = GamemodeCatalog.PvpPresets.Single(preset => preset.Label == name).Apply(fields);
+
+        Assert.AreEqual(constraint, rules["constraint"]);
+        Assert.AreEqual(walls, rules["walls"]);
+        Assert.AreEqual("none", rules["fixing"]);
+    }
+
+    [TestMethod]
+    public void SavedPvpPresets_ReloadAndAllowUpdatesWithoutReplacingBuiltIns()
+    {
+        NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        var fields = GamemodeCatalog.ConfigFields(DefaultGamemodes.PvP);
+        var root = Directory.CreateTempSubdirectory("nfmw-pvp-presets-");
+        var fs = new NFMWorld.PhysicsFS.VirtualFS();
+        fs.MountWriteDestination(root.FullName);
+
+        try
+        {
+            var rules = GamemodeCatalog.DefaultRules(fields);
+            rules["laps"] = "5";
+            rules[MultiplayerCarRestriction.RuleName] = "nfmm-a";
+            var presets = PvpRulePresetConfig.WithPreset(PvpRulePresetConfig.Read(fs), "ELO Race", null, fields, rules);
+            PvpRulePresetConfig.Write(presets, fs);
+
+            var saved = PvpRulePresetConfig.Read(fs).Single();
+            Assert.AreEqual("5", saved.Apply(fields)["laps"]);
+            Assert.AreEqual("nfmm-a", saved.Apply(fields)[MultiplayerCarRestriction.RuleName]);
+
+            rules["laps"] = "8";
+            Assert.ThrowsExactly<ArgumentException>(() => PvpRulePresetConfig.WithPreset(presets, "both", null, fields, rules));
+            Assert.ThrowsExactly<ArgumentException>(
+                () => PvpRulePresetConfig.WithPreset(presets, "ELO Race", null, fields, rules)
+            );
+            presets = PvpRulePresetConfig.WithPreset(PvpRulePresetConfig.Read(fs), "ELO Grand Prix", saved.Name, fields, rules);
+            PvpRulePresetConfig.Write(presets, fs);
+            var updated = PvpRulePresetConfig.Read(fs).Single();
+            Assert.AreEqual("ELO Grand Prix", updated.Name);
+            Assert.AreEqual("8", updated.Apply(fields)["laps"]);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("nfmm-b+", "nfmm-b")]
+    [DataRow("nfmm-c+", "nfmm-c")]
+    [DataRow("nfmm-c-", "nfmm-c")]
+    public void SavedPvpPresets_UseTheGroupedNfmmRestriction(string oldId, string groupId)
+    {
+        NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        var fields = GamemodeCatalog.ConfigFields(DefaultGamemodes.PvP);
+        var field = fields.Single(field => field.Name == MultiplayerCarRestriction.RuleName);
+        Assert.IsFalse(field.Choices.Any(choice => choice.Value == oldId));
+
+        var preset = new SavedPvpRulePreset("Stock race", new() { [field.Name] = oldId });
+        Assert.AreEqual(groupId, preset.Apply(fields)[field.Name]);
     }
 
     [TestMethod]

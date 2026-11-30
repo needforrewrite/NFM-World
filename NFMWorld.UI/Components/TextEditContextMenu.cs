@@ -33,6 +33,7 @@ internal sealed class TextEditContextMenu : View
     private readonly Func<bool> _hasSelection;
     private readonly Func<bool> _hasText;
     private readonly Func<bool> _canPaste;
+    private readonly Func<bool>? _canCut;
     private readonly MenuRow _cut;
     private readonly MenuRow _copy;
     private readonly MenuRow _paste;
@@ -50,12 +51,14 @@ internal sealed class TextEditContextMenu : View
         Action cut,
         Action copy,
         Action paste,
-        Action selectAll
+        Action selectAll,
+        Func<bool>? canCut = null
     )
     {
         _hasSelection = hasSelection;
         _hasText = hasText;
         _canPaste = canPaste;
+        _canCut = canCut;
 
         Styles = SxApi.Styles(
             position: Position.Absolute,
@@ -122,7 +125,7 @@ internal sealed class TextEditContextMenu : View
     public void Refresh()
     {
         var hasSelection = _hasSelection();
-        _cut.SetEnabled(hasSelection);
+        _cut.SetEnabled(hasSelection && _canCut?.Invoke() != false);
         _copy.SetEnabled(hasSelection);
         _paste.SetEnabled(_canPaste());
         _selectAll.SetEnabled(_hasText());

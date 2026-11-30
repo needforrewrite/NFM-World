@@ -11,7 +11,7 @@ public static class CarColorCopy
                 source,
                 slot => slot.Slot,
                 slot => slot.Slot,
-                (target, color) => new CarColorSlot(target.Slot, CarPaint.ClampColor(color.Color))
+                (target, color) => new CarColorSlot(target.Slot, CarPaint.ClampBodyColor(color.Color))
             )
             .ToArray();
 }

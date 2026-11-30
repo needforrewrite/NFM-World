@@ -277,6 +277,7 @@ public class LobbyChatRoutingTests
         var sessions = new SessionManager(transport, players);
         var creator = Join(players, 1, "alice");
         var session = sessions.CreateSession(creator.ClientIndex, "nfmm/road", 4, DefaultGamemodes.PvP)!;
+        Assert.IsTrue(sessions.SetPlayerReady(creator.ClientIndex, session.Id, true, session.ReadyRevision));
         Assert.IsTrue(sessions.StartRace(creator.ClientIndex, session.Id));
 
         sessions.LeaveSession(creator.ClientIndex, session.Id);

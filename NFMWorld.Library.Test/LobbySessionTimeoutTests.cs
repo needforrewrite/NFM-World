@@ -1,6 +1,8 @@
+using NFMWorldLibrary;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Multiplayer.Packets.C2S;
 using NFMWorldLibrary.Multiplayer.Packets.S2C;
+using NFMWorldLibrary.Rad;
 
 namespace NFMWorld.Library.Test;
 
@@ -78,25 +80,149 @@ public class LobbySessionTimeoutTests
         Assert.IsNotNull(sessions.JoinSession(2, session.Id).Joined);
         Assert.IsFalse(session.Players.Keys.Intersect(session.Bots.Keys).Any());
         Assert.IsNull(sessions.JoinSession(3, session.Id).Joined);
+        Assert.IsFalse(sessions.StartRace(1, session.Id));
+        Assert.IsTrue(sessions.SetPlayerReady(1, session.Id, true, session.ReadyRevision));
+        Assert.IsFalse(sessions.StartRace(1, session.Id));
+        Assert.IsTrue(sessions.SetPlayerReady(2, session.Id, true, session.ReadyRevision));
+        Assert.IsFalse(sessions.StartRace(2, session.Id));
         Assert.IsTrue(sessions.StartRace(1, session.Id));
         Assert.AreEqual(4, session.Players.Count + session.Bots.Count);
         CollectionAssert.AreEquivalent(botIds, session.Bots.Values.Select(bot => bot.Id).ToArray());
     }
 
     [TestMethod]
-    public void BotReservation_ClampsToTotalCapacityAndTimeTrialHasNoBots()
+    public void BotReservation_ClampsToTotalCapacity()
     {
         var players = new PlayerRegistry();
         players.GetOrAdd(1, ClientState.Connected);
-        players.GetOrAdd(2, ClientState.Connected);
         var sessions = new SessionManager(new StubTransport(), players);
         var session = sessions.CreateSession(1, "nfmm/road", 4, DefaultGamemodes.PvP, bots: 15)!;
         Assert.AreEqual(3, session.BotCount);
         Assert.HasCount(3, session.Bots);
         Assert.IsTrue(session.Bots.Keys.All(slot => slot < 4));
-        var trial = sessions.CreateSession(2, "nfmm/road", 4, DefaultGamemodes.TimeTrial, bots: 15)!;
-        Assert.AreEqual(0, trial.BotCount);
-        Assert.IsEmpty(trial.Bots);
+    }
+
+    [TestMethod]
+    public void CreateSession_RefusesTimeTrialAndKeepsCurrentSession()
+    {
+        var players = new PlayerRegistry();
+        var creator = players.GetOrAdd(1, ClientState.Connected);
+        var sessions = new SessionManager(new StubTransport(), players);
+        var session = sessions.CreateSession(1, "nfmm/road", 4, DefaultGamemodes.PvP)!;
+
+        Assert.IsNull(sessions.CreateSession(1, "nfmm/road", 4, DefaultGamemodes.TimeTrial));
+        Assert.AreEqual<uint?>(session.Id, creator.InSession?.SessionIndex);
+        Assert.AreSame(session, sessions.All.Single().Value);
+    }
+
+    [TestMethod, DoNotParallelize]
+    public void CarListRestrictions_AssignPoolMembersToReservedBotsAndUpdateOnRuleChange()
+    {
+        const string firstList = "0123456789abcdef0123456789abcdef";
+        const string secondList = "fedcba9876543210fedcba9876543210";
+        var memberA = "archive/" + new string('a', 64);
+        var memberB = "archive/" + new string('b', 64);
+        MultiplayerCarLists.Replace([new MultiplayerCarList(firstList, "Elo S", [memberA])]);
+
+        try
+        {
+            var players = new PlayerRegistry();
+            players.GetOrAdd(1, ClientState.Connected);
+            var sessions = new SessionManager(new StubTransport(), players);
+            const string rule = MultiplayerCarRestriction.RuleName;
+            var session = sessions.CreateSession(
+                1,
+                "nfmm/road",
+                4,
+                DefaultGamemodes.PvP,
+                new() { [rule] = MultiplayerCarLists.RestrictionId(firstList) },
+                bots: 1
+            )!;
+            var botId = session.Bots[1].Id;
+            Assert.AreEqual(memberA, session.Bots[1].CarName);
+
+            var match = new MatchGameplayInfo
+            {
+                StageName = session.StageName,
+                Gamemode = session.Gamemode,
+                Parameters = session.GamemodeParameters,
+                Players = new Dictionary<byte, ServerSidePlayerInfo>(session.Bots)
+            };
+            Assert.IsNull(MultiplayerContentPolicy.ValidateMatch(match));
+            match.Players[1] = match.Players[1] with { CarName = memberB };
+            Assert.IsNotNull(MultiplayerContentPolicy.ValidateMatch(match));
+            match.Players[1] = match.Players[1] with { CarName = "nfmm/radicalone" };
+            Assert.IsNotNull(MultiplayerContentPolicy.ValidateMatch(match));
+
+            Assert.IsFalse(sessions.SetGameRule(1, session.Id, rule, "invalid"));
+
+            // A second published list, then switching the rule re-places the reserved bots.
+            MultiplayerCarLists.Replace(
+                [
+                    new MultiplayerCarList(firstList, "Elo S", [memberA]),
+                    new MultiplayerCarList(secondList, "Elo A", [memberB])
+                ]
+            );
+            Assert.IsTrue(sessions.SetGameRule(1, session.Id, rule, MultiplayerCarLists.RestrictionId(secondList)));
+            Assert.AreEqual(botId, session.Bots[1].Id);
+            Assert.AreEqual(memberB, session.Bots[1].CarName);
+        }
+        finally
+        {
+            MultiplayerCarLists.Replace([]);
+        }
+    }
+
+    [TestMethod, DoNotParallelize]
+    public void NfmmRestrictions_AllowAndAssignCarsByClassLetter()
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        const string bPlus = "mustang", b = "drifter", cMinus = "nimi", cPlus = "maxrevenge", c = "canyenaro";
+        Rad3d LoadCar(string name) => RadParser.ParseRad(
+            TheVFS.VFS.ReadAllText($"data/models/nfmm/cars/{name}.rad"),
+            $"nfmm/{name}"
+        );
+
+        var stock = BackendGameSparker.cars;
+        var previous = stock.GetValueOrDefault(Collection.NFMM);
+        stock[Collection.NFMM] = [LoadCar(bPlus), LoadCar(b), LoadCar(cMinus), LoadCar(cPlus), LoadCar(c)];
+
+        try
+        {
+            var classB = MultiplayerCarRestriction.Find("nfmm-b")!;
+            var classC = MultiplayerCarRestriction.Find("nfmm-c")!;
+            Assert.IsTrue(classB.Allows($"nfmm/{b}"));
+            Assert.IsTrue(classB.Allows($"nfmm/{bPlus}"));
+            Assert.IsFalse(classC.Allows($"nfmm/{bPlus}"));
+            Assert.IsTrue(classC.Allows($"nfmm/{c}"));
+            Assert.IsTrue(classC.Allows($"nfmm/{cPlus}"));
+            Assert.IsTrue(classC.Allows($"nfmm/{cMinus}"));
+
+            var players = new PlayerRegistry();
+            players.GetOrAdd(1, ClientState.Connected);
+            var sessions = new SessionManager(new StubTransport(), players);
+            const string rule = MultiplayerCarRestriction.RuleName;
+            var session = sessions.CreateSession(
+                1,
+                "nfmm/road",
+                4,
+                DefaultGamemodes.PvP,
+                new() { [rule] = "nfmm-b+" },
+                bots: 1
+            )!;
+            Assert.AreEqual("nfmm-b", session.GamemodeParameters[rule]);
+            Assert.AreEqual($"nfmm/{bPlus}", session.Bots[1].CarName);
+            Assert.IsTrue(sessions.SetGameRule(1, session.Id, rule, "nfmm-c+"));
+            Assert.AreEqual("nfmm-c", session.GamemodeParameters[rule]);
+            Assert.AreEqual($"nfmm/{cMinus}", session.Bots[1].CarName);
+        }
+        finally
+        {
+            if (previous is null)
+                stock.Remove(Collection.NFMM);
+            else
+                stock[Collection.NFMM] = previous;
+        }
     }
 
     [TestMethod]
@@ -109,6 +235,7 @@ public class LobbySessionTimeoutTests
         var session = sessions.CreateSession(1, "nfmm/road", 4, DefaultGamemodes.PvP, bots: 2)!;
         sessions.JoinSession(2, session.Id);
         sessions.LeaveSession(1, session.Id);
+        Assert.IsTrue(sessions.SetPlayerReady(2, session.Id, true, session.ReadyRevision));
         Assert.IsTrue(sessions.StartRace(2, session.Id));
         Assert.IsTrue(session.Bots.Values.All(bot => bot.OwnerId == remaining.Id));
     }
@@ -130,6 +257,7 @@ public class LobbySessionTimeoutTests
     {
         var (sessions, _, sessionId) = CreateSession();
 
+        Assert.IsTrue(sessions.SetPlayerReady(1, sessionId, true, 0));
         Assert.IsTrue(sessions.StartRace(1, sessionId));
         Assert.AreEqual(SessionState.Started, sessions.Get(sessionId)!.State);
         Assert.IsNull(

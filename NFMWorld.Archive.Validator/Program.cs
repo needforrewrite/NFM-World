@@ -6,6 +6,7 @@ using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Util;
 using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Multiplayer;
 
 namespace NFMWorld.Archive.Validator;
 
@@ -20,6 +21,7 @@ namespace NFMWorld.Archive.Validator;
 ///        validator tt-sim &lt;replay-file&gt; &lt;stageName&gt; &lt;car-name&gt; &lt;stage-radpack&gt; &lt;car-radpack&gt;
 ///        validator radpack &lt;radpack-file&gt; [asset-kind]
 ///        validator rad &lt;legacy-rad-file&gt; &lt;asset-kind&gt;
+///        validator stock-catalog &lt;output-directory&gt;
 ///
 /// Every command prints one JSON object to stdout and exits non-zero on refusal.
 /// </summary>
@@ -29,7 +31,7 @@ public static class Program
     {
         if (args.Length < 2)
 
-            return Fail("usage: validator <tt-info|tt-sim|radpack|rad> <file> [stage] [car|kind]");
+            return Fail("usage: validator <tt-info|tt-sim|radpack|rad|stock-catalog> <path> [stage] [car|kind]");
 
         try
         {
@@ -47,6 +49,7 @@ public static class Program
                 ),
                 "radpack" => Radpack(args[1], args.Length > 2 ? args[2] : null),
                 "rad" => LegacyRad(args[1], args.Length > 2 ? args[2] : null),
+                "stock-catalog" => ExportStockCatalog(args[1]),
                 _ => Fail($"unknown command {args[0]}")
             };
         }
@@ -54,6 +57,62 @@ public static class Program
         {
             return Fail($"{ex.GetType().Name}: {ex.Message}");
         }
+    }
+
+    private static int ExportStockCatalog(string outputDirectory)
+    {
+        var entries = new List<StockListing>();
+
+        foreach (var package in StockCatalog.Build(AppContext.BaseDirectory, includeTextStages: true)
+            .Where(package => package.Kind switch
+                     {
+                         AssetKind.Car => MultiplayerContentPolicy.IsStockCar(package.Id),
+                         AssetKind.Stage => MultiplayerContentPolicy.IsStockStage(package.Id),
+                         _ => false
+                     })
+            .DistinctBy(package => (package.Kind, package.Id)))
+        {
+            try
+            {
+                var asset = RadpackReader.Read(
+                    package.Bytes,
+                    package.Id,
+                    AssetKinds.ToRadpackType(package.Kind)!.Value,
+                    RadpackLimits.MaxCompressedBytes,
+                    RadpackLimits.MaxDecompressedBytes
+                );
+                var name = asset switch
+                {
+                    RadpackRad3d car when CarModelValidator.Validate(car.Rad) is null => car.Rad.Stats.Name,
+                    RadpackStage track => track.Stage.Name,
+                    _ => null
+                };
+
+                if (string.IsNullOrWhiteSpace(name))
+
+                    continue;
+
+                File.WriteAllBytes(Path.Combine(outputDirectory, package.Hash), package.Bytes);
+                entries.Add(new StockListing(package.Id, package.Kind, name, package.Hash));
+            }
+            catch (InvalidDataException ex)
+            {
+                Logging.Warning($"[Stock] Could not index '{package.Id}': {ex.Message}");
+            }
+        }
+
+        var stageDirectory = Path.Combine(AppContext.BaseDirectory, "data", "stages");
+        var shippedStageIds = Directory.Exists(stageDirectory)
+            ? Directory.EnumerateFiles(stageDirectory, "*", SearchOption.AllDirectories)
+                .Where(path => Path.GetExtension(path) is ".txt" or ".radpack")
+                .Select(path => Path.ChangeExtension(Path.GetRelativePath(stageDirectory, path), null).Replace('\\', '/'))
+                .Where(MultiplayerContentPolicy.IsStockStage)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray()
+            : null;
+        Console.WriteLine(JsonSerializer.Serialize(new { ok = true, entries, shippedStageIds }));
+
+        return 0;
     }
 
     private static RadpackAsset ReadTrialAsset(string path, string id, AssetKind kind)
@@ -189,6 +248,12 @@ public static class Program
             return Fail("radpack exceeds the compressed size limit");
 
         var asset = RadpackSerializer.Deserialize(data, RadpackLimits.MaxCompressedBytes, RadpackLimits.MaxDecompressedBytes);
+
+        if (asset is RadpackStage track && (!string.IsNullOrEmpty(track.Stage.remasteredMusicPath)
+                                            || track.Stage.EmbeddedMusic?.Keys.Any(path => path != track.Stage.musicPath)
+                                            == true))
+
+            return Fail("Only the original soundtrack can be published to the Archive.");
 
         // A car is downloaded into every player's race, so its values are checked here: an upload
         // is otherwise only proven to be a well-formed radpack.

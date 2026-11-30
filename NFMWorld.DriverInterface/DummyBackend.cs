@@ -27,7 +27,7 @@ public class DummyBackend : IBackend
         return new DummySoundClip();
     }
 
-    public IGraphics Graphics { get; } = new DummyGraphics();
+    public virtual IGraphics Graphics { get; } = new DummyGraphics();
 
 
     private sealed class DummyGraphics3D : IGraphics3D
@@ -49,7 +49,7 @@ public class DummyBackend : IBackend
         }
     }
 
-    public sealed class DummyGraphics : IGraphics
+    public class DummyGraphics : IGraphics
     {
         public Vector2 Viewport => new();
         public float Scale { get; set; } = 1;
@@ -75,7 +75,7 @@ public class DummyBackend : IBackend
         {
         }
 
-        public void FillTriangles(ReadOnlySpan<Vector2> positions, ReadOnlySpan<Color> colors)
+        public virtual void FillTriangles(ReadOnlySpan<Vector2> positions, ReadOnlySpan<Color> colors)
         {
         }
 

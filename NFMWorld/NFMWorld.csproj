@@ -7,6 +7,7 @@
         <Nullable>enable</Nullable>
         <DefineConstants>ANGLE;$(DefineConstants)4</DefineConstants>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <ApplicationIcon>..\nfm-world\Icon.ico</ApplicationIcon>
         <!-- The published game is trimmed. Set here rather than on the release workflow's command
              line: -p: is a global property, so it also reaches the netstandard2.0 analyzers and
              generators in this graph and restore fails them with NETSDK1124. Plugins are loaded
@@ -23,6 +24,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <EmbeddedResource Include="$(ApplicationIcon)" LogicalName="NFMWorld.ApplicationIcon.ico" />
         <Compile Include="..\NFMWorld.Updater\Shared\*.cs" Link="Updates\%(Filename)%(Extension)" />
     </ItemGroup>
 

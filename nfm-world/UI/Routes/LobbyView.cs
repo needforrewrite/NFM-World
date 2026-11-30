@@ -32,6 +32,7 @@ public static class LobbyView
         Action<uint> Join,
         Action Leave,
         Action<uint> StartRace,
+        Action<bool> SetReady,
         Action Create,
         Action Refresh,
         Action<string> SendChat,
@@ -54,6 +55,8 @@ public static class LobbyView
         Action<int> SetMaxPlayers,
         Action<int> SetBots,
         Action<string, string> SetConfig,
+        Action<int> ApplyRulePreset,
+        Func<string, string?, string?> SaveRulePreset,
         Action<uint, string, string> SetGameRule,
         Action<uint, Guid> KickGamePlayer,
         Action<uint, Guid> InviteGamePlayer,
@@ -74,8 +77,10 @@ public static class LobbyView
 
     private static readonly Signal<string> ChatInput = new("");
 
-    private static readonly string[] GamemodeIds = [.. GamemodeCatalog.Ids];
+    private static readonly string[] GamemodeIds = [.. MultiplayerContentPolicy.Gamemodes];
     private static readonly string[] GamemodeLabels = [.. GamemodeIds.Select(GamemodeCatalog.DisplayName)];
+    private static readonly PvpRulePreset[] PvpPresets = [.. GamemodeCatalog.PvpPresets];
+    private static readonly string[] PvpPresetLabels = [.. PvpPresets.Select(preset => preset.Label)];
     private static readonly string[] PlayerCountLabels =
         [.. Enumerable.Range(2, MatchGameplayInfo.MaxPlayers - 1).Select(count => $"{count} players")];
 
@@ -778,8 +783,16 @@ public static class LobbyView
                             small: true,
                             name: () => "Lobby match back"
                         ),
-                        // The host starts. A member only leaves; a first-time viewer joins or
-                        // watches. The phase re-checks all of these conditions.
+                        Sx.Show(
+                            () => Session() is { IsMember: true, State: SessionState.NotStarted },
+                            () => ActionButton(
+                                () => Session()?.IsSelfReady == true ? "UNREADY" : "READY",
+                                () => actions.SetReady(Session()?.IsSelfReady != true),
+                                small: true,
+                                disabled: () => !lobby.Connected.Value,
+                                name: () => "Lobby ready toggle"
+                            )
+                        ),
                         Sx.Show(
                             () => Session() is { IsMember: true, IsCreator: true, State: SessionState.NotStarted },
                             () => ActionButton(
@@ -787,7 +800,7 @@ public static class LobbyView
                                 () => actions.StartRace(lobby.ViewedSessionId.Value ?? 0),
                                 primary: true,
                                 small: true,
-                                disabled: () => !lobby.Connected.Value,
+                                disabled: () => !lobby.Connected.Value || Session()?.CanStart != true,
                                 name: () => "Lobby match start"
                             )
                         ),
@@ -836,7 +849,12 @@ public static class LobbyView
                     ),
                     children:
                     [
-                        SlotsPanel(Session, openKickMenu, () => showInvites.Value = true),
+                        SlotsPanel(
+                            Session,
+                            openKickMenu,
+                            () => actions.Join(lobby.ViewedSessionId.Value ?? 0),
+                            () => showInvites.Value = true
+                        ),
                         Sx.View(
                             style: () => Sx.Styles(
                                 flexDirection: FlexDirection.Column,
@@ -895,6 +913,7 @@ public static class LobbyView
     private static Node SlotsPanel(
         Func<UiState.LobbySession?> session,
         Action<uint, UiState.LobbySessionSlot, Vector2> openKickMenu,
+        Action join,
         Action openInvites
     )
     {
@@ -959,7 +978,7 @@ public static class LobbyView
                     ),
                     children: Sx.For(
                         each: () => session()?.Slots ?? [],
-                        row: (slot, _) => SlotRow(slot, session, openKickMenu, openInvites)
+                        row: (slot, _) => SlotRow(slot, session, openKickMenu, join, openInvites)
                     )
                 )
             ]
@@ -970,6 +989,7 @@ public static class LobbyView
         UiState.LobbySessionSlot slot,
         Func<UiState.LobbySession?> session,
         Action<uint, UiState.LobbySessionSlot, Vector2> openKickMenu,
+        Action join,
         Action openInvites
     )
     {
@@ -1035,12 +1055,34 @@ public static class LobbyView
                     )
                 ),
                 Sx.Show(
+                    () => !slot.IsEmpty && !slot.IsBot && session()?.State == SessionState.NotStarted,
+                    () => Sx.Text(
+                        style: () => Sx.TextStyles(fontSize: 10, foregroundColor: slot.IsReady ? Theme.Success : Theme.MenuDim),
+                        layout: () => Sx.Styles(flexShrink: 0),
+                        text: () => slot.IsReady ? "READY" : "NOT READY"
+                    )
+                ),
+                Sx.Show(
                     () => slot.IsEmpty && UiState.Lobby.Connected.Value && session() is { CanManage: true },
                     () => ActionButton(
                         "INVITE",
                         openInvites,
                         small: true,
                         name: () => $"Lobby invite slot {slot.Slot + 1}"
+                    )
+                ),
+                // Anyone viewing a game they are not in can take an empty slot, the same way the
+                // header's JOIN GAME works; the server places them in the lowest free slot.
+                Sx.Show(
+                    () => slot.IsEmpty
+                          && UiState.Lobby.Connected.Value
+                          && session() is { IsMember: false, RequiresInvite: false, State: SessionState.NotStarted },
+                    () => ActionButton(
+                        "JOIN",
+                        join,
+                        primary: true,
+                        small: true,
+                        name: () => $"Lobby join slot {slot.Slot + 1}"
                     )
                 ),
                 Sx.For(
@@ -1217,9 +1259,10 @@ public static class LobbyView
 
         return session switch
         {
-            { IsCreator: true, EmptySlots: 0 } => "You have created this game. Start when ready.",
-            { IsCreator: true } => $"Waiting for {session.EmptySlots} more player(s) to join to start.",
-            { IsMember: true } => $"{session.CreatorName} starts the race when everyone is ready.",
+            { IsMember: true, IsSelfReady: false } => "Select Ready to confirm your car and the game rules.",
+            { IsMember: true, UnreadyPlayers: > 0 } => $"Waiting for {session.UnreadyPlayers} more player(s) to ready up.",
+            { IsMember: true, IsCreator: true } => "Everyone is ready. You can start the race.",
+            { IsMember: true } => $"Everyone is ready. Waiting for {session.CreatorName} to start.",
             { RequiresInvite: true } => "You need an invite from the host to join this game.",
             { EmptySlots: 0 } => "This game is full.",
             _ => "Open game. Join to take a free slot."
@@ -1569,15 +1612,38 @@ public static class LobbyView
             name: name
         );
 
-    internal static Node StagePreviewWindow(Func<string> title, StageSelectState state, Func<IImage?> image, Action close)
-        => MatchOverlayView(title, StageSelectView.ReadOnlyPreview(state, image), close, stagePreview: true);
+    internal static Node StagePreviewWindow(
+        Func<string> title,
+        StageSelectState state,
+        Func<IImage?> image,
+        Action close,
+        Func<string?> soundtrackLabel,
+        Func<bool> soundtrackLoading,
+        Action toggleSoundtrack
+    ) => MatchOverlayView(
+        title,
+        StageSelectView.ReadOnlyPreview(state, image),
+        close,
+        stagePreview: true,
+        headerAction: Sx.Show(
+            () => soundtrackLabel() is not null,
+            () => ActionButton(
+                () => soundtrackLabel() ?? "",
+                toggleSoundtrack,
+                small: true,
+                disabled: soundtrackLoading,
+                name: () => "Lobby stage soundtrack"
+            )
+        )
+    );
 
     private static Node MatchOverlayView(
         Func<string> title,
         Node content,
         Action close,
         bool stagePreview = false,
-        bool allowDropdownOverflow = false
+        bool allowDropdownOverflow = false,
+        Node? headerAction = null
     )
         => Sx.View(
             name: () => "Lobby match overlay",
@@ -1641,6 +1707,7 @@ public static class LobbyView
                                     layout: () => Sx.Styles(flexGrow: 1, minWidth: 0),
                                     text: title
                                 ),
+                                headerAction,
                                 ActionButton(
                                     "CLOSE",
                                     close,
@@ -2090,6 +2157,11 @@ public static class LobbyView
             ),
             children:
             [
+                Sx.Show(
+                    () => lobby.SelectedGamemode.Value == DefaultGamemodes.PvP
+                          && lobby.GamemodeFields.Value.Any(field => field.Name == "ghost_racing"),
+                    () => RulePresetControls(lobby, actions)
+                ),
                 Sx.For(
                     each: () => lobby.GamemodeFields.Value,
                     row: (field, _) => Sx.Show(
@@ -2133,6 +2205,101 @@ public static class LobbyView
                         children: DetailValue(() => "This gamemode has no editable rules.")
                     )
                 )
+            ]
+        );
+    }
+
+    private static Node RulePresetControls(UiState.LobbyState lobby, Actions actions)
+    {
+        var naming = new Signal<bool>(false);
+        var target = new Signal<string?>((string?)null);
+        var name = new Signal<string>("");
+        var error = new Signal<string?>((string?)null);
+
+        int SelectedIndex()
+        {
+            if (lobby.ActiveSavedRulePreset.Value is { } savedName)
+            {
+                var saved = lobby.SavedRulePresets.Value;
+
+                for (var i = 0; i < saved.Count; i++)
+                {
+                    if (saved[i].Name == savedName)
+
+                        return PvpPresets.Length + i;
+                }
+            }
+
+            return Array.FindIndex(PvpPresets, preset =>
+                preset.Matches(lobby.GamemodeFields.Value, lobby.GamemodeConfig.Value));
+        }
+
+        void Edit(string? preset)
+        {
+            target.Value = preset;
+            name.Value = preset ?? "";
+            error.Value = null;
+            naming.Value = true;
+        }
+
+        void Save()
+        {
+            error.Value = actions.SaveRulePreset(name.Value, target.Value);
+            if (error.Value is null)
+                naming.Value = false;
+        }
+
+        return Sx.View(
+            style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0, gapRow: 6),
+            children:
+            [
+                DetailRow("Preset", Controls.Dropdown(
+                    () => [.. PvpPresetLabels, .. lobby.SavedRulePresets.Value.Select(preset => preset.Name)],
+                    SelectedIndex,
+                    index => { naming.Value = false; actions.ApplyRulePreset(index); },
+                    unselectedLabel: "Custom",
+                    width: 380,
+                    name: "PvP rule preset"
+                )),
+                Sx.Show(() => naming.Value, () =>
+                    {
+                        var input = EditorControls.Field(
+                            () => name.Value,
+                        value => { name.Value = value; error.Value = null; },
+                        placeholder: () => "Preset name",
+                            onSubmit: Save,
+                            style: () => Sx.Styles(flexGrow: 1)
+                        );
+                        input.Name = "PvP preset name";
+                        input.Focus();
+
+                        return Sx.View(
+                        style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 6),
+                        children:
+                        [
+                            Sx.View(style: () => Sx.Styles(gapColumn: 6), children:
+                            [
+                                input,
+                                ActionButton("Save", Save, small: true),
+                                ActionButton("Cancel", () => naming.Value = false, small: true)
+                            ]),
+                            Sx.Show(
+                                () => error.Value is not null,
+                                () => Sx.Text(
+                                    style: () => Sx.WrappingText(fontSize: 11, foregroundColor: Theme.Warning),
+                                    text: () => error.Value
+                                )
+                            )
+                        ]
+                        );
+                    }, () => Sx.View(style: () => Sx.Styles(gapColumn: 6, flexWrap: Wrap.Wrap), children:
+                [
+                    ActionButton("Save as new", () => Edit(null), small: true),
+                    Sx.Show(
+                        () => lobby.ActiveSavedRulePreset.Value is not null,
+                        () => ActionButton("Update preset", () => Edit(lobby.ActiveSavedRulePreset.Value), small: true)
+                    )
+                ]))
             ]
         );
     }

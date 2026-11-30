@@ -3,6 +3,7 @@
 @using NFMWorld.Archive.Data
 @{
     var asset = Model.Asset!;
+    var canTakeDown = Model.Account!.IsAdmin || (Model.Account.IsModerator && !Model.IsOwner);
 }
 
 <p><a href="/asset/@asset.Id">← Back to @asset.Name</a></p>
@@ -25,6 +26,45 @@
 {
     <p class="muted">This upload is hidden: it is not listed, searched or downloadable until you publish it again.</p>
 }
+
+@if (Model.CanEditStats && Model.StatsVersion is not null)
+{
+    <section id="car-stats">
+        <h2>Car stats</h2>
+        <p>Applying changes publishes a new car version. Time trials recorded with the previous version stop ranking.</p>
+        <form method="post" asp-page-handler="Stats" asp-route-id="@asset.Id">
+            <input type="hidden" name="StatsVersion" value="@Model.StatsVersion" />
+            @foreach (var group in NFMWorld.Archive.PublishedCarStats.Groups)
+            {
+                <fieldset>
+                    <legend>@group.Label</legend>
+                    <div class="grid">
+                        @foreach (var field in group.Fields)
+                        {
+                            <label>
+                                @field.Label (@field.Key)
+                                @if (field.Key == "enginsignature")
+                                {
+                                    <select name="StatsValues[@field.Key]">
+                                        @for (var i = 0; i < NFMWorld.Archive.PublishedCarStats.Engines.Count; i++)
+                                        {
+                                            <option value="@i" selected="@(Model.StatsValues.GetValueOrDefault(field.Key) == i.ToString())">@NFMWorld.Archive.PublishedCarStats.Engines[i]</option>
+                                        }
+                                    </select>
+                                }
+                                else
+                                {
+                                    <input name="StatsValues[@field.Key]" value="@Model.StatsValues.GetValueOrDefault(field.Key)" />
+                                }
+                            </label>
+                        }
+                    </div>
+                </fieldset>
+            }
+            <button type="submit">Apply car stats</button>
+        </form>
+    </section>
+}
 @if (asset.IsTakedown)
 {
     <p class="error">This upload was removed by a moderator and is not served.</p>
@@ -32,14 +72,15 @@
 
 <section class="asset-edit">
     <h2>Details</h2>
-    <form method="post" asp-page-handler="Update" asp-route-id="@asset.Id">
+    <form method="post" asp-page-handler="Update" asp-route-id="@asset.Id"
+          data-asset-confirmation="@(canTakeDown ? "takedown" : null)" data-asset-name="@asset.Name">
         <label>Name<input asp-for="Name" maxlength="@NFMWorld.Archive.AssetUpload.MaxNameLength" /></label>
         <label>Description<textarea asp-for="Description" rows="4" maxlength="@NFMWorld.Archive.AssetUpload.MaxDescriptionLength"></textarea></label>
         <label>
             <input asp-for="IsPublic" />
             Listed publicly
         </label>
-        @if (Model.Account!.IsModerator)
+        @if (canTakeDown)
         {
             <label>
                 <input asp-for="IsTakedown" />
@@ -91,7 +132,7 @@
         any page that linked to it stops resolving.
     </p>
     <form method="post" asp-page-handler="Delete" asp-route-id="@asset.Id"
-          onsubmit="return confirm('Delete this upload permanently?');">
+          data-asset-confirmation="delete" data-asset-name="@asset.Name">
         <button type="submit" class="secondary">Delete upload</button>
     </form>
 </section>

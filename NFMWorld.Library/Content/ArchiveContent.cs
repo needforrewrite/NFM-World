@@ -20,13 +20,30 @@ public sealed record RemoteAsset(
     string? Author,
     bool Eligible,
     bool AuthorVerified = false,
-    IReadOnlyList<string>? Tags = null
+    IReadOnlyList<string>? Tags = null,
+    string? StockGameId = null
 )
 {
     public string? AuthorByline => string.IsNullOrWhiteSpace(Author) ? null : AuthorVerified ? $"{Author} ✓" : Author;
 }
 
 public sealed record RemoteAssetPage(IReadOnlyList<RemoteAsset> Items, int? NextCursor);
+
+public sealed record ArchiveListReference(string ContentHash, string? StockGameId);
+
+/// <summary>
+/// One public content list. <see cref="ContentHashes"/> is empty unless the request asked for
+/// members, which is what the car-pool registry needs and the website does not.
+/// </summary>
+public sealed record RemoteAssetList(
+    string PublicId,
+    string Name,
+    string? Description,
+    string? Kind,
+    int Count,
+    IReadOnlyList<string> ContentHashes,
+    IReadOnlyList<ArchiveListReference>? Members = null
+);
 
 public sealed record ContentPrepareResult(bool Ok, string? Error)
 {
@@ -100,6 +117,107 @@ public sealed class ArchiveContentClient : IDisposable
             : null;
 
         return new RemoteAssetPage(items, next);
+    }
+
+    /// <summary>
+    /// Public content lists, optionally with their member hashes. The game asks for
+    /// <c>Car</c> lists with members and turns them into car-pool restrictions.
+    /// </summary>
+    public async Task<IReadOnlyList<RemoteAssetList>> ListsAsync(
+        string? kind,
+        bool includeMembers,
+        CancellationToken ct
+    )
+    {
+        var url = "api/lists?include=" + (includeMembers ? "true" : "false");
+
+        if (!string.IsNullOrWhiteSpace(kind))
+            url += "&kind=" + Uri.EscapeDataString(kind.Trim());
+
+        using var response = await _http.GetAsync(new Uri(_baseUri, url), ct);
+        response.EnsureSuccessStatusCode();
+
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        var items = new List<RemoteAssetList>();
+
+        foreach (var item in body.GetProperty("items").EnumerateArray())
+        {
+            var hashes = item.TryGetProperty("contentHashes", out var contentHashes)
+                         && contentHashes.ValueKind == JsonValueKind.Array
+                ? contentHashes.EnumerateArray()
+                    .Select(hash => hash.GetString() ?? "")
+                    .Where(hash => hash.Length > 0)
+                    .ToArray()
+                : Array.Empty<string>();
+
+            items.Add(
+                new RemoteAssetList(
+                    item.GetProperty("publicId").GetString() ?? "",
+                    item.GetProperty("name").GetString() ?? "",
+                    item.TryGetProperty("description", out var description)
+                    && description.ValueKind == JsonValueKind.String
+                        ? description.GetString()
+                        : null,
+                    item.TryGetProperty("kind", out var kindName) && kindName.ValueKind == JsonValueKind.String
+                        ? kindName.GetString()
+                        : null,
+                    item.TryGetProperty("count", out var count) ? count.GetInt32() : 0,
+                    hashes,
+                    item.TryGetProperty("members", out var members) && members.ValueKind == JsonValueKind.Array
+                        ? members.EnumerateArray().Select(member => new ArchiveListReference(
+                            member.GetProperty("contentHash").GetString() ?? "",
+                            member.TryGetProperty("stockGameId", out var gameId) && gameId.ValueKind == JsonValueKind.String
+                                ? gameId.GetString() : null
+                        )).ToArray() : null
+                )
+            );
+        }
+
+        return items;
+    }
+
+    /// <summary>One published list's publicly visible members, in curated order.</summary>
+    public async Task<IReadOnlyList<RemoteAsset>> ListAssetsAsync(string publicId, CancellationToken ct)
+    {
+        using var response = await _http.GetAsync(
+            new Uri(_baseUri, "api/lists/" + Uri.EscapeDataString(publicId)),
+            ct
+        );
+
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+
+            return [];
+
+        response.EnsureSuccessStatusCode();
+
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        var items = new List<RemoteAsset>();
+
+        foreach (var item in body.GetProperty("items").EnumerateArray())
+        {
+            items.Add(
+                new RemoteAsset(
+                    item.GetProperty("id").GetInt32(),
+                    item.GetProperty("name").GetString() ?? "",
+                    item.GetProperty("type").GetString() ?? "",
+                    item.GetProperty("contentHash").GetString() ?? "",
+                    item.TryGetProperty("sizeBytes", out var size) ? size.GetInt64() : 0,
+                    item.TryGetProperty("description", out var description)
+                                                                                       && description.ValueKind == JsonValueKind
+                        .String
+                        ? description.GetString()
+                        : null,
+                    item.TryGetProperty("author", out var author) && author.ValueKind == JsonValueKind.String
+                        ? author.GetString()
+                        : null,
+                    true,
+                    StockGameId: item.TryGetProperty("stockGameId", out var stockGameId)
+                          && stockGameId.ValueKind == JsonValueKind.String ? stockGameId.GetString() : null
+                )
+            );
+        }
+
+        return items;
     }
 
     /// <summary>Metadata for one public asset, used to decide eligibility before downloading.</summary>

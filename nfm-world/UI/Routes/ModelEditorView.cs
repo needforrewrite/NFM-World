@@ -38,6 +38,7 @@ public sealed class ModelEditorView
     private readonly ArchivePublishDialog _publish = new();
     private readonly Signal<bool> _newIsCar = new(true);
     private readonly Signal<string> _newName = new("");
+    private int _newModelSession;
     private readonly Signal<bool> _newOpenInTab = new(true);
     private readonly Signal<bool> _newImport = new(false);
     private readonly Signal<int> _newReference = new(0);
@@ -531,6 +532,10 @@ public sealed class ModelEditorView
             ToolbarButton("NEW", OpenNewModelDialog, ButtonVariant.Primary, name: "Model editor NEW"),
             ToolbarButton("OPEN", OpenLoadDialog, name: "Model editor OPEN"),
             ToolbarButton("PUBLISH", PublishActiveModel, name: "Model editor PUBLISH"),
+            Sx.Show(
+                () => { _ = _revision.Value; return ModelEditorPhase.GetLocalModelFile(_phase.ActiveTab) is not null; },
+                () => ToolbarButton("DELETE MODEL", RequestDeleteModel, ButtonVariant.Danger)
+            ),
             ToolbarButton("BACK TO MENU", RequestExit, name: "Model editor BACK TO MENU")
         ]
     );
@@ -2320,7 +2325,8 @@ public sealed class ModelEditorView
                             StatRow("Power Loss (powerloss)", "powerloss", 60, 170),
                             StatRow("Turn Radius (turnradius)", "turnradius", 60, 170),
                             StatRow("Dust (simag, visual)", "simag", 50, 170),
-                            StatRow("Roof Height (flipy, visual)", "flipy", 50, 170)
+                            StatRow("Roof Height (flipy)", "flipy", 50, 170),
+                            StepButton("DETECT ROOF HEIGHT", DetectRoofHeight)
                         ]
                     ),
                     Section(
@@ -2522,6 +2528,19 @@ public sealed class ModelEditorView
     {
         _statsApplyPending = false;
         ApplyStats(reportErrors: true, coalesce: false);
+    }
+
+    private void DetectRoofHeight()
+    {
+        if (_phase.ActiveTab?.Object?.Rad is not { } model || CarModelMeasurements.DetectFlipy(model) is not { } flipy)
+        {
+            ShowError("Roof height", "Add body geometry before detecting the roof height.");
+
+            return;
+        }
+
+        SetStat("flipy", FormatStatInt(flipy));
+        ApplyStatsNow();
     }
 
     private void RevertStats()
@@ -3512,6 +3531,23 @@ public sealed class ModelEditorView
 
     // ── Tabs / files ───────────────────────────────────────────────────
 
+    private void RequestDeleteModel()
+    {
+        if (_phase.ActiveTab is not { } tab || ModelEditorPhase.GetLocalModelFile(tab) is not { } path)
+
+            return;
+
+        GameSparker.MessageWindow.ShowYesNo(
+            "Delete local model?",
+            $"Permanently delete '{Path.GetFileName(path)}' from your local files? Unsaved edits will be lost.",
+            result =>
+            {
+                if (result == MessageWindow.MessageResult.Yes)
+                    _phase.DeleteLocalModel(tab, path);
+            }
+        );
+    }
+
     private void RequestCloseTab(int index)
     {
         if (index < 0)
@@ -3590,6 +3626,7 @@ public sealed class ModelEditorView
 
     private void OpenNewModelDialog()
     {
+        _newModelSession++;
         _newName.Value = "";
         _newImport.Value = false;
         _newReference.Value = 0;
@@ -3726,30 +3763,39 @@ public sealed class ModelEditorView
                             ]
                     )
                 ),
-                Sx.View(
-                    style: () => Sx.Styles(
-                        flexDirection: FlexDirection.Row,
-                        justifyContent: Justify.FlexEnd,
-                        gapColumn: 10,
-                        gapRow: 10,
-                        marginTop: 4
-                    ),
-                    children:
-                        [
-                            Button.Create(
-                                () => "CANCEL",
-                                () => _newModelOpen.Value = false,
-                                variant: ButtonVariant.Ghost,
-                                style: () => Sx.Styles(minWidth: 100),
-                                name: () => "Model editor new cancel"
-                            ),
-                            Button.Create(
-                                () => "CREATE",
-                                CreateModel,
-                                ButtonVariant.Primary,
-                                style: () => Sx.Styles(minWidth: 120)
-                            )
-                        ]
+                OwnedAssetImport.Build(
+                    () => _newModelOpen.Value && _phase.IsOpen,
+                    () => _newModelSession,
+                    () => _newIsCar.Value ? "Car" : "StagePiece",
+                    () => _newName.Value,
+                    _phase.ImportOwnedModelAsync,
+                    () => { _newModelOpen.Value = false; Refresh(); },
+                    CreateModel,
+                    (label, submit) => Sx.View(
+                        style: () => Sx.Styles(
+                            flexDirection: FlexDirection.Row,
+                            justifyContent: Justify.FlexEnd,
+                            gapColumn: 10,
+                            gapRow: 10,
+                            marginTop: 4
+                        ),
+                        children:
+                            [
+                                Button.Create(
+                                    () => "CANCEL",
+                                    () => _newModelOpen.Value = false,
+                                    variant: ButtonVariant.Ghost,
+                                    style: () => Sx.Styles(minWidth: 100),
+                                    name: () => "Model editor new cancel"
+                                ),
+                                Button.Create(
+                                    label,
+                                    submit,
+                                    ButtonVariant.Primary,
+                                    style: () => Sx.Styles(minWidth: 120)
+                                )
+                            ]
+                    )
                 )
             ],
             style: () => Sx.Styles(width: 470, paddingTop: 22, paddingBottom: 22, paddingLeft: 24, paddingRight: 24)
@@ -4334,7 +4380,7 @@ public sealed class ModelEditorView
 
         try
         {
-            parsed = RadParser.ParseRad(tab.TextContent, tab.ModelPath ?? "editing");
+            parsed = ModelEditorPhase.ParseEditedModel(tab.TextContent, tab.ModelType, tab.ModelPath ?? "editing");
         }
         catch (Exception ex)
         {

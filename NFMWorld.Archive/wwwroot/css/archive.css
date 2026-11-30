@@ -345,6 +345,32 @@ tbody tr:last-child :is(td, th) {
     align-items: end;
 }
 
+.asset-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: var(--pico-spacing);
+}
+
+.asset-filters > label {
+    flex: 1 1 9rem;
+    margin: 0;
+}
+
+.asset-filters > label:first-child {
+    flex-basis: 17rem;
+}
+
+.asset-filter-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.asset-filters :is(input, select, button) {
+    margin-bottom: 0;
+}
+
 .error {
     color: var(--pico-del-color);
 }
@@ -426,6 +452,15 @@ tbody tr:last-child :is(td, th) {
     width: auto;
 }
 
+.asset-soundtrack audio {
+    display: block;
+    width: min(100%, 24rem);
+}
+
+#car-stats .grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+
 /* The preview sits in the page's top-right corner, beside the details rather than above them.
    It is a frame, so it needs an explicit aspect ratio; the game fills whatever it is given.
    The aside is a sibling of the swap target and is never rebuilt, so moving it between the two
@@ -446,6 +481,14 @@ tbody tr:last-child :is(td, th) {
     border: 1px solid var(--archive-line);
     border-radius: var(--pico-border-radius);
     background: #101014;
+}
+
+.asset-viewer .asset-soundtrack {
+    margin-top: var(--pico-spacing);
+}
+
+.asset-viewer .asset-soundtrack audio {
+    width: 100%;
 }
 
 @media (min-width: 900px) {
