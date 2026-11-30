@@ -168,4 +168,4 @@ jobs:
         if: steps.publish.outputs.published == 'true'
         env:
           DISCORD_RELEASE_WEBHOOK_URL: ${{ secrets.DISCORD_RELEASE_WEBHOOK_URL }}
-        run: python3 tools/desktop_release.py announce --release-json "$RUNNER_TEMP/nfmw-release/release.json" --notes "$RUNNER_TEMP/nfmw-release/commits.txt"
+        run: python3 tools/desktop_release.py announce --release-json "$RUNNER_TEMP/nfmw-release/release.json" --notes "$RUNNER_TEMP/nfmw-release/release-notes.md"

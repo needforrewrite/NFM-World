@@ -51,6 +51,8 @@ class GitHubFixture:
             self.records[tag].update(draft="--draft=false" not in args, prerelease="--prerelease" in args)
             if "--latest" in args:
                 self.latest_tag = tag
+        if "--notes-file" in args:
+            self.records[tag]["body"] = Path(args[args.index("--notes-file") + 1]).read_text(encoding="utf-8")
 
 
 class DesktopReleaseTests(unittest.TestCase):
@@ -100,7 +102,7 @@ class DesktopReleaseTests(unittest.TestCase):
         args = self.args("stable")
         self.assertTrue(release.publish(args, github, self.state))
         result = json.loads((self.state / "release.json").read_text(encoding="utf-8"))
-        notes = (self.state / "commits.txt").read_text(encoding="utf-8")
+        notes = (self.state / "release-notes.md").read_text(encoding="utf-8")
         self.assertEqual(notes, "- Improve downloads\n- Fix \\[menu\\] \\@everyone\n")
         opener = Mock()
         opener.open.return_value = contextlib.nullcontext(SimpleNamespace(status=200))
@@ -117,6 +119,21 @@ class DesktopReleaseTests(unittest.TestCase):
         files[0].write_bytes(b"different rebuild")
         self.assertFalse(release.publish(args, github, self.state))
         self.assertEqual(github.commands, ["create", "upload", "edit"])
+
+    def test_curated_tag_body_reaches_github_and_discord(self):
+        notes = "# Changes\n\n- ❗ **Improved downloads**\n  - Fixed the [menu](https://example.invalid).\n"
+        message = self.root / "tag-message.txt"
+        message.write_text(f"NFM World v1.10.0\n\n{notes}", encoding="utf-8", newline="\n")
+        self.git("tag", "-f", "-a", "v1.10.0", "--cleanup=verbatim", "-F", str(message))
+        self.downloads(release.PLATFORMS)
+        github = GitHubFixture([record("v1.9.0")])
+
+        self.assertTrue(release.publish(self.args("stable"), github, self.state))
+        self.assertEqual(github.latest()["body"], notes)
+        published_notes = (self.state / "release-notes.md").read_text(encoding="utf-8")
+        content_type, body = release.discord_payload(github.latest(), published_notes, github.repo)
+        self.assertEqual(content_type, "application/json")
+        self.assertTrue(json.loads(body)["content"].endswith("\n\n" + notes.rstrip("\n")))
 
     def test_dev_can_publish_without_mac_without_changing_latest(self):
         self.downloads(release.CORE)
@@ -155,7 +172,7 @@ class DesktopReleaseTests(unittest.TestCase):
         notes = "- " + "😀" * 1000
         content_type, body = release.discord_payload(record("v1.10.0", files=files), notes, release.REPO)
         self.assertTrue(content_type.startswith("multipart/form-data; boundary="))
-        self.assertIn(b'filename="commits.txt"', body)
+        self.assertIn(b'filename="release-notes.md"', body)
         self.assertIn(notes.encode(), body)
         for name in files:
             self.assertIn(name.name.encode(), body)
@@ -169,7 +186,7 @@ class DesktopReleaseTests(unittest.TestCase):
                          " https://discordapp.com/api/webhooks/123/example ", opener=opener)
         request = opener.open.call_args.args[0]
         self.assertEqual(request.host, "discord.com")
-        self.assertIn(b'filename="commits.txt"', request.data)
+        self.assertIn(b'filename="release-notes.md"', request.data)
         self.assertIn(notes.encode(), request.data)
 
     def test_canary_webhook_posts_to_discord(self):
