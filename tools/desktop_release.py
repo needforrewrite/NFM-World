@@ -109,7 +109,8 @@ def package(root, rid, output, tag):
     apphosts = ["NFMWorld" + ext, "NFMWorld.CrashReporter" + ext]
     if tag:
         apphosts.append("NFMWorld.Updater" + ext)
-    for name in [*apphosts, "data/images/logo.svg"]:
+    wgpu = "wgpu_native.dll" if windows else ("libwgpu_native.dylib" if rid.startswith("osx-") else "libwgpu_native.so")
+    for name in [*apphosts, "data/images/logo.svg", wgpu]:
         if name not in files or files[name].stat().st_size == 0:
             raise ValueError(f"Missing package marker: {name}")
     if tag:

@@ -1,3 +1,4 @@
+using Altcha.AspNetCore;
 using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
@@ -46,11 +47,21 @@ builder.Services.AddSingleton<StageSoundtracks>();
 builder.Services.AddDbContext<ArchiveDbContext>(o => o.UseSqlite(options.Database));
 builder.Services.AddScoped<SessionService>();
 builder.Services.AddSingleton<LoginThrottle>();
+builder.Services.AddSingleton<RegistrationLimiter>();
 builder.Services.AddSingleton<NonceCache>();
 builder.Services.AddSingleton<TrustedServerAuth>();
 builder.Services.AddSingleton<ValidatorRunner>();
 builder.Services.AddHttpClient();
 builder.Services.AddHttpClient<TurnstileVerifier>(client => client.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddAltcha(o =>
+    {
+        o.HmacSignatureSecret = builder.Configuration["ALTCHA_SECRET"];
+        o.HmacKeySignatureSecret = builder.Configuration["ALTCHA_SECRET"];
+        o.ConfigureChallenge = (http, challenge) =>
+        challenge.Data = new Dictionary<string, object?> { ["action"] = http?.Request.Query["action"].ToString() };
+    }
+);
+builder.Services.AddTransient<HumanVerifier>();
 // Edge purges are opt-in; the client only makes a request when a zone and token are configured.
 builder.Services.AddHttpClient<CloudflareCache>(
     client => client.Timeout = TimeSpan.FromSeconds(10)
@@ -101,7 +112,10 @@ if (string.IsNullOrWhiteSpace(options.ValidatorPath) || !File.Exists(options.Val
 // A misconfigured challenge refuses every visitor with the same message a failed challenge
 // shows, so it has to be visible in the startup log rather than only at the login form.
 
-if (TurnstileVerifier.FindConfigurationProblem(builder.Configuration, app.Environment) is { } turnstileProblem)
+if (!HumanVerifier.UseAltcha(builder.Configuration) && TurnstileVerifier.FindConfigurationProblem(
+    builder.Configuration,
+    app.Environment
+) is { } turnstileProblem)
 {
     app.Logger.LogWarning(
         "Turnstile is not configured ({Problem}): every web sign-in, registration and Discord "
@@ -110,6 +124,9 @@ if (TurnstileVerifier.FindConfigurationProblem(builder.Configuration, app.Enviro
         TurnstileVerifier.Error
     );
 }
+
+if (HumanVerifier.UseAltcha(builder.Configuration) && string.IsNullOrWhiteSpace(builder.Configuration["ALTCHA_SECRET"]))
+    app.Logger.LogError("ALTCHA_SECRET is not set: human verification is unavailable.");
 
 // TLS terminates at the proxy in the documented deployment, so without this every request
 // looks like local plain HTTP: the login throttle would share one global IP bucket (locking
@@ -153,6 +170,25 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
+
+if (HumanVerifier.UseAltcha(builder.Configuration))
+{
+    app.MapGet("/altcha/challenge", (HttpContext http, IAltchaService altcha) =>
+        {
+            var action = http.Request.Query["action"].ToString();
+
+            if (action is not ("signin" or "register" or "discord"))
+
+                return Results.BadRequest();
+            if (string.IsNullOrWhiteSpace(builder.Configuration["ALTCHA_SECRET"]))
+
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            http.Response.Headers.CacheControl = "no-store";
+
+            return Results.Json(altcha.CreateChallenge(http), Altcha.AltchaJson.SerializerOptions);
+        }
+    ).RequireCors(CorsPolicies.CrossOrigin);
+}
 
 // Form logout for the website, which has no JavaScript to call the JSON endpoint.
 app.MapPost(
@@ -199,9 +235,9 @@ app.Use(async (context, next) =>
         if (AssetPreview.FrameOrigin(options) is { } previewOrigin)
             frameSources += " " + previewOrigin;
         headers["Content-Security-Policy"] =
-            "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; "
+            "default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://cdn.jsdelivr.net; "
             + frameSources
-            + "; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
+            + "; worker-src 'self' blob:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
         await next();
     }
 );
