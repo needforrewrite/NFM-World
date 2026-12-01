@@ -13,6 +13,10 @@ function stageThumbnailEditor(editor) {
     const resultTitle = result.querySelector('h2');
     const canvas = result.querySelector('canvas');
     const ctx = canvas.getContext('2d', { alpha: false });
+    const layoutControls = result.querySelector('[data-layout-controls]');
+    const ranges = [...layoutControls.querySelectorAll('input[type="range"]')];
+    const [size, rotation, horizontal, vertical] = ranges;
+    const values = layoutControls.querySelectorAll('output');
     const frameUrl = new URL(editor.dataset.frame);
     const hash = frameUrl.searchParams.get('hash');
     frameUrl.searchParams.set('archive', location.origin);
@@ -21,12 +25,21 @@ function stageThumbnailEditor(editor) {
         { ...payload, hash }, frameUrl.origin, transfers);
     const fonts = document.fonts.load('68px Adventure').catch(() => []);
     let scene, layout, captureId = 0, captureTimer, ready = false, writing = false;
-    let loadTimer;
+    let loadTimer, layoutDrag;
+    ctx.imageSmoothingQuality = 'high';
 
     function render() {
         if (!scene) return;
         ctx.drawImage(scene, 0, 0, canvas.width, canvas.height);
-        if (showLayout.checked) ctx.drawImage(layout, 0, 0, canvas.width, canvas.height);
+        const movable = showLayout.checked && !!layout;
+        canvas.classList.toggle('layout-movable', movable);
+        layoutControls.hidden = !movable;
+        if (movable) {
+            drawStageLayout(ctx, layout, size.valueAsNumber, rotation.valueAsNumber,
+                horizontal.valueAsNumber, vertical.valueAsNumber);
+            for (const [index, control] of ranges.entries())
+                values[index].value = control.valueAsNumber + (control === rotation ? '°' : '%');
+        }
         const text = title.value.trim().slice(0, 80).toUpperCase();
         if (showText.checked && text) drawTitle(ctx, text);
         resultTitle.textContent = 'Thumbnail preview';
@@ -66,18 +79,18 @@ function stageThumbnailEditor(editor) {
             clearTimeout(captureTimer);
             captureTimer = null;
             try {
-                if (!(data.image instanceof Blob) || !(data.layout instanceof Blob)) throw new Error();
+                if (!(data.image instanceof Blob)) throw new Error();
                 const nextScene = await createImageBitmap(data.image);
                 let nextLayout;
                 try {
-                    nextLayout = await createImageBitmap(data.layout);
+                    nextLayout = await readStageLayout(data.layout, data.layoutFormat === 'isolated');
                 } catch (error) {
                     nextScene.close();
                     throw error;
                 }
                 await fonts;
                 scene?.close();
-                layout?.close();
+                layout?.image.close();
                 scene = nextScene;
                 layout = nextLayout;
                 render();
@@ -108,11 +121,34 @@ function stageThumbnailEditor(editor) {
     }
 
     for (const control of [title, showText, showLayout]) control.addEventListener('input', render);
+    for (const control of ranges) control.addEventListener('input', render);
+    layoutControls.querySelector('[data-layout-reset]').addEventListener('click', () => {
+        for (const control of ranges) control.value = control.defaultValue;
+        render();
+    });
+
+    canvas.addEventListener('pointerdown', event => {
+        if (event.button !== 0 || !layout || !showLayout.checked || layoutDrag) return;
+        layoutDrag = {
+            id: event.pointerId, x: event.clientX, y: event.clientY,
+            horizontal: horizontal.valueAsNumber, vertical: vertical.valueAsNumber
+        };
+        canvas.setPointerCapture(event.pointerId);
+    });
+    canvas.addEventListener('pointermove', event => {
+        if (event.pointerId !== layoutDrag?.id || !showLayout.checked) return;
+        const bounds = canvas.getBoundingClientRect();
+        horizontal.value = layoutDrag.horizontal + (event.clientX - layoutDrag.x) * 100 / bounds.width;
+        vertical.value = layoutDrag.vertical + (event.clientY - layoutDrag.y) * 100 / bounds.height;
+        render();
+    });
+    canvas.addEventListener('lostpointercapture', () => { layoutDrag = null; });
+
     camera.addEventListener('click', () => send({ type: 'stage-editor-reset-camera' }));
     capture.addEventListener('click', () => {
         capture.disabled = save.disabled = true;
         status.textContent = 'Capturing the current view…';
-        send({ type: 'stage-editor-capture', id: ++captureId });
+        send({ type: 'stage-editor-capture', id: ++captureId, isolatedLayout: true });
         captureTimer = setTimeout(() => {
             captureTimer = null;
             capture.disabled = !ready;
@@ -156,6 +192,57 @@ function stageThumbnailEditor(editor) {
         status.textContent = 'The stage preview is taking longer than expected to load.';
     }, 60000);
     frame.src = frameUrl.href;
+}
+
+async function readStageLayout(blob, isolated) {
+    if (!(blob instanceof Blob)) return null;
+
+    const bitmap = await createImageBitmap(blob);
+    const surface = document.createElement('canvas');
+    surface.width = bitmap.width;
+    surface.height = bitmap.height;
+    const ctx = surface.getContext('2d', { willReadFrequently: !isolated });
+    ctx.drawImage(bitmap, 0, 0);
+
+    if (isolated) {
+        ctx.globalCompositeOperation = 'source-in';
+        ctx.fillStyle = '#080d18';
+        ctx.fillRect(0, 0, surface.width, surface.height);
+        return { image: bitmap, outline: surface };
+    }
+
+    // Older preview builds send the map inside a full-size transparent frame.
+    const { width, height } = bitmap;
+    const pixels = ctx.getImageData(0, 0, width, height).data;
+    let left = width, top = height, right = -1, bottom = -1;
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            if (!pixels[(y * width + x) * 4 + 3]) continue;
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            top = Math.min(top, y);
+            bottom = y;
+        }
+    }
+    bitmap.close();
+    return right < left ? null : {
+        image: await createImageBitmap(surface, left, top, right - left + 1, bottom - top + 1)
+    };
+}
+
+function drawStageLayout(ctx, { image, outline }, size, rotation, horizontal, vertical) {
+    const scale = Math.min(464 / image.width, 616 / image.height) * size / 100;
+    const width = image.width * scale;
+    const height = image.height * scale;
+    ctx.save();
+    ctx.translate(ctx.canvas.width * horizontal / 100, ctx.canvas.height * vertical / 100);
+    ctx.rotate(rotation * Math.PI / 180);
+    if (outline) {
+        for (const [x, y] of [[-4, 0], [4, 0], [0, -4], [0, 4]])
+            ctx.drawImage(outline, x - width / 2, y - height / 2, width, height);
+    }
+    ctx.drawImage(image, -width / 2, -height / 2, width, height);
+    ctx.restore();
 }
 
 function drawTitle(ctx, text) {

@@ -848,3 +848,11 @@ td form {
 }
 
 .stage-thumbnail-editor [data-thumbnail-result] { margin-top: 1rem; }
+
+.stage-thumbnail-editor .thumbnail-layout-controls { margin-top: 1rem; }
+.stage-thumbnail-editor .thumbnail-layout-controls output { color: var(--pico-muted-color); }
+.stage-thumbnail-editor canvas.layout-movable {
+    cursor: grab;
+    touch-action: none;
+}
+.stage-thumbnail-editor canvas.layout-movable:active { cursor: grabbing; }

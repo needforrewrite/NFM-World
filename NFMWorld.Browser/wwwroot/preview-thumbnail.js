@@ -1,6 +1,4 @@
-function drawLayout(ctx, polygons) {
-    if (!polygons.length) return;
-
+function layoutBounds(polygons) {
     let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
     for (const polygon of polygons) {
         for (let i = 1; i < polygon.length; i += 2) {
@@ -11,16 +9,11 @@ function drawLayout(ctx, polygons) {
         }
     }
 
-    const width = right - left;
-    const height = bottom - top;
-    const scale = Math.min(232 / Math.max(1, width), 308 / Math.max(1, height));
-    const x = 502 - width * scale / 2;
-    const y = 180 - height * scale / 2;
-    const layout = document.createElement('canvas');
-    layout.width = 640;
-    layout.height = 360;
-    const map = layout.getContext('2d');
+    return { left, top, width: right - left, height: bottom - top };
+}
 
+function paintLayout(map, polygons, { left, top }, scale, x, y, seamWidth) {
+    map.lineWidth = seamWidth;
     for (const [color, ax, ay, bx, by, cx, cy] of polygons) {
         map.beginPath();
         map.moveTo(x + (ax - left) * scale, y + (ay - top) * scale);
@@ -29,10 +22,23 @@ function drawLayout(ctx, polygons) {
         map.closePath();
         map.fillStyle = '#' + color.toString(16).padStart(6, '0');
         map.strokeStyle = map.fillStyle;
-        map.lineWidth = 0.6;
         map.stroke();
         map.fill();
     }
+}
+
+function drawLayout(ctx, polygons) {
+    if (!polygons.length) return;
+
+    const bounds = layoutBounds(polygons);
+    const { width, height } = bounds;
+    const scale = Math.min(232 / Math.max(1, width), 308 / Math.max(1, height));
+    const x = 502 - width * scale / 2;
+    const y = 180 - height * scale / 2;
+    const layout = document.createElement('canvas');
+    layout.width = 640;
+    layout.height = 360;
+    paintLayout(layout.getContext('2d'), polygons, bounds, scale, x, y, 0.6);
 
     const outline = document.createElement('canvas');
     outline.width = layout.width;
@@ -58,22 +64,42 @@ export async function captureThumbnail(canvas, getLayout) {
     return new Promise(resolve => output.toBlob(resolve, 'image/webp', 0.9));
 }
 
-export async function captureEditorThumbnail(canvas, getLayout) {
+function editorLayout(polygons, isolated) {
+    const map = document.createElement('canvas');
+    if (!isolated) {
+        map.width = 1280;
+        map.height = 720;
+        const ctx = map.getContext('2d');
+        ctx.scale(2, 2);
+        drawLayout(ctx, polygons);
+        return map;
+    }
+
+    if (!polygons.length) return null;
+
+    const bounds = layoutBounds(polygons);
+    const span = Math.max(bounds.width, bounds.height);
+    if (!(span > 0) || !Number.isFinite(span)) return null;
+
+    const padding = 3;
+    const resolution = 2048;
+    const scale = (resolution - padding * 2) / span;
+    map.width = Math.min(resolution, Math.max(1, Math.ceil(bounds.width * scale)) + padding * 2);
+    map.height = Math.min(resolution, Math.max(1, Math.ceil(bounds.height * scale)) + padding * 2);
+    paintLayout(map.getContext('2d'), polygons, bounds, scale, padding, padding, 2);
+    return map;
+}
+
+export async function captureEditorThumbnail(canvas, getLayout, isolated) {
     const scene = document.createElement('canvas');
     scene.width = 1280;
     scene.height = 720;
     scene.getContext('2d', { alpha: false }).drawImage(canvas, 0, 0, scene.width, scene.height);
 
-    const map = document.createElement('canvas');
-    map.width = scene.width;
-    map.height = scene.height;
-    const ctx = map.getContext('2d');
-    ctx.scale(2, 2);
-    drawLayout(ctx, JSON.parse(getLayout()));
-
+    const map = editorLayout(JSON.parse(getLayout()), isolated);
     const [image, layout] = await Promise.all([
         new Promise(resolve => scene.toBlob(resolve, 'image/webp', 0.96)),
-        new Promise(resolve => map.toBlob(resolve))
+        map && new Promise(resolve => map.toBlob(resolve))
     ]);
-    return { image, layout };
+    return { image, layout, layoutFormat: isolated ? 'isolated' : undefined };
 }

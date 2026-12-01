@@ -33,6 +33,25 @@
     <section class="workspace-panel" data-thumbnail-result hidden>
         <h2 data-thumbnail-result-title>Thumbnail preview</h2>
         <canvas width="1280" height="720" aria-label="Composed stage thumbnail"></canvas>
+        <fieldset class="thumbnail-layout-controls" data-layout-controls hidden>
+            <legend>Stage layout</legend>
+            <p class="muted">Drag on the preview to move the layout.</p>
+            <div class="form-fields">
+                <label>Size <output for="layout-size">100%</output>
+                    <input id="layout-size" type="range" min="25" max="300" value="100" />
+                </label>
+                <label>Rotation <output for="layout-rotation">0°</output>
+                    <input id="layout-rotation" type="range" min="-180" max="180" value="0" />
+                </label>
+                <label>Horizontal position <output for="layout-x">78.44%</output>
+                    <input id="layout-x" type="range" min="0" max="100" step="0.01" value="78.44" />
+                </label>
+                <label>Vertical position <output for="layout-y">50%</output>
+                    <input id="layout-y" type="range" min="0" max="100" step="0.01" value="50" />
+                </label>
+            </div>
+            <button type="button" class="secondary outline" data-layout-reset>Reset layout placement</button>
+        </fieldset>
     </section>
 </div>
 <script src="~/js/stage-thumbnail-editor.js" asp-append-version="true" defer></script>

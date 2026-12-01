@@ -20,7 +20,7 @@ export function connectStageEditor(canvas, archive, hash) {
     const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE',
         'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
     let pointer = null, dx = 0, dy = 0;
-    let captureId, reset = false, previousTime, previousStatus;
+    let capture, reset = false, previousTime, previousStatus;
 
     canvas.addEventListener('pointerdown', event => {
         if (event.button !== 0 || pointer !== null) return;
@@ -42,7 +42,7 @@ export function connectStageEditor(canvas, archive, hash) {
     addEventListener('blur', () => keys.clear());
     addEventListener('message', event => {
         if (!trusted(event)) return;
-        if (event.data.type === 'stage-editor-capture') captureId = event.data.id;
+        if (event.data.type === 'stage-editor-capture') capture = event.data;
         if (event.data.type === 'stage-editor-reset-camera') reset = true;
     });
 
@@ -66,11 +66,11 @@ export function connectStageEditor(canvas, archive, hash) {
         const status = game.ThumbnailStatus();
         if (status !== previousStatus && status !== 0) send({ type: 'stage-editor-status', status });
         previousStatus = status;
-        if (status !== 1 || captureId === undefined) return;
+        if (status !== 1 || !capture) return;
 
-        const id = captureId;
-        captureId = undefined;
-        captureEditorThumbnail(canvas, game.ThumbnailLayout)
+        const { id, isolatedLayout } = capture;
+        capture = undefined;
+        captureEditorThumbnail(canvas, game.ThumbnailLayout, isolatedLayout === true)
             .then(result => send({ type: 'stage-editor-image', id, ...result }))
             .catch(() => send({ type: 'stage-editor-image', id }));
     }
