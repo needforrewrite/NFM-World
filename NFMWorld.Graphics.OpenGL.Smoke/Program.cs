@@ -415,8 +415,13 @@ internal static class Program
     private static void CheckRenderTarget(GlGraphicsDevice device)
     {
         const int size = 32;
-        using var target = device.CreateRenderTarget(
-            new RenderTargetDesc(size, size, TextureFormat.Rgba8, HasDepthStencil: true)
+        var desc = new RenderTargetDesc(size, size, TextureFormat.Rgba8, HasDepthStencil: true);
+        using var target = device.CreateRenderTarget(desc);
+        Report(
+            "RENDER TARGET",
+            "allocation leaves the swapchain bound",
+            _gl.GetInteger(GetPName.DrawFramebufferBinding) == 0
+            && _gl.GetInteger(GetPName.ReadFramebufferBinding) == 0
         );
         Report(
             "RENDER TARGET",
@@ -426,6 +431,14 @@ internal static class Program
 
         var cb = device.AcquireCommandBuffer();
         cb.SetRenderTarget(target);
+        var bound = _gl.GetInteger(GetPName.DrawFramebufferBinding);
+        using var anotherTarget = device.CreateRenderTarget(desc);
+        Report(
+            "RENDER TARGET",
+            "allocation preserves an active off-screen target",
+            _gl.GetInteger(GetPName.DrawFramebufferBinding) == bound
+            && _gl.GetInteger(GetPName.ReadFramebufferBinding) == bound
+        );
         cb.SetViewport(new Viewport(0, 0, size, size));
         cb.Clear(ClearOptions.Color | ClearOptions.Depth, new ColorRgba(0.1f, 0.7f, 0.3f));
         cb.SetRenderTarget(null);

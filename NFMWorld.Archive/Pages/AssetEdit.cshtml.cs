@@ -36,6 +36,8 @@ public sealed class AssetEditModel(
 
     public bool CanEditStats => IsModerator && !options.ReadOnly && Asset is { Type: AssetType.Car, IsListed: true };
 
+    public bool CanEditThumbnail => Asset is { } asset && StageThumbnailModel.CanEdit(options, Account, asset);
+
     public Asset? Asset { get; private set; }
     public string? Error { get; private set; }
     public string? Message { get; private set; }
@@ -319,6 +321,8 @@ public sealed class AssetEditModel(
 
                 return Refuse("The published car has changed. Reload before editing its stats.");
             }
+
+            Db.EnqueueThumbnail(asset.Id);
         }
         else
         {

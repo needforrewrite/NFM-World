@@ -17,6 +17,7 @@ public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options, Ass
     public string? PreviewUrl(Asset asset) => AssetPreview.Url(options, asset.Type, asset.ContentHash);
 
     public string? ThumbnailUrl(Asset asset) => thumbnails.Url(asset);
+    public bool HasCustomThumbnail(Asset asset) => thumbnails.HasCustomStage(asset);
 
     public async Task<IActionResult> OnGetAsync()
     {

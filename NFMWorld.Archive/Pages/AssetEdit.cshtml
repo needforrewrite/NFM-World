@@ -14,6 +14,11 @@
     <span class="asset-kind">@asset.Type</span>
 </header>
 
+@if (Model.CanEditThumbnail)
+{
+    <p><a asp-page="/StageThumbnail" asp-route-id="@asset.Id" role="button" class="secondary" data-spa="off">Edit thumbnail</a></p>
+}
+
 @if (Model.Error is not null)
 {
     <p class="error" role="alert">@Model.Error</p>

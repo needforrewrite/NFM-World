@@ -50,7 +50,7 @@
                                 {
                                     <span class="browse-art-kind">@asset.Type</span>
                                 }
-                                @if (asset.Type == NFMWorld.Archive.Data.AssetType.Stage)
+                                @if (asset.Type == NFMWorld.Archive.Data.AssetType.Stage && !Model.HasCustomThumbnail(asset))
                                 {
                                     <span class="browse-stage-title">@asset.Name</span>
                                 }

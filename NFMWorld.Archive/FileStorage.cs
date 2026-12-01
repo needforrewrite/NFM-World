@@ -129,14 +129,20 @@ public sealed class FileStorage(string root)
         }
     }
 
-    internal async Task PutThumbnailAsync(string assetPath, string imagePath, byte[] bytes, CancellationToken ct)
+    internal async Task<bool> PutThumbnailAsync(
+        string assetPath,
+        string imagePath,
+        byte[] bytes,
+        CancellationToken ct,
+        bool overwrite = false
+    )
     {
         var source = Resolve(assetPath);
         var destination = Resolve(imagePath);
 
-        if (!File.Exists(source) || File.Exists(destination))
+        if (!File.Exists(source) || !overwrite && File.Exists(destination))
 
-            return;
+            return false;
 
         var temp = destination + "." + Guid.NewGuid().ToString("N");
 
@@ -146,16 +152,31 @@ public sealed class FileStorage(string root)
 
             lock (_thumbnailLock)
             {
-                if (File.Exists(source) && !File.Exists(destination))
-                    File.Move(temp, destination);
+                if (!File.Exists(source) || !overwrite && File.Exists(destination))
+
+                    return false;
+                File.Move(temp, destination, overwrite);
+
+                return true;
             }
         }
-        catch (IOException) when (File.Exists(destination))
+        catch (IOException) when (!overwrite && File.Exists(destination))
         {
+            return false;
         }
         finally
         {
             File.Delete(temp);
+        }
+    }
+
+    internal void DeleteThumbnail(string relativePath)
+    {
+        lock (_thumbnailLock)
+        {
+            var path = Resolve(relativePath);
+            if (File.Exists(path))
+                File.Delete(path);
         }
     }
 

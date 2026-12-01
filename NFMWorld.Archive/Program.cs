@@ -44,6 +44,7 @@ builder.Services.AddScoped<NFMWorld.Archive.Moderation.ModerationService>();
 builder.Services.AddHostedService<NFMWorld.Archive.Moderation.DeletionSweeper>();
 builder.Services.AddSingleton(new FileStorage(options.StorageRoot));
 builder.Services.AddSingleton<AssetThumbnails>();
+builder.Services.AddSingleton<ThumbnailQueue>();
 builder.Services.AddHostedService<ThumbnailWorker>();
 builder.Services.AddSingleton<StageSoundtracks>();
 builder.Services.AddDbContext<ArchiveDbContext>(o => o.UseSqlite(options.Database));

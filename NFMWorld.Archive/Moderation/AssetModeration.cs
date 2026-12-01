@@ -50,6 +50,8 @@ public static class AssetModeration
         if (status == AssetReviewStatus.Rejected)
             await TimeTrialInvalidation.InvalidateForAssetAsync(db, contentHash, ct);
         await transaction.CommitAsync(ct);
+        if (asset.IsListed)
+            db.EnqueueThumbnail(asset.Id);
         await http.PurgeAssetsAsync([contentHash]);
 
         return true;

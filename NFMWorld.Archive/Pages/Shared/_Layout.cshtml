@@ -4,7 +4,7 @@
     var page = ViewContext.RouteData.Values["page"] as string ?? "";
     var currentTab = page switch
     {
-        "/AssetDetail" or "/AssetEdit" => "/Browse",
+        "/AssetDetail" or "/AssetEdit" or "/StageThumbnail" => "/Browse",
         "/ListDetail" => "/Lists",
         "/Profile" => "/Profiles",
         _ when page.StartsWith("/Account/") => "/Index",

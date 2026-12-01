@@ -6,7 +6,8 @@ namespace NFMWorld.Archive.Data;
 /// The archive's database. SQLite in WAL mode; uploaded files live on disk and this only
 /// indexes them, so a lost database can be rebuilt by rescanning the storage root.
 /// </summary>
-public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options) : DbContext(options)
+public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options, ThumbnailQueue? thumbnailQueue = null)
+    : DbContext(options)
 {
     public DbSet<User> Users => Set<User>();
     public DbSet<Session> Sessions => Set<Session>();
@@ -28,23 +29,44 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options)
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        UpdateAssetMetadata();
+        var thumbnails = UpdateAssetMetadata();
+        var count = base.SaveChanges(acceptAllChangesOnSuccess);
+        EnqueueThumbnails(thumbnails);
 
-        return base.SaveChanges(acceptAllChangesOnSuccess);
+        return count;
     }
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    public override async Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default
+    )
     {
-        UpdateAssetMetadata();
+        var thumbnails = UpdateAssetMetadata();
+        var count = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        EnqueueThumbnails(thumbnails);
 
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        return count;
     }
 
-    private void UpdateAssetMetadata()
+    internal void EnqueueThumbnail(int assetId) => thumbnailQueue?.Enqueue(assetId);
+
+    private void EnqueueThumbnails(List<Asset>? assets)
     {
+        if (assets is not null)
+            foreach (var asset in assets)
+                EnqueueThumbnail(asset.Id);
+    }
+
+    private List<Asset>? UpdateAssetMetadata()
+    {
+        List<Asset>? thumbnails = null;
+        var notify = thumbnailQueue is not null && Database.CurrentTransaction is null;
+
         foreach (var entry in ChangeTracker.Entries<Asset>())
         {
             var descriptionChanged = entry.Property(a => a.Description).IsModified;
+            var visibilityChanged = entry.Property(a => a.IsPublic).IsModified;
+            var hashChanged = entry.Property(a => a.ContentHash).IsModified;
 
             if (entry.State == EntityState.Added || descriptionChanged)
             {
@@ -54,11 +76,19 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options)
 
             if (entry.State == EntityState.Modified
                 && (descriptionChanged || entry.Property(a => a.Name).IsModified
-                    || entry.Property(a => a.IsPublic).IsModified || entry.Property(a => a.ContentHash).IsModified))
+                    || visibilityChanged || hashChanged))
             {
                 entry.Property(a => a.UpdatedAt).CurrentValue = DateTimeOffset.UtcNow;
             }
+
+            if (notify && entry.Entity.IsListed && AssetPreview.Mode(entry.Entity.Type) is not null
+                && (entry.State == EntityState.Added || entry.State == EntityState.Modified
+                    && (visibilityChanged || hashChanged || entry.Property(a => a.ReviewStatus).IsModified
+                        || entry.Property(a => a.IsTakedown).IsModified)))
+                (thumbnails ??= []).Add(entry.Entity);
         }
+
+        return thumbnails;
     }
 
     protected override void OnModelCreating(ModelBuilder model)

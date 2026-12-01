@@ -6,10 +6,12 @@ namespace NFMWorld.Archive;
 public sealed class ThumbnailWorker(
     ArchiveOptions options,
     AssetThumbnails thumbnails,
+    ThumbnailQueue jobs,
     IServiceScopeFactory scopes,
     ILogger<ThumbnailWorker> logger
 ) : BackgroundService
 {
+    private static readonly TimeSpan BackfillInterval = TimeSpan.FromMinutes(1);
     private DateTimeOffset _nextStageUpgrade;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -21,22 +23,30 @@ public sealed class ThumbnailWorker(
 
             return;
 
+        var nextBackfill = DateTimeOffset.MinValue;
+
         while (!stoppingToken.IsCancellationRequested)
         {
+            var backfill = DateTimeOffset.UtcNow >= nextBackfill;
+
             try
             {
-                await BackfillAsync(stoppingToken);
+                await ProcessAsync(backfill, stoppingToken);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "Archive thumbnail generation will retry on the next pass");
             }
 
-            await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+            if (backfill)
+                nextBackfill = DateTimeOffset.UtcNow + BackfillInterval;
+            var wait = nextBackfill - DateTimeOffset.UtcNow;
+            if (wait > TimeSpan.Zero)
+                await jobs.WaitAsync(wait, stoppingToken);
         }
     }
 
-    private async Task BackfillAsync(CancellationToken ct)
+    private async Task ProcessAsync(bool backfill, CancellationToken ct)
     {
         ThumbnailBrowser? browser = null;
         var retry = new List<(Asset Asset, AssetPreview.PreviewRequest Preview)>();
@@ -45,7 +55,9 @@ public sealed class ThumbnailWorker(
 
         try
         {
-            while (true)
+            await ProcessQueuedAsync();
+
+            while (backfill)
             {
                 var batch = await ReadBatchAsync(after, ct);
 
@@ -56,28 +68,14 @@ public sealed class ThumbnailWorker(
 
                 foreach (var asset in batch)
                 {
-                    if (thumbnails.StoredRevision(asset) is { } revision
-                        && (asset.Type != AssetType.Stage || revision == AssetThumbnails.StageRevision
-                            || DateTimeOffset.UtcNow < _nextStageUpgrade))
-
-                        continue;
-
-                    var preview = AssetPreview.Request(options, asset.Type, asset.ContentHash);
-
-                    if (preview is null)
-
-                        continue;
-
-                    browser ??= await ThumbnailBrowser.StartAsync(options, ct);
-                    if (await CaptureAsync(browser, asset, preview, ct))
-                        captured = true;
-                    else
-                        retry.Add((asset, preview));
+                    await ProcessQueuedAsync();
+                    await ProcessAssetAsync(asset);
                 }
             }
 
             foreach (var (asset, preview) in retry)
             {
+                await ProcessQueuedAsync();
                 if (!captured || !await CaptureAsync(browser!, asset, preview, ct))
                     logger.LogInformation("The preview could not capture a thumbnail for asset {AssetId}", asset.Id);
             }
@@ -87,6 +85,45 @@ public sealed class ThumbnailWorker(
             if (browser is not null)
                 await browser.DisposeAsync();
         }
+
+        async Task ProcessQueuedAsync()
+        {
+            while (jobs.TryRead(out var id))
+            {
+                var asset = await ReadQueuedAsync(id, ct);
+                if (asset is not null)
+                    await ProcessAssetAsync(asset);
+            }
+        }
+
+        async Task ProcessAssetAsync(Asset asset)
+        {
+            if (thumbnails.StoredRevision(asset) is { } revision
+                && (asset.Type != AssetType.Stage || revision >= AssetThumbnails.StageRevision
+                    || DateTimeOffset.UtcNow < _nextStageUpgrade))
+
+                return;
+
+            var preview = AssetPreview.Request(options, asset.Type, asset.ContentHash);
+
+            if (preview is null)
+
+                return;
+
+            browser ??= await ThumbnailBrowser.StartAsync(options, ct);
+            if (await CaptureAsync(browser, asset, preview, ct))
+                captured = true;
+            else
+                retry.Add((asset, preview));
+        }
+    }
+
+    private async Task<Asset?> ReadQueuedAsync(int id, CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+
+        return await db.Assets.Listed().AsNoTracking().FirstOrDefaultAsync(row => row.Id == id, ct);
     }
 
     private async Task<bool> CaptureAsync(

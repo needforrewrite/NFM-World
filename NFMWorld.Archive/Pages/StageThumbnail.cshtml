@@ -1,0 +1,38 @@
+@page "/asset/{id:int}/thumbnail"
+@model NFMWorld.Archive.Pages.StageThumbnailModel
+
+<div class="form-workspace stage-thumbnail-editor" data-stage-thumbnail-editor
+     data-frame="@Model.FrameUrl" data-source="@Url.Page("/StageThumbnail", "Source", new { id = Model.Stage.Id, version = Model.Stage.ContentHash })"
+     data-current="@(Model.HasCustomThumbnail ? Url.Page("/StageThumbnail", "Current", new { id = Model.Stage.Id }) : null)"
+     data-reset="@Url.Page("/StageThumbnail", "Reset", new { id = Model.Stage.Id })">
+    <p><a asp-page="/AssetEdit" asp-route-id="@Model.Stage.Id">← Back to edit upload</a></p>
+    <h1>Edit stage thumbnail</h1>
+    <p class="muted">@Model.Stage.Name</p>
+
+    <div class="stage-thumbnail-frame">
+        <iframe title="Free-fly stage camera" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
+    </div>
+    <p class="muted">Drag to look around. Use WASD or the arrow keys to fly, Q and E to change height, and Shift to move faster.</p>
+
+    <form method="post" asp-page-handler="Save" asp-route-id="@Model.Stage.Id" class="archive-form workspace-panel">
+        <input type="hidden" name="Version" value="@Model.Stage.ContentHash" />
+        <label>Overlay text<input data-thumbnail-title type="text" maxlength="80" value="@Model.Stage.Name" /></label>
+        <div class="form-fields">
+            <label><input data-thumbnail-text type="checkbox" checked /> Show text</label>
+            <label><input data-thumbnail-layout type="checkbox" checked /> Show stage layout</label>
+        </div>
+        <div class="form-actions">
+            <button type="button" class="secondary" data-thumbnail-capture disabled>Preview current view</button>
+            <button type="button" class="secondary outline" data-thumbnail-camera disabled>Reset camera</button>
+            <button type="submit" data-thumbnail-save disabled>Save thumbnail</button>
+            <button type="button" class="secondary outline" data-thumbnail-reset hidden="@(!Model.HasCustomThumbnail)">Use automatic thumbnail</button>
+        </div>
+        <p data-thumbnail-status role="status">Loading stage preview…</p>
+    </form>
+
+    <section class="workspace-panel" data-thumbnail-result hidden>
+        <h2 data-thumbnail-result-title>Thumbnail preview</h2>
+        <canvas width="1280" height="720" aria-label="Composed stage thumbnail"></canvas>
+    </section>
+</div>
+<script src="~/js/stage-thumbnail-editor.js" asp-append-version="true" defer></script>

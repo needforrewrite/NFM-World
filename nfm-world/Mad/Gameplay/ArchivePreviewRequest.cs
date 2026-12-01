@@ -19,6 +19,8 @@ public enum ArchivePreviewMode
 /// </remarks>
 public sealed record ArchivePreviewRequest(ArchivePreviewMode Mode, string Hash, string? ArchiveUrl, bool Thumbnail = false)
 {
+    public byte[]? ThumbnailEditorSource { get; init; }
+
     /// <summary>Parses <c>?preview=</c>, <c>?hash=</c> and <c>?archive=</c>; null means "no preview".</summary>
     /// <remarks>
     /// Lenient about the values: an unknown mode is <see cref="ArchivePreviewMode.Auto"/> and a

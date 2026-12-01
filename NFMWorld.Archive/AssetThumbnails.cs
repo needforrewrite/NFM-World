@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
 using NFMWorld.Archive.Data;
@@ -7,6 +9,7 @@ namespace NFMWorld.Archive;
 public sealed class AssetThumbnails(FileStorage storage)
 {
     public const int StageRevision = 2;
+    internal const int CustomStageRevision = 3;
     public const int MaxBytes = 64 * 1024;
     internal const int BaseRevision = 1;
 
@@ -16,9 +19,15 @@ public sealed class AssetThumbnails(FileStorage storage)
 
             return null;
 
-        if (asset.Type == AssetType.Stage && storage.Exists(PathFor(asset.StoragePath, StageRevision)))
+        if (asset.Type == AssetType.Stage)
+        {
+            if (HasCustomStage(asset))
 
-            return StageRevision;
+                return CustomStageRevision;
+            if (storage.Exists(PathFor(asset.StoragePath, StageRevision)))
+
+                return StageRevision;
+        }
 
         return storage.Exists(PathFor(asset.StoragePath, BaseRevision)) ? BaseRevision : null;
     }
@@ -42,6 +51,37 @@ public sealed class AssetThumbnails(FileStorage storage)
 
     internal static string PathFor(string assetPath, int revision) => $"{assetPath}.thumb-{revision}.webp";
 
+    private static string CustomPath(Asset asset) => $"{asset.StoragePath}.thumb-custom-{asset.Id}.webp";
+
+    public bool HasCustomStage(Asset asset)
+        => asset.Type == AssetType.Stage && storage.Exists(CustomPath(asset));
+
+    internal Stream? OpenCustomStage(Asset asset) => storage.OpenThumbnail(CustomPath(asset));
+
+    internal Task<bool> SaveCustomStageAsync(Asset asset, byte[] webp, CancellationToken ct)
+        => storage.PutThumbnailAsync(asset.StoragePath, CustomPath(asset), webp, ct, overwrite: true);
+
+    internal void ResetCustomStage(Asset asset) => storage.DeleteThumbnail(CustomPath(asset));
+
+    internal static bool IsCustomStageImage(ReadOnlySpan<byte> webp)
+    {
+        if (webp.Length is < 30 or > MaxBytes
+            || !webp[..4].SequenceEqual("RIFF"u8)
+            || !webp[8..16].SequenceEqual("WEBPVP8 "u8))
+
+            return false;
+
+        var chunkSize = BinaryPrimitives.ReadUInt32LittleEndian(webp[16..]);
+        var frameTag = BinaryPrimitives.ReadUInt32LittleEndian(webp[20..]) & 0x00ffffff;
+
+        return BinaryPrimitives.ReadUInt32LittleEndian(webp[4..]) == webp.Length - 8
+               && chunkSize >= 10 && chunkSize <= MaxBytes && chunkSize + (chunkSize & 1u) == webp.Length - 20
+               && (frameTag & 17u) == 16u && (frameTag >> 5) <= chunkSize - 10
+               && webp[23] == 0x9d && webp[24] == 0x01 && webp[25] == 0x2a
+               && BinaryPrimitives.ReadUInt16LittleEndian(webp[26..]) == 480
+               && BinaryPrimitives.ReadUInt16LittleEndian(webp[28..]) == 270;
+    }
+
     public static async Task<IResult> ServeAsync(
         int id,
         string hash,
@@ -54,7 +94,7 @@ public sealed class AssetThumbnails(FileStorage storage)
     {
         http.Response.Headers.CacheControl = "no-store";
 
-        if (revision is not (BaseRevision or StageRevision))
+        if (revision is not (BaseRevision or StageRevision or CustomStageRevision))
 
             return Results.NotFound();
 
@@ -62,12 +102,29 @@ public sealed class AssetThumbnails(FileStorage storage)
             .FirstOrDefaultAsync(row => row.Id == id && row.ContentHash == hash, ct);
 
         if (asset is null || AssetPreview.Mode(asset.Type) is null
-            || revision == StageRevision && asset.Type != AssetType.Stage
-            || storage.OpenThumbnail(PathFor(asset.StoragePath, revision)) is not { } image)
+            || revision != BaseRevision && asset.Type != AssetType.Stage)
+
+            return Results.NotFound();
+
+        var image = storage.OpenThumbnail(revision == CustomStageRevision
+            ? CustomPath(asset)
+            : PathFor(asset.StoragePath, revision));
+
+        if (image is null)
 
             return Results.NotFound();
 
         http.Response.Headers.CacheControl = "private, no-cache";
+
+        if (revision == CustomStageRevision)
+        {
+            await using var custom = image;
+            var bytes = new byte[custom.Length];
+            await custom.ReadExactlyAsync(bytes, ct);
+            var etag = Convert.ToHexStringLower(SHA256.HashData(bytes));
+
+            return Results.File(bytes, "image/webp", entityTag: new EntityTagHeaderValue($"\"{etag}\""));
+        }
 
         return Results.File(image, "image/webp", entityTag: new EntityTagHeaderValue($"\"{hash}-{revision}\""));
     }

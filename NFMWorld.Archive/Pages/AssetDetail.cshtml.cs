@@ -21,6 +21,7 @@ public sealed class AssetDetailModel(ArchiveDbContext db, ArchiveOptions options
 
     /// <summary>True for the uploader and for an administrator; the page shows the edit link then.</summary>
     public bool CanEdit { get; private set; }
+    public bool CanEditThumbnail => Asset is { } asset && StageThumbnailModel.CanEdit(options, Account, asset);
     public bool HasSoundtrack { get; private set; }
 
     /// <summary>Other public uploads by the same creator, newest first.</summary>

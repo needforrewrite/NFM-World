@@ -73,6 +73,11 @@
     <p><a href="/asset/@Model.Asset.Id/edit" role="button" class="secondary">Edit this upload</a></p>
 }
 
+@if (Model.CanEditThumbnail)
+{
+    <p><a asp-page="/StageThumbnail" asp-route-id="@Model.Asset.Id" role="button" class="secondary" data-spa="off">Edit thumbnail</a></p>
+}
+
 @section PreviewSupplement {
     @if (Model.HasSoundtrack && Model.Preview is not null)
     {

@@ -57,3 +57,23 @@ export async function captureThumbnail(canvas, getLayout) {
     drawLayout(ctx, JSON.parse(getLayout()));
     return new Promise(resolve => output.toBlob(resolve, 'image/webp', 0.9));
 }
+
+export async function captureEditorThumbnail(canvas, getLayout) {
+    const scene = document.createElement('canvas');
+    scene.width = 1280;
+    scene.height = 720;
+    scene.getContext('2d', { alpha: false }).drawImage(canvas, 0, 0, scene.width, scene.height);
+
+    const map = document.createElement('canvas');
+    map.width = scene.width;
+    map.height = scene.height;
+    const ctx = map.getContext('2d');
+    ctx.scale(2, 2);
+    drawLayout(ctx, JSON.parse(getLayout()));
+
+    const [image, layout] = await Promise.all([
+        new Promise(resolve => scene.toBlob(resolve, 'image/webp', 0.96)),
+        new Promise(resolve => map.toBlob(resolve))
+    ]);
+    return { image, layout };
+}

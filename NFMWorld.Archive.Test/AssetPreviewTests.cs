@@ -189,6 +189,37 @@ public class AssetPreviewTests
     }
 
     [TestMethod]
+    public async Task ThumbnailQueue_WakesForNewListingAndApproval()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        var queue = scope.ServiceProvider.GetRequiredService<ThumbnailQueue>();
+        var stage = NewAsset("stage", AssetType.Stage, Hash('a'));
+        stage.ReviewStatus = AssetReviewStatus.Pending;
+        var car = NewAsset("car", AssetType.Car, Hash('b'));
+        db.Assets.AddRange(stage, car, NewAsset("texture", AssetType.Texture, Hash('c')));
+
+        var wake = queue.WaitAsync(TimeSpan.FromMinutes(1), CancellationToken.None);
+        await db.SaveChangesAsync();
+        await wake.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.IsTrue(queue.TryRead(out var id));
+        Assert.AreEqual(car.Id, id);
+        Assert.IsFalse(queue.TryRead(out _));
+
+        car.DownloadCount++;
+        await db.SaveChangesAsync();
+        Assert.IsFalse(queue.TryRead(out _));
+
+        var approvalWake = queue.WaitAsync(TimeSpan.FromMinutes(1), CancellationToken.None);
+        stage.ReviewStatus = AssetReviewStatus.Verified;
+        await db.SaveChangesAsync();
+        await approvalWake.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.IsTrue(queue.TryRead(out id));
+        Assert.AreEqual(stage.Id, id);
+    }
+
+    [TestMethod]
     public async Task BrowseThumbnailSource_RespectsVisibilityWithoutCountingDownloads()
     {
         using var factory = new ArchiveAppFactory();

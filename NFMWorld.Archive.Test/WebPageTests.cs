@@ -1023,6 +1023,100 @@ public class WebPageTests
         Assert.IsTrue(search.GetProperty("items")[0].GetProperty("authorVerified").GetBoolean());
     }
 
+    [TestMethod]
+    public async Task StageThumbnail_OwnerAndAdminCanPublishAndResetAnAuthorizedCapture()
+    {
+        using var factory = new ArchiveAppFactory { GamePreviewUrl = "https://game.example" };
+        using var owner = Browser(factory);
+        using var moderator = Browser(factory);
+        using var admin = Browser(factory);
+        using var visitor = Browser(factory);
+        await SignUpAsync(owner, "artist");
+        await SignUpAsync(moderator, "moduser");
+        await SignUpAsync(admin, "adminuser");
+        var id = await SeedOwnedAsync(factory, "artist", "Course");
+        var carId = await SeedOwnedAsync(factory, "artist", "Car");
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        db.Users.Single(user => user.UsernameNormalized == "adminuser").Role = NFMWorldLibrary.Multiplayer.UserRole.Admin;
+        db.Users.Single(user => user.UsernameNormalized == "moduser").Role = NFMWorldLibrary.Multiplayer.UserRole.Moderator;
+        db.Assets.Single(asset => asset.Id == carId).Type = AssetType.Car;
+        await db.SaveChangesAsync();
+
+        var stage = db.Assets.Single(asset => asset.Id == id);
+        var path = Path.Combine(scope.ServiceProvider.GetRequiredService<FileStorage>().Root, stage.StoragePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        byte[] source = [1, 2, 3];
+        await File.WriteAllBytesAsync(path, source);
+        await File.WriteAllBytesAsync(path + ".thumb-2.webp", [1]);
+
+        var url = $"/asset/{id}/thumbnail";
+        var sourceUrl = $"{url}?handler=Source&version={stage.ContentHash}";
+        var customUrl = $"/browse/thumbnails/{id}/{stage.ContentHash}/3.webp";
+        StringAssert.Contains(await owner.GetStringAsync($"/asset/{id}"), "Edit thumbnail");
+        Assert.IsFalse((await moderator.GetStringAsync($"/asset/{id}")).Contains("Edit thumbnail"));
+        Assert.AreEqual(HttpStatusCode.Redirect, (await visitor.GetAsync(url)).StatusCode);
+        Assert.AreEqual(HttpStatusCode.NotFound, (await visitor.GetAsync(sourceUrl)).StatusCode);
+        Assert.AreEqual(HttpStatusCode.NotFound, (await moderator.GetAsync(url)).StatusCode);
+        Assert.AreEqual(HttpStatusCode.NotFound, (await admin.GetAsync($"/asset/{carId}/thumbnail")).StatusCode);
+        CollectionAssert.AreEqual(source, await owner.GetByteArrayAsync(sourceUrl));
+        Assert.AreEqual(0, stage.DownloadCount);
+
+        var ownerToken = ExtractAntiforgery(await owner.GetStringAsync(url));
+        var adminToken = ExtractAntiforgery(await admin.GetStringAsync(url));
+        var moderatorToken = ExtractAntiforgery(await moderator.GetStringAsync("/upload"));
+        byte[] image = Convert.FromBase64String(
+            "UklGRkYBAABXRUJQVlA4IDoBAABwHwCdASrgAQ4BPxGIwVosKSckICgBgCIJaW7hd2EbQAnsSmimimimimimimimimQ+28ykykykykykykykykw99snIe+2TkPfbJyHwH6Xa8XJyHvtk5D32ygZeLk5D32ych77ZOQ+hfS7Xi5OQ99snIe+2Yy09snIe+2TkPfbJyIgeTkPfbJyHvtk5D325l+ntk5D32ych77ZOR/zych77ZOQ99snIe/AEA99snIe+2TkPfbJziIuTkPfbJyHvtk5D4D9LteLk5D32ych77ZQMvFych77ZOQ99snIfQvpdrxcnIe+2TkPfbMZae2TkPfbJyHvtk5EQPJyHvtk5D32ych70gAD+/oU//WuVq0q3/wbJFNfU6ABoAGgAaABoAGgAaABoAGgARWQIAAAAAAAAAAAAAAAAAAAAAA=="
+        );
+        Assert.AreEqual(HttpStatusCode.NotFound, await Save(moderator, moderatorToken, stage.ContentHash, image));
+        Assert.AreEqual(HttpStatusCode.Conflict, await Save(owner, ownerToken, "old", image));
+        Assert.AreEqual(HttpStatusCode.BadRequest, await Save(owner, ownerToken, stage.ContentHash, new byte[40]));
+        Assert.AreEqual(HttpStatusCode.NoContent, await Save(owner, ownerToken, stage.ContentHash, image));
+
+        var browse = await visitor.GetStringAsync("/browse");
+        StringAssert.Contains(browse, customUrl);
+        Assert.IsFalse(browse.Contains("browse-stage-title"));
+        using var original = await visitor.GetAsync(customUrl);
+        CollectionAssert.AreEqual(image, await original.Content.ReadAsByteArrayAsync());
+        var updated = image.ToArray();
+        updated[^1] ^= 1;
+        Assert.AreEqual(HttpStatusCode.NoContent, await Save(admin, adminToken, stage.ContentHash, updated));
+        using var conditional = new HttpRequestMessage(HttpMethod.Get, customUrl);
+        conditional.Headers.IfNoneMatch.Add(original.Headers.ETag!);
+        using var replacement = await visitor.SendAsync(conditional);
+        Assert.AreEqual(HttpStatusCode.OK, replacement.StatusCode);
+        Assert.AreNotEqual(original.Headers.ETag, replacement.Headers.ETag);
+
+        stage.IsPublic = false;
+        await db.SaveChangesAsync();
+        Assert.AreEqual(HttpStatusCode.NotFound, (await visitor.GetAsync(customUrl)).StatusCode);
+        CollectionAssert.AreEqual(source, await admin.GetByteArrayAsync(sourceUrl));
+        stage.IsPublic = true;
+        await db.SaveChangesAsync();
+
+        using var reset = await owner.PostAsync($"{url}?handler=Reset", new FormUrlEncodedContent(
+            new Dictionary<string, string> { ["__RequestVerificationToken"] = ownerToken, ["Version"] = stage.ContentHash }
+        )
+        );
+        Assert.AreEqual(HttpStatusCode.NoContent, reset.StatusCode);
+        Assert.AreEqual(HttpStatusCode.NotFound, (await visitor.GetAsync(customUrl)).StatusCode);
+        var automatic = await visitor.GetStringAsync("/browse");
+        StringAssert.Contains(automatic, $"/{stage.ContentHash}/2.webp");
+        StringAssert.Contains(automatic, "browse-stage-title");
+
+        async Task<HttpStatusCode> Save(HttpClient client, string token, string version, byte[] bytes)
+        {
+            using var form = new MultipartFormDataContent();
+            form.Add(new StringContent(token), "__RequestVerificationToken");
+            form.Add(new StringContent(version), "Version");
+            form.Add(new ByteArrayContent(bytes), "Image", "thumbnail.webp");
+            using var response = await client.PostAsync($"{url}?handler=Save", form);
+
+            return response.StatusCode;
+        }
+    }
+
     private static string ExtractAntiforgery(string html)
     {
         // Attribute order is Razor's business; match the input element and pull value out of it.
