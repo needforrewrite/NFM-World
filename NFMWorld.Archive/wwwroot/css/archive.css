@@ -8,6 +8,7 @@
     --archive-title: #7da8ff;
     --archive-line: #3b527f;
     --archive-panel: #101a2e;
+    --archive-well: #0c1628;
     --archive-surface: #16243e;
     --archive-hover: #213858;
     --archive-gutter: clamp(1rem, 3vw, 2rem);
@@ -178,7 +179,7 @@ td button {
 
 .browse-filters {
     padding: 1rem;
-    background: #0c1628;
+    background: var(--archive-well);
     border: 1px solid var(--pico-muted-border-color);
     border-radius: var(--pico-border-radius);
 }
@@ -458,24 +459,118 @@ tbody tr:last-child :is(td, th) {
     display: block;
 }
 
-.filter-form {
+:where(#main-content) form {
+    max-inline-size: 44rem;
+}
+
+:where(#main-content) form :is(button[type="submit"], input[type="submit"]) {
+    width: auto;
+    justify-self: start;
+    margin-bottom: 0;
+}
+
+.browse-filters form button[type="submit"] {
+    width: 100%;
+}
+
+.form-workspace {
+    max-inline-size: 84rem;
+    margin-inline: auto;
+}
+
+.form-workspace-narrow {
+    max-inline-size: 48rem;
+}
+
+.workspace-panel,
+.stat-group {
+    min-width: 0;
+    padding: clamp(0.9rem, 2vw, 1.4rem);
+    border: 1px solid var(--pico-muted-border-color);
+    border-radius: 0.45rem;
+    background: var(--archive-well);
+}
+
+#main-content .workspace-panel > :is(h2, h3) {
+    margin: 0 0 0.9rem;
+    padding: 0;
+    border: 0;
+}
+
+.workspace-panel > :last-child,
+.workspace-panel form > :last-child {
+    margin-bottom: 0;
+}
+
+.workspace-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: 1rem;
+    align-items: start;
+}
+
+.archive-form {
+    display: grid;
+    gap: 0.85rem;
+}
+
+.archive-form :is(label, input, select, textarea) {
+    margin-bottom: 0;
+}
+
+.form-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: 0.75rem;
     align-items: end;
 }
 
-.asset-filters {
+.form-actions,
+.review-actions,
+.moderation-nav {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 0.75rem;
+}
+
+.form-actions {
+    justify-content: flex-start;
+}
+
+.form-actions > :is(button, a[role="button"]) {
+    width: auto;
+    white-space: nowrap;
+}
+
+.filter-form,
+.moderation-search {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.75rem;
+    max-inline-size: 70rem;
+    padding: 0.85rem;
+    border: 1px solid var(--pico-muted-border-color);
+    border-radius: 0.45rem;
+    background: var(--archive-well);
     margin-bottom: var(--pico-spacing);
 }
 
-.asset-filters > label {
-    flex: 1 1 9rem;
+.filter-form > label,
+.moderation-search > label {
+    flex: 1 1 10rem;
+    max-inline-size: 18rem;
     margin: 0;
+}
+
+.moderation-search > label {
+    max-inline-size: 25rem;
 }
 
 .asset-filters > label:first-child {
     flex-basis: 17rem;
+    max-inline-size: 24rem;
 }
 
 .asset-filter-actions {
@@ -484,8 +579,64 @@ tbody tr:last-child :is(td, th) {
     gap: 0.75rem;
 }
 
-.asset-filters :is(input, select, button) {
+.filter-form :is(input, select, button),
+.moderation-search :is(input, button) {
     margin-bottom: 0;
+}
+
+:where(#main-content) .moderation-nav {
+    display: flex;
+    justify-content: flex-start;
+    margin-bottom: 1rem;
+}
+
+.moderation-nav a {
+    padding: 0.35rem 0.65rem;
+    border: 1px solid var(--pico-muted-border-color);
+    border-radius: var(--pico-border-radius);
+    text-decoration: none;
+}
+
+.moderation-nav a[aria-current="page"] {
+    border-color: var(--pico-primary-border);
+    background: var(--archive-hover);
+}
+
+.moderation-overview {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: 0.85rem;
+    margin: 0;
+}
+
+.moderation-overview dt {
+    font-size: 0.85rem;
+    color: var(--pico-muted-color);
+}
+
+.moderation-overview dd {
+    margin: 0.15rem 0 0;
+}
+
+.moderation-action .form-actions {
+    gap: 0.45rem;
+}
+
+.moderation-action .form-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(6rem, 8rem);
+}
+
+.review-actions {
+    gap: 0.35rem 0.65rem;
+    margin-top: 0.35rem;
+}
+
+#car-stats ~ .workspace-grid {
+    margin-top: 1.5rem;
+}
+
+@media (max-width: 27rem) {
+    .moderation-action .form-fields { grid-template-columns: minmax(0, 1fr); }
 }
 
 .error {
@@ -574,8 +725,42 @@ tbody tr:last-child :is(td, th) {
     width: min(100%, 24rem);
 }
 
-#car-stats .grid {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+#car-stats form {
+    max-inline-size: none;
+}
+
+.stat-groups {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 29rem), 1fr));
+    align-items: stretch;
+}
+
+.stat-group {
+    margin: 0;
+}
+
+.stat-group legend {
+    padding: 0 0.4rem;
+    margin-bottom: 0;
+    color: var(--archive-title);
+    font-weight: 650;
+}
+
+.stat-fields {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+}
+
+.stat-fields label small {
+    display: block;
+    color: var(--pico-muted-color);
+    font-size: 0.75rem;
+}
+
+.stat-fields :is(input, select) {
+    font-variant-numeric: tabular-nums;
+}
+
+.stat-actions {
+    margin-top: 1rem;
 }
 
 /* The preview sits in the page's top-right corner, beside the details rather than above them.

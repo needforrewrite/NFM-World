@@ -4,6 +4,7 @@
     ViewData["Title"] = "Upload";
 }
 
+<div class="form-workspace form-workspace-narrow">
 <h1>Upload</h1>
 <p class="muted">Radpacks (or legacy .rad models). The file's own type must match the type you choose.</p>
 <p class="muted">Maximum upload size: @(Model.MaxUploadBytes / NFMWorld.Archive.Data.ArchiveSettings.BytesPerMiB) MiB.</p>
@@ -17,9 +18,9 @@
     <p role="status">@Model.Message</p>
 }
 
-<form method="post" enctype="multipart/form-data">
+<form method="post" enctype="multipart/form-data" class="archive-form workspace-panel">
     <label>File<input type="file" asp-for="File" accept=".radpack,.rad" /></label>
-    <div class="grid">
+    <div class="form-fields">
         <label>Name<input asp-for="Name" /></label>
         <label>Type
             <select asp-for="Type">
@@ -33,3 +34,4 @@
     <label>Description<textarea asp-for="Description" rows="3"></textarea></label>
     <button type="submit">Upload</button>
 </form>
+</div>

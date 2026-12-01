@@ -6,7 +6,8 @@
     var canTakeDown = Model.Account!.IsAdmin || (Model.Account.IsModerator && !Model.IsOwner);
 }
 
-<p><a href="/asset/@asset.Id">← Back to @asset.Name</a></p>
+<div class="form-workspace">
+<p><a href="/asset/@asset.Id">Back to @asset.Name</a></p>
 
 <header class="asset-header">
     <h1>Edit @asset.Name</h1>
@@ -32,17 +33,18 @@
     <section id="car-stats">
         <h2>Car stats</h2>
         <p>Applying changes publishes a new car version. Time trials recorded with the previous version stop ranking.</p>
-        <form method="post" asp-page-handler="Stats" asp-route-id="@asset.Id">
+        <form method="post" asp-page-handler="Stats" asp-route-id="@asset.Id" class="archive-form">
             <input type="hidden" name="StatsVersion" value="@Model.StatsVersion" />
+            <div class="workspace-grid stat-groups">
             @foreach (var group in NFMWorld.Archive.PublishedCarStats.Groups)
             {
-                <fieldset>
+                <fieldset class="stat-group">
                     <legend>@group.Label</legend>
-                    <div class="grid">
+                    <div class="form-fields stat-fields">
                         @foreach (var field in group.Fields)
                         {
                             <label>
-                                @field.Label (@field.Key)
+                                @field.Label <small>@field.Key</small>
                                 @if (field.Key == "enginsignature")
                                 {
                                     <select name="StatsValues[@field.Key]">
@@ -61,7 +63,10 @@
                     </div>
                 </fieldset>
             }
-            <button type="submit">Apply car stats</button>
+            </div>
+            <div class="form-actions stat-actions">
+                <button type="submit">Apply car stats</button>
+            </div>
         </form>
     </section>
 }
@@ -70,9 +75,10 @@
     <p class="error">This upload was removed by a moderator and is not served.</p>
 }
 
-<section class="asset-edit">
+<div class="workspace-grid">
+<section class="workspace-panel">
     <h2>Details</h2>
-    <form method="post" asp-page-handler="Update" asp-route-id="@asset.Id"
+    <form method="post" asp-page-handler="Update" asp-route-id="@asset.Id" class="archive-form"
           data-asset-confirmation="@(canTakeDown ? "takedown" : null)" data-asset-name="@asset.Name">
         <label>Name<input asp-for="Name" maxlength="@NFMWorld.Archive.AssetUpload.MaxNameLength" /></label>
         <label>Description<textarea asp-for="Description" rows="4" maxlength="@NFMWorld.Archive.AssetUpload.MaxDescriptionLength"></textarea></label>
@@ -91,7 +97,7 @@
     </form>
 </section>
 
-<section class="asset-edit">
+<section class="workspace-panel">
     <h2>File</h2>
     <dl class="asset-meta">
         <dt>Verification</dt>
@@ -113,7 +119,7 @@
             Replacing the file keeps this page's address and your inventory entry, but every time
             trial recorded against the old file stops ranking.
         </p>
-        <form method="post" enctype="multipart/form-data" asp-page-handler="Replace" asp-route-id="@asset.Id">
+        <form method="post" enctype="multipart/form-data" asp-page-handler="Replace" asp-route-id="@asset.Id" class="archive-form">
             <p class="muted">Maximum replacement size: @(Model.MaxUploadBytes / NFMWorld.Archive.Data.ArchiveSettings.BytesPerMiB) MiB.</p>
             <label>Replacement file<input type="file" asp-for="Replacement" accept=".radpack,.rad" /></label>
             <button type="submit">Replace file</button>
@@ -125,7 +131,7 @@
     }
 </section>
 
-<section class="asset-edit">
+<section class="workspace-panel">
     <h2>Delete</h2>
     <p class="muted">
         Deletes the upload and its stored file. Time trials recorded against it stop ranking, and
@@ -136,3 +142,5 @@
         <button type="submit" class="secondary">Delete upload</button>
     </form>
 </section>
+</div>
+</div>

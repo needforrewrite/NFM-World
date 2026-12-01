@@ -5,11 +5,12 @@
 }
 
 <h1>Moderation</h1>
-<p>
-    <a href="/moderation/assets?pending=true">Pending asset verification</a> ·
-    <a href="/moderation/assets?removed=true">Rejected and taken down</a> ·
+<nav class="moderation-nav" aria-label="Moderation views">
+    <a asp-page="/Moderation/Users" aria-current="page">Users</a>
+    <a href="/moderation/assets?pending=true">Pending asset verification</a>
+    <a href="/moderation/assets?removed=true">Rejected and taken down</a>
     <a href="/moderation/assets">All assets</a>
-</p>
+</nav>
 
 <form method="get" class="moderation-search">
     <label>Search
