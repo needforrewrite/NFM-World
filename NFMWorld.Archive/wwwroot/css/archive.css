@@ -58,7 +58,7 @@ body {
 }
 
 .archive-shell {
-    width: min(82rem, calc(100% - 2 * var(--archive-gutter)));
+    width: min(144rem, calc(100% - 2 * var(--archive-gutter)), max(82rem, 92vw));
     min-width: 0;
     margin-inline: auto;
     background: rgb(16 26 46 / 96%);
@@ -171,7 +171,7 @@ td button {
 
 .browse-layout {
     display: grid;
-    grid-template-columns: minmax(0, 12.5rem) minmax(0, 1fr);
+    grid-template-columns: minmax(0, clamp(14rem, 16vw, 18.75rem)) minmax(0, 1fr);
     gap: clamp(1rem, 2vw, 1.5rem);
     align-items: start;
 }
@@ -191,8 +191,8 @@ td button {
 
 .browse-cards {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
-    gap: 1rem;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(14rem, 12.5vw, 17rem)), 1fr));
+    gap: clamp(0.75rem, 1.25vw, 1.35rem);
     margin: 0;
     padding: 0;
 }
@@ -620,7 +620,7 @@ tbody tr:last-child :is(td, th) {
 
 @media (min-width: 900px) {
     .page-columns.preview-on {
-        grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+        grid-template-columns: minmax(0, 1fr) minmax(20rem, 38%);
     }
 
     .asset-viewer {
