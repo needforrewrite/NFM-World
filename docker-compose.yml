@@ -66,6 +66,7 @@ services:
     network_mode: "service:archive"
     depends_on:
       archive:
+        condition: service_started
         restart: true
 
   game-master:
