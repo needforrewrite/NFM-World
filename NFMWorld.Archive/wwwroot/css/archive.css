@@ -237,16 +237,6 @@ td button {
     color: transparent;
 }
 
-.browse-capture-frame {
-    position: fixed;
-    inset: 0 auto auto 0;
-    width: 640px;
-    height: 360px;
-    border: 0;
-    opacity: 0;
-    pointer-events: none;
-}
-
 .browse-art-kind,
 .browse-stage-title {
     font-family: var(--archive-display);

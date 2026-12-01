@@ -20,6 +20,12 @@ public sealed class ArchiveOptions
     /// </summary>
     public string GamePreviewUrl { get; set; } = "";
 
+    /// <summary>Chromium executable for background thumbnail capture. Empty disables generation.</summary>
+    public string? ThumbnailBrowserPath { get; set; }
+
+    /// <summary>Loopback DevTools HTTP endpoint for a separate thumbnail browser.</summary>
+    public string? ThumbnailBrowserEndpoint { get; set; }
+
     /// <summary>FFmpeg executable used to render stage soundtrack previews.</summary>
     public string SoundtrackFfmpegPath { get; set; } = "ffmpeg";
 

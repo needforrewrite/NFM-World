@@ -144,7 +144,6 @@ async function navigate(url, push) {
 
     main.querySelector('.asset-soundtrack audio')?.pause();
     main.innerHTML = nextMain.innerHTML;
-    document.dispatchEvent(new Event('archive-content-changed'));
     document.title = next.title;
 
     // The tab highlight is server-rendered, so copy it across rather than rebuilding the header -

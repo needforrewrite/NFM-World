@@ -191,7 +191,7 @@ function frame(now) {
     }
 
     capture(canvas, game.ThumbnailLayout)
-        .then(image => window.parent.postMessage({ type: 'thumbnail', hash, image }, '*'))
+        .then(image => window.parent.postMessage({ type: 'thumbnail', hash, image, stageRevision: 2 }, '*'))
         .catch(() => window.parent.postMessage({ type: 'thumbnail', hash }, '*'));
 }
 scheduleFrame();

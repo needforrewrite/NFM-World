@@ -38,10 +38,14 @@
                 @foreach (var asset in Model.Assets)
                 {
                     var preview = Model.PreviewUrl(asset);
-                    var thumbnail = preview is null ? null : preview + "&thumbnail=1";
+                    var thumbnail = Model.ThumbnailUrl(asset);
                     <li class="browse-card">
                         <a class="browse-card-link" href="/asset/@asset.Id">
-                            <span class="browse-art" data-thumbnail="@thumbnail" aria-hidden="true">
+                            <span class="browse-art" aria-hidden="true">
+                                @if (thumbnail is not null)
+                                {
+                                    <img src="@thumbnail" alt="" width="480" height="270" loading="lazy" decoding="async" />
+                                }
                                 @if (asset.Type != NFMWorld.Archive.Data.AssetType.Stage)
                                 {
                                     <span class="browse-art-kind">@asset.Type</span>

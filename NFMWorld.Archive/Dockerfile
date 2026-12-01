@@ -5,7 +5,13 @@ RUN dotnet publish NFMWorld.Archive/NFMWorld.Archive.csproj -c Release -o /app
 # Uploads and time trials are validated out of process; publish it beside the app.
 RUN dotnet publish NFMWorld.Archive.Validator/NFMWorld.Archive.Validator.csproj -c Release -o /validator
 
-FROM mcr.microsoft.com/dotnet/aspnet:11.0
+FROM debian:trixie-slim AS thumbnail-browser
+RUN apt-get update && apt-get install -y --no-install-recommends chromium ca-certificates && rm -rf /var/lib/apt/lists/*
+ENV HOME=/tmp
+USER 65534:65534
+ENTRYPOINT ["/usr/bin/chromium", "--headless=new", "--no-sandbox", "--remote-debugging-port=9222", "--remote-debugging-address=127.0.0.1", "--user-data-dir=/tmp/nfmw-preview", "--disable-background-networking", "--disable-dev-shm-usage", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "about:blank"]
+
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app .

@@ -20,6 +20,8 @@ Set through the `Archive__*` environment variables (double underscore nests).
 | `Archive__StorageRoot`                                                    | Directory for uploaded files                                                      |
 | `Archive__PublicBaseUrl`                                                  | Origin clients use; must be a **separate origin** from the website                |
 | `Archive__GamePreviewUrl`                                                 | Root the browser build is deployed at, e.g. `https://play.nfmw.net`; the asset and browse pages link each upload into its `index.html?hash=…` preview. Empty hides the preview links |
+| `Archive__ThumbnailBrowserEndpoint`                                     | Loopback DevTools endpoint for the Compose thumbnail browser |
+| `Archive__ThumbnailBrowserPath`                                         | Chromium or Edge executable for thumbnail generation on a bare host |
 | `Archive__TrustedServerKeys`                                              | `id=base64secret` list the lobby signs results with                               |
 | `Archive__ValidatorPath`                                                  | Path to `NFMWorld.Archive.Validator`; uploads and time-trial validation are refused without it |
 | `Archive__ValidatorWorkingDirectory`                                      | Directory holding the game `data/` tree the validator needs (defaults to the executable's folder) |
@@ -37,6 +39,14 @@ uploads and time trials will be refused.
 
 Stage soundtrack previews use FFmpeg with libopenmpt and libmp3lame. The Archive image includes it.
 On other hosts install it on the executable search path or set `Archive__SoundtrackFfmpegPath`.
+
+The thumbnail worker reuses the configured browser preview host and reads public assets through
+`Archive__PublicBaseUrl`. It backfills listed models and stages in the background, one at a time,
+and stores 480 × 270 WebP images beside the uploads in the persistent storage volume. Browse
+serves those images directly. Compose runs Chromium in the `thumbnail-browser` service without
+mounting the Archive data volume. For an Archive-only rollout, start both services with
+`docker compose up -d --build archive thumbnail-browser`. On bare hosts, set the browser executable
+path to enable generation.
 
 ### Human verification and registration limits
 

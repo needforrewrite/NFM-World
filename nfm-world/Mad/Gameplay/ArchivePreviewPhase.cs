@@ -53,7 +53,7 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
     private bool _disposed;
     private int _thumbnailFrames;
 
-    public bool ThumbnailReady => _thumbnailFrames >= 2;
+    public bool ThumbnailReady => _thumbnailFrames >= 4;
     public bool ThumbnailFailed { get; private set; }
 
     public ArchivePreviewPhase(ArchivePreviewRequest request) : base()
@@ -329,35 +329,11 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
 
     private void PositionStageThumbnailCamera()
     {
-        var stage = CurrentStage!.Backend;
-        var pieces = stage.StageLoader.pieces
-            .Where(piece => !piece.IsWall && piece.Object is { Polys.Length: > 0 }).ToArray();
-        var route = pieces.Where(piece => piece.NodeKind is AiNodeKind.Road or AiNodeKind.Turn
-                                          || piece.Type == PiecePlacementType.CheckPoint
-        ).ToArray();
-        var candidates = route.Length > 0 ? route : pieces;
-
-        if (candidates.Length == 0)
-        {
-            Camera.PositionWithoutInterpolation = new Vector3(1700, -900, -2200);
-            Camera.LookAtWithoutInterpolation = Vector3.Zero;
-
-            return;
-        }
-
         var seed = int.Parse(_request.Hash.AsSpan(0, 8), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-        var random = new System.Random(seed);
-        var spot = candidates[random.Next(candidates.Length)];
-        var focus = (Vector3)spot.Position;
-        var along = Vector3.TransformNormal(Vector3.UnitZ, Matrix.CreateFromEuler((Euler)spot.Rotation));
-        along.Y = 0;
-        along = along.LengthSquared() > 0.01f ? Vector3.Normalize(along) : Vector3.UnitZ;
-        var side = Vector3.Cross(along, Vector3.UnitY) * (random.Next(2) == 0 ? -1 : 1);
-        var distance = Math.Clamp(spot.Object.MaxRadius * 0.85f, 1500, 3200);
+        var (eye, target) = StageThumbnailCamera.Choose(CurrentStage!.Backend.StageLoader, seed);
         Camera.Fov = 49;
-        Camera.PositionWithoutInterpolation = focus - along * distance + side * (0.7f * distance)
-                                              - Vector3.UnitY * (0.52f * distance);
-        Camera.LookAtWithoutInterpolation = focus + along * (0.37f * distance) + side * (0.18f * distance);
+        Camera.PositionWithoutInterpolation = eye;
+        Camera.LookAtWithoutInterpolation = target;
     }
 
     public string ThumbnailLayout()

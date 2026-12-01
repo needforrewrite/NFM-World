@@ -4,7 +4,7 @@ using NFMWorld.Archive.Data;
 
 namespace NFMWorld.Archive.Pages;
 
-public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options) : ArchivePageModel(db)
+public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options, AssetThumbnails thumbnails) : ArchivePageModel(db)
 {
     [BindProperty(SupportsGet = true)] public string? Query { get; set; }
     [BindProperty(SupportsGet = true)] public string? Type { get; set; }
@@ -15,6 +15,8 @@ public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options) : A
 
     /// <summary>Where the browser build shows an upload, or null when it has no 3D view.</summary>
     public string? PreviewUrl(Asset asset) => AssetPreview.Url(options, asset.Type, asset.ContentHash);
+
+    public string? ThumbnailUrl(Asset asset) => thumbnails.Url(asset);
 
     public async Task<IActionResult> OnGetAsync()
     {

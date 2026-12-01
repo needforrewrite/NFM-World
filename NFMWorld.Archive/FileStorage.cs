@@ -12,6 +12,7 @@ namespace NFMWorld.Archive;
 public sealed class FileStorage(string root)
 {
     private readonly string _root = Path.GetFullPath(root);
+    private readonly object _thumbnailLock = new();
 
     public string Root => _root;
 
@@ -100,8 +101,62 @@ public sealed class FileStorage(string root)
     public void Delete(string relativePath)
     {
         var full = Resolve(relativePath);
-        if (File.Exists(full))
-            File.Delete(full);
+
+        lock (_thumbnailLock)
+        {
+            if (File.Exists(full))
+                File.Delete(full);
+
+            var directory = Path.GetDirectoryName(full)!;
+
+            if (Directory.Exists(directory))
+            {
+                foreach (var image in Directory.EnumerateFiles(directory, Path.GetFileName(full) + ".thumb-*.webp"))
+                    File.Delete(image);
+            }
+        }
+    }
+
+    internal Stream? OpenThumbnail(string imagePath)
+    {
+        try
+        {
+            return new FileStream(Resolve(imagePath), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        }
+        catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    internal async Task PutThumbnailAsync(string assetPath, string imagePath, byte[] bytes, CancellationToken ct)
+    {
+        var source = Resolve(assetPath);
+        var destination = Resolve(imagePath);
+
+        if (!File.Exists(source) || File.Exists(destination))
+
+            return;
+
+        var temp = destination + "." + Guid.NewGuid().ToString("N");
+
+        try
+        {
+            await File.WriteAllBytesAsync(temp, bytes, ct);
+
+            lock (_thumbnailLock)
+            {
+                if (File.Exists(source) && !File.Exists(destination))
+                    File.Move(temp, destination);
+            }
+        }
+        catch (IOException) when (File.Exists(destination))
+        {
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
     }
 
     /// <summary>

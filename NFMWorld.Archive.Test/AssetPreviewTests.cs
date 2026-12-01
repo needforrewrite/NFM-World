@@ -136,18 +136,27 @@ public class AssetPreviewTests
     {
         using var factory = new ArchiveAppFactory { GamePreviewUrl = GameHost };
         using var client = factory.CreateClient();
-        await SeedAsync(
+        var stage = NewAsset("course", AssetType.Stage, Hash('f'));
+        var ids = await SeedAsync(
             factory,
-            NewAsset("course", AssetType.Stage, Hash('f')),
+            stage,
             NewAsset("road", AssetType.Texture, Hash('9'))
         );
+        var storage = factory.Services.GetRequiredService<FileStorage>();
+        var source = Path.Combine(storage.Root, stage.StoragePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        byte[] image = Convert.FromBase64String("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA");
+        await File.WriteAllBytesAsync(source, [1]);
+        await File.WriteAllBytesAsync(source + ".thumb-1.webp", image);
+        await File.WriteAllBytesAsync(source + ".thumb-2.webp", image);
 
         var html = await PageAsync(client, "/browse");
         StringAssert.Contains(html, "class=\"browse-cards\"");
-        StringAssert.Contains(html, $"data-thumbnail=\"{GameHost}/index.html?hash={Hash('f')}");
-        StringAssert.Contains(html, "&amp;thumbnail=1");
+        var url = $"/browse/thumbnails/{ids["course"]}/{stage.ContentHash}/2.webp";
+        StringAssert.Contains(html, $"<img src=\"{url}\"");
         StringAssert.Contains(html, "class=\"browse-stage-title\">course");
-        Assert.IsFalse(html.Contains($"data-thumbnail=\"{GameHost}/index.html?hash={Hash('9')}", StringComparison.Ordinal));
+        Assert.IsFalse(html.Contains($"/browse/thumbnails/{ids["road"]}/", StringComparison.Ordinal));
+        Assert.IsFalse(html.Contains("thumbnail=1", StringComparison.Ordinal));
         Assert.IsFalse(html.Contains("<iframe", StringComparison.Ordinal));
 
         StringAssert.Contains(html, "title=\"Preview in 3D\"");
@@ -157,6 +166,26 @@ public class AssetPreviewTests
             html.Split("title=\"Preview in 3D\"").Length - 1,
             "only the stage card carries a preview link"
         );
+
+        using var response = await client.GetAsync(url);
+        response.EnsureSuccessStatusCode();
+        Assert.AreEqual("image/webp", response.Content.Headers.ContentType?.MediaType);
+        CollectionAssert.AreEqual(image, await response.Content.ReadAsByteArrayAsync());
+        using var conditional = new HttpRequestMessage(HttpMethod.Get, url);
+        conditional.Headers.IfNoneMatch.Add(response.Headers.ETag!);
+        using var cached = await client.SendAsync(conditional);
+        Assert.AreEqual(System.Net.HttpStatusCode.NotModified, cached.StatusCode);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        var listed = await db.Assets.FindAsync(stage.Id);
+        listed!.IsPublic = false;
+        await db.SaveChangesAsync();
+        using var hidden = await client.GetAsync(url);
+        Assert.AreEqual(System.Net.HttpStatusCode.NotFound, hidden.StatusCode);
+        storage.Delete(stage.StoragePath);
+        Assert.IsFalse(File.Exists(source + ".thumb-1.webp"));
+        Assert.IsFalse(File.Exists(source + ".thumb-2.webp"));
     }
 
     [TestMethod]
