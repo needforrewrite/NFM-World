@@ -1,3 +1,7 @@
+using System.Buffers;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
 using Maxine.Extensions.Mathematics;
 using NFMWorld.DriverInterface;
 using NFMWorld.Graphics;
@@ -47,6 +51,10 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
     private float _dragYaw;
     private float _dragPitch;
     private bool _disposed;
+    private int _thumbnailFrames;
+
+    public bool ThumbnailReady => _thumbnailFrames >= 2;
+    public bool ThumbnailFailed { get; private set; }
 
     public ArchivePreviewPhase(ArchivePreviewRequest request) : base()
     {
@@ -75,12 +83,24 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
             }
 
             operation.Report("Downloading the asset…");
-            var bytes = await Client.DownloadAsync(hash, RadpackLimits.MaxCompressedBytes, _cancellation.Token);
+            var bytes = await Client.DownloadAsync(
+                hash,
+                RadpackLimits.MaxCompressedBytes,
+                _cancellation.Token,
+                _request.Thumbnail
+            );
             await LoadingWork.NextFrame;
 
             if (_cancellation.IsCancellationRequested)
 
                 return;
+
+            if (_request.Mode == ArchivePreviewMode.Model && !bytes.AsSpan().StartsWith("RAD"u8))
+            {
+                BuildModel(RadParser.ParseRad(Encoding.UTF8.GetString(bytes), hash));
+
+                return;
+            }
 
             var kind = HeaderKind(bytes);
             var mode = ResolveMode(kind);
@@ -168,7 +188,10 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         if (_disposed || _cancellation.IsCancellationRequested)
 
             return;
-        GameSparker.MessageWindow.ShowMessage(title, message);
+        if (_request.Thumbnail)
+            ThumbnailFailed = true;
+        else
+            GameSparker.MessageWindow.ShowMessage(title, message);
     }
 
     /// <summary>The radpack header's declared kind; the whole format starts with it.</summary>
@@ -216,11 +239,29 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         _model = new EditorObject(rad, showCollision: false);
         _scene = new Scene(GameSparker.GraphicsDevice, [_model], Camera, []);
         _distance = Math.Clamp(rad.MaxRadius * 2.5f, MinDistance, MaxDistance);
+
+        if (_request.Thumbnail)
+        {
+            Camera.Fov = 34;
+            Camera.PositionWithoutInterpolation = Vector3.Normalize(new Vector3(0.85f, -0.24f, 0.46f))
+                                                  * Math.Max(_distance, rad.MaxRadius * 3);
+            Camera.LookAtWithoutInterpolation = Vector3.Zero;
+
+            return;
+        }
+
         UpdateModelCamera();
     }
 
     protected override void OnStageLoaded()
     {
+        if (_request.Thumbnail)
+        {
+            PositionStageThumbnailCamera();
+
+            return;
+        }
+
         CurrentStage!.FadeFromOverride = 9999999;
         _stageCamera.Reset();
         _stageCamera.AroundStage(Camera, CurrentStage.Backend);
@@ -228,6 +269,13 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
 
     public override void GameTick()
     {
+        if (_request.Thumbnail)
+        {
+            base.GameTick();
+
+            return;
+        }
+
         if (_model is { } model)
         {
             // Snapshot the previous transform, then advance: the render interpolates between them.
@@ -261,12 +309,92 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
                 base.Render(cb, alpha);
             else
                 _scene.Render(cb, alpha, useShadowMapping: false);
+            if (_request.Thumbnail && (_scene is not null || CurrentStage is not null))
+                _thumbnailFrames++;
         }
         finally
         {
             World.OutlineThickness = thickness;
             World.PixelOutlines = pixelOutlines;
         }
+    }
+
+    protected override void OnStageLoadFailed(Exception ex)
+    {
+        if (_request.Thumbnail)
+            ThumbnailFailed = true;
+        else
+            base.OnStageLoadFailed(ex);
+    }
+
+    private void PositionStageThumbnailCamera()
+    {
+        var stage = CurrentStage!.Backend;
+        var pieces = stage.StageLoader.pieces
+            .Where(piece => !piece.IsWall && piece.Object is { Polys.Length: > 0 }).ToArray();
+        var route = pieces.Where(piece => piece.NodeKind is AiNodeKind.Road or AiNodeKind.Turn
+                                          || piece.Type == PiecePlacementType.CheckPoint
+        ).ToArray();
+        var candidates = route.Length > 0 ? route : pieces;
+
+        if (candidates.Length == 0)
+        {
+            Camera.PositionWithoutInterpolation = new Vector3(1700, -900, -2200);
+            Camera.LookAtWithoutInterpolation = Vector3.Zero;
+
+            return;
+        }
+
+        var seed = int.Parse(_request.Hash.AsSpan(0, 8), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        var random = new System.Random(seed);
+        var spot = candidates[random.Next(candidates.Length)];
+        var focus = (Vector3)spot.Position;
+        var along = Vector3.TransformNormal(Vector3.UnitZ, Matrix.CreateFromEuler((Euler)spot.Rotation));
+        along.Y = 0;
+        along = along.LengthSquared() > 0.01f ? Vector3.Normalize(along) : Vector3.UnitZ;
+        var side = Vector3.Cross(along, Vector3.UnitY) * (random.Next(2) == 0 ? -1 : 1);
+        var distance = Math.Clamp(spot.Object.MaxRadius * 0.85f, 1500, 3200);
+        Camera.Fov = 49;
+        Camera.PositionWithoutInterpolation = focus - along * distance + side * (0.7f * distance)
+                                              - Vector3.UnitY * (0.52f * distance);
+        Camera.LookAtWithoutInterpolation = focus + along * (0.37f * distance) + side * (0.18f * distance);
+    }
+
+    public string ThumbnailLayout()
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using var writer = new Utf8JsonWriter(buffer);
+        writer.WriteStartArray();
+
+        if (CurrentStage is { } stage)
+        {
+            foreach (var polygon in StageMinimap.Extract(stage.Backend, includeWalls: false))
+            {
+                var vertices = polygon.Vertices;
+
+                if (!float.IsFinite(vertices[0].X) || !float.IsFinite(vertices[0].Y)
+                    || !float.IsFinite(vertices[1].X) || !float.IsFinite(vertices[1].Y)
+                    || !float.IsFinite(vertices[2].X) || !float.IsFinite(vertices[2].Y))
+
+                    continue;
+
+                writer.WriteStartArray();
+                writer.WriteNumberValue(polygon.R << 16 | polygon.G << 8 | polygon.B);
+
+                for (var i = 0; i < 3; i++)
+                {
+                    writer.WriteNumberValue(vertices[i].X);
+                    writer.WriteNumberValue(-vertices[i].Y);
+                }
+
+                writer.WriteEndArray();
+            }
+        }
+
+        writer.WriteEndArray();
+        writer.Flush();
+
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
     private void UpdateModelCamera()

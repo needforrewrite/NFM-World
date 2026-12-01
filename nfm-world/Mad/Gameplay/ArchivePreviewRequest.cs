@@ -17,7 +17,7 @@ public enum ArchivePreviewMode
 /// entry point bare), so the page parks the request in a static field before booting and the
 /// head branches on it.
 /// </remarks>
-public sealed record ArchivePreviewRequest(ArchivePreviewMode Mode, string Hash, string? ArchiveUrl)
+public sealed record ArchivePreviewRequest(ArchivePreviewMode Mode, string Hash, string? ArchiveUrl, bool Thumbnail = false)
 {
     /// <summary>Parses <c>?preview=</c>, <c>?hash=</c> and <c>?archive=</c>; null means "no preview".</summary>
     /// <remarks>
@@ -27,6 +27,7 @@ public sealed record ArchivePreviewRequest(ArchivePreviewMode Mode, string Hash,
     public static ArchivePreviewRequest? Parse(string? mode, string? hash, string? archiveUrl)
     {
         if (string.IsNullOrWhiteSpace(hash))
+
             return null;
 
         return new ArchivePreviewRequest(

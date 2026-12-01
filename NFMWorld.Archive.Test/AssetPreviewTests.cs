@@ -132,7 +132,7 @@ public class AssetPreviewTests
     }
 
     [TestMethod]
-    public async Task Browse_LinksOnlyThePreviewableRows()
+    public async Task Browse_RendersStaticCardsAndLinksOnlyPreviewableAssets()
     {
         using var factory = new ArchiveAppFactory { GamePreviewUrl = GameHost };
         using var client = factory.CreateClient();
@@ -143,14 +143,46 @@ public class AssetPreviewTests
         );
 
         var html = await PageAsync(client, "/browse");
+        StringAssert.Contains(html, "class=\"browse-cards\"");
+        StringAssert.Contains(html, $"data-thumbnail=\"{GameHost}/index.html?hash={Hash('f')}");
+        StringAssert.Contains(html, "&amp;thumbnail=1");
+        StringAssert.Contains(html, "class=\"browse-stage-title\">course");
+        Assert.IsFalse(html.Contains($"data-thumbnail=\"{GameHost}/index.html?hash={Hash('9')}", StringComparison.Ordinal));
+        Assert.IsFalse(html.Contains("<iframe", StringComparison.Ordinal));
 
         StringAssert.Contains(html, "title=\"Preview in 3D\"");
         StringAssert.Contains(html, $"{GameHost}/index.html?hash={Hash('f')}");
         Assert.AreEqual(
             1,
-            html.Split($"{GameHost}/index.html").Length - 1,
-            "only the stage row carries a preview link"
+            html.Split("title=\"Preview in 3D\"").Length - 1,
+            "only the stage card carries a preview link"
         );
+    }
+
+    [TestMethod]
+    public async Task BrowseThumbnailSource_RespectsVisibilityWithoutCountingDownloads()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var client = factory.CreateClient();
+        using var scope = factory.Services.CreateScope();
+        var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+        byte[] bytes = [1, 2, 3];
+        var stored = await storage.PutAsync(bytes, CancellationToken.None);
+        var asset = NewAsset("course", AssetType.Stage, stored.Hash);
+        await SeedAsync(factory, asset);
+
+        var url = $"/assets/{asset.ContentHash}/thumbnail-source";
+        using var response = await client.GetAsync(url);
+        response.EnsureSuccessStatusCode();
+        CollectionAssert.AreEqual(bytes, await response.Content.ReadAsByteArrayAsync());
+
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        var listed = await db.Assets.FindAsync(asset.Id);
+        Assert.AreEqual(0, listed!.DownloadCount);
+        listed.IsPublic = false;
+        await db.SaveChangesAsync();
+        using var hidden = await client.GetAsync(url);
+        Assert.AreEqual(System.Net.HttpStatusCode.NotFound, hidden.StatusCode);
     }
 
     [TestMethod]

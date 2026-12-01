@@ -6,53 +6,69 @@
 
 <h1>Browse</h1>
 
-<form method="get" class="grid filter-form">
-    <label>Search by name or hashtag<input name="query" value="@Model.Query" placeholder="Search by name or hashtag" /></label>
-    <label>Type
-        <select name="type">
-            <option value="">Any type</option>
-            @foreach (var type in Enum.GetNames<NFMWorld.Archive.Data.AssetType>())
+<div class="browse-layout">
+    <aside class="browse-filters" aria-label="Browse filters">
+        <form method="get" action="/browse">
+            <label for="browse-query">Search by name or hashtag</label>
+            <input id="browse-query" name="query" type="search" value="@Model.Query" placeholder="Search uploads" />
+            <label for="browse-type">Asset type</label>
+            <select id="browse-type" name="type">
+                <option value="">All types</option>
+                @foreach (var type in Enum.GetNames<NFMWorld.Archive.Data.AssetType>())
+                {
+                    <option value="@type" selected="@string.Equals(Model.Type, type, StringComparison.OrdinalIgnoreCase)">@type</option>
+                }
+            </select>
+            <button type="submit">Search</button>
+            @if (!string.IsNullOrWhiteSpace(Model.Query) || !string.IsNullOrWhiteSpace(Model.Type))
             {
-                <option value="@type" selected="@(Model.Type == type)">@type</option>
+                <a class="browse-clear" asp-page="/Browse">Clear filters</a>
             }
-        </select>
-    </label>
-    <button type="submit">Search</button>
-</form>
+        </form>
+    </aside>
 
-@if (Model.Assets.Count == 0)
-{
-    <p class="muted">Nothing here yet.</p>
-}
-else
-{
-    <div class="overflow-auto">
-        <table>
-            <thead>
-                <tr><th scope="col">Name</th><th scope="col">Creator</th><th scope="col">Type</th><th scope="col">Size</th><th scope="col">Downloads</th></tr>
-            </thead>
-            <tbody>
+    <section class="browse-results" aria-label="Browse results">
+        @if (Model.Assets.Count == 0)
+        {
+            <p class="muted">No matching uploads.</p>
+        }
+        else
+        {
+            <ul class="browse-cards">
                 @foreach (var asset in Model.Assets)
                 {
-                    <tr>
-                        <td>
-                            <a href="/asset/@asset.Id">@asset.Name</a>
-                            @if (Model.PreviewUrl(asset) is { } preview)
+                    var preview = Model.PreviewUrl(asset);
+                    var thumbnail = preview is null ? null : preview + "&thumbnail=1";
+                    <li class="browse-card">
+                        <a class="browse-card-link" href="/asset/@asset.Id">
+                            <span class="browse-art" data-thumbnail="@thumbnail" aria-hidden="true">
+                                @if (asset.Type != NFMWorld.Archive.Data.AssetType.Stage)
+                                {
+                                    <span class="browse-art-kind">@asset.Type</span>
+                                }
+                                @if (asset.Type == NFMWorld.Archive.Data.AssetType.Stage)
+                                {
+                                    <span class="browse-stage-title">@asset.Name</span>
+                                }
+                            </span>
+                            <span class="browse-name">@asset.Name</span>
+                        </a>
+                        <div class="browse-byline">By <partial name="_AssetCreator" model="@asset.Owner" /></div>
+                        <div class="browse-meta">
+                            <span>@asset.Type · @(asset.SizeBytes / 1024) KB</span>
+                            <span>@asset.DownloadCount @(asset.DownloadCount == 1 ? "download" : "downloads")</span>
+                            @if (preview is not null)
                             {
                                 <a class="asset-preview" href="@preview" target="_blank" rel="noopener" title="Preview in 3D">3D</a>
                             }
-                        </td>
-                        <td><partial name="_AssetCreator" model="@asset.Owner" /></td>
-                        <td>@asset.Type</td>
-                        <td>@((asset.SizeBytes / 1024) + " KB")</td>
-                        <td>@asset.DownloadCount</td>
-                    </tr>
+                        </div>
+                    </li>
                 }
-            </tbody>
-        </table>
-    </div>
-    @if (Model.NextCursor is { } next)
-    {
-        <p><a asp-page="/Browse" asp-route-after="@next" asp-route-query="@Model.Query" asp-route-type="@Model.Type">Older uploads</a></p>
-    }
-}
+            </ul>
+            @if (Model.NextCursor is { } next)
+            {
+                <a class="browse-next" asp-page="/Browse" asp-route-after="@next" asp-route-query="@Model.Query" asp-route-type="@Model.Type">Older uploads</a>
+            }
+        }
+    </section>
+</div>

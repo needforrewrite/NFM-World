@@ -237,7 +237,7 @@ app.Use(async (context, next) =>
         headers["Content-Security-Policy"] =
             "default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://cdn.jsdelivr.net; "
             + frameSources
-            + "; worker-src 'self' blob:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
+            + "; worker-src 'self' blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
         await next();
     }
 );

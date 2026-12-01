@@ -719,6 +719,30 @@ public static class AssetEndpoints
             }
         );
 
+        assets.MapGet("/{hash}/thumbnail-source", async (
+            string hash, ArchiveDbContext db, FileStorage storage, HttpContext http, CancellationToken ct
+        ) =>
+            {
+                http.Response.Headers.CacheControl = "no-store";
+
+                if (!IsHash(hash))
+
+                    return Results.BadRequest();
+
+                var asset = await db.Assets.Listed().AsNoTracking().FirstOrDefaultAsync(a => a.ContentHash == hash, ct);
+
+                if (asset is null || AssetPreview.Mode(asset.Type) is null || storage.OpenRead(asset
+                    .StoragePath
+                ) is not { } stream)
+
+                    return Results.NotFound();
+
+                http.Response.Headers.CacheControl = "private, max-age=300";
+
+                return Results.File(stream, "application/octet-stream", fileDownloadName: $"{hash}.radpack");
+            }
+        );
+
         // Fetched by hash so a client can verify what it got and cache immutably.
         assets.MapGet(
             "/{hash}",
