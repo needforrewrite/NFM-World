@@ -160,9 +160,21 @@
             <_NfmwShaderTaintNative Condition="Exists('$(_NfmwShaderTaintNativePath)')">true</_NfmwShaderTaintNative>
             <NFMWorldShadersWgslStampFile>$([System.IO.Path]::Combine($(NFMWorldShadersOutputDirectory), 'shaders.wgsl.stamp'))</NFMWorldShadersWgslStampFile>
             <NFMWorldShadersNoWgslStampFile>$([System.IO.Path]::Combine($(NFMWorldShadersOutputDirectory), 'shaders.nowgsl.stamp'))</NFMWorldShadersNoWgslStampFile>
+            <NFMWorldShadersPreviewStampFile>$([System.IO.Path]::Combine($(NFMWorldShadersOutputDirectory), 'shaders.preview.stamp'))</NFMWorldShadersPreviewStampFile>
             <NFMWorldShadersStampFile>$(NFMWorldShadersNoWgslStampFile)</NFMWorldShadersStampFile>
             <NFMWorldShadersStampFile Condition="'$(_NfmwShaderTaintNative)' == 'true'">$(NFMWorldShadersWgslStampFile)</NFMWorldShadersStampFile>
+
+            <!-- The asset preview (NfmwPreview, a global property, so every project that compiles
+                 shaders sees it) renders through WebGPU in the browser alone: the bundles carry
+                 only that WGSL. Its own stamp, so a tree that last compiled the full set recompiles
+                 and the other way round - see ShaderCompileTask.OtherStampFiles. -->
+            <NFMWorldShadersWebGpuBrowserOnly>false</NFMWorldShadersWebGpuBrowserOnly>
+            <NFMWorldShadersWebGpuBrowserOnly Condition="'$(NfmwPreview)' == 'true'">true</NFMWorldShadersWebGpuBrowserOnly>
+            <NFMWorldShadersStampFile Condition="'$(NfmwPreview)' == 'true'">$(NFMWorldShadersPreviewStampFile)</NFMWorldShadersStampFile>
         </PropertyGroup>
+        <ItemGroup>
+            <NFMWorldShadersOtherStamp Include="$(NFMWorldShadersWgslStampFile);$(NFMWorldShadersNoWgslStampFile);$(NFMWorldShadersPreviewStampFile)"/>
+        </ItemGroup>
     </Target>
 
     <!--
@@ -211,7 +223,9 @@
         <ShaderCompileTask Shaders="@(NFMWorldShaderSource)"
                            OutputDirectory="$(NFMWorldShadersOutputDirectory)"
                            StampFile="$(NFMWorldShadersStampFile)"
-                           NoWgslStampFile="$(NFMWorldShadersNoWgslStampFile)"/>
+                           NoWgslStampFile="$(NFMWorldShadersNoWgslStampFile)"
+                           WebGpuBrowserOnly="$(NFMWorldShadersWebGpuBrowserOnly)"
+                           OtherStampFiles="@(NFMWorldShadersOtherStamp)"/>
 
         <!-- The stamp is registered here and only here - it is written by this target alone, so this
              is the only place that knows it exists. The bundles are *not* registered here: they are
@@ -224,6 +238,7 @@
         <ItemGroup>
             <FileWrites Include="$(NFMWorldShadersStampFile)"/>
             <FileWrites Include="$(NFMWorldShadersNoWgslStampFile)"/>
+            <FileWrites Include="$(NFMWorldShadersPreviewStampFile)"/>
         </ItemGroup>
     </Target>
 

@@ -32,8 +32,19 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
     private readonly CancellationTokenSource _cancellation = new();
     private readonly AroundStageCamera _stageCamera = new();
 
+#if NFMW_PREVIEW
+    /// <summary>
+    /// How the asset's bytes arrive. The preview head fetches through the page, which can start the
+    /// request before the runtime exists, so it carries no <c>HttpClient</c> and supplies the
+    /// download. The phase still checks the hash.
+    /// </summary>
+    /// <remarks>Arguments: the asset hash and the archive host the request named, if any.</remarks>
+    public static Func<string, string?, CancellationToken, Task<byte[]>> Downloader { get; set; } =
+        static (_, _, _) => throw new NotSupportedException("This build has no downloader.");
+#else
     /// <summary>Only for an explicit archive host; the baked endpoint's client is shared.</summary>
     private readonly ArchiveContentClient? _ownClient;
+#endif
 
     private Scene? _scene;
     private EditorObject? _model;
@@ -51,7 +62,9 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
     public ArchivePreviewPhase(ArchivePreviewRequest request) : base()
     {
         _request = request;
+#if !NFMW_PREVIEW
         _ownClient = request.ArchiveUrl is null ? null : new ArchiveContentClient(request.ArchiveUrl);
+#endif
 
         // A preview shows one asset, not the frame trace or the shadow-cascade readback.
         DebugDisplay = false;
@@ -59,7 +72,9 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         _ = LoadAsync();
     }
 
+#if !NFMW_PREVIEW
     private ArchiveContentClient Client => _ownClient ?? GarageController.ContentClient;
+#endif
 
     private async Task LoadAsync()
     {
@@ -75,7 +90,11 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
             }
 
             operation.Report("Downloading the asset…");
+#if NFMW_PREVIEW
+            var bytes = await DownloadVerifiedAsync(hash);
+#else
             var bytes = await Client.DownloadAsync(hash, RadpackLimits.MaxCompressedBytes, _cancellation.Token);
+#endif
             await LoadingWork.NextFrame;
 
             if (_cancellation.IsCancellationRequested)
@@ -135,16 +154,40 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         {
             // Our own token: the phase is going away, so there is nobody to tell.
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException
+
+#if NFMW_PREVIEW
+        catch (Exception ex) when(ex is TaskCanceledException or InvalidDataException
                                        or IOException or UnauthorizedAccessException)
+#else
+        catch (Exception ex) when(ex is HttpRequestException or TaskCanceledException or InvalidDataException
+                                       or IOException or UnauthorizedAccessException)
+#endif
         {
             await FailAsync("Could not preview the asset", DescribeFailure(ex));
         }
+
         catch (Exception ex)
         {
             await FailAsync("Could not preview the asset", $"{ex.GetType().Name}: {ex.Message}");
         }
     }
+
+#if NFMW_PREVIEW
+    private async Task<byte[]> DownloadVerifiedAsync(string hash)
+    {
+        var bytes = await Downloader(hash, _request.ArchiveUrl, _cancellation.Token);
+
+        if (bytes.Length > RadpackLimits.MaxCompressedBytes)
+
+            throw new InvalidDataException($"Asset is larger than {RadpackLimits.MaxCompressedBytes} bytes.");
+
+        if (!string.Equals(ContentHashes.Of(bytes), hash, StringComparison.OrdinalIgnoreCase))
+
+            throw new InvalidDataException("The downloaded asset's hash does not match the requested one.");
+
+        return bytes;
+    }
+#endif
 
     /// <summary>
     /// A message a player can act on. The browser build runs without ICU, so a framework
@@ -154,9 +197,12 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
     private static string DescribeFailure(Exception ex)
         => ex switch
         {
+#if !NFMW_PREVIEW
             HttpRequestException { StatusCode: { } status } => $"The archive answered {(int)status} {status}.",
             HttpRequestException => "Could not reach the archive.",
+#endif
             TaskCanceledException => "The archive did not answer in time.",
+            _ when ex.InnerException is { } inner => $"{ex.Message} ({inner.GetType().Name}: {inner.Message})",
             _ => ex.Message
         };
 
@@ -375,7 +421,9 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
 
         _cancellation.Cancel();
         _cancellation.Dispose();
+#if !NFMW_PREVIEW
         _ownClient?.Dispose();
+#endif
         _scene?.Dispose();
         _scene = null;
         _model?.Dispose();

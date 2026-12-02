@@ -168,7 +168,10 @@ public class GameThreadContext : SynchronizationContext
         // is every task batch, so it is desktop-only.
         var profile = hasTasks && !OperatingSystem.IsBrowser();
 
-        if (profile)
+        // The switch is tested directly in each condition: the trimmer folds a property getter
+        // that feeds a branch, not one folded into a local first.
+
+        if (profile && FeatureSwitches.ProfilerHooks)
         {
             MeasureProfiler.StartCollectingData();
         }
@@ -180,7 +183,7 @@ public class GameThreadContext : SynchronizationContext
 
         if (hasTasks)
         {
-            if (profile)
+            if (profile && FeatureSwitches.ProfilerHooks)
             {
                 MeasureProfiler.StopCollectingData();
                 MeasureProfiler.SaveData("ExecutePendingTasks");

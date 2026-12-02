@@ -226,6 +226,8 @@ public static partial class GameSparker
 
             return;
 
+#if !NFMW_PREVIEW
+
         if (!imguiWantsKeyboard && NFMWorld.UI.Components.SettingsView.HandleKeyPressed(UiRenderer?.ActiveRoot, key))
 
             return;
@@ -267,6 +269,8 @@ public static partial class GameSparker
             return;
         }
 
+#endif
+
         if (!imguiWantsKeyboard)
         {
             UiRenderer?.HandleKeyPressed(key, keys);
@@ -292,6 +296,8 @@ public static partial class GameSparker
 
         if (key is Key.Up or Key.Down or Key.Left or Key.Right)
         {
+#if !NFMW_PREVIEW
+
             if (NFMWorld.UI.Components.SettingsView.HandleKeyRepeated(UiRenderer?.ActiveRoot, key, keys))
 
                 return;
@@ -300,6 +306,7 @@ public static partial class GameSparker
                 return;
             if (CurrentPhase is MainMenuPhase menu)
                 menu.NavigationKeyRepeated(key);
+#endif
             CurrentPhase.KeyRepeated(key, false, keys);
         }
 
@@ -421,8 +428,10 @@ public static partial class GameSparker
 
     public static void RenderImgui()
     {
+#if !NFMW_PREVIEW
         devConsole.Render();
         CurrentPhase.RenderImgui();
+#endif
     }
 
     public static void WindowSizeChanged(int width, int height)

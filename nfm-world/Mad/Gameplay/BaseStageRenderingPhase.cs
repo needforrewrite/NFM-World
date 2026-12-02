@@ -232,6 +232,14 @@ public abstract class BaseStageRenderingPhase : BasePhase
     protected virtual void OnStageLoadFailed(Exception error)
         => GameSparker.MessageWindow.ShowMessage("Could not load stage", error.Message);
 
+#if NFMW_PREVIEW
+    // The preview plays nothing, so no decoder is linked: see NullAudio.
+    protected virtual (string Path, double Tempo, double Frequency)? GetMusicTrack() => null;
+
+    protected virtual void LoadStageMusic(bool reloadIfLoaded = false)
+    {
+    }
+#else
     protected virtual (string Path, double Tempo, double Frequency)? GetMusicTrack()
         => MusicLoader.GetStageTrack(CurrentStage);
 
@@ -294,6 +302,7 @@ public abstract class BaseStageRenderingPhase : BasePhase
             Logging.Error($"Could not load music '{track.Path}': {ex.Message}");
         }
     }
+#endif
 
     public CarVisual GetCarVisual(int index)
     {

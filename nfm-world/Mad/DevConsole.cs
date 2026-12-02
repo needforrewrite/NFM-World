@@ -29,7 +29,11 @@ public class DevConsole
 
     public DevConsole()
     {
+#if !NFMW_PREVIEW
+        // The commands reach every phase, the gamemode loader and both editors; the preview head
+        // has no ImGui to type them into, so none of that has to be compiled in.
         DevConsoleCommands.RegisterAll(this);
+#endif
         Logging.Info(GameSparker.version);
     }
 

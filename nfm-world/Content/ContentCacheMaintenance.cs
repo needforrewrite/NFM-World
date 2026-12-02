@@ -28,8 +28,11 @@ internal static class ContentCacheMaintenance
             return;
         _lastTrim = now;
         Clean(() => StageMeshCache.Trim());
+#if !NFMW_PREVIEW
+        // The preview has no garage and no car or part caches to trim.
         Clean(() => CarThumbnails.TrimUnused());
         Clean(() => BackendGameSparker.TrimContentCaches());
+#endif
     }
 
     public static void Shutdown()
@@ -38,8 +41,10 @@ internal static class ContentCacheMaintenance
             Clean(resource.Dispose);
         Pending.Clear();
         Clean(() => StageMeshCache.Trim(clearUnused: true));
+#if !NFMW_PREVIEW
         Clean(() => CarThumbnails.TrimUnused(clear: true));
         Clean(() => BackendGameSparker.TrimContentCaches(clearUnused: true));
+#endif
         LoadingWork.Shutdown();
     }
 

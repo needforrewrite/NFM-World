@@ -17,7 +17,11 @@
         <DefineConstants>$(DefineConstants);ANGLE</DefineConstants>
         <!-- Set by the browser head, which passes it through its project references. The Web Audio
              calls need the browser compilation; on the desktop build the same file is stubbed. -->
-        <DefineConstants Condition="'$(NfmwBrowser)' == 'true'">$(DefineConstants);WEB_AUDIO</DefineConstants>
+        <DefineConstants Condition="'$(NfmwBrowser)' == 'true' and '$(NfmwPreview)' != 'true'">$(DefineConstants);WEB_AUDIO</DefineConstants>
+        <!-- The asset-preview head (NFMWorld.Browser.Preview) passes this alongside NfmwBrowser.
+             It plays no audio, so Web Audio stays stubbed, and it compiles the menus, dev console,
+             ImGui, plugin loader and every renderer but WebGPU out of the game. -->
+        <DefineConstants Condition="'$(NfmwPreview)' == 'true'">$(DefineConstants);NFMW_PREVIEW</DefineConstants>
         <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
 
         <!-- The lobby the game connects to by default. Debug talks to a lobby on this machine;

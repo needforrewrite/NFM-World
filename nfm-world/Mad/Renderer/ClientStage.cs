@@ -116,8 +116,15 @@ public class ClientStage : IDisposable
     {
         using var loading = LoadingWork.Begin("Loading stage...");
         var backend = await Task.Run(
+#if NFMW_PREVIEW
+            () =>
+#else
             async () =>
+#endif
             {
+#if !NFMW_PREVIEW
+                // The preview always has its stage in hand, so nothing is downloaded here.
+
                 if (stageData is null && RadpackReader.IsArchiveId(stageName))
                 {
                     loading.Report("Downloading stage...");
@@ -152,6 +159,8 @@ public class ClientStage : IDisposable
                             Logging.Warning($"Could not prepare stage part '{reference}': {result.Error}");
                     }
                 }
+
+#endif
 
                 token.ThrowIfCancellationRequested();
                 loading.Report("Preparing scene...");
@@ -454,7 +463,9 @@ public class ClientStage : IDisposable
         }
 
         _crashSounds.Flush(static (source, crash) => source.PlayCrashSound(crash));
+#if !NFMW_PREVIEW
         NFMWorld.Audio.SpatialAudio.UpdateListener(Camera.Position, Camera.LookAt - Camera.Position, Camera.Up);
+#endif
     }
 
     public void StopSounds()

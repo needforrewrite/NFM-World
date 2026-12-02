@@ -23,6 +23,7 @@ directory. Remove outdated facts when they become irrelevant.
 | `NFMWorld/` (`NFMWorld.csproj`) | Desktop **exe**. `WorldGame.cs` (main loop, entry point), `WorldGame.Recovery.cs`. Imports `Plugin.Plugins.targets` so plugin output lands beside the binary. |
 | `nfm-world/` (`NFMWorld.Game.csproj`) | The game body as a **library**: `Mad/` (gameplay, physics, menu), `UI/` (views, HUD, renderer), `Backends/`, `Content/`, `Renderer.cs`. `OutputType=Library` so the browser and tests can reference it. |
 | `NFMWorld.Browser/` | Browser head (`Microsoft.NET.Sdk.WebAssembly`), `browser-wasm`. Mirror of the exe. |
+| `NFMWorld.Browser.Preview/` | The asset-preview head, deployed at `/preview/`: `NFMWorld.Browser` cut down to WebGPU + one radpack. See its README and **Preview head** under Build / run. |
 | `NFMWorld.Library/` | Backend/game systems: gamemodes, physics (`Mad/`), stages, HUD data, VFS (`TheVFS`), plugin loader/sandbox. AOT-compiled shared library for the native hosts (except `browser-wasm`). |
 | `NFMWorld.Library.Base`, `NFMWorld.Math` | Small shared primitives (logging, arrays, fixed-point helpers). |
 | `NFMWorld.UI/` | The UI framework itself: Yoga-backed `Component`/`Node`, `Styles`, Sx (`Sx/`), focus/keyboard/mouse, `NodeDebugger`. |
@@ -133,6 +134,18 @@ Key characteristics:
   Failures land in the phase's own dialog; the browser build has no ICU, so it formats exception text
   itself rather than showing a framework resource key. The archive's own pages link into it: see **Preview in 3D**
   under [Archive server](#archive-server).
+- **Preview head (`/preview/`).** `NFMWorld.Browser.Preview` is the same preview, built as its own head so the
+  archive's 3D frame does not pay for the game: WebGPU only (a page without it redirects to `../index.html`
+  with the same query), no menus/ImGui/dev console/audio/plugins/HTTP client, one font, and shader bundles
+  that carry only the browser's WGSL. Build it with `-p:NfmwBrowser=true -p:NfmwPreview=true`; `NfmwPreview`
+  defines `NFMW_PREVIEW` in the game project (compile-time cuts at the roots that named the cut subsystems) and
+  switches the shader compiler to its browser-only flavour. Clean publish is ~6.9 MB gzip of `_framework` plus
+  a 1 MB data zip, against ~31 MB gzip for the full build's composite and native module alone. The page starts
+  the runtime, the WebGPU device, the data zip **and the radpack fetch** together; `PreviewFetch` hands the
+  game the response the page already has. `NFMWorld.Browser.Preview/README.md` lists every cut and how to find
+  what is still linked (`--dump-dependencies`); `web.yml` publishes it after the full build, into `site/preview`.
+  Code the preview must not reach goes behind `#if NFMW_PREVIEW`, or, in a library the heads share, behind a
+  `FeatureSwitches` property the head turns off with a `RuntimeHostConfigurationOption`.
 - **Boot payload.** `pack_data.py` builds `data.boot.zip` (everything but music) and `data.music.zip`; the head
   fetches the boot archive and mounts it into MEMFS, and music is range-read per track. **Boot is deflated and music
   is stored** — 15.3 MB → 9.9 MB for the boot half falls out of MSDF atlases compressing like text, and the C#
@@ -817,6 +830,7 @@ item group to update. Two things that bite:
 | One-to-many | a `.fx` file can produce several techniques (`Nvg.fx` yields four, `Poly.fx` two), so nothing may name a bundle by `%(Filename)` |
 | Incremental inputs | `CompileShaders` is skipped on a stamp, so anything that can change a bundle's *contents* must be an `Inputs` entry: the shaders, the headers, the task assembly, **`NFMWorld.ShaderCompiler.dll`**, `TaintSharp.dll` and `*taint*` beside it, and the targets file itself. Naming only the task assembly meant a compiler change (the whole WGSL stage was one) never invalidated existing bundles — the DebugDevServer tree kept WGSL-less bundles and failed at WebGPU pipeline creation. Point them at genuine files, or wildcards that can match none: a named input that does not exist makes MSBuild run the target on every build |
 | Stamp is flavour-keyed | `ResolveShaderWgslFlavour` (after `BuildShaderCompilerTask`) names the stamp `shaders.wgsl.stamp` or `shaders.nowgsl.stamp` from whether the native sits beside the task, and that name is what the target *expects* to find. `ShaderCompileTask` writes the flavour it actually achieved (`NoWgslStampFile` when `WgslCompiler.Available` is false) and deletes the other, so a host whose native is present but unloadable never stamps itself healthy with bundles no WebGPU pipeline can use — it recompiles until the translator works, with the warning. `WgslCompiler.ProbeCore` has to recognise the failure `Taint`'s static constructor wraps in `TypeInitializationException`; the bare `DllNotFoundException`/`BadImageFormatException` filter let an unloadable native abort the whole shader build. Test only file existence in the target, and build paths with `Path.Combine` — a literal `\` in `Exists()` silently fails on Linux and macOS and would stamp every build there WGSL-less |
+| Browser-only flavour | with `NfmwPreview=true` (a global property, so every project that compiles shaders sees it) `ResolveShaderWgslFlavour` expects `shaders.preview.stamp` and `ShaderCompileTask` gets `WebGpuBrowserOnly`: bundles carry only `WgslBrowser` and blank the rest. The task deletes every *other* stamp it was handed (`OtherStampFiles`) when it writes one, because a surviving `shaders.wgsl.stamp` would make the next full build skip compilation and build against browser-only bundles. Missing WGSL is an error in this flavour, not the warning it is otherwise |
 
 `NFMWorld.ShaderSourceGen` still exists in the solution for the old FNA-style effect wrappers, but the game does not
 reference it; new shader work goes through `NFMWorld.ShaderCompiler`.
@@ -909,7 +923,7 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
 - **Preview in 3D.** `/asset/{id}` frames the upload's preview in an `<iframe>` and each `/browse` row keeps a small
   `3D` link (`AssetPreview.Url`), for the kinds that have a view: `Stage` opens `preview=stage`,
   `Car`/`StagePiece`/`Wheel` open `preview=model`, everything else gets no frame. Both are gated on
-  `Archive__GamePreviewUrl` (a deployment setting; empty hides them) and name this archive as `archive=`, which the game
+  `Archive__GamePreviewUrl` (a deployment setting, `https://play.nfmw.net/preview` in the image so the frame loads the preview head; empty hides them) and name this archive as `archive=`, which the game
   fetches cross-origin through the `CorsPolicies.CrossOrigin` policy. **The frame needs `AssetPreview.FrameOrigin` in the
   page's CSP `frame-src`** — without it the browser refuses the frame and the page shows an empty box with no error the
   server can see. `frame-ancestors 'none'` and `X-Frame-Options: DENY` stay: they stop others framing the archive, not

@@ -247,7 +247,11 @@ public static class BackendGameSparker
     /// The browser preview runs this instead of <see cref="Load"/> so a page showing one archive
     /// radpack never pays for the shipped car and stage-piece tables.
     /// </remarks>
-    public static void LoadForPreview()
+    /// <param name="mountContentCache">
+    /// Mount the prepared-content cache. A preview hands its radpack over as bytes and never reads a
+    /// prepared asset back, so the lean head leaves it out - it is what links the HTTP client in.
+    /// </param>
+    public static void LoadForPreview(bool mountContentCache = true)
     {
         if (_loaded)
 
@@ -256,7 +260,8 @@ public static class BackendGameSparker
 
         IBackend.Backend = new ServerBackend();
         MountContentRoots(isHeadless: false);
-        ContentCache.Mount();
+        if (mountContentCache)
+            ContentCache.Mount();
         if (!OperatingSystem.IsBrowser())
             ArchiveMount.MountIfConfigured(ArchiveEndpoint.Url);
 

@@ -57,6 +57,15 @@ internal sealed class WorldClientBackend(ShapeBatch sb, ImmediateBatch3D batch3D
 {
     public IGraphics3D Graphics3D => batch3D;
 
+#if NFMW_PREVIEW
+    public IRadicalMusic LoadMusic(string file, double tempomul) => NullMusic.Instance;
+
+    public void StopAllSounds()
+    {
+    }
+
+    public ISoundClip GetSound(string filePath) => NullSoundClip.Instance;
+#else
     // FAudio has no wasm build, so the browser plays the same decoded PCM through Web Audio.
     // Music is the exception the interface cannot express: it lives in a separate archive and has
     // to be fetched, so the browser's music loading is driven by the phase (see
@@ -76,6 +85,7 @@ internal sealed class WorldClientBackend(ShapeBatch sb, ImmediateBatch3D batch3D
         OperatingSystem.IsBrowser()
             ? new WebAudioSoundClip(filePath)
             : new FaudioSoundClip(filePath);
+#endif
 
     public IGraphics Graphics { get; } = new AposGraphics(sb, graphicsDevice);
 
@@ -201,6 +211,13 @@ internal sealed class WorldClientBackend(ShapeBatch sb, ImmediateBatch3D batch3D
             _graphicsDevice = graphicsDevice;
             _sb = sb;
 
+#if NFMW_PREVIEW
+            // One text font stands in for every family; the preview's data pack carries no others.
+            var text = LoadFont("./data/fonts/NotoSans-Regular.ttf");
+
+            foreach (var family in Enum.GetValues<FontFamily>())
+                _fonts[family] = text;
+#else
             LoadSymbolFonts();
 
             _fonts[FontFamily.DroidSans] = LoadFont("./data/fonts/DroidSans.ttf");
@@ -210,6 +227,7 @@ internal sealed class WorldClientBackend(ShapeBatch sb, ImmediateBatch3D batch3D
             _fonts[FontFamily.NotoSans] = LoadFont("./data/fonts/NotoSans-Regular.ttf");
             _fonts[FontFamily.Digital7] = LoadFont("./data/fonts/Digital7.ttf");
             _fonts[FontFamily.Yukari] = LoadFont("./data/fonts/Yukari.ttf");
+#endif
         }
 
         private ShapeFont LoadFont(string fontFile)
@@ -889,7 +907,13 @@ internal sealed class WorldClientBackend(ShapeBatch sb, ImmediateBatch3D batch3D
         }
     }
 
+#if NFMW_PREVIEW
+    public void SetAllVolumes(float vol)
+    {
+    }
+#else
     public void SetAllVolumes(float vol) => SoundEffects.SetVolume(vol);
+#endif
 
     /// <summary>
     /// Layout-independent ("physical") key for the same press - used by the UI's

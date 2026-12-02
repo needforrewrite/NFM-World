@@ -38,11 +38,20 @@ public static class ShaderBuild
     /// entry-point pair - so a file declaring four techniques (Nvg.fx) yields four bundles.
     /// </summary>
     /// <param name="log">Receives one line per stage for the build log; may be null.</param>
+    /// <param name="webGpuBrowserOnly">
+    /// Emit only the WGSL the browser's Tint takes, leaving every other form blank. For the
+    /// asset-preview build, which renders through WebGPU alone; see
+    /// <see cref="CSharpBundleEmitter.Emit"/> for why the rest cannot simply be left to the trimmer.
+    /// </param>
     /// <exception cref="InvalidOperationException">
     /// A technique is malformed, or a stage fails to compile. Both are build errors: a silently
     /// skipped technique would surface later as a missing shader rather than as the bad source it is.
     /// </exception>
-    public static IReadOnlyList<CompiledBundle> CompileFile(string path, Action<string>? log = null)
+    public static IReadOnlyList<CompiledBundle> CompileFile(
+        string path,
+        Action<string>? log = null,
+        bool webGpuBrowserOnly = false
+    )
     {
         // Normalising to \n keeps the emitted raw string literals free of stray carriage returns and
         // makes the technique parser's line splitting agree with the compiler's input.
@@ -226,6 +235,15 @@ public static class ShaderBuild
                 }
             }
 
+            // The browser-only flavour has nothing else to fall back on, so a missing translator is
+            // an error here rather than the warning it is for a full build.
+
+            if (webGpuBrowserOnly && !emitsWgsl)
+
+                throw new InvalidOperationException(
+                    $"{path} [technique {technique.Name}]: the WebGPU-only flavour needs the WGSL translator, and it is unavailable."
+                );
+
             // Uniform naming - `{Shader}{Technique}` - rather than a `{Shader}` special case for the
             // single-technique files, so a later technique added to one of them cannot collide with
             // the bundle already named after the file.
@@ -238,7 +256,13 @@ public static class ShaderBuild
                 ),
             };
 
-            bundles.Add(new CompiledBundle(programName, technique.Name, CSharpBundleEmitter.Emit(program, sourcesByStage)));
+            bundles.Add(
+                new CompiledBundle(
+                    programName,
+                    technique.Name,
+                    CSharpBundleEmitter.Emit(program, sourcesByStage, webGpuBrowserOnly)
+                )
+            );
         }
 
         return bundles;

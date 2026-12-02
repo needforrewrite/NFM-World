@@ -79,6 +79,21 @@ public partial class WorldGame : IDisposable, IGameHost
     partial void FinishUpdates(bool cleanShutdown, ref bool updaterOwnsRestart);
     partial void SetDesktopIcon();
 
+#if NFMW_PREVIEW
+    // The asset preview ships no telemetry client.
+    private readonly struct NoTransaction
+    {
+        public void Finish()
+        {
+        }
+    }
+
+    private static NoTransaction StartTransaction(string name, string operation) => default;
+#else
+    private static SentrySdk.SentryTransaction StartTransaction(string name, string operation)
+        => SentrySdk.StartTransaction(name, operation);
+#endif
+
     /// <summary>Compatibility shim for <c>Mad/UI/SettingsMenu.cs</c>'s existing settings-application logic. See <see cref="GraphicsSettingsShim"/>.</summary>
     public GraphicsSettingsShim Graphics { get; }
 
@@ -475,6 +490,16 @@ public partial class WorldGame : IDisposable, IGameHost
     private int _appliedMultiSampleRequest;
 
     public SdlImGuiRenderer? ImguiRenderer { get; private set; }
+
+    // Compile-time false in the asset-preview head, which creates no ImGui renderer: the
+    // ahead-of-time compiler cannot prove that from a null check, and keeps all of ImGui for it.
+#if NFMW_PREVIEW
+    private static bool ImguiWantsKeyboard => false;
+    private static bool ImguiWantsMouse => false;
+#else
+    private bool ImguiWantsKeyboard => ImguiRenderer is not null && ImGui.GetIO().WantCaptureKeyboard;
+    private bool ImguiWantsMouse => ImguiRenderer is not null && ImGui.GetIO().WantCaptureMouse;
+#endif
     private UiRenderer? _uiRenderer;
 
     internal static long LastFrameTime;
@@ -592,6 +617,7 @@ public partial class WorldGame : IDisposable, IGameHost
 
         switch (_renderer)
         {
+#if !NFMW_PREVIEW
             case Renderer.Angle when _browserContext is not null:
             {
                 // The browser: SDL still owns the window and the events (its emscripten backend
@@ -616,21 +642,21 @@ public partial class WorldGame : IDisposable, IGameHost
 
             case Renderer.Angle:
 #if ANGLE
-                {
-                    // ANGLE only exists under its define, so this arm is compiled out with it. The
-                    // switch's default arm below reports that rather than this failing to build.
-                    //
-                    // The platform display's attributes have to be installed before the window is
-                    // created, because SDL asks EGL for that display while it builds the window's
-                    // surface. See InstallAnglePlatformAttributes for why this is the only way to choose
-                    // an ANGLE backend at all - and for why a default run deliberately does not, leaving
-                    // it on the display and config every earlier measurement of this path was taken on.
-                    if (!_angleSelection.IsDefault)
-                        InstallAnglePlatformAttributes(_angleSelection);
+            {
+                // ANGLE only exists under its define, so this arm is compiled out with it. The
+                // switch's default arm below reports that rather than this failing to build.
+                //
+                // The platform display's attributes have to be installed before the window is
+                // created, because SDL asks EGL for that display while it builds the window's
+                // surface. See InstallAnglePlatformAttributes for why this is the only way to choose
+                // an ANGLE backend at all - and for why a default run deliberately does not, leaving
+                // it on the display and config every earlier measurement of this path was taken on.
+                if (!_angleSelection.IsDefault)
+                    InstallAnglePlatformAttributes(_angleSelection);
 
-                    ReportMissingVulkanLoader();
+                ReportMissingVulkanLoader();
 
-                    var (angleContext, angleWindow) = CreateGlContext(
+                var (angleContext, angleWindow) = CreateGlContext(
                         profileMask: EsProfile,
                         major: 3,
                         minor: 0,
@@ -638,33 +664,33 @@ public partial class WorldGame : IDisposable, IGameHost
                         hint: (SDL.SDL_HINT_OPENGL_ES_DRIVER, "1")
                     );
 
-                    _glContext = angleContext;
-                    Window = angleWindow;
+                _glContext = angleContext;
+                Window = angleWindow;
 
-                    // Read back what SDL actually gave us rather than assuming the request was honoured.
-                    // Two things can go wrong silently here: the driver clamps the count, and - the case
-                    // this whole mechanism exists to avoid - SDL never asked ANGLE for the platform at
-                    // all, so our attributes were dropped on the floor.
-                    _glGrantedMultiSampleCount = ReadGrantedMultiSampleCount();
+                // Read back what SDL actually gave us rather than assuming the request was honoured.
+                // Two things can go wrong silently here: the driver clamps the count, and - the case
+                // this whole mechanism exists to avoid - SDL never asked ANGLE for the platform at
+                // all, so our attributes were dropped on the floor.
+                _glGrantedMultiSampleCount = ReadGrantedMultiSampleCount();
 
-                    // SDL owns this context, so the interval is SDL's call - and it can be changed at any
-                    // time, which is what makes VSync work here at all.
-                    _setSwapInterval = interval => SDL.SDL_GL_SetSwapInterval(interval);
+                // SDL owns this context, so the interval is SDL's call - and it can be changed at any
+                // time, which is what makes VSync work here at all.
+                _setSwapInterval = interval => SDL.SDL_GL_SetSwapInterval(interval);
 
-                    _device = GlGraphicsDevice.Create(
+                _device = GlGraphicsDevice.Create(
                         SDL.SDL_GL_GetProcAddress,
                         angleWindow.Width,
                         angleWindow.Height,
                         () => SDL.SDL_GL_SwapWindow(angleWindow.Handle),
                         _glGrantedMultiSampleCount
                     );
-                    ReportGlRenderer(_angleSelection);
+                ReportGlRenderer(_angleSelection);
 
-                    break;
-                }
+                break;
+            }
 #else
 
-                throw new NotSupportedException(
+            throw new NotSupportedException(
                     "The ANGLE renderer needs a build with the ANGLE backend enabled - rebuild with "
                     + "-p:DefineConstants=ANGLE."
                 );
@@ -698,6 +724,7 @@ public partial class WorldGame : IDisposable, IGameHost
 
                 break;
             }
+#endif
 
             case Renderer.WebGpu when _browserContext is not null:
             {
@@ -721,6 +748,7 @@ public partial class WorldGame : IDisposable, IGameHost
                 break;
             }
 
+#if !NFMW_PREVIEW
             case Renderer.WebGpu:
             {
                 // Like D3D11, nothing here asks SDL for a graphics API: SDL owns the window and the
@@ -770,7 +798,13 @@ public partial class WorldGame : IDisposable, IGameHost
 
                 break;
             }
+#endif
 
+#if NFMW_PREVIEW
+            default:
+
+            throw new NotSupportedException("The asset preview renders through WebGPU only.");
+#else
             default:
             {
                 if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
@@ -780,6 +814,7 @@ public partial class WorldGame : IDisposable, IGameHost
 
                     goto case Renderer.Angle;
             }
+#endif
         }
 
         SetDesktopIcon();
@@ -794,15 +829,18 @@ public partial class WorldGame : IDisposable, IGameHost
         if (_graphicsRecoveryMode)
 
             return;
+
         Window.Resized += OnWindowResized;
         Window.MouseButtonDown += (button, x, y) => _mouseButtonEvents.Enqueue((button, true, x, y));
         Window.MouseButtonUp += (button, x, y) => _mouseButtonEvents.Enqueue((button, false, x, y));
+
         Window.KeyChanged += (key, down, repeat) =>
         {
             if (!down || !repeat)
 
                 return;
-            var imguiWantsKeyboard = ImguiRenderer is not null && ImGui.GetIO().WantCaptureKeyboard;
+
+            var imguiWantsKeyboard = ImguiWantsKeyboard;
             GameSparker.KeyRepeated(key, SdlWindow.GetKeyboardState(), imguiWantsKeyboard);
         };
 
@@ -811,7 +849,7 @@ public partial class WorldGame : IDisposable, IGameHost
             if (GameSparker.devConsole.IsOpen() || GameSparker.MessageWindow.IsOpen)
 
                 return;
-            var imguiWantsKeyboard = ImguiRenderer is not null && ImGui.GetIO().WantCaptureKeyboard;
+            var imguiWantsKeyboard = ImguiWantsKeyboard;
 
             if (!imguiWantsKeyboard)
             {
@@ -988,7 +1026,7 @@ public partial class WorldGame : IDisposable, IGameHost
                 var tick = new MicroStopwatch();
                 tick.Start();
 
-                var transaction = SentrySdk.StartTransaction("GameTick", "gameloop.tick");
+                var transaction = StartTransaction("GameTick", "gameloop.tick");
                 GameSparker.CurrentPhase.BeginGameTick();
                 GameSparker.GameTick();
                 GameSparker.CurrentPhase.GameTick();
@@ -1002,7 +1040,7 @@ public partial class WorldGame : IDisposable, IGameHost
         }
 
         {
-            var transaction = SentrySdk.StartTransaction("GameThreadContext", "gameloop.gamethread");
+            var transaction = StartTransaction("GameThreadContext", "gameloop.gamethread");
             var t = new MicroStopwatch();
             t.Start();
             if (GameThreadContext.EnsureInstalled().ExecutePendingTasks())
@@ -1017,7 +1055,9 @@ public partial class WorldGame : IDisposable, IGameHost
         // A disposed race phase may have released a gamemode plugin. Checked here rather
         // than where the release happens: that frame's stack is gone by now, so a forced
         // collection can actually see whether the assembly was let go.
+#if !NFMW_PREVIEW
         PluginUnloadVerifier.Verify();
+#endif
         UpdateMouseCursor();
     }
 
@@ -1025,7 +1065,10 @@ public partial class WorldGame : IDisposable, IGameHost
     /// game itself - see <see cref="CreateForBrowser"/>.</summary>
     public void Initialize()
     {
+#if !NFMW_PREVIEW
+        // The asset-preview head ships no cimgui archive; every use below is null-guarded.
         ImguiRenderer = new SdlImGuiRenderer(_device, Window);
+#endif
 
         // A cold launch spends minutes here, because constructing the Apos renderer links the shape
         // shader and ANGLE takes that long to translate it. Nothing has been presented at this point
@@ -1077,7 +1120,9 @@ public partial class WorldGame : IDisposable, IGameHost
             shadowRenderTarget?.Dispose();
         }
 
+#if !NFMW_PREVIEW
         ImguiRenderer?.Dispose();
+#endif
         _nvg?.Dispose();
 
         // Device before window, and context before either: the device holds GL objects created
@@ -1117,10 +1162,12 @@ public partial class WorldGame : IDisposable, IGameHost
 
     private void LoadContentCore(ArchivePreviewRequest? preview)
     {
+#if !NFMW_PREVIEW
         ImguiRenderer?.RebuildFontAtlas();
         // Theme lives in the ImGui context the renderer above owns, so it goes where that does.
         if (ImguiRenderer is not null)
             ImGuiTheme.Apply();
+#endif
 
         // NanoVGRenderer (constructed in Initialize(), before this runs) already set
         // IBackend.Backend to the real WorldClientBackend - no DummyBackend stand-in needed anymore.
@@ -1132,10 +1179,16 @@ public partial class WorldGame : IDisposable, IGameHost
         Effects.Initialize(_device);
         GameSparker.RebuildCascades();
 
+#if NFMW_PREVIEW
+        // The preview head only ever shows one asset, so the menus GameSparker.Load builds are not
+        // reachable from it.
+        GameSparker.LoadPreview(this, preview!);
+#else
         if (preview is null)
             GameSparker.Load(this);
         else
             GameSparker.LoadPreview(this, preview);
+#endif
 
         // Only the application half - the config was parsed in Main, before the window existed. See
         // ApplyLoadedSettings, and Main for why the two halves have to happen where they do.
@@ -1150,7 +1203,7 @@ public partial class WorldGame : IDisposable, IGameHost
     private void UpdateInput()
     {
         var keys = SdlWindow.GetKeyboardState();
-        var imguiWantsKeyboard = ImguiRenderer is not null && ImGui.GetIO().WantCaptureKeyboard;
+        var imguiWantsKeyboard = ImguiWantsKeyboard;
 
         foreach (var key in AllKeys)
         {
@@ -1216,8 +1269,7 @@ public partial class WorldGame : IDisposable, IGameHost
         var ctrlKey = _oldKeyState[Key.LControlKey] || _oldKeyState[Key.RControlKey];
         var shiftKey = _oldKeyState[Key.LShiftKey] || _oldKeyState[Key.RShiftKey];
         var altKey = _oldKeyState[Key.Alt];
-        var wantCaptureMouse = GameSparker.devConsole.IsOpen()
-                               || (ImguiRenderer is not null && ImGui.GetIO().WantCaptureMouse);
+        var wantCaptureMouse = GameSparker.devConsole.IsOpen() || ImguiWantsMouse;
         if (GameSparker.devConsole.IsOpen())
             _mouseDragging = false;
 
@@ -1383,7 +1435,7 @@ public partial class WorldGame : IDisposable, IGameHost
 
     private void Draw(GameTime gameTime)
     {
-        var transaction = SentrySdk.StartTransaction("GameDraw", "gameloop.draw");
+        var transaction = StartTransaction("GameDraw", "gameloop.draw");
 
         var alpha = GameSparker.LowLatency ? 1f : (float)((double)gameTime.ElapsedGameTime.Ticks / TargetElapsedTime.Ticks);
 
@@ -1449,6 +1501,7 @@ public partial class WorldGame : IDisposable, IGameHost
 
             _nvg.Render();
 
+#if !NFMW_PREVIEW
             ImguiRenderer?.BeginLayout(gameTime);
 
             if (ImguiRenderer is not null)
@@ -1456,6 +1509,8 @@ public partial class WorldGame : IDisposable, IGameHost
                 GameSparker.RenderImgui();
                 ImguiRenderer.EndLayout(cb);
             }
+
+#endif
 
             _device.Submit(cb);
             submitted = true;
@@ -1516,6 +1571,10 @@ public partial class WorldGame : IDisposable, IGameHost
     private void DrawBootMessage(string message)
     {
         // Nothing to draw the message with when there is no ImGui.
+#if NFMW_PREVIEW
+
+        return;
+#else
 
         if (ImguiRenderer is null)
 
@@ -1539,6 +1598,7 @@ public partial class WorldGame : IDisposable, IGameHost
             $"The boot message drew no geometry in {BootMessageFrameLimit} frames "
             + $"({vertices} vertices, display size {ImGui.GetIO().DisplaySize})."
         );
+#endif
     }
 
     private const int BootMessageFrameLimit = 5;

@@ -111,12 +111,25 @@ jobs:
             -c Release \
             -p:NfmwBrowser=true
 
+      # The asset preview: the same game cut down to showing one radpack - WebGPU only, no menus,
+      # audio, plugins or ImGui. The archive's 3D frame loads it from /preview/. It rebuilds the
+      # game project with NFMW_PREVIEW, so it has to run after the full build has been published.
+      - name: Publish asset preview
+        shell: bash
+        run: |
+          dotnet publish NFMWorld.Browser.Preview/NFMWorld.Browser.Preview.csproj \
+            -c Release \
+            -p:NfmwBrowser=true \
+            -p:NfmwPreview=true
+
       # Pages serves a directory, and the SDK's publish output nests it under publish/wwwroot.
       - name: Collect site
         shell: bash
         run: |
           mkdir -p site
           cp -r NFMWorld.Browser/bin/Release/net12.0/publish/wwwroot/. site/
+          mkdir -p site/preview
+          cp -r NFMWorld.Browser.Preview/bin/Release/net12.0/publish/wwwroot/. site/preview/
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

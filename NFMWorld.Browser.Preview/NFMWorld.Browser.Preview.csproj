@@ -1,0 +1,167 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+
+    <!-- The asset-preview head: the browser build cut down to the one thing the archive's 3D frame
+         does - download a radpack, show a stage or a model. Deployed beside the full build, at
+         /preview/. Layout and rationale: README.md.
+
+         Same runtime as NFMWorld.Browser (CoreCLR, ReadyToRun composite, net12.0 nightly SDK), and
+         it is built the same way plus one more global property:
+
+           dotnet publish NFMWorld.Browser.Preview -c Release -p:NfmwBrowser=true -p:NfmwPreview=true
+
+         NfmwBrowser selects the browser ImGui binding (a restore-time choice, so it has to be on
+         the command line), NfmwPreview defines NFMW_PREVIEW in the game project: no ImGui, no
+         dev console, no menus, no audio, no plugins, no non-WebGPU renderer. What the compiler
+         removes here is what the trimmer then cannot reach. -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net12.0</TargetFramework>
+        <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <RootNamespace>NFMWorld.Browser.Preview</RootNamespace>
+        <DefineConstants>ANGLE;NFMW_PREVIEW;$(DefineConstants)</DefineConstants>
+        <StartupObject>NFMWorld.Browser.Preview.Program</StartupObject>
+
+        <WasmBuildNative>true</WasmBuildNative>
+        <InvariantGlobalization>true</InvariantGlobalization>
+        <InvariantTimezone>true</InvariantTimezone>
+        <WasmEnableExceptionHandling>true</WasmEnableExceptionHandling>
+        <WasmEnableThreads>false</WasmEnableThreads>
+        <UseMonoRuntime>false</UseMonoRuntime>
+        <WasmCachePath>$(EmscriptenCacheSdkCacheDir)</WasmCachePath>
+
+        <!-- The preview is not a hot path, so everything is built for size: native code, the
+             ReadyToRun images and the Binaryen pass over both. -->
+        <PublishReadyToRun>true</PublishReadyToRun>
+        <PublishReadyToRunComposite>true</PublishReadyToRunComposite>
+        <PublishReadyToRunCrossgen2ExtraArgs>--Os</PublishReadyToRunCrossgen2ExtraArgs>
+        <WasmRunWasmOpt>true</WasmRunWasmOpt>
+        <EmccCompileOptimizationFlag>-Oz</EmccCompileOptimizationFlag>
+        <EmccLinkOptimizationFlag>-Oz</EmccLinkOptimizationFlag>
+
+        <!-- Nothing here is debugged in place: no symbols, no symbol map, no name section. -->
+        <DebugType>none</DebugType>
+        <DebugSymbols>false</DebugSymbols>
+        <WasmNativeDebugSymbols>false</WasmNativeDebugSymbols>
+        <WasmNativeStrip>true</WasmNativeStrip>
+        <WasmEmitSymbolMap>false</WasmEmitSymbolMap>
+        <GenerateDocumentationFile>false</GenerateDocumentationFile>
+        <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+
+        <!-- Full trimming, and the runtime features a previewer cannot reach switched off so the
+             trimmer removes their code. Reflection-based JSON stays off (the trimmed default): the
+             preview reads TightPack radpacks and nothing else. -->
+        <PublishTrimmed>true</PublishTrimmed>
+        <TrimMode>full</TrimMode>
+        <TrimmerRemoveSymbols>true</TrimmerRemoveSymbols>
+        <UseSystemResourceKeys>true</UseSystemResourceKeys>
+        <EventSourceSupport>false</EventSourceSupport>
+        <DebuggerSupport>false</DebuggerSupport>
+        <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
+        <StartupHookSupport>false</StartupHookSupport>
+        <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+        <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
+        <EnableUnsafeUTF7Encoding>false</EnableUnsafeUTF7Encoding>
+        <XmlResolverIsNetworkingEnabledByDefault>false</XmlResolverIsNetworkingEnabledByDefault>
+        <AutoreleasePoolSupport>false</AutoreleasePoolSupport>
+        <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+
+        <!-- HoleyDiver and NFMWorld.CrashReporter are OutputType=Exe, which a self-contained app
+             may not reference (NETSDK1150); neither's Main is ever called. -->
+        <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+
+        <WasmInitialHeapSize>134217728</WasmInitialHeapSize>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <WasmOptConfigurationFlags Include="-Oz" />
+
+        <!-- Trimmer feature switches (see NFMWorld.Library's FeatureSwitches): code the preview
+             cannot reach through a runtime check the trimmer cannot see through. -->
+        <RuntimeHostConfigurationOption Include="NFMWorld.ProfilerHooks" Value="false" Trim="true" />
+    </ItemGroup>
+
+    <Target Name="_RequirePreviewMarkers" BeforeTargets="PrepareForBuild">
+        <Error Condition="'$(NfmwBrowser)' != 'true' Or '$(NfmwPreview)' != 'true'"
+               Text="Publish with -p:NfmwBrowser=true -p:NfmwPreview=true. NfmwBrowser selects the browser ImGui binding; NfmwPreview compiles the game without its menus, audio, plugins and the other renderers, and without it this head does not link." />
+    </Target>
+
+    <!-- emdawnwebgpu's JS half, as in NFMWorld.Browser. Forward slashes: emcc hands the path to
+         node, which reads a backslash as an escape. -->
+    <PropertyGroup>
+        <WebGpuShimDir>$(MSBuildThisFileDirectory)..\NFMWorld.Platform.WebGPU\obj\wgpu-shim\</WebGpuShimDir>
+        <WebGpuJsLibraryDir>$([System.String]::Copy('$(WebGpuShimDir)emdawnwebgpu\webgpu\src\').Replace('\','/'))</WebGpuJsLibraryDir>
+    </PropertyGroup>
+
+    <!-- The module's JS half. No linker export list and no GL flags, unlike NFMWorld.Browser: the
+         generated P/Invoke table names every SDL and WebGPU entry point the trimmed assemblies still
+         call, which is what keeps (only) those linked. The full head's list is a superset kept for
+         code the preview no longer contains. No WebGL shim, cimgui, libopenmpt or C++ runtime either:
+         nothing here reaches them. -->
+    <PropertyGroup>
+        <EmccExtraLDFlags>
+            --js-library=$(WebGpuJsLibraryDir)library_webgpu_enum_tables.js
+            --js-library=$(WebGpuJsLibraryDir)library_webgpu_generated_struct_info.js
+            --js-library=$(WebGpuJsLibraryDir)library_webgpu_generated_sig_info.js
+            --js-library=$(WebGpuJsLibraryDir)library_webgpu.js
+        </EmccExtraLDFlags>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <NativeFileReference Include="$(MSBuildThisFileDirectory)..\NFMWorld.Platform.SDL3.Browser\obj\sdl3\SDL3.a" />
+        <NativeFileReference Include="$(WebGpuShimDir)wgpu_native.a" />
+    </ItemGroup>
+
+    <!-- Built from here rather than through their ProjectReferences, as in NFMWorld.Browser: MSBuild
+         strips the RID from every reference, and their build targets are keyed on it. -->
+    <Target Name="BuildNativeArchives"
+            BeforeTargets="PrepareForBuild;_WasmWriteRspForCompilingNativeSourceFiles"
+            Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+        <MSBuild Projects="$(MSBuildThisFileDirectory)..\NFMWorld.Platform.SDL3.Browser\NFMWorld.Platform.SDL3.Browser.csproj"
+                 Targets="BuildSDL3"
+                 Properties="Configuration=$(Configuration);RuntimeIdentifier=browser-wasm" />
+        <MSBuild Projects="$(MSBuildThisFileDirectory)..\NFMWorld.Platform.WebGPU\NFMWorld.Platform.WebGPU.csproj"
+                 Targets="BuildWebGpuShim"
+                 Properties="Configuration=$(Configuration);RuntimeIdentifier=browser-wasm" />
+    </Target>
+
+    <!-- The one archive the preview mounts: error mesh and the text font, nothing else. Written
+         under obj/ because it is a build product; the page fetches it beside the module. -->
+    <PropertyGroup>
+        <PreviewDataArchive>$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)preview-data\data.boot.zip</PreviewDataArchive>
+    </PropertyGroup>
+
+    <!-- After the referenced projects have built: the font caches are baked by the game project's
+         build (NFMWorld.MsdfCache.targets) into its output, which is one of the roots. -->
+    <Target Name="PackPreviewData" Condition="'$(RuntimeIdentifier)' == 'browser-wasm'" BeforeTargets="PrepareResources">
+        <Exec Command="&quot;$(EmscriptenPythonToolsPath)python.exe&quot; &quot;$(MSBuildThisFileDirectory)pack_preview_data.py&quot; &quot;$(PreviewDataArchive)&quot; &quot;$(MSBuildThisFileDirectory)..\nfm-world\bin\$(Configuration)\net11.0\data&quot; &quot;$(MSBuildThisFileDirectory)..\nfm-world\data&quot; &quot;$(MSBuildThisFileDirectory)..\NFMWorld.Library\data&quot;"
+              StandardOutputImportance="normal" />
+    </Target>
+
+    <ItemGroup>
+        <ProjectReference Include="..\nfm-world\NFMWorld.Game.csproj"
+                          AdditionalProperties="NfmwBrowser=$(NfmwBrowser);NfmwPreview=$(NfmwPreview)" />
+        <ProjectReference Include="..\NFMWorld.Graphics.Abstraction\NFMWorld.Graphics.Abstraction.csproj" />
+        <ProjectReference Include="..\NFMWorld.Library\NFMWorld.Library.csproj" />
+        <ProjectReference Include="..\NFMWorld.Platform.SDL3.Browser\NFMWorld.Platform.SDL3.Browser.csproj" />
+        <ProjectReference Include="..\NFMWorld.Platform.WebGPU\NFMWorld.Platform.WebGPU.csproj" />
+        <ProjectReference Include="..\SDL3-CS\SDL3\SDL3.Core.csproj" Aliases="SDL3New" />
+    </ItemGroup>
+
+    <!-- WorldGame is the exe project's file, shared rather than copied: see NFMWorld.Browser. -->
+    <ItemGroup>
+        <Compile Include="..\NFMWorld\WorldGame.cs" Link="Shared\WorldGame.cs" />
+        <Compile Include="..\NFMWorld\WorldGame.Recovery.cs" Link="Shared\WorldGame.Recovery.cs" />
+        <Compile Include="..\NFMWorld\GlobalUsings.cs" Link="Shared\GlobalUsings.cs" />
+    </ItemGroup>
+
+    <!-- Not a static web asset: those are globbed when the project is evaluated, which is before
+         this archive exists on a clean checkout. Copied into the publish layout instead. -->
+    <Target Name="CopyPreviewDataToPublish" AfterTargets="Publish">
+        <Copy SourceFiles="$(PreviewDataArchive)" DestinationFolder="$(PublishDir)wwwroot" />
+    </Target>
+
+    <Import Project="..\BuildMetadata.targets" />
+</Project>

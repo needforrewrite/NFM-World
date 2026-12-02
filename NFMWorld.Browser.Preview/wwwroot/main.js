@@ -1,0 +1,163 @@
+// Boots the asset preview, then drives one frame per animation frame.
+//
+// Everything that does not depend on another step starts at once: the runtime, the WebGPU device,
+// the data archive and the asset itself. The game boots when the slowest of them is in.
+
+import { dotnet } from './_framework/dotnet.js';
+
+const canvas = document.getElementById('canvas');
+const boot = document.getElementById('boot');
+
+const query = new URLSearchParams(location.search);
+const hash = (query.get('hash') ?? '').toLowerCase();
+const archive = query.get('archive');
+
+// This build renders through WebGPU only. A browser without it gets the full game, which takes the
+// same query and answers the same postMessage swaps, so the embedding page sees no difference.
+function fallBack(reason) {
+    console.warn(`[nfmw] ${reason}; using the full build`);
+    location.replace(new URL('../index.html' + location.search, location.href));
+}
+
+if (!/^[0-9a-f]{64}$/.test(hash)) {
+    boot.textContent = 'no asset: pass ?hash=<sha256>';
+    throw new Error('no asset hash');
+}
+
+if (!navigator.gpu) {
+    fallBack('no WebGPU');
+    throw new Error('no WebGPU');
+}
+
+const assetUrl = (assetHash, archiveUrl) =>
+    `${archiveUrl.replace(/\/+$/, '')}/assets/${assetHash}`;
+
+// The asset this page was opened for, requested before anything else. The game asks for it again
+// when it is ready (see the fetch bridge below) and takes this request over rather than repeating it.
+const early = archive ? { url: assetUrl(hash, archive), request: fetch(assetUrl(hash, archive)) } : null;
+if (early) early.request.catch(() => {});
+
+const bootAssets = fetch('./data.boot.zip');
+const runtimePromise = dotnet.create();
+
+// Float32 filtering is requested rather than optional - the shadow cascade is a Single-format
+// texture, and without the feature its sampler is unfilterable.
+async function requestDevice() {
+    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    if (!adapter) return null;
+    const requiredFeatures = ['float32-filterable'].filter(f => adapter.features.has(f));
+    return adapter.requestDevice({ requiredFeatures });
+}
+
+boot.textContent = 'loading runtime…';
+
+const [runtime, device] = await Promise.all([
+    runtimePromise,
+    requestDevice().catch(e => { console.warn('[nfmw] no WebGPU device:', e); return null; }),
+]);
+
+performance.mark('nfmw:runtime+device');
+
+if (!device) {
+    fallBack('no WebGPU device');
+    throw new Error('no WebGPU device');
+}
+
+// SDL's emscripten backend looks for the canvas by this name; emscripten_webgpu_get_device imports
+// the parked device with no future to wait on.
+runtime.Module['canvas'] = canvas;
+runtime.Module['preinitializedWebGPUDevice'] = device;
+
+// The game's download goes through here. The first request for the page's own asset is the one
+// already in flight; any later one (a swapped-in asset) starts fresh.
+let exports;
+let earlyUsed = false;
+runtime.setModuleImports('fetch.js', {
+    start(id, assetHash, archiveUrl) {
+        const url = assetUrl(assetHash, archiveUrl);
+        let request;
+        if (!earlyUsed && early && early.url === url) {
+            earlyUsed = true;
+            request = early.request;
+        } else {
+            request = fetch(url);
+        }
+
+        request
+            .then(async response => {
+                if (!response.ok) return exports.NFMWorld.Browser.Preview.PreviewFetch.Complete(id, null, response.status);
+                const bytes = new Uint8Array(await response.arrayBuffer());
+                exports.NFMWorld.Browser.Preview.PreviewFetch.Complete(id, bytes, response.status);
+            })
+            .catch(() => exports.NFMWorld.Browser.Preview.PreviewFetch.Complete(id, null, 0));
+    },
+});
+
+const config = runtime.getConfig();
+exports = await runtime.getAssemblyExports(config.mainAssemblyName);
+const program = exports.NFMWorld.Browser.Preview.Program;
+
+boot.textContent = 'loading assets…';
+const assets = await bootAssets;
+if (!assets.ok) {
+    boot.textContent = `could not load the preview data (${assets.status})`;
+    throw new Error(`data.boot.zip: ${assets.status}`);
+}
+program.MountAssets(new Uint8Array(await assets.arrayBuffer()));
+
+performance.mark('nfmw:assets');
+boot.textContent = 'starting…';
+
+try {
+    // The size is handed over before boot: the first phase sizes its camera from the window when it
+    // is entered, so a window created at the default and resized afterwards keeps the wrong aspect.
+    program.SetBootSize(innerWidth, innerHeight);
+    program.SetPreview(query.get('preview'), hash, archive);
+    program.Main();
+} catch (e) {
+    boot.textContent = `boot failed: ${e}`;
+    throw e;
+}
+
+// From here the game's own loading pill reports progress.
+performance.mark('nfmw:booted');
+boot.remove();
+
+// The embedding page keeps this frame alive and swaps assets in place, which saves this whole boot.
+// Only the parent may ask, and only with a well-formed request: the payload names an asset the src
+// could have named anyway, so a hostile embedder gains nothing it did not already have.
+addEventListener('message', event => {
+    if (event.source === window || event.source !== window.parent) return;
+    const data = event.data;
+    if (!data || data.type !== 'preview' || typeof data.hash !== 'string') return;
+    if (!/^[0-9a-f]{64}$/i.test(data.hash)) return;
+
+    program.SetPreviewAsset(
+        typeof data.mode === 'string' ? data.mode : null,
+        data.hash.toLowerCase(),
+        typeof data.archive === 'string' ? data.archive : null
+    );
+});
+
+// The parent waits for this before sending anything: a message posted earlier would have arrived
+// before the listener above existed.
+window.parent.postMessage({ type: 'ready' }, '*');
+
+// The canvas is laid out by CSS but its backing store is not; SDL's emscripten backend resizes it
+// from the size forwarded here.
+function syncSize() {
+    program.Resize(innerWidth, innerHeight);
+}
+addEventListener('resize', syncSize);
+syncSize();
+
+let last = 0;
+function frame(now) {
+    requestAnimationFrame(frame);
+    // requestAnimationFrame can fire twice in one millisecond; a zero-length frame would make the
+    // game's own timing divide by zero.
+    if (now - last < 1) return;
+    last = now;
+    program.Tick();
+}
+requestAnimationFrame(frame);

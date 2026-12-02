@@ -55,6 +55,19 @@ public sealed class ShaderCompileTask : Microsoft.Build.Utilities.Task
     public string NoWgslStampFile { get; set; } = "";
 
     /// <summary>
+    /// Emit only the WGSL the browser's Tint takes (the asset-preview build, which renders through
+    /// WebGPU alone). A missing translator is then a build error rather than a warning.
+    /// </summary>
+    public bool WebGpuBrowserOnly { get; set; }
+
+    /// <summary>
+    /// The stamps of every other flavour of this tree. They are deleted once this one is written, so
+    /// switching between a full and a browser-only build recompiles instead of trusting bundles in
+    /// the other form.
+    /// </summary>
+    public ITaskItem[] OtherStampFiles { get; set; } = [];
+
+    /// <summary>
     /// The paths written, one item per bundle. An output rather than something the target globs for
     /// afterwards, because the target has to add them to <c>Compile</c> explicitly - they live under
     /// <c>obj/</c>, which the SDK's default <c>**/*.cs</c> glob excludes - and a glob would pick up
@@ -103,7 +116,11 @@ public sealed class ShaderCompileTask : Microsoft.Build.Utilities.Task
 
             try
             {
-                foreach (var bundle in ShaderBuild.CompileFile(path, line => Log.LogMessage(MessageImportance.Low, line)))
+                foreach (var bundle in ShaderBuild.CompileFile(
+                    path,
+                    line => Log.LogMessage(MessageImportance.Low, line),
+                    WebGpuBrowserOnly
+                ))
                 {
                     Directory.CreateDirectory(OutputDirectory);
                     var outputPath = Path.GetFullPath(Path.Combine(OutputDirectory, bundle.ProgramName + ".g.cs"));
@@ -176,18 +193,23 @@ public sealed class ShaderCompileTask : Microsoft.Build.Utilities.Task
             // both and be decided by whichever one MSBuild happened to compare.
             var carriesWgsl = WgslCompiler.Available;
             var achieved = carriesWgsl || NoWgslStampFile.Length == 0 ? StampFile : NoWgslStampFile;
-            var superseded = carriesWgsl ? NoWgslStampFile : StampFile;
+            // Every other flavour's stamp goes too: a tree holding the browser-only stamp beside a
+            // full one would be decided by whichever MSBuild compared, and the bundles on disk are
+            // only ever one of them.
+            var superseded = OtherStampFiles.Select(item => item.ItemSpec).Append(carriesWgsl ? NoWgslStampFile : StampFile);
 
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(achieved))!);
             File.WriteAllText(achieved, $"{DateTime.UtcNow:O}\n");
 
-            if (superseded.Length > 0
-                && !string.Equals(superseded, achieved, StringComparison.Ordinal)
-                && File.Exists(superseded))
+            foreach (var stale in superseded.Where(path => path.Length > 0).Distinct(StringComparer.Ordinal))
             {
+                if (string.Equals(stale, achieved, StringComparison.Ordinal) || !File.Exists(stale))
+
+                    continue;
+
                 try
                 {
-                    File.Delete(superseded);
+                    File.Delete(stale);
                 }
                 catch (IOException e)
                 {
@@ -195,7 +217,7 @@ public sealed class ShaderCompileTask : Microsoft.Build.Utilities.Task
                         null,
                         null,
                         null,
-                        superseded,
+                        stale,
                         0,
                         0,
                         0,

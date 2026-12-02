@@ -55,7 +55,17 @@ public static class CSharpBundleEmitter
     /// <summary>ShaderStage.Fragment is named "Pixel" in the emitted API, matching IShaderModule's vocabulary.</summary>
     private static string MemberName(ShaderStage stage) => stage == ShaderStage.Vertex ? "Vertex" : "Pixel";
 
-    public static string Emit(ProgramReflection program, IReadOnlyDictionary<ShaderStage, StageSources> sourcesByStage)
+    /// <param name="webGpuBrowserOnly">
+    /// Emit only the WGSL the browser's Tint takes. The asset-preview build renders through WebGPU
+    /// alone, and the other forms are about four fifths of a bundle's bytes - incompressible ones,
+    /// since each is already deflated - which a trimmer cannot drop: <see cref="EmitCreate"/>
+    /// names every form it emits.
+    /// </param>
+    public static string Emit(
+        ProgramReflection program,
+        IReadOnlyDictionary<ShaderStage, StageSources> sourcesByStage,
+        bool webGpuBrowserOnly = false
+    )
     {
         var sb = new IndentedStringBuilder();
         var name = program.Name;
@@ -80,8 +90,8 @@ public static class CSharpBundleEmitter
 
         using (sb.Indent())
         {
-            EmitSources(sb, program.Stages, sourcesByStage);
-            EmitCreate(sb, name, program, sourcesByStage);
+            EmitSources(sb, program.Stages, sourcesByStage, webGpuBrowserOnly);
+            EmitCreate(sb, name, program, sourcesByStage, webGpuBrowserOnly);
         }
 
         sb.Line("}");
@@ -109,7 +119,8 @@ public static class CSharpBundleEmitter
     private static void EmitSources(
         IndentedStringBuilder sb,
         IReadOnlyList<StageReflection> stages,
-        IReadOnlyDictionary<ShaderStage, StageSources> sourcesByStage
+        IReadOnlyDictionary<ShaderStage, StageSources> sourcesByStage,
+        bool webGpuBrowserOnly
     )
     {
         foreach (var stage in stages)
@@ -119,16 +130,21 @@ public static class CSharpBundleEmitter
                 continue;
 
             var member = MemberName(stage.Stage);
-            EmitSource(sb, $"{member}Hlsl", "HLSL, compiled by the D3D11 backend", sources.Hlsl);
-            EmitSource(sb, $"{member}GlslEs", "OpenGL ES 3.0 GLSL, compiled by a GLES3 context or ANGLE", sources.GlslEs);
-            EmitSource(
-                sb,
-                $"{member}Glsl330",
-                "Desktop GLSL 3.30, compiled by a core-profile desktop GL context",
-                sources.Glsl330
-            );
-            if (sources.Wgsl.Length > 0)
-                EmitSource(sb, $"{member}Wgsl", "WGSL, compiled by the WebGPU backend", sources.Wgsl);
+
+            if (!webGpuBrowserOnly)
+            {
+                EmitSource(sb, $"{member}Hlsl", "HLSL, compiled by the D3D11 backend", sources.Hlsl);
+                EmitSource(sb, $"{member}GlslEs", "OpenGL ES 3.0 GLSL, compiled by a GLES3 context or ANGLE", sources.GlslEs);
+                EmitSource(
+                    sb,
+                    $"{member}Glsl330",
+                    "Desktop GLSL 3.30, compiled by a core-profile desktop GL context",
+                    sources.Glsl330
+                );
+                if (sources.Wgsl.Length > 0)
+                    EmitSource(sb, $"{member}Wgsl", "WGSL, compiled by the WebGPU backend", sources.Wgsl);
+            }
+
             if (sources.WgslBrowser.Length > 0)
                 EmitSource(
                     sb,
@@ -194,7 +210,8 @@ public static class CSharpBundleEmitter
         IndentedStringBuilder sb,
         string name,
         ProgramReflection program,
-        IReadOnlyDictionary<ShaderStage, StageSources> sourcesByStage
+        IReadOnlyDictionary<ShaderStage, StageSources> sourcesByStage,
+        bool webGpuBrowserOnly
     )
     {
         sb.Line("/// <summary>");
@@ -216,16 +233,16 @@ public static class CSharpBundleEmitter
                     // SPIR-V, MSL and desktop GLSL are blank: see EmitSources for why they are
                     // not embedded. A backend that needs one has to restore it in both places.
                     sb.Line("ReadOnlyMemory<byte>.Empty,");
-                    sb.Line($"{member}Hlsl,");
+                    sb.Line(webGpuBrowserOnly ? "\"\"," : $"{member}Hlsl,");
                     sb.Line("\"\",");
                     sb.Line("\"\",");
-                    sb.Line($"{member}GlslEs,");
-                    sb.Line($"{member}Glsl330)");
+                    sb.Line(webGpuBrowserOnly ? "\"\"," : $"{member}GlslEs,");
+                    sb.Line(webGpuBrowserOnly ? "\"\")" : $"{member}Glsl330)");
                 }
 
                 using (sb.Indent())
                 {
-                    var hasWgsl = sources is { Wgsl.Length: > 0 };
+                    var hasWgsl = !webGpuBrowserOnly && sources is { Wgsl.Length: > 0 };
                     var hasWgslBrowser = sources is { WgslBrowser.Length: > 0 };
                     sb.Line("{");
 
