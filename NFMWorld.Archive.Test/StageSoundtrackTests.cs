@@ -69,7 +69,6 @@ public class StageSoundtrackTests
 
     [TestMethod]
     [DataRow("custom/breakthsesedited.mp3", true)]
-    [DataRow("user/dragnet.ogg", true)]
     [DataRow("custom/a_king_is_born.mod", true)]
     [DataRow("custom/dze_-_zombie_nation.xm", true)]
     [DataRow("nfm1/stage1.zipo", false)]

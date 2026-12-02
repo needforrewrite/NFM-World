@@ -66,6 +66,15 @@ public static class RaceHudView
                             ),
                             new RaceMessages(race),
                             Sx.Show(
+                                () =>
+                                {
+                                    _ = race.PresentationRevision.Value;
+
+                                    return race.TimeTrial && race.Ghosts.Count > 0;
+                                },
+                                () => new HudScaleHost(new RaceGhosts(race))
+                            ),
+                            Sx.Show(
                                 () => HudSkinRegistry.ShowDefaultMessages(race.Skin.Value)
                                       && race.Message.Length > 0
                                       && !(race.Finished.Value

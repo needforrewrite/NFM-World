@@ -1236,7 +1236,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                 StageName = stage,
                 MaxPlayers = Lobby.MaxPlayers.Value,
                 GameModeParameters = new(Lobby.GamemodeConfig.Value),
-                Bots = Lobby.SelectedGamemode.Value == DefaultGamemodes.TimeTrial ? 0 : Lobby.BotCount.Value
+                Bots = Lobby.BotCount.Value
             }
         );
         _awaitingCreatedSession = true;
@@ -1557,9 +1557,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                 Lobby.SavedRulePresets.Value = [];
             }
         }
-
-        if (id == DefaultGamemodes.TimeTrial)
-            Lobby.BotCount.Value = 0;
     }
 
     private static string? OnSaveRulePreset(string name, string? previousName)

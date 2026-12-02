@@ -58,6 +58,7 @@ public static class UiState
         public string? MusicTrack { get; set; }
         public List<HudRacer> Racers { get; } = [];
         public List<HudRacerMarker> Markers { get; } = [];
+        public List<HudGhostStanding> Ghosts { get; } = [];
         public (float X, float Y, float Z)? ClientPosition { get; set; }
         public float ClientHeading { get; set; }
         public (float X, float Z) TrackCenter { get; set; }
@@ -107,6 +108,7 @@ public static class UiState
         bool IHudData.ArrowLocked => ArrowLocked;
         bool IHudData.Spectating => Spectating;
         IReadOnlyList<HudRacer> IHudData.Racers => Racers;
+        IReadOnlyList<HudGhostStanding> IHudData.Ghosts => Ghosts;
         (float X, float Y, float Z)? IHudData.ClientPosition => ClientPosition;
         float IHudData.ClientHeading => ClientHeading;
         (float X, float Z) IHudData.TrackCenter => TrackCenter;

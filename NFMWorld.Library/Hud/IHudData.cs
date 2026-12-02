@@ -1,4 +1,5 @@
 using Maxine.Extensions.Collections;
+using NFMWorld.PluginSystem;
 
 namespace NFMWorldLibrary.Hud;
 
@@ -64,6 +65,12 @@ public interface IHudData
 
     IReadOnlyList<HudRacer> Racers { get; }
 
+    /// <summary>
+    /// Ghosts being raced in a time trial, in race order. Empty for every other mode, and for a
+    /// time trial with no ghost selected.
+    /// </summary>
+    IReadOnlyList<HudGhostStanding> Ghosts => [];
+
     // ── World-space data for overlays that draw outside the HUD skin ──────
     /// <summary>The client car's world position, when there is one.</summary>
     (float X, float Y, float Z)? ClientPosition { get; }
@@ -118,4 +125,17 @@ public readonly record struct HudRacerMarker(
     int Position,
     bool IsClient,
     bool Wasted
+);
+
+/// <summary>
+/// One ghost in a time trial. <paramref name="DeltaMilliseconds"/> is positive when the ghost is
+/// ahead of the player at the player's latest checkpoint; null when no split is comparable yet.
+/// </summary>
+[PluginVisible(Visible.IncludingAllMembersOfType)]
+public readonly record struct HudGhostStanding(
+    string Name,
+    int Position,
+    int TotalTicks,
+    int? DeltaMilliseconds,
+    bool Finished
 );

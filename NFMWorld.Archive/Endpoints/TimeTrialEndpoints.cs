@@ -9,8 +9,10 @@ namespace NFMWorld.Archive.Endpoints;
 public sealed record TimeTrialUpload(string StageHash, string CarHash, string StageName, string CarName);
 
 public sealed record TimeTrialEntry(
+    int Id,
     string Username,
     int TotalTicks,
+    int ReplayVersion,
     DateTimeOffset CreatedAt,
     string ReplayUrl
 );
@@ -217,7 +219,14 @@ public static class TimeTrialEndpoints
                         )
                         .OrderBy(t => t.TotalTicks)
                         .Take(Math.Clamp(limit ?? 100, 1, 100))
-                        .Select(t => new TimeTrialEntry(t.User.Username, t.TotalTicks, t.CreatedAt, $"/tt/replay/{t.Id}"))
+                        .Select(t => new TimeTrialEntry(
+                            t.Id,
+                            t.User.Username,
+                            t.TotalTicks,
+                            t.ReplayVersion,
+                            t.CreatedAt,
+                            $"/tt/replay/{t.Id}"
+                        ))
                         .ToListAsync(ct)
                 )
         );

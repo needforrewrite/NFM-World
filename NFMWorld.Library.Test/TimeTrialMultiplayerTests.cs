@@ -5,6 +5,7 @@ using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.DotNet;
+using NFMWorldLibrary.Files;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Util;
@@ -54,11 +55,22 @@ public class TimeTrialMultiplayerTests
         return stage;
     }
 
-    private static BaseGamemodeFactory CreateFactory(bool simulation = false)
+    private static BaseGamemodeFactory CreateFactory(
+        bool simulation = false,
+        SavedTimeTrial[]? ghosts = null,
+        string[]? ghostNames = null
+    )
     {
         TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
 
-        return GamemodeFactory.Create("nfmm/timetrial", new Dictionary<string, object> { ["simulation"] = simulation });
+        var config = new Dictionary<string, object> { ["simulation"] = simulation };
+
+        if (ghosts is not null)
+            config["ghosts"] = ghosts;
+        if (ghostNames is not null)
+            config["ghostNames"] = ghostNames;
+
+        return GamemodeFactory.Create("nfmm/timetrial", config);
     }
 
     private static byte[] Event(BaseGamemodeFactory factory, string name, params object[] args)
@@ -119,13 +131,20 @@ public class TimeTrialMultiplayerTests
         public BaseClientGamemode Client { get; }
         public ClientContext Context { get; }
 
-        public ClientRace(int localSlot = 1, bool simulation = false, int checkpoints = 2, bool multiplayer = true)
+        public ClientRace(
+            int localSlot = 1,
+            bool simulation = false,
+            int checkpoints = 2,
+            bool multiplayer = true,
+            SavedTimeTrial[]? ghosts = null,
+            string[]? ghostNames = null
+        )
         {
             BackendGameSparker.dynamic_models.Add(
                 _carName,
                 (0, new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], _carName))
             );
-            Factory = CreateFactory(simulation);
+            Factory = CreateFactory(simulation, ghosts, ghostNames);
             Context = new ClientContext(CreateStage(checkpoints), multiplayer);
             Client = (BaseClientGamemode)Factory.CreateGameMode(
                 new ClientGamemodeParameters
@@ -230,6 +249,58 @@ public class TimeTrialMultiplayerTests
         Assert.AreEqual(1, race.Context.Sent.Count, "finish is reported once, by the local slot only");
         StringAssert.Contains(race.Client.HudState.StateText ?? "", "Waiting for other players");
         Assert.IsFalse((race.Client.HudState.StateText ?? "").Contains("Press R"));
+    }
+
+    [TestMethod]
+    public void TimeTrial_IsNotAnOnlineLobbyGamemode()
+    {
+        // Time trials are singleplayer runs ranked by uploaded ghosts; a hosted race is not a
+        // valid way to produce one.
+        Assert.IsFalse(MultiplayerContentPolicy.IsAcceptedGamemode(DefaultGamemodes.TimeTrial));
+        Assert.IsFalse(MultiplayerContentPolicy.Gamemodes.Contains(DefaultGamemodes.TimeTrial));
+        Assert.IsTrue(MultiplayerContentPolicy.IsAcceptedGamemode(DefaultGamemodes.PvP));
+    }
+
+    [TestMethod]
+    public void ConfiguredGhosts_AreRacedInTheSameCarAndReportedOnTheHud()
+    {
+        var ghosts = new[] { Ghost(20), Ghost(30) };
+        using var race = new ClientRace(
+            localSlot: 0,
+            multiplayer: false,
+            ghosts: ghosts,
+            ghostNames: ["alpha", "beta"]
+        );
+
+        Assert.AreEqual(3, race.Client.NumPlayers, "the local car plus both selected ghosts");
+        Assert.AreEqual(3, race.Client.HudState.TotalRacers);
+        Assert.HasCount(2, race.Client.HudState.Ghosts);
+        CollectionAssert.AreEqual(
+            new[] { "alpha", "beta" },
+            race.Client.HudState.Ghosts.Select(ghost => ghost.Name).ToArray()
+        );
+
+        for (var i = 0; i < GamemodeUtils.CountdownInterval * 4; i++)
+            race.Client.GameTick();
+
+        Assert.AreEqual(3, race.Client.HudState.TotalRacers);
+        Assert.AreEqual(2, race.Client.HudState.Ghosts.Count);
+        Assert.IsTrue(race.Client.Players.Skip(1).All(player => player.Car is not null));
+    }
+
+    private static SavedTimeTrial Ghost(int ticks)
+    {
+        var recording = new SavedTimeTrial(
+            "test/car",
+            "test/stage",
+            new StageLoader(),
+            new Rad3d([], castsShadow: false, fileName: "test/car")
+        );
+
+        for (var i = 0; i < ticks; i++)
+            recording.DemoData.Ticks.Add(default);
+
+        return recording;
     }
 
     [TestMethod]

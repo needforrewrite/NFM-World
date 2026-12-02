@@ -402,7 +402,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
         {
             PhaseSharedState.SelectedStageName = stageName;
 
-            OpenQuickCarSelect(ssp, stageName, timeTrial: false);
+            OpenQuickCarSelect(ssp, stageName);
         };
 
         GameSparker.PushPhase(ssp, PhaseManager.Groups.Event);
@@ -483,37 +483,20 @@ public class MainMenuPhase : BaseStageRenderingPhase
 
     private void OnTTClicked()
     {
-        StageSelectPhase ssp;
-
         try
         {
-            ssp = new StageSelectPhase();
+            GameSparker.PushPhase(new TimeTrialPhase(), PhaseManager.Groups.Event);
         }
         catch (DirectoryNotFoundException ex)
         {
             Logging.Error(ex.Message);
             GameSparker.MessageWindow.ShowMessage("Stages unavailable", ex.Message);
-
-            return;
         }
-
-        ssp.StageSelected += (sender, stageName) =>
+        catch (Exception ex)
         {
-            if (ssp.CurrentStage?.Backend.Checkpoints.Count is not > 0)
-            {
-                GameSparker.MessageWindow.ShowMessage(
-                    "Time trial unavailable",
-                    "This stage has no checkpoints. Choose a stage with checkpoints to start a time trial."
-                );
-
-                return;
-            }
-
-            PhaseSharedState.SelectedStageName = stageName;
-
-            OpenQuickCarSelect(ssp, stageName, timeTrial: true);
-        };
-        GameSparker.PushPhase(ssp, PhaseManager.Groups.Event);
+            Logging.Error($"Could not open time trials: {ex}");
+            GameSparker.MessageWindow.ShowMessage("Time trials unavailable", ex.Message);
+        }
     }
 
     private void OnRocketClicked()
@@ -535,13 +518,13 @@ public class MainMenuPhase : BaseStageRenderingPhase
         ssp.StageSelected += (sender, stageName) =>
         {
             PhaseSharedState.SelectedStageName = stageName;
-            OpenQuickCarSelect(ssp, stageName, timeTrial: false, rocket: true);
+            OpenQuickCarSelect(ssp, stageName, rocket: true);
         };
 
         GameSparker.PushPhase(ssp, PhaseManager.Groups.Event);
     }
 
-    private static void OpenQuickCarSelect(StageSelectPhase source, string stageName, bool timeTrial, bool rocket = false)
+    private static void OpenQuickCarSelect(StageSelectPhase source, string stageName, bool rocket = false)
     {
         if (MenuHistory.Car is not { } car || !BackendCar.IsDrivable(car))
         {
@@ -560,17 +543,10 @@ public class MainMenuPhase : BaseStageRenderingPhase
         picker.CarSelected += (_, _) =>
         {
             var identity = MenuHistory.LastPlayed.Car;
-            var factory = timeTrial
-                ? GamemodeFactory.Create("nfmm/timetrial")
-                : rocket
-                    ? GamemodeFactory.Create("nfmm/rocket")
-                    : GamemodeFactory.Create("nfmm/pvp", new Dictionary<string, object> { ["constraint"] = "both" });
-            ClientSidePlayerInfo[] players = timeTrial
-                ? [new ClientSidePlayerInfo("MadPlayer", identity, default, false, true)
-                {
-                    CarColors = CarPaint.SavedColors(identity), Wheels = CarWheels.Get(identity)
-                }]
-                : FreePlayRoster.Create(identity, rocket: rocket);
+            var factory = rocket
+                ? GamemodeFactory.Create("nfmm/rocket")
+                : GamemodeFactory.Create("nfmm/pvp", new Dictionary<string, object> { ["constraint"] = "both" });
+            ClientSidePlayerInfo[] players = FreePlayRoster.Create(identity, rocket: rocket);
             LocalRaceHost host;
 
             try

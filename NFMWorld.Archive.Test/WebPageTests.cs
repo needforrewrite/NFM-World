@@ -1117,6 +1117,132 @@ public class WebPageTests
         }
     }
 
+    [TestMethod]
+    public async Task ModerationTimeTrials_DeleteRemovesTheRowAndItsFile()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var moderator = Browser(factory);
+        await SignUpAsync(moderator, "ttreviewer");
+
+        var (id, path) = await SeedTimeTrialAsync(factory, "ttoffender", "1st");
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            db.Users.Single(user => user.UsernameNormalized == "ttreviewer").Role =
+                NFMWorldLibrary.Multiplayer.UserRole.Moderator;
+            await db.SaveChangesAsync();
+        }
+
+        var page = await moderator.GetStringAsync("/moderation/timetrials");
+        StringAssert.Contains(page, "ttoffender");
+        StringAssert.Contains(page, "1st");
+        var token = ExtractAntiforgery(page);
+
+        var response = await moderator.PostAsync(
+            $"/moderation/timetrials?handler=Delete&id={id}",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token })
+        );
+        Assert.AreEqual(HttpStatusCode.Redirect, response.StatusCode);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            Assert.IsFalse(db.TimeTrials.Any(entry => entry.Id == id));
+        }
+
+        var storage = factory.Services.GetRequiredService<FileStorage>();
+        Assert.IsFalse(storage.Exists(path));
+    }
+
+    [TestMethod]
+    public async Task ModerationTimeTrials_ClearAllIsAdministratorOnly()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var moderator = Browser(factory);
+        await SignUpAsync(moderator, "ttmod");
+        var (_, _) = await SeedTimeTrialAsync(factory, "racer-a", "2nd");
+        var (_, _) = await SeedTimeTrialAsync(factory, "racer-b", "3rd");
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            db.Users.Single(user => user.UsernameNormalized == "ttmod").Role =
+                NFMWorldLibrary.Multiplayer.UserRole.Moderator;
+            await db.SaveChangesAsync();
+        }
+
+        var page = await moderator.GetStringAsync("/moderation/timetrials");
+        var token = ExtractAntiforgery(page);
+        var denied = await moderator.PostAsync(
+            "/moderation/timetrials?handler=DeleteAll",
+            new FormUrlEncodedContent(
+                new Dictionary<string, string> { ["__RequestVerificationToken"] = token, ["confirm"] = "DELETE" }
+            )
+        );
+        Assert.AreEqual(HttpStatusCode.NotFound, denied.StatusCode);
+
+        using var admin = Browser(factory);
+        await SignUpAsync(admin, "ttadmin");
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            db.Users.Single(user => user.UsernameNormalized == "ttadmin").Role =
+                NFMWorldLibrary.Multiplayer.UserRole.Admin;
+            await db.SaveChangesAsync();
+        }
+
+        var adminPage = await admin.GetStringAsync("/moderation/timetrials");
+        StringAssert.Contains(adminPage, "Start from a clean slate");
+        var clear = await admin.PostAsync(
+            "/moderation/timetrials?handler=DeleteAll",
+            new FormUrlEncodedContent(
+                new Dictionary<string, string>
+                {
+                    ["__RequestVerificationToken"] = ExtractAntiforgery(adminPage), ["confirm"] = "DELETE"
+                }
+            )
+        );
+        Assert.AreEqual(HttpStatusCode.Redirect, clear.StatusCode);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            Assert.AreEqual(0, db.TimeTrials.Count());
+        }
+    }
+
+    private static async Task<(int Id, string Path)> SeedTimeTrialAsync(
+        ArchiveAppFactory factory,
+        string username,
+        string stageName
+    )
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+        var stored = await storage.PutAsync(
+            System.Text.Encoding.UTF8.GetBytes($"replay-{username}"),
+            CancellationToken.None
+        );
+        var entry = new TimeTrial
+        {
+            User = new User { Username = username, UsernameNormalized = username },
+            StageHash = new string('a', 64),
+            CarHash = new string('b', 64),
+            StageName = stageName,
+            CarName = "nfmm/radicalone",
+            StoragePath = stored.RelativePath,
+            TotalTicks = 1234,
+            ReplayVersion = NFMWorldLibrary.Files.SavedTimeTrial.CURRENT_VERSION
+        };
+        db.TimeTrials.Add(entry);
+        await db.SaveChangesAsync();
+
+        return (entry.Id, stored.RelativePath);
+    }
+
     private static string ExtractAntiforgery(string html)
     {
         // Attribute order is Razor's business; match the input element and pull value out of it.

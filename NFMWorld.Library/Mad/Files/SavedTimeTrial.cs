@@ -178,6 +178,19 @@ public partial class SavedTimeTrial
         DemoData.AddEntry(entry);
     }
 
+    /// <summary>How many ticks the recorded run lasted.</summary>
+    [PluginVisible]
+    public int TickCount => DemoData.Ticks.Count;
+
+    /// <summary>How many checkpoint splits the recording carries.</summary>
+    [PluginVisible]
+    public int SplitCount => Splits.SplitTimes.Count;
+
+    /// <summary>One checkpoint split in milliseconds, or 0 when the recording has no such split.</summary>
+    [PluginVisible]
+    public long GetSplit(int index)
+        => index >= 0 && index < Splits.SplitTimes.Count ? Splits.SplitTimes[index] : 0;
+
     [PluginVisible]
     public (bool Up, bool Down, bool Left, bool Right, bool Handb)? GetTick(int tick)
     {

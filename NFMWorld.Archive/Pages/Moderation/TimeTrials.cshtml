@@ -1,0 +1,104 @@
+@page "/moderation/timetrials"
+@model NFMWorld.Archive.Pages.Moderation.TimeTrialsModel
+@{
+    ViewData["Title"] = "Moderation · Time trials";
+}
+
+<h1>Time trials</h1>
+<nav class="moderation-nav" aria-label="Moderation views">
+    <a asp-page="/Moderation/Users">Users</a>
+    <a asp-page="/Moderation/Assets">All assets</a>
+    <a asp-page="/Moderation/TimeTrials" aria-current="page">Time trials</a>
+    <a asp-page="/Moderation/StockStages">Retired stock stages</a>
+</nav>
+
+@if (Model.StatusMessage is { } message)
+{
+    <p role="status">@message</p>
+}
+
+<form method="get" asp-page="/Moderation/TimeTrials" class="moderation-search">
+    <label>Search
+        <input type="search" name="query" value="@Model.Query" placeholder="Stage, car, player or id" />
+    </label>
+    <button type="submit">Search</button>
+    @if (!string.IsNullOrWhiteSpace(Model.StageHash) || !string.IsNullOrWhiteSpace(Model.CarHash))
+    {
+        <a asp-page="/Moderation/TimeTrials">Clear board filter</a>
+    }
+</form>
+
+<p class="muted">@Model.TotalCount @(Model.TotalCount == 1 ? "submission" : "submissions")</p>
+
+@if (Model.Rows.Count == 0)
+{
+    <p class="muted">No time trials match your search.</p>
+}
+else
+{
+    <div class="overflow-auto">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Id</th>
+                    <th scope="col">Player</th>
+                    <th scope="col">Stage</th>
+                    <th scope="col">Car</th>
+                    <th scope="col">Time</th>
+                    <th scope="col">Version</th>
+                    <th scope="col">Set</th>
+                    <th scope="col"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var entry in Model.Rows)
+                {
+                    <tr>
+                        <td>@entry.Id</td>
+                        <td>@entry.User.Username</td>
+                        <td><a href="/leaderboards?stageHash=@entry.StageHash&carHash=@entry.CarHash">@entry.StageName</a></td>
+                        <td>@entry.CarName</td>
+                        <td>@TimeSpan.FromSeconds(entry.TotalTicks / (double)NFMWorldLibrary.Physics.TargetTps).ToString(@"m\:ss\.fff")</td>
+                        <td>v@(entry.ReplayVersion)@(entry.ReplayVersion == NFMWorldLibrary.Files.SavedTimeTrial.CURRENT_VERSION ? "" : " (outdated)")</td>
+                        <td>@entry.CreatedAt.ToString("yyyy-MM-dd")</td>
+                        <td class="tt-moderation-actions">
+                            <a href="/tt/replay/@entry.Id">Download</a>
+                            <form method="post" asp-page-handler="Delete" asp-route-id="@entry.Id"
+                                  asp-route-query="@Model.Query" asp-route-stageHash="@Model.StageHash"
+                                  asp-route-carHash="@Model.CarHash" asp-route-after="@Model.After"
+                                  data-tt-delete="@entry.Id">
+                                <button type="submit" class="secondary outline">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (Model.NextCursor is { } next)
+    {
+        <p>
+            <a asp-page="/Moderation/TimeTrials" asp-route-query="@Model.Query"
+               asp-route-stageHash="@Model.StageHash" asp-route-carHash="@Model.CarHash"
+               asp-route-after="@next">Next page</a>
+        </p>
+    }
+}
+
+@if (Model.IsAdmin)
+{
+    <section class="tt-danger" aria-label="Clear time trials">
+        <h2>Start from a clean slate</h2>
+        <p>
+            This deletes every submitted time trial and its replay file. Uploaded stages and cars stay.
+            The boards cannot be restored.
+        </p>
+        <form method="post" asp-page-handler="DeleteAll">
+            <label>Type DELETE to confirm
+                <input name="confirm" required pattern="DELETE" autocomplete="off" />
+            </label>
+            <button type="submit" class="secondary outline">Delete all @Model.TotalCount time trials</button>
+        </form>
+    </section>
+}

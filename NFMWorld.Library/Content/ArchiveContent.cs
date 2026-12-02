@@ -323,6 +323,15 @@ public sealed record RemoteReplay(
 
 public sealed record RemoteReplayPage(IReadOnlyList<RemoteReplay> Items, int? NextCursor);
 
+/// <summary>One ranked time on a stage/car board.</summary>
+public sealed record RemoteLeaderboardEntry(
+    int Id,
+    string Username,
+    int TotalTicks,
+    int ReplayVersion,
+    DateTimeOffset? CreatedAt = null
+);
+
 /// <summary>
 /// Read-only client for the archive's public replay list and downloads.
 /// </summary>
@@ -342,6 +351,45 @@ public sealed class ArchiveReplayClient : IDisposable
         _baseUri = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
         _ownsHttp = http is null;
         _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+    }
+
+    /// <summary>
+    /// The ranked times for one stage and car, fastest first. Outdated replay versions are
+    /// excluded by the archive, so every row can be raced as a ghost.
+    /// </summary>
+    public async Task<IReadOnlyList<RemoteLeaderboardEntry>> LeaderboardAsync(
+        string stageHash,
+        string carHash,
+        int limit,
+        CancellationToken ct
+    )
+    {
+        var url = $"tt/leaderboard?stageHash={Uri.EscapeDataString(stageHash)}"
+                  + $"&carHash={Uri.EscapeDataString(carHash)}&limit={Math.Clamp(limit, 1, 100)}";
+
+        using var response = await _http.GetAsync(new Uri(_baseUri, url), ct);
+        response.EnsureSuccessStatusCode();
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(ct));
+        var items = new List<RemoteLeaderboardEntry>();
+
+        foreach (var item in document.RootElement.EnumerateArray())
+        {
+            items.Add(
+                new RemoteLeaderboardEntry(
+                    item.GetProperty("id").GetInt32(),
+                    item.GetProperty("username").GetString() ?? "",
+                    item.GetProperty("totalTicks").GetInt32(),
+                    item.GetProperty("replayVersion").GetInt32(),
+                    item.TryGetProperty("createdAt", out var createdAt)
+                    && createdAt.ValueKind == JsonValueKind.String
+                    && createdAt.TryGetDateTimeOffset(out var date)
+                        ? date : null
+                )
+            );
+        }
+
+        return items;
     }
 
     public async Task<RemoteReplayPage> BrowseAsync(string? query, int limit, int? after, CancellationToken ct)

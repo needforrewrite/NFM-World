@@ -77,12 +77,17 @@ public static class TimeTrialUploader
             return new Prepared(null, [], "That recording could not be read.");
         }
 
-        var stageHash = replay.StageData is { } stage
-            ? StockCatalog.HashOf(StockCatalog.PackageStage(replay.StageName, stage))
-            : null;
-        var carHash = replay.CarData is { } car
-            ? StockCatalog.HashOf(StockCatalog.PackageModel(AssetKind.Car, replay.CarName, car))
-            : null;
+        // Archive content is named by the hash of its stored bytes; only local stock content
+        // needs the canonical package hashed here. Packing an archive stage first changes its
+        // hash, so the upload could never be found by the replay that ran on it.
+        var stageHash = TimeTrialIdentity.Resolve(
+            replay.StageName,
+            replay.StageData is { } stage ? () => StockCatalog.PackageStage(replay.StageName, stage) : null
+        );
+        var carHash = TimeTrialIdentity.Resolve(
+            replay.CarName,
+            replay.CarData is { } car ? () => StockCatalog.PackageModel(AssetKind.Car, replay.CarName, car) : null
+        );
 
         var submission = TimeTrialSubmissions.Record(
             completion,

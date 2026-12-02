@@ -2018,38 +2018,35 @@ public static class LobbyView
                                     width: 380,
                                     name: "Create max players"
                                 ),
-                                Sx.Show(
-                                    () => lobby.SelectedGamemode.Value != DefaultGamemodes.TimeTrial,
-                                    () => Sx.View(
-                                        style: () => Sx.Styles(
-                                            flexDirection: FlexDirection.Column,
-                                            flexShrink: 0,
-                                            gapRow: 10
-                                        ),
-                                        children:
-                                        [
-                                            FieldLabel("BOTS"),
-                                            Controls.Dropdown(
-                                                () => BotCountOptions(lobby.MaxPlayers.Value),
-                                                () => Math.Clamp(
-                                                    lobby.BotCount.Value,
+                                Sx.View(
+                                    style: () => Sx.Styles(
+                                        flexDirection: FlexDirection.Column,
+                                        flexShrink: 0,
+                                        gapRow: 10
+                                    ),
+                                    children:
+                                    [
+                                        FieldLabel("BOTS"),
+                                        Controls.Dropdown(
+                                            () => BotCountOptions(lobby.MaxPlayers.Value),
+                                            () => Math.Clamp(
+                                                lobby.BotCount.Value,
+                                                0,
+                                                Math.Max(
                                                     0,
-                                                    Math.Max(
-                                                        0,
-                                                        lobby.MaxPlayers.Value
-                                                        - 1
-                                                    )
-                                                ),
-                                                index => actions.SetBots(index),
-                                                width: 380,
-                                                name: "Create bots"
+                                                    lobby.MaxPlayers.Value
+                                                    - 1
+                                                )
                                             ),
-                                            Sx.Text(
-                                                style: () => Sx.TextStyles(fontSize: 10, foregroundColor: Theme.MenuDim),
-                                                text: () => "Bots take slots other players could join."
-                                            )
-                                        ]
-                                    )
+                                            index => actions.SetBots(index),
+                                            width: 380,
+                                            name: "Create bots"
+                                        ),
+                                        Sx.Text(
+                                            style: () => Sx.TextStyles(fontSize: 10, foregroundColor: Theme.MenuDim),
+                                            text: () => "Bots take slots other players could join."
+                                        )
+                                    ]
                                 ),
                                 ActionButton(
                                     "EDIT GAME RULES",
@@ -2116,11 +2113,8 @@ public static class LobbyView
 
         string FieldSummary()
         {
-            var humans = lobby.MaxPlayers.Value
-                         - (lobby.SelectedGamemode.Value == DefaultGamemodes.TimeTrial ? 0 : lobby.BotCount
-                             .Value);
-            humans = Math.Max(1, humans);
-            var bots = lobby.SelectedGamemode.Value == DefaultGamemodes.TimeTrial ? 0 : lobby.BotCount.Value;
+            var humans = Math.Max(1, lobby.MaxPlayers.Value - lobby.BotCount.Value);
+            var bots = lobby.BotCount.Value;
 
             return bots == 0
                 ? $"{humans} player(s) max"

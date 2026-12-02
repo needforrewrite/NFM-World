@@ -371,6 +371,10 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         hud.Opponents = 0;
         hud.Racers.Clear();
         hud.Markers.Clear();
+        hud.Ghosts.Clear();
+
+        if (gm.GamemodeId == "nfmm/timetrial")
+            hud.Ghosts.AddRange(gm.HudState.Ghosts);
         hud.ClientPosition = null;
         hud.ClientHeading = 0;
         hud.TargetCheckpoint = null;

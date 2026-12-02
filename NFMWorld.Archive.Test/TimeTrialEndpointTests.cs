@@ -128,6 +128,27 @@ public class TimeTrialEndpointTests
     }
 
     [TestMethod]
+    public async Task Leaderboard_CarriesReplayIdsAndHonoursTheLimit()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var client = factory.CreateClient();
+        await SeedCurrentAndOutdated(factory);
+
+        var entries = await client.GetFromJsonAsync<JsonElement>(
+            $"/tt/leaderboard?stageHash={Hash('a')}&carHash={Hash('b')}&limit=1"
+        );
+
+        Assert.AreEqual(1, entries.GetArrayLength());
+        var entry = entries[0];
+        Assert.IsGreaterThan(0, entry.GetProperty("id").GetInt32(), "the client needs an id to download a ghost");
+        Assert.AreEqual("current", entry.GetProperty("username").GetString());
+        Assert.AreEqual(
+            NFMWorldLibrary.Files.SavedTimeTrial.CURRENT_VERSION,
+            entry.GetProperty("replayVersion").GetInt32()
+        );
+    }
+
+    [TestMethod]
     public async Task LeaderboardPage_ListsOutdatedReplaysSeparately()
     {
         using var factory = new ArchiveAppFactory();

@@ -47,6 +47,10 @@ public partial class HudStateData
 
     [PluginVisible] public int CountdownTimer { get; set; }
 
+    /// <summary>Ghosts raced in this time trial, in race order.</summary>
+    [PluginVisible]
+    public List<HudGhostStanding> Ghosts { get; } = [];
+
     [PluginVisible]
     public double? LuaStateTextEndsAt
     {

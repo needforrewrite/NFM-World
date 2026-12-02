@@ -394,13 +394,31 @@ coverage is `CarPhysicsArcadeHookTests` and `RocketArcadeBehaviourTests`.
   per instance before the first rewrite, so changing or resetting an override restores them. The preview's
   `CarVisual` copied its polys at construction, so a live paint change copies the colours into that mesh and rebuilds
   it. Overrides persist in `data/cfg/car-colors.json`.
-- The lobby offers PvP, Time Trial and Rocket League through `GamemodeCatalog.Ids`; config controls follow the
-  selected mode.
-  Time Trial has no bots. Real remote racers remain roster players, not `IsFake` replay ghosts; they are drawn
-  translucent and driven without inter-car collisions. Saved best-run ghosts remain singleplayer-only.
-- `IGamemodeContext.IsMultiplayer` distinguishes online sessions, including solo online races, from local play.
-  Never infer this from player count. Online Time Trial restart is disabled; the server waits for every racer
-  to finish or forfeit/disconnect before completing the session.
+- The lobby offers PvP and Rocket League through `MultiplayerContentPolicy.Gamemodes`; config controls follow the
+  selected mode. **Time Trial is deliberately absent**: it is singleplayer-only and competes through archive leaders,
+  not a hosted race. The `nfmm/timetrial` server gamemode exists only for the archive validator's simulation.
+  Real remote racers in PvP remain roster players, not `IsFake` replay ghosts; they are drawn translucent and driven
+  without inter-car collisions.
+- **Time Trial hub** — `TimeTrialPhase` (`nfm-world/Mad/Gameplay/`) is one screen over the live stage preview:
+  stage list/search on the left, car strip and the selected car's top-10 archive board in the middle, per-row ghost
+  toggles and WATCH. It replaces the old stage-select → car-select flow; `MainMenuPhase.OnTTClicked` pushes it
+  directly. A board is keyed by the exact stage and car content hashes, so only that car's ghosts can be raced.
+  The hub downloads up to five selected recordings and passes them to the gamemode as `"ghosts"` (a
+  `SavedTimeTrial[]`) plus `"ghostNames"` (a `string[]`). Passing the key at all means "only these"; without it the
+  gamemode falls back to the local best run. `SavedTimeTrial.TickCount`/`SplitCount`/`GetSplit` exist so a plugin can
+  read a recording without reaching into `DemoData`.
+- **Online ghost uploads name archive content by its stored hash.** `TimeTrialIdentity.Resolve` returns
+  `archive/<sha256>`'s hash directly and only packs local stock content; repacking a downloaded archive stage
+  produced a different hash, so the submission could never find the asset it ran on.
+- **Ghost HUD** — the gamemode fills `HudStateData.Ghosts` with `HudGhostStanding` (race position, recorded ticks,
+  split delta at the player's latest checkpoint). `RacePhase` copies them to `UiState.RaceState.Ghosts`; `RaceGhosts`
+  draws the list outside the HUD skin, so every skin gets it. Deltas are positive when the ghost is ahead.
+- **Archive time-trial control** — `/leaderboards` is the public stage → car board browser; staff get a Moderate
+  link to `/moderation/timetrials`, where a moderator can delete an individual replay and an administrator can clear
+  the table (`DELETE` confirmation). Deleting a row removes its content-addressed replay file when no other row
+  references it.
+- `IGamemodeContext.IsMultiplayer` distinguishes online sessions from local play. Never infer this from player count.
+  Time Trial restart is local (`R`), because a time trial never runs through `NetworkRaceHost`.
 
 ### Plugin layout & lifecycle
 

@@ -2,12 +2,14 @@
 using JetBrains.Annotations;
 using TightPack;
 using NFMWorld.DriverInterface;
+using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Files;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.DotNet;
 using NFMWorldLibrary.Helpers;
+using NFMWorldLibrary.Hud;
 
 [assembly: Gamemode(
     Name = "Time Trial",
@@ -36,12 +38,23 @@ public class TimeTrialGamemode : PluginGamemode
     private readonly bool _simulation;
     private readonly bool _multiplayer;
 
+    private readonly List<GhostRunner> _ghosts = [];
+    private readonly SavedTimeTrial[]? _configuredGhosts;
+    private readonly string[]? _configuredGhostNames;
+
+    private sealed class GhostRunner(string name, SavedTimeTrial replay)
+    {
+        public string Name { get; } = name;
+        public SavedTimeTrial Replay { get; } = replay;
+        public int Index { get; set; }
+        public int? FinishTick { get; set; }
+    }
+
     private TimeTrialState _state;
     private int _countdown;
     private int _inner;
     private int _tick;
-    private int? _ghostFinishTick;
-    private int? _ghostIndex;
+    private int? _playerFinishTick;
     private bool _written;
 
     private SavedTimeTrial? _best;
@@ -57,6 +70,22 @@ public class TimeTrialGamemode : PluginGamemode
     {
         _simulation = Config is not null && Config.TryGetValue("simulation", out var value) && value is true;
         _multiplayer = IsMultiplayer;
+
+        // A caller that selected ghosts passes the exact set to race. The key being present
+        // (even empty) means "only these"; otherwise the local best run is replayed as before.
+
+        if (Config is not null && Config.TryGetValue("ghosts", out var ghosts))
+        {
+            _configuredGhosts = ghosts switch
+            {
+                SavedTimeTrial[] array => array,
+                IReadOnlyList<SavedTimeTrial> list => [.. list],
+                _ => []
+            };
+            _configuredGhostNames = Config.TryGetValue("ghostNames", out var names) && names is string[] strings
+                ? strings
+                : null;
+        }
     }
 
     /// <summary>A time trial still ends in a scored finish, so the standard completion UI applies.</summary>
@@ -83,8 +112,7 @@ public class TimeTrialGamemode : PluginGamemode
     private void SetupRun()
     {
         _tick = 0;
-        _ghostFinishTick = null;
-        _ghostIndex = null;
+        _playerFinishTick = null;
         _written = false;
         _timer.Reset();
 
@@ -111,7 +139,7 @@ public class TimeTrialGamemode : PluginGamemode
         }
 
         SetupPlayer();
-        SetupGhost();
+        SetupGhosts();
         UpdatePosition();
     }
 
@@ -273,11 +301,12 @@ public class TimeTrialGamemode : PluginGamemode
             HudState.LapTime = (int)_timer.Elapsed.TotalMilliseconds;
 
             _current?.RecordTick(car);
-            ApplyGhost();
+            ApplyGhosts();
 
             if (car.CurrentLap >= CurrentStage.Nlaps)
             {
                 _state = TimeTrialState.Finished;
+                _playerFinishTick = _tick;
                 car.CarPhysics.Halted = true;
                 SendServerEvent<ClientToServerEvent>(new FinishedEvent());
                 _timer.Stop();
@@ -328,6 +357,8 @@ public class TimeTrialGamemode : PluginGamemode
         HudState.TotalRacers = 1;
         HudState.StateText = "";
         HudState.StateTextEndsAt = null;
+        HudState.Ghosts.Clear();
+        _ghosts.Clear();
         ClientCallbacks.ResetCheckpointGlow();
 
         if (_simulation || ClientPlayer?.Car is not { } car)
@@ -342,43 +373,79 @@ public class TimeTrialGamemode : PluginGamemode
     }
 
     /// <summary>
-    /// Adds a translucent copy of the player's car that replays the saved best run.
+    /// Adds a translucent copy of the player's car for each selected ghost. A caller that passed
+    /// a ghost list gets exactly that list; otherwise the local best run is the only ghost.
     /// </summary>
-    private void SetupGhost()
+    private void SetupGhosts()
     {
-        if (_multiplayer || _simulation || _best is null || ClientPlayer?.Car is not { } source)
+        if (_multiplayer || _simulation || ClientPlayer?.Car is not { } source)
 
             return;
 
-        var ghostIndex = Players.Count;
-        var ghostCar = new BackendCar(source, ghostIndex, false) { CurrentLap = 0, DamagesStageObjects = false };
-        Players.Add(new ClientSidePlayer(source.Player, ghostIndex, isFake: true) { Car = ghostCar });
-        _ghostIndex = ghostIndex;
+        var runs = new List<(string Name, SavedTimeTrial Replay)>();
 
-        ClientCallbacks.GetClientCarCallbacks(ghostCar).AlphaOverride = 0.5f;
+        if (_configuredGhosts is { } configured)
+        {
+            for (var i = 0; i < configured.Length; i++)
+            {
+                var name = _configuredGhostNames is { } names && i < names.Length && names[i].Length > 0
+                    ? names[i]
+                    : $"Ghost {i + 1}";
+
+                runs.Add((name, configured[i]));
+            }
+        }
+        else if (_best is not null)
+        {
+            runs.Add(("Best", _best));
+        }
+
+        foreach (var (name, replay) in runs)
+        {
+            if (replay.TickCount == 0)
+
+                continue;
+
+            var ghostIndex = Players.Count;
+            var ghostCar = new BackendCar(source, ghostIndex, false) { CurrentLap = 0, DamagesStageObjects = false };
+            var info = new ClientSidePlayerInfo(name, source.Player.CarName, source.Player.Color, false, false)
+            {
+                CarColors = source.Player.CarColors,
+                Wheels = source.Player.Wheels
+            };
+            Players.Add(new ClientSidePlayer(info, ghostIndex, isFake: true) { Car = ghostCar });
+            _ghosts.Add(new GhostRunner(name, replay) { Index = ghostIndex });
+
+            ClientCallbacks.GetClientCarCallbacks(ghostCar).AlphaOverride = 0.5f;
+        }
     }
 
-    private void ApplyGhost()
+    private void ApplyGhosts()
     {
-        if (_best is null || _ghostIndex is not { } index || index >= Players.Count || _ghostFinishTick is not null)
+        if (_simulation)
 
             return;
 
-        if (Players[index].Car is not { } ghostCar)
-
-            return;
-
-        if (_best.GetTick(_tick) is { } controls)
-            ghostCar.Control.Decode(controls);
-
-        FixHoopHelper.HandleFixHoops(CurrentStage, ghostCar);
-        CheckPointHelper.HandleCheckPoint(CurrentStage, ghostCar);
-        ghostCar.Drive(CurrentStage);
-
-        if (ghostCar.CurrentLap >= CurrentStage.Nlaps)
+        foreach (var ghost in _ghosts)
         {
-            _ghostFinishTick = _tick;
-            ghostCar.CarPhysics.Halted = true;
+            if (ghost.FinishTick is not null
+                || ghost.Index >= Players.Count
+                || Players[ghost.Index].Car is not { } ghostCar)
+
+                continue;
+
+            if (ghost.Replay.GetTick(_tick) is { } controls)
+                ghostCar.Control.Decode(controls);
+
+            FixHoopHelper.HandleFixHoops(CurrentStage, ghostCar);
+            CheckPointHelper.HandleCheckPoint(CurrentStage, ghostCar);
+            ghostCar.Drive(CurrentStage);
+
+            if (ghostCar.CurrentLap >= CurrentStage.Nlaps)
+            {
+                ghost.FinishTick = _tick;
+                ghostCar.CarPhysics.Halted = true;
+            }
         }
     }
 
@@ -390,40 +457,108 @@ public class TimeTrialGamemode : PluginGamemode
                 CheckPointHelper.CalculatePositions(CurrentStage, Players);
             HudState.TotalRacers = Players.Count;
             HudState.Position = ClientPlayer?.Car is { } own ? own.Placement + 1 : 0;
+            HudState.Ghosts.Clear();
 
             return;
         }
 
-        HudState.Position = 1;
+        HudState.Position = 0;
         HudState.TotalRacers = 1;
+        HudState.Ghosts.Clear();
 
-        if (ClientPlayer?.Car is not { } car
-            || _ghostIndex is not { } index
-            || index >= Players.Count
-            || Players[index].Car is not { } ghost)
+        if (ClientPlayer?.Car is not { } car)
 
             return;
-        HudState.TotalRacers = 2;
 
-        if (_ghostFinishTick is { } finished)
-            HudState.Position = car.CurrentLap >= CurrentStage.Nlaps && finished == _tick ? 1 : 2;
-        else if (car.CurrentLap < CurrentStage.Nlaps)
+        var racers = new List<(BackendCar Car, int? Finish)>
         {
-            if (car.TotalCheckpoint != ghost.TotalCheckpoint)
-                HudState.Position = car.TotalCheckpoint > ghost.TotalCheckpoint ? 1 : 2;
-            else if (car.CurrentCheckpoint < CurrentStage.Checkpoints.Count)
-            {
-                var next = CurrentStage.Checkpoints[car.CurrentCheckpoint].Position;
-                var dx = (double)(car.Position.X - next.X);
-                var dz = (double)(car.Position.Z - next.Z);
-                var ghostDx = (double)(ghost.Position.X - next.X);
-                var ghostDz = (double)(ghost.Position.Z - next.Z);
-                HudState.Position = dx * dx + dz * dz <= ghostDx * ghostDx + ghostDz * ghostDz ? 1 : 2;
-            }
+            (car, _playerFinishTick)
+        };
+
+        foreach (var ghost in _ghosts)
+        {
+            if (ghost.Index < Players.Count && Players[ghost.Index].Car is { } ghostCar)
+                racers.Add((ghostCar, ghost.FinishTick));
         }
 
-        car.Placement = HudState.Position - 1;
-        ghost.Placement = 1 - car.Placement;
+        foreach (var racer in racers)
+        {
+            var ahead = 0;
+
+            foreach (var other in racers)
+            {
+                if (!ReferenceEquals(other.Car, racer.Car) && AheadOf(other.Car, other.Finish, racer.Car, racer.Finish))
+                    ahead++;
+            }
+
+            racer.Car.Placement = ahead;
+        }
+
+        HudState.TotalRacers = racers.Count;
+        HudState.Position = car.Placement + 1;
+
+        // A delta is only meaningful at a split both runs have reached; before the first
+        // checkpoint the rows still show the ghost and its recorded time.
+        var playerSplits = _current?.SplitCount ?? 0;
+        var playerSplit = playerSplits > 0 ? _current!.GetSplit(playerSplits - 1) : 0;
+
+        foreach (var ghost in _ghosts)
+        {
+            if (ghost.Index >= Players.Count || Players[ghost.Index].Car is not { } ghostCar)
+
+                continue;
+
+            int? delta = null;
+
+            if (playerSplits > 0
+                && ghostCar.TotalCheckpoint >= playerSplits
+                && ghost.Replay.SplitCount >= playerSplits)
+                delta = (int)(playerSplit - ghost.Replay.GetSplit(playerSplits - 1));
+            else if (_playerFinishTick is { } playerFinish && ghost.FinishTick is { } ghostFinish)
+                delta = (int)((playerFinish - ghostFinish) * 1000.0 / Physics.TargetTps);
+
+            HudState.Ghosts.Add(
+                new HudGhostStanding(
+                    ghost.Name,
+                    ghostCar.Placement + 1,
+                    ghost.FinishTick ?? _tick,
+                    delta,
+                    ghost.FinishTick is not null
+                )
+            );
+        }
+    }
+
+    /// <summary>Race order for a time trial: finished first by time, then distance to the next gate.</summary>
+    private bool AheadOf(BackendCar a, int? aFinish, BackendCar b, int? bFinish)
+    {
+        if (aFinish is { } aTicks && bFinish is { } bTicks)
+
+            return aTicks < bTicks;
+        if (aFinish is not null)
+
+            return true;
+        if (bFinish is not null)
+
+            return false;
+        if (a.CurrentLap != b.CurrentLap)
+
+            return a.CurrentLap > b.CurrentLap;
+        if (a.TotalCheckpoint != b.TotalCheckpoint)
+
+            return a.TotalCheckpoint > b.TotalCheckpoint;
+        if (a.CurrentCheckpoint >= CurrentStage.Checkpoints.Count
+            || b.CurrentCheckpoint >= CurrentStage.Checkpoints.Count)
+
+            return false;
+
+        var next = CurrentStage.Checkpoints[a.CurrentCheckpoint].Position;
+        var ax = (double)(a.Position.X - next.X);
+        var az = (double)(a.Position.Z - next.Z);
+        var bx = (double)(b.Position.X - next.X);
+        var bz = (double)(b.Position.Z - next.Z);
+
+        return ax * ax + az * az <= bx * bx + bz * bz;
     }
 
     /// <summary>

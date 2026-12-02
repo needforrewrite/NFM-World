@@ -1,89 +1,160 @@
 @page
 @model NFMWorld.Archive.Pages.LeaderboardsModel
+@using NFMWorldLibrary.Files
 @{
     ViewData["Title"] = "Time trials";
+    var viewer = ViewData["Viewer"] as NFMWorld.Archive.Pages.ViewerState;
+    var selectedStage = Model.SelectedStage;
+    var selectedCar = Model.SelectedCar;
+    var personalBest = ViewData["PersonalBest"] as NFMWorld.Archive.Data.TimeTrial;
 }
 
 <h1>Time trials</h1>
 
-@if (Model.Boards.Count == 0)
+@if (Model.ModerationMessage is { } moderationMessage)
+{
+    <p role="status">@moderationMessage</p>
+}
+
+@if (Model.Stages.Count == 0)
 {
     <p class="muted">No verified time trials yet.</p>
 }
 else
 {
-    <form method="get" class="filter-form">
-        <label>Stage
-            <select name="stageHash" onchange="this.form.carHash.value='';this.form.submit()">
-                @foreach (var board in Model.Boards.GroupBy(b => (b.StageHash, b.StageName)))
-                {
-                    <option value="@board.Key.StageHash" selected="@(Model.StageHash == board.Key.StageHash)">@board.Key.StageName</option>
-                }
-            </select>
-        </label>
-        <label>Car
-            <select name="carHash" onchange="this.form.submit()">
-                @foreach (var board in Model.Boards.Where(b => b.StageHash == Model.StageHash))
-                {
-                    <option value="@board.CarHash" selected="@(Model.CarHash == board.CarHash)">@board.CarName</option>
-                }
-            </select>
-        </label>
-        <button type="submit">Show</button>
-    </form>
+    <div class="tt-layout">
+        <aside class="tt-stages" aria-label="Stages with time trials">
+            <form method="get" action="/leaderboards" class="tt-search">
+                <label for="tt-query">Find a stage</label>
+                <input id="tt-query" name="query" type="search" value="@Model.Query" placeholder="Stage, car or player" />
+                <button type="submit">Search</button>
+            </form>
 
-    @if (Model.Entries.Count == 0)
-    {
-        <p class="muted">No ranked times on this board yet.</p>
-    }
-    else
-    {
-        <div class="overflow-auto">
-            <table>
-                <thead>
-                    <tr><th scope="col">#</th><th scope="col">Player</th><th scope="col">Time</th><th scope="col">Set</th><th scope="col">Replay</th></tr>
-                </thead>
-                <tbody>
-                    @for (var i = 0; i < Model.Entries.Count; i++)
-                    {
-                        var entry = Model.Entries[i];
-                        <tr>
-                            <td>@(i + 1)</td>
-                            <td>@entry.User.Username</td>
-                            <td>@TimeSpan.FromSeconds(entry.TotalTicks / (double)NFMWorldLibrary.Physics.TargetTps).ToString(@"m\:ss\.fff")</td>
-                            <td>@entry.CreatedAt.ToString("yyyy-MM-dd")</td>
-                            <td><a href="/tt/replay/@entry.Id">Replay</a></td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
+            <h2 class="tt-heading">Stages</h2>
+            <ul class="tt-stage-list">
+                @foreach (var stage in Model.Stages)
+                {
+                    <li>
+                        <a href="/leaderboards?stageHash=@stage.Hash@(string.IsNullOrWhiteSpace(Model.Query) ? "" : "&query=" + Uri.EscapeDataString(Model.Query))"
+                           aria-current="@(stage.Hash == Model.StageHash ? "page" : null)">
+                            <span class="tt-stage-name">@stage.Name</span>
+                            <span class="tt-stage-meta">@stage.Count @(stage.Count == 1 ? "run" : "runs")</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        </aside>
 
-    @if (Model.OutdatedEntries.Count > 0)
-    {
-        <h2>Outdated replays</h2>
-        <p class="muted">
-            Recorded before a physics update. They are not ranked, and may not play back correctly.
-        </p>
-        <div class="overflow-auto">
-            <table>
-                <thead>
-                    <tr><th scope="col">Player</th><th scope="col">Time</th><th scope="col">Set</th><th scope="col">Version</th><th scope="col">Replay</th></tr>
-                </thead>
-                <tbody>
-                    @foreach (var entry in Model.OutdatedEntries)
+        <section class="tt-board" aria-label="Leaderboard">
+            @if (selectedStage is not null)
+            {
+                <header class="tt-board-header">
+                    <div>
+                        <h2>@selectedStage.Name</h2>
+                        <p class="muted">One board per car. A time only ranks against the same car.</p>
+                    </div>
+                    @if (viewer?.IsStaff == true)
                     {
-                        <tr>
-                            <td>@entry.User.Username</td>
-                            <td>@TimeSpan.FromSeconds(entry.TotalTicks / (double)NFMWorldLibrary.Physics.TargetTps).ToString(@"m\:ss\.fff")</td>
-                            <td>@entry.CreatedAt.ToString("yyyy-MM-dd")</td>
-                            <td>v@(entry.ReplayVersion) (outdated)</td>
-                            <td><a href="/tt/replay/@entry.Id">Replay</a></td>
-                        </tr>
+                        <a class="secondary outline" role="button" href="/moderation/timetrials?stageHash=@selectedStage.Hash">Moderate</a>
                     }
-                </tbody>
-            </table>
-        </div>
-    }
+                </header>
+
+                @if (Model.Cars.Count == 0)
+                {
+                    <p class="muted">No times on this stage yet.</p>
+                }
+                else
+                {
+                    <nav class="tt-cars" aria-label="Cars on this stage">
+                        @foreach (var car in Model.Cars)
+                        {
+                            <a href="/leaderboards?stageHash=@selectedStage.Hash&carHash=@car.Hash"
+                               aria-current="@(car.Hash == Model.CarHash ? "page" : null)">
+                                <span>@car.Name</span>
+                                <small>@car.Count @(car.Count == 1 ? "run" : "runs")</small>
+                            </a>
+                        }
+                    </nav>
+
+                    @if (selectedCar is not null)
+                    {
+                        <div class="tt-board-title">
+                            <h3>@selectedCar.Name</h3>
+                            <span class="muted">@Model.Entries.Count ranked</span>
+                        </div>
+
+                        @if (Model.Entries.Count == 0)
+                        {
+                            <p class="muted">No ranked times on this board yet. Outdated replays are listed below and are still watchable.</p>
+                        }
+                        else
+                        {
+                            <div class="overflow-auto">
+                                <table class="tt-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">#</th>
+                                            <th scope="col">Player</th>
+                                            <th scope="col">Time</th>
+                                            <th scope="col">Set</th>
+                                            <th scope="col">Replay</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @for (var i = 0; i < Model.Entries.Count; i++)
+                                        {
+                                            var entry = Model.Entries[i];
+                                            var current = personalBest is not null && entry.Id == personalBest.Id;
+                                            <tr class="@(current ? "tt-personal" : null)">
+                                                <td>@(i + 1)</td>
+                                                <td>@entry.User.Username@(current ? " (you)" : "")</td>
+                                                <td>@TimeSpan.FromSeconds(entry.TotalTicks / (double)NFMWorldLibrary.Physics.TargetTps).ToString(@"m\:ss\.fff")</td>
+                                                <td>@entry.CreatedAt.ToString("yyyy-MM-dd")</td>
+                                                <td><a href="/tt/replay/@entry.Id">Download</a></td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+
+                        @if (Model.OutdatedEntries.Count > 0)
+                        {
+                            <details class="tt-outdated">
+                                <summary>Outdated replays (@Model.OutdatedEntries.Count)</summary>
+                                <p class="muted">
+                                    Recorded before a physics update. They are not ranked and are not offered as ghosts.
+                                </p>
+                                <div class="overflow-auto">
+                                    <table class="tt-table">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Player</th>
+                                                <th scope="col">Time</th>
+                                                <th scope="col">Set</th>
+                                                <th scope="col">Version</th>
+                                                <th scope="col">Replay</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var entry in Model.OutdatedEntries)
+                                            {
+                                                <tr>
+                                                    <td>@entry.User.Username</td>
+                                                    <td>@TimeSpan.FromSeconds(entry.TotalTicks / (double)NFMWorldLibrary.Physics.TargetTps).ToString(@"m\:ss\.fff")</td>
+                                                    <td>@entry.CreatedAt.ToString("yyyy-MM-dd")</td>
+                                                    <td>v@(entry.ReplayVersion)</td>
+                                                    <td><a href="/tt/replay/@entry.Id">Download</a></td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </details>
+                        }
+                    }
+                }
+            }
+        </section>
+    </div>
 }
