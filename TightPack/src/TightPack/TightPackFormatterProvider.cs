@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace TightPack;
 
@@ -184,6 +185,19 @@ public static class TightPackFormatterProvider
     private static bool Resolve<T>([NotNullWhen(true)] out TightPackFormatter<T>? formatter)
     {
         if (s_formatters.TryGetValue(typeof(T), out object? boxed))
+        {
+            formatter = (TightPackFormatter<T>)boxed;
+
+            return true;
+        }
+
+        // A generated type registers its own formatter from its static constructor, which has not
+        // run if nothing has touched the type yet - a lookup can be the first thing to name it. Run
+        // it and look again, rather than fall through to a formatter built by reflection: that one
+        // does not exist in an ahead-of-time build, which cannot see the instantiation.
+        RuntimeHelpers.RunClassConstructor(typeof(T).TypeHandle);
+
+        if (s_formatters.TryGetValue(typeof(T), out boxed))
         {
             formatter = (TightPackFormatter<T>)boxed;
 

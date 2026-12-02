@@ -872,6 +872,15 @@ internal static class TypeParser
                     + $"new global::TightPack.TightPackableFormatter<{named.ToDisplayString(FullyQualified)}>());"
                 );
             }
+            else if (argument.TypeKind == TypeKind.Enum)
+            {
+                // The provider would build this one by reflection, which an ahead-of-time build
+                // has no instantiation for.
+                model.DependentFormatters.Add(
+                    "global::TightPack.TightPackFormatterProvider.Register("
+                    + $"new global::TightPack.Formatters.EnumFormatter<{argument.ToDisplayString(FullyQualified)}>());"
+                );
+            }
         }
     }
 
