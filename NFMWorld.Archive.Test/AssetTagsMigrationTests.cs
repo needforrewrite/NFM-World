@@ -30,6 +30,8 @@ public class AssetTagsMigrationTests
         await AssetTags.BackfillAsync(db, CancellationToken.None);
         await AssetTags.BackfillAsync(db, CancellationToken.None);
         var asset = await db.Assets.SingleAsync();
+        Assert.AreEqual(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), asset.CreatedAt);
+        Assert.IsNull(asset.UpdatedAt);
         Assert.AreEqual("#ПРИВЕТ", asset.Tags);
         Assert.AreEqual(
             1,

@@ -60,12 +60,11 @@ public partial class StageEditorPhase
         // Rebuild ScenePieces list
         var newPieces = snapshot.Pieces.Select(s =>
             {
-                var existing = ActiveTab.ScenePieces.FirstOrDefault(p => p.Obj == s.Obj);
+                var existing = ActiveTab.ScenePieces.GetValueOrDefault(s.Id);
 
-                if (existing != null)
+                if (existing is not null && existing.Obj == s.Obj)
                 {
-                    existing.Position = s.Piece.Position;
-                    existing.Rotation = s.Piece.Rotation;
+                    existing.PiecePlacement = s.Piece;
 
                     return existing;
                 }
@@ -78,7 +77,7 @@ public partial class StageEditorPhase
 
                 return inst;
             }
-        );
+        ).ToArray();
 
         ActiveTab.ScenePieces.Clear();
         ActiveTab.ScenePieces.AddRange(newPieces);

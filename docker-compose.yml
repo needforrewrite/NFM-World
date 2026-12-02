@@ -38,6 +38,7 @@ services:
       # Only this process may write ratings, and the lobby is the only party given its key.
       Archive__TrustedServerKeys: ${ARCHIVE_TRUSTED_KEYS:?set ARCHIVE_TRUSTED_KEYS in .env}
       Archive__PublicBaseUrl: ${ARCHIVE_PUBLIC_URL:-http://localhost:8080}
+      Archive__ThumbnailBrowserEndpoint: "http://127.0.0.1:9222"
       # Optional edge purge: without it a hidden or deleted upload stays cached until its TTL.
       Archive__CloudflareZoneId: ${ARCHIVE_CLOUDFLARE_ZONE_ID:-}
       Archive__CloudflareApiToken: ${ARCHIVE_CLOUDFLARE_API_TOKEN:-}
@@ -54,6 +55,19 @@ services:
     volumes:
       # SQLite database and uploaded files. Losing this loses every account and rating.
       - archive-data:/data
+
+  thumbnail-browser:
+    build:
+      context: .
+      dockerfile: NFMWorld.Archive/Dockerfile
+      target: thumbnail-browser
+    init: true
+    restart: unless-stopped
+    network_mode: "service:archive"
+    depends_on:
+      archive:
+        condition: service_started
+        restart: true
 
   game-master:
     build:

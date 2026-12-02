@@ -21,7 +21,7 @@
 else if (Model.IsSignedIn)
 {
     <h2>Create a clan</h2>
-    <form method="post" asp-page-handler="Create" class="grid filter-form">
+    <form method="post" asp-page-handler="Create" class="filter-form">
         <label>Name<input asp-for="ClanName" /></label>
         <label>Tag<input asp-for="Tag" maxlength="6" /></label>
         <button type="submit">Create</button>

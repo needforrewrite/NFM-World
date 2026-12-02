@@ -9,12 +9,13 @@
 }
 
 <h1>@title</h1>
-<p>
-    <a href="/moderation/assets?pending=true" aria-current="@(Model.PendingOnly ? "page" : null)">Pending verification</a> ·
-    <a href="/moderation/assets?removed=true" aria-current="@(Model.RemovedOnly ? "page" : null)">Rejected and taken down</a> ·
-    <a href="/moderation/assets" aria-current="@(!Model.PendingOnly && !Model.RemovedOnly ? "page" : null)">All assets</a> ·
+<nav class="moderation-nav" aria-label="Moderation views">
+    <a asp-page="/Moderation/Users">Users</a>
+    <a href="/moderation/assets?pending=true" aria-current="@(Model.PendingOnly ? "page" : null)">Pending verification</a>
+    <a href="/moderation/assets?removed=true" aria-current="@(Model.RemovedOnly ? "page" : null)">Rejected and taken down</a>
+    <a href="/moderation/assets" aria-current="@(!Model.PendingOnly && !Model.RemovedOnly ? "page" : null)">All assets</a>
     <a asp-page="/Moderation/StockStages">Retired stock stages</a>
-</p>
+</nav>
 
 @if (Model.ReviewMessage is { } message)
 {
@@ -93,23 +94,25 @@
                     <td>@asset.Type</td>
                     <td>@(asset.Owner?.Username ?? "—")</td>
                     <td>
-                        @asset.ReviewStatus.ReviewLabel()
-                        <a asp-page-handler="ReviewFile" asp-route-id="@asset.Id" asp-route-hash="@asset.ContentHash">Download for review</a>
-                        @if (asset.ReviewStatus != AssetReviewStatus.Verified)
-                        {
-                            <form method="post" asp-page-handler="Verify" asp-all-route-data="@actionRoute">
-                                <input name="hash" type="hidden" value="@asset.ContentHash" />
-                                <button type="submit" class="secondary outline">Verify</button>
-                            </form>
-                        }
-                        @if (asset.ReviewStatus != AssetReviewStatus.Rejected)
-                        {
-                            <form method="post" asp-page-handler="Reject" asp-all-route-data="@actionRoute"
-                                  data-asset-confirmation="reject" data-asset-name="@asset.Name">
-                                <input name="hash" type="hidden" value="@asset.ContentHash" />
-                                <button type="submit" class="secondary outline">Reject</button>
-                            </form>
-                        }
+                        <div>@asset.ReviewStatus.ReviewLabel()</div>
+                        <div class="review-actions">
+                            <a asp-page-handler="ReviewFile" asp-route-id="@asset.Id" asp-route-hash="@asset.ContentHash">Download for review</a>
+                            @if (asset.ReviewStatus != AssetReviewStatus.Verified)
+                            {
+                                <form method="post" asp-page-handler="Verify" asp-all-route-data="@actionRoute">
+                                    <input name="hash" type="hidden" value="@asset.ContentHash" />
+                                    <button type="submit" class="secondary outline">Verify</button>
+                                </form>
+                            }
+                            @if (asset.ReviewStatus != AssetReviewStatus.Rejected)
+                            {
+                                <form method="post" asp-page-handler="Reject" asp-all-route-data="@actionRoute"
+                                      data-asset-confirmation="reject" data-asset-name="@asset.Name">
+                                    <input name="hash" type="hidden" value="@asset.ContentHash" />
+                                    <button type="submit" class="secondary outline">Reject</button>
+                                </form>
+                            }
+                        </div>
                     </td>
                     <td>@(asset.IsTakedown ? "yes" : "no")</td>
                     <td>

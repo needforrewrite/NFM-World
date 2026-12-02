@@ -12,7 +12,7 @@
 }
 else
 {
-    <form method="get" class="grid filter-form">
+    <form method="get" class="filter-form">
         <label>Stage
             <select name="stageHash" onchange="this.form.carHash.value='';this.form.submit()">
                 @foreach (var board in Model.Boards.GroupBy(b => (b.StageHash, b.StageName)))

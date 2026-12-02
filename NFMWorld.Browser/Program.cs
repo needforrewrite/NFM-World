@@ -113,6 +113,23 @@ public static partial class Program
     /// game as usual.
     /// </summary>
     private static NFMWorld.Gameplay.ArchivePreviewRequest? _preview;
+    private static bool _thumbnailMode;
+    private static byte[]? _thumbnailEditorSource;
+
+    [JSExport]
+    public static void SetThumbnailMode(bool enabled) => _thumbnailMode = enabled;
+
+    [JSExport]
+    public static void SetThumbnailEditorSource(byte[] source) => _thumbnailEditorSource = source;
+
+    [JSExport]
+    public static void MoveThumbnailCamera(float forward, float strafe, float rise, float dx, float dy, float elapsed, bool boost)
+        => (GameSparker.Phases.Root as NFMWorld.Gameplay.ArchivePreviewPhase)
+            ?.MoveThumbnailCamera(forward, strafe, rise, dx, dy, elapsed, boost);
+
+    [JSExport]
+    public static void ResetThumbnailCamera()
+        => (GameSparker.Phases.Root as NFMWorld.Gameplay.ArchivePreviewPhase)?.ResetThumbnailCamera();
 
     /// <summary>
     /// Records the preview page's request. Called immediately before <see cref="Main"/>, like
@@ -125,6 +142,8 @@ public static partial class Program
     public static void SetPreview(string? mode, string? hash, string? archiveUrl)
     {
         _preview = NFMWorld.Gameplay.ArchivePreviewRequest.Parse(mode, hash, archiveUrl);
+        if (_preview is not null)
+            _preview = _preview with { Thumbnail = _thumbnailMode };
     }
 
     /// <summary>
@@ -140,8 +159,18 @@ public static partial class Program
 
             return;
         if (NFMWorld.Gameplay.ArchivePreviewRequest.Parse(mode, hash, archiveUrl) is { } request)
-            _nextPreview = request;
+            _nextPreview = request with { Thumbnail = _thumbnailMode };
     }
+
+    [JSExport]
+    public static int ThumbnailStatus()
+        => GameSparker.Phases.Root is NFMWorld.Gameplay.ArchivePreviewPhase preview
+            ? preview.ThumbnailFailed ? -1 : preview.ThumbnailReady ? 1 : 0
+            : 0;
+
+    [JSExport]
+    public static string ThumbnailLayout()
+        => (GameSparker.Phases.Root as NFMWorld.Gameplay.ArchivePreviewPhase)?.ThumbnailLayout() ?? "[]";
 
     /// <summary>
     /// The asset to swap to, applied at the start of a frame rather than from the message handler:
@@ -272,10 +301,15 @@ public static partial class Program
             Step("Initialize");
             _game.Initialize();
             Step(_preview is null ? "LoadContent" : "LoadContentPreview");
+
             if (_preview is null)
                 _game.LoadContent();
             else
-                _game.LoadContentPreview(_preview);
+            {
+                var source = _thumbnailEditorSource;
+                _thumbnailEditorSource = null;
+                _game.LoadContentPreview(_preview with { ThumbnailEditorSource = source });
+            }
 
             Step("booted");
             _clock = Stopwatch.StartNew();

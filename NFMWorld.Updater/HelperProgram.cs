@@ -4,7 +4,7 @@ namespace NFMWorld.Updates;
 
 internal static class HelperProgram
 {
-    internal static async Task<int> Main(string[] args)
+    internal static async Task<int> RunAsync(string[] args, InstallProgress progress)
     {
         try
         {
@@ -55,7 +55,9 @@ internal static class HelperProgram
 
                     return 0;
 
-                return await CommitAndRestart(root, payload, options, next, game, launcher);
+                progress.Begin(root, old, options.Target);
+
+                return await CommitAndRestart(root, payload, options, next, game, launcher, progress);
             }
             finally
             {
@@ -95,7 +97,11 @@ internal static class HelperProgram
         catch (Exception ex)
         {
             Console.Error.WriteLine(ex);
-            Status("ERROR " + SingleLine(ex is OperationCanceledException ? "The update timed out." : ex.Message));
+            var message = SingleLine(ex is OperationCanceledException ? "The update timed out." : ex.Message);
+            if (progress.Window.IsCompletedSuccessfully)
+                progress.Fail(message, null);
+            else
+                Status("ERROR " + message);
 
             return 1;
         }
@@ -172,7 +178,8 @@ internal static class HelperProgram
         Options options,
         InstallManifest next,
         Process game,
-        Process? launcher
+        Process? launcher,
+        InstallProgress progress
     )
     {
         string? prefix = null;
@@ -182,6 +189,7 @@ internal static class HelperProgram
         try
         {
             prefix = InstallLayout.StatePrefix(root);
+            Log($"Installing {options.Target} over {options.Current}.");
             using var exitDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             await game.WaitForExitAsync(exitDeadline.Token);
             if (launcher is not null)
@@ -194,12 +202,14 @@ internal static class HelperProgram
                 throw new IOException("The game did not exit cleanly.");
             using var lease = InstallLayout.Lease(prefix, exclusive: true);
 
+            progress.Report("Checking the installation...", null);
+
             if (InstallLayout.CanonicalRoot(root) != root)
 
                 throw new IOException("The installation moved during the update.");
             InstallLayout.VerifyStartup(root, options.Current, options.Rid);
             var old = InstallLayout.VerifyInstall(root, options.Current, options.Rid);
-            InstallTransaction.Apply(root, payload, old, next, Log);
+            InstallTransaction.Apply(root, payload, old, next, Log, progress: progress.ReportFiles);
             restartTag = options.Target;
         }
         catch (Exception ex)
@@ -214,12 +224,15 @@ internal static class HelperProgram
 
                 return 1;
 
+            progress.Report(failed ? "Checking the previous version..." : "Checking the updated game...", failed ? null : 95);
+
             using (InstallLayout.Lease(prefix, exclusive: true))
             {
                 InstallLayout.VerifyStartup(root, restartTag, options.Rid);
                 InstallLayout.VerifyInstall(root, restartTag, options.Rid);
             }
 
+            progress.Report(failed ? "Reopening the previous version..." : "Reopening NFM World...", failed ? null : 100);
             var start = new ProcessStartInfo(InstallLayout.CheckedPath(root, InstallLayout.Apphost(options.Rid)))
             {
                 WorkingDirectory = options.WorkingDirectory, UseShellExecute = false, StartDetached = true
@@ -256,10 +269,13 @@ internal static class HelperProgram
         void Report(Exception ex)
         {
             Console.Error.WriteLine(ex);
+            var message = SingleLine(ex is OperationCanceledException ? "Timed out waiting for the game to exit." : ex.Message);
+            string? logPath = null;
 
             try
             {
                 Log(ex.ToString());
+                logPath = prefix + ".log";
                 var path = prefix + ".error.txt";
                 if (InstallLayout.Attributes(path) is not { } attr
                     || (attr
@@ -267,15 +283,14 @@ internal static class HelperProgram
                            | FileAttributes
                             .Directory))
                     == 0)
-                    File.WriteAllText(
-                        path,
-                        SingleLine(ex is OperationCanceledException ? "Timed out waiting for the game to exit." : ex.Message)
-                    );
+                    File.WriteAllText(path, message);
             }
             catch (Exception logError)
             {
                 Console.Error.WriteLine(logError);
             }
+
+            progress.Fail(message, logPath);
         }
     }
 

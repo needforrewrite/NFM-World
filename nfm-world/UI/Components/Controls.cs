@@ -22,27 +22,35 @@ public static class Controls
 
     private sealed class DropdownListView : View
     {
-        private const int RowHeight = 32;
+        private readonly float _rowHeight;
         private readonly IReadOnlyList<string> _options;
         private readonly Func<int> _selected;
         private readonly DropdownOptionView[] _rows;
         private int _lastSelected = -1;
 
-        public DropdownListView(IReadOnlyList<string> options, Func<int> selected, Action<int> onSelect, float maxHeight)
+        public DropdownListView(
+            IReadOnlyList<string> options,
+            Func<int> selected,
+            Action<int> onSelect,
+            float maxHeight,
+            float rowHeight,
+            bool compact
+        )
         {
+            _rowHeight = rowHeight;
             _options = options;
             _selected = selected;
             Styles = Sx.Styles(flexDirection: FlexDirection.Column, maxHeight: maxHeight, overflow: Overflow.Scroll);
             var content = new View
             {
-                Styles = Sx.Styles(position: Position.Relative, height: options.Count * RowHeight, flexShrink: 0)
+                Styles = Sx.Styles(position: Position.Relative, height: options.Count * rowHeight, flexShrink: 0)
             };
             // Keep the full scroll extent while recycling only the visible rows and a buffer.
-            _rows = new DropdownOptionView[Math.Min(options.Count, (int)Math.Ceiling(maxHeight / RowHeight) + 2)];
+            _rows = new DropdownOptionView[Math.Min(options.Count, (int)Math.Ceiling(maxHeight / rowHeight) + 2)];
 
             for (var i = 0; i < _rows.Length; i++)
             {
-                var row = new DropdownOptionView(onSelect);
+                var row = new DropdownOptionView(onSelect, rowHeight, compact);
                 row.SetOption(i, options[i], i == selected());
                 _rows[i] = row;
                 content.AddChild(row);
@@ -58,8 +66,8 @@ public static class Controls
 
             if (_lastSelected != selected)
             {
-                var top = selected * RowHeight * Math.Max(G.Scale, 0.01f);
-                var bottom = top + RowHeight * Math.Max(G.Scale, 0.01f);
+                var top = selected * _rowHeight * Math.Max(G.Scale, 0.01f);
+                var bottom = top + _rowHeight * Math.Max(G.Scale, 0.01f);
                 var previous = ScrollTop;
                 if (top < ScrollTop)
                     ScrollTop = top;
@@ -71,7 +79,7 @@ public static class Controls
             }
 
             var first = Math.Clamp(
-                (int)(ScrollTop / (RowHeight * Math.Max(G.Scale, 0.01f))) - 1,
+                (int)(ScrollTop / (_rowHeight * Math.Max(G.Scale, 0.01f))) - 1,
                 0,
                 Math.Max(0, _options.Count - _rows.Length)
             );
@@ -88,22 +96,25 @@ public static class Controls
         private sealed class DropdownOptionView : View
         {
             private readonly Text _text = new();
+            private readonly float _rowHeight, _fontSize;
             private int _index = -1;
             private bool _selected;
             private bool _hovered;
 
-            public DropdownOptionView(Action<int> onSelect)
+            public DropdownOptionView(Action<int> onSelect, float rowHeight, bool compact)
             {
+                _rowHeight = rowHeight;
+                _fontSize = compact ? 11 : 13;
                 Styles = Sx.Styles(
                     position: Position.Absolute,
                     left: 0,
                     right: 0,
-                    height: RowHeight,
+                    height: rowHeight,
                     overflow: Overflow.Hidden,
-                    paddingTop: 7,
-                    paddingBottom: 7,
-                    paddingLeft: 12,
-                    paddingRight: 12
+                    paddingTop: compact ? 3 : 7,
+                    paddingBottom: compact ? 3 : 7,
+                    paddingLeft: compact ? 6 : 12,
+                    paddingRight: compact ? 6 : 12
                 );
                 MousePressed = e =>
                 {
@@ -133,7 +144,7 @@ public static class Controls
                 {
                     _hovered = false;
                     var style = Styles;
-                    style.Top = index * RowHeight;
+                    style.Top = index * _rowHeight;
                     Styles = style;
                     // Named after its option so a harness (and the debugger) can address the row.
                     Name = option;
@@ -154,7 +165,7 @@ public static class Controls
                     : _hovered ? new Color(255, 255, 255, 20) : Theme.Transparent;
                 Styles = style;
                 _text.TextStyles = Sx.TextStyles(
-                    fontSize: 13,
+                    fontSize: _fontSize,
                     foregroundColor: _selected ? Theme.Accent
                     : _hovered ? new Color(255, 255, 255) : new Color(255, 255, 255, 204)
                 );
@@ -461,9 +472,11 @@ public static class Controls
         string unselectedLabel = "",
         float width = 240,
         bool compact = false,
-        string? name = null
+        string? name = null,
+        bool compactOptions = false
     )
     {
+        var rowHeight = compactOptions ? 22f : 32f;
         var open = new Signal<bool>(false);
         var opensAbove = new Signal<bool>(false);
         var popupHeight = new Signal<float>(200);
@@ -497,7 +510,7 @@ public static class Controls
             var scale = Math.Max(G.Scale, 0.01f);
             var above = Math.Max(0, (position.Y - clip.Y) / scale - 4);
             var below = Math.Max(0, (clip.Y + clip.Height - position.Y - size.Y) / scale - 4);
-            var desired = Math.Min(200, openOptions.Count * 32 + 2);
+            var desired = Math.Min(200, openOptions.Count * rowHeight + 2);
             opensAbove.Value = below < desired && above > below;
             popupHeight.Value = Math.Min(200, opensAbove.Value ? above : below);
             open.Value = true;
@@ -535,7 +548,9 @@ public static class Controls
                         onSelect(index);
                         open.Value = false;
                     },
-                    Math.Max(0, popupHeight.Value - 2)
+                    Math.Max(0, popupHeight.Value - 2),
+                    rowHeight,
+                    compactOptions
                 )
             )
         );

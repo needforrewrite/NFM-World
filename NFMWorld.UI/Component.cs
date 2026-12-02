@@ -729,7 +729,7 @@ public abstract partial class Component : Node, IAnimationCallback
         maxBottom = Math.Max(maxBottom, c.LayoutY - originY + c.LayoutHeight + c.LayoutMarginBottom);
     }
 
-    private void UpdateScrollExtent()
+    protected void UpdateScrollExtent()
     {
         // Children are laid out on the physical pixel grid, so a fractional UI scale can leave a
         // scale-unit of slack on a child stretched to the content box. That is rounding, not
@@ -951,13 +951,15 @@ public abstract partial class Component : Node, IAnimationCallback
     {
     }
 
+    protected const float ScrollbarThickness = 6f;
+
     protected virtual void RenderScrollbars(Vector2 position, Vector2 size)
     {
         if (Styles.Overflow != Overflow.Scroll)
 
             return;
 
-        const float trackWidth = 6f;
+        const float trackWidth = ScrollbarThickness;
         const float minThumb = 20f;
 
         if (ScrollableHeight > 0f && size.Y > 0f)

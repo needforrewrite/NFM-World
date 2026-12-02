@@ -21,6 +21,7 @@ public sealed record AssetInfo(
     string[] Tags,
     string? Author,
     DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt,
     bool Eligible,
     string ReviewStatus,
     bool AuthorVerified
@@ -42,6 +43,7 @@ public sealed record OwnedAssetInfo(
     string? Description,
     string[] Tags,
     DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt,
     bool Eligible,
     bool IsPublic,
     bool IsTakedown,
@@ -256,6 +258,7 @@ public static class AssetEndpoints
                             a.Tags,
                             a.Owner != null ? a.Owner.Username : null,
                             a.CreatedAt,
+                            a.UpdatedAt,
                             a.IsValidated,
                             a.ReviewStatus,
                             a.Owner != null && a.Owner.DeletedAt == null && a.Owner.IsVerifiedUploader
@@ -317,6 +320,7 @@ public static class AssetEndpoints
                             a.Description,
                             a.Tags,
                             a.CreatedAt,
+                            a.UpdatedAt,
                             a.IsValidated,
                             a.IsPublic,
                             a.IsTakedown,
@@ -337,6 +341,7 @@ public static class AssetEndpoints
                         a.Description,
                         AssetTags.Split(a.Tags),
                         a.CreatedAt,
+                        a.UpdatedAt,
                         a.IsValidated
                         && AssetKinds.IsDataAsset(a.Type)
                         && a.ReviewStatus is AssetReviewStatus.Verified or AssetReviewStatus.Legacy,
@@ -380,6 +385,7 @@ public static class AssetEndpoints
                     [],
                     StockAssetIndex.Author,
                     DateTimeOffset.UnixEpoch,
+                    null,
                     stock.Type != AssetType.Stage,
                     AssetReviewStatus.Verified.ToString(),
                     false
@@ -713,6 +719,30 @@ public static class AssetEndpoints
             }
         );
 
+        assets.MapGet("/{hash}/thumbnail-source", async (
+            string hash, ArchiveDbContext db, FileStorage storage, HttpContext http, CancellationToken ct
+        ) =>
+            {
+                http.Response.Headers.CacheControl = "no-store";
+
+                if (!IsHash(hash))
+
+                    return Results.BadRequest();
+
+                var asset = await db.Assets.Listed().AsNoTracking().FirstOrDefaultAsync(a => a.ContentHash == hash, ct);
+
+                if (asset is null || AssetPreview.Mode(asset.Type) is null || storage.OpenRead(asset
+                    .StoragePath
+                ) is not { } stream)
+
+                    return Results.NotFound();
+
+                http.Response.Headers.CacheControl = "private, max-age=300";
+
+                return Results.File(stream, "application/octet-stream", fileDownloadName: $"{hash}.radpack");
+            }
+        );
+
         // Fetched by hash so a client can verify what it got and cache immutably.
         assets.MapGet(
             "/{hash}",
@@ -782,6 +812,7 @@ public static class AssetEndpoints
         string? Tags,
         string? Author,
         DateTimeOffset CreatedAt,
+        DateTimeOffset? UpdatedAt,
         bool IsValidated,
         AssetReviewStatus ReviewStatus,
         bool AuthorVerified
@@ -798,6 +829,7 @@ public static class AssetEndpoints
         a.Tags,
         a.Owner != null ? a.Owner.Username : null,
         a.CreatedAt,
+        a.UpdatedAt,
         a.IsValidated,
         a.ReviewStatus,
         a.Owner is { IsDeleted: false, IsVerifiedUploader: true }
@@ -816,6 +848,7 @@ public static class AssetEndpoints
         AssetTags.Split(row.Tags),
         row.Author,
         row.CreatedAt,
+        row.UpdatedAt,
         row.IsValidated
         && AssetKinds.IsDataAsset(row.Type)
         && row.ReviewStatus is AssetReviewStatus.Verified or AssetReviewStatus.Legacy,
@@ -833,6 +866,7 @@ public static class AssetEndpoints
         asset.Description,
         AssetTags.Split(asset.Tags),
         asset.CreatedAt,
+        asset.UpdatedAt,
         asset.IsValidated
         && AssetKinds.IsDataAsset((byte)asset.Type)
         && asset.ReviewStatus is AssetReviewStatus.Verified or AssetReviewStatus.Legacy,

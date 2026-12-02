@@ -260,7 +260,7 @@ public sealed class ArchiveContentClient : IDisposable
     /// Downloads one asset, refusing more than <paramref name="maxBytes"/> and anything whose
     /// bytes do not hash to <paramref name="hash"/>.
     /// </summary>
-    public async Task<byte[]> DownloadAsync(string hash, int maxBytes, CancellationToken ct)
+    public async Task<byte[]> DownloadAsync(string hash, int maxBytes, CancellationToken ct, bool forThumbnail = false)
     {
         if (!ContentHashes.IsCanonical(hash))
 
@@ -268,7 +268,7 @@ public sealed class ArchiveContentClient : IDisposable
 
         var normalized = hash.ToLowerInvariant();
         using var response = await _http.GetAsync(
-            new Uri(_baseUri, $"assets/{normalized}"),
+            new Uri(_baseUri, forThumbnail ? $"assets/{normalized}/thumbnail-source" : $"assets/{normalized}"),
             HttpCompletionOption.ResponseHeadersRead,
             ct
         );

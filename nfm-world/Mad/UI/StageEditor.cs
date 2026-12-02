@@ -31,6 +31,13 @@ public class StagePieceInstance
             field = value;
             Obj.Position = value.Position;
             Obj.Rotation = value.Rotation;
+            Obj.IsSpecial = value.Type == PiecePlacementType.FixHoop && value.IsSpecial;
+            Obj.Kind = value.Type switch
+            {
+                PiecePlacementType.CheckPoint => AiNodeKind.CheckPoint,
+                PiecePlacementType.FixHoop => AiNodeKind.FixHoop,
+                _ => value.NodeKind ?? AiNodeKind.Auto
+            };
         }
     }
 
@@ -331,9 +338,6 @@ public partial class StageEditorPhase : BasePhase
 
     // Auto-update stage walls when pieces are placed/moved
     private bool _autoUpdateWalls = false;
-
-    // Auto-generate ground polys mesh (disable for performance with large stages)
-    private bool _autoGeneratePolys = true;
 
     // Snapping
     private bool _snapEnabled = false;

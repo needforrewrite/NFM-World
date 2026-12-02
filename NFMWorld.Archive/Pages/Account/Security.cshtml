@@ -5,6 +5,7 @@
     var hasPassword = Model.HasPassword;
     var hasDiscord = Model.Providers.Any();
 }
+<div class="form-workspace form-workspace-narrow">
 <h1>Security</h1>
 
 @if (Model.Status is { } status)
@@ -12,7 +13,7 @@
     <p class="@(Model.StatusIsError ? "error" : "")" role="status">@status</p>
 }
 
-<section class="asset-edit">
+<section class="asset-edit workspace-panel">
     <h2>Sign-in methods</h2>
     <p class="muted">
         @(hasDiscord ? "Discord is linked." : "Discord is not linked.")
@@ -20,7 +21,7 @@
     </p>
 </section>
 
-<section class="asset-edit">
+<section class="asset-edit workspace-panel">
     <h2>Password</h2>
     <form method="post" asp-page-handler="SavePassword">
         <label>Current password (leave empty for a Discord-only account)<input type="password" asp-for="CurrentPassword" /></label>
@@ -37,7 +38,7 @@
     }
 </section>
 
-<section class="asset-edit">
+<section class="asset-edit workspace-panel">
     <h2>Discord</h2>
     @if (hasDiscord)
     {
@@ -54,3 +55,4 @@
 </section>
 
 <p><a href="/account/deletion">Delete account</a></p>
+</div>

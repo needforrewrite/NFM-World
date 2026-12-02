@@ -10,12 +10,16 @@ namespace NFMWorld;
 /// <summary>Extracts a stage's colored surfaces for the top-down minimap.</summary>
 public static class StageMinimap
 {
-    public static IReadOnlyList<MinimapPolygon> Extract(BackendStage stage)
+    public static IReadOnlyList<MinimapPolygon> Extract(BackendStage stage, bool includeWalls = true)
     {
         var surfaces = new List<(float Height, MinimapPolygon Polygon)>();
 
         foreach (var piece in stage.Pieces.OfType<StageObject>())
         {
+            if (!includeWalls && piece.OriginalPlacement.IsWall)
+
+                continue;
+
             var world = Matrix.CreateFromEuler((Euler)piece.Rotation)
                         * Matrix.CreateTranslation((Vector3)piece.Position);
 

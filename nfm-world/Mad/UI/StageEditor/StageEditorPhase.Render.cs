@@ -103,6 +103,9 @@ public partial class StageEditorPhase
                 // Normal 3D view with lighting and ground
                 ActiveTab?.Scene.Render(cb, alpha, false);
             }
+
+            if (_showAiPaths)
+                RenderAiPaths(cb, ActiveTab!);
         }
 
         // Render wall meshes separately (editor-only visualization) - BEFORE restoring scissor state

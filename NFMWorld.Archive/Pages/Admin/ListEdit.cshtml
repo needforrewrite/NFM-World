@@ -15,21 +15,25 @@
 }
 
 <h2>Details</h2>
-<form method="post" asp-page-handler="Save" class="grid">
-    <label>Name<input name="Name" value="@Model.List.Name" maxlength="80" required /></label>
-    <label>Kind
-        <select name="Kind">
-            <option value="any" selected="@(Model.List.Kind is null)">Any kind</option>
-            @foreach (var type in Enum.GetNames<NFMWorld.Archive.Data.AssetType>())
-            {
-                <option value="@type" selected="@(Model.List.Kind?.ToString() == type)">@type</option>
-            }
-        </select>
-    </label>
+<form method="post" asp-page-handler="Save" class="archive-form workspace-panel">
+    <div class="form-fields">
+        <label>Name<input name="Name" value="@Model.List.Name" maxlength="80" required /></label>
+        <label>Kind
+            <select name="Kind">
+                <option value="any" selected="@(Model.List.Kind is null)">Any kind</option>
+                @foreach (var type in Enum.GetNames<NFMWorld.Archive.Data.AssetType>())
+                {
+                    <option value="@type" selected="@(Model.List.Kind?.ToString() == type)">@type</option>
+                }
+            </select>
+        </label>
+    </div>
     <label>Description<input name="Description" value="@Model.List.Description" maxlength="4000" /></label>
     <label><input type="checkbox" name="IsPublic" value="true" checked="@Model.List.IsPublic" /> Published</label>
-    <button type="submit">Save</button>
-    <button type="submit" asp-page-handler="Delete" class="secondary outline">Delete list</button>
+    <div class="form-actions">
+        <button type="submit">Save</button>
+        <button type="submit" asp-page-handler="Delete" class="secondary outline">Delete list</button>
+    </div>
 </form>
 
 <h2>Members (@Model.Members.Count)</h2>
@@ -90,7 +94,7 @@ else
 }
 
 <h2>Add assets</h2>
-<form method="get" class="grid filter-form">
+<form method="get" class="filter-form">
     <label>Search by name, game ID, or hashtag<input name="query" value="@Model.Query" /></label>
     <label>
         Source

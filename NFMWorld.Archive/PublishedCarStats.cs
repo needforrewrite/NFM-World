@@ -32,7 +32,14 @@ public static class PublishedCarStats
                 {
                     var gears = Gears(v);
 
-                    return s with { Acelf = new(Number(gears[0]), Number(gears[1]), Number(gears[2])) };
+                    return s with
+                    {
+                        Acelf = new(
+                            NumberOrOriginal(gears[0], s.Acelf.X),
+                            NumberOrOriginal(gears[1], s.Acelf.Y),
+                            NumberOrOriginal(gears[2], s.Acelf.Z)
+                        )
+                    };
                 }
             )
         ]
@@ -135,7 +142,17 @@ public static class PublishedCarStats
     ];
 
     private static string Format(int value) => value.ToString(CultureInfo.InvariantCulture);
-    private static string Format(Fixed64 value) => ((double)value).ToString("G17", CultureInfo.InvariantCulture);
+
+    private static string Format(Fixed64 value)
+    {
+        var single = (float)value;
+
+        return (Fixed64)single == value
+            ? single.ToString("R", CultureInfo.InvariantCulture)
+            : ((double)value).ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    private static Fixed64 NumberOrOriginal(string text, Fixed64 original) => text == Format(original) ? original : Number(text);
     private static string Join(string first, string second, string third) => $"{first}, {second}, {third}";
 
     private static string[] Gears(string value)

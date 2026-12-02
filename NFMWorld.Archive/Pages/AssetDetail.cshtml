@@ -1,5 +1,30 @@
 @page "/asset/{id:int}"
 @model NFMWorld.Archive.Pages.AssetDetailModel
+@using Microsoft.AspNetCore.Http.Extensions
+
+@section Head {
+    @{
+        var request = ViewContext.HttpContext.Request;
+        string Absolute(string path) => UriHelper.BuildAbsolute(request.Scheme, request.Host, request.PathBase, path);
+        var asset = Model.Asset!;
+        var thumbnail = Model.ShareThumbnailPath;
+        var image = Absolute(thumbnail ?? "/branding/share-icon.png");
+        var canonical = Absolute($"/asset/{asset.Id}");
+        var imageAlt = thumbnail is null ? "NFM World" : $"Preview of {asset.Name}";
+    }
+    <link rel="canonical" href="@canonical" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="NFM World Archive" />
+    <meta property="og:url" content="@canonical" />
+    <meta property="og:title" content="@asset.Name" />
+    <meta property="og:description" content="@Model.ShareDescription" />
+    <meta property="og:image" content="@image" />
+    <meta property="og:image:type" content="@(thumbnail is null ? "image/png" : "image/webp")" />
+    <meta property="og:image:width" content="@(thumbnail is null ? 256 : 480)" />
+    <meta property="og:image:height" content="@(thumbnail is null ? 256 : 270)" />
+    <meta property="og:image:alt" content="@imageAlt" />
+    <meta name="twitter:card" content="@(thumbnail is null ? "summary" : "summary_large_image")" />
+}
 
 <p><a href="/browse">← Back to browse</a></p>
 
@@ -42,6 +67,12 @@
         <dt>Uploaded</dt>
         <dd>@Model.Asset.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</dd>
 
+        @if (Model.Asset.UpdatedAt is { } updatedAt)
+        {
+            <dt>Last updated</dt>
+            <dd>@updatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</dd>
+        }
+
         <dt>Size</dt>
         <dd>@AssetDetailModel.FormatSize(Model.Asset.SizeBytes)</dd>
 
@@ -65,6 +96,11 @@
 @if (Model.CanEdit)
 {
     <p><a href="/asset/@Model.Asset.Id/edit" role="button" class="secondary">Edit this upload</a></p>
+}
+
+@if (Model.CanEditThumbnail)
+{
+    <p><a asp-page="/StageThumbnail" asp-route-id="@Model.Asset.Id" role="button" class="secondary" data-spa="off">Edit thumbnail</a></p>
 }
 
 @section PreviewSupplement {

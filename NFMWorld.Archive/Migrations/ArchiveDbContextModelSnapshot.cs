@@ -90,6 +90,9 @@ namespace NFMWorld.Archive.Migrations
                     b.Property<byte>("Type")
                     .HasColumnType("INTEGER");
 
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                    .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ContentHash");

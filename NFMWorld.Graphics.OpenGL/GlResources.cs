@@ -358,29 +358,36 @@ internal sealed class GlRenderTarget : IRenderTarget
                 default
             );
 
+        const FramebufferTarget target = FramebufferTarget.DrawFramebuffer;
+        var previousFramebuffer = (uint)_gl.GetInteger(GetPName.DrawFramebufferBinding);
         Handle = _gl.GenFramebuffer();
-        _gl.BindFramebuffer(FramebufferTarget.Framebuffer, Handle);
+        GLEnum status;
 
-        _gl.FramebufferTexture2D(
-            FramebufferTarget.Framebuffer,
-            FramebufferAttachment.ColorAttachment0,
-            TextureTarget.Texture2D,
-            ColorTexture.Handle,
-            0
-        );
-        if (DepthStencilTexture is not null)
+        try
+        {
+            _gl.BindFramebuffer(target, Handle);
             _gl.FramebufferTexture2D(
-                FramebufferTarget.Framebuffer,
-                FramebufferAttachment.DepthStencilAttachment,
+                target,
+                FramebufferAttachment.ColorAttachment0,
                 TextureTarget.Texture2D,
-                DepthStencilTexture.Handle,
+                ColorTexture.Handle,
                 0
             );
+            if (DepthStencilTexture is not null)
+                _gl.FramebufferTexture2D(
+                    target,
+                    FramebufferAttachment.DepthStencilAttachment,
+                    TextureTarget.Texture2D,
+                    DepthStencilTexture.Handle,
+                    0
+                );
 
-        // Checked here rather than at first draw: an FBO that is incomplete fails every draw
-        // against it with GL_INVALID_FRAMEBUFFER_OPERATION, which is a state error far from its
-        // cause. Naming the attachment formats at creation is what makes the real problem legible.
-        var status = _gl.CheckFramebufferStatus(FramebufferTarget.Framebuffer);
+            status = _gl.CheckFramebufferStatus(target);
+        }
+        finally
+        {
+            _gl.BindFramebuffer(target, previousFramebuffer);
+        }
 
         if (status != GLEnum.FramebufferComplete)
         {

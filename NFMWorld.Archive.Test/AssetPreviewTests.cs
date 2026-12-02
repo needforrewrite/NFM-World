@@ -1,3 +1,5 @@
+using System.Net;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using NFMWorld.Archive.Data;
 
@@ -52,6 +54,66 @@ public class AssetPreviewTests
         response.EnsureSuccessStatusCode();
 
         return await response.Content.ReadAsStringAsync();
+    }
+
+    [TestMethod]
+    public async Task AssetPage_ServesShareMetadataWithTheStoredThumbnail()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var crawler = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://archive.example"),
+            AllowAutoRedirect = false,
+            HandleCookies = false
+        });
+        crawler.DefaultRequestHeaders.UserAgent.ParseAdd("Discordbot/2.0");
+        var stage = NewAsset("Road & Track", AssetType.Stage, Hash('a'));
+        stage.Description = "  Fly through the canyon.\n\n Watch the turns.  ";
+        await SeedAsync(factory, stage);
+
+        var storage = factory.Services.GetRequiredService<FileStorage>();
+        var source = Path.Combine(storage.Root, stage.StoragePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        await File.WriteAllBytesAsync(source, [1]);
+        var image = Convert.FromBase64String("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA");
+        await File.WriteAllBytesAsync(source + ".thumb-2.webp", image);
+        await File.WriteAllBytesAsync(source + $".thumb-custom-{stage.Id}.webp", image);
+
+        var page = await PageAsync(crawler, $"/asset/{stage.Id}?shared=1");
+        var head = page[..page.IndexOf("</head>", StringComparison.Ordinal)];
+        var imagePath = $"/browse/thumbnails/{stage.Id}/{stage.ContentHash}/3.webp";
+        StringAssert.Contains(head, $"property=\"og:url\" content=\"https://archive.example/asset/{stage.Id}\"");
+        StringAssert.Contains(head, "property=\"og:title\" content=\"Road &amp; Track\"");
+        StringAssert.Contains(
+            WebUtility.HtmlDecode(head),
+            "property=\"og:description\" content=\"Stage by artist · Fly through the canyon. Watch the turns.\""
+        );
+        StringAssert.Contains(head, $"property=\"og:image\" content=\"https://archive.example{imagePath}\"");
+        StringAssert.Contains(head, "property=\"og:image:type\" content=\"image/webp\"");
+
+        using var imageHead = new HttpRequestMessage(HttpMethod.Head, imagePath);
+        using var headResponse = await crawler.SendAsync(imageHead);
+        Assert.AreEqual(HttpStatusCode.OK, headResponse.StatusCode);
+        Assert.AreEqual("image/webp", headResponse.Content.Headers.ContentType?.MediaType);
+        Assert.AreEqual((long)image.Length, headResponse.Content.Headers.ContentLength);
+        Assert.AreEqual(0, (await headResponse.Content.ReadAsByteArrayAsync()).Length);
+        CollectionAssert.AreEqual(image, await crawler.GetByteArrayAsync(imagePath));
+    }
+
+    [TestMethod]
+    public async Task AssetPage_SharesTheArchiveIconWhileAnAssetHasNoThumbnail()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var client = factory.CreateClient();
+        var car = NewAsset("hot rod", AssetType.Car, Hash('c'));
+        await SeedAsync(factory, car);
+
+        var page = await PageAsync(client, $"/asset/{car.Id}");
+        StringAssert.Contains(page, $"{client.BaseAddress}branding/share-icon.png");
+        StringAssert.Contains(page, "Car by artist on the NFM World Archive.");
+        using var icon = await client.GetAsync("/branding/share-icon.png");
+        icon.EnsureSuccessStatusCode();
+        Assert.AreEqual("image/png", icon.Content.Headers.ContentType?.MediaType);
     }
 
     [TestMethod]
@@ -132,25 +194,117 @@ public class AssetPreviewTests
     }
 
     [TestMethod]
-    public async Task Browse_LinksOnlyThePreviewableRows()
+    public async Task Browse_RendersStaticCardsAndLinksOnlyPreviewableAssets()
     {
         using var factory = new ArchiveAppFactory { GamePreviewUrl = GameHost };
         using var client = factory.CreateClient();
-        await SeedAsync(
+        var stage = NewAsset("course", AssetType.Stage, Hash('f'));
+        var ids = await SeedAsync(
             factory,
-            NewAsset("course", AssetType.Stage, Hash('f')),
+            stage,
             NewAsset("road", AssetType.Texture, Hash('9'))
         );
+        var storage = factory.Services.GetRequiredService<FileStorage>();
+        var source = Path.Combine(storage.Root, stage.StoragePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        byte[] image = Convert.FromBase64String("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA");
+        await File.WriteAllBytesAsync(source, [1]);
+        await File.WriteAllBytesAsync(source + ".thumb-1.webp", image);
+        await File.WriteAllBytesAsync(source + ".thumb-2.webp", image);
 
         var html = await PageAsync(client, "/browse");
+        StringAssert.Contains(html, "class=\"browse-cards\"");
+        var url = $"/browse/thumbnails/{ids["course"]}/{stage.ContentHash}/2.webp";
+        StringAssert.Contains(html, $"<img src=\"{url}\"");
+        StringAssert.Contains(html, "class=\"browse-stage-title\">course");
+        Assert.IsFalse(html.Contains($"/browse/thumbnails/{ids["road"]}/", StringComparison.Ordinal));
+        Assert.IsFalse(html.Contains("thumbnail=1", StringComparison.Ordinal));
+        Assert.IsFalse(html.Contains("<iframe", StringComparison.Ordinal));
 
         StringAssert.Contains(html, "title=\"Preview in 3D\"");
         StringAssert.Contains(html, $"{GameHost}/index.html?hash={Hash('f')}");
         Assert.AreEqual(
             1,
-            html.Split($"{GameHost}/index.html").Length - 1,
-            "only the stage row carries a preview link"
+            html.Split("title=\"Preview in 3D\"").Length - 1,
+            "only the stage card carries a preview link"
         );
+
+        using var response = await client.GetAsync(url);
+        response.EnsureSuccessStatusCode();
+        Assert.AreEqual("image/webp", response.Content.Headers.ContentType?.MediaType);
+        CollectionAssert.AreEqual(image, await response.Content.ReadAsByteArrayAsync());
+        using var conditional = new HttpRequestMessage(HttpMethod.Get, url);
+        conditional.Headers.IfNoneMatch.Add(response.Headers.ETag!);
+        using var cached = await client.SendAsync(conditional);
+        Assert.AreEqual(System.Net.HttpStatusCode.NotModified, cached.StatusCode);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        var listed = await db.Assets.FindAsync(stage.Id);
+        listed!.IsPublic = false;
+        await db.SaveChangesAsync();
+        using var hidden = await client.GetAsync(url);
+        Assert.AreEqual(System.Net.HttpStatusCode.NotFound, hidden.StatusCode);
+        storage.Delete(stage.StoragePath);
+        Assert.IsFalse(File.Exists(source + ".thumb-1.webp"));
+        Assert.IsFalse(File.Exists(source + ".thumb-2.webp"));
+    }
+
+    [TestMethod]
+    public async Task ThumbnailQueue_WakesForNewListingAndApproval()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        var queue = scope.ServiceProvider.GetRequiredService<ThumbnailQueue>();
+        var stage = NewAsset("stage", AssetType.Stage, Hash('a'));
+        stage.ReviewStatus = AssetReviewStatus.Pending;
+        var car = NewAsset("car", AssetType.Car, Hash('b'));
+        db.Assets.AddRange(stage, car, NewAsset("texture", AssetType.Texture, Hash('c')));
+
+        var wake = queue.WaitAsync(TimeSpan.FromMinutes(1), CancellationToken.None);
+        await db.SaveChangesAsync();
+        await wake.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.IsTrue(queue.TryRead(out var id));
+        Assert.AreEqual(car.Id, id);
+        Assert.IsFalse(queue.TryRead(out _));
+
+        car.DownloadCount++;
+        await db.SaveChangesAsync();
+        Assert.IsFalse(queue.TryRead(out _));
+
+        var approvalWake = queue.WaitAsync(TimeSpan.FromMinutes(1), CancellationToken.None);
+        stage.ReviewStatus = AssetReviewStatus.Verified;
+        await db.SaveChangesAsync();
+        await approvalWake.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.IsTrue(queue.TryRead(out id));
+        Assert.AreEqual(stage.Id, id);
+    }
+
+    [TestMethod]
+    public async Task BrowseThumbnailSource_RespectsVisibilityWithoutCountingDownloads()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var client = factory.CreateClient();
+        using var scope = factory.Services.CreateScope();
+        var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+        byte[] bytes = [1, 2, 3];
+        var stored = await storage.PutAsync(bytes, CancellationToken.None);
+        var asset = NewAsset("course", AssetType.Stage, stored.Hash);
+        await SeedAsync(factory, asset);
+
+        var url = $"/assets/{asset.ContentHash}/thumbnail-source";
+        using var response = await client.GetAsync(url);
+        response.EnsureSuccessStatusCode();
+        CollectionAssert.AreEqual(bytes, await response.Content.ReadAsByteArrayAsync());
+
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        var listed = await db.Assets.FindAsync(asset.Id);
+        Assert.AreEqual(0, listed!.DownloadCount);
+        listed.IsPublic = false;
+        await db.SaveChangesAsync();
+        using var hidden = await client.GetAsync(url);
+        Assert.AreEqual(System.Net.HttpStatusCode.NotFound, hidden.StatusCode);
     }
 
     [TestMethod]

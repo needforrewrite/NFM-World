@@ -5,12 +5,20 @@ import { dotnet } from './_framework/dotnet.js';
 
 const canvas = document.getElementById('canvas');
 const boot = document.getElementById('boot');
+const query = new URLSearchParams(location.search);
+const previewHash = query.get('hash') ?? '';
+const thumbnailMode = previewHash && query.get('thumbnail') === '1' && window.parent !== window;
+const editorMode = previewHash && query.get('preview') === 'stage' && query.get('thumbnail-editor') === '1'
+    && query.has('archive') && window.parent !== window;
 
 // Started before the runtime rather than after it: the archive is ~15 MB and the runtime's
 // hundreds of wasm modules take longer, so fetching it here makes the download overlap the
 // runtime's own startup instead of adding to it. The response is only consumed once the
 // assembly exports exist.
 const bootAssets = fetch('./data.boot.zip');
+const stageEditor = editorMode
+    ? (await import('./stage-thumbnail-editor.js')).connectStageEditor(canvas, query.get('archive'), previewHash)
+    : null;
 
 boot.textContent = 'loading runtime…';
 
@@ -86,9 +94,6 @@ boot.textContent = 'starting…';
 
 // `?hash=<sha256>` boots a single archive asset instead of the game: `preview=stage|model` picks
 // the view, otherwise the radpack's own kind decides, and `archive=<url>` names another host.
-const query = new URLSearchParams(location.search);
-const previewHash = query.get('hash') ?? '';
-
 try {
     // The size is handed over before boot rather than applied afterwards: the first phase sizes its
     // camera from the window when it is entered, so a window created at the default 1280x720 and
@@ -98,6 +103,12 @@ try {
     exports.NFMWorld.Browser.Program.SetBootSize(innerWidth, innerHeight);
     // The renderer list and the renderer itself both come from this, so it lands before Main.
     exports.NFMWorld.Browser.Program.SetWebGpuAvailable(webgpu !== null);
+    if (thumbnailMode || stageEditor) exports.NFMWorld.Browser.Program.SetThumbnailMode(true);
+    if (stageEditor) {
+        const source = await stageEditor.source;
+        if (!source) throw new Error('The Archive could not provide the stage file.');
+        exports.NFMWorld.Browser.Program.SetThumbnailEditorSource(source);
+    }
     exports.NFMWorld.Browser.Program.SetPreview(
         query.get('preview'), previewHash, query.get('archive')
     );
@@ -116,7 +127,7 @@ boot.remove();
 // and only with a well-formed request - the payload names an asset the src could have named anyway,
 // so a hostile embedder gains nothing it did not already have.
 addEventListener('message', event => {
-    if (event.source === window || event.source !== window.parent) return;
+    if (stageEditor || event.source === window || event.source !== window.parent) return;
     const data = event.data;
     if (!data || data.type !== 'preview' || typeof data.hash !== 'string') return;
     if (!/^[0-9a-f]{64}$/i.test(data.hash)) return;
@@ -126,11 +137,17 @@ addEventListener('message', event => {
         data.hash,
         typeof data.archive === 'string' ? data.archive : null
     );
+    if (thumbnailMode) {
+        thumbnailHash = data.hash;
+        scheduleFrame();
+    }
 });
 
 // The parent waits for this before sending anything: a message posted earlier would have arrived
 // before the listener above existed.
-if (previewHash) window.parent.postMessage({ type: 'ready' }, '*');
+if (previewHash && !stageEditor) window.parent.postMessage({
+    type: thumbnailMode ? 'thumbnail-ready' : 'ready'
+}, '*');
 
 // The canvas is laid out by CSS but its backing store is not, so the game has to be told the page
 // size. SDL's emscripten backend does the actual resizing from here - it sets the canvas to the
@@ -147,12 +164,48 @@ addEventListener('resize', syncSize);
 syncSize();
 
 let last = 0;
-function frame(now) {
+let thumbnailHash = thumbnailMode ? previewHash : '';
+let framePending = false;
+const capture = thumbnailMode ? (await import('./preview-thumbnail.js')).captureThumbnail : null;
+
+function scheduleFrame() {
+    if (framePending) return;
+    framePending = true;
     requestAnimationFrame(frame);
+}
+
+function frame(now) {
+    framePending = false;
+    if (stageEditor || !thumbnailMode) scheduleFrame();
     // requestAnimationFrame can fire twice in one millisecond, and a zero-length frame would make
     // the game's own timing divide by zero.
-    if (now - last < 1) return;
+    if (now - last < 1) {
+        scheduleFrame();
+        return;
+    }
     last = now;
-    exports.NFMWorld.Browser.Program.Tick();
+    const game = exports.NFMWorld.Browser.Program;
+    if (stageEditor) {
+        stageEditor.tick(game, now);
+        return;
+    }
+    game.Tick();
+    if (!thumbnailMode) return;
+
+    const status = game.ThumbnailStatus();
+    if (status === 0) {
+        scheduleFrame();
+        return;
+    }
+
+    const hash = thumbnailHash;
+    if (status < 0) {
+        window.parent.postMessage({ type: 'thumbnail', hash }, '*');
+        return;
+    }
+
+    capture(canvas, game.ThumbnailLayout)
+        .then(image => window.parent.postMessage({ type: 'thumbnail', hash, image, stageRevision: 2 }, '*'))
+        .catch(() => window.parent.postMessage({ type: 'thumbnail', hash }, '*'));
 }
-requestAnimationFrame(frame);
+scheduleFrame();

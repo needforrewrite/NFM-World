@@ -38,18 +38,34 @@ internal sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotat
             id = numericId;
         }
 
-        var suffix = source is { } original && original.Type == piece.Type
-            ? original.Suffix
-            : piece.Type switch
-            {
-                PiecePlacementType.CollisionObject when piece.NodeKind is { } kind => $"nfmw_{kind}",
-                PiecePlacementType.FixHoop when piece.IsSpecial => "s",
-                _ => ""
-            };
+        var suffix = source is { } original && original.Type == piece.Type ? original.Suffix : "";
+
+        if (piece.Type == PiecePlacementType.CollisionObject)
+            suffix = WriteAiSuffix(
+                suffix,
+                source is { Type: PiecePlacementType.CollisionObject } ? source.Value.OriginalAiTag : null,
+                piece.NodeKind
+            );
+        else if (piece.Type == PiecePlacementType.FixHoop)
+        {
+            var wasSpecial = suffix.AsSpan(0, TagLength(suffix)).SequenceEqual("s");
+            if (wasSpecial != piece.IsSpecial)
+                suffix = ReplaceTag(suffix, wasSpecial, piece.IsSpecial ? "s" : null);
+        }
 
         int yaw = (int)piece.Rotation.Xz.Degrees;
         double height = (double)piece.Position.Y;
         var coordinates = $"{id},{x},{z}";
+
+        int roll = (int)Math.Round((double)piece.Rotation.Xy.Degrees);
+        int pitch = (int)Math.Round((double)piece.Rotation.Zy.Degrees);
+
+        if (piece.Type == PiecePlacementType.CollisionObject && piece.NodeKind is null && (roll != 0 || pitch != 0))
+        {
+            writer.WriteLine($"model({id},{x},{World.Ground - (int)Math.Round(height)},{z},{roll},{yaw},{pitch})");
+
+            return;
+        }
 
         if (piece.Type == PiecePlacementType.FixHoop)
         {
@@ -87,5 +103,46 @@ internal sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotat
             int fileY = (y - (isAir ? 0 : World.Ground)) * yDirection;
             writer.WriteLine($"{directive}({coordinates},{yaw},{fileY}){suffix}");
         }
+    }
+
+    private static string WriteAiSuffix(string suffix, AiNodeKind? original, AiNodeKind? kind)
+    {
+        if (original == kind)
+
+            return suffix;
+
+        var tag = kind switch
+        {
+            null => null,
+            AiNodeKind.Road => "p",
+            AiNodeKind.Turn => "pt",
+            AiNodeKind.Ramp => "pr",
+            AiNodeKind.FixRoadStart => "po",
+            AiNodeKind.Halfpipe => "ph",
+            _ => $"nfmw_{kind}"
+        };
+
+        return ReplaceTag(suffix, original.HasValue, tag);
+    }
+
+    private static string ReplaceTag(string suffix, bool hasTag, string? tag)
+    {
+        if (hasTag)
+            suffix = suffix[TagLength(suffix)..];
+
+        if (tag is null)
+
+            return suffix;
+
+        return suffix.Length == 0 || char.IsWhiteSpace(suffix[0]) ? tag + suffix : $"{tag} {suffix}";
+    }
+
+    private static int TagLength(string suffix)
+    {
+        var end = 0;
+        while (end < suffix.Length && !char.IsWhiteSpace(suffix[end]) && suffix[end] != '/')
+            end++;
+
+        return end;
     }
 }

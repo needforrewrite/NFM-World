@@ -14,7 +14,7 @@
     <p role="status">@message</p>
 }
 
-<form method="post">
+<form method="post" class="archive-form workspace-panel">
     <label asp-for="UploadLimitMiB">Maximum upload size (MiB)</label>
     <input asp-for="UploadLimitMiB" type="number" min="1" max="@ArchiveSettings.MaxUploadMiB" step="1" required aria-describedby="upload-limit-help" />
     <span asp-validation-for="UploadLimitMiB" class="error"></span>

@@ -15,20 +15,24 @@
 }
 
 <h2>Create a list</h2>
-<form method="post" asp-page-handler="Create" class="grid">
-    <label>Name<input name="Name" maxlength="80" required /></label>
-    <label>Kind
-        <select name="Kind">
-            <option value="any">Any kind</option>
-            @foreach (var type in Enum.GetNames<NFMWorld.Archive.Data.AssetType>())
-            {
-                <option value="@type">@type</option>
-            }
-        </select>
-    </label>
+<form method="post" asp-page-handler="Create" class="archive-form workspace-panel">
+    <div class="form-fields">
+        <label>Name<input name="Name" maxlength="80" required /></label>
+        <label>Kind
+            <select name="Kind">
+                <option value="any">Any kind</option>
+                @foreach (var type in Enum.GetNames<NFMWorld.Archive.Data.AssetType>())
+                {
+                    <option value="@type">@type</option>
+                }
+            </select>
+        </label>
+    </div>
     <label>Description<input name="Description" maxlength="4000" /></label>
     <label><input type="checkbox" name="IsPublic" value="true" /> Publish immediately</label>
-    <button type="submit">Create</button>
+    <div class="form-actions">
+        <button type="submit">Create</button>
+    </div>
 </form>
 
 <h2>All lists</h2>

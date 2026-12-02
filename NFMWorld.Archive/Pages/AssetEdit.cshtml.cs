@@ -36,6 +36,8 @@ public sealed class AssetEditModel(
 
     public bool CanEditStats => IsModerator && !options.ReadOnly && Asset is { Type: AssetType.Car, IsListed: true };
 
+    public bool CanEditThumbnail => Asset is { } asset && StageThumbnailModel.CanEdit(options, Account, asset);
+
     public Asset? Asset { get; private set; }
     public string? Error { get; private set; }
     public string? Message { get; private set; }
@@ -300,6 +302,7 @@ public sealed class AssetEditModel(
 
         if (statsEdit)
         {
+            var updatedAt = DateTimeOffset.UtcNow;
             var affected = await Db.Assets.Where(row => row.Id == asset.Id && row.ContentHash == previousHash
                                                         && row.IsPublic && !row.IsTakedown
                                                         && (row.ReviewStatus == AssetReviewStatus.Verified || row.ReviewStatus
@@ -308,6 +311,7 @@ public sealed class AssetEditModel(
                 .ExecuteUpdateAsync(set => set.SetProperty(row => row.ContentHash, stored.Hash)
                     .SetProperty(row => row.StoragePath, stored.RelativePath)
                     .SetProperty(row => row.SizeBytes, stored.SizeBytes)
+                    .SetProperty(row => row.UpdatedAt, updatedAt)
                     .SetProperty(row => row.IsValidated, true), HttpContext.RequestAborted
                 );
 
@@ -317,6 +321,8 @@ public sealed class AssetEditModel(
 
                 return Refuse("The published car has changed. Reload before editing its stats.");
             }
+
+            Db.EnqueueThumbnail(asset.Id);
         }
         else
         {
