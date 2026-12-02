@@ -140,8 +140,8 @@ public static partial class GarageView
                         style: () => Sx.TextStyles(fontSize: 10, foregroundColor: TextBlue),
                         layout: () => Sx.Styles(flexGrow: 1, minWidth: 0),
                         text: () => HasCategoryChoice()
-                            ? "← → car  ·  ↑ ↓ category  ·  Enter race  ·  C customize  ·  Esc back"
-                            : "← → car  ·  Enter race  ·  C customize  ·  Esc back"
+                            ? $"← → car  ·  ↑ ↓ category  ·  Enter {confirmLabel.ToLowerInvariant()}  ·  C customize  ·  Esc back"
+                            : $"← → car  ·  Enter {confirmLabel.ToLowerInvariant()}  ·  C customize  ·  Esc back"
                     ),
                     Sx.Show(HasCategoryChoice, () => QuickCategoryPicker(actions)),
                     SearchBox(actions, releaseFocus: true, compact: true)

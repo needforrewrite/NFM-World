@@ -1,12 +1,10 @@
 @page
 @model NFMWorld.Archive.Pages.LeaderboardsModel
-@using NFMWorldLibrary.Files
 @{
     ViewData["Title"] = "Time trials";
-    var viewer = ViewData["Viewer"] as NFMWorld.Archive.Pages.ViewerState;
-    var selectedStage = Model.SelectedStage;
-    var selectedCar = Model.SelectedCar;
-    var personalBest = ViewData["PersonalBest"] as NFMWorld.Archive.Data.TimeTrial;
+    var stage = Model.SelectedStage;
+    var record = Model.Entries.FirstOrDefault();
+    var personalBest = Model.PersonalBest;
 }
 
 <h1>Time trials</h1>
@@ -16,145 +14,215 @@
     <p role="status">@moderationMessage</p>
 }
 
-@if (Model.Stages.Count == 0)
-{
-    <p class="muted">No verified time trials yet.</p>
-}
-else
-{
-    <div class="tt-layout">
-        <aside class="tt-stages" aria-label="Stages with time trials">
-            <form method="get" action="/leaderboards" class="tt-search">
-                <label for="tt-query">Find a stage</label>
+<div class="tt-layout">
+    <aside class="tt-stages" aria-label="Stage browser">
+        <form method="get" action="/leaderboards" class="tt-search">
+            <label for="tt-query">Find a stage</label>
+            <div class="tt-search-controls">
                 <input id="tt-query" name="query" type="search" value="@Model.Query" placeholder="Stage, car or player" />
                 <button type="submit">Search</button>
-            </form>
+            </div>
+            @if (!string.IsNullOrEmpty(Model.Query))
+            {
+                <a asp-page="/Leaderboards">Clear search</a>
+            }
+        </form>
 
-            <h2 class="tt-heading">Stages</h2>
+        @if (Model.Stages.Count == 0)
+        {
+            <p class="muted">@(string.IsNullOrEmpty(Model.Query) ? "No verified time trials yet." : "No stages match your search.")</p>
+        }
+        else
+        {
             <ul class="tt-stage-list">
-                @foreach (var stage in Model.Stages)
+                @foreach (var option in Model.Stages)
                 {
                     <li>
-                        <a href="/leaderboards?stageHash=@stage.Hash@(string.IsNullOrWhiteSpace(Model.Query) ? "" : "&query=" + Uri.EscapeDataString(Model.Query))"
-                           aria-current="@(stage.Hash == Model.StageHash ? "page" : null)">
-                            <span class="tt-stage-name">@stage.Name</span>
-                            <span class="tt-stage-meta">@stage.Count @(stage.Count == 1 ? "run" : "runs")</span>
+                        <a asp-page="/Leaderboards" asp-route-stageHash="@option.Hash" asp-route-query="@Model.Query"
+                           asp-fragment="tt-stage" aria-current="@(option.Hash == Model.StageHash ? "page" : null)">
+                            <span class="tt-stage-name">
+                                <strong>@option.Name</strong>
+                                @if (option.Collection is not null)
+                                {
+                                    <small>@option.Collection</small>
+                                }
+                            </span>
+                            <span class="tt-stage-meta">@option.Count @(option.Count == 1 ? "replay" : "replays")</span>
                         </a>
                     </li>
                 }
             </ul>
-        </aside>
+        }
+    </aside>
 
-        <section class="tt-board" aria-label="Leaderboard">
-            @if (selectedStage is not null)
-            {
+    @if (stage is not null)
+    {
+        <div class="tt-stage-detail">
+            <section id="tt-stage" class="tt-stage-hero @(Model.StageThumbnailUrl is not null ? "tt-stage-hero-art" : null)" aria-labelledby="tt-stage-title">
+                @if (Model.StageThumbnailUrl is { } thumbnail)
+                {
+                    <img class="tt-stage-art" src="@thumbnail" alt="" width="480" height="270" />
+                }
+                <div class="tt-stage-hero-content">
+                    <div class="tt-stage-hero-title">
+                        @if (stage.Collection is not null)
+                        {
+                            <p>@stage.Collection</p>
+                        }
+                        <h2 id="tt-stage-title">@stage.Name</h2>
+                    </div>
+                    @if (Model.StagePreviewUrl is not null || Model.IsModerator)
+                    {
+                        <div class="tt-stage-actions">
+                            @if (Model.StagePreviewUrl is { } preview)
+                            {
+                                <a class="secondary outline" role="button" href="@preview" target="_blank" rel="noopener">Preview in 3D</a>
+                            }
+                            @if (Model.IsModerator)
+                            {
+                                <a class="secondary outline" role="button" asp-page="/Moderation/TimeTrials" asp-route-stageHash="@stage.Hash">Moderate</a>
+                            }
+                        </div>
+                    }
+                </div>
+            </section>
+
+            <section id="tt-ranking" class="tt-board" aria-labelledby="tt-ranking-title">
                 <header class="tt-board-header">
                     <div>
-                        <h2>@selectedStage.Name</h2>
-                        <p class="muted">One board per car. A time only ranks against the same car.</p>
+                        <h2 id="tt-ranking-title">Leaderboard</h2>
+                        <p class="muted">@Model.RankedDrivers ranked @(Model.RankedDrivers == 1 ? "driver" : "drivers")</p>
                     </div>
-                    @if (viewer?.IsStaff == true)
-                    {
-                        <a class="secondary outline" role="button" href="/moderation/timetrials?stageHash=@selectedStage.Hash">Moderate</a>
-                    }
+                    <form method="get" action="/leaderboards#tt-ranking" class="tt-car-filter">
+                        <input type="hidden" name="stageHash" value="@stage.Hash" />
+                        @if (!string.IsNullOrEmpty(Model.Query))
+                        {
+                            <input type="hidden" name="query" value="@Model.Query" />
+                        }
+                        <label for="tt-car">Car</label>
+                        <div class="tt-car-controls">
+                            <select id="tt-car" name="carHash">
+                                <option value="" selected="@(Model.CarHash is null)">All cars</option>
+                                @foreach (var car in Model.Cars)
+                                {
+                                    <option value="@car.Hash" selected="@(car.Hash == Model.CarHash)">@car.Name</option>
+                                }
+                            </select>
+                            <button type="submit" class="secondary">Apply</button>
+                        </div>
+                    </form>
                 </header>
 
-                @if (Model.Cars.Count == 0)
+                @if (record is not null || Model.IsSignedIn)
                 {
-                    <p class="muted">No times on this stage yet.</p>
+                    <dl class="tt-records">
+                        <div>
+                            <dt>World record</dt>
+                            <dd class="tt-time">@(record is null ? "—" : LeaderboardsModel.FormatTime(record.TotalTicks))</dd>
+                            @if (record is not null)
+                            {
+                                <dd class="tt-record-byline">@record.User.Username · @Model.CarName(record)</dd>
+                            }
+                        </div>
+                        @if (Model.IsSignedIn)
+                        {
+                            <div>
+                                <dt>Personal best</dt>
+                                <dd class="tt-time">@(personalBest is null ? "—" : LeaderboardsModel.FormatTime(personalBest.TotalTicks))</dd>
+                                @if (personalBest is not null)
+                                {
+                                    <dd class="tt-record-byline">@Model.CarName(personalBest)</dd>
+                                }
+                            </div>
+                        }
+                    </dl>
+                }
+
+                @if (Model.Entries.Count == 0)
+                {
+                    <p class="muted">No ranked times yet.</p>
                 }
                 else
                 {
-                    <nav class="tt-cars" aria-label="Cars on this stage">
-                        @foreach (var car in Model.Cars)
-                        {
-                            <a href="/leaderboards?stageHash=@selectedStage.Hash&carHash=@car.Hash"
-                               aria-current="@(car.Hash == Model.CarHash ? "page" : null)">
-                                <span>@car.Name</span>
-                                <small>@car.Count @(car.Count == 1 ? "run" : "runs")</small>
-                            </a>
-                        }
-                    </nav>
-
-                    @if (selectedCar is not null)
-                    {
-                        <div class="tt-board-title">
-                            <h3>@selectedCar.Name</h3>
-                            <span class="muted">@Model.Entries.Count ranked</span>
-                        </div>
-
-                        @if (Model.Entries.Count == 0)
-                        {
-                            <p class="muted">No ranked times on this board yet. Outdated replays are listed below and are still watchable.</p>
-                        }
-                        else
-                        {
-                            <div class="overflow-auto">
-                                <table class="tt-table">
-                                    <thead>
-                                        <tr>
-                                            <th scope="col">#</th>
-                                            <th scope="col">Player</th>
-                                            <th scope="col">Time</th>
-                                            <th scope="col">Set</th>
-                                            <th scope="col">Replay</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @for (var i = 0; i < Model.Entries.Count; i++)
-                                        {
-                                            var entry = Model.Entries[i];
-                                            var current = personalBest is not null && entry.Id == personalBest.Id;
-                                            <tr class="@(current ? "tt-personal" : null)">
-                                                <td>@(i + 1)</td>
-                                                <td>@entry.User.Username@(current ? " (you)" : "")</td>
-                                                <td>@TimeSpan.FromSeconds(entry.TotalTicks / (double)NFMWorldLibrary.Physics.TargetTps).ToString(@"m\:ss\.fff")</td>
-                                                <td>@entry.CreatedAt.ToString("yyyy-MM-dd")</td>
-                                                <td><a href="/tt/replay/@entry.Id">Download</a></td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            </div>
-                        }
-
-                        @if (Model.OutdatedEntries.Count > 0)
-                        {
-                            <details class="tt-outdated">
-                                <summary>Outdated replays (@Model.OutdatedEntries.Count)</summary>
-                                <p class="muted">
-                                    Recorded before a physics update. They are not ranked and are not offered as ghosts.
-                                </p>
-                                <div class="overflow-auto">
-                                    <table class="tt-table">
-                                        <thead>
-                                            <tr>
-                                                <th scope="col">Player</th>
-                                                <th scope="col">Time</th>
-                                                <th scope="col">Set</th>
-                                                <th scope="col">Version</th>
-                                                <th scope="col">Replay</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            @foreach (var entry in Model.OutdatedEntries)
+                    <div class="overflow-auto">
+                        <table class="tt-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Rank</th>
+                                    <th scope="col">Driver</th>
+                                    <th scope="col">Car</th>
+                                    <th scope="col">Time</th>
+                                    <th scope="col">Set</th>
+                                    <th scope="col">Replay</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (var i = 0; i < Model.Entries.Count; i++)
+                                {
+                                    var entry = Model.Entries[i];
+                                    var yours = personalBest?.Id == entry.Id;
+                                    <tr class="@(yours ? "tt-personal" : null)">
+                                        <td>@(i + 1)</td>
+                                        <td>@entry.User.Username@(yours ? " (you)" : "")</td>
+                                        <td>
+                                            @if (Model.CarHash is null)
                                             {
-                                                <tr>
-                                                    <td>@entry.User.Username</td>
-                                                    <td>@TimeSpan.FromSeconds(entry.TotalTicks / (double)NFMWorldLibrary.Physics.TargetTps).ToString(@"m\:ss\.fff")</td>
-                                                    <td>@entry.CreatedAt.ToString("yyyy-MM-dd")</td>
-                                                    <td>v@(entry.ReplayVersion)</td>
-                                                    <td><a href="/tt/replay/@entry.Id">Download</a></td>
-                                                </tr>
+                                                <a asp-page="/Leaderboards" asp-route-stageHash="@stage.Hash" asp-route-carHash="@entry.CarHash"
+                                                   asp-route-query="@Model.Query" asp-fragment="tt-ranking">@Model.CarName(entry)</a>
                                             }
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </details>
-                        }
+                                            else
+                                            {
+                                                @Model.CarName(entry)
+                                            }
+                                        </td>
+                                        <td class="tt-time">@LeaderboardsModel.FormatTime(entry.TotalTicks)</td>
+                                        <td><time datetime="@entry.CreatedAt.ToString("yyyy-MM-dd")">@entry.CreatedAt.ToString("yyyy-MM-dd")</time></td>
+                                        <td><a href="/tt/replay/@entry.Id">Download</a></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    @if (Model.RankedDrivers > Model.Entries.Count)
+                    {
+                        <p class="tt-limit muted">Showing the top @Model.Entries.Count drivers.</p>
                     }
                 }
-            }
-        </section>
-    </div>
-}
+
+                @if (Model.OutdatedEntries.Count > 0)
+                {
+                    <details class="tt-outdated">
+                        <summary>Replays from earlier physics versions</summary>
+                        <div class="overflow-auto">
+                            <table class="tt-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Driver</th>
+                                        <th scope="col">Car</th>
+                                        <th scope="col">Time</th>
+                                        <th scope="col">Set</th>
+                                        <th scope="col">Version</th>
+                                        <th scope="col">Replay</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var entry in Model.OutdatedEntries)
+                                    {
+                                        <tr>
+                                            <td>@entry.User.Username</td>
+                                            <td>@Model.CarName(entry)</td>
+                                            <td class="tt-time">@LeaderboardsModel.FormatTime(entry.TotalTicks)</td>
+                                            <td><time datetime="@entry.CreatedAt.ToString("yyyy-MM-dd")">@entry.CreatedAt.ToString("yyyy-MM-dd")</time></td>
+                                            <td>v@(entry.ReplayVersion)</td>
+                                            <td><a href="/tt/replay/@entry.Id">Download</a></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                }
+            </section>
+        </div>
+    }
+</div>

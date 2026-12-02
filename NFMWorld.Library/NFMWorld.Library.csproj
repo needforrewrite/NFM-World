@@ -23,7 +23,10 @@
     </PropertyGroup>
     
     <ItemGroup>
+        <TimeTrialStockStage Include="data/stages/**/*.txt;data/stages/**/*.radpack"
+                             Exclude="data/stages/user/**;data/stages/example.txt"/>
         <AssemblyMetadata Include="NfmwArchiveEndpoint" Value="$(ArchiveEndpoint)"/>
+        <AssemblyMetadata Include="NfmwTimeTrialStages" Value="@(TimeTrialStockStage, '|')"/>
     </ItemGroup>
 
     <ItemGroup>

@@ -1,3 +1,5 @@
+using System.Numerics;
+using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
@@ -18,65 +20,81 @@ public class TimeTrialViewTests
         var state = new TimeTrialState
         {
             Stages = { Value = [new TimeTrialStageOption("nfm2/1_introductory", "Introduction")] },
-            Cars = { Value = [new TimeTrialCarOption("nfmm/radicalone", "Radical One")] },
             Ghosts =
             {
                 Value =
                 [
-                    new TimeTrialGhostRow(-1, "Your best", 900, null, true, Local: true),
-                    new TimeTrialGhostRow(42, "racer", 800, null, false)
+                    new TimeTrialGhostRow(-1, "Your best", 900, true, Local: true),
+                    new TimeTrialGhostRow(42, "racer", 800, false, Rank: 1)
                 ]
             },
             SelectedStage = { Value = "nfm2/1_introductory" },
-            SelectedCar = { Value = "nfmm/radicalone" },
             StageName = { Value = "Introduction" },
             CarName = { Value = "Radical One" },
-            HasBoard = { Value = true },
+            StageReady = { Value = true },
             SelectedGhosts = { Value = 1 }
         };
         var toggled = 0;
         var watched = 0;
         var played = 0;
-        string? car = null;
+        var pickerOpened = 0;
         bool? online = null;
-        using var mounted = Renderer.Mount(() => TimeTrialView.Build(
-                state,
-                new TimeTrialView.Actions(
-                    StageSelected: _ => { },
-                    SearchChanged: _ => { },
-                    OnlineSearch: _ => { },
-                    SourceSelected: value => online = value,
-                    CarSelected: value => car = value,
-                    ToggleGhost: id => toggled = id,
-                    WatchGhost: id => watched = id,
-                    Play: () => played++,
-                    Back: () => { }
-                )
-            )
+        var actions = new TimeTrialView.Actions(
+            StageSelected: _ => { },
+            SearchChanged: _ => { },
+            OnlineSearch: _ => { },
+            MoreStages: () => { },
+            SourceSelected: value => online = value,
+            ChangeCar: () => pickerOpened++,
+            ToggleGhost: id => toggled = id,
+            WatchGhost: id => watched = id,
+            Play: () => played++,
+            Back: () => { }
         );
+        using var mounted = Renderer.Mount(() => TimeTrialView.Build(state, actions));
 
         Assert.IsTrue(Descendants(mounted.Root).Any(node => node.Name == "Time trial stage nfm2/1_introductory"));
-        Assert.IsTrue(Descendants(mounted.Root).Any(node => node.Name == "Time trial car nfmm/radicalone"));
         Assert.IsTrue(Descendants(mounted.Root).Any(node => node.Name == "Time trial toggle ghost 42"));
         Assert.IsTrue(Descendants(mounted.Root).Any(node => node.Name == "Time trial watch ghost 42"));
+
+        var root = (Component)mounted.Root;
+        var browser = Find(root, "Time trial stages");
+        var preview = Find(root, "Time trial stage preview");
+        var board = Find(root, "Time trial leaderboard");
+
+        foreach (var viewport in new[] { new Vector2(1280, 720), new Vector2(640, 360) })
+        {
+            root.LayoutAndRender(viewport);
+            Assert.IsGreaterThan(viewport.X * 0.4f, preview.LayoutBorderSize.X);
+            Assert.IsTrue(browser.LayoutBorderPosition.X + browser.LayoutBorderSize.X < preview.LayoutBorderPosition.X);
+            Assert.IsTrue(preview.LayoutBorderPosition.X + preview.LayoutBorderSize.X < board.LayoutBorderPosition.X);
+        }
 
         Click(mounted.Root, "Time trial toggle ghost 42");
         Assert.AreEqual(42, toggled);
         Click(mounted.Root, "Time trial watch ghost -1");
         Assert.AreEqual(-1, watched);
-        Click(mounted.Root, "Time trial car nfmm/radicalone");
-        Assert.AreEqual("nfmm/radicalone", car);
+        Click(mounted.Root, "Time trial change car");
+        TimeTrialView.HandleKey(state, actions, Key.C);
+        Assert.AreEqual(2, pickerOpened);
         Click(mounted.Root, "Time trial source online");
         Assert.AreEqual(true, online);
         Click(mounted.Root, "Time trial race");
+        Assert.AreEqual(1, played);
+
+        state.StageReady.Value = false;
+        Click(mounted.Root, "Time trial race");
+        TimeTrialView.HandleKey(state, actions, Key.Enter);
         Assert.AreEqual(1, played);
     }
 
     private static void Click(Node root, string name)
     {
-        Descendants(root).Single(node => node.Name == name).MousePressed!.Invoke(default);
+        Find(root, name).MousePressed!.Invoke(default);
         Renderer.Flush();
     }
+
+    private static Component Find(Node root, string name) => Descendants(root).Single(node => node.Name == name);
 
     private static IEnumerable<Component> Descendants(Node root)
     {

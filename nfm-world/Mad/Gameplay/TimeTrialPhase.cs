@@ -1,6 +1,9 @@
+using System.Reflection;
 using NFMWorld.Accounts;
 using NFMWorld.DriverInterface;
 using NFMWorld.Reactor;
+using NFMWorld.Reactor.Sx;
+using NFMWorld.UI;
 using NFMWorld.UI.Routes;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
@@ -10,8 +13,10 @@ using NFMWorldLibrary.Files;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.RaceHost;
 using NFMWorldLibrary.Multiplayer;
+using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Util;
+using SignalsDotnet;
 
 namespace NFMWorld.Gameplay;
 
@@ -27,70 +32,43 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
     private readonly TimeTrialState _state = new();
     private readonly TimeTrialView.Actions _actions;
     private readonly ArchiveReplayClient _replays = new(ArchiveEndpoint.Url);
-    private readonly string[] _localStages;
-    private readonly IReadOnlyDictionary<string, string> _stageNames;
-    private readonly List<TimeTrialCarOption> _cars;
+    private readonly TimeTrialStageOption[] _stockStages;
     private readonly AroundStageCamera _aroundStageCamera = new();
-    private readonly Dictionary<string, string?> _stageHashes = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string?> _carHashes = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<int> _selectedRemote = [];
+    private readonly Signal<bool> _showCarPicker = new(false);
 
     private CancellationTokenSource? _searchCancellation;
     private CancellationTokenSource? _boardCancellation;
+    private GarageController? _carPicker;
     private int _searchGeneration;
     private int _boardGeneration;
-    private string _loadedStage = "";
-    private string _selectedStage = "";
-    private string _selectedCar = "";
-    private string? _pendingPlay;
-    private bool _starting;
+    private TimeTrialStageOption? _selectedStage;
+    private Rad3d? _selectedCar;
+    private int? _nextStagePage;
+    private string _archiveQuery = "";
     private bool _localSelected;
-    private bool _watching;
     private bool _disposed;
-    private bool _initialized;
     private SavedTimeTrial? _localReplay;
     private IReadOnlyList<RemoteLeaderboardEntry> _remoteEntries = [];
 
     public TimeTrialPhase() : base()
     {
         _state.MaxGhosts.Value = MaxGhosts;
-        _localStages = MenuPreferences.GetStages(VFS);
-        _stageNames = MenuPreferences.GetStageNames(VFS);
-        _cars = BackendGameSparker.cars.Values
-            .SelectMany(cars => cars)
-            .Where(car => BackendCar.IsDrivable(car))
-            .GroupBy(car => car.FileName, StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.First())
-            .Select(car => new TimeTrialCarOption(
-                    car.FileName,
-                    string.IsNullOrWhiteSpace(car.Stats.Name) ? car.FileName : car.Stats.Name
-                )
-            )
-            .OrderBy(car => car.Label, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        _state.Cars.Value = _cars;
-
-        var rememberedStage = MenuHistory.Stage;
-        _selectedStage = _localStages.Contains(rememberedStage, StringComparer.OrdinalIgnoreCase)
-            ? rememberedStage
-            : _localStages.FirstOrDefault() ?? "";
-        _selectedCar = MenuHistory.Car?.FileName is { } remembered
-                       && _cars.Any(car => car.Id.Equals(remembered, StringComparison.OrdinalIgnoreCase))
-            ? remembered
-            : _cars.FirstOrDefault()?.Id ?? "";
-
-        _state.SelectedStage.Value = _selectedStage;
-        _state.SelectedCar.Value = _selectedCar;
-        _state.CarName.Value = _cars.FirstOrDefault(car => car.Id == _selectedCar)?.Label ?? _selectedCar;
-        UpdateStageHeading();
+        _stockStages = GetStockStages();
+        var cars = BackendGameSparker.cars[Collection.NFMM]
+            .Where(car => BackendCar.IsDrivable(car) && IsStockCar(car.FileName));
+        SelectCar(cars.FirstOrDefault(car => car.FileName == MenuHistory.LastPlayed.Car)
+                  ?? cars.FirstOrDefault(car => car.FileName == MenuHistory.DefaultCar)
+                  ?? cars.FirstOrDefault()
+        );
 
         _actions = new TimeTrialView.Actions(
             StageSelected: SelectStage,
             SearchChanged: OnSearchChanged,
             OnlineSearch: query => _ = SearchOnlineAsync(query),
+            MoreStages: () => _ = SearchOnlineAsync(_archiveQuery, _nextStagePage),
             SourceSelected: SelectSource,
-            CarSelected: SelectCar,
+            ChangeCar: OpenCarPicker,
             ToggleGhost: ToggleGhost,
             WatchGhost: id => _ = WatchAsync(id),
             Play: Play,
@@ -98,13 +76,37 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
         );
 
         RefreshStageList();
-        _initialized = true;
-
-        if (!string.IsNullOrEmpty(_selectedStage))
-            LoadStage(_selectedStage, loadMusic: false, reloadIfLoaded: true);
+        var stage = _stockStages.FirstOrDefault(stage => stage.Id == MenuHistory.LastPlayed.Stage)
+                    ?? _stockStages.FirstOrDefault(stage => stage.Id == MenuHistory.DefaultStage)
+                    ?? _stockStages.FirstOrDefault();
+        if (stage is not null)
+            SelectStage(stage.Id);
+        else
+            SelectSource(true);
     }
 
-    public override Node BuildUi() => TimeTrialView.Build(_state, _actions);
+    public override Node BuildUi() => Sx.View(
+        style: () => Sx.Styles(width: 100.Percent(), height: 100.Percent()),
+        children:
+        [
+            TimeTrialView.Build(_state, _actions),
+            Sx.Show(
+                () => _showCarPicker.Value,
+                () => Sx.View(
+                    style: () => Sx.Styles(
+                        position: Position.Absolute,
+                        left: 0,
+                        top: 0,
+                        right: 0,
+                        bottom: 0,
+                        zIndex: 3000,
+                        backgroundColor: new Color(3, 8, 20)
+                    ),
+                    children: [_carPicker!.BuildUi()]
+                )
+            )
+        ]
+    );
 
     public override void GameTick()
     {
@@ -118,42 +120,60 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
     {
         base.KeyPressed(key, imguiWantsKeyboard, keys);
 
-        if (!imguiWantsKeyboard)
+        if (_carPicker is { } picker)
+            picker.KeyPressed(key, imguiWantsKeyboard, keys);
+        else if (!imguiWantsKeyboard)
             TimeTrialView.HandleKey(_state, _actions, key);
     }
 
     public override void KeyRepeated(Key key, bool imguiWantsKeyboard, in Keys keys)
     {
-        if (key is Key.Up or Key.Down or Key.Left or Key.Right)
+        if (_carPicker is { } picker)
+            picker.KeyRepeated(key, imguiWantsKeyboard, keys);
+        else if (key is Key.Up or Key.Down)
             KeyPressed(key, imguiWantsKeyboard, keys);
+    }
+
+    public override void MouseReleased(
+        int x,
+        int y,
+        bool imguiWantsMouse,
+        MouseButton button,
+        MouseButtons buttons,
+        bool ctrlKey,
+        bool shiftKey,
+        bool altKey
+    )
+    {
+        base.MouseReleased(x, y, imguiWantsMouse, button, buttons, ctrlKey, shiftKey, altKey);
+        if (button == MouseButton.Primary)
+            _carPicker?.FinishPaintInteraction();
+    }
+
+    public override void Render(NFMWorld.Graphics.ICommandBuffer cb, float alpha)
+    {
+        base.Render(cb, alpha);
+        _carPicker?.RenderThumbnails(cb);
     }
 
     protected override void OnStageLoaded()
     {
-        if (!_initialized)
-
-            return;
-
-        CurrentStage!.FadeFromOverride = 9999999;
+        var stage = CurrentStage!;
+        stage.FadeFromOverride = 9999999;
         _aroundStageCamera.Reset();
-        _aroundStageCamera.AroundStage(Camera, CurrentStage.Backend);
-        _loadedStage = StageName!;
-        _state.Busy.Value = false;
-        UpdateStageHeading();
+        _aroundStageCamera.AroundStage(Camera, stage.Backend);
+        _state.StageLoading.Value = false;
+        _state.StageReady.Value = stage.Backend.Checkpoints.Count > 0;
+        _state.Laps.Value = stage.Backend.Nlaps;
+        if (!_state.StageReady.Value)
+            _state.Status.Value = "This stage has no checkpoints.";
         _ = RefreshBoardAsync();
-
-        if (_pendingPlay == StageName)
-        {
-            _pendingPlay = null;
-            Play();
-        }
     }
 
     protected override void OnStageLoadFailed(Exception error)
     {
-        _state.Busy.Value = false;
-        _state.Status.Value = "Could not load the stage: " + error.Message;
-        _pendingPlay = null;
+        _state.StageLoading.Value = false;
+        _state.Status.Value = "Could not load the stage. Select it to retry.";
     }
 
     protected override void Dispose(bool disposing)
@@ -163,6 +183,7 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
         if (disposing)
         {
             _disposed = true;
+            CloseCarPicker();
             _searchGeneration++;
             _boardGeneration++;
             _searchCancellation?.Cancel();
@@ -175,44 +196,44 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
         }
     }
 
-    // ── Stage / car selection ─────────────────────────────────────────
+    private static TimeTrialStageOption[] GetStockStages()
+    {
+        const string prefix = "data/stages/";
+        var files = typeof(StockCatalog).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(attribute => attribute.Key == "NfmwTimeTrialStages")?.Value;
+
+        return (files ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries)
+            .Select(path => path.Replace('\\', '/'))
+            .Where(VFS.FileExists)
+            .Select(path => new TimeTrialStageOption(
+                path[prefix.Length..path.LastIndexOf('.')],
+                path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
+                    ? MenuPreferences.GetStageName(VFS, path) ?? Path.GetFileNameWithoutExtension(path)
+                    : Path.GetFileNameWithoutExtension(path)
+            ))
+            .DistinctBy(stage => stage.Id, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(stage => stage.Id, Comparer<string>.Create(NaturalCompare.CompareNatural))
+            .ToArray();
+    }
+
+    private static bool IsStockCar(string id)
+        => MultiplayerContentPolicy.IsStockCar(id)
+           && BackendGameSparker.CarRads.Contains(id["nfmm/".Length..], StringComparer.OrdinalIgnoreCase);
 
     private void RefreshStageList()
     {
         var query = _state.Search.Value.Trim();
-        var stages = _localStages
-            .Where(id => query.Length == 0
-                         || StageLabel(id).Contains(query, StringComparison.OrdinalIgnoreCase)
-                         || id.Contains(query, StringComparison.OrdinalIgnoreCase)
-            )
-            .Select(id => new TimeTrialStageOption(id, StageLabel(id)))
-            .ToArray();
-
-        _state.Stages.Value = stages;
-
-        if (stages.Length > 0 && !stages.Any(stage => stage.Id == _selectedStage))
-            _state.SelectedStage.Value = _selectedStage;
-    }
-
-    private string StageLabel(string id)
-        => _stageNames.TryGetValue(id, out var name) ? name : id;
-
-    private void UpdateStageHeading()
-    {
-        _state.SelectedStage.Value = _selectedStage;
-        _state.StageName.Value = string.IsNullOrEmpty(_selectedStage) ? "TIME TRIALS" : StageLabel(_selectedStage);
-        _state.StageHint.Value = "One board per car. Only ghosts of the same car are raced.";
+        _state.Stages.Value = _stockStages.Where(stage =>
+            stage.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || stage.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
+        ).ToArray();
     }
 
     private void OnSearchChanged(string query)
     {
         _state.Search.Value = query;
-
-        if (_state.OnlineSource.Value)
-
-            return;
-
-        RefreshStageList();
+        if (!_state.OnlineSource.Value)
+            RefreshStageList();
     }
 
     private void SelectSource(bool online)
@@ -225,150 +246,190 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
         _searchGeneration++;
         _state.OnlineSource.Value = online;
         _state.Search.Value = "";
-        _state.Busy.Value = false;
-        _state.Status.Value = "";
+        _state.StagesLoading.Value = false;
+        _state.SearchStatus.Value = "";
+        _state.HasMoreStages.Value = false;
+        _state.Stages.Value = [];
 
         if (online)
-        {
             _ = SearchOnlineAsync("");
-
-            return;
-        }
-
-        RefreshStageList();
-
-        if (!_localStages.Contains(_selectedStage, StringComparer.OrdinalIgnoreCase)
-            && _localStages.FirstOrDefault() is { } local)
-        {
-            SelectStage(local);
-
-            return;
-        }
-
-        if (!string.IsNullOrEmpty(_selectedStage) && _selectedStage != _loadedStage)
-            SelectStage(_selectedStage);
+        else
+            RefreshStageList();
     }
 
-    private async Task SearchOnlineAsync(string query)
+    private async Task SearchOnlineAsync(string query, int? after = null)
     {
-        using var loading = LoadingWork.Begin("Searching the archive…");
+        if (!_state.OnlineSource.Value || (after.HasValue && _state.StagesLoading.Value))
+
+            return;
+
+        using var loading = LoadingWork.Begin("Searching the Archive…");
         _searchCancellation?.Cancel();
+        _searchCancellation?.Dispose();
         var cancellation = _searchCancellation = new CancellationTokenSource();
         var generation = ++_searchGeneration;
-        _state.Busy.Value = true;
-        _state.Status.Value = "";
+        _state.StagesLoading.Value = true;
+        _state.SearchStatus.Value = "";
+
+        if (!after.HasValue)
+        {
+            _archiveQuery = query;
+            _nextStagePage = null;
+            _state.HasMoreStages.Value = false;
+            _state.Stages.Value = [];
+        }
 
         try
         {
-            var page = await GarageController.ContentClient.SearchAsync(query, "Stage", 40, null, cancellation.Token);
+            var page = await GarageController.ContentClient.SearchAsync(query, "Stage", 40, after, cancellation.Token);
             await LoadingWork.NextFrame;
 
             if (generation != _searchGeneration)
 
                 return;
 
-            _state.Stages.Value = page.Items
-                .Where(item => item.Eligible)
+            var stages = page.Items
+                .Where(item => item.Eligible && ContentHashes.IsCanonical(item.ContentHash))
                 .Select(item => new TimeTrialStageOption(
-                        RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
-                        item.Name,
-                        item.AuthorByline
-                    )
-                )
-                .ToArray();
+                    RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
+                    item.Name,
+                    item.AuthorByline
+                ));
+            _state.Stages.Value = _state.Stages.Value.Concat(stages).DistinctBy(stage => stage.Id).ToArray();
+            _nextStagePage = page.NextCursor;
+            _state.HasMoreStages.Value = _nextStagePage.HasValue;
+            if (_selectedStage is null && _state.Stages.Value.FirstOrDefault() is { } first)
+                SelectStage(first.Id);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
             await LoadingWork.NextFrame;
-
-            if (generation != _searchGeneration)
-
-                return;
-
-            _state.Stages.Value = [];
-            _state.Status.Value = "Could not search the archive: " + ex.Message;
+            if (generation == _searchGeneration)
+                _state.SearchStatus.Value = "Could not reach the Archive. Try again.";
         }
         finally
         {
             await LoadingWork.NextFrame;
-
             if (generation == _searchGeneration)
-                _state.Busy.Value = false;
+                _state.StagesLoading.Value = false;
         }
     }
 
     private void SelectStage(string stage)
     {
-        if (string.IsNullOrEmpty(stage))
+        if (_state.Working.Value || _state.Stages.Value.FirstOrDefault(option => option.Id == stage) is not { } option)
 
             return;
 
-        if (stage == _selectedStage && stage == _loadedStage)
-        {
-            _ = RefreshBoardAsync();
+        if (stage == _selectedStage?.Id && (_state.StageLoading.Value || _state.Laps.Value > 0))
 
             return;
-        }
 
-        _selectedStage = stage;
+        _selectedStage = option;
         _state.SelectedStage.Value = stage;
+        _state.StageName.Value = option.Label;
+        _state.StageAuthor.Value = option.Subtitle ?? "";
         _state.Status.Value = "";
-        UpdateStageHeading();
-
-        _state.Busy.Value = true;
+        _state.Laps.Value = 0;
+        _state.StageReady.Value = false;
+        _state.StageLoading.Value = true;
+        ClearBoard();
         LoadStage(stage, loadMusic: false, reloadIfLoaded: true);
-        _ = RefreshBoardAsync();
     }
 
-    private void SelectCar(string carId)
+    private void SelectCar(Rad3d? car)
     {
-        if (_selectedCar == carId)
+        if (_selectedCar?.FileName == car?.FileName)
 
             return;
 
-        _selectedCar = carId;
-        _state.SelectedCar.Value = carId;
-        _state.CarName.Value = _cars.FirstOrDefault(car => car.Id == carId)?.Label ?? carId;
-        _ = RefreshBoardAsync();
+        _selectedCar = car;
+        _state.CarName.Value = car is null ? "" : string.IsNullOrWhiteSpace(car.Stats.Name) ? car.FileName : car.Stats.Name;
+
+        if (_state.StageReady.Value)
+        {
+            _state.Status.Value = "";
+            _ = RefreshBoardAsync();
+        }
     }
 
-    // ── Board ─────────────────────────────────────────────────────────
-
-    private async Task RefreshBoardAsync()
+    private void OpenCarPicker()
     {
-        var stage = _selectedStage;
-        var car = _selectedCar;
-
-        if (string.IsNullOrEmpty(stage) || string.IsNullOrEmpty(car))
+        if (_state.Working.Value || _carPicker is not null)
 
             return;
 
-        var generation = ++_boardGeneration;
+        FocusManager.ClearFocus();
+        var current = _selectedCar is { } car ? new BackendCar(CarPaint.CreateInstance(car), 0, 0, 0, true) : null;
+        _carPicker = new GarageController(
+            [],
+            current,
+            quickSelect: true,
+            confirmLabel: "Select car",
+            carFilter: id => IsStockCar(id) || RadpackReader.IsArchiveId(id)
+        );
+        _carPicker.CarSelected += (_, selected) =>
+        {
+            SelectCar(BackendGameSparker.GetCar(selected.FileName).Rad ?? selected);
+            CloseCarPicker();
+        };
+        _carPicker.CarSelectionCancelled += (_, _) => CloseCarPicker();
+        _carPicker.Enter();
+        _showCarPicker.Value = true;
+    }
+
+    private void CloseCarPicker()
+    {
+        if (_carPicker is null)
+
+            return;
+
+        FocusManager.ClearFocus();
+        _showCarPicker.Value = false;
+        _carPicker.End();
+        _carPicker = null;
+    }
+
+    private void ClearBoard()
+    {
+        _boardGeneration++;
         _boardCancellation?.Cancel();
         _boardCancellation?.Dispose();
-        var cancellation = _boardCancellation = new CancellationTokenSource();
-        _state.BoardBusy.Value = true;
+        _boardCancellation = null;
+        _state.BoardBusy.Value = false;
         _state.BoardStatus.Value = "";
-        _state.Status.Value = "";
-        _state.HasBoard.Value = false;
         _state.Ghosts.Value = [];
+        _state.SelectedGhosts.Value = 0;
         _remoteEntries = [];
         _localReplay = null;
         _selectedRemote.Clear();
         _localSelected = false;
+    }
 
-        var stageHash = await HashAsync(stage, AssetKind.Stage, cancellation.Token);
-        var carHash = await HashAsync(car, AssetKind.Car, cancellation.Token);
+    private async Task RefreshBoardAsync()
+    {
+        ClearBoard();
 
-        if (cancellation.IsCancellationRequested || generation != _boardGeneration)
+        if (!_state.StageReady.Value || CurrentStage is not { } preview
+            || _selectedStage is not { Id: var stage } || _selectedCar is not { FileName: var car } model)
 
             return;
 
+        var generation = _boardGeneration;
+        var cancellation = _boardCancellation = new CancellationTokenSource();
+        var token = cancellation.Token;
+        _state.BoardBusy.Value = true;
+
         try
         {
-            var local = await Task.Run(() => SavedTimeTrial.Load(car, stage), cancellation.Token);
+            var (local, stageHash, carHash) = await Task.Run(() => (
+                SavedTimeTrial.Load(car, stage),
+                TimeTrialIdentity.Resolve(stage, () => StockCatalog.PackageStage(stage, preview.Backend.StageLoader))!,
+                TimeTrialIdentity.Resolve(car, () => StockCatalog.PackageModel(AssetKind.Car, car, model))!
+            ), token);
+            await LoadingWork.NextFrame;
 
-            if (cancellation.IsCancellationRequested || generation != _boardGeneration)
+            if (generation != _boardGeneration)
 
                 return;
 
@@ -376,49 +437,30 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
                 ? local
                 : null;
             _localSelected = _localReplay is not null;
+            PublishRows();
 
-            if (stageHash is null || carHash is null)
-            {
-                _state.BoardStatus.Value =
-                    "This stage or car has no published identity, so there is no online board. Race your local best or pick published content.";
-                _state.HasBoard.Value = false;
-                PublishRows();
-
-                return;
-            }
-
-            var remote = await _replays.LeaderboardAsync(stageHash, carHash, 10, cancellation.Token);
+            var remote = await _replays.LeaderboardAsync(stageHash, carHash, 10, token);
             await LoadingWork.NextFrame;
 
-            if (cancellation.IsCancellationRequested || generation != _boardGeneration)
+            if (generation != _boardGeneration)
 
                 return;
 
             _remoteEntries = remote;
-
             if (remote.Count > 0)
                 _selectedRemote.Add(remote[0].Id);
-
-            _state.HasBoard.Value = true;
             PublishRows();
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException
-            or System.Text.Json.JsonException or IOException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException
+            or IOException or InvalidDataException)
         {
             await LoadingWork.NextFrame;
-
-            if (cancellation.IsCancellationRequested || generation != _boardGeneration)
-
-                return;
-
-            _state.BoardStatus.Value = "Could not load the board: " + ex.Message;
-            _state.HasBoard.Value = false;
-            PublishRows();
+            if (generation == _boardGeneration)
+                _state.BoardStatus.Value = "Leaderboard unavailable.";
         }
         finally
         {
             await LoadingWork.NextFrame;
-
             if (generation == _boardGeneration)
                 _state.BoardBusy.Value = false;
         }
@@ -434,7 +476,6 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
                     -1,
                     "Your best",
                     _localReplay.TickCount,
-                    null,
                     _localSelected,
                     Local: true
                 )
@@ -448,8 +489,8 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
                     entry.Id,
                     entry.Username,
                     entry.TotalTicks,
-                    entry.CreatedAt,
-                    _selectedRemote.Contains(entry.Id)
+                    _selectedRemote.Contains(entry.Id),
+                    Rank: i + 1
                 )
             );
         }
@@ -460,6 +501,12 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
 
     private void ToggleGhost(int id)
     {
+        if (_state.Working.Value || !_state.Ghosts.Value.Any(ghost => ghost.Id == id))
+
+            return;
+
+        _state.Status.Value = "";
+
         if (id == -1)
         {
             _localSelected = !_localSelected;
@@ -481,85 +528,16 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
         PublishRows();
     }
 
-    private async Task<string?> HashAsync(string identity, AssetKind kind, CancellationToken ct)
-    {
-        var cache = kind == AssetKind.Stage ? _stageHashes : _carHashes;
-
-        if (cache.TryGetValue(identity, out var cached))
-
-            return cached;
-
-        if (ContentHashes.TryResolve(identity, out var hash))
-
-            return cache[identity] = hash;
-
-        try
-        {
-            var resolved = await Task.Run(
-                () => StockCatalog.Find(AppContext.BaseDirectory, kind, identity)?.Hash,
-                ct
-            );
-            cache[identity] = resolved;
-
-            return resolved;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
-        {
-            cache[identity] = null;
-
-            return null;
-        }
-    }
-
-    // ── Race / watch ──────────────────────────────────────────────────
-
     private void Play()
     {
-        if (_starting)
-
-            return;
-
-        if (_state.BoardBusy.Value && !_state.HasBoard.Value)
-        {
-            _state.Status.Value = "Wait for the board to finish loading.";
-
-            return;
-        }
-
-        if (string.IsNullOrEmpty(_selectedStage) || string.IsNullOrEmpty(_selectedCar))
-        {
-            _state.Status.Value = "Pick a stage and a car first.";
-
-            return;
-        }
-
-        if (_selectedStage != _loadedStage || IsStageLoading)
-        {
-            _pendingPlay = _selectedStage;
-            _state.Busy.Value = true;
-            _state.Status.Value = "Loading the stage…";
-
-            if (!IsStageLoading)
-                LoadStage(_selectedStage, loadMusic: false, reloadIfLoaded: true);
-
-            return;
-        }
-
-        if (CurrentStage?.Backend.Checkpoints.Count is not > 0)
-        {
-            _state.Status.Value = "This stage has no checkpoints, so a time trial cannot be scored.";
-
-            return;
-        }
-
-        _ = StartRaceAsync();
+        if (_state.CanRace && _selectedStage is { } stage && _selectedCar is { } car)
+            _ = StartRaceAsync(stage.Id, car.FileName);
     }
 
-    private async Task StartRaceAsync()
+    private async Task StartRaceAsync(string stage, string identity)
     {
-        _starting = true;
         using var loading = LoadingWork.Begin("Preparing ghosts…");
-        _state.Busy.Value = true;
+        _state.Working.Value = true;
         _state.Status.Value = "";
 
         try
@@ -579,6 +557,11 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
                 {
                     var bytes = await _replays.DownloadAsync(entry.Id, RadpackLimits.MaxTimeTrialBytes, CancellationToken.None);
                     var replay = await Task.Run(() => SavedTimeTrial.Load(bytes));
+                    await LoadingWork.NextFrame;
+
+                    if (_disposed)
+
+                        return;
 
                     if (replay is null || (replay.Version ?? 0) != SavedTimeTrial.CURRENT_VERSION)
 
@@ -589,7 +572,9 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
                 }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException)
                 {
-                    _state.Status.Value = $"Could not load {entry.Username}'s ghost: {ex.Message}";
+                    await LoadingWork.NextFrame;
+                    if (!_disposed)
+                        _state.Status.Value = $"Could not load {entry.Username}'s ghost: {ex.Message}";
 
                     return;
                 }
@@ -605,7 +590,6 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
                 ["ghostNames"] = names.ToArray()
             };
             var factory = GamemodeFactory.Create("nfmm/timetrial", config);
-            var identity = _selectedCar;
             ClientSidePlayerInfo[] players =
             [
                 new("MadPlayer", identity, default, false, true)
@@ -618,7 +602,7 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
 
             try
             {
-                host = LocalRaceHost.CreateDeferred(_selectedStage, factory, new ClientGamemodeParameters { Players = players });
+                host = LocalRaceHost.CreateDeferred(stage, factory, new ClientGamemodeParameters { Players = players });
             }
             catch
             {
@@ -627,8 +611,8 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
                 throw;
             }
 
-            MenuHistory.Remember(_selectedStage, identity);
-            var race = new RacePhase(_selectedStage, factory, players, host, stageSource: this);
+            MenuHistory.Remember(stage, identity);
+            var race = new RacePhase(stage, factory, players, host, stageSource: this);
             race.Exited += (_, _) => GameSparker.PopGroup(PhaseManager.Groups.Event);
             GameSparker.Phases.ReplaceGroup(race, PhaseManager.Groups.Event);
         }
@@ -638,20 +622,18 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
         }
         finally
         {
-            _starting = false;
-            _state.Busy.Value = false;
+            _state.Working.Value = false;
         }
     }
 
     private async Task WatchAsync(int id)
     {
-        if (_watching)
+        if (_state.Working.Value || !_state.Ghosts.Value.Any(ghost => ghost.Id == id))
 
             return;
 
-        _watching = true;
         using var loading = LoadingWork.Begin("Loading the replay…");
-        _state.Busy.Value = true;
+        _state.Working.Value = true;
         _state.Status.Value = "";
 
         try
@@ -659,7 +641,7 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
             SavedTimeTrial? replay;
 
             if (id == -1)
-                replay = _localReplay ?? await Task.Run(() => SavedTimeTrial.Load(_selectedCar, _selectedStage));
+                replay = _localReplay;
             else
             {
                 var bytes = await _replays.DownloadAsync(id, RadpackLimits.MaxTimeTrialBytes, CancellationToken.None);
@@ -690,14 +672,13 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException)
         {
-            _state.Status.Value = "Could not load the replay: " + ex.Message;
+            await LoadingWork.NextFrame;
+            if (!_disposed)
+                _state.Status.Value = "Could not load the replay: " + ex.Message;
         }
         finally
         {
-            _watching = false;
-
-            if (!_disposed)
-                _state.Busy.Value = false;
+            _state.Working.Value = false;
         }
     }
 }

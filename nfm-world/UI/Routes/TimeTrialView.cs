@@ -8,75 +8,61 @@ using SignalsDotnet;
 
 namespace NFMWorld.UI.Routes;
 
-/// <summary>One stage the time-trial hub can open.</summary>
 public sealed record TimeTrialStageOption(string Id, string Label, string? Subtitle = null);
 
-/// <summary>One car; a board belongs to the exact stage/car pair.</summary>
-public sealed record TimeTrialCarOption(string Id, string Label);
-
-/// <summary>One row of the selected board, local best included as id -1.</summary>
 public sealed record TimeTrialGhostRow(
     int Id,
     string Username,
     int TotalTicks,
-    DateTimeOffset? CreatedAt,
     bool Selected,
-    bool Local = false
+    bool Local = false,
+    int Rank = 0
 )
 {
     public string Time => TimeSpan.FromSeconds(TotalTicks / (double)Physics.TargetTps).ToString(@"m\:ss\.fff");
-    public string Date => CreatedAt?.ToString("yyyy-MM-dd") ?? "";
 }
 
-/// <summary>Reactive state the time-trial hub renders; the phase owns and writes it.</summary>
 public sealed class TimeTrialState
 {
     public Signal<IReadOnlyList<TimeTrialStageOption>> Stages { get; } = new([]);
     public Signal<string> Search { get; } = new("");
     public Signal<bool> OnlineSource { get; } = new(false);
-    public Signal<bool> Busy { get; } = new(false);
-    public Signal<string> Status { get; } = new("");
+    public Signal<bool> StagesLoading { get; } = new(false);
+    public Signal<bool> HasMoreStages { get; } = new(false);
+    public Signal<string> SearchStatus { get; } = new("");
     public Signal<string> SelectedStage { get; } = new("");
     public Signal<string> StageName { get; } = new("");
-    public Signal<string> StageHint { get; } = new("Choose a stage.");
+    public Signal<string> StageAuthor { get; } = new("");
+    public Signal<int> Laps { get; } = new(0);
+    public Signal<bool> StageReady { get; } = new(false);
+    public Signal<bool> StageLoading { get; } = new(false);
 
-    public Signal<IReadOnlyList<TimeTrialCarOption>> Cars { get; } = new([]);
-    public Signal<string> SelectedCar { get; } = new("");
     public Signal<string> CarName { get; } = new("");
-
+    public Signal<bool> Working { get; } = new(false);
+    public Signal<string> Status { get; } = new("");
     public Signal<IReadOnlyList<TimeTrialGhostRow>> Ghosts { get; } = new([]);
     public Signal<string> BoardStatus { get; } = new("");
     public Signal<bool> BoardBusy { get; } = new(false);
-    public Signal<bool> HasBoard { get; } = new(false);
     public Signal<int> SelectedGhosts { get; } = new(0);
     public Signal<int> MaxGhosts { get; } = new(5);
+
+    public bool CanRace => StageReady.Value && CarName.Value.Length > 0 && !Working.Value && !BoardBusy.Value;
 }
 
-/// <summary>
-/// The one-screen time-trial hub: stage on the left, the selected car's top times in the middle,
-/// ghost selection in the rows, and the car picker along the bottom. Everything a run needs is on
-/// this screen, in the same blue menu language as the garage and settings.
-/// </summary>
 public static class TimeTrialView
 {
     public sealed record Actions(
         Action<string> StageSelected,
         Action<string> SearchChanged,
         Action<string> OnlineSearch,
+        Action MoreStages,
         Action<bool> SourceSelected,
-        Action<string> CarSelected,
+        Action ChangeCar,
         Action<int> ToggleGhost,
         Action<int> WatchGhost,
         Action Play,
         Action Back
     );
-
-    private static readonly Color Panel = Theme.MenuPanel;
-    private static readonly Color Border = Theme.MenuBorder;
-    private static readonly Color Fill = Theme.MenuFill;
-    private static readonly Color Highlight = Theme.MenuHighlight;
-    private static readonly Color TextBlue = Theme.MenuTextBlue;
-    private static readonly Color Dim = Theme.MenuDim;
 
     public static bool HandleKey(TimeTrialState state, Actions actions, Key key)
     {
@@ -87,8 +73,6 @@ public static class TimeTrialView
                 return false;
 
             FocusManager.ClearFocus();
-            state.Search.Value = "";
-            actions.SearchChanged("");
 
             return true;
         }
@@ -111,23 +95,12 @@ public static class TimeTrialView
 
                 return true;
             }
-            case Key.Left:
-            case Key.Right:
-            {
-                var cars = state.Cars.Value;
-
-                if (cars.Count == 0)
-
-                    return true;
-
-                var index = cars.ToList().FindIndex(car => car.Id == state.SelectedCar.Value);
-                var next = index < 0 ? 0 : (index + (key == Key.Right ? 1 : -1) + cars.Count) % cars.Count;
-                actions.CarSelected(cars[next].Id);
+            case Key.C:
+                actions.ChangeCar();
 
                 return true;
-            }
             case Key.Enter:
-                if (!state.Busy.Value && !state.BoardBusy.Value)
+                if (state.CanRace)
                     actions.Play();
 
                 return true;
@@ -142,465 +115,424 @@ public static class TimeTrialView
     }
 
     public static Node Build(TimeTrialState state, Actions actions)
-    {
-        return Sx.View(
+        => Sx.View(
             name: () => "Time trial hub",
-            style: () => Sx.Styles(width: 100.Percent(), height: 100.Percent()),
+            style: () => Sx.Styles(
+                width: 100.Percent(),
+                height: 100.Percent(),
+                gapColumn: 12,
+                paddingTop: 16,
+                paddingBottom: 16,
+                paddingLeft: 16,
+                paddingRight: 16
+            ),
+            children: [StageBrowser(state, actions), StagePreview(state, actions), Leaderboard(state, actions)]
+        );
+
+    private static Styles Panel()
+        => Sx.Styles(
+            flexDirection: FlexDirection.Column,
+            gapRow: 8,
+            paddingTop: 12,
+            paddingBottom: 12,
+            paddingLeft: 12,
+            paddingRight: 12,
+            borderTop: 1,
+            borderBottom: 1,
+            borderLeft: 1,
+            borderRight: 1,
+            borderRadius: 8,
+            backgroundColor: Theme.MenuPanel,
+            borderColor: Theme.MenuBorder
+        );
+
+    private static Node StageBrowser(TimeTrialState state, Actions actions)
+    {
+        var list = new ScrollView
+        {
+            Name = "Time trial stage list",
+            Styles = Sx.Styles(
+                flexDirection: FlexDirection.Column,
+                flexGrow: 1,
+                minHeight: 0,
+                overflow: Overflow.Scroll,
+                paddingRight: 8,
+                gapRow: 2
+            )
+        };
+        list.AddChild(Sx.For(() => state.Stages.Value, (stage, _) => StageRow(state, actions, stage)));
+        list.AddChild(Sx.Show(() => state.StagesLoading.Value, () => Note(() => "Loading stages…")));
+        list.AddChild(Sx.Show(
+            () => !state.StagesLoading.Value && state.SearchStatus.Value.Length > 0,
+            () => Note(() => state.SearchStatus.Value, Theme.Warning)
+        ));
+        list.AddChild(Sx.Show(
+            () => state.HasMoreStages.Value && !state.StagesLoading.Value,
+            () => Button.Create(
+                () => "More stages",
+                actions.MoreStages,
+                size: ButtonSize.Sm,
+                style: () => Sx.Styles(flexShrink: 0)
+            )
+        ));
+        list.AddChild(Sx.Show(
+            () => !state.StagesLoading.Value && !state.HasMoreStages.Value
+                  && state.SearchStatus.Value.Length == 0 && state.Stages.Value.Count == 0,
+            () => Note(() => "No stages found.")
+        ));
+
+        return Sx.View(
+            name: () => "Time trial stages",
+            style: () => Panel().Over(Sx.Styles(width: 23.Percent(), maxWidth: 250, flexShrink: 0, minHeight: 0)),
             children:
             [
-                StageSidebar(state, actions),
-                Sx.View(
-                    name: () => "Time trial board column",
-                    style: () => Sx.Styles(
-                        position: Position.Absolute,
-                        left: SidebarWidth,
-                        right: 0,
-                        top: 0,
-                        bottom: 0,
-                        paddingTop: 20,
-                        paddingBottom: 16,
-                        paddingRight: 20,
-                        flexDirection: FlexDirection.Column,
-                        gapRow: 10
-                    ),
-                    children: [Board(state, actions)]
-                )
+                Title(() => "TIME TRIALS", 22),
+                Sx.View(children:
+                [
+                    SourceTab(state, actions, false, "Built-in", "Time trial source stock"),
+                    SourceTab(state, actions, true, "Archive", "Time trial source online")
+                ]),
+                SearchBox(state, actions),
+                list,
+                Button.Create(() => "← Back", actions.Back, variant: ButtonVariant.Ghost, size: ButtonSize.Sm)
             ]
         );
     }
 
-    private const float SidebarWidth = 300;
-
-    private static Node StageSidebar(TimeTrialState state, Actions actions)
-        => Sx.View(
-            name: () => "Time trial stages",
-            style: () => Sx.Styles(
-                position: Position.Absolute,
-                left: 0,
-                top: 0,
-                bottom: 0,
-                width: SidebarWidth,
-                paddingTop: 20,
-                paddingBottom: 16,
-                paddingLeft: 16,
-                paddingRight: 16,
-                flexDirection: FlexDirection.Column,
-                gapRow: 10,
-                backgroundColor: Panel,
-                borderRight: 1,
-                borderColor: Border
-            ),
-            children:
-            [
-                Sx.View(
-                    style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0, gapRow: 2),
-                    children:
-                    [
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 30,
-                                fontFamily: FontFamily.Adventure,
-                                fontStyle: FontStyle.Bold,
-                                foregroundColor: Theme.MenuBlue
-                            ),
-                            text: () => "TIME TRIALS"
-                        ),
-                        Sx.Text(
-                            style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Dim),
-                            text: () => "Race the fastest ghost of your car."
-                        )
-                    ]
-                ),
-                SourcePicker(state, actions),
-                SearchBox(state, actions),
-                Sx.View(
-                    name: () => "Time trial stage list",
-                    style: () => Sx.Styles(
-                        flexGrow: 1,
-                        minHeight: 0,
-                        overflow: Overflow.Scroll,
-                        flexDirection: FlexDirection.Column,
-                        gapRow: 3,
-                        paddingRight: 8
-                    ),
-                    onmount: view => view.MouseScrolled = e => view.TryScroll(e.Delta.Y, 0),
-                    children:
-                    [
-                        Sx.For(
-                            each: () => state.Stages.Value,
-                            row: (stage, _) => StageRow(state, stage, actions)
-                        ),
-                        Sx.Show(
-                            () => state.Stages.Value.Count == 0 && !state.Busy.Value,
-                            () => Hint("No stages match.")
-                        ),
-                        Sx.Show(() => state.Busy.Value, () => Hint("Loading…"))
-                    ]
-                ),
-                Status(state),
-                Button.Create(
-                    () => "← BACK",
-                    actions.Back,
-                    variant: ButtonVariant.Ghost,
-                    size: ButtonSize.Sm,
-                    fullWidth: true,
-                    name: () => "Time trial back"
-                )
-            ]
-        );
-
-    private static Node SourcePicker(TimeTrialState state, Actions actions)
-        => Sx.View(
-            style: () => Sx.Styles(flexDirection: FlexDirection.Row, flexShrink: 0, gapColumn: 8),
-            children:
-            [
-                SourceButton(state, actions, false, "LOCAL", "Time trial source local"),
-                SourceButton(state, actions, true, "ONLINE", "Time trial source online")
-            ]
-        );
-
-    private static Node SourceButton(
-        TimeTrialState state,
-        Actions actions,
-        bool online,
-        string label,
-        string name
-    )
-        => Button.Create(
+    private static Node SourceTab(TimeTrialState state, Actions actions, bool online, string label, string name)
+        => MenuTab.Create(
             () => label,
+            () => state.OnlineSource.Value == online,
             () => actions.SourceSelected(online),
-            active: () => state.OnlineSource.Value == online,
-            size: ButtonSize.Sm,
-            style: () => Sx.Styles(flexGrow: 1),
-            name: () => name
+            name: () => name,
+            keyboardNavigation: false,
+            style: () => Sx.Styles(
+                minWidth: 0,
+                width: 0,
+                flexGrow: 1,
+                paddingLeft: 4,
+                paddingRight: 4,
+                paddingTop: 6,
+                paddingBottom: 8
+            ),
+            textStyle: () => Sx.TextStyles(fontSize: 11)
         );
 
     private static Node SearchBox(TimeTrialState state, Actions actions)
-    {
-        var input = Sx.TextInput(
+        => Sx.TextInput(
             style: () => Sx.Styles(
                 width: 100.Percent(),
-                paddingTop: 8,
-                paddingBottom: 8,
-                paddingLeft: 10,
-                paddingRight: 10,
-                backgroundColor: Fill,
+                paddingTop: 6,
+                paddingBottom: 6,
+                paddingLeft: 8,
+                paddingRight: 8,
+                backgroundColor: Theme.MenuFill,
+                borderColor: Theme.MenuBorder,
                 borderTop: 1,
                 borderBottom: 1,
                 borderLeft: 1,
                 borderRight: 1,
-                borderColor: Border,
-                borderRadius: 6,
+                borderRadius: 4,
                 flexShrink: 0
             ),
+            textStyle: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.TextPrimary),
             text: () => state.Search.Value,
-            onchange: value =>
-            {
-                state.Search.Value = value;
-                actions.SearchChanged(value);
-            },
-            placeholder: () => state.OnlineSource.Value ? "Search the archive…" : "Search stages…",
-            onsubmit: _ =>
+            onchange: actions.SearchChanged,
+            placeholder: () => state.OnlineSource.Value ? "Search Archive (Enter)" : "Search stages…",
+            onsubmit: query =>
             {
                 if (state.OnlineSource.Value)
-                    actions.OnlineSearch(state.Search.Value);
+                    actions.OnlineSearch(query);
             }
         );
-        input.Name = "Time trial search";
 
-        return input;
-    }
-
-    private static Node StageRow(TimeTrialState state, TimeTrialStageOption stage, Actions actions)
-        => Sx.View(
+    private static Node StageRow(TimeTrialState state, Actions actions, TimeTrialStageOption stage)
+    {
+        var row = new SelectedStageRow(state, stage.Id) { Styles = Sx.Styles(flexShrink: 0) };
+        var hovered = new Signal<bool>(false);
+        bool Selected() => state.SelectedStage.Value == stage.Id;
+        row.AddChild(Sx.View(
             name: () => "Time trial stage " + stage.Id,
             style: () => Sx.Styles(
-                flexShrink: 0,
-                paddingTop: 8,
-                paddingBottom: 8,
-                paddingLeft: 10,
-                paddingRight: 10,
+                width: 100.Percent(),
                 flexDirection: FlexDirection.Column,
                 gapRow: 2,
-                backgroundColor: state.SelectedStage.Value == stage.Id ? Highlight : Fill,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: state.SelectedStage.Value == stage.Id ? TextBlue : Border,
-                borderRadius: 6
+                borderLeft: 3,
+                borderColor: Selected() ? Theme.MenuBlue : Theme.Transparent,
+                paddingTop: 7,
+                paddingBottom: 7,
+                paddingLeft: 7,
+                paddingRight: 4,
+                backgroundColor: Selected() ? Theme.MenuHighlight : hovered.Value ? Theme.MenuFill : Theme.Transparent
             ),
-            onmousedown: _ => actions.StageSelected(stage.Id),
+            onmouseenter: _ => hovered.Value = true,
+            onmouseleave: _ => hovered.Value = false,
+            onmousedown: _ =>
+            {
+                FocusManager.ClearFocus();
+                actions.StageSelected(stage.Id);
+            },
             children:
             [
                 Sx.Text(
-                    style: () => Sx.TextStyles(
-                        fontSize: 14,
-                        fontFamily: FontFamily.NotoSans,
-                        foregroundColor: state.SelectedStage.Value == stage.Id ? Color.White : TextBlue
+                    style: () => Sx.WrappingText(
+                        fontSize: 12,
+                        foregroundColor: Selected() ? Theme.TextPrimary : Theme.MenuTextBlue
                     ),
                     text: () => stage.Label
                 ),
-                Sx.Show(
-                    () => !string.IsNullOrEmpty(stage.Subtitle),
-                    () => Sx.Text(
-                        style: () => Sx.TextStyles(fontSize: 10, foregroundColor: Dim),
-                        text: () => stage.Subtitle ?? ""
-                    )
-                )
+                Sx.Show(() => stage.Subtitle is { Length: > 0 }, () => Note(() => stage.Subtitle!))
             ]
-        );
+        ));
 
-    private static Node Board(TimeTrialState state, Actions actions)
+        return row;
+    }
+
+    private sealed class SelectedStageRow(TimeTrialState state, string id) : View
+    {
+        private bool _selected;
+
+        protected override bool OnPostLayout()
+        {
+            var selected = state.SelectedStage.Value == id;
+            if (selected && !_selected)
+                ScrollIntoView();
+            _selected = selected;
+
+            return base.OnPostLayout();
+        }
+    }
+
+    private static Node StagePreview(TimeTrialState state, Actions actions)
         => Sx.View(
-            name: () => "Time trial leaderboard",
+            name: () => "Time trial stage preview",
             style: () => Sx.Styles(
-                flexGrow: 1,
-                minHeight: 0,
                 flexDirection: FlexDirection.Column,
-                gapRow: 8,
-                paddingTop: 14,
-                paddingBottom: 12,
-                paddingLeft: 16,
-                paddingRight: 16,
-                backgroundColor: Panel,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: Border,
-                borderRadius: 10
+                flexGrow: 1,
+                minWidth: 0,
+                justifyContent: Justify.SpaceBetween,
+                gapRow: 8
             ),
             children:
             [
                 Sx.View(
-                    style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0, gapRow: 2),
-                    children:
-                    [
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 24,
-                                fontFamily: FontFamily.Adventure,
-                                foregroundColor: Theme.MenuBlue
-                            ),
-                            text: () => state.StageName.Value
-                        ),
-                        Sx.Text(
-                            style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Dim),
-                            text: () => state.StageHint.Value
-                        )
-                    ]
-                ),
-                CarPicker(state, actions),
-                Sx.View(
-                    name: () => "Time trial board header",
-                    style: () => Sx.Styles(
-                        flexDirection: FlexDirection.Row,
-                        alignItems: Align.Center,
-                        gapColumn: 8,
+                    style: () => Panel().Over(Sx.Styles(
+                        alignSelf: Align.FlexStart,
+                        maxWidth: 100.Percent(),
+                        gapRow: 3,
                         flexShrink: 0
+                    )
                     ),
                     children:
                     [
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 16,
-                                fontFamily: FontFamily.Adventure,
-                                foregroundColor: TextBlue
-                            ),
-                            layout: () => Sx.Styles(flexGrow: 1, minWidth: 0),
-                            text: () => state.CarName.Value
-                        ),
-                        Sx.Text(
-                            style: () => Sx.TextStyles(fontSize: 10, foregroundColor: Dim),
-                            text: () => $"{state.SelectedGhosts.Value}/{state.MaxGhosts.Value} ghosts"
-                        )
+                        Title(() => state.StageName.Value.Length > 0 ? state.StageName.Value : "Choose a stage", 27),
+                        Sx.Show(() => state.StageAuthor.Value.Length > 0, () => Note(() => $"By {state.StageAuthor.Value}")),
+                        Sx.Show(() => state.StageLoading.Value || state.StageReady.Value, () => Note(() =>
+                            state.StageLoading.Value ? "Loading stage…" : state.Laps.Value == 1 ? "1 lap" : $"{state.Laps.Value} laps"))
                     ]
                 ),
-                GhostList(state, actions),
+                RunCard(state, actions)
+            ]
+        );
+
+    private static Node RunCard(TimeTrialState state, Actions actions)
+        => Sx.View(
+            style: () => Panel().Over(Sx.Styles(flexShrink: 0)),
+            children:
+            [
+                Sx.View(
+                    style: () => Sx.Styles(gapColumn: 12),
+                    children:
+                    [
+                        TimeStat("Personal best", () => state.Ghosts.Value.FirstOrDefault(row => row.Local)?.Time),
+                        TimeStat("World record", () => state.Ghosts.Value.FirstOrDefault(row => !row.Local)?.Time)
+                    ]
+                ),
                 Sx.View(
                     style: () => Sx.Styles(
-                        flexDirection: FlexDirection.Row,
-                        alignItems: Align.Center,
-                        gapColumn: 8,
-                        flexShrink: 0
+                        flexDirection: FlexDirection.Column,
+                        gapRow: 3,
+                        paddingTop: 8,
+                        borderTop: 1,
+                        borderColor: Theme.MenuBorder
                     ),
                     children:
                     [
+                        Note(() => "Car"),
                         Sx.Text(
-                            style: () => Sx.TextStyles(fontSize: 10, foregroundColor: Dim),
-                            layout: () => Sx.Styles(flexGrow: 1, minWidth: 0),
-                            text: () => "↑ ↓ stage · ← → car · Enter race · Esc back · click a ghost to include it"
+                            style: () => Sx.WrappingText(
+                                fontSize: 15,
+                                fontStyle: FontStyle.Bold,
+                                foregroundColor: Theme.MenuTextBlue
+                            ),
+                            text: () => state.CarName.Value.Length > 0 ? state.CarName.Value : "Choose a car"
+                        )
+                    ]
+                ),
+                Sx.Show(() => state.Status.Value.Length > 0, () => Note(() => state.Status.Value, Theme.Warning)),
+                Sx.View(
+                    style: () => Sx.Styles(gapColumn: 8, gapRow: 6, flexWrap: Wrap.Wrap),
+                    children:
+                    [
+                        Button.Create(
+                            () => "Change car",
+                            actions.ChangeCar,
+                            size: ButtonSize.Sm,
+                            style: () => Sx.Styles(flexGrow: 1, minHeight: 30),
+                            name: () => "Time trial change car"
                         ),
                         Button.Create(
-                            () => state.Busy.Value ? "LOADING…" : "RACE",
-                            actions.Play,
+                            () => "Start trial",
+                            () => { if (state.CanRace) actions.Play(); },
                             variant: ButtonVariant.Primary,
                             size: ButtonSize.Sm,
-                            style: () => Sx.Styles(minWidth: 120),
+                            style: () => Sx.Styles(
+                                flexGrow: 1,
+                                minHeight: 30,
+                                backgroundColor: state.CanRace ? Theme.MenuHighlight : Theme.Surface,
+                                borderColor: state.CanRace ? Theme.MenuBlue : Theme.SurfaceBorder
+                            ),
+                            textStyle: () => Sx.TextStyles(foregroundColor: state.CanRace ? Theme.TextPrimary : Theme.MenuDim),
                             name: () => "Time trial race"
                         )
                     ]
                 ),
-                Status(state)
+                Note(() => "↑ ↓ Stage  ·  C Car  ·  Enter Start  ·  Esc Back")
             ]
         );
 
-    private static Node CarPicker(TimeTrialState state, Actions actions)
+    private static Node TimeStat(string label, Func<string?> value)
         => Sx.View(
-            name: () => "Time trial cars",
-            style: () => Sx.Styles(
-                height: 58,
-                flexShrink: 0,
-                overflow: Overflow.Scroll,
-                flexDirection: FlexDirection.Row,
-                gapColumn: 6,
-                paddingBottom: 4
-            ),
-            onmount: view => view.MouseScrolled = e => view.TryScroll(e.Delta.Y, 0),
+            style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 2, width: 0, flexGrow: 1, minWidth: 0),
             children:
             [
-                Sx.For(
-                    each: () => state.Cars.Value,
-                    row: (car, _) => Button.Create(
-                        () => car.Label,
-                        () => actions.CarSelected(car.Id),
-                        active: () => state.SelectedCar.Value == car.Id,
-                        size: ButtonSize.Sm,
-                        style: () => Sx.Styles(flexShrink: 0, maxWidth: 210),
-                        name: () => "Time trial car " + car.Id
-                    )
+                Note(() => label),
+                Sx.Text(
+                    style: () => Sx.TextStyles(fontSize: 19, fontStyle: FontStyle.Bold, foregroundColor: Theme.TextPrimary),
+                    text: () => value() ?? "—"
                 )
             ]
         );
 
-    private static Node GhostList(TimeTrialState state, Actions actions)
-        => Sx.View(
-            name: () => "Time trial ghosts",
-            style: () => Sx.Styles(
+    private static Node Leaderboard(TimeTrialState state, Actions actions)
+    {
+        var list = new ScrollView
+        {
+            Styles = Sx.Styles(
+                flexDirection: FlexDirection.Column,
                 flexGrow: 1,
                 minHeight: 0,
                 overflow: Overflow.Scroll,
-                flexDirection: FlexDirection.Column,
-                gapRow: 4,
-                paddingRight: 8
-            ),
-            onmount: view => view.MouseScrolled = e => view.TryScroll(e.Delta.Y, 0),
+                paddingRight: 8,
+                gapRow: 3
+            )
+        };
+        list.AddChild(Sx.Show(() => state.BoardBusy.Value, () => Note(() => "Loading times…")));
+        list.AddChild(Sx.Show(() => state.BoardStatus.Value.Length > 0, () => Note(() => state.BoardStatus.Value, Theme
+            .Warning
+        )
+        )
+        );
+        list.AddChild(Sx.Show(
+            () => state.StageReady.Value && state.CarName.Value.Length > 0 && !state.BoardBusy.Value
+                  && state.BoardStatus.Value.Length == 0 && !state.Ghosts.Value.Any(row => !row.Local),
+            () => Note(() => "No posted times yet.")
+        ));
+        list.AddChild(Sx.For(() => state.Ghosts.Value, (ghost, _) => GhostRow(ghost, actions)));
+
+        return Sx.View(
+            name: () => "Time trial leaderboard",
+            style: () => Panel().Over(Sx.Styles(width: 30.Percent(), maxWidth: 326, flexShrink: 0, minHeight: 0)),
             children:
             [
-                Sx.Show(
-                    () => state.BoardBusy.Value,
-                    () => Hint("Loading the board…")
-                ),
-                Sx.Show(
-                    () => !state.BoardBusy.Value && !state.HasBoard.Value && state.BoardStatus.Value.Length > 0,
-                    () => HintAccessor(() => state.BoardStatus.Value)
-                ),
-                Sx.Show(
-                    () => state.HasBoard.Value && state.Ghosts.Value.Count == 0 && !state.BoardBusy.Value,
-                    () => Hint("No uploaded times for this stage and car yet. Race your local best.")
-                ),
-                Sx.For(
-                    each: () => state.Ghosts.Value,
-                    row: (ghost, index) => GhostRow(ghost, index, actions)
-                )
+                Title(() => "LEADERBOARD", 19),
+                Note(() => $"Ghosts selected · {state.SelectedGhosts.Value}/{state.MaxGhosts.Value}"),
+                list
             ]
         );
+    }
 
-    private static Node GhostRow(TimeTrialGhostRow ghost, int index, Actions actions)
+    private static Node GhostRow(TimeTrialGhostRow ghost, Actions actions)
         => Sx.View(
             name: () => "Time trial ghost " + ghost.Id,
             style: () => Sx.Styles(
-                height: 42,
+                flexDirection: FlexDirection.Column,
                 flexShrink: 0,
-                flexDirection: FlexDirection.Row,
-                alignItems: Align.Center,
-                gapColumn: 10,
-                paddingLeft: 10,
-                paddingRight: 10,
-                backgroundColor: ghost.Selected ? Highlight : Fill,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: ghost.Selected ? TextBlue : Border,
-                borderRadius: 6
+                gapRow: 3,
+                paddingTop: 5,
+                paddingBottom: 5,
+                paddingLeft: 6,
+                paddingRight: 6,
+                borderLeft: 2,
+                borderColor: ghost.Selected ? Theme.MenuBlue : Theme.Transparent,
+                backgroundColor: ghost.Selected ? Theme.MenuFill : Theme.Surface
             ),
             children:
             [
-                Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 12, foregroundColor: Dim),
-                    layout: () => Sx.Styles(width: 24, flexShrink: 0),
-                    text: () => (index + 1).ToString()
-                ),
                 Sx.View(
-                    style: () => Sx.Styles(flexGrow: 1, minWidth: 0, flexDirection: FlexDirection.Column),
+                    style: () => Sx.Styles(alignItems: Align.Center, gapColumn: 6),
                     children:
                     [
+                        Sx.Show(() => !ghost.Local, () => Sx.Text(
+                            style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.MenuDim),
+                            layout: () => Sx.Styles(width: 20, flexShrink: 0),
+                            text: () => ghost.Rank.ToString()
+                        )),
                         Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 13,
-                                fontFamily: FontFamily.NotoSans,
-                                foregroundColor: ghost.Selected ? Color.White : TextBlue
+                            style: () => Sx.WrappingText(
+                                fontSize: 12,
+                                foregroundColor: ghost.Local ? Theme.MenuTextBlue : Theme.TextPrimary
                             ),
+                            layout: () => Sx.Styles(flexGrow: 1, minWidth: 0),
                             text: () => ghost.Username
                         ),
                         Sx.Text(
-                            style: () => Sx.TextStyles(fontSize: 10, foregroundColor: Dim),
-                            text: () => ghost.Local ? "YOUR LOCAL BEST" : ghost.Date
+                            style: () => Sx.TextStyles(
+                                fontSize: 13,
+                                fontStyle: FontStyle.Bold,
+                                foregroundColor: Theme.MenuTextBlue
+                            ),
+                            layout: () => Sx.Styles(flexShrink: 0),
+                            text: () => ghost.Time
                         )
                     ]
                 ),
-                Sx.Text(
-                    style: () => Sx.TextStyles(
-                        fontSize: 14,
-                        fontFamily: FontFamily.NotoSans,
-                        fontStyle: FontStyle.Bold,
-                        foregroundColor: TextBlue
-                    ),
-                    layout: () => Sx.Styles(flexShrink: 0),
-                    text: () => ghost.Time
-                ),
-                Button.Create(
-                    () => ghost.Selected ? "GHOST ON" : "GHOST",
-                    () => actions.ToggleGhost(ghost.Id),
-                    size: ButtonSize.Sm,
-                    variant: ghost.Selected ? ButtonVariant.Primary : ButtonVariant.Ghost,
-                    style: () => Sx.Styles(minWidth: 84, flexShrink: 0),
-                    name: () => "Time trial toggle ghost " + ghost.Id
-                ),
-                Button.Create(
-                    () => "WATCH",
-                    () => actions.WatchGhost(ghost.Id),
-                    size: ButtonSize.Sm,
-                    variant: ButtonVariant.Ghost,
-                    style: () => Sx.Styles(minWidth: 62, flexShrink: 0),
-                    name: () => "Time trial watch ghost " + ghost.Id
+                Sx.View(
+                    style: () => Sx.Styles(justifyContent: Justify.FlexEnd, gapColumn: 4, flexWrap: Wrap.Wrap),
+                    children:
+                    [
+                        Button.Create(
+                            () => ghost.Selected ? "✓ Ghost" : "+ Ghost",
+                            () => actions.ToggleGhost(ghost.Id),
+                            active: () => ghost.Selected,
+                            size: ButtonSize.Sm,
+                            textStyle: () => Sx.TextStyles(fontSize: 10),
+                            name: () => "Time trial toggle ghost " + ghost.Id
+                        ),
+                        Button.Create(
+                            () => "Watch",
+                            () => actions.WatchGhost(ghost.Id),
+                            variant: ButtonVariant.Ghost,
+                            size: ButtonSize.Sm,
+                            textStyle: () => Sx.TextStyles(fontSize: 10),
+                            name: () => "Time trial watch ghost " + ghost.Id
+                        )
+                    ]
                 )
             ]
         );
 
-    private static Node Status(TimeTrialState state)
-        => Sx.Show(
-            () => state.Status.Value.Length > 0,
-            () => Sx.Text(
-                style: () => Sx.WrappingText(fontSize: 11, foregroundColor: Theme.Warning),
-                layout: () => Sx.Styles(width: 100.Percent(), flexShrink: 0),
-                text: () => state.Status.Value
-            )
-        );
-
-    private static Node Hint(string text)
+    private static Node Title(Func<string> text, float size)
         => Sx.Text(
-            style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Dim),
+            style: () => Sx.WrappingText(fontSize: size, fontFamily: FontFamily.Adventure, foregroundColor: Theme.MenuBlue),
             layout: () => Sx.Styles(flexShrink: 0),
-            text: () => text
+            text: text
         );
 
-    private static Node HintAccessor(Func<string> text)
+    private static Node Note(Func<string> text, Color? color = null)
         => Sx.Text(
-            style: () => Sx.WrappingText(fontSize: 11, foregroundColor: Dim),
-            layout: () => Sx.Styles(width: 100.Percent(), flexShrink: 0),
+            style: () => Sx.WrappingText(fontSize: 10, foregroundColor: color ?? Theme.MenuDim),
+            layout: () => Sx.Styles(flexShrink: 0),
             text: text
         );
 }

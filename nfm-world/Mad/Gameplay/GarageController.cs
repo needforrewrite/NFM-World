@@ -53,6 +53,7 @@ internal sealed class GarageController
     private readonly string _confirmLabel;
     private readonly Func<string, string?>? _getSelectionError;
     private readonly MultiplayerCarRestriction? _carRestriction;
+    private readonly Func<string, bool>? _carFilter;
     private bool _painting;
     private long _lastPaintChange;
     private readonly Dictionary<string, Rad3d> _changedCarThumbnails = new(StringComparer.OrdinalIgnoreCase);
@@ -69,7 +70,8 @@ internal sealed class GarageController
         bool quickSelect = false,
         string confirmLabel = "Race",
         Func<string, string?>? getSelectionError = null,
-        MultiplayerCarRestriction? carRestriction = null
+        MultiplayerCarRestriction? carRestriction = null,
+        Func<string, bool>? carFilter = null
     )
     {
         _sceneCars = sceneCars;
@@ -79,6 +81,7 @@ internal sealed class GarageController
         _confirmLabel = confirmLabel;
         _getSelectionError = getSelectionError;
         _carRestriction = carRestriction;
+        _carFilter = carFilter;
 
         if (currentCar == null)
 
@@ -618,7 +621,7 @@ internal sealed class GarageController
 
     private void SetCategory(string category)
     {
-        if (_carRestriction is not null && !CategoryIds().Contains(category))
+        if ((_carRestriction is not null || _carFilter is not null) && !CategoryIds().Contains(category))
 
             return;
 
@@ -788,6 +791,12 @@ internal sealed class GarageController
 
             return [collection.ToString()];
 
+        if (_carFilter is not null)
+
+            return BackendGameSparker.cars.Values.Any(cars => cars.Any(IsBrowsableCar))
+                ? [GarageView.AllCategory, GarageView.OnlineCategory]
+                : [GarageView.OnlineCategory];
+
         var ids = BackendGameSparker.cars
             .Where(kv => kv.Value.Any(IsBrowsableCar))
             .Select(kv => kv.Key.ToString())
@@ -798,7 +807,8 @@ internal sealed class GarageController
         return ids;
     }
 
-    private bool AllowsCar(string fileName) => _carRestriction?.Allows(fileName) != false;
+    private bool AllowsCar(string fileName)
+        => _carRestriction?.Allows(fileName) != false && _carFilter?.Invoke(fileName) != false;
 
     private bool IsBrowsableCar(Rad3d car) => BackendCar.IsDrivable(car) && AllowsCar(car.FileName);
 
@@ -923,7 +933,7 @@ internal sealed class GarageController
             return;
         var rad = _cars[_selectedCarIdx];
 
-        if (!BackendCar.IsDrivable(rad))
+        if (!BackendCar.IsDrivable(rad) || _carFilter?.Invoke(rad.FileName) == false)
         {
             UiState.Garage.OnlineStatus.Value = "That car is incomplete and cannot be previewed.";
 
@@ -1583,7 +1593,16 @@ internal sealed class GarageController
 
             throw new ArgumentNullException(nameof(CarSelected), "Attempted to invoke CarSelected, but it was null.");
 
-        if (_getSelectionError?.Invoke(_selectedCarIdentity ?? _backendCar.Rad.FileName) is { } error)
+        var identity = _selectedCarIdentity ?? _backendCar.Rad.FileName;
+
+        if (_carFilter?.Invoke(identity) == false)
+        {
+            UiState.Garage.OnlineStatus.Value = "That car is unavailable here.";
+
+            return;
+        }
+
+        if (_getSelectionError?.Invoke(identity) is { } error)
         {
             UiState.Garage.OnlineStatus.Value = error;
 
@@ -1591,7 +1610,7 @@ internal sealed class GarageController
         }
 
         CarPaint.Flush();
-        MenuHistory.Remember(car: _selectedCarIdentity ?? _backendCar!.Rad.FileName);
+        MenuHistory.Remember(car: identity);
         SetPage(GaragePage.Home);
         CarSelected.Invoke(this, _backendCar!.Rad);
     }

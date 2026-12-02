@@ -1,169 +1,194 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Data;
+using NFMWorldLibrary;
 using NFMWorldLibrary.Files;
 
 namespace NFMWorld.Archive.Pages;
 
-/// <summary>
-/// The public time-trial browser. A stage is the first choice, then the car board within it:
-/// a run only competes against the same car, so that pair is what a leaderboard is.
-/// </summary>
-public sealed class LeaderboardsModel(ArchiveDbContext db) : ArchivePageModel(db)
+public sealed class LeaderboardsModel(ArchiveDbContext db, ArchiveOptions options, AssetThumbnails thumbnails)
+    : ArchivePageModel(db)
 {
-    public sealed record StageGroup(string Hash, string Name, int Count, int BestTicks);
+    public sealed record StageGroup(string Hash, string Name, string? Collection, int Count);
 
-    public sealed record CarBoard(string Hash, string Name, int Count, int BestTicks);
+    public sealed record CarOption(string Hash, string Name);
+
+    private const int BoardLimit = 100;
+    private IReadOnlyDictionary<string, string> _carNames = new Dictionary<string, string>();
 
     [BindProperty(SupportsGet = true)] public string? StageHash { get; set; }
     [BindProperty(SupportsGet = true)] public string? CarHash { get; set; }
     [BindProperty(SupportsGet = true)] public string? Query { get; set; }
 
     public IReadOnlyList<StageGroup> Stages { get; private set; } = [];
-    public IReadOnlyList<CarBoard> Cars { get; private set; } = [];
-
+    public IReadOnlyList<CarOption> Cars { get; private set; } = [];
     public StageGroup? SelectedStage => Stages.FirstOrDefault(stage => stage.Hash == StageHash);
-    public CarBoard? SelectedCar => Cars.FirstOrDefault(car => car.Hash == CarHash);
-
-    /// <summary>Ranked current-version times for the selected stage and car.</summary>
+    public string? StageThumbnailUrl { get; private set; }
+    public string? StagePreviewUrl { get; private set; }
+    public int RankedDrivers { get; private set; }
     public IReadOnlyList<TimeTrial> Entries { get; private set; } = [];
-
-    /// <summary>Replays recorded under older physics: listed for watching, never ranked.</summary>
     public IReadOnlyList<TimeTrial> OutdatedEntries { get; private set; } = [];
+    public TimeTrial? PersonalBest { get; private set; }
 
     [TempData] public string? ModerationMessage { get; set; }
+
+    public string CarName(TimeTrial entry)
+        => _carNames.GetValueOrDefault(entry.CarHash) ?? ReadableName(entry.CarName);
+
+    public static string FormatTime(int ticks)
+    {
+        var time = TimeSpan.FromSeconds(ticks / (double)Physics.TargetTps);
+
+        return time.ToString(time.TotalHours >= 1 ? @"h\:mm\:ss\.fff" : @"m\:ss\.fff", CultureInfo.InvariantCulture);
+    }
 
     public async Task<IActionResult> OnGetAsync()
     {
         var account = await ResolveAccountAsync();
+        var ct = HttpContext.RequestAborted;
         Query = Query?.Trim();
+        StageHash = StageHash?.Trim().ToLowerInvariant();
+        CarHash = CarHash?.Trim().ToLowerInvariant();
 
-        var baseQuery = Db.TimeTrials.Where(t => t.IsValid);
+        var trials = Db.TimeTrials.AsNoTracking().Where(t => t.IsValid);
+        var assets = Db.Assets.Listed().AsNoTracking();
+        var stock = Db.StockAssets.AsNoTracking().Where(asset => asset.IsListed);
+        var stages = trials;
 
         if (Query is { Length: > 0 })
         {
             var pattern = "%" + Sql.LikeEscape(Query) + "%";
-            baseQuery = baseQuery.Where(t => EF.Functions.Like(t.StageName, pattern, "\\")
-                                             || EF.Functions.Like(t.CarName, pattern, "\\")
-                                             || EF.Functions.Like(t.User.Username, pattern, "\\")
-            );
+            var matchingStages = trials.Where(t => EF.Functions.Like(t.StageName, pattern, "\\")
+                                                   || EF.Functions.Like(t.CarName, pattern, "\\")
+                                                   || EF.Functions.Like(t.User.Username, pattern, "\\")
+                                                   || assets.Any(a => (a.Type == AssetType.Stage && a.ContentHash == t.StageHash
+                                                                       || a.Type == AssetType.Car && a.ContentHash == t.CarHash)
+                                                                      && EF.Functions.Like(a.Name, pattern, "\\")
+                                                   )
+                                                   || stock.Any(a => (a.Type == AssetType.Stage && a.ContentHash == t.StageHash
+                                                                      || a.Type == AssetType.Car && a.ContentHash == t.CarHash)
+                                                                     && EF.Functions.Like(a.Name, pattern, "\\")
+                                                   )
+            ).Select(t => t.StageHash);
+            stages = stages.Where(t => matchingStages.Contains(t.StageHash));
         }
 
-        // Grouping in SQL keeps the stage list independent of how many runs a stage has.
-        var stageRows = await baseQuery
+        var stageRows = await stages
             .GroupBy(t => t.StageHash)
-            .Select(g => new
-                {
-                    Hash = g.Key,
-                    Name = g.Min(t => t.StageName),
-                    Count = g.Count(),
-                    BestTicks = g.Min(t => t.TotalTicks)
-                }
-            )
-            .OrderBy(stage => stage.Name)
+            .Select(g => new { Hash = g.Key, StoredName = g.Min(t => t.StageName)!, Count = g.Count() })
+            .OrderByDescending(stage => stage.Hash == StageHash)
+            .ThenBy(stage => stage.StoredName)
+            .ThenBy(stage => stage.Hash)
             .Take(500)
-            .ToListAsync(HttpContext.RequestAborted);
+            .ToListAsync(ct);
 
-        var stageNames = await AssetNamesAsync(
-            stageRows.Select(stage => stage.Hash),
-            AssetType.Stage,
-            HttpContext.RequestAborted
-        );
-
-        Stages = stageRows
-            .Select(
-                stage => new StageGroup(stage.Hash, DisplayName(stage.Hash, stage.Name, stageNames), stage.Count, stage
-                    .BestTicks
-                )
-            )
-            .ToList();
-
-        if (Stages.Count == 0)
+        if (stageRows.Count == 0)
 
             return Page();
 
-        StageHash = Stages.Any(stage => stage.Hash == StageHash)
-            ? StageHash
-            : Stages[0].Hash;
-        StageHash = StageHash!.ToLowerInvariant();
+        var stageHashes = stageRows.Select(stage => stage.Hash).ToArray();
+        var stageAssets = (await assets.Where(a => a.Type == AssetType.Stage && stageHashes.Contains(a.ContentHash))
+            .OrderByDescending(a => a.Id).ToListAsync(ct))
+            .DistinctBy(a => a.ContentHash)
+            .ToDictionary(a => a.ContentHash);
+        var stockStages = await stock.Where(a => a.Type == AssetType.Stage && stageHashes.Contains(a.ContentHash))
+            .ToDictionaryAsync(a => a.ContentHash, ct);
 
-        var carRows = await Db.TimeTrials
-            .Where(t => t.IsValid && t.StageHash == StageHash)
+        Stages = stageRows.Select(stage =>
+            {
+                var asset = stageAssets.GetValueOrDefault(stage.Hash);
+                var builtin = stockStages.GetValueOrDefault(stage.Hash);
+                var identity = builtin?.GameId ?? stage.StoredName;
+                var slash = identity.IndexOf('/');
+                var collection = asset is not null || identity.StartsWith("archive/", StringComparison.OrdinalIgnoreCase)
+                    ? "Archive"
+                    : slash > 0 ? identity[..slash].ToUpperInvariant() : null;
+
+                return new StageGroup(stage.Hash, DisplayName(identity, asset?.Name ?? builtin?.Name), collection, stage.Count);
+            }
+        )
+            .OrderBy(stage => stage.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(stage => stage.Collection, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(stage => stage.Hash, StringComparer.Ordinal)
+            .ToArray();
+
+        StageHash = SelectedStage?.Hash ?? Stages[0].Hash;
+
+        if (stageAssets.TryGetValue(StageHash, out var selectedAsset))
+        {
+            StageThumbnailUrl = thumbnails.Url(selectedAsset);
+            StagePreviewUrl = AssetPreview.Url(options, AssetType.Stage, selectedAsset.ContentHash);
+        }
+
+        var stageTrials = trials.Where(t => t.StageHash == StageHash);
+        var carRows = await stageTrials
             .GroupBy(t => t.CarHash)
-            .Select(g => new
-                {
-                    Hash = g.Key,
-                    Name = g.Min(t => t.CarName),
-                    Count = g.Count(),
-                    BestTicks = g.Min(t => t.TotalTicks)
-                }
+            .Select(g => new { Hash = g.Key, StoredName = g.Min(t => t.CarName)! })
+            .ToListAsync(ct);
+        var carHashes = carRows.Select(car => car.Hash).ToArray();
+        var carUploads = await assets.Where(a => a.Type == AssetType.Car && carHashes.Contains(a.ContentHash))
+            .OrderByDescending(a => a.Id).Select(a => new { a.ContentHash, a.Name }).ToListAsync(ct);
+        var stockCars = await stock.Where(a => a.Type == AssetType.Car && carHashes.Contains(a.ContentHash))
+            .ToDictionaryAsync(a => a.ContentHash, a => a.Name, ct);
+        var carUploadNames = carUploads.DistinctBy(a => a.ContentHash).ToDictionary(a => a.ContentHash, a => a.Name);
+        Cars = carRows.Select(car => new CarOption(
+            car.Hash,
+                DisplayName(car.StoredName, carUploadNames.GetValueOrDefault(car.Hash) ?? stockCars.GetValueOrDefault(car.Hash))
+        )
+        )
+            .OrderBy(car => car.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(car => car.Hash, StringComparer.Ordinal)
+            .ToArray();
+        _carNames = Cars.ToDictionary(car => car.Hash, car => car.Name);
+
+        if (CarHash is not null && !_carNames.ContainsKey(CarHash))
+            CarHash = null;
+
+        var selectedTrials = CarHash is { } carHash ? stageTrials.Where(t => t.CarHash == carHash) : stageTrials;
+        var current = selectedTrials.Where(t => t.ReplayVersion == SavedTimeTrial.CURRENT_VERSION);
+
+        // Equal times across cars use the earlier entry so each driver has one stable row.
+        var ranked = CarHash is null
+            ? current.Where(t => !current.Any(other => other.UserId == t.UserId
+                                                       && (other.TotalTicks < t.TotalTicks || other.TotalTicks == t.TotalTicks
+                                                           && other.Id < t.Id)
             )
-            .OrderBy(car => car.Name)
-            .Take(200)
-            .ToListAsync(HttpContext.RequestAborted);
+            )
+            : current;
 
-        var carNames = await AssetNamesAsync(
-            carRows.Select(car => car.Hash),
-            AssetType.Car,
-            HttpContext.RequestAborted
-        );
-
-        Cars = carRows
-            .Select(car => new CarBoard(car.Hash, DisplayName(car.Hash, car.Name, carNames), car.Count, car.BestTicks))
-            .ToList();
-
-        if (Cars.Count == 0)
-
-            return Page();
-
-        CarHash = Cars.Any(car => car.Hash == CarHash) ? CarHash : Cars[0].Hash;
-        CarHash = CarHash!.ToLowerInvariant();
-
-        var board = Db.TimeTrials
-            .Include(t => t.User)
-            .Where(t => t.IsValid && t.StageHash == StageHash && t.CarHash == CarHash)
-            .OrderBy(t => t.TotalTicks);
-
-        // Current replays are rankable; outdated ones are still watchable but never placed.
-        Entries = await board
-            .Where(t => t.ReplayVersion == SavedTimeTrial.CURRENT_VERSION)
-            .Take(100)
-            .ToListAsync(HttpContext.RequestAborted);
-        OutdatedEntries = await board
-            .Where(t => t.ReplayVersion != SavedTimeTrial.CURRENT_VERSION)
-            .Take(100)
-            .ToListAsync(HttpContext.RequestAborted);
+        RankedDrivers = await current.Select(t => t.UserId).Distinct().CountAsync(ct);
+        Entries = await ranked.Include(t => t.User).OrderBy(t => t.TotalTicks).ThenBy(t => t.Id)
+            .Take(BoardLimit).ToListAsync(ct);
+        OutdatedEntries = await selectedTrials.Where(t => t.ReplayVersion != SavedTimeTrial.CURRENT_VERSION)
+            .Include(t => t.User).OrderBy(t => t.TotalTicks).ThenBy(t => t.Id)
+            .Take(BoardLimit).ToListAsync(ct);
 
         if (account is not null)
-
-            ViewData["PersonalBest"] = Entries.FirstOrDefault(entry => entry.UserId == account.Id);
+        {
+            PersonalBest = Entries.FirstOrDefault(entry => entry.UserId == account.Id);
+            if (PersonalBest is null && Entries.Count == BoardLimit && RankedDrivers > BoardLimit)
+                PersonalBest = await ranked.FirstOrDefaultAsync(entry => entry.UserId == account.Id, ct);
+        }
 
         return Page();
     }
 
-    /// <summary>The upload's own name; archive references are not names a player chose.</summary>
-    private static string DisplayName(string hash, string storedName, IReadOnlyDictionary<string, string> names)
-        => names.TryGetValue(hash, out var name) && !string.IsNullOrWhiteSpace(name) ? name
-            : storedName.StartsWith("archive/", StringComparison.OrdinalIgnoreCase) ? "Unnamed upload"
-            : storedName;
+    private static string DisplayName(string identity, string? title)
+        => string.IsNullOrWhiteSpace(title) || title.Equals(identity, StringComparison.OrdinalIgnoreCase)
+            ? ReadableName(identity) : title;
 
-    private async Task<IReadOnlyDictionary<string, string>> AssetNamesAsync(
-        IEnumerable<string> hashes,
-        AssetType type,
-        CancellationToken ct
-    )
+    private static string ReadableName(string identity)
     {
-        var wanted = hashes.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (identity.StartsWith("archive/", StringComparison.OrdinalIgnoreCase))
 
-        if (wanted.Length == 0)
+            return "Unnamed upload";
 
-            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var name = identity[(identity.LastIndexOf('/') + 1)..];
+        var separator = name.IndexOf('_');
+        if (separator > 0 && name.AsSpan(0, separator).IndexOfAnyExceptInRange('0', '9') < 0)
+            name = name[(separator + 1)..];
 
-        var rows = await Db.Assets
-            .Where(asset => asset.Type == type && wanted.Contains(asset.ContentHash))
-            .Select(asset => new { asset.ContentHash, asset.Name })
-            .ToListAsync(ct);
-
-        return rows.ToDictionary(row => row.ContentHash, row => row.Name, StringComparer.OrdinalIgnoreCase);
+        return CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name.Replace('_', ' ').Replace('-', ' '));
     }
 }
