@@ -13,9 +13,11 @@ namespace NFMWorld.Shaders;
 public static class NfmwShaderText
 {
     /// <summary>Decompresses one deflated shader source back to its text.</summary>
-    public static string Inflate(byte[] compressed)
+    public static string Inflate(ReadOnlySpan<byte> compressed)
     {
-        using var input = new MemoryStream(compressed, writable: false);
+        // The span is static data in the generated code, so it is copied once, here, into a
+        // stream: DeflateStream needs a Stream and the source is read only once per variant.
+        using var input = new MemoryStream(compressed.ToArray(), writable: false);
         using var deflate = new DeflateStream(input, CompressionMode.Decompress);
         using var reader = new StreamReader(deflate);
 

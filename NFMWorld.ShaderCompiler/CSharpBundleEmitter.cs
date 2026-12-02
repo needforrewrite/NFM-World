@@ -149,6 +149,12 @@ public static class CSharpBundleEmitter
     /// this repetitive deflates to about a fifth, which keeps the assembly - and therefore the
     /// browser download - small.
     ///
+    /// The bytes are a <c>ReadOnlySpan&lt;byte&gt;</c> property, which the C# compiler lowers to
+    /// a static data blob and a pointer. A <c>byte[]</c> property is an allocation plus
+    /// InitializeArray, and an ahead-of-time compiler that does not expand that intrinsic turns a
+    /// few hundred kilobytes of it into one store per byte - past WebAssembly's limit on locals
+    /// in one function ("local count too large").
+    ///
     /// Lazy rather than eager so a variant nothing draws is never inflated, and the one-time cost
     /// lands on the frame that first needs it rather than on startup.
     /// </summary>
@@ -159,7 +165,7 @@ public static class CSharpBundleEmitter
         sb.Line($"/// <summary>{what}.</summary>");
         sb.Line($"private static string {member} => NfmwShaderText.Get({member}Lazy);");
         sb.Line($"private static readonly Lazy<string> {member}Lazy = new(() => NfmwShaderText.Inflate({member}Bytes));");
-        sb.Line($"private static byte[] {member}Bytes => new byte[]");
+        sb.Line($"private static ReadOnlySpan<byte> {member}Bytes => new byte[]");
         sb.Line("{");
 
         using (sb.Indent())
