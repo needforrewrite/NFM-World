@@ -1,3 +1,5 @@
+using System.Net;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using NFMWorld.Archive.Data;
 
@@ -52,6 +54,66 @@ public class AssetPreviewTests
         response.EnsureSuccessStatusCode();
 
         return await response.Content.ReadAsStringAsync();
+    }
+
+    [TestMethod]
+    public async Task AssetPage_ServesShareMetadataWithTheStoredThumbnail()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var crawler = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://archive.example"),
+            AllowAutoRedirect = false,
+            HandleCookies = false
+        });
+        crawler.DefaultRequestHeaders.UserAgent.ParseAdd("Discordbot/2.0");
+        var stage = NewAsset("Road & Track", AssetType.Stage, Hash('a'));
+        stage.Description = "  Fly through the canyon.\n\n Watch the turns.  ";
+        await SeedAsync(factory, stage);
+
+        var storage = factory.Services.GetRequiredService<FileStorage>();
+        var source = Path.Combine(storage.Root, stage.StoragePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        await File.WriteAllBytesAsync(source, [1]);
+        var image = Convert.FromBase64String("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA");
+        await File.WriteAllBytesAsync(source + ".thumb-2.webp", image);
+        await File.WriteAllBytesAsync(source + $".thumb-custom-{stage.Id}.webp", image);
+
+        var page = await PageAsync(crawler, $"/asset/{stage.Id}?shared=1");
+        var head = page[..page.IndexOf("</head>", StringComparison.Ordinal)];
+        var imagePath = $"/browse/thumbnails/{stage.Id}/{stage.ContentHash}/3.webp";
+        StringAssert.Contains(head, $"property=\"og:url\" content=\"https://archive.example/asset/{stage.Id}\"");
+        StringAssert.Contains(head, "property=\"og:title\" content=\"Road &amp; Track\"");
+        StringAssert.Contains(
+            WebUtility.HtmlDecode(head),
+            "property=\"og:description\" content=\"Stage by artist · Fly through the canyon. Watch the turns.\""
+        );
+        StringAssert.Contains(head, $"property=\"og:image\" content=\"https://archive.example{imagePath}\"");
+        StringAssert.Contains(head, "property=\"og:image:type\" content=\"image/webp\"");
+
+        using var imageHead = new HttpRequestMessage(HttpMethod.Head, imagePath);
+        using var headResponse = await crawler.SendAsync(imageHead);
+        Assert.AreEqual(HttpStatusCode.OK, headResponse.StatusCode);
+        Assert.AreEqual("image/webp", headResponse.Content.Headers.ContentType?.MediaType);
+        Assert.AreEqual((long)image.Length, headResponse.Content.Headers.ContentLength);
+        Assert.AreEqual(0, (await headResponse.Content.ReadAsByteArrayAsync()).Length);
+        CollectionAssert.AreEqual(image, await crawler.GetByteArrayAsync(imagePath));
+    }
+
+    [TestMethod]
+    public async Task AssetPage_SharesTheArchiveIconWhileAnAssetHasNoThumbnail()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var client = factory.CreateClient();
+        var car = NewAsset("hot rod", AssetType.Car, Hash('c'));
+        await SeedAsync(factory, car);
+
+        var page = await PageAsync(client, $"/asset/{car.Id}");
+        StringAssert.Contains(page, $"{client.BaseAddress}branding/share-icon.png");
+        StringAssert.Contains(page, "Car by artist on the NFM World Archive.");
+        using var icon = await client.GetAsync("/branding/share-icon.png");
+        icon.EnsureSuccessStatusCode();
+        Assert.AreEqual("image/png", icon.Content.Headers.ContentType?.MediaType);
     }
 
     [TestMethod]

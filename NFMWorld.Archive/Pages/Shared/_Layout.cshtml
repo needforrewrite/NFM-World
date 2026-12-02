@@ -22,6 +22,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@title · NFM World Archive</title>
+    @await RenderSectionAsync("Head", required: false)
     <link rel="icon" href="~/favicon.ico" type="image/x-icon" asp-append-version="true" />
     <link rel="stylesheet" href="~/lib/blades/blades.min.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/archive.css" asp-append-version="true" />

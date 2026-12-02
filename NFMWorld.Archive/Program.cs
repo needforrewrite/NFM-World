@@ -211,7 +211,7 @@ app.MapDiscordEndpoints();
 app.MapResultEndpoints();
 app.MapTimeTrialEndpoints();
 app.MapAssetEndpoints();
-app.MapGet("/browse/thumbnails/{id:int}/{hash}/{revision:int}.webp", AssetThumbnails.ServeAsync);
+app.MapMethods("/browse/thumbnails/{id:int}/{hash}/{revision:int}.webp", ["GET", "HEAD"], AssetThumbnails.ServeAsync);
 app.MapListEndpoints();
 app.MapModerationEndpoints();
 app.MapRazorPages();

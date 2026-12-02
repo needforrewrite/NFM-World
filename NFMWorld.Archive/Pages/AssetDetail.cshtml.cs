@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Data;
@@ -8,7 +9,12 @@ namespace NFMWorld.Archive.Pages;
 /// The public page for one uploaded asset. The bytes are still served by
 /// <c>/assets/{hash}</c>, which is what the game fetches; this page is the human-readable half.
 /// </summary>
-public sealed class AssetDetailModel(ArchiveDbContext db, ArchiveOptions options, StageSoundtracks soundtracks)
+public sealed class AssetDetailModel(
+    ArchiveDbContext db,
+    ArchiveOptions options,
+    StageSoundtracks soundtracks,
+    AssetThumbnails thumbnails
+)
     : ArchivePageModel(db)
 {
     public Asset? Asset { get; private set; }
@@ -23,6 +29,8 @@ public sealed class AssetDetailModel(ArchiveDbContext db, ArchiveOptions options
     public bool CanEdit { get; private set; }
     public bool CanEditThumbnail => Asset is { } asset && StageThumbnailModel.CanEdit(options, Account, asset);
     public bool HasSoundtrack { get; private set; }
+    public string? ShareThumbnailPath { get; private set; }
+    public string ShareDescription { get; private set; } = "";
 
     /// <summary>Other public uploads by the same creator, newest first.</summary>
     public IReadOnlyList<(int Id, string Name, string Type)> More { get; private set; } = [];
@@ -47,6 +55,8 @@ public sealed class AssetDetailModel(ArchiveDbContext db, ArchiveOptions options
         HasSoundtrack = Asset.Type == AssetType.Stage
                         && await soundtracks.HasPreviewAsync(Asset, HttpContext.RequestAborted);
 
+        ShareThumbnailPath = thumbnails.Url(Asset);
+        ShareDescription = DescribeForSharing(Asset);
         ViewData["Title"] = Asset.Name;
         ViewData["Preview"] = Preview;
 
@@ -73,6 +83,23 @@ public sealed class AssetDetailModel(ArchiveDbContext db, ArchiveOptions options
         Lists = lists.Select(list => (list.PublicId, list.Name)).ToArray();
 
         return Page();
+    }
+
+    private static string DescribeForSharing(Asset asset)
+    {
+        var type = asset.Type == AssetType.StagePiece ? "Stage piece" : asset.Type.ToString();
+        var byline = asset.Owner is { IsDeleted: false } owner ? $"{type} by {owner.Username}" : type;
+        var description = string.Join(' ', (asset.Description ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        if (description.Length == 0)
+
+            return $"{byline} on the NFM World Archive.";
+
+        var text = new StringInfo(description);
+        if (text.LengthInTextElements > 200)
+            description = text.SubstringByTextElements(0, 200).TrimEnd() + "…";
+
+        return $"{byline} · {description}";
     }
 
     public static string FormatSize(long bytes)
