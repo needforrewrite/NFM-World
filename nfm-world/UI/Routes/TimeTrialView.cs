@@ -30,6 +30,7 @@ public sealed class TimeTrialState
     public Signal<bool> StagesLoading { get; } = new(false);
     public Signal<bool> HasMoreStages { get; } = new(false);
     public Signal<string> SearchStatus { get; } = new("");
+    public Signal<bool> StagePickerOpen { get; } = new(false);
     public Signal<string> SelectedStage { get; } = new("");
     public Signal<string> StageName { get; } = new("");
     public Signal<string> StageAuthor { get; } = new("");
@@ -79,8 +80,12 @@ public static class TimeTrialView
 
         switch (key)
         {
-            case Key.Up:
-            case Key.Down:
+            case Key.Tab:
+                ShowStagePicker(state, !state.StagePickerOpen.Value);
+
+                return true;
+            case Key.Up when state.StagePickerOpen.Value:
+            case Key.Down when state.StagePickerOpen.Value:
             {
                 var stages = state.Stages.Value;
 
@@ -95,7 +100,13 @@ public static class TimeTrialView
 
                 return true;
             }
+            case Key.Enter when state.StagePickerOpen.Value:
+            case Key.Escape when state.StagePickerOpen.Value:
+                ShowStagePicker(state, false);
+
+                return true;
             case Key.C:
+                ShowStagePicker(state, false);
                 actions.ChangeCar();
 
                 return true;
@@ -117,31 +128,50 @@ public static class TimeTrialView
     public static Node Build(TimeTrialState state, Actions actions)
         => Sx.View(
             name: () => "Time trial hub",
-            style: () => Sx.Styles(
-                width: 100.Percent(),
-                height: 100.Percent(),
-                gapColumn: 12,
-                paddingTop: 16,
-                paddingBottom: 16,
-                paddingLeft: 16,
-                paddingRight: 16
-            ),
-            children: [StageBrowser(state, actions), StagePreview(state, actions), Leaderboard(state, actions)]
+            style: () => Sx.Styles(width: 100.Percent(), height: 100.Percent()),
+            children:
+            [
+                StageHeading(state, actions),
+                Sx.View(
+                    style: () => Sx.Styles(
+                        position: Position.Absolute,
+                        left: 0,
+                        bottom: 0,
+                        width: 46.Percent(),
+                        maxWidth: 350,
+                        maxHeight: 65.Percent(),
+                        flexDirection: FlexDirection.Column,
+                        gapRow: 4
+                    ),
+                    children:
+                    [
+                        Sx.Show(() => state.StagePickerOpen.Value, () => StageBrowser(state, actions)),
+                        RunCard(state, actions)
+                    ]
+                ),
+                Leaderboard(state, actions)
+            ]
         );
+
+    private static void ShowStagePicker(TimeTrialState state, bool show)
+    {
+        FocusManager.ClearFocus();
+        state.StagePickerOpen.Value = show;
+    }
 
     private static Styles Panel()
         => Sx.Styles(
             flexDirection: FlexDirection.Column,
-            gapRow: 8,
-            paddingTop: 12,
-            paddingBottom: 12,
+            gapRow: 6,
+            paddingTop: 10,
+            paddingBottom: 10,
             paddingLeft: 12,
             paddingRight: 12,
             borderTop: 1,
             borderBottom: 1,
             borderLeft: 1,
             borderRight: 1,
-            borderRadius: 8,
+            borderRadius: 4,
             backgroundColor: Theme.MenuPanel,
             borderColor: Theme.MenuBorder
         );
@@ -183,18 +213,30 @@ public static class TimeTrialView
 
         return Sx.View(
             name: () => "Time trial stages",
-            style: () => Panel().Over(Sx.Styles(width: 23.Percent(), maxWidth: 250, flexShrink: 0, minHeight: 0)),
+            style: () => Panel().Over(Sx.Styles(height: 282, flexShrink: 1, minHeight: 0)),
             children:
             [
-                Title(() => "TIME TRIALS", 22),
+                Sx.View(
+                    style: () => Sx.Styles(alignItems: Align.Center, justifyContent: Justify.SpaceBetween, flexShrink: 0),
+                    children:
+                    [
+                        Title(() => "Choose stage", 16),
+                        Button.Create(
+                            () => "Close",
+                            () => ShowStagePicker(state, false),
+                            variant: ButtonVariant.Ghost,
+                            size: ButtonSize.Sm,
+                            name: () => "Time trial close stages"
+                        )
+                    ]
+                ),
                 Sx.View(children:
                 [
                     SourceTab(state, actions, false, "Built-in", "Time trial source stock"),
                     SourceTab(state, actions, true, "Archive", "Time trial source online")
                 ]),
                 SearchBox(state, actions),
-                list,
-                Button.Create(() => "← Back", actions.Back, variant: ButtonVariant.Ghost, size: ButtonSize.Sm)
+                list
             ]
         );
     }
@@ -269,8 +311,8 @@ public static class TimeTrialView
             onmouseleave: _ => hovered.Value = false,
             onmousedown: _ =>
             {
-                FocusManager.ClearFocus();
                 actions.StageSelected(stage.Id);
+                ShowStagePicker(state, false);
             },
             children:
             [
@@ -303,101 +345,119 @@ public static class TimeTrialView
         }
     }
 
-    private static Node StagePreview(TimeTrialState state, Actions actions)
+    private static Node StageHeading(TimeTrialState state, Actions actions)
         => Sx.View(
             name: () => "Time trial stage preview",
-            style: () => Sx.Styles(
-                flexDirection: FlexDirection.Column,
-                flexGrow: 1,
-                minWidth: 0,
-                justifyContent: Justify.SpaceBetween,
-                gapRow: 8
-            ),
+            style: () => Panel().Over(Sx.Styles(
+                position: Position.Absolute,
+                left: 0,
+                top: 0,
+                width: 49.Percent(),
+                maxWidth: 430,
+                gapRow: 4
+            )),
             children:
             [
                 Sx.View(
-                    style: () => Panel().Over(Sx.Styles(
-                        alignSelf: Align.FlexStart,
-                        maxWidth: 100.Percent(),
-                        gapRow: 3,
-                        flexShrink: 0
-                    )
-                    ),
+                    style: () => Sx.Styles(alignItems: Align.Center, justifyContent: Justify.SpaceBetween),
                     children:
                     [
-                        Title(() => state.StageName.Value.Length > 0 ? state.StageName.Value : "Choose a stage", 27),
-                        Sx.Show(() => state.StageAuthor.Value.Length > 0, () => Note(() => $"By {state.StageAuthor.Value}")),
-                        Sx.Show(() => state.StageLoading.Value || state.StageReady.Value, () => Note(() =>
-                            state.StageLoading.Value ? "Loading stage…" : state.Laps.Value == 1 ? "1 lap" : $"{state.Laps.Value} laps"))
+                        Title(() => "Time trials", 15),
+                        Button.Create(
+                            () => "← Back",
+                            actions.Back,
+                            variant: ButtonVariant.Ghost,
+                            size: ButtonSize.Sm,
+                            name: () => "Time trial back"
+                        )
                     ]
                 ),
-                RunCard(state, actions)
+                Title(() => state.StageName.Value.Length > 0 ? state.StageName.Value : "Choose a stage", 25),
+                Sx.Show(
+                    () => state.StageLoading.Value || state.StageReady.Value || state.StageAuthor.Value.Length > 0,
+                    () => Note(() => StageDetails(state))
+                )
             ]
         );
 
+    private static string StageDetails(TimeTrialState state)
+    {
+        if (state.StageLoading.Value)
+
+            return "Loading stage…";
+
+        var author = state.StageAuthor.Value;
+        var laps = state.Laps.Value;
+        var distance = laps == 1 ? "1 lap" : $"{laps} laps";
+
+        if (!state.StageReady.Value)
+
+            return author.Length > 0 ? $"By {author}" : "";
+
+        return author.Length == 0 ? distance : $"{distance}  ·  By {author}";
+    }
+
     private static Node RunCard(TimeTrialState state, Actions actions)
         => Sx.View(
+            name: () => "Time trial controls",
             style: () => Panel().Over(Sx.Styles(flexShrink: 0)),
             children:
             [
-                Sx.View(
-                    style: () => Sx.Styles(gapColumn: 12),
-                    children:
-                    [
-                        TimeStat("Personal best", () => state.Ghosts.Value.FirstOrDefault(row => row.Local)?.Time),
-                        TimeStat("World record", () => state.Ghosts.Value.FirstOrDefault(row => !row.Local)?.Time)
-                    ]
-                ),
-                Sx.View(
-                    style: () => Sx.Styles(
-                        flexDirection: FlexDirection.Column,
-                        gapRow: 3,
-                        paddingTop: 8,
-                        borderTop: 1,
-                        borderColor: Theme.MenuBorder
-                    ),
-                    children:
-                    [
-                        Note(() => "Car"),
-                        Sx.Text(
-                            style: () => Sx.WrappingText(
-                                fontSize: 15,
-                                fontStyle: FontStyle.Bold,
-                                foregroundColor: Theme.MenuTextBlue
-                            ),
-                            text: () => state.CarName.Value.Length > 0 ? state.CarName.Value : "Choose a car"
-                        )
-                    ]
+                Sx.Show(
+                    () => state.CarName.Value.Length > 0,
+                    () => Sx.Text(
+                        style: () => Sx.WrappingText(
+                            fontSize: 13,
+                            fontStyle: FontStyle.Bold,
+                            foregroundColor: Theme.MenuTextBlue
+                        ),
+                        text: () => state.CarName.Value
+                    )
                 ),
                 Sx.Show(() => state.Status.Value.Length > 0, () => Note(() => state.Status.Value, Theme.Warning)),
                 Sx.View(
-                    style: () => Sx.Styles(gapColumn: 8, gapRow: 6, flexWrap: Wrap.Wrap),
+                    style: () => Sx.Styles(gapColumn: 6, gapRow: 4, flexWrap: Wrap.Wrap),
                     children:
                     [
                         Button.Create(
-                            () => "Change car",
-                            actions.ChangeCar,
+                            () => "Change stage",
+                            () => ShowStagePicker(state, !state.StagePickerOpen.Value),
+                            active: () => state.StagePickerOpen.Value,
                             size: ButtonSize.Sm,
-                            style: () => Sx.Styles(flexGrow: 1, minHeight: 30),
-                            name: () => "Time trial change car"
+                            style: () => Sx.Styles(flexGrow: 1, minHeight: 28),
+                            name: () => "Time trial change stage"
                         ),
                         Button.Create(
-                            () => "Start trial",
-                            () => { if (state.CanRace) actions.Play(); },
-                            variant: ButtonVariant.Primary,
+                            () => "Change car",
+                            () =>
+                            {
+                                ShowStagePicker(state, false);
+                                actions.ChangeCar();
+                            },
                             size: ButtonSize.Sm,
-                            style: () => Sx.Styles(
-                                flexGrow: 1,
-                                minHeight: 30,
-                                backgroundColor: state.CanRace ? Theme.MenuHighlight : Theme.Surface,
-                                borderColor: state.CanRace ? Theme.MenuBlue : Theme.SurfaceBorder
-                            ),
-                            textStyle: () => Sx.TextStyles(foregroundColor: state.CanRace ? Theme.TextPrimary : Theme.MenuDim),
-                            name: () => "Time trial race"
+                            style: () => Sx.Styles(flexGrow: 1, minHeight: 28),
+                            name: () => "Time trial change car"
                         )
                     ]
                 ),
-                Note(() => "↑ ↓ Stage  ·  C Car  ·  Enter Start  ·  Esc Back")
+                Button.Create(
+                    () => "Start trial",
+                    () =>
+                    {
+                        if (state.CanRace)
+                            actions.Play();
+                    },
+                    variant: ButtonVariant.Primary,
+                    size: ButtonSize.Sm,
+                    style: () => Sx.Styles(
+                        minHeight: 30,
+                        backgroundColor: state.CanRace ? Theme.MenuHighlight : Theme.Surface,
+                        borderColor: state.CanRace ? Theme.MenuBlue : Theme.SurfaceBorder
+                    ),
+                    textStyle: () => Sx.TextStyles(foregroundColor: state.CanRace ? Theme.TextPrimary : Theme.MenuDim),
+                    name: () => "Time trial race"
+                ),
+                Note(() => "Tab Stage  ·  C Car  ·  Enter Start")
             ]
         );
 
@@ -442,11 +502,33 @@ public static class TimeTrialView
 
         return Sx.View(
             name: () => "Time trial leaderboard",
-            style: () => Panel().Over(Sx.Styles(width: 30.Percent(), maxWidth: 326, flexShrink: 0, minHeight: 0)),
+            style: () => Panel().Over(Sx.Styles(
+                position: Position.Absolute,
+                right: 0,
+                top: 0,
+                width: 43.Percent(),
+                maxWidth: 305,
+                maxHeight: 62.Percent(),
+                minHeight: 0
+            )),
             children:
             [
-                Title(() => "LEADERBOARD", 19),
-                Note(() => $"Ghosts selected · {state.SelectedGhosts.Value}/{state.MaxGhosts.Value}"),
+                Title(() => "Leaderboard", 17),
+                Sx.Show(
+                    () => state.Ghosts.Value.Count > 0,
+                    () => Sx.View(
+                        style: () => Sx.Styles(gapColumn: 8, flexShrink: 0),
+                        children:
+                        [
+                            TimeStat("Personal best", () => state.Ghosts.Value.FirstOrDefault(row => row.Local)?.Time),
+                            TimeStat("World record", () => state.Ghosts.Value.FirstOrDefault(row => !row.Local)?.Time)
+                        ]
+                    )
+                ),
+                Sx.Show(
+                    () => state.Ghosts.Value.Count > 0,
+                    () => Note(() => $"{state.SelectedGhosts.Value}/{state.MaxGhosts.Value} ghosts selected")
+                ),
                 list
             ]
         );

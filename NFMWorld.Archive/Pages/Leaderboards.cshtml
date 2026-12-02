@@ -91,7 +91,10 @@
                 <header class="tt-board-header">
                     <div>
                         <h2 id="tt-ranking-title">Leaderboard</h2>
-                        <p class="muted">@Model.RankedDrivers ranked @(Model.RankedDrivers == 1 ? "driver" : "drivers")</p>
+                        @if (Model.RankedDrivers > 0)
+                        {
+                            <p class="muted">@Model.RankedDrivers ranked @(Model.RankedDrivers == 1 ? "driver" : "drivers")</p>
+                        }
                     </div>
                     <form method="get" action="/leaderboards#tt-ranking" class="tt-car-filter">
                         <input type="hidden" name="stageHash" value="@stage.Hash" />
@@ -113,16 +116,13 @@
                     </form>
                 </header>
 
-                @if (record is not null || Model.IsSignedIn)
+                @if (record is not null)
                 {
                     <dl class="tt-records">
                         <div>
                             <dt>World record</dt>
-                            <dd class="tt-time">@(record is null ? "—" : LeaderboardsModel.FormatTime(record.TotalTicks))</dd>
-                            @if (record is not null)
-                            {
-                                <dd class="tt-record-byline">@record.User.Username · @Model.CarName(record)</dd>
-                            }
+                            <dd class="tt-time">@LeaderboardsModel.FormatTime(record.TotalTicks)</dd>
+                            <dd class="tt-record-byline">@record.User.Username · @Model.CarName(record)</dd>
                         </div>
                         @if (Model.IsSignedIn)
                         {
@@ -191,7 +191,7 @@
 
                 @if (Model.OutdatedEntries.Count > 0)
                 {
-                    <details class="tt-outdated">
+                    <details class="tt-outdated" open="@(record is null)">
                         <summary>Replays from earlier physics versions</summary>
                         <div class="overflow-auto">
                             <table class="tt-table">

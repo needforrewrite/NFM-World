@@ -31,10 +31,14 @@ public static class Program
     {
         if (args.Length < 2)
 
-            return Fail("usage: validator <tt-info|tt-sim|radpack|rad|stock-catalog> <path> [stage] [car|kind]");
+            return Fail("usage: validator <tt-info|tt-stage-titles|tt-sim|radpack|rad|stock-catalog> <path> [stage] [car|kind]");
 
         try
         {
+            if (args[0] == "tt-stage-titles")
+
+                return TimeTrialStageTitles(args[1..]);
+
             BackendGameSparker.Load();
 
             return args[0] switch
@@ -160,6 +164,28 @@ public static class Program
         // mean different physics, so the result would not be comparable.
 
         return (replay.Version ?? 0) == SavedTimeTrial.CURRENT_VERSION ? 0 : 2;
+    }
+
+    private static int TimeTrialStageTitles(string[] paths)
+    {
+        var titles = new string?[paths.Length];
+
+        for (var i = 0; i < paths.Length; i++)
+        {
+            try
+            {
+                if (new FileInfo(paths[i]).Length <= RadpackLimits.MaxTimeTrialBytes)
+                    titles[i] = SavedTimeTrial.Load(File.ReadAllBytes(paths[i]))?.StageData?.Name;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException or ArgumentException)
+            {
+                Console.Error.WriteLine(ex.Message);
+            }
+        }
+
+        Console.WriteLine(JsonSerializer.Serialize(new { ok = true, titles }));
+
+        return 0;
     }
 
     private static int TimeTrialSimulation(

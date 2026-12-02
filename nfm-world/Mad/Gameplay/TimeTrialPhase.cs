@@ -31,6 +31,7 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
 
     private readonly TimeTrialState _state = new();
     private readonly TimeTrialView.Actions _actions;
+    private readonly Action _close;
     private readonly ArchiveReplayClient _replays = new(ArchiveEndpoint.Url);
     private readonly TimeTrialStageOption[] _stockStages;
     private readonly AroundStageCamera _aroundStageCamera = new();
@@ -51,8 +52,9 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
     private SavedTimeTrial? _localReplay;
     private IReadOnlyList<RemoteLeaderboardEntry> _remoteEntries = [];
 
-    public TimeTrialPhase() : base()
+    public TimeTrialPhase(Action close)
     {
+        _close = close;
         _state.MaxGhosts.Value = MaxGhosts;
         _stockStages = GetStockStages();
         var cars = BackendGameSparker.cars[Collection.NFMM]
@@ -72,7 +74,7 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
             ToggleGhost: ToggleGhost,
             WatchGhost: id => _ = WatchAsync(id),
             Play: Play,
-            Back: GameSparker.ReturnToMainMenu
+            Back: close
         );
 
         RefreshStageList();
@@ -114,6 +116,13 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
 
         if (CurrentStage != null)
             _aroundStageCamera.AroundStage(Camera, CurrentStage.Backend);
+    }
+
+    internal void ActivatePreview()
+    {
+        Camera.Width = GameSparker.Game.Window.Width;
+        Camera.Height = GameSparker.Game.Window.Height;
+        CurrentStage?.Renderer.Activate();
     }
 
     public override void KeyPressed(Key key, bool imguiWantsKeyboard, in Keys keys)
@@ -165,6 +174,14 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
         _state.StageLoading.Value = false;
         _state.StageReady.Value = stage.Backend.Checkpoints.Count > 0;
         _state.Laps.Value = stage.Backend.Nlaps;
+        if (_selectedStage is { } option
+            && (!RadpackReader.IsArchiveId(option.Id) || string.IsNullOrWhiteSpace(option.Label))
+            && !string.IsNullOrWhiteSpace(stage.Backend.Name))
+            _state.StageName.Value = stage.Backend.Name;
+
+        if (GameSparker.CurrentPhase is MainMenuPhase)
+            ActivatePreview();
+
         if (!_state.StageReady.Value)
             _state.Status.Value = "This stage has no checkpoints.";
         _ = RefreshBoardAsync();
@@ -207,9 +224,10 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
             .Where(VFS.FileExists)
             .Select(path => new TimeTrialStageOption(
                 path[prefix.Length..path.LastIndexOf('.')],
-                path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
-                    ? MenuPreferences.GetStageName(VFS, path) ?? Path.GetFileNameWithoutExtension(path)
-                    : Path.GetFileNameWithoutExtension(path)
+                (path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
+                    ? MenuPreferences.GetStageName(VFS, path)
+                    : (RadpackReader.TryRead(path, RadpackType.Track, out _) as RadpackStage)?.Stage.Name)
+                ?? Path.GetFileNameWithoutExtension(path)
             ))
             .DistinctBy(stage => stage.Id, StringComparer.OrdinalIgnoreCase)
             .OrderBy(stage => stage.Id, Comparer<string>.Create(NaturalCompare.CompareNatural))
@@ -614,6 +632,7 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
             MenuHistory.Remember(stage, identity);
             var race = new RacePhase(stage, factory, players, host, stageSource: this);
             race.Exited += (_, _) => GameSparker.PopGroup(PhaseManager.Groups.Event);
+            _close();
             GameSparker.Phases.ReplaceGroup(race, PhaseManager.Groups.Event);
         }
         catch (Exception ex)

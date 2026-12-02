@@ -5,12 +5,7 @@
 }
 
 <h1>Time trials</h1>
-<nav class="moderation-nav" aria-label="Moderation views">
-    <a asp-page="/Moderation/Users">Users</a>
-    <a asp-page="/Moderation/Assets">All assets</a>
-    <a asp-page="/Moderation/TimeTrials" aria-current="page">Time trials</a>
-    <a asp-page="/Moderation/StockStages">Retired stock stages</a>
-</nav>
+<partial name="_ModerationNav" />
 
 @if (Model.StatusMessage is { } message)
 {

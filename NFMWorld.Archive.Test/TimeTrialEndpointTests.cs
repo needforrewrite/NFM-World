@@ -5,7 +5,10 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using NFMWorld.Archive.Data;
+using NFMWorldLibrary;
 using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Files;
+using NFMWorldLibrary.Rad;
 
 namespace NFMWorld.Archive.Test;
 
@@ -160,6 +163,55 @@ public class TimeTrialEndpointTests
         Assert.IsGreaterThan(-1, outdated);
         Assert.IsLessThan(outdated, html.IndexOf(">current<", StringComparison.Ordinal));
         Assert.IsGreaterThan(outdated, html.IndexOf(">outdated<", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public async Task LeaderboardPage_FindsFullNamesForShippedRetiredAndPublishedStages()
+    {
+        if (ArchiveAppFactory.ValidatorPath is null)
+            Assert.Inconclusive("The validator is required to recover a retired stage title from a recording.");
+
+        using var factory = new ArchiveAppFactory();
+        using var client = factory.CreateClient();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+        var user = new User { Username = "racer", UsernameNormalized = "racer" };
+        var retired = new SavedTimeTrial(
+            "nfmm/radicalone",
+            "relit/16_lost4d",
+            new StageLoader { Name = "Lost in 4D Again" },
+            new Rad3d([], castsShadow: false, fileName: "nfmm/radicalone")
+        ) { Version = SavedTimeTrial.CURRENT_VERSION - 1 };
+        var stored = await storage.PutAsync(retired.ToBytes(), CancellationToken.None);
+        db.Assets.Add(new Asset
+        {
+            Type = AssetType.Stage, ContentHash = Hash('c'), Name = "Midnight Harbor Circuit", StoragePath = "test/published",
+            IsPublic = true, IsValidated = true, ReviewStatus = AssetReviewStatus.Verified
+        });
+
+        foreach (var (hash, identity, path) in new[]
+                 {
+                     (Hash('a'), "nfm2/1_introductory", "test/shipped"),
+                     (Hash('b'), retired.StageName, stored.RelativePath),
+                     (Hash('c'), "archive/" + Hash('c'), "test/published-replay")
+                 })
+        {
+            db.TimeTrials.Add(new TimeTrial
+            {
+                User = user, StageHash = hash, StageName = identity, StoragePath = path,
+                CarHash = Hash('d'), CarName = retired.CarName, TotalTicks = 2000, ReplayVersion = retired.Version!.Value
+            });
+        }
+
+        await db.SaveChangesAsync();
+
+        foreach (var title in new[] { "Introductory Stage", "Lost in 4D Again", "Midnight Harbor Circuit" })
+        {
+            var html = await client.GetStringAsync("/leaderboards?query=" + Uri.EscapeDataString(title));
+            StringAssert.Contains(html, $"id=\"tt-stage-title\">{title}");
+            StringAssert.Contains(html, $"<strong>{title}</strong>");
+        }
     }
 
     [TestMethod]

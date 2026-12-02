@@ -858,6 +858,50 @@ public class WebPageTests
     }
 
     [TestMethod]
+    public async Task ModerationViewsShareNavigationOrderAndHighlightTheCurrentView()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var moderator = Browser(factory);
+        await SignUpAsync(moderator, "reviewer");
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            db.Users.Single(u => u.UsernameNormalized == "reviewer").Role = NFMWorldLibrary.Multiplayer.UserRole.Moderator;
+            await db.SaveChangesAsync();
+        }
+
+        string[] links =
+        [
+            "/moderation", "/moderation/assets?pending=true", "/moderation/assets?removed=true",
+            "/moderation/assets", "/moderation/timetrials", "/moderation/stock-stages"
+        ];
+        string[] labels =
+        [
+            "Users", "Pending verification", "Rejected and taken down", "All assets", "Time trials", "Retired stock stages"
+        ];
+
+        foreach (var active in links)
+        {
+            var html = await moderator.GetStringAsync(active);
+            var nav = Regex.Match(html, "<nav class=\"moderation-nav\"[^>]*>(.*?)</nav>", RegexOptions.Singleline);
+            Assert.IsTrue(nav.Success, active);
+            var tabs = Regex.Matches(nav.Groups[1].Value, "<a([^>]*)>([^<]*)</a>").ToArray();
+
+            CollectionAssert.AreEqual(links, tabs.Select(tab =>
+                WebUtility.HtmlDecode(Regex.Match(tab.Groups[1].Value, "href=\"([^\"]*)\"").Groups[1].Value)).ToArray());
+            CollectionAssert.AreEqual(labels, tabs.Select(tab => tab.Groups[2].Value).ToArray());
+            Assert.AreEqual(Array.IndexOf(links, active), Array.FindIndex(tabs, tab =>
+                tab.Groups[1].Value.Contains("aria-current=\"page\"", StringComparison.Ordinal)));
+            Assert.AreEqual(1, tabs.Count(tab => tab.Groups[1].Value.Contains("aria-current=\"page\"", StringComparison
+                .Ordinal
+            )
+            )
+            );
+        }
+    }
+
+    [TestMethod]
     public async Task ModerationRemovedViewIncludesEitherStatusAndKeepsTheViewAfterRestore()
     {
         using var factory = new ArchiveAppFactory();

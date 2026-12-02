@@ -7,7 +7,12 @@ using NFMWorldLibrary.Files;
 
 namespace NFMWorld.Archive.Pages;
 
-public sealed class LeaderboardsModel(ArchiveDbContext db, ArchiveOptions options, AssetThumbnails thumbnails)
+public sealed class LeaderboardsModel(
+    ArchiveDbContext db,
+    ArchiveOptions options,
+    AssetThumbnails thumbnails,
+    TimeTrialStageTitles stageTitles
+)
     : ArchivePageModel(db)
 {
     public sealed record StageGroup(string Hash, string Name, string? Collection, int Count);
@@ -54,30 +59,37 @@ public sealed class LeaderboardsModel(ArchiveDbContext db, ArchiveOptions option
         var trials = Db.TimeTrials.AsNoTracking().Where(t => t.IsValid);
         var assets = Db.Assets.Listed().AsNoTracking();
         var stock = Db.StockAssets.AsNoTracking().Where(asset => asset.IsListed);
-        var stages = trials;
+        string[] matchingStageHashes = [];
 
         if (Query is { Length: > 0 })
         {
             var pattern = "%" + Sql.LikeEscape(Query) + "%";
-            var matchingStages = trials.Where(t => EF.Functions.Like(t.StageName, pattern, "\\")
-                                                   || EF.Functions.Like(t.CarName, pattern, "\\")
-                                                   || EF.Functions.Like(t.User.Username, pattern, "\\")
-                                                   || assets.Any(a => (a.Type == AssetType.Stage && a.ContentHash == t.StageHash
-                                                                       || a.Type == AssetType.Car && a.ContentHash == t.CarHash)
-                                                                      && EF.Functions.Like(a.Name, pattern, "\\")
+            matchingStageHashes = await trials.Where(t => EF.Functions.Like(t.StageName, pattern, "\\")
+                                                          || EF.Functions.Like(t.CarName, pattern, "\\")
+                                                          || EF.Functions.Like(t.User.Username, pattern, "\\")
+                                                          || assets.Any(
+                                                              a => (a.Type == AssetType.Stage && a.ContentHash == t.StageHash
+                                                                    || a.Type == AssetType.Car && a.ContentHash == t.CarHash)
+                                                                   && EF.Functions.Like(a.Name, pattern, "\\")
                                                    )
-                                                   || stock.Any(a => (a.Type == AssetType.Stage && a.ContentHash == t.StageHash
-                                                                      || a.Type == AssetType.Car && a.ContentHash == t.CarHash)
-                                                                     && EF.Functions.Like(a.Name, pattern, "\\")
+                                                          || stock.Any(
+                                                              a => (a.Type == AssetType.Stage && a.ContentHash == t.StageHash
+                                                                    || a.Type == AssetType.Car && a.ContentHash == t.CarHash)
+                                                                   && EF.Functions.Like(a.Name, pattern, "\\")
                                                    )
-            ).Select(t => t.StageHash);
-            stages = stages.Where(t => matchingStages.Contains(t.StageHash));
+            ).Select(t => t.StageHash).Distinct().ToArrayAsync(ct);
         }
 
-        var stageRows = await stages
+        var stageRows = await trials
             .GroupBy(t => t.StageHash)
-            .Select(g => new { Hash = g.Key, StoredName = g.Min(t => t.StageName)!, Count = g.Count() })
+            .Select(
+                g => new
+                {
+                    Hash = g.Key, StoredName = g.Min(t => t.StageName)!, Count = g.Count(), LastReplay = g.Max(t => t.Id)
+                }
+            )
             .OrderByDescending(stage => stage.Hash == StageHash)
+            .ThenByDescending(stage => matchingStageHashes.Contains(stage.Hash))
             .ThenBy(stage => stage.StoredName)
             .ThenBy(stage => stage.Hash)
             .Take(500)
@@ -94,6 +106,20 @@ public sealed class LeaderboardsModel(ArchiveDbContext db, ArchiveOptions option
             .ToDictionary(a => a.ContentHash);
         var stockStages = await stock.Where(a => a.Type == AssetType.Stage && stageHashes.Contains(a.ContentHash))
             .ToDictionaryAsync(a => a.ContentHash, ct);
+        var knownTitles = stageRows.ToDictionary(stage => stage.Hash, stage =>
+            {
+                var title = stageAssets.GetValueOrDefault(stage.Hash)?.Name ?? stockStages.GetValueOrDefault(stage.Hash)?.Name;
+
+                return !string.IsNullOrWhiteSpace(title) && !title.Equals(stage.StoredName, StringComparison.OrdinalIgnoreCase)
+                ? title : TimeTrialStageTitles.ShippedTitle(stage.StoredName);
+            }
+        );
+        var unnamedReplayIds = stageRows.Where(stage => knownTitles[stage.Hash] is null).Select(stage => stage.LastReplay)
+            .ToArray();
+        var recoveredTitles = unnamedReplayIds.Length == 0 ? [] : await stageTitles.FromReplaysAsync(
+            await trials.Where(t => unnamedReplayIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.StoragePath, ct),
+            ct
+        );
 
         Stages = stageRows.Select(stage =>
             {
@@ -105,13 +131,23 @@ public sealed class LeaderboardsModel(ArchiveDbContext db, ArchiveOptions option
                     ? "Archive"
                     : slash > 0 ? identity[..slash].ToUpperInvariant() : null;
 
-                return new StageGroup(stage.Hash, DisplayName(identity, asset?.Name ?? builtin?.Name), collection, stage.Count);
+                var name = knownTitles[stage.Hash] ?? recoveredTitles.GetValueOrDefault(stage.LastReplay)
+                           ?? ReadableName(identity);
+
+                return new StageGroup(stage.Hash, name, collection, stage.Count);
             }
         )
+            .Where(stage => string.IsNullOrEmpty(Query) || matchingStageHashes.Contains(stage.Hash)
+                            || stage.Name.Contains(Query, StringComparison.OrdinalIgnoreCase)
+            )
             .OrderBy(stage => stage.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(stage => stage.Collection, StringComparer.OrdinalIgnoreCase)
             .ThenBy(stage => stage.Hash, StringComparer.Ordinal)
             .ToArray();
+
+        if (Stages.Count == 0)
+
+            return Page();
 
         StageHash = SelectedStage?.Hash ?? Stages[0].Hash;
 

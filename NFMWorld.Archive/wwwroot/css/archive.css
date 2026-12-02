@@ -1022,9 +1022,12 @@ td form {
     font-weight: 600;
 }
 
-.tt-stage-hero-title h2 {
+#main-content .tt-stage-hero-title h2 {
     color: var(--archive-title);
     font: clamp(1.7rem, 3vw, 3rem)/1.1 var(--archive-display);
+    margin: 0;
+    padding: 0;
+    border: 0;
     text-transform: uppercase;
     overflow-wrap: anywhere;
 }
@@ -1053,8 +1056,11 @@ td form {
     margin: 0;
 }
 
-.tt-board-header h2 {
+#main-content .tt-board-header h2 {
     font: 1.45rem/1.1 var(--archive-display);
+    margin: 0;
+    padding: 0;
+    border: 0;
     text-transform: uppercase;
 }
 
