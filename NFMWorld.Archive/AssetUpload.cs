@@ -43,6 +43,81 @@ public static class AssetUpload
         db.Entry(asset).Property(row => row.ReviewStatus).IsModified = true;
     }
 
+    /// <summary>
+    /// Stages a replacement for a content-locked, published asset without touching the published
+    /// bytes. One row per distinct file still holds: the bytes may not already be live or pending
+    /// on another upload. Returns the message to show, or null when the version is staged.
+    /// </summary>
+    public static async Task<string?> StagePendingReplacementAsync(
+        ArchiveDbContext db,
+        FileStorage storage,
+        Asset asset,
+        StoredUpload stored,
+        CancellationToken ct
+    )
+    {
+        var live = await db.Assets.FirstOrDefaultAsync(
+            row => row.ContentHash == stored.Hash && row.Id != asset.Id,
+            ct
+        );
+
+        if (live is not null)
+
+            return live.IsListed
+                ? $"Those bytes are already uploaded as \"{live.Name}\"."
+                : "These bytes are already in the Archive.";
+
+        var other = await db.AssetPendingVersions.FirstOrDefaultAsync(
+            row => row.ContentHash == stored.Hash && row.AssetId != asset.Id,
+            ct
+        );
+
+        if (other is not null)
+
+            return "Those bytes are already awaiting review on another upload.";
+
+        var replaced = asset.PendingVersion?.StoragePath;
+
+        if (asset.PendingVersion is { } pending)
+        {
+            pending.ContentHash = stored.Hash;
+            pending.StoragePath = stored.RelativePath;
+            pending.SizeBytes = stored.SizeBytes;
+            pending.CreatedAt = DateTimeOffset.UtcNow;
+        }
+        else
+        {
+            asset.PendingVersion = new AssetPendingVersion
+            {
+                AssetId = asset.Id,
+                ContentHash = stored.Hash,
+                StoragePath = stored.RelativePath,
+                SizeBytes = stored.SizeBytes
+            };
+            db.AssetPendingVersions.Add(asset.PendingVersion);
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        if (replaced is not null)
+            await storage.DeleteIfUnreferencedAsync(replaced, db, ct);
+
+        return null;
+    }
+
+    /// <summary>Drops a staged replacement from the change tracker; the caller saves and then deletes its file.</summary>
+    public static string? DiscardPendingVersion(ArchiveDbContext db, Asset asset)
+    {
+        if (asset.PendingVersion is not { } pending)
+
+            return null;
+
+        db.AssetPendingVersions.Remove(pending);
+        asset.PendingVersion = null;
+
+        return pending.StoragePath;
+    }
+
     public static async Task<IFormCollection?> ReadFormWithinLimitAsync(HttpRequest request, int maxBytes, CancellationToken ct)
     {
         var requestLimit = maxBytes + MultipartOverheadBytes;

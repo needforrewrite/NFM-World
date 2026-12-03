@@ -114,6 +114,35 @@ namespace NFMWorld.Archive.Migrations
             );
 
             modelBuilder.Entity(
+                "NFMWorld.Archive.Data.AssetPendingVersion",
+                b =>
+                {
+                    b.Property<int>("AssetId")
+                    .HasColumnType("INTEGER");
+
+                    b.Property<string>("ContentHash")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                    b.Property<long>("SizeBytes")
+                    .HasColumnType("INTEGER");
+
+                    b.Property<string>("StoragePath")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                    b.HasKey("AssetId");
+
+                    b.HasIndex("ContentHash");
+
+                    b.ToTable("AssetPendingVersions");
+                }
+            );
+
+            modelBuilder.Entity(
                 "NFMWorld.Archive.Data.AssetList",
                 b =>
                 {
@@ -190,10 +219,12 @@ namespace NFMWorld.Archive.Migrations
                     b.HasIndex("ListId", "StockHash")
                     .IsUnique();
 
-                    b.ToTable("AssetListEntries", t => t.HasCheckConstraint(
-                        "CK_AssetListEntries_AssetSource",
-                        "(AssetId IS NULL) <> (StockHash IS NULL)"
-                    )
+                    b.ToTable(
+                        "AssetListEntries",
+                        t => t.HasCheckConstraint(
+                            "CK_AssetListEntries_AssetSource",
+                            "(AssetId IS NULL) <> (StockHash IS NULL)"
+                        )
                     );
                 }
             );
@@ -711,6 +742,31 @@ namespace NFMWorld.Archive.Migrations
                     .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Owner");
+                }
+            );
+
+            modelBuilder.Entity(
+                "NFMWorld.Archive.Data.AssetPendingVersion",
+                b =>
+                {
+                    b.HasOne("NFMWorld.Archive.Data.Asset", "Asset")
+                    .WithOne("PendingVersion")
+                    .HasForeignKey(
+                        "NFMWorld.Archive.Data.AssetPendingVersion",
+                        "AssetId"
+                    )
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                    b.Navigation("Asset");
+                }
+            );
+
+            modelBuilder.Entity(
+                "NFMWorld.Archive.Data.Asset",
+                b =>
+                {
+                    b.Navigation("PendingVersion");
                 }
             );
 

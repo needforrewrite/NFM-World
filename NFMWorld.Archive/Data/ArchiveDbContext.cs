@@ -15,6 +15,7 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options,
     public DbSet<OauthPending> OauthPending => Set<OauthPending>();
     public DbSet<AuthAudit> AuthAudit => Set<AuthAudit>();
     public DbSet<Asset> Assets => Set<Asset>();
+    public DbSet<AssetPendingVersion> AssetPendingVersions => Set<AssetPendingVersion>();
     public DbSet<StockAsset> StockAssets => Set<StockAsset>();
     public DbSet<AssetList> AssetLists => Set<AssetList>();
     public DbSet<AssetListEntry> AssetListEntries => Set<AssetListEntry>();
@@ -75,15 +76,22 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options,
             }
 
             if (entry.State == EntityState.Modified
-                && (descriptionChanged || entry.Property(a => a.Name).IsModified
-                    || visibilityChanged || hashChanged))
+                && (descriptionChanged
+                    || entry.Property(a => a.Name).IsModified
+                    || visibilityChanged
+                    || hashChanged))
             {
                 entry.Property(a => a.UpdatedAt).CurrentValue = DateTimeOffset.UtcNow;
             }
 
-            if (notify && entry.Entity.IsListed && AssetPreview.Mode(entry.Entity.Type) is not null
-                && (entry.State == EntityState.Added || entry.State == EntityState.Modified
-                    && (visibilityChanged || hashChanged || entry.Property(a => a.ReviewStatus).IsModified
+            if (notify
+                && entry.Entity.IsListed
+                && AssetPreview.Mode(entry.Entity.Type) is not null
+                && (entry.State == EntityState.Added
+                    || entry.State == EntityState.Modified
+                    && (visibilityChanged
+                        || hashChanged
+                        || entry.Property(a => a.ReviewStatus).IsModified
                         || entry.Property(a => a.IsTakedown).IsModified)))
                 (thumbnails ??= []).Add(entry.Entity);
         }
@@ -133,6 +141,16 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options,
             }
         );
 
+        model.Entity<AssetPendingVersion>(e =>
+            {
+                // One staged replacement per asset; deleting the asset drops it too.
+                e.HasKey(v => v.AssetId);
+                e.HasIndex(v => v.ContentHash);
+                e.HasOne(v => v.Asset).WithOne(a => a.PendingVersion)
+                .HasForeignKey<AssetPendingVersion>(v => v.AssetId).OnDelete(DeleteBehavior.Cascade);
+            }
+        );
+
         model.Entity<AssetList>(e =>
             {
                 e.HasIndex(l => l.PublicId).IsUnique();
@@ -157,9 +175,9 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options,
                 e.HasOne(entry => entry.StockAsset).WithMany().HasForeignKey(entry => entry.StockHash)
                 .OnDelete(DeleteBehavior.Cascade);
                 e.ToTable(table => table.HasCheckConstraint(
-                    "CK_AssetListEntries_AssetSource",
-                    "(AssetId IS NULL) <> (StockHash IS NULL)"
-                )
+                        "CK_AssetListEntries_AssetSource",
+                        "(AssetId IS NULL) <> (StockHash IS NULL)"
+                    )
                 );
             }
         );

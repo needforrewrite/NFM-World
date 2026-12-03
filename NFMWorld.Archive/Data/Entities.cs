@@ -230,9 +230,34 @@ public sealed class Asset
     /// <summary>Declared by the uploader: the asset was made with the help of generative AI.</summary>
     public bool IsAiGenerated { get; set; }
 
+    /// <summary>
+    /// A replacement awaiting review on a content-locked asset. The published row keeps serving
+    /// its current bytes until this is verified.
+    /// </summary>
+    public AssetPendingVersion? PendingVersion { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? UpdatedAt { get; set; }
     public int DownloadCount { get; set; }
+}
+
+/// <summary>
+/// One staged replacement for a content-locked asset. The asset's own row stays public and
+/// unchanged; verifying this row swaps its bytes into the asset, rejecting it drops them.
+/// </summary>
+public sealed class AssetPendingVersion
+{
+    public int AssetId { get; set; }
+    public Asset Asset { get; set; } = null!;
+
+    public required string ContentHash { get; set; }
+
+    /// <summary>Path within the storage root, derived from the hash.</summary>
+    public required string StoragePath { get; set; }
+
+    public long SizeBytes { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
 public enum AssetReviewStatus

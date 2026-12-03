@@ -116,6 +116,15 @@
         <dt>Verification</dt>
         <dd>@asset.ReviewStatus.ReviewLabel()</dd>
 
+        @if (asset.PendingVersion is { } pending)
+        {
+            <dt>Pending version</dt>
+            <dd>
+                <code class="asset-hash">@pending.ContentHash</code>
+                <span class="muted">awaiting verification; the published file stays live until staff approve it.</span>
+            </dd>
+        }
+
         <dt>Size</dt>
         <dd>@AssetEditModel.FormatSize(asset.SizeBytes)</dd>
 
@@ -128,10 +137,20 @@
 
     @if (Model.IsOwner)
     {
-        <p class="muted">
-            Replacing the file keeps this page's address and your inventory entry, but every time
-            trial recorded against the old file stops ranking.
-        </p>
+        @if (asset.IsContentLocked && asset.IsListed)
+        {
+            <p class="muted">
+                This upload is content-locked: a replacement is held for verification while the
+                published file stays live. Your page and inventory entry do not change.
+            </p>
+        }
+        else
+        {
+            <p class="muted">
+                Replacing the file keeps this page's address and your inventory entry, but every time
+                trial recorded against the old file stops ranking.
+            </p>
+        }
         <form method="post" enctype="multipart/form-data" asp-page-handler="Replace" asp-route-id="@asset.Id" class="archive-form">
             <p class="muted">Maximum replacement size: @(Model.MaxUploadBytes / NFMWorld.Archive.Data.ArchiveSettings.BytesPerMiB) MiB.</p>
             <label>Replacement file<input type="file" asp-for="Replacement" accept=".radpack,.rad" /></label>

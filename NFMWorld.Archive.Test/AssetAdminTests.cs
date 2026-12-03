@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NFMWorld.Archive.Data;
 using NFMWorldLibrary.Multiplayer;
@@ -185,8 +186,10 @@ public class AssetAdminTests
 
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
-        Assert.AreEqual("artist", db.Users.Single(user => user.Id == db.Assets.Single(a => a.Id == id).OwnerId)
-            .Username
+        Assert.AreEqual(
+            "artist",
+            db.Users.Single(user => user.Id == db.Assets.Single(a => a.Id == id).OwnerId)
+                .Username
         );
     }
 
@@ -285,15 +288,45 @@ public class AssetAdminTests
         Assert.IsTrue(db.Assets.Any(asset => asset.Id == id));
     }
 
+    /// <summary>Stores real bytes and seeds a listed, verified row over them.</summary>
+    private static async Task<(int Id, string Hash)> SeedStoredAssetAsync(
+        ArchiveAppFactory factory,
+        string owner,
+        byte[] bytes,
+        bool locked
+    )
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+        var stored = await storage.PutAsync(bytes, CancellationToken.None);
+        var asset = new Asset
+        {
+            OwnerId = db.Users.Single(user => user.UsernameNormalized == owner).Id,
+            Type = AssetType.Stage,
+            Name = "published",
+            ContentHash = stored.Hash,
+            StoragePath = stored.RelativePath,
+            SizeBytes = stored.Size,
+            IsPublic = true,
+            IsValidated = true,
+            ReviewStatus = AssetReviewStatus.Verified,
+            IsContentLocked = locked
+        };
+        db.Assets.Add(asset);
+        await db.SaveChangesAsync();
+
+        return (asset.Id, stored.Hash);
+    }
+
     [TestMethod]
-    public async Task LockedReplacement_ReturnsToReviewEvenForAVerifiedUploader()
+    public async Task LockedReplacement_KeepsThePublishedVersionWhilePending()
     {
         if (ArchiveAppFactory.ValidatorPath is null)
             Assert.Inconclusive("The validator executable was not built beside the tests.");
 
         using var factory = new ArchiveAppFactory();
         var (client, _) = await BearerAsync(factory, "artist");
-        var id = await SeedAssetAsync(factory, "artist", Hash('a'));
 
         using (var scope = factory.Services.CreateScope())
         {
@@ -302,37 +335,113 @@ public class AssetAdminTests
             await db.SaveChangesAsync();
         }
 
-        using var approved = await AssetCrudTests.ReplaceAsync(
-            client,
-            id,
-            AssetCrudTests.StagePackage("unlocked"),
-            "stage.radpack"
-        );
-        Assert.AreEqual(HttpStatusCode.OK, approved.StatusCode, await approved.Content.ReadAsStringAsync());
-        var asset = (await approved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("asset");
+        var published = AssetCrudTests.StagePackage("published");
+        var (id, publishedHash) = await SeedStoredAssetAsync(factory, "artist", published, locked: true);
+        var replacement = AssetCrudTests.StagePackage("replacement");
+
+        using var staged = await AssetCrudTests.ReplaceAsync(client, id, replacement, "stage.radpack");
+        Assert.AreEqual(HttpStatusCode.OK, staged.StatusCode, await staged.Content.ReadAsStringAsync());
+        var asset = (await staged.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("asset");
+        var pendingHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(replacement));
+
         Assert.AreEqual("Verified", asset.GetProperty("reviewStatus").GetString());
+        Assert.AreEqual(publishedHash, asset.GetProperty("contentHash").GetString());
+        Assert.AreEqual(pendingHash, asset.GetProperty("pendingContentHash").GetString());
+
+        // The live version never left, and the staged bytes are not published.
+        using var download = await factory.CreateClient().GetAsync($"/assets/{publishedHash}");
+        Assert.AreEqual(HttpStatusCode.OK, download.StatusCode);
+        CollectionAssert.AreEqual(published, await download.Content.ReadAsByteArrayAsync());
+        Assert.AreEqual(HttpStatusCode.NotFound, (await factory.CreateClient().GetAsync($"/assets/{pendingHash}")).StatusCode);
+        Assert.AreEqual(
+            HttpStatusCode.NotFound,
+            (await factory.CreateClient().GetAsync($"/assets/meta/{pendingHash}")).StatusCode
+        );
+
+        var mine = await client.GetFromJsonAsync<JsonElement>("/assets/mine");
+        Assert.AreEqual(pendingHash, mine.GetProperty("items")[0].GetProperty("pendingContentHash").GetString());
+    }
+
+    [TestMethod]
+    public async Task PendingReplacement_PromotesOnVerifyAndIsDroppedOnReject()
+    {
+        if (ArchiveAppFactory.ValidatorPath is null)
+            Assert.Inconclusive("The validator executable was not built beside the tests.");
+
+        using var factory = new ArchiveAppFactory();
+        var (owner, _) = await BearerAsync(factory, "artist");
+        using var admin = Browser(factory);
+        await SignUpAsync(admin, "boss");
+        await PromoteAsync(factory, "boss", UserRole.Admin);
+
+        var published = AssetCrudTests.StagePackage("published");
+        var (id, publishedHash) = await SeedStoredAssetAsync(factory, "artist", published, locked: true);
+
+        var approved = AssetCrudTests.StagePackage("approved");
+        using var staged = await AssetCrudTests.ReplaceAsync(owner, id, approved, "stage.radpack");
+        Assert.AreEqual(HttpStatusCode.OK, staged.StatusCode, await staged.Content.ReadAsStringAsync());
+        var pendingHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(approved));
+
+        var queue = await admin.GetStringAsync("/moderation/assets?pending=true");
+        StringAssert.Contains(queue, "Pending replacement");
+        StringAssert.Contains(queue, pendingHash);
+
+        var verify = await admin.PostAsync(
+            $"/moderation/assets?handler=Verify&id={id}",
+            new FormUrlEncodedContent(
+                new Dictionary<string, string>
+                {
+                    ["hash"] = pendingHash,
+                    ["__RequestVerificationToken"] = ExtractAntiforgery(queue)
+                }
+            )
+        );
+        Assert.AreEqual(HttpStatusCode.Redirect, verify.StatusCode);
 
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
-            db.Assets.Single(row => row.Id == id).IsContentLocked = true;
-            await db.SaveChangesAsync();
+            var asset = db.Assets.Include(row => row.PendingVersion).Single(row => row.Id == id);
+            Assert.AreEqual(pendingHash, asset.ContentHash);
+            Assert.AreEqual(AssetReviewStatus.Verified, asset.ReviewStatus);
+            Assert.IsNull(asset.PendingVersion);
         }
 
-        using var pending = await AssetCrudTests.ReplaceAsync(
-            client,
-            id,
-            AssetCrudTests.StagePackage("locked"),
-            "stage.radpack"
-        );
-        Assert.AreEqual(HttpStatusCode.OK, pending.StatusCode, await pending.Content.ReadAsStringAsync());
-        asset = (await pending.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("asset");
-        Assert.AreEqual("Pending", asset.GetProperty("reviewStatus").GetString());
-        Assert.IsTrue(asset.GetProperty("isContentLocked").GetBoolean());
+        using var promotedDownload = await factory.CreateClient().GetAsync($"/assets/{pendingHash}");
+        Assert.AreEqual(HttpStatusCode.OK, promotedDownload.StatusCode);
+        CollectionAssert.AreEqual(approved, await promotedDownload.Content.ReadAsByteArrayAsync());
+        Assert.AreEqual(HttpStatusCode.NotFound, (await factory.CreateClient().GetAsync($"/assets/{publishedHash}")).StatusCode);
 
-        // Pending leaves every public surface until staff approve it again.
-        var hash = asset.GetProperty("contentHash").GetString();
-        Assert.AreEqual(HttpStatusCode.NotFound, (await client.GetAsync($"/assets/meta/{hash}")).StatusCode);
+        // Staging another replacement and rejecting it leaves the promoted bytes alone.
+        var rejected = AssetCrudTests.StagePackage("rejected");
+        using var restaged = await AssetCrudTests.ReplaceAsync(owner, id, rejected, "stage.radpack");
+        Assert.AreEqual(HttpStatusCode.OK, restaged.StatusCode, await restaged.Content.ReadAsStringAsync());
+        var rejectedHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(rejected));
+
+        queue = await admin.GetStringAsync("/moderation/assets?pending=true");
+        var reject = await admin.PostAsync(
+            $"/moderation/assets?handler=Reject&id={id}",
+            new FormUrlEncodedContent(
+                new Dictionary<string, string>
+                {
+                    ["hash"] = rejectedHash,
+                    ["__RequestVerificationToken"] = ExtractAntiforgery(queue)
+                }
+            )
+        );
+        Assert.AreEqual(HttpStatusCode.Redirect, reject.StatusCode);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var asset = db.Assets.Include(row => row.PendingVersion).Single(row => row.Id == id);
+            Assert.AreEqual(pendingHash, asset.ContentHash);
+            Assert.IsNull(asset.PendingVersion);
+        }
+
+        Assert.AreEqual(HttpStatusCode.NotFound, (await factory.CreateClient().GetAsync($"/assets/{rejectedHash}")).StatusCode);
+        using var stillLive = await factory.CreateClient().GetAsync($"/assets/{pendingHash}");
+        Assert.AreEqual(HttpStatusCode.OK, stillLive.StatusCode);
     }
 
     [TestMethod]

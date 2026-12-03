@@ -39,7 +39,7 @@ public sealed class AssetsModel(ArchiveDbContext db, FileStorage storage) : Arch
         const int page = 50;
 
         RemovedOnly = RemovedOnly && !PendingOnly;
-        var q = Db.Assets.Include(a => a.Owner).AsQueryable();
+        var q = Db.Assets.Include(a => a.Owner).Include(a => a.PendingVersion).AsQueryable();
         if (RemovedOnly)
             q = q.Where(a => a.ReviewStatus == AssetReviewStatus.Rejected || a.IsTakedown);
 
@@ -52,7 +52,9 @@ public sealed class AssetsModel(ArchiveDbContext db, FileStorage storage) : Arch
             else if (query.Length == 64 && query.All(Uri.IsHexDigit))
             {
                 var hash = query.ToLowerInvariant();
-                q = q.Where(a => a.ContentHash == hash);
+                q = q.Where(a => a.ContentHash == hash
+                                 || (a.PendingVersion != null && a.PendingVersion.ContentHash == hash)
+                );
             }
             else
             {
@@ -68,7 +70,9 @@ public sealed class AssetsModel(ArchiveDbContext db, FileStorage storage) : Arch
 
         if (Type is { } type)
             q = q.Where(a => a.Type == type);
-        if ((PendingOnly ? AssetReviewStatus.Pending : Status) is { } status)
+        if (PendingOnly || Status == AssetReviewStatus.Pending)
+            q = q.Where(a => a.ReviewStatus == AssetReviewStatus.Pending || a.PendingVersion != null);
+        else if (Status is { } status)
             q = q.Where(a => a.ReviewStatus == status);
         if (Takedown is { } takedown)
             q = q.Where(a => a.IsTakedown == takedown);
@@ -119,9 +123,17 @@ public sealed class AssetsModel(ArchiveDbContext db, FileStorage storage) : Arch
 
             return NotFound();
 
-        var asset = await Db.Assets.FirstOrDefaultAsync(a => a.Id == id && a.ContentHash == hash, HttpContext.RequestAborted);
+        var asset = await Db.Assets.Include(a => a.PendingVersion)
+            .FirstOrDefaultAsync(a => a.Id == id, HttpContext.RequestAborted);
+        var path = asset is null
+            ? null
+            : asset.PendingVersion is { } pending && string.Equals(pending.ContentHash, hash, StringComparison.Ordinal)
+                ? pending.StoragePath
+                : string.Equals(asset.ContentHash, hash, StringComparison.Ordinal)
+                    ? asset.StoragePath
+                    : null;
 
-        if (asset is null || storage.OpenRead(asset.StoragePath) is not { } stream)
+        if (asset is null || path is null || storage.OpenRead(path) is not { } stream)
 
             return NotFound();
 
@@ -161,7 +173,16 @@ public sealed class AssetsModel(ArchiveDbContext db, FileStorage storage) : Arch
 
             return NotFound();
 
-        ReviewMessage = await AssetModeration.ReviewAsync(Db, id, hash, status, Account!, HttpContext, HttpContext.RequestAborted)
+        ReviewMessage = await AssetModeration.ReviewAsync(
+            Db,
+            id,
+            hash,
+            status,
+            Account!,
+            storage,
+            HttpContext,
+            HttpContext.RequestAborted
+        )
             ? $"Asset {status.ToString().ToLowerInvariant()}."
             : "The file changed or was removed. Refresh the queue before reviewing it again.";
 

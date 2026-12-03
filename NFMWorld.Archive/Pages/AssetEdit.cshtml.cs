@@ -254,7 +254,8 @@ public sealed class AssetEditModel(
                 RadpackType.Car,
                 RadpackLimits.MaxCompressedBytes,
                 RadpackLimits.MaxDecompressedBytes
-            ) as RadpackRad3d ?? throw new InvalidDataException();
+            ) as RadpackRad3d
+                   ?? throw new InvalidDataException();
         }
 
         using var reader = new StreamReader(new MemoryStream(bytes, writable: false), Encoding.UTF8);
@@ -301,23 +302,49 @@ public sealed class AssetEditModel(
                 ? $"Those bytes are already uploaded as \"{other.Name}\"."
                 : "These bytes are already in the Archive.");
 
+        // A published, content-locked asset keeps its current bytes; the replacement waits as a
+        // pending version until staff verify it.
+        if (!statsEdit && asset.IsContentLocked && asset.IsListed)
+        {
+            if (await AssetUpload.StagePendingReplacementAsync(
+                Db,
+                storage,
+                asset,
+                stored,
+                HttpContext.RequestAborted
+            ) is { } stageError)
+
+                return Refuse(stageError);
+
+            Message = "The replacement is awaiting verification. The published version is unchanged until staff approve it.";
+
+            return Page();
+        }
+
         var previousPath = asset.StoragePath;
         var previousHash = asset.ContentHash;
         var review = asset.ReviewStatus;
+        // Unlocking while a version was staged means this direct replacement wins.
+        var stalePending = AssetUpload.DiscardPendingVersion(Db, asset);
 
         if (statsEdit)
         {
             var updatedAt = DateTimeOffset.UtcNow;
-            var affected = await Db.Assets.Where(row => row.Id == asset.Id && row.ContentHash == previousHash
-                                                        && row.IsPublic && !row.IsTakedown
-                                                        && (row.ReviewStatus == AssetReviewStatus.Verified || row.ReviewStatus
+            var affected = await Db.Assets.Where(row => row.Id == asset.Id
+                                                        && row.ContentHash == previousHash
+                                                        && row.IsPublic
+                                                        && !row.IsTakedown
+                                                        && (row.ReviewStatus == AssetReviewStatus.Verified
+                                                            || row.ReviewStatus
                                                             == AssetReviewStatus.Legacy)
             )
-                .ExecuteUpdateAsync(set => set.SetProperty(row => row.ContentHash, stored.Hash)
-                    .SetProperty(row => row.StoragePath, stored.RelativePath)
-                    .SetProperty(row => row.SizeBytes, stored.SizeBytes)
-                    .SetProperty(row => row.UpdatedAt, updatedAt)
-                    .SetProperty(row => row.IsValidated, true), HttpContext.RequestAborted
+                .ExecuteUpdateAsync(
+                    set => set.SetProperty(row => row.ContentHash, stored.Hash)
+                        .SetProperty(row => row.StoragePath, stored.RelativePath)
+                        .SetProperty(row => row.SizeBytes, stored.SizeBytes)
+                        .SetProperty(row => row.UpdatedAt, updatedAt)
+                        .SetProperty(row => row.IsValidated, true),
+                    HttpContext.RequestAborted
                 );
 
             if (affected == 0)
@@ -325,6 +352,12 @@ public sealed class AssetEditModel(
                 await storage.DeleteIfUnreferencedAsync(stored.RelativePath, Db, HttpContext.RequestAborted);
 
                 return Refuse("The published car has changed. Reload before editing its stats.");
+            }
+
+            if (stalePending is not null)
+            {
+                await Db.SaveChangesAsync();
+                await storage.DeleteIfUnreferencedAsync(stalePending, Db, HttpContext.RequestAborted);
             }
 
             Db.EnqueueThumbnail(asset.Id);
@@ -335,7 +368,7 @@ public sealed class AssetEditModel(
             asset.StoragePath = stored.RelativePath;
             asset.SizeBytes = stored.SizeBytes;
             asset.IsValidated = true;
-            // A locked asset always returns to review, even for a verified uploader.
+            // A locked asset with no published version is rewritten in place, but still needs review.
             review = asset.IsContentLocked
                 ? AssetReviewStatus.Pending
                 : await AssetUpload.ReviewStatusForUploadAsync(Db, Account!.Id, HttpContext.RequestAborted);
@@ -344,6 +377,10 @@ public sealed class AssetEditModel(
         }
 
         await storage.DeleteIfUnreferencedAsync(previousPath, Db, HttpContext.RequestAborted);
+
+        if (!statsEdit && stalePending is not null)
+            await storage.DeleteIfUnreferencedAsync(stalePending, Db, HttpContext.RequestAborted);
+
         await TimeTrialInvalidation.InvalidateForAssetAsync(Db, previousHash, HttpContext.RequestAborted);
         await HttpContext.PurgeAssetsAsync([previousHash]);
 
@@ -376,10 +413,14 @@ public sealed class AssetEditModel(
 
         var path = Asset.StoragePath;
         var hash = Asset.ContentHash;
+        var pendingPath = Asset.PendingVersion?.StoragePath;
         Db.Assets.Remove(Asset);
         await Db.SaveChangesAsync();
 
         await storage.DeleteIfUnreferencedAsync(path, Db, HttpContext.RequestAborted);
+
+        if (pendingPath is not null)
+            await storage.DeleteIfUnreferencedAsync(pendingPath, Db, HttpContext.RequestAborted);
         await TimeTrialInvalidation.InvalidateForAssetAsync(Db, hash, HttpContext.RequestAborted);
         await HttpContext.PurgeAssetsAsync([hash]);
 
@@ -444,7 +485,8 @@ public sealed class AssetEditModel(
 
         // Deliberately not the public visibility rule: an owner must be able to reach a row they
         // have hidden, and a moderator a row they have taken down.
-        Asset = await Db.Assets.Include(a => a.Owner).FirstOrDefaultAsync(a => a.Id == id);
+        Asset = await Db.Assets.Include(a => a.Owner).Include(a => a.PendingVersion)
+            .FirstOrDefaultAsync(a => a.Id == id);
 
         if (Asset is null)
 

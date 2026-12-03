@@ -18,6 +18,7 @@ public static class AssetModeration
         string contentHash,
         AssetReviewStatus status,
         User actor,
+        FileStorage storage,
         HttpContext http,
         CancellationToken ct
     )
@@ -27,9 +28,73 @@ public static class AssetModeration
             return false;
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var asset = await db.Assets.FirstOrDefaultAsync(a => a.Id == assetId && a.ContentHash == contentHash, ct);
+        var asset = await db.Assets.Include(a => a.PendingVersion)
+            .FirstOrDefaultAsync(a => a.Id == assetId, ct);
 
         if (asset is null)
+
+            return false;
+
+        // A content-locked asset keeps its published bytes while a replacement is reviewed, so
+        // the queue carries the pending hash rather than the live one.
+        if (asset.PendingVersion is { } pending
+            && string.Equals(pending.ContentHash, contentHash, StringComparison.Ordinal))
+        {
+            if (status == AssetReviewStatus.Verified
+                && await db.Assets.AnyAsync(row => row.ContentHash == contentHash && row.Id != asset.Id, ct))
+
+                return false;
+
+            db.ModerationActions.Add(
+                new ModerationAction
+                {
+                    ActorUserId = actor.Id,
+                    ActorName = actor.Username,
+                    TargetUserId = asset.OwnerId,
+                    TargetName = asset.Name,
+                    Action = status == AssetReviewStatus.Verified
+                        ? ModerationActionKind.VerifyAsset
+                        : ModerationActionKind.RejectAsset,
+                    Reason = $"Asset #{asset.Id} pending replacement ({contentHash})"
+                }
+            );
+
+            if (status == AssetReviewStatus.Rejected)
+            {
+                var rejectedPath = pending.StoragePath;
+                db.AssetPendingVersions.Remove(pending);
+                asset.PendingVersion = null;
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+                await storage.DeleteIfUnreferencedAsync(rejectedPath, db, ct);
+                await http.PurgeAssetsAsync([contentHash]);
+
+                return true;
+            }
+
+            var previousPath = asset.StoragePath;
+            var previousHash = asset.ContentHash;
+
+            asset.ContentHash = pending.ContentHash;
+            asset.StoragePath = pending.StoragePath;
+            asset.SizeBytes = pending.SizeBytes;
+            asset.IsValidated = true;
+            asset.ReviewStatus = AssetReviewStatus.Verified;
+            db.AssetPendingVersions.Remove(pending);
+            asset.PendingVersion = null;
+            await db.SaveChangesAsync(ct);
+
+            // The live bytes just stopped being served, so the replays that pinned them no longer count.
+            await TimeTrialInvalidation.InvalidateForAssetAsync(db, previousHash, ct);
+            await transaction.CommitAsync(ct);
+            await storage.DeleteIfUnreferencedAsync(previousPath, db, ct);
+            db.EnqueueThumbnail(asset.Id);
+            await http.PurgeAssetsAsync([previousHash, asset.ContentHash]);
+
+            return true;
+        }
+
+        if (!string.Equals(asset.ContentHash, contentHash, StringComparison.Ordinal))
 
             return false;
         if (asset.ReviewStatus == status)

@@ -72,7 +72,11 @@ else
                         </td>
                         <td>@asset.Type</td>
                         <td>
-                            @if (asset.IsTakedown)
+                            @if (asset.PendingVersion is not null)
+                            {
+                                <span class="muted">Pending update</span>
+                            }
+                            else if (asset.IsTakedown)
                             {
                                 <span class="muted">Removed by moderation</span>
                             }
