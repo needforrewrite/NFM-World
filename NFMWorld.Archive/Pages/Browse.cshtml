@@ -34,6 +34,10 @@
         }
         else
         {
+            <div class="browse-toolbar">
+                <p class="muted">Showing @Model.FirstResult–@Model.LastResult of @Model.TotalAssets @(Model.TotalAssets == 1 ? "upload" : "uploads")</p>
+                <partial name="_BrowsePagination" model="Model" />
+            </div>
             <ul class="browse-cards">
                 @foreach (var asset in Model.Assets)
                 {
@@ -70,9 +74,11 @@
                     </li>
                 }
             </ul>
-            @if (Model.NextCursor is { } next)
+            @if (Model.TotalPages > 1)
             {
-                <a class="browse-next" asp-page="/Browse" asp-route-after="@next" asp-route-query="@Model.Query" asp-route-type="@Model.Type">Older uploads</a>
+                <div class="browse-pagination-footer">
+                    <partial name="_BrowsePagination" model="Model" />
+                </div>
             }
         }
     </section>

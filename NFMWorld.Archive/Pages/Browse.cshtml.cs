@@ -6,12 +6,22 @@ namespace NFMWorld.Archive.Pages;
 
 public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options, AssetThumbnails thumbnails) : ArchivePageModel(db)
 {
+    private const int PageSize = 24;
+
     [BindProperty(SupportsGet = true)] public string? Query { get; set; }
     [BindProperty(SupportsGet = true)] public string? Type { get; set; }
     [BindProperty(SupportsGet = true)] public int? After { get; set; }
 
+    [BindProperty(SupportsGet = true, Name = "p")]
+    public int PageNumber { get; set; } = 1;
+
     public IReadOnlyList<Asset> Assets { get; private set; } = [];
-    public int? NextCursor { get; private set; }
+    public int CurrentPage { get; private set; }
+    public int TotalPages { get; private set; }
+    public int TotalAssets { get; private set; }
+    private int Offset => (CurrentPage - 1) * PageSize;
+    public int FirstResult => Offset + 1;
+    public int LastResult => Offset + Assets.Count;
 
     /// <summary>Where the browser build shows an upload, or null when it has no 3D view.</summary>
     public string? PreviewUrl(Asset asset) => AssetPreview.Url(options, asset.Type, asset.ContentHash);
@@ -23,7 +33,7 @@ public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options, Ass
     {
         await ResolveAccountAsync();
 
-        var q = Db.Assets.Listed().Include(asset => asset.Owner).AsQueryable();
+        var q = Db.Assets.Listed().AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(Query))
         {
@@ -36,14 +46,25 @@ public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options, Ass
 
         if (!string.IsNullOrWhiteSpace(Type) && Enum.TryParse<AssetType>(Type, true, out var parsed))
             q = q.Where(a => a.Type == parsed);
+
+        var cancellationToken = HttpContext.RequestAborted;
+
         if (After is { } after)
-            q = q.Where(a => a.Id < after);
+        {
+            var newerCount = await q.CountAsync(a => a.Id >= after, cancellationToken);
+
+            return RedirectToPage("/Browse", new { p = newerCount / PageSize + 1, query = Query, type = Type });
+        }
+
+        TotalAssets = await q.CountAsync(cancellationToken);
+        TotalPages = Math.Max(1, (int)Math.Ceiling((double)TotalAssets / PageSize));
+        CurrentPage = Math.Clamp(PageNumber, 1, TotalPages);
 
         // By id, not CreatedAt: SQLite cannot ORDER BY a DateTimeOffset, and insertion order is
         // creation order for assets. Ordering it in LINQ to Objects would load the whole table.
-        var rows = await q.OrderByDescending(a => a.Id).Take(101).ToListAsync();
-        Assets = rows.Take(100).ToArray();
-        NextCursor = rows.Count > 100 ? Assets[^1].Id : null;
+        Assets = await q.OrderByDescending(a => a.Id).Skip(Offset).Take(PageSize)
+            .Include(a => a.Owner)
+            .ToListAsync(cancellationToken);
 
         return Page();
     }

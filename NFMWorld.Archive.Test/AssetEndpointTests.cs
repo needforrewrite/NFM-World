@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using NFMWorld.Archive;
@@ -251,10 +252,62 @@ public class AssetEndpointTests
         StringAssert.Contains(account, "My first published stage");
         StringAssert.Contains(account, "My second published stage");
         var newest = await client.GetStringAsync("/browse");
-        StringAssert.Contains(newest, "Older uploads");
-        var older = await client.GetStringAsync($"/browse?after={cursor}");
-        StringAssert.Contains(older, "My first published stage");
-        StringAssert.Contains(older, "My second published stage");
+        StringAssert.Contains(newest, "Showing 1–24 of 103 uploads");
+        StringAssert.Contains(newest, "aria-label=\"Page 5\"");
+        var lastPage = await client.GetStringAsync("/browse?p=5");
+        StringAssert.Contains(lastPage, "My first published stage");
+        StringAssert.Contains(lastPage, "My second published stage");
+        using var legacy = await client.GetAsync($"/browse?after={cursor}");
+        Assert.AreEqual("?p=5", legacy.RequestMessage!.RequestUri!.Query);
+        StringAssert.Contains(await legacy.Content.ReadAsStringAsync(), "My first published stage");
+    }
+
+    [TestMethod]
+    public async Task Browse_PageLinksKeepFiltersAndVisitEachMatchingUploadInOrder()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var client = factory.CreateClient();
+        var matches = Enumerable.Range(1, 50).Select(i =>
+            {
+                var asset = NewAsset($"Stage {i}", AssetType.Stage, i.ToString("x64"));
+                asset.Description = "#Rally";
+
+                return asset;
+            }
+        ).ToArray();
+        var hidden = NewAsset("Hidden", AssetType.Stage, Hash('a'), isPublic: false);
+        var otherType = NewAsset("Other type", AssetType.Car, Hash('b'));
+        var otherTag = NewAsset("Other tag", AssetType.Stage, Hash('c'));
+        hidden.Description = otherType.Description = "#Rally";
+        await SeedAsync(factory, [.. matches, hidden, otherType, otherTag]);
+
+        static int[] CardIds(string html) => Regex.Matches(html, "href=\"/asset/(\\d+)\"")
+            .Select(match => int.Parse(match.Groups[1].Value)).ToArray();
+
+        static string PageLink(string html, string relation)
+        {
+            var link = Regex.Match(html, $"""<a(?=[^>]*\brel="{relation}")[^>]*\bhref="([^"]+)"[^>]*>""");
+            Assert.IsTrue(link.Success, $"Expected a {relation} page link.");
+
+            return WebUtility.HtmlDecode(link.Groups[1].Value);
+        }
+
+        const string url = "/browse?query=%23Rally&type=Stage";
+        var first = await client.GetStringAsync(url);
+        var second = await client.GetStringAsync(PageLink(first, "next"));
+        var last = await client.GetStringAsync(PageLink(second, "next"));
+        StringAssert.Contains(first, "Showing 1–24 of 50 uploads");
+        StringAssert.Contains(second, "Showing 25–48 of 50 uploads");
+        StringAssert.Contains(last, "Showing 49–50 of 50 uploads");
+        StringAssert.Contains(second, """aria-current="page" aria-label="Page 2">2""");
+        Assert.IsFalse(first.Contains("rel=\"prev\"", StringComparison.Ordinal));
+        Assert.IsFalse(last.Contains("rel=\"next\"", StringComparison.Ordinal));
+        CollectionAssert.AreEqual(CardIds(first), CardIds(await client.GetStringAsync(PageLink(second, "prev"))));
+        CollectionAssert.AreEqual(
+            matches.Select(a => a.Id).OrderDescending().ToArray(),
+            CardIds(first).Concat(CardIds(second)).Concat(CardIds(last)).ToArray()
+        );
+        CollectionAssert.AreEqual(CardIds(last), CardIds(await client.GetStringAsync(url + "&p=2147483647")));
     }
 
     [TestMethod]
