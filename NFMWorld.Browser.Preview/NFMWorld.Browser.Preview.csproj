@@ -163,5 +163,12 @@
         <Copy SourceFiles="$(PreviewDataArchive)" DestinationFolder="$(PublishDir)wwwroot" />
     </Target>
 
+    <!-- Thumbnail capture and editors are one protocol shared with the full head; keeping a second
+         copy is what left this head answering only the plain preview handshake. -->
+    <Target Name="CopyThumbnailScriptsToPublish" AfterTargets="Publish">
+        <Copy SourceFiles="..\NFMWorld.Browser\wwwroot\preview-thumbnail.js;..\NFMWorld.Browser\wwwroot\stage-thumbnail-editor.js"
+              DestinationFolder="$(PublishDir)wwwroot" />
+    </Target>
+
     <Import Project="..\BuildMetadata.targets" />
 </Project>

@@ -142,7 +142,10 @@ Key characteristics:
   switches the shader compiler to its browser-only flavour. Clean publish is ~6.9 MB gzip of `_framework` plus
   a 1 MB data zip, against ~31 MB gzip for the full build's composite and native module alone. The page starts
   the runtime, the WebGPU device, the data zip **and the radpack fetch** together; `PreviewFetch` hands the
-  game the response the page already has. `NFMWorld.Browser.Preview/README.md` lists every cut and how to find
+  game the response the page already has. It also answers the archive's `thumbnail=1` capture and
+  `thumbnail-editor=1` editor protocols; both heads use the same `stage-thumbnail-editor.js` and
+  `preview-thumbnail.js`, which the preview csproj copies at publish instead of holding a second copy.
+  `NFMWorld.Browser.Preview/README.md` lists every cut and how to find
   what is still linked (`--dump-dependencies`); `web.yml` publishes it after the full build, into `site/preview`.
   Code the preview must not reach goes behind `#if NFMW_PREVIEW`, or, in a library the heads share, behind a
   `FeatureSwitches` property the head turns off with a `RuntimeHostConfigurationOption`.

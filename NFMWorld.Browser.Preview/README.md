@@ -15,7 +15,11 @@ Both properties are required and global: `NfmwBrowser` picks the browser ImGui p
 Add `-p:WasmRunWasmOpt=false` for fast local iteration. Output: `bin/Release/net12.0/publish/wwwroot`.
 
 It takes the same query as the full page (`?hash=&preview=&archive=`), answers the same `postMessage`
-protocol (`{type:'preview'}` in, `{type:'ready'}` out) and keeps the runtime alive across swaps.
+protocol (`{type:'preview'}` in, `{type:'ready'}` out) and keeps the runtime alive across swaps. It
+also implements the archive's thumbnail modes, which the full head owns and this one borrows the two
+scripts for: `&thumbnail=1` answers `thumbnail-ready` and one `thumbnail` per frame request, and
+`&thumbnail-editor=1` (a `preview=stage` frame) answers the `stage-editor-*` messages. Both modes need
+to be framed, since they drive the phase by hand instead of the normal loop.
 
 ## What is not in it, and what removes it
 

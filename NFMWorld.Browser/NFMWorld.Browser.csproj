@@ -366,6 +366,7 @@
         <WasmExtraFilesToDeploy Include="wwwroot\index.html" />
         <WasmExtraFilesToDeploy Include="wwwroot\main.js" />
         <WasmExtraFilesToDeploy Include="wwwroot\preview-thumbnail.js" />
+        <WasmExtraFilesToDeploy Include="wwwroot\stage-thumbnail-editor.js" />
         <WasmExtraFilesToDeploy Include="wwwroot\audio.js" />
         <WasmExtraFilesToDeploy Include="wwwroot\http.js" />
         <WasmExtraFilesToDeploy Include="wwwroot\data.boot.zip" />

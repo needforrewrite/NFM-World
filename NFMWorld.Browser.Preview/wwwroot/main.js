@@ -11,6 +11,9 @@ const boot = document.getElementById('boot');
 const query = new URLSearchParams(location.search);
 const hash = (query.get('hash') ?? '').toLowerCase();
 const archive = query.get('archive');
+const thumbnailMode = hash && query.get('thumbnail') === '1' && window.parent !== window;
+const editorMode = hash && query.get('preview') === 'stage' && query.get('thumbnail-editor') === '1'
+    && query.has('archive') && window.parent !== window;
 
 // This build renders through WebGPU only. A browser without it gets the full game, which takes the
 // same query and answers the same postMessage swaps, so the embedding page sees no difference.
@@ -36,6 +39,12 @@ const assetUrl = (assetHash, archiveUrl) =>
 // when it is ready (see the fetch bridge below) and takes this request over rather than repeating it.
 const early = archive ? { url: assetUrl(hash, archive), request: fetch(assetUrl(hash, archive)) } : null;
 if (early) early.request.catch(() => {});
+
+// Started before the runtime so its `stage-editor-ready` reaches the archive, which answers with
+// the stage file the editor captured from.
+const stageEditor = editorMode
+    ? (await import('./stage-thumbnail-editor.js')).connectStageEditor(canvas, archive, hash)
+    : null;
 
 const bootAssets = fetch('./data.boot.zip');
 const runtimePromise = dotnet.create();
@@ -112,6 +121,12 @@ try {
     // The size is handed over before boot: the first phase sizes its camera from the window when it
     // is entered, so a window created at the default and resized afterwards keeps the wrong aspect.
     program.SetBootSize(innerWidth, innerHeight);
+    if (thumbnailMode || editorMode) program.SetThumbnailMode(true);
+    if (stageEditor) {
+        const source = await stageEditor.source;
+        if (!source) throw new Error('The Archive could not provide the stage file.');
+        program.SetThumbnailEditorSource(source);
+    }
     program.SetPreview(query.get('preview'), hash, archive);
     program.Main();
 } catch (e) {
@@ -127,7 +142,7 @@ boot.remove();
 // Only the parent may ask, and only with a well-formed request: the payload names an asset the src
 // could have named anyway, so a hostile embedder gains nothing it did not already have.
 addEventListener('message', event => {
-    if (event.source === window || event.source !== window.parent) return;
+    if (editorMode || event.source === window || event.source !== window.parent) return;
     const data = event.data;
     if (!data || data.type !== 'preview' || typeof data.hash !== 'string') return;
     if (!/^[0-9a-f]{64}$/i.test(data.hash)) return;
@@ -137,11 +152,15 @@ addEventListener('message', event => {
         data.hash.toLowerCase(),
         typeof data.archive === 'string' ? data.archive : null
     );
+    if (thumbnailMode) {
+        thumbnailHash = data.hash.toLowerCase();
+        scheduleFrame();
+    }
 });
 
 // The parent waits for this before sending anything: a message posted earlier would have arrived
-// before the listener above existed.
-window.parent.postMessage({ type: 'ready' }, '*');
+// before the listener above existed. The editor mode has its own handshake in stage-thumbnail-editor.js.
+if (!editorMode) window.parent.postMessage({ type: thumbnailMode ? 'thumbnail-ready' : 'ready' }, '*');
 
 // The canvas is laid out by CSS but its backing store is not; SDL's emscripten backend resizes it
 // from the size forwarded here.
@@ -152,12 +171,47 @@ addEventListener('resize', syncSize);
 syncSize();
 
 let last = 0;
-function frame(now) {
+let thumbnailHash = thumbnailMode ? hash : '';
+let framePending = false;
+const capture = thumbnailMode ? (await import('./preview-thumbnail.js')).captureThumbnail : null;
+
+function scheduleFrame() {
+    if (framePending) return;
+    framePending = true;
     requestAnimationFrame(frame);
+}
+
+function frame(now) {
+    framePending = false;
+    if (stageEditor || !thumbnailMode) scheduleFrame();
     // requestAnimationFrame can fire twice in one millisecond; a zero-length frame would make the
     // game's own timing divide by zero.
-    if (now - last < 1) return;
+    if (now - last < 1) {
+        scheduleFrame();
+        return;
+    }
     last = now;
+    if (stageEditor) {
+        stageEditor.tick(program, now);
+        return;
+    }
     program.Tick();
+    if (!thumbnailMode) return;
+
+    const status = program.ThumbnailStatus();
+    if (status === 0) {
+        scheduleFrame();
+        return;
+    }
+
+    const hash = thumbnailHash;
+    if (status < 0) {
+        window.parent.postMessage({ type: 'thumbnail', hash }, '*');
+        return;
+    }
+
+    capture(canvas, program.ThumbnailLayout)
+        .then(image => window.parent.postMessage({ type: 'thumbnail', hash, image, stageRevision: 2 }, '*'))
+        .catch(() => window.parent.postMessage({ type: 'thumbnail', hash }, '*'));
 }
-requestAnimationFrame(frame);
+scheduleFrame();

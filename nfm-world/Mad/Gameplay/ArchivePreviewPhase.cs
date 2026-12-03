@@ -109,7 +109,7 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
                 _request.Thumbnail
             );
 #else
-            var bytes = await DownloadVerifiedAsync(hash);
+            var bytes = editorSource ?? await DownloadVerifiedAsync(hash);
 #endif
 
             if (editorSource is not null && ContentHashes.Of(editorSource) != hash)

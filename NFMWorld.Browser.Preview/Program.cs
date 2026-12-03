@@ -25,6 +25,8 @@ public static partial class Program
     private static ArchivePreviewRequest? _preview;
     private static ArchivePreviewRequest? _next;
     private static bool _frameFailureLogged;
+    private static bool _thumbnailMode;
+    private static byte[]? _thumbnailEditorSource;
 
     /// <summary>Mounts the data archive. The page fetched it; a browser has no install directory.</summary>
     [JSExport]
@@ -38,10 +40,43 @@ public static partial class Program
             _bootSize = (width, height);
     }
 
+    /// <summary>
+    /// The archive's thumbnail capture and editor modes: the page keeps ticking the phase and
+    /// reads the frame count and layout back out.
+    /// </summary>
+    [JSExport]
+    public static void SetThumbnailMode(bool enabled) => _thumbnailMode = enabled;
+
+    [JSExport]
+    public static void SetThumbnailEditorSource(byte[] source) => _thumbnailEditorSource = source;
+
+    [JSExport]
+    public static void MoveThumbnailCamera(float forward, float strafe, float rise, float dx, float dy, float elapsed, bool boost)
+        => (GameSparker.Phases.Root as ArchivePreviewPhase)
+            ?.MoveThumbnailCamera(forward, strafe, rise, dx, dy, elapsed, boost);
+
+    [JSExport]
+    public static void ResetThumbnailCamera()
+        => (GameSparker.Phases.Root as ArchivePreviewPhase)?.ResetThumbnailCamera();
+
+    [JSExport]
+    public static int ThumbnailStatus()
+        => GameSparker.Phases.Root is ArchivePreviewPhase preview
+            ? preview.ThumbnailFailed ? -1 : preview.ThumbnailReady ? 1 : 0
+            : 0;
+
+    [JSExport]
+    public static string ThumbnailLayout()
+        => (GameSparker.Phases.Root as ArchivePreviewPhase)?.ThumbnailLayout() ?? "[]";
+
     /// <summary>The asset to show. Called immediately before <see cref="Main"/>, which takes no arguments.</summary>
     [JSExport]
     public static void SetPreview(string? mode, string? hash, string? archiveUrl)
-        => _preview = ArchivePreviewRequest.Parse(mode, hash, archiveUrl);
+    {
+        _preview = ArchivePreviewRequest.Parse(mode, hash, archiveUrl);
+        if (_preview is not null)
+            _preview = _preview with { Thumbnail = _thumbnailMode };
+    }
 
     /// <summary>
     /// Points the running preview at another upload: only the radpack is loaded again, the runtime,
@@ -51,7 +86,7 @@ public static partial class Program
     public static void SetPreviewAsset(string? mode, string? hash, string? archiveUrl)
     {
         if (_game is not null && ArchivePreviewRequest.Parse(mode, hash, archiveUrl) is { } request)
-            _next = request;
+            _next = request with { Thumbnail = _thumbnailMode };
     }
 
     [JSExport]
@@ -91,7 +126,9 @@ public static partial class Program
             GameSparker.Game = _game;
             BackendGameSparker.LoadForPreview(mountContentCache: false);
             _game.Initialize();
-            _game.LoadContentPreview(_preview);
+            var source = _thumbnailEditorSource;
+            _thumbnailEditorSource = null;
+            _game.LoadContentPreview(_preview with { ThumbnailEditorSource = source });
             _clock = Stopwatch.StartNew();
         }
         catch (Exception ex)
