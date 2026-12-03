@@ -746,9 +746,11 @@ tbody tr:last-child :is(td, th) {
     text-transform: uppercase;
 }
 
-.asset-badge-locked {
-    border-color: currentColor;
-    color: var(--pico-del-color);
+.asset-badge-protected {
+    border-color: #987339;
+    color: #ffd166;
+    font-size: 0.875rem;
+    line-height: 1;
 }
 
 .asset-badge-ai {
