@@ -207,10 +207,10 @@ document.addEventListener('submit', event => {
             + 'A takedown hides the asset from public browsing and downloads while keeping its verification status. '
             + 'Restore lifts the takedown.';
     } else {
-        return;
+        prompt = event.submitter?.dataset.confirmation;
     }
 
-    if (!window.confirm(prompt)) event.preventDefault();
+    if (prompt && !window.confirm(prompt)) event.preventDefault();
 });
 
 addEventListener('click', event => {

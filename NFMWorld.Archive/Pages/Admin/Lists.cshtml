@@ -59,7 +59,8 @@ else
                         <td>
                             <form method="post" asp-page-handler="Delete">
                                 <input type="hidden" name="publicId" value="@list.PublicId" />
-                                <button type="submit" class="secondary outline">Delete</button>
+                                <button type="submit" class="secondary outline"
+                                        data-confirmation="Permanently delete the list “@list.Name”? This cannot be undone.">Delete</button>
                             </form>
                         </td>
                     </tr>
