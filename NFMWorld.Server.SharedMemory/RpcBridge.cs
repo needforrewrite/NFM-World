@@ -1,82 +1,59 @@
-﻿using TightPack;
-using SharedMemory;
+﻿using SharedMemory;
+using TightPack;
 
 namespace NFMWorld.Server.SharedMemory;
 
 /// <summary>
-/// Thin wrapper around <see cref="RpcBuffer"/> providing typed TightPack-serialized
-/// communication between a Controller (Race Host) and its Worker process.
-/// 
-/// Uses request/response pattern: the Controller sends a <see cref="RpcMessage"/> and awaits
-/// the Worker's response. The Worker registers a handler that processes incoming messages
-/// and returns results.
-/// 
-/// The underlying <see cref="RpcBuffer"/> handles controller/worker arbitration via a named
-/// Mutex — the first instance to construct becomes Controller (creates shared memory),
-/// the second becomes Worker (opens existing).
+/// Typed TightPack request/response channel over a <see cref="RpcBuffer"/>, used between the game master
+/// and one race worker. The first instance on a channel name is the owner (the game master); the second
+/// opens it (the worker). Both ends can send.
 /// </summary>
 public sealed class RpcBridge : IDisposable
 {
     private readonly RpcBuffer _rpcBuffer;
     private volatile bool _disposed;
 
-    /// <summary>
-    /// Whether this instance is the Controller side of the channel.
-    /// </summary>
-    public bool IsMaster { get; }
+    /// <summary>Whether this instance created the channel.</summary>
+    public bool IsMaster => _rpcBuffer.IsChannelOwner;
 
-    /// <summary>
-    /// Whether the underlying channel is still connected (not disposed, buffers not shut down).
-    /// </summary>
     public bool IsConnected => !_disposed && !_rpcBuffer.DisposeFinished;
 
-    /// <summary>
-    /// Statistics about messages sent/received.
-    /// </summary>
     public RpcStatistics Statistics => _rpcBuffer.Statistics;
 
-    /// <summary>
-    /// Creates a Controller-side bridge (must be constructed first).
-    /// </summary>
-    /// <param name="channelName">Unique shared memory channel name. Must match between Master and Slave.</param>
-    /// <param name="handler">Handler for incoming messages from the remote side.</param>
-    /// <param name="bufferCapacity">Shared memory buffer capacity in bytes (default 50000). Only used by Master.</param>
-    /// <param name="bufferNodeCount">Number of ring buffer nodes (default 10). Only used by Master.</param>
+    /// <param name="channelName">Unique channel name shared by both ends.</param>
+    /// <param name="handler">Handles requests from the remote side. Runs on a buffer thread.</param>
+    /// <param name="bufferCapacity">Node size in bytes. Only the owner's value is used.</param>
+    /// <param name="bufferNodeCount">Nodes per ring. Only the owner's value is used.</param>
     public RpcBridge(
         string channelName,
         Func<RpcMessage, RpcMessage> handler,
-        int bufferCapacity = 50000,
-        int bufferNodeCount = 10
+        int bufferCapacity = WorkerProtocolLimits.RingBufferCapacity,
+        int bufferNodeCount = WorkerProtocolLimits.RingNodeCount
     )
     {
         _rpcBuffer = new RpcBuffer(
             channelName,
-            (ulong msgId, byte[] requestData) =>
+            (_, requestData) =>
             {
-                var request = TightPackSerializer.Deserialize<RpcMessage>(requestData);
-                var response = handler(request);
+                RpcMessage response;
+
+                try
+                {
+                    response = handler(TightPackSerializer.Deserialize<RpcMessage>(requestData));
+                }
+                catch (Exception ex)
+                {
+                    response = RpcMessage.Error(ex.Message);
+                }
 
                 return TightPackSerializer.Serialize(response);
             },
-            bufferCapacity,
-            RpcProtocol.V1,
-            bufferNodeCount
+            new RpcBufferOptions { BufferCapacity = bufferCapacity, BufferNodeCount = bufferNodeCount }
         );
-
-        // The RpcBuffer auto-detects Controller/Worker via a named Mutex.
-        // For Phase 1, we don't actually need IsMaster — both sides use SendAsync the same way.
-        IsMaster = true; // Will be refined
     }
 
-    /// <summary>
-    /// Sends a message to the remote side and awaits the response.
-    /// </summary>
-    /// <param name="message">The message to send.</param>
-    /// <param name="timeoutMs">Timeout in milliseconds (default 30s).</param>
-    /// <param name="cancellationToken">Optional cancellation token.</param>
-    /// <returns>The remote side's response message.</returns>
-    /// <exception cref="TimeoutException">The remote side did not respond within the timeout.</exception>
-    /// <exception cref="ObjectDisposedException">The bridge has been disposed or the remote side closed the channel.</exception>
+    /// <exception cref="TimeoutException">The remote side did not respond in time.</exception>
+    /// <exception cref="ObjectDisposedException">The bridge was disposed.</exception>
     public async Task<RpcMessage> SendAsync(
         RpcMessage message,
         int timeoutMs = 30000,
@@ -85,27 +62,24 @@ public sealed class RpcBridge : IDisposable
     {
         ThrowIfDisposed();
 
-        var requestBytes = TightPackSerializer.Serialize(message);
         var response = await _rpcBuffer.RemoteRequestAsync(
-            requestBytes,
+            TightPackSerializer.Serialize(message),
             timeoutMs,
             cancellationToken
         );
 
         if (!response.Success)
-
+        {
             throw new TimeoutException(
                 $"RPC request of type {message.Type} timed out after {timeoutMs}ms. "
                 + "The remote side may have crashed or be unresponsive."
             );
+        }
 
         return TightPackSerializer.Deserialize<RpcMessage>(response.Data!);
     }
 
-    /// <summary>
-    /// Synchronous version of <see cref="SendAsync"/>. Blocks the calling thread.
-    /// Prefer <see cref="SendAsync"/> on the Master side to avoid blocking the game loop.
-    /// </summary>
+    /// <summary>Blocking <see cref="SendAsync"/>.</summary>
     public RpcMessage Send(
         RpcMessage message,
         int timeoutMs = 30000,
@@ -114,29 +88,25 @@ public sealed class RpcBridge : IDisposable
     {
         ThrowIfDisposed();
 
-        var requestBytes = TightPackSerializer.Serialize(message);
         var response = _rpcBuffer.RemoteRequest(
-            requestBytes,
+            TightPackSerializer.Serialize(message),
             timeoutMs,
             cancellationToken
         );
 
         if (!response.Success)
-
+        {
             throw new TimeoutException(
                 $"RPC request of type {message.Type} timed out after {timeoutMs}ms."
             );
+        }
 
         return TightPackSerializer.Deserialize<RpcMessage>(response.Data!);
     }
 
-    /// <summary>
-    /// Disconnects the channel. On the Master side, this also destroys the shared memory.
-    /// </summary>
     public void Dispose()
     {
         if (_disposed)
-
             return;
         _disposed = true;
         _rpcBuffer.Dispose();
@@ -145,7 +115,6 @@ public sealed class RpcBridge : IDisposable
     private void ThrowIfDisposed()
     {
         if (_disposed)
-
             throw new ObjectDisposedException(nameof(RpcBridge));
     }
 }

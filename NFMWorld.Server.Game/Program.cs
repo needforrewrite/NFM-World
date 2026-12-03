@@ -7,6 +7,14 @@ using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Multiplayer.HttpMessages;
 
+// A race worker is this same program started by the game master for one race.
+if (args is ["--race-worker", var raceChannel])
+{
+    Environment.Exit(NFMWorld.Server.SharedMemory.RaceWorkerRuntime.Run(raceChannel));
+
+    return;
+}
+
 BackendGameSparker.Load();
 
 Logging.Info("NFMWorld Game Master starting...");
@@ -97,6 +105,7 @@ catch (OperationCanceledException)
 
 http.Stop();
 orchestrator.Stop();
+orchestrator.Dispose();
 ENet.Library.Deinitialize();
 
 return;

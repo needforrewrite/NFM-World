@@ -225,3 +225,80 @@ public partial class HostileCollectionEvent
     public int[,]? Grid { get; set; }
     public Type? Kind { get; set; }
 }
+
+/// <summary>
+/// The server half, run in a race worker by RaceWorkerTests. Behaves like a small gamemode that
+/// echoes what it is given, or misbehaves as the <c>misbehave</c> config value says: spin, alloc,
+/// throw or flood.
+/// </summary>
+public sealed class HostileServerGamemode(
+    ServerGamemodeParameters parameters,
+    IServerGamemodeContext context,
+    string gamemodeId,
+    Dictionary<string, object>? config = null
+) : PluginServerGamemode(parameters, context, gamemodeId, config)
+{
+    private readonly List<byte[]> _hoard = [];
+    private bool _started;
+    private bool _positionSent;
+    private int _ticksSinceStart;
+
+    private string Misbehave =>
+        Config is { } values && values.TryGetValue("misbehave", out var value) && value is string text ? text : "";
+
+    public override void StartRace()
+    {
+        _started = true;
+        BroadcastEvent(new ReadOnlyMemory<byte>(new byte[] { 1, 2, 3 }));
+    }
+
+    public override void OnClientEvent(Guid clientId, ReadOnlySpan<byte> payload)
+        => BroadcastEvent(new ReadOnlyMemory<byte>(payload.ToArray()));
+
+    public override ReadOnlyMemory<byte>? CaptureState() => new ReadOnlyMemory<byte>(new byte[] { 9, 9 });
+
+    public override void GameTick()
+    {
+        switch (Misbehave)
+        {
+            case "spin":
+
+                while (true)
+                {
+                }
+
+            case "alloc":
+                var block = new byte[16 << 20];
+                for (var i = 0; i < block.Length; i += 4096)
+                    block[i] = 1;
+
+                _hoard.Add(block);
+
+                return;
+
+            case "throw":
+
+                throw new InvalidOperationException("hostile gamemode");
+
+            case "flood":
+                for (var i = 0; i < 1000; i++)
+                    BroadcastEvent(new ReadOnlyMemory<byte>(new byte[1024]));
+
+                return;
+        }
+
+        if (!_started)
+            return;
+
+        _ticksSinceStart++;
+
+        if (!_positionSent && GetPlayerPosition(Players[0].Id) is { } position)
+        {
+            _positionSent = true;
+            BroadcastEvent(new ReadOnlyMemory<byte>(new byte[] { (byte)(double)position.X }));
+        }
+
+        if (_ticksSinceStart == 5)
+            FinishRace(TimeSpan.FromSeconds(1), []);
+    }
+}

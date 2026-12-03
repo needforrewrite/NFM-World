@@ -118,6 +118,7 @@
   <Project Path="NFMWorld.Server.Lobby/NFMWorld.Server.Lobby.csproj" />
   <Project Path="NFMWorld.Sentry/NFMWorld.Sentry.csproj" />
   <Project Path="NFMWorld.Server.SharedMemory/NFMWorld.Server.SharedMemory.csproj" />
+  <Project Path="NFMWorld.SharedMemory.Vendor/SharedMemory.csproj" />
   <Project Path="NFMWorld.ShaderSourceGen/NFMWorld.ShaderSourceGen.csproj" />
   <Project Path="NFMWorld.ShaderCompiler/NFMWorld.ShaderCompiler.csproj" />
   <Project Path="NFMWorld.ShaderCompiler.Task/NFMWorld.ShaderCompiler.Task.csproj" />
