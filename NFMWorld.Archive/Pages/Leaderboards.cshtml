@@ -98,14 +98,24 @@
                         {
                             <input type="hidden" name="query" value="@Model.Query" />
                         }
-                        <label for="tt-car">Car</label>
+                        <label for="tt-car">Car category or car</label>
                         <div class="tt-car-controls">
-                            <select id="tt-car" name="carHash">
-                                <option value="" selected="@(Model.CarHash is null)">All cars</option>
-                                @foreach (var car in Model.Cars)
+                            <select id="tt-car" name="board">
+                                @if (Model.CarCategories.Count > 0)
                                 {
-                                    <option value="@car.Hash" selected="@(car.Hash == Model.CarHash)">@car.Name</option>
+                                    <optgroup label="Stock car classes">
+                                        @foreach (var category in Model.CarCategories)
+                                        {
+                                            <option value="@category.Key" selected="@(category.Key == Model.Board)">@category.Name</option>
+                                        }
+                                    </optgroup>
                                 }
+                                <optgroup label="Individual cars">
+                                    @foreach (var car in Model.Cars)
+                                    {
+                                        <option value="@car.Key" selected="@(car.Key == Model.Board)">@car.Name</option>
+                                    }
+                                </optgroup>
                             </select>
                             <button type="submit" class="secondary">Apply</button>
                         </div>
