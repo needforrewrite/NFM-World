@@ -271,7 +271,7 @@ public class AssetAdminTests
         Assert.IsFalse(editPage.Contains("handler=Delete"));
 
         var account = await owner.GetStringAsync("/");
-        StringAssert.Contains(account, "Content locked");
+        StringAssert.Contains(account, "title=\"Protected\"");
         Assert.IsFalse(account.Contains("handler=Delete"));
 
         var response = await owner.PostAsync(
