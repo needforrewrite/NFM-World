@@ -27,7 +27,7 @@ namespace NFMWorld.Gameplay;
 /// </summary>
 public sealed class TimeTrialPhase : StageSelectionPhase
 {
-    private const int MaxGhosts = 5;
+    private const int MaxGhosts = 9;
 
     private readonly TimeTrialState _state = new();
     private readonly TimeTrialView.Actions _actions;
@@ -472,8 +472,8 @@ public sealed class TimeTrialPhase : StageSelectionPhase
                 return;
 
             _remoteEntries = remote;
-            if (remote.Count > 0)
-                _selectedRemote.Add(remote[0].Id);
+            if (remote.FirstOrDefault(entry => !IsOwnUpload(entry)) is { } first)
+                _selectedRemote.Add(first.Id);
             PublishRows();
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException
@@ -509,6 +509,10 @@ public sealed class TimeTrialPhase : StageSelectionPhase
         for (var i = 0; i < _remoteEntries.Count; i++)
         {
             var entry = _remoteEntries[i];
+
+            if (IsOwnUpload(entry))
+
+                continue;
             rows.Add(
                 new TimeTrialGhostRow(
                     entry.Id,
@@ -521,8 +525,19 @@ public sealed class TimeTrialPhase : StageSelectionPhase
         }
 
         _state.Ghosts.Value = rows;
+        _state.WorldRecord.Value = _remoteEntries.Count > 0 ? _remoteEntries[0].TotalTicks : null;
         _state.SelectedGhosts.Value = (_localSelected ? 1 : 0) + _selectedRemote.Count;
     }
+
+    /// <summary>The player's own upload of the run they already hold locally is not a second ghost.</summary>
+    private bool IsOwnUpload(RemoteLeaderboardEntry entry)
+        => _localReplay is { } local
+           && TimeTrialIdentity.IsOwnBestUpload(
+               GameSparker.AccountManager.ActiveAccount?.Username,
+               local.TickCount,
+               entry.Username,
+               entry.TotalTicks
+           );
 
     private void ToggleGhost(int id)
     {
@@ -570,13 +585,7 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             var ghosts = new List<SavedTimeTrial>();
             var names = new List<string>();
 
-            if (_localSelected && _localReplay is not null)
-            {
-                ghosts.Add(_localReplay);
-                names.Add("Your best");
-            }
-
-            foreach (var entry in _remoteEntries.Where(entry => _selectedRemote.Contains(entry.Id)))
+            foreach (var entry in _remoteEntries.Where(entry => _selectedRemote.Contains(entry.Id) && !IsOwnUpload(entry)))
             {
                 try
                 {
@@ -611,6 +620,9 @@ public sealed class TimeTrialPhase : StageSelectionPhase
 
             var config = new Dictionary<string, object>
             {
+                // The gamemode re-reads the local best each run, so a restart after a finish
+                // shows the improved run instead of the copy the hub loaded when it opened.
+                ["localBest"] = _localSelected,
                 ["ghosts"] = ghosts.ToArray(),
                 ["ghostNames"] = names.ToArray()
             };

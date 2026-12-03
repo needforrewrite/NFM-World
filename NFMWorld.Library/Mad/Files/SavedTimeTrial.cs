@@ -2,6 +2,7 @@
 using TightPack;
 using NFMWorld.PluginSystem;
 using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Util;
@@ -152,6 +153,13 @@ public partial class SavedTimeTrial
 
         return Deflate.Compress(body);
     }
+
+    /// <summary>
+    /// Hash of the recording's own bytes, so the same run offered twice — the local best and the
+    /// player's own upload on the leaderboard — is recognised as one ghost.
+    /// </summary>
+    [PluginVisible]
+    public string Digest() => ContentHashes.Of(ToBytes());
 
     [PluginVisible]
     public void Save()

@@ -60,6 +60,7 @@ public class TimeTrialGamemode : PluginGamemode
 
     private SavedTimeTrial? _best;
     private SavedTimeTrial? _current;
+    private readonly bool _localBestGhost;
 
     public TimeTrialGamemode(
         ClientGamemodeParameters clientGamemodeParameters,
@@ -87,6 +88,11 @@ public class TimeTrialGamemode : PluginGamemode
                 ? strings
                 : null;
         }
+
+        // The local best is re-read every run rather than passed as one more replay, so a restart
+        // after a finish shows the improved run instead of the snapshot taken when the race began.
+        _localBestGhost = Config is not null && Config.TryGetValue("localBest", out var localBest)
+                          && localBest is true;
     }
 
     /// <summary>A time trial still ends in a scored finish, so the standard completion UI applies.</summary>
@@ -388,7 +394,8 @@ public class TimeTrialGamemode : PluginGamemode
 
     /// <summary>
     /// Adds a translucent copy of the player's car for each selected ghost. A caller that passed
-    /// a ghost list gets exactly that list; otherwise the local best run is the only ghost.
+    /// a ghost list gets exactly that list, plus the live local best when it asked for it
+    /// (<c>localBest</c>); otherwise the local best run is the only ghost.
     /// </summary>
     private void SetupGhosts()
     {
@@ -397,6 +404,18 @@ public class TimeTrialGamemode : PluginGamemode
             return;
 
         var runs = new List<(string Name, SavedTimeTrial Replay)>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        // The player's own upload shows up on the leaderboard as a row beside the local best. It is
+        // the same run, so racing it twice would draw an identical car in the same place.
+        void Add(string name, SavedTimeTrial replay)
+        {
+            if (replay.TickCount > 0 && seen.Add(replay.Digest()))
+                runs.Add((name, replay));
+        }
+
+        if (_localBestGhost && _best is not null)
+            Add("Your best", _best);
 
         if (_configuredGhosts is { } configured)
         {
@@ -406,20 +425,16 @@ public class TimeTrialGamemode : PluginGamemode
                     ? names[i]
                     : $"Ghost {i + 1}";
 
-                runs.Add((name, configured[i]));
+                Add(name, configured[i]);
             }
         }
-        else if (_best is not null)
+        else if (!_localBestGhost && _best is not null)
         {
-            runs.Add(("Best", _best));
+            Add("Best", _best);
         }
 
         foreach (var (name, replay) in runs)
         {
-            if (replay.TickCount == 0)
-
-                continue;
-
             var ghostIndex = Players.Count;
             var ghostCar = new BackendCar(source, ghostIndex, false) { CurrentLap = 0, DamagesStageObjects = false };
             ghostCar.Position = source.Position;

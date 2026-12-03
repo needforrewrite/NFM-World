@@ -17,7 +17,10 @@ public sealed record TimeTrialGhostRow(
     int Rank = 0
 )
 {
-    public string Time => TimeSpan.FromSeconds(TotalTicks / (double)Physics.TargetTps).ToString(@"m\:ss\.fff");
+    public string Time => FormatTime(TotalTicks);
+
+    public static string FormatTime(int ticks)
+        => TimeSpan.FromSeconds(ticks / (double)Physics.TargetTps).ToString(@"m\:ss\.fff");
 }
 
 public sealed class TimeTrialState
@@ -37,7 +40,10 @@ public sealed class TimeTrialState
     public Signal<string> BoardStatus { get; } = new("");
     public Signal<bool> BoardBusy { get; } = new(false);
     public Signal<int> SelectedGhosts { get; } = new(0);
-    public Signal<int> MaxGhosts { get; } = new(5);
+    public Signal<int> MaxGhosts { get; } = new(9);
+
+    /// <summary>Fastest posted time, even when that row is the player's own upload and not a selectable ghost.</summary>
+    public Signal<int?> WorldRecord { get; } = new(null);
 
     public bool CanRace => StageReady.Value && CarName.Value.Length > 0 && !Working.Value && !BoardBusy.Value;
 }
@@ -315,7 +321,7 @@ public static class TimeTrialView
             [
                 Note(() => label),
                 Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 19, fontStyle: FontStyle.Bold, foregroundColor: Theme.TextPrimary),
+                    style: () => Sx.TextStyles(fontSize: 17, fontStyle: FontStyle.Bold, foregroundColor: Theme.TextPrimary),
                     text: () => value() ?? "—"
                 )
             ]
@@ -331,7 +337,7 @@ public static class TimeTrialView
                 minHeight: 0,
                 overflow: Overflow.Scroll,
                 paddingRight: 8,
-                gapRow: 3
+                gapRow: 2
             )
         };
         list.AddChild(Sx.Show(() => state.BoardBusy.Value, () => Note(() => "Loading times…")));
@@ -355,8 +361,12 @@ public static class TimeTrialView
                 top: 0,
                 width: 43.Percent(),
                 maxWidth: 305,
-                maxHeight: 62.Percent(),
-                minHeight: 0
+                // Nine selectable ghosts plus "Your best" have to fit without scrolling.
+                maxHeight: 80.Percent(),
+                minHeight: 0,
+                gapRow: 4,
+                paddingTop: 8,
+                paddingBottom: 8
             )),
             children:
             [
@@ -364,11 +374,13 @@ public static class TimeTrialView
                 Sx.Show(
                     () => state.Ghosts.Value.Count > 0,
                     () => Sx.View(
-                        style: () => Sx.Styles(gapColumn: 8, flexShrink: 0),
+                        style: () => Sx.Styles(gapColumn: 6, flexShrink: 0),
                         children:
                         [
                             TimeStat("Personal best", () => state.Ghosts.Value.FirstOrDefault(row => row.Local)?.Time),
-                            TimeStat("World record", () => state.Ghosts.Value.FirstOrDefault(row => !row.Local)?.Time)
+                            TimeStat("World record", () => state.WorldRecord.Value is { } ticks
+                                ? TimeTrialGhostRow.FormatTime(ticks)
+                                : null)
                         ]
                     )
                 ),
@@ -387,9 +399,9 @@ public static class TimeTrialView
             style: () => Sx.Styles(
                 flexDirection: FlexDirection.Column,
                 flexShrink: 0,
-                gapRow: 3,
-                paddingTop: 5,
-                paddingBottom: 5,
+                gapRow: 2,
+                paddingTop: 3,
+                paddingBottom: 3,
                 paddingLeft: 6,
                 paddingRight: 6,
                 borderLeft: 2,

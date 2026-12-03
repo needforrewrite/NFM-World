@@ -405,8 +405,15 @@ coverage is `CarPhysicsArcadeHookTests` and `RocketArcadeBehaviourTests`.
   directly. A board is keyed by the exact stage and car content hashes, so only that car's ghosts can be raced.
   The hub downloads up to five selected recordings and passes them to the gamemode as `"ghosts"` (a
   `SavedTimeTrial[]`) plus `"ghostNames"` (a `string[]`). Passing the key at all means "only these"; without it the
-  gamemode falls back to the local best run. `SavedTimeTrial.TickCount`/`SplitCount`/`GetSplit` exist so a plugin can
-  read a recording without reaching into `DemoData`.
+  gamemode falls back to the local best run. The local best is *not* one of those replays: the hub passes
+  `"localBest" = true` and the gamemode re-reads the best run every `SetupRun`, so pressing R after finishing shows
+  the improved run instead of the copy the hub loaded when it opened. The player's own uploaded best is a
+  leaderboard row beside "Your best" and names the same run, so the hub hides it from the selector
+  (`TimeTrialIdentity.IsOwnBestUpload`: same account and tick count) while `WorldRecord` still carries the unfiltered
+  top time, and the gamemode also dedupes by `SavedTimeTrial.Digest()` as a backstop. Up to nine ghosts can be
+  selected.
+  `SavedTimeTrial.TickCount`/`SplitCount`/`GetSplit`
+  exist so a plugin can read a recording without reaching into `DemoData`.
 - **A time-trial car starts on the stage grid.** `TimeTrialGamemode.SetupRun` places each car through
   `BackendStage.GetStartTransform(index, Players.Count)`, the same grid PvP uses, so a stage's `xstart`/`zstart`/
   `startheight` overrides apply and a solo car sits behind the line rather than at the world origin. Ghost cars copy
