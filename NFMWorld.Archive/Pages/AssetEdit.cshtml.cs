@@ -5,6 +5,7 @@ using System.Text;
 using NFMWorldLibrary.Rad;
 using NFMWorld.Archive.Cache;
 using NFMWorld.Archive.Data;
+using NFMWorld.Archive.Moderation;
 using NFMWorld.Archive.Validation;
 using NFMWorldLibrary.Radpack;
 
@@ -30,6 +31,8 @@ public sealed class AssetEditModel(
     [BindProperty] public string? Description { get; set; }
     [BindProperty] public bool IsPublic { get; set; }
     [BindProperty] public bool IsTakedown { get; set; }
+    [BindProperty] public bool IsAiGenerated { get; set; }
+    [BindProperty] public string? TransferUsername { get; set; }
     [BindProperty] public IFormFile? Replacement { get; set; }
     [BindProperty] public string? StatsVersion { get; set; }
     [BindProperty] public Dictionary<string, string?> StatsValues { get; set; } = [];
@@ -58,6 +61,7 @@ public sealed class AssetEditModel(
         Description = Asset.Description;
         IsPublic = Asset.IsPublic;
         IsTakedown = Asset.IsTakedown;
+        IsAiGenerated = Asset.IsAiGenerated;
 
         if (CanEditStats)
         {
@@ -114,6 +118,7 @@ public sealed class AssetEditModel(
         Asset!.Name = name;
         Asset.Description = description;
         Asset.IsPublic = IsPublic;
+        Asset.IsAiGenerated = IsAiGenerated;
 
         // Takedown is moderation, not an owner's choice: a hidden-by-moderation asset must not
         // come back just because its author resubmitted the form.
@@ -249,7 +254,8 @@ public sealed class AssetEditModel(
                 RadpackType.Car,
                 RadpackLimits.MaxCompressedBytes,
                 RadpackLimits.MaxDecompressedBytes
-            ) as RadpackRad3d ?? throw new InvalidDataException();
+            ) as RadpackRad3d
+                   ?? throw new InvalidDataException();
         }
 
         using var reader = new StreamReader(new MemoryStream(bytes, writable: false), Encoding.UTF8);
@@ -296,23 +302,49 @@ public sealed class AssetEditModel(
                 ? $"Those bytes are already uploaded as \"{other.Name}\"."
                 : "These bytes are already in the Archive.");
 
+        // A published, content-locked asset keeps its current bytes; the replacement waits as a
+        // pending version until staff verify it.
+        if (!statsEdit && asset.IsContentLocked && asset.IsListed)
+        {
+            if (await AssetUpload.StagePendingReplacementAsync(
+                Db,
+                storage,
+                asset,
+                stored,
+                HttpContext.RequestAborted
+            ) is { } stageError)
+
+                return Refuse(stageError);
+
+            Message = "The replacement is awaiting verification. The published version is unchanged until staff approve it.";
+
+            return Page();
+        }
+
         var previousPath = asset.StoragePath;
         var previousHash = asset.ContentHash;
         var review = asset.ReviewStatus;
+        // Unlocking while a version was staged means this direct replacement wins.
+        var stalePending = AssetUpload.DiscardPendingVersion(Db, asset);
 
         if (statsEdit)
         {
             var updatedAt = DateTimeOffset.UtcNow;
-            var affected = await Db.Assets.Where(row => row.Id == asset.Id && row.ContentHash == previousHash
-                                                        && row.IsPublic && !row.IsTakedown
-                                                        && (row.ReviewStatus == AssetReviewStatus.Verified || row.ReviewStatus
+            var affected = await Db.Assets.Where(row => row.Id == asset.Id
+                                                        && row.ContentHash == previousHash
+                                                        && row.IsPublic
+                                                        && !row.IsTakedown
+                                                        && (row.ReviewStatus == AssetReviewStatus.Verified
+                                                            || row.ReviewStatus
                                                             == AssetReviewStatus.Legacy)
             )
-                .ExecuteUpdateAsync(set => set.SetProperty(row => row.ContentHash, stored.Hash)
-                    .SetProperty(row => row.StoragePath, stored.RelativePath)
-                    .SetProperty(row => row.SizeBytes, stored.SizeBytes)
-                    .SetProperty(row => row.UpdatedAt, updatedAt)
-                    .SetProperty(row => row.IsValidated, true), HttpContext.RequestAborted
+                .ExecuteUpdateAsync(
+                    set => set.SetProperty(row => row.ContentHash, stored.Hash)
+                        .SetProperty(row => row.StoragePath, stored.RelativePath)
+                        .SetProperty(row => row.SizeBytes, stored.SizeBytes)
+                        .SetProperty(row => row.UpdatedAt, updatedAt)
+                        .SetProperty(row => row.IsValidated, true),
+                    HttpContext.RequestAborted
                 );
 
             if (affected == 0)
@@ -320,6 +352,12 @@ public sealed class AssetEditModel(
                 await storage.DeleteIfUnreferencedAsync(stored.RelativePath, Db, HttpContext.RequestAborted);
 
                 return Refuse("The published car has changed. Reload before editing its stats.");
+            }
+
+            if (stalePending is not null)
+            {
+                await Db.SaveChangesAsync();
+                await storage.DeleteIfUnreferencedAsync(stalePending, Db, HttpContext.RequestAborted);
             }
 
             Db.EnqueueThumbnail(asset.Id);
@@ -330,12 +368,19 @@ public sealed class AssetEditModel(
             asset.StoragePath = stored.RelativePath;
             asset.SizeBytes = stored.SizeBytes;
             asset.IsValidated = true;
-            review = await AssetUpload.ReviewStatusForUploadAsync(Db, Account!.Id, HttpContext.RequestAborted);
+            // A locked asset with no published version is rewritten in place, but still needs review.
+            review = asset.IsContentLocked
+                ? AssetReviewStatus.Pending
+                : await AssetUpload.ReviewStatusForUploadAsync(Db, Account!.Id, HttpContext.RequestAborted);
             AssetUpload.SetReplacementReview(Db, asset, review);
             await Db.SaveChangesAsync();
         }
 
         await storage.DeleteIfUnreferencedAsync(previousPath, Db, HttpContext.RequestAborted);
+
+        if (!statsEdit && stalePending is not null)
+            await storage.DeleteIfUnreferencedAsync(stalePending, Db, HttpContext.RequestAborted);
+
         await TimeTrialInvalidation.InvalidateForAssetAsync(Db, previousHash, HttpContext.RequestAborted);
         await HttpContext.PurgeAssetsAsync([previousHash]);
 
@@ -362,16 +407,73 @@ public sealed class AssetEditModel(
 
             return Refuse("This archive is not accepting changes.");
 
-        var path = Asset!.StoragePath;
+        if (Asset!.IsContentLocked && !Account!.IsAdmin)
+
+            return Refuse("This upload is content-locked; only an administrator may delete it.");
+
+        var path = Asset.StoragePath;
         var hash = Asset.ContentHash;
+        var pendingPath = Asset.PendingVersion?.StoragePath;
         Db.Assets.Remove(Asset);
         await Db.SaveChangesAsync();
 
         await storage.DeleteIfUnreferencedAsync(path, Db, HttpContext.RequestAborted);
+
+        if (pendingPath is not null)
+            await storage.DeleteIfUnreferencedAsync(pendingPath, Db, HttpContext.RequestAborted);
         await TimeTrialInvalidation.InvalidateForAssetAsync(Db, hash, HttpContext.RequestAborted);
         await HttpContext.PurgeAssetsAsync([hash]);
 
         return Redirect("/");
+    }
+
+    public Task<IActionResult> OnPostLockAsync(int id) => SetContentLockAsync(id, locked: true);
+
+    public Task<IActionResult> OnPostUnlockAsync(int id) => SetContentLockAsync(id, locked: false);
+
+    private async Task<IActionResult> SetContentLockAsync(int id, bool locked)
+    {
+        var redirect = await LoadAsync(id);
+
+        if (redirect is not null)
+
+            return redirect;
+
+        if (options.ReadOnly)
+
+            return Refuse("This archive is not accepting changes.");
+
+        if (!Account!.IsAdmin)
+
+            return Refuse("Only an administrator may change a content lock.");
+
+        await AssetModeration.SetContentLockAsync(Db, Asset!, locked, Account, HttpContext.RequestAborted);
+
+        return Redirect($"/asset/{id}/edit");
+    }
+
+    public async Task<IActionResult> OnPostTransferAsync(int id)
+    {
+        var redirect = await LoadAsync(id);
+
+        if (redirect is not null)
+
+            return redirect;
+
+        if (options.ReadOnly)
+
+            return Refuse("This archive is not accepting changes.");
+
+        if (!Account!.IsAdmin)
+
+            return Refuse("Only an administrator may transfer an upload.");
+
+        if (await AssetModeration.TransferAsync(Db, Asset!, TransferUsername, Account, HttpContext.RequestAborted)
+            is { } error)
+
+            return Refuse(error);
+
+        return Redirect($"/asset/{id}");
     }
 
     /// <summary>Loads the row and proves the viewer may edit it; null when the page can render.</summary>
@@ -383,7 +485,8 @@ public sealed class AssetEditModel(
 
         // Deliberately not the public visibility rule: an owner must be able to reach a row they
         // have hidden, and a moderator a row they have taken down.
-        Asset = await Db.Assets.Include(a => a.Owner).FirstOrDefaultAsync(a => a.Id == id);
+        Asset = await Db.Assets.Include(a => a.Owner).Include(a => a.PendingVersion)
+            .FirstOrDefaultAsync(a => a.Id == id);
 
         if (Asset is null)
 
@@ -408,6 +511,7 @@ public sealed class AssetEditModel(
         Description = Asset.Description;
         IsPublic = Asset.IsPublic;
         IsTakedown = Asset.IsTakedown;
+        IsAiGenerated = Asset.IsAiGenerated;
 
         return Page();
     }

@@ -82,27 +82,33 @@
             @foreach (var asset in Model.Rows)
             {
                 var actionRoute = Model.ListRoute(Model.After, asset.Id);
+                var pending = asset.PendingVersion;
+                var reviewHash = pending?.ContentHash ?? asset.ContentHash;
                 <tr>
                     <td>@asset.Id</td>
-                    <td><a href="/asset/@asset.Id/edit">@asset.Name</a></td>
+                    <td><a href="/asset/@asset.Id/edit">@asset.Name</a> <partial name="_AssetBadges" model="@asset" /></td>
                     <td>@asset.Type</td>
                     <td>@(asset.Owner?.Username ?? "—")</td>
                     <td>
-                        <div>@asset.ReviewStatus.ReviewLabel()</div>
+                        <div>@(pending is not null ? "Pending replacement" : asset.ReviewStatus.ReviewLabel())</div>
+                        @if (pending is not null)
+                        {
+                            <div class="muted">Live @asset.ContentHash[..12]… · New @pending.ContentHash[..12]…</div>
+                        }
                         <div class="review-actions">
-                            <a asp-page-handler="ReviewFile" asp-route-id="@asset.Id" asp-route-hash="@asset.ContentHash">Download for review</a>
-                            @if (asset.ReviewStatus != AssetReviewStatus.Verified)
+                            <a asp-page-handler="ReviewFile" asp-route-id="@asset.Id" asp-route-hash="@reviewHash">Download for review</a>
+                            @if (pending is not null || asset.ReviewStatus != AssetReviewStatus.Verified)
                             {
                                 <form method="post" asp-page-handler="Verify" asp-all-route-data="@actionRoute">
-                                    <input name="hash" type="hidden" value="@asset.ContentHash" />
+                                    <input name="hash" type="hidden" value="@reviewHash" />
                                     <button type="submit" class="secondary outline">Verify</button>
                                 </form>
                             }
-                            @if (asset.ReviewStatus != AssetReviewStatus.Rejected)
+                            @if (pending is not null || asset.ReviewStatus != AssetReviewStatus.Rejected)
                             {
                                 <form method="post" asp-page-handler="Reject" asp-all-route-data="@actionRoute"
                                       data-asset-confirmation="reject" data-asset-name="@asset.Name">
-                                    <input name="hash" type="hidden" value="@asset.ContentHash" />
+                                    <input name="hash" type="hidden" value="@reviewHash" />
                                     <button type="submit" class="secondary outline">Reject</button>
                                 </form>
                             }

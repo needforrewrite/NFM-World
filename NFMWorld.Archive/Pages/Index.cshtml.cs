@@ -26,6 +26,7 @@ public sealed class IndexModel(
         Ratings = await Db.Ratings.Where(r => r.UserId == Account!.Id).OrderBy(r => r.Gamemode).ToListAsync();
         AssetCount = await Db.Assets.CountAsync(a => a.OwnerId == Account!.Id);
         Assets = await Db.Assets
+            .Include(a => a.PendingVersion)
             .Where(a => a.OwnerId == Account!.Id)
             .OrderByDescending(a => a.Id)
             .Take(100)
@@ -49,18 +50,26 @@ public sealed class IndexModel(
 
             return Forbid();
 
-        var asset = await Db.Assets.FirstOrDefaultAsync(a => a.Id == id);
+        var asset = await Db.Assets.Include(a => a.PendingVersion).FirstOrDefaultAsync(a => a.Id == id);
 
         if (asset is null || asset.OwnerId != Account!.Id)
 
             return NotFound();
 
+        if (asset.IsContentLocked)
+
+            return Forbid();
+
         var path = asset.StoragePath;
         var hash = asset.ContentHash;
+        var pendingPath = asset.PendingVersion?.StoragePath;
         Db.Assets.Remove(asset);
         await Db.SaveChangesAsync();
 
         await storage.DeleteIfUnreferencedAsync(path, Db, HttpContext.RequestAborted);
+
+        if (pendingPath is not null)
+            await storage.DeleteIfUnreferencedAsync(pendingPath, Db, HttpContext.RequestAborted);
         await TimeTrialInvalidation.InvalidateForAssetAsync(Db, hash, HttpContext.RequestAborted);
         await HttpContext.PurgeAssetsAsync([hash]);
 

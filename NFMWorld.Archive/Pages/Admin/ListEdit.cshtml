@@ -32,7 +32,8 @@
     <label><input type="checkbox" name="IsPublic" value="true" checked="@Model.List.IsPublic" /> Published</label>
     <div class="form-actions">
         <button type="submit">Save</button>
-        <button type="submit" asp-page-handler="Delete" class="secondary outline">Delete list</button>
+        <button type="submit" asp-page-handler="Delete" class="secondary outline"
+                data-confirmation="Permanently delete the list “@Model.List.Name”? This cannot be undone.">Delete list</button>
     </div>
 </form>
 

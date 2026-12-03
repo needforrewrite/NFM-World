@@ -1,0 +1,14 @@
+@model NFMWorld.Archive.Data.Asset
+
+@if (Model.IsContentLocked)
+{
+    <span class="asset-badge asset-badge-locked" title="Content locked by staff" aria-label="Content locked">
+        <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path fill="currentColor" fill-rule="evenodd" d="M8 1a3.5 3.5 0 0 0-3.5 3.5V6H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-.5V4.5A3.5 3.5 0 0 0 8 1Zm2 5V4.5a2 2 0 1 0-4 0V6h4Z" />
+        </svg>
+    </span>
+}
+@if (Model.IsAiGenerated)
+{
+    <span class="asset-badge asset-badge-ai" title="Made with generative AI">AI</span>
+}

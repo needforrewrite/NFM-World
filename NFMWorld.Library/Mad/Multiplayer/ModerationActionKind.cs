@@ -25,5 +25,8 @@ public enum ModerationActionKind : byte
     VerifyUploader = 16,
     RevokeUploaderVerification = 17,
     VerifyAsset = 18,
-    RejectAsset = 19
+    RejectAsset = 19,
+    TransferAsset = 20,
+    LockAsset = 21,
+    UnlockAsset = 22
 }

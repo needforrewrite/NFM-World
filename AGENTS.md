@@ -1060,6 +1060,20 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   while an administrator may also rename or delete. `Pages/AssetEdit.cshtml` (`/asset/{id}/edit`) is the website's
   half and applies exactly the same rules; the account page and the asset page link to it, and the account page has
   its own inline delete.
+- **Administrator controls on an upload.** `/asset/{id}/edit` carries a staff panel (administrators only) with
+  **Content lock** and **Transfer ownership** (`AssetModeration.SetContentLockAsync`/`TransferAsync`; logged as
+  `ModerationActionKind.LockAsset`/`UnlockAsset`/`TransferAsset`). A lock stops the uploader (and a moderator) from
+  deleting the row — `DELETE /assets/{id}` and both delete forms refuse it, only an administrator may delete.
+  Replacing a published locked asset does **not** touch its live bytes: the new file is staged in
+  `AssetPendingVersions` (`AssetUpload.StagePendingReplacementAsync`), the asset stays `Verified` and listed, and the
+  moderation queue shows `Pending replacement` with the pending hash. Verifying promotes the staged hash into the
+  row (old replays unrank, old bytes are deleted); rejecting drops the staged bytes and leaves the live version.
+  A locked asset that is not listed has no live version to protect, so a replacement rewrites the row and forces
+  `ReviewStatus.Pending`. Transfer needs a live account and keeps the row's id, bytes, lists and verification.
+  `IsAiGenerated` is a separate uploader
+  declaration (set at upload, toggled on the edit page and through `PATCH /assets/{id}`), exposed as
+  `isAiGenerated`/`isContentLocked` on the asset JSON DTOs. `Pages/Shared/_AssetBadges.cshtml` draws the padlock and
+  AI chips on the asset page, browse cards, moderation table and account list.
 - **A replacement is not an upload.** `AssetUpload.StoreAndValidateReplacementAsync` validates the stored bytes as
   what they are (radpack first, then legacy `.rad` for a model kind) instead of trusting the submitted file name, so a
   legacy row can be replaced by the radpack the editors always produce. The row keeps its id and owner, which is why a

@@ -193,6 +193,7 @@ public sealed class FileStorage(string root)
     {
         var referenced = await db.TimeTrials.AnyAsync(t => t.StoragePath == relativePath, ct)
                          || await db.Assets.AnyAsync(a => a.StoragePath == relativePath, ct)
+                         || await db.AssetPendingVersions.AnyAsync(v => v.StoragePath == relativePath, ct)
                          || await db.StockAssets.AnyAsync(a => a.StoragePath == relativePath, ct);
         if (!referenced)
             Delete(relativePath);

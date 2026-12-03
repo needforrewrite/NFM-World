@@ -9,6 +9,7 @@ using NFMWorldLibrary;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Files;
 using NFMWorldLibrary.Rad;
+using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.Archive.Test;
 
@@ -225,65 +226,121 @@ public class TimeTrialEndpointTests
     }
 
     [TestMethod]
-    public async Task LeaderboardPage_ShowsEachDriversFastestCarAndSupportsASpecificCarFilter()
+    public async Task LeaderboardPage_RanksEachDriversBestRunWithinTheSelectedCarBoard()
     {
         using var factory = new ArchiveAppFactory();
-        using var client = factory.CreateClient();
+        using var client = await SignedInClient(factory);
         await SeedCurrentAndOutdated(factory);
 
         TimeTrial original;
+        TimeTrial sameClass;
+        TimeTrial otherClass;
+        TimeTrial otherCollection;
+        TimeTrial slower;
+        string radicalHash;
         var faster = new TimeTrial
         {
-            StageHash = Hash('a'), CarHash = Hash('c'), StageName = "nfmm/road", CarName = "archive/" + Hash('c'),
-            StoragePath = "test/sprint", TotalTicks = 1500, ReplayVersion = NFMWorldLibrary.Files.SavedTimeTrial.CURRENT_VERSION
+            StageHash = Hash('a'), CarHash = Hash('c'), StageName = "nfm2/14_gunrun", CarName = "archive/" + Hash('c'),
+            StoragePath = "test/awesome", TotalTicks = 1760, ReplayVersion = SavedTimeTrial.CURRENT_VERSION
         };
 
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
-            var racer = db.Users.Single(user => user.Username == "current");
-            original = db.TimeTrials.Single(t => t.UserId == racer.Id);
+            var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+            var racer = db.Users.Single(user => user.Username == "racer");
+
+            async Task<string> StockCar(string gameId, string name, string carClass)
+            {
+                var rad = new Rad3d([], castsShadow: false, fileName: gameId) { Stats = new CarStats { Class = carClass } };
+                var stored = await storage.PutAsync(
+                    StockCatalog.PackageModel(AssetKind.Car, gameId, rad),
+                    CancellationToken
+                        .None
+                );
+                db.StockAssets.Add(new StockAsset
+                {
+                    ContentHash = stored.Hash, GameId = gameId, Name = name, Type = AssetType.Car, StoragePath = stored.RelativePath
+                });
+
+                return stored.Hash;
+            }
+
+            radicalHash = await StockCar("nfmm/radicalone", "Radical One", "A");
+            var otherHash = await StockCar("nfmm/other", "Other Car", "A+");
+            var classBHash = await StockCar("nfmm/classb", "Class B Car", "B");
+            var eloHash = await StockCar("elo/other", "ELO Car", "A");
+            original = db.TimeTrials.Single(t => t.User.Username == "current");
+            original.UserId = racer.Id;
+            original.CarHash = radicalHash;
+            original.StageName = "nfm2/14_gunrun";
+            original.TotalTicks = 3531;
+            var outdated = db.TimeTrials.Single(t => t.User.Username == "outdated");
+            outdated.CarHash = radicalHash;
+            outdated.StageName = original.StageName;
             faster.UserId = racer.Id;
-            db.TimeTrials.Add(faster);
-            db.TimeTrials.Add(new TimeTrial
+            sameClass = new TimeTrial
             {
                 User = new User { Username = "runnerup", UsernameNormalized = "runnerup" },
-                StageHash = Hash('a'), CarHash = Hash('b'), StageName = "nfmm/road", CarName = "nfmm/radicalone",
-                StoragePath = "test/runnerup", TotalTicks = 2200,
-                ReplayVersion = NFMWorldLibrary.Files.SavedTimeTrial.CURRENT_VERSION
+                StageHash = Hash('a'), CarHash = otherHash, StageName = original.StageName, CarName = "nfmm/other",
+                StoragePath = "test/runnerup", TotalTicks = 3431,
+                ReplayVersion = SavedTimeTrial.CURRENT_VERSION
+            };
+            otherClass = new TimeTrial
+            {
+                UserId = racer.Id, StageHash = Hash('a'), CarHash = classBHash, StageName = original.StageName, CarName = "nfmm/classb",
+                StoragePath = "test/classb", TotalTicks = 3300, ReplayVersion = SavedTimeTrial.CURRENT_VERSION
+            };
+            otherCollection = new TimeTrial
+            {
+                UserId = racer.Id, StageHash = Hash('a'), CarHash = eloHash, StageName = original.StageName, CarName = "elo/other",
+                StoragePath = "test/elo", TotalTicks = 3200, ReplayVersion = SavedTimeTrial.CURRENT_VERSION
+            };
+            slower = new TimeTrial
+            {
+                UserId = racer.Id, StageHash = Hash('a'), CarHash = otherHash, StageName = original.StageName, CarName = "nfmm/other",
+                StoragePath = "test/slower", TotalTicks = 3600, ReplayVersion = SavedTimeTrial.CURRENT_VERSION
+            };
+            db.TimeTrials.AddRange(faster, sameClass, otherClass, otherCollection, slower);
+            db.StockAssets.Add(new StockAsset
+            {
+                ContentHash = Hash('a'), GameId = original.StageName, Name = "The Gun Run", Type = AssetType.Stage, StoragePath = "test/stage"
             });
-            db.StockAssets.AddRange(
-                new StockAsset
-                {
-                    ContentHash = Hash('a'), GameId = "nfmm/road", Name = "Harbor Run", Type = AssetType.Stage,
-                    StoragePath = "test/stage"
-                },
-                new StockAsset
-                {
-                    ContentHash = Hash('b'), GameId = "nfmm/radicalone", Name = "Radical One", Type = AssetType.Car,
-                    StoragePath = "test/car"
-                }
-            );
             db.Assets.Add(new Asset
             {
-                ContentHash = Hash('c'), Name = "Sprint GT", Type = AssetType.Car, StoragePath = "test/asset",
+                ContentHash = Hash('c'), Name = "The Awesome Radical One", Type = AssetType.Car, StoragePath = "test/asset",
                 IsPublic = true, IsValidated = true, ReviewStatus = AssetReviewStatus.Verified
             });
             await db.SaveChangesAsync();
         }
 
-        var overall = await client.GetStringAsync("/leaderboards?query=Harbor%20Run");
-        StringAssert.Contains(overall, "id=\"tt-stage-title\">Harbor Run");
-        StringAssert.Contains(overall, "selected=\"selected\">All cars");
-        StringAssert.Contains(overall, "2 ranked drivers");
-        StringAssert.Contains(overall, $"/tt/replay/{faster.Id}\"");
-        StringAssert.Contains(overall, ">Sprint GT</a>");
-        Assert.IsFalse(overall.Contains($"/tt/replay/{original.Id}\"", StringComparison.Ordinal));
+        var defaultBoard = await client.GetStringAsync("/leaderboards?query=Gun%20Run");
+        StringAssert.Contains(defaultBoard, "id=\"tt-stage-title\">The Gun Run");
+        StringAssert.Contains(defaultBoard, "value=\"stock:NFMM:A\" selected=\"selected\"");
+        StringAssert.Contains(defaultBoard, "2 ranked drivers");
+        StringAssert.Contains(defaultBoard, ">racer (you)<");
+        StringAssert.Contains(defaultBoard, "0:56.047");
+        StringAssert.Contains(defaultBoard, $"/tt/replay/{original.Id}\"");
+        StringAssert.Contains(defaultBoard, $"/tt/replay/{sameClass.Id}\"");
+        foreach (var excluded in new[] { faster, otherClass, otherCollection, slower })
+            Assert.IsFalse(defaultBoard.Contains($"/tt/replay/{excluded.Id}\"", StringComparison.Ordinal));
 
-        var filtered = await client.GetStringAsync($"/leaderboards?stageHash={Hash('a')}&carHash={Hash('b')}");
+        var stageUrl = $"/leaderboards?stageHash={Hash('a')}";
+        var filtered = await client.GetStringAsync($"{stageUrl}&carHash={radicalHash}");
         StringAssert.Contains(filtered, "selected=\"selected\">Radical One");
         StringAssert.Contains(filtered, $"/tt/replay/{original.Id}\"");
-        Assert.IsFalse(filtered.Contains($"/tt/replay/{faster.Id}\"", StringComparison.Ordinal));
+        Assert.IsFalse(filtered.Contains($"/tt/replay/{sameClass.Id}\"", StringComparison.Ordinal));
+
+        foreach (var (board, run) in new[]
+        {
+            ("stock:NFMM:B", otherClass), ("stock:ELO:A", otherCollection), ($"car:{Hash('c')}", faster)
+        })
+        {
+            var html = await client.GetStringAsync($"{stageUrl}&board={Uri.EscapeDataString(board)}");
+            StringAssert.Contains(html, $"/tt/replay/{run.Id}\"");
+            StringAssert.Contains(html, "1 ranked driver");
+            Assert.IsFalse(html.Contains($"/tt/replay/{original.Id}\"", StringComparison.Ordinal));
+        }
     }
 
     [TestMethod]

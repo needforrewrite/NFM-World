@@ -36,6 +36,7 @@
         {
             <span class="asset-kind">Verified</span>
         }
+        <partial name="_AssetBadges" model="@Model.Asset" />
     </header>
 
     @if (!string.IsNullOrWhiteSpace(Model.Asset.Description))

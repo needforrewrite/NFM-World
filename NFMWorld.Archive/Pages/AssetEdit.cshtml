@@ -12,6 +12,7 @@
 <header class="asset-header">
     <h1>Edit @asset.Name</h1>
     <span class="asset-kind">@asset.Type</span>
+    <partial name="_AssetBadges" model="@asset" />
 </header>
 
 @if (Model.CanEditThumbnail)
@@ -91,6 +92,13 @@
             <input asp-for="IsPublic" />
             Listed publicly
         </label>
+        @if (Model.IsOwner || Model.Account!.IsAdmin)
+        {
+            <label>
+                <input asp-for="IsAiGenerated" />
+                Made with generative AI
+            </label>
+        }
         @if (canTakeDown)
         {
             <label>
@@ -108,6 +116,15 @@
         <dt>Verification</dt>
         <dd>@asset.ReviewStatus.ReviewLabel()</dd>
 
+        @if (asset.PendingVersion is { } pending)
+        {
+            <dt>Pending version</dt>
+            <dd>
+                <code class="asset-hash">@pending.ContentHash</code>
+                <span class="muted">awaiting verification; the published file stays live until staff approve it.</span>
+            </dd>
+        }
+
         <dt>Size</dt>
         <dd>@AssetEditModel.FormatSize(asset.SizeBytes)</dd>
 
@@ -120,10 +137,20 @@
 
     @if (Model.IsOwner)
     {
-        <p class="muted">
-            Replacing the file keeps this page's address and your inventory entry, but every time
-            trial recorded against the old file stops ranking.
-        </p>
+        @if (asset.IsContentLocked && asset.IsListed)
+        {
+            <p class="muted">
+                This upload is content-locked: a replacement is held for verification while the
+                published file stays live. Your page and inventory entry do not change.
+            </p>
+        }
+        else
+        {
+            <p class="muted">
+                Replacing the file keeps this page's address and your inventory entry, but every time
+                trial recorded against the old file stops ranking.
+            </p>
+        }
         <form method="post" enctype="multipart/form-data" asp-page-handler="Replace" asp-route-id="@asset.Id" class="archive-form">
             <p class="muted">Maximum replacement size: @(Model.MaxUploadBytes / NFMWorld.Archive.Data.ArchiveSettings.BytesPerMiB) MiB.</p>
             <label>Replacement file<input type="file" asp-for="Replacement" accept=".radpack,.rad" /></label>
@@ -136,16 +163,45 @@
     }
 </section>
 
+@if (Model.Account!.IsAdmin)
+{
+    <section class="workspace-panel">
+        <h2>Staff controls</h2>
+        <p class="muted">
+            A content lock stops the uploader from deleting this upload and sends every replacement
+            file through verification, even when the uploader is verified.
+        </p>
+        <p>@(asset.IsContentLocked ? "This upload is content-locked." : "This upload is not content-locked.")</p>
+        <form method="post" asp-page-handler="@(asset.IsContentLocked ? "Unlock" : "Lock")" asp-route-id="@asset.Id">
+            <button type="submit" class="secondary outline">@(asset.IsContentLocked ? "Remove content lock" : "Content lock")</button>
+        </form>
+
+        <h3>Transfer ownership</h3>
+        <p class="muted">Moves this upload to another account; its bytes, lists and verification stay unchanged.</p>
+        <form method="post" asp-page-handler="Transfer" asp-route-id="@asset.Id" class="archive-form">
+            <label>New owner username<input asp-for="TransferUsername" autocomplete="off" /></label>
+            <button type="submit">Transfer ownership</button>
+        </form>
+    </section>
+}
+
 <section class="workspace-panel">
     <h2>Delete</h2>
-    <p class="muted">
-        Deletes the upload and its stored file. Time trials recorded against it stop ranking, and
-        any page that linked to it stops resolving.
-    </p>
-    <form method="post" asp-page-handler="Delete" asp-route-id="@asset.Id"
-          data-asset-confirmation="delete" data-asset-name="@asset.Name">
-        <button type="submit" class="secondary">Delete upload</button>
-    </form>
+    @if (asset.IsContentLocked && !Model.Account!.IsAdmin)
+    {
+        <p class="muted">This upload is content-locked by staff and cannot be deleted.</p>
+    }
+    else
+    {
+        <p class="muted">
+            Deletes the upload and its stored file. Time trials recorded against it stop ranking, and
+            any page that linked to it stops resolving.
+        </p>
+        <form method="post" asp-page-handler="Delete" asp-route-id="@asset.Id"
+              data-asset-confirmation="delete" data-asset-name="@asset.Name">
+            <button type="submit" class="secondary">Delete upload</button>
+        </form>
+    }
 </section>
 </div>
 </div>

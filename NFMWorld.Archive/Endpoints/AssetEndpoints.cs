@@ -24,7 +24,9 @@ public sealed record AssetInfo(
     DateTimeOffset? UpdatedAt,
     bool Eligible,
     string ReviewStatus,
-    bool AuthorVerified
+    bool AuthorVerified,
+    bool IsContentLocked,
+    bool IsAiGenerated
 );
 
 public sealed record AssetSearchPage(IReadOnlyList<AssetInfo> Items, int? NextCursor);
@@ -47,13 +49,22 @@ public sealed record OwnedAssetInfo(
     bool Eligible,
     bool IsPublic,
     bool IsTakedown,
-    string ReviewStatus
+    string ReviewStatus,
+    bool IsContentLocked,
+    bool IsAiGenerated,
+    string? PendingContentHash
 );
 
 public sealed record OwnedAssetPage(IReadOnlyList<OwnedAssetInfo> Items, int? NextCursor);
 
 /// <summary>The fields an owner may change without replacing the bytes.</summary>
-public sealed record AssetUpdate(string? Name, string? Description, bool? IsPublic, bool? IsTakedown);
+public sealed record AssetUpdate(
+    string? Name,
+    string? Description,
+    bool? IsPublic,
+    bool? IsTakedown,
+    bool? IsAiGenerated
+);
 
 /// <summary>
 /// Radpack asset upload, search, metadata, download and the owner's edit/delete surface.
@@ -125,6 +136,12 @@ public static class AssetEndpoints
 
                     return Results.BadRequest(new { error = "Invalid publication visibility." });
 
+                var isAiGenerated = false;
+
+                if (form.ContainsKey("isAiGenerated") && !bool.TryParse(form["isAiGenerated"], out isAiGenerated))
+
+                    return Results.BadRequest(new { error = "Invalid AI declaration." });
+
                 if (!AssetKinds.TryParseName(typeText, out var kind))
 
                     return Results.BadRequest(new { error = "Unknown asset type." });
@@ -192,6 +209,7 @@ public static class AssetEndpoints
                     StoragePath = stored.RelativePath,
                     SizeBytes = stored.SizeBytes,
                     IsPublic = isPublic,
+                    IsAiGenerated = isAiGenerated,
                     IsValidated = true,
                     ReviewStatus = await AssetUpload.ReviewStatusForUploadAsync(db, user.Id, ct)
                 };
@@ -261,7 +279,9 @@ public static class AssetEndpoints
                             a.UpdatedAt,
                             a.IsValidated,
                             a.ReviewStatus,
-                            a.Owner != null && a.Owner.DeletedAt == null && a.Owner.IsVerifiedUploader
+                            a.Owner != null && a.Owner.DeletedAt == null && a.Owner.IsVerifiedUploader,
+                            a.IsContentLocked,
+                            a.IsAiGenerated
                         )
                     )
                     .ToListAsync(ct);
@@ -324,7 +344,10 @@ public static class AssetEndpoints
                             a.IsValidated,
                             a.IsPublic,
                             a.IsTakedown,
-                            a.ReviewStatus
+                            a.ReviewStatus,
+                            a.IsContentLocked,
+                            a.IsAiGenerated,
+                            PendingContentHash = a.PendingVersion != null ? a.PendingVersion.ContentHash : null
                         }
                     )
                     .ToListAsync(ct);
@@ -347,7 +370,10 @@ public static class AssetEndpoints
                         && a.ReviewStatus is AssetReviewStatus.Verified or AssetReviewStatus.Legacy,
                         a.IsPublic,
                         a.IsTakedown,
-                        a.ReviewStatus.ToString()
+                        a.ReviewStatus.ToString(),
+                        a.IsContentLocked,
+                        a.IsAiGenerated,
+                        a.PendingContentHash
                     )
                 ).ToList();
 
@@ -374,22 +400,26 @@ public static class AssetEndpoints
                 var stock = await db.StockAssets.AsNoTracking()
                     .FirstOrDefaultAsync(a => a.ContentHash == hash && a.IsListed, ct);
 
-                return stock is null ? Results.NotFound() : Results.Ok(new AssetInfo(
-                    0,
-                    stock.Name,
-                    stock.Type.ToString(),
-                    stock.ContentHash,
-                    stock.SizeBytes,
-                    0,
-                    null,
-                    [],
-                    StockAssetIndex.Author,
-                    DateTimeOffset.UnixEpoch,
-                    null,
-                    stock.Type != AssetType.Stage,
-                    AssetReviewStatus.Verified.ToString(),
-                    false
-                ));
+                return stock is null ? Results.NotFound() : Results.Ok(
+                    new AssetInfo(
+                        0,
+                        stock.Name,
+                        stock.Type.ToString(),
+                        stock.ContentHash,
+                        stock.SizeBytes,
+                        0,
+                        null,
+                        [],
+                        StockAssetIndex.Author,
+                        DateTimeOffset.UnixEpoch,
+                        null,
+                        stock.Type != AssetType.Stage,
+                        AssetReviewStatus.Verified.ToString(),
+                        false,
+                        false,
+                        false
+                    )
+                );
             }
         );
 
@@ -412,7 +442,10 @@ public static class AssetEndpoints
 
                     return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
-                var asset = await db.Assets.Include(a => a.Owner).FirstOrDefaultAsync(a => a.Id == id, ct);
+                var asset = await db.Assets.Include(a => a.Owner).Include(a => a.PendingVersion).FirstOrDefaultAsync(
+                    a => a.Id == id,
+                    ct
+                );
 
                 if (asset is null)
 
@@ -434,6 +467,13 @@ public static class AssetEndpoints
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
                 if (update.IsTakedown is not null && !user.IsModerator)
+
+                    return Results.StatusCode(StatusCodes.Status403Forbidden);
+
+                // The AI declaration is the author's statement about their own file; staff may
+                // correct it, a moderator acting on someone else's row may not rewrite it.
+
+                if (update.IsAiGenerated is not null && !isOwner && !user.IsAdmin)
 
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
@@ -473,6 +513,12 @@ public static class AssetEndpoints
                     changed = true;
                 }
 
+                if (update.IsAiGenerated is { } isAiGenerated)
+                {
+                    asset.IsAiGenerated = isAiGenerated;
+                    changed = true;
+                }
+
                 if (changed)
                 {
                     await db.SaveChangesAsync(ct);
@@ -502,7 +548,10 @@ public static class AssetEndpoints
 
                     return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
-                var asset = await db.Assets.Include(a => a.Owner).FirstOrDefaultAsync(a => a.Id == id, ct);
+                var asset = await db.Assets.Include(a => a.Owner).Include(a => a.PendingVersion).FirstOrDefaultAsync(
+                    a => a.Id == id,
+                    ct
+                );
 
                 if (asset is null)
 
@@ -591,6 +640,26 @@ public static class AssetEndpoints
                     return Results.Ok(new { status = "updated", asset = ToOwnedInfo(asset) });
                 }
 
+                // A published, content-locked asset keeps serving its current bytes. The
+                // replacement waits in a pending version and replaces the row only when staff
+                // verify it.
+                if (asset.IsContentLocked && asset.IsListed)
+                {
+                    // Metadata rides with the staged version in the helper's single save; a
+                    // refusal there saves neither, so the live row is untouched.
+                    asset.Name = name;
+                    asset.Description = description;
+                    asset.IsPublic = isPublic;
+
+                    if (await AssetUpload.StagePendingReplacementAsync(db, storage, asset, stored, ct) is { } stageError)
+
+                        return Results.BadRequest(new { error = stageError });
+
+                    await http.PurgeAssetsAsync([asset.ContentHash]);
+
+                    return Results.Ok(new { status = "pending", asset = ToOwnedInfo(asset) });
+                }
+
                 // One row per distinct file is the archive's invariant: a second row holding the
                 // same bytes would compete with this one for /assets/{hash}.
                 var other = await db.Assets.FirstOrDefaultAsync(
@@ -618,14 +687,24 @@ public static class AssetEndpoints
                 asset.StoragePath = stored.RelativePath;
                 asset.SizeBytes = stored.SizeBytes;
                 asset.IsValidated = true;
-                var review = asset.OwnerId == user.Id
-                    ? await AssetUpload.ReviewStatusForUploadAsync(db, user.Id, ct)
-                    : AssetReviewStatus.Pending;
+                // A locked asset with no published version has nothing to protect, so the row is
+                // rewritten but still needs review, even when the uploader is verified.
+                var review = asset.IsContentLocked
+                    ? AssetReviewStatus.Pending
+                    : asset.OwnerId == user.Id
+                        ? await AssetUpload.ReviewStatusForUploadAsync(db, user.Id, ct)
+                        : AssetReviewStatus.Pending;
                 AssetUpload.SetReplacementReview(db, asset, review);
+                // The lock may have been removed while a version was staged; the row is now the
+                // authority, so the stale version must not survive to be promoted over it.
+                var stalePending = AssetUpload.DiscardPendingVersion(db, asset);
                 await db.SaveChangesAsync(ct);
 
                 // Saved first, so the delete sees the row's new path and leaves the replacement alone.
                 await storage.DeleteIfUnreferencedAsync(previous, db, ct);
+
+                if (stalePending is not null)
+                    await storage.DeleteIfUnreferencedAsync(stalePending, db, ct);
 
                 // Every replay pinned the bytes that just stopped being served.
                 await TimeTrialInvalidation.InvalidateForAssetAsync(db, previousHash, ct);
@@ -651,7 +730,7 @@ public static class AssetEndpoints
 
                     return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
-                var asset = await db.Assets.FirstOrDefaultAsync(a => a.Id == id, ct);
+                var asset = await db.Assets.Include(a => a.PendingVersion).FirstOrDefaultAsync(a => a.Id == id, ct);
 
                 if (asset is null)
 
@@ -661,12 +740,23 @@ public static class AssetEndpoints
 
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
+                // A content lock is an administrator's hold on the row; only they may lift it by
+                // deleting the upload.
+
+                if (asset.IsContentLocked && !user.IsAdmin)
+
+                    return Results.StatusCode(StatusCodes.Status403Forbidden);
+
                 var path = asset.StoragePath;
                 var hash = asset.ContentHash;
+                var pendingPath = asset.PendingVersion?.StoragePath;
                 db.Assets.Remove(asset);
                 await db.SaveChangesAsync(ct);
 
                 await storage.DeleteIfUnreferencedAsync(path, db, ct);
+
+                if (pendingPath is not null)
+                    await storage.DeleteIfUnreferencedAsync(pendingPath, db, ct);
                 await TimeTrialInvalidation.InvalidateForAssetAsync(db, hash, ct);
                 await http.PurgeAssetsAsync([hash]);
 
@@ -695,7 +785,9 @@ public static class AssetEndpoints
             }
         );
 
-        assets.MapGet("/mine/{id:int}/content", async (
+        assets.MapGet(
+            "/mine/{id:int}/content",
+            async (
             int id, ArchiveDbContext db, FileStorage storage, HttpContext http, CancellationToken ct) =>
             {
                 var user = await http.GetUserAsync(db, ct);
@@ -705,7 +797,7 @@ public static class AssetEndpoints
                     return Results.Unauthorized();
 
                 var asset = await db.Assets.FirstOrDefaultAsync(
-                row => row.Id == id && row.OwnerId == user.Id && !row.IsTakedown,
+                    row => row.Id == id && row.OwnerId == user.Id && !row.IsTakedown,
                     ct
                 );
 
@@ -719,7 +811,9 @@ public static class AssetEndpoints
             }
         );
 
-        assets.MapGet("/{hash}/thumbnail-source", async (
+        assets.MapGet(
+            "/{hash}/thumbnail-source",
+            async (
             string hash, ArchiveDbContext db, FileStorage storage, HttpContext http, CancellationToken ct
         ) =>
             {
@@ -731,9 +825,12 @@ public static class AssetEndpoints
 
                 var asset = await db.Assets.Listed().AsNoTracking().FirstOrDefaultAsync(a => a.ContentHash == hash, ct);
 
-                if (asset is null || AssetPreview.Mode(asset.Type) is null || storage.OpenRead(asset
-                    .StoragePath
-                ) is not { } stream)
+                if (asset is null
+                    || AssetPreview.Mode(asset.Type) is null
+                    || storage.OpenRead(
+                        asset
+                            .StoragePath
+                    ) is not { } stream)
 
                     return Results.NotFound();
 
@@ -815,7 +912,9 @@ public static class AssetEndpoints
         DateTimeOffset? UpdatedAt,
         bool IsValidated,
         AssetReviewStatus ReviewStatus,
-        bool AuthorVerified
+        bool AuthorVerified,
+        bool IsContentLocked,
+        bool IsAiGenerated
     );
 
     private static AssetRow Projection(Asset a) => new(
@@ -832,7 +931,9 @@ public static class AssetEndpoints
         a.UpdatedAt,
         a.IsValidated,
         a.ReviewStatus,
-        a.Owner is { IsDeleted: false, IsVerifiedUploader: true }
+        a.Owner is { IsDeleted: false, IsVerifiedUploader: true },
+        a.IsContentLocked,
+        a.IsAiGenerated
     );
 
     private static AssetInfo ToInfo(Asset asset) => ToInfo(Projection(asset));
@@ -853,7 +954,9 @@ public static class AssetEndpoints
         && AssetKinds.IsDataAsset(row.Type)
         && row.ReviewStatus is AssetReviewStatus.Verified or AssetReviewStatus.Legacy,
         row.ReviewStatus.ToString(),
-        row.AuthorVerified
+        row.AuthorVerified,
+        row.IsContentLocked,
+        row.IsAiGenerated
     );
 
     private static OwnedAssetInfo ToOwnedInfo(Asset asset) => new(
@@ -872,6 +975,9 @@ public static class AssetEndpoints
         && asset.ReviewStatus is AssetReviewStatus.Verified or AssetReviewStatus.Legacy,
         asset.IsPublic,
         asset.IsTakedown,
-        asset.ReviewStatus.ToString()
+        asset.ReviewStatus.ToString(),
+        asset.IsContentLocked,
+        asset.IsAiGenerated,
+        asset.PendingVersion?.ContentHash
     );
 }
