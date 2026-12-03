@@ -10,7 +10,7 @@
       "rollForward": false
     },
     "csharp-format": {
-      "version": "1.0.0",
+      "version": "1.0.7",
       "commands": [
         "csharp-format"
       ],
