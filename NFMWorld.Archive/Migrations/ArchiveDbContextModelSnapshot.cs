@@ -55,6 +55,12 @@ namespace NFMWorld.Archive.Migrations
                     b.Property<int>("DownloadCount")
                     .HasColumnType("INTEGER");
 
+                    b.Property<bool>("IsAiGenerated")
+                    .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsContentLocked")
+                    .HasColumnType("INTEGER");
+
                     b.Property<bool>("IsPublic")
                     .HasColumnType("INTEGER");
 

@@ -55,6 +55,10 @@ public sealed class IndexModel(
 
             return NotFound();
 
+        if (asset.IsContentLocked)
+
+            return Forbid();
+
         var path = asset.StoragePath;
         var hash = asset.ContentHash;
         Db.Assets.Remove(asset);

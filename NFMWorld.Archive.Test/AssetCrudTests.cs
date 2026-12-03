@@ -735,7 +735,7 @@ public class AssetCrudTests
         return writer.WrittenSpan.ToArray();
     }
 
-    private static byte[] StagePackage(string name)
+    internal static byte[] StagePackage(string name)
     {
         var writer = new System.Buffers.ArrayBufferWriter<byte>();
         RadpackSerializer.Serialize(
@@ -812,7 +812,7 @@ public class AssetCrudTests
         return await client.PostAsync("/assets/upload", form);
     }
 
-    private static async Task<HttpResponseMessage> ReplaceAsync(
+    internal static async Task<HttpResponseMessage> ReplaceAsync(
         HttpClient client,
         int id,
         byte[] bytes,

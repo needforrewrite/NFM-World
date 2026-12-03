@@ -102,4 +102,95 @@ public static class AssetModeration
 
         return true;
     }
+
+    /// <summary>
+    /// Moves an upload to another account. Only an administrator may do it, and the target must
+    /// be a live account; the row keeps its id, bytes, lists and verification.
+    /// </summary>
+    public static async Task<string?> TransferAsync(
+        ArchiveDbContext db,
+        Asset asset,
+        string? username,
+        User actor,
+        CancellationToken ct
+    )
+    {
+        if (!actor.IsAdmin)
+
+            return "Only an administrator may transfer an upload.";
+
+        var normalized = UsernamePolicy.Normalize((username ?? "").Trim());
+
+        if (normalized.Length == 0)
+
+            return "Enter the username of the new owner.";
+
+        var target = await db.Users.FirstOrDefaultAsync(user => user.UsernameNormalized == normalized, ct);
+
+        if (target is null)
+
+            return "No account has that username.";
+        if (target.IsDeleted)
+
+            return "That account has been erased.";
+        if (target.Id == asset.OwnerId)
+
+            return "That account already owns this upload.";
+
+        var previous = asset.OwnerId is { } ownerId
+            ? await db.Users.Where(user => user.Id == ownerId).Select(user => user.Username)
+                .FirstOrDefaultAsync(ct)
+            : null;
+
+        asset.OwnerId = target.Id;
+        db.ModerationActions.Add(
+            new ModerationAction
+            {
+                ActorUserId = actor.Id,
+                ActorName = actor.Username,
+                TargetUserId = target.Id,
+                TargetName = target.Username,
+                Action = ModerationActionKind.TransferAsset,
+                Reason = $"Asset #{asset.Id} ({asset.Name}) transferred from {previous ?? "no owner"}"
+            }
+        );
+        await db.SaveChangesAsync(ct);
+
+        return null;
+    }
+
+    /// <summary>
+    /// Sets the administrator content lock. While it is on, the uploader cannot delete the row
+    /// (see the delete endpoints) and a replacement is returned to review.
+    /// </summary>
+    public static async Task<bool> SetContentLockAsync(
+        ArchiveDbContext db,
+        Asset asset,
+        bool locked,
+        User actor,
+        CancellationToken ct
+    )
+    {
+        if (!actor.IsAdmin || asset.IsContentLocked == locked)
+
+            return false;
+
+        asset.IsContentLocked = locked;
+
+        db.ModerationActions.Add(
+            new ModerationAction
+            {
+                ActorUserId = actor.Id,
+                ActorName = actor.Username,
+                TargetUserId = asset.OwnerId,
+                TargetName = asset.Name,
+                Action = locked ? ModerationActionKind.LockAsset : ModerationActionKind.UnlockAsset,
+                Reason = $"Asset #{asset.Id}"
+            }
+        );
+
+        await db.SaveChangesAsync(ct);
+
+        return true;
+    }
 }

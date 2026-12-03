@@ -677,6 +677,31 @@ tbody tr:last-child :is(td, th) {
     text-transform: uppercase;
 }
 
+.asset-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.1rem 0.4rem;
+    border: 1px solid var(--pico-muted-border-color);
+    border-radius: var(--pico-border-radius);
+    color: var(--pico-muted-color);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    line-height: 1.2;
+    text-transform: uppercase;
+}
+
+.asset-badge-locked {
+    border-color: currentColor;
+    color: var(--pico-del-color);
+}
+
+.asset-badge-ai {
+    border-color: currentColor;
+    color: var(--pico-primary);
+}
+
 .asset-description {
     white-space: pre-line;
 }

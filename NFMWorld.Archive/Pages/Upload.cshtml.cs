@@ -19,6 +19,7 @@ public sealed class UploadModel(
     [BindProperty] public string? Name { get; set; }
     [BindProperty] public string? Description { get; set; }
     [BindProperty] public string? Type { get; set; }
+    [BindProperty] public bool IsAiGenerated { get; set; }
     public string? Error { get; private set; }
     public string? Message { get; private set; }
     public int MaxUploadBytes { get; private set; }
@@ -154,6 +155,7 @@ public sealed class UploadModel(
                 StoragePath = stored.RelativePath,
                 SizeBytes = stored.SizeBytes,
                 IsPublic = true,
+                IsAiGenerated = IsAiGenerated,
                 IsValidated = true,
                 ReviewStatus = review
             }

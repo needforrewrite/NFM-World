@@ -24,7 +24,9 @@ public sealed record AssetInfo(
     DateTimeOffset? UpdatedAt,
     bool Eligible,
     string ReviewStatus,
-    bool AuthorVerified
+    bool AuthorVerified,
+    bool IsContentLocked,
+    bool IsAiGenerated
 );
 
 public sealed record AssetSearchPage(IReadOnlyList<AssetInfo> Items, int? NextCursor);
@@ -47,13 +49,21 @@ public sealed record OwnedAssetInfo(
     bool Eligible,
     bool IsPublic,
     bool IsTakedown,
-    string ReviewStatus
+    string ReviewStatus,
+    bool IsContentLocked,
+    bool IsAiGenerated
 );
 
 public sealed record OwnedAssetPage(IReadOnlyList<OwnedAssetInfo> Items, int? NextCursor);
 
 /// <summary>The fields an owner may change without replacing the bytes.</summary>
-public sealed record AssetUpdate(string? Name, string? Description, bool? IsPublic, bool? IsTakedown);
+public sealed record AssetUpdate(
+    string? Name,
+    string? Description,
+    bool? IsPublic,
+    bool? IsTakedown,
+    bool? IsAiGenerated
+);
 
 /// <summary>
 /// Radpack asset upload, search, metadata, download and the owner's edit/delete surface.
@@ -125,6 +135,12 @@ public static class AssetEndpoints
 
                     return Results.BadRequest(new { error = "Invalid publication visibility." });
 
+                var isAiGenerated = false;
+
+                if (form.ContainsKey("isAiGenerated") && !bool.TryParse(form["isAiGenerated"], out isAiGenerated))
+
+                    return Results.BadRequest(new { error = "Invalid AI declaration." });
+
                 if (!AssetKinds.TryParseName(typeText, out var kind))
 
                     return Results.BadRequest(new { error = "Unknown asset type." });
@@ -192,6 +208,7 @@ public static class AssetEndpoints
                     StoragePath = stored.RelativePath,
                     SizeBytes = stored.SizeBytes,
                     IsPublic = isPublic,
+                    IsAiGenerated = isAiGenerated,
                     IsValidated = true,
                     ReviewStatus = await AssetUpload.ReviewStatusForUploadAsync(db, user.Id, ct)
                 };
@@ -261,7 +278,9 @@ public static class AssetEndpoints
                             a.UpdatedAt,
                             a.IsValidated,
                             a.ReviewStatus,
-                            a.Owner != null && a.Owner.DeletedAt == null && a.Owner.IsVerifiedUploader
+                            a.Owner != null && a.Owner.DeletedAt == null && a.Owner.IsVerifiedUploader,
+                            a.IsContentLocked,
+                            a.IsAiGenerated
                         )
                     )
                     .ToListAsync(ct);
@@ -324,7 +343,9 @@ public static class AssetEndpoints
                             a.IsValidated,
                             a.IsPublic,
                             a.IsTakedown,
-                            a.ReviewStatus
+                            a.ReviewStatus,
+                            a.IsContentLocked,
+                            a.IsAiGenerated
                         }
                     )
                     .ToListAsync(ct);
@@ -347,7 +368,9 @@ public static class AssetEndpoints
                         && a.ReviewStatus is AssetReviewStatus.Verified or AssetReviewStatus.Legacy,
                         a.IsPublic,
                         a.IsTakedown,
-                        a.ReviewStatus.ToString()
+                        a.ReviewStatus.ToString(),
+                        a.IsContentLocked,
+                        a.IsAiGenerated
                     )
                 ).ToList();
 
@@ -388,6 +411,8 @@ public static class AssetEndpoints
                     null,
                     stock.Type != AssetType.Stage,
                     AssetReviewStatus.Verified.ToString(),
+                    false,
+                    false,
                     false
                 ));
             }
@@ -437,6 +462,13 @@ public static class AssetEndpoints
 
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
+                // The AI declaration is the author's statement about their own file; staff may
+                // correct it, a moderator acting on someone else's row may not rewrite it.
+
+                if (update.IsAiGenerated is not null && !isOwner && !user.IsAdmin)
+
+                    return Results.StatusCode(StatusCodes.Status403Forbidden);
+
                 var changed = false;
 
                 if (update.Name is not null)
@@ -470,6 +502,12 @@ public static class AssetEndpoints
                 if (update.IsTakedown is { } isTakedown)
                 {
                     asset.IsTakedown = isTakedown;
+                    changed = true;
+                }
+
+                if (update.IsAiGenerated is { } isAiGenerated)
+                {
+                    asset.IsAiGenerated = isAiGenerated;
                     changed = true;
                 }
 
@@ -618,9 +656,13 @@ public static class AssetEndpoints
                 asset.StoragePath = stored.RelativePath;
                 asset.SizeBytes = stored.SizeBytes;
                 asset.IsValidated = true;
-                var review = asset.OwnerId == user.Id
-                    ? await AssetUpload.ReviewStatusForUploadAsync(db, user.Id, ct)
-                    : AssetReviewStatus.Pending;
+                // A locked asset always returns to review, even when the uploader is verified:
+                // the lock exists so staff see every new file that replaces it.
+                var review = asset.IsContentLocked
+                    ? AssetReviewStatus.Pending
+                    : asset.OwnerId == user.Id
+                        ? await AssetUpload.ReviewStatusForUploadAsync(db, user.Id, ct)
+                        : AssetReviewStatus.Pending;
                 AssetUpload.SetReplacementReview(db, asset, review);
                 await db.SaveChangesAsync(ct);
 
@@ -658,6 +700,13 @@ public static class AssetEndpoints
                     return Results.NotFound();
 
                 if (asset.OwnerId != user.Id && !user.IsModerator)
+
+                    return Results.StatusCode(StatusCodes.Status403Forbidden);
+
+                // A content lock is an administrator's hold on the row; only they may lift it by
+                // deleting the upload.
+
+                if (asset.IsContentLocked && !user.IsAdmin)
 
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
@@ -815,7 +864,9 @@ public static class AssetEndpoints
         DateTimeOffset? UpdatedAt,
         bool IsValidated,
         AssetReviewStatus ReviewStatus,
-        bool AuthorVerified
+        bool AuthorVerified,
+        bool IsContentLocked,
+        bool IsAiGenerated
     );
 
     private static AssetRow Projection(Asset a) => new(
@@ -832,7 +883,9 @@ public static class AssetEndpoints
         a.UpdatedAt,
         a.IsValidated,
         a.ReviewStatus,
-        a.Owner is { IsDeleted: false, IsVerifiedUploader: true }
+        a.Owner is { IsDeleted: false, IsVerifiedUploader: true },
+        a.IsContentLocked,
+        a.IsAiGenerated
     );
 
     private static AssetInfo ToInfo(Asset asset) => ToInfo(Projection(asset));
@@ -853,7 +906,9 @@ public static class AssetEndpoints
         && AssetKinds.IsDataAsset(row.Type)
         && row.ReviewStatus is AssetReviewStatus.Verified or AssetReviewStatus.Legacy,
         row.ReviewStatus.ToString(),
-        row.AuthorVerified
+        row.AuthorVerified,
+        row.IsContentLocked,
+        row.IsAiGenerated
     );
 
     private static OwnedAssetInfo ToOwnedInfo(Asset asset) => new(
@@ -872,6 +927,8 @@ public static class AssetEndpoints
         && asset.ReviewStatus is AssetReviewStatus.Verified or AssetReviewStatus.Legacy,
         asset.IsPublic,
         asset.IsTakedown,
-        asset.ReviewStatus.ToString()
+        asset.ReviewStatus.ToString(),
+        asset.IsContentLocked,
+        asset.IsAiGenerated
     );
 }

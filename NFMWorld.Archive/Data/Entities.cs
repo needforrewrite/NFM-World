@@ -221,6 +221,15 @@ public sealed class Asset
     /// <summary>Set by moderation; a taken-down asset is never served.</summary>
     public bool IsTakedown { get; set; }
 
+    /// <summary>
+    /// Set by an administrator. The uploader cannot delete the asset, and replacing its file
+    /// always returns it to review, even for a verified uploader.
+    /// </summary>
+    public bool IsContentLocked { get; set; }
+
+    /// <summary>Declared by the uploader: the asset was made with the help of generative AI.</summary>
+    public bool IsAiGenerated { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? UpdatedAt { get; set; }
     public int DownloadCount { get; set; }

@@ -84,7 +84,7 @@
                 var actionRoute = Model.ListRoute(Model.After, asset.Id);
                 <tr>
                     <td>@asset.Id</td>
-                    <td><a href="/asset/@asset.Id/edit">@asset.Name</a></td>
+                    <td><a href="/asset/@asset.Id/edit">@asset.Name</a> <partial name="_AssetBadges" model="@asset" /></td>
                     <td>@asset.Type</td>
                     <td>@(asset.Owner?.Username ?? "—")</td>
                     <td>
