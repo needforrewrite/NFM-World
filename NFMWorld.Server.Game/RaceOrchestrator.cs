@@ -5,10 +5,8 @@ using NFMWorld.Gameplay;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Radpack;
-using NFMWorldLibrary.Backend.Gamemodes;
+using NFMWorld.Server.SharedMemory;
 using NFMWorldLibrary.Gamemodes;
-using NFMWorldLibrary.Gamemodes.DotNet;
-using NFMWorldLibrary.Plugins;
 using NFMWorldLibrary.Multiplayer.HttpMessages;
 using NFMWorldLibrary.Multiplayer.Packets.C2S;
 using NFMWorldLibrary.Multiplayer.Packets.S2C;
@@ -16,11 +14,9 @@ using NFMWorldLibrary.Multiplayer.Packets.S2C;
 namespace NFMWorldLibrary.Multiplayer;
 
 /// <summary>
-/// Game Master — dumb UDP relay for v1.
-/// Validates join tokens, relays PlayerState between clients, handles race finish.
-///
-/// v2: <see cref="WorkerManager"/> and the Worker project will handle replay-based
-/// validation. For now, the relay is direct.
+/// Game Master. Validates join tokens, relays PlayerState between clients and runs each race's
+/// server gamemode in its own resource-limited worker process (<see cref="RaceWorkerHost"/>),
+/// so a misbehaving gamemode ends its own race and nothing else.
 /// </summary>
 public class RaceOrchestrator : IDisposable
 {
@@ -58,8 +54,15 @@ public class RaceOrchestrator : IDisposable
         }
     }
 
+    private readonly IWorkerSandbox _workerSandbox;
+    private readonly WorkerLaunch _launch;
+
     public RaceOrchestrator(IMultiplayerServerTransport transport)
     {
+        // Throws when workers cannot be limited, so a game master that cannot isolate a gamemode does not start.
+        _workerSandbox = WorkerSandbox.FromEnvironment();
+        _launch = WorkerLaunch.ForCurrentProcess();
+
         _transport = transport;
         transport.PacketReceived += TransportOnPacketReceived;
         transport.ClientConnected += TransportOnClientConnected;
@@ -120,9 +123,7 @@ public class RaceOrchestrator : IDisposable
     {
         foreach (var (_, session) in _sessions)
         {
-            var gm = session.ServerGamemode;
-
-            if (gm == null)
+            if (session.Worker is not { } worker)
             {
                 while (session.PendingImpacts.TryDequeue(out _))
                 {
@@ -134,35 +135,109 @@ public class RaceOrchestrator : IDisposable
                 continue;
             }
 
-            // Before the tick, so a baseline goes out ahead of the first delta this tick produces,
-            // and on this thread, which is the only one allowed to read or start the gamemode.
+            // The tick thread never waits on a worker: it polls health, drains what the worker
+            // already sent and flushes one batch of commands.
+            if (worker.CheckHealth() is { } failure)
+            {
+                FailSession(session, failure);
+
+                continue;
+            }
+
+            while (session.Worker is not null && worker.TryDequeueEvents(out var batch))
+            {
+                foreach (var item in batch.Items ?? [])
+                {
+                    ApplyWorkerEvent(session, item);
+
+                    if (session.Worker is null)
+                        break;
+                }
+            }
+
+            if (session.Worker is null)
+                continue;
+
+            // Queued ahead of the start, and the worker applies attaches first, so a baseline goes
+            // out ahead of the first delta and the start notice.
             while (session.PendingAttach.TryDequeue(out var clientIndex))
-                SendAttach(session, gm, clientIndex);
+            {
+                worker.QueueAttach(clientIndex);
+                session.AttachesInFlight.Add(clientIndex);
+            }
 
             ProcessStageImpacts(session);
 
-            // The last racer to load starts the race from here rather than from its attach, so
-            // its baseline is sent ahead of the start notice like every other attach.
-
+            // The last racer to load starts the race from here, after every baseline has come back.
             if (!session.RaceStarted
                 && !session.ResultsBroadcasted
-                && session.LoadedCount >= session.PlayerCount)
+                && session.LoadedCount >= session.PlayerCount
+                && session.AttachesInFlight.Count == 0
+                && session.PendingAttach.IsEmpty)
             {
                 session.RaceStarted = true;
-                gm.StartRace();
+                worker.QueueStartRace();
+            }
+
+            worker.Flush();
+            ReportLiveStateIfDue(session);
+
+            // Players never arrived. Without this the race waits on them for the life of the
+            // process, and every one of them sits on "waiting for other players to load".
+            //
+            // Only before the race starts: a racer leaving mid-race lowers LoadedCount below
+            // PlayerCount for good, and without RaceStarted here the abandoned race fired at the
+            // deadline and told everyone still driving that the Game Master had gone.
+            if (!session.RaceStarted
+                && !session.ResultsBroadcasted
+                && session.LoadedCount < session.PlayerCount
+                && DateTimeOffset.UtcNow >= session.LoadDeadline)
+            {
+                AbandonSession(session);
+            }
+        }
+    }
+
+    private void ApplyWorkerEvent(RaceSession session, WorkerEvent item)
+    {
+        switch (item.Kind)
+        {
+            case WorkerEventKind.Broadcast:
+                _transport.SendPacketToClients(
+                    session.Clients.Keys.ToArray(),
+                    new S2C_ServerEvent { Payload = item.Payload ?? [] },
+                    reliable: true
+                );
+
+                break;
+
+            case WorkerEventKind.AttachState:
+                session.AttachesInFlight.Remove(item.ClientIndex);
+                SendAttach(session, item.Payload, item.ClientIndex);
+
+                break;
+
+            case WorkerEventKind.RaceStarted:
+                session.RaceStartConfirmed = true;
                 _transport.SendPacketToClients(
                     session.Clients.Keys.ToArray(),
                     new S2C_RaceCanStart(),
                     reliable: true
                 );
                 Logging.Info($"[GM] Race starting: {session.PlayerCount} players");
-            }
 
-            gm.GameTick();
-            var snapshot = gm.GetStateSnapshot();
+                break;
 
-            if (!session.ResultsBroadcasted && snapshot is { IsFinished: true, IsProvisional: false, Results: { } results })
-            {
+            case WorkerEventKind.Standings:
+                session.WorkerStandings = item.Standings;
+
+                break;
+
+            case WorkerEventKind.Finished:
+
+                if (session.ResultsBroadcasted || item.Results is not { } results)
+                    break;
+
                 // To this race's clients only: the GM runs many sessions, and a broadcast
                 // would end every other race on the host with these standings.
                 session.ResultsBroadcasted = true;
@@ -173,41 +248,21 @@ public class RaceOrchestrator : IDisposable
                     reliable: true
                 );
 
-                ReportToLobby(session, results, CaptureLiveState(session, gm));
+                ReportToLobby(session, results, CaptureLiveState(session, item.Standings));
 
-                // The race is over, so the gamemode and the plugin assembly behind it are
-                // done: release both now rather than holding them until shutdown. Sessions
-                // are not removed here, so player state keeps relaying as before - the
-                // gamemode is simply no longer on the receiving end of it.
-                session.ServerGamemode = null;
-                session.Factory?.End();
-                session.Factory = null;
+                // The race is over, so the worker is done. Sessions are not removed here, so
+                // player state keeps relaying as before - nothing is on the receiving end of it.
+                session.Worker?.Terminate();
+                session.Worker = null;
 
-                continue;
-            }
+                // Their attach will never be answered; they only need the results.
+                var waiting = session.AttachesInFlight.ToArray();
+                session.AttachesInFlight.Clear();
+                foreach (var clientIndex in waiting)
+                    SendAttach(session, null, clientIndex);
 
-            ReportLiveStateIfDue(session, gm);
-
-            // Players never arrived. Without this the race waits on them for the life of the
-            // process, and every one of them sits on "waiting for other players to load".
-            //
-            // Only before the race starts: a racer leaving mid-race lowers LoadedCount below
-            // PlayerCount for good, and without RaceStarted here the abandoned race fired at the
-            // deadline and told everyone still driving that the Game Master had gone.
-
-            if (!session.RaceStarted
-                && !session.ResultsBroadcasted
-                && session.ServerGamemode is not null
-                && session.LoadedCount < session.PlayerCount
-                && DateTimeOffset.UtcNow >= session.LoadDeadline)
-            {
-                AbandonSession(session);
-            }
+                break;
         }
-
-        // Finished sessions released their plugin in a frame of this tick loop, which is
-        // still on the stack; the check only sees the truth on a later tick.
-        PluginUnloadVerifier.Verify();
     }
 
     /// <summary>
@@ -215,7 +270,7 @@ public class RaceOrchestrator : IDisposable
     /// go out here rather than at attach time so the baseline is ordered ahead of the first
     /// delta the client would otherwise apply on top of nothing.
     /// </summary>
-    private void SendAttach(RaceSession session, IServerGamemode? gm, uint clientIndex)
+    private void SendAttach(RaceSession session, ReadOnlyMemory<byte>? state, uint clientIndex)
     {
         if (session.Stage is { } stage)
             foreach (var piece in stage.CaptureDestruction())
@@ -236,14 +291,14 @@ public class RaceOrchestrator : IDisposable
             return;
         }
 
-        if (gm?.CaptureState() is { Length: > 0 } state)
+        if (state is { Length: > 0 } payload)
             _transport.SendPacketToClient(
                 clientIndex,
-                new S2C_ServerState { Payload = state },
+                new S2C_ServerState { Payload = payload },
                 reliable: true
             );
 
-        if (session.LoadedCount >= session.PlayerCount)
+        if (session.RaceStartConfirmed)
             _transport.SendPacketToClient(clientIndex, new S2C_RaceCanStart(), reliable: true);
     }
 
@@ -252,10 +307,13 @@ public class RaceOrchestrator : IDisposable
     /// screen, and reported to the lobby so the match stops being listed and its players are
     /// released - an abandoned race is not rated.
     /// </summary>
-    private void AbandonSession(RaceSession session)
+    private void AbandonSession(RaceSession session, string? notice = null)
     {
         session.ResultsBroadcasted = true;
         session.LoadDeadline = DateTimeOffset.MaxValue;
+
+        if (notice is not null)
+            SendSystemChat(session, notice);
 
         _transport.SendPacketToClients(
             session.Clients.Keys.ToArray(),
@@ -263,9 +321,12 @@ public class RaceOrchestrator : IDisposable
             reliable: true
         );
 
-        Logging.Warning(
-            $"[GM] Race {session.MatchKey} abandoned: {session.LoadedCount}/{session.PlayerCount} loaded before the deadline"
-        );
+        if (notice is null)
+        {
+            Logging.Warning(
+                $"[GM] Race {session.MatchKey} abandoned: {session.LoadedCount}/{session.PlayerCount} loaded before the deadline"
+            );
+        }
 
         // An empty standing order: the race produced no result, but the lobby has to learn that
         // it is over or the session stays listed and its players stay flagged in a race.
@@ -279,9 +340,21 @@ public class RaceOrchestrator : IDisposable
             }
         );
 
-        session.ServerGamemode = null;
-        session.Factory?.End();
-        session.Factory = null;
+        session.Worker?.Terminate();
+        session.Worker = null;
+        session.AttachesInFlight.Clear();
+    }
+
+    /// <summary>
+    /// Ends a race whose worker died, stalled or broke the protocol. The race is not rated.
+    /// </summary>
+    private void FailSession(RaceSession session, string reason)
+    {
+        if (session.ResultsBroadcasted)
+            return;
+
+        Logging.Error($"[GM] Race {session.MatchKey} ended: {reason}");
+        AbandonSession(session, "The game server stopped responding; this race was ended and will not be rated.");
     }
 
     /// <summary>
@@ -393,13 +466,14 @@ public class RaceOrchestrator : IDisposable
 
                             continue;
                         session.PlayerWasted[info.Id] = true;
+                        session.Worker?.SetPlayerFrame(info.Id, session.PlayerPositions.GetValueOrDefault(info.Id), true);
                         _transport.SendPacketToClients(session.Clients.Keys.ToArray(), departure, reliable: true);
                         if (departure.Announce)
                             SendSystemChat(session, PlayerDeparture.Message(info.PlayerName, reason));
                     }
 
                     session.LoadedCount = Math.Max(0, session.LoadedCount - 1);
-                    session.ServerGamemode?.OnClientDisconnected(clientId);
+                    session.Worker?.QueueDisconnect(clientId);
                 }
             }
 
@@ -583,7 +657,7 @@ public class RaceOrchestrator : IDisposable
     /// <summary>
     /// Pushes the latest race stats to the match lobby every five seconds.
     /// </summary>
-    private static void ReportLiveStateIfDue(RaceSession session, IServerGamemode gamemode)
+    private static void ReportLiveStateIfDue(RaceSession session)
     {
         if (!session.RaceStarted || session.ResultsBroadcasted)
 
@@ -603,15 +677,15 @@ public class RaceOrchestrator : IDisposable
                 new RaceServer2Lobby_LiveState
                 {
                     MatchKey = session.MatchKey.ToString(),
-                    State = CaptureLiveState(session, gamemode)
+                    State = CaptureLiveState(session, session.WorkerStandings)
                 }
             )
         );
     }
 
-    private static RaceLiveState CaptureLiveState(RaceSession session, IServerGamemode gamemode)
+    private static RaceLiveState CaptureLiveState(RaceSession session, RaceLiveStanding[]? gamemodeStandings)
     {
-        var standings = (gamemode as PluginServerGamemode)?.GetLiveState()?.Standings;
+        var standings = gamemodeStandings;
 
         lock (session.ChatLock)
         {
@@ -783,7 +857,7 @@ public class RaceOrchestrator : IDisposable
             if (session.Departures.ContainsKey(clientId))
 
                 return;
-            session.ServerGamemode?.OnClientEvent(clientId, clientEvent.Payload.Span);
+            session.Worker?.QueueClientEvent(clientId, clientEvent.Payload.ToArray());
         }
         finally
         {
@@ -932,6 +1006,7 @@ public class RaceOrchestrator : IDisposable
                 return;
             session.PlayerPositions[reportedId] = new f64Vector3(pos.X, pos.Y, pos.Z);
             session.PlayerWasted[reportedId] = frame.TheBitFlags.Wasted;
+            session.Worker?.SetPlayerFrame(reportedId, new f64Vector3(pos.X, pos.Y, pos.Z), frame.TheBitFlags.Wasted);
             session.CarReadings[reportedId] = (frame.RacePosition.Lap, frame.RacePosition.CheckpointInlap,
                 (byte)Math.Round(Math.Clamp((float)frame.Power, 0, 100)), frame.Damage);
             if (newlyWasted
@@ -1128,32 +1203,31 @@ public class RaceOrchestrator : IDisposable
             _joinTokens.TryAdd(token, (session, playerIndex, playerInfo.Id, false));
         }
 
-        var factory = GamemodeFactory.Create(raceParams.MatchGameplayInfo.Gamemode, raceParams.MatchGameplayInfo.Parameters);
-        var context = new OrchestratorServerContext(
-            session,
-            raceParams.MatchGameplayInfo.StageName,
-            payload => _transport.SendPacketToClients(
-                session.Clients.Keys.ToArray(),
-                new S2C_ServerEvent { Payload = payload },
-                reliable: true
-            )
-        );
+        session.Stage = new BackendStage(raceParams.MatchGameplayInfo.StageName);
 
-        session.Stage = context.CurrentStage;
+        try
+        {
+            // Blocks until the worker has built the gamemode; this is an HTTP request thread.
+            session.Worker = RaceWorkerHost.Start(
+                _launch,
+                _workerSandbox,
+                new WorkerInit
+                {
+                    GamemodeId = raceParams.MatchGameplayInfo.Gamemode,
+                    Parameters = raceParams.MatchGameplayInfo.Parameters,
+                    StageName = raceParams.MatchGameplayInfo.StageName,
+                    Players = raceParams.MatchGameplayInfo.InSlotOrder(),
+                    SessionId = sessionId
+                }
+            );
+        }
+        catch
+        {
+            foreach (var token in joinTokens.Values)
+                _joinTokens.TryRemove(token, out _);
 
-        // TODO this is a bit janky and could probably be improved
-        var gm = factory.CreateServerGamemode(
-            new ServerGamemodeParameters()
-            {
-                Players = raceParams.MatchGameplayInfo.InSlotOrder()
-            },
-            context
-        );
-
-        session.ServerGamemode = gm;
-        session.Factory = factory;
-
-        gm.Begin();
+            throw;
+        }
 
         _sessions.TryAdd(sessionId, session);
 
@@ -1216,15 +1290,12 @@ public class RaceOrchestrator : IDisposable
     {
         StopServerTick();
 
-        // End() on all server gamemodes before tearing down. Sessions whose race
-        // already finished have had both released already, so both are null-guarded
-        // here (and End() itself is idempotent).
+        // Stop every worker before waiting on any of them, so shutdown takes one grace period.
+        foreach (var (_, session) in _sessions)
+            session.Worker?.Terminate();
 
         foreach (var (_, session) in _sessions)
-        {
-            session.ServerGamemode?.End();
-            session.Factory?.End();
-        }
+            session.Worker?.Dispose();
 
         _transport.PacketReceived -= TransportOnPacketReceived;
         _transport.ClientConnected -= TransportOnClientConnected;
@@ -1278,10 +1349,17 @@ public class RaceOrchestrator : IDisposable
         /// </summary>
         public ConcurrentQueue<uint> PendingAttach { get; } = new();
 
-        public IServerGamemode? ServerGamemode { get; set; }
+        /// <summary>The worker process running this race's gamemode; null once the race is over or ended.</summary>
+        public RaceWorkerHost? Worker { get; set; }
 
-        /// <summary>Owns the gamemode's plugin load context; released alongside it.</summary>
-        public BaseGamemodeFactory? Factory { get; set; }
+        /// <summary>The gamemode's last published live order.</summary>
+        public RaceLiveStanding[]? WorkerStandings { get; set; }
+
+        /// <summary>Connections handed to the worker whose state has not come back yet. Tick thread only.</summary>
+        public List<uint> AttachesInFlight { get; } = [];
+
+        /// <summary>Set when the worker reports that the gamemode actually started.</summary>
+        public bool RaceStartConfirmed { get; set; }
 
         public ConcurrentDictionary<Guid, f64Vector3> PlayerPositions { get; set; } = [];
 
@@ -1304,27 +1382,6 @@ public class RaceOrchestrator : IDisposable
         public RaceResults LastResults { get; set; } = default!;
     }
 
-    /// <summary>
-    /// Adapter that provides <see cref="IServerGamemodeContext"/> from
-    /// the RaceSession data available in the orchestrator.
-    /// </summary>
-    private class OrchestratorServerContext(
-        RaceSession session,
-        string stageName,
-        Action<ReadOnlyMemory<byte>> broadcast
-    ) : IServerGamemodeContext
-    {
-        public BackendStage CurrentStage { get; } = new(stageName);
-
-
-        public f64Vector3? GetPlayerPosition(Guid playerId) =>
-            session.PlayerPositions.TryGetValue(playerId, out var pos) ? pos : null;
-
-        public bool? IsPlayerWasted(Guid playerId) =>
-            session.PlayerWasted.TryGetValue(playerId, out var wasted) ? wasted : null;
-
-        public void BroadcastEvent(ReadOnlyMemory<byte> payload) => broadcast(payload);
-    }
 
     private static uint _sessionIdCounter;
 }

@@ -55,3 +55,6 @@
 [submodule "Maxine.Silk.WebGPU"]
 	path = Maxine.Silk.WebGPU
 	url = https://github.com/uwx/Maxine.Silk.WebGPU
+[submodule "SharedMemory"]
+	path = SharedMemory
+	url = https://github.com/justinstenning/SharedMemory

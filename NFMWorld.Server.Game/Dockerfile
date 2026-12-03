@@ -14,4 +14,7 @@ ENV GM_GAME_PORT=7002
 ENV GM_HTTP_ENDPOINT="http://+:7003/"
 EXPOSE 7002/udp
 EXPOSE 7003
-ENTRYPOINT ["dotnet", "NFMWorld.Server.Game.dll"]
+# Remounts the cgroup tree writable so the game master can limit each race's worker.
+COPY --from=build /src/NFMWorld.Server.Game/docker-entrypoint.sh /app/docker-entrypoint.sh
+RUN chmod +x /app/docker-entrypoint.sh
+ENTRYPOINT ["/app/docker-entrypoint.sh"]

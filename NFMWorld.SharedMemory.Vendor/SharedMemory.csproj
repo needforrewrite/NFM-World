@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        justinstenning/SharedMemory builds for Linux only from its unreleased 2.4.0 (nuget.org's 2.3.4
+        throws PlatformNotSupportedException there). The submodule's own csproj multi-targets eight legacy
+        frameworks, which would drag their targeting packs into restore, so the sources are compiled here
+        for net11.0 with the constants its net10.0 target uses. NET10_0_OR_GREATER is what enables the
+        Linux code.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <AssemblyName>SharedMemory</AssemblyName>
+        <RootNamespace>SharedMemory</RootNamespace>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <Nullable>disable</Nullable>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <GenerateDocumentationFile>false</GenerateDocumentationFile>
+        <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+        <DefineConstants>$(DefineConstants);NETCORE;NET40Plus;SPANS</DefineConstants>
+        <NoWarn>$(NoWarn);CS1591;CS0618;CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8625;CS0649</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="..\SharedMemory\SharedMemory\**\*.cs" Exclude="..\SharedMemory\SharedMemory\obj\**;..\SharedMemory\SharedMemory\bin\**" />
+    </ItemGroup>
+
+</Project>

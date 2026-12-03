@@ -50,7 +50,9 @@ public static class Logging
 
         if (!OperatingSystem.IsBrowser())
         {
-            builder.AddZLoggerRollingFile((dt, index) => $"{dt:yyyy-MM-dd}_{index}.log", 1024 * 1024);
+            // A race worker sets this so it never shares a rolling file with the game master.
+            var fileTag = Environment.GetEnvironmentVariable("NFMW_LOG_FILE_TAG");
+            builder.AddZLoggerRollingFile((dt, index) => $"{fileTag}{dt:yyyy-MM-dd}_{index}.log", 1024 * 1024);
         }
     }
 

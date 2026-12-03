@@ -91,6 +91,16 @@ services:
     ports:
       # UDP only: players connect here directly, and the lobby tells them this port.
       - "${GM_GAME_PORT:-7002}:${GM_GAME_PORT:-7002}/udp"
+    # Each race's gamemode runs in a worker process limited by a cgroup the game master creates.
+    # `cgroup: private` gives it a cgroup subtree of its own, SYS_ADMIN lets the entrypoint
+    # remount /sys/fs/cgroup read-write, and AppArmor's default profile denies that remount.
+    cgroup: private
+    cap_add:
+      - SYS_ADMIN
+    security_opt:
+      - apparmor=unconfined
+    # Each race's channel with its worker is ~512 KiB of /dev/shm; the 64 MB default would cap concurrent races.
+    shm_size: "256m"
 
   lobby:
     build:
