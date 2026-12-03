@@ -58,11 +58,7 @@
     @if (stage is not null)
     {
         <div class="tt-stage-detail">
-            <section id="tt-stage" class="tt-stage-hero @(Model.StageThumbnailUrl is not null ? "tt-stage-hero-art" : null)" aria-labelledby="tt-stage-title">
-                @if (Model.StageThumbnailUrl is { } thumbnail)
-                {
-                    <img class="tt-stage-art" src="@thumbnail" alt="" width="480" height="270" />
-                }
+            <section id="tt-stage" class="tt-stage-hero" aria-labelledby="tt-stage-title">
                 <div class="tt-stage-hero-content">
                     <div class="tt-stage-hero-title">
                         @if (stage.Collection is not null)
@@ -71,12 +67,12 @@
                         }
                         <h2 id="tt-stage-title">@stage.Name</h2>
                     </div>
-                    @if (Model.StagePreviewUrl is not null || Model.IsModerator)
+                    @if (Model.StageAssetId is not null || Model.IsModerator)
                     {
                         <div class="tt-stage-actions">
-                            @if (Model.StagePreviewUrl is { } preview)
+                            @if (Model.StageAssetId is { } assetId)
                             {
-                                <a class="secondary outline" role="button" href="@preview" target="_blank" rel="noopener">Preview in 3D</a>
+                                <a class="secondary outline" role="button" asp-page="/AssetDetail" asp-route-id="@assetId">View asset</a>
                             }
                             @if (Model.IsModerator)
                             {

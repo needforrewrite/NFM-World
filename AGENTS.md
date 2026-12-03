@@ -435,7 +435,8 @@ coverage is `CarPhysicsArcadeHookTests` and `RocketArcadeBehaviourTests`.
 - **Archive time-trial control** — `/leaderboards` is the public stage → car board browser; staff get a Moderate
   link to `/moderation/timetrials`, where a moderator can delete an individual replay and an administrator can clear
   the table (`DELETE` confirmation). Deleting a row removes its content-addressed replay file when no other row
-  references it.
+  references it. The stage hero is the same plain card for shipped and uploaded stages (no rendered art): an uploaded
+  stage's only extra is a **View asset** button to `/asset/{id}`, which is where its 3D preview lives.
 - `IGamemodeContext.IsMultiplayer` distinguishes online sessions from local play. Never infer this from player count.
   Time Trial restart is local (`R`), because a time trial never runs through `NetworkRaceHost`.
 

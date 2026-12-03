@@ -184,11 +184,12 @@ public class TimeTrialEndpointTests
             new Rad3d([], castsShadow: false, fileName: "nfmm/radicalone")
         ) { Version = SavedTimeTrial.CURRENT_VERSION - 1 };
         var stored = await storage.PutAsync(retired.ToBytes(), CancellationToken.None);
-        db.Assets.Add(new Asset
+        var published = new Asset
         {
             Type = AssetType.Stage, ContentHash = Hash('c'), Name = "Midnight Harbor Circuit", StoragePath = "test/published",
             IsPublic = true, IsValidated = true, ReviewStatus = AssetReviewStatus.Verified
-        });
+        };
+        db.Assets.Add(published);
 
         foreach (var (hash, identity, path) in new[]
                  {
@@ -211,6 +212,15 @@ public class TimeTrialEndpointTests
             var html = await client.GetStringAsync("/leaderboards?query=" + Uri.EscapeDataString(title));
             StringAssert.Contains(html, $"id=\"tt-stage-title\">{title}");
             StringAssert.Contains(html, $"<strong>{title}</strong>");
+            Assert.IsFalse(html.Contains("tt-stage-art", StringComparison.Ordinal), "every stage hero is the plain card");
+
+            if (title == "Midnight Harbor Circuit")
+                StringAssert.Contains(html, $"/asset/{published.Id}\"", "an archive stage links to its asset page");
+            else
+                Assert.IsFalse(
+                    html.Contains(">View asset</a>", StringComparison.Ordinal),
+                    "shipped and retired stages have no asset page"
+                );
         }
     }
 

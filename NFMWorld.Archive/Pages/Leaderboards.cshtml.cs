@@ -9,8 +9,6 @@ namespace NFMWorld.Archive.Pages;
 
 public sealed class LeaderboardsModel(
     ArchiveDbContext db,
-    ArchiveOptions options,
-    AssetThumbnails thumbnails,
     TimeTrialStageTitles stageTitles
 )
     : ArchivePageModel(db)
@@ -29,8 +27,9 @@ public sealed class LeaderboardsModel(
     public IReadOnlyList<StageGroup> Stages { get; private set; } = [];
     public IReadOnlyList<CarOption> Cars { get; private set; } = [];
     public StageGroup? SelectedStage => Stages.FirstOrDefault(stage => stage.Hash == StageHash);
-    public string? StageThumbnailUrl { get; private set; }
-    public string? StagePreviewUrl { get; private set; }
+
+    /// <summary>The archive upload backing the selected stage, so the hero can link to its page.</summary>
+    public int? StageAssetId { get; private set; }
     public int RankedDrivers { get; private set; }
     public IReadOnlyList<TimeTrial> Entries { get; private set; } = [];
     public IReadOnlyList<TimeTrial> OutdatedEntries { get; private set; } = [];
@@ -152,10 +151,7 @@ public sealed class LeaderboardsModel(
         StageHash = SelectedStage?.Hash ?? Stages[0].Hash;
 
         if (stageAssets.TryGetValue(StageHash, out var selectedAsset))
-        {
-            StageThumbnailUrl = thumbnails.Url(selectedAsset);
-            StagePreviewUrl = AssetPreview.Url(options, AssetType.Stage, selectedAsset.ContentHash);
-        }
+            StageAssetId = selectedAsset.Id;
 
         var stageTrials = trials.Where(t => t.StageHash == StageHash);
         var carRows = await stageTrials

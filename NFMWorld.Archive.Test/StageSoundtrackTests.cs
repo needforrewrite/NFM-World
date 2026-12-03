@@ -68,9 +68,9 @@ public class StageSoundtrackTests
     }
 
     [TestMethod]
-    [DataRow("custom/breakthsesedited.mp3", true)]
-    [DataRow("custom/a_king_is_born.mod", true)]
-    [DataRow("custom/dze_-_zombie_nation.xm", true)]
+    [DataRow("interface/dancefevr.mp3", true)]
+    [DataRow("custom/ROZ_Shuffle.mod", true)]
+    [DataRow("custom/quake.mod", true)]
     [DataRow("nfm1/stage1.zipo", false)]
     public async Task OriginalSoundtrackRendersAndSupportsRanges(string path, bool embedded)
     {

@@ -976,27 +976,6 @@ td form {
     background: linear-gradient(110deg, var(--archive-surface), var(--archive-well) 76%);
 }
 
-.tt-stage-hero-art {
-    min-height: clamp(12rem, 23vw, 25rem);
-}
-
-.tt-stage-art {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    z-index: -2;
-}
-
-.tt-stage-hero-art::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: linear-gradient(0deg, #081020f2, #08102073 40%, transparent 76%);
-}
-
 .tt-stage-hero-content {
     display: flex;
     flex-wrap: wrap;
