@@ -407,6 +407,10 @@ coverage is `CarPhysicsArcadeHookTests` and `RocketArcadeBehaviourTests`.
   `SavedTimeTrial[]`) plus `"ghostNames"` (a `string[]`). Passing the key at all means "only these"; without it the
   gamemode falls back to the local best run. `SavedTimeTrial.TickCount`/`SplitCount`/`GetSplit` exist so a plugin can
   read a recording without reaching into `DemoData`.
+- **A time-trial car starts on the stage grid.** `TimeTrialGamemode.SetupRun` places each car through
+  `BackendStage.GetStartTransform(index, Players.Count)`, the same grid PvP uses, so a stage's `xstart`/`zstart`/
+  `startheight` overrides apply and a solo car sits behind the line rather than at the world origin. Ghost cars copy
+  the player's pose, because they are re-simulated from recorded controls and must start where the run did.
 - **Online ghost uploads name archive content by its stored hash.** `TimeTrialIdentity.Resolve` returns
   `archive/<sha256>`'s hash directly and only packs local stock content; repacking a downloaded archive stage
   produced a different hash, so the submission could never find the asset it ran on.

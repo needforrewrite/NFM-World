@@ -11,6 +11,7 @@ using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Util;
 using f64Euler = NFMWorldLibrary.FixedMath.f64Euler;
 using f64Vector3 = FixedMathSharp.Vector3d;
+using fix64 = FixedMathSharp.Fixed64;
 
 namespace NFMWorld.Library.Test;
 
@@ -315,6 +316,20 @@ public class TimeTrialMultiplayerTests
         Assert.AreEqual(splits[1], client.HudState.LapTime);
         client.Reset();
         Assert.IsEmpty(splits);
+    }
+
+    [TestMethod]
+    public void CarStartsOnTheStageGridInsteadOfTheWorldOrigin()
+    {
+        using var race = new ClientRace(localSlot: 0, multiplayer: false);
+        var car = race.Client.ClientPlayer!.Car!;
+        var start = race.Context.CurrentStage.GetStartTransform(0, 1);
+
+        Assert.AreNotEqual(fix64.Zero, start.Position.Z);
+        Assert.AreEqual(start.Position.X, car.Position.X);
+        Assert.AreEqual(start.Position.Y - car.GroundAt, car.Position.Y);
+        Assert.AreEqual(start.Position.Z, car.Position.Z);
+        Assert.AreEqual(start.Rotation, car.Rotation);
     }
 
     private static SavedTimeTrial Ghost(int ticks)

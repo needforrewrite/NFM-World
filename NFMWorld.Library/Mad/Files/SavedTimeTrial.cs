@@ -13,9 +13,10 @@ public partial class SavedTimeTrial
 {
     /// <summary>
     /// Bumped whenever physics or the file format changes. Only recordings at this version are
-    /// ranked: an older one's inputs may no longer reproduce its frames.
+    /// ranked: an older one's inputs may no longer reproduce its frames. 11 starts a time-trial car
+    /// on the stage grid instead of the world origin, so every earlier run is a different trajectory.
     /// </summary>
-    [PluginVisible] public const int CURRENT_VERSION = 10;
+    [PluginVisible] public const int CURRENT_VERSION = 11;
 
     /// <summary>
     /// The oldest version this build can still read and play from its frames. 7 introduced the

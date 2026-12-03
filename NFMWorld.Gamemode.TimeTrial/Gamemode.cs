@@ -10,6 +10,7 @@ using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.DotNet;
 using NFMWorldLibrary.Helpers;
 using NFMWorldLibrary.Hud;
+using f64Vector3 = FixedMathSharp.Vector3d;
 
 [assembly: Gamemode(
     Name = "Time Trial",
@@ -133,9 +134,13 @@ public class TimeTrialGamemode : PluginGamemode
         for (var i = 0; i < Players.Count; i++)
         {
             var player = Players[i];
-            player.Car = new BackendCar(player.Info, i, 0, 0);
+            var start = CurrentStage.GetStartTransform(i, Players.Count);
+            var car = new BackendCar(player.Info, i, start.Position.X, start.Position.Z);
+            car.Position = new f64Vector3(start.Position.X, start.Position.Y - car.GroundAt, start.Position.Z);
+            car.Rotation = start.Rotation;
+            player.Car = car;
             if (player != ClientPlayer)
-                ClientCallbacks.GetClientCarCallbacks(player.Car).AlphaOverride = 0.5f;
+                ClientCallbacks.GetClientCarCallbacks(car).AlphaOverride = 0.5f;
         }
 
         SetupPlayer();
@@ -417,6 +422,8 @@ public class TimeTrialGamemode : PluginGamemode
 
             var ghostIndex = Players.Count;
             var ghostCar = new BackendCar(source, ghostIndex, false) { CurrentLap = 0, DamagesStageObjects = false };
+            ghostCar.Position = source.Position;
+            ghostCar.Rotation = source.Rotation;
             var info = new ClientSidePlayerInfo(name, source.Player.CarName, source.Player.Color, false, false)
             {
                 CarColors = source.Player.CarColors,

@@ -15,6 +15,8 @@
     <ItemGroup>
         <ProjectReference Include="..\FixedMathSharp\src\FixedMathSharp\FixedMathSharp.csproj" Private="false" ExcludeAssets="runtime"/>
         <ProjectReference Include="..\NFMWorld.DriverInterface\NFMWorld.DriverInterface.csproj" Private="false" ExcludeAssets="runtime"/>
+        <!-- StartTransform's rotation is an f64Euler from here. -->
+        <ProjectReference Include="..\NFMWorld.Math\NFMWorld.Math.csproj" Private="false" ExcludeAssets="runtime"/>
         <!-- Control.Encode()/Decode() traffic in Maxine.Extensions' Nibble<T>, which
              this project names directly. Explicit because transitive project
              references are off, and the host already ships the assembly. -->

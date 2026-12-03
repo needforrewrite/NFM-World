@@ -199,13 +199,7 @@ public class Dust : IDisposable, IImmediateRenderElement
         }
 
         var alpha = _sbln[dust] - Stg[dust] * (_sbln[dust] / 8.0F);
-        var tint = _surfaces[dust] switch
-        {
-            null => Vector3.Lerp(World.GroundColor.Snap(World.Snap), Vector3.One, 0.35f),
-            SurfaceType.OffTrack or SurfaceType.OffRoad or SurfaceType.Bump or SurfaceType.BumpySides =>
-                new Vector3(0.90f, 0.61f, 0.32f),
-            _ => Vector3.One
-        };
+        var tint = DustTint(_surfaces[dust]);
         var color = new Color(tint.X, tint.Y, tint.Z, alpha);
         var center = new Vector3(Sx[dust], Sy[dust] - _smag[dust, 7] * PuffSizeScale, Sz[dust]);
         _puffs[_puffCount] = new Puff(center, color);
@@ -230,6 +224,27 @@ public class Dust : IDisposable, IImmediateRenderElement
         else
         {
             Stg[dust]++;
+        }
+    }
+
+    /// <summary>
+    /// Dust tint for a surface. Loose surfaces take the terrain's own colour (after the stage's
+    /// lighting snap) so the plume matches the palette instead of a fixed ochre.
+    /// </summary>
+    private static Vector3 DustTint(SurfaceType? surface)
+    {
+        switch (surface)
+        {
+            case null:
+
+                return Vector3.Lerp(World.GroundColor.Snap(World.Snap), Vector3.One, 0.35F);
+            case SurfaceType.OffTrack or SurfaceType.OffRoad or SurfaceType.Bump or SurfaceType.BumpySides:
+                var terrain = World.HasPolys ? World.GroundPolysColor : World.GroundColor;
+
+                return Vector3.Lerp(terrain.Snap(World.Snap), Vector3.One, 0.25F);
+            default:
+
+                return Vector3.One;
         }
     }
 
