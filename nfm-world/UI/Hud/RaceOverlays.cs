@@ -12,7 +12,7 @@ namespace NFMWorld.UI.Hud;
 /// </summary>
 public sealed class RaceOverlays : Component
 {
-    private const float RadarSize = 164;
+    internal const float RadarSize = 164;
     private const float RadarRange = 6000;
 
     /// <summary>Radar corner radius in unscaled pixels; scales with the HUD.</summary>

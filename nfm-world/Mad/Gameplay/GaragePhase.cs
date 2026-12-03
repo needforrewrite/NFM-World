@@ -31,7 +31,8 @@ public class GaragePhase : BaseStageRenderingPhase
         }
         catch
         {
-            source.TakeStageFrom(this);
+            source.TakeStageFrom(this, takeMusic: false);
+            UnloadStageMusic();
             source.CurrentStage!.FadeFromOverride = 9999999;
 
             throw;

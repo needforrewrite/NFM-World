@@ -252,28 +252,12 @@ public static class StageSelectView
 
             return HandleKey(state, actions, key);
 
+        if (HandlePreviewNavigation(state, actions, key))
+
+            return true;
+
         switch (key)
         {
-            case Key.PageUp when actions.SourceSelected is not null:
-            case Key.PageDown when actions.SourceSelected is not null:
-                actions.SourceSelected(key == Key.PageDown);
-
-                return true;
-            case Key.Left:
-            case Key.Right:
-                MovePreview(state, actions, key == Key.Left ? -1 : 1, collection: false);
-
-                return true;
-            case Key.Up:
-            case Key.Down:
-                MovePreview(
-                    state,
-                    actions,
-                    key == Key.Up ? -1 : 1,
-                    collection: !state.OnlineSource.Value && state.Collections.Value.Count > 1
-                );
-
-                return true;
             case Key.Escape when state.BrowserOpen.Value && ClearSearch():
                 actions.SearchChanged("");
 
@@ -294,31 +278,85 @@ public static class StageSelectView
         }
     }
 
-    private static void MovePreview(StageSelectState state, Actions actions, int delta, bool collection)
+    internal static bool HandlePreviewNavigation(StageSelectState state, Actions actions, Key key)
     {
-        if (collection)
+        var categories = state.Collections.Value;
+        var hasOnline = actions.SourceSelected is not null;
+        var count = categories.Count + (hasOnline ? 1 : 0);
+
+        switch (key)
         {
-            var items = state.Collections.Value;
+            case Key.PageUp when hasOnline:
+            case Key.PageDown when hasOnline:
+                actions.SourceSelected!(key == Key.PageDown);
 
-            if (items.Count == 0)
+                return true;
+            case Key.Up when count > 1 && (!state.OnlineSource.Value || hasOnline):
+            case Key.Down when count > 1 && (!state.OnlineSource.Value || hasOnline):
+                var index = state.OnlineSource.Value && hasOnline
+                    ? categories.Count : categories.ToList().IndexOf(state.Collection.Value);
+                var next = Step(index, count, key == Key.Up ? -1 : 1);
 
-                return;
-            var index = items.ToList().IndexOf(state.Collection.Value);
-            var next = index < 0 ? (delta > 0 ? 0 : items.Count - 1) : (index + delta + items.Count) % items.Count;
-            actions.CollectionSelected(items[next]);
+                if (next == categories.Count)
+                    actions.SourceSelected!(true);
+                else
+                {
+                    if (state.OnlineSource.Value)
+                        actions.SourceSelected?.Invoke(false);
+                    actions.CollectionSelected(categories[next]);
+                }
+
+                return true;
+            case Key.Left:
+            case Key.Right:
+            case Key.Up:
+            case Key.Down:
+                var stages = state.Stages.Value;
+
+                if (stages.Count > 0)
+                {
+                    var current = stages.ToList().FindIndex(stage => stage.Id == state.Selected.Value);
+                    var stage = stages[Step(current, stages.Count, key is Key.Up or Key.Left ? -1 : 1)];
+                    if (stage.Id != state.Selected.Value)
+                        actions.StageSelected(stage.Id);
+                }
+
+                return true;
+            default:
+
+                return false;
         }
-        else
+    }
+
+    private static int Step(int current, int count, int delta)
+        => current < 0 ? (delta > 0 ? 0 : count - 1) : (current + delta + count) % count;
+
+    internal static Node CompactPreviewBrowser(StageSelectState state, Actions actions)
+    {
+        SearchDraft.Value = state.Search.Value;
+        var browser = new NavigableStageSelect(state, sideBySide: true)
         {
-            var items = state.Stages.Value;
+            Styles = Sx.Styles(flexDirection: FlexDirection.Column, flexGrow: 1, minHeight: 0, gapRow: 4)
+        };
+        browser.AddChild(SourcePicker(state, actions, tabs: true));
+        browser.AddChild(Sx.Show(
+            () => !state.OnlineSource.Value && state.Collections.Value.Count > 1,
+            () => Controls.Dropdown(
+                options: () => state.Collections.Value,
+                value: () => state.Collections.Value.ToList().IndexOf(state.Collection.Value),
+                onSelect: index =>
+                {
+                    actions.CollectionSelected(state.Collections.Value[index]);
+                    FocusManager.ClearFocus();
+                },
+                width: 140
+            )
+        ));
+        browser.AddChild(SearchBox(state, actions, compact: true));
+        browser.AddChild(Status(state));
+        browser.AddChild(List(state, actions, compact: true));
 
-            if (items.Count == 0)
-
-                return;
-            var index = items.ToList().FindIndex(stage => stage.Id == state.Selected.Value);
-            var next = index < 0 ? (delta > 0 ? 0 : items.Count - 1) : (index + delta + items.Count) % items.Count;
-            if (items[next].Id != state.Selected.Value)
-                actions.StageSelected(items[next].Id);
-        }
+        return browser;
     }
 
     public static Node Preview(StageSelectState state, Actions actions)
@@ -643,7 +681,7 @@ public static class StageSelectView
             style: () => Sx.Styles(minHeight: 0, flexGrow: 1, flexDirection: FlexDirection.Column, gapRow: 6),
             children:
             [
-                Hint("↑ ↓ Categories"),
+                Hint(actions.SourceSelected is null ? "↑ ↓ Categories" : "↑ ↓ Categories / Online"),
                 CollectionRail(state, actions, sideBySide: true)
             ]
         );
@@ -1147,7 +1185,7 @@ public static class StageSelectView
         return input;
     }
 
-    private static Node List(StageSelectState state, Actions actions)
+    private static Node List(StageSelectState state, Actions actions, bool compact = false)
         => Sx.View(
             name: () => "Stage select list",
             style: () => Sx.Styles(
@@ -1174,11 +1212,11 @@ public static class StageSelectView
                     [
                         Sx.For(
                             each: () => state.Stages.Value,
-                            row: (stage, _) => StageRow(state, stage, actions)
+                            row: (stage, _) => StageRow(state, stage, actions, card: compact, fullWidth: compact)
                         ),
                         Sx.Show(
-                            when: () => state.Stages.Value.Count == 0,
-                            then: () => EmptyState(state)
+                            when: () => state.Stages.Value.Count == 0 && (!compact || !state.Busy.Value),
+                            then: () => compact ? Hint("No stages found.") : EmptyState(state)
                         )
                     ]
                 )
@@ -1223,7 +1261,13 @@ public static class StageSelectView
             ]
         );
 
-    private static Node StageRow(StageSelectState state, StageOption stage, Actions actions, bool card = false)
+    private static Node StageRow(
+        StageSelectState state,
+        StageOption stage,
+        Actions actions,
+        bool card = false,
+        bool fullWidth = false
+    )
     {
         var hovered = new Signal<bool>(false);
         var active = () => state.Selected.Value == stage.Id;
@@ -1232,7 +1276,7 @@ public static class StageSelectView
             name: () => "Stage row " + stage.Id,
             style: () => Sx.Styles(
                 flexShrink: 0,
-                width: card ? 154 : null,
+                width: card && !fullWidth ? 154 : null,
                 flexDirection: card ? FlexDirection.Column : FlexDirection.Row,
                 alignItems: card ? Align.Stretch : Align.Center,
                 justifyContent: Justify.SpaceBetween,
@@ -1242,7 +1286,7 @@ public static class StageSelectView
                 paddingBottom: card ? 4 : 11,
                 paddingLeft: card ? 10 : 14,
                 paddingRight: card ? 10 : 14,
-                overflow: card ? Overflow.Hidden : null,
+                overflow: card && !fullWidth ? Overflow.Hidden : null,
                 borderRadius: 8,
                 borderLeft: 3,
                 borderColor: active()

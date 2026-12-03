@@ -40,7 +40,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private readonly SignalsDotnet.Signal<bool> _replaysOpen = new(false);
     private MyContentController? _myContent;
     private readonly SignalsDotnet.Signal<bool> _myContentOpen = new(false);
-    private readonly SignalsDotnet.Signal<TimeTrialPhase?> _timeTrials = new(null);
     private BackendCar? _garageEntryCar;
     private float _garageBlend;
     private readonly GarageCameraControls _garageCamera = new();
@@ -91,13 +90,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
     }
 
     /// <summary>The menu's items, wired straight to this phase's handlers.</summary>
-    public override Node BuildUi() => Sx.Show(
-        () => _timeTrials.Value is not null,
-        () => _timeTrials.Value!.BuildUi(),
-        BuildMenuUi
-    );
-
-    private Node BuildMenuUi() => MainMenuIntroView.Build(
+    public override Node BuildUi() => MainMenuIntroView.Build(
         _logo,
         logo => Sx.View(
             style: () => Sx.Styles(position: Position.Absolute, left: 0, top: 0, width: 100.Percent(), height: 100.Percent()),
@@ -191,14 +184,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
 
     public override void Enter()
     {
-        if (_timeTrials.Value is { } timeTrials)
-        {
-            base.Enter();
-            timeTrials.ActivatePreview();
-
-            return;
-        }
-
         // The page stack and settings overlay live in static signals, so they survive
         // Exit(). Without this, quitting a race from a submenu lands back on that submenu
         // rather than the root.
@@ -335,7 +320,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
     {
         if (disposing)
         {
-            _timeTrials.Value?.Dispose();
             CloseReplays();
             CloseMyContent();
             StopAttractDrive();
@@ -499,16 +483,9 @@ public class MainMenuPhase : BaseStageRenderingPhase
 
     private void OnTTClicked()
     {
-        if (_timeTrials.Value is not null)
-
-            return;
-
         try
         {
-            var timeTrials = new TimeTrialPhase(CloseTimeTrials);
-            FocusManager.ClearFocus();
-            _timeTrials.Value = timeTrials;
-            timeTrials.ActivatePreview();
+            GameSparker.PushPhase(new TimeTrialPhase(), PhaseManager.Groups.Event);
         }
         catch (DirectoryNotFoundException ex)
         {
@@ -520,15 +497,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
             Logging.Error($"Could not open time trials: {ex}");
             GameSparker.MessageWindow.ShowMessage("Time trials unavailable", ex.Message);
         }
-    }
-
-    private void CloseTimeTrials()
-    {
-        var timeTrials = _timeTrials.Value;
-        _timeTrials.Value = null;
-        FocusManager.ClearFocus();
-        timeTrials?.Dispose();
-        CurrentStage?.Renderer.Activate();
     }
 
     private void OnRocketClicked()
@@ -599,23 +567,8 @@ public class MainMenuPhase : BaseStageRenderingPhase
         GameSparker.PushPhase(picker, PhaseManager.Groups.Event);
     }
 
-    public override void BeginGameTick()
-    {
-        if (_timeTrials.Value is { } timeTrials)
-            timeTrials.BeginGameTick();
-        else
-            base.BeginGameTick();
-    }
-
     public override void GameTick()
     {
-        if (_timeTrials.Value is { } timeTrials)
-        {
-            timeTrials.GameTick();
-
-            return;
-        }
-
         if (_lobbyAfterSignIn is { } lobby && GameSparker.AccountManager.LoggedIn)
         {
             _lobbyAfterSignIn = null;
@@ -799,20 +752,12 @@ public class MainMenuPhase : BaseStageRenderingPhase
 
     public void NavigationKeyRepeated(Key key)
     {
-        if (EnableUiInput && _timeTrials.Value is null && _garage is null
-            && _replays is null && _myContent is null && !AccountView.IsOpen)
+        if (EnableUiInput && _garage is null && _replays is null && _myContent is null && !AccountView.IsOpen)
             MainMenuView.KeyPressed(key);
     }
 
     public override void KeyRepeated(Key key, bool imguiWantsKeyboard, in Keys keys)
     {
-        if (_timeTrials.Value is { } timeTrials)
-        {
-            timeTrials.KeyRepeated(key, imguiWantsKeyboard, keys);
-
-            return;
-        }
-
         base.KeyRepeated(key, imguiWantsKeyboard, keys);
         if (_replays is not null && key is Key.Up or Key.Down or Key.Left or Key.Right)
             _replays.KeyPressed(key);
@@ -824,15 +769,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
 
     public override void Render(NFMWorld.Graphics.ICommandBuffer cb, float alpha)
     {
-        if (_timeTrials.Value is { } timeTrials)
-        {
-            if (timeTrials.CurrentStage is null)
-                base.Render(cb, alpha);
-            timeTrials.Render(cb, alpha);
-
-            return;
-        }
-
         base.Render(cb, alpha);
 
         // The garage is inline here, so its card images are baked from the menu's frame.
@@ -842,13 +778,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
 
     public override void KeyPressed(Key key, bool imguiWantsKeyboard, in Keys keys)
     {
-        if (_timeTrials.Value is { } timeTrials)
-        {
-            timeTrials.KeyPressed(key, imguiWantsKeyboard, keys);
-
-            return;
-        }
-
         base.KeyPressed(key, imguiWantsKeyboard, keys);
 
         if (_replays is not null)
@@ -966,22 +895,9 @@ public class MainMenuPhase : BaseStageRenderingPhase
         bool altKey
     )
     {
-        if (_timeTrials.Value is { } timeTrials)
-        {
-            timeTrials.MouseReleased(x, y, imguiWantsMouse, button, buttons, ctrlKey, shiftKey, altKey);
-
-            return;
-        }
-
         base.MouseReleased(x, y, imguiWantsMouse, button, buttons, ctrlKey, shiftKey, altKey);
         _garageCamera.Release(button);
         if (button == MouseButton.Primary)
             _garage?.FinishPaintInteraction();
-    }
-
-    public override void WindowSizeChanged(int width, int height)
-    {
-        base.WindowSizeChanged(width, height);
-        _timeTrials.Value?.WindowSizeChanged(width, height);
     }
 }

@@ -16,6 +16,10 @@ public partial class HudStateData
     [PluginVisible] public int TotalLaps { get; set; }
     [PluginVisible] public int LapTime { get; set; }
 
+    /// <summary>Cumulative elapsed milliseconds at each completed lap.</summary>
+    [PluginVisible]
+    public List<int> CompletedLapSplits { get; } = [];
+
     /// <summary>One-based position; zero means the gamemode has no position to report.</summary>
     [PluginVisible]
     public int Position { get; set; }

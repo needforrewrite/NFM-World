@@ -14,7 +14,7 @@ namespace NFMWorld.Gameplay;
 /// Stage selection: the shared Sx selector over every playable stage (text, radpack and public
 /// archive stages), with this phase owning the 3D preview and its music.
 /// </summary>
-public class StageSelectPhase : BaseStageRenderingPhase
+public class StageSelectPhase : StageSelectionPhase
 {
     public event EventHandler<string>? StageSelected;
 
@@ -24,7 +24,6 @@ public class StageSelectPhase : BaseStageRenderingPhase
     private readonly IReadOnlyDictionary<string, string> _stageNames;
     private readonly StageSelectState _state = new();
     private readonly StageSelectView.Actions _actions;
-    private readonly AroundStageCamera _aroundStageCamera = new();
     private bool _confirmAfterLoad;
     private string _loadedStage = "";
     private int _floatTick;
@@ -63,25 +62,19 @@ public class StageSelectPhase : BaseStageRenderingPhase
         var collection = collections[new System.Random().Next(0, collections.Length)];
         _state.Collection.Value = collection;
         RefreshStages(loadPreview: true);
-
-        LoadStageMusic();
     }
 
     public override Node? BuildUi() => StageSelectView.Preview(_state, _actions);
     internal bool ShowingLoadingOverlay => _state.Busy.Value;
 
-    protected override (string Path, double Tempo, double Frequency)? GetMusicTrack()
-        => ("data/music/nfm1/stageselectremastered.opus", 1, 1);
-
     protected override void OnStageLoaded()
     {
-        CurrentStage!.FadeFromOverride = 9999999;
-        _aroundStageCamera.Reset();
-        _aroundStageCamera.AroundStage(Camera, CurrentStage.Backend);
+        base.OnStageLoaded();
+        var stage = CurrentStage!.Backend;
         _loadedStage = StageName!;
-        _state.PreviewName.Value = _state.Stages.Value.FirstOrDefault(stage => stage.Id == _loadedStage)?.Label
-                                   ?? CurrentStage.Backend.Name;
-        ShowDescription(CurrentStage.Backend.StageLoader);
+        _state.PreviewName.Value = _state.Stages.Value.FirstOrDefault(option => option.Id == _loadedStage)?.Label
+                                   ?? stage.Name;
+        ShowDescription(stage.StageLoader);
 
         if (_state.Selected.Value != StageName)
         {
@@ -118,14 +111,6 @@ public class StageSelectPhase : BaseStageRenderingPhase
         _state.DescriptionLines.Value = lines.Any(line => !string.IsNullOrWhiteSpace(line)) ? [.. lines] : [];
         _floatTick = 0;
         _state.DescriptionFloat.Value = 0;
-    }
-
-    /// <summary>The directory a stage id lives in; ids without one are shown as "stages".</summary>
-    private static string CollectionOf(string stageId)
-    {
-        var slash = stageId.IndexOf('/');
-
-        return slash < 0 ? "stages" : stageId[..slash];
     }
 
     private string StageLabel(string stageId)
@@ -352,9 +337,6 @@ public class StageSelectPhase : BaseStageRenderingPhase
     public override void GameTick()
     {
         base.GameTick();
-
-        if (CurrentStage != null)
-            _aroundStageCamera.AroundStage(Camera, CurrentStage.Backend);
 
         if (_state.DescriptionLines.Value.Count == 0)
 

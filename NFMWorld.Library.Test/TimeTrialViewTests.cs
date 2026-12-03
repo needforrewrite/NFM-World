@@ -19,7 +19,16 @@ public class TimeTrialViewTests
     {
         var state = new TimeTrialState
         {
-            Stages = { Value = [new TimeTrialStageOption("nfm2/1_introductory", "Introduction")] },
+            Picker =
+            {
+                Collections = { Value = ["nfm1", "nfm2"] },
+                Collection = { Value = "nfm2" },
+                Stages =
+                {
+                    Value = [new("nfm2/1_introductory", "Introduction"), new("nfm2/2_letthedream", "Let the Dream Begin")]
+                },
+                Selected = { Value = "nfm2/1_introductory" }
+            },
             Ghosts =
             {
                 Value =
@@ -28,7 +37,6 @@ public class TimeTrialViewTests
                     new TimeTrialGhostRow(42, "racer", 800, false, Rank: 1)
                 ]
             },
-            SelectedStage = { Value = "nfm2/1_introductory" },
             StageName = { Value = "Introduction" },
             CarName = { Value = "Radical One" },
             StageReady = { Value = true },
@@ -41,11 +49,16 @@ public class TimeTrialViewTests
         string? chosenStage = null;
         bool? online = null;
         var actions = new TimeTrialView.Actions(
-            StageSelected: stage => chosenStage = stage,
-            SearchChanged: _ => { },
-            OnlineSearch: _ => { },
+            Picker: new StageSelectView.Actions(
+                CollectionSelected: collection => state.Picker.Collection.Value = collection,
+                StageSelected: stage => chosenStage = state.Picker.Selected.Value = stage,
+                SearchChanged: _ => { },
+                Confirm: () => { },
+                Back: () => { },
+                SourceSelected: value => online = state.Picker.OnlineSource.Value = value,
+                OnlineSearch: _ => { }
+            ),
             MoreStages: () => { },
-            SourceSelected: value => online = value,
             ChangeCar: () => pickerOpened++,
             ToggleGhost: id => toggled = id,
             WatchGhost: id => watched = id,
@@ -75,12 +88,12 @@ public class TimeTrialViewTests
             root.LayoutAndRender(viewport);
             var browser = Find(root, "Time trial stages");
             Assert.AreEqual(0f, browser.LayoutBorderPosition.X, 0.5f);
-            Assert.IsGreaterThan(0f, Find(root, "Time trial stage list").LayoutBorderSize.Y);
+            Assert.IsGreaterThan(0f, Find(root, "Stage select list").LayoutBorderSize.Y);
             Assert.IsLessThan(controls.LayoutBorderPosition.Y, browser.LayoutBorderPosition.Y + browser.LayoutBorderSize.Y);
             Assert.IsLessThan(viewport.Y, browser.LayoutBorderSize.Y);
             TimeTrialView.HandleKey(state, actions, Key.Enter);
             Renderer.Flush();
-            Assert.IsFalse(state.StagePickerOpen.Value);
+            Assert.IsFalse(state.Picker.BrowserOpen.Value);
             Assert.AreEqual(0, played);
         }
 
@@ -91,12 +104,19 @@ public class TimeTrialViewTests
         Click(mounted.Root, "Time trial change car");
         TimeTrialView.HandleKey(state, actions, Key.C);
         Assert.AreEqual(2, pickerOpened);
-        Click(root, "Time trial change stage");
-        Click(root, "Time trial source online");
+        TimeTrialView.HandleKey(state, actions, Key.Right);
+        Assert.AreEqual("nfm2/2_letthedream", chosenStage);
+        TimeTrialView.HandleKey(state, actions, Key.Down);
         Assert.AreEqual(true, online);
-        Click(root, "Time trial stage nfm2/1_introductory");
+        TimeTrialView.HandleKey(state, actions, Key.Down);
+        Assert.AreEqual(false, online);
+        Assert.AreEqual("nfm1", state.Picker.Collection.Value);
+        Click(root, "Time trial change stage");
+        Click(root, "Stage select source online");
+        Assert.AreEqual(true, online);
+        Click(root, "Stage row nfm2/1_introductory");
         Assert.AreEqual("nfm2/1_introductory", chosenStage);
-        Assert.IsFalse(state.StagePickerOpen.Value);
+        Assert.IsFalse(state.Picker.BrowserOpen.Value);
         Click(root, "Time trial race");
         Assert.AreEqual(1, played);
 

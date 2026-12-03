@@ -3,6 +3,7 @@ using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Files;
+using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Util;
 
@@ -84,9 +85,10 @@ public static class TimeTrialUploader
             replay.StageName,
             replay.StageData is { } stage ? () => StockCatalog.PackageStage(replay.StageName, stage) : null
         );
-        var carHash = TimeTrialIdentity.Resolve(
+        var carHash = TimeTrialIdentity.ResolveCar(
             replay.CarName,
-            replay.CarData is { } car ? () => StockCatalog.PackageModel(AssetKind.Car, replay.CarName, car) : null
+            replay.CarData,
+            FindStockCar(replay.CarName)
         );
 
         var submission = TimeTrialSubmissions.Record(
@@ -230,6 +232,12 @@ public static class TimeTrialUploader
                 );
             }
 
+            var stockCar = FindStockCar(submission.CarName);
+            if (stockCar is not null && submission.CarHash != stockCar.Hash
+                && SavedTimeTrial.Load(recording) is { } replay && replay.CarName == submission.CarName
+                && TimeTrialIdentity.ResolveCar(replay.CarName, replay.CarData, stockCar) == stockCar.Hash)
+                submission.CarHash = stockCar.Hash;
+
             if (submission.StageHash is not { } stageHash || submission.CarHash is not { } carHash)
             {
                 return Finish(
@@ -246,7 +254,7 @@ public static class TimeTrialUploader
                 var stageIsStock = stock.Any(
                     p => p.Kind == AssetKind.Stage && p.Id == submission.StageName && p.Hash == stageHash
                 );
-                var carIsStock = stock.Any(p => p.Kind == AssetKind.Car && p.Id == submission.CarName && p.Hash == carHash);
+                var carIsStock = stockCar?.Hash == carHash;
                 var stage = stageIsStock ? null : await Content.Value.MetadataAsync(stageHash, CancellationToken.None)
                     .ConfigureAwait(false);
                 var car = carIsStock ? null : await Content.Value.MetadataAsync(carHash, CancellationToken.None)
@@ -290,6 +298,27 @@ public static class TimeTrialUploader
         {
             Gate.Release();
         }
+    }
+
+    private static StockPackage? FindStockCar(string identity)
+    {
+        if (ContentHashes.TryResolve(identity, out _))
+
+            return null;
+
+        if (!OperatingSystem.IsBrowser())
+
+            return Stock.Value.FirstOrDefault(package => package.Kind == AssetKind.Car && package.Id == identity);
+
+        if (!MultiplayerContentPolicy.IsStockCar(identity)
+            || !BackendGameSparker.CarRads.Contains(identity["nfmm/".Length..], StringComparer.Ordinal)
+            || BackendGameSparker.GetCar(identity).Rad is not { } car)
+
+            return null;
+
+        var bytes = StockCatalog.PackageModel(AssetKind.Car, identity, car);
+
+        return new StockPackage(identity, AssetKind.Car, bytes, ContentHashes.Of(bytes), bytes.Length);
     }
 
     private static RequestResult Finish(PendingSubmission submission, string status, string message, bool success)

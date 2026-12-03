@@ -73,6 +73,10 @@ public sealed class ClassicHud(IHudData race) : Component
                 var timerY = top + (Race.HasPosition ? 49 : 30) * scale;
                 Text("TIME TRIAL", left + 14 * scale, timerY, scale, adventure: true);
                 Digits(HudText.FormatTime(Race.LapTimeMs), left + 14 * scale, timerY + 16 * scale, 22 * scale);
+                var radarMargin = SettingsMenu.HudRadar && Race.ClientPosition is not null
+                    ? (RaceOverlays.RadarSize + 8) * HudScaleSettings.Default / HudScaleSettings.ClassicDefault
+                    : 0;
+                LapTable(left + 14 * scale, timerY + 46 * scale, top + size.Y - (radarMargin + 8) * scale, scale);
             }
 
             var speedX = left + size.X / 2;
@@ -90,11 +94,16 @@ public sealed class ClassicHud(IHudData race) : Component
 
             Arrow(position, size, scale, Race.Paused ? 0 : dt);
 
-            if ((Race.IsPreview || SettingsMenu.HudOpponents) && !Race.TimeTrial && Race.Racers.Count > 1)
+            var opponentScale = scale * 0.62f;
+            var opponentRight = right - 8 * scale;
+            var opponentTop = top + 80 * scale;
+            var opponentBottom = top + size.Y - 30 * scale;
+
+            if (Race.TimeTrial && SettingsMenu.HudOpponents && !Race.Paused && !Race.IsPreview)
+                GhostStandings(opponentRight - 124 * opponentScale, opponentTop, opponentBottom, opponentScale);
+            else if ((Race.IsPreview || SettingsMenu.HudOpponents) && !Race.TimeTrial && Race.Racers.Count > 1)
             {
-                var opponentScale = scale * 0.62f;
-                var opponentRight = right - 8 * scale;
-                var y = top + 80 * scale;
+                var y = opponentTop;
 
                 foreach (var racer in Race.Racers)
                 {
@@ -104,7 +113,7 @@ public sealed class ClassicHud(IHudData race) : Component
 
                     // No partial rows: stop once the row plus its bar would not fit above the HUD's bottom margin.
 
-                    if (y + 29 * opponentScale > top + size.Y - 30 * scale)
+                    if (y + 29 * opponentScale > opponentBottom)
 
                         break;
 
@@ -158,6 +167,124 @@ public sealed class ClassicHud(IHudData race) : Component
         {
             G.RestoreState();
         }
+    }
+
+    private void GhostStandings(float x, float y, float bottom, float scale)
+    {
+        var rowHeight = 29 * scale;
+        var nameX = x + 28 * scale;
+        var ranks = new Color(20, 20, 120);
+        var showPlayer = Race.HasPosition;
+
+        foreach (var ghost in Race.Ghosts.OrderBy(ghost => ghost.Position))
+        {
+            if (y + rowHeight > bottom)
+
+                break;
+
+            if (showPlayer && Race.Position <= ghost.Position)
+            {
+                DrawPlayer();
+                showPlayer = false;
+                y += rowHeight;
+            }
+
+            if (y + (showPlayer ? 2 : 1) * rowHeight > bottom)
+
+                break;
+
+            Text(Ordinal(ghost.Position), x, y + 5 * scale, scale, color: ranks);
+            Text(ghost.Name, nameX, y, scale, maxWidth: 96 * scale);
+            Text(HudText.FormatTime((int)(ghost.TotalTicks * 1000.0 / Physics.TargetTps)), nameX, y + 14 * scale, scale);
+
+            if (ghost.DeltaMilliseconds is { } delta)
+            {
+                var color = delta > 0 ? new Color(160, 25, 30) : delta < 0 ? new Color(0, 100, 54) : ranks;
+                Text(
+                    FormattableString.Invariant($"{delta / 1000.0:+0.000;-0.000;0.000}"),
+                    nameX + 52 * scale,
+                    y + 14 * scale,
+                    scale,
+                    color: color
+                );
+            }
+
+            y += rowHeight;
+        }
+
+        if (showPlayer && y + rowHeight <= bottom)
+            DrawPlayer();
+
+        void DrawPlayer()
+        {
+            G.SetColor(Snap(new Color(90, 195, 255, 60)));
+            G.FillRect((int)(x - 12 * scale), (int)y, (int)(136 * scale), (int)(27 * scale));
+            Text(Ordinal(Race.Position), x, y + 5 * scale, scale, color: ranks);
+            Text("You", nameX, y, scale);
+            Text(HudText.FormatTime(Race.LapTimeMs), nameX, y + 14 * scale, scale);
+        }
+    }
+
+    private void LapTable(float x, float y, float bottom, float scale)
+    {
+        const float rowSize = 14;
+        var rowHeight = rowSize * scale;
+
+        if (bottom - y < rowHeight)
+
+            return;
+
+        var splits = Race.LapSplits;
+        var completed = Math.Max(0, splits.Count - 1);
+        var rows = Math.Min(completed, (int)((bottom - y) / rowHeight) - 1);
+
+        var width = 148 * scale;
+        var height = rowHeight * (rows + 1);
+        var firstDivider = x + 28 * scale;
+        var secondDivider = x + 88 * scale;
+        var border = new Color(193, 169, 99);
+        var heading = new Color(250, 223, 145);
+
+        G.SetColor(new Color(10, 17, 35, 222));
+        G.FillRect((int)x, (int)y, (int)width, (int)height);
+        G.SetColor(new Color(24, 35, 64));
+        G.FillRect((int)x, (int)y, (int)width, (int)rowHeight);
+        G.SetColor(border);
+        G.SetStrokeWidth(MathF.Max(1, scale * 0.5f));
+        G.DrawRect((int)x, (int)y, (int)width, (int)height);
+        G.DrawLine((int)firstDivider, (int)y, (int)firstDivider, (int)(y + height));
+        G.DrawLine((int)secondDivider, (int)y, (int)secondDivider, (int)(y + height));
+
+        G.SetFont(new Font(FontFamily.DroidSans, FontStyle.Bold, 8.8f * scale));
+        var metrics = G.GetFontMetrics();
+        DrawRow("Lap", "Lap time", "Split time", y, heading);
+        var total = 0;
+
+        for (var lap = 0; lap < completed; lap++)
+        {
+            total += splits[lap];
+
+            if (lap < completed - rows)
+
+                continue;
+
+            var rowY = y + (lap - (completed - rows) + 1) * rowHeight;
+            G.SetColor(border);
+            G.DrawLine((int)x, (int)rowY, (int)(x + width), (int)rowY);
+            DrawRow($"{lap + 1}", HudText.FormatTime(splits[lap]), HudText.FormatTime(total), rowY, Color.White);
+        }
+
+        void DrawRow(string lap, string time, string split, float rowY, Color color)
+        {
+            var baseline = rowY + (rowHeight + metrics.LineHeight) * 0.5f - scale;
+            G.SetColor(color);
+            DrawCell(lap, x + 14 * scale, baseline);
+            DrawCell(time, firstDivider + 30 * scale, baseline);
+            DrawCell(split, secondDivider + 30 * scale, baseline);
+        }
+
+        void DrawCell(string text, float center, float baseline)
+            => G.DrawString(text, (int)(center - metrics.MeasureText(text).X * 0.5f), (int)baseline);
     }
 
     private void Meter(IImage? image, float x, float y, float scale, float value, bool damage)
@@ -319,12 +446,22 @@ public sealed class ClassicHud(IHudData race) : Component
         float scale,
         bool adventure = false,
         bool center = false,
-        Color? color = null
+        Color? color = null,
+        float? maxWidth = null
     )
     {
         G.SetFont(new Font(adventure ? FontFamily.Adventure : FontFamily.DroidSans, FontStyle.Bold, 11 * scale));
         G.SetColor(Snap(color ?? new Color(0, 0, 0)));
         var metrics = G.GetFontMetrics();
+
+        if (maxWidth is { } width && metrics.MeasureText(text).X > width)
+        {
+            var length = text.Length;
+            while (length > 0 && metrics.MeasureText(text[..length] + "…").X > width)
+                length--;
+            text = text[..length] + "…";
+        }
+
         if (center)
             x -= metrics.MeasureText(text).X / 2f;
         G.DrawStringOutlined(text, (int)x, (int)(y + metrics.LineHeight), Snap(new Color(220, 245, 255, 170)), 0.5f * scale);

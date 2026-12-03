@@ -8,8 +8,6 @@ using SignalsDotnet;
 
 namespace NFMWorld.UI.Routes;
 
-public sealed record TimeTrialStageOption(string Id, string Label, string? Subtitle = null);
-
 public sealed record TimeTrialGhostRow(
     int Id,
     string Username,
@@ -24,14 +22,8 @@ public sealed record TimeTrialGhostRow(
 
 public sealed class TimeTrialState
 {
-    public Signal<IReadOnlyList<TimeTrialStageOption>> Stages { get; } = new([]);
-    public Signal<string> Search { get; } = new("");
-    public Signal<bool> OnlineSource { get; } = new(false);
-    public Signal<bool> StagesLoading { get; } = new(false);
+    public StageSelectState Picker { get; } = new();
     public Signal<bool> HasMoreStages { get; } = new(false);
-    public Signal<string> SearchStatus { get; } = new("");
-    public Signal<bool> StagePickerOpen { get; } = new(false);
-    public Signal<string> SelectedStage { get; } = new("");
     public Signal<string> StageName { get; } = new("");
     public Signal<string> StageAuthor { get; } = new("");
     public Signal<int> Laps { get; } = new(0);
@@ -53,11 +45,8 @@ public sealed class TimeTrialState
 public static class TimeTrialView
 {
     public sealed record Actions(
-        Action<string> StageSelected,
-        Action<string> SearchChanged,
-        Action<string> OnlineSearch,
+        StageSelectView.Actions Picker,
         Action MoreStages,
-        Action<bool> SourceSelected,
         Action ChangeCar,
         Action<int> ToggleGhost,
         Action<int> WatchGhost,
@@ -78,30 +67,18 @@ public static class TimeTrialView
             return true;
         }
 
+        if (StageSelectView.HandlePreviewNavigation(state.Picker, actions.Picker, key))
+
+            return true;
+
         switch (key)
         {
             case Key.Tab:
-                ShowStagePicker(state, !state.StagePickerOpen.Value);
+                ShowStagePicker(state, !state.Picker.BrowserOpen.Value);
 
                 return true;
-            case Key.Up when state.StagePickerOpen.Value:
-            case Key.Down when state.StagePickerOpen.Value:
-            {
-                var stages = state.Stages.Value;
-
-                if (stages.Count == 0)
-
-                    return true;
-
-                var index = stages.ToList().FindIndex(stage => stage.Id == state.SelectedStage.Value);
-                var next = index < 0 ? (key == Key.Down ? 0 : stages.Count - 1)
-                    : (index + (key == Key.Down ? 1 : -1) + stages.Count) % stages.Count;
-                actions.StageSelected(stages[next].Id);
-
-                return true;
-            }
-            case Key.Enter when state.StagePickerOpen.Value:
-            case Key.Escape when state.StagePickerOpen.Value:
+            case Key.Enter when state.Picker.BrowserOpen.Value:
+            case Key.Escape when state.Picker.BrowserOpen.Value:
                 ShowStagePicker(state, false);
 
                 return true;
@@ -145,7 +122,7 @@ public static class TimeTrialView
                     ),
                     children:
                     [
-                        Sx.Show(() => state.StagePickerOpen.Value, () => StageBrowser(state, actions)),
+                        Sx.Show(() => state.Picker.BrowserOpen.Value, () => StageBrowser(state, actions)),
                         RunCard(state, actions)
                     ]
                 ),
@@ -156,7 +133,7 @@ public static class TimeTrialView
     private static void ShowStagePicker(TimeTrialState state, bool show)
     {
         FocusManager.ClearFocus();
-        state.StagePickerOpen.Value = show;
+        state.Picker.BrowserOpen.Value = show;
     }
 
     private static Styles Panel()
@@ -177,41 +154,7 @@ public static class TimeTrialView
         );
 
     private static Node StageBrowser(TimeTrialState state, Actions actions)
-    {
-        var list = new ScrollView
-        {
-            Name = "Time trial stage list",
-            Styles = Sx.Styles(
-                flexDirection: FlexDirection.Column,
-                flexGrow: 1,
-                minHeight: 0,
-                overflow: Overflow.Scroll,
-                paddingRight: 8,
-                gapRow: 2
-            )
-        };
-        list.AddChild(Sx.For(() => state.Stages.Value, (stage, _) => StageRow(state, actions, stage)));
-        list.AddChild(Sx.Show(() => state.StagesLoading.Value, () => Note(() => "Loading stages…")));
-        list.AddChild(Sx.Show(
-            () => !state.StagesLoading.Value && state.SearchStatus.Value.Length > 0,
-            () => Note(() => state.SearchStatus.Value, Theme.Warning)
-        ));
-        list.AddChild(Sx.Show(
-            () => state.HasMoreStages.Value && !state.StagesLoading.Value,
-            () => Button.Create(
-                () => "More stages",
-                actions.MoreStages,
-                size: ButtonSize.Sm,
-                style: () => Sx.Styles(flexShrink: 0)
-            )
-        ));
-        list.AddChild(Sx.Show(
-            () => !state.StagesLoading.Value && !state.HasMoreStages.Value
-                  && state.SearchStatus.Value.Length == 0 && state.Stages.Value.Count == 0,
-            () => Note(() => "No stages found.")
-        ));
-
-        return Sx.View(
+        => Sx.View(
             name: () => "Time trial stages",
             style: () => Panel().Over(Sx.Styles(height: 282, flexShrink: 1, minHeight: 0)),
             children:
@@ -225,125 +168,29 @@ public static class TimeTrialView
                             () => "Close",
                             () => ShowStagePicker(state, false),
                             variant: ButtonVariant.Ghost,
-                            size: ButtonSize.Sm,
-                            name: () => "Time trial close stages"
+                            size: ButtonSize.Sm
                         )
                     ]
                 ),
-                Sx.View(children:
-                [
-                    SourceTab(state, actions, false, "Built-in", "Time trial source stock"),
-                    SourceTab(state, actions, true, "Archive", "Time trial source online")
-                ]),
-                SearchBox(state, actions),
-                list
+                StageSelectView.CompactPreviewBrowser(state.Picker, actions.Picker with
+                {
+                    StageSelected = stage =>
+                    {
+                        actions.Picker.StageSelected(stage);
+                        ShowStagePicker(state, false);
+                    }
+                }),
+                Sx.Show(
+                    () => state.HasMoreStages.Value && !state.Picker.Busy.Value,
+                    () => Button.Create(
+                        () => "More stages",
+                        actions.MoreStages,
+                        size: ButtonSize.Sm,
+                        style: () => Sx.Styles(flexShrink: 0)
+                    )
+                )
             ]
         );
-    }
-
-    private static Node SourceTab(TimeTrialState state, Actions actions, bool online, string label, string name)
-        => MenuTab.Create(
-            () => label,
-            () => state.OnlineSource.Value == online,
-            () => actions.SourceSelected(online),
-            name: () => name,
-            keyboardNavigation: false,
-            style: () => Sx.Styles(
-                minWidth: 0,
-                width: 0,
-                flexGrow: 1,
-                paddingLeft: 4,
-                paddingRight: 4,
-                paddingTop: 6,
-                paddingBottom: 8
-            ),
-            textStyle: () => Sx.TextStyles(fontSize: 11)
-        );
-
-    private static Node SearchBox(TimeTrialState state, Actions actions)
-        => Sx.TextInput(
-            style: () => Sx.Styles(
-                width: 100.Percent(),
-                paddingTop: 6,
-                paddingBottom: 6,
-                paddingLeft: 8,
-                paddingRight: 8,
-                backgroundColor: Theme.MenuFill,
-                borderColor: Theme.MenuBorder,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderRadius: 4,
-                flexShrink: 0
-            ),
-            textStyle: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.TextPrimary),
-            text: () => state.Search.Value,
-            onchange: actions.SearchChanged,
-            placeholder: () => state.OnlineSource.Value ? "Search Archive (Enter)" : "Search stages…",
-            onsubmit: query =>
-            {
-                if (state.OnlineSource.Value)
-                    actions.OnlineSearch(query);
-            }
-        );
-
-    private static Node StageRow(TimeTrialState state, Actions actions, TimeTrialStageOption stage)
-    {
-        var row = new SelectedStageRow(state, stage.Id) { Styles = Sx.Styles(flexShrink: 0) };
-        var hovered = new Signal<bool>(false);
-        bool Selected() => state.SelectedStage.Value == stage.Id;
-        row.AddChild(Sx.View(
-            name: () => "Time trial stage " + stage.Id,
-            style: () => Sx.Styles(
-                width: 100.Percent(),
-                flexDirection: FlexDirection.Column,
-                gapRow: 2,
-                borderLeft: 3,
-                borderColor: Selected() ? Theme.MenuBlue : Theme.Transparent,
-                paddingTop: 7,
-                paddingBottom: 7,
-                paddingLeft: 7,
-                paddingRight: 4,
-                backgroundColor: Selected() ? Theme.MenuHighlight : hovered.Value ? Theme.MenuFill : Theme.Transparent
-            ),
-            onmouseenter: _ => hovered.Value = true,
-            onmouseleave: _ => hovered.Value = false,
-            onmousedown: _ =>
-            {
-                actions.StageSelected(stage.Id);
-                ShowStagePicker(state, false);
-            },
-            children:
-            [
-                Sx.Text(
-                    style: () => Sx.WrappingText(
-                        fontSize: 12,
-                        foregroundColor: Selected() ? Theme.TextPrimary : Theme.MenuTextBlue
-                    ),
-                    text: () => stage.Label
-                ),
-                Sx.Show(() => stage.Subtitle is { Length: > 0 }, () => Note(() => stage.Subtitle!))
-            ]
-        ));
-
-        return row;
-    }
-
-    private sealed class SelectedStageRow(TimeTrialState state, string id) : View
-    {
-        private bool _selected;
-
-        protected override bool OnPostLayout()
-        {
-            var selected = state.SelectedStage.Value == id;
-            if (selected && !_selected)
-                ScrollIntoView();
-            _selected = selected;
-
-            return base.OnPostLayout();
-        }
-    }
 
     private static Node StageHeading(TimeTrialState state, Actions actions)
         => Sx.View(
@@ -421,8 +268,8 @@ public static class TimeTrialView
                     [
                         Button.Create(
                             () => "Change stage",
-                            () => ShowStagePicker(state, !state.StagePickerOpen.Value),
-                            active: () => state.StagePickerOpen.Value,
+                            () => ShowStagePicker(state, !state.Picker.BrowserOpen.Value),
+                            active: () => state.Picker.BrowserOpen.Value,
                             size: ButtonSize.Sm,
                             style: () => Sx.Styles(flexGrow: 1, minHeight: 28),
                             name: () => "Time trial change stage"
@@ -457,7 +304,7 @@ public static class TimeTrialView
                     textStyle: () => Sx.TextStyles(foregroundColor: state.CanRace ? Theme.TextPrimary : Theme.MenuDim),
                     name: () => "Time trial race"
                 ),
-                Note(() => "Tab Stage  ·  C Car  ·  Enter Start")
+                Note(() => "↑↓ Category / Online  ·  ←→ Stage  ·  Tab Browse  ·  C Car")
             ]
         );
 

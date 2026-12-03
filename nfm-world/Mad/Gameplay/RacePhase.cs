@@ -153,10 +153,17 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             UiState.Race.GamemodeWidgets = [];
             GamemodeInstance?.End();
             GamemodeInstance = null;
+
             if (stageSource != null)
-                stageSource.TakeStageFrom(this);
+            {
+                var takeMusic = stageSource is not StageSelectionPhase;
+                stageSource.TakeStageFrom(this, takeMusic);
+                if (!takeMusic)
+                    UnloadStageMusic();
+            }
             else
                 base.Dispose(true);
+
             Gamemode.End();
 
             throw;
@@ -415,8 +422,25 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             : null;
         hud.TopSpeed = client is { } speedCar && speedCar.Stats.Swits.Z > 0 ? speedCar.Stats.Swits.Z : null;
         hud.LapSplits.Clear();
-        hud.LapSplits.AddRange(_lapSplits);
-        hud.LapSplits.Add((int)(_raceClockMs - _lapSplitStartMs));
+
+        if (hud.TimeTrial)
+        {
+            var previous = 0;
+
+            foreach (var split in gm.HudState.CompletedLapSplits)
+            {
+                hud.LapSplits.Add(split - previous);
+                previous = split;
+            }
+
+            hud.LapSplits.Add(gm.HudState.LapTime - previous);
+        }
+        else
+        {
+            hud.LapSplits.AddRange(_lapSplits);
+            hud.LapSplits.Add((int)(_raceClockMs - _lapSplitStartMs));
+        }
+
         // The visor announces whichever soundtrack is playing right now: it shows for a few
         // seconds when a track starts (or is replaced) and then retracts. Reading the stage's
         // configured track instead left "Now listening" on screen for the whole race, and on

@@ -38,9 +38,9 @@ public class TimeTrialMultiplayerTests
         }
     }
 
-    private static BackendStage CreateStage(int checkpoints = 2)
+    private static BackendStage CreateStage(int checkpoints = 2, ushort laps = 1)
     {
-        var stage = new BackendStage("timetrial-test", new StageLoader { nlaps = 1 });
+        var stage = new BackendStage("timetrial-test", new StageLoader { nlaps = laps });
         for (var i = 0; i < checkpoints; i++)
             stage.Checkpoints.Add(
                 StageObject.CreateDefaultObject(
@@ -137,7 +137,8 @@ public class TimeTrialMultiplayerTests
             int checkpoints = 2,
             bool multiplayer = true,
             SavedTimeTrial[]? ghosts = null,
-            string[]? ghostNames = null
+            string[]? ghostNames = null,
+            ushort laps = 1
         )
         {
             BackendGameSparker.dynamic_models.Add(
@@ -145,7 +146,7 @@ public class TimeTrialMultiplayerTests
                 (0, new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], _carName))
             );
             Factory = CreateFactory(simulation, ghosts, ghostNames);
-            Context = new ClientContext(CreateStage(checkpoints), multiplayer);
+            Context = new ClientContext(CreateStage(checkpoints, laps), multiplayer);
             Client = (BaseClientGamemode)Factory.CreateGameMode(
                 new ClientGamemodeParameters
                 {
@@ -279,6 +280,7 @@ public class TimeTrialMultiplayerTests
             new[] { "alpha", "beta" },
             race.Client.HudState.Ghosts.Select(ghost => ghost.Name).ToArray()
         );
+        CollectionAssert.AreEqual(new[] { 20, 30 }, race.Client.HudState.Ghosts.Select(ghost => ghost.TotalTicks).ToArray());
 
         for (var i = 0; i < GamemodeUtils.CountdownInterval * 4; i++)
             race.Client.GameTick();
@@ -286,6 +288,33 @@ public class TimeTrialMultiplayerTests
         Assert.AreEqual(3, race.Client.HudState.TotalRacers);
         Assert.AreEqual(2, race.Client.HudState.Ghosts.Count);
         Assert.IsTrue(race.Client.Players.Skip(1).All(player => player.Car is not null));
+    }
+
+    [TestMethod]
+    public void LapSplits_GrowOnlyAtLapCompletionAndClearOnRestart()
+    {
+        using var race = new ClientRace(localSlot: 0, simulation: true, multiplayer: false, laps: 2);
+        var client = race.Client;
+        var car = client.ClientPlayer!.Car!;
+        var checkpoints = race.Context.CurrentStage.Checkpoints;
+        var splits = client.HudState.CompletedLapSplits;
+        Assert.IsEmpty(splits);
+
+        for (var lap = 0; lap < 2; lap++)
+        {
+            car.Position = checkpoints[0].Position;
+            client.GameTick();
+            Assert.HasCount(lap, splits);
+
+            car.Position = checkpoints[1].Position;
+            client.GameTick();
+            Assert.HasCount(lap + 1, splits);
+        }
+
+        Assert.IsGreaterThanOrEqualTo(splits[0], splits[1]);
+        Assert.AreEqual(splits[1], client.HudState.LapTime);
+        client.Reset();
+        Assert.IsEmpty(splits);
     }
 
     private static SavedTimeTrial Ghost(int ticks)

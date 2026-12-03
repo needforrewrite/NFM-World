@@ -410,6 +410,11 @@ coverage is `CarPhysicsArcadeHookTests` and `RocketArcadeBehaviourTests`.
 - **Online ghost uploads name archive content by its stored hash.** `TimeTrialIdentity.Resolve` returns
   `archive/<sha256>`'s hash directly and only packs local stock content; repacking a downloaded archive stage
   produced a different hash, so the submission could never find the asset it ran on.
+- **A stock car with paint or wheel artwork is still stock.** `TimeTrialIdentity.ResolveCar` repacks the recorded
+  car with the stock body poly colours, wheel polys, wheel rims and palette restored, and takes the stock hash only
+  when that repack is byte-identical — so stats, wheel fitment, boxes and collision data must all match. A user's
+  painted Radical One used to hash as a custom car, and the upload then waited for content that was never published;
+  `TimeTrialUploader` repairs such sidecars when an existing submission is retried.
 - **Ghost HUD** — the gamemode fills `HudStateData.Ghosts` with `HudGhostStanding` (race position, recorded ticks,
   split delta at the player's latest checkpoint). `RacePhase` copies them to `UiState.RaceState.Ghosts`; `RaceGhosts`
   draws the list outside the HUD skin, so every skin gets it. Deltas are positive when the ghost is ahead.

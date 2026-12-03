@@ -184,6 +184,7 @@ public class TimeTrialGamemode : PluginGamemode
             return true;
         _state = TimeTrialState.Unavailable;
         _timer.Reset();
+        HudState.CompletedLapSplits.Clear();
         HudState.CountdownTimer = 0;
         HudState.LapTime = 0;
         HudState.Position = 0;
@@ -291,14 +292,21 @@ public class TimeTrialGamemode : PluginGamemode
         if (ClientPlayer?.Car is { } car)
         {
             FixHoopHelper.HandleFixHoops(CurrentStage, car);
+
             if (CheckPointHelper.HandleCheckPoint(CurrentStage, car))
-                _current?.RecordSplit((long)_timer.Elapsed.TotalMilliseconds);
+            {
+                var elapsed = (long)_timer.Elapsed.TotalMilliseconds;
+                _current?.RecordSplit(elapsed);
+                if (car.CurrentCheckpoint == 0 && car.CurrentLap <= CurrentStage.Nlaps)
+                    HudState.CompletedLapSplits.Add((int)elapsed);
+            }
 
             car.Drive(CurrentStage);
 
             UpdateHudAndSounds(car);
             HudState.Lap = Math.Min(car.CurrentLap + 1, CurrentStage.Nlaps);
-            HudState.LapTime = (int)_timer.Elapsed.TotalMilliseconds;
+            HudState.LapTime = car.CurrentLap >= CurrentStage.Nlaps && HudState.CompletedLapSplits.Count > 0
+                ? HudState.CompletedLapSplits[^1] : (int)_timer.Elapsed.TotalMilliseconds;
 
             _current?.RecordTick(car);
             ApplyGhosts();
@@ -351,6 +359,7 @@ public class TimeTrialGamemode : PluginGamemode
         HudState.Lap = 1;
         HudState.TotalLaps = CurrentStage.Nlaps;
         HudState.LapTime = 0;
+        HudState.CompletedLapSplits.Clear();
         HudState.Speed = 0;
         HudState.CountdownTimer = _simulation ? 0 : _countdown;
         HudState.Position = 1;
@@ -521,7 +530,7 @@ public class TimeTrialGamemode : PluginGamemode
                 new HudGhostStanding(
                     ghost.Name,
                     ghostCar.Placement + 1,
-                    ghost.FinishTick ?? _tick,
+                    ghost.Replay.TickCount,
                     delta,
                     ghost.FinishTick is not null
                 )

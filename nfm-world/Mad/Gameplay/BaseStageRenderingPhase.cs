@@ -53,7 +53,7 @@ public abstract class BaseStageRenderingPhase : BasePhase
 
         // Re-entering an overlay resumes the same stage and pending loads.
         if (stageSource != null)
-            TakeStageFrom(stageSource, takeMusic: stageSource is not StageSelectPhase);
+            TakeStageFrom(stageSource, takeMusic: stageSource is not StageSelectionPhase);
         else if (StageName != null)
             LoadStage(StageName);
     }

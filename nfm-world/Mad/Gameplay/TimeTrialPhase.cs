@@ -25,16 +25,14 @@ namespace NFMWorld.Gameplay;
 /// ghosts to race, and starts the run. Everything here is host-side: the plugin receives the
 /// already-downloaded recordings and never touches the network.
 /// </summary>
-public sealed class TimeTrialPhase : BaseStageRenderingPhase
+public sealed class TimeTrialPhase : StageSelectionPhase
 {
     private const int MaxGhosts = 5;
 
     private readonly TimeTrialState _state = new();
     private readonly TimeTrialView.Actions _actions;
-    private readonly Action _close;
     private readonly ArchiveReplayClient _replays = new(ArchiveEndpoint.Url);
-    private readonly TimeTrialStageOption[] _stockStages;
-    private readonly AroundStageCamera _aroundStageCamera = new();
+    private readonly StageOption[] _stockStages;
     private readonly HashSet<int> _selectedRemote = [];
     private readonly Signal<bool> _showCarPicker = new(false);
 
@@ -43,7 +41,7 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
     private GarageController? _carPicker;
     private int _searchGeneration;
     private int _boardGeneration;
-    private TimeTrialStageOption? _selectedStage;
+    private StageOption? _selectedStage;
     private Rad3d? _selectedCar;
     private int? _nextStagePage;
     private string _archiveQuery = "";
@@ -52,9 +50,8 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
     private SavedTimeTrial? _localReplay;
     private IReadOnlyList<RemoteLeaderboardEntry> _remoteEntries = [];
 
-    public TimeTrialPhase(Action close)
+    public TimeTrialPhase()
     {
-        _close = close;
         _state.MaxGhosts.Value = MaxGhosts;
         _stockStages = GetStockStages();
         var cars = BackendGameSparker.cars[Collection.NFMM]
@@ -65,24 +62,35 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
         );
 
         _actions = new TimeTrialView.Actions(
-            StageSelected: SelectStage,
-            SearchChanged: OnSearchChanged,
-            OnlineSearch: query => _ = SearchOnlineAsync(query),
+            Picker: new StageSelectView.Actions(
+                CollectionSelected: SelectCollection,
+                StageSelected: SelectStage,
+                SearchChanged: OnSearchChanged,
+                Confirm: () => _state.Picker.BrowserOpen.Value = false,
+                Back: GameSparker.ReturnToMainMenu,
+                SourceSelected: SelectSource,
+                OnlineSearch: query => _ = SearchOnlineAsync(query)
+            ),
             MoreStages: () => _ = SearchOnlineAsync(_archiveQuery, _nextStagePage),
-            SourceSelected: SelectSource,
             ChangeCar: OpenCarPicker,
             ToggleGhost: ToggleGhost,
             WatchGhost: id => _ = WatchAsync(id),
             Play: Play,
-            Back: close
+            Back: GameSparker.ReturnToMainMenu
         );
 
-        RefreshStageList();
+        _state.Picker.Collections.Value = _stockStages.Select(stage => CollectionOf(stage.Id))
+            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
         var stage = _stockStages.FirstOrDefault(stage => stage.Id == MenuHistory.LastPlayed.Stage)
                     ?? _stockStages.FirstOrDefault(stage => stage.Id == MenuHistory.DefaultStage)
                     ?? _stockStages.FirstOrDefault();
+
         if (stage is not null)
+        {
+            _state.Picker.Collection.Value = CollectionOf(stage.Id);
+            RefreshStageList();
             SelectStage(stage.Id);
+        }
         else
             SelectSource(true);
     }
@@ -110,21 +118,6 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
         ]
     );
 
-    public override void GameTick()
-    {
-        base.GameTick();
-
-        if (CurrentStage != null)
-            _aroundStageCamera.AroundStage(Camera, CurrentStage.Backend);
-    }
-
-    internal void ActivatePreview()
-    {
-        Camera.Width = GameSparker.Game.Window.Width;
-        Camera.Height = GameSparker.Game.Window.Height;
-        CurrentStage?.Renderer.Activate();
-    }
-
     public override void KeyPressed(Key key, bool imguiWantsKeyboard, in Keys keys)
     {
         base.KeyPressed(key, imguiWantsKeyboard, keys);
@@ -139,7 +132,7 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
     {
         if (_carPicker is { } picker)
             picker.KeyRepeated(key, imguiWantsKeyboard, keys);
-        else if (key is Key.Up or Key.Down)
+        else if (key is Key.Up or Key.Down or Key.Left or Key.Right)
             KeyPressed(key, imguiWantsKeyboard, keys);
     }
 
@@ -167,10 +160,8 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
 
     protected override void OnStageLoaded()
     {
+        base.OnStageLoaded();
         var stage = CurrentStage!;
-        stage.FadeFromOverride = 9999999;
-        _aroundStageCamera.Reset();
-        _aroundStageCamera.AroundStage(Camera, stage.Backend);
         _state.StageLoading.Value = false;
         _state.StageReady.Value = stage.Backend.Checkpoints.Count > 0;
         _state.Laps.Value = stage.Backend.Nlaps;
@@ -178,9 +169,6 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
             && (!RadpackReader.IsArchiveId(option.Id) || string.IsNullOrWhiteSpace(option.Label))
             && !string.IsNullOrWhiteSpace(stage.Backend.Name))
             _state.StageName.Value = stage.Backend.Name;
-
-        if (GameSparker.CurrentPhase is MainMenuPhase)
-            ActivatePreview();
 
         if (!_state.StageReady.Value)
             _state.Status.Value = "This stage has no checkpoints.";
@@ -213,7 +201,7 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
         }
     }
 
-    private static TimeTrialStageOption[] GetStockStages()
+    private static StageOption[] GetStockStages()
     {
         const string prefix = "data/stages/";
         var files = typeof(StockCatalog).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
@@ -222,7 +210,7 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
         return (files ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries)
             .Select(path => path.Replace('\\', '/'))
             .Where(VFS.FileExists)
-            .Select(path => new TimeTrialStageOption(
+            .Select(path => new StageOption(
                 path[prefix.Length..path.LastIndexOf('.')],
                 (path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
                     ? MenuPreferences.GetStageName(VFS, path)
@@ -240,44 +228,63 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
 
     private void RefreshStageList()
     {
-        var query = _state.Search.Value.Trim();
-        _state.Stages.Value = _stockStages.Where(stage =>
-            stage.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || stage.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
+        var query = _state.Picker.Search.Value.Trim();
+        _state.Picker.Stages.Value = _stockStages.Where(stage =>
+            CollectionOf(stage.Id) == _state.Picker.Collection.Value
+            && (stage.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || stage.Id.Contains(query, StringComparison.OrdinalIgnoreCase))
         ).ToArray();
+    }
+
+    private void SelectCollection(string collection)
+    {
+        if (_state.Picker.OnlineSource.Value || _state.Picker.Collection.Value == collection || _state.Working.Value)
+
+            return;
+
+        _state.Picker.Collection.Value = collection;
+        RefreshStageList();
+        if (_state.Picker.Stages.Value.FirstOrDefault() is { } stage)
+            SelectStage(stage.Id);
     }
 
     private void OnSearchChanged(string query)
     {
-        _state.Search.Value = query;
-        if (!_state.OnlineSource.Value)
+        _state.Picker.Search.Value = query;
+        if (!_state.Picker.OnlineSource.Value)
             RefreshStageList();
     }
 
     private void SelectSource(bool online)
     {
-        if (_state.OnlineSource.Value == online)
+        if (_state.Picker.OnlineSource.Value == online)
 
             return;
 
         _searchCancellation?.Cancel();
         _searchGeneration++;
-        _state.OnlineSource.Value = online;
-        _state.Search.Value = "";
-        _state.StagesLoading.Value = false;
-        _state.SearchStatus.Value = "";
+        _state.Picker.OnlineSource.Value = online;
+        _state.Picker.Search.Value = "";
+        StageSelectView.ClearSearch();
+        _state.Picker.Busy.Value = false;
+        _state.Picker.Status.Value = "";
         _state.HasMoreStages.Value = false;
-        _state.Stages.Value = [];
+        _state.Picker.Stages.Value = [];
 
         if (online)
             _ = SearchOnlineAsync("");
         else
+        {
             RefreshStageList();
+            if (!_state.Picker.Stages.Value.Any(stage => stage.Id == _state.Picker.Selected.Value)
+                && _state.Picker.Stages.Value.FirstOrDefault() is { } stage)
+                SelectStage(stage.Id);
+        }
     }
 
     private async Task SearchOnlineAsync(string query, int? after = null)
     {
-        if (!_state.OnlineSource.Value || (after.HasValue && _state.StagesLoading.Value))
+        if (!_state.Picker.OnlineSource.Value || (after.HasValue && _state.Picker.Busy.Value))
 
             return;
 
@@ -286,15 +293,15 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
         _searchCancellation?.Dispose();
         var cancellation = _searchCancellation = new CancellationTokenSource();
         var generation = ++_searchGeneration;
-        _state.StagesLoading.Value = true;
-        _state.SearchStatus.Value = "";
+        _state.Picker.Busy.Value = true;
+        _state.Picker.Status.Value = "";
 
         if (!after.HasValue)
         {
             _archiveQuery = query;
             _nextStagePage = null;
             _state.HasMoreStages.Value = false;
-            _state.Stages.Value = [];
+            _state.Picker.Stages.Value = [];
         }
 
         try
@@ -308,34 +315,34 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
 
             var stages = page.Items
                 .Where(item => item.Eligible && ContentHashes.IsCanonical(item.ContentHash))
-                .Select(item => new TimeTrialStageOption(
+                .Select(item => new StageOption(
                     RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
                     item.Name,
                     item.AuthorByline
                 ));
-            _state.Stages.Value = _state.Stages.Value.Concat(stages).DistinctBy(stage => stage.Id).ToArray();
+            _state.Picker.Stages.Value = _state.Picker.Stages.Value.Concat(stages).DistinctBy(stage => stage.Id).ToArray();
             _nextStagePage = page.NextCursor;
             _state.HasMoreStages.Value = _nextStagePage.HasValue;
-            if (_selectedStage is null && _state.Stages.Value.FirstOrDefault() is { } first)
+            if (_selectedStage is null && _state.Picker.Stages.Value.FirstOrDefault() is { } first)
                 SelectStage(first.Id);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
             await LoadingWork.NextFrame;
             if (generation == _searchGeneration)
-                _state.SearchStatus.Value = "Could not reach the Archive. Try again.";
+                _state.Picker.Status.Value = "Could not reach the Archive. Try again.";
         }
         finally
         {
             await LoadingWork.NextFrame;
             if (generation == _searchGeneration)
-                _state.StagesLoading.Value = false;
+                _state.Picker.Busy.Value = false;
         }
     }
 
     private void SelectStage(string stage)
     {
-        if (_state.Working.Value || _state.Stages.Value.FirstOrDefault(option => option.Id == stage) is not { } option)
+        if (_state.Working.Value || _state.Picker.Stages.Value.FirstOrDefault(option => option.Id == stage) is not { } option)
 
             return;
 
@@ -344,7 +351,7 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
             return;
 
         _selectedStage = option;
-        _state.SelectedStage.Value = stage;
+        _state.Picker.Selected.Value = stage;
         _state.StageName.Value = option.Label;
         _state.StageAuthor.Value = option.Subtitle ?? "";
         _state.Status.Value = "";
@@ -632,7 +639,6 @@ public sealed class TimeTrialPhase : BaseStageRenderingPhase
             MenuHistory.Remember(stage, identity);
             var race = new RacePhase(stage, factory, players, host, stageSource: this);
             race.Exited += (_, _) => GameSparker.PopGroup(PhaseManager.Groups.Event);
-            _close();
             GameSparker.Phases.ReplaceGroup(race, PhaseManager.Groups.Event);
         }
         catch (Exception ex)
