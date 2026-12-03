@@ -284,13 +284,14 @@ public class StageParityDirectiveTests
     }
 
     [TestMethod]
-    public void ShippedStage_DescriptionParsesFromItsRealFile()
+    public void RealStageFile_DescriptionParsesThroughTheVfs()
     {
-        var loader = new StageLoader("challenges/mind_breaker");
+        // The fixture is the file an editor save produces; no shipped stage carries a briefing.
+        var loader = new StageLoader("parity/briefing");
 
         Assert.AreEqual(StageLoader.MaxDescriptionLines, loader.Description.Count);
-        StringAssert.Contains(loader.Description[0], "break your mind");
-        StringAssert.Contains(loader.Description[4], "GlowMaster78");
+        Assert.AreEqual("A stage saved to disk keeps its briefing.", loader.Description[0]);
+        Assert.AreEqual("Five", loader.Description[4]);
     }
 
     [TestMethod]

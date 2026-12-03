@@ -107,6 +107,11 @@
         </Plugin>
     </ItemGroup>
 
+    <ItemGroup>
+        <!-- A real stage file for the description-parsing test; shipped stages carry no briefing. -->
+        <None Update="data\stages\parity\briefing.txt" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
     <Import Project="..\Plugin.Plugins.targets"/>
 
 </Project>

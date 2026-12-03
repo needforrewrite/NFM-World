@@ -1,0 +1,6 @@
+name(Parity Briefing)
+snap(-5,-5,20)
+sky(195,210,390)
+fog(205,205,255)
+ground(205,220,240)
+desc(A stage saved to disk keeps its briefing.\nSecond line\nThird line\nFourth line\nFive\nSixth line is dropped)
