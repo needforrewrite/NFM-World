@@ -263,6 +263,55 @@ public class AssetEndpointTests
     }
 
     [TestMethod]
+    public async Task Search_FiltersByCreator_FromTheAuthorFieldAndTheAtShorthand()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var client = factory.CreateClient();
+        var stage = NewAsset("Artist course", AssetType.Stage, Hash('a'));
+        var car = NewAsset("Artist car", AssetType.Car, Hash('b'));
+        var foreign = NewAsset("Other course", AssetType.Stage, Hash('c'));
+        await SeedAsync(factory, stage, car, foreign);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var other = new User { Username = "otherperson", UsernameNormalized = "otherperson" };
+            db.Users.Add(other);
+            await db.SaveChangesAsync();
+            db.Assets.Single(asset => asset.Id == foreign.Id).OwnerId = other.Id;
+            await db.SaveChangesAsync();
+        }
+
+        static int[] Ids(JsonElement page) => page.GetProperty("items").EnumerateArray()
+            .Select(item => item.GetProperty("id").GetInt32()).Order().ToArray();
+
+        CollectionAssert.AreEquivalent(
+            new[] { stage.Id, car.Id }.Order().ToArray(),
+            Ids(await client.GetFromJsonAsync<JsonElement>("/assets/search?author=ARTIST"))
+        );
+        CollectionAssert.AreEquivalent(
+            new[] { car.Id },
+            Ids(await client.GetFromJsonAsync<JsonElement>("/assets/search?author=artist&type=Car"))
+        );
+        CollectionAssert.AreEquivalent(
+            new[] { stage.Id, car.Id }.Order().ToArray(),
+            Ids(await client.GetFromJsonAsync<JsonElement>("/assets/search?query=%40artist"))
+        );
+        CollectionAssert.AreEquivalent(
+            new[] { stage.Id },
+            Ids(await client.GetFromJsonAsync<JsonElement>("/assets/search?query=%40artist&type=Stage"))
+        );
+
+        var browse = await client.GetStringAsync("/browse?author=ARTIST");
+        StringAssert.Contains(browse, "Artist course");
+        StringAssert.Contains(browse, "Artist car");
+        Assert.IsFalse(browse.Contains("Other course"));
+        var shorthand = await client.GetStringAsync("/browse?query=%40artist");
+        StringAssert.Contains(shorthand, "Artist course");
+        Assert.IsFalse(shorthand.Contains("Other course"));
+    }
+
+    [TestMethod]
     public async Task Browse_PageLinksKeepFiltersAndVisitEachMatchingUploadInOrder()
     {
         using var factory = new ArchiveAppFactory();
@@ -278,8 +327,19 @@ public class AssetEndpointTests
         var hidden = NewAsset("Hidden", AssetType.Stage, Hash('a'), isPublic: false);
         var otherType = NewAsset("Other type", AssetType.Car, Hash('b'));
         var otherTag = NewAsset("Other tag", AssetType.Stage, Hash('c'));
-        hidden.Description = otherType.Description = "#Rally";
-        await SeedAsync(factory, [.. matches, hidden, otherType, otherTag]);
+        var foreign = NewAsset("Other author", AssetType.Stage, Hash('d'));
+        hidden.Description = otherType.Description = foreign.Description = "#Rally";
+        await SeedAsync(factory, [.. matches, hidden, otherType, otherTag, foreign]);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var other = new User { Username = "otherperson", UsernameNormalized = "otherperson" };
+            db.Users.Add(other);
+            await db.SaveChangesAsync();
+            db.Assets.Single(asset => asset.Id == foreign.Id).OwnerId = other.Id;
+            await db.SaveChangesAsync();
+        }
 
         static int[] CardIds(string html) => Regex.Matches(html, "href=\"/asset/(\\d+)\"")
             .Select(match => int.Parse(match.Groups[1].Value)).ToArray();
@@ -292,7 +352,7 @@ public class AssetEndpointTests
             return WebUtility.HtmlDecode(link.Groups[1].Value);
         }
 
-        const string url = "/browse?query=%23Rally&type=Stage";
+        const string url = "/browse?query=%23Rally&type=Stage&author=artist";
         var first = await client.GetStringAsync(url);
         var second = await client.GetStringAsync(PageLink(first, "next"));
         var last = await client.GetStringAsync(PageLink(second, "next"));

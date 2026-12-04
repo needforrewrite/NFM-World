@@ -9,6 +9,7 @@ public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options, Ass
     private const int PageSize = 24;
 
     [BindProperty(SupportsGet = true)] public string? Query { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Author { get; set; }
     [BindProperty(SupportsGet = true)] public string? Type { get; set; }
     [BindProperty(SupportsGet = true)] public int? After { get; set; }
 
@@ -33,7 +34,12 @@ public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options, Ass
     {
         await ResolveAccountAsync();
 
+        (Query, Author) = AssetSearch.Parse(Query, Author);
+
         var q = Db.Assets.Listed().AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(Author))
+            q = q.AuthoredBy(Author);
 
         if (!string.IsNullOrWhiteSpace(Query))
         {
@@ -53,7 +59,10 @@ public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options, Ass
         {
             var newerCount = await q.CountAsync(a => a.Id >= after, cancellationToken);
 
-            return RedirectToPage("/Browse", new { p = newerCount / PageSize + 1, query = Query, type = Type });
+            return RedirectToPage(
+                "/Browse",
+                new { p = newerCount / PageSize + 1, query = Query, type = Type, author = Author }
+            );
         }
 
         TotalAssets = await q.CountAsync(cancellationToken);

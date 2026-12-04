@@ -486,7 +486,7 @@ public static partial class GarageView
             text: () => UiState.Garage.SearchQuery.Value,
             onchange: value => UiState.Garage.SearchQuery.Value = value,
             placeholder: () => UiState.Garage.OnlineSource.Value
-                ? "Search the archive, Enter to load..."
+                ? "Search archive or @creator..."
                 : "Search cars...",
             // Enter picks the first match; online it runs the archive search.
             onsubmit: _ =>

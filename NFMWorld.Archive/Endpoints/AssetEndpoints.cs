@@ -226,7 +226,7 @@ public static class AssetEndpoints
         assets.MapGet(
             "/search",
             async (
-                ArchiveDbContext db, string? query, string? type, int? limit, int? after,
+                ArchiveDbContext db, string? query, string? type, string? author, int? limit, int? after,
                 CancellationToken ct
             ) =>
             {
@@ -242,9 +242,14 @@ public static class AssetEndpoints
 
                 var pageSize = Math.Clamp(limit ?? 50, 1, MaxSearchLimit);
 
+                (query, author) = AssetSearch.Parse(query, author);
+
                 var q = db.Assets.Listed();
                 if (kind is { } filter)
                     q = q.Where(a => (byte)a.Type == filter);
+
+                if (!string.IsNullOrWhiteSpace(author))
+                    q = q.AuthoredBy(author);
 
                 if (!string.IsNullOrWhiteSpace(query))
                 {

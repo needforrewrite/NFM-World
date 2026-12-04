@@ -12,7 +12,10 @@
     }
 </header>
 
-<h2>Published assets</h2>
+<div class="section-toolbar">
+    <h2>Published assets</h2>
+    <a role="button" class="secondary outline" asp-page="/Browse" asp-route-author="@Model.Profile.Username">View assets</a>
+</div>
 @if (Model.Assets.Count == 0)
 {
     <p class="muted">No public uploads.</p>

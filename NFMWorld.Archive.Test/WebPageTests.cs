@@ -1188,6 +1188,13 @@ public class WebPageTests
         StringAssert.Contains(profile, "Visible course");
         Assert.IsFalse(profile.Contains("Hidden course"));
         Assert.IsFalse(profile.Contains("Pending course"));
+        StringAssert.Contains(profile, "author=artist");
+        StringAssert.Contains(profile, "View assets");
+        var authoredBrowse = await visitor.GetStringAsync("/browse?author=artist");
+        StringAssert.Contains(authoredBrowse, "Visible course");
+        Assert.IsFalse(authoredBrowse.Contains("Hidden course"));
+        Assert.IsFalse(authoredBrowse.Contains("Pending course"));
+        Assert.IsFalse(authoredBrowse.Contains("Ordinary course"));
 
         var detail = await visitor.GetStringAsync($"/asset/{publicId}");
         StringAssert.Contains(detail, $"href=\"/profile/{profileId}\"");

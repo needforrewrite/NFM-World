@@ -962,6 +962,11 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   public uploads). `/browse` and the account page link there; `/assets/{hash}` stays the download endpoint the game
   fetches, so the page renders only rows that endpoint would serve (`IsPublic && !IsTakedown`, otherwise 404). No
   schema change: it reads the existing `Assets` row.
+- **Creator filtering.** `/browse` has a Creator field and also reads a leading `@username` in the search box;
+  `/assets/search` takes `author=` and the same shorthand, which is how the game's online stage and car search narrows
+  to one creator. A profile's **View assets** button links to `/browse?author=<username>`. The match is the folded
+  `UsernameNormalized` of a live account, so it is case/width-insensitive and never reaches a deleted account's
+  uploads. `AssetSearch` owns both the shorthand parse and the query filter so the page and the API cannot drift.
 - **Preview in 3D.** `/asset/{id}` frames the upload's preview in an `<iframe>` and each `/browse` row keeps a small
   `3D` link (`AssetPreview.Url`), for the kinds that have a view: `Stage` opens `preview=stage`,
   `Car`/`StagePiece`/`Wheel` open `preview=model`, everything else gets no frame. Both are gated on
@@ -1530,6 +1535,9 @@ Added with the archive/content work; read this before touching content loading, 
   prepare. The lobby's create page uses the same compact selector over
   `UiState.Lobby.CreateStages`, so it offers both sources: LOCAL is the accepted shipped stages,
   ONLINE searches the archive and carries the author; a typed archive id is still accepted.
+  An online search that starts with `@` is a creator filter, e.g. `@ACV`, handled by the archive's
+  `/assets/search` (`author=`) rather than the client, so the stage, car and stage-part searches all
+  get it from the one box.
 - **Content cache** — `ContentCache.Mount()` is called before `ArchiveMount`; prepared assets only
   appear after hash verification and typed decode, through a temp-file rename. Synchronous loaders
   read `archive/<sha256>` from the mount; `PrepareAsync` coalesces duplicate downloads and a corrupt

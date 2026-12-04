@@ -9,8 +9,10 @@
 <div class="browse-layout">
     <aside class="browse-filters" aria-label="Browse filters">
         <form method="get" action="/browse">
-            <label for="browse-query">Search by name or hashtag</label>
+            <label for="browse-query">Search by name, hashtag or @@creator</label>
             <input id="browse-query" name="query" type="search" value="@Model.Query" placeholder="Search uploads" />
+            <label for="browse-author">Creator</label>
+            <input id="browse-author" name="author" type="search" value="@Model.Author" placeholder="Username" />
             <label for="browse-type">Asset type</label>
             <select id="browse-type" name="type">
                 <option value="">All types</option>
@@ -20,7 +22,7 @@
                 }
             </select>
             <button type="submit">Search</button>
-            @if (!string.IsNullOrWhiteSpace(Model.Query) || !string.IsNullOrWhiteSpace(Model.Type))
+            @if (!string.IsNullOrWhiteSpace(Model.Query) || !string.IsNullOrWhiteSpace(Model.Author) || !string.IsNullOrWhiteSpace(Model.Type))
             {
                 <a class="browse-clear" asp-page="/Browse">Clear filters</a>
             }
