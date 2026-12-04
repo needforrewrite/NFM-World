@@ -21,8 +21,15 @@ public static class AssetSocial
 
     public static string RatingLabel(int upvotes, int downvotes)
         => upvotes + downvotes < MinimumRatingVotes
-            ? $"Rating pending · {upvotes + downvotes} of {MinimumRatingVotes} votes"
-            : $"{Stars(upvotes, downvotes).ToString("0.0", CultureInfo.InvariantCulture)} out of 5 stars · {upvotes + downvotes} votes";
+            ? "Unrated"
+            : $"{Stars(upvotes, downvotes).ToString("0.0", CultureInfo.InvariantCulture)} out of 5 stars";
+
+    public static string VoteCountLabel(int upvotes, int downvotes)
+    {
+        var count = upvotes + downvotes;
+
+        return count == 1 ? "1 vote" : $"{count} votes";
+    }
 
     public static string ReasonLabel(ReportReason reason) => reason switch
     {

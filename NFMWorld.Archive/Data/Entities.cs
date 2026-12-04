@@ -62,6 +62,14 @@ public sealed class User
     public string? AvatarContentType { get; set; }
     public DateTimeOffset? AvatarUpdatedAt { get; set; }
 
+    public void ClearAvatar()
+    {
+        AvatarHash = null;
+        AvatarStoragePath = null;
+        AvatarContentType = null;
+        AvatarUpdatedAt = null;
+    }
+
     public List<Session> Sessions { get; set; } = [];
     public List<ExternalLogin> ExternalLogins { get; set; } = [];
     public List<TimeTrial> TimeTrials { get; set; } = [];

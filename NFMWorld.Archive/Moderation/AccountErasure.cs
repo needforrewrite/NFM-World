@@ -48,10 +48,7 @@ public static class AccountErasure
         target.MutedUntil = null;
         target.MuteReason = null;
         target.Bio = null;
-        target.AvatarHash = null;
-        target.AvatarStoragePath = null;
-        target.AvatarContentType = null;
-        target.AvatarUpdatedAt = null;
+        target.ClearAvatar();
         target.SecurityStamp++;
         target.DeletionRequestedAt = null;
         target.DeletedAt = now;

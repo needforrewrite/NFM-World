@@ -28,6 +28,10 @@
 <p><a href="/browse">← Back to browse</a></p>
 
 <div class="asset-body">
+    <div class="rating-summary">
+        <partial name="_AssetRatingStars" model="Model.Asset" />
+        <span class="muted">@NFMWorld.Archive.Data.AssetSocial.VoteCountLabel(Model.Asset!.UpvoteCount, Model.Asset.DownvoteCount)</span>
+    </div>
     <header class="asset-header">
         <h1>@Model.Asset!.Name</h1>
         <span class="asset-kind">@Model.Asset.Type</span>
@@ -90,7 +94,7 @@
 
     @if (Model.Preview is null)
     {
-        <partial name="_AssetRating" model="Model" />
+        <partial name="_AssetVoting" model="Model" />
     }
 
     <p class="asset-actions">
@@ -139,7 +143,7 @@
     }
     @if (Model.Preview is not null)
     {
-        <partial name="_AssetRating" model="Model" />
+        <partial name="_AssetVoting" model="Model" />
     }
 }
 

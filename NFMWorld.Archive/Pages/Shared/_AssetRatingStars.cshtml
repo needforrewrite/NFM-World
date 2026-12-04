@@ -7,7 +7,7 @@
     var fill = (stars * 20).ToString("0.##", CultureInfo.InvariantCulture) + "%";
 }
 
-<span class="asset-rating-stars" role="img" aria-label="@label" title="@label">
+<span class="asset-rating-stars" role="img" aria-label="@label" title="@AssetSocial.VoteCountLabel(Model.UpvoteCount, Model.DownvoteCount)">
     <span aria-hidden="true">★★★★★</span>
     <span class="asset-rating-stars-fill" aria-hidden="true" style="width: @fill">★★★★★</span>
 </span>

@@ -220,6 +220,102 @@ public class SocialFeaturesTests
     }
 
     [TestMethod]
+    public async Task ModeratorsCanRemoveAProfilePicture_WithoutDeletingSharedBytes()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var moderator = Browser(factory);
+        using var visitor = Browser(factory);
+        await SignUpAsync(moderator, "reviewer");
+        await SignUpAsync(visitor, "visitor");
+        await SetRoleAsync(factory, "reviewer", UserRole.Moderator);
+
+        var storage = factory.Services.GetRequiredService<FileStorage>();
+        var stored = await storage.PutAsync(TinyPng, CancellationToken.None);
+
+        User WithAvatar(string name, UserRole role) => new()
+        {
+            Username = name,
+            UsernameNormalized = name,
+            Role = role,
+            AvatarHash = stored.Hash,
+            AvatarStoragePath = stored.RelativePath,
+            AvatarContentType = "image/png",
+            AvatarUpdatedAt = DateTimeOffset.UtcNow
+        };
+
+        var target = WithAvatar("target", UserRole.Admin);
+        var other = WithAvatar("other", UserRole.User);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            db.Users.AddRange(target, other);
+            await db.SaveChangesAsync();
+        }
+
+        var profile = $"/profile/{target.Id}";
+        var avatarUrl = $"{profile}/avatar?v={stored.Hash}";
+        var moderatorPage = await moderator.GetStringAsync(profile);
+        StringAssert.Contains(moderatorPage, "Remove profile picture");
+        Assert.IsFalse((await visitor.GetStringAsync(profile)).Contains("Remove profile picture", StringComparison.Ordinal));
+        using var original = await visitor.GetAsync(avatarUrl);
+        Assert.AreEqual(HttpStatusCode.OK, original.StatusCode);
+        Assert.IsTrue(original.Headers.CacheControl?.NoCache == true);
+        Assert.IsNotNull(original.Headers.ETag);
+
+        var denied = await PostFormAsync(
+            visitor,
+            $"{profile}?handler=RemoveAvatar",
+            "/profile/edit",
+            new() { ["avatarHash"] = stored.Hash }
+        );
+        Assert.AreEqual(HttpStatusCode.NotFound, denied.StatusCode);
+        var stale = await PostFormAsync(
+            moderator,
+            $"{profile}?handler=RemoveAvatar",
+            profile,
+            new() { ["avatarHash"] = new string('0', 64) }
+        );
+        Assert.AreEqual(HttpStatusCode.Redirect, stale.StatusCode);
+        StringAssert.Contains(await moderator.GetStringAsync(profile), "The profile picture changed.");
+        Assert.AreEqual(HttpStatusCode.OK, (await visitor.GetAsync(avatarUrl)).StatusCode);
+
+        var removed = await PostFormAsync(
+            moderator,
+            $"{profile}?handler=RemoveAvatar",
+            profile,
+            new() { ["avatarHash"] = stored.Hash }
+        );
+        Assert.AreEqual(HttpStatusCode.Redirect, removed.StatusCode);
+        var cleared = await moderator.GetStringAsync(profile);
+        StringAssert.Contains(cleared, "Profile picture removed.");
+        StringAssert.Contains(cleared, "avatar-placeholder");
+        Assert.IsFalse(cleared.Contains("Remove profile picture", StringComparison.Ordinal));
+        using var revalidate = new HttpRequestMessage(HttpMethod.Get, avatarUrl);
+        revalidate.Headers.IfNoneMatch.Add(original.Headers.ETag!);
+        Assert.AreEqual(HttpStatusCode.NotFound, (await visitor.SendAsync(revalidate)).StatusCode);
+        Assert.AreEqual(HttpStatusCode.OK, (await visitor.GetAsync($"/profile/{other.Id}/avatar")).StatusCode);
+        Assert.IsTrue(storage.Exists(stored.RelativePath));
+
+        var otherProfile = $"/profile/{other.Id}";
+        var lastRemoved = await PostFormAsync(
+            moderator,
+            $"{otherProfile}?handler=RemoveAvatar",
+            otherProfile,
+            new() { ["avatarHash"] = stored.Hash }
+        );
+        Assert.AreEqual(HttpStatusCode.Redirect, lastRemoved.StatusCode);
+        Assert.IsFalse(storage.Exists(stored.RelativePath));
+
+        using var auditScope = factory.Services.CreateScope();
+        var auditDb = auditScope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        var action = auditDb.ModerationActions.Single(row => row.TargetUserId == target.Id);
+        Assert.AreEqual(ModerationActionKind.RemoveAvatar, action.Action);
+        Assert.AreEqual("reviewer", action.ActorName);
+        Assert.AreEqual(UserRole.Admin, auditDb.Users.Single(user => user.Id == target.Id).Role);
+    }
+
+    [TestMethod]
     public async Task Votes_AreOnePerAccount_AndStarsAppearAtFiveVotes()
     {
         using var factory = new ArchiveAppFactory { GamePreviewUrl = "https://game.example" };
@@ -240,9 +336,17 @@ public class SocialFeaturesTests
         Assert.AreEqual(HttpStatusCode.Redirect, ownerVote.StatusCode);
         var ownerPage = await owner.GetStringAsync($"/asset/{assetId}");
         StringAssert.Contains(ownerPage, "You cannot rate your own upload.");
-        StringAssert.Contains(ownerPage, "0 of 5 votes");
+        StringAssert.Contains(ownerPage, ">0 votes</span>");
 
-        var firstVote = await PostFormAsync(first, $"/asset/{assetId}?handler=Vote&value=1", $"/asset/{assetId}", []);
+        var firstVote = await PostFormAsync(
+            first,
+            $"/asset/{assetId}?handler=Vote",
+            $"/asset/{assetId}",
+            new()
+            {
+                ["value"] = "1"
+            }
+        );
         Assert.AreEqual(HttpStatusCode.Redirect, firstVote.StatusCode, await firstVote.Content.ReadAsStringAsync());
 
         using (var voteScope = factory.Services.CreateScope())
@@ -253,9 +357,16 @@ public class SocialFeaturesTests
         }
 
         var afterUp = await first.GetStringAsync($"/asset/{assetId}");
-        StringAssert.Contains(afterUp, "1 of 5 votes");
+        StringAssert.Contains(afterUp, ">1 vote</span>");
+        Assert.IsFalse(afterUp.Contains("of 5 votes", StringComparison.Ordinal));
         StringAssert.Contains(afterUp, "style=\"width: 0%\"");
-        StringAssert.Contains(afterUp, "aria-pressed=\"true\" aria-label=\"Thumbs up");
+        var detailStars = afterUp.IndexOf("class=\"asset-rating-stars\"", StringComparison.Ordinal);
+        var detailTitle = afterUp.IndexOf("<h1>Rated course</h1>", StringComparison.Ordinal);
+        Assert.IsTrue(detailStars >= 0 && detailTitle > detailStars);
+        var voteForm = Regex.Match(afterUp, """<form\b[^>]*class="rating-actions"[^>]*>([\s\S]*?)</form>""");
+        Assert.IsTrue(voteForm.Success);
+        StringAssert.Contains(voteForm.Value, "aria-pressed=\"true\" aria-label=\"Thumbs up\"");
+        StringAssert.Contains(voteForm.Value, "aria-label=\"Thumbs down\"");
         await AssertBrowseStarsAsync("0%");
 
         using (var seedScope = factory.Services.CreateScope())
@@ -286,7 +397,7 @@ public class SocialFeaturesTests
         }
 
         var afterFourthVote = await first.GetStringAsync($"/asset/{assetId}");
-        StringAssert.Contains(afterFourthVote, "4 of 5 votes");
+        StringAssert.Contains(afterFourthVote, ">4 votes</span>");
         StringAssert.Contains(afterFourthVote, "style=\"width: 0%\"");
 
         await PostFormAsync(second, $"/asset/{assetId}?handler=Vote&value=1", $"/asset/{assetId}", []);
@@ -303,7 +414,7 @@ public class SocialFeaturesTests
         // Pressing the same thumb removes the vote.
         await PostFormAsync(first, $"/asset/{assetId}?handler=Vote&value=-1", $"/asset/{assetId}", []);
         var removed = await first.GetStringAsync($"/asset/{assetId}");
-        StringAssert.Contains(removed, "4 of 5 votes");
+        StringAssert.Contains(removed, ">4 votes</span>");
         StringAssert.Contains(removed, "style=\"width: 0%\"");
 
         using var finalScope = factory.Services.CreateScope();

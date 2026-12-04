@@ -66,6 +66,9 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
 
             return new ModerationOutcome(false, "Your account is banned.", null);
 
+        if (request.Action == ModerationActionKind.RemoveAvatar)
+            return await RemoveAvatarAsync(actor, request, http, ct);
+
         var target = await db.Users.FirstOrDefaultAsync(u => u.Id == request.TargetUserId, ct);
 
         if (target is null)
@@ -295,6 +298,53 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
             ct
         );
         await db.SaveChangesAsync(ct);
+
+        return new ModerationOutcome(true, null, target);
+    }
+
+    private async Task<ModerationOutcome> RemoveAvatarAsync(
+        User actor,
+        ModerationRequest request,
+        HttpContext http,
+        CancellationToken ct
+    )
+    {
+        if (!actor.IsModerator)
+            return new ModerationOutcome(false, "This needs a moderator.", null);
+
+        var users = db.Users.Where(user => user.Id == request.TargetUserId && user.DeletedAt == null);
+        var target = await users.AsNoTracking().FirstOrDefaultAsync(ct);
+
+        if (target is null)
+            return new ModerationOutcome(false, "No such account.", null);
+        if (target.AvatarStoragePath is not { } path)
+            return new ModerationOutcome(true, null, target);
+        if (target.AvatarHash != request.Argument)
+            return new ModerationOutcome(false, "The profile picture changed. Review it before removing it.", target);
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            var updated = await users
+                .Where(user => user.AvatarStoragePath == path && user.AvatarHash == request.Argument)
+                .ExecuteUpdateAsync(
+                    update => update
+                        .SetProperty(user => user.AvatarHash, (string?)null)
+                        .SetProperty(user => user.AvatarStoragePath, (string?)null)
+                        .SetProperty(user => user.AvatarContentType, (string?)null)
+                        .SetProperty(user => user.AvatarUpdatedAt, (DateTimeOffset?)null),
+                    ct
+                );
+
+            if (updated == 0)
+                return new ModerationOutcome(false, "The profile picture changed. Review it before removing it.", target);
+
+            await WriteAuditAsync(actor, target, request, http, expiresAt: null, ct);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+
+        await storage.DeleteIfUnreferencedAsync(path, db, ct);
+        target.ClearAvatar();
 
         return new ModerationOutcome(true, null, target);
     }

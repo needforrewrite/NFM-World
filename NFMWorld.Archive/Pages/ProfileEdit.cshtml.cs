@@ -78,12 +78,7 @@ public sealed class ProfileEditModel(ArchiveDbContext db, FileStorage storage, A
         }
 
         if (RemoveAvatar)
-        {
-            Account!.AvatarHash = null;
-            Account.AvatarStoragePath = null;
-            Account.AvatarContentType = null;
-            Account.AvatarUpdatedAt = null;
-        }
+            Account!.ClearAvatar();
 
         Account!.Bio = string.IsNullOrWhiteSpace(bio) ? null : bio;
         await Db.SaveChangesAsync();

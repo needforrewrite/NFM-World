@@ -1322,6 +1322,11 @@ td form {
     margin-left: auto;
 }
 
+.profile-actions form {
+    width: fit-content;
+    margin: 0;
+}
+
 .profile-bio {
     max-width: 60rem;
     white-space: pre-wrap;
@@ -1353,12 +1358,16 @@ td form {
     margin-block: 1rem;
 }
 
-.asset-rating {
+.asset-voting {
+    margin-block: 0.75rem;
+    font-size: 0.85rem;
+}
+
+.rating-summary {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 0.45rem 0.8rem;
-    margin-block: 0.9rem;
+    gap: 0.45rem;
+    margin-bottom: 0.45rem;
     font-size: 0.85rem;
 }
 
@@ -1378,30 +1387,27 @@ td form {
     color: #f6c978;
 }
 
-.rating-summary,
 .rating-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-}
-
-.asset-rating p,
-.rating-actions button {
+    display: inline-flex;
+    gap: 0.35rem;
+    width: fit-content;
     margin: 0;
 }
 
-.asset-rating [role="status"] {
-    flex-basis: 100%;
+.asset-voting p {
+    margin: 0;
+}
+
+.asset-voting .rating-actions + p {
+    margin-top: 0.45rem;
 }
 
 .rating-actions button {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35em;
-    min-width: 2.75rem;
-    padding: 0.3rem 0.55rem;
+    width: 2.5rem;
+    height: 2.25rem;
+    padding: 0;
+    margin: 0;
     font-size: inherit;
-    font-variant-numeric: tabular-nums;
 }
 
 .rating-thumb {
@@ -1409,7 +1415,6 @@ td form {
     filter: grayscale(1);
 }
 
-.rating-actions form,
 .comment-actions form {
     margin: 0;
 }

@@ -2,6 +2,7 @@ using Altcha.AspNetCore;
 using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Net.Http.Headers;
 using NFMWorld.Archive;
 using NFMWorld.Archive.Auth;
 using NFMWorld.Archive.Cache;
@@ -221,19 +222,21 @@ app.MapGet(
     "/profile/{id:int}/avatar",
     async (int id, ArchiveDbContext db, FileStorage storage, HttpContext http, CancellationToken ct) =>
     {
+        http.Response.Headers.CacheControl = "public, no-cache";
         var avatar = await db.Users.AsNoTracking()
             .Where(user => user.Id == id && user.DeletedAt == null && user.AvatarStoragePath != null)
-            .Select(user => new { user.AvatarStoragePath, user.AvatarContentType })
+            .Select(user => new { user.AvatarStoragePath, user.AvatarContentType, user.AvatarHash })
             .FirstOrDefaultAsync(ct);
 
         if (avatar?.AvatarStoragePath is not { } path || storage.OpenRead(path) is not { } stream)
 
             return Results.NotFound();
 
-        http.Response.Headers.CacheControl = "public, max-age=86400";
         http.Response.Headers["X-Content-Type-Options"] = "nosniff";
 
-        return Results.File(stream, avatar.AvatarContentType ?? "application/octet-stream");
+        var entityTag = avatar.AvatarHash is { } hash ? new EntityTagHeaderValue($"\"{hash}\"") : null;
+
+        return Results.File(stream, avatar.AvatarContentType ?? "application/octet-stream", entityTag: entityTag);
     }
 );
 app.MapListEndpoints();

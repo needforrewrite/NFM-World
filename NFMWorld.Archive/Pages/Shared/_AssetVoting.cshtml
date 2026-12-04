@@ -1,0 +1,39 @@
+@model NFMWorld.Archive.Pages.AssetDetailModel
+@{
+    var asset = Model.Asset!;
+    var canVote = Model.IsSignedIn && Model.Account!.Id != asset.OwnerId;
+}
+
+@if (canVote || !Model.IsSignedIn || Model.RatingMessage is not null)
+{
+    <section id="ratings" class="asset-voting" aria-label="Voting" tabindex="-1">
+        @if (canVote)
+        {
+            (int Value, string Label, string Icon)[] votes =
+            [
+                (1, "Thumbs up", "👍︎"),
+                (-1, "Thumbs down", "👎︎")
+            ];
+            <form method="post" asp-page="/AssetDetail" asp-page-handler="Vote" asp-route-id="@asset.Id"
+                  class="rating-actions" aria-label="Vote on this upload">
+                @foreach (var vote in votes)
+                {
+                    var selected = Model.ViewerVote == vote.Value;
+                    <button type="submit" name="value" value="@vote.Value" class="@(selected ? "" : "secondary outline")"
+                            aria-pressed="@(selected ? "true" : "false")" aria-label="@vote.Label" title="@vote.Label">
+                        <span class="rating-thumb" aria-hidden="true">@vote.Icon</span>
+                    </button>
+                }
+            </form>
+        }
+        else if (!Model.IsSignedIn)
+        {
+            var returnUrl = Uri.EscapeDataString($"/asset/{asset.Id}");
+            <p class="muted"><a href="/account/login?returnUrl=@returnUrl">Sign in</a> to rate this upload.</p>
+        }
+        @if (Model.RatingMessage is { } ratingMessage)
+        {
+            <p role="status">@ratingMessage</p>
+        }
+    </section>
+}

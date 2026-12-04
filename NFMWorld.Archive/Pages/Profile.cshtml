@@ -23,9 +23,21 @@
         {
             <a href="/profile/edit" role="button" class="secondary outline">Edit profile</a>
         }
+        @if (Model.CanRemoveAvatar)
+        {
+            <form method="post" asp-page-handler="RemoveAvatar" asp-route-id="@Model.Profile.Id">
+                <input type="hidden" name="avatarHash" value="@Model.Profile.AvatarHash" />
+                <button type="submit" class="secondary outline" data-confirmation="Remove this profile picture?">Remove profile picture</button>
+            </form>
+        }
         <a asp-page="/Browse" asp-route-query="@("@" + Model.Profile.Username)" role="button">View assets</a>
     </div>
 </header>
+
+@if (Model.AvatarMessage is { } message)
+{
+    <p role="status">@message</p>
+}
 
 @if (!string.IsNullOrWhiteSpace(Model.Profile.Bio))
 {
