@@ -107,21 +107,17 @@ public static class AssetEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
                 if (options.ReadOnly)
-
                     return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
                 if (!request.HasFormContentType)
-
                     return Results.BadRequest(new { error = "Expected a multipart upload." });
 
                 var maxBytes = await ArchiveSettings.ReadUploadLimitBytesAsync(db, ct);
 
                 if (await AssetUpload.ReadFormWithinLimitAsync(request, maxBytes, ct) is not { } form)
-
                     return UploadTooLarge(maxBytes);
 
                 var file = form.Files["file"];
@@ -130,34 +126,27 @@ public static class AssetEndpoints
                 var typeText = form["type"].ToString();
 
                 if (file is null || name is null)
-
                     return Results.BadRequest(new { error = "Missing file or name." });
 
                 if (AssetUpload.DescriptionTooLong(description))
-
                     return Results.BadRequest(new { error = "The description is too long." });
 
                 var isPublic = true;
 
                 if (form.ContainsKey("isPublic") && !bool.TryParse(form["isPublic"], out isPublic))
-
                     return Results.BadRequest(new { error = "Invalid publication visibility." });
 
                 var isAiGenerated = false;
 
                 if (form.ContainsKey("isAiGenerated") && !bool.TryParse(form["isAiGenerated"], out isAiGenerated))
-
                     return Results.BadRequest(new { error = "Invalid AI declaration." });
 
                 if (!AssetKinds.TryParseName(typeText, out var kind))
-
                     return Results.BadRequest(new { error = "Unknown asset type." });
 
                 if (file.Length > maxBytes)
-
                     return UploadTooLarge(maxBytes);
                 if (AssetUpload.CheckClaim(kind, file.FileName) is { } claimError)
-
                     return Results.BadRequest(new { error = claimError });
 
                 await using var source = file.OpenReadStream();
@@ -173,7 +162,6 @@ public static class AssetEndpoints
                 );
 
                 if (stored.Error is { } error)
-
                     return Results.BadRequest(new { error });
 
                 // Identical bytes are one asset. If it is already catalogued, the upload is a
@@ -185,11 +173,9 @@ public static class AssetEndpoints
                 if (existing is not null)
                 {
                     if (!existing.IsListed && existing.OwnerId != user.Id)
-
                         return Results.Conflict(new { error = "These bytes are already in the Archive." });
 
                     if ((byte)existing.Type != kind)
-
                         return Results.BadRequest(
                             new
                             {
@@ -246,7 +232,6 @@ public static class AssetEndpoints
                 if (!string.IsNullOrWhiteSpace(type))
                 {
                     if (!AssetKinds.TryParseName(type, out var parsed))
-
                         return Results.BadRequest(new { error = "Unknown asset type." });
                     kind = parsed;
                 }
@@ -325,7 +310,6 @@ public static class AssetEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
                 byte? kind = null;
@@ -333,7 +317,6 @@ public static class AssetEndpoints
                 if (!string.IsNullOrWhiteSpace(type))
                 {
                     if (!AssetKinds.TryParseName(type, out var parsed))
-
                         return Results.BadRequest(new { error = "Unknown asset type." });
                     kind = parsed;
                 }
@@ -407,7 +390,6 @@ public static class AssetEndpoints
             async (string hash, ArchiveDbContext db, CancellationToken ct) =>
             {
                 if (!IsHash(hash))
-
                     return Results.BadRequest(new { error = "Not a content hash." });
 
                 var asset = await db.Assets.Listed().Include(a => a.Owner)
@@ -455,11 +437,9 @@ public static class AssetEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
                 if (options.ReadOnly)
-
                     return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
                 var asset = await db.Assets.Include(a => a.Owner).Include(a => a.PendingVersion).FirstOrDefaultAsync(
@@ -468,13 +448,11 @@ public static class AssetEndpoints
                 );
 
                 if (asset is null)
-
                     return Results.NotFound();
 
                 var isOwner = asset.OwnerId == user.Id;
 
                 if (!isOwner && !user.IsModerator)
-
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
                 // A moderator may only take a row down or restore it; changing a name,
@@ -483,18 +461,15 @@ public static class AssetEndpoints
                 if (!isOwner
                     && !user.IsAdmin
                     && (update.Name is not null || update.Description is not null || update.IsPublic is not null))
-
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
                 if (update.IsTakedown is not null && !user.IsModerator)
-
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
                 // The AI declaration is the author's statement about their own file; staff may
                 // correct it, a moderator acting on someone else's row may not rewrite it.
 
                 if (update.IsAiGenerated is not null && !isOwner && !user.IsAdmin)
-
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
                 var changed = false;
@@ -504,7 +479,6 @@ public static class AssetEndpoints
                     var name = AssetUpload.NormalizeName(update.Name);
 
                     if (name is null)
-
                         return Results.BadRequest(new { error = "A name is required and must be short." });
                     asset.Name = name;
                     changed = true;
@@ -515,7 +489,6 @@ public static class AssetEndpoints
                     var description = AssetUpload.NormalizeDescription(update.Description);
 
                     if (AssetUpload.DescriptionTooLong(description))
-
                         return Results.BadRequest(new { error = "The description is too long." });
                     asset.Description = description;
                     changed = true;
@@ -570,11 +543,9 @@ public static class AssetEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
                 if (options.ReadOnly)
-
                     return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
                 var asset = await db.Assets.Include(a => a.Owner).Include(a => a.PendingVersion).FirstOrDefaultAsync(
@@ -583,40 +554,33 @@ public static class AssetEndpoints
                 );
 
                 if (asset is null)
-
                     return Results.NotFound();
 
                 // Replacing content is the author's act, or an admin repairing a broken upload;
                 // a moderator deletes instead of re-publishing someone else's work.
 
                 if (asset.OwnerId != user.Id && !user.IsAdmin)
-
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
                 if (!request.HasFormContentType)
-
                     return Results.BadRequest(new { error = "Expected a multipart upload." });
 
                 var maxBytes = await ArchiveSettings.ReadUploadLimitBytesAsync(db, ct);
 
                 if (await AssetUpload.ReadFormWithinLimitAsync(request, maxBytes, ct) is not { } form)
-
                     return UploadTooLarge(maxBytes);
 
                 var file = form.Files["file"];
 
                 if (file is null)
-
                     return Results.BadRequest(new { error = "Missing file." });
                 if (file.Length > maxBytes)
-
                     return UploadTooLarge(maxBytes);
 
                 var hasName = form.ContainsKey("name");
                 var name = hasName ? AssetUpload.NormalizeName(form["name"].ToString()) : asset.Name;
 
                 if (name is null)
-
                     return Results.BadRequest(new { error = "A name is required and must be short." });
 
                 var description = form.ContainsKey("description")
@@ -624,19 +588,16 @@ public static class AssetEndpoints
                     : asset.Description;
 
                 if (AssetUpload.DescriptionTooLong(description))
-
                     return Results.BadRequest(new { error = "The description is too long." });
 
                 var isPublic = asset.IsPublic;
 
                 if (form.ContainsKey("isPublic") && !bool.TryParse(form["isPublic"], out isPublic))
-
                     return Results.BadRequest(new { error = "Invalid publication visibility." });
 
                 var kind = (byte)asset.Type;
 
                 if (AssetUpload.CheckClaim(kind, file.FileName) is { } claimError)
-
                     return Results.BadRequest(new { error = claimError });
 
                 await using var source = file.OpenReadStream();
@@ -651,13 +612,11 @@ public static class AssetEndpoints
                 );
 
                 if (stored.Error is { } error)
-
                     return Results.BadRequest(new { error });
 
                 if (string.Equals(stored.Hash, asset.ContentHash, StringComparison.Ordinal))
                 {
                     if (asset.Name == name && asset.Description == description && asset.IsPublic == isPublic)
-
                         return Results.Ok(new { status = "unchanged", asset = ToOwnedInfo(asset) });
 
                     asset.Name = name;
@@ -681,7 +640,6 @@ public static class AssetEndpoints
                     asset.IsPublic = isPublic;
 
                     if (await AssetUpload.StagePendingReplacementAsync(db, storage, asset, stored, ct) is { } stageError)
-
                         return Results.BadRequest(new { error = stageError });
 
                     await http.PurgeAssetsAsync([asset.ContentHash]);
@@ -697,7 +655,6 @@ public static class AssetEndpoints
                 );
 
                 if (other is not null)
-
                     return Results.BadRequest(
                         new
                         {
@@ -752,28 +709,23 @@ public static class AssetEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
                 if (options.ReadOnly)
-
                     return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
                 var asset = await db.Assets.Include(a => a.PendingVersion).FirstOrDefaultAsync(a => a.Id == id, ct);
 
                 if (asset is null)
-
                     return Results.NotFound();
 
                 if (asset.OwnerId != user.Id && !user.IsModerator)
-
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
                 // A content lock is an administrator's hold on the row; only they may lift it by
                 // deleting the upload.
 
                 if (asset.IsContentLocked && !user.IsAdmin)
-
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
                 var path = asset.StoragePath;
@@ -798,14 +750,12 @@ public static class AssetEndpoints
             async (string hash, ArchiveDbContext db, StageSoundtracks soundtracks, HttpContext http, CancellationToken ct) =>
             {
                 if (!IsHash(hash))
-
                     return Results.BadRequest();
 
                 var asset = await db.Assets.Listed()
                     .FirstOrDefaultAsync(a => a.ContentHash == hash && a.Type == AssetType.Stage, ct);
 
                 if (asset is null || await soundtracks.PreviewAsync(asset, ct) is not { } preview)
-
                     return Results.NotFound();
 
                 http.Response.Headers.CacheControl = "no-store";
@@ -822,7 +772,6 @@ public static class AssetEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
                 var asset = await db.Assets.FirstOrDefaultAsync(
@@ -831,7 +780,6 @@ public static class AssetEndpoints
                 );
 
                 if (asset is null || storage.OpenRead(asset.StoragePath) is not { } stream)
-
                     return Results.NotFound();
 
                 http.Response.Headers.CacheControl = "private, no-store";
@@ -849,7 +797,6 @@ public static class AssetEndpoints
                 http.Response.Headers.CacheControl = "no-store";
 
                 if (!IsHash(hash))
-
                     return Results.BadRequest();
 
                 var asset = await db.Assets.Listed().AsNoTracking().FirstOrDefaultAsync(a => a.ContentHash == hash, ct);
@@ -860,7 +807,6 @@ public static class AssetEndpoints
                         asset
                             .StoragePath
                     ) is not { } stream)
-
                     return Results.NotFound();
 
                 http.Response.Headers.CacheControl = "private, max-age=300";
@@ -877,7 +823,6 @@ public static class AssetEndpoints
             ) =>
             {
                 if (!IsHash(hash))
-
                     return Results.BadRequest();
 
                 var asset = await db.Assets.Listed().FirstOrDefaultAsync(a => a.ContentHash == hash, ct);
@@ -888,13 +833,11 @@ public static class AssetEndpoints
                 var path = asset?.StoragePath ?? stock?.StoragePath;
 
                 if (path is null)
-
                     return Results.NotFound();
 
                 var stream = storage.OpenRead(path);
 
                 if (stream is null)
-
                     return Results.NotFound();
 
                 if (asset is not null)

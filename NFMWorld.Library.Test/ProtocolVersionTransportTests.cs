@@ -126,7 +126,6 @@ public class ProtocolVersionTransportTests
                 ms.Write(buffer, 0, result.Count);
 
                 if (!result.EndOfMessage)
-
                     continue;
 
                 var frame = ms.ToArray();
@@ -206,7 +205,6 @@ public class ProtocolVersionTransportTests
                 await WaitForAsync(() =>
                     {
                         lock (wire.Received)
-
                             return wire.Received.Exists(e => e.Packet is C2S_Authenticate);
                     }
                 ),
@@ -226,7 +224,6 @@ public class ProtocolVersionTransportTests
         while (Environment.TickCount64 < deadline)
         {
             if (condition())
-
                 return true;
             await Task.Delay(10);
         }

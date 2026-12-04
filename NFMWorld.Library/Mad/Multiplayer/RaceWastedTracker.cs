@@ -10,7 +10,6 @@ public sealed class RaceWastedTracker
         newlyWasted = false;
 
         if (_states.TryGetValue(player, out var previous) && tick <= previous.Tick)
-
             return false;
         newlyWasted = wasted && !previous.Wasted;
         _states[player] = (tick, wasted);
@@ -24,7 +23,6 @@ public sealed class RaceWastedTracker
         var victim = Array.FindIndex(roster, p => p.Id == victimId);
 
         if (victim < 0)
-
             return null;
         var attacker = damageSource - 1;
 

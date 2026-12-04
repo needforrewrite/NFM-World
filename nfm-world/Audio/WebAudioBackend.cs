@@ -119,7 +119,6 @@ public static partial class WebAudioBackend
     internal static int CreateBuffer(ReadOnlySpan<byte> pcm16, int sampleRate, int channels)
     {
         if (pcm16.IsEmpty)
-
             return 0;
 
         return CreateBufferNative(pcm16.ToArray(), sampleRate, channels);
@@ -272,7 +271,6 @@ public sealed class WebAudioSoundClip : ISoundClip
         public void Release()
         {
             if (--Users != 0)
-
                 return;
             WebAudioBackend.ReleaseBuffer(Buffer);
             if (MonoBuffer != Buffer)
@@ -335,7 +333,6 @@ public sealed class WebAudioSoundClip : ISoundClip
     public void SetPosition(Vector3 position)
     {
         if (!SpatialAudio.Finite(position))
-
             return;
         _position = position;
     }
@@ -343,7 +340,6 @@ public sealed class WebAudioSoundClip : ISoundClip
     public void Dispose()
     {
         if (_disposed)
-
             return;
         _disposed = true;
         Stop();
@@ -353,7 +349,6 @@ public sealed class WebAudioSoundClip : ISoundClip
     private void ApplySpatial()
     {
         if (_source == 0 || !_spatial)
-
             return;
         var position = _loop || _followPosition ? _position : _playPosition;
         WebAudioBackend.SetSourcePosition(_source, position.X, position.Y, position.Z);
@@ -399,7 +394,6 @@ public sealed class WebAudioSoundClip : ISoundClip
         Active.Remove(this);
 
         if (_source == 0)
-
             return;
         WebAudioBackend.StopSource(_source);
         _source = 0;
@@ -417,18 +411,15 @@ public sealed class WebAudioSoundClip : ISoundClip
     private void Start(bool loop)
     {
         if (_disposed)
-
             return;
         Stop();
 
         if (Buffer == 0)
-
             return;
         _loop = loop;
         _playPosition = _position;
 
         if (_spatial && !loop && SpatialAudio.Gain(_playPosition) <= 0)
-
             return;
 
         var source = WebAudioBackend.StartBuffer(Buffer, _spatial ? 0 : SoundEffects.Volume, 1.0, loop);
@@ -531,7 +522,6 @@ public sealed class WebAudioMusic : IRadicalMusic
     public void Play()
     {
         if (_disposed || _buffer == 0)
-
             return;
 
         StopSource();
@@ -542,7 +532,6 @@ public sealed class WebAudioMusic : IRadicalMusic
     public void SetPaused(bool paused)
     {
         if (_disposed || _source == 0 || _paused == paused)
-
             return;
 
         WebAudioBackend.SetSourcePaused(_source, paused);
@@ -568,7 +557,6 @@ public sealed class WebAudioMusic : IRadicalMusic
     public void Dispose()
     {
         if (_disposed)
-
             return;
         _disposed = true;
         StopSource();
@@ -579,7 +567,6 @@ public sealed class WebAudioMusic : IRadicalMusic
     private void StopSource()
     {
         if (_source == 0)
-
             return;
         WebAudioBackend.StopSource(_source);
         _source = 0;

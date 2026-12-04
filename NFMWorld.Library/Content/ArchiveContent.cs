@@ -237,7 +237,6 @@ public sealed class ArchiveContentClient : IDisposable
         );
 
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-
             return [];
 
         response.EnsureSuccessStatusCode();
@@ -277,13 +276,11 @@ public sealed class ArchiveContentClient : IDisposable
     public async Task<RemoteAsset?> MetadataAsync(string hash, CancellationToken ct)
     {
         if (!ContentHashes.IsCanonical(hash))
-
             return null;
 
         using var response = await _http.GetAsync(new Uri(_baseUri, $"assets/meta/{hash.ToLowerInvariant()}"), ct);
 
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-
             return null;
         response.EnsureSuccessStatusCode();
 
@@ -533,7 +530,6 @@ public static class ContentHashes
         var trimmed = reference?.Trim();
 
         if (string.IsNullOrEmpty(trimmed))
-
             return false;
 
         var candidate = RadpackReader.IsArchiveId(trimmed)
@@ -541,7 +537,6 @@ public static class ContentHashes
             : trimmed;
 
         if (!IsCanonical(candidate))
-
             return false;
 
         hash = candidate.ToLowerInvariant();
@@ -583,7 +578,6 @@ public static class ContentCache
     public static void Mount()
     {
         if (_mounted is not null)
-
             return;
 
         foreach (var root in CacheRoots())
@@ -633,7 +627,6 @@ public static class ContentCache
     public static void MountAt(string root)
     {
         if (_mounted is not null)
-
             return;
 
         Directory.CreateDirectory(root);
@@ -668,21 +661,17 @@ public static class ContentCache
     )
     {
         if (_root is null)
-
             return ContentPrepareResult.Failure("The content cache is not mounted.");
 
         if (!ContentHashes.TryResolve(reference, out var normalized))
-
             return ContentPrepareResult.Failure("Not a content hash.");
 
         var radpackKind = AssetKinds.ToRadpackType(kind);
 
         if (radpackKind is null)
-
             return ContentPrepareResult.Failure($"{AssetKinds.Name((byte)kind)} is not downloadable content.");
 
         if (ReadPrepared(normalized, radpackKind.Value, out _))
-
             return ContentPrepareResult.Success;
 
         var gate = Gates[byte.Parse(
@@ -696,7 +685,6 @@ public static class ContentCache
         try
         {
             if (ReadPrepared(normalized, radpackKind.Value, out _))
-
                 return ContentPrepareResult.Success;
 
             byte[] bytes;
@@ -711,7 +699,6 @@ public static class ContentCache
             }
 
             if (!TryDecode(bytes, normalized, radpackKind.Value, out var error))
-
                 return ContentPrepareResult.Failure(error!);
 
             try
@@ -735,7 +722,6 @@ public static class ContentCache
     public static void Invalidate(string reference)
     {
         if (_root is null || !ContentHashes.TryResolve(reference, out var hash))
-
             return;
 
         var path = PathFor(hash);
@@ -808,7 +794,6 @@ public static class ContentCache
         var path = PathFor(normalizedHash);
 
         if (!File.Exists(path))
-
             return false;
 
         byte[] bytes;
@@ -823,7 +808,6 @@ public static class ContentCache
         }
 
         if (TryDecode(bytes, normalizedHash, kind, out error))
-
             return true;
 
         try
@@ -923,13 +907,11 @@ internal sealed class ArchiveCacheFileSystem(string root) : IVirtualFileSystem
             normalized = normalized[2..];
 
         if (!normalized.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase))
-
             return null;
 
         var hash = normalized[Prefix.Length..];
 
         if (!ContentHashes.IsCanonical(hash))
-
             return null;
 
         var file = Path.Combine(root, ContentHashes.Normalize(hash));

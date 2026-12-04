@@ -94,7 +94,6 @@ public class OpcodeIncrementalGenerator : IIncrementalGenerator
                             foreach (var (@namespace, name, _, opcode, isStruct, isRecord) in c2s)
                             {
                                 if (@namespace is null || name is null || opcode is null)
-
                                     continue;
 
                                 sb.AppendLine($"{opcode} => DeserializePacket<{name}>(data),");
@@ -123,7 +122,6 @@ public class OpcodeIncrementalGenerator : IIncrementalGenerator
                             foreach (var (@namespace, name, _, opcode, isStruct, isRecord) in s2c)
                             {
                                 if (@namespace is null || name is null || opcode is null)
-
                                     continue;
 
                                 sb.AppendLine($"{opcode} => DeserializePacket<{name}>(data),");

@@ -41,7 +41,6 @@ public static class GamemodeHudWidgets
         var widgets = (race as UiState.RaceState)?.GamemodeWidgets;
 
         if (widgets is null || widgets.Count == 0)
-
             return null;
 
         List<GamemodeHudWidget> declared = [];

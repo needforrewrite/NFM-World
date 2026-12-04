@@ -87,7 +87,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         catch (Exception)
         {
             // A stage tree that failed to load must not take the lobby down with it.
-
             return [];
         }
     }
@@ -169,7 +168,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
     private void ApplyPendingReconnect()
     {
         if (Interlocked.Exchange(ref _reconnectPending, 0) == 0)
-
             return;
 
         // A reconnected transport is a brand-new connection: the lobby knows nothing about
@@ -233,15 +231,12 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         // server would parse an account packet as fields that mean something else.
 
         if (!transport.HandshakeAccepted)
-
             return;
 
         if (_authenticated)
-
             return;
 
         if (_sentAuthentication && Elapsed(_authenticationSentAt) < AuthenticationTimeoutMs)
-
             return;
 
         if (_authenticationAttempts >= MaxAuthenticationAttempts)
@@ -274,7 +269,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         // Empty token = signing out, which the lobby models as a guest.
 
         if (transport.State != ClientState.Connected || !transport.HandshakeAccepted)
-
             return;
         // A different account is a fresh handshake, so it gets its own retry budget.
         _authenticationAttempts = 0;
@@ -343,7 +337,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         foreach (var packet in ReadLobbyPackets())
         {
             if (HandleLobbyNotification(packet))
-
                 continue;
 
             switch (packet)
@@ -521,11 +514,9 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             );
 
             if (cancellation.IsCancellationRequested)
-
                 return;
 
             if (result.Ok)
-
                 continue;
 
             transport.SendPacketToServer(
@@ -704,7 +695,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         foreach (var s in _activeSessions)
         {
             if (!IsMember(s))
-
                 continue;
             current = sessions.First(session => session.Id == s.Id);
 
@@ -802,7 +792,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
     private IReadOnlyList<UiState.LobbyStanding> LiveStandingsFor(S2C_LobbyState.GameSession session)
     {
         if (session.State != SessionState.Started || !_liveStates.TryGetValue(session.Id, out var live))
-
             return [];
 
         return MapLiveStandings(live);
@@ -866,7 +855,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         {
             if (!field.IsVisible(key => session.GamemodeParameters.TryGetValue(key, out var setting) ? setting : null)
                 || !session.GamemodeParameters.TryGetValue(field.Name, out var value))
-
                 continue;
 
             if (field.Name == MultiplayerCarRestriction.RuleName)
@@ -993,7 +981,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         var status = ConnectionStatus();
 
         if (status == _lastStatus)
-
             return;
         _lastStatus = status;
         Lobby.Status.Value = status;
@@ -1064,7 +1051,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
     private void OnOpenSession(uint id)
     {
         if (!Lobby.Sessions.Value.Any(session => session.Id == id))
-
             return;
 
         OpenSession(id);
@@ -1087,7 +1073,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
     private void ApplyLiveState(uint sessionId)
     {
         if (!_liveStates.TryGetValue(sessionId, out var live))
-
             return;
 
         var rows = MapLiveStandings(live);
@@ -1114,7 +1099,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         // CurrentSession here would make JOIN a no-op.
 
         if (!_carsActive || !CanAct || Lobby.CurrentSession.Value?.Id == id)
-
             return;
 
         OpenSession(id);
@@ -1128,7 +1112,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
     private void OnSpectate(uint id)
     {
         if (!CanAct)
-
             return;
 
         OpenSession(id);
@@ -1138,7 +1121,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
     private void OnLeave()
     {
         if (!CanAct || Lobby.CurrentSession.Value is not { } session)
-
             return;
 
         transport.SendPacketToServer(new C2S_LeaveSession { SessionId = session.Id });
@@ -1167,7 +1149,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
     private void OnSetReady(bool ready)
     {
         if (!CanAct || Lobby.CurrentSession.Value is not { State: SessionState.NotStarted } session)
-
             return;
 
         if (ready && CarSelectionError(MenuHistory.LastPlayed.Car) is { } error)
@@ -1192,7 +1173,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         var car = MenuHistory.LastPlayed.Car;
 
         if (MultiplayerContentPolicy.IsAcceptedCar(car))
-
             return true;
 
         SetStatus($"'{car}' is local-only and cannot be raced online. Pick a stock car or publish it.");
@@ -1226,7 +1206,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         }
 
         if (!RequireRaceableCar())
-
             return;
 
         transport.SendPacketToServer(
@@ -1249,7 +1228,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
     private void OnSendChat(string message)
     {
         if (!CanAct || string.IsNullOrWhiteSpace(message))
-
             return;
 
         uint sessionId = 0;
@@ -1259,7 +1237,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             var match = Lobby.Sessions.Value.FirstOrDefault(session => session.Id == Lobby.ViewedSessionId.Value);
 
             if (match is null)
-
                 return;
             sessionId = match.Id;
         }
@@ -1290,7 +1267,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
     private void RefreshCarListsIfStale()
     {
         if (_carListsRefreshing || !MultiplayerCarLists.IsStale)
-
             return;
 
         _carListsRefreshing = true;
@@ -1324,7 +1300,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         var lists = MultiplayerCarLists.All;
 
         if (lists.Count == 0)
-
             return fields;
 
         return
@@ -1332,7 +1307,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             .. fields.Select(field =>
                 {
                     if (field.Name != MultiplayerCarRestriction.RuleName)
-
                         return field;
 
                     var choices = field.Choices.ToList();
@@ -1368,7 +1342,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             for (var index = 0; index < fields.Count; index++)
             {
                 if (updated[index].Choices.Count == fields[index].Choices.Count)
-
                     continue;
 
                 Lobby.GamemodeFields.Value = updated;
@@ -1407,7 +1380,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         var state = Lobby.CreateStages;
 
         if (state.OnlineSource.Value == online)
-
             return;
 
         CancelStageSearch();
@@ -1448,7 +1420,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         var option = state.Stages.Value.FirstOrDefault(stage => stage.Id == stageId);
 
         if (option is null)
-
             return;
 
         // The session's stage is only replaced by one the lobby will accept, so a refused pick
@@ -1462,7 +1433,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         var state = Lobby.CreateStages;
 
         if (!state.OnlineSource.Value)
-
             return;
 
         // A typed archive id is not a search term: it names one stage exactly.
@@ -1494,7 +1464,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             var page = await GarageController.ContentClient.SearchAsync(query, "Stage", 40, null, cancellation.Token);
 
             if (generation != _stageSearchGeneration)
-
                 return;
 
             var stages = LobbyStageSelection.RemoteStages(page.Items);
@@ -1506,7 +1475,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         catch (Exception ex)
         {
             if (generation != _stageSearchGeneration)
-
                 return;
 
             // The chosen stage keeps its row, so a failed search does not look like a lost pick.
@@ -1523,7 +1491,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
     private void OnSetGamemode(string id)
     {
         if (!MultiplayerContentPolicy.IsAcceptedGamemode(id))
-
             return;
         Lobby.SelectedGamemode.Value = id;
 
@@ -1598,7 +1565,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                                               && field.Name == name
                                               && field.Choices.Any(choice => choice.Value == value)
             ))
-
             return;
 
         transport.SendPacketToServer(new C2S_SetGameRule { SessionId = sessionId, Name = name, Value = value });

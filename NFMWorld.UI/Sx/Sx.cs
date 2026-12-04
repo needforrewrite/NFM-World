@@ -365,7 +365,6 @@ public static class Sx
         void Mount(bool condition)
         {
             if (scope.IsDisposed || mounted == condition)
-
                 return;
 
             mounted = condition;
@@ -420,7 +419,6 @@ public static class Sx
         void Update(IReadOnlyList<T> items)
         {
             if (scope.IsDisposed)
-
                 return;
 
             var seen = new HashSet<T>(EqualityComparer<T>.Default);
@@ -431,7 +429,6 @@ public static class Sx
                 seen.Add(item);
 
                 if (rows.ContainsKey(item))
-
                     continue;
 
                 var rowScope = new RenderScope();
@@ -444,7 +441,6 @@ public static class Sx
             foreach (var (item, entry) in rows.ToArray())
             {
                 if (seen.Contains(item))
-
                     continue;
 
                 // Release row effects before detaching its nodes.
@@ -510,7 +506,6 @@ public static class Sx
             var nextKey = key.Value;
 
             if (mounted && EqualityComparer<TKey>.Default.Equals(currentKey, nextKey))
-
                 return;
 
             if (!branches.TryGetValue(nextKey, out var build))
@@ -548,7 +543,6 @@ public static class Sx
     private static void ApplyStyle(Component component, Func<Styles>? style)
     {
         if (style is null)
-
             return;
 
         component.Bind(b => b.Bind(style, value => component.Styles = value));
@@ -557,7 +551,6 @@ public static class Sx
     private static void ApplyTextStyle(Text text, Func<TextStyles>? style)
     {
         if (style is null)
-
             return;
 
         text.Bind(b => b.Bind(style, value => text.TextStyles = value));

@@ -25,7 +25,6 @@ public static class AccountStore
         try
         {
             if (!TheVFS.VFS.FileExists(Path))
-
                 return null;
 
             var stored = JsonSerializer.Deserialize(TheVFS.VFS.ReadAllText(Path), AccountJsonContext.Default.StoredAccount);

@@ -222,7 +222,6 @@ public sealed class ModelEditorView
         _gizmoVisible.Value = visible;
 
         if (!visible)
-
             return;
 
         _gizmoOrigin.Value = origin;
@@ -246,13 +245,11 @@ public sealed class ModelEditorView
         }
 
         if (!_rimApplyPending || now < _rimApplyDue)
-
             return;
 
         _rimApplyPending = false;
 
         if (!ReferenceEquals(_phase.ActiveTab, _rimApplyTab))
-
             return;
 
         ApplyRims(live: true);
@@ -276,7 +273,6 @@ public sealed class ModelEditorView
     private void PushHistory(bool coalesce)
     {
         if (_historySuspended || _phase.ActiveTab is not { } tab)
-
             return;
 
         var now = System.Environment.TickCount64;
@@ -307,7 +303,6 @@ public sealed class ModelEditorView
     private void ScrollCodeToStart()
     {
         if (LiveCodeEditor() is not { } editor)
-
             return;
 
         editor.ScrollTop = 0;
@@ -325,7 +320,6 @@ public sealed class ModelEditorView
     public void UndoDocument()
     {
         if (_historySuspended || _phase.ActiveTab is not { } tab || _undoHistory.Count == 0)
-
             return;
 
         _redoHistory.Add(CaptureSnapshot());
@@ -338,7 +332,6 @@ public sealed class ModelEditorView
     public void RedoDocument()
     {
         if (_historySuspended || _phase.ActiveTab is not { } tab || _redoHistory.Count == 0)
-
             return;
 
         _undoHistory.Add(CaptureSnapshot());
@@ -572,7 +565,6 @@ public sealed class ModelEditorView
         for (var i = 0; i < _phase.Tabs.Count; i++)
 
             if (ReferenceEquals(_phase.Tabs[i], tab))
-
                 return i;
 
         return -1;
@@ -760,7 +752,6 @@ public sealed class ModelEditorView
         _ = _revision.Value;
 
         if (_phase.ActiveTab is not { } tab || tab.Object is null)
-
             return false;
 
         return tab.EditMode == ModelEditorTab.EditModeEnum.Collision
@@ -773,7 +764,6 @@ public sealed class ModelEditorView
         _ = _revision.Value;
 
         if (_phase.ActiveTab is not { } tab || tab.Object is null)
-
             return "";
 
         if (tab.EditMode == ModelEditorTab.EditModeEnum.Collision)
@@ -800,7 +790,6 @@ public sealed class ModelEditorView
         }
 
         if (tab.SelectedPolygonIndex >= 0 && tab.SelectedPolygonIndex < tab.Object.Mesh.Polys.Length)
-
             return $"[ Piece {tab.SelectedPolygonIndex + 1} of {tab.Object.Mesh.Polys.Length} selected ]";
 
         return "Click a polygon in the 3D view to select it.";
@@ -823,7 +812,6 @@ public sealed class ModelEditorView
         _ = _revision.Value;
 
         if (_phase.ActiveTab is not { } tab)
-
             return;
 
         if (tab.EditMode == ModelEditorTab.EditModeEnum.Collision)
@@ -916,7 +904,6 @@ public sealed class ModelEditorView
                         value =>
                         {
                             if (_activeTab.Value is not { } tab)
-
                                 return;
                             tab.TextContent = value;
                             tab.TextEditorDirty = true;
@@ -972,7 +959,6 @@ public sealed class ModelEditorView
         _ = _revision.Value;
 
         if (_phase.ActiveTab is not { } tab)
-
             return;
 
         if (tab.ShowPolygonEditor)
@@ -990,7 +976,6 @@ public sealed class ModelEditorView
     public void SaveActiveDocument()
     {
         if (_phase.ActiveTab is not { } tab)
-
             return;
 
         if (_statsApplyPending && ReferenceEquals(tab, _statsApplyTab))
@@ -1013,7 +998,6 @@ public sealed class ModelEditorView
         _ = _revision.Value;
 
         if (_phase.ActiveTab is not { } tab)
-
             return;
 
         if (_phase.SaveTab(tab, preview) is { } error)
@@ -1425,7 +1409,6 @@ public sealed class ModelEditorView
         var tab = _phase.ActiveTab;
 
         if (tab is null)
-
             return "[ No model open ]";
 
         var first = _phase.GetSlotColor(tab, 0) is not null;
@@ -1446,7 +1429,6 @@ public sealed class ModelEditorView
         var tab = _phase.ActiveTab;
 
         if (tab is null)
-
             return "DEFINE COLORS";
 
         var first = _phase.GetSlotColor(tab, 0) is not null;
@@ -1626,7 +1608,6 @@ public sealed class ModelEditorView
     private Node BuildScaleTab()
     {
         if (_phase.ActiveTab is null)
-
             return PlaceholderTab("Open a model to scale or align it.");
 
         return Sx.View(
@@ -1780,7 +1761,6 @@ public sealed class ModelEditorView
                 _ = _revision.Value;
 
                 if (_phase.ActiveTab is not { } tab)
-
                     return;
                 PushHistory(coalesce: false);
 
@@ -1818,7 +1798,6 @@ public sealed class ModelEditorView
     private void StepScale(Signal<string> field, int delta)
     {
         if (!int.TryParse(field.Value, out var value))
-
             return;
 
         field.Value = Math.Clamp(value + delta, 1, 1000).ToString();
@@ -1963,7 +1942,6 @@ public sealed class ModelEditorView
         _ = _revision.Value;
 
         if (_phase.ActiveTab is null)
-
             return;
 
         PushHistory(coalesce: false);
@@ -2197,10 +2175,8 @@ public sealed class ModelEditorView
             var tab = _phase.ActiveTab;
 
             if (tab is not { ModelType: ModelEditorTab.ModelTypeEnum.Car })
-
                 return PlaceholderTab("Stats editing is available for car models.");
             if (tab.Object is null)
-
                 return PlaceholderTab("The model must parse before stats can be edited.");
 
             LoadStatFields(tab);
@@ -2286,10 +2262,8 @@ public sealed class ModelEditorView
             var tab = _phase.ActiveTab;
 
             if (tab is not { ModelType: ModelEditorTab.ModelTypeEnum.Car })
-
                 return PlaceholderTab("Physics editing is available for car models.");
             if (tab.Object is null)
-
                 return PlaceholderTab("The model must parse before physics can be edited.");
 
             LoadStatFields(tab);
@@ -2505,7 +2479,6 @@ public sealed class ModelEditorView
         _copyStatsOpen.Value = false;
 
         if (_phase.ActiveTab is not { ModelType: ModelEditorTab.ModelTypeEnum.Car, Object: not null } tab)
-
             return;
 
         var name = _statFields["name"].Value.Trim();
@@ -2555,7 +2528,6 @@ public sealed class ModelEditorView
         var tab = _phase.ActiveTab;
 
         if (tab is not { ModelType: ModelEditorTab.ModelTypeEnum.Car } || tab.Object is null)
-
             return;
 
         var (definitions, error) = BuildStatDefinitions();
@@ -2569,7 +2541,6 @@ public sealed class ModelEditorView
         }
 
         if (definitions.Count == 0)
-
             return;
 
         PushHistory(coalesce);
@@ -2604,7 +2575,6 @@ public sealed class ModelEditorView
             var value = Field(key);
 
             if (value is null)
-
                 return true;
 
             if (!int.TryParse(value, NumberStyles.Integer, invariant, out var parsed))
@@ -2624,7 +2594,6 @@ public sealed class ModelEditorView
             var value = Field(key);
 
             if (value is null)
-
                 return true;
 
             if (!sbyte.TryParse(value, NumberStyles.Integer, invariant, out var parsed))
@@ -2644,7 +2613,6 @@ public sealed class ModelEditorView
             var value = Field(key);
 
             if (value is null)
-
                 return true;
 
             if (!double.TryParse(value, NumberStyles.Float, invariant, out var parsed))
@@ -2756,7 +2724,6 @@ public sealed class ModelEditorView
         }
 
         if (tab.Object?.Rad.Stats is not { } stats)
-
             return;
 
         SetStatFields(stats);
@@ -2838,10 +2805,8 @@ public sealed class ModelEditorView
         var tab = _phase.ActiveTab;
 
         if (tab is null)
-
             return PlaceholderTab("Open a car model to edit its wheels.");
         if (tab.ModelType != ModelEditorTab.ModelTypeEnum.Car)
-
             return PlaceholderTab("Wheel editing is available for car models.");
 
         var specs = _phase.GetWheelSpecs(tab);
@@ -2928,7 +2893,6 @@ public sealed class ModelEditorView
         var specs = _phase.GetWheelSpecs(tab);
 
         if (specs.Count == 0)
-
             return;
 
         var index = Math.Clamp(_selectedWheelIndex.Value, 0, specs.Count - 1);
@@ -3180,19 +3144,16 @@ public sealed class ModelEditorView
         };
 
         if (!_mirrorWheelEdit.Value || _phase.ActiveTab is not { } tab)
-
             return edits;
 
         var partner = _phase.FindMirrorPartner(tab, index);
 
         if (partner < 0 || partner == index)
-
             return edits;
 
         var specs = _phase.GetWheelSpecs(tab);
 
         if (partner >= specs.Count)
-
             return edits;
 
         var partnerSpec = specs[partner];
@@ -3285,7 +3246,6 @@ public sealed class ModelEditorView
         protected override void RenderContent(Vector2 position, Vector2 size)
         {
             if (!_view._gizmoVisible.Value)
-
                 return;
 
             var origin = _view._gizmoOrigin.Value;
@@ -3304,7 +3264,6 @@ public sealed class ModelEditorView
         private static void DrawAxis(Vector2 origin, Vector2 axis, Color color)
         {
             if (axis.LengthSquared() < 0.25f)
-
                 return;
 
             var direction = Vector2.Normalize(axis);
@@ -3343,14 +3302,12 @@ public sealed class ModelEditorView
         _ = _revision.Value;
 
         if (_phase.ActiveTab is not { } tab)
-
             return;
 
         var specs = _phase.GetWheelSpecs(tab);
         var index = _selectedWheelIndex.Value;
 
         if (index < 0 || index >= specs.Count)
-
             return;
 
         _gizmoAxis = axis;
@@ -3366,20 +3323,17 @@ public sealed class ModelEditorView
     private void UpdateGizmoDrag(Vector2 position)
     {
         if (_gizmoAxis < 0 || _phase.ActiveTab is not { } tab)
-
             return;
 
         var lengthSquared = _gizmoAxisVector.LengthSquared();
 
         if (lengthSquared < 0.0001f)
-
             return;
 
         var index = _selectedWheelIndex.Value;
         var specs = _phase.GetWheelSpecs(tab);
 
         if (index < 0 || index >= specs.Count)
-
             return;
 
         var rawDelta = Vector2.Dot(position - _gizmoDragStart, _gizmoAxisVector) / lengthSquared;
@@ -3408,7 +3362,6 @@ public sealed class ModelEditorView
     private void FlipWheelSide(int index)
     {
         if (!int.TryParse(_wheelWidth.Value, out var width))
-
             return;
 
         _wheelWidth.Value = (-width).ToString();
@@ -3534,7 +3487,6 @@ public sealed class ModelEditorView
     private void RequestDeleteModel()
     {
         if (_phase.ActiveTab is not { } tab || ModelEditorPhase.GetLocalModelFile(tab) is not { } path)
-
             return;
 
         GameSparker.MessageWindow.ShowYesNo(
@@ -3551,7 +3503,6 @@ public sealed class ModelEditorView
     private void RequestCloseTab(int index)
     {
         if (index < 0)
-
             return;
 
         if (!_phase.TabHasUnsavedChanges(index))
@@ -4096,7 +4047,6 @@ public sealed class ModelEditorView
                         value =>
                         {
                             if (_phase.ActiveTab is not { } tab)
-
                                 return;
                             tab.PolygonEditorContent = value;
                             tab.PolygonEditorDirty = true;
@@ -4148,11 +4098,9 @@ public sealed class ModelEditorView
         _ = _revision.Value;
 
         if (_phase.ActiveTab is not { } tab)
-
             return "EDIT POLYGON";
 
         if (tab.PolygonEditorIsCollision)
-
             return "EDIT COLLISION";
 
         return tab.PolygonEditorIsWheel
@@ -4165,11 +4113,9 @@ public sealed class ModelEditorView
         _ = _revision.Value;
 
         if (_phase.ActiveTab is not { } tab)
-
             return "";
 
         if (tab.PolygonEditorIsCollision)
-
             return $"Editing collision {tab.SelectedCollisionIndex + 1} of {tab.Object?.Boxes.Count ?? 0}";
 
         if (tab.PolygonEditorIsWheel)
@@ -4177,7 +4123,6 @@ public sealed class ModelEditorView
             var wheelIndex = tab.PolygonEditorWheelIndex;
 
             if (tab.Object is not null && wheelIndex >= 0 && wheelIndex < tab.Object.WheelObjects.Count)
-
                 return
                     $"Editing wheel {wheelIndex + 1}, polygon {tab.PolygonEditorLastSelectedIndex + 1} of {tab.Object.WheelObjects[wheelIndex].Mesh.Polys.Length}";
 
@@ -4192,7 +4137,6 @@ public sealed class ModelEditorView
         _ = _revision.Value;
 
         if (_phase.ActiveTab is not { } tab)
-
             return;
 
         if (string.IsNullOrWhiteSpace(tab.PolygonEditorContent))
@@ -4226,7 +4170,6 @@ public sealed class ModelEditorView
         _ = _revision.Value;
 
         if (_phase.ActiveTab is not { } tab)
-
             return;
 
         if (!tab.PolygonEditorDirty)

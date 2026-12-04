@@ -38,7 +38,6 @@ internal sealed class MenuStageSurvey
                 var points = piece.Rad.Polys.SelectMany(poly => poly.Points).ToArray();
 
                 if (points.Length == 0)
-
                     continue;
                 local = new Bounds(points.Aggregate(Vector3.Min), points.Aggregate(Vector3.Max));
                 localBounds.Add(piece.Rad, local);
@@ -64,7 +63,6 @@ internal sealed class MenuStageSurvey
             _obstacles.Add(new Bounds(low, high));
 
             if (piece.OriginalPlacement.IsWall)
-
                 continue;
             minimum = Vector3.Min(minimum, low);
             maximum = Vector3.Max(maximum, high);
@@ -109,7 +107,6 @@ internal sealed class MenuStageSurvey
             var road = new MenuRoadSegment(nodes[first], nodes[last], first);
 
             if (road.Length < 8000 || Math.Abs(road.Direction.Y) > 0.08f)
-
                 continue;
             var previous = -1f;
             var straight = true;
@@ -156,7 +153,6 @@ internal sealed class MenuStageSurvey
     public bool IsClear(Vector3 from, Vector3 to, float clearance)
     {
         if (Math.Max(from.Y, to.Y) > 250 - clearance)
-
             return false;
 
         foreach (var obstacle in _obstacles)
@@ -164,7 +160,6 @@ internal sealed class MenuStageSurvey
             var padding = new Vector3(clearance);
 
             if (Intersects(from, to, obstacle.Min - padding, obstacle.Max + padding))
-
                 return false;
         }
 
@@ -187,7 +182,6 @@ internal sealed class MenuStageSurvey
             if (Math.Abs(delta) < 0.0001f)
             {
                 if (origin < low || origin > high)
-
                     return false;
 
                 continue;
@@ -199,7 +193,6 @@ internal sealed class MenuStageSurvey
             exit = Math.Min(exit, Math.Max(a, b));
 
             if (entry > exit)
-
                 return false;
         }
 

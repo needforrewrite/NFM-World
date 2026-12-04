@@ -42,12 +42,10 @@ public partial class BackendStage
     public StagePieceState? DamageObject(StageImpact impact)
     {
         if (GetDestructible(impact.PieceId) is not { IsDestroyed: false } obj)
-
             return null;
         var damage = ImpactDamage(impact.Impulse);
 
         if (damage == 0)
-
             return null;
         var totalDamage = (int)Math.Min((long)obj.Damage + damage, obj.Durability);
         var direction = impact.Impulse / impact.Impulse.LengthNoOverflow();
@@ -66,10 +64,8 @@ public partial class BackendStage
     public void ApplyPieceState(StagePieceState state, bool shatter = true)
     {
         if (GetDestructible(state.PieceId) is not { IsDestroyed: false } obj)
-
             return;
         if (state.Damage <= obj.Damage)
-
             return;
         obj.Damage = Math.Clamp(state.Damage, 0, obj.Durability);
         obj.Deformation = state.Deformation;

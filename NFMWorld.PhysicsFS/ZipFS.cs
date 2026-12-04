@@ -36,7 +36,6 @@ namespace NFMWorld.PhysicsFS
                 var fullName = entry.FullName.Replace('\\', '/').TrimEnd('/');
 
                 if (fullName.Length == 0)
-
                     continue;
 
                 if (string.IsNullOrEmpty(entry.Name))
@@ -80,7 +79,6 @@ namespace NFMWorld.PhysicsFS
                 var entry = _archive.GetEntry(normalized);
 
                 if (entry is null)
-
                     return null;
 
                 // Zip entries share a seekable backing stream; callers receive independent copies.
@@ -122,7 +120,6 @@ namespace NFMWorld.PhysicsFS
             foreach (var entry in _entries)
             {
                 if (!entry.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-
                     continue;
 
                 var relative = entry[prefix.Length..];
@@ -130,7 +127,6 @@ namespace NFMWorld.PhysicsFS
                 // TopDirectoryOnly: skip entries nested in subdirectories
 
                 if (searchOption == SearchOption.TopDirectoryOnly && relative.Contains('/'))
-
                     continue;
 
                 // Match the filename portion against the search pattern
@@ -156,13 +152,11 @@ namespace NFMWorld.PhysicsFS
             foreach (var dir in _directories)
             {
                 if (!dir.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-
                     continue;
 
                 var relative = dir[prefix.Length..];
 
                 if (relative.Length == 0 || relative.Contains('/'))
-
                     continue;
 
                 yield return dir;

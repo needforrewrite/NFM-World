@@ -308,7 +308,6 @@ internal static class PluginPolicy
             foreach (var type in ImplementerTypes())
             {
                 if (type.IsInterface || type.IsGenericTypeDefinition)
-
                     continue;
 
                 var interfaces = InterfacesOf(type);
@@ -316,11 +315,9 @@ internal static class PluginPolicy
                 foreach (var method in type.GetMethods(AllMembers))
                 {
                     if (method.DeclaringType != type || policy.CanAccess(method))
-
                         continue;
 
                     if (!ImplementsVisibleMember(method, interfaces, policy))
-
                         continue;
 
                     builder.Allow(method);
@@ -341,7 +338,6 @@ internal static class PluginPolicy
             var baseDefinition = method.GetBaseDefinition();
 
             if (baseDefinition != method && policy.CanAccess(baseDefinition))
-
                 return true;
         }
 
@@ -356,14 +352,12 @@ internal static class PluginPolicy
             catch (ArgumentException)
             {
                 // Open generic instantiation, or a type the runtime refuses to map.
-
                 continue;
             }
 
             for (var i = 0; i < map.TargetMethods.Length; i++)
             {
                 if (map.TargetMethods[i] == method && policy.CanAccess(map.InterfaceMethods[i]))
-
                     return true;
             }
         }
@@ -402,7 +396,6 @@ internal static class PluginPolicy
         foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
         {
             if (!CanImplementHostContract(assembly))
-
                 continue;
 
             foreach (var type in Types(assembly))
@@ -422,7 +415,6 @@ internal static class PluginPolicy
     private static bool CanImplementHostContract(Assembly assembly)
     {
         if (Hosts.Any(host => host == assembly))
-
             return true;
 
         foreach (var reference in assembly.GetReferencedAssemblies())
@@ -430,7 +422,6 @@ internal static class PluginPolicy
             foreach (var host in Hosts)
             {
                 if (string.Equals(reference.Name, host.GetName().Name, StringComparison.Ordinal))
-
                     return true;
             }
         }
@@ -480,7 +471,6 @@ internal static class PluginPolicy
             foreach (var member in type.GetMembers(AllMembers))
             {
                 if (member.DeclaringType != type || member.MemberType == MemberTypes.NestedType)
-
                     continue;
 
                 if (member.GetCustomAttributesData().Any(IsPluginVisible))
@@ -616,7 +606,6 @@ internal static class PluginPolicy
         // needs a host type's internals.
 
         if (visible == Visible.Self)
-
             return;
 
         builder.Allow(new TypeBinding(type, Accessibility.Public));

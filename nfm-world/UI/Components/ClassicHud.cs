@@ -29,7 +29,6 @@ public sealed class ClassicHud(IHudData race) : Component
         var scale = MathF.Min(size.X / 960, size.Y / 540) * HudScaleSettings.ClassicDefault * SettingsMenu.HudScale;
 
         if (scale <= 0)
-
             return;
         var bounds = HudSafeZone.Bounds(position, size);
         position = new Vector2(bounds.X, bounds.Y);
@@ -108,13 +107,11 @@ public sealed class ClassicHud(IHudData race) : Component
                 foreach (var racer in Race.Racers)
                 {
                     if (racer.Wasted)
-
                         continue;
 
                     // No partial rows: stop once the row plus its bar would not fit above the HUD's bottom margin.
 
                     if (y + 29 * opponentScale > opponentBottom)
-
                         break;
 
                     if (racer.IsClient)
@@ -179,7 +176,6 @@ public sealed class ClassicHud(IHudData race) : Component
         foreach (var ghost in Race.Ghosts.OrderBy(ghost => ghost.Position))
         {
             if (y + rowHeight > bottom)
-
                 break;
 
             if (showPlayer && Race.Position <= ghost.Position)
@@ -190,7 +186,6 @@ public sealed class ClassicHud(IHudData race) : Component
             }
 
             if (y + (showPlayer ? 2 : 1) * rowHeight > bottom)
-
                 break;
 
             Text(Ordinal(ghost.Position), x, y + 5 * scale, scale, color: ranks);
@@ -231,7 +226,6 @@ public sealed class ClassicHud(IHudData race) : Component
         var rowHeight = rowSize * scale;
 
         if (bottom - y < rowHeight)
-
             return;
 
         var splits = Race.LapSplits;
@@ -265,7 +259,6 @@ public sealed class ClassicHud(IHudData race) : Component
             total += splits[lap];
 
             if (lap < completed - rows)
-
                 continue;
 
             var rowY = y + (lap - (completed - rows) + 1) * rowHeight;
@@ -316,7 +309,6 @@ public sealed class ClassicHud(IHudData race) : Component
             var phase = _clock % period;
 
             if (phase < 10f / 30 && (int)(phase * 30) % 2 == 0)
-
                 return Snap(RaceMeterColors.Damage(damage, highlighted: true));
         }
 
@@ -366,7 +358,6 @@ public sealed class ClassicHud(IHudData race) : Component
             );
 
         if (!Race.IsPreview && !Race.ArrowAtCars && MathF.Abs(_arrowAngle) <= 7)
-
             return;
 
         // xtGraphics.arrow: rotate its seven X/Z vertices, then project at y=-90.

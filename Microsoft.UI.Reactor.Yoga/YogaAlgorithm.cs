@@ -942,7 +942,6 @@ internal static class YogaAlgorithm
                 default:
 
                     // Start, End, Auto, FlexStart, Baseline: No-Op
-
                     break;
             }
 
@@ -963,13 +962,11 @@ internal static class YogaAlgorithm
                     var child = layoutChildren[iter];
 
                     if (child.Style.Display == YogaDisplay.None)
-
                         continue;
 
                     if (child.Style.PositionType != FlexPositionType.Absolute)
                     {
                         if (child.LineIndex != i)
-
                             break;
 
                         if (child.IsLayoutDimensionDefined(crossAxis))
@@ -1009,7 +1006,6 @@ internal static class YogaAlgorithm
                     var child = layoutChildren[iter];
 
                     if (child.Style.Display == YogaDisplay.None)
-
                         continue;
 
                     if (child.Style.PositionType != FlexPositionType.Absolute)
@@ -1020,7 +1016,6 @@ internal static class YogaAlgorithm
                             case FlexAlign.End:
 
                                 // Not yet implemented
-
                                 break;
                             case FlexAlign.FlexStart:
                                 child.SetLayoutPosition(
@@ -1244,7 +1239,6 @@ internal static class YogaAlgorithm
                 {
                     if (child.Style.Display == YogaDisplay.None
                         || child.Style.PositionType == FlexPositionType.Absolute)
-
                         continue;
                     if (needsMainTrailingPos)
                         TrailingPositionHelper.SetChildTrailingPosition(node, child, mainAxis);
@@ -1896,7 +1890,6 @@ internal static class YogaAlgorithm
             }
 
             if (child.Style.PositionType == FlexPositionType.Absolute)
-
                 continue;
 
             if (child == singleFlexChild)
@@ -2409,7 +2402,6 @@ internal static class YogaAlgorithm
                 default:
 
                     // Start, End, Auto, FlexStart, Stretch: No-Op
-
                     break;
             }
         }
@@ -2887,7 +2879,6 @@ internal static class YogaAlgorithm
         foreach (var child in currentNode.GetLayoutChildren())
         {
             if (child.Style.Display == YogaDisplay.None)
-
                 continue;
 
             if (child.Style.PositionType == FlexPositionType.Absolute)

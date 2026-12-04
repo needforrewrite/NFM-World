@@ -21,7 +21,6 @@ public sealed class ReportsModel(ArchiveDbContext db) : ArchivePageModel(db)
         var redirect = await AuthorizeAsync();
 
         if (redirect is not null)
-
             return redirect;
 
         Status = (status ?? StatusFilter)?.ToLowerInvariant() switch
@@ -94,14 +93,12 @@ public sealed class ReportsModel(ArchiveDbContext db) : ArchivePageModel(db)
         var redirect = await AuthorizeAsync();
 
         if (redirect is not null)
-
             return redirect;
 
         var ct = HttpContext.RequestAborted;
         var report = await Db.Reports.FirstOrDefaultAsync(row => row.Id == id, ct);
 
         if (report is null)
-
             return NotFound();
 
         await using var transaction = report.TargetKind == ReportTargetKind.Comment
@@ -129,7 +126,6 @@ public sealed class ReportsModel(ArchiveDbContext db) : ArchivePageModel(db)
     private async Task<IActionResult?> AuthorizeAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         return Account!.IsModerator ? null : NotFound();

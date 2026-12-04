@@ -118,7 +118,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
             await LoadingWork.NextFrame;
 
             if (_cancellation.IsCancellationRequested)
-
                 return;
 
             if (_request.Mode == ArchivePreviewMode.Model && !bytes.AsSpan().StartsWith("RAD"u8))
@@ -149,7 +148,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
                 await LoadingWork.NextFrame;
 
                 if (_cancellation.IsCancellationRequested)
-
                     return;
                 BeginStageLoad(reference, loadMusic: false, stageData: track.Stage);
 
@@ -171,7 +169,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
             await LoadingWork.NextFrame;
 
             if (_cancellation.IsCancellationRequested)
-
                 return;
             BuildModel(model.Rad);
         }
@@ -235,7 +232,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         await LoadingWork.NextFrame;
 
         if (_disposed || _cancellation.IsCancellationRequested)
-
             return;
         if (_request.Thumbnail)
             ThumbnailFailed = true;
@@ -262,11 +258,9 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         var isModel = kind is RadpackType.Car or RadpackType.TrackPiece or RadpackType.Wheel;
 
         if (isModel && _request.Mode != ArchivePreviewMode.Stage)
-
             return ArchivePreviewMode.Model;
 
         if (kind == RadpackType.Track && _request.Mode != ArchivePreviewMode.Model)
-
             return ArchivePreviewMode.Stage;
 
         if (_request.Mode == ArchivePreviewMode.Auto)
@@ -386,7 +380,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
     public void MoveThumbnailCamera(float forward, float strafe, float rise, float dx, float dy, float elapsed, bool boost)
     {
         if (!_thumbnailEditor || CurrentStage is null)
-
             return;
 
         var direction = Vector3.Normalize(Camera.LookAt - Camera.Position);
@@ -429,7 +422,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
                     || !float.IsFinite(vertices[1].Y)
                     || !float.IsFinite(vertices[2].X)
                     || !float.IsFinite(vertices[2].Y))
-
                     continue;
 
                 writer.WriteStartArray();
@@ -478,7 +470,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         base.MousePressed(x, y, imguiWantsMouse, button, buttons, ctrlKey, shiftKey, altKey);
 
         if (_model is null || imguiWantsMouse || button != MouseButton.Primary)
-
             return;
 
         _orbiting = true;
@@ -501,7 +492,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         base.MouseMoved(x, y, imguiWantsMouse, buttons, ctrlKey, shiftKey, altKey);
 
         if (!_orbiting || _model is null)
-
             return;
 
         _yaw = _dragYaw + (x - _dragX) * OrbitSensitivity;
@@ -539,7 +529,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         base.MouseScrolled(x, y, delta, imguiWantsMouse, buttons, ctrlKey, shiftKey, altKey);
 
         if (_model is null || imguiWantsMouse || delta == 0)
-
             return;
 
         _distance = Math.Clamp(_distance - delta * ZoomSpeed, MinDistance, MaxDistance);
@@ -551,7 +540,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         base.Dispose(disposing);
 
         if (!disposing || _disposed)
-
             return;
         _disposed = true;
 

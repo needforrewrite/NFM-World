@@ -291,7 +291,6 @@ internal sealed unsafe class D3D11Texture : ITexture
     private ID3D11ShaderResourceView* CreateView(D3D11GraphicsDevice device)
     {
         if (SampleCount > 1)
-
             return null;
 
         if (!Format.IsDepthFormat())
@@ -476,7 +475,6 @@ internal sealed unsafe class D3D11RenderTarget : IRenderTarget
         ColorView = colorView;
 
         if (!desc.HasDepthStencil)
-
             return;
 
         DepthStencilTexture = new D3D11Texture(
@@ -625,7 +623,6 @@ internal static unsafe class D3D11ShaderCompiler
         var cached = cache?.TryRead(hlsl, profile);
 
         if (cached is not null)
-
             return cached;
 
 

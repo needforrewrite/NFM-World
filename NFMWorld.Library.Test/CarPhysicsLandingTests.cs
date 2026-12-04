@@ -85,11 +85,9 @@ public class CarPhysicsLandingTests
         }
 
         if (FromFlat(physics.Pxy) > 12 || FromFlat(physics.Pzy) > 12 || physics.BadLanding)
-
             return $"ended at Pxy={(double)physics.Pxy:0.0} Pzy={(double)physics.Pzy:0.0} BadLanding={physics.BadLanding}";
 
         // About two seconds of contact while on end; a car that tips over needs a fraction of that.
-
         return ticksOnEnd > 120 ? $"touched the ground on end for {ticksOnEnd} ticks" : null;
     }
 

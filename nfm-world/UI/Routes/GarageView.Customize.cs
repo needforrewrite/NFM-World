@@ -46,7 +46,6 @@ public static partial class GarageView
             var target = state.CustomizeTabsFocused.Value ? null : Find(this, name);
 
             if (ReferenceEquals(target, _revealed))
-
                 return;
             _revealed = target;
             target?.ScrollIntoView();
@@ -55,13 +54,11 @@ public static partial class GarageView
         private static Component? Find(Node node, string name)
         {
             if (node is Component component && component.Name == name)
-
                 return component;
 
             foreach (var child in node.VisualChildren)
 
                 if (Find(child, name) is { } found)
-
                     return found;
 
             return null;

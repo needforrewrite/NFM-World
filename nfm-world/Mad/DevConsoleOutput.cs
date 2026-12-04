@@ -132,7 +132,6 @@ internal sealed class DevConsoleOutput
         var logs = NfmwLoggerProvider.GetLogs();
 
         if (logs.SequenceEqual(_logs))
-
             return false;
 
         var next = logs.ToArray();
@@ -211,12 +210,10 @@ internal sealed class DevConsoleOutput
     private unsafe int HitTest(Vector2 point, float lineHeight)
     {
         if (_lines.Count == 0 || point.Y < 0)
-
             return 0;
         var index = (int)(point.Y / lineHeight);
 
         if (index >= _lines.Count)
-
             return _text.Length;
 
         var line = _lines[index];
@@ -234,7 +231,6 @@ internal sealed class DevConsoleOutput
                 var right = Measure(text + line.Start, text + next);
 
                 if (point.X < (left + right) / 2f)
-
                     return position;
                 position = next;
                 left = right;

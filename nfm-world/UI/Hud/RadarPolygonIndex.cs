@@ -108,7 +108,6 @@ internal sealed class RadarPolygonIndex
         var node = _nodes[index];
 
         if (!node.Bounds.Intersects(area))
-
             return;
 
         if (node.Left >= 0)

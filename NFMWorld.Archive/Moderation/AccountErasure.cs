@@ -22,7 +22,6 @@ public static class AccountErasure
     )
     {
         if (target.IsDeleted)
-
             return 0;
 
         var now = DateTimeOffset.UtcNow;

@@ -9,7 +9,6 @@ public sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotatio
     public void SetModelOffset(int offset)
     {
         if (_modelOffset == offset)
-
             return;
 
         writer.WriteLine($"modeloffset({offset})");
@@ -107,7 +106,6 @@ public sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotatio
     private static string WriteAiSuffix(string suffix, AiNodeKind? original, AiNodeKind? kind)
     {
         if (original == kind)
-
             return suffix;
 
         var tag = kind switch
@@ -130,7 +128,6 @@ public sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotatio
             suffix = suffix[TagLength(suffix)..];
 
         if (tag is null)
-
             return suffix;
 
         return suffix.Length == 0 || char.IsWhiteSpace(suffix[0]) ? tag + suffix : $"{tag} {suffix}";

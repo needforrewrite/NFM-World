@@ -304,7 +304,6 @@ internal static class InstallLayout
         var journalPath = CheckedPath(root, Journal);
 
         if (Attributes(journalPath) is null)
-
             return;
         var journal = ReadJson(journalPath, UpdateJson.Default.UpdateJournal, MaxJournal);
 
@@ -320,7 +319,6 @@ internal static class InstallLayout
             names.Add(entry.Path, false);
 
             if (entry.Path == Manifest)
-
                 continue;
             var path = CheckedPath(root, entry.Path);
 

@@ -25,10 +25,8 @@ public sealed class TimeTrialsModel(ArchiveDbContext db, FileStorage storage) : 
     public async Task<IActionResult> OnGetAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
         if (!IsModerator)
-
             return NotFound();
 
         await LoadAsync(HttpContext.RequestAborted);
@@ -84,10 +82,8 @@ public sealed class TimeTrialsModel(ArchiveDbContext db, FileStorage storage) : 
     )
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
         if (!IsModerator)
-
             return NotFound();
 
         var entry = await Db.TimeTrials.FirstOrDefaultAsync(t => t.Id == id, HttpContext.RequestAborted);
@@ -117,10 +113,8 @@ public sealed class TimeTrialsModel(ArchiveDbContext db, FileStorage storage) : 
     public async Task<IActionResult> OnPostDeleteAllAsync(string? confirm)
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
         if (!IsAdmin)
-
             return NotFound();
 
         if (!string.Equals(confirm, "DELETE", StringComparison.Ordinal))

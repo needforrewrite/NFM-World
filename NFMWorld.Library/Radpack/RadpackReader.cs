@@ -94,13 +94,11 @@ public static class RadpackReader
         error = null;
 
         if (IsArchiveId(reference))
-
             return ReadModelAt(reference, reference, expected, out error);
 
         var radpackPath = $"data/models/{reference}.radpack";
 
         if (VFS.FileExists(radpackPath))
-
             return ReadModelAt(radpackPath, reference, expected, out error);
 
         var radPath = $"data/models/{reference}.rad";
@@ -129,7 +127,6 @@ public static class RadpackReader
         var path = IsArchiveId(reference) ? reference : $"data/stages/{reference}.radpack";
 
         if (!VFS.FileExists(path))
-
             return null;
 
         try

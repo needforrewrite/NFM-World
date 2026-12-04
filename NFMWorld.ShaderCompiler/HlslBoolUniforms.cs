@@ -63,7 +63,6 @@ public static class HlslBoolUniforms
     public static StageReflection Mark(StageReflection reflection, IReadOnlySet<string> boolNames)
     {
         if (boolNames.Count == 0)
-
             return reflection;
 
         return reflection with

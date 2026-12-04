@@ -26,7 +26,6 @@ public static class SvgColorAdjustment
                                 var colon = declaration.IndexOf(':');
 
                                 if (colon < 0)
-
                                     return declaration;
                                 var name = declaration[..colon].Trim();
 
@@ -48,7 +47,6 @@ public static class SvgColorAdjustment
         if (value.Length is not (4 or 5 or 7 or 9)
             || value[0] != '#'
             || value.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") >= 0)
-
             return value;
         var shortForm = value.Length <= 5;
 

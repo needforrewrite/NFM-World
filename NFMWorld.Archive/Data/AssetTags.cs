@@ -11,7 +11,6 @@ public static class AssetTags
     public static string Extract(string? description)
     {
         if (string.IsNullOrEmpty(description))
-
             return "";
 
         var tags = new List<string>();
@@ -32,7 +31,6 @@ public static class AssetTags
         for (var i = 0; i < description.Length; i++)
         {
             if (description[i] != '#')
-
                 continue;
             var end = i + 1;
             while (end < description.Length
@@ -41,7 +39,6 @@ public static class AssetTags
                 end += rune.Utf16SequenceLength;
 
             if (end == i + 1)
-
                 continue;
 
             yield return (i, end - i);
@@ -73,7 +70,6 @@ public static class AssetTags
                 .OrderBy(a => a.Id).Take(500).ToListAsync(ct);
 
             if (rows.Count == 0)
-
                 return;
 
             foreach (var row in rows)

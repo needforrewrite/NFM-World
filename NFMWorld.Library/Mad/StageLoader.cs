@@ -307,7 +307,6 @@ public partial class StageLoader
                 && !line.StartsWith("fchk(")
                 && !line.StartsWith("fix(")
                 && !line.StartsWith("model("))
-
                 continue;
 
             var rest = line;
@@ -317,7 +316,6 @@ public partial class StageLoader
                 var index = rest.IndexOf(RadpackReader.ArchivePrefix, StringComparison.OrdinalIgnoreCase);
 
                 if (index < 0)
-
                     break;
 
                 rest = rest[index..];
@@ -392,7 +390,6 @@ public partial class StageLoader
                         embeddedData.Append(line[4..]);
 
                         if (--embeddedLines > 0)
-
                             continue;
 
                         RegisterEmbeddedModel(embeddedLabel, embeddedData.ToString());
@@ -666,7 +663,6 @@ public partial class StageLoader
                     var setModel = Utility.GetString(setPrefix, line, 0);
 
                     if (!TryGetPieceToPlace(setModel, out var set))
-
                         continue;
 
                     // phy marks a handful of part ids as candidates for the converging-wall centre.
@@ -793,7 +789,6 @@ public partial class StageLoader
                     var chkModel = Utility.GetString(chkPrefix, line, 0);
 
                     if (!TryGetPieceToPlace(chkModel, out var mesh))
-
                         continue;
 
                     if (mesh.FileName == "nfmm/aircheckpoint")
@@ -871,7 +866,6 @@ public partial class StageLoader
                     var fixModel = Utility.GetString("fix", line, 0);
 
                     if (!TryGetPieceToPlace(fixModel, out var mesh))
-
                         continue;
 
                     var fix = new PiecePlacement(
@@ -1071,7 +1065,6 @@ public partial class StageLoader
                     // phy-addons free-placed model: model(label,x,y,z,xy,xz,zy)
 
                     if (!TryGetPieceToPlace(Utility.GetString("model", line, 0), out var model))
-
                         continue;
 
                     var obj = new PiecePlacement(
@@ -1142,7 +1135,6 @@ public partial class StageLoader
                 else if (line.StartsWith("maxr"))
                 {
                     if (!TryGetPieceToPlace("nfmm/thewall", out var wall))
-
                         continue;
 
                     var n = GetWallCount("maxr", line);
@@ -1182,7 +1174,6 @@ public partial class StageLoader
                 else if (line.StartsWith("maxl"))
                 {
                     if (!TryGetPieceToPlace("nfmm/thewall", out var wall))
-
                         continue;
 
                     var n = GetWallCount("maxl", line);
@@ -1222,7 +1213,6 @@ public partial class StageLoader
                 else if (line.StartsWith("maxt"))
                 {
                     if (!TryGetPieceToPlace("nfmm/thewall", out var wall))
-
                         continue;
 
                     var n = GetWallCount("maxt", line);
@@ -1262,7 +1252,6 @@ public partial class StageLoader
                 else if (line.StartsWith("maxb"))
                 {
                     if (!TryGetPieceToPlace("nfmm/thewall", out var wall))
-
                         continue;
 
                     var n = GetWallCount("maxb", line);
@@ -1355,7 +1344,6 @@ public partial class StageLoader
             end = line.Length;
 
         if (end <= 5)
-
             return;
 
         var body = line[5..end];
@@ -1365,10 +1353,8 @@ public partial class StageLoader
             var comma = body.IndexOf(',');
 
             if (!int.TryParse(body[..comma], NumberStyles.Integer, CultureInfo.InvariantCulture, out var index))
-
                 return;
             if (index is < 0 or >= MaxDescriptionLines)
-
                 return;
 
             SetDescriptionLine(index, body[(comma + 1)..]);
@@ -1398,7 +1384,6 @@ public partial class StageLoader
         var open = line.IndexOf('(');
 
         if (open < 0)
-
             return;
 
         var close = line.LastIndexOf(')');
@@ -1406,13 +1391,10 @@ public partial class StageLoader
         var parts = args.Split(',');
 
         if (parts.Length < 2)
-
             return;
         if (!int.TryParse(parts[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var count))
-
             return;
         if (count is <= 0 or > 8)
-
             return;
 
         var values = new List<float>(count);
@@ -1424,7 +1406,6 @@ public partial class StageLoader
         }
 
         if (values.Count == 0)
-
             return;
 
         Starts.Add(new StageStart(axis, count, [.. values]));
@@ -1448,7 +1429,6 @@ public partial class StageLoader
     private void RegisterEmbeddedModel(string label, string data)
     {
         if (string.IsNullOrWhiteSpace(label))
-
             return;
 
         if (LegacyAssets.LegacyAssetImporter.DecodeEmbeddedRad(data) is not { } text)

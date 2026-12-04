@@ -132,7 +132,6 @@ public sealed class RocketFx : IDisposable
         var instance = _jumpSound?.CreateSpatialInstance(followPosition: true);
 
         if (instance is null)
-
             return;
         instance.SetPosition(CarCenter(car));
         instance.Play();
@@ -144,7 +143,6 @@ public sealed class RocketFx : IDisposable
         for (var i = 0; i < _cars.Count; i++)
 
             if (ReferenceEquals(_cars[i], car))
-
                 return _states[i];
 
         return null;
@@ -159,7 +157,6 @@ public sealed class RocketFx : IDisposable
     private static void EmitDust(BackendCar car, CarVisualState state, bool boosting)
     {
         if (!boosting || car.Wheels.Count < 4)
-
             return;
 
         // One puff per rear wheel per tick. The wheel's definition position is model space,
@@ -193,7 +190,6 @@ public sealed class RocketFx : IDisposable
         for (var d = 0; d < PuffCapacity; d++)
         {
             if (state.DustStage[d] == 0)
-
                 continue;
 
             // Smooth each radius against its neighbours so the fan is blobby, not spiky - the
@@ -248,7 +244,6 @@ public sealed class RocketFx : IDisposable
             for (var d = 0; d < PuffCapacity; d++)
             {
                 if (state.DustStage[d] == 0)
-
                     continue;
                 for (var v = 0; v < PuffVertices; v++)
                     mag[v] = state.DustMag[d, v];
@@ -294,7 +289,6 @@ public sealed class RocketFx : IDisposable
         for (var i = _jumpInstances.Count - 1; i >= 0; i--)
         {
             if (_jumpInstances[i].IsActive)
-
                 continue;
             _jumpInstances[i].Dispose();
             _jumpInstances.RemoveAt(i);
@@ -342,11 +336,12 @@ public sealed class RocketFx : IDisposable
         for (var v = 0; v < PuffVertices; v++)
         {
             var angle = v * 3.14159265f / 4f;
-            positions.Add(new Vector3(
-                cx + mag[v] * System.MathF.Cos(angle),
-                cy,
-                cz + mag[v] * System.MathF.Sin(angle)
-            )
+            positions.Add(
+                new Vector3(
+                    cx + mag[v] * System.MathF.Cos(angle),
+                    cy,
+                    cz + mag[v] * System.MathF.Sin(angle)
+                )
             );
             colors.Add(withAlpha);
         }

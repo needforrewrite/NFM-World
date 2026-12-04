@@ -204,7 +204,6 @@ public partial class SavedTimeTrial
     public (bool Up, bool Down, bool Left, bool Right, bool Handb)? GetTick(int tick)
     {
         if (tick >= DemoData.Ticks.Count)
-
             return null;
         var tickData = DemoData.GetEntry(tick);
 
@@ -228,13 +227,11 @@ public partial class SavedTimeTrial
     public long GetLapTime(int checkpointsInLap, int lap)
     {
         if (checkpointsInLap <= 0)
-
             return 0;
         int startIndex = lap * checkpointsInLap;
         int endIndex = startIndex + checkpointsInLap;
 
         if (startIndex >= Splits.SplitTimes.Count)
-
             return 0;
 
         long startTime = startIndex == 0 ? 0 : Splits.SplitTimes[startIndex - 1];

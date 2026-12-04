@@ -133,7 +133,6 @@ internal sealed class ThumbnailBrowser : IAsyncDisposable
             throw new IOException("The browser preview did not start in thumbnail mode.");
 
         if (status != "ok")
-
             return (null, 0);
 
         var revision = result.GetProperty("stageRevision").GetInt32();
@@ -174,7 +173,6 @@ internal sealed class ThumbnailBrowser : IAsyncDisposable
             var root = response.RootElement;
 
             if (!root.TryGetProperty("id", out var responseId) || responseId.GetInt32() != id)
-
                 continue;
 
             if (root.TryGetProperty("error", out _)

@@ -101,7 +101,6 @@ public sealed class LeaderboardsModel(
             .ToListAsync(ct);
 
         if (stageRows.Count == 0)
-
             return Page();
 
         var stageHashes = stageRows.Select(stage => stage.Hash).ToArray();
@@ -155,7 +154,6 @@ public sealed class LeaderboardsModel(
             .ToArray();
 
         if (Stages.Count == 0)
-
             return Page();
 
         StageHash = SelectedStage?.Hash ?? Stages[0].Hash;
@@ -311,7 +309,6 @@ public sealed class LeaderboardsModel(
     private static string ReadableName(string identity)
     {
         if (identity.StartsWith("archive/", StringComparison.OrdinalIgnoreCase))
-
             return "Unnamed upload";
 
         var name = identity[(identity.LastIndexOf('/') + 1)..];

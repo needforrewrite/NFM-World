@@ -251,7 +251,6 @@ public class Dust : IDisposable, IImmediateRenderElement
     public void Render(ICommandBuffer cb, Camera camera, Lighting? _)
     {
         if (_puffCount == 0)
-
             return;
 
         // Offset each corner in view space so the puff faces the rendered camera.

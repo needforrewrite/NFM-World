@@ -16,7 +16,6 @@ internal static class GadgetRadar
     public static void Draw(GadgetHud hud, IHudData race, Vector2 center, float screenSize)
     {
         if (race.ClientPosition is not { } client)
-
             return;
         var sin = MathF.Sin(race.ClientHeading);
         var cos = MathF.Cos(race.ClientHeading);
@@ -56,7 +55,6 @@ internal static class GadgetRadar
         foreach (var marker in race.Markers)
         {
             if (marker.Wasted || marker.IsClient)
-
                 continue;
             var p = ToRadar(marker.X, marker.Z);
             hud.ScreenIcon(p, GadgetHud.Snap(159, 80, 0), GadgetHud.Snap(50, 50, 50));

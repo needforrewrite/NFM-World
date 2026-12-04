@@ -70,7 +70,6 @@ internal static class RaceChatView
     private static float RadarScale(bool classic)
     {
         if (!classic)
-
             return 1;
         var scale = MathF.Min(G.Viewport.X / 960, G.Viewport.Y / 540) / MathF.Max(G.Scale, 0.01f);
 
@@ -91,10 +90,11 @@ internal static class RaceChatView
                 gapRow: 3,
                 pointerEvents: false
             );
-            AddChild(Sx.For(
-                () => chat.Lines.Value.TakeLast(4).Where(line => line.RecentOpacity(_now.Value) > 0).ToArray(),
-                (line, _) => Line(line, () => line.RecentOpacity(_now.Value))
-            )
+            AddChild(
+                Sx.For(
+                    () => chat.Lines.Value.TakeLast(4).Where(line => line.RecentOpacity(_now.Value) > 0).ToArray(),
+                    (line, _) => Line(line, () => line.RecentOpacity(_now.Value))
+                )
             );
         }
 
@@ -114,15 +114,16 @@ internal static class RaceChatView
                 paddingRight: 8
             )
         };
-        history.AddChild(Sx.View(
-            style: () => Sx.Styles(
-                width: 100.Percent(),
-                flexShrink: 0,
-                flexDirection: FlexDirection.Column,
-                gapRow: 4
-            ),
-            children: Sx.For(() => chat.Lines.Value, (line, _) => Line(line))
-        )
+        history.AddChild(
+            Sx.View(
+                style: () => Sx.Styles(
+                    width: 100.Percent(),
+                    flexShrink: 0,
+                    flexDirection: FlexDirection.Column,
+                    gapRow: 4
+                ),
+                children: Sx.For(() => chat.Lines.Value, (line, _) => Line(line))
+            )
         );
 
         return history;

@@ -18,14 +18,12 @@ public static class SpatialAudio
             || !Finite(up)
             || !float.IsFinite(forwardLength)
             || forwardLength < 0.0001f)
-
             return;
         forward = Vector3.Normalize(forward);
         up -= forward * Vector3.Dot(up, forward);
         var upLength = up.LengthSquared();
 
         if (!float.IsFinite(upLength) || upLength < 0.0001f)
-
             return;
         ListenerPosition = position;
         ListenerForward = forward;

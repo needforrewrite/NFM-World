@@ -20,14 +20,12 @@ internal sealed class MenuAttractDrive : IDisposable
         if (stage.Backend.Nodes.Count < 2
             || stage.Backend.Checkpoints.Count == 0
             || !BackendGameSparker.cars.TryGetValue(Collection.NFMM, out var models))
-
             return;
         var random = new System.Random();
         var selected = models.Where(model => model.Wheels.Length > 0)
             .OrderBy(_ => random.Next()).Take(6).ToArray();
 
         if (selected.Length < 2)
-
             return;
         var nextCheckpoint = 0;
         while (nextCheckpoint < stage.Backend.Checkpoints.Count - 1
@@ -93,7 +91,6 @@ internal sealed class MenuAttractDrive : IDisposable
         _gamemode = null;
 
         if (gamemode == null)
-
             return;
 
         foreach (var player in gamemode.Players)
@@ -131,7 +128,6 @@ internal sealed class MenuAttractDrive : IDisposable
             foreach (var player in Players)
             {
                 if (player.Car is not { } car)
-
                     continue;
                 CheckPointHelper.HandleCheckPoint(CurrentStage, car);
                 FixHoopHelper.HandleFixHoops(CurrentStage, car);

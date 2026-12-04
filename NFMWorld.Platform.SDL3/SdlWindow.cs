@@ -51,7 +51,6 @@ public sealed class SdlWindow : IDisposable
         set
         {
             if (_borderlessDesktop == value)
-
                 return;
             _borderlessDesktop = value;
             _borderlessPending = value;
@@ -77,7 +76,6 @@ public sealed class SdlWindow : IDisposable
     public void SetFullscreenResolution(int width, int height)
     {
         if (_fullscreenWidth == width && _fullscreenHeight == height)
-
             return;
         _fullscreenWidth = width;
         _fullscreenHeight = height;
@@ -186,7 +184,6 @@ public sealed class SdlWindow : IDisposable
     public void RequestAttention()
     {
         if (_disposed || OperatingSystem.IsBrowser() || HasFocus)
-
             return;
 
         _ = SDL.SDL_FlashWindow(_window, OperatingSystem.IsWindows()
@@ -200,7 +197,6 @@ public sealed class SdlWindow : IDisposable
         set
         {
             if (field == value)
-
                 return;
             if (value)
                 SDL.SDL_ShowCursor();
@@ -216,7 +212,6 @@ public sealed class SdlWindow : IDisposable
     public void SetRelativeMouseMode(bool enabled)
     {
         if (_relativeMouseModeRequested == enabled)
-
             return;
         _relativeMouseModeRequested = enabled;
         if (enabled)
@@ -251,7 +246,6 @@ public sealed class SdlWindow : IDisposable
     private void ApplyPendingFullscreen()
     {
         if (OperatingSystem.IsBrowser() || !_fullscreenPending || (RequestedFullscreen && !HasFocus))
-
             return;
 
         _fullscreenPending = false;
@@ -310,7 +304,6 @@ public sealed class SdlWindow : IDisposable
         if (!SDL.SDL_GetWindowSize(_window, out var logicalWidth, out var logicalHeight)
             || logicalWidth <= 0
             || logicalHeight <= 0)
-
             return;
         var width = logicalWidth;
         var height = logicalHeight;
@@ -319,7 +312,6 @@ public sealed class SdlWindow : IDisposable
         // larger than the CSS size there too; reporting the CSS size leaves the viewport short.
 
         if (!SDL.SDL_GetWindowSizeInPixels(_window, out width, out height) || width <= 0 || height <= 0)
-
             return;
         _logicalWidth = logicalWidth;
         _logicalHeight = logicalHeight;
@@ -327,7 +319,6 @@ public sealed class SdlWindow : IDisposable
         _mouseScaleY = height / (float)logicalHeight;
 
         if (Width == width && Height == height)
-
             return;
         Width = width;
         Height = height;
@@ -337,12 +328,10 @@ public sealed class SdlWindow : IDisposable
     private void ApplyPendingBorderless()
     {
         if (OperatingSystem.IsBrowser() || !_borderlessDesktop || !_borderlessPending || Fullscreen)
-
             return;
         var flags = SDL.SDL_GetWindowFlags(_window);
 
         if ((flags & SDL.SDL_WindowFlags.SDL_WINDOW_MINIMIZED) != 0)
-
             return;
         _borderlessPending = false;
 
@@ -361,7 +350,6 @@ public sealed class SdlWindow : IDisposable
             throw new InvalidOperationException($"Cannot query window bounds: {SDL.SDL_GetError()}");
 
         if (x == bounds.x && y == bounds.y && width == bounds.w && height == bounds.h)
-
             return;
 
         if (!SDL.SDL_SetWindowPosition(_window, bounds.x, bounds.y)
@@ -397,7 +385,6 @@ public sealed class SdlWindow : IDisposable
     private void ApplyPendingWindowedSize()
     {
         if (!_windowedSizePending || RequestedFullscreen || Fullscreen || _borderlessDesktop)
-
             return;
         _windowedSizePending = false;
 
@@ -593,7 +580,6 @@ public sealed class SdlWindow : IDisposable
                 var mode = modes[i];
 
                 if (mode == null || mode->w <= 0 || mode->h <= 0)
-
                     continue;
                 if (seen.Add((mode->w, mode->h)))
                     result.Add((mode->w, mode->h));
@@ -674,7 +660,6 @@ public sealed class SdlWindow : IDisposable
             var hwnd = NativeWindowHandle;
 
             if (hwnd != IntPtr.Zero)
-
                 return new NativeWindowHandles(NativeWindowSystem.Win32, hwnd);
 
             var x11Display = SDL.SDL_GetPointerProperty(
@@ -748,7 +733,6 @@ public sealed class SdlWindow : IDisposable
                 _metalView = SDL.SDL_Metal_CreateView(_window);
 
                 if (_metalView == IntPtr.Zero)
-
                     return IntPtr.Zero;
             }
 
@@ -759,7 +743,6 @@ public sealed class SdlWindow : IDisposable
     public void Dispose()
     {
         if (_disposed)
-
             return;
         _disposed = true;
         SetRelativeMouseMode(false);

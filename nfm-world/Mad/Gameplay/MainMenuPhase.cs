@@ -215,7 +215,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
             || race.CurrentStage is not { } stage
             || stage.Backend.Path != MenuHistory.Stage
             || stage.Backend.Path != race.StageName)
-
             return false;
 
         var takeMusic = MenuPreferences.ResolveMusic(TheVFS.VFS, SettingsMenu.MenuMusic) is null;
@@ -254,7 +253,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
         }
 
         if (car is not { } chosen)
-
             return;
         CarsInRace.Clear();
         _menuCar = new BackendCar(chosen, 0, 0, 0, true);
@@ -269,7 +267,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private void ApplyMenuPreferences(bool checkHistory = false)
     {
         if (CurrentStage is null && IsStageLoading)
-
             return;
         var selection = SettingsMenu.MenuStage == MenuPreferences.LastPlayedStage
             ? MenuHistory.Stage : SettingsMenu.MenuStage;
@@ -281,7 +278,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
         var stageName = RadpackReader.IsArchiveId(selection) ? selection : ResolveMenuStage(MenuHistory.Stage);
 
         if (!stageChanged && !musicChanged && !checkHistory && StageName == stageName)
-
             return;
 
         if (StageName != stageName)
@@ -338,13 +334,11 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private void WarnIfDeletionPending()
     {
         if (_warnedDeletion || GameSparker.MessageWindow.IsOpen)
-
             return;
 
         var account = GameSparker.AccountManager.ActiveAccount;
 
         if (account?.DeletionPendingUntil is not { } until)
-
             return;
 
         _warnedDeletion = true;
@@ -358,7 +352,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private void WarnIfEarlyBuild()
     {
         if (_shownEarlyBuildWarning || SettingsMenu.EarlyBuildWarningDismissed || GameSparker.MessageWindow.IsOpen)
-
             return;
 
         _shownEarlyBuildWarning = true;
@@ -411,7 +404,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private void OpenReplays()
     {
         if (_replays is not null)
-
             return;
         _replays = new ReplayBrowserController(CloseReplays);
         _replaysOpen.Value = true;
@@ -427,7 +419,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private void OpenMyContent()
     {
         if (_myContent is not null)
-
             return;
         _myContent = new MyContentController(CloseMyContent);
         _myContentOpen.Value = true;
@@ -443,7 +434,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private void OnGarageClicked()
     {
         if (_garage != null)
-
             return;
         if (_menuCar == null)
             SetupMenuCar();
@@ -583,7 +573,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
         ApplyMenuPreferences();
 
         if (CurrentStage is null)
-
             return;
 
         if (ReferenceEquals(GameSparker.CurrentPhase, this)
@@ -735,7 +724,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private void BeginTransition(bool toMenu)
     {
         if (_transitionTime >= 0)
-
             return;
         UiState.MainMenu.SceneryOnly.Value = false;
         _transitionToMenu = toMenu;
@@ -831,7 +819,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
             MainMenuView.KeyPressed(key);
 
         if (imguiWantsKeyboard || _menuVisible || _transitionTime >= 0 || _introTime < IntroFadeStart)
-
             return;
 
         // Escape stays the scenery-only toggle for the whole intro; every other key skips straight
@@ -863,7 +850,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
             _garageCamera.Press(x, y, imguiWantsMouse, button);
 
         if (imguiWantsMouse || _menuVisible || _transitionTime >= 0 || _introTime < IntroFadeStart)
-
             return;
 
         BeginTransition(true);

@@ -442,7 +442,6 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
         foreach (var declared in declaredInputs)
         {
             if (declared.Registers <= 1)
-
                 continue;
             var (baseName, baseIndex) = SplitSemantic(declared.Semantic);
             for (var column = 0; column < declared.Registers; column++)
@@ -503,7 +502,6 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
             // built-in names and must keep them.
 
             if (_cross.CompilerHasDecoration(compiler, id, Decoration.BuiltIn) != 0)
-
                 continue;
 
             var location = (int)_cross.CompilerGetDecoration(compiler, id, Decoration.Location);
@@ -552,7 +550,6 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
             var name = _cross.CompilerGetNameS(compiler, imageId);
 
             if (string.IsNullOrEmpty(name))
-
                 continue;
 
             _cross.CompilerSetName(compiler, samplers[i].CombinedId, name);
@@ -609,11 +606,9 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
             var name = Marshal.PtrToStringUTF8((nint)entries[i].Name);
 
             if (entries[i].ExecutionModel != model)
-
                 continue;
 
             if (!string.IsNullOrEmpty(name))
-
                 return name;
         }
 
@@ -708,7 +703,6 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
         var type = _cross.CompilerGetTypeHandle(compiler, structTypeId);
 
         if (type is null)
-
             return new UniformBlock(name, name, 0, Array.Empty<UniformMember>(), (int)binding) { SpirvId = (int)id };
 
         UIntPtr size = 0;

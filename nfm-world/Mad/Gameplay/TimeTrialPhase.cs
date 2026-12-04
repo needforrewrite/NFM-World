@@ -241,7 +241,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     private void SelectCollection(string collection)
     {
         if (_state.Picker.OnlineSource.Value || _state.Picker.Collection.Value == collection || _state.Working.Value)
-
             return;
 
         _state.Picker.Collection.Value = collection;
@@ -260,7 +259,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     private void SelectSource(bool online)
     {
         if (_state.Picker.OnlineSource.Value == online)
-
             return;
 
         _searchCancellation?.Cancel();
@@ -287,7 +285,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     private async Task SearchOnlineAsync(string query, int? after = null)
     {
         if (!_state.Picker.OnlineSource.Value || (after.HasValue && _state.Picker.Busy.Value))
-
             return;
 
         using var loading = LoadingWork.Begin("Searching the Archive…");
@@ -312,7 +309,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             await LoadingWork.NextFrame;
 
             if (generation != _searchGeneration)
-
                 return;
 
             var stages = page.Items
@@ -346,11 +342,9 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     private void SelectStage(string stage)
     {
         if (_state.Working.Value || _state.Picker.Stages.Value.FirstOrDefault(option => option.Id == stage) is not { } option)
-
             return;
 
         if (stage == _selectedStage?.Id && (_state.StageLoading.Value || _state.Laps.Value > 0))
-
             return;
 
         _selectedStage = option;
@@ -368,7 +362,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     private void SelectCar(Rad3d? car)
     {
         if (_selectedCar?.FileName == car?.FileName)
-
             return;
 
         _selectedCar = car;
@@ -384,7 +377,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     private void OpenCarPicker()
     {
         if (_state.Working.Value || _carPicker is not null)
-
             return;
 
         FocusManager.ClearFocus();
@@ -409,7 +401,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     private void CloseCarPicker()
     {
         if (_carPicker is null)
-
             return;
 
         FocusManager.ClearFocus();
@@ -442,7 +433,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             || CurrentStage is not { } preview
             || _selectedStage is not { Id: var stage }
             || _selectedCar is not { FileName: var car } model)
-
             return;
 
         var generation = _boardGeneration;
@@ -460,7 +450,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             await LoadingWork.NextFrame;
 
             if (generation != _boardGeneration)
-
                 return;
 
             // An older recording's inputs no longer reproduce, so it cannot stand in as "Your best".
@@ -475,7 +464,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             await LoadingWork.NextFrame;
 
             if (generation != _boardGeneration)
-
                 return;
 
             _remoteEntries = remote;
@@ -518,7 +506,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             var entry = _remoteEntries[i];
 
             if (IsOwnUpload(entry))
-
                 continue;
             rows.Add(
                 new TimeTrialGhostRow(
@@ -549,7 +536,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     private void ToggleGhost(int id)
     {
         if (_state.Working.Value || !_state.Ghosts.Value.Any(ghost => ghost.Id == id))
-
             return;
 
         _state.Status.Value = "";
@@ -601,7 +587,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
                     await LoadingWork.NextFrame;
 
                     if (_disposed)
-
                         return;
 
                     if (replay is null || (replay.Version ?? 0) != SavedTimeTrial.CURRENT_VERSION)
@@ -621,7 +606,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             }
 
             if (_disposed)
-
                 return;
 
             var config = new Dictionary<string, object>
@@ -672,7 +656,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     private async Task WatchAsync(int id)
     {
         if (_state.Working.Value || !_state.Ghosts.Value.Any(ghost => ghost.Id == id))
-
             return;
 
         using var loading = LoadingWork.Begin("Loading the replay…");
@@ -694,7 +677,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             await LoadingWork.NextFrame;
 
             if (_disposed)
-
                 return;
 
             if (replay is null)

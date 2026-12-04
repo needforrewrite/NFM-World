@@ -28,7 +28,6 @@ public class DebugCameraWindow
     public void Render()
     {
         if (!_isOpen)
-
             return;
 
         ImGui.SetNextWindowSize(new Vector2(300, 205), ImGuiCond.Always);

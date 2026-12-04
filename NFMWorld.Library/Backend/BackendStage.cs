@@ -367,7 +367,6 @@ public partial class BackendStage
         foreach (var start in StageLoader.Starts)
         {
             if (start.PlayerCount != 0 && start.PlayerCount != playerCount)
-
                 continue;
 
             double value;
@@ -379,7 +378,6 @@ public partial class BackendStage
             else
             {
                 if (index >= start.Values.Length)
-
                     continue;
                 value = start.Values[index];
             }

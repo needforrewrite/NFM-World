@@ -208,7 +208,6 @@ public sealed class ImmediateBatch3D(IGraphicsDevice device) : IGraphics3D, IDis
     private void FlushTriangles(ICommandBuffer cb, Batch<PositionColorVertex> batch, IPipelineState pipeline, Camera camera)
     {
         if (batch.IndexCount == 0)
-
             return;
 
         batch.Upload(cb, device);
@@ -226,7 +225,6 @@ public sealed class ImmediateBatch3D(IGraphicsDevice device) : IGraphics3D, IDis
     private void FlushLines(ICommandBuffer cb, Camera camera)
     {
         if (_lines.IndexCount == 0)
-
             return;
 
         _identityInstance ??= device.CreateBuffer(

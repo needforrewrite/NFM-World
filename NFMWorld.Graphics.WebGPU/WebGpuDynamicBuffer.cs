@@ -114,7 +114,6 @@ internal sealed unsafe class WebGpuDynamicBuffer : IDisposable
     public void Dispose()
     {
         if (_handle is null)
-
             return;
 
         _device.Api.BufferDestroy(_handle);

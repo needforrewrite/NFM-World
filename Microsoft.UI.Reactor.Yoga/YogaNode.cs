@@ -673,7 +673,6 @@ internal sealed class YogaNode
     internal void SetDirty(bool isDirty)
     {
         if (_isDirty == isDirty)
-
             return;
         _isDirty = isDirty;
         if (isDirty)
@@ -756,7 +755,6 @@ internal sealed class YogaNode
         float value = ProcessedDimensions[(int)dimension].Resolve(referenceLength);
 
         if (_style.BoxSizing == YogaBoxSizing.BorderBox)
-
             return value;
 
         float paddingAndBorder = _style.ComputePaddingAndBorderForDimension(direction, dimension, ownerWidth);
@@ -770,10 +768,8 @@ internal sealed class YogaNode
         var flexBasis = _style.FlexBasis;
 
         if (!flexBasis.IsAuto && !flexBasis.IsUndefined)
-
             return flexBasis;
         if (YogaFloat.IsDefined(_style.Flex) && _style.Flex > 0)
-
             return _config.UseWebDefaults ? YogaValue.Auto : YogaValue.Zero;
 
         return YogaValue.Auto;
@@ -789,7 +785,6 @@ internal sealed class YogaNode
         float value = ProcessFlexBasis().Resolve(referenceLength);
 
         if (_style.BoxSizing == YogaBoxSizing.BorderBox)
-
             return value;
 
         var dim = FlexDirectionHelper.Dimension(flexDirection);
@@ -821,7 +816,6 @@ internal sealed class YogaNode
     internal FlexLayoutDirection ResolveDirection(FlexLayoutDirection ownerDirection)
     {
         if (_style.Direction == FlexLayoutDirection.Inherit)
-
             return ownerDirection != FlexLayoutDirection.Inherit ? ownerDirection : FlexLayoutDirection.LTR;
 
         return _style.Direction;
@@ -830,13 +824,10 @@ internal sealed class YogaNode
     internal float ResolveFlexGrow()
     {
         if (_owner == null)
-
             return 0;
         if (YogaFloat.IsDefined(_style.FlexGrow))
-
             return _style.FlexGrow;
         if (YogaFloat.IsDefined(_style.Flex) && _style.Flex > 0)
-
             return _style.Flex;
 
         return YogaStyle.DefaultFlexGrow;
@@ -845,13 +836,10 @@ internal sealed class YogaNode
     internal float ResolveFlexShrink()
     {
         if (_owner == null)
-
             return 0;
         if (YogaFloat.IsDefined(_style.FlexShrink))
-
             return _style.FlexShrink;
         if (!_config.UseWebDefaults && YogaFloat.IsDefined(_style.Flex) && _style.Flex < 0)
-
             return -_style.Flex;
 
         return _config.UseWebDefaults ? YogaStyle.WebDefaultFlexShrink : YogaStyle.DefaultFlexShrink;
@@ -864,7 +852,6 @@ internal sealed class YogaNode
     internal float RelativePosition(FlexDirection axis, FlexLayoutDirection direction, float axisSize)
     {
         if (_style.PositionType == FlexPositionType.Static)
-
             return 0;
 
         if (_style.IsInlineStartPositionDefined(axis, direction)

@@ -73,7 +73,6 @@ public static class SentrySdk
         // archive, the validator, tests), and a report must never be what takes them down.
 
         if (!_initialized)
-
             return default;
 
 
@@ -99,7 +98,6 @@ public static class SentrySdk
     public static SentryEventId CaptureMessage(string message, SentryLevel level = SentryLevel.Info)
     {
         if (!_initialized)
-
             return default;
 
 
@@ -126,7 +124,6 @@ public static class SentrySdk
     public static SentryEventId CaptureEvent(SentryEvent evt)
     {
         if (!_initialized)
-
             return default;
 
 
@@ -147,7 +144,6 @@ public static class SentrySdk
         var buffer = _breadcrumbs;
 
         if (buffer is null || buffer.Length == 0)
-
             return;
 
         var index = Interlocked.Increment(ref _breadcrumbIndex) - 1;
@@ -169,13 +165,11 @@ public static class SentrySdk
         var buffer = _breadcrumbs;
 
         if (buffer is null || buffer.Length == 0)
-
             return null;
 
         var count = _breadcrumbCount;
 
         if (count == 0)
-
             return null;
 
         // Read the ring buffer in insertion order
@@ -197,7 +191,6 @@ public static class SentrySdk
     public static void CaptureFeedback(SentryFeedback feedback)
     {
         if (!_initialized)
-
             return;
 
 
@@ -214,19 +207,16 @@ public static class SentrySdk
         // in hosts that never configured Sentry (the archive, the validator, tests).
 
         if (!_initialized)
-
             return new SentryTransaction();
 
         // Sampling check
 
         if (_options!.TracesSampleRate <= 0)
-
             return new SentryTransaction();
 
         if (_options.TracesSampleRate < 1.0)
         {
             if (Random.Shared.NextDouble() >= _options.TracesSampleRate)
-
                 return new SentryTransaction();
         }
 
@@ -300,11 +290,9 @@ public static class SentrySdk
         public void Finish(SpanStatus status = SpanStatus.Ok)
         {
             if (_noop)
-
                 return;
 
             if (EndTimestamp.HasValue)
-
                 return; // Already finished
 
             EndTimestamp = DateTimeOffset.UtcNow;
@@ -335,7 +323,6 @@ public static class SentrySdk
     public static Task FlushAsync(TimeSpan timeout)
     {
         if (_uploader is null)
-
             return Task.CompletedTask;
 
         return _uploader.FlushAsync(timeout);

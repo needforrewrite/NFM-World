@@ -19,7 +19,6 @@ public partial class StageEditorPhase
     private void RebuildAllWalls()
     {
         if (ActiveTab?.Stage == null)
-
             return;
 
         // Get the wall mesh from GameSparker
@@ -112,14 +111,12 @@ public partial class StageEditorPhase
     private void AutoGenerateStageBordersFromGeometry()
     {
         if (ActiveTab == null)
-
             return;
 
         // Collect all non-wall pieces (in the NFM editor, all piece types are unified in ScenePieces)
         var pieces = ActiveTab.ScenePieces.Where(p => !p.PiecePlacement.IsWall).ToList();
 
         if (pieces.Count == 0)
-
             return;
 
         // ── Compute min/max bounds expanded by each piece's MaxRadius ──
@@ -142,7 +139,6 @@ public partial class StageEditorPhase
         }
 
         if (!float.IsFinite(minX) || !float.IsFinite(maxX) || !float.IsFinite(minZ) || !float.IsFinite(maxZ))
-
             return;
 
         const int wallSpacing = 4800;
@@ -203,7 +199,6 @@ public partial class StageEditorPhase
     private static void RenderSelectionHighlights(NFMWorld.Graphics.ICommandBuffer cb, StageEditorTab tab)
     {
         if (tab.SelectedPieceIds.Count == 0)
-
             return;
 
         int neededVertices = 0;
@@ -215,7 +210,6 @@ public partial class StageEditorPhase
         }
 
         if (neededVertices == 0)
-
             return;
 
         Debug.RenderHighlights(
@@ -235,7 +229,6 @@ public partial class StageEditorPhase
     private void RenderPlacementPreview(NFMWorld.Graphics.ICommandBuffer cb)
     {
         if (_pendingPlacementPartIndex < 0 || _pendingPlacementPartIndex >= _availableParts.Count)
-
             return;
         var part = _availableParts[_pendingPlacementPartIndex];
 
@@ -258,13 +251,11 @@ public partial class StageEditorPhase
     private Vector3 ComputeSelectionCentroid()
     {
         if (ActiveTab == null)
-
             return Vector3.Zero;
         var ids = ActiveTab.SelectedPieceIds;
         var pieces = ActiveTab.ScenePieces.Where(p => ids.Contains(p.Id)).ToList();
 
         if (pieces.Count == 0)
-
             return Vector3.Zero;
 
         return new Vector3(
@@ -277,12 +268,10 @@ public partial class StageEditorPhase
     private void ProcessOnePreviewThumbnail(NFMWorld.Graphics.ICommandBuffer cb)
     {
         if (_previewQueue.Count == 0)
-
             return;
         var (name, rad) = _previewQueue.Dequeue();
 
         if (_partPreviews.ContainsKey(name))
-
             return;
 
         NFMWorld.Graphics.IRenderTarget? target = null;
@@ -298,7 +287,6 @@ public partial class StageEditorPhase
             );
 
             if (TheGraphics.G.WrapTexture(target.ColorTexture) is not { } image)
-
                 return;
 
             _partPreviews[name] = (target, image);
@@ -318,7 +306,6 @@ public partial class StageEditorPhase
     private void QueuePartPreview(string name, Rad3d rad)
     {
         if (_partPreviews.ContainsKey(name) || !_previewQueued.Add(name))
-
             return;
 
         _previewQueue.Enqueue((name, rad));
@@ -380,12 +367,10 @@ public partial class StageEditorPhase
         const float groundY = 250f;
 
         if (Math.Abs(rayDirection.Y) < 0.0001f)
-
             return false;
         float t = (groundY - rayOrigin.Y) / rayDirection.Y;
 
         if (t <= 0)
-
             return false;
 
         result = rayOrigin + rayDirection * t;
@@ -396,7 +381,6 @@ public partial class StageEditorPhase
     private int PerformRayPicking(int screenX, int screenY)
     {
         if (ActiveTab.ScenePieces.Count == 0)
-
             return -1;
 
         var (rayOrigin, rayDirection) = GetPickRay(screenX, screenY);
@@ -408,7 +392,6 @@ public partial class StageEditorPhase
         foreach (var piece in ActiveTab.ScenePieces)
         {
             if (piece.Obj == null)
-
                 continue;
 
             var mesh = piece.Obj;
@@ -429,7 +412,6 @@ public partial class StageEditorPhase
             foreach (var poly in mesh.Rad.Polys)
             {
                 if (poly.Points.Length < 3)
-
                     continue;
 
                 // Transform all vertices to world space
@@ -486,7 +468,6 @@ public partial class StageEditorPhase
     private int PerformWallRayPicking(int screenX, int screenY)
     {
         if (ActiveTab == null || ActiveTab.StageWalls.Count == 0)
-
             return -1;
 
         var (rayOrigin, rayDirection) = GetPickRay(screenX, screenY);
@@ -532,13 +513,11 @@ public partial class StageEditorPhase
     private void RenderSelectedWallHighlight(NFMWorld.Graphics.ICommandBuffer cb, StageEditorTab tab)
     {
         if (tab.SelectedWallId < 0)
-
             return;
 
         var wall = tab.StageWalls.GetValueOrDefault(tab.SelectedWallId);
 
         if (wall == null)
-
             return;
 
         var boxes = new List<(Vector3 Min, Vector3 Max)>();
@@ -567,7 +546,6 @@ public partial class StageEditorPhase
         }
 
         if (boxes.Count == 0)
-
             return;
 
         // Was a raw BasicEffect + DrawUserPrimitives with DepthStencilState.None; Debug draws the
@@ -595,7 +573,6 @@ public partial class StageEditorPhase
         var edgeLen2 = edge2.Length();
 
         if (edgeLen1 < EPSILON || edgeLen2 < EPSILON)
-
             return false;
 
         var h = Vector3.Cross(rayDirection, edge2);
@@ -604,7 +581,6 @@ public partial class StageEditorPhase
         // More lenient parallel check
 
         if (Math.Abs(a) < EPSILON)
-
             return false;
 
         var f = 1.0f / a;
@@ -614,7 +590,6 @@ public partial class StageEditorPhase
         // More lenient bounds checking
 
         if (u < -EPSILON || u > 1.0f + EPSILON)
-
             return false;
 
         var q = Vector3.Cross(s, edge1);
@@ -623,7 +598,6 @@ public partial class StageEditorPhase
         // More lenient bounds checking
 
         if (v < -EPSILON || u + v > 1.0f + EPSILON)
-
             return false;
 
         var t = f * Vector3.Dot(edge2, q);

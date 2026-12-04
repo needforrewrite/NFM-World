@@ -44,7 +44,6 @@ public sealed class UiScheduler : TimeProvider
     public void Flush()
     {
         if (_pending.Count == 0)
-
             return;
 
         // Effects can write signals of their own, which queues more callbacks; drain until

@@ -202,7 +202,6 @@ public class Mesh : IDisposable
             var type = (PolyType)i;
 
             if (data.Count == 0 || indices.Count == 0)
-
                 continue;
 
             Submeshes[i] = new Submesh(
@@ -219,7 +218,6 @@ public class Mesh : IDisposable
         for (var i = 0; i < lines.Length; i++)
         {
             if (lines[i] is not { } lineData)
-
                 continue;
             LineMeshes[i] = new LineMesh(this, GameSparker.GraphicsDevice, lineData, (LineType)i);
         }

@@ -46,11 +46,9 @@ public static class AssetListRules
         kind = null;
 
         if (string.IsNullOrWhiteSpace(text) || text.Equals("any", StringComparison.OrdinalIgnoreCase))
-
             return true;
 
         if (!Enum.TryParse<AssetType>(text.Trim(), true, out var parsed) || !Enum.IsDefined(parsed))
-
             return false;
 
         kind = parsed;
@@ -60,7 +58,9 @@ public static class AssetListRules
 
     public static IQueryable<AssetListEntry> PublicMembers(this IQueryable<AssetListEntry> entries)
         => entries.Where(entry => (entry.StockAsset != null && entry.StockAsset.IsListed)
-                                  || (entry.Asset != null && entry.Asset.IsPublic && !entry.Asset.IsTakedown
+                                  || (entry.Asset != null
+                                      && entry.Asset.IsPublic
+                                      && !entry.Asset.IsTakedown
                                       && (entry.Asset.ReviewStatus == AssetReviewStatus.Verified
                                           || entry.Asset.ReviewStatus == AssetReviewStatus.Legacy))
         );
@@ -68,21 +68,24 @@ public static class AssetListRules
     public static IQueryable<PublicListMember> DescribePublicMembers(this IQueryable<AssetListEntry> entries)
         => entries.PublicMembers().OrderBy(entry => entry.Position).ThenBy(entry => entry.Id)
             .Select(entry => new PublicListMember(
-                entry.AssetId ?? 0,
-                entry.StockAsset != null ? entry.StockAsset.Name : entry.Asset!.Name,
-                (entry.StockAsset != null ? entry.StockAsset.Type : entry.Asset!.Type).ToString(),
-                entry.StockHash ?? entry.Asset!.ContentHash,
-                entry.StockAsset != null ? entry.StockAsset.SizeBytes : entry.Asset!.SizeBytes,
-                entry.Asset != null ? entry.Asset.Description : null,
-                entry.StockAsset != null ? StockAssetIndex.Author
+                    entry.AssetId ?? 0,
+                    entry.StockAsset != null ? entry.StockAsset.Name : entry.Asset!.Name,
+                    (entry.StockAsset != null ? entry.StockAsset.Type : entry.Asset!.Type).ToString(),
+                    entry.StockHash ?? entry.Asset!.ContentHash,
+                    entry.StockAsset != null ? entry.StockAsset.SizeBytes : entry.Asset!.SizeBytes,
+                    entry.Asset != null ? entry.Asset.Description : null,
+                    entry.StockAsset != null ? StockAssetIndex.Author
                     : entry.Asset!.Owner != null && entry.Asset.Owner.DeletedAt == null ? entry.Asset.Owner.Username : null,
-                entry.StockAsset != null ? entry.StockAsset.GameId : null
-            ));
+                    entry.StockAsset != null ? entry.StockAsset.GameId : null
+                )
+            );
 
     public static Task<bool> HasOtherKindAsync(ArchiveDbContext db, int listId, AssetType kind, CancellationToken ct)
-        => db.AssetListEntries.AnyAsync(entry => entry.ListId == listId
-                                                 && (entry.StockAsset != null ? entry.StockAsset.Type : entry.Asset!.Type)
-                                                 != kind, ct
+        => db.AssetListEntries.AnyAsync(
+            entry => entry.ListId == listId
+                     && (entry.StockAsset != null ? entry.StockAsset.Type : entry.Asset!.Type)
+                     != kind,
+            ct
         );
 
     public static async Task<string?> AddMemberAsync(
@@ -94,7 +97,6 @@ public static class AssetListRules
     )
     {
         if ((assetId is null) == (stockHash is null))
-
             return "Choose one asset to add.";
 
         var type = stockHash is not null
@@ -104,16 +106,13 @@ public static class AssetListRules
                 .Select(asset => (AssetType?)asset.Type).FirstOrDefaultAsync(ct);
 
         if (type is null)
-
             return "Only a publicly listed asset can join a list.";
         if (list.Kind is { } kind && type != kind)
-
             return $"This list only accepts {kind} assets.";
 
         var members = db.AssetListEntries.Where(entry => entry.ListId == list.Id);
 
         if (await members.AnyAsync(entry => entry.AssetId == assetId && entry.StockHash == stockHash, ct))
-
             return null;
 
         var position = await members.Select(entry => (int?)entry.Position).MaxAsync(ct) ?? -1;

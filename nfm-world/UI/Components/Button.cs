@@ -92,7 +92,6 @@ public static class Button
 
                 // Over only applies what the caller set, so an override that mentions
                 // only, say, MinWidth keeps the variant's padding and border.
-
                 return style?.Invoke() is { } overrides ? result.Over(overrides) : result;
             },
             onmousedown: e =>

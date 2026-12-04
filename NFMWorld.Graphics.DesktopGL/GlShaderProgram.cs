@@ -206,7 +206,6 @@ internal sealed class GlShaderProgram : IDisposable
     private GlUniformBlock? ResolveUniformBlock(ShaderReflection reflection)
     {
         if (reflection.Uniforms.Count == 0)
-
             return null;
 
         var blockName = "_Global";
@@ -324,7 +323,6 @@ internal sealed class GlShaderProgram : IDisposable
             var name = _gl.GetActiveAttrib(Handle, i, out _, out var type);
 
             if (string.IsNullOrEmpty(name))
-
                 continue;
 
             var location = _gl.GetAttribLocation(Handle, name);
@@ -378,7 +376,6 @@ internal sealed class GlShaderProgram : IDisposable
     private static string MemberName(string reported, string blockName)
     {
         if (string.IsNullOrEmpty(reported))
-
             return "";
 
         var prefix = blockName + ".";

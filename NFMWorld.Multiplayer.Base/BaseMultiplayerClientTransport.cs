@@ -75,11 +75,9 @@ public abstract class BaseMultiplayerClientTransport : IMultiplayerClientTranspo
             await Task.Delay(HandshakeRetryDelayMs);
 
             if (generation != Volatile.Read(ref _handshakeGeneration) || HandshakeAccepted)
-
                 return;
 
             if (State != ClientState.Connected)
-
                 return;
 
             SendHandshake();
@@ -88,7 +86,6 @@ public abstract class BaseMultiplayerClientTransport : IMultiplayerClientTranspo
         await Task.Delay(HandshakeRetryDelayMs);
 
         if (generation != Volatile.Read(ref _handshakeGeneration) || HandshakeAccepted)
-
             return;
 
         // Refuse to talk to a server whose layout cannot be confirmed. An older build ignores the
@@ -190,7 +187,6 @@ public abstract class BaseMultiplayerClientTransport : IMultiplayerClientTranspo
         if (ReconnectDisabled
             || _reconnectLoop is { IsCompleted: false }
             || _reconnectCts.IsCancellationRequested)
-
             return;
 
         ReconnectFailed = false;

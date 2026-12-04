@@ -84,10 +84,13 @@ namespace NFMWorld.FNA3D
         /// </remarks>
         public Point Center
         {
-            get { return new Point(
+            get
+            {
+                return new Point(
                     X + (Width / 2),
                     Y + (Height / 2)
-                ); }
+                );
+            }
         }
 
         /// <summary>
@@ -117,7 +120,9 @@ namespace NFMWorld.FNA3D
 
         internal string DebugDisplayString
         {
-            get { return string.Concat(
+            get
+            {
+                return string.Concat(
                     X.ToString(),
                     " ",
                     Y.ToString(),
@@ -125,7 +130,8 @@ namespace NFMWorld.FNA3D
                     Width.ToString(),
                     " ",
                     Height.ToString()
-                ); }
+                );
+            }
         }
 
         #endregion

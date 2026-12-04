@@ -87,11 +87,12 @@ public class StageMusicPackagingTests
     {
         var stage = new StageLoader { musicPath = "shared.wav", remasteredMusicPath = "shared.wav" };
         var replacements = new Dictionary<string, StageMusic> { ["shared.wav"] = new("shared.opus", [1]) };
-        var loaded = (RadpackTrackWithMusic)RadpackSerializer.Deserialize(StockCatalog.PackageStage(
-            "stage",
-            stage,
-            replacements
-        )
+        var loaded = (RadpackTrackWithMusic)RadpackSerializer.Deserialize(
+            StockCatalog.PackageStage(
+                "stage",
+                stage,
+                replacements
+            )
         );
         Assert.AreEqual("shared.opus", loaded.Stage.musicPath);
         Assert.AreEqual(loaded.Stage.musicPath, loaded.Stage.remasteredMusicPath);
@@ -171,13 +172,11 @@ public class StageMusicPackagingTests
                 var start = line.IndexOf("soundtrackremaster(", StringComparison.Ordinal);
 
                 if (start < 0)
-
                     continue;
 
                 var args = line[(start + "soundtrackremaster(".Length)..].Split(')')[0].Split(',');
 
                 if (args.Length < 2)
-
                     continue;
 
                 declared++;

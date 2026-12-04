@@ -300,7 +300,6 @@ public sealed class GlGraphicsDevice : IGraphicsDevice, IDisposable
             throw new ArgumentOutOfRangeException(nameof(desc), $"A {desc.Width}x{desc.Height} texture cannot be allocated.");
 
         // ToInternalFormat throws for the compressed formats ES 3.0 core lacks, before any GL call.
-
         return new GlTexture(_gl, _deletions, desc, initialData);
     }
 
@@ -326,7 +325,6 @@ public sealed class GlGraphicsDevice : IGraphicsDevice, IDisposable
         // created without mips - and a point-sampled-flat field draws hard-edged text with no
         // antialiasing at all. Level 0 filtering is what every caller here wants anyway: nothing in
         // this tree samples a mip chain through a batch sampler.
-
         return new GlSampler(_gl, _deletions, desc, mipMapped: false);
     }
 
@@ -615,7 +613,6 @@ public sealed class GlGraphicsDevice : IGraphicsDevice, IDisposable
     public void Dispose()
     {
         if (_disposed)
-
             return;
 
         _disposed = true;

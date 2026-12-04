@@ -42,7 +42,6 @@ public sealed unsafe class SpirvCompiler : IDisposable
         // because by the time the SPIR-V exists there is nothing left to compare against.
 
         if (!DeclaresEntryPoint(source, entryPoint))
-
             return (null, $"{fileName}: no function named '{entryPoint}' is defined in this source.");
 
 
@@ -139,7 +138,6 @@ public sealed unsafe class SpirvCompiler : IDisposable
         foreach (Match match in EntryPointRegex.Matches(source))
         {
             if (match.Groups[1].Value == entryPoint)
-
                 return true;
         }
 
@@ -206,7 +204,6 @@ public sealed unsafe class SpirvCompiler : IDisposable
     private unsafe void ReleaseInclude(void* userData, IncludeResult* result)
     {
         if (result is null)
-
             return;
         if (result->SourceName is not null)
             NativeMemory.Free(result->SourceName);

@@ -40,7 +40,6 @@ internal abstract class GadgetHud(IHudData race) : Component
         var scale = MathF.Min(size.X / 800, size.Y / 450) * HudScaleSettings.Default * SettingsMenu.HudScale;
 
         if (scale <= 0)
-
             return;
         var bounds = HudSafeZone.Bounds(position, size);
         _boundsMin = new Vector2(bounds.X, bounds.Y);
@@ -106,7 +105,6 @@ internal abstract class GadgetHud(IHudData race) : Component
         var frames = MathF.Min(1f, dt * 60f);
 
         if (MathF.Abs(target - eased) < 1.5f * frames)
-
             return target;
 
         return eased + (target - eased) * frames / sensitivity;
@@ -192,7 +190,6 @@ internal abstract class GadgetHud(IHudData race) : Component
     protected void Polygon(Color color, ReadOnlySpan<float> x, ReadOnlySpan<float> y)
     {
         if (x.Length < 3 || x.Length != y.Length)
-
             return;
         Span<int> px = stackalloc int[x.Length];
         Span<int> py = stackalloc int[x.Length];
@@ -210,7 +207,6 @@ internal abstract class GadgetHud(IHudData race) : Component
     protected void PolygonOutline(Color color, float width, ReadOnlySpan<float> x, ReadOnlySpan<float> y)
     {
         if (x.Length < 3 || x.Length != y.Length)
-
             return;
         Span<int> px = stackalloc int[x.Length];
         Span<int> py = stackalloc int[x.Length];
@@ -353,7 +349,6 @@ internal abstract class GadgetHud(IHudData race) : Component
         foreach (var contour in region.Contours)
         {
             if (contour.Length < 3)
-
                 continue;
             G.MoveTo(X(contour[0].X), Y(contour[0].Y));
             for (var i = 1; i < contour.Length; i++)
@@ -454,7 +449,6 @@ internal abstract class GadgetHud(IHudData race) : Component
     protected void ScreenPolygon(Color color, ReadOnlySpan<float> x, ReadOnlySpan<float> y)
     {
         if (x.Length < 3 || x.Length != y.Length)
-
             return;
         Span<int> px = stackalloc int[x.Length];
         Span<int> py = stackalloc int[x.Length];
@@ -473,7 +467,6 @@ internal abstract class GadgetHud(IHudData race) : Component
     protected void ScreenPolygonOutline(Color color, float width, ReadOnlySpan<float> x, ReadOnlySpan<float> y)
     {
         if (x.Length < 3 || x.Length != y.Length)
-
             return;
         Span<int> px = stackalloc int[x.Length];
         Span<int> py = stackalloc int[x.Length];

@@ -38,7 +38,6 @@ public class StageParityDirectiveTests
         TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
 
         if (BackendGameSparker.stage_parts.Count != 0)
-
             return;
         var n = 0;
         foreach (var part in BackendGameSparker.StageRads)

@@ -44,7 +44,6 @@ internal static class InstallTransaction
         foreach (var (name, previous) in old.Files)
         {
             if (next.Files.ContainsKey(name))
-
                 continue;
             if (ExistingHash(InstallLayout.CheckedPath(root, name)) == previous)
                 changes.Add(new(name, previous, null));
@@ -216,7 +215,6 @@ internal static class InstallTransaction
                 var directory = InstallLayout.CheckedPath(root, relative, true);
 
                 if (InstallLayout.Attributes(directory) is not null)
-
                     continue;
                 Directory.CreateDirectory(directory);
                 createdDirs.Add(relative);

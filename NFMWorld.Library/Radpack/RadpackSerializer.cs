@@ -125,7 +125,6 @@ public static class RadpackTypes
     public static bool IsManagedAssembly(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 0x40 || bytes[0] != 'M' || bytes[1] != 'Z')
-
             return false;
 
         var peOffset = BitConverter.ToInt32(bytes[0x3C..0x40]);

@@ -7,7 +7,6 @@ internal static class StageSourceMerge
     public static string Apply(string source, string baseline, string edited)
     {
         if (baseline == edited)
-
             return source;
 
         var before = ReadGroups(baseline);
@@ -27,7 +26,6 @@ internal static class StageSourceMerge
         }
 
         if (changes.Count == 0)
-
             return source;
 
         var sourceLines = source.Split('\n');
@@ -42,7 +40,6 @@ internal static class StageSourceMerge
         foreach (var (key, lines) in changes)
         {
             if (lines.Count == 0)
-
                 continue;
 
             var index = InsertionIndex(sourceKeys, key, insertAt);
@@ -75,7 +72,6 @@ internal static class StageSourceMerge
         // Ground and texture derive a colour for polys. Keep an explicit override after them.
 
         if (key == "polys")
-
             return Math.Max(index, Array.FindLastIndex(keys, k => k is "ground" or "texture") + 1);
 
         if (existing < 0 && (key is "ground" or "texture"))
@@ -95,7 +91,6 @@ internal static class StageSourceMerge
         foreach (var raw in text.Split('\n'))
         {
             if (Key(raw) is not { } key)
-
                 continue;
 
             if (!groups.TryGetValue(key, out var lines))

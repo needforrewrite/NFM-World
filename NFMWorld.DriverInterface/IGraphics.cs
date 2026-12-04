@@ -32,7 +32,6 @@ public interface IGraphics
     void FillPolygon(ReadOnlySpan<int> x, ReadOnlySpan<int> y, int n)
     {
         if (n < 1)
-
             return;
         BeginPath();
         MoveTo(x[0], y[0]);
@@ -49,7 +48,6 @@ public interface IGraphics
     void DrawPolygon(ReadOnlySpan<int> x, ReadOnlySpan<int> y, int n)
     {
         if (n < 1)
-
             return;
         BeginPath();
         MoveTo(x[0], y[0]);

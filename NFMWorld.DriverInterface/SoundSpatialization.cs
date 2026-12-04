@@ -9,10 +9,8 @@ public static class SoundSpatialization
     public static float DistanceGain(float distance)
     {
         if (!float.IsFinite(distance) || distance >= MaximumDistance)
-
             return 0;
         if (distance <= ReferenceDistance)
-
             return 1;
         var gain = ReferenceDistance / distance;
         if (distance > FadeDistance)

@@ -74,7 +74,6 @@ public static class WgslCompiler
             lock (TranslatorGate)
             {
                 if (TranslatorFailure is not null)
-
                     return TranslatorFailure;
 
                 if (!TranslatorStarted)
@@ -312,7 +311,6 @@ public static class WgslCompiler
         }
 
         if (probe!.Value.Status == WgslProtocol.StatusOk)
-
             return host;
 
         TranslatorFailure = probe.Value.First;
@@ -326,7 +324,6 @@ public static class WgslCompiler
         var host = Translator;
 
         if (host is null)
-
             return null;
 
         using var buffer = new MemoryStream();
@@ -351,7 +348,6 @@ public static class WgslCompiler
         lock (TranslatorGate)
         {
             if (TranslatorFailure is not null)
-
                 return TranslatorFailure;
 
             TranslatorFailure = said
@@ -439,7 +435,6 @@ public static class WgslCompiler
         {
             if (cause is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException
                 or TypeLoadException or FileNotFoundException)
-
                 return true;
         }
 
@@ -467,7 +462,6 @@ public static class WgslCompiler
         var overridePath = Environment.GetEnvironmentVariable("NFMW_TAINT");
 
         if (!string.IsNullOrEmpty(overridePath) && File.Exists(overridePath))
-
             return overridePath;
 
         foreach (var directory in new[]
@@ -477,24 +471,20 @@ public static class WgslCompiler
                  })
         {
             if (string.IsNullOrEmpty(directory))
-
                 continue;
             var candidate = Path.Combine(directory, fileName);
 
             if (File.Exists(candidate))
-
                 return candidate;
         }
 
         foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
         {
             if (directory.Length == 0)
-
                 continue;
             var candidate = Path.Combine(directory, fileName);
 
             if (File.Exists(candidate))
-
                 return candidate;
         }
 

@@ -179,7 +179,6 @@ public sealed class RaceAnnouncer
     private void CheckCheckpoint(BackendCar client, BaseClientGamemode gamemode)
     {
         if (client.TotalCheckpoint == _lastTotalCheckpoint)
-
             return;
         _lastTotalCheckpoint = client.TotalCheckpoint;
 
@@ -187,7 +186,6 @@ public sealed class RaceAnnouncer
         // watching; keep the total synced but say nothing.
 
         if (client.Control.Arrace)
-
             return;
 
         var laps = gamemode.CurrentStage.Nlaps;
@@ -208,7 +206,6 @@ public sealed class RaceAnnouncer
         foreach (var player in gamemode.Players)
         {
             if (player.Car is not { } car)
-
                 continue;
 
             if (car.DepartureReason is { } reason)
@@ -230,12 +227,10 @@ public sealed class RaceAnnouncer
             }
 
             if (wasted == wasWasted)
-
                 continue;
             _wasted[player.Index] = wasted;
 
             if (!wasted)
-
                 continue;
 
             if (player.Info.IsClientPlayer && !spectating)
@@ -260,7 +255,6 @@ public sealed class RaceAnnouncer
             foreach (var player in gamemode.Players)
 
                 if (player.Car is { } other && other != car && other.CarPhysics.Im == killer)
-
                     return $"You have been wasted by {NameOf(other, gamemode)}!";
 
             return "You have been wasted!";
@@ -270,19 +264,16 @@ public sealed class RaceAnnouncer
             killer = -1;
 
         if (killer < 0)
-
             return $"{name} has been wasted!";
 
         // Spectators use names even when their own driver is still in the roster.
 
         if (!spectating && gamemode.ClientPlayer?.Car is { } own && own.CarPhysics.Im == killer)
-
             return $"You wasted {name}!";
 
         foreach (var player in gamemode.Players)
         {
             if (player.Car is not { } other || other.CarPhysics.Im != killer)
-
                 continue;
 
             return $"{name} has been wasted by {NameOf(other, gamemode)}!";
@@ -296,7 +287,6 @@ public sealed class RaceAnnouncer
         foreach (var player in gamemode.Players)
         {
             if (ReferenceEquals(player.Car, car))
-
                 return player.Info.PlayerName;
         }
 
@@ -383,7 +373,6 @@ public sealed class RaceAnnouncer
         var checkpoints = gamemode.CurrentStage.Checkpoints;
 
         if (checkpoints.Count == 0)
-
             return;
 
         if (client.TotalCheckpoint != _armedTotalCheckpoint)
@@ -410,13 +399,10 @@ public sealed class RaceAnnouncer
             _approachedCheckpoint = true;
 
         if (!_approachedCheckpoint)
-
             return;
         if (distanceSquared <= CheckpointFar * CheckpointFar)
-
             return;
         if (client.TotalCheckpoint == _lastMissedTotalCheckpoint)
-
             return;
 
         _lastMissedTotalCheckpoint = client.TotalCheckpoint;
@@ -433,7 +419,6 @@ public sealed class RaceAnnouncer
         var checkpoints = gamemode.CurrentStage.Checkpoints;
 
         if (checkpoints.Count == 0)
-
             return false;
         var next = checkpoints[Math.Clamp((int)client.CurrentCheckpoint, 0, checkpoints.Count - 1)];
 
@@ -441,7 +426,6 @@ public sealed class RaceAnnouncer
         var dz = (float)next.Position.Z - (float)client.Position.Z;
 
         if (dx * dx + dz * dz < 1)
-
             return false;
 
         // The car's forward direction is (-sin cxz, cos cxz).
@@ -465,7 +449,6 @@ public sealed class RaceAnnouncer
         }
 
         if (control.ArrowLock == _lastArrowLock)
-
             return;
         _lastArrowLock = control.ArrowLock;
         var name = PlayerName(control.ArrowLock, gamemode);
@@ -475,13 +458,11 @@ public sealed class RaceAnnouncer
     private static string? PlayerName(int index, BaseClientGamemode gamemode)
     {
         if (index < 0)
-
             return null;
 
         foreach (var player in gamemode.Players)
         {
             if (player.Index == index)
-
                 return player.Info.PlayerName;
         }
 
@@ -496,7 +477,6 @@ public sealed class RaceAnnouncer
         // and cleared after, so this is the one tick the whole combo is readable.
 
         if (physics.TabletopCounter != 10)
-
             return;
         var stunt = physics.LatestStunt.Sequence != 0 ? physics.LatestStunt : CompletedStunt.Capture(physics);
         ShowStunt(stunt, requireDescription: true);
@@ -507,7 +487,6 @@ public sealed class RaceAnnouncer
         var text = DescribeStunt(stunt);
 
         if (text is null && (requireDescription || stunt.AtMaxPower))
-
             return false;
         if (text is not null)
             _stunt = new Slot(text, HudMessageKind.Info, SecondsToTicks(Math.Min(6f, 2f + text.Length / 20f)));
@@ -516,7 +495,6 @@ public sealed class RaceAnnouncer
         // status line. Full power reads as a max rather than a percentage.
 
         if (stunt.Powerup <= 0)
-
             return false;
         var percent = (int)(100f * (float)stunt.Powerup / 98f);
         Show(stunt.AtMaxPower ? "Power to the MAX" : $"Power Up {percent}%", HudMessageKind.Info);
@@ -547,7 +525,6 @@ public sealed class RaceAnnouncer
         var body = StuntName(physics);
 
         if (body.Length == 0)
-
             return null;
 
         var tier = physics.Powerup > 150 ? 3 : physics.Powerup > 40 ? 2 : physics.Powerup > 20 ? 1 : 0;
@@ -611,13 +588,10 @@ public sealed class RaceAnnouncer
         };
 
         if (loop.Length == 0)
-
             return "";
         if (i > 0 && physics.BackwardsTabletop)
-
             return $"Hanged {loop}";
         if (i < 0 && physics.ForwardTabletop)
-
             return $"Hanged {loop}";
 
         return loop;
@@ -631,7 +605,6 @@ public sealed class RaceAnnouncer
             xy -= 360;
 
         if (i == 0 && physics.RightTabletop)
-
             return loopEmpty ? "Tabletop" : "Flipside";
 
         return i switch
@@ -656,7 +629,6 @@ public sealed class RaceAnnouncer
             degrees += 180;
 
             if (degrees <= 900)
-
                 continue;
             degrees = 900;
             beyond = true;

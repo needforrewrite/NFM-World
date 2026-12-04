@@ -83,7 +83,6 @@ namespace SoundTouch.Net.NAudioSupport
                 lock (SyncLock)
                 {
                     if (DoubleUtil.AreClose(_processor.Tempo, value))
-
                         return;
 
                     _processor.Tempo = value;
@@ -103,7 +102,6 @@ namespace SoundTouch.Net.NAudioSupport
                 lock (SyncLock)
                 {
                     if (DoubleUtil.AreClose(_processor.Pitch, value))
-
                         return;
 
                     _processor.Pitch = value;
@@ -124,7 +122,6 @@ namespace SoundTouch.Net.NAudioSupport
                 lock (SyncLock)
                 {
                     if (DoubleUtil.AreClose(_processor.Rate, value))
-
                         return;
 
                     _processor.Rate = value;
@@ -144,7 +141,6 @@ namespace SoundTouch.Net.NAudioSupport
                 lock (SyncLock)
                 {
                     if (DoubleUtil.AreClose(_processor.TempoChange, value))
-
                         return;
 
                     _processor.TempoChange = value;
@@ -164,7 +160,6 @@ namespace SoundTouch.Net.NAudioSupport
                 lock (SyncLock)
                 {
                     if (DoubleUtil.AreClose(_processor.PitchOctaves, value))
-
                         return;
 
                     _processor.PitchOctaves = value;
@@ -184,7 +179,6 @@ namespace SoundTouch.Net.NAudioSupport
                 lock (SyncLock)
                 {
                     if (DoubleUtil.AreClose(_processor.PitchSemiTones, value))
-
                         return;
 
                     _processor.PitchSemiTones = value;
@@ -204,7 +198,6 @@ namespace SoundTouch.Net.NAudioSupport
                 lock (SyncLock)
                 {
                     if (DoubleUtil.AreClose(_processor.RateChange, value))
-
                         return;
 
                     _processor.RateChange = value;

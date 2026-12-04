@@ -62,7 +62,6 @@ public static class BackendGameSparker
     public static void Load(bool isHeadless = true)
     {
         if (_loaded)
-
             return;
         _loaded = true;
 
@@ -254,7 +253,6 @@ public static class BackendGameSparker
     public static void LoadForPreview(bool mountContentCache = true)
     {
         if (_loaded)
-
             return;
         _loaded = true;
 
@@ -282,7 +280,6 @@ public static class BackendGameSparker
     private static void MountContentRoots(bool isHeadless)
     {
         if (OperatingSystem.IsBrowser())
-
             return;
 
         VFS.MountDirectory(AppDomain.CurrentDomain.BaseDirectory);
@@ -345,7 +342,6 @@ public static class BackendGameSparker
 
             if (!extension.Equals(".rad", StringComparison.OrdinalIgnoreCase)
                 && !extension.Equals(".radpack", StringComparison.OrdinalIgnoreCase))
-
                 continue;
 
             var name = Path.GetFileNameWithoutExtension(file);
@@ -368,7 +364,6 @@ public static class BackendGameSparker
             }
 
             if (model is null)
-
                 continue;
 
             if (index > -1)
@@ -431,7 +426,6 @@ public static class BackendGameSparker
             }
 
             // What is this platform??
-
             return "unknown";
         }
 
@@ -588,7 +582,6 @@ public static class BackendGameSparker
         var identity = RadpackReader.Identity(name);
 
         if (_stagePartFiles.TryGetValue(identity, out var cachedPart))
-
             return cachedPart;
 
         // Stage pieces are a different kind from cars: sharing a cache with GetCar let a car
@@ -655,10 +648,8 @@ public static class BackendGameSparker
             .FirstOrDefault(car => string.Equals(car.FileName, name, StringComparison.OrdinalIgnoreCase));
 
         if (installed is not null)
-
             return installed;
         if (dynamic_models.TryGetValue(name, out var dynamic))
-
             return dynamic.Rad;
 
         return _carFiles.TryGetValue(RadpackReader.Identity(name), out var cached) ? cached.Rad : null;

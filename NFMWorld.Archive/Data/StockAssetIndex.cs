@@ -77,13 +77,11 @@ public static class StockAssetIndex
             if (entry.Kind is not (AssetKind.Car or AssetKind.Stage)
                 || !ContentHashes.TryResolve(entry.Hash, out var hash)
                 || entry.Hash != hash)
-
                 continue;
 
             var existing = found.GetValueOrDefault(hash);
 
             if (existing is not null && storage.Exists(existing.StoragePath))
-
                 continue;
 
             var bytes = await File.ReadAllBytesAsync(Path.Combine(export, hash), ct);

@@ -118,7 +118,6 @@ public sealed class LocalRaceHost : IRaceHost
     private void InitializeServer()
     {
         if (_pendingFactory is not { } factory)
-
             return;
         var parameters = _pendingParameters!;
         _pendingFactory = null;
@@ -137,7 +136,6 @@ public sealed class LocalRaceHost : IRaceHost
             throw new InvalidOperationException("The local race stage is still loading.");
 
         if (_started)
-
             return;
 
         _started = true;
@@ -155,7 +153,6 @@ public sealed class LocalRaceHost : IRaceHost
     public void Update()
     {
         if (_serverGamemode is null)
-
             return;
 
         _serverGamemode.GameTick();

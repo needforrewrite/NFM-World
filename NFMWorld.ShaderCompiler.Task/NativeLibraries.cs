@@ -21,7 +21,6 @@ internal static class NativeLibraries
         lock (Gate)
         {
             if (_done)
-
                 return;
 
             var directory = Path.GetDirectoryName(typeof(NativeLibraries).Assembly.Location);
@@ -61,7 +60,6 @@ internal static class NativeLibraries
         var spirvCross = $"{prefix}spirv-cross{extension}";
 
         // Silk.NET requests the platform-specific filenames, not just the library stems.
-
         return
         [
             (shaderc, shaderc),

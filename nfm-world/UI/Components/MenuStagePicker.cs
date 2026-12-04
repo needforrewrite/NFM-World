@@ -125,7 +125,6 @@ internal sealed class MenuStagePicker : IDisposable
     private void Pick(string id)
     {
         if (_state.Busy.Value)
-
             return;
         _state.Selected.Value = id;
         _state.ConfirmEnabled.Value = true;
@@ -134,7 +133,6 @@ internal sealed class MenuStagePicker : IDisposable
     private void StageCollection(string collection)
     {
         if (_state.OnlineSource.Value)
-
             return;
         _state.Collection.Value = collection;
         RefreshLocal();
@@ -164,7 +162,6 @@ internal sealed class MenuStagePicker : IDisposable
     private void Source(bool online)
     {
         if (_state.OnlineSource.Value == online)
-
             return;
         CancelRequest();
         _state.OnlineSource.Value = online;
@@ -204,7 +201,6 @@ internal sealed class MenuStagePicker : IDisposable
             _completions.Enqueue(() =>
                 {
                     if (!IsCurrent(generation))
-
                         return;
                     _state.Stages.Value = page.Items.Where(item => item.Eligible)
                         .Select(item => new StageOption(
@@ -238,7 +234,6 @@ internal sealed class MenuStagePicker : IDisposable
     private async Task ConfirmAsync()
     {
         if (_state.Busy.Value || !_state.ConfirmEnabled.Value)
-
             return;
         using var loading = LoadingWork.Begin("Preparing background stage...");
         var selected = _state.Selected.Value;
@@ -277,7 +272,6 @@ internal sealed class MenuStagePicker : IDisposable
             _completions.Enqueue(() =>
                 {
                     if (!IsCurrent(generation))
-
                         return;
                     _select(selected);
                     Close();
@@ -319,7 +313,6 @@ internal sealed class MenuStagePicker : IDisposable
     public void Dispose()
     {
         if (_disposed)
-
             return;
         _disposed = true;
         CancelRequest();

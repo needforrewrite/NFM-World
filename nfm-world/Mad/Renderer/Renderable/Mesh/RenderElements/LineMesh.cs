@@ -100,7 +100,6 @@ public class LineMesh : IInstancedRenderElement, IDisposable
     public void Render(ICommandBuffer cb, Camera camera, Lighting? lighting, IBuffer instanceBuffer, int instanceCount)
     {
         if (World.DistantOutlineBehavior == DistantOutlineBehavior.HideOutlines)
-
             return;
 
         // The editor's translucent line overlays select the depth-read variant; line meshes are

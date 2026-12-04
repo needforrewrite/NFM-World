@@ -90,7 +90,6 @@ public partial class StageEditorPhase
     private string ConvertStageNameToFilename(string stageName)
     {
         // Convert to lowercase and replace spaces with underscores
-
         return stageName.ToLower().Replace(' ', '_');
     }
 
@@ -305,7 +304,6 @@ public partial class StageEditorPhase
     private static string? GetLocalStageFile(StageEditorTab? tab)
     {
         if (tab?.StageFileName is not { Length: > 0 } name)
-
             return null;
 
         var relative = name.Replace('\\', '/');
@@ -315,7 +313,6 @@ public partial class StageEditorPhase
             || relative.Split('/').Any(part => part.TrimEnd(' ') is "" or "." or ".."
                                                || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
             ))
-
             return null;
 
         return $"data/stages/user/{relative}.txt";
@@ -326,7 +323,6 @@ public partial class StageEditorPhase
         var index = _tabs.IndexOf(tab);
 
         if (!_isOpen || index < 0 || GetLocalStageFile(tab) != path)
-
             return;
 
         try
@@ -356,7 +352,6 @@ public partial class StageEditorPhase
     private void SaveStage()
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         if (tab.CodeDraft is not null)
@@ -375,7 +370,6 @@ public partial class StageEditorPhase
         try
         {
             if (BuildStageText() is not { } serialized)
-
                 return false;
 
             var text = GetStageSource(tab, serialized);
@@ -629,13 +623,11 @@ public partial class StageEditorPhase
         void EnqueueIfBackground(int index)
         {
             if (visited[index])
-
                 return;
 
             var c = pixels[index];
 
             if (!IsNearMatte(c, matteColor, matteTolerance))
-
                 return;
 
             visited[index] = true;
@@ -788,7 +780,6 @@ public partial class StageEditorPhase
         await LoadingWork.NextFrame;
 
         if (!isCurrent())
-
             return;
         await LoadStageAsync(fileName, loader, isCurrent);
         await LoadingWork.NextFrame;
@@ -958,13 +949,11 @@ public partial class StageEditorPhase
             foreach (var piece in tab.Stage.Pieces)
             {
                 if (piece is not StageObject collisionObject)
-
                     continue;
 
                 // Skip wall pieces - they're handled as EditorStageWalls
 
                 if (collisionObject.OriginalPlacement.IsWall)
-
                     continue;
 
                 var instance = new StagePieceInstance(collisionObject, tab.GetNextPieceId());
@@ -994,7 +983,6 @@ public partial class StageEditorPhase
                             var candidate = tab.ScenePieces.ByIndex(pieceCursor++);
 
                             if (candidate.PiecePlacement != placement)
-
                                 continue;
 
                             hierarchyGroup.PieceIds.Add(candidate.Id);
@@ -1174,7 +1162,6 @@ public partial class StageEditorPhase
                 throw;
 
             if (_editorDisposed || ex is OperationCanceledException)
-
                 return;
             SentrySdk.CaptureException(ex);
             Logging.Error($"Error loading stage: {ex.Message}");
@@ -1211,7 +1198,6 @@ public partial class StageEditorPhase
                 || placement.IsWall
                 || stockParts.Contains(part.FileName)
                 || !embedded.Add(part))
-
                 continue;
 
             part.FileName = $"imported-part-{directives.Count + 1}";
@@ -1225,7 +1211,6 @@ public partial class StageEditorPhase
     private static string SaveImportedMusic(StageLoader stage, string path)
     {
         if (stage.EmbeddedMusic?.TryGetValue(path, out var bytes) != true)
-
             return path;
         var extension = Path.GetExtension(path);
 
@@ -1272,7 +1257,6 @@ public partial class StageEditorPhase
     private void WriteDescription(TextWriter writer)
     {
         if (ActiveTab!.DescriptionLines.Count == 0)
-
             return;
 
         var lines = ActiveTab.DescriptionLines.Select(line => line.Replace("\r", " ").Replace("\n", " "));
@@ -1323,7 +1307,6 @@ public partial class StageEditorPhase
         var slash = path.LastIndexOf('/');
 
         if (slash <= 0 || slash == path.Length - 1)
-
             return;
 
         writer.WriteLine($"{directive}({path[..slash]},{path[(slash + 1)..]})");

@@ -61,7 +61,6 @@ public static class TimeTrialSubmissions
     )
     {
         if (completion.Recording.Length == 0)
-
             return null;
 
         var digest = Convert.ToHexStringLower(SHA256.HashData(completion.Recording));
@@ -109,7 +108,6 @@ public static class TimeTrialSubmissions
     public static void Recover()
     {
         if (!VFS.DirectoryExists(PendingDirectory))
-
             return;
 
         foreach (var file in VFS.EnumerateWriteFiles(PendingDirectory, "*" + RecordingSuffix))
@@ -117,7 +115,6 @@ public static class TimeTrialSubmissions
             var digest = Path.GetFileNameWithoutExtension(file);
 
             if (VFS.FileExists(SidecarPath(digest)))
-
                 continue;
 
             WriteSidecar(
@@ -136,7 +133,6 @@ public static class TimeTrialSubmissions
     public static IReadOnlyList<PendingSubmission> List()
     {
         if (!VFS.DirectoryExists(PendingDirectory))
-
             return [];
 
         var submissions = new List<PendingSubmission>();
@@ -170,7 +166,6 @@ public static class TimeTrialSubmissions
         var path = $"{PendingDirectory}/{submission.Digest}{RecordingSuffix}";
 
         if (!VFS.FileExists(path))
-
             return null;
 
         var bytes = VFS.ReadAllBytes(path);

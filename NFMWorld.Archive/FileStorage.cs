@@ -140,7 +140,6 @@ public sealed class FileStorage(string root)
         var destination = Resolve(imagePath);
 
         if (!File.Exists(source) || !overwrite && File.Exists(destination))
-
             return false;
 
         var temp = destination + "." + Guid.NewGuid().ToString("N");
@@ -152,7 +151,6 @@ public sealed class FileStorage(string root)
             lock (_thumbnailLock)
             {
                 if (!File.Exists(source) || !overwrite && File.Exists(destination))
-
                     return false;
                 File.Move(temp, destination, overwrite);
 

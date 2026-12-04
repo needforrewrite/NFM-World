@@ -217,7 +217,6 @@ public class ClientStage : IDisposable
         _players = players;
 
         if (players is null)
-
             return;
 
         players.CollectionChanged += PlayersOnCollectionChanged;
@@ -340,12 +339,10 @@ public class ClientStage : IDisposable
             case NotifyCollectionChangedAction.Move:
 
                 // Visuals are tracked by player reference, not index.
-
                 break;
             case NotifyCollectionChangedAction.Reset:
 
                 if (_players is not { } players)
-
                     break;
                 foreach (var player in players)
                     DetachPlayer(player);
@@ -414,7 +411,6 @@ public class ClientStage : IDisposable
 
                 // No need to do anything — the visuals are tracked by reference, not index, so moving items around
                 // doesn't affect them.
-
                 break;
             case NotifyCollectionChangedAction.Reset:
                 // ── Remove visuals for cars that left the collection ──
@@ -495,7 +491,6 @@ public class ClientStage : IDisposable
     public void Dispose()
     {
         if (_disposed)
-
             return;
 
         _disposed = true;

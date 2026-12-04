@@ -79,7 +79,6 @@ public class GameOrchestrator
     {
         if (!Guid.TryParse(live.MatchKey, out var matchKey)
             || !_pendingMatches.TryGetValue(matchKey, out var pending))
-
             return;
 
         _transport.SendPacketToClients(
@@ -105,7 +104,6 @@ public class GameOrchestrator
     {
         if (!Guid.TryParse(chat.MatchKey, out var matchKey)
             || !_pendingMatches.TryGetValue(matchKey, out var pending))
-
             return;
 
         _chat.SendToSession(
@@ -202,14 +200,12 @@ public class GameOrchestrator
         }
 
         if (_archive is not { CanReportResults: true })
-
             return false;
 
         // An abandoned race (nobody loaded) reports an empty standing order. There is nothing
         // to rate, and posting it would record a played match that was never played.
 
         if (results.Standings.Length == 0)
-
             return false;
 
         var players = new List<ResultPlayer>();
@@ -217,7 +213,6 @@ public class GameOrchestrator
         foreach (var standing in results.Standings)
         {
             if (standing.PlayerId == Guid.Empty)
-
                 continue;
 
             // Match the standing's player id back to the slot it was issued for. An id the
@@ -225,7 +220,6 @@ public class GameOrchestrator
             var slot = pending.Info.Players.FirstOrDefault(p => p.Value.Id == standing.PlayerId);
 
             if (slot.Value.Id != standing.PlayerId || slot.Value.Id == Guid.Empty)
-
                 continue;
 
             players.Add(
@@ -344,7 +338,6 @@ public class GameOrchestrator
     private void PollModeration()
     {
         if (_archive is not { CanModerate: true })
-
             return;
 
         var now = DateTimeOffset.UtcNow;
@@ -356,11 +349,9 @@ public class GameOrchestrator
             .ToArray();
 
         if (due.Length == 0)
-
             return;
 
         if (Interlocked.CompareExchange(ref _moderationPollRunning, 1, 0) != 0)
-
             return;
 
         _ = Task.Run(async () =>
@@ -373,7 +364,6 @@ public class GameOrchestrator
                         var account = await _archive.RevalidateAsync(player.AccountId, CancellationToken.None);
 
                         if (account is null)
-
                             continue;
 
                         var changed = account.ModerationRevision != player.ModerationRevision;
@@ -387,7 +377,6 @@ public class GameOrchestrator
                         player.MuteReason = account.MuteReason;
 
                         if (!changed)
-
                             continue;
 
                         if (account.Banned)
@@ -480,7 +469,6 @@ public class GameOrchestrator
     {
         if (e.Packet is not C2S_Authenticate
             && _players.Get(e.ClientIndex) is not { IsAuthenticated: true, AccountId: > 0 })
-
             return;
 
         switch (e.Packet)
@@ -646,7 +634,6 @@ public class GameOrchestrator
             // Verification may finish after disconnect, including after the index was reused.
 
             if (!ReferenceEquals(_players.Get(clientIndex), client))
-
                 return;
 
             switch (status)
@@ -666,7 +653,6 @@ public class GameOrchestrator
                             if (otherIndex == clientIndex
                                 || !other.IsAuthenticated
                                 || other.AccountId != account.AccountId)
-
                                 continue;
 
                             Logging.Info(
@@ -760,7 +746,6 @@ public class GameOrchestrator
         var client = _players.Get(clientId);
 
         if (client is null)
-
             return;
 
         // A client's chosen car is a claim. Only shipped ids and canonical archive hashes are
@@ -781,7 +766,6 @@ public class GameOrchestrator
         var player = _players.Get(clientId);
 
         if (player is null || player.Banned)
-
             return;
 
         if (!MultiplayerContentPolicy.IsAcceptedStage(create.StageName))
@@ -801,7 +785,6 @@ public class GameOrchestrator
         );
 
         if (session is null)
-
             return;
 
         _chat.BroadcastSystem(
@@ -815,11 +798,9 @@ public class GameOrchestrator
         var player = _players.Get(clientId);
 
         if (player is null || player.Banned)
-
             return;
 
         if (player.InSession?.SessionIndex == join.SessionId)
-
             return;
 
         var (joined, left) = _sessions.JoinSession(clientId, join.SessionId, join.InviteId);
@@ -899,14 +880,12 @@ public class GameOrchestrator
         var player = _players.Get(clientId);
 
         if (player is null || player.IsInGame || player.Banned)
-
             return;
 
         if (!_sessionMatches.TryGetValue(spectate.SessionId, out var matchKey)
             || !_pendingMatches.TryGetValue(matchKey, out var pending))
         {
             // The race is not running (or is already over), so there is nothing to watch.
-
             return;
         }
 
@@ -930,7 +909,6 @@ public class GameOrchestrator
         if (!ReferenceEquals(_players.Get(clientId), player)
             || player.IsInGame
             || !_pendingMatches.ContainsKey(matchKey))
-
             return;
 
         _transport.SendPacketToClient(
@@ -955,7 +933,6 @@ public class GameOrchestrator
         var player = _players.Get(clientId);
 
         if (player is null)
-
             return;
 
         // Captured before the leave: losing the creator hands the session to someone else, and
@@ -985,7 +962,6 @@ public class GameOrchestrator
         var player = _players.Get(clientId);
 
         if (player is null || player.IsInGame || player.Banned)
-
             return;
 
         if (chat.Message.StartsWith('/'))
@@ -1006,13 +982,11 @@ public class GameOrchestrator
         var session = sessionId == 0 ? null : _sessions.Get(sessionId);
 
         if (sessionId != 0 && session is null)
-
             return;
 
         var message = sessionId == 0 ? chat.Message : RaceChat.Normalize(chat.Message);
 
         if (message.Length == 0)
-
             return;
 
         var line = _chat.SendChatMessage(player.Id, message, sessionId);
@@ -1066,7 +1040,6 @@ public class GameOrchestrator
         var player = _players.Get(clientIndex);
 
         if (player is null)
-
             return;
 
         try
@@ -1181,13 +1154,11 @@ public class GameOrchestrator
         var sessionId = startRace.SessionId;
 
         if (!_sessions.StartRace(clientId, sessionId))
-
             return;
 
         var session = _sessions.Get(sessionId);
 
         if (session is null)
-
             return;
 
         var playerInfos = new Dictionary<byte, ServerSidePlayerInfo>();
@@ -1197,7 +1168,6 @@ public class GameOrchestrator
             var p = _players.Get(pid);
 
             if (p is null)
-
                 return;
             playerInfos[index] = new ServerSidePlayerInfo
             {
@@ -1478,20 +1448,17 @@ public class GameOrchestrator
     private void HandleContentReady(uint clientIndex, C2S_ContentReady ready)
     {
         if (!_preparations.TryGetValue(ready.SessionId, out var preparation))
-
             return;
 
         // A reply to an earlier request describes content nobody is waiting on any more.
 
         if (preparation.PreparationId != ready.PreparationId)
-
             return;
 
         // A duplicate acknowledgement must not count twice, and a connection that is not part
         // of this preparation cannot finish it.
 
         if (!preparation.Waiting.TryRemove(clientIndex, out _))
-
             return;
 
         if (!ready.Ready)
@@ -1517,7 +1484,6 @@ public class GameOrchestrator
     private void InvalidatePreparation(uint sessionId, string reason)
     {
         if (!_preparations.TryRemove(sessionId, out var preparation))
-
             return;
 
         preparation.ClientsDone.TrySetException(new InvalidOperationException(reason));

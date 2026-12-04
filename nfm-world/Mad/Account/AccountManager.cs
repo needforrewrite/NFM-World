@@ -48,7 +48,6 @@ public sealed partial class AccountManager : IDisposable
     public async Task<bool> RefreshAsync()
     {
         if (ActiveAccount is null)
-
             return false;
 
         try
@@ -125,13 +124,11 @@ public sealed partial class AccountManager : IDisposable
             );
 
             if (!response.IsSuccessStatusCode)
-
                 return new RequestResult(await ReadErrorAsync(response), false);
 
             var body = await response.Content.ReadFromJsonAsync(AccountJsonContext.Default.LoginResponse);
 
             if (body?.Token is not { Length: > 0 })
-
                 return new RequestResult("The archive returned no session token.", false);
 
             AccountStore.Save(body.Token, body.Account.Username, body.Account.Role, body.Account.DeletionPendingUntil);
@@ -165,7 +162,6 @@ public sealed partial class AccountManager : IDisposable
                 && body.TryGetProperty("error", out var error)
                 && error.ValueKind == JsonValueKind.String
                 && error.GetString() is { Length: > 0 } message)
-
                 return message;
         }
         catch (JsonException)

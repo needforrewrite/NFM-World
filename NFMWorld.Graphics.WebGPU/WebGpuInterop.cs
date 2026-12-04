@@ -81,7 +81,6 @@ internal static unsafe class WebGpuInterop
         while (!completed())
         {
             if (DateTime.UtcNow >= deadline)
-
                 return false;
 
             api.InstanceProcessEvents(instance);

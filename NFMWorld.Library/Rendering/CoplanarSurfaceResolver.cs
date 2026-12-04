@@ -55,13 +55,11 @@ public sealed class CoplanarSurfaceResolver
             || !Finite(normal)
             || !float.IsFinite(normalLengthSquared)
             || normalLengthSquared < 1e-12f)
-
             return null;
 
         foreach (var index in indices)
 
             if (index >= points.Length)
-
                 return null;
         normal = Vector3.Normalize(normal);
         var quantizedNormal = new Vector3(
@@ -80,7 +78,6 @@ public sealed class CoplanarSurfaceResolver
         var distance = Vector3.Dot(normal, points[0]);
 
         if (!float.IsFinite(distance))
-
             return null;
 
         foreach (var point in points)
@@ -90,7 +87,6 @@ public sealed class CoplanarSurfaceResolver
                 || Vector3.Abs(point).Y > 1e12f
                 || Vector3.Abs(point).Z > 1e12f
                 || MathF.Abs(Vector3.Dot(normal, point) - distance) > PlaneTolerance)
-
                 return null;
 
         var key = new PlaneKey(
@@ -113,7 +109,6 @@ public sealed class CoplanarSurfaceResolver
                 || MathF.Abs(Vector3.Dot(normal, triangle.A) - distance) > PlaneTolerance
                 || MathF.Abs(Vector3.Dot(normal, triangle.B) - distance) > PlaneTolerance
                 || MathF.Abs(Vector3.Dot(normal, triangle.C) - distance) > PlaneTolerance)
-
                 continue;
             _orderedCandidates.Add(index);
         }
@@ -154,7 +149,6 @@ public sealed class CoplanarSurfaceResolver
                     fragments = next;
 
                     if (fragments.Count == 0)
-
                         break;
                 }
 
@@ -187,7 +181,6 @@ public sealed class CoplanarSurfaceResolver
             var winding = Vector3.Dot(Vector3.Cross(b - a, c - a), normal);
 
             if (MathF.Abs(winding) <= MinimumArea * 2)
-
                 continue;
             if (winding < 0)
                 (b, c) = (c, b);
@@ -231,7 +224,6 @@ public sealed class CoplanarSurfaceResolver
         var result = new List<Vector3>(polygon.Count + 1);
 
         if (polygon.Count == 0)
-
             return result;
         var previous = polygon[^1];
         var previousDistance = EdgeDistance(previous, triangle, edge) * (inside ? 1 : -1);
@@ -285,7 +277,6 @@ public sealed class CoplanarSurfaceResolver
                 }
 
                 if (exit <= enter)
-
                     continue;
                 var next = new List<(float Start, float End)>();
 
@@ -305,7 +296,6 @@ public sealed class CoplanarSurfaceResolver
                 ranges = next;
 
                 if (ranges.Count == 0)
-
                     break;
             }
 
@@ -328,7 +318,6 @@ public sealed class CoplanarSurfaceResolver
         for (var offset = -1; offset <= 1; offset++)
         {
             if (!_groups.TryGetValue(key with { Distance = key.Distance + offset }, out var group))
-
                 continue;
             var (minX, maxX, minY, maxY) = Cells(bounds);
 
@@ -395,7 +384,6 @@ public sealed class CoplanarSurfaceResolver
     private static float Area(List<Vector3> polygon, Vector3 normal)
     {
         if (polygon.Count < 3)
-
             return 0;
         var sum = Vector3.Zero;
         for (var i = 1; i + 1 < polygon.Count; i++)

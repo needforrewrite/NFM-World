@@ -101,7 +101,6 @@ public class TimeTrialGamemode : PluginGamemode
     public override void Begin()
     {
         if (!ValidateStage())
-
             return;
         base.Begin();
         SetupRun();
@@ -110,7 +109,6 @@ public class TimeTrialGamemode : PluginGamemode
     public override void Reset()
     {
         if (_multiplayer || !ValidateStage())
-
             return;
         base.Reset();
         SetupRun();
@@ -157,7 +155,6 @@ public class TimeTrialGamemode : PluginGamemode
     public override void GameTick()
     {
         if (_state == TimeTrialState.Unavailable)
-
             return;
         base.GameTick();
 
@@ -165,15 +162,12 @@ public class TimeTrialGamemode : PluginGamemode
         {
             case TimeTrialState.Countdown:
                 TickCountdown();
-
                 break;
             case TimeTrialState.InProgress:
                 TickInProgress();
-
                 break;
             case TimeTrialState.Finished:
                 TickFinished();
-
                 break;
             default:
                 throw new ArgumentOutOfRangeException();
@@ -190,7 +184,6 @@ public class TimeTrialGamemode : PluginGamemode
     private bool ValidateStage()
     {
         if (CurrentStage.Checkpoints.Count > 0)
-
             return true;
         _state = TimeTrialState.Unavailable;
         _timer.Reset();
@@ -201,7 +194,6 @@ public class TimeTrialGamemode : PluginGamemode
         HudState.TotalRacers = 0;
         HudState.StateText = "Time trial unavailable: this stage has no checkpoints.";
         HudState.StateTextEndsAt = null;
-
         return false;
     }
 
@@ -211,14 +203,12 @@ public class TimeTrialGamemode : PluginGamemode
         HudState.CountdownTimer = _countdown;
 
         if (_inner > 0)
-
             return;
 
         _inner = GamemodeUtils.CountdownInterval;
         _countdown = Math.Max(_multiplayer ? 1 : 0, _countdown - 1);
 
         if (_countdown > 0)
-
             return;
 
         HudState.CountdownTimer = 0;
@@ -242,7 +232,6 @@ public class TimeTrialGamemode : PluginGamemode
             || _simulation
             || _state == TimeTrialState.Unavailable
             || TightPackSerializer.Deserialize<RaceStateEvent>(payload) is not { } state)
-
             return;
 
         _countdown = state.Countdown;
@@ -263,7 +252,6 @@ public class TimeTrialGamemode : PluginGamemode
     public override void OnServerRaceFinished(RaceResults results)
     {
         if (_state == TimeTrialState.Unavailable)
-
             return;
         _state = TimeTrialState.Finished;
         _timer.Stop();
@@ -286,7 +274,6 @@ public class TimeTrialGamemode : PluginGamemode
         foreach (var player in Players)
         {
             if (player == ClientPlayer || player.IsFake || player.Car is not { } car)
-
                 continue;
 
             FixHoopHelper.HandleFixHoops(CurrentStage, car);
@@ -341,12 +328,10 @@ public class TimeTrialGamemode : PluginGamemode
         UpdatePosition();
 
         if (ClientPlayer?.Car is not { } car)
-
             return;
         car.Drive(CurrentStage);
 
         if (_written || car.CurrentLap < CurrentStage.Nlaps)
-
             return;
 
         _written = true;
@@ -381,7 +366,6 @@ public class TimeTrialGamemode : PluginGamemode
         ClientCallbacks.ResetCheckpointGlow();
 
         if (_simulation || ClientPlayer?.Car is not { } car)
-
             return;
 
         var best = previousBest is not null
@@ -402,7 +386,6 @@ public class TimeTrialGamemode : PluginGamemode
     private void SetupGhosts()
     {
         if (_multiplayer || _simulation || ClientPlayer?.Car is not { } source)
-
             return;
 
         var runs = new List<(string Name, SavedTimeTrial Replay)>();
@@ -456,7 +439,6 @@ public class TimeTrialGamemode : PluginGamemode
     private void ApplyGhosts()
     {
         if (_simulation)
-
             return;
 
         foreach (var ghost in _ghosts)
@@ -464,7 +446,6 @@ public class TimeTrialGamemode : PluginGamemode
             if (ghost.FinishTick is not null
                 || ghost.Index >= Players.Count
                 || Players[ghost.Index].Car is not { } ghostCar)
-
                 continue;
 
             if (ghost.Replay.GetTick(_tick) is { } controls)
@@ -491,7 +472,6 @@ public class TimeTrialGamemode : PluginGamemode
             HudState.TotalRacers = Players.Count;
             HudState.Position = ClientPlayer?.Car is { } own ? own.Placement + 1 : 0;
             HudState.Ghosts.Clear();
-
             return;
         }
 
@@ -500,7 +480,6 @@ public class TimeTrialGamemode : PluginGamemode
         HudState.Ghosts.Clear();
 
         if (ClientPlayer?.Car is not { } car)
-
             return;
 
         var racers = new List<(BackendCar Car, int? Finish)>
@@ -538,7 +517,6 @@ public class TimeTrialGamemode : PluginGamemode
         foreach (var ghost in _ghosts)
         {
             if (ghost.Index >= Players.Count || Players[ghost.Index].Car is not { } ghostCar)
-
                 continue;
 
             int? delta = null;
@@ -566,23 +544,17 @@ public class TimeTrialGamemode : PluginGamemode
     private bool AheadOf(BackendCar a, int? aFinish, BackendCar b, int? bFinish)
     {
         if (aFinish is { } aTicks && bFinish is { } bTicks)
-
             return aTicks < bTicks;
         if (aFinish is not null)
-
             return true;
         if (bFinish is not null)
-
             return false;
         if (a.CurrentLap != b.CurrentLap)
-
             return a.CurrentLap > b.CurrentLap;
         if (a.TotalCheckpoint != b.TotalCheckpoint)
-
             return a.TotalCheckpoint > b.TotalCheckpoint;
         if (a.CurrentCheckpoint >= CurrentStage.Checkpoints.Count
             || b.CurrentCheckpoint >= CurrentStage.Checkpoints.Count)
-
             return false;
 
         var next = CurrentStage.Checkpoints[a.CurrentCheckpoint].Position;
@@ -590,7 +562,6 @@ public class TimeTrialGamemode : PluginGamemode
         var az = (double)(a.Position.Z - next.Z);
         var bx = (double)(b.Position.X - next.X);
         var bz = (double)(b.Position.Z - next.Z);
-
         return ax * ax + az * az <= bx * bx + bz * bz;
     }
 
@@ -601,7 +572,6 @@ public class TimeTrialGamemode : PluginGamemode
     private void NotifyCompleted()
     {
         if (_simulation || _current is null)
-
             return;
 
         var completed = _current;
@@ -681,9 +651,7 @@ public class TimeTrialServerGamemode(
     public override ReadOnlyMemory<byte>? CaptureState()
     {
         if (_state == TimeTrialState.NotStarted)
-
             return null;
-
         return TightPackSerializer.Serialize(
             new RaceStateEvent(_state != TimeTrialState.Countdown, _state == TimeTrialState.Countdown ? _countdown : 0)
         );
@@ -694,7 +662,6 @@ public class TimeTrialServerGamemode(
         base.GameTick();
 
         if (_state != TimeTrialState.Countdown || --_inner > 0)
-
             return;
 
         _inner = GamemodeUtils.ServerCountdownInterval;
@@ -717,16 +684,13 @@ public class TimeTrialServerGamemode(
         {
             case ForfeitEvent:
                 OnClientDisconnected(clientId);
-
                 break;
             case FinishedEvent when _state == TimeTrialState.InProgress && CurrentStage.Checkpoints.Count > 0:
 
                 if (!_finishes.TryGetValue(clientId, out var finish) || finish is not null || _left.Contains(clientId))
-
                     return;
                 _finishes[clientId] = _timer.Elapsed;
                 CompleteIfDone();
-
                 break;
         }
     }
@@ -734,7 +698,6 @@ public class TimeTrialServerGamemode(
     public override void OnClientDisconnected(Guid clientId)
     {
         if (!_finishes.ContainsKey(clientId) || _state == TimeTrialState.Finished)
-
             return;
         _left.Add(clientId);
         CompleteIfDone();
@@ -743,7 +706,6 @@ public class TimeTrialServerGamemode(
     private void CompleteIfDone()
     {
         if (_finishes.Any(p => p.Value is null && !_left.Contains(p.Key)))
-
             return;
 
         _state = TimeTrialState.Finished;

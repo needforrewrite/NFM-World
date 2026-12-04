@@ -56,11 +56,9 @@ public static class TimeTrialEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
                 if (!request.HasFormContentType)
-
                     return Results.BadRequest(new { error = "Expected a multipart upload." });
 
                 var form = await request.ReadFormAsync(ct);
@@ -71,7 +69,6 @@ public static class TimeTrialEndpoints
                 var carName = form["carName"].ToString();
 
                 if (file is null || string.IsNullOrEmpty(stageHash) || string.IsNullOrEmpty(carHash))
-
                     return Results.BadRequest(new { error = "Missing replay, stage hash or car hash." });
 
                 if (stageHash.Length != 64
@@ -80,7 +77,6 @@ public static class TimeTrialEndpoints
                     || !carHash.All(
                         Uri.IsHexDigit
                     ))
-
                     return Results.BadRequest(new { error = "Invalid stage or car hash." });
                 stageHash = stageHash.ToLowerInvariant();
                 carHash = carHash.ToLowerInvariant();
@@ -94,7 +90,6 @@ public static class TimeTrialEndpoints
                     .FirstOrDefaultAsync(a => a.ContentHash == carHash && a.Type == AssetType.Car, ct);
 
                 if (file.Length > RadpackLimits.MaxTimeTrialBytes)
-
                     return Results.BadRequest(new { error = "Replay exceeds the size limit." });
 
                 var stagePath = await ReplayAssetPathAsync(db, storage, stageAsset, stageHash, stageName, AssetType.Stage, ct);
@@ -114,7 +109,6 @@ public static class TimeTrialEndpoints
                 );
 
                 if (stored.Error is { } validationError)
-
                     return Results.BadRequest(new { error = validationError });
 
                 // The simulation is the authority on the time; a replay that does not reproduce its
@@ -124,14 +118,12 @@ public static class TimeTrialEndpoints
                     || !output.TryGetProperty("elapsedTicks", out var elapsed)
                     || !output.TryGetProperty("expectedTicks", out var expected)
                     || elapsed.GetInt32() != expected.GetInt32())
-
                     return Results.BadRequest(new { error = "The replay did not reproduce its own time." });
 
                 // Replays from another backend version tick different physics, so their time is not
                 // comparable with the leaderboard's.
 
                 if (!output.TryGetProperty("replayVersion", out var replayVersion))
-
                     return Results.BadRequest(new { error = "The replay did not report its version." });
 
                 var totalTicks = elapsed.GetInt32();
@@ -220,13 +212,14 @@ public static class TimeTrialEndpoints
                         .OrderBy(t => t.TotalTicks)
                         .Take(Math.Clamp(limit ?? 100, 1, 100))
                         .Select(t => new TimeTrialEntry(
-                            t.Id,
-                            t.User.Username,
-                            t.TotalTicks,
-                            t.ReplayVersion,
-                            t.CreatedAt,
-                            $"/tt/replay/{t.Id}"
-                        ))
+                                t.Id,
+                                t.User.Username,
+                                t.TotalTicks,
+                                t.ReplayVersion,
+                                t.CreatedAt,
+                                $"/tt/replay/{t.Id}"
+                            )
+                        )
                         .ToListAsync(ct)
                 )
         );
@@ -292,7 +285,6 @@ public static class TimeTrialEndpoints
                 var entry = await db.TimeTrials.FirstOrDefaultAsync(t => t.Id == id && t.IsValid, ct);
 
                 if (entry is null)
-
                     return Results.NotFound();
 
                 var stream = storage.OpenRead(entry.StoragePath);
@@ -322,7 +314,6 @@ public static class TimeTrialEndpoints
     )
     {
         if (asset is not null)
-
             return Path.Combine(storage.Root, asset.StoragePath);
 
         if (identity == RadpackReader.ArchivePrefix + hash)
@@ -331,7 +322,6 @@ public static class TimeTrialEndpoints
                 .Select(stock => stock.StoragePath).FirstOrDefaultAsync(ct);
 
             if (stockPath is not null)
-
                 return Path.Combine(storage.Root, stockPath);
         }
 

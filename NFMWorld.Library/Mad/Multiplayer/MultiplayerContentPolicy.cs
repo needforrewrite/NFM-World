@@ -75,27 +75,22 @@ public static class MultiplayerContentPolicy
     public static string? ValidateMatch(MatchGameplayInfo info)
     {
         if (!IsAcceptedStage(info.StageName))
-
             return $"Stage '{info.StageName}' is not available for online play.";
 
         if (!IsAcceptedGamemode(info.Gamemode))
-
             return $"Gamemode '{info.Gamemode}' is not available for online play.";
 
         var restriction = MultiplayerCarRestriction.Find(info.Parameters.GetValueOrDefault(MultiplayerCarRestriction.RuleName));
 
         if (restriction is null)
-
             return "This game has an invalid car restriction.";
 
         foreach (var player in info.Players.Values)
         {
             if (!IsAcceptedCar(player.CarName))
-
                 return $"Car '{player.CarName}' is not available for online play.";
 
             if (!restriction.Allows(player.CarName))
-
                 return $"{player.PlayerName} needs an eligible car for this game ({restriction.Label}).";
         }
 
@@ -109,22 +104,18 @@ public static class MultiplayerContentPolicy
     private static bool IsSafeId(string id)
     {
         if (string.IsNullOrWhiteSpace(id) || id.Length > 128)
-
             return false;
 
         if (id.Any(char.IsControl) || id.Contains('\\') || id.Contains(':') || id.Contains('\0'))
-
             return false;
 
         if (id.StartsWith('/') || id.StartsWith("./") || id.Contains("//"))
-
             return false;
 
         if (id.EndsWith(".rad", StringComparison.OrdinalIgnoreCase)
             || id.EndsWith(".radpack", StringComparison.OrdinalIgnoreCase)
             || id.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
             || id.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
-
             return false;
 
         return id.Split('/').All(part => part.Length > 0 && part is not "." and not "..");

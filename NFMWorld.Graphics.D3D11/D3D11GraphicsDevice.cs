@@ -330,7 +330,6 @@ public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice, IDisposable
         // creation. That is a real restriction of this API and not one this backend invents - but a
         // non-dynamic buffer declared without contents is still constructible, and is how the two
         // deferred-upload renderers in this tree build their buffers before the first UpdateBuffer.
-
         return new D3D11Buffer(this, desc, initialData);
     }
 
@@ -377,7 +376,6 @@ public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice, IDisposable
         // the two stages as independent objects and the reflection describes the merged block the
         // shader compiler emits for both. Taking the vertex module's reflection for SetUniform is a
         // consequence of that merge, not of the two being the same object.
-
         return new D3D11PipelineState(this, vertex, pixel, desc);
     }
 
@@ -610,13 +608,11 @@ public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice, IDisposable
     internal int ClampSampleCount(DXGI_FORMAT format, int requested)
     {
         if (requested <= 1)
-
             return 1;
 
         uint qualityLevels;
 
         if (Device->CheckMultisampleQualityLevels(format, (uint)requested, &qualityLevels) < 0 || qualityLevels == 0)
-
             return 1;
 
         return requested;
@@ -625,7 +621,6 @@ public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice, IDisposable
     public void Dispose()
     {
         if (_disposed)
-
             return;
 
         _disposed = true;

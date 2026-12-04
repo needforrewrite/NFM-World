@@ -104,7 +104,6 @@ static void ApplyCrossOrigin(CorsPolicyBuilder policy, string? configured)
 var app = builder.Build();
 
 if (RoleCommand.TryParse(args, out var roleArgs))
-
     return await RoleCommand.RunAsync(roleArgs, options, app.Logger, CancellationToken.None);
 
 if (string.IsNullOrWhiteSpace(options.ValidatorPath) || !File.Exists(options.ValidatorPath))
@@ -187,10 +186,8 @@ if (HumanVerifier.UseAltcha(builder.Configuration))
             var action = http.Request.Query["action"].ToString();
 
             if (action is not ("signin" or "register" or "discord"))
-
                 return Results.BadRequest();
             if (string.IsNullOrWhiteSpace(builder.Configuration["ALTCHA_SECRET"]))
-
                 return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             http.Response.Headers.CacheControl = "no-store";
 
@@ -229,7 +226,6 @@ app.MapGet(
             .FirstOrDefaultAsync(ct);
 
         if (avatar?.AvatarStoragePath is not { } path || storage.OpenRead(path) is not { } stream)
-
             return Results.NotFound();
 
         http.Response.Headers["X-Content-Type-Options"] = "nosniff";

@@ -70,7 +70,8 @@ public static class RaceHudView
                                 {
                                     _ = race.PresentationRevision.Value;
 
-                                    return race.TimeTrial && race.Ghosts.Count > 0
+                                    return race.TimeTrial
+                                           && race.Ghosts.Count > 0
                                            && !HudSkinRegistry.UsesClassicSkin(race.Skin.Value);
                                 },
                                 () => new HudScaleHost(new RaceGhosts(race))

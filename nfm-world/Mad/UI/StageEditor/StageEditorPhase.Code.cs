@@ -9,9 +9,9 @@ public partial class StageEditorPhase
 
     private async Task SaveStageCodeAsync(bool preview)
     {
-        if (_savingStageCode.Value || _codeDocument is not { StageFileName: { } fileName } tab
+        if (_savingStageCode.Value
+            || _codeDocument is not { StageFileName: { } fileName } tab
             || !ReferenceEquals(ActiveTab, tab))
-
             return;
 
         if (tab.CodeDraft is not { } source)
@@ -42,7 +42,6 @@ public partial class StageEditorPhase
             await LoadStageAsync(fileName, sourceEdit: new StageSourceEdit(tab, source));
 
             if (_editorDisposed || ActiveTab is not { } saved)
-
                 return;
 
             saved.CodeDraftBaseline = saved.SourceBaseline;
@@ -74,7 +73,6 @@ public partial class StageEditorPhase
     private void RequestDiscardStageCode()
     {
         if (_savingStageCode.Value || _codeDocument is not { } tab)
-
             return;
 
         GameSparker.MessageWindow.ShowYesNo(
@@ -82,9 +80,9 @@ public partial class StageEditorPhase
             "Discard the unsaved code edits and reload the current stage in the code editor?",
             result =>
             {
-                if (result != MessageWindow.MessageResult.Yes || !ReferenceEquals(ActiveTab, tab)
+                if (result != MessageWindow.MessageResult.Yes
+                    || !ReferenceEquals(ActiveTab, tab)
                     || BuildStageText() is not { } serialized)
-
                     return;
 
                 tab.CodeDraft = null;
@@ -101,7 +99,6 @@ public partial class StageEditorPhase
     private void OpenStageCodeExternally()
     {
         if (_savingStageCode.Value || GetLocalStageFile(_codeDocument) is not { } path)
-
             return;
 
         try

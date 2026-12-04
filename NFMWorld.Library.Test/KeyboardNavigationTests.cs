@@ -74,7 +74,6 @@ public class KeyboardNavigationTests
         var confirm = Control(key =>
             {
                 if (key != Key.Enter)
-
                     return false;
                 activations++;
                 modal.Styles = modal.Styles with { Display = Display.None };
@@ -86,7 +85,6 @@ public class KeyboardNavigationTests
         var opener = Control(key =>
             {
                 if (key != Key.Enter)
-
                     return false;
                 modal.Styles = modal.Styles with { Display = Display.Flex };
 

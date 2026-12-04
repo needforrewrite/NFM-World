@@ -44,17 +44,14 @@ public class UiRenderer : IDisposable
     public bool WantsMouse(int x, int y)
     {
         if (GameSparker.MessageWindow.IsOpen)
-
             return true;
         if (ActiveRoot is not { } root)
-
             return false;
 
         var chain = FocusManager.HitTestChain(root, new Vector2(x, y));
 
         // The root is the full-window host so its absolutely positioned panels can
         // resolve against it; a hit on the root alone is empty viewport, not UI.
-
         return chain.Any(node => !ReferenceEquals(node, root) && !ReferenceEquals(node, _phaseRoot));
     }
 
@@ -71,14 +68,12 @@ public class UiRenderer : IDisposable
     public void ShowPhase(object phase)
     {
         if (ReferenceEquals(_owner, phase) && _mounted is not null)
-
             return;
 
         Unmount();
         _owner = phase;
 
         if (phase is not BasePhase basePhase)
-
             return;
 
         // Build INSIDE Mount: BuildUi creates the whole tree, and every effect it makes
@@ -117,7 +112,6 @@ public class UiRenderer : IDisposable
     public void HidePhase(object phase)
     {
         if (!ReferenceEquals(_owner, phase))
-
             return;
 
         Unmount();
@@ -188,7 +182,6 @@ public class UiRenderer : IDisposable
     public void HandleKeyTyped(char character)
     {
         if (_owner is RacePhase race && race.ConsumeChatOpeningText())
-
             return;
         ActiveRoot?.DispatchKeyTyped(new KeyboardTypingEvent(character));
     }
@@ -196,7 +189,6 @@ public class UiRenderer : IDisposable
     public void HandleMouseMoved(int x, int y, MouseButtons buttons, bool ctrlKey, bool shiftKey, bool altKey)
     {
         if (ActiveRoot is not { } root)
-
             return;
         FocusManager.DispatchMouseMove(
             root,
@@ -217,7 +209,6 @@ public class UiRenderer : IDisposable
     )
     {
         if (_consumedMouseButtons.Contains(button) || ActiveRoot is not { } root)
-
             return;
         root.DispatchMouseDragged(
             new BaseMouseDragEvent(
@@ -245,14 +236,12 @@ public class UiRenderer : IDisposable
         _consumedMouseButtons.Remove(button);
 
         if (ActiveRoot == null)
-
             return false;
         UiScheduler.Instance.Flush();
         NFMWorld.UI.Components.Controls.DismissDropdowns(ActiveRoot, new Vector2(x, y));
         UiScheduler.Instance.Flush();
 
         if (ActiveRoot is not { } root)
-
             return false;
         var @event = new BaseMouseEvent(new Vector2(x, y), button, buttons, ctrlKey, altKey, shiftKey);
         // Focus handling lives in FocusManager: it focuses the focusable element
@@ -285,7 +274,6 @@ public class UiRenderer : IDisposable
         }
 
         if (!dispatchToUi || ActiveRoot is not { } root)
-
             return false;
         var @event = new BaseMouseEvent(new Vector2(x, y), button, buttons, ctrlKey, altKey, shiftKey);
         FocusManager.HandleMouseReleased();

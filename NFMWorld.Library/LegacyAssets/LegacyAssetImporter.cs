@@ -82,7 +82,6 @@ public static class LegacyAssetImporter
     public static string? DecodeRadq(ReadOnlySpan<byte> payload)
     {
         if (TryReadZip(payload, out var rad))
-
             return rad;
 
         // Legacy windowed skip: the zip body starts at 20, then every further byte at 40.
@@ -90,7 +89,6 @@ public static class LegacyAssetImporter
         foreach (var skip in (ReadOnlySpan<int>)[20, 40])
         {
             if (payload.Length > skip && TryReadZip(payload[skip..], out rad))
-
                 return rad;
         }
 
@@ -104,13 +102,11 @@ public static class LegacyAssetImporter
     public static string? TryReadLocal(string kind, string name)
     {
         if (SafeName(name) is not { } safe)
-
             return null;
 
         var path = $"data/legacy/{kind}/{safe}.radq";
 
         if (!TheVFS.VFS.FileExists(path))
-
             return null;
 
         try
@@ -134,7 +130,6 @@ public static class LegacyAssetImporter
         // The legacy host stored names with underscores.
 
         if (SafeName(name.Replace(' ', '_')) is not { } safe)
-
             return null;
 
         var payload = Download((kind == "cars" ? CarsHost : TracksHost) + safe + ".radq");
@@ -149,10 +144,8 @@ public static class LegacyAssetImporter
     public static string? TryFetchModel(string label)
     {
         if (label.Length < 5 || label[3] != ':')
-
             return null;
         if (SafeName(label[4..]) is not { } safe)
-
             return null;
 
         switch (label[..3])
@@ -160,7 +153,6 @@ public static class LegacyAssetImporter
             case "phy":
 
                 // Plain .rad text, no zip.
-
                 return Download(PhyModelHost + safe + ".rad") is { } rad ? Encoding.UTF8.GetString(rad) : null;
             case "ds":
 
@@ -179,7 +171,6 @@ public static class LegacyAssetImporter
         // No synchronous HTTP on the browser's main thread; a missing asset simply stays missing.
 
         if (OperatingSystem.IsBrowser())
-
             return null;
 
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
@@ -293,16 +284,12 @@ public static class LegacyAssetImporter
     private static string? SafeName(string name)
     {
         if (string.IsNullOrWhiteSpace(name))
-
             return null;
         if (name.Length > 128)
-
             return null;
         if (name.AsSpan().IndexOfAny("\\/:*?\"<>|") >= 0)
-
             return null;
         if (name.Contains("..", StringComparison.Ordinal))
-
             return null;
 
         return name;
@@ -315,7 +302,6 @@ public static class LegacyAssetImporter
         // PK\x03\x04
 
         if (payload.Length < 4 || payload[0] != 0x50 || payload[1] != 0x4B || payload[2] != 0x03)
-
             return false;
 
         try
@@ -324,7 +310,6 @@ public static class LegacyAssetImporter
             var entry = archive.Entries.FirstOrDefault();
 
             if (entry is null)
-
                 return false;
 
             using var reader = new StreamReader(entry.Open(), Encoding.UTF8);

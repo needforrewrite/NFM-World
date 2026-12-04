@@ -126,7 +126,6 @@ public class PhaseManager
     public void PopGroup(Group group)
     {
         if (_stack[^1].Group != group)
-
             return;
 
         do
@@ -212,7 +211,6 @@ public class PhaseManager
         var count = _disposalQueue.Count;
 
         if (count == 0)
-
             return 0;
 
         foreach (var phase in _disposalQueue)
@@ -265,7 +263,6 @@ public class PhaseManager
             && Root is MainMenuPhase menu
             && (destination == menu || destination is LobbyPhase)
             && menu.TryTakeLastPlayedRace(race, enteringMenu: destination == menu))
-
             return;
 
         phase.Exit();

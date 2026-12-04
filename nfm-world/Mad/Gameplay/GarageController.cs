@@ -84,7 +84,6 @@ internal sealed class GarageController
         _carFilter = carFilter;
 
         if (currentCar == null)
-
             return;
 
         foreach (var (collection, cars) in BackendGameSparker.cars)
@@ -92,7 +91,6 @@ internal sealed class GarageController
             var index = cars.FindIndex(c => c.FileName == currentCar.Rad.FileName);
 
             if (index < 0)
-
                 continue;
             _currentCollection = collection;
             _cars = cars;
@@ -112,7 +110,6 @@ internal sealed class GarageController
         // a slider would kill the garage's navigation.
 
         if (imguiWantsKeyboard && FocusManager.FocusedNode is TextInput or TextArea)
-
             return;
 
         switch (UiState.Garage.Page.Value)
@@ -142,7 +139,6 @@ internal sealed class GarageController
     public void KeyRepeated(Key key, bool imguiWantsKeyboard, in Keys keys)
     {
         if (key is not (Key.Up or Key.Down or Key.Left or Key.Right))
-
             return;
 
         KeyPressed(key, imguiWantsKeyboard, keys);
@@ -243,7 +239,6 @@ internal sealed class GarageController
         var categories = UiState.Garage.Categories.Value;
 
         if (categories.Count <= 1)
-
             return;
         var index = categories.ToList().IndexOf(UiState.Garage.Category.Value);
         SetCategory(categories[(index + delta + categories.Count) % categories.Count]);
@@ -505,7 +500,6 @@ internal sealed class GarageController
             page = GaragePage.Cars;
 
         if (UiState.Garage.Page.Value == page)
-
             return;
 
         CarPaint.Flush();
@@ -526,7 +520,6 @@ internal sealed class GarageController
         var count = entries.Count;
 
         if (count == 0)
-
             return;
 
         var index = Math.Clamp(UiState.Garage.HomeCursor.Value, 0, count - 1);
@@ -536,7 +529,6 @@ internal sealed class GarageController
             index = (index + delta + count) % count;
 
             if (entries[index].Enabled)
-
                 break;
         }
 
@@ -548,14 +540,12 @@ internal sealed class GarageController
         var entries = GarageView.HomeEntries;
 
         if (index < 0 || index >= entries.Count)
-
             return;
 
         UiState.Garage.HomeCursor.Value = index;
         var entry = entries[index];
 
         if (!entry.Enabled)
-
             return;
 
         switch (entry.Action)
@@ -586,7 +576,6 @@ internal sealed class GarageController
     private void SelectCar(string collection, string fileName)
     {
         if (!AllowsCar(fileName))
-
             return;
 
         if (collection == GarageView.OnlineCategory)
@@ -623,7 +612,6 @@ internal sealed class GarageController
     private void SetCategory(string category)
     {
         if ((_carRestriction is not null || _carFilter is not null) && !CategoryIds().Contains(category))
-
             return;
 
         CarPaint.Flush();
@@ -647,7 +635,6 @@ internal sealed class GarageController
         _selectionReady = true;
 
         if (FillCategory(category))
-
             return;
 
         SelectVisibleCar();
@@ -707,7 +694,6 @@ internal sealed class GarageController
 
         if (!Enum.TryParse<Collection>(category, out var collection)
             || !BackendGameSparker.cars.TryGetValue(collection, out var cars))
-
             return false;
 
         _currentCollection = collection;
@@ -758,7 +744,6 @@ internal sealed class GarageController
         await LoadingWork.NextFrame;
 
         if (generation != _onlineGeneration || cancellation.IsCancellationRequested)
-
             return;
 
         if (asset is { Eligible: true, Type: "Car" }
@@ -786,14 +771,11 @@ internal sealed class GarageController
     private IReadOnlyList<string> CategoryIds()
     {
         if (_carRestriction is { AllowsArchiveCars: true })
-
             return [GarageView.OnlineCategory];
         if (_carRestriction?.Collection is { } collection)
-
             return [collection.ToString()];
 
         if (_carFilter is not null)
-
             return BackendGameSparker.cars.Values.Any(cars => cars.Any(IsBrowsableCar))
                 ? [GarageView.AllCategory, GarageView.OnlineCategory]
                 : [GarageView.OnlineCategory];
@@ -839,7 +821,6 @@ internal sealed class GarageController
         var cars = VisibleCars();
 
         if (cars.Count == 0)
-
             return;
 
         var identity = CurrentIdentity();
@@ -887,7 +868,6 @@ internal sealed class GarageController
         }
 
         if (rows.Length == 0)
-
             return;
         var column = row < 0 ? 0 : Array.FindIndex(rows[row], car => car.FileName == CurrentIdentity());
         var next = rows[(row + delta + rows.Length) % rows.Length];
@@ -930,7 +910,6 @@ internal sealed class GarageController
     private void SetupCurrentCar(bool force = false)
     {
         if (_cars.Count == 0)
-
             return;
         var rad = _cars[_selectedCarIdx];
 
@@ -984,7 +963,6 @@ internal sealed class GarageController
         // create and position stat bars
 
         if (_backendCar == null)
-
             return;
         float switsLevel = (_backendCar.Stats.Swits[2] - 220) / 90f;
         switsLevel = Math.Max(0.05f, switsLevel);
@@ -1039,7 +1017,6 @@ internal sealed class GarageController
     private void SetCustomizeTab(bool wheels)
     {
         if (!UiState.Garage.HasBodyColors)
-
             return;
         _painting = false;
         FlushThumbnailChanges();
@@ -1058,7 +1035,6 @@ internal sealed class GarageController
     private void PushWheelSlots()
     {
         if (_backendCar is not { } car || CurrentIdentity() is not { } id)
-
             return;
         var style = CarWheels.Get(id);
         UiState.Garage.HasCustomWheels.Value = CarWheels.HasCustomMeshes(car.Rad);
@@ -1087,7 +1063,6 @@ internal sealed class GarageController
     private void SetWheelStyle(bool original)
     {
         if (_backendCar is not { } car || CurrentIdentity() is not { } id)
-
             return;
         var style = CarWheels.Get(id);
         style.OriginalWheels = original && CarWheels.HasCustomMeshes(car.Rad);
@@ -1137,7 +1112,6 @@ internal sealed class GarageController
             || (uint)index >= (uint)presets.Count
             || _backendCar is not { } car
             || CurrentIdentity() is not { Length: > 0 } identity)
-
             return;
 
         CarPaint.ApplyPreset(car.Rad, identity, presets[index]);
@@ -1153,10 +1127,8 @@ internal sealed class GarageController
     private string? SavePaintPreset(string name)
     {
         if (_backendCar is not { } car || CurrentIdentity() is not { Length: > 0 } identity)
-
             return "Choose a car before saving a preset.";
         if (CarPaint.SavePreset(car.Rad, identity, name) is { } error)
-
             return error;
 
         var state = UiState.Garage;
@@ -1172,13 +1144,11 @@ internal sealed class GarageController
     private void SetColorChannel(int slot, int channel, double value)
     {
         if (_backendCar is not { } car || CurrentIdentity() is not { Length: > 0 } identity)
-
             return;
 
         var entry = UiState.Garage.EditingSlots.FirstOrDefault(candidate => candidate.Slot == slot);
 
         if (entry is null)
-
             return;
 
         entry.SetChannel(channel, value);
@@ -1222,7 +1192,6 @@ internal sealed class GarageController
     private void ResetColors()
     {
         if (_backendCar is not { } car || CurrentIdentity() is not { Length: > 0 } identity)
-
             return;
 
         if (UiState.Garage.EditingWheels)
@@ -1287,7 +1256,6 @@ internal sealed class GarageController
     public void FinishPaintInteraction()
     {
         if (!_painting)
-
             return;
         _painting = false;
         FlushThumbnailChanges();
@@ -1296,13 +1264,11 @@ internal sealed class GarageController
     public void RenderThumbnails(NFMWorld.Graphics.ICommandBuffer cb)
     {
         if (_painting)
-
             return;
         if (System.Environment.TickCount64 - _lastPaintChange >= 150)
             FlushThumbnailChanges();
 
         if (_changedCarThumbnails.Count > 0 || _changedWheelThumbnails.Count > 0)
-
             return;
         var previewIdentity = _quickSelect && _visualOf is null && UiState.Garage.Page.Value == GaragePage.Colors
             ? CurrentIdentity() : null;
@@ -1362,7 +1328,6 @@ internal sealed class GarageController
         if (UiState.Garage.EditingSlots.Count == 0
             || UiState.Garage.ActiveColorSlot.Value < 0
             || UiState.Garage.ActiveColorSlot.Value >= UiState.Garage.EditingSlots.Count)
-
             return;
         var index = (UiState.Garage.ActiveColorChannel.Value + delta) % 3;
         if (index < 0)
@@ -1379,7 +1344,6 @@ internal sealed class GarageController
             || UiState.Garage.ActiveColorSlot.Value
             >= slots
             .Count)
-
             return;
 
         var slot = slots[Math.Clamp(UiState.Garage.ActiveColorSlot.Value, 0, slots.Count - 1)];
@@ -1395,7 +1359,6 @@ internal sealed class GarageController
     private void RefreshPreviewPaint(BackendCar car)
     {
         if (_visualOf?.Invoke(car) is not { } visual)
-
             return;
 
         var polys = visual.Mesh.Polys;
@@ -1405,7 +1368,6 @@ internal sealed class GarageController
         for (var i = 0; i < count; i++)
         {
             if (polys[i].Color.Equals(source[i].Color))
-
                 continue;
 
             polys[i] = polys[i] with { Color = source[i].Color };
@@ -1463,7 +1425,6 @@ internal sealed class GarageController
             await LoadingWork.NextFrame;
 
             if (generation != _onlineGeneration)
-
                 return;
 
             var cars = results
@@ -1557,7 +1518,6 @@ internal sealed class GarageController
         await LoadingWork.NextFrame;
 
         if (cancellation.IsCancellationRequested || generation != _onlineGeneration)
-
             return;
 
         if (!result.Ok)

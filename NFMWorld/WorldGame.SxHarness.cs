@@ -682,13 +682,11 @@ public partial class WorldGame
                 ActivateHome: index =>
                 {
                     if (index < 0 || index >= GarageView.HomeEntries.Count)
-
                         return;
                     garage.HomeCursor.Value = index;
                     var entry = GarageView.HomeEntries[index];
 
                     if (!entry.Enabled)
-
                         return;
 
                     switch (entry.Action)
@@ -724,7 +722,6 @@ public partial class WorldGame
                         || garage.PaintPresets.Value.Any(
                             preset => preset.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
                         ))
-
                         return "Choose a new preset name.";
 
                     var colors = new Color3?[CarPaint.SlotCount];
@@ -751,7 +748,6 @@ public partial class WorldGame
         var ids = MenuPreferences.GetStages(VFS);
 
         if (ids.Length == 0)
-
             return null;
 
         var names = MenuPreferences.GetStageNames(VFS);
@@ -1275,7 +1271,6 @@ public partial class WorldGame
                 var settings = session.Settings.Select(setting =>
                     {
                         if (setting.Field is not { } field || field.Name != name)
-
                             return setting;
                         var choice = field.Choices.First(option => option.Value == value);
 
@@ -1462,7 +1457,6 @@ public partial class WorldGame
                 SearchChanged: query =>
                 {
                     if (state.OnlineSource.Value)
-
                         return;
 
                     var search = query.Trim();
@@ -1703,7 +1697,6 @@ public partial class WorldGame
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             if (request.RequestUri!.AbsolutePath.StartsWith("/assets/meta/", StringComparison.Ordinal))
-
                 return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
                 {
                     Content = new StringContent(
@@ -1717,7 +1710,6 @@ public partial class WorldGame
                     )
                 });
             if (request.RequestUri.AbsolutePath == "/tt/upload")
-
                 return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.BadRequest)
                 {
                     Content = new StringContent(

@@ -12,7 +12,6 @@ public partial class StageEditorPhase
     private EditorSnapshot CaptureEditorSnapshot()
     {
         if (ActiveTab == null)
-
             return new EditorSnapshot([], []);
 
         var pieces = ActiveTab.ScenePieces
@@ -29,7 +28,6 @@ public partial class StageEditorPhase
     private void PushUndoSnapshot()
     {
         if (ActiveTab == null)
-
             return;
         _undoStack.Push(CaptureEditorSnapshot());
         _redoStack.Clear();
@@ -38,7 +36,6 @@ public partial class StageEditorPhase
     private void ApplySnapshot(EditorSnapshot snapshot)
     {
         if (ActiveTab?.Stage == null)
-
             return;
 
         var currentObjs = new HashSet<StageObject?>(ActiveTab.ScenePieces.Select(p => p.Obj));
@@ -110,7 +107,6 @@ public partial class StageEditorPhase
     private void PerformUndo()
     {
         if (_undoStack.Count == 0 || ActiveTab == null)
-
             return;
         _redoStack.Push(CaptureEditorSnapshot());
         ApplySnapshot(_undoStack.Pop());
@@ -119,7 +115,6 @@ public partial class StageEditorPhase
     private void PerformRedo()
     {
         if (_redoStack.Count == 0 || ActiveTab == null)
-
             return;
         _undoStack.Push(CaptureEditorSnapshot());
         ApplySnapshot(_redoStack.Pop());

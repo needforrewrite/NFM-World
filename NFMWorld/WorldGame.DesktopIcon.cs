@@ -45,7 +45,6 @@ public partial class WorldGame
             if (offset <= size
                 && length <= size - offset
                 && icon.Slice((int)offset, (int)length).StartsWith(pngSignature))
-
                 return new MemoryStream(data, (int)offset, (int)length, writable: false);
         }
 
@@ -65,7 +64,6 @@ public partial class WorldGame
             );
 
             if (surface == 0)
-
                 return;
 
             try

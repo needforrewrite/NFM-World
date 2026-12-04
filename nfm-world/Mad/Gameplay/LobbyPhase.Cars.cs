@@ -93,7 +93,6 @@ public partial class LobbyPhase
     private async void OpenCarPicker()
     {
         if (!_carsActive || _carPicker is not null)
-
             return;
         OnSetReady(false);
 
@@ -136,7 +135,6 @@ public partial class LobbyPhase
         }
 
         if (cancellation.IsCancellationRequested || action != _carAction)
-
             return;
 
         if (CarPickerRestriction()?.Id != restriction?.Id)
@@ -198,7 +196,6 @@ public partial class LobbyPhase
         var current = CarPickerRestriction();
 
         if (_carPicker is null || _pickerRestriction?.Id == current?.Id)
-
             return;
 
         CloseCarPicker();
@@ -220,7 +217,6 @@ public partial class LobbyPhase
     private static string? CarSelectionError(string car)
     {
         if (!MultiplayerContentPolicy.IsAcceptedCar(car))
-
             return "Pick a stock or published car for multiplayer.";
 
         return CarPickerRestriction() is { } restriction && !restriction.Allows(car)
@@ -243,7 +239,6 @@ public partial class LobbyPhase
         var index = _players.FindIndex(p => p.Id == _player.Id);
 
         if (index < 0)
-
             return;
         var player = _players[index];
         player.CarName = MenuHistory.LastPlayed.Car;
@@ -287,7 +282,6 @@ public partial class LobbyPhase
             _carDetails.Remove(identity);
 
         if (!_carsActive || _resolvingCars || identities.All(_carDetails.ContainsKey))
-
             return;
         _ = ResolvePlayerCarsAsync(_carCancellation.Token);
     }
@@ -305,7 +299,6 @@ public partial class LobbyPhase
                 var identity = LobbyCarIdentities().FirstOrDefault(id => !_carDetails.ContainsKey(id));
 
                 if (identity is null)
-
                     break;
                 CarDetails details;
 
@@ -329,7 +322,6 @@ public partial class LobbyPhase
                 await LoadingWork.NextFrame;
 
                 if (cancellation.IsCancellationRequested)
-
                     return;
                 _carDetails[identity] = details;
                 Publish();
@@ -354,10 +346,8 @@ public partial class LobbyPhase
                 cancellation.ThrowIfCancellationRequested();
 
                 if (loaded is not null)
-
                     return loaded;
                 if (!MultiplayerContentPolicy.IsAcceptedCar(identity))
-
                     return null;
 
                 if (RadpackReader.IsArchiveId(identity))
@@ -388,12 +378,10 @@ public partial class LobbyPhase
     private async void CopyPlayerCar(Guid playerId, bool colorsOnly)
     {
         if (!_carsActive || _carPicker is not null || playerId == _player.Id)
-
             return;
         var source = _players.FirstOrDefault(p => p.Id == playerId);
 
         if (source.Id != playerId)
-
             return;
         CancelCarAction();
         var action = _carAction;
@@ -410,13 +398,11 @@ public partial class LobbyPhase
             await LoadingWork.NextFrame;
 
             if (cancellation.IsCancellationRequested || action != _carAction)
-
                 return;
             var destinationRad = colorsOnly ? await ReadLobbyCarAsync(destination, cancellation) : sourceRad;
             await LoadingWork.NextFrame;
 
             if (cancellation.IsCancellationRequested || action != _carAction)
-
                 return;
 
             if (sourceRad is null || destinationRad is null || !BackendCar.IsDrivable(destinationRad))

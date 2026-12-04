@@ -109,14 +109,12 @@ public class GameMasterRegistry : IDisposable
             var split = entry.IndexOf('=');
 
             if (split <= 0)
-
                 continue;
 
             var from = entry[..split].Trim();
             var to = entry[(split + 1)..].Trim();
 
             if (from.Length == 0 || to.Length == 0)
-
                 continue;
 
             // Only split a port off when the tail is numeric, so an IPv6 literal survives.
@@ -213,7 +211,6 @@ public class GameMasterRegistry : IDisposable
                 for (var i = 0; i < _masters.Count; i++)
                 {
                     if (!string.Equals(_masters[i].Domain, domain, StringComparison.Ordinal))
-
                         continue;
 
                     // Preserve health state
@@ -251,7 +248,6 @@ public class GameMasterRegistry : IDisposable
                 using var response = await http.GetAsync(new Uri(master.HttpEndpoint, "/health"));
 
                 if (!response.IsSuccessStatusCode)
-
                     continue;
 
                 lock (_lock)
@@ -280,7 +276,6 @@ public class GameMasterRegistry : IDisposable
         }
 
         // Production: SRV lookup via _nfmw-game._udp.{domain}
-
         return ResolveSrvDomain(domain);
     }
 
@@ -310,7 +305,6 @@ public class GameMasterRegistry : IDisposable
             var addresses = HostName(publicHost);
 
             if (addresses.Length == 0)
-
                 return null;
             var ip = addresses[0];
 
@@ -359,7 +353,6 @@ public class GameMasterRegistry : IDisposable
             var addresses = HostName(publicHost);
 
             if (addresses.Length == 0)
-
                 return null;
 
             var ip = addresses[0];

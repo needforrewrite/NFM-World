@@ -33,7 +33,6 @@ public sealed class RenderScope : IDisposable
     public void Adopt(RenderScope scope)
     {
         if (ReferenceEquals(scope, this))
-
             return;
 
         if (_disposed)
@@ -44,7 +43,6 @@ public sealed class RenderScope : IDisposable
         }
 
         if (scope._disposed || ReferenceEquals(scope._owner, this))
-
             return;
 
         scope.Detach();
@@ -76,7 +74,6 @@ public sealed class RenderScope : IDisposable
                     var next = compute();
 
                     if (hasValue && EqualityComparer<T>.Default.Equals(next, current))
-
                         return;
 
                     hasValue = true;
@@ -90,7 +87,6 @@ public sealed class RenderScope : IDisposable
     public void Dispose()
     {
         if (_disposed)
-
             return;
 
         _disposed = true;
@@ -111,7 +107,6 @@ public sealed class RenderScope : IDisposable
     private void Detach()
     {
         if (_owner is not { } owner)
-
             return;
 
         _owner = null;

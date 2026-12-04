@@ -72,7 +72,6 @@ public sealed class PcmWavReader : IWaveProvider
                     _format = new WaveFormat(sampleRate, bitsPerSample, channels);
 
                     // The stream stays where the data begins: reads serve the data chunk directly.
-
                     return;
             }
 
@@ -93,7 +92,6 @@ public sealed class PcmWavReader : IWaveProvider
         var remaining = _dataLength - _position;
 
         if (remaining <= 0)
-
             return 0;
 
         var toRead = (int)Math.Min(remaining, buffer.Length);
@@ -103,7 +101,6 @@ public sealed class PcmWavReader : IWaveProvider
 
         // Do not convert 8-bit to signed here: NAudio's Pcm8BitToSampleProvider already subtracts
         // 128, and doing it twice turns quiet samples into full-scale square-wave noise.
-
         return read;
     }
 }

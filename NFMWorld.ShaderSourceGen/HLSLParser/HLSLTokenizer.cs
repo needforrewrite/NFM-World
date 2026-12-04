@@ -267,7 +267,6 @@ public ref struct HLSLTokenizer
         // Number
 
         if (ScanNumber())
-
             return;
 
         // Single-char symbol
@@ -317,13 +316,10 @@ public ref struct HLSLTokenizer
         get
         {
             if (_token is (int)HLSLToken.FloatLiteral or (int)HLSLToken.HalfLiteral)
-
                 return _fValue.ToString(CultureInfo.InvariantCulture);
             if (_token == (int)HLSLToken.IntLiteral)
-
                 return _iValue.ToString(CultureInfo.InvariantCulture);
             if (_token == (int)HLSLToken.Identifier)
-
                 return _identifier;
 
             return GetTokenName(_token);
@@ -333,10 +329,8 @@ public ref struct HLSLTokenizer
     public static string GetTokenName(int token)
     {
         if (token < 256)
-
             return ((char)token).ToString();
         if (token < (int)HLSLToken.LessEqual)
-
             return ReservedWords[token - 256];
 
         return (HLSLToken)token switch
@@ -402,7 +396,6 @@ public ref struct HLSLTokenizer
     private bool SkipComment()
     {
         if (_pos >= _length || _buffer[_pos] != '/')
-
             return false;
         var next = CharAt(_pos + 1);
 
@@ -451,7 +444,6 @@ public ref struct HLSLTokenizer
     private bool SkipPragmaDirective()
     {
         if (_pos >= _length || _buffer[_pos] != '#')
-
             return false;
         var ptr = _pos + 1;
         while (ptr < _length && char.IsWhiteSpace(_buffer[ptr]) && _buffer[ptr] != '\n')
@@ -482,12 +474,10 @@ public ref struct HLSLTokenizer
     private bool ScanNumber()
     {
         if (_pos >= _length)
-
             return false;
         var c0 = _buffer[_pos];
 
         if (c0 == '+' || c0 == '-')
-
             return false;
 
         // Hex literal
@@ -543,7 +533,6 @@ public ref struct HLSLTokenizer
         }
 
         if (!hasDigit)
-
             return false;
 
         // Check for f/h suffix
@@ -591,7 +580,6 @@ public ref struct HLSLTokenizer
     private bool ScanLineDirective()
     {
         if (_length - _pos <= 5 || _buffer.Slice(_pos, 5) is not "#line" || !char.IsWhiteSpace(_buffer[_pos + 5]))
-
             return false;
 
         _pos += 5;

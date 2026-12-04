@@ -24,7 +24,6 @@ public partial class WorldGame
         var rid = metadata.FirstOrDefault(a => a.Key == "NfmwRuntimeIdentifier")?.Value;
 
         if (tag is null || ReleaseChannel.ParseTag(tag) is null || rid is null || rid != ReleaseChannel.ProcessRid)
-
             return;
         var baseDir = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
         string root;
@@ -99,7 +98,6 @@ public partial class WorldGame
     partial void InitializeUpdates(string[] args)
     {
         if (_updateInstall is not { } install)
-
             return;
         _updates = new DesktopUpdates(this, install, args, System.Environment.CurrentDirectory);
         GameSparker.CheckForDesktopUpdates = _updates.CheckManually;
@@ -133,7 +131,6 @@ public partial class WorldGame
         internal void CheckManually()
         {
             if (_session is not null)
-
                 return;
             _manual = true;
             // Start from Pump, so the same menu and overlay gates apply to both checks.
@@ -212,7 +209,6 @@ public partial class WorldGame
             }
 
             if (Dialog.IsOpen)
-
                 return;
 
             if (!_started)
@@ -220,7 +216,6 @@ public partial class WorldGame
                 _previousError ??= Task.Run(ReadPreviousError);
 
                 if (!_previousError.IsCompleted)
-
                     return;
                 _started = true;
                 var error = _previousError.GetAwaiter().GetResult();
@@ -239,7 +234,6 @@ public partial class WorldGame
                 StartCheck();
 
             if (_check is not { IsCompleted: true } result)
-
                 return;
             _check = null;
             var (candidate, reason) = result.GetAwaiter().GetResult();
@@ -254,7 +248,6 @@ public partial class WorldGame
                     answer =>
                     {
                         if (answer != MessageWindow.MessageResult.Yes)
-
                             return;
                         _progressText.Value = "Preparing download…";
                         _session = new HelperSession(
@@ -307,7 +300,6 @@ public partial class WorldGame
         private string? ReadPreviousError()
         {
             if (install.State is null)
-
                 return null;
             var path = install.State + ".error.txt";
 
@@ -319,7 +311,6 @@ public partial class WorldGame
                            | FileAttributes
                             .Directory))
                     != 0)
-
                     return null;
                 using var reader = new StreamReader(path);
                 var buffer = new char[350];
@@ -342,7 +333,6 @@ public partial class WorldGame
             percent = 0;
 
             if (!status.StartsWith("DOWNLOAD ", StringComparison.Ordinal))
-
                 return false;
             var values = status.AsSpan(9);
             var split = values.IndexOf(' ');
@@ -351,7 +341,6 @@ public partial class WorldGame
                 || !long.TryParse(values[..split], NumberStyles.None, CultureInfo.InvariantCulture, out var received)
                 || !long.TryParse(values[(split + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var total)
                 || total is <= 0 or > ReleaseChannel.MaxArchive || received > total)
-
                 return false;
             percent = received * 100 / total;
 
@@ -375,7 +364,6 @@ public partial class WorldGame
             if (clean && _installAccepted && _session is { } session)
             {
                 if (session.Commit())
-
                     return true;
 
                 const string message = "Installation could not start. Reopen NFM World and check for updates again.";
@@ -449,7 +437,6 @@ public partial class WorldGame
             lock (_pipeLock)
             {
                 if (_pipe is not { } pipe || (command == "COMMIT" && (!_ready || _cancelled)))
-
                     return false;
                 _pipe = null;
 
@@ -537,7 +524,6 @@ public partial class WorldGame
                 lock (_pipeLock)
                 {
                     if (_cancelled)
-
                         return;
 
                     if (!process.Start())
@@ -556,7 +542,6 @@ public partial class WorldGame
                         lock (_pipeLock)
                         {
                             if (_cancelled)
-
                                 continue;
 
                             if (line == "READY")

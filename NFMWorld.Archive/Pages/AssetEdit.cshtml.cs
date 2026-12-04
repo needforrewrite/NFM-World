@@ -71,7 +71,6 @@ public sealed class AssetEditModel(
         var redirect = await LoadAsync(id);
 
         if (redirect is not null)
-
             return redirect;
 
         Name = Asset!.Name;
@@ -122,21 +121,17 @@ public sealed class AssetEditModel(
         var redirect = await LoadAsync(id);
 
         if (redirect is not null)
-
             return redirect;
 
         if (options.ReadOnly)
-
             return Refuse("This archive is not accepting changes.");
 
         if (AssetUpload.NormalizeName(Name) is not { } name)
-
             return Refuse($"Choose a name of at most {AssetUpload.MaxNameLength} characters.");
 
         var description = AssetUpload.NormalizeDescription(Description);
 
         if (AssetUpload.DescriptionTooLong(description))
-
             return Refuse($"The description must be at most {AssetUpload.MaxDescriptionLength} characters.");
 
         // A non-owner moderator may only take a row down or restore it; an admin may change
@@ -176,19 +171,15 @@ public sealed class AssetEditModel(
         var redirect = await LoadAsync(id);
 
         if (redirect is not null)
-
             return redirect;
 
         if (options.ReadOnly)
-
             return Refuse("This archive is not accepting changes.");
 
         if (!IsOwner)
-
             return Refuse("Only the author can replace an upload's file.");
 
         if (Replacement is null)
-
             return Refuse("Choose a file.");
 
         if (Replacement.Length > MaxUploadBytes)
@@ -201,7 +192,6 @@ public sealed class AssetEditModel(
         var kind = (byte)Asset!.Type;
 
         if (AssetUpload.CheckClaim(kind, Replacement.FileName) is { } claimError)
-
             return Refuse(claimError);
 
         await using var source = Replacement.OpenReadStream();
@@ -214,13 +204,10 @@ public sealed class AssetEditModel(
         var redirect = await LoadAsync(id);
 
         if (redirect is not null)
-
             return redirect;
         if (!CanEditStats)
-
             return NotFound();
         if (StatsVersion != Asset!.ContentHash)
-
             return Refuse("The published car has changed. Reload before editing its stats.");
 
         RadpackRad3d package;
@@ -245,7 +232,6 @@ public sealed class AssetEditModel(
             var value = StatsValues[field.Key]?.Trim() ?? "";
 
             if (value == field.Read(original).Trim())
-
                 continue;
 
             try
@@ -259,7 +245,6 @@ public sealed class AssetEditModel(
         }
 
         if (updated == original)
-
             return Redirect($"/asset/{Asset.Id}/edit");
 
         package.Rad.Stats = updated;
@@ -267,7 +252,6 @@ public sealed class AssetEditModel(
         RadpackSerializer.Serialize(package, buffer);
 
         if (buffer.WrittenCount > MaxUploadBytes)
-
             return Refuse(AssetUpload.SizeLimitMessage(MaxUploadBytes));
         await using var source = new MemoryStream(buffer.WrittenMemory.ToArray(), writable: false);
 
@@ -396,7 +380,6 @@ public sealed class AssetEditModel(
         );
 
         if (stored.Error is { } validationError)
-
             return Refuse(validationError);
 
         if (string.Equals(stored.Hash, asset.ContentHash, StringComparison.Ordinal))
@@ -412,7 +395,6 @@ public sealed class AssetEditModel(
         );
 
         if (other is not null)
-
             return Refuse(other.IsListed || other.OwnerId == Account!.Id
                 ? $"Those bytes are already uploaded as \"{other.Name}\"."
                 : "These bytes are already in the Archive.");
@@ -428,7 +410,6 @@ public sealed class AssetEditModel(
                 stored,
                 HttpContext.RequestAborted
             ) is { } stageError)
-
                 return Refuse(stageError);
 
             Message = "The replacement is awaiting verification. The published version is unchanged until staff approve it.";
@@ -512,7 +493,6 @@ public sealed class AssetEditModel(
         await HttpContext.PurgeAssetsAsync([previousHash]);
 
         if (staffEdit)
-
             return Redirect(asset.IsListed ? $"/asset/{asset.Id}" : $"/asset/{asset.Id}/edit");
 
         Message = review == AssetReviewStatus.Pending
@@ -527,15 +507,12 @@ public sealed class AssetEditModel(
         var redirect = await LoadAsync(id);
 
         if (redirect is not null)
-
             return redirect;
 
         if (options.ReadOnly)
-
             return Refuse("This archive is not accepting changes.");
 
         if (Asset!.IsContentLocked && !Account!.IsAdmin)
-
             return Refuse("This upload is content-locked; only an administrator may delete it.");
 
         var path = Asset.StoragePath;
@@ -563,15 +540,12 @@ public sealed class AssetEditModel(
         var redirect = await LoadAsync(id);
 
         if (redirect is not null)
-
             return redirect;
 
         if (options.ReadOnly)
-
             return Refuse("This archive is not accepting changes.");
 
         if (!Account!.IsAdmin)
-
             return Refuse("Only an administrator may change a content lock.");
 
         await AssetModeration.SetContentLockAsync(Db, Asset!, locked, Account, HttpContext.RequestAborted);
@@ -584,20 +558,16 @@ public sealed class AssetEditModel(
         var redirect = await LoadAsync(id);
 
         if (redirect is not null)
-
             return redirect;
 
         if (options.ReadOnly)
-
             return Refuse("This archive is not accepting changes.");
 
         if (!Account!.IsAdmin)
-
             return Refuse("Only an administrator may transfer an upload.");
 
         if (await AssetModeration.TransferAsync(Db, Asset!, TransferUsername, Account, HttpContext.RequestAborted)
             is { } error)
-
             return Refuse(error);
 
         return Redirect($"/asset/{id}");
@@ -607,7 +577,6 @@ public sealed class AssetEditModel(
     private async Task<IActionResult?> LoadAsync(int id)
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         // Deliberately not the public visibility rule: an owner must be able to reach a row they
@@ -616,13 +585,11 @@ public sealed class AssetEditModel(
             .FirstOrDefaultAsync(a => a.Id == id);
 
         if (Asset is null)
-
             return NotFound();
 
         IsOwner = Asset.OwnerId == Account!.Id;
 
         if (!IsOwner && !Account.IsModerator)
-
             return NotFound();
 
         var settings = await ArchiveSettings.ReadAsync(Db, HttpContext.RequestAborted);

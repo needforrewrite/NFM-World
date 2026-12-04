@@ -41,10 +41,8 @@ public sealed class TurnstileVerifier(
     public static string? FindConfigurationProblem(IConfiguration configuration, IWebHostEnvironment environment)
     {
         if (environment.IsDevelopment())
-
             return null;
         if (string.IsNullOrWhiteSpace(configuration["TURNSTILE_SECRET"]))
-
             return "TURNSTILE_SECRET is not set";
 
         return string.IsNullOrWhiteSpace(configuration["TURNSTILE_HOSTNAMES"])
@@ -59,16 +57,12 @@ public sealed class TurnstileVerifier(
         var hostnames = Hostnames();
 
         if (string.IsNullOrWhiteSpace(token))
-
             return Reject(action, "no challenge token was submitted");
         if (token.Length > 2048)
-
             return Reject(action, "the challenge token is longer than 2048 characters");
         if (string.IsNullOrWhiteSpace(secret))
-
             return Unavailable(action, "TURNSTILE_SECRET is not set");
         if (!development && hostnames.Length == 0)
-
             return Unavailable(action, "TURNSTILE_HOSTNAMES is not set");
 
         try
@@ -93,11 +87,9 @@ public sealed class TurnstileVerifier(
             }
 
             if (result?.Errors is { Length: > 0 } errors && errors.Any(IsOurFault))
-
                 return Unavailable(action, "siteverify rejected our request: " + string.Join(", ", errors));
 
             if (!response.IsSuccessStatusCode)
-
                 return Unavailable(action, $"siteverify answered HTTP {(int)response.StatusCode}");
 
             if (result is not { Success: true })
@@ -110,11 +102,9 @@ public sealed class TurnstileVerifier(
             // Cloudflare's test credentials omit the action and report a dummy hostname.
 
             if (development)
-
                 return TurnstileOutcome.Pass;
 
             if (result.Action != action)
-
                 return Reject(action, $"the token was solved for action '{result.Action ?? "<none>"}'");
 
             var hostname = result.Hostname;
@@ -130,7 +120,6 @@ public sealed class TurnstileVerifier(
             }
 
             if (IsLocalhost(hostname))
-
                 return Reject(action, $"the token was solved on the loopback hostname '{hostname}'");
 
             return TurnstileOutcome.Pass;
@@ -156,13 +145,11 @@ public sealed class TurnstileVerifier(
             var allowedHost = entry.TrimEnd('.');
 
             if (hostname.Equals(allowedHost, StringComparison.OrdinalIgnoreCase))
-
                 return true;
 
             // "example.com" covers "sub.example.com", never "notexample.com".
 
             if (hostname.EndsWith("." + allowedHost, StringComparison.OrdinalIgnoreCase))
-
                 return true;
         }
 

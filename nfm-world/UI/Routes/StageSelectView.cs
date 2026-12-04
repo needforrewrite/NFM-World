@@ -106,7 +106,6 @@ public static class StageSelectView
     public static bool ClearSearch()
     {
         if (SearchDraft.Value.Length == 0)
-
             return false;
 
         SearchDraft.Value = "";
@@ -119,7 +118,6 @@ public static class StageSelectView
         if (FocusManager.FocusedNode is TextInput or TextArea)
         {
             if (key != Key.Escape)
-
                 return false;
             ClearSearch();
             actions.SearchChanged("");
@@ -147,7 +145,6 @@ public static class StageSelectView
                     var collections = state.Collections.Value;
 
                     if (collections.Count == 0)
-
                         break;
                     var index = collections.ToList().IndexOf(state.Collection.Value);
                     var next = index < 0 ? (delta > 0 ? 0 : collections.Count - 1)
@@ -159,7 +156,6 @@ public static class StageSelectView
                     var stages = state.Stages.Value;
 
                     if (stages.Count == 0)
-
                         break;
                     var index = stages.ToList().FindIndex(stage => stage.Id == state.Selected.Value);
                     var next = index < 0 ? (delta > 0 ? 0 : stages.Count - 1)
@@ -213,13 +209,11 @@ public static class StageSelectView
         private static Component? Find(Node root, string name)
         {
             if (root is Component component && component.Name == name)
-
                 return component;
 
             foreach (var child in root.VisualChildren)
 
                 if (Find(child, name) is { } found)
-
                     return found;
 
             return null;
@@ -249,11 +243,9 @@ public static class StageSelectView
     public static bool HandlePreviewKey(StageSelectState state, Actions actions, Key key)
     {
         if (FocusManager.FocusedNode is TextInput or TextArea)
-
             return HandleKey(state, actions, key);
 
         if (HandlePreviewNavigation(state, actions, key))
-
             return true;
 
         switch (key)
@@ -548,7 +540,6 @@ public static class StageSelectView
         protected override void RenderContent(Vector2 position, Vector2 size)
         {
             if (image() is not { } frame || size.X <= 0 || size.Y <= 0)
-
                 return;
             var scale = Math.Min(size.X / frame.Width, size.Y / frame.Height);
             var displayedSize = new Vector2(frame.Width, frame.Height) * scale;
@@ -891,7 +882,6 @@ public static class StageSelectView
         // (and the debugger) can still see that the picker exists and takes no space.
 
         if (actions.SourceSelected is null || actions.OnlineSearch is null)
-
             return Sx.View(
                 name: () => "Stage select source",
                 style: () => Sx.Styles(height: 0, flexShrink: 0)
@@ -1121,12 +1111,10 @@ public static class StageSelectView
         foreach (var stage in state.Stages.Value)
         {
             if (stage.Id == selected)
-
                 return stage.Label;
         }
 
         if (state.OnlineSource.Value)
-
             return "Public stages";
 
         return string.IsNullOrEmpty(state.Collection.Value)

@@ -184,13 +184,11 @@ public sealed class RocketGamemode : PluginGamemode
                 foreach (var player in Players)
                 {
                     if (player.Car is not { } car)
-
                         continue;
                     TidyArcadeInputs(player);
                     FixHoopHelper.HandleFixHoops(CurrentStage, car);
 
                     if (!IsLocallySimulated(player))
-
                         continue;
                     if (CheckPointHelper.HandleCheckPoint(CurrentStage, car) && player == ClientPlayer)
                         clientCrossed = true;
@@ -454,7 +452,6 @@ public sealed class RocketGamemode : PluginGamemode
         base.OnServerRaceFinished(results);
 
         if (_receivedFinish)
-
             return;
         var first = results.Standings.FirstOrDefault(standing => standing.FinishPosition == 0);
         var winner = first.FinishTime.HasValue
@@ -467,7 +464,6 @@ public sealed class RocketGamemode : PluginGamemode
     private void Finish(ClientSidePlayer? winner = null, bool authoritative = false)
     {
         if (_state == RocketState.Finished && !authoritative)
-
             return;
 
         _state = RocketState.Finished;
@@ -518,7 +514,6 @@ public sealed class RocketGamemode : PluginGamemode
         _fx = null;
 
         if (ClientPlayer is null)
-
             return;
 
         try
@@ -623,11 +618,9 @@ public sealed class RocketServerGamemode(
     public override ReadOnlyMemory<byte>? CaptureState()
     {
         if (_state == RocketServerState.WaitingToStart)
-
             return null;
 
         if (_state == RocketServerState.Finished)
-
             return TightPackSerializer.Serialize<ServerToClientEvent>(
                 new RaceFinishedEvent(_winnerSlot) { Revision = _finishRevision }
             );
@@ -674,7 +667,6 @@ public sealed class RocketServerGamemode(
             if (!_perPlayer.TryGetValue(clientId, out var ps)
                 || ps.Progress.Forfeited
                 || _state == RocketServerState.Finished)
-
                 return;
 
             var progress = ps.Progress;
@@ -689,7 +681,6 @@ public sealed class RocketServerGamemode(
                 GetPlayerPosition(clientId),
                 CurrentStage.Checkpoints
             ))
-
                 return;
 
             progress.Lap = lap;
@@ -718,7 +709,6 @@ public sealed class RocketServerGamemode(
     private void Forfeit(Guid clientId)
     {
         if (!_perPlayer.TryGetValue(clientId, out var forfeiter) || forfeiter.Progress.Forfeited)
-
             return;
 
         forfeiter.Progress.Forfeited = true;
@@ -732,7 +722,6 @@ public sealed class RocketServerGamemode(
     private void EndRace(Guid? winner = null)
     {
         if (_state == RocketServerState.Finished)
-
             return;
 
         _state = RocketServerState.Finished;
@@ -761,7 +750,6 @@ public sealed class RocketServerGamemode(
             revived |= info.Progress.TrackWasted(IsPlayerWasted(id), _serverTick);
 
         if (!revived)
-
             return false;
 
         _state = RocketServerState.InProgress;

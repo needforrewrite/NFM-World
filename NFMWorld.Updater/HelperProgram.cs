@@ -50,7 +50,6 @@ internal static class HelperProgram
                 );
 
                 if (next is null)
-
                     return 0;
 
                 progress.Begin(root, old, options.Target);
@@ -140,7 +139,6 @@ internal static class HelperProgram
                 deadline.ThrowIfCancellationRequested();
 
                 if (!gameExited.IsCompleted)
-
                     return null;
                 // The parent has exited; the pipe must deliver its final line or EOF.
                 await command.WaitAsync(TimeSpan.FromSeconds(2), cancel.Token);
@@ -216,7 +214,6 @@ internal static class HelperProgram
         try
         {
             if (prefix is null || !game.HasExited || (launcher is not null && !launcher.HasExited))
-
                 return 1;
 
             progress.Report(failed ? "Checking the previous version..." : "Checking the updated game...", failed ? null : 95);

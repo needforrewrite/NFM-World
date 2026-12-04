@@ -235,7 +235,6 @@ namespace Poly2Tri
                 if (MathUtil.AreValuesEqual(x2 - x1, 0.0f, epsilon))
                 {
                     // Vertical line.
-
                     return true;
                 }
 
@@ -303,7 +302,6 @@ namespace Poly2Tri
             if (Math.Abs(d) < epsilon)
             {
                 //The lines are parallel.
-
                 return false;
             }
 

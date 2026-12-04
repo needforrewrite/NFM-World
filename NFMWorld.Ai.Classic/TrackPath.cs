@@ -77,7 +77,6 @@ internal sealed class TrackPath
     public int AdvanceNormal(int index, int steps)
     {
         if (Count == 0)
-
             return 0;
 
         var next = index;
@@ -138,7 +137,6 @@ internal sealed class TrackPath
         for (var i = 0; i < _typ.Length; i++)
         {
             if (_typ[i] != FixRoadStart)
-
                 continue;
 
             var end = -1;
@@ -156,7 +154,6 @@ internal sealed class TrackPath
             if (end < 0)
             {
                 if (i <= lastCheckpoint)
-
                     continue;
 
                 end = _typ.Length - 1;
@@ -317,7 +314,6 @@ internal sealed class TrackPath
     public int CheckpointPath(int ordinal)
     {
         if (_checkpointPath.Length == 0)
-
             return 0;
         if (ordinal < 0 || ordinal >= _checkpointPath.Length)
             ordinal %= _checkpointPath.Length;
@@ -334,7 +330,6 @@ internal sealed class TrackPath
     public int Advance(int index, int steps)
     {
         if (Count == 0)
-
             return 0;
         var next = (index + steps) % Count;
         if (next < 0)
@@ -347,7 +342,6 @@ internal sealed class TrackPath
     public int ForwardDistance(int from, int to)
     {
         if (Count == 0)
-
             return 0;
         var distance = (to - from) % Count;
         if (distance < 0)
@@ -369,10 +363,8 @@ internal sealed class TrackPath
     public int NearestInWindow(BackendCar car, int around, int window)
     {
         if (Count == 0)
-
             return 0;
         if (around < 0 || around >= Count)
-
             return NearestAnywhere(car);
 
         var best = around;
@@ -384,7 +376,6 @@ internal sealed class TrackPath
             var distance = DistanceSquared10(car.Position.X, car.Position.Z, _x[index], _z[index]);
 
             if (distance >= bestDistance)
-
                 continue;
 
             bestDistance = distance;
@@ -398,7 +389,6 @@ internal sealed class TrackPath
     public int NearestAnywhere(BackendCar car)
     {
         if (Count == 0)
-
             return 0;
 
         var best = 0;
@@ -409,7 +399,6 @@ internal sealed class TrackPath
             var distance = DistanceSquared10(car.Position.X, car.Position.Z, _x[i], _z[i]);
 
             if (distance >= bestDistance)
-
                 continue;
 
             bestDistance = distance;
@@ -431,7 +420,6 @@ internal sealed class TrackPath
     private int NearestPoint(fix64 x, fix64 z)
     {
         if (Count == 0)
-
             return 0;
 
         var nearest = 0;
@@ -442,7 +430,6 @@ internal sealed class TrackPath
             var d = DistanceSquared10(x, z, _x[i], _z[i]);
 
             if (d >= closest)
-
                 continue;
 
             closest = d;

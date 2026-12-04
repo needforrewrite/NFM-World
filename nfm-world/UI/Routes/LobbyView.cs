@@ -231,7 +231,6 @@ public static class LobbyView
         void ActOnPlayer(Action<Guid> action)
         {
             if (contextPlayer.Value is not { } id)
-
                 return;
             contextPlayer.Value = null;
             action(id);
@@ -410,7 +409,6 @@ public static class LobbyView
             onmousedown: e =>
             {
                 if (e.Button != MouseButton.Secondary || player.IsSelf)
-
                     return;
                 e.StopPropagation();
                 openContextMenu(player.Id, e.Position);
@@ -606,7 +604,6 @@ public static class LobbyView
 
         // This row is built once and never re-rendered, so the selected check has to live in
         // the style accessor: selection changes without the record changing.
-
         return Sx.View(
             name: () => $"Lobby game {session.Id}",
             style: () => Sx.Styles(
@@ -897,7 +894,6 @@ public static class LobbyView
                             playerId =>
                             {
                                 if (Session() is not { CanManage: true, EmptySlots: > 0 } game || !lobby.Connected.Value)
-
                                     return;
                                 showInvites.Value = false;
                                 actions.InviteGamePlayer(game.Id, playerId);
@@ -1017,7 +1013,6 @@ public static class LobbyView
                     || slot.PlayerId == Guid.Empty
                     || !UiState.Lobby.Connected.Value
                     || session() is not { CanManage: true } match)
-
                     return;
                 e.StopPropagation();
                 openKickMenu(match.Id, slot, e.Position);
@@ -1110,7 +1105,6 @@ public static class LobbyView
         IReadOnlyList<UiState.LobbyPlayer> Invitees()
         {
             if (!UiState.Lobby.Connected.Value || session() is not { CanManage: true, EmptySlots: > 0 } match)
-
                 return [];
 
             return [.. UiState.Lobby.Players.Value.Where(player => !player.IsSelf
@@ -1237,24 +1231,20 @@ public static class LobbyView
     private static string StatusDetail(UiState.LobbySession? session)
     {
         if (session is null)
-
             return "This game is no longer listed.";
 
         if (session.State == SessionState.Finished)
         {
             if (session.FinalStandings.FirstOrDefault() is { Position: 0, Dnf: false } winner)
-
                 return $"Game finished · Winner: {winner.Name}";
 
             return session.FinalStandings.Count == 0 ? "No results were recorded." : "Game finished";
         }
 
         if (session.State == SessionState.Started)
-
             return "Waiting for race stats…";
 
         if (session.State == SessionState.WaitingToLoad)
-
             return "The race is starting. Hang tight.";
 
         return session switch
@@ -1437,16 +1427,17 @@ public static class LobbyView
                 borderColor: Border
             )
         };
-        track.AddChild(Sx.Text(
-            style: () => Sx.TextStyles(
-                fontSize: 9,
-                fontStyle: FontStyle.Bold,
-                foregroundColor: Color.White,
-                strokeColor: Color.Black,
-                strokeWidth: 1
-            ),
-            text: () => percent is { } value ? $"{value}%" : "—"
-        )
+        track.AddChild(
+            Sx.Text(
+                style: () => Sx.TextStyles(
+                    fontSize: 9,
+                    fontStyle: FontStyle.Bold,
+                    foregroundColor: Color.White,
+                    strokeColor: Color.Black,
+                    strokeWidth: 1
+                ),
+                text: () => percent is { } value ? $"{value}%" : "—"
+            )
         );
 
         return Sx.View(
@@ -1466,7 +1457,6 @@ public static class LobbyView
             var height = (int)MathF.Floor(position.Y + size.Y) - top;
 
             if (width <= 0 || height <= 0)
-
                 return;
 
             G.SaveState();
@@ -1742,7 +1732,6 @@ public static class LobbyView
     private static Node RuleRow(Func<UiState.LobbySession?> session, UiState.LobbySessionSetting setting, Actions actions)
     {
         if (setting.Field is not { Choices.Count: > 0 } field)
-
             return DetailRow(setting.Label, () => setting.Value);
 
         var options = field.Choices.ToArray();
@@ -1809,7 +1798,6 @@ public static class LobbyView
         var now = UiState.Lobby.NowUnixMs.Value;
 
         if (session is null || session.ClosesAtUnixMs <= 0 || now <= 0)
-
             return -1;
 
         var remaining = session.ClosesAtUnixMs - now;
@@ -2099,10 +2087,8 @@ public static class LobbyView
             var selected = lobby.SelectedStage.Value;
 
             if (selected.Length == 0)
-
                 return "No stage selected";
             if (lobby.CreateStages.SelectedArchiveStage.Value is { } archive && archive.Id == selected)
-
                 return $"{archive.Label} · Online archive";
 
             return lobby.CreateStages.Stages.Value.FirstOrDefault(option => option.Id == selected)?.Label
@@ -2165,7 +2151,6 @@ public static class LobbyView
                             var name = $"Gamemode config {field.Name}";
 
                             if (field.IntegerInput)
-
                                 return DetailRow(
                                     field.Label,
                                     IntegerRuleInput(
@@ -2219,7 +2204,6 @@ public static class LobbyView
                 for (var i = 0; i < saved.Count; i++)
                 {
                     if (saved[i].Name == savedName)
-
                         return PvpPresets.Length + i;
                 }
             }
@@ -2247,20 +2231,25 @@ public static class LobbyView
             style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0, gapRow: 6),
             children:
             [
-                DetailRow("Preset", Controls.Dropdown(
-                    () => [.. PvpPresetLabels, .. lobby.SavedRulePresets.Value.Select(preset => preset.Name)],
-                    SelectedIndex,
-                    index => { naming.Value = false; actions.ApplyRulePreset(index); },
-                    unselectedLabel: "Custom",
-                    width: 380,
-                    name: "PvP rule preset"
-                )),
-                Sx.Show(() => naming.Value, () =>
+                DetailRow(
+                    "Preset",
+                    Controls.Dropdown(
+                        () => [.. PvpPresetLabels, .. lobby.SavedRulePresets.Value.Select(preset => preset.Name)],
+                        SelectedIndex,
+                        index => { naming.Value = false; actions.ApplyRulePreset(index); },
+                        unselectedLabel: "Custom",
+                        width: 380,
+                        name: "PvP rule preset"
+                    )
+                ),
+                Sx.Show(
+                    () => naming.Value,
+                    () =>
                     {
                         var input = EditorControls.Field(
                             () => name.Value,
-                        value => { name.Value = value; error.Value = null; },
-                        placeholder: () => "Preset name",
+                            value => { name.Value = value; error.Value = null; },
+                            placeholder: () => "Preset name",
                             onSubmit: Save,
                             style: () => Sx.Styles(flexGrow: 1)
                         );
@@ -2268,15 +2257,18 @@ public static class LobbyView
                         input.Focus();
 
                         return Sx.View(
-                        style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 6),
-                        children:
+                            style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 6),
+                            children:
                         [
-                            Sx.View(style: () => Sx.Styles(gapColumn: 6), children:
+                            Sx.View(
+                                style: () => Sx.Styles(gapColumn: 6),
+                                children:
                             [
                                 input,
                                 ActionButton("Save", Save, small: true),
                                 ActionButton("Cancel", () => naming.Value = false, small: true)
-                            ]),
+                            ]
+                            ),
                             Sx.Show(
                                 () => error.Value is not null,
                                 () => Sx.Text(
@@ -2286,14 +2278,19 @@ public static class LobbyView
                             )
                         ]
                         );
-                    }, () => Sx.View(style: () => Sx.Styles(gapColumn: 6, flexWrap: Wrap.Wrap), children:
+                    },
+                    () => Sx.View(
+                        style: () => Sx.Styles(gapColumn: 6, flexWrap: Wrap.Wrap),
+                        children:
                 [
                     ActionButton("Save as new", () => Edit(null), small: true),
                     Sx.Show(
                         () => lobby.ActiveSavedRulePreset.Value is not null,
                         () => ActionButton("Update preset", () => Edit(lobby.ActiveSavedRulePreset.Value), small: true)
                     )
-                ]))
+                ]
+                    )
+                )
             ]
         );
     }
@@ -2350,13 +2347,11 @@ public static class LobbyView
     )
     {
         if (!config.TryGetValue(name, out var chosen))
-
             return -1;
 
         for (var i = 0; i < options.Count; i++)
         {
             if (options[i].Value == chosen)
-
                 return i;
         }
 
@@ -2529,7 +2524,6 @@ public static class LobbyView
         var message = ChatInput.Value;
 
         if (message.Trim().Length == 0)
-
             return;
         ChatInput.Value = "";
         actions.SendChat(message);

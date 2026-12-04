@@ -276,7 +276,6 @@ public struct f64AngleSingle : IComparable, IComparable<f64AngleSingle>, IEquata
     public static f64AngleSingle Min(f64AngleSingle left, f64AngleSingle right)
     {
         if (left.Radians < right.Radians)
-
             return left;
 
         return right;
@@ -291,7 +290,6 @@ public struct f64AngleSingle : IComparable, IComparable<f64AngleSingle>, IEquata
     public static f64AngleSingle Max(f64AngleSingle left, f64AngleSingle right)
     {
         if (left.Radians > right.Radians)
-
             return left;
 
         return right;
@@ -514,7 +512,6 @@ public struct f64AngleSingle : IComparable, IComparable<f64AngleSingle>, IEquata
     public readonly int CompareTo(object? other)
     {
         if (other == null)
-
             return 1;
 
         if (other is not f64AngleSingle single)
@@ -523,11 +520,9 @@ public struct f64AngleSingle : IComparable, IComparable<f64AngleSingle>, IEquata
         fix64 degrees = single.Degrees;
 
         if (Degrees > degrees)
-
             return 1;
 
         if (Degrees < degrees)
-
             return -1;
 
         return 0;
@@ -549,11 +544,9 @@ public struct f64AngleSingle : IComparable, IComparable<f64AngleSingle>, IEquata
     public readonly int CompareTo(f64AngleSingle other)
     {
         if (this.Degrees > other.Degrees)
-
             return 1;
 
         if (this.Degrees < other.Degrees)
-
             return -1;
 
         return 0;

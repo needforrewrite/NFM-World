@@ -36,7 +36,6 @@ public class LobbyChatRoutingTests
         ) where T : IPacketServerToClient<T>
         {
             if (packet is not S2C_LobbyChatMessage chat)
-
                 return;
             foreach (var index in clientIndices)
                 Chat.Add((index, chat));
@@ -151,10 +150,11 @@ public class LobbyChatRoutingTests
             transport.Chat.Select(entry => entry.ClientIndex).ToArray()
         );
         Assert.AreEqual("(SPEC) viewer", line?.Sender);
-        Assert.IsTrue(transport.Chat.All(entry => entry.Message.SessionId == 10
-                                                  && entry.Message.Sender == "(SPEC) viewer"
-                                                  && entry.Message.SenderId == viewer.Id
-                                                  && entry.Message.Message == "nice recovery"
+        Assert.IsTrue(
+            transport.Chat.All(entry => entry.Message.SessionId == 10
+                                        && entry.Message.Sender == "(SPEC) viewer"
+                                        && entry.Message.SenderId == viewer.Id
+                                        && entry.Message.Message == "nice recovery"
         )
         );
     }

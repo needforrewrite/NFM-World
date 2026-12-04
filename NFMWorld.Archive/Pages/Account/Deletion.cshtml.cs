@@ -23,7 +23,6 @@ public sealed class DeletionModel(
     public async Task<IActionResult> OnGetAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         RequestedAt = Account!.DeletionRequestedAt;
@@ -35,7 +34,6 @@ public sealed class DeletionModel(
     public async Task<IActionResult> OnPostRequestAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         var outcome = await moderation.ApplyAsync(
@@ -55,7 +53,6 @@ public sealed class DeletionModel(
     public async Task<IActionResult> OnPostCancelAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         var outcome = await moderation.ApplyAsync(

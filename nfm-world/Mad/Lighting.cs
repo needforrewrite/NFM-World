@@ -77,7 +77,6 @@ public class Lighting
             foreach (var uniform in reflection.Uniforms)
             {
                 if (uniform.Name == name)
-
                     return uniform.Offset;
             }
 
@@ -89,7 +88,6 @@ public class Lighting
             foreach (var texture in reflection.Textures)
             {
                 if (texture.Name == name)
-
                     return texture.Slot;
             }
 
@@ -101,7 +99,6 @@ public class Lighting
             var slot = TextureSlotOf(name);
 
             if (slot < 0 || shadowMap is null)
-
                 return;
             cb.SetShaderResource(slot, shadowMap.ColorTexture, Effects.ShadowMapSampler);
         }
@@ -111,7 +108,6 @@ public class Lighting
             var slot = SlotOf(name);
 
             if (slot < 0)
-
                 return;
             Span<float> v =
             [
@@ -131,7 +127,6 @@ public class Lighting
             var slot = SlotOf(name);
 
             if (slot < 0)
-
                 return;
             Span<float> v = [value];
             cb.SetUniform(slot, MemoryMarshal.AsBytes(v));
@@ -142,7 +137,6 @@ public class Lighting
             var slot = SlotOf(name);
 
             if (slot < 0)
-
                 return;
             Span<float> v = [value.X, value.Y, value.Z];
             cb.SetUniform(slot, MemoryMarshal.AsBytes(v));
@@ -168,7 +162,6 @@ public class Lighting
         Matrix ShadowSampleMatrix(Matrix lightViewProjection)
         {
             if (!flipShadowSampleV)
-
                 return lightViewProjection;
 
             // Column 1, not row 1: the shaders use row-vector math - mul(worldPos, lightViewProj) - so

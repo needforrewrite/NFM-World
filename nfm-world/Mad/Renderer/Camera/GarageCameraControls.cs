@@ -28,7 +28,6 @@ internal sealed class GarageCameraControls
         // The garage's panels are the only UI over the preview; a press on one is not an orbit.
 
         if (captured || button != MouseButton.Primary || UI.Routes.GarageView.OverUi(x, y))
-
             return;
         _lastMouse = new Vector2(x, y);
         _dragging = true;
@@ -40,7 +39,6 @@ internal sealed class GarageCameraControls
             _dragging = false;
 
         if (!_dragging)
-
             return;
         var mouse = new Vector2(x, y);
         var delta = mouse - _lastMouse;

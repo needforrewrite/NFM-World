@@ -458,7 +458,6 @@ public class AssetEndpointTests
                 seen.Add(item.GetProperty("id").GetInt32());
 
             if (body.GetProperty("nextCursor").ValueKind == JsonValueKind.Null)
-
                 break;
             cursor = body.GetProperty("nextCursor").GetInt32();
         }

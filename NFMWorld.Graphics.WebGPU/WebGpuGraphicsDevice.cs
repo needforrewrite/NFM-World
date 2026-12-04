@@ -187,7 +187,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
     private void FlushPendingDestroys()
     {
         if (_pendingDestroys.Count == 0)
-
             return;
 
         foreach (var destroy in _pendingDestroys)
@@ -253,7 +252,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
     internal void Poll(bool waitForWork)
     {
         if (_ext is null)
-
             return;
 
         _ext.DevicePoll(_device, waitForWork, null);
@@ -697,7 +695,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         var window = description.Window;
 
         if (window.Kind == WebGpuWindowKind.None)
-
             return null;
 
         if (window.Handle == 0)
@@ -802,7 +799,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
     internal void CheckCreated(bool created, string what, [System.Runtime.CompilerServices.CallerMemberName] string site = "")
     {
         if (created)
-
             return;
 
         throw new InvalidOperationException(
@@ -938,7 +934,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
     internal void WriteBuffer(WgpuBuffer* buffer, ulong offset, ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
-
             return;
 
         // Copies move whole 4-byte words, so an odd tail - three 16-bit indices, say - is written
@@ -981,7 +976,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
     )
     {
         if (data.IsEmpty)
-
             return;
 
         var rowBytes = texture.Format.RowBytes(width);
@@ -1197,7 +1191,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
     public void Dispose()
     {
         if (Instance is null)
-
             return;
 
         FlushPendingDestroys();

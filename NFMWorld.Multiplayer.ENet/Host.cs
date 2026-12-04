@@ -281,7 +281,6 @@ public sealed class Host : IDisposable
     public void Dispose()
     {
         if (!_created && _socket is null)
-
             return;
 
         _socket?.Dispose();
@@ -368,7 +367,6 @@ public sealed class Host : IDisposable
         }
 
         if (peer is null)
-
             return null;
 
         peer.Channels = new Channel[channelCount];
@@ -418,7 +416,6 @@ public sealed class Host : IDisposable
     private void EnsureSocketFor(Address address)
     {
         if (_socket is not null)
-
             return;
 
         CreateSocket(null, 0);
@@ -426,13 +423,11 @@ public sealed class Host : IDisposable
         var target = address.ResolvedAddress;
 
         if (target is null)
-
             return;
 
         var needsIpv6 = target.AddressFamily == AddressFamily.InterNetworkV6;
 
         if (!needsIpv6 && _dualMode)
-
             return;
 
         if (needsIpv6 && !_dualMode)
@@ -457,7 +452,6 @@ public sealed class Host : IDisposable
         foreach (var peer in _peers)
         {
             if (peer.State != PeerState.Connected)
-
                 continue;
 
             peer.Send(channelId, ref packet);
@@ -477,7 +471,6 @@ public sealed class Host : IDisposable
         foreach (var peer in _peers)
         {
             if (peer.State != PeerState.Connected || ReferenceEquals(peer, excludedPeer.Impl))
-
                 continue;
 
             peer.Send(channelId, ref packet);
@@ -506,7 +499,6 @@ public sealed class Host : IDisposable
         foreach (var peer in peers)
         {
             if (peer.Impl is not { } impl || impl.State != PeerState.Connected)
-
                 continue;
 
             var copy = packet;
@@ -693,7 +685,6 @@ public sealed class Host : IDisposable
     private int SocketSend(PeerImpl peer, ReadOnlySpan<byte> data)
     {
         if (_socket is null)
-
             return -1;
 
         try
@@ -717,7 +708,6 @@ public sealed class Host : IDisposable
         address = default;
 
         if (_socket is null)
-
             return -1;
 
         EndPoint remote = _dualMode
@@ -753,7 +743,6 @@ public sealed class Host : IDisposable
     private IPEndPoint ToSocketEndPoint(IPEndPoint endpoint)
     {
         if (_dualMode && endpoint.AddressFamily == AddressFamily.InterNetwork)
-
             return new IPEndPoint(endpoint.Address.MapToIPv6(), endpoint.Port);
 
         return endpoint;
@@ -768,7 +757,6 @@ public sealed class Host : IDisposable
         var rightIp = right.ResolvedAddress;
 
         if (leftIp is null || rightIp is null)
-
             return leftIp is null && rightIp is null;
 
         return leftIp.Equals(rightIp) && left.Port == right.Port;
@@ -837,13 +825,11 @@ public sealed class Host : IDisposable
                 case PeerState.Connected:
                 {
                     if (peer.DispatchedCommands.IsEmpty)
-
                         continue;
 
                     var packet = peer.Receive(out var channelId);
 
                     if (!packet.IsSet)
-
                         continue;
 
                     @event = new Event(EventType.Receive, peer, channelId: channelId, packet: packet);
@@ -958,12 +944,10 @@ public sealed class Host : IDisposable
             if ((outgoingCommand.Command.Command & CommandFlagAcknowledge) != 0)
             {
                 if (outgoingCommand.SendAttempts < 1)
-
                     break;
 
                 if (outgoingCommand.ReliableSequenceNumber == reliableSequenceNumber
                     && outgoingCommand.Command.ChannelId == channelId)
-
                     return outgoingCommand;
             }
 
@@ -1015,7 +999,6 @@ public sealed class Host : IDisposable
         }
 
         if (outgoingCommand is null)
-
             return CommandType.None;
 
         if (channelId < peer.ChannelCount)
@@ -1057,7 +1040,6 @@ public sealed class Host : IDisposable
         var channelCount = command.ChannelCount;
 
         if (channelCount < MinimumChannelCount || channelCount > MaximumChannelCount)
-
             return null;
 
         PeerImpl? peer = null;
@@ -1074,7 +1056,6 @@ public sealed class Host : IDisposable
             {
                 if (currentPeer.Address.Port == ReceivedAddress.Port
                     && currentPeer.ConnectId == command.ConnectId)
-
                     return null;
 
                 ++duplicatePeers;
@@ -1082,7 +1063,6 @@ public sealed class Host : IDisposable
         }
 
         if (peer is null || duplicatePeers >= DuplicatePeers)
-
             return null;
 
         if (channelCount > ChannelLimit)
@@ -1192,20 +1172,17 @@ public sealed class Host : IDisposable
     {
         if (command.ChannelId >= peer.ChannelCount
             || (peer.State != PeerState.Connected && peer.State != PeerState.DisconnectLater))
-
             return -1;
 
         var dataLength = command.DataLength;
         currentData += dataLength;
 
         if (dataLength > peer.Host.MaximumPacketSize || currentData > data.Length)
-
             return -1;
 
         var payload = data.Slice(currentData - dataLength, dataLength);
 
         if (peer.QueueIncomingCommand(command, payload, dataLength, PacketFlags.Reliable, 0) is null)
-
             return -1;
 
         return 0;
@@ -1220,14 +1197,12 @@ public sealed class Host : IDisposable
     {
         if (command.ChannelId >= peer.ChannelCount
             || (peer.State != PeerState.Connected && peer.State != PeerState.DisconnectLater))
-
             return -1;
 
         var dataLength = command.DataLength;
         currentData += dataLength;
 
         if (dataLength > peer.Host.MaximumPacketSize || currentData > data.Length)
-
             return -1;
 
         var unsequencedGroup = (uint)command.UnsequencedGroup;
@@ -1239,7 +1214,6 @@ public sealed class Host : IDisposable
         if (unsequencedGroup
             >= (uint)peer.IncomingUnsequencedGroup
             + (uint)(PeerConstants.FreeUnsequencedWindows * PeerConstants.UnsequencedWindowSize))
-
             return 0;
 
         unsequencedGroup &= 0xFFFF;
@@ -1257,7 +1231,6 @@ public sealed class Host : IDisposable
         var payload = data.Slice(currentData - dataLength, dataLength);
 
         if (peer.QueueIncomingCommand(command, payload, dataLength, PacketFlags.Unsequenced, 0) is null)
-
             return -1;
 
         peer.UnsequencedWindow[index / 32] |= 1u << (int)(index % 32);
@@ -1274,20 +1247,17 @@ public sealed class Host : IDisposable
     {
         if (command.ChannelId >= peer.ChannelCount
             || (peer.State != PeerState.Connected && peer.State != PeerState.DisconnectLater))
-
             return -1;
 
         var dataLength = command.DataLength;
         currentData += dataLength;
 
         if (dataLength > peer.Host.MaximumPacketSize || currentData > data.Length)
-
             return -1;
 
         var payload = data.Slice(currentData - dataLength, dataLength);
 
         if (peer.QueueIncomingCommand(command, payload, dataLength, 0, 0) is null)
-
             return -1;
 
         return 0;
@@ -1302,14 +1272,12 @@ public sealed class Host : IDisposable
     {
         if (command.ChannelId >= peer.ChannelCount
             || (peer.State != PeerState.Connected && peer.State != PeerState.DisconnectLater))
-
             return -1;
 
         var fragmentLength = (uint)command.DataLength;
         currentData += (int)fragmentLength;
 
         if (fragmentLength == 0 || fragmentLength > peer.Host.MaximumPacketSize || currentData > data.Length)
-
             return -1;
 
         var channel = peer.Channels![command.ChannelId];
@@ -1321,7 +1289,6 @@ public sealed class Host : IDisposable
             startWindow += PeerConstants.ReliableWindows;
 
         if (startWindow < currentWindow || startWindow >= currentWindow + PeerConstants.FreeReliableWindows - 1)
-
             return 0;
 
         var fragmentNumber = command.FragmentNumber;
@@ -1335,7 +1302,6 @@ public sealed class Host : IDisposable
             || totalLength < fragmentCount
             || fragmentOffset >= totalLength
             || fragmentLength > totalLength - fragmentOffset)
-
             return -1;
 
         IncomingCommand? startCommand = null;
@@ -1362,13 +1328,11 @@ public sealed class Host : IDisposable
             if (incomingCommand.ReliableSequenceNumber <= startSequenceNumber)
             {
                 if (incomingCommand.ReliableSequenceNumber < startSequenceNumber)
-
                     break;
 
                 if (incomingCommand.Command.Type != CommandType.SendFragment
                     || totalLength != (uint)incomingCommand.Packet!.Length
                     || fragmentCount != incomingCommand.FragmentCount)
-
                     return -1;
 
                 startCommand = incomingCommand;
@@ -1393,7 +1357,6 @@ public sealed class Host : IDisposable
             );
 
             if (startCommand is null)
-
                 return -1;
         }
 
@@ -1426,14 +1389,12 @@ public sealed class Host : IDisposable
     {
         if (command.ChannelId >= peer.ChannelCount
             || (peer.State != PeerState.Connected && peer.State != PeerState.DisconnectLater))
-
             return -1;
 
         var fragmentLength = (uint)command.DataLength;
         currentData += (int)fragmentLength;
 
         if (fragmentLength > peer.Host.MaximumPacketSize || currentData > data.Length)
-
             return -1;
 
         var channel = peer.Channels![command.ChannelId];
@@ -1447,12 +1408,10 @@ public sealed class Host : IDisposable
             reliableWindow += PeerConstants.ReliableWindows;
 
         if (reliableWindow < currentWindow || reliableWindow >= currentWindow + PeerConstants.FreeReliableWindows - 1)
-
             return 0;
 
         if (reliableSequenceNumber == channel.IncomingReliableSequenceNumber
             && startSequenceNumber <= channel.IncomingUnreliableSequenceNumber)
-
             return 0;
 
         var fragmentNumber = command.FragmentNumber;
@@ -1465,7 +1424,6 @@ public sealed class Host : IDisposable
             || totalLength > (uint)peer.Host.MaximumPacketSize
             || fragmentOffset >= totalLength
             || fragmentLength > totalLength - fragmentOffset)
-
             return -1;
 
         IncomingCommand? startCommand = null;
@@ -1490,7 +1448,6 @@ public sealed class Host : IDisposable
             }
 
             if (incomingCommand.ReliableSequenceNumber < reliableSequenceNumber)
-
                 break;
 
             if (incomingCommand.ReliableSequenceNumber > reliableSequenceNumber)
@@ -1503,13 +1460,11 @@ public sealed class Host : IDisposable
             if (incomingCommand.UnreliableSequenceNumber <= startSequenceNumber)
             {
                 if (incomingCommand.UnreliableSequenceNumber < startSequenceNumber)
-
                     break;
 
                 if (incomingCommand.Command.Type != CommandType.SendUnreliableFragment
                     || totalLength != (uint)incomingCommand.Packet!.Length
                     || fragmentCount != incomingCommand.FragmentCount)
-
                     return -1;
 
                 startCommand = incomingCommand;
@@ -1531,7 +1486,6 @@ public sealed class Host : IDisposable
             );
 
             if (startCommand is null)
-
                 return -1;
         }
 
@@ -1558,7 +1512,6 @@ public sealed class Host : IDisposable
     private static int HandlePing(PeerImpl peer)
     {
         if (peer.State != PeerState.Connected && peer.State != PeerState.DisconnectLater)
-
             return -1;
 
         return 0;
@@ -1567,7 +1520,6 @@ public sealed class Host : IDisposable
     private int HandleBandwidthLimit(in ProtocolCommand command, PeerImpl peer)
     {
         if (peer.State != PeerState.Connected && peer.State != PeerState.DisconnectLater)
-
             return -1;
 
         if (peer.IncomingBandwidth != 0)
@@ -1599,7 +1551,6 @@ public sealed class Host : IDisposable
     private static int HandleThrottleConfigure(in ProtocolCommand command, PeerImpl peer)
     {
         if (peer.State != PeerState.Connected && peer.State != PeerState.DisconnectLater)
-
             return -1;
 
         peer.PacketThrottleInterval = command.PacketThrottleInterval;
@@ -1612,7 +1563,6 @@ public sealed class Host : IDisposable
     private int HandleDisconnect(in ProtocolCommand command, PeerImpl peer)
     {
         if (peer.State is PeerState.Disconnected or PeerState.Zombie or PeerState.AcknowledgingDisconnect)
-
             return 0;
 
         peer.ResetQueues();
@@ -1646,7 +1596,6 @@ public sealed class Host : IDisposable
     private int HandleAcknowledge(in ProtocolCommand command, ref Event? @event, PeerImpl peer)
     {
         if (peer.State is PeerState.Disconnected or PeerState.Zombie)
-
             return 0;
 
         var receivedSentTime = (uint)command.ReceivedSentTime;
@@ -1656,7 +1605,6 @@ public sealed class Host : IDisposable
             receivedSentTime = unchecked(receivedSentTime - 0x10000);
 
         if (TimeLess(ServiceTime, receivedSentTime))
-
             return 0;
 
         var roundTripTime = TimeDifference(ServiceTime, receivedSentTime);
@@ -1727,7 +1675,6 @@ public sealed class Host : IDisposable
             case PeerState.AcknowledgingConnect:
 
                 if (commandNumber != CommandType.VerifyConnect)
-
                     return -1;
 
                 NotifyConnect(peer, ref @event);
@@ -1737,7 +1684,6 @@ public sealed class Host : IDisposable
             case PeerState.Disconnecting:
 
                 if (commandNumber != CommandType.Disconnect)
-
                     return -1;
 
                 NotifyDisconnect(peer, ref @event);
@@ -1757,7 +1703,6 @@ public sealed class Host : IDisposable
     private int HandleVerifyConnect(in ProtocolCommand command, ref Event? @event, PeerImpl peer)
     {
         if (peer.State != PeerState.Connecting)
-
             return 0;
 
         var channelCount = command.ChannelCount;
@@ -1818,7 +1763,6 @@ public sealed class Host : IDisposable
         var data = ReceivedData.AsSpan(0, ReceivedDataLength);
 
         if (data.Length < 2)
-
             return 0;
 
         var peerId = BinaryPrimitives.ReadUInt16BigEndian(data);
@@ -1832,7 +1776,6 @@ public sealed class Host : IDisposable
             headerSize += ChecksumSize;
 
         if (data.Length < headerSize)
-
             return 0;
 
         PeerImpl? peer;
@@ -1855,7 +1798,6 @@ public sealed class Host : IDisposable
             if (peer.State is PeerState.Disconnected or PeerState.Zombie
                 || (addressMismatch && !broadcast)
                 || (peer.OutgoingPeerId < MaximumPeerId && sessionId != peer.IncomingSessionId))
-
                 return 0;
         }
 
@@ -1868,7 +1810,6 @@ public sealed class Host : IDisposable
             BinaryPrimitives.WriteUInt64BigEndian(ReceivedData.AsSpan(checksumOffset), newChecksum);
 
             if (checksumCallback(data) != desiredChecksum)
-
                 return 0;
         }
 
@@ -1884,13 +1825,11 @@ public sealed class Host : IDisposable
         while (currentData < data.Length)
         {
             if (!Protocol.TryRead(data, currentData, out var command, out var commandSize))
-
                 break;
 
             currentData += commandSize;
 
             if (peer is null && (command.Type != CommandType.Connect || currentData < data.Length))
-
                 break;
 
             switch (command.Type)
@@ -2008,7 +1947,6 @@ public sealed class Host : IDisposable
             if (peer is not null && (command.Command & CommandFlagAcknowledge) != 0)
             {
                 if ((flags & HeaderFlagSentTime) == 0)
-
                     break;
 
                 var sentTime = BinaryPrimitives.ReadUInt16BigEndian(data[2..]);
@@ -2039,7 +1977,6 @@ public sealed class Host : IDisposable
         commandError:
 
         if (@event is { Type: not EventType.None })
-
             return 1;
 
         return 0;
@@ -2052,15 +1989,12 @@ public sealed class Host : IDisposable
             var receivedLength = SocketReceive(out var address, _receiveBuffer.AsSpan(0, (int)Mtu));
 
             if (receivedLength == -2)
-
                 continue;
 
             if (receivedLength < 0)
-
                 return -1;
 
             if (receivedLength == 0)
-
                 return 0;
 
             ReceivedAddress = address;
@@ -2159,7 +2093,6 @@ public sealed class Host : IDisposable
             current = current.Next;
 
             if (TimeDifference(ServiceTime, outgoingCommand.SentTime) < outgoingCommand.RoundTripTimeout)
-
                 continue;
 
             if (peer.EarliestTimeout == 0 || TimeLess(outgoingCommand.SentTime, peer.EarliestTimeout))
@@ -2357,14 +2290,12 @@ public sealed class Host : IDisposable
                             source.Remove(outgoingCommand);
 
                             if (currentCommand is null)
-
                                 break;
 
                             outgoingCommand = currentCommand;
 
                             if (outgoingCommand.ReliableSequenceNumber != reliableSequenceNumber
                                 || outgoingCommand.UnreliableSequenceNumber != unreliableSequenceNumber)
-
                                 break;
 
                             currentCommand = currentCommand.Next;
@@ -2420,12 +2351,10 @@ public sealed class Host : IDisposable
             foreach (var peer in _peers)
             {
                 if (peer is null)
-
                     continue;
 
                 if (peer.State is PeerState.Disconnected or PeerState.Zombie
                     || (sendPass > 0 && !peer.ContinueSending))
-
                     continue;
 
                 peer.ContinueSending = false;
@@ -2447,7 +2376,6 @@ public sealed class Host : IDisposable
                     && CheckTimeouts(peer, ref @event) == 1)
                 {
                     if (@event is { Type: not EventType.None })
-
                         return 1;
 
                     goto nextPeer;
@@ -2509,7 +2437,6 @@ public sealed class Host : IDisposable
                 RemoveSentUnreliableCommands(peer);
 
                 if (sentLength < 0)
-
                     return -1;
 
                 TotalSentData += (uint)sentLength;
@@ -2538,17 +2465,14 @@ public sealed class Host : IDisposable
         var needsAdjustment = BandwidthLimitedPeers > 0;
 
         if (elapsedTime < 1000)
-
             return;
 
         if (OutgoingBandwidth == 0 && IncomingBandwidth == 0)
-
             return;
 
         BandwidthThrottleEpoch = timeCurrent;
 
         if (peersRemaining == 0)
-
             return;
 
         if (OutgoingBandwidth != 0)
@@ -2559,7 +2483,6 @@ public sealed class Host : IDisposable
             foreach (var peer in _peers)
             {
                 if (peer.State is not (PeerState.Connected or PeerState.DisconnectLater))
-
                     continue;
 
                 dataTotal += peer.OutgoingDataTotal;
@@ -2579,13 +2502,11 @@ public sealed class Host : IDisposable
                 if (peer.State is not (PeerState.Connected or PeerState.DisconnectLater)
                     || peer.IncomingBandwidth == 0
                     || peer.OutgoingBandwidthThrottleEpoch == timeCurrent)
-
                     continue;
 
                 var peerBandwidth = peer.IncomingBandwidth * elapsedTime / 1000;
 
                 if (throttle * peer.OutgoingDataTotal / PeerConstants.PacketThrottleScale <= peerBandwidth)
-
                     continue;
 
                 peer.PacketThrottleLimit = peerBandwidth * PeerConstants.PacketThrottleScale / peer.OutgoingDataTotal;
@@ -2616,7 +2537,6 @@ public sealed class Host : IDisposable
             {
                 if (peer.State is not (PeerState.Connected or PeerState.DisconnectLater)
                     || peer.OutgoingBandwidthThrottleEpoch == timeCurrent)
-
                     continue;
 
                 peer.PacketThrottleLimit = throttle;
@@ -2630,7 +2550,6 @@ public sealed class Host : IDisposable
         }
 
         if (!RecalculateBandwidthLimits)
-
             return;
 
         RecalculateBandwidthLimits = false;
@@ -2653,11 +2572,9 @@ public sealed class Host : IDisposable
                 {
                     if (peer.State is not (PeerState.Connected or PeerState.DisconnectLater)
                         || peer.IncomingBandwidthThrottleEpoch == timeCurrent)
-
                         continue;
 
                     if (peer.OutgoingBandwidth > 0 && peer.OutgoingBandwidth >= bandwidthLimit)
-
                         continue;
 
                     peer.IncomingBandwidthThrottleEpoch = timeCurrent;
@@ -2671,7 +2588,6 @@ public sealed class Host : IDisposable
         foreach (var peer in _peers)
         {
             if (peer.State is not (PeerState.Connected or PeerState.DisconnectLater))
-
                 continue;
 
             var command = new ProtocolCommand

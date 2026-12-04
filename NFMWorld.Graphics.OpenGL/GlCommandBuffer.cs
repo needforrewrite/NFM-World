@@ -150,7 +150,6 @@ internal sealed class GlCommandBuffer : ICommandBuffer
         // around everything the changed pipeline drew.
 
         if (ReferenceEquals(_pipeline, glPipeline) && !_pipelineStateLostToClear)
-
             return;
 
         _pipeline = glPipeline;
@@ -188,7 +187,6 @@ internal sealed class GlCommandBuffer : ICommandBuffer
     private void ApplyAfterClear()
     {
         if (_pipeline is null || !_pipelineStateLostToClear)
-
             return;
 
         _pipelineStateLostToClear = false;
@@ -277,7 +275,6 @@ internal sealed class GlCommandBuffer : ICommandBuffer
         foreach (var uniform in pipeline.Reflection.Uniforms)
         {
             if (uniform.Offset == offset)
-
                 return uniform.Type == Shaders.UniformType.Matrix4x4;
         }
 
@@ -589,7 +586,6 @@ internal sealed class GlCommandBuffer : ICommandBuffer
             var current = new CachedBinding(buffer, stream.StrideBytes, stream.OffsetBytes, attribute.InstanceStepRate);
 
             if (i < cache.Count && cache.Bindings[i] == current)
-
                 continue;
 
             if (attribute.VertexSlot != boundSlot)
@@ -647,7 +643,6 @@ internal sealed class GlCommandBuffer : ICommandBuffer
         var block = pipeline.Program.UniformBlock;
 
         if (block is null || _uniforms.Length == 0)
-
             return;
 
         if (_uniformBuffer == 0)

@@ -251,7 +251,6 @@ public class SettingsMenu()
     private static string[] GetSupportedResolutions(IntPtr window = default)
     {
         if (OperatingSystem.IsBrowser())
-
             return
             [
                 "640 x 480", "800 x 600", "1024 x 768", "1280 x 720", "1280 x 1024", "1920 x 1080", "2560 x 1440",
@@ -270,7 +269,6 @@ public class SettingsMenu()
     public static void RefreshSupportedResolutions()
     {
         if (OperatingSystem.IsBrowser())
-
             return;
         var selected = _resolutions[Math.Clamp(_selectedResolution, 0, _resolutions.Length - 1)];
         var resolutions = GetSupportedResolutions(GameSparker.Game.Window.Handle);
@@ -284,7 +282,6 @@ public class SettingsMenu()
         }
 
         if (_resolutions.SequenceEqual(resolutions))
-
             return;
         _resolutions = resolutions;
         _selectedResolution = Array.IndexOf(resolutions, selected);
@@ -301,7 +298,6 @@ public class SettingsMenu()
     public static void RegisterResolution(int width, int height)
     {
         if (!OperatingSystem.IsBrowser() && _selectedDisplayMode == 2)
-
             return;
         var res = $"{width} x {height}";
 
@@ -335,7 +331,6 @@ public class SettingsMenu()
     public void HandleKeyCapture(Key key)
     {
         if (_capturingAction == null || !_isOpen)
-
             return;
 
         // Cancel capture on ESC
@@ -816,13 +811,11 @@ public class SettingsMenu()
             var trimmed = line.Trim();
 
             if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith("//"))
-
                 continue;
 
             var parts = trimmed.Split(' ', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
             if (parts.Length != 2)
-
                 continue;
 
             ParseConfigLine(parts[0], parts[1]);
@@ -1113,13 +1106,11 @@ public class SettingsMenu()
                 var trimmed = line.Trim();
 
                 if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith("//"))
-
                     continue;
 
                 var parts = trimmed.Split(' ', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
                 if (parts.Length != 2)
-
                     continue;
 
                 var key = parts[0];
@@ -1305,13 +1296,11 @@ public class SettingsMenu()
                 var trimmed = line.Trim();
 
                 if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith("//"))
-
                     continue;
 
                 var parts = trimmed.Split(' ', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
                 if (parts.Length != 2)
-
                     continue;
 
                 var key = parts[0];
@@ -1783,7 +1772,6 @@ public class SettingsMenu()
     public static void SelectModifiedCameraPreset()
     {
         if (_modifiedCameraPreset is not { } modified)
-
             return;
         SetCamera(modified);
         _cameraPresetName = "";

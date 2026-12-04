@@ -13,12 +13,10 @@ public partial class StageEditorPhase
         base.GameTick();
 
         if (!_isOpen)
-
             return;
         SyncViewportBounds();
 
         if (ActiveTab == null)
-
             return;
 
         if (EditorModalOpen() || UiWantsKeyboard() || !GameSparker.Game.IsActive)

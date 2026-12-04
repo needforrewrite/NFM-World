@@ -170,13 +170,14 @@ internal static class TypeParser
 
         if (model.Members.Count >= TightPackWire.MaxMembers)
         {
-            context.ReportDiagnostic(Diagnostic.Create(
-                Diagnostics.TooManyMembers,
-                location,
-                symbol.Name,
-                model.Members.Count,
-                TightPackWire.MaxMembers
-            )
+            context.ReportDiagnostic(
+                Diagnostic.Create(
+                    Diagnostics.TooManyMembers,
+                    location,
+                    symbol.Name,
+                    model.Members.Count,
+                    TightPackWire.MaxMembers
+                )
             );
 
             return null;
@@ -267,12 +268,13 @@ internal static class TypeParser
 
             if (!IsPackable(caseType, compilation))
             {
-                context.ReportDiagnostic(Diagnostic.Create(
-                    Diagnostics.UnionCaseNotPackable,
-                    location,
-                    symbol.Name,
-                    caseType.ToDisplayString()
-                )
+                context.ReportDiagnostic(
+                    Diagnostic.Create(
+                        Diagnostics.UnionCaseNotPackable,
+                        location,
+                        symbol.Name,
+                        caseType.ToDisplayString()
+                    )
                 );
 
                 return false;
@@ -318,13 +320,14 @@ internal static class TypeParser
 
         if (!Classify(element, member, compilation))
         {
-            context.ReportDiagnostic(Diagnostic.Create(
-                Diagnostics.UnsupportedMember,
-                location,
-                symbol.Name,
-                "Item",
-                element.ToDisplayString()
-            )
+            context.ReportDiagnostic(
+                Diagnostic.Create(
+                    Diagnostics.UnsupportedMember,
+                    location,
+                    symbol.Name,
+                    "Item",
+                    element.ToDisplayString()
+                )
             );
 
             return false;
@@ -456,13 +459,14 @@ internal static class TypeParser
 
                 if (!Classify(memberType, memberModel, compilation, member))
                 {
-                    context.ReportDiagnostic(Diagnostic.Create(
-                        Diagnostics.UnsupportedMember,
-                        location,
-                        symbol.Name,
-                        member.Name,
-                        memberType.ToDisplayString()
-                    )
+                    context.ReportDiagnostic(
+                        Diagnostic.Create(
+                            Diagnostics.UnsupportedMember,
+                            location,
+                            symbol.Name,
+                            member.Name,
+                            memberType.ToDisplayString()
+                        )
                     );
 
                     return false;

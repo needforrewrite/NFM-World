@@ -9,7 +9,6 @@ internal static class StageSurfaceOverlaps
     public static Rad3dPoly[] Resolve(CoplanarSurfaceResolver resolver, int owner, Rad3dPoly[] polygons, Matrix world)
     {
         if (!Matrix.Invert(world, out var inverse))
-
             return polygons;
         var normalMatrix = Matrix.Transpose(inverse);
         List<Rad3dPoly>? result = null;
@@ -69,7 +68,6 @@ internal static class StageSurfaceOverlaps
             }
 
             if (poly.LineType is not { } lineType)
-
                 continue;
 
             foreach (var edge in surface.Edges)

@@ -112,7 +112,6 @@ public class WebSocketMultiplayerServerTransport : BaseMultiplayerServerTranspor
                 var result = await client.Socket.ReceiveAsync(buffer, ct);
 
                 if (result.MessageType == WebSocketMessageType.Close)
-
                     break;
 
                 ms.Write(buffer, 0, result.Count);

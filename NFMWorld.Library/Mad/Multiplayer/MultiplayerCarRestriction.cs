@@ -68,13 +68,11 @@ public sealed record MultiplayerCarRestriction(
     public bool Allows(string? carId)
     {
         if (!MultiplayerContentPolicy.IsAcceptedCar(carId))
-
             return false;
 
         carId = RadpackReader.Identity(carId!.Replace('\\', '/').Trim());
 
         if (Cars is not null)
-
             return Cars.Contains(carId);
 
         return Collection is not { } collection
@@ -85,11 +83,9 @@ public sealed record MultiplayerCarRestriction(
     public string? PickBotCar()
     {
         if (Cars is { } pool)
-
             return pool.FirstOrDefault(car => MultiplayerContentPolicy.IsAcceptedCar(car));
 
         if (Collection is not { } collection)
-
             return MultiplayerContentPolicy.DefaultCar;
 
         return BackendGameSparker.cars.TryGetValue(collection, out var cars)

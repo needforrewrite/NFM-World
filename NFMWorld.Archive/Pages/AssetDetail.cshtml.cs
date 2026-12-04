@@ -64,7 +64,6 @@ public sealed class AssetDetailModel(
             .FirstOrDefaultAsync(a => a.Id == id);
 
         if (Asset is null)
-
             return NotFound();
 
         CanEdit = Account is not null && (Asset.OwnerId == Account.Id || Account.IsModerator);
@@ -203,11 +202,9 @@ public sealed class AssetDetailModel(
     public async Task<IActionResult> OnPostVoteAsync(int id, int value)
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         if (value is not (1 or -1))
-
             return BadRequest();
 
         if (options.ReadOnly)
@@ -220,7 +217,6 @@ public sealed class AssetDetailModel(
         var asset = await Db.Assets.Listed().FirstOrDefaultAsync(row => row.Id == id);
 
         if (asset is null)
-
             return NotFound();
 
         if (asset.OwnerId == Account!.Id)
@@ -260,7 +256,6 @@ public sealed class AssetDetailModel(
     public async Task<IActionResult> OnPostCommentAsync(int id, int? parentCommentId)
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         if (!ModelState.IsValid)
@@ -282,7 +277,6 @@ public sealed class AssetDetailModel(
         var asset = await Db.Assets.Listed().FirstOrDefaultAsync(row => row.Id == id, ct);
 
         if (asset is null)
-
             return NotFound();
 
         if (!asset.CommentsEnabled)
@@ -360,7 +354,6 @@ public sealed class AssetDetailModel(
     public async Task<IActionResult> OnPostDeleteCommentAsync(int id, int commentId)
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         if (options.ReadOnly)
@@ -380,11 +373,9 @@ public sealed class AssetDetailModel(
             .FirstOrDefaultAsync(row => row.Id == commentId && row.AssetId == id && !row.IsDeleted, ct);
 
         if (comment is null)
-
             return NotFound();
 
         if (comment.UserId != Account!.Id && !Account.IsModerator)
-
             return Forbid();
 
         comment.IsDeleted = true;
@@ -402,7 +393,6 @@ public sealed class AssetDetailModel(
     public async Task<IActionResult> OnPostToggleCommentsAsync(int id)
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         if (options.ReadOnly)
@@ -421,11 +411,9 @@ public sealed class AssetDetailModel(
         var asset = await Db.Assets.FirstOrDefaultAsync(row => row.Id == id, ct);
 
         if (asset is null)
-
             return NotFound();
 
         if (asset.OwnerId != Account!.Id && !Account.IsModerator)
-
             return Forbid();
 
         asset.CommentsEnabled = !asset.CommentsEnabled;
@@ -443,7 +431,6 @@ public sealed class AssetDetailModel(
         var description = string.Join(' ', (asset.Description ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
         if (description.Length == 0)
-
             return $"{byline} on the NFM World Archive.";
 
         var text = new StringInfo(description);

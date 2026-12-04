@@ -217,7 +217,6 @@ internal sealed unsafe class D3D11Swapchain : ISwapchain
             var iid = D3D11Interop.Iid<IDXGIFactory5>();
 
             if (factory->QueryInterface(&iid, (void**)&factory5) < 0 || factory5 is null)
-
                 return false;
 
             BOOL supported = false;
@@ -465,7 +464,6 @@ internal sealed unsafe class D3D11Swapchain : ISwapchain
     public void Resize(int width, int height, int multiSampleCount = 0)
     {
         if (width <= 0 || height <= 0)
-
             return;
 
         // The abstraction's convention, shared with the GL backends: 0 means "leave the count alone"

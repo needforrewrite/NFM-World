@@ -278,7 +278,6 @@ public static class StagePileBuilder
     private static int Slope(int rise, int run)
     {
         if (run == 0)
-
             return 0;
         var degrees = (int)(MathF.Atan((float)rise / run) * (180f / MathF.PI));
 

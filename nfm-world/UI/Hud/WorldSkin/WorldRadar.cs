@@ -25,7 +25,6 @@ internal sealed class WorldRadar : Component
         var w = MathF.Min(size.X, size.Y);
 
         if (w <= 0)
-
             return;
         var scale = w / Size;
 
@@ -95,7 +94,6 @@ internal sealed class WorldRadar : Component
         foreach (var marker in _race.Markers)
         {
             if (marker.Wasted || marker.IsClient)
-
                 continue;
             var p = ToRadar(marker.X, marker.Z);
             G.SetColor(new Color(244, 90, 70));

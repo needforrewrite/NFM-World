@@ -36,7 +36,6 @@ public sealed class RaceFinishState
     public bool TryShowSummary()
     {
         if (!Active.Value || !CanContinue.Value)
-
             return false;
         ShowSummary.Value = true;
 

@@ -26,7 +26,6 @@
             var fullPath = Resolve(path);
 
             if (fullPath is null)
-
                 return null;
 
             var dir = Path.GetDirectoryName(fullPath);

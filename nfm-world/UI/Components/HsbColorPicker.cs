@@ -40,7 +40,6 @@ internal sealed class HsbColorPicker : View
                 key =>
                 {
                     if (key is not (Key.Left or Key.Right or Key.Home or Key.End))
-
                         return false;
                     Change(key == Key.Home ? 0 : key == Key.End ? 1
                     : _state.Channel(channel) + (key == Key.Left ? -1 : 1) / 100.0);
@@ -49,16 +48,17 @@ internal sealed class HsbColorPicker : View
                 },
                 value => focused.Value = value
             );
-            AddChild(Sx.View(
-                style: () => Sx.Styles(
-                    width: 100.Percent(),
-                    height: 20,
-                    flexShrink: 0,
-                    alignItems: Align.Center,
-                    gapColumn: 4,
-                    backgroundColor: focused.Value ? Theme.MenuHighlight : Theme.Transparent
-                ),
-                children:
+            AddChild(
+                Sx.View(
+                    style: () => Sx.Styles(
+                        width: 100.Percent(),
+                        height: 20,
+                        flexShrink: 0,
+                        alignItems: Align.Center,
+                        gapColumn: 4,
+                        backgroundColor: focused.Value ? Theme.MenuHighlight : Theme.Transparent
+                    ),
+                    children:
                 [
                     Sx.Text(
                         style: () => Sx.TextStyles(fontSize: 9, foregroundColor: Theme.MenuTextBlue),
@@ -73,7 +73,7 @@ internal sealed class HsbColorPicker : View
                             : $"{Math.Round(_state.Channel(channel) * 100)}%"
                     )
                 ]
-            )
+                )
             );
         }
     }

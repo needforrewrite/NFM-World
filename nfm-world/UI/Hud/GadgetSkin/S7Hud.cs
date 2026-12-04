@@ -58,7 +58,6 @@ internal sealed class S7Hud(IHudData race) : GadgetHud(race)
             Text($"{Race.Wasted} / {Race.Opponents}", 160, 22, 14, blue, FontFamily.Adventure, false);
 
         if (!Race.HasPosition)
-
             return;
         var pos = Race.Position;
         var alive = Race.TotalRacers - Race.Wasted;
@@ -133,11 +132,9 @@ internal sealed class S7Hud(IHudData race) : GadgetHud(race)
         foreach (var racer in Race.Racers)
         {
             if (racer.Wasted)
-
                 continue;
 
             if (row >= maxRows)
-
                 break;
             var y = 60 + 30 * row;
             Span<float> xs = [682, 793, 787, 676];
@@ -166,7 +163,6 @@ internal sealed class S7Hud(IHudData race) : GadgetHud(race)
     private void Arrow()
     {
         if (Race.ArrowAngle is not { } angle)
-
             return;
         var white = Snap(250, 250, 250);
         var accent = Race.ArrowAtCars ? Snap(50, 204, 255) : Snap(80, 230, 30);
@@ -228,7 +224,6 @@ internal sealed class S7Hud(IHudData race) : GadgetHud(race)
     private void Radar()
     {
         if (Race.ClientPosition is null)
-
             return;
         var side = S(172);
         var x = X(6);

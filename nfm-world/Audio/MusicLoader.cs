@@ -8,7 +8,6 @@ internal static class MusicLoader
     internal static (string Path, double Tempo, double Frequency)? GetStageTrack(ClientStage? stage)
     {
         if (stage is null || string.IsNullOrEmpty(stage.MusicPath))
-
             return null;
 
         var remastered = GameSparker.UseRemasteredMusic && !string.IsNullOrEmpty(stage.RemasteredMusicPath);
@@ -23,7 +22,6 @@ internal static class MusicLoader
         using var loading = LoadingWork.Begin("Loading music...");
 
         if (!OperatingSystem.IsBrowser())
-
             return await Task.Run<IRadicalMusic>(() => FaudioMusic.Load(path, tempo, embedded));
 
         await LoadingWork.NextFrame;

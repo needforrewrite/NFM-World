@@ -70,7 +70,6 @@ public static class TechniqueParser
                 var header = TechniqueHeader.Match(line);
 
                 if (!header.Success)
-
                     continue;
 
                 name = header.Groups[1].Value;
@@ -98,7 +97,6 @@ public static class TechniqueParser
             depth += line.Count(c => c == '{') - line.Count(c => c == '}');
 
             if (depth > 0 || !line.Contains('}'))
-
                 continue;
 
             if (vertexEntry is null)

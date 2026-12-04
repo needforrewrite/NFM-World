@@ -16,16 +16,13 @@ public sealed class AssetThumbnails(FileStorage storage)
     public int? StoredRevision(Asset asset)
     {
         if (AssetPreview.Mode(asset.Type) is null)
-
             return null;
 
         if (asset.Type == AssetType.Stage)
         {
             if (HasCustomStage(asset))
-
                 return CustomStageRevision;
             if (storage.Exists(PathFor(asset.StoragePath, StageRevision)))
-
                 return StageRevision;
         }
 
@@ -67,7 +64,6 @@ public sealed class AssetThumbnails(FileStorage storage)
         if (webp.Length is < 30 or > MaxBytes
             || !webp[..4].SequenceEqual("RIFF"u8)
             || !webp[8..16].SequenceEqual("WEBPVP8 "u8))
-
             return false;
 
         var chunkSize = BinaryPrimitives.ReadUInt32LittleEndian(webp[16..]);
@@ -99,7 +95,6 @@ public sealed class AssetThumbnails(FileStorage storage)
         http.Response.Headers.CacheControl = "no-store";
 
         if (revision is not (BaseRevision or StageRevision or CustomStageRevision))
-
             return Results.NotFound();
 
         var asset = await db.Assets.Listed().AsNoTracking()
@@ -108,7 +103,6 @@ public sealed class AssetThumbnails(FileStorage storage)
         if (asset is null
             || AssetPreview.Mode(asset.Type) is null
             || revision != BaseRevision && asset.Type != AssetType.Stage)
-
             return Results.NotFound();
 
         var image = storage.OpenThumbnail(revision == CustomStageRevision
@@ -116,7 +110,6 @@ public sealed class AssetThumbnails(FileStorage storage)
             : PathFor(asset.StoragePath, revision));
 
         if (image is null)
-
             return Results.NotFound();
 
         http.Response.Headers.CacheControl = "private, no-cache";

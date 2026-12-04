@@ -170,16 +170,17 @@ public static class ReplayBrowserView
         );
 
     private static Node ButtonRow(ReplayBrowserState state, Actions actions)
-        => KeyboardNavigation.Row(Sx.View(
-            name: () => "Replay browser buttons",
-            style: () => Sx.Styles(
-                flexDirection: FlexDirection.Row,
-                justifyContent: Justify.FlexStart,
-                alignItems: Align.Center,
-                flexShrink: 0,
-                gapColumn: 8
-            ),
-            children:
+        => KeyboardNavigation.Row(
+            Sx.View(
+                name: () => "Replay browser buttons",
+                style: () => Sx.Styles(
+                    flexDirection: FlexDirection.Row,
+                    justifyContent: Justify.FlexStart,
+                    alignItems: Align.Center,
+                    flexShrink: 0,
+                    gapColumn: 8
+                ),
+                children:
             [
                 MenuButton.Create(
                     label: () => "LOCAL",
@@ -206,7 +207,7 @@ public static class ReplayBrowserView
                     )
                 )
             ]
-        )
+            )
         );
 
     private static Node SearchBox(ReplayBrowserState state, Actions actions)
@@ -387,7 +388,6 @@ public static class ReplayBrowserView
             key =>
             {
                 if (key is not (Key.Enter or Key.Space))
-
                     return false;
                 state.SelectedId.Value = entry.Id;
                 if (entry.Compatible && !state.Busy.Value)
@@ -435,9 +435,10 @@ public static class ReplayBrowserView
                         ? $"{entry.Stage}  ·  {entry.Car}  ·  {entry.Time}  ·  {StatusLabel(entry)}  ·  {DateLabel(entry, state.Online.Value)}"
                         : "Select a recording to watch or upload it."
                 ),
-                KeyboardNavigation.Row(Sx.View(
-                    style: () => Sx.Styles(gapColumn: 8, alignItems: Align.Center),
-                    children:
+                KeyboardNavigation.Row(
+                    Sx.View(
+                        style: () => Sx.Styles(gapColumn: 8, alignItems: Align.Center),
+                        children:
                     [
                         Sx.Show(
                             when: () => state.Selected is { Compatible: true } && !state.Busy.Value,
@@ -480,7 +481,7 @@ public static class ReplayBrowserView
                             )
                         )
                     ]
-                )
+                    )
                 )
             ]
         );
@@ -495,40 +496,41 @@ public static class ReplayBrowserView
         var entry = state.DeleteCandidate.Value!;
         void Cancel() => state.DeleteCandidate.Value = null;
 
-        return KeyboardNavigation.Scope(Sx.View(
-            name: () => "Replay delete confirmation",
-            style: () => Sx.Styles(
-                position: Position.Absolute,
-                top: 0,
-                bottom: 0,
-                left: 0,
-                right: 0,
-                alignItems: Align.Center,
-                justifyContent: Justify.Center,
-                backgroundColor: new Color(3, 8, 20, 180),
-                zIndex: 30
-            ),
-            onmousedown: _ => Cancel(),
-            children: Sx.View(
+        return KeyboardNavigation.Scope(
+            Sx.View(
+                name: () => "Replay delete confirmation",
                 style: () => Sx.Styles(
-                    width: 90.Percent(),
-                    maxWidth: 460,
-                    flexDirection: FlexDirection.Column,
-                    gapRow: 18,
-                    paddingTop: 28,
-                    paddingBottom: 28,
-                    paddingLeft: 28,
-                    paddingRight: 28,
-                    backgroundColor: new Color(12, 22, 42, 250),
-                    borderTop: 1,
-                    borderBottom: 1,
-                    borderLeft: 1,
-                    borderRight: 1,
-                    borderColor: Theme.MenuBlue,
-                    borderRadius: 10
+                    position: Position.Absolute,
+                    top: 0,
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    alignItems: Align.Center,
+                    justifyContent: Justify.Center,
+                    backgroundColor: new Color(3, 8, 20, 180),
+                    zIndex: 30
                 ),
-                onmousedown: e => e.StopPropagation(),
-                children:
+                onmousedown: _ => Cancel(),
+                children: Sx.View(
+                    style: () => Sx.Styles(
+                        width: 90.Percent(),
+                        maxWidth: 460,
+                        flexDirection: FlexDirection.Column,
+                        gapRow: 18,
+                        paddingTop: 28,
+                        paddingBottom: 28,
+                        paddingLeft: 28,
+                        paddingRight: 28,
+                        backgroundColor: new Color(12, 22, 42, 250),
+                        borderTop: 1,
+                        borderBottom: 1,
+                        borderLeft: 1,
+                        borderRight: 1,
+                        borderColor: Theme.MenuBlue,
+                        borderRadius: 10
+                    ),
+                    onmousedown: e => e.StopPropagation(),
+                    children:
                 [
                     Sx.Text(
                         style: () => Sx.TextStyles(
@@ -568,9 +570,10 @@ public static class ReplayBrowserView
                         style: () => Sx.WrappingText(fontSize: 12, foregroundColor: Theme.MenuDim),
                         text: () => "This removes local copies of this run and its pending upload. Published replays stay online."
                     ),
-                    KeyboardNavigation.Row(Sx.View(
-                        style: () => Sx.Styles(gapColumn: 12, justifyContent: Justify.FlexEnd),
-                        children:
+                    KeyboardNavigation.Row(
+                        Sx.View(
+                            style: () => Sx.Styles(gapColumn: 12, justifyContent: Justify.FlexEnd),
+                            children:
                         [
                             KeyboardNavigation.Bind(
                                 MenuButton.Create(
@@ -582,7 +585,6 @@ public static class ReplayBrowserView
                                 key =>
                                 {
                                     if (key is not (Key.Escape or Key.Enter or Key.Space))
-
                                         return false;
                                     Cancel();
 
@@ -613,7 +615,6 @@ public static class ReplayBrowserView
                                     }
 
                                     if (key is not (Key.Enter or Key.Space))
-
                                         return false;
                                     Cancel();
                                     actions.Delete?.Invoke(entry.Id);
@@ -623,11 +624,11 @@ public static class ReplayBrowserView
                                 _ => { }
                             )
                         ]
-                    )
+                        )
                     )
                 ]
+                )
             )
-        )
         );
     }
 

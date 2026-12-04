@@ -35,7 +35,6 @@ public static partial class SvgStyles
         var stylesheets = document.Descendants().Where(e => e.Name.LocalName == "style").ToArray();
 
         if (stylesheets.Length == 0)
-
             return;
         var rules = new List<Rule>();
 
@@ -52,7 +51,6 @@ public static partial class SvgStyles
                     var trimmed = selector.Trim();
 
                     if (trimmed.Length == 0 || !Selector().IsMatch(trimmed))
-
                         continue;
                     var specificity = trimmed.Count(c => c == '#') * 100 + trimmed.Count(c => c == '.') * 10;
                     if (trimmed[0] is not ('.' or '#' or '*'))
@@ -65,7 +63,6 @@ public static partial class SvgStyles
         foreach (var element in document.Descendants())
         {
             if (element.Name.LocalName == "style")
-
                 continue;
             var values = new Dictionary<string, Value>(StringComparer.OrdinalIgnoreCase);
 
@@ -74,10 +71,8 @@ public static partial class SvgStyles
                 if (values.TryGetValue(declaration.Name, out var previous))
                 {
                     if (previous.Important && !declaration.Important)
-
                         return;
                     if (previous.Important == declaration.Important && previous.Specificity > specificity)
-
                         return;
                 }
 
@@ -106,7 +101,6 @@ public static partial class SvgStyles
             var separator = entry.IndexOf(':');
 
             if (separator <= 0)
-
                 continue;
             var name = entry[..separator].Trim().ToLowerInvariant();
             var value = entry[(separator + 1)..].Trim();
@@ -128,7 +122,6 @@ public static partial class SvgStyles
         var tag = selector[..tagLength];
 
         if (tag.Length > 0 && tag != "*" && tag != element.Name.LocalName)
-
             return false;
         var classes = ((string?)element.Attribute("class") ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
@@ -139,11 +132,9 @@ public static partial class SvgStyles
             if (token.Groups[1].Value == "#")
             {
                 if ((string?)element.Attribute("id") != name)
-
                     return false;
             }
             else if (!classes.Contains(name, StringComparer.Ordinal))
-
                 return false;
         }
 

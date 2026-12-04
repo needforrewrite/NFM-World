@@ -171,7 +171,6 @@ public sealed class PluginAssembly
             .ToArray();
 
         if (types.Length == 0)
-
             return null;
 
         if (types.Length > 1)
@@ -211,7 +210,6 @@ public sealed class PluginAssembly
     public void Unload()
     {
         if (_unloaded)
-
             return;
 
         _unloaded = true;
@@ -220,7 +218,6 @@ public sealed class PluginAssembly
         // the next run loads again - so its formatters and type handles have to stay too.
 
         if (!PluginLoadContext.IsCollectibleSupported)
-
             return;
 
         var dropped = TightPackFormatterRegistry.DropFormatters(Assembly);

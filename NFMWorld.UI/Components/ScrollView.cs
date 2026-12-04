@@ -17,7 +17,6 @@ public class ScrollView : View
         _dragging = false;
 
         if (e.Button != MouseButton.Primary || Styles.Overflow != Overflow.Scroll)
-
             return;
         var origin = LayoutPaddingPosition;
         var size = LayoutPaddingSize;
@@ -35,7 +34,6 @@ public class ScrollView : View
                  && e.Position.X <= origin.X + size.X)
             _horizontal = true;
         else
-
             return;
 
         var (start, track, extent, offset) = ScrollbarMetrics();
@@ -76,12 +74,10 @@ public class ScrollView : View
         var (start, track, extent, _) = ScrollbarMetrics();
 
         if (extent <= 0 || track <= 0)
-
             return;
         var travel = track - Math.Max(track * track / (track + extent), 20f);
 
         if (travel <= 0)
-
             return;
         var cursor = _horizontal ? position.X : position.Y;
         var offset = Math.Clamp((cursor - start - _grabOffset) / travel, 0, 1) * extent;

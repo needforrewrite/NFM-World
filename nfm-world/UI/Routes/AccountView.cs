@@ -228,7 +228,6 @@ public static class AccountView
     private static void Submit(Actions actions)
     {
         if (Busy.Value)
-
             return;
 
         if (string.IsNullOrWhiteSpace(Username.Value) || string.IsNullOrWhiteSpace(Password.Value))
@@ -337,7 +336,6 @@ public static class AccountView
             key =>
             {
                 if (key is not (Key.Enter or Key.Space))
-
                     return false;
                 onPress();
 
@@ -368,16 +366,13 @@ public static class AccountView
     public static bool HandleKeyPressed(Node? node, Key key)
     {
         if (node is null || node is Component { IsDisplayed: false })
-
             return false;
         if (node is KeyboardScope scope)
-
             return scope.HandleKey(key);
 
         foreach (var child in node.VisualChildren)
 
             if (HandleKeyPressed(child, key))
-
                 return true;
 
         return false;
@@ -386,16 +381,13 @@ public static class AccountView
     public static bool HandleKeyRepeated(Node? node, Key key)
     {
         if (node is null || node is Component { IsDisplayed: false })
-
             return false;
         if (node is KeyboardScope scope)
-
             return scope.HandleKey(key);
 
         foreach (var child in node.VisualChildren)
 
             if (HandleKeyRepeated(child, key))
-
                 return true;
 
         return false;

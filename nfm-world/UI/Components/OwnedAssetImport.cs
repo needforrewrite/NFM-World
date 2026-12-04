@@ -31,7 +31,6 @@ internal static class OwnedAssetImport
         void Submit()
         {
             if (busy.Value)
-
                 return;
             if (HasSelection())
                 _ = RunAsync(true);
@@ -42,7 +41,6 @@ internal static class OwnedAssetImport
         async Task RunAsync(bool download)
         {
             if (busy.Value)
-
                 return;
 
             if (manager.ActiveAccount is not { } account)
@@ -86,7 +84,6 @@ internal static class OwnedAssetImport
                     await LoadingWork.NextFrame;
 
                     if (!IsCurrent())
-
                         return;
                     loadedKind.Value = type;
                     listedFor = account.Token;

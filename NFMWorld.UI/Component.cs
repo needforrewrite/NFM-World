@@ -333,7 +333,6 @@ public abstract partial class Component : Node, IAnimationCallback
         get
         {
             if (ClipRect is { } clip)
-
                 return new RectangleF(clip.X, clip.Y, clip.Width, clip.Height);
 
             var root = RootComponent();
@@ -615,14 +614,12 @@ public abstract partial class Component : Node, IAnimationCallback
     public bool TryScroll(float deltaX, float deltaY, float factor = 1f)
     {
         if (Styles.Overflow != Overflow.Scroll)
-
             return false;
 
         var newLeft = Math.Clamp(ScrollLeft - deltaX * factor, 0f, _scrollableWidth);
         var newTop = Math.Clamp(ScrollTop - deltaY * factor, 0f, _scrollableHeight);
 
         if (newLeft == ScrollLeft && newTop == ScrollTop)
-
             return false;
 
         _scrollLeft = newLeft;
@@ -704,14 +701,12 @@ public abstract partial class Component : Node, IAnimationCallback
         // dropdown popup, say) and would otherwise force a scrollbar.
 
         if (!c.IsDisplayed)
-
             return;
 
         // A popup that ignores the scroll offset is anchored to the viewport, not the content:
         // it is already inside the box, and counting it would add scrollable space.
 
         if (c.IgnoresScrollOffset)
-
             return;
 
         if (c.Styles.Display == Display.Contents)
@@ -740,7 +735,6 @@ public abstract partial class Component : Node, IAnimationCallback
         _scrollableHeight = 0f;
 
         if (Styles.Overflow != Overflow.Scroll)
-
             return;
 
         // Yoga positions children relative to the parent's border box, so
@@ -956,7 +950,6 @@ public abstract partial class Component : Node, IAnimationCallback
     protected virtual void RenderScrollbars(Vector2 position, Vector2 size)
     {
         if (Styles.Overflow != Overflow.Scroll)
-
             return;
 
         const float trackWidth = ScrollbarThickness;
@@ -1038,7 +1031,6 @@ public abstract partial class Component : Node, IAnimationCallback
     internal static int EscapeZ(Component node, Dictionary<Component, int>? cache)
     {
         if (cache is not null && cache.TryGetValue(node, out var cached))
-
             return cached;
 
         int result = 0;
@@ -1102,7 +1094,6 @@ public abstract partial class Component : Node, IAnimationCallback
         var s = BeginPaint(context);
 
         if (!s.Visible)
-
             return;
 
         // Most nodes have no z-indexed child. PaintChildren reports whether one was
@@ -1143,7 +1134,6 @@ public abstract partial class Component : Node, IAnimationCallback
         if ((Styles.Display ?? Display.Flex) == Display.None
             || (Styles.Visibility ?? Visibility.Visible) != Visibility.Visible
             || (Styles.Opacity ?? 1f) <= 0f)
-
             return default;
 
         var ownOpacity = context.InheritedOpacity * (Styles.Opacity ?? 1f);
@@ -1197,7 +1187,6 @@ public abstract partial class Component : Node, IAnimationCallback
         foreach (var visual in VisualChildren)
         {
             if (visual is not Component c || !c.IsDisplayed)
-
                 continue;
 
             // The cull test has to use the same origin the paint will: a popup anchored to the
@@ -1236,13 +1225,11 @@ public abstract partial class Component : Node, IAnimationCallback
         // Flow hosts are flattened by Yoga and have no box; their children still paint.
 
         if (child.Styles.Display == Display.Contents)
-
             return false;
 
         var size = child.LayoutBorderSize;
 
         if (size.X <= 0f || size.Y <= 0f)
-
             return false;
 
         var position = origin + new Vector2(child.LayoutX, child.LayoutY);
@@ -1264,7 +1251,6 @@ public abstract partial class Component : Node, IAnimationCallback
         var s = node.BeginPaint(new RenderContext(origin, opacity, clip));
 
         if (!s.Visible)
-
             return;
         node.PaintChildren(s, ref scs);
         node.EndPaint(s);
@@ -1354,7 +1340,6 @@ public abstract partial class Component : Node, IAnimationCallback
     public void DispatchMouseMoved(BaseMouseMoveEvent @event)
     {
         if (ClipRect is { } clip && !clip.Contains(@event.Position.X, @event.Position.Y))
-
             return;
 
         if (@event.Position.X > LayoutPaddingPosition.X
@@ -1442,7 +1427,6 @@ public abstract partial class Component : Node, IAnimationCallback
             var node = chain[i];
 
             if (!IsPointWithinPadding(node, @event.Position))
-
                 continue;
             var relativeEvent = new MouseEvent(
                 Position: @event.Position,
@@ -1458,7 +1442,6 @@ public abstract partial class Component : Node, IAnimationCallback
             node.OnMousePressed(relativeEvent);
 
             if (dispatch.Stopped)
-
                 break;
         }
 
@@ -1483,7 +1466,6 @@ public abstract partial class Component : Node, IAnimationCallback
             var node = chain[i];
 
             if (!IsPointWithinPadding(node, @event.Position))
-
                 continue;
             var relativeEvent = new MouseEvent(
                 Position: @event.Position,
@@ -1499,7 +1481,6 @@ public abstract partial class Component : Node, IAnimationCallback
             node.OnMouseReleased(relativeEvent);
 
             if (dispatch.Stopped)
-
                 break;
         }
 
@@ -1517,7 +1498,6 @@ public abstract partial class Component : Node, IAnimationCallback
     public void DispatchMouseDragged(BaseMouseDragEvent @event)
     {
         if (ClipRect is { } clip && !clip.Contains(@event.DragStart.X, @event.DragStart.Y))
-
             return;
 
         if (@event.DragStart.X > LayoutPaddingPosition.X
@@ -1557,11 +1537,9 @@ public abstract partial class Component : Node, IAnimationCallback
             var node = chain[i];
 
             if (!IsPointWithinPadding(node, @event.Position))
-
                 continue;
 
             if (node.Styles.Overflow == Overflow.Scroll && node.TryScroll(@event.Delta.X, @event.Delta.Y))
-
                 return true;
 
             var relativeEvent = new MouseWheelEvent(
@@ -1579,7 +1557,6 @@ public abstract partial class Component : Node, IAnimationCallback
             node.OnMouseScrolled(relativeEvent);
 
             if (node.ScrollLeft != left || node.ScrollTop != top)
-
                 return true;
         }
 

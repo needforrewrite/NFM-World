@@ -99,11 +99,9 @@ public static class HmacAuth
         nonce = "";
 
         if (string.IsNullOrEmpty(authHeader))
-
             return "Missing Authorization header";
 
         if (!authHeader.StartsWith(Scheme + " ", StringComparison.Ordinal))
-
             return $"Expected {Scheme} scheme";
 
         // Parse keyId, ts, sig from: HMAC-SHA256 keyId=X,ts=Y,sig=Z
@@ -124,7 +122,6 @@ public static class HmacAuth
         }
 
         if (keyId is null || tsField is null || sig is null)
-
             return "Malformed Authorization header: missing keyId, ts, or sig";
 
         // ts may carry a nonce as "ts.nonce"; the signature covers the field verbatim.
@@ -133,20 +130,17 @@ public static class HmacAuth
         var nonceText = dot < 0 ? "" : tsField[(dot + 1)..];
 
         if (!long.TryParse(tsText, out var ts) || ts == 0)
-
             return "Malformed Authorization header: bad timestamp";
 
         // Replay check
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
         if (Math.Abs(now - ts) > maxClockSkewSec)
-
             return $"Timestamp outside ±{maxClockSkewSec}s window";
 
         // Look up key
 
         if (!knownKeys.TryGetValue(keyId, out var secretKey))
-
             return $"Unknown keyId: {keyId}";
 
         // Reconstruct signature
@@ -164,7 +158,6 @@ public static class HmacAuth
             Encoding.UTF8.GetBytes(expectedHex),
             Encoding.UTF8.GetBytes(sig)
         ))
-
             return "Signature mismatch";
 
         keyIdOut = keyId;
@@ -183,7 +176,6 @@ public static class HmacAuth
             var eq = pair.IndexOf('=');
 
             if (eq < 0)
-
                 continue;
 
             var keyId = pair[..eq].Trim();

@@ -42,7 +42,6 @@ internal sealed class RaceGhosts : Component
         var ghosts = _race.Ghosts;
 
         if (!_race.TimeTrial || ghosts.Count == 0 || _race.IsPreview || _race.Paused.Value)
-
             return;
 
         var scale = Math.Clamp(MathF.Min(size.X / 1920f, size.Y / 1080f), 0.75f, 1.35f);
@@ -110,7 +109,6 @@ internal sealed class RaceGhosts : Component
     private static string Truncate(IGraphics g, string text, float width)
     {
         if (g.GetFontMetrics().MeasureText(text).X <= width)
-
             return text;
 
         var length = text.Length;

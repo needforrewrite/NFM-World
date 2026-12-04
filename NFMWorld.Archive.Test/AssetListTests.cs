@@ -162,13 +162,16 @@ public class AssetListTests
 
         var entries = stock.Select(asset => new StockListing(asset.GameId, (AssetKind)asset.Type, asset.Name, asset.ContentHash))
             .ToArray();
-        Assert.AreEqual(0, await StockAssetIndex.ImportAsync(
-            db,
-            scope.ServiceProvider.GetRequiredService<FileStorage>(),
-            AppContext.BaseDirectory,
-            entries,
-            CancellationToken.None
-        ));
+        Assert.AreEqual(
+            0,
+            await StockAssetIndex.ImportAsync(
+                db,
+                scope.ServiceProvider.GetRequiredService<FileStorage>(),
+                AppContext.BaseDirectory,
+                entries,
+                CancellationToken.None
+            )
+        );
         Assert.AreEqual(stock.Count, await db.StockAssets.CountAsync());
         Assert.AreEqual(1, await db.Assets.CountAsync());
     }
@@ -182,14 +185,17 @@ public class AssetListTests
         using var factory = new ArchiveAppFactory();
         using var browser = Browser(factory);
         var login = await browser.GetStringAsync("/account/login?flow=register");
-        using var registration = await browser.PostAsync("/account/login?handler=Register", new FormUrlEncodedContent(
-            new Dictionary<string, string>
+        using var registration = await browser.PostAsync(
+            "/account/login?handler=Register",
+            new FormUrlEncodedContent(
+                new Dictionary<string, string>
             {
                 ["Username"] = "cataloguser", ["RegisterPassword"] = "password123",
                 ["cf-turnstile-response"] = ArchiveAppFactory.Challenge("register"),
                 ["__RequestVerificationToken"] = ExtractAntiforgery(login)
             }
-        ));
+            )
+        );
         Assert.AreEqual(HttpStatusCode.Redirect, registration.StatusCode);
 
         using var scope = factory.Services.CreateScope();
@@ -526,13 +532,16 @@ public class AssetListTests
         var candidateHtml = await browser.GetStringAsync(editorPath + "?source=stock&query=pagestage");
         StringAssert.Contains(candidateHtml, "title=\"nfm1/pagestage\">nfm1</span>");
         StringAssert.Contains(candidateHtml, "title=\"nfm2/pagestage\">nfm2</span>");
-        var add = await browser.PostAsync(editorPath + "?handler=Add", new FormUrlEncodedContent(
-            new Dictionary<string, string>
+        var add = await browser.PostAsync(
+            editorPath + "?handler=Add",
+            new FormUrlEncodedContent(
+                new Dictionary<string, string>
             {
                 ["stockHash"] = stockHash, ["source"] = "stock", ["assetId"] = "",
                 ["__RequestVerificationToken"] = ExtractAntiforgery(candidateHtml)
             }
-        ));
+            )
+        );
         Assert.AreEqual(HttpStatusCode.Redirect, add.StatusCode);
         var entry = await stockDb.AssetListEntries.AsNoTracking().SingleAsync();
         Assert.AreEqual(stockHash, entry.StockHash);
@@ -540,12 +549,15 @@ public class AssetListTests
 
         var memberHtml = await browser.GetStringAsync(editorPath);
         StringAssert.Contains(memberHtml, "title=\"nfm1/pagestage\">nfm1</span>");
-        var remove = await browser.PostAsync(editorPath + "?handler=Remove", new FormUrlEncodedContent(
-            new Dictionary<string, string>
+        var remove = await browser.PostAsync(
+            editorPath + "?handler=Remove",
+            new FormUrlEncodedContent(
+                new Dictionary<string, string>
             {
                 ["entryId"] = entry.Id.ToString(), ["__RequestVerificationToken"] = ExtractAntiforgery(memberHtml)
             }
-        ));
+            )
+        );
         Assert.AreEqual(HttpStatusCode.Redirect, remove.StatusCode);
         Assert.IsFalse(await stockDb.AssetListEntries.AnyAsync());
         Assert.IsTrue(await stockDb.StockAssets.AnyAsync());

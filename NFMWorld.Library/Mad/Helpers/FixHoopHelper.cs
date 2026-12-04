@@ -11,7 +11,6 @@ public class FixHoopHelper
     public static bool HandleFixHoops(BackendStage currentStage, BackendCar car)
     {
         if (car.HasLeftRace || FindFixHoop(currentStage, car.Position) < 0)
-
             return false;
         car.Fix();
 
@@ -24,7 +23,6 @@ public class FixHoopHelper
         for (var i = 0; i < stage.FixHoops.Count; i++)
 
             if (IsInRange(stage.FixHoops[i], position, 200))
-
                 return i;
 
         return -1;
@@ -34,7 +32,6 @@ public class FixHoopHelper
     public static bool IsInRange(StageObject hoop, f64Vector3 position, int depth)
     {
         if (!hoop.IsFixHoopActive)
-
             return false;
 
         // The hoop faces along its own Z; axis-aligned tests only matched an unrotated hoop.

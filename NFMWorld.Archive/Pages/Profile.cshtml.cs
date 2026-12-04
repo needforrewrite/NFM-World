@@ -26,7 +26,6 @@ public sealed class ProfileModel(ArchiveDbContext db, ModerationService moderati
             .FirstOrDefaultAsync(user => user.Id == id && user.DeletedAt == null, ct);
 
         if (profile is null)
-
             return NotFound();
 
         Profile = profile;

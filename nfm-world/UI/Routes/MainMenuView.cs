@@ -320,7 +320,6 @@ public static class MainMenuView
     private static View ItemButton(MenuItem item, int index)
     {
         if (!item.Enabled)
-
             return Sx.View(
                 name: () => "Main menu unavailable " + item.Label,
                 style: () => Sx.Styles(
@@ -514,7 +513,6 @@ public static class MainMenuView
         }
 
         if (SettingsOpen.Value || _currentPage is null)
-
             return;
         var items = _currentPage().Items;
 
@@ -525,7 +523,6 @@ public static class MainMenuView
                 SelectedIndex.Value = (SelectedIndex.Value + (key == Key.Up ? -1 : 1) + items.Count) % items.Count;
 
                 if (items[SelectedIndex.Value].Enabled)
-
                     break;
             }
 
@@ -554,7 +551,6 @@ public static class MainMenuView
         }
 
         if (PageStack.Value.Count == 0)
-
             return false;
         PopPage();
 

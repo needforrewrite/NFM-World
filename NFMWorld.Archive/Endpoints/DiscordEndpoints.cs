@@ -41,7 +41,6 @@ public static class DiscordEndpoints
             ) =>
             {
                 if (string.IsNullOrEmpty(options.DiscordClientId) || string.IsNullOrEmpty(options.DiscordRedirectUri))
-
                     return Results.NotFound();
 
                 try
@@ -56,7 +55,6 @@ public static class DiscordEndpoints
                 var ipKey = "ip:" + (http.Connection.RemoteIpAddress?.ToString() ?? "unknown");
 
                 if (throttle.IsBlocked(ipKey, out _))
-
                     return Results.StatusCode(StatusCodes.Status429TooManyRequests);
                 var form = await http.Request.ReadFormAsync(ct);
                 var verification = await human.VerifyAsync(
@@ -68,7 +66,6 @@ public static class DiscordEndpoints
                 );
 
                 if (!verification.Accepted)
-
                     return Results.BadRequest(new { error = verification.Message });
                 throttle.RecordFailure(ipKey);
 
@@ -122,13 +119,11 @@ public static class DiscordEndpoints
             ) =>
             {
                 if (string.IsNullOrEmpty(options.DiscordClientId) || string.IsNullOrEmpty(options.DiscordRedirectUri))
-
                     return Results.NotFound();
 
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
                 try
@@ -188,7 +183,6 @@ public static class DiscordEndpoints
                 if (string.IsNullOrEmpty(code)
                     || string.IsNullOrEmpty(state)
                     || (!state.StartsWith("turnstile.", StringComparison.Ordinal) && !isLink))
-
                     return Results.BadRequest(new { error = "Missing code or state." });
 
                 // The state must be the one this browser started with, not merely a live one: a
@@ -199,7 +193,6 @@ public static class DiscordEndpoints
                         System.Text.Encoding.UTF8.GetBytes(browserState),
                         System.Text.Encoding.UTF8.GetBytes(state)
                     ))
-
                     return Results.BadRequest(new { error = "This login attempt was started in a different browser." });
 
                 http.Response.Cookies.Delete("nfmw_oauth_state");
@@ -208,7 +201,6 @@ public static class DiscordEndpoints
                 var pending = await db.OauthPending.FirstOrDefaultAsync(p => p.StateHash == stateHash, ct);
 
                 if (pending is null)
-
                     return Results.BadRequest(new { error = "Unknown or already-used login attempt." });
 
                 // Consume it whether or not the exchange succeeds: a state is valid for exactly one attempt.
@@ -216,7 +208,6 @@ public static class DiscordEndpoints
                 await db.SaveChangesAsync(ct);
 
                 if (pending.ExpiresAt <= DateTimeOffset.UtcNow)
-
                     return Results.BadRequest(new { error = "Login attempt expired." });
 
                 var client = clients.CreateClient("discord");
@@ -237,13 +228,11 @@ public static class DiscordEndpoints
                 );
 
                 if (!tokenResponse.IsSuccessStatusCode)
-
                     return Results.BadRequest(new { error = "Discord rejected the authorization code." });
 
                 var token = await tokenResponse.Content.ReadFromJsonAsync<DiscordTokenResponse>(ct);
 
                 if (string.IsNullOrEmpty(token?.AccessToken))
-
                     return Results.BadRequest(new { error = "Discord returned no access token." });
 
                 using var userRequest = new HttpRequestMessage(HttpMethod.Get, UserUrl);
@@ -251,13 +240,11 @@ public static class DiscordEndpoints
                 using var userResponse = await client.SendAsync(userRequest, ct);
 
                 if (!userResponse.IsSuccessStatusCode)
-
                     return Results.BadRequest(new { error = "Could not read the Discord profile." });
 
                 var discordUser = await userResponse.Content.ReadFromJsonAsync<DiscordUser>(ct);
 
                 if (string.IsNullOrEmpty(discordUser?.Id))
-
                     return Results.BadRequest(new { error = "Discord returned no user id." });
 
                 if (isLink)
@@ -268,14 +255,12 @@ public static class DiscordEndpoints
                     var linkUser = await http.GetUserAsync(db, ct);
 
                     if (linkUser is null)
-
                         return Results.BadRequest(new { error = "Sign in before linking Discord." });
 
                     var existing = await db.ExternalLogins
                         .AnyAsync(l => l.Provider == "discord" && l.ProviderUserId == discordUser.Id, ct);
 
                     if (existing)
-
                         return Results.BadRequest(new { error = "That Discord account is already linked." });
 
                     db.ExternalLogins.Add(
@@ -305,7 +290,6 @@ public static class DiscordEndpoints
                 else
                 {
                     if (options.ReadOnly)
-
                         return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
                     var baseName = SanitizeUsername(discordUser.Username) ?? $"discord{discordUser.Id}";
@@ -323,7 +307,6 @@ public static class DiscordEndpoints
                     using var creation = await limiter.AcquireAsync(http);
 
                     if (creation is null)
-
                         return Results.StatusCode(StatusCodes.Status429TooManyRequests);
 
                     db.Users.Add(user);
@@ -366,7 +349,6 @@ public static class DiscordEndpoints
     private static string? SanitizeUsername(string? discordUsername)
     {
         if (string.IsNullOrWhiteSpace(discordUsername))
-
             return null;
 
         var cleaned = new string(

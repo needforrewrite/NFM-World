@@ -87,7 +87,6 @@ public static class ShaderBuild
             {
                 // A malformed include target is not an exception the caller can act on; returning
                 // null makes glslang report it as the unresolved include it is, in its own message.
-
                 return null;
             }
 
@@ -288,7 +287,6 @@ public static class ShaderBuild
             for (var i = 0; i < list.Count; i++)
 
                 if (nameOf(list[i]) == name)
-
                     return i;
 
             return -1;

@@ -150,12 +150,10 @@ public class VirtualFS
         foreach (var mount in _readMounts)
         {
             if (mount.FileExists(path))
-
                 return true;
         }
 
         if (_writeRoot is not null && File.Exists(Path.Combine(_writeRoot, path)))
-
             return true;
 
         return false;
@@ -166,12 +164,10 @@ public class VirtualFS
         foreach (var mount in _readMounts)
         {
             if (mount.DirectoryExists(path))
-
                 return true;
         }
 
         if (_writeRoot is not null && Directory.Exists(Path.Combine(_writeRoot, path)))
-
             return true;
 
         return false;
@@ -192,7 +188,6 @@ public class VirtualFS
     public Stream OpenRead(string path)
     {
         if (SavedConfigPath(path) is { } saved)
-
             return File.OpenRead(saved);
 
         foreach (var mount in _readMounts)
@@ -200,7 +195,6 @@ public class VirtualFS
             var stream = mount.OpenRead(path);
 
             if (stream is not null)
-
                 return stream;
         }
 
@@ -211,7 +205,6 @@ public class VirtualFS
             var fullPath = Path.Combine(_writeRoot, path);
 
             if (File.Exists(fullPath))
-
                 return File.Open(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         }
 
@@ -229,7 +222,6 @@ public class VirtualFS
     public async System.Threading.Tasks.Task<Stream> OpenReadAsync(string path)
     {
         if (SavedConfigPath(path) is { } saved)
-
             return File.OpenRead(saved);
 
         foreach (var mount in _readMounts)
@@ -237,7 +229,6 @@ public class VirtualFS
             var stream = await mount.OpenReadAsync(path).ConfigureAwait(false);
 
             if (stream is not null)
-
                 return stream;
         }
 
@@ -246,7 +237,6 @@ public class VirtualFS
             var fullPath = Path.Combine(_writeRoot, path);
 
             if (File.Exists(fullPath))
-
                 return File.Open(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         }
 
@@ -305,7 +295,6 @@ public class VirtualFS
         var fullPath = ResolveWritePath(path);
 
         if (!File.Exists(fullPath))
-
             return false;
         File.Delete(fullPath);
 
@@ -329,7 +318,6 @@ public class VirtualFS
     private string? SavedConfigPath(string path)
     {
         if (_writeRoot is null || !path.Replace('\\', '/').StartsWith("data/cfg/", StringComparison.OrdinalIgnoreCase))
-
             return null;
         var fullPath = Path.Combine(_writeRoot, path);
 

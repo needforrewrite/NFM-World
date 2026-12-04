@@ -334,7 +334,6 @@ public static class UMath
         fix64 truncated = scaled > 0 ? fix64.Floor(scaled) : fix64.Ceiling(scaled);
 
         // Scale back
-
         return truncated * step;
     }
 }

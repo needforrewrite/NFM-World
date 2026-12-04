@@ -28,7 +28,6 @@ public static class ArchivePublisher
     )
     {
         if (kind is not (AssetKind.Car or AssetKind.StagePiece or AssetKind.Wheel))
-
             return new AssetUploadResult(false, $"{AssetKinds.Name((byte)kind)} cannot be published.", null);
 
         // A car goes into other players' races, so it is checked here before it is packaged and
@@ -37,7 +36,6 @@ public static class ArchivePublisher
         // values have to hold up too.
 
         if (kind == AssetKind.Car && CarModelValidator.Validate(rad) is { } invalid)
-
             return new AssetUploadResult(false, $"This car cannot be published: {invalid}", null);
 
         byte[] bytes;
@@ -72,7 +70,6 @@ public static class ArchivePublisher
             var bytes = StockCatalog.PackageStage(publication.Name, stage, original);
 
             if (bytes.Length <= limit)
-
                 return await UploadAsync(bytes, AssetKind.Stage, publication);
 
             foreach (var bitrate in new[] { 64_000, 32_000 })
@@ -110,7 +107,6 @@ public static class ArchivePublisher
                 bytes = StockCatalog.PackageStage(publication.Name, stage, converted);
 
                 if (bytes.Length <= limit)
-
                     return await UploadAsync(bytes, AssetKind.Stage, publication);
             }
 
@@ -130,11 +126,9 @@ public static class ArchivePublisher
     public static string? ExportLocalModel(Rad3d rad, AssetKind kind, string name)
     {
         if (!AssetKinds.IsPublishable((byte)kind))
-
             return null;
 
         if (GetExportPath(name) is not { } path)
-
             return null;
 
         try
@@ -155,7 +149,6 @@ public static class ArchivePublisher
     public static string? ExportLocalStage(StageLoader stage, string name)
     {
         if (GetExportPath(name) is not { } path)
-
             return null;
 
         try

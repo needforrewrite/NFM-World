@@ -94,7 +94,6 @@ public static class MultiplayerCarLists
     public static async Task<bool> RefreshAsync(ArchiveContentClient client, CancellationToken ct)
     {
         if (!IsStale)
-
             return false;
 
         await RefreshGate.WaitAsync(ct);
@@ -102,7 +101,6 @@ public static class MultiplayerCarLists
         try
         {
             if (!IsStale)
-
                 return false;
 
             var remote = await client.ListsAsync("Car", includeMembers: true, ct);
@@ -120,7 +118,6 @@ public static class MultiplayerCarLists
     public static string? MemberIdentity(string hash, string? stockGameId)
     {
         if (stockGameId is not null)
-
             return MultiplayerContentPolicy.IsStockCar(stockGameId) ? stockGameId : null;
 
         return ContentHashes.IsCanonical(hash) ? RadpackReader.ArchivePrefix + hash.ToLowerInvariant() : null;
@@ -135,7 +132,6 @@ public static class MultiplayerCarLists
         foreach (var member in members)
         {
             if (MemberIdentity(member.ContentHash, member.StockGameId) is not { } identity)
-
                 continue;
 
             cars.Add(identity);

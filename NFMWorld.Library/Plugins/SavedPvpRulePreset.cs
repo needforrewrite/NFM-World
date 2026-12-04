@@ -14,7 +14,6 @@ public sealed record SavedPvpRulePreset(string Name, Dictionary<string, string> 
         foreach (var field in fields)
         {
             if (!Rules.TryGetValue(field.Name, out var value))
-
                 continue;
 
             if (field.Name == MultiplayerCarRestriction.RuleName)

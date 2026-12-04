@@ -29,7 +29,6 @@ public static class BracketParser
         foreach (var range in lineSlice.Split(','))
         {
             if (i >= n.Length)
-
                 break;
             // Logging.Info($"{i},{lineSlice[range]}");
             n[i] = T.Parse(lineSlice[range], CultureInfo.InvariantCulture);
@@ -49,7 +48,6 @@ public static class BracketParser
         foreach (var range in lineSlice.Split(','))
         {
             if (i >= n.Length)
-
                 break;
             // Logging.Info($"{i},{lineSlice[range]}");
             n[i] = (short)int.Parse(lineSlice[range], CultureInfo.InvariantCulture);
@@ -74,7 +72,6 @@ public static class BracketParser
         foreach (var range in lineSlice.Split(','))
         {
             if (i >= n)
-
                 break;
             strings.Add(new string(lineSlice[range]));
             i++;

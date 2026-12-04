@@ -57,13 +57,11 @@ internal static class WgslFrames
         Span<byte> header = stackalloc byte[4];
 
         if (!ReadExactly(stream, header))
-
             return null;
 
         var length = BinaryPrimitives.ReadInt32LittleEndian(header);
 
         if (length < 0 || length > WgslProtocol.MaxFrameBytes)
-
             return null;
 
         var body = new byte[length];
@@ -97,7 +95,6 @@ internal static class WgslFrames
             var count = stream.Read(buffer[read..]);
 
             if (count <= 0)
-
                 return false;
 
             read += count;
@@ -183,7 +180,6 @@ internal static class WgslTranslatorServer
         var bindingCount = reader.ReadInt32();
 
         if (bindingCount < 0 || bindingCount > 4096)
-
             return (WgslProtocol.StatusFailed, $"{bindingCount} binding(s) is out of range.", "");
 
         var bindings = new Dictionary<int, int>(bindingCount);
@@ -194,7 +190,6 @@ internal static class WgslTranslatorServer
         // reporting that as "this shader is broken" would blame every shader in the tree.
 
         if (WgslCompiler.LocalUnavailableReason is { } noTranslator)
-
             return (WgslProtocol.StatusUnavailable, noTranslator, "");
 
         Trace($"translate: {entryPoint}, {spirv.Length} B SPIR-V, {bindings.Count} binding(s)");
@@ -241,7 +236,6 @@ internal sealed class WgslTranslatorHost : IDisposable
         process.ErrorDataReceived += (_, e) =>
         {
             if (e.Data is not { } line)
-
                 return;
 
             lock (_stderr)
@@ -335,7 +329,6 @@ internal sealed class WgslTranslatorHost : IDisposable
         lock (_gate)
         {
             if (_closed)
-
                 return null;
 
             try
@@ -387,7 +380,6 @@ internal sealed class WgslTranslatorHost : IDisposable
     public string DescribeFailure()
     {
         lock (_stderr)
-
             return _failure ??= Capture();
     }
 
@@ -420,7 +412,6 @@ internal sealed class WgslTranslatorHost : IDisposable
         lock (_gate)
         {
             if (_closed)
-
                 return;
 
             _closed = true;

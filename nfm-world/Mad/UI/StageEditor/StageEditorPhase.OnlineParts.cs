@@ -45,7 +45,6 @@ public partial class StageEditorPhase
             await LoadingWork.NextFrame;
 
             if (generation != _onlinePartSearchGeneration || _editorDisposed)
-
                 return;
 
             _onlinePartResults = page.Items.Where(item => item.Eligible).ToList();
@@ -62,7 +61,6 @@ public partial class StageEditorPhase
             await LoadingWork.NextFrame;
 
             if (generation != _onlinePartSearchGeneration || _editorDisposed)
-
                 return;
 
             _onlinePartResults = [];
@@ -99,7 +97,6 @@ public partial class StageEditorPhase
             _onlinePartPlacementRequests.Add(reference);
 
         if (!_onlinePartDownloads.Add(reference))
-
             return;
 
         _onlinePartStatus = "";
@@ -139,7 +136,6 @@ public partial class StageEditorPhase
             await LoadingWork.NextFrame;
 
             if (_editorDisposed)
-
                 return;
 
             if (!result.Ok)
@@ -186,11 +182,9 @@ public partial class StageEditorPhase
     private string CurrentOnlinePartStatus()
     {
         if (_onlinePartSlowDownloads.Count > 1)
-
             return $"Downloading {_onlinePartSlowDownloads.Count} stage parts...";
 
         foreach (var name in _onlinePartSlowDownloads.Values)
-
             return $"Downloading \"{name}\"...";
 
         return _onlinePartStatus;

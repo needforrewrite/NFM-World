@@ -27,28 +27,30 @@ public class LobbyPlayerMenuTests
         var root = new View { Styles = Sx.Styles(width: 800, height: 600) };
         var backgroundPresses = 0;
         var closed = 0;
-        root.AddChild(Sx.View(
-            style: () => Sx.Styles(
-                position: Position.Absolute,
-                left: 0,
-                top: 0,
-                right: 0,
-                bottom: 0,
-                zIndex: 1000
-            ),
-            onmousedown: _ => backgroundPresses++
-        )
+        root.AddChild(
+            Sx.View(
+                style: () => Sx.Styles(
+                    position: Position.Absolute,
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    bottom: 0,
+                    zIndex: 1000
+                ),
+                onmousedown: _ => backgroundPresses++
+            )
         );
         using var mounted = Renderer.Mount(() =>
             {
-                root.AddChild(LobbyPlayerMenu.Build(
-                    new Vector2(100, 100),
-                    copyCar: () => { },
-                    copyColors: () => { },
-                    close: () => closed++,
-                    canInvite: () => false,
-                    invite: () => { }
-                )
+                root.AddChild(
+                    LobbyPlayerMenu.Build(
+                        new Vector2(100, 100),
+                        copyCar: () => { },
+                        copyColors: () => { },
+                        close: () => closed++,
+                        canInvite: () => false,
+                        invite: () => { }
+                    )
                 );
 
                 return root;
@@ -72,14 +74,15 @@ public class LobbyPlayerMenuTests
         var closed = 0;
         using var mounted = Renderer.Mount(() =>
             {
-                root.AddChild(LobbyPlayerMenu.Build(
-                    new Vector2(100, 100),
-                    copyCar: () => cars++,
-                    copyColors: () => colors++,
-                    close: () => closed++,
-                    canInvite: () => false,
-                    invite: () => { }
-                )
+                root.AddChild(
+                    LobbyPlayerMenu.Build(
+                        new Vector2(100, 100),
+                        copyCar: () => cars++,
+                        copyColors: () => colors++,
+                        close: () => closed++,
+                        canInvite: () => false,
+                        invite: () => { }
+                    )
                 );
 
                 return root;

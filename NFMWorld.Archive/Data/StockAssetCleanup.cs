@@ -12,7 +12,6 @@ public static class StockAssetCleanup
             .ToListAsync(ct);
 
         if (seeded.Count == 0)
-
             return 0;
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);

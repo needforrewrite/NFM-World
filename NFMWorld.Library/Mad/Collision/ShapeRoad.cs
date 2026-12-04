@@ -21,7 +21,6 @@ public readonly struct ShapeRoad(f64Vector3 rad, f64Vector3 trackersPosition, fi
         if (fix64.Abs(localPosition.X) > rad.X || fix64.Abs(localPosition.Y) > rad.Y || fix64.Abs(localPosition.Z) > rad.Z)
         {
             // Inside?
-
             return null;
         }
 

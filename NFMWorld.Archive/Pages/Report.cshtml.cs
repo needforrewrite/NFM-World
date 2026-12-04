@@ -30,13 +30,11 @@ public sealed class ReportModel(ArchiveDbContext db, ArchiveOptions options) : A
     public async Task<IActionResult> OnPostAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         var loaded = await LoadTargetAsync();
 
         if (loaded is not PageResult)
-
             return loaded;
 
         if (options.ReadOnly)
@@ -72,7 +70,6 @@ public sealed class ReportModel(ArchiveDbContext db, ArchiveOptions options) : A
         var target = await FindTargetAsync();
 
         if (target is null)
-
             return NotFound();
 
         var duplicate = await Db.Reports.AnyAsync(
@@ -118,7 +115,6 @@ public sealed class ReportModel(ArchiveDbContext db, ArchiveOptions options) : A
         var target = await FindTargetAsync();
 
         if (target is null)
-
             return NotFound();
 
         TargetLabel = target.Label;
@@ -131,7 +127,6 @@ public sealed class ReportModel(ArchiveDbContext db, ArchiveOptions options) : A
     private async Task<TargetInfo?> FindTargetAsync()
     {
         if (Id <= 0)
-
             return null;
 
         switch (TargetKind)

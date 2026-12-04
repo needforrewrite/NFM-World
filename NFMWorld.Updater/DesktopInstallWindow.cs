@@ -128,7 +128,6 @@ internal static unsafe partial class DesktopInstallWindow
             fixed (byte* text = Encoding.UTF8.GetBytes(message + '\0'))
             {
                 if (sdl.ShowMessage(0x10, caption, text, window) != 0) // SDL_MESSAGEBOX_ERROR
-
                     return;
             }
         }

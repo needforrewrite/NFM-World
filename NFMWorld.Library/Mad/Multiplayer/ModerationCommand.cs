@@ -42,19 +42,16 @@ public static class ModerationCommand
         request = null!;
 
         if (!text.StartsWith('/'))
-
             return false;
 
         var tokens = text[1..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
         if (tokens.Length == 0)
-
             return false;
 
         var verb = tokens[0];
 
         if (tokens.Length < 2)
-
             return false;
 
         var target = tokens[1];
@@ -112,11 +109,9 @@ public static class ModerationDurations
         value = default;
 
         if (string.IsNullOrWhiteSpace(token) || token.Length < 2)
-
             return false;
 
         if (!long.TryParse(token[..^1], out var number) || number <= 0)
-
             return false;
 
         value = token[^1] switch

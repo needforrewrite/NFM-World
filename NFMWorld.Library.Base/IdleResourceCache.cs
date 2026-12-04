@@ -18,7 +18,6 @@ public sealed class ResourceLease<T> : IDisposable
         var release = Interlocked.Exchange(ref _release, null);
 
         if (release is null)
-
             return;
         _value = default!;
         release();
@@ -183,7 +182,6 @@ public sealed class IdleResourceCache<TKey, TValue> where TKey : notnull
             foreach (var pair in _entries.Where(pair => pair.Value.Pins == 0).OrderBy(pair => pair.Value.Used).ToArray())
             {
                 if (!clearUnused && excess <= 0 && _clock.GetElapsedTime(pair.Value.Used, now) < _idleTimeout)
-
                     continue;
                 _entries.Remove(pair.Key);
                 _unused--;

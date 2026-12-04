@@ -39,7 +39,6 @@ public struct Address
         ArgumentNullException.ThrowIfNull(ip);
 
         if (!IPAddress.TryParse(ip, out var address))
-
             return false;
 
         _address = address;

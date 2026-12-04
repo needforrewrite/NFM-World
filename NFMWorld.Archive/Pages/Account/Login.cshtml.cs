@@ -52,7 +52,6 @@ public sealed class LoginModel(
         }
 
         if (!await VerifyTurnstileAsync("signin"))
-
             return Page();
 
         var user = await Db.Users.FirstOrDefaultAsync(u => u.UsernameNormalized == normalized);
@@ -95,7 +94,6 @@ public sealed class LoginModel(
         }
 
         if (!await VerifyTurnstileAsync("register"))
-
             return Page();
 
         if (!UsernamePolicy.TryValidate(Username, out var nameError))
@@ -124,7 +122,6 @@ public sealed class LoginModel(
         using var creation = await limiter.AcquireAsync(HttpContext);
 
         if (creation is null)
-
             return StatusCode(StatusCodes.Status429TooManyRequests);
 
 
@@ -162,7 +159,6 @@ public sealed class LoginModel(
         );
 
         if (challenge.Accepted)
-
             return true;
         Error = challenge.Message;
 

@@ -91,14 +91,12 @@ public partial class WorldGame
         if (!OperatingSystem.IsWindows()
             || Debugger.IsAttached
             || System.Environment.GetEnvironmentVariable(CrashDumpChildVariable) == "1")
-
             return -1;
 
         var executable = System.Environment.ProcessPath;
 
         if (executable is null
             || string.Equals(Path.GetFileNameWithoutExtension(executable), "dotnet", StringComparison.OrdinalIgnoreCase))
-
             return -1;
 
         var start = new ProcessStartInfo(executable)
@@ -139,7 +137,6 @@ public partial class WorldGame
             using var child = Process.Start(start);
 
             if (child is null)
-
                 return -1;
 
             // The parent has no window of its own to close, so the only way it ends other than
@@ -417,7 +414,6 @@ public partial class WorldGame
             );
 
             if (choice < 0 || choice >= labels.Length - 1)
-
                 return;
             var reset = choice == SettingsMenu.Renderers.Length;
 
@@ -428,7 +424,6 @@ public partial class WorldGame
                     ["Reset", "Cancel"]
                 )
                 != 0)
-
                 continue;
 
             try
@@ -474,7 +469,6 @@ public partial class WorldGame
             };
 
             if (SDL.SDL_ShowMessageBox(ref data, out var choice))
-
                 return choice;
             Console.Error.WriteLine($"{title}: {message}\n{SDL.SDL_GetError()}");
 

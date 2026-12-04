@@ -22,7 +22,6 @@ internal static class RadarPolygons
     )
     {
         if (polygons.Count == 0)
-
             return false;
 
         var extent = range * (MathF.Abs(sin) + MathF.Abs(cos));
@@ -56,7 +55,6 @@ internal static class RadarPolygons
                 || minX > centerX + half
                 || maxY < centerY - half
                 || minY > centerY + half)
-
                 continue;
 
             var color = new Color(polygon.R, polygon.G, polygon.B, 255);
@@ -85,7 +83,6 @@ internal static class RadarPolygons
         public void EnsureCapacity(int count)
         {
             if (Positions.Length >= count)
-
                 return;
             var capacity = Math.Max(count, Math.Max(Positions.Length * 2, 256));
             Array.Resize(ref Positions, capacity);

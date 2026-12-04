@@ -30,7 +30,6 @@ public class CheckPointHelper
             var player1 = players[i];
 
             if (player1.Car is not { } car1)
-
                 continue;
 
             for (int j = i + 1; j < players.Count; j++)
@@ -38,7 +37,6 @@ public class CheckPointHelper
                 var player2 = players[j];
 
                 if (player2.Car is not { } car2)
-
                     continue;
 
                 // Dead cars rank behind every live one, so their progress cannot push a live car
@@ -113,7 +111,6 @@ public class CheckPointHelper
     )
     {
         if (car.CurrentCheckpoint >= currentStage.Checkpoints.Count)
-
             return false;
 
         var nextCheckpoint = currentStage.Checkpoints[car.CurrentCheckpoint];
@@ -170,22 +167,17 @@ public class CheckPointHelper
     public static bool HandleAerialFall(BackendStage currentStage, BackendCar car)
     {
         if (!currentStage.StageLoader.Aerial)
-
             return false;
         if (!car.CarPhysics.OnGroundPlane)
-
             return false;
         if (currentStage.Checkpoints.Count == 0)
-
             return false;
         if (car.CurrentCheckpoint > currentStage.Checkpoints.Count)
-
             return false;
 
         // No checkpoint crossed yet (CurrentCheckpoint wraps to 0 after the last one).
 
         if (car.CurrentLap == 0 && car.CurrentCheckpoint == 0)
-
             return false;
 
         var lastIndex = car.CurrentCheckpoint == 0
@@ -195,12 +187,10 @@ public class CheckPointHelper
         var lastCheckpoint = currentStage.Checkpoints[lastIndex];
 
         if (lastCheckpoint.Position.Y >= (fix64)World.Ground - AerialGroundTolerance)
-
             return false;
 
         if (car.CurrentCheckpoint < currentStage.Checkpoints.Count
             && currentStage.Checkpoints[car.CurrentCheckpoint].Position.Y >= (fix64)World.Ground - AerialGroundTolerance)
-
             return false;
 
         car.CarPhysics.Reseto(car.CarPhysics.Im, car);

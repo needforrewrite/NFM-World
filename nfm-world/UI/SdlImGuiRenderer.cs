@@ -101,7 +101,6 @@ public sealed class SdlImGuiRenderer : IDisposable
         window.TextInput += c =>
         {
             if (c == '\t')
-
                 return;
             ImGui.GetIO().AddInputCharacter(c);
         };
@@ -234,7 +233,6 @@ public sealed class SdlImGuiRenderer : IDisposable
     private unsafe void ProcessTextureUpdates(ICommandBuffer cb, ImDrawDataPtr drawData)
     {
         if (drawData.Textures.Data == null)
-
             return;
         for (var i = 0; i < drawData.Textures.Size; i++)
             UpdateTexture(cb, drawData.Textures.Data[i]);
@@ -268,7 +266,6 @@ public sealed class SdlImGuiRenderer : IDisposable
         var texId = textureData.GetTexID();
 
         if (!_textures.TryGetValue(texId, out var info) || info.Texture == null)
-
             return;
 
         var format = textureData.Format == ImTextureFormat.Rgba32 ? TextureFormat.Rgba8 : TextureFormat.R8;
@@ -319,7 +316,6 @@ public sealed class SdlImGuiRenderer : IDisposable
     private unsafe void UpdateBuffers(ICommandBuffer cb, ImDrawDataPtr drawData)
     {
         if (drawData.TotalVtxCount == 0)
-
             return;
 
         if (drawData.TotalVtxCount > _vertexBufferSize)
@@ -377,7 +373,6 @@ public sealed class SdlImGuiRenderer : IDisposable
                     var drawCmd = cmdList.CmdBuffer[cmdi];
 
                     if (drawCmd.ElemCount == 0)
-
                         continue;
 
                     var start = idxOffset + (int)drawCmd.IdxOffset;
@@ -401,7 +396,6 @@ public sealed class SdlImGuiRenderer : IDisposable
     private void RenderCommandLists(ICommandBuffer cb, ImDrawDataPtr drawData)
     {
         if (drawData.TotalVtxCount == 0)
-
             return;
 
         cb.SetPipeline(_pipeline);
@@ -423,13 +417,11 @@ public sealed class SdlImGuiRenderer : IDisposable
                 var drawCmd = cmdList.CmdBuffer[cmdi];
 
                 if (drawCmd.ElemCount == 0)
-
                     continue;
 
                 var texId = drawCmd.TexRef.TexID;
 
                 if (!_textures.TryGetValue(texId, out var info) || info.Texture == null)
-
                     continue;
 
                 cb.SetScissorRect(

@@ -154,7 +154,6 @@ public sealed partial class ClassicAi
         var fall = (mad.SummedWheelVelocity.Y * (fix64)100) / (height + 5);
 
         if (fall <= _driver.LandingMargin)
-
             return;
 
         _driver.PressedUp = false;

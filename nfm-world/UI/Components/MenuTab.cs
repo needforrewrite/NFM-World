@@ -81,7 +81,6 @@ public static class MenuTab
                 key =>
                 {
                     if (key is not (Key.Enter or Key.Space))
-
                         return false;
                     onPress();
 

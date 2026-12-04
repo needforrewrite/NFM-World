@@ -24,7 +24,6 @@ public static class AssetModeration
     )
     {
         if (!actor.IsModerator || status is not (AssetReviewStatus.Verified or AssetReviewStatus.Rejected))
-
             return false;
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -32,7 +31,6 @@ public static class AssetModeration
             .FirstOrDefaultAsync(a => a.Id == assetId, ct);
 
         if (asset is null)
-
             return false;
 
         // A content-locked asset keeps its published bytes while a replacement is reviewed, so
@@ -42,7 +40,6 @@ public static class AssetModeration
         {
             if (status == AssetReviewStatus.Verified
                 && await db.Assets.AnyAsync(row => row.ContentHash == contentHash && row.Id != asset.Id, ct))
-
                 return false;
 
             db.ModerationActions.Add(
@@ -95,10 +92,8 @@ public static class AssetModeration
         }
 
         if (!string.Equals(asset.ContentHash, contentHash, StringComparison.Ordinal))
-
             return false;
         if (asset.ReviewStatus == status)
-
             return true;
 
         asset.ReviewStatus = status;
@@ -134,7 +129,6 @@ public static class AssetModeration
         var asset = await db.Assets.FirstOrDefaultAsync(a => a.Id == assetId, ct);
 
         if (asset is null)
-
             return false;
 
         asset.IsTakedown = isTakedown;
@@ -181,25 +175,20 @@ public static class AssetModeration
     )
     {
         if (!actor.IsAdmin)
-
             return "Only an administrator may transfer an upload.";
 
         var normalized = UsernamePolicy.Normalize((username ?? "").Trim());
 
         if (normalized.Length == 0)
-
             return "Enter the username of the new owner.";
 
         var target = await db.Users.FirstOrDefaultAsync(user => user.UsernameNormalized == normalized, ct);
 
         if (target is null)
-
             return "No account has that username.";
         if (target.IsDeleted)
-
             return "That account has been erased.";
         if (target.Id == asset.OwnerId)
-
             return "That account already owns this upload.";
 
         var previous = asset.OwnerId is { } ownerId
@@ -237,7 +226,6 @@ public static class AssetModeration
     )
     {
         if (!actor.IsAdmin || asset.IsContentLocked == locked)
-
             return false;
 
         asset.IsContentLocked = locked;

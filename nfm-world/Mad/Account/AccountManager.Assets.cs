@@ -116,7 +116,6 @@ public sealed partial class AccountManager
             using var response = await _http.GetAsync(new Uri(_baseUri, "assets/limits"));
 
             if (!response.IsSuccessStatusCode)
-
                 return null;
 
             var body = await response.Content.ReadFromJsonAsync(AccountJsonContext.Default.JsonElement);
@@ -139,7 +138,6 @@ public sealed partial class AccountManager
     public async Task<IReadOnlyList<OwnedAsset>> ListOwnedAssetsAsync(string? type = null)
     {
         if (ActiveAccount is not { } account)
-
             return [];
 
         var items = new List<OwnedAsset>();
@@ -167,7 +165,6 @@ public sealed partial class AccountManager
                 items.Add(ReadOwned(item));
 
             if (!body.TryGetProperty("nextCursor", out var next) || next.ValueKind != JsonValueKind.Number)
-
                 break;
             cursor = next.GetInt32();
         }
@@ -184,7 +181,6 @@ public sealed partial class AccountManager
     )
     {
         if (ActiveAccount is not { } account)
-
             return new RequestResult("Sign in to edit your uploads.", false);
 
         try
@@ -207,7 +203,6 @@ public sealed partial class AccountManager
         catch (Exception ex)
         {
             // Called fire-and-forget from the menu; nothing may escape as an unobserved fault.
-
             return new RequestResult($"Could not reach the archive: {ex.Message}", false);
         }
     }
@@ -225,11 +220,9 @@ public sealed partial class AccountManager
     )
     {
         if (ActiveAccount is not { } account)
-
             return new AssetUploadResult(false, "Sign in to edit your uploads.", null);
 
         if (radpack.Length > RadpackLimits.MaxCompressedBytes)
-
             return new AssetUploadResult(false, "The package is too large to publish.", null);
 
         try
@@ -251,14 +244,12 @@ public sealed partial class AccountManager
             using var response = await _http.SendAsync(request);
 
             if (IsPublicationRouteUnavailable(response))
-
                 return new AssetUploadResult(
                     false,
                     "The upload is unavailable or this Archive does not support editor updates yet.",
                     null
                 );
             if (!response.IsSuccessStatusCode)
-
                 return new AssetUploadResult(false, await ReadErrorAsync(response, assetRequest: true), null);
 
             var body = await response.Content.ReadFromJsonAsync(AccountJsonContext.Default.JsonElement);
@@ -285,7 +276,6 @@ public sealed partial class AccountManager
     public async Task<RequestResult> DeleteAssetAsync(int id)
     {
         if (ActiveAccount is not { } account)
-
             return new RequestResult("Sign in to delete your uploads.", false);
 
         try

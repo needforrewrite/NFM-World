@@ -53,7 +53,6 @@ public partial class StageEditorPhase
     private void BeginTestDrive(string fileName)
     {
         if (_testDriveLaunched)
-
             return;
 
         var stageName = $"user/{fileName}";

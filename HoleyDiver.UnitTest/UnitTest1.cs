@@ -2505,11 +2505,12 @@ public class Tests
 
             for (int i = 0; i < result.Triangles.Length; i += 3)
             {
-                actualTriangles.Add([
-                    expectedInput[result.Triangles[i]],
-                    expectedInput[result.Triangles[i + 1]],
-                    expectedInput[result.Triangles[i + 2]]
-                ]
+                actualTriangles.Add(
+                    [
+                        expectedInput[result.Triangles[i]],
+                        expectedInput[result.Triangles[i + 1]],
+                        expectedInput[result.Triangles[i + 2]]
+                    ]
                 );
             }
 
@@ -2529,14 +2530,17 @@ public class Tests
                 Console.WriteLine($"c({Random.Shared.Next(0, 256)},{Random.Shared.Next(0, 256)},{Random.Shared.Next(0, 256)})");
                 Console.WriteLine("gr(40)");
                 Console.WriteLine("fs(1)");
-                Console.WriteLine($"p({expectedInput[result.Triangles[i]]})".Replace("<", "").Replace(">", "")
-                    .Replace(", ", ",")
+                Console.WriteLine(
+                    $"p({expectedInput[result.Triangles[i]]})".Replace("<", "").Replace(">", "")
+                        .Replace(", ", ",")
                 );
-                Console.WriteLine($"p({expectedInput[result.Triangles[i + 1]]})".Replace("<", "").Replace(">", "")
-                    .Replace(", ", ",")
+                Console.WriteLine(
+                    $"p({expectedInput[result.Triangles[i + 1]]})".Replace("<", "").Replace(">", "")
+                        .Replace(", ", ",")
                 );
-                Console.WriteLine($"p({expectedInput[result.Triangles[i + 2]]})".Replace("<", "").Replace(">", "")
-                    .Replace(", ", ",")
+                Console.WriteLine(
+                    $"p({expectedInput[result.Triangles[i + 2]]})".Replace("<", "").Replace(">", "")
+                        .Replace(", ", ",")
                 );
                 Console.WriteLine("</p>");
                 Console.WriteLine();
@@ -2576,7 +2580,6 @@ public class Tests
     private static bool TrianglesEqual(Vector3[] triangle1, Vector3[] triangle2)
     {
         if (triangle1.Length != 3 || triangle2.Length != 3)
-
             return false;
 
         // Check all cyclic permutations of triangle1 against triangle2

@@ -124,7 +124,6 @@ internal sealed class YogaConfig
         for (int i = 0; i < a._experimentalFeatures.Length; i++)
         {
             if (a._experimentalFeatures[i] != b._experimentalFeatures[i])
-
                 return false;
         }
 

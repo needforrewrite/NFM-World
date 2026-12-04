@@ -1206,7 +1206,6 @@ public readonly partial struct Keys : IEquatable<Keys>, IComparable<Keys>
         var lowBitsComparison = _lowBits.CompareTo(other._lowBits);
 
         if (lowBitsComparison != 0)
-
             return lowBitsComparison;
 
         return _highBits.CompareTo(other._highBits);

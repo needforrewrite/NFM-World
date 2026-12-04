@@ -66,7 +66,6 @@ public static class PluginUnloadVerifier
         }
 
         if (ready.Count == 0)
-
             return;
 
         Collect();
@@ -77,7 +76,6 @@ public static class PluginUnloadVerifier
         foreach (var pending in ready)
         {
             if (!pending.Assembly.IsAlive)
-
                 continue;
 
             const string message =

@@ -12,7 +12,6 @@ public class ENetMultiplayer
     public static void Init()
     {
         if (_init)
-
             return;
         _init = true;
         ENet.Library.Initialize();

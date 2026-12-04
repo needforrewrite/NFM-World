@@ -72,22 +72,18 @@ public sealed class ClientOnlyAnalyzer : DiagnosticAnalyzer
     )
     {
         if (!IsClientOnly(symbol))
-
             return false;
 
         // The game assembly is the client, and the tests drive client APIs against fakes
         // on purpose.
 
         if (IsClientAssembly(context.Compilation.Assembly.Name))
-
             return false;
 
         if (IsInsideRunIfOnClientArgument(node, context.SemanticModel, context.CancellationToken))
-
             return false;
 
         if (IsInsideClientOnlyChain(node, context.SemanticModel, context.CancellationToken))
-
             return false;
 
         return true;
@@ -121,7 +117,6 @@ public sealed class ClientOnlyAnalyzer : DiagnosticAnalyzer
         // ── skip nameof(…) — the member name is a string literal, not an access.
 
         if (IsInsideNameOf(node))
-
             return;
 
         // ── de-duplicate: skip the inner IdentifierName of a
@@ -149,13 +144,11 @@ public sealed class ClientOnlyAnalyzer : DiagnosticAnalyzer
         //    delegate or ref, not accessed for its value.
 
         if (node.Parent is ArgumentSyntax)
-
             return;
 
         var symbol = context.SemanticModel.GetSymbolInfo(node, context.CancellationToken).Symbol;
 
         if (symbol is not IPropertySymbol and not IFieldSymbol)
-
             return;
 
         if (ShouldReport(symbol, node, context))
@@ -174,7 +167,6 @@ public sealed class ClientOnlyAnalyzer : DiagnosticAnalyzer
         var symbol = context.SemanticModel.GetSymbolInfo(assignment.Left, context.CancellationToken).Symbol;
 
         if (symbol is not IPropertySymbol and not IFieldSymbol)
-
             return;
 
         if (ShouldReport(symbol, assignment, context))
@@ -222,7 +214,6 @@ public sealed class ClientOnlyAnalyzer : DiagnosticAnalyzer
         // Check the method symbol itself.
 
         if (HasAttributeOnSymbol(methodSymbol))
-
             return true;
 
         // Check the original definition (e.g., for overrides or base. calls
@@ -232,7 +223,6 @@ public sealed class ClientOnlyAnalyzer : DiagnosticAnalyzer
             && !SymbolEqualityComparer.Default.Equals(original, methodSymbol))
         {
             if (HasAttributeOnSymbol(original))
-
                 return true;
         }
 
@@ -243,7 +233,6 @@ public sealed class ClientOnlyAnalyzer : DiagnosticAnalyzer
              overridden = overridden.OverriddenMethod)
         {
             if (HasAttributeOnSymbol(overridden))
-
                 return true;
         }
 
@@ -252,7 +241,6 @@ public sealed class ClientOnlyAnalyzer : DiagnosticAnalyzer
         foreach (var ifaceMethod in methodSymbol.ExplicitInterfaceImplementations)
         {
             if (HasAttributeOnSymbol(ifaceMethod))
-
                 return true;
         }
 
@@ -268,15 +256,12 @@ public sealed class ClientOnlyAnalyzer : DiagnosticAnalyzer
                 foreach (var ifaceMember in iface.GetMembers(methodSymbol.Name))
                 {
                     if (ifaceMember is not IMethodSymbol ifaceMethod)
-
                         continue;
 
                     if (ifaceMethod.Parameters.Length != methodSymbol.Parameters.Length)
-
                         continue;
 
                     if (HasAttributeOnSymbol(ifaceMethod))
-
                         return true;
                 }
             }
@@ -308,19 +293,15 @@ public sealed class ClientOnlyAnalyzer : DiagnosticAnalyzer
     private static bool IsClientOnlyProperty(IPropertySymbol property)
     {
         if (HasAttributeOnSymbol(property))
-
             return true;
 
         if (property.GetMethod is { } getter && IsClientOnlyMethod(getter))
-
             return true;
 
         if (property.SetMethod is { } setter && IsClientOnlyMethod(setter))
-
             return true;
 
         if (property.ContainingType is { } ct && HasTypeLevelClientOnly(ct))
-
             return true;
 
         return false;
@@ -333,11 +314,9 @@ public sealed class ClientOnlyAnalyzer : DiagnosticAnalyzer
     private static bool IsClientOnlyField(IFieldSymbol field)
     {
         if (HasAttributeOnSymbol(field))
-
             return true;
 
         if (field.ContainingType is { } ct && HasTypeLevelClientOnly(ct))
-
             return true;
 
         return false;
@@ -389,7 +368,6 @@ public sealed class ClientOnlyAnalyzer : DiagnosticAnalyzer
             // Stop at member or type declarations.
 
             if (current is MemberDeclarationSyntax or TypeDeclarationSyntax)
-
                 break;
         }
 
@@ -427,7 +405,6 @@ public sealed class ClientOnlyAnalyzer : DiagnosticAnalyzer
             }
 
             if (current is TypeDeclarationSyntax)
-
                 break;
 
             current = current.Parent;

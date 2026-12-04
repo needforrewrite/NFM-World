@@ -111,7 +111,6 @@ public class LobbyHandshakeTests
             while (Environment.TickCount64 < deadline)
             {
                 if (_server.Connections.Count > 0)
-
                     return _server.Connections.First();
                 await Task.Delay(10);
             }
@@ -138,7 +137,6 @@ public class LobbyHandshakeTests
             foreach (var packet in client.GetNewPackets())
             {
                 if (packet is T typed)
-
                     return typed;
             }
 
@@ -316,7 +314,6 @@ internal static class TransportWaitExtensions
         while (Environment.TickCount64 < deadline)
         {
             if (client.State == state)
-
                 return true;
             await Task.Delay(10);
         }

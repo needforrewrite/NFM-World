@@ -268,7 +268,6 @@ public class PvpGamemode : PluginGamemode
     private void TickWalls()
     {
         if (!_walls.Enabled || !CurrentStage.Walls.Enabled)
-
             return;
 
         if (!_wallsBegun)
@@ -306,7 +305,6 @@ public class PvpGamemode : PluginGamemode
         }
 
         if (_fixesPerHoop == 0 || !Owns(player) || car.HasLeftRace)
-
             return;
         var hoop = FixHoopHelper.FindFixHoop(CurrentStage, car.Position);
         var previous = _hoopContacts[player.Index];
@@ -357,12 +355,10 @@ public class PvpGamemode : PluginGamemode
                 foreach (var player in Players)
                 {
                     if (player.Car is not { } car)
-
                         continue;
                     TickFixHoop(player, car);
 
                     if (!Owns(player))
-
                         continue;
                     if (RespawnsWastedCars)
                         TickRespawn(player.Index, car);
@@ -384,7 +380,6 @@ public class PvpGamemode : PluginGamemode
                 foreach (var player in Players)
                 {
                     if ((crossedSlots & (1 << player.Index)) == 0 || player.Car is not { } crossedCar)
-
                         continue;
                     var progress = new CheckpointEvent(
                         crossedCar.CurrentCheckpoint,
@@ -539,7 +534,6 @@ public class PvpGamemode : PluginGamemode
         base.OnServerRaceFinished(results);
 
         if (_receivedFinish)
-
             return;
         var first = results.Standings.FirstOrDefault(standing => standing.FinishPosition == 0);
         var winner = first.FinishTime.HasValue
@@ -559,7 +553,6 @@ public class PvpGamemode : PluginGamemode
     )
     {
         if (_state == GamemodeState.Finished && !authoritative)
-
             return;
 
         _state = GamemodeState.Finished;
@@ -658,7 +651,6 @@ public class PvpServerGamemode(
         // client's own countdown, leaving a fresh race with no countdown on screen.
 
         if (_state == ServerGamemodeState.WaitingToStart)
-
             return null;
 
         ServerToClientEvent state = _state == ServerGamemodeState.Finished
@@ -725,7 +717,6 @@ public class PvpServerGamemode(
     private void BroadcastWallWarnings()
     {
         if (_wallCountdownSeconds <= 0 || _nextWallWarning == WallWarnings.Length)
-
             return;
 
         var remaining = _wallCountdownSeconds - _wallTicks / TicksPerSecond;
@@ -743,7 +734,6 @@ public class PvpServerGamemode(
         // A solo session has nobody to waste; the last car alive is trivially the only car.
 
         if (!_constraint.Wasting || _perPlayer.Count <= 1)
-
             return;
 
         var alive = 0;
@@ -764,7 +754,6 @@ public class PvpServerGamemode(
     private void EndRace(Guid? winner = null, bool lastCarStanding = false)
     {
         if (_state == ServerGamemodeState.Finished)
-
             return;
 
         _state = ServerGamemodeState.Finished;
@@ -799,7 +788,6 @@ public class PvpServerGamemode(
     private bool TryResumeRace()
     {
         if (!TrackWasted())
-
             return false;
         _state = ServerGamemodeState.InProgress;
         _provisional = false;
@@ -823,7 +811,6 @@ public class PvpServerGamemode(
         foreach (var (id, info) in _perPlayer)
         {
             if (info.Forfeited)
-
                 continue;
 
             switch (IsPlayerWasted(id))
@@ -873,7 +860,6 @@ public class PvpServerGamemode(
     public override RaceLiveState? GetLiveState()
     {
         if (_state is ServerGamemodeState.WaitingToStart or ServerGamemodeState.Countdown)
-
             return null;
 
         return new RaceLiveState
@@ -927,7 +913,6 @@ public class PvpServerGamemode(
     private void Forfeit(Guid clientId)
     {
         if (!_perPlayer.TryGetValue(clientId, out var forfeiter) || forfeiter.Forfeited)
-
             return;
 
         forfeiter.Forfeited = true;
@@ -943,20 +928,16 @@ public class PvpServerGamemode(
     private (int Group, int Progress, double Distance) StandingOrder(Guid playerId, PerPlayerGamemodeInfo info)
     {
         if (_winnerSlot >= 0 && Players[_winnerSlot].Id == playerId)
-
             return (-1, 0, 0);
         if (info.Forfeited || info.WastedAt >= 0)
-
             return (1, -Math.Max(info.WastedAt, 0), 0);
         if (!_constraint.Racing)
-
             return (0, 0, 0);
 
         var checkpoints = CurrentStage.Checkpoints;
         var progress = info.Lap * checkpoints.Count + info.Checkpoint;
 
         if (info.Checkpoint >= checkpoints.Count || GetPlayerPosition(playerId) is not { } position)
-
             return (0, -progress, double.PositiveInfinity);
 
         var target = checkpoints[info.Checkpoint].Position;
@@ -1007,7 +988,6 @@ public class PvpServerGamemode(
         }
 
         if (_state != ServerGamemodeState.InProgress || !_constraint.Racing)
-
             return;
         if (e is CheckpointEvent progress)
             RecordCheckpoint(clientId, progress);
@@ -1021,7 +1001,6 @@ public class PvpServerGamemode(
             || !_perPlayer.TryGetValue(racer, out var info)
             || info.Forfeited
             || !IsPlausibleProgress(racer, info, progress.Index, progress.Lap))
-
             return;
 
         info.Lap = progress.Lap;
@@ -1039,7 +1018,6 @@ public class PvpServerGamemode(
     private Guid OwnedRacer(Guid sender, int slot)
     {
         if ((uint)slot >= (uint)Players.Count)
-
             return Guid.Empty;
         var racer = Players[slot];
 
@@ -1049,7 +1027,6 @@ public class PvpServerGamemode(
     private void UseFixHoop(Guid sender, UseFixHoopEvent use)
     {
         if ((uint)use.Hoop >= (uint)_remainingFixes.Length || _remainingFixes[use.Hoop] == 0)
-
             return;
         var racer = OwnedRacer(sender, use.RacerSlot);
 
@@ -1059,7 +1036,6 @@ public class PvpServerGamemode(
             || _serverTick < info.NextFixTick
             || GetPlayerPosition(racer) is not { } position
             || !FixHoopHelper.IsInRange(CurrentStage.FixHoops[use.Hoop], position, 1500))
-
             return;
 
         info.NextFixTick = _serverTick + GamemodeUtils.ServerTps / 2;
@@ -1081,24 +1057,20 @@ public class PvpServerGamemode(
         var checkpointCount = CurrentStage.Checkpoints.Count;
 
         if (checkpointCount == 0)
-
             return false;
 
         var currentTotal = ps.Checkpoint + ps.Lap * checkpointCount;
         var claimedTotal = claimedCheckpoint + claimedLap * checkpointCount;
 
         if (claimedTotal != currentTotal + 1)
-
             return false;
 
         if (claimedCheckpoint >= checkpointCount || claimedLap > CurrentStage.Nlaps)
-
             return false;
 
         // Without a relayed position yet there is nothing to corroborate the claim against.
 
         if (GetPlayerPosition(playerId) is not { } position)
-
             return false;
 
         // The client reports the checkpoint it is now heading for, so the crossing that sent

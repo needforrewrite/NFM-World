@@ -40,7 +40,6 @@ public class AiPluginTests
     private static AiPlugin? Load(string id)
     {
         NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
-
         return AiPlugin.Load(id, $"data/ais/{id}/ai.dll");
     }
 
@@ -546,7 +545,6 @@ public class AiPluginTests
                 // The human has no driver in this harness; only the bots can be judged.
 
                 if (!gamemode.Players[i].Info.IsBot)
-
                     continue;
 
                 var botCar = starts[i];
@@ -1612,7 +1610,6 @@ public class AiPluginTests
                     }
                 );
             }
-
             return players.ToArray();
         }
 

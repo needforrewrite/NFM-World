@@ -634,9 +634,10 @@ internal static class Emitter
                     EmitValueRead(w, $"{tupleLocal}{i}", element);
                 }
 
-                w.Line($"{target} = ({member.TypeName})("
-                       + string.Join(", ", Enumerable.Range(0, member.TupleElements.Count).Select(i => $"{tupleLocal}{i}"))
-                       + ");"
+                w.Line(
+                    $"{target} = ({member.TypeName})("
+                    + string.Join(", ", Enumerable.Range(0, member.TupleElements.Count).Select(i => $"{tupleLocal}{i}"))
+                    + ");"
                 );
 
                 break;

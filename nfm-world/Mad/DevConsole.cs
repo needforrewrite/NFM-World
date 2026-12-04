@@ -60,7 +60,6 @@ public class DevConsole
         var parts = input.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
         if (parts.Length == 0)
-
             return;
 
         var command = parts[0];
@@ -258,7 +257,6 @@ public class DevConsole
             UpdateAutocomplete();
 
         if (!active && !submitted)
-
             return false;
 
         var up = ImGui.IsKeyPressed(ImGuiKey.UpArrow);
@@ -326,7 +324,6 @@ public class DevConsole
         _autocompleteIndex = -1;
 
         if (string.IsNullOrWhiteSpace(_currentInput))
-
             return;
 
         // Split input into parts

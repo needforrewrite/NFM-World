@@ -75,10 +75,8 @@ public class FixHoop : StageObjectGameObject, IImmediateRenderElement
         get
         {
             if (_obj.IsFixHoopActive)
-
                 return Mesh;
             if (_disabledMesh is { } lease && ReferenceEquals(lease.Value.ClonedMesh, Mesh))
-
                 return lease.Value;
 
             var replacement = StageMeshCache.AcquireDisabledFixHoop(Mesh);

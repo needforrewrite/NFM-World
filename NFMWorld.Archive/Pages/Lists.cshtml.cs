@@ -31,11 +31,12 @@ public sealed class ListsModel(ArchiveDbContext db) : ArchivePageModel(db)
 
         Lists = rows.Select(row => new PublicListRow(
                 row.PublicId,
-            row.Name,
-            row.Description,
-            row.Kind?.ToString(),
-            row.Count
-            ))
+                row.Name,
+                row.Description,
+                row.Kind?.ToString(),
+                row.Count
+            )
+        )
             .ToArray();
 
         return Page();

@@ -18,7 +18,6 @@ public static class FocusManager
             // also close on a re-click of its own (still-focused) trigger.
 
             if (ReferenceEquals(field, value))
-
                 return;
             if (field is Component cmp)
                 cmp.Unfocused?.Invoke();
@@ -36,7 +35,6 @@ public static class FocusManager
         var all = GetFocusableDescendants(root).ToArray();
 
         if (all.Length == 0)
-
             return false;
 
         var idx = FocusedNode is not null
@@ -55,7 +53,6 @@ public static class FocusManager
         var all = GetFocusableDescendants(root).ToArray();
 
         if (all.Length == 0)
-
             return false;
 
         var idx = FocusedNode is not null
@@ -77,7 +74,6 @@ public static class FocusManager
         foreach (var child in root.VisualChildren)
         {
             if (child is not Component { IsDisplayed: true } element)
-
                 continue;
 
             if (element.IsFocusable)
@@ -105,13 +101,11 @@ public static class FocusManager
     private static Component? HitTestRecursive(Component node, Vector2 pos, Dictionary<Component, int> zCache)
     {
         if (node.Styles.PointerEvents is false)
-
             return null;
 
         // Skip nodes (and their descendants) clipped out by an overflow ancestor.
 
         if (node.ClipRect is { } clip && !clip.Contains(pos.X, pos.Y))
-
             return null;
 
         // Walk children topmost-first for z-index aware occlusion: a high-z subtree
@@ -121,13 +115,11 @@ public static class FocusManager
         foreach (var visual in Topmost(node, zCache))
         {
             if (!visual.IsDisplayed)
-
                 continue;
 
             var result = HitTestRecursive(visual, pos, zCache);
 
             if (result is not null)
-
                 return result;
         }
 
@@ -140,7 +132,6 @@ public static class FocusManager
         );
 
         if (bounds.Contains(pos.X, pos.Y))
-
             return node;
 
         return null;
@@ -229,7 +220,6 @@ public static class FocusManager
                 int zy = Component.EscapeZ(y.c, zCache);
 
                 if (zx != zy)
-
                     return zy.CompareTo(zx); // higher z first
 
                 return y.idx.CompareTo(x.idx); // later sibling first on tie
@@ -249,13 +239,11 @@ public static class FocusManager
     )
     {
         if (node.Styles.PointerEvents is false)
-
             return false;
 
         // Skip nodes (and their descendants) clipped out by an overflow ancestor.
 
         if (node.ClipRect is { } clip && !clip.Contains(pos.X, pos.Y))
-
             return false;
 
         var bounds = new RectangleF(
@@ -274,7 +262,6 @@ public static class FocusManager
             foreach (var visual in Topmost(node, zCache))
             {
                 if (visual.IsDisplayed && HitTestChainRecursive(visual, pos, chain, zCache))
-
                     return true;
             }
 
@@ -288,16 +275,13 @@ public static class FocusManager
         foreach (var visual in Topmost(node, zCache))
         {
             if (!visual.IsDisplayed)
-
                 continue;
 
             if (HitTestChainRecursive(visual, pos, chain, zCache))
-
                 return true; // deepest child hit — stop
         }
 
         if (selfHit)
-
             return true;
         chain.RemoveAt(ancestorIndex);
 
@@ -486,7 +470,6 @@ public static class FocusManager
     public static void ClearHover()
     {
         if (_hoveredChain.Count == 0)
-
             return;
 
         for (int i = _hoveredChain.Count - 1; i >= 0; i--)
@@ -510,7 +493,6 @@ public static class FocusManager
     public static void ResetHover()
     {
         if (_hoveredChain.Count == 0)
-
             return;
 
         // Drop stale (disposed) references silently; keep surviving hovered nodes so the

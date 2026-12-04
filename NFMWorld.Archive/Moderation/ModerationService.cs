@@ -22,10 +22,8 @@ public sealed record ModerationActionRequest(
         get
         {
             if (DurationSeconds is not { } seconds)
-
                 return null;
             if (seconds <= 0 || seconds > (long)TimeSpan.FromDays(3650).TotalSeconds)
-
                 return null;
 
             return TimeSpan.FromSeconds(seconds);
@@ -63,7 +61,6 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
         var now = DateTimeOffset.UtcNow;
 
         if (actor.IsBanned(now))
-
             return new ModerationOutcome(false, "Your account is banned.", null);
 
         if (request.Action == ModerationActionKind.RemoveAvatar)
@@ -72,14 +69,11 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
         var target = await db.Users.FirstOrDefaultAsync(u => u.Id == request.TargetUserId, ct);
 
         if (target is null)
-
             return new ModerationOutcome(false, "No such account.", null);
 
         if (request.Duration is { } duration && duration <= TimeSpan.Zero)
-
             return new ModerationOutcome(false, "The duration must be positive.", target);
         if (request.Duration is { } tooLong && tooLong > MaxDuration)
-
             return new ModerationOutcome(false, "The duration is too long.", target);
 
         // Self-service deletion is the caller acting on themselves. Everything else needs staff
@@ -90,10 +84,8 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
             .RevokeUploaderVerification;
 
         if (uploaderVerification && !actor.IsAdmin)
-
             return new ModerationOutcome(false, "This needs an administrator.", target);
         if (!selfDeletion && !uploaderVerification && !Roles.CanModerate(actor, target))
-
             return new ModerationOutcome(false, "You may not moderate that account.", target);
 
         switch (request.Action)
@@ -106,7 +98,6 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
             case ModerationActionKind.DeleteErase:
 
                 if (actor.Id != target.Id && !Roles.CanAdminister(actor, target))
-
                     return new ModerationOutcome(false, "This needs an administrator.", target);
 
                 break;
@@ -146,7 +137,6 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
             case ModerationActionKind.TempKick:
 
                 if (request.Duration is not { } kickLength)
-
                     return new ModerationOutcome(false, "A temporary kick needs a duration.", target);
                 target.KickedUntil = now + kickLength;
                 Bump(target);
@@ -163,7 +153,6 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
             case ModerationActionKind.TempBan:
 
                 if (request.Duration is not { } banLength)
-
                     return new ModerationOutcome(false, "A temporary ban needs a duration.", target);
                 target.BannedUntil = now + banLength;
                 target.BanReason = request.Reason;
@@ -188,7 +177,6 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
             case ModerationActionKind.TempMute:
 
                 if (request.Duration is not { } muteLength)
-
                     return new ModerationOutcome(false, "A temporary mute needs a duration.", target);
                 target.MutedUntil = now + muteLength;
                 target.MuteReason = request.Reason;
@@ -225,7 +213,6 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
             case ModerationActionKind.Rename:
 
                 if (await RenameAsync(target, request.Argument, ct) is { } renameError)
-
                     return new ModerationOutcome(false, renameError, target);
 
                 break;
@@ -233,7 +220,6 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
             case ModerationActionKind.SetPassword:
 
                 if (await SetPasswordAsync(target, request.Argument, ct) is { } passwordError)
-
                     return new ModerationOutcome(false, passwordError, target);
 
                 break;
@@ -241,7 +227,6 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
             case ModerationActionKind.SetRole:
 
                 if (!Enum.TryParse<UserRole>(request.Argument, ignoreCase: true, out var role))
-
                     return new ModerationOutcome(
                         false,
                         "The role must be one of: " + string.Join(", ", Enum.GetNames<UserRole>()) + ".",
@@ -256,7 +241,6 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
             case ModerationActionKind.RevokeUploaderVerification:
 
                 if (target.IsDeleted)
-
                     return new ModerationOutcome(false, "That account is already erased.", target);
                 target.IsVerifiedUploader = request.Action == ModerationActionKind.VerifyUploader;
 
@@ -265,7 +249,6 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
             case ModerationActionKind.DeleteRequest:
 
                 if (target.IsDeleted)
-
                     return new ModerationOutcome(false, "That account is already erased.", target);
                 target.DeletionRequestedAt = now;
 
@@ -387,7 +370,6 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
     private async Task<string?> RenameAsync(User target, string? argument, CancellationToken ct)
     {
         if (!UsernamePolicy.TryValidate(argument, out var nameError))
-
             return nameError;
 
         var normalized = UsernamePolicy.Normalize(argument!);
@@ -397,21 +379,18 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
         );
 
         if (taken)
-
             return "That username is taken.";
 
         target.Username = argument!;
         target.UsernameNormalized = normalized;
 
         // Deliberately no SecurityStamp bump: renaming must not sign the account out.
-
         return null;
     }
 
     private async Task<string?> SetPasswordAsync(User target, string? argument, CancellationToken ct)
     {
         if (!PasswordPolicy.TryValidate(argument, out var passwordError))
-
             return passwordError;
 
         target.PasswordHash = PasswordHasher.Hash(argument!);

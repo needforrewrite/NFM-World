@@ -16,7 +16,6 @@ public static class TimeTrialInvalidation
             .ToListAsync(ct);
 
         if (rows.Count == 0)
-
             return 0;
 
         foreach (var row in rows)

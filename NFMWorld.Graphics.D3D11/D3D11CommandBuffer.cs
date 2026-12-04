@@ -183,7 +183,6 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
         }
 
         if (ReferenceEquals(_pipeline, d3dPipeline) && !_pipelineStateLostToClear)
-
             return;
 
         _pipeline = d3dPipeline;
@@ -217,7 +216,6 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
         // already no-op on it, so this is only reachable from a caller that skipped the reflection.
 
         if (slot < 0)
-
             return;
 
         if (slot + value.Length > _uniforms.Length)
@@ -254,7 +252,6 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
             var uniform = uniforms[index];
 
             if (uniform.Offset == offset)
-
                 return uniform.Type == Shaders.UniformType.Matrix4x4;
         }
 
@@ -502,7 +499,6 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
         var wantsStencil = options.HasFlag(ClearOptions.Stencil);
 
         if (!wantsDepth && !wantsStencil)
-
             return;
 
         var depthView = _target is null ? _swapchain.DepthView : _target.DepthView;
@@ -512,7 +508,6 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
             // Not an error: a caller may ask for a depth clear against a target built without a
             // depth-stencil attachment, and there is nothing to clear. It is what GL gives for free,
             // since an FBO with no depth attachment accepts the bits and discards them.
-
             return;
         }
 
@@ -730,7 +725,6 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
     private void UploadUniforms()
     {
         if (_uniforms.Length == 0)
-
             return;
 
         var block = _uniformBlock!;

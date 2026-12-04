@@ -54,7 +54,6 @@ internal sealed class BlackFusionHud(IHudData race) : GadgetHud(race)
             Text($"{Race.Wasted} / {Race.Opponents}", 150, 20, 12, white);
 
         if (!Race.HasPosition)
-
             return;
         Text($"{Race.Position}", 98, 51, 23, accent);
         Text(OrdinalSuffix(Race.Position), 99 + TextWidth($"{Race.Position}", 23), 50, 11, white);
@@ -122,11 +121,9 @@ internal sealed class BlackFusionHud(IHudData race) : GadgetHud(race)
         foreach (var racer in Race.Racers)
         {
             if (racer.Wasted)
-
                 continue;
 
             if (row >= maxRows)
-
                 break;
             var y = 60 + 30 * row;
             // phy's tapered row: a trapezoid narrowing on the right.
@@ -151,7 +148,6 @@ internal sealed class BlackFusionHud(IHudData race) : GadgetHud(race)
     private void Arrow()
     {
         if (Race.ArrowAngle is not { } angle)
-
             return;
         var shell = Snap(50, 50, 50, 220);
         RoundedRect(shell, 328, 13, 149, 49, 24);
@@ -191,7 +187,6 @@ internal sealed class BlackFusionHud(IHudData race) : GadgetHud(race)
     private void Radar()
     {
         if (Race.ClientPosition is null)
-
             return;
         var side = S(172);
         var x = X(6);
@@ -249,20 +244,21 @@ internal sealed class BlackFusionHud(IHudData race) : GadgetHud(race)
 
         return new ShapeRegion()
             .Add(ShapeRegion.Pie(729.5f, 378.5f, 62.5f, 62.5f, -30, 240))
-            .Add(ShapeRegion.Polygon(
-                p1.X,
-                p1.Y,
-                p2.X,
-                p2.Y,
-                SpeedoX + 1,
-                SpeedoY,
-                SpeedoX - 2,
-                SpeedoY,
-                p3.X,
-                p3.Y,
-                p3.X - 1,
-                p3.Y + 3
-            )
+            .Add(
+                ShapeRegion.Polygon(
+                    p1.X,
+                    p1.Y,
+                    p2.X,
+                    p2.Y,
+                    SpeedoX + 1,
+                    SpeedoY,
+                    SpeedoX - 2,
+                    SpeedoY,
+                    p3.X,
+                    p3.Y,
+                    p3.X - 1,
+                    p3.Y + 3
+                )
             );
     }
 

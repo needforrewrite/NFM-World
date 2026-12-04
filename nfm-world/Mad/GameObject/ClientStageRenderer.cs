@@ -129,7 +129,6 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                 if (piece is StageObject obj)
                 {
                     if (_cachedObjects.ContainsKey(obj))
-
                         continue;
 
                     var mesh = GetStageMesh(obj.Rad);
@@ -450,7 +449,6 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                 seenObjects.Add(obj);
 
                 if (_cachedObjects.ContainsKey(obj))
-
                     continue;
                 geometryChanged = true;
 
@@ -684,10 +682,8 @@ public partial class ClientStageRenderer : GameObject, IDisposable
     private void TickGroundPulse()
     {
         if (_pulse is not { } pulse)
-
             return;
         if (++_pulseTicks < Physics.OriginalTicksPerNewTick)
-
             return;
         _pulseTicks = 0;
 
@@ -779,10 +775,8 @@ public partial class ClientStageRenderer : GameObject, IDisposable
         // array hands back default past its end - a null key is not a dictionary lookup here.
 
         if (currentCheckpoint >= backendStage.Checkpoints.Count)
-
             return;
         if (backendStage.Checkpoints[currentCheckpoint] is not { } checkpointStageObject)
-
             return;
 
         if (_cachedObjects.TryGetValue(checkpointStageObject, out var gameObject))
@@ -801,7 +795,6 @@ public partial class ClientStageRenderer : GameObject, IDisposable
     public void Dispose()
     {
         if (_disposed)
-
             return;
 
         _disposed = true;

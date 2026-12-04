@@ -200,7 +200,6 @@ public partial class WorldGame : IDisposable, IGameHost
         foreach (var arg in args)
         {
             if (!arg.StartsWith(RendererArgumentPrefix, StringComparison.OrdinalIgnoreCase))
-
                 continue;
 
             var value = arg[RendererArgumentPrefix.Length..];
@@ -241,7 +240,6 @@ public partial class WorldGame : IDisposable, IGameHost
             }
 
             if (value.Equals("desktopgl", StringComparison.OrdinalIgnoreCase))
-
                 return Renderer.DesktopGl;
 
             if (value.Equals("webgpu", StringComparison.OrdinalIgnoreCase))
@@ -367,7 +365,6 @@ public partial class WorldGame : IDisposable, IGameHost
     private static int ReadGrantedMultiSampleCount()
     {
         if (SDL.SDL_GL_GetAttribute(SDL.SDL_GLAttr.SDL_GL_MULTISAMPLESAMPLES, out var granted))
-
             return granted;
 
         Logging.Warning($"Could not read the granted multisample count back from SDL: {SDL.SDL_GetError()}");
@@ -421,7 +418,6 @@ public partial class WorldGame : IDisposable, IGameHost
     private static void ReportMissingVulkanLoader()
     {
         if (!AngleVulkanLoader.MayBeMissing(_angleSelection) || AngleVulkanLoader.IsPresent)
-
             return;
 
         Logging.Warning(
@@ -460,7 +456,6 @@ public partial class WorldGame : IDisposable, IGameHost
 
             // GL's strings are only valid until the next GL call on the context, so they are
             // marshalled here rather than handed out as pointers.
-
             return value is null ? "(null)" : Marshal.PtrToStringUTF8((nint)value) ?? "(unreadable)";
         }
 
@@ -825,7 +820,6 @@ public partial class WorldGame : IDisposable, IGameHost
         SyncBackendVSync();
 
         if (_graphicsRecoveryMode)
-
             return;
 
         Window.Resized += OnWindowResized;
@@ -835,7 +829,6 @@ public partial class WorldGame : IDisposable, IGameHost
         Window.KeyChanged += (key, down, repeat) =>
         {
             if (!down || !repeat)
-
                 return;
 
             var imguiWantsKeyboard = ImguiWantsKeyboard;
@@ -845,7 +838,6 @@ public partial class WorldGame : IDisposable, IGameHost
         Window.TextInput += character =>
         {
             if (GameSparker.devConsole.IsOpen() || GameSparker.MessageWindow.IsOpen)
-
                 return;
             var imguiWantsKeyboard = ImguiWantsKeyboard;
 
@@ -1097,7 +1089,6 @@ public partial class WorldGame : IDisposable, IGameHost
     public void Dispose()
     {
         if (_disposed)
-
             return;
         _disposed = true;
 
@@ -1573,7 +1564,6 @@ public partial class WorldGame : IDisposable, IGameHost
 #else
 
         if (ImguiRenderer is null)
-
             return;
 
         var vertices = 0;
@@ -1583,7 +1573,6 @@ public partial class WorldGame : IDisposable, IGameHost
             vertices = DrawBootFrame(message);
 
             if (vertices > 0)
-
                 return;
         }
 
@@ -1843,7 +1832,6 @@ public partial class WorldGame : IDisposable, IGameHost
         using var heldUpdateLease = updateLease;
 
         if (blockStartup)
-
             return;
 
         var serverEnvironmentArgument = args.LastOrDefault(arg =>
@@ -1895,7 +1883,6 @@ public partial class WorldGame : IDisposable, IGameHost
         }
 
         if (program is null)
-
             return;
         var firstFrame = true;
 
@@ -2003,7 +1990,6 @@ public partial class WorldGame : IDisposable, IGameHost
             }
 
             // What is this platform??
-
             return "unknown";
         }
 
@@ -2122,7 +2108,6 @@ public partial class WorldGame : IDisposable, IGameHost
         // dlopen treats a slash-containing name as a path relative to the CWD (ignoring
         // LD_LIBRARY_PATH), so a relative "libs/..." only resolves when launched from the
         // output folder. AppContext.BaseDirectory is always the output folder.
-
         return NativeLibrary.Load(Path.Combine(AppContext.BaseDirectory, "libs", dir, newLibraryName));
     }
 }

@@ -17,7 +17,6 @@ public static class RoleCommand
         parsed = default;
 
         if (args.Length == 0)
-
             return false;
 
         if (args.Length == 1 && args[0] == "--list-roles")
@@ -52,7 +51,6 @@ public static class RoleCommand
         await db.Database.MigrateAsync(ct);
 
         if (args.Username is null)
-
             return await ListRolesAsync(db, ct);
 
         if (!Enum.TryParse<UserRole>(args.Role, ignoreCase: true, out var role))

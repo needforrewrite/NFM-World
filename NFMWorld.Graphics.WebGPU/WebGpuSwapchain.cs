@@ -54,7 +54,6 @@ internal sealed unsafe class WebGpuSwapchain : ISwapchain
         get
         {
             if (_multisampled is not null)
-
                 return _multisampled.View;
 
             return _surfaceView is not null ? _surfaceView : _offscreen?.View;
@@ -67,7 +66,6 @@ internal sealed unsafe class WebGpuSwapchain : ISwapchain
         get
         {
             if (_multisampled is null)
-
                 return null;
 
             return _surfaceView is not null ? _surfaceView : _offscreen?.View;
@@ -97,7 +95,6 @@ internal sealed unsafe class WebGpuSwapchain : ISwapchain
         set
         {
             if (field == value)
-
                 return;
             field = value;
             Configure();
@@ -131,7 +128,6 @@ internal sealed unsafe class WebGpuSwapchain : ISwapchain
     internal bool BeginFrame()
     {
         if (_surface is null || _surfaceView is not null)
-
             return true;
 
         var surfaceTexture = default(Wg.SurfaceTexture);
@@ -158,7 +154,6 @@ internal sealed unsafe class WebGpuSwapchain : ISwapchain
 
                 // Timeout and Error. Both leave the texture's ownership with wgpu, so releasing it
                 // here would be a double free; only the frame is lost.
-
                 return false;
         }
 
@@ -187,13 +182,11 @@ internal sealed unsafe class WebGpuSwapchain : ISwapchain
     public void Resize(int width, int height, int multiSampleCount = 0)
     {
         if (width <= 0 || height <= 0)
-
             return;
 
         var samples = multiSampleCount > 0 ? NormalizeSampleCount(multiSampleCount) : _sampleCount;
 
         if (width == _width && height == _height && samples == _sampleCount)
-
             return;
 
         _width = width;
@@ -233,7 +226,6 @@ internal sealed unsafe class WebGpuSwapchain : ISwapchain
     public void Present()
     {
         if (_surface is null || !_frameAcquired)
-
             return;
 
         _frameAcquired = false;
@@ -316,7 +308,6 @@ internal sealed unsafe class WebGpuSwapchain : ISwapchain
     private void Configure()
     {
         if (_surface is null)
-
             return;
 
         var capabilities = default(Wg.SurfaceCapabilities);
@@ -389,7 +380,6 @@ internal sealed unsafe class WebGpuSwapchain : ISwapchain
         var capabilities = default(Wg.SurfaceCapabilities);
 
         if (api.SurfaceGetCapabilities(surface, adapter, &capabilities) != Wg.Status.Success)
-
             return fallback;
 
         try
@@ -409,10 +399,8 @@ internal sealed unsafe class WebGpuSwapchain : ISwapchain
     private static Wg.TextureFormat ChooseFormat(in Wg.SurfaceCapabilities capabilities, Wg.TextureFormat fallback)
     {
         if (HasFormat(capabilities, Wg.TextureFormat.Bgra8Unorm))
-
             return Wg.TextureFormat.Bgra8Unorm;
         if (HasFormat(capabilities, Wg.TextureFormat.Rgba8Unorm))
-
             return Wg.TextureFormat.Rgba8Unorm;
 
         return capabilities.FormatCount > 0 ? capabilities.Formats[0] : fallback;
@@ -423,7 +411,6 @@ internal sealed unsafe class WebGpuSwapchain : ISwapchain
         for (nuint i = 0; i < capabilities.FormatCount; i++)
         {
             if (capabilities.Formats[i] == format)
-
                 return true;
         }
 

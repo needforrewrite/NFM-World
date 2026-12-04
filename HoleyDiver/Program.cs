@@ -508,7 +508,6 @@ public class PolygonTriangulator
     private static bool IsPlanar(IReadOnlyList<Vector3> pts, float eps = 1e-6f)
     {
         if (pts.Count < 3)
-
             return true;
         Vector3 n = Vector3.Cross(pts[1] - pts[0], pts[2] - pts[0]);
         n = Vector3.Normalize(n);
@@ -516,7 +515,6 @@ public class PolygonTriangulator
         for (int i = 3; i < pts.Count; i++)
 
             if (MathF.Abs(Vector3.Dot(pts[i] - pts[0], n)) > eps)
-
                 return false;
 
         return true;
@@ -525,7 +523,6 @@ public class PolygonTriangulator
     private static bool IsConvex(IReadOnlyList<Vector3> pts)
     {
         if (!IsPlanar(pts))
-
             return false;
         Vector3 n = Vector3.Cross(pts[1] - pts[0], pts[2] - pts[0]);
         n = Vector3.Normalize(n);
@@ -547,14 +544,12 @@ public class PolygonTriangulator
             float z = (b.X - a.X) * (c.Y - b.Y) - (b.Y - a.Y) * (c.X - b.X);
 
             if (MathF.Abs(z) < 1e-10f)
-
                 continue;
             int s = z > 0 ? 1 : -1;
 
             if (sign == 0)
                 sign = s;
             else if (s != sign)
-
                 return false;
         }
 
@@ -687,7 +682,6 @@ public class PolygonTriangulator
             // Process polyLines[0] if it's large enough
 
             if (polyLines[0].Count < 4)
-
                 break;
 
             int n = polyLines[0].Count;
@@ -698,7 +692,6 @@ public class PolygonTriangulator
                 for (int j = 0; j < n; j++)
                 {
                     if (i == j)
-
                         continue;
 
                     int k0 = i;
@@ -714,7 +707,6 @@ public class PolygonTriangulator
                         int nextK1 = (k1 - 1 + n) % n;
 
                         if (nextK0 == k1 || k0 == nextK1)
-
                             break;
 
                         k0 = nextK0;
@@ -965,7 +957,6 @@ public class PolygonTriangulator
         // Only applies to polygons with duplicate vertices
 
         if (posMap.Count == n)
-
             return null;
 
         // Build bars: find vertices at similar X that form vertical segments.
@@ -987,7 +978,6 @@ public class PolygonTriangulator
                 int otherIdx = otherKvp.Key;
 
                 if (otherIdx <= idx)
-
                     continue;
                 var otherV = vertices[otherIdx];
 
@@ -1018,7 +1008,6 @@ public class PolygonTriangulator
         }
 
         if (bars.Count < 2)
-
             return null;
 
         // Sort bars by X coordinate (left to right)
@@ -1051,7 +1040,6 @@ public class PolygonTriangulator
         }
 
         if (holes.Count == 0)
-
             return null;
 
         // Build outer polygon: all unique vertices NOT exclusively used by holes.
@@ -1104,7 +1092,6 @@ public class PolygonTriangulator
         }
 
         if (outerPoly.Count < 3)
-
             return null;
 
         // Mark holes with -1 prefix
@@ -1193,7 +1180,6 @@ public class PolygonTriangulator
                 }
 
                 if (prevA < 0 || prevB < 0)
-
                     continue;
 
                 // Swap: prevA→a should now go to next[b], prevB→b should go to next[a]
@@ -1221,7 +1207,6 @@ public class PolygonTriangulator
         for (int start = 0; start < n; start++)
         {
             if (visited[start])
-
                 continue;
 
             var cycle = new List<int>();
@@ -1239,7 +1224,6 @@ public class PolygonTriangulator
         }
 
         if (cycles.Count <= 1)
-
             return new List<List<int>> { new(polyIndices) };
 
         // Remove consecutive duplicates from each cycle
@@ -1249,7 +1233,6 @@ public class PolygonTriangulator
         cycles.RemoveAll(c => c.Count < 3);
 
         if (cycles.Count <= 1)
-
             return new List<List<int>> { new(polyIndices) };
 
         // Find the largest-area cycle — this is the outer boundary
@@ -1282,10 +1265,8 @@ public class PolygonTriangulator
         for (int i = 0; i < cycles.Count; i++)
         {
             if (i == outerIdx)
-
                 continue;
             if (cycles[i].Count < 3)
-
                 continue;
 
             // Check if all vertices of this cycle are inside the outer polygon
@@ -1306,7 +1287,6 @@ public class PolygonTriangulator
         }
 
         if (holes.Count == 0)
-
             return new List<List<int>> { outerPoly };
 
         // Mark holes with -1 prefix
@@ -1325,7 +1305,6 @@ public class PolygonTriangulator
     private static List<int> RemoveConsecutiveDuplicates(List<int> indices)
     {
         if (indices.Count < 2)
-
             return indices;
 
         var result = new List<int>();
@@ -1361,7 +1340,6 @@ public class PolygonTriangulator
         foreach (var p in points)
         {
             if (!PointInPolygon(p, polygon))
-
                 return false;
         }
 
@@ -1495,7 +1473,6 @@ public class PolygonTriangulator
                     // (these edges are part of previously merged holes)
 
                     if (iIsBridge && jIsBridge)
-
                         continue;
 
                     if (dist < minDist)
@@ -1525,7 +1502,6 @@ public class PolygonTriangulator
                 // Skip vertices that are already bridge points (appear multiple times)
 
                 if (vertexCounts.GetValueOrDefault(polygon[i], 0) > 1)
-
                     continue;
 
                 Vector2 p = vertices[polygon[i]];
@@ -1547,7 +1523,6 @@ public class PolygonTriangulator
         }
 
         if (bridgePolyIdx < 0)
-
             return;
 
         var newPolygon = new List<int>();
@@ -1583,7 +1558,6 @@ public class PolygonTriangulator
     private static List<int> ComputeConvexHull(List<Vector2> vertices)
     {
         if (vertices.Count < 3)
-
             return Enumerable.Range(0, vertices.Count).ToList();
 
         // Use Graham scan algorithm to compute convex hull
@@ -1613,7 +1587,6 @@ public class PolygonTriangulator
                 float cross = va.X * vb.Y - va.Y * vb.X;
 
                 if (Math.Abs(cross) > 1e-9f)
-
                     return cross > 0 ? -1 : 1;
 
                 // Collinear - sort by distance
@@ -1640,7 +1613,6 @@ public class PolygonTriangulator
                 float cross = (p2.X - p1.X) * (p3.Y - p1.Y) - (p2.Y - p1.Y) * (p3.X - p1.X);
 
                 if (cross > 1e-9f)
-
                     break;
 
                 hull.RemoveAt(hull.Count - 1);
@@ -1728,7 +1700,6 @@ public class PolygonTriangulator
         var triangles = new List<int>();
 
         if (vertices.Count < 3)
-
             return triangles;
 
         // Remove duplicate consecutive vertices (including wrap-around from last to first)
@@ -1745,7 +1716,6 @@ public class PolygonTriangulator
         }
 
         if (cleanIndices.Count < 3)
-
             return triangles;
 
         // Build cleaned vertex list
@@ -1885,7 +1855,6 @@ public class PolygonTriangulator
                     //     Console.WriteLine($"DEBUG EarCut: node {cv} (orig {cleanIndices[cv]}): prev={pv}, next={nv}, cross={cross:F6}, pointInside={hasPointInside} (idx={pointInsideIdx})");
                     //     debugNode = debugNode.Next;
                     // }
-
                     break;
                 }
             }
@@ -1903,13 +1872,11 @@ public class PolygonTriangulator
         float cross = Cross(b - a, c - a);
 
         if (cross <= 1e-10f)
-
             return false;
 
         foreach (int idx in indices)
         {
             if (idx == prev || idx == curr || idx == next)
-
                 continue;
 
             // Skip vertices that are at the same position as any triangle vertex
@@ -1919,11 +1886,9 @@ public class PolygonTriangulator
             if (Vector2.DistanceSquared(p, a) < 1e-10f
                 || Vector2.DistanceSquared(p, b) < 1e-10f
                 || Vector2.DistanceSquared(p, c) < 1e-10f)
-
                 continue;
 
             if (PointInTriangleStrict(p, a, b, c))
-
                 return false;
         }
 
@@ -1942,13 +1907,11 @@ public class PolygonTriangulator
         // Skip near-degenerate triangles
 
         if (Math.Abs(cross) < 1e-10f)
-
             return false;
 
         foreach (int idx in indices)
         {
             if (idx == prev || idx == curr || idx == next)
-
                 continue;
 
             // Skip vertices that are at the same position as any triangle vertex
@@ -1957,11 +1920,9 @@ public class PolygonTriangulator
             if (Vector2.DistanceSquared(p, a) < 1e-10f
                 || Vector2.DistanceSquared(p, b) < 1e-10f
                 || Vector2.DistanceSquared(p, c) < 1e-10f)
-
                 continue;
 
             if (PointInTriangleStrict(p, a, b, c))
-
                 return false;
         }
 

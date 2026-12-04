@@ -122,7 +122,6 @@ public class MessageWindow
     public bool HandleKey(Key key)
     {
         if (_message.Value is not { } message)
-
             return false;
 
         if (key == Key.Escape)

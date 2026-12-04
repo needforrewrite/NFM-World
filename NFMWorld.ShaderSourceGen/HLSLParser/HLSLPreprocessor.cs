@@ -129,7 +129,6 @@ public sealed class HLSLPreprocessor
     private void EmitLine(StringBuilder sb, int nextLineIndex, string? fileName)
     {
         if (!_emitLineDirectives)
-
             return;
         // #line uses 1-based line numbers; nextLineIndex is 0-based
         int lineNum = nextLineIndex + 1;
@@ -146,7 +145,6 @@ public sealed class HLSLPreprocessor
         rest = rest.Trim();
 
         if (rest.Length == 0)
-
             return;
 
         // Find end of macro name
@@ -163,7 +161,6 @@ public sealed class HLSLPreprocessor
             int parenEnd = rest.IndexOf(')', parenStart);
 
             if (parenEnd < 0)
-
                 return; // malformed
 
             var paramStr = rest.Substring(parenStart, parenEnd - parenStart).Trim();
@@ -244,7 +241,6 @@ public sealed class HLSLPreprocessor
             var trimmed = lines[i].TrimStart();
 
             if (!trimmed.StartsWith("#", StringComparison.Ordinal))
-
                 continue;
             var dir = ParseDirective(trimmed);
 
@@ -284,7 +280,6 @@ public sealed class HLSLPreprocessor
         }
 
         // Unterminated #if — just skip everything
-
         return end;
     }
 
@@ -382,7 +377,6 @@ public sealed class HLSLPreprocessor
         SkipSpaces(s, ref pos);
 
         if (pos >= s.Length)
-
             return 0;
 
         // Parenthesized expression
@@ -413,7 +407,6 @@ public sealed class HLSLPreprocessor
             var numStr = s.Substring(start, pos - start);
 
             if (numStr.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-
                 return Convert.ToInt64(numStr[2..], 16);
 
             return long.TryParse(numStr, out long n) ? n : 0;
@@ -449,7 +442,6 @@ public sealed class HLSLPreprocessor
             // Look up macro value — undefined = 0
 
             if (_defines.TryGetValue(ident, out var val) && long.TryParse(val, out long v))
-
                 return v;
         }
 
@@ -461,7 +453,6 @@ public sealed class HLSLPreprocessor
     private string ExpandMacros(string line)
     {
         if (_defines.Count == 0 && _functionMacros.Count == 0)
-
             return line;
 
         var sb = new StringBuilder(line.Length);
@@ -527,7 +518,6 @@ public sealed class HLSLPreprocessor
         afterClose = openParen;
 
         if (openParen >= line.Length || line[openParen] != '(')
-
             return null;
 
         var args = new List<string>();
@@ -575,7 +565,6 @@ public sealed class HLSLPreprocessor
         var body = macro.Body;
 
         if (macro.Parameters.Length == 0)
-
             return body;
 
         // Token-level replacement of parameter names with arguments
@@ -661,7 +650,6 @@ public sealed class HLSLPreprocessor
         for (int i = start; i < s.Length; i++)
 
             if (s[i] == ' ' || s[i] == '\t')
-
                 return i;
 
         return -1;

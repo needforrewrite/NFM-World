@@ -59,7 +59,6 @@ public readonly partial record struct Rad3dCollisionMesh(
     public bool Equals(Rad3dCollisionMesh other)
     {
         if (!Vertices.SequenceEqual(other.Vertices))
-
             return false;
 
         return Indices.SequenceEqual(other.Indices);
@@ -68,7 +67,6 @@ public readonly partial record struct Rad3dCollisionMesh(
     public bool Equals(Rad3dCollisionMesh? other)
     {
         if (other is null)
-
             return false;
 
         return Equals(other.Value);

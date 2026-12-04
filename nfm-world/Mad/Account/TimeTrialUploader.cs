@@ -100,7 +100,6 @@ public static class TimeTrialUploader
         );
 
         if (submission is null)
-
             return new Prepared(null, [], "The submission queue is full. The recording is still saved locally.");
 
         return new Prepared(submission, completion.Recording);
@@ -155,12 +154,10 @@ public static class TimeTrialUploader
                 var replay = SavedTimeTrial.Load(recording);
 
                 if (replay is null)
-
                     return new Prepared(null, [], "That recording could not be read.");
                 var existing = TimeTrialSubmissions.FindRecording(TimeTrialSubmissions.List(), recording);
 
                 if (existing is not null)
-
                     return new Prepared(existing, recording);
 
                 return Prepare(
@@ -210,7 +207,6 @@ public static class TimeTrialUploader
         try
         {
             if (TimeTrialSubmissions.ReadRecording(submission) is null)
-
                 return new RequestResult("This recording is no longer saved locally.", false);
 
             if (account is null)
@@ -233,8 +229,10 @@ public static class TimeTrialUploader
             }
 
             var stockCar = FindStockCar(submission.CarName);
-            if (stockCar is not null && submission.CarHash != stockCar.Hash
-                && SavedTimeTrial.Load(recording) is { } replay && replay.CarName == submission.CarName
+            if (stockCar is not null
+                && submission.CarHash != stockCar.Hash
+                && SavedTimeTrial.Load(recording) is { } replay
+                && replay.CarName == submission.CarName
                 && TimeTrialIdentity.ResolveCar(replay.CarName, replay.CarData, stockCar) == stockCar.Hash)
                 submission.CarHash = stockCar.Hash;
 
@@ -303,17 +301,14 @@ public static class TimeTrialUploader
     private static StockPackage? FindStockCar(string identity)
     {
         if (ContentHashes.TryResolve(identity, out _))
-
             return null;
 
         if (!OperatingSystem.IsBrowser())
-
             return Stock.Value.FirstOrDefault(package => package.Kind == AssetKind.Car && package.Id == identity);
 
         if (!MultiplayerContentPolicy.IsStockCar(identity)
             || !BackendGameSparker.CarRads.Contains(identity["nfmm/".Length..], StringComparer.Ordinal)
             || BackendGameSparker.GetCar(identity).Rad is not { } car)
-
             return null;
 
         var bytes = StockCatalog.PackageModel(AssetKind.Car, identity, car);

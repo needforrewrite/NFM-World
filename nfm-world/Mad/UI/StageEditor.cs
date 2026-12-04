@@ -517,7 +517,6 @@ public partial class StageEditorPhase : BasePhase
     private void CloseTab(int index)
     {
         if (index < 0 || index >= _tabs.Count)
-
             return;
 
         var tab = _tabs[index];
@@ -536,7 +535,6 @@ public partial class StageEditorPhase : BasePhase
     private void PerformCloseTab(int index)
     {
         if (index < 0 || index >= _tabs.Count)
-
             return;
 
         var tab = _tabs[index];
@@ -599,7 +597,6 @@ public partial class StageEditorPhase : BasePhase
         foreach (var shadowTarget in GameSparker.ShadowRenderTargets)
         {
             if (shadowTarget is null)
-
                 continue;
             cascadeCb.SetRenderTarget(shadowTarget);
             cascadeCb.SetViewport(
@@ -649,7 +646,6 @@ public partial class StageEditorPhase : BasePhase
         // A test drive pushed the garage/race above us; the documents have to survive that.
 
         if (_preserveTabsOnExit)
-
             return;
 
         // Restore walls to all stages before exiting so they appear in gameplay
@@ -740,7 +736,6 @@ public partial class StageEditorPhase : BasePhase
         base.Dispose(disposing);
 
         if (!disposing)
-
             return;
 
         _editorDisposed = true;

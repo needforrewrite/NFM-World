@@ -48,13 +48,10 @@ public class SignalsDotnetLeakTests
     private static int Observers()
     {
         if (ScopeValue.GetValue(CurrentScope.GetValue(null)) is not { } scope)
-
             return 0;
         if (scope.GetType().GetProperty("Subject")!.GetValue(scope) is not { } subject)
-
             return 0;
         if (subject.GetType().GetField("root", Private)?.GetValue(subject) is not { } root)
-
             return 0;
 
         var next = root.GetType().GetField("Next", Private)

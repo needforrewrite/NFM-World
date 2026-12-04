@@ -57,7 +57,6 @@ public static class MenuHistory
             }
 
             if (rad is null)
-
                 return null;
             var instance = CarPaint.CreateInstance(rad);
             CarPaint.Apply(instance, identity);
@@ -71,7 +70,6 @@ public static class MenuHistory
         var next = new Selection(stage ?? LastPlayed.Stage, car ?? LastPlayed.Car);
 
         if (next == LastPlayed)
-
             return;
         LastPlayed = next;
 

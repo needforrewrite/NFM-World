@@ -143,20 +143,17 @@ internal sealed class LayoutResults
     public bool EqualTo(LayoutResults other)
     {
         if (_direction != other._direction || _hadOverflow != other._hadOverflow)
-
             return false;
 
         for (int i = 0; i < 2; i++)
         {
             if (!YogaFloat.InexactEquals(_dimensions[i], other._dimensions[i]))
-
                 return false;
         }
 
         for (int i = 0; i < 2; i++)
         {
             if (!YogaFloat.InexactEquals(_measuredDimensions[i], other._measuredDimensions[i]))
-
                 return false;
         }
 
@@ -166,7 +163,6 @@ internal sealed class LayoutResults
                 || !YogaFloat.InexactEquals(_margin[i], other._margin[i])
                 || !YogaFloat.InexactEquals(_border[i], other._border[i])
                 || !YogaFloat.InexactEquals(_padding[i], other._padding[i]))
-
                 return false;
         }
 

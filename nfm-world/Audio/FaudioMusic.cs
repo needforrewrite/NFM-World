@@ -142,7 +142,6 @@ public sealed class FaudioMusic : IRadicalMusic
     public void SetPaused(bool p0)
     {
         if (!_readable || _voice == IntPtr.Zero)
-
             return;
 
         if (p0)
@@ -154,7 +153,6 @@ public sealed class FaudioMusic : IRadicalMusic
     public void Dispose()
     {
         if (!_readable)
-
             return;
         _readable = false;
 
@@ -195,7 +193,6 @@ public sealed class FaudioMusic : IRadicalMusic
     public void Play()
     {
         if (!_readable)
-
             return;
 
         // A voice is single-use once its buffers are flushed, and the pitch/volume state from a
@@ -206,13 +203,11 @@ public sealed class FaudioMusic : IRadicalMusic
         var engine = FaudioEngine.Instance;
 
         if (engine is null)
-
             return; // no audio device - play silently rather than failing
 
         _voice = engine.CreateSourceVoice(_decoded.SampleRate, (int)_decoded.Channels);
 
         if (_voice == IntPtr.Zero)
-
             return;
 
         if (!TrySubmitBuffer())
@@ -237,7 +232,6 @@ public sealed class FaudioMusic : IRadicalMusic
         var pcm = PcmToPlay;
 
         if (pcm.Array is not { } array || pcm.Count == 0)
-
             return false;
 
         _pcmHandle = GCHandle.Alloc(array, GCHandleType.Pinned);

@@ -195,7 +195,6 @@ namespace Poly2Tri
             if (pt == null)
             {
                 // we only store TriangulationPoints and PolygonPoints in this class
-
                 return;
             }
 

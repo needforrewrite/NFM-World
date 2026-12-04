@@ -171,7 +171,6 @@ public partial class StageEditorPhase
     private Node PropertySections(BottomTab tab, StageEditorTab? tabDocument)
     {
         if (tabDocument is not { } document)
-
             return Sx.View(style: () => Sx.Styles(display: Display.Contents));
 
         return Sx.View(
@@ -592,7 +591,6 @@ public partial class StageEditorPhase
         var current = ActiveTab is { } tab ? MusicTargetPath(tab) : "";
 
         if (current.Length == 0 || entries.Contains(current, StringComparer.OrdinalIgnoreCase))
-
             return entries;
 
         var list = entries.ToList();
@@ -609,7 +607,6 @@ public partial class StageEditorPhase
         for (var i = 0; i < entries.Count; i++)
         {
             if (string.Equals(entries[i], current, StringComparison.OrdinalIgnoreCase))
-
                 return i;
         }
 
@@ -620,7 +617,6 @@ public partial class StageEditorPhase
     private void ImportMusic()
     {
         if (OperatingSystem.IsBrowser())
-
             return;
 
         try
@@ -644,7 +640,6 @@ public partial class StageEditorPhase
     private void ImportedMusic(IReadOnlyList<string> files)
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         string? last = null;
@@ -656,7 +651,6 @@ public partial class StageEditorPhase
         }
 
         if (last is null)
-
             return;
 
         _musicEntries = null;
@@ -709,7 +703,6 @@ public partial class StageEditorPhase
     private async Task PreviewSelectedMusicAsync()
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         var path = MusicTargetPath(tab);
@@ -826,7 +819,6 @@ public partial class StageEditorPhase
     private void SetPhysics(Func<StagePhysics, StagePhysics> change)
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         tab.Physics = change(tab.Physics);
@@ -1128,7 +1120,6 @@ public partial class StageEditorPhase
     private void StageSkyChanged()
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         tab.HasUnsavedChanges = true;

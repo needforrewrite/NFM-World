@@ -533,7 +533,6 @@ internal static unsafe class D3D11Reflector
             var buffer = reflection->GetConstantBufferByName(D3D11Interop.AddressOf(name));
 
             if (buffer == null)
-
                 return null;
 
             D3D11_SHADER_BUFFER_DESC bufferDesc;
@@ -590,7 +589,6 @@ internal static unsafe class D3D11Reflector
     internal static string MemberName(string reported)
     {
         if (string.IsNullOrEmpty(reported) || reported[0] != '_')
-
             return reported;
 
         var i = 0;
@@ -603,7 +601,6 @@ internal static unsafe class D3D11Reflector
 
         // A trailing underscore only counts when there is something after it and at least one digit
         // before it: "_1" is a member's own name, and so is "__Restore".
-
         return i > digitsStart && i + 1 < reported.Length && reported[i] == '_'
             ? reported[(i + 1)..]
             : reported;
@@ -616,7 +613,6 @@ internal static unsafe class D3D11Reflector
     private static unsafe string Ascii(sbyte* text)
     {
         if (text == null)
-
             return "";
 
         var length = 0;

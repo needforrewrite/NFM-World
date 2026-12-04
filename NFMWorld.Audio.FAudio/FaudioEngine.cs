@@ -55,11 +55,9 @@ public sealed class FaudioEngine : IDisposable
             lock (Gate)
             {
                 if (_instance is { _disposed: false })
-
                     return _instance;
 
                 if (_attempted)
-
                     return null;
 
                 _attempted = true;
@@ -155,7 +153,6 @@ public sealed class FaudioEngine : IDisposable
     public IntPtr CreateSourceVoice(int sampleRate, int channels, float maxFrequencyRatio = 2.0f)
     {
         if (_disposed || _audio == IntPtr.Zero)
-
             return IntPtr.Zero;
 
         // WAVE_FORMAT_PCM. FAudio.cs carries no named constant for it (FNA hardcodes it in
@@ -206,7 +203,6 @@ public sealed class FaudioEngine : IDisposable
     )
     {
         if (_disposed || voice == IntPtr.Zero || _spatialUnavailable)
-
             return;
 
         try
@@ -315,7 +311,6 @@ public sealed class FaudioEngine : IDisposable
         lock (_fadeGate)
         {
             if (_disposed)
-
                 return;
 
             _updatingFades = true;
@@ -332,7 +327,6 @@ public sealed class FaudioEngine : IDisposable
                         CompleteFade(i);
 
                         if (_disposed)
-
                             return;
                     }
                     else
@@ -383,7 +377,6 @@ public sealed class FaudioEngine : IDisposable
         lock (_fadeGate)
         {
             if (_disposed)
-
                 return;
 
             _disposed = true;
@@ -433,13 +426,11 @@ internal static class FaudioNativeResolver
     private static IntPtr Resolve(string libraryName, System.Reflection.Assembly assembly, DllImportSearchPath? searchPath)
     {
         if (libraryName != "FAudio")
-
             return IntPtr.Zero; // let the default resolution handle anything else
 
         var mapped = NativeFileName();
 
         if (mapped is null)
-
             return IntPtr.Zero;
 
         // Both the game and this library deploy their native binaries under libs/<arch>/ relative
@@ -466,7 +457,6 @@ internal static class FaudioNativeResolver
 
         // Fall back to default probing, which finds the library when it sits next to the
         // executable (as in the smoke test) or on the system library path.
-
         return NativeLibrary.TryLoad(mapped, assembly, searchPath, out var handle) ? handle : IntPtr.Zero;
     }
 
@@ -491,7 +481,6 @@ internal static class FaudioNativeResolver
         }
 
         if (OperatingSystem.IsMacOS())
-
             return "osx";
 
         if (OperatingSystem.IsLinux() || OperatingSystem.IsFreeBSD())
@@ -512,13 +501,10 @@ internal static class FaudioNativeResolver
     private static string? NativeFileName()
     {
         if (OperatingSystem.IsWindows())
-
             return "FAudio.dll";
         if (OperatingSystem.IsMacOS())
-
             return "libFAudio.0.dylib";
         if (OperatingSystem.IsLinux() || OperatingSystem.IsFreeBSD())
-
             return "libFAudio.so.0";
 
         return null;

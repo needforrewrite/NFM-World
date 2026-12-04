@@ -21,7 +21,6 @@ public static class TimeTrialIdentity
     public static string? Resolve(string? reference, Func<byte[]>? canonicalPackage)
     {
         if (ContentHashes.TryResolve(reference, out var hash))
-
             return hash;
 
         return canonicalPackage is null ? null : ContentHashes.Of(canonicalPackage());
@@ -40,17 +39,23 @@ public static class TimeTrialIdentity
 
     public static string? ResolveCar(string reference, Rad3d? recorded, StockPackage? stock)
     {
-        var recordedHash = Resolve(reference, recorded is null
-            ? null : () => StockCatalog.PackageModel(AssetKind.Car, reference, recorded));
+        var recordedHash = Resolve(
+            reference,
+            recorded is null
+                ? null : () => StockCatalog.PackageModel(AssetKind.Car, reference, recorded)
+        );
 
-        if (recorded is null || stock is null || stock.Kind != AssetKind.Car || stock.Id != reference
-            || recordedHash == stock.Hash || ContentHashes.TryResolve(reference, out _))
-
+        if (recorded is null
+            || stock is null
+            || stock.Kind != AssetKind.Car
+            || stock.Id != reference
+            || recordedHash == stock.Hash
+            || ContentHashes.TryResolve(reference, out _))
             return recordedHash;
 
         if (RadpackSerializer.Deserialize(stock.Bytes) is not RadpackRad3d { Rad: var original }
-            || recorded.Polys.Length != original.Polys.Length || recorded.Wheels.Length != original.Wheels.Length)
-
+            || recorded.Polys.Length != original.Polys.Length
+            || recorded.Wheels.Length != original.Wheels.Length)
             return recordedHash;
 
         // Body color and wheel artwork are cosmetic. Keep the recorded geometry, wheel fitment

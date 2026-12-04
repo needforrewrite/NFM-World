@@ -84,11 +84,9 @@ public sealed class KeyboardNavigation
         var controls = Controls(scope).ToArray();
 
         if (FocusManager.FocusedNode is not Component focused || !controls.Contains(focused))
-
             return key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Space;
 
         if (Settings.TryGetValue(focused, out var options) && options.HandleKey?.Invoke(key) == true)
-
             return true;
 
         if (key is Key.Up or Key.Down)
@@ -101,7 +99,6 @@ public sealed class KeyboardNavigation
         else if (key is Key.Left or Key.Right)
         {
             if (focused is TextInput)
-
                 return false;
             var row = controls.Where(control => ReferenceEquals(FindRow(control, scope), FindRow(focused, scope))).ToArray();
             var index = Array.IndexOf(row, focused);
@@ -110,14 +107,12 @@ public sealed class KeyboardNavigation
         else if (key is Key.Enter or Key.Space)
         {
             if (focused is TextInput)
-
                 return false;
             var e = new KeyboardEvent(key, key, default);
             focused.KeyPressed?.Invoke(e);
             focused.OnKeyPressed(e);
         }
         else
-
             return false;
 
         Settings.GetOrCreateValue(scope).LastFocused = FocusManager.FocusedNode as Component;
@@ -129,7 +124,6 @@ public sealed class KeyboardNavigation
     private static void Focus(Component? control, bool scrollIntoView = true)
     {
         if (control is null)
-
             return;
         control.Focus();
         if (scrollIntoView)
@@ -143,7 +137,6 @@ public sealed class KeyboardNavigation
         foreach (var child in root.VisualChildren)
         {
             if (child is Component { IsDisplayed: false })
-
                 continue;
             var nested = FindScope(child);
             if (!ReferenceEquals(nested, child) || Settings.TryGetValue(child, out var options) && options.Scope)
@@ -177,7 +170,6 @@ public sealed class KeyboardNavigation
              parent = parent.VisualParent)
 
             if (Settings.TryGetValue(parent, out var options) && options.Row)
-
                 return parent;
 
         return control;

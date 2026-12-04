@@ -903,7 +903,6 @@ namespace Poly2Tri
 
                     // TODO: implement support for point on constraint edge
                     //throw new PointOnEdgeException("Point on constrained edge not supported yet", eq, op, ep);
-
                     return false;
                 default:
 
@@ -1353,7 +1352,6 @@ namespace Poly2Tri
 
                 // If triangle have been legalized no need to check the other edges since
                 // the recursive legalization will handles those so we can end here.
-
                 return true;
             }
 

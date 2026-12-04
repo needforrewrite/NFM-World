@@ -148,12 +148,10 @@ public partial class CarPhysics
     internal void RecordDamageSource(int sourceCar)
     {
         if (Wasted || Cntdest > 0)
-
             return;
         sourceCar = _crashContact?.OtherCar ?? sourceCar;
 
         if (sourceCar < 0 || sourceCar == Im)
-
             return;
         LastDamageFrom = sourceCar;
         _hasDamageCredit = true;
@@ -165,7 +163,6 @@ public partial class CarPhysics
     internal void UpdateDamageCredit()
     {
         if (!_hasDamageCredit || Wasted || Cntdest > 0 || DamagePoints >= Stat.Maxmag)
-
             return;
 
         if (++_damageCreditAge >= DamageCreditTimeoutTicks)
@@ -357,7 +354,6 @@ public partial class CarPhysics
     public void TurnYaw(fix64 degrees)
     {
         if (Car is null)
-
             return;
         var yaw = Car.Rotation.Xz.Degrees;
         Car.Rotation = Car.Rotation with
@@ -391,7 +387,6 @@ public partial class CarPhysics
         {
             // The nose is model +Z; ToWorldAxis applies the same transform the wheels use, so
             // this axis cannot disagree with the car's rendered heading.
-
             return ToWorldAxis(fix64.Zero, fix64.Zero, fix64.One);
         }
     }
@@ -454,13 +449,10 @@ public partial class CarPhysics
     private void RecordStageImpact(CollisionShapeRef shape, f64Vector3 impulse, f64Vector3 velocity)
     {
         if (Car is { DamagesStageObjects: false })
-
             return;
         if (shape.Owner is not { DestructionId: >= 0, IsDestroyed: false } obj)
-
             return;
         if (BackendStage.ImpactDamage(impulse) == 0)
-
             return;
         if (!_stageImpacts.TryGetValue(obj.DestructionId, out var previous)
             || impulse.LengthNoOverflow() > previous.Impulse.LengthNoOverflow())
@@ -2223,7 +2215,6 @@ public partial class CarPhysics
             for (var i = 0; i < 4; i++)
             {
                 if (nWheelsOnSurface >= 3 && !isWheelGrounded[i])
-
                     continue;
                 wheelpos[used++] = new f64Vector3(wheelx[i], wheely[i] - wheelGround, wheelz[i]);
             }
@@ -2307,7 +2298,6 @@ public partial class CarPhysics
             var lean = fix64.Abs(a) - 90; // > 0: past vertical, towards 180
 
             if (fix64.Abs(lean) >= 30)
-
                 return angle;
             var away = lean > fix64.Zero ? fix64.One : -fix64.One;
 
@@ -2324,7 +2314,6 @@ public partial class CarPhysics
         )
         {
             if (rest <= fix64.Zero)
-
                 return 180;
             var ratio = UMath.Hypot3(x[a] - x[b], y[a] - y[b], z[a] - z[b]) / rest;
 
@@ -3134,10 +3123,8 @@ public partial class CarPhysics
     private void GroundScrape(ContO conto, int wheel, fix64 x, fix64 y, fix64 z, fix64 wheelGround, SurfaceType surface)
     {
         if (!BadLanding || surface is not (SurfaceType.Road or SurfaceType.OffTrack))
-
             return;
         if (Scx[wheel] * Scx[wheel] + Scz[wheel] * Scz[wheel] < 3600)
-
             return;
 
         IsGroundScraping = true;
@@ -3190,7 +3177,6 @@ public partial class CarPhysics
                 foreach (var collidable in stage.RetrievePointCollidables(wheelx[k], wheelz[k]))
                 {
                     if (collidable.Owner is { IsDestroyed: true })
-
                         continue;
 
                     if (collidable.TryGetValue(out ShapeMesh boxMesh))
@@ -3209,7 +3195,6 @@ public partial class CarPhysics
                             var p2 = collisionMesh.Vertices[collisionMesh.Indices[i + 2]];
 
                             if (!TriangleMesh.PointInTriangleAABB(collisionMesh.Aabb[i / 3], localPosition))
-
                                 continue;
 
                             var edge1 = p1 - p0;
@@ -3219,7 +3204,6 @@ public partial class CarPhysics
                             var floatLength = normal.LengthNoOverflow();
 
                             if (floatLength < (fix64)1e-3f)
-
                                 continue; // degenerate triangle
                             var normalizedNormal = new f64Vector3(
                                 normal.X / floatLength,
@@ -3581,7 +3565,6 @@ public partial class CarPhysics
         foreach (var (id, impact) in _stageImpacts)
         {
             if (_lastStageImpact.TryGetValue(id, out var last) && _stageCollisionTick - last < Physics.TargetTps / 5)
-
                 continue;
             _lastStageImpact[id] = _stageCollisionTick;
             stage.ReportObjectHit(Im, impact);
@@ -3897,7 +3880,6 @@ public partial class CarPhysics
         _stageCollisionTick = 0;
 
         if (DepartureReason.HasValue)
-
             return;
         ResetDamageCredit();
         Cn = i;
@@ -4011,7 +3993,6 @@ public partial class CarPhysics
     public void FinishedFix()
     {
         if (DepartureReason.HasValue)
-
             return;
         ResetDamageCredit();
         RoofDamage = 0;

@@ -39,7 +39,6 @@ public readonly partial record struct Rad3dCollisionHull(
     public bool Equals(Rad3dCollisionHull other)
     {
         if (!Vertices.SequenceEqual(other.Vertices))
-
             return false;
 
         return Indices.SequenceEqual(other.Indices);
@@ -48,7 +47,6 @@ public readonly partial record struct Rad3dCollisionHull(
     public bool Equals(Rad3dCollisionHull? other)
     {
         if (other is null)
-
             return false;
 
         return Equals(other.Value);

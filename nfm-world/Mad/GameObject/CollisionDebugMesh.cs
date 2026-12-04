@@ -18,7 +18,6 @@ public sealed class CollisionDebugMesh : GameObject, IDisposable, IImmediateRend
     public CollisionDebugMesh(IReadOnlyList<Rad3dBoxDef> boxes)
     {
         if (boxes.Count < 1)
-
             return;
 
         #region Debug boxes
@@ -182,10 +181,8 @@ public sealed class CollisionDebugMesh : GameObject, IDisposable, IImmediateRend
     public void Render(ICommandBuffer cb, Camera camera, Lighting? lighting)
     {
         if (lighting?.IsCreateShadowMap == true || !GameSparker.devRenderTrackers)
-
             return;
         if (lineInstanceBuffer == null || lineVertexBuffer == null || lineIndexBuffer == null)
-
             return;
 
         cb.UpdateBuffer(lineInstanceBuffer, MemoryMarshal.AsBytes((ReadOnlySpan<InstanceData>)[new InstanceData(MatrixWorld)]));
@@ -239,11 +236,9 @@ public sealed class CollisionDebugMesh : GameObject, IDisposable, IImmediateRend
     public override void SubmitDraws(RenderQueue queue, Camera camera, Lighting? lighting, RenderPass pass)
     {
         if (pass.IsShadow || !GameSparker.devRenderTrackers)
-
             return;
 
         if (lineVertexBuffer == null || lineIndexBuffer == null || lineInstanceBuffer == null)
-
             return;
 
         queue.AddImmediate(SortKey.Create(RenderBucket.CollisionDebugMesh), this);

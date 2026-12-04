@@ -53,12 +53,10 @@ public static class MenuPreferences
         foreach (var path in StageFiles(fs))
         {
             if (!path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
-
                 continue;
             var id = StageIdOf(path);
 
             if (names.ContainsKey(id))
-
                 continue;
 
             if (GetStageName(fs, path) is { } name)
@@ -85,11 +83,9 @@ public static class MenuPreferences
                     line = line[1..];
 
                 if (!line.StartsWith("name("))
-
                     continue;
 
                 if (Utility.GetString("name(", line, 0).Trim() is { Length: > 0 } name)
-
                     return name.Replace('|', ',');
             }
         }

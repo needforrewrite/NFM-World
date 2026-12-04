@@ -63,7 +63,6 @@ public sealed class RaceOverlays : Component
     protected override void RenderContent(Vector2 position, Vector2 size)
     {
         if (_race.IsPreview || _race.Paused)
-
             return;
         G.SaveState();
 
@@ -89,12 +88,10 @@ public sealed class RaceOverlays : Component
     private void DrawRadar(Vector2 position, Vector2 size)
     {
         if (_race.ClientPosition is not { } client)
-
             return;
         var scale = MathF.Min(size.X / 960, size.Y / 540) * HudScaleSettings.Default * SettingsMenu.HudScale;
 
         if (scale <= 0)
-
             return;
         var bounds = HudSafeZone.Bounds(position, size);
         var x = bounds.X + 8 * scale;
@@ -152,7 +149,6 @@ public sealed class RaceOverlays : Component
         foreach (var marker in _race.Markers)
         {
             if (marker.Wasted)
-
                 continue;
             var p = ToRadar(marker.X, marker.Z, client.X, client.Z, sin, cos, centerX, centerY, w);
             if (marker.IsClient)
@@ -176,19 +172,16 @@ public sealed class RaceOverlays : Component
     private void DrawNameTags(Vector2 position, Vector2 size)
     {
         if (_race.Racers.Count <= 1 || _race.ClientPosition is null)
-
             return;
         var hudScale = HudScaleSettings.Normalize(SettingsMenu.HudScale);
 
         if (hudScale <= 0)
-
             return;
         var classic = _classicSkin();
 
         foreach (var marker in _race.Markers)
         {
             if (marker.IsClient || marker.Wasted)
-
                 continue;
             if (!Project(
                 new Vector3(marker.X, marker.Y - TagRoofOffset, marker.Z),
@@ -197,7 +190,6 @@ public sealed class RaceOverlays : Component
                 position,
                 size
             ))
-
                 continue;
 
             var tagScale = hudScale * Math.Clamp(TagFullSizeDepth / depth, TagSmallestScale, 1f);
@@ -255,13 +247,11 @@ public sealed class RaceOverlays : Component
         depth = clip.W;
 
         if (clip.W <= 0.001f)
-
             return false;
         var ndcX = clip.X / clip.W;
         var ndcY = clip.Y / clip.W;
 
         if (ndcX is < -1 or > 1 || ndcY is < -1 or > 1)
-
             return false;
         screen = position + new Vector2((ndcX + 1f) * 0.5f * size.X, (1f - ndcY) * 0.5f * size.Y);
 

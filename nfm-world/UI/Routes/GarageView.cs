@@ -128,7 +128,6 @@ public static partial class GarageView
     public static bool ClearSearch()
     {
         if (UiState.Garage.SearchQuery.Value.Length == 0)
-
             return false;
 
         UiState.Garage.SearchQuery.Value = "";
@@ -150,7 +149,6 @@ public static partial class GarageView
         query = query.Trim();
 
         if (query.Length == 0)
-
             return collections;
 
         var result = new List<CarCollectionViewModel>();
@@ -202,7 +200,6 @@ public static partial class GarageView
     private static bool Inside(View? panel, int x, int y)
     {
         if (panel is not { IsDisplayed: true } || panel.LayoutBorderSize.X <= 0)
-
             return false;
 
         var position = panel.LayoutBorderPosition;

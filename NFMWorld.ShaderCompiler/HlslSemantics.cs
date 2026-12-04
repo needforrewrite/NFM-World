@@ -68,7 +68,6 @@ public static class HlslSemantics
         var parameters = ParametersOf(text, entryPoint);
 
         if (parameters is null)
-
             return Array.Empty<DeclaredInput>();
 
         var structs = ParseStructs(text);
@@ -79,7 +78,6 @@ public static class HlslSemantics
             var match = ParameterRegex.Match(parameter.Trim());
 
             if (!match.Success)
-
                 continue;
 
             var type = match.Groups[1].Value;
@@ -134,7 +132,6 @@ public static class HlslSemantics
         var match = MatrixTypeRegex.Match(type);
 
         if (!match.Success)
-
             return 1;
         var rows = int.Parse(match.Groups[1].Value);
 
@@ -179,7 +176,6 @@ public static class HlslSemantics
             var close = MatchingDelimiter(text, open, '(', ')');
 
             if (close < 0)
-
                 continue;
 
             // A definition's body opens somewhere after the parameter list, before the next `;`.
@@ -188,7 +184,6 @@ public static class HlslSemantics
             var brace = rest.IndexOf('{');
 
             if (brace >= 0 && (terminator < 0 || brace < terminator))
-
                 return text[(open + 1)..close];
         }
 
@@ -204,7 +199,6 @@ public static class HlslSemantics
             if (text[i] == openChar)
                 depth++;
             else if (text[i] == closeChar && --depth == 0)
-
                 return i;
         }
 

@@ -437,7 +437,6 @@ internal static unsafe class Program
         var reflection = pipeline.Reflection;
 
         if (reflection.Uniforms.Count == 0)
-
             return;
 
         var compiled = D3D11Reflector.ReflectUniformBlock(pipeline.VertexShader.VertexBytecode);
@@ -1375,7 +1374,6 @@ internal static unsafe class Program
         foreach (var uniform in pipeline.Reflection.Uniforms)
         {
             if (uniform.Name == name)
-
                 return uniform.Offset;
         }
 
@@ -1787,7 +1785,6 @@ internal static unsafe class Program
                 for (int x = 0; x < size; x++)
                 {
                     if (Value(ringed, size, x, y) >= 110)
-
                         continue;
                     bool nearInk = false;
 
@@ -1798,7 +1795,6 @@ internal static unsafe class Program
                         int nx = x + dx, ny = y + dy;
 
                         if (nx < 0 || ny < 0 || nx >= size || ny >= size)
-
                             continue;
                         if (Value(inkOnly, size, nx, ny) > 140)
                             nearInk = true;
@@ -1837,7 +1833,6 @@ internal static unsafe class Program
                 int alone = Value(fillOnly, size, x, y);
 
                 if (alone < 159 || alone > 223)
-
                     continue;
                 edges++;
                 float coverage = (alone - 127) / 128f;
@@ -1903,7 +1898,6 @@ internal static unsafe class Program
                 int v = Value(pixels, size, x, y);
 
                 if (v <= 8 || v >= 247)
-
                     continue;
                 // Only pixels with an edge on both sides, which is a fade pixel and not a corner's
                 // two-dimensional smear: the neighbours across it are solid fill and background.
@@ -1913,7 +1907,6 @@ internal static unsafe class Program
                 bool acrossX = (u >= 247 && d <= 8) || (u <= 8 && d >= 247);
 
                 if (!acrossY && !acrossX)
-
                     continue;
                 partial ++;
                 sum += v;
@@ -1984,7 +1977,6 @@ internal static unsafe class Program
             for (int x = 1; x < size - 1; x++)
             {
                 if (Background(x, y) < 77)
-
                     continue;
                 if ((Band(x - 1, y) && Letter(x + 1, y))
                     || (Letter(x - 1, y) && Band(x + 1, y))
@@ -2021,7 +2013,6 @@ internal static unsafe class Program
             for (int x = 0; x < size; x++)
             {
                 if (Math.Abs(Value(pixels, size, x, y) - 128) <= 24)
-
                     continue;
                 minX = Math.Min(minX, x);
                 maxX = Math.Max(maxX, x);
@@ -2082,7 +2073,6 @@ internal static unsafe class Program
                     int alone = Value(mine, size, x, y);
 
                     if (alone < 245 || NearFade(mine, size, x, y))
-
                         continue;
                     body++;
                     int drop = alone - Value(drawn, size, x, y);
@@ -2125,10 +2115,8 @@ internal static unsafe class Program
             int nx = x + dx, ny = y + dy;
 
             if (nx < 0 || ny < 0 || nx >= size || ny >= size)
-
                 return true;
             if (Value(pixels, size, nx, ny) < 245)
-
                 return true;
         }
 

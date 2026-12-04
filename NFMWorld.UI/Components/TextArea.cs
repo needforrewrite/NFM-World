@@ -106,7 +106,6 @@ public partial class TextArea : View
         set
         {
             if (_textStyles == value)
-
                 return;
 
             _textStyles = value;
@@ -164,7 +163,6 @@ public partial class TextArea : View
     public void SetTextExternal(string text)
     {
         if (_value == text)
-
             return;
 
         _value = text;
@@ -184,7 +182,6 @@ public partial class TextArea : View
     private void SetValueFromUser(string text)
     {
         if (_value == text)
-
             return;
 
         EditStarted?.Invoke();
@@ -205,7 +202,6 @@ public partial class TextArea : View
         get
         {
             if (_selectionAnchor is not { } anchor || anchor == _cursor)
-
                 return null;
 
             return (Math.Min(anchor, _cursor), Math.Max(anchor, _cursor));
@@ -215,7 +211,6 @@ public partial class TextArea : View
     private void DeleteSelection()
     {
         if (Selection is not { } range)
-
             return;
 
         SetValueFromUser(_value[..range.Start] + _value[range.End..]);
@@ -242,7 +237,6 @@ public partial class TextArea : View
     private void CutSelection()
     {
         if (ReadOnly || Selection is not { } cut)
-
             return;
 
         ResolveSetClipboard?.Invoke(_value[cut.Start..cut.End]);
@@ -254,7 +248,6 @@ public partial class TextArea : View
     private void PasteClipboard()
     {
         if (ReadOnly || ResolveGetClipboard?.Invoke() is not { } pasted)
-
             return;
 
         // A multiline editor keeps the line breaks; only CRLF/CR become LF so the
@@ -272,7 +265,6 @@ public partial class TextArea : View
     private void PushHistory(bool typing)
     {
         if (_suppressHistory || !UseLocalHistory)
-
             return;
 
         var now = Environment.TickCount64;
@@ -295,7 +287,6 @@ public partial class TextArea : View
     private void Undo()
     {
         if (_suppressHistory || _undo.Count == 0)
-
             return;
 
         _redo.Add(new HistoryEntry(_value, _cursor, _selectionAnchor));
@@ -308,7 +299,6 @@ public partial class TextArea : View
     private void Redo()
     {
         if (_suppressHistory || _redo.Count == 0)
-
             return;
 
         _undo.Add(new HistoryEntry(_value, _cursor, _selectionAnchor));
@@ -374,7 +364,6 @@ public partial class TextArea : View
     private List<LineInfo> GetLines()
     {
         if (_lineCache is not null)
-
             return _lineCache;
 
         var elements = _text.LaidOutComplexText?.Elements;
@@ -385,7 +374,6 @@ public partial class TextArea : View
         for (var i = 0; i <= _value.Length; i++)
         {
             if (i < _value.Length && _value[i] != '\n')
-
                 continue;
 
             ComplexTextMetrics.PositionedRichText? element = elements is not null && line < elements.Count
@@ -407,7 +395,6 @@ public partial class TextArea : View
         var elements = _text.LaidOutComplexText?.Elements;
 
         if (elements is { Count: > 0 })
-
             return G.GetFontMetrics(elements[0].Font).LineHeight;
 
         var resolved = _textStyles.Resolved;
@@ -424,7 +411,6 @@ public partial class TextArea : View
     private float MeasurePrefix(ComplexTextMetrics.PositionedRichText? element, IFontMetrics? metrics, int length)
     {
         if (element is not { } e || metrics is null || length <= 0)
-
             return 0f;
 
         return metrics.MeasureText(e.Text.AsSpan(0, Math.Min(length, e.Text.Length))).X;
@@ -435,13 +421,11 @@ public partial class TextArea : View
         var lines = GetLines();
 
         if (lines.Count == 0)
-
             return (0, 0);
 
         for (var i = lines.Count - 1; i >= 0; i--)
         {
             if (index >= lines[i].Start || i == 0)
-
                 return (i, Math.Clamp(index - lines[i].Start, 0, lines[i].End - lines[i].Start));
         }
 
@@ -453,7 +437,6 @@ public partial class TextArea : View
         var lines = GetLines();
 
         if (lines.Count == 0)
-
             return 0;
 
         var info = lines[Math.Clamp(line, 0, lines.Count - 1)];
@@ -469,7 +452,6 @@ public partial class TextArea : View
         var lines = GetLines();
 
         if (lines.Count == 0)
-
             return 0;
 
         var lineHeight = Math.Max(LineHeight(), 1f);
@@ -483,7 +465,6 @@ public partial class TextArea : View
         var metrics = info.Metrics;
 
         if (metrics is null)
-
             return info.Start;
 
         var best = 0;
@@ -509,7 +490,6 @@ public partial class TextArea : View
         var lines = GetLines();
 
         if (lines.Count == 0)
-
             return;
 
         var (line, column) = LineColumnOf(_cursor);
@@ -539,7 +519,6 @@ public partial class TextArea : View
         var c = @event.KeyChar;
 
         if (ReadOnly || c is '\r' or '\n' || char.IsControl(c))
-
             return;
 
         PushHistory(typing: true);
@@ -758,13 +737,11 @@ public partial class TextArea : View
         }
 
         if (@event.Button != MouseButton.Primary)
-
             return;
 
         CloseContextMenu();
 
         if (TryBeginScrollbarDrag(@event.Position))
-
             return;
 
         var index = IndexForPoint(LocalTextX(@event.Position), LocalTextY(@event.Position));
@@ -817,7 +794,6 @@ public partial class TextArea : View
         }
 
         if (!_dragging)
-
             return;
 
         _clickCount = 1;
@@ -930,7 +906,6 @@ public partial class TextArea : View
     private void SetScrollTopFromThumb(float thumbTop, float origin, float travel)
     {
         if (ScrollableHeight <= 0f || travel <= 0f)
-
             return;
 
         var local = Math.Clamp(thumbTop - origin, 0f, travel);
@@ -940,7 +915,6 @@ public partial class TextArea : View
     private void SetScrollLeftFromThumb(float thumbLeft, float origin, float travel)
     {
         if (ScrollableWidth <= 0f || travel <= 0f)
-
             return;
 
         var local = Math.Clamp(thumbLeft - origin, 0f, travel);
@@ -1065,7 +1039,6 @@ public partial class TextArea : View
                 // thousands of lines and every DrawString is otherwise paid per frame.
 
                 if (clip is { } c && (elementTop + lineHeight * 1.5f < c.Y || elementTop > c.Y + c.Height))
-
                     continue;
 
                 G.SetFont(element.Font with { Size = element.FontSize ?? resolved.FontSize!.Value });
@@ -1105,13 +1078,11 @@ public partial class TextArea : View
     private void DrawCaretAndSelection(Vector2 position)
     {
         if (!IsFocused && Selection is null)
-
             return;
 
         var lines = GetLines();
 
         if (lines.Count == 0)
-
             return;
 
         var lineHeight = LineHeight();
@@ -1129,7 +1100,6 @@ public partial class TextArea : View
                 var to = Math.Min(selection.End, info.End) - info.Start;
 
                 if (to <= from && i >= endLine)
-
                     continue;
 
                 var x1 = CaretX(info, from);
@@ -1137,7 +1107,6 @@ public partial class TextArea : View
                 var y = (info.Element?.Position.Y ?? i * lineHeight) + lineHeight * GlyphTopRatio;
 
                 if (ClipRect is { } clip && (position.Y + y + lineHeight < clip.Y || position.Y + y > clip.Y + clip.Height))
-
                     continue;
                 G.FillRect(
                     (int)(position.X + x1),
@@ -1149,13 +1118,11 @@ public partial class TextArea : View
         }
 
         if (!IsFocused || !_caretVisible)
-
             return;
 
         var (line, column) = LineColumnOf(_cursor);
 
         if (line >= lines.Count)
-
             return;
 
         var caretLine = lines[line];

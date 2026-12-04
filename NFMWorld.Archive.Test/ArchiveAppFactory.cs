@@ -43,7 +43,6 @@ public class ArchiveAppFactory : WebApplicationFactory<Program>
         var fromEnvironment = Environment.GetEnvironmentVariable("NFMW_VALIDATOR_PATH");
 
         if (!string.IsNullOrWhiteSpace(fromEnvironment) && File.Exists(fromEnvironment))
-
             return fromEnvironment;
 
         var executable = OperatingSystem.IsWindows()
@@ -62,7 +61,6 @@ public class ArchiveAppFactory : WebApplicationFactory<Program>
             );
 
             if (File.Exists(candidate))
-
                 return candidate;
         }
 

@@ -80,7 +80,6 @@ public static class CameraPresetConfig
         foreach (var preset in presets)
         {
             if (preset is null || !float.IsFinite(preset.Fov) || preset.Fov <= 0 || preset.Fov >= 180)
-
                 continue;
 
             try
@@ -109,7 +108,6 @@ public static class CameraPresetConfig
             var trimmed = line.Trim();
 
             if (trimmed.Length == 0 || trimmed.StartsWith("//"))
-
                 continue;
             var parts = trimmed.Split(' ', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 

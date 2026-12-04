@@ -817,7 +817,9 @@ namespace NFMWorld.FNA3D
 
         internal string DebugDisplayString
         {
-            get { return string.Concat(
+            get
+            {
+                return string.Concat(
                     R.ToString(),
                     " ",
                     G.ToString(),
@@ -825,7 +827,8 @@ namespace NFMWorld.FNA3D
                     B.ToString(),
                     " ",
                     A.ToString()
-                ); }
+                );
+            }
         }
 
         #endregion

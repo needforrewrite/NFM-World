@@ -63,7 +63,6 @@ public class Flames : IDisposable, IImmediateRenderElement
         foreach (var poly in car.Mesh.Polys)
         {
             if (poly.PolyType == PolyType.Glass)
-
                 continue;
             sparkVertexCount += poly.Triangles.Length;
             maxPoints = Math.Max(maxPoints, poly.Points.Length);
@@ -343,7 +342,6 @@ public class Flames : IDisposable, IImmediateRenderElement
         foreach (var poly in _car.Mesh.Polys)
         {
             if (poly.PolyType == PolyType.Glass || !URandom.Boolean())
-
                 continue;
             for (var i = 0; i < poly.Points.Length; i++)
                 _sparkPoints[i] = poly.Points[i]
@@ -362,7 +360,6 @@ public class Flames : IDisposable, IImmediateRenderElement
     public void Render(ICommandBuffer cb, Camera camera, Lighting? _)
     {
         if (!_car.VisuallyWasted || _vertexCount == 0)
-
             return;
 
         if (_dirty)

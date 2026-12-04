@@ -18,7 +18,6 @@ public sealed class ProfileEditModel(ArchiveDbContext db, FileStorage storage, A
     public async Task<IActionResult> OnGetAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         Bio = Account!.Bio;
@@ -29,7 +28,6 @@ public sealed class ProfileEditModel(ArchiveDbContext db, FileStorage storage, A
     public async Task<IActionResult> OnPostAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         if (options.ReadOnly)

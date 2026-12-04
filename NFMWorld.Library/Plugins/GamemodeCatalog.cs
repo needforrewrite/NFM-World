@@ -55,7 +55,6 @@ public static class GamemodeCatalog
         );
 
         if (plugin is null)
-
             return [];
 
         try
@@ -134,7 +133,6 @@ public sealed record GamemodeConfigField(
     public bool IsVisible(Func<string, string?> getValue)
     {
         if (VisibleWhenProperty is not { } property)
-
             return true;
         var matches = getValue(property) is { } value && value == VisibleWhenValue;
 

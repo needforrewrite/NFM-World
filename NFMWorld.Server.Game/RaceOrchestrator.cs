@@ -438,7 +438,6 @@ public class RaceOrchestrator : IDisposable
         foreach (var (_, session) in _sessions)
         {
             if (!session.Clients.TryRemove(clientIndex, out var clientId))
-
                 continue;
             session.LastChat.TryRemove(clientId, out _);
 
@@ -451,7 +450,6 @@ public class RaceOrchestrator : IDisposable
                 lock (session.ChatLock)
                 {
                     if (session.Departures.ContainsKey(clientId))
-
                         return;
                     var reason = _transport.GetDisconnectReason(clientIndex);
 
@@ -463,7 +461,6 @@ public class RaceOrchestrator : IDisposable
                             new S2C_PlayerLeft { PlayerId = info.Id, Reason = reason, Announce = info.Id == clientId };
 
                         if (!session.Departures.TryAdd(info.Id, departure))
-
                             continue;
                         session.PlayerWasted[info.Id] = true;
                         session.Worker?.SetPlayerFrame(info.Id, session.PlayerPositions.GetValueOrDefault(info.Id), true);
@@ -524,7 +521,6 @@ public class RaceOrchestrator : IDisposable
         while (session.PendingImpacts.TryDequeue(out var entry))
         {
             if (!session.RaceStarted || session.ResultsBroadcasted || session.Stage is not { } stage)
-
                 continue;
             var packet = entry.Packet;
             var playerId = packet.PlayerId == Guid.Empty ? entry.Sender : packet.PlayerId;
@@ -532,14 +528,11 @@ public class RaceOrchestrator : IDisposable
             if (!session.PlayerInfos.Values.Any(p => p.Id == playerId
                                                      && (p.Id == entry.Sender || p.IsBot && p.OwnerId == entry.Sender)
             ))
-
                 continue;
             if (session.Departures.ContainsKey(playerId)
                 || !session.PlayerPositions.TryGetValue(playerId, out var position))
-
                 continue;
             if (stage.GetDestructible(packet.Impact.PieceId) is not { IsDestroyed: false } obj)
-
                 continue;
             var velocity = packet.Impact.Velocity;
             var impulse = packet.Impact.Impulse;
@@ -548,19 +541,15 @@ public class RaceOrchestrator : IDisposable
                                                  && Math.Abs((double)v.Z) <= 10_000;
 
             if (!Bounded(velocity) || !Bounded(impulse))
-
                 continue;
             if ((position - obj.Position).LengthNoOverflow() > obj.MaxRadius + 1500)
-
                 continue;
             if (impulse.LengthNoOverflow() > velocity.LengthNoOverflow() * 2 + 20)
-
                 continue;
             var key = (playerId, packet.Impact.PieceId);
             var now = Environment.TickCount64;
 
             if (session.LastImpacts.TryGetValue(key, out var last) && now - last < 150)
-
                 continue;
             session.LastImpacts[key] = now;
             if (stage.DamageObject(packet.Impact) is { } state)
@@ -575,12 +564,10 @@ public class RaceOrchestrator : IDisposable
     private void HandleRaceChat(uint clientIndex, C2S_RaceChat chat)
     {
         if (!TryFindSession(clientIndex, out var session, out var clientId))
-
             return;
         var message = RaceChat.Normalize(chat.Message);
 
         if (message.Length == 0)
-
             return;
 
         lock (session.ChatLock)
@@ -589,14 +576,12 @@ public class RaceOrchestrator : IDisposable
             var spectator = session.Spectators.TryGetValue(clientId, out var identity);
 
             if (spectator ? identity.Muted : player.Id != clientId || player.Banned || player.Muted)
-
                 return;
 
             var senderId = spectator ? identity.PlayerId : clientId;
             var now = Environment.TickCount64;
 
             if (session.LastChat.TryGetValue(senderId, out var last) && now - last < 500)
-
                 return;
             session.LastChat[senderId] = now;
             var watching = spectator || session.PlayerWasted.TryGetValue(clientId, out var wasted) && wasted;
@@ -626,7 +611,6 @@ public class RaceOrchestrator : IDisposable
         var session = _sessions.Values.FirstOrDefault(s => s.MatchKey == chat.MatchKey);
 
         if (session is null)
-
             return;
 
         var packet = new S2C_RaceChat
@@ -638,7 +622,6 @@ public class RaceOrchestrator : IDisposable
         };
 
         if (packet.Message.Length == 0)
-
             return;
 
         lock (session.ChatLock)
@@ -660,13 +643,11 @@ public class RaceOrchestrator : IDisposable
     private static void ReportLiveStateIfDue(RaceSession session)
     {
         if (!session.RaceStarted || session.ResultsBroadcasted)
-
             return;
 
         var now = Environment.TickCount64;
 
         if (now - session.LastLiveReport < LiveReportIntervalMs)
-
             return;
 
         session.LastLiveReport = now;
@@ -746,7 +727,6 @@ public class RaceOrchestrator : IDisposable
         if (session.Stage is not { } stage
             || standing.Checkpoint >= stage.Checkpoints.Count
             || !session.PlayerPositions.TryGetValue(standing.PlayerId, out var position))
-
             return double.PositiveInfinity;
 
         var target = stage.Checkpoints[standing.Checkpoint].Position;
@@ -786,7 +766,6 @@ public class RaceOrchestrator : IDisposable
             var results = Environment.GetEnvironmentVariable("LOBBY_RESULTS_URL");
 
             if (string.IsNullOrEmpty(results) || !Uri.TryCreate(results, UriKind.Absolute, out var resultsUri))
-
                 return;
             endpoint = new Uri(resultsUri.GetLeftPart(UriPartial.Authority) + path).ToString();
         }
@@ -852,10 +831,8 @@ public class RaceOrchestrator : IDisposable
         try
         {
             if (!TryFindSession(clientIndex, out var session, out var clientId))
-
                 return;
             if (session.Departures.ContainsKey(clientId))
-
                 return;
             session.Worker?.QueueClientEvent(clientId, clientEvent.Payload.ToArray());
         }
@@ -881,7 +858,6 @@ public class RaceOrchestrator : IDisposable
         var session = entry.Session;
 
         if (entry.ClientId == Guid.Empty)
-
             return;
 
         lock (session.ChatLock)
@@ -946,7 +922,6 @@ public class RaceOrchestrator : IDisposable
     private void HandlePlayerState(uint clientIndex, C2S_PlayerState playerState)
     {
         if (!TryFindSession(clientIndex, out var session, out var clientId))
-
             return;
 
         // A peer's state is relayed verbatim to the other clients and fed to the physics
@@ -954,7 +929,6 @@ public class RaceOrchestrator : IDisposable
         // freeze every client in the race. Drop the packet rather than pass it on.
 
         if (!IsSanePlayerState(playerState.State))
-
             return;
 
         // An empty id means the sender's own car. Anything else names a player, and a client
@@ -976,7 +950,6 @@ public class RaceOrchestrator : IDisposable
             }
 
             if (!owned)
-
                 return;
 
             reportedId = playerState.PlayerId;
@@ -988,13 +961,11 @@ public class RaceOrchestrator : IDisposable
         var pos = frame.CarPosition;
 
         if (!session.PlayerInfos.Values.Any(p => p.Id == reportedId))
-
             return;
 
         lock (session.ChatLock)
         {
             if (session.Departures.ContainsKey(reportedId))
-
                 return;
             if (!session.WastedTracker.TryUpdate(
                 reportedId,
@@ -1002,7 +973,6 @@ public class RaceOrchestrator : IDisposable
                 frame.TheBitFlags.Wasted,
                 out var newlyWasted
             ))
-
                 return;
             session.PlayerPositions[reportedId] = new f64Vector3(pos.X, pos.Y, pos.Z);
             session.PlayerWasted[reportedId] = frame.TheBitFlags.Wasted;
@@ -1192,7 +1162,6 @@ public class RaceOrchestrator : IDisposable
             // simulates it, under the bot's own player id.
 
             if (playerInfo.IsBot || playerInfo.Banned)
-
                 continue;
 
             var token = Guid.NewGuid();

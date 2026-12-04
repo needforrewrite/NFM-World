@@ -12,7 +12,6 @@ public static class ArchiveMount
     public static void MountIfConfigured(string? archiveUrl)
     {
         if (string.IsNullOrWhiteSpace(archiveUrl))
-
             return;
 
         var baseUri = new Uri(archiveUrl.EndsWith('/') ? archiveUrl : archiveUrl + "/");
@@ -28,12 +27,10 @@ public static class ArchiveMount
             const string prefix = "archive/";
 
             if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-
                 return null;
             var hash = path[prefix.Length..];
 
             if (hash.Length != 64 || !hash.All(Uri.IsHexDigit))
-
                 return null;
 
             try

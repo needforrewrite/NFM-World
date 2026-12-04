@@ -25,14 +25,12 @@ public static class HudText
         var parts = Parse(template).ToArray();
 
         if (parts.All(part => !part.Token))
-
             return _ => template;
         var showsLaps = parts.Any(part => part.Token && part.Text is "lap" or "totalLaps");
 
         return data =>
         {
             if (showsLaps && data.TotalLaps == 0)
-
                 return "";
             var text = new StringBuilder();
             foreach (var part in parts)

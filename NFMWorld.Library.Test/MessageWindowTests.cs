@@ -55,9 +55,10 @@ public class MessageWindowTests
         var message = new MessageWindow();
         var size = new Vector2(800, 600);
         using var mounted = Renderer.Mount(() => Sx.View(
-            style: () => Sx.Styles(width: 800, height: 600),
-            children: message.BuildUi()
-        ));
+                style: () => Sx.Styles(width: 800, height: 600),
+                children: message.BuildUi()
+            )
+        );
         var root = (View)mounted.Root;
         MessageWindow.MessageResult? result = null;
         if (onlyOk)
@@ -130,7 +131,11 @@ public class MessageWindowTests
         );
         const string checkboxLabel = "Don't show this again";
         if (withCheckbox)
-            message.ShowMessageWithCheckbox("Early build", "Warning", checkboxLabel, value =>
+            message.ShowMessageWithCheckbox(
+                "Early build",
+                "Warning",
+                checkboxLabel,
+                value =>
                 {
                     suppressed = value;
                     callbacks++;

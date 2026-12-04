@@ -102,7 +102,6 @@ internal sealed class WorldClientBackend(ShapeBatch sb, ImmediateBatch3D batch3D
                 .Where(image => image.NeedsCache(_graphicsDevice)).ToArray();
 
             if (images.Length == 0)
-
                 return;
 
             // Replace the batch's retained texture before rebuilding a cache it may reference.
@@ -537,7 +536,6 @@ internal sealed class WorldClientBackend(ShapeBatch sb, ImmediateBatch3D batch3D
         public void DrawImageTransformed(IImage image, Vector2 origin, Vector2 axisX, Vector2 axisY, Color tint)
         {
             if (image is not TextureImage img)
-
                 return;
 
             // The caller works in upright image space. Where the backend's textures start at the
@@ -865,7 +863,6 @@ internal sealed class WorldClientBackend(ShapeBatch sb, ImmediateBatch3D batch3D
         public void FillOval(int x, int y, int width, int height)
         {
             if (width == 0 || height == 0)
-
                 return;
             _sb.FillEllipse(
                 new Vector2(x + width / 2f, y + height / 2f),
@@ -884,7 +881,6 @@ internal sealed class WorldClientBackend(ShapeBatch sb, ImmediateBatch3D batch3D
         public void FillPolygon(ReadOnlySpan<int> x, ReadOnlySpan<int> y, int n)
         {
             if (n < 3)
-
                 return;
             BeginPath();
             MoveTo(x[0], y[0]);
@@ -959,7 +955,6 @@ internal class AposShapeSvg : AposShape
     public void SetColorAdjustment(Vector3 multiplier, byte maximumChannel)
     {
         if (_rgbMultiplier == multiplier && _maximumChannel == maximumChannel)
-
             return;
         var adjusted = new ShapeSvg(SvgColorAdjustment.Apply(_markup, multiplier, maximumChannel));
         _shape = adjusted;
