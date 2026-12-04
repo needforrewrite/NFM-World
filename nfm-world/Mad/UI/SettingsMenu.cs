@@ -48,6 +48,8 @@ public class SettingsMenu()
         public Key CycleView { get; set; } = Key.V;
         public Key CarCam { get; set; } = Key.W;
         public Key OpenChat { get; set; } = Key.Y;
+        public Key RadarZoomIn { get; set; } = Key.Oemplus;
+        public Key RadarZoomOut { get; set; } = Key.OemMinus;
 
         /// <summary>
         /// Locks the guidance arrow (and the car cam) onto the opponent in that sidebar slot.
@@ -777,6 +779,8 @@ public class SettingsMenu()
         sw.WriteLine($"key_cycleview {(int)Bindings.CycleView}");
         sw.WriteLine($"key_carcam {(int)Bindings.CarCam}");
         sw.WriteLine($"key_chat {(int)Bindings.OpenChat}");
+        sw.WriteLine($"key_radarzoomin {(int)Bindings.RadarZoomIn}");
+        sw.WriteLine($"key_radarzoomout {(int)Bindings.RadarZoomOut}");
         sw.WriteLine($"key_console {(int)Bindings.ToggleDevConsole}");
         for (var i = 0; i < 10; i++)
             sw.WriteLine($"key_lockslot{i + 1} {(int)Bindings.LockSlots[i]}");
@@ -1052,6 +1056,14 @@ public class SettingsMenu()
                     break;
                 case "key_toggleradar":
                     Bindings.ToggleRadar = (Key)int.Parse(value, CultureInfo.InvariantCulture);
+
+                    break;
+                case "key_radarzoomin":
+                    Bindings.RadarZoomIn = (Key)int.Parse(value, CultureInfo.InvariantCulture);
+
+                    break;
+                case "key_radarzoomout":
+                    Bindings.RadarZoomOut = (Key)int.Parse(value, CultureInfo.InvariantCulture);
 
                     break;
                 case "key_togglehud":
@@ -1395,6 +1407,8 @@ public class SettingsMenu()
                     : prop.Name switch
                     {
                         nameof(KeyBindings.OpenChat) => "Open Chat",
+                        nameof(KeyBindings.RadarZoomIn) => "Radar Zoom In",
+                        nameof(KeyBindings.RadarZoomOut) => "Radar Zoom Out",
                         nameof(KeyBindings.ToggleHud) => "Toggle HUD",
                         nameof(KeyBindings.CarCam) => "Car Cam",
                         string n when n.StartsWith("GamemodeAction") => $"Gamemode Action {n["GamemodeAction".Length..]}",

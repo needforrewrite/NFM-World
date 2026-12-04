@@ -10,7 +10,7 @@ namespace NFMWorld.UI.Hud.WorldSkin;
 internal sealed class WorldRadar : Component
 {
     public const float Size = 164;
-    private const float Range = 6000;
+    private static float Range => RadarZoom.Range;
 
     private readonly IHudData _race;
 

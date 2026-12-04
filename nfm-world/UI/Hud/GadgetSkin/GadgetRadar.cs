@@ -11,7 +11,7 @@ namespace NFMWorld.UI.Hud.GadgetSkin;
 /// </summary>
 internal static class GadgetRadar
 {
-    public const float Range = 6000;
+    private static float Range => RadarZoom.Range;
 
     public static void Draw(GadgetHud hud, IHudData race, Vector2 center, float screenSize)
     {

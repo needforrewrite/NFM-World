@@ -1,5 +1,6 @@
 using NFMWorld.DriverInterface;
 using NFMWorld.UI;
+using NFMWorld.UI.Hud;
 using NFMWorldLibrary;
 
 namespace NFMWorld.Gameplay;
@@ -120,6 +121,12 @@ public sealed class RaceInputController
 
         if (firstPress && key == bindings.ToggleSFX)
             SettingsMenu.ToggleSfxMute();
+
+        if (firstPress && key == bindings.RadarZoomIn)
+            RadarZoom.ZoomIn();
+
+        if (firstPress && key == bindings.RadarZoomOut)
+            RadarZoom.ZoomOut();
 
         if (control is null)
 
