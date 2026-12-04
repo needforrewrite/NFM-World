@@ -32,7 +32,6 @@
     <ItemGroup>
         <Compile Include="..\NFMWorld.Updater\Shared\*.cs;..\NFMWorld.Updater\*.cs" Exclude="..\NFMWorld.Updater\Program.cs" Link="Updates\%(Filename)%(Extension)" />
         <Compile Include="..\nfm-world\Mad\Gameplay\MenuHistory.cs" Link="MenuHistory.cs"/>
-        <Compile Include="..\nfm-world\Mad\UI\StageEditor\StagePlacementWriter.cs" Link="StagePlacementWriter.cs"/>
         <Compile Include="..\nfm-world\Mad\UI\StageEditor\StageSourceMerge.cs" Link="StageSourceMerge.cs"/>
         <Compile Include="..\nfm-world\Content\LoadingWork.cs" Link="LoadingWork.cs"/>
         <Compile Include="..\nfm-world\UI\Routes\AccountView.cs" Link="AccountView.cs"/>

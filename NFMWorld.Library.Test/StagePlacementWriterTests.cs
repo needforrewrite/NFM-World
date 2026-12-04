@@ -1,4 +1,3 @@
-using NFMWorld.UI;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Rad;
@@ -47,12 +46,15 @@ public class StagePlacementWriterTests
 
         try
         {
-            var stage = StageLoader.FromLines("test", [
-                "fset(10,12,34,199.5,90)pt // inside line",
-                "set(10,52,34,90)pr",
-                "set(10,90,34,90)nfmw_SequenceStart",
-                "set(10,130,34,90)sequencestart"
-            ]);
+            var stage = StageLoader.FromLines(
+                "test",
+                [
+                    "fset(10,12,34,199.5,90)pt // inside line",
+                    "set(10,52,34,90)pr",
+                    "set(10,90,34,90)nfmw_SequenceStart",
+                    "set(10,130,34,90)sequencestart"
+                ]
+            );
             using var text = new StringWriter();
             var writer = new StagePlacementWriter(text, false, false);
             writer.Write(stage.pieces[0] with { NodeKind = AiNodeKind.FixRoadStart });
