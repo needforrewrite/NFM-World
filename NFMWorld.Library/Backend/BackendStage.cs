@@ -397,7 +397,7 @@ public partial class BackendStage
         }
 
         return new StartTransform(
-            new f64Vector3(x, y, z),
+            f64Vector3.FromDouble(x, y, z),
             new f64Euler(
                 f64AngleSingle.FromDegrees((fix64)yaw),
                 f64AngleSingle.FromDegrees((fix64)pitch),

@@ -250,8 +250,8 @@ public sealed class ClosingWalls
                 box = new Rad3dBoxDef(
                     Xy: 90,
                     Zy: 0,
-                    Radius: new f64Vector3(600, 7100, length),
-                    Translation: new f64Vector3((double)Right + 500, -5000, length + def.Offset - 2400),
+                    Radius: f64Vector3.FromDouble(600, 7100, length),
+                    Translation: f64Vector3.FromDouble((double)Right + 500, -5000, length + def.Offset - 2400),
                     SurfaceType: SurfaceType.Road,
                     Damage: 1,
                     NotWall: false,
@@ -263,8 +263,8 @@ public sealed class ClosingWalls
                 box = new Rad3dBoxDef(
                     Xy: -90,
                     Zy: 0,
-                    Radius: new f64Vector3(600, 7100, length),
-                    Translation: new f64Vector3((double)Left - 500, -5000, length + def.Offset - 2400),
+                    Radius: f64Vector3.FromDouble(600, 7100, length),
+                    Translation: f64Vector3.FromDouble((double)Left - 500, -5000, length + def.Offset - 2400),
                     SurfaceType: SurfaceType.Road,
                     Damage: 1,
                     NotWall: false,
@@ -276,8 +276,8 @@ public sealed class ClosingWalls
                 box = new Rad3dBoxDef(
                     Xy: 0,
                     Zy: 90,
-                    Radius: new f64Vector3(length, 7100, 600),
-                    Translation: new f64Vector3(length + def.Offset - 2400, -5000, (double)Top + 500),
+                    Radius: f64Vector3.FromDouble(length, 7100, 600),
+                    Translation: f64Vector3.FromDouble(length + def.Offset - 2400, -5000, (double)Top + 500),
                     SurfaceType: SurfaceType.Road,
                     Damage: 1,
                     NotWall: false,
@@ -289,8 +289,8 @@ public sealed class ClosingWalls
                 box = new Rad3dBoxDef(
                     Xy: 180,
                     Zy: -90,
-                    Radius: new f64Vector3(length, 7100, 600),
-                    Translation: new f64Vector3(length + def.Offset - 2400, -5000, (double)Bottom - 500),
+                    Radius: f64Vector3.FromDouble(length, 7100, 600),
+                    Translation: f64Vector3.FromDouble(length + def.Offset - 2400, -5000, (double)Bottom - 500),
                     SurfaceType: SurfaceType.Road,
                     Damage: 1,
                     NotWall: false,

@@ -255,7 +255,7 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
 
     /// <summary>The angle of a direction vector, in the same convention as <see cref="Heading"/>.</summary>
     private static fix64 Direction(fix64 dx, fix64 dz)
-        => FixedMath.Atan2(dz, dx) * ((fix64)180 / FixedMath.PI);
+        => FixedMath.Atan2(dz, dx) * ((fix64)180 / fix64.Pi);
 
     /// <summary>
     /// The heading that points from the car at (x, z), in the same convention as

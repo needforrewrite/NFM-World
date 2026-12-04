@@ -3,7 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using FixedMathSharp;
-using FixedMathSharp.Utility;
+using FixedMathSharp.Random;
 using Maxine.Extensions.Collections;
 using NFMWorld.PluginSystem;
 using NFMWorldLibrary.Backend;
@@ -2232,13 +2232,13 @@ public partial class CarPhysics
 
             if (used == 3)
             {
-                terrainNormal = f64Vector3.Cross(wheelpos[1] - wheelpos[0], wheelpos[2] - wheelpos[0]).Normal;
+                terrainNormal = f64Vector3.Cross(wheelpos[1] - wheelpos[0], wheelpos[2] - wheelpos[0]).Normalized;
             }
             else
             {
-                var terrainNormal1 = f64Vector3.Cross(wheelpos[1] - wheelpos[0], wheelpos[2] - wheelpos[0]).Normal;
-                var terrainNormal2 = f64Vector3.Cross(wheelpos[3] - wheelpos[1], wheelpos[2] - wheelpos[1]).Normal;
-                terrainNormal = (terrainNormal1 + terrainNormal2).Normal;
+                var terrainNormal1 = f64Vector3.Cross(wheelpos[1] - wheelpos[0], wheelpos[2] - wheelpos[0]).Normalized;
+                var terrainNormal2 = f64Vector3.Cross(wheelpos[3] - wheelpos[1], wheelpos[2] - wheelpos[1]).Normalized;
+                terrainNormal = (terrainNormal1 + terrainNormal2).Normalized;
             }
 
             // Rotation order: Rx(Pxy)·Rz(Pzy)·Ry(Xz) applied to up=(0,-1,0):

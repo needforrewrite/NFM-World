@@ -441,7 +441,7 @@ public sealed partial class ClassicAi
 
         var distance = Distance10(car.Position.X, car.Position.Z, target.Position.X, target.Position.Z);
         var lead = (distance / (fix64)2) * _driver.LeadAhead;
-        var travel = Heading(target) * (FixedMath.PI / (fix64)180);
+        var travel = Heading(target) * (fix64.Pi / (fix64)180);
         var aimX = target.Position.X - (lead * FixedMath.Sin(travel));
         var aimZ = target.Position.Z + (lead * FixedMath.Cos(travel));
 

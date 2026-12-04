@@ -148,8 +148,8 @@ public sealed class ElStupidoAi(ClientSidePlayer player, string aiId, BaseClient
         var rightAngle = currentHeading + (fix64)90;
         const int sampleDistance = 500;
 
-        var leftRadians = leftAngle * FixedMath.PI / (fix64)180;
-        var rightRadians = rightAngle * FixedMath.PI / (fix64)180;
+        var leftRadians = leftAngle * fix64.Pi / (fix64)180;
+        var rightRadians = rightAngle * fix64.Pi / (fix64)180;
 
         var leftX = car.Position.X + (FixedMath.Sin(leftRadians) * sampleDistance);
         var leftZ = car.Position.Z + (FixedMath.Cos(leftRadians) * sampleDistance);
@@ -170,7 +170,7 @@ public sealed class ElStupidoAi(ClientSidePlayer player, string aiId, BaseClient
         var dx = position.X - car.Position.X;
         var dz = position.Z - car.Position.Z;
         var angleRadians = FixedMath.Atan2(dx, dz);
-        var angleDegrees = angleRadians * ((fix64)180 / FixedMath.PI);
+        var angleDegrees = angleRadians * ((fix64)180 / fix64.Pi);
         _pan = -angleDegrees;
     }
 

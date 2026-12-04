@@ -978,7 +978,7 @@ namespace NFMWorldLibrary.Collision
 
             for (int i = 0; i < normals?.Count; i++)
             {
-                normals[i] = normals[i].Normalized();
+                normals[i] = normals[i].Normalized;
             }
         }
 
@@ -998,7 +998,7 @@ namespace NFMWorldLibrary.Collision
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static f64Vector3 Normal(f64Vector3 v0, f64Vector3 v1, f64Vector3 v2)
         {
-            return Cross(v1 - v0, v2 - v0).Normalized();
+            return Cross(v1 - v0, v2 - v0).Normalized;
         }
 
         /// <summary>

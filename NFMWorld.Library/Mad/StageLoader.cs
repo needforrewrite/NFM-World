@@ -682,7 +682,7 @@ public partial class StageLoader
                     var obj = new PiecePlacement(
                         PiecePlacementType.CollisionObject,
                         set,
-                        new f64Vector3(
+                        f64Vector3.FromDouble(
                             Utility.GetInt(setPrefix, line, 1),
                             setheight,
                             Utility.GetInt(setPrefix, line, 2)
@@ -813,7 +813,7 @@ public partial class StageLoader
                     var obj = new PiecePlacement(
                         PiecePlacementType.CheckPoint,
                         mesh,
-                        new f64Vector3(
+                        f64Vector3.FromDouble(
                             Utility.GetInt(chkPrefix, line, 1),
                             chkheight,
                             Utility.GetInt(chkPrefix, line, 2)
@@ -1142,8 +1142,8 @@ public partial class StageLoader
 
                     walls.Add(
                         new Rad3dBoxDef(
-                            Translation: new f64Vector3(o + 500, -5000, (long)n * 4800 / 2 + p - 2400),
-                            Radius: new f64Vector3(600, 7100, (long)n * 4800 / 2),
+                            Translation: f64Vector3.FromDouble(o + 500, -5000, (long)n * 4800 / 2 + p - 2400),
+                            Radius: f64Vector3.FromDouble(600, 7100, (long)n * 4800 / 2),
                             Xy: 90,
                             Zy: 0,
                             SurfaceType: 0,
@@ -1182,8 +1182,8 @@ public partial class StageLoader
 
                     walls.Add(
                         new Rad3dBoxDef(
-                            Translation: new f64Vector3(o - 500, -5000, (long)n * 4800 / 2 + p - 2400),
-                            Radius: new f64Vector3(600, 7100, (long)n * 4800 / 2),
+                            Translation: f64Vector3.FromDouble(o - 500, -5000, (long)n * 4800 / 2 + p - 2400),
+                            Radius: f64Vector3.FromDouble(600, 7100, (long)n * 4800 / 2),
                             Xy: -90,
                             Zy: 0,
                             SurfaceType: 0,
@@ -1222,8 +1222,8 @@ public partial class StageLoader
 
                     walls.Add(
                         new Rad3dBoxDef(
-                            Translation: new f64Vector3((long)n * 4800 / 2 + p - 2400, -5000, o + 500),
-                            Radius: new f64Vector3((long)n * 4800 / 2, 7100, 600),
+                            Translation: f64Vector3.FromDouble((long)n * 4800 / 2 + p - 2400, -5000, o + 500),
+                            Radius: f64Vector3.FromDouble((long)n * 4800 / 2, 7100, 600),
                             Xy: 0,
                             Zy: 90,
                             SurfaceType: 0,
@@ -1262,8 +1262,8 @@ public partial class StageLoader
 
                     walls.Add(
                         new Rad3dBoxDef(
-                            Translation: new f64Vector3((long)n * 4800 / 2 + p - 2400, -5000, o - 500),
-                            Radius: new f64Vector3((long)n * 4800 / 2, 7100, 600),
+                            Translation: f64Vector3.FromDouble((long)n * 4800 / 2 + p - 2400, -5000, o - 500),
+                            Radius: f64Vector3.FromDouble((long)n * 4800 / 2, 7100, 600),
                             Xy: 180,
                             Zy: -90,
                             SurfaceType: 0,
