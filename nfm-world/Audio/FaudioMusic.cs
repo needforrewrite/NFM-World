@@ -20,6 +20,8 @@ namespace NFMWorld.Audio;
 public sealed class FaudioMusic : IRadicalMusic
 {
     private readonly DecodeResult _decoded;
+    private readonly float _normalizationGain = 1f;
+    private float _volume = IRadicalMusic.CurrentVolume;
 
     /// <summary>
     /// Whether this instance holds decodable audio. Cleared by <see cref="Dispose"/> so that a
@@ -104,6 +106,10 @@ public sealed class FaudioMusic : IRadicalMusic
                 _hasStretchedPcm = true;
             }
 
+            var loudness = new MusicLoudness(result.SampleRate, (int)result.Channels);
+            var pcm = PcmToPlay;
+            loudness.AddPcm16(pcm.AsSpan(0, pcm.Count));
+            _normalizationGain = loudness.GetGain();
             _readable = true;
         }
         catch (Exception e)
@@ -216,7 +222,8 @@ public sealed class FaudioMusic : IRadicalMusic
             return;
         }
 
-        FAudio.FAudioVoice_SetVolume(_voice, IRadicalMusic.CurrentVolume, 0);
+        _volume = IRadicalMusic.CurrentVolume;
+        ApplyVolume();
         ApplyFreqMultiplier();
 
         FAudio.FAudioSourceVoice_Start(_voice, 0, 0);
@@ -268,25 +275,16 @@ public sealed class FaudioMusic : IRadicalMusic
 
     public void SetVolume(float vol)
     {
-        IRadicalMusic.CurrentVolume = vol;
+        IRadicalMusic.CurrentVolume = _volume = vol;
 
-        if (_voice == IntPtr.Zero)
-
-            return;
-
-        FAudio.FAudioVoice_SetVolume(_voice, vol, 0);
+        if (_voice != IntPtr.Zero)
+            ApplyVolume();
     }
 
-    public float GetVolume()
-    {
-        if (_voice == IntPtr.Zero)
+    public float GetVolume() => _voice == IntPtr.Zero ? 0f : _volume;
 
-            return 0f;
-
-        FAudio.FAudioVoice_GetVolume(_voice, out var volume);
-
-        return volume;
-    }
+    private void ApplyVolume() =>
+        FAudio.FAudioVoice_SetVolume(_voice, _volume * _normalizationGain, 0);
 
     /// <summary>
     /// Sets the playback rate multiplier. FAudio's frequency ratio is already linear, so the

@@ -42,24 +42,32 @@ public static class AudioDecoder
     /// </summary>
     public static DecodeResult DecodeTrack(Stream stream, string extension)
     {
-        extension = extension.ToLowerInvariant();
-
-        if (extension is ".zip" or ".zipo" or ".radq")
+        if (IsTrackContainer(extension))
         {
-            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
-            var entry = archive.Entries.FirstOrDefault()
-                        ?? throw new InvalidDataException("ZIP container is empty.");
-            using var entryStream = entry.Open();
-            using var copy = new MemoryStream();
-            entryStream.CopyTo(copy);
-            copy.Position = 0;
+            using var track = OpenContainedTrack(stream, out var innerExtension);
 
-            return DecodeTrack(copy, Path.GetExtension(entry.Name));
+            return DecodeTrack(track, innerExtension);
         }
 
         return TrackerDecoder.IsTrackerFormat(extension)
             ? TrackerDecoder.Decode(stream)
             : Decode(stream, extension);
+    }
+
+    internal static bool IsTrackContainer(string extension)
+        => extension.ToLowerInvariant() is ".zip" or ".zipo" or ".radq";
+
+    internal static MemoryStream OpenContainedTrack(Stream stream, out string extension)
+    {
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
+        var entry = archive.Entries.FirstOrDefault() ?? throw new InvalidDataException("ZIP container is empty.");
+        extension = Path.GetExtension(entry.Name);
+        using var entryStream = entry.Open();
+        var track = new MemoryStream();
+        entryStream.CopyTo(track);
+        track.Position = 0;
+
+        return track;
     }
 
     /// <summary>
