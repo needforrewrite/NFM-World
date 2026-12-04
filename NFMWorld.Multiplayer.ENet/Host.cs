@@ -160,7 +160,7 @@ public sealed class Host : IDisposable
 
         if (peerLimit < 0 || peerLimit > MaximumPeerId)
             throw new ArgumentOutOfRangeException(nameof(peerLimit));
-        throwIfChannelsExceeded(channelLimit);
+        ThrowIfChannelsExceeded(channelLimit);
 
         if (channelLimit != 0 && (channelLimit < MinimumChannelCount || channelLimit > MaximumChannelCount))
             channelLimit = channelLimit < MinimumChannelCount ? MinimumChannelCount : MaximumChannelCount;
