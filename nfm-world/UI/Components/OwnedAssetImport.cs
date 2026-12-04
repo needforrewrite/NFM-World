@@ -54,8 +54,11 @@ internal static class OwnedAssetImport
 
             var type = kind();
             var currentSession = session();
-            bool IsCurrent() => isOpen() && session() == currentSession && kind() == type
-                                && manager.ActiveAccount?.Token == account.Token;
+            bool IsCurrent() => isOpen()
+                                && session() == currentSession
+                                && kind() == type
+                                && manager.ActiveAccount?.Token
+                                == account.Token;
 
             using var loading = LoadingWork.Begin(download ? "Importing upload..." : "Loading your uploads...");
             busy.Value = true;
@@ -66,7 +69,6 @@ internal static class OwnedAssetImport
                 if (download)
                 {
                     if (loadedKind.Value != type || listedFor != account.Token || selection.Value < 0)
-
                         throw new InvalidOperationException("Load your uploads and select one to import.");
                     var asset = uploads.Value[selection.Value];
                     var name = FileName(localName(), asset);
@@ -111,17 +113,21 @@ internal static class OwnedAssetImport
             style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 6),
             children: [
                 Button.Create(() => "BROWSE MY ARCHIVE UPLOADS", () => _ = RunAsync(false)),
-                Sx.Show(() => loadedKind.Value == kind() && uploads.Value.Count > 0, () =>
+                Sx.Show(
+                    () => loadedKind.Value == kind() && uploads.Value.Count > 0,
+                    () =>
                     Controls.Dropdown(
                         () => uploads.Value.Select(a => $"{a.Name} (#{a.Id})").Prepend("Start from scratch").ToArray(),
                         () => selection.Value + 1,
                         index => selection.Value = index - 1
                     )
                 ),
-                Sx.Show(() => status.Value.Length > 0, () => Sx.Text(
-                    style: () => Sx.WrappingText(fontSize: 12),
-                    text: () => status.Value
-                )
+                Sx.Show(
+                    () => status.Value.Length > 0,
+                    () => Sx.Text(
+                        style: () => Sx.WrappingText(fontSize: 12),
+                        text: () => status.Value
+                    )
                 ),
                 footer(() => !HasSelection() ? "CREATE" : busy.Value ? "IMPORTING..." : "IMPORT LOCAL COPY", Submit)
             ]
@@ -130,9 +136,13 @@ internal static class OwnedAssetImport
 
     private static string FileName(string preferredName, OwnedAsset asset)
     {
-        static bool IsValid(string name) => name.Length > 0 && name.Length <= 120
-                                            && !name.EndsWith('.') && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
-                                            && !name.Contains('/') && !name.Contains('\\') && !name.Contains(':');
+        static bool IsValid(string name) => name.Length > 0
+                                            && name.Length <= 120
+                                            && !name.EndsWith('.')
+                                            && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+                                            && !name.Contains('/')
+                                            && !name.Contains('\\')
+                                            && !name.Contains(':');
 
         var name = preferredName.Trim();
 
@@ -144,7 +154,6 @@ internal static class OwnedAssetImport
         }
 
         if (!IsValid(name))
-
             throw new InvalidOperationException("Enter a valid local file name.");
 
         return name;

@@ -71,7 +71,6 @@ internal static class Deflate
         while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
         {
             if (output.Length + read > maxOutputBytes)
-
                 throw new InvalidDataException($"Decompressed payload exceeds {maxOutputBytes} bytes");
             output.Write(buffer, 0, read);
         }

@@ -304,7 +304,8 @@ public partial class StageEditorPhase
 
         var relative = name.Replace('\\', '/');
 
-        if (Path.IsPathRooted(relative) || relative.Contains(':')
+        if (Path.IsPathRooted(relative)
+            || relative.Contains(':')
             || relative.Split('/').Any(part => part.TrimEnd(' ') is "" or "." or ".."
                                                || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
             ))
@@ -726,7 +727,6 @@ public partial class StageEditorPhase
             if (!result.Ok)
             {
                 if (strict)
-
                     throw new IOException($"Could not load stage part '{reference}': {result.Error}");
                 Logging.Warning($"Could not prepare stage part '{reference}': {result.Error}");
 
@@ -800,15 +800,16 @@ public partial class StageEditorPhase
     {
         var path = $"data/stages/user/{stageFileName}.txt";
 
-        if (importedStage is not null && (VFS.FileExists(path) || _openingStages.Contains(stageFileName)
-                                          || _tabs.Any(
-                                              tab => string.Equals(
-                                                  tab.StageFileName,
-                                                  stageFileName,
-                                                  StringComparison.OrdinalIgnoreCase
-                                              )
-                                          )))
-
+        if (importedStage is not null
+            && (VFS.FileExists(path)
+                || _openingStages.Contains(stageFileName)
+                || _tabs.Any(
+                    tab => string.Equals(
+                        tab.StageFileName,
+                        stageFileName,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )))
             throw new IOException(
                 $"A local stage named '{stageFileName}' already exists. Enter another stage name to import a copy."
             );
@@ -841,7 +842,6 @@ public partial class StageEditorPhase
         if (!_openingStages.Add(stageFileName))
         {
             if (sourceEdit is not null)
-
                 throw new InvalidOperationException("This stage is already loading.");
 
             return;
@@ -878,13 +878,15 @@ public partial class StageEditorPhase
                 tab.PreservedDirectives.AddRange(directives);
             }
 
-            tab.Stage = await Task.Run(() =>
+            tab.Stage = await Task.Run(
+                () =>
                 {
                     var id = $"user/{stageFileName}";
                     var loader = importedStage ?? (source is null ? null : StageLoader.FromLines(id, source.Split('\n')));
 
                     return new BackendStage(id, loader, throwOnError: true);
-                }, token
+                },
+                token
             );
             await LoadingWork.NextFrame;
             token.ThrowIfCancellationRequested();
@@ -926,7 +928,6 @@ public partial class StageEditorPhase
             }
 
             if (sourceEdit is { } edit && !ReferenceEquals(ActiveTab, edit.Document))
-
                 throw new InvalidOperationException("The stage changed while the code was loading.");
 
             previousEnvironment = ActiveTab;
@@ -1161,7 +1162,6 @@ public partial class StageEditorPhase
                 ApplyTabWorldValuesToWorld();
 
             if (importedStage is not null || sourceEdit is not null)
-
                 throw;
 
             if (_editorDisposed || ex is OperationCanceledException)
@@ -1198,7 +1198,9 @@ public partial class StageEditorPhase
         {
             var part = placement.Object;
 
-            if (placement.Type == PiecePlacementType.Pile || placement.IsWall || stockParts.Contains(part.FileName)
+            if (placement.Type == PiecePlacementType.Pile
+                || placement.IsWall
+                || stockParts.Contains(part.FileName)
                 || !embedded.Add(part))
 
                 continue;
@@ -1219,7 +1221,6 @@ public partial class StageEditorPhase
         var extension = Path.GetExtension(path);
 
         if (extension.Length is < 2 or > 12 || !extension.Skip(1).All(char.IsAsciiLetterOrDigit))
-
             throw new InvalidDataException("The embedded soundtrack has an invalid file extension.");
         var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
         var local = $"custom/archive-{hash}{extension.ToLowerInvariant()}";

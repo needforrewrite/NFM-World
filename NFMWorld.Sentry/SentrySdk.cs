@@ -27,14 +27,12 @@ public static class SentrySdk
         lock (InitLock)
         {
             if (_initialized)
-
                 throw new InvalidOperationException("SentrySdk.Init has already been called");
 
             var options = new SentryOptions();
             configure(options);
 
             if (string.IsNullOrWhiteSpace(options.Dsn))
-
                 throw new ArgumentException("Sentry DSN must be configured");
 
             _options = options;

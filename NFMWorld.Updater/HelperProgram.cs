@@ -18,7 +18,6 @@ internal static class HelperProgram
 
             if (InstallLayout.IsWithin(root, InstallLayout.CanonicalRoot(temp))
                 || InstallLayout.Hash(helper) != old.Files[InstallLayout.Helper(options.Rid)])
-
                 throw new InvalidDataException("Run the verified updater from outside the game installation.");
             using var game = Attach(options.GamePid, executable);
             using var launcher = options.LauncherPid is int pid ? Attach(pid, executable) : null;
@@ -41,7 +40,6 @@ internal static class HelperProgram
                         if (candidate?.Tag
                             != options
                             .Target)
-
                             throw new InvalidDataException("The release changed. Check for updates again.");
                         await PackageStaging.Download(client, candidate, archive, Status, ct);
 
@@ -127,7 +125,6 @@ internal static class HelperProgram
                 deadline.ThrowIfCancellationRequested();
 
                 if (command.IsCompletedSuccessfully && command.Result is not (null or "CANCEL"))
-
                     throw new InvalidDataException("Unexpected updater command before verification.");
 
                 return null;
@@ -198,14 +195,12 @@ internal static class HelperProgram
             // Unix cannot report the exit code of a process that is not our child.
 
             if (OperatingSystem.IsWindows() && (game.ExitCode != 0 || launcher is { ExitCode: not 0 }))
-
                 throw new IOException("The game did not exit cleanly.");
             using var lease = InstallLayout.Lease(prefix, exclusive: true);
 
             progress.Report("Checking the installation...", null);
 
             if (InstallLayout.CanonicalRoot(root) != root)
-
                 throw new IOException("The installation moved during the update.");
             InstallLayout.VerifyStartup(root, options.Current, options.Rid);
             var old = InstallLayout.VerifyInstall(root, options.Current, options.Rid);
@@ -261,7 +256,6 @@ internal static class HelperProgram
                     & (FileAttributes.ReparsePoint
                        | FileAttributes.Directory))
                 != 0)
-
                 throw new IOException("Updater log is unavailable.");
             File.AppendAllText(prefix + ".log", $"{DateTimeOffset.UtcNow:u} {text}{Environment.NewLine}");
         }
@@ -318,7 +312,6 @@ internal static class HelperProgram
                 )
                 || !string.Equals(Path.GetFileName(path), Path.GetFileName(executable), InstallLayout.PathComparison)
                 || process.HasExited)
-
                 throw new InvalidDataException("The game process is not running from this installation.");
 
             return process;
@@ -354,7 +347,6 @@ internal static class HelperProgram
                     || flag is not ("--release-url" or "--update-path" or "--current-tag" or "--target-tag"
                     or "--rid" or "--game-pid" or "--launcher-pid" or "--working-directory")
                     || !fields.TryAdd(flag, args[i + 1]))
-
                     throw new InvalidDataException("Invalid updater arguments.");
             }
 
@@ -365,7 +357,6 @@ internal static class HelperProgram
                 || target <= current
                 || Required("--rid") != ReleaseChannel.ProcessRid
                 || !Path.IsPathFullyQualified(Required("--working-directory")))
-
                 throw new InvalidDataException("Invalid updater arguments.");
             int game = Pid("--game-pid");
             int? launcher = fields.ContainsKey("--launcher-pid") ? Pid("--launcher-pid") : null;
@@ -374,7 +365,6 @@ internal static class HelperProgram
                 && (!OperatingSystem.IsWindows()
                     || launcher
                     == game))
-
                 throw new InvalidDataException("Invalid launcher PID.");
 
             return new(

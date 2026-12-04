@@ -45,7 +45,6 @@ public class StageSelectPhase : StageSelectionPhase
         _stageNames = MenuPreferences.GetStageNames(VFS);
 
         if (_allStages.Length == 0)
-
             throw new DirectoryNotFoundException(
                 "No playable stages were found in data/stages. Check that the game assets are installed."
             );

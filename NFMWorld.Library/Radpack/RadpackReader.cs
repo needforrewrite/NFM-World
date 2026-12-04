@@ -62,7 +62,6 @@ public static class RadpackReader
         }
 
         if (asset.Metadata.Type != expected)
-
             throw new InvalidDataException($"'{description}' is a {asset.Metadata.Type}, not a {expected}.");
 
         return asset;

@@ -32,7 +32,6 @@ internal sealed class InstallProgress : IDisposable
         try
         {
             if (!installed.Files.TryGetValue(relative, out var expected))
-
                 throw new InvalidDataException("The SDL library is missing from the installation manifest.");
 
             _runtime = InstallLayout.CreateTempOutside(root, "nfmw-update-ui-");
@@ -40,7 +39,6 @@ internal sealed class InstallProgress : IDisposable
             File.Copy(InstallLayout.CheckedPath(root, relative), path);
 
             if (InstallLayout.Hash(path) != expected)
-
                 throw new InvalidDataException("The installed SDL library failed verification.");
 
             library = path;

@@ -32,7 +32,6 @@ internal static class PackageStaging
                     || (next.AbsoluteUri != candidate.Url.AbsoluteUri
                         && next
                         .Host is not ("release-assets.githubusercontent.com" or "objects.githubusercontent.com")))
-
                     throw new InvalidDataException("Unexpected download redirect.");
                 url = next;
 
@@ -42,7 +41,6 @@ internal static class PackageStaging
             response.EnsureSuccessStatusCode();
 
             if (response.Content.Headers.ContentLength is long length && length != candidate.Size)
-
                 throw new InvalidDataException("Download size does not match the release.");
             await using var input = await response.Content.ReadAsStreamAsync(ct);
             await using var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true);
@@ -57,7 +55,6 @@ internal static class PackageStaging
                 received += count;
 
                 if (received > candidate.Size)
-
                     throw new InvalidDataException("Download exceeds its expected size.");
                 hash.AppendData(buffer.AsSpan(0, count));
                 await output.WriteAsync(buffer.AsMemory(0, count), ct);
@@ -72,7 +69,6 @@ internal static class PackageStaging
             status("VERIFY");
 
             if (received != candidate.Size || Convert.ToHexStringLower(hash.GetHashAndReset()) != candidate.Hash)
-
                 throw new InvalidDataException("Download failed SHA-256 verification or was incomplete.");
 
             return;
@@ -102,7 +98,6 @@ internal static class PackageStaging
                 if ((entry.ExternalAttributes & (int)(FileAttributes.ReparsePoint | FileAttributes.Device)) != 0
                     || (mode != 0 && mode != (dir ? 0x4000 : 0x8000))
                     || (!dir && (entry.ExternalAttributes & (int)FileAttributes.Directory) != 0))
-
                     throw new InvalidDataException($"Unsupported ZIP member: {entry.FullName}");
                 using var data = entry.Open();
                 await ExtractEntry(entry.FullName, dir, entry.Length, data, null);
@@ -116,7 +111,6 @@ internal static class PackageStaging
             while (await tar.GetNextEntryAsync(cancellationToken: ct) is { } entry)
             {
                 if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.Directory))
-
                     throw new InvalidDataException($"Unsupported TAR member: {entry.Name}");
                 await ExtractEntry(
                     entry.Name,
@@ -134,7 +128,6 @@ internal static class PackageStaging
             || manifest.Files.Any(
                 p => !hashes.TryGetValue(p.Key, out var hash) || hash != p.Value
             ))
-
             throw new InvalidDataException("Archive contents do not match the installation inventory.");
 
         if (rid != "win-x64" && !OperatingSystem.IsWindows())
@@ -142,7 +135,6 @@ internal static class PackageStaging
             foreach (var file in new[] { InstallLayout.Apphost(rid), InstallLayout.Helper(rid) })
 
                 if ((File.GetUnixFileMode(InstallLayout.CheckedPath(root, file)) & UnixFileMode.UserExecute) == 0)
-
                     throw new InvalidDataException($"Archive apphost is not executable: {file}");
 
         return manifest;
@@ -158,7 +150,6 @@ internal static class PackageStaging
                 || declared > (4L << 30) - total
                 || (path == InstallLayout.Manifest && (directory || declared > InstallLayout.MaxManifest))
                 || InstallLayout.Protected(path))
-
                 throw new InvalidDataException($"Archive limits or protected path: {path}");
             paths.Add(path, directory);
             var destination = InstallLayout.CheckedPath(root, path, directory);
@@ -166,7 +157,6 @@ internal static class PackageStaging
             if (directory)
             {
                 if (declared != 0)
-
                     throw new InvalidDataException("Directory entry contains data.");
                 Directory.CreateDirectory(destination);
 
@@ -191,14 +181,12 @@ internal static class PackageStaging
                     actual += bytes;
 
                     if (actual > declared)
-
                         throw new InvalidDataException("Archive member exceeds its declared size.");
                     hasher.AppendData(buffer.AsSpan(0, bytes));
                     await output.WriteAsync(buffer.AsMemory(0, bytes), ct);
                 }
 
                 if (actual != declared)
-
                     throw new InvalidDataException("Truncated archive member.");
                 total += actual;
             }

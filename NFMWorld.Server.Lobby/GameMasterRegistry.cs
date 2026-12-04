@@ -61,7 +61,6 @@ public class GameMasterRegistry : IDisposable
             ResolveAndAdd(domain.Trim());
 
         if (_masters.Count == 0)
-
             throw new InvalidOperationException(
                 "No Game Masters could be resolved. Check GAME_MASTER_DOMAINS configuration."
             );
@@ -144,7 +143,6 @@ public class GameMasterRegistry : IDisposable
             var healthy = _masters.Where(m => m.IsHealthy).ToList();
 
             if (healthy.Count == 0)
-
                 throw new InvalidOperationException("No healthy Game Masters available.");
 
             _roundRobinIndex = (_roundRobinIndex + 1) % healthy.Count;

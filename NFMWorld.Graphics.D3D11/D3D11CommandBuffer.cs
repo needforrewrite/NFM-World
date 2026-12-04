@@ -365,7 +365,6 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
         {
             // The swapchain's constructor guarantees a back buffer view, so this is a belt-and-braces
             // check that turns a would-be null dereference into a sentence.
-
             throw new InvalidOperationException(
                 "No render target is bound and the swapchain has no back buffer view to fall back to."
             );

@@ -183,7 +183,6 @@ public static class TimeTrialSubmissions
         var files = VFS.EnumerateWriteFiles("data/tts", "*.timetrial", SearchOption.AllDirectories).ToArray();
 
         if (!files.Contains(file, StringComparer.Ordinal))
-
             throw new InvalidOperationException("Only locally saved recordings can be deleted.");
 
         string digest;

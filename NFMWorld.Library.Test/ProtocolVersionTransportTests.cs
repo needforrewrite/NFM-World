@@ -121,7 +121,6 @@ public class ProtocolVersionTransportTests
                 var result = await socket.ReceiveAsync(buffer, timeout.Token);
 
                 if (result.MessageType == WebSocketMessageType.Close)
-
                     throw new AssertFailedException("the socket closed before the answer arrived");
 
                 ms.Write(buffer, 0, result.Count);

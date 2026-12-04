@@ -102,12 +102,10 @@ public static class TechniqueParser
                 continue;
 
             if (vertexEntry is null)
-
                 throw new InvalidOperationException(
                     $"{fileName}: technique '{name}' declares no VertexShader entry point."
                 );
             if (pixelEntry is null)
-
                 throw new InvalidOperationException(
                     $"{fileName}: technique '{name}' declares no PixelShader entry point."
                 );
@@ -117,7 +115,6 @@ public static class TechniqueParser
         }
 
         if (name is not null)
-
             throw new InvalidOperationException(
                 $"{fileName}: technique '{name}' has no closing brace - the source is truncated."
             );

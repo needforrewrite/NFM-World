@@ -336,7 +336,6 @@ public partial class WorldGame : IDisposable, IGameHost
         _eglPlatformAttribs = SDL.SDL_malloc((UIntPtr)(attributes.Length * sizeof(nint)));
 
         if (_eglPlatformAttribs == IntPtr.Zero)
-
             throw new OutOfMemoryException("SDL_malloc failed for the EGL platform attribute list.");
 
         var target = (nint*)_eglPlatformAttribs;
@@ -609,7 +608,6 @@ public partial class WorldGame : IDisposable, IGameHost
         // ignored failure that made the original ordering look harmless.
 
         if (!SDL.SDL_Init(SDL.SDL_InitFlags.SDL_INIT_VIDEO))
-
             throw new InvalidOperationException($"SDL_Init failed: {SDL.SDL_GetError()}");
 
         // Which device this process runs on. Three arms, and what they actually differ in is who
@@ -657,12 +655,12 @@ public partial class WorldGame : IDisposable, IGameHost
                 ReportMissingVulkanLoader();
 
                 var (angleContext, angleWindow) = CreateGlContext(
-                        profileMask: EsProfile,
-                        major: 3,
-                        minor: 0,
+                    profileMask: EsProfile,
+                    major: 3,
+                    minor: 0,
                     // Forces SDL down its EGL path rather than WGL, so the context is ANGLE's.
-                        hint: (SDL.SDL_HINT_OPENGL_ES_DRIVER, "1")
-                    );
+                    hint: (SDL.SDL_HINT_OPENGL_ES_DRIVER, "1")
+                );
 
                 _glContext = angleContext;
                 Window = angleWindow;
@@ -678,12 +676,12 @@ public partial class WorldGame : IDisposable, IGameHost
                 _setSwapInterval = interval => SDL.SDL_GL_SetSwapInterval(interval);
 
                 _device = GlGraphicsDevice.Create(
-                        SDL.SDL_GL_GetProcAddress,
-                        angleWindow.Width,
-                        angleWindow.Height,
-                        () => SDL.SDL_GL_SwapWindow(angleWindow.Handle),
-                        _glGrantedMultiSampleCount
-                    );
+                    SDL.SDL_GL_GetProcAddress,
+                    angleWindow.Width,
+                    angleWindow.Height,
+                    () => SDL.SDL_GL_SwapWindow(angleWindow.Handle),
+                    _glGrantedMultiSampleCount
+                );
                 ReportGlRenderer(_angleSelection);
 
                 break;
@@ -691,9 +689,9 @@ public partial class WorldGame : IDisposable, IGameHost
 #else
 
             throw new NotSupportedException(
-                    "The ANGLE renderer needs a build with the ANGLE backend enabled - rebuild with "
-                    + "-p:DefineConstants=ANGLE."
-                );
+                "The ANGLE renderer needs a build with the ANGLE backend enabled - rebuild with "
+                + "-p:DefineConstants=ANGLE."
+            );
 #endif
 
             case Renderer.D3d11:
@@ -981,7 +979,6 @@ public partial class WorldGame : IDisposable, IGameHost
         }
 
         if (!SDL.SDL_GL_LoadLibrary(null))
-
             throw new InvalidOperationException($"SDL_GL_LoadLibrary failed: {SDL.SDL_GetError()}");
 
         var window = SdlWindow.Create(
@@ -994,7 +991,6 @@ public partial class WorldGame : IDisposable, IGameHost
         var context = SDL.SDL_GL_CreateContext(window.Handle);
 
         if (context == IntPtr.Zero)
-
             throw new InvalidOperationException($"SDL_GL_CreateContext failed: {SDL.SDL_GetError()}");
 
         return (context, window);

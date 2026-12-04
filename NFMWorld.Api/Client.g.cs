@@ -107,8 +107,9 @@ namespace NFMWorld.Api
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
                     request_.Method = new System.Net.Http.HttpMethod("GET");
-                    request_.Headers.Accept.Add(System.Net.Http.Headers.MediaTypeWithQualityHeaderValue
-                        .Parse("application/json")
+                    request_.Headers.Accept.Add(
+                        System.Net.Http.Headers.MediaTypeWithQualityHeaderValue
+                            .Parse("application/json")
                     );
 
                     var urlBuilder_ = new System.Text.StringBuilder();
@@ -229,7 +230,6 @@ namespace NFMWorld.Api
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
                     if (authorization == null)
-
                         throw new System.ArgumentNullException("authorization");
                     request_.Headers.TryAddWithoutValidation(
                         "Authorization",
@@ -241,7 +241,6 @@ namespace NFMWorld.Api
                     content_.Headers.TryAddWithoutValidation("Content-Type", "multipart/form-data; boundary=" + boundary_);
 
                     if (file == null)
-
                         throw new System.ArgumentNullException("file");
                     else
                     {
@@ -257,7 +256,6 @@ namespace NFMWorld.Api
                     }
 
                     if (metadata == null)
-
                         throw new System.ArgumentNullException("metadata");
                     else
                     {
@@ -267,8 +265,9 @@ namespace NFMWorld.Api
 
                     request_.Content = content_;
                     request_.Method = new System.Net.Http.HttpMethod("POST");
-                    request_.Headers.Accept.Add(System.Net.Http.Headers.MediaTypeWithQualityHeaderValue
-                        .Parse("application/json")
+                    request_.Headers.Accept.Add(
+                        System.Net.Http.Headers.MediaTypeWithQualityHeaderValue
+                            .Parse("application/json")
                     );
 
                     var urlBuilder_ = new System.Text.StringBuilder();
@@ -564,7 +563,6 @@ namespace NFMWorld.Api
         )
         {
             if (body == null)
-
                 throw new System.ArgumentNullException("body");
 
             var client_ = _httpClient;
@@ -575,7 +573,6 @@ namespace NFMWorld.Api
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
                     if (authorization == null)
-
                         throw new System.ArgumentNullException("authorization");
                     request_.Headers.TryAddWithoutValidation(
                         "Authorization",
@@ -586,8 +583,9 @@ namespace NFMWorld.Api
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
                     request_.Method = new System.Net.Http.HttpMethod("POST");
-                    request_.Headers.Accept.Add(System.Net.Http.Headers.MediaTypeWithQualityHeaderValue
-                        .Parse("application/json")
+                    request_.Headers.Accept.Add(
+                        System.Net.Http.Headers.MediaTypeWithQualityHeaderValue
+                            .Parse("application/json")
                     );
 
                     var urlBuilder_ = new System.Text.StringBuilder();
@@ -790,7 +788,6 @@ namespace NFMWorld.Api
         )
         {
             if (body == null)
-
                 throw new System.ArgumentNullException("body");
 
             var client_ = _httpClient;
@@ -801,7 +798,6 @@ namespace NFMWorld.Api
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
                     if (authorization == null)
-
                         throw new System.ArgumentNullException("authorization");
                     request_.Headers.TryAddWithoutValidation(
                         "Authorization",
@@ -812,8 +808,9 @@ namespace NFMWorld.Api
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
                     request_.Method = new System.Net.Http.HttpMethod("POST");
-                    request_.Headers.Accept.Add(System.Net.Http.Headers.MediaTypeWithQualityHeaderValue
-                        .Parse("application/json")
+                    request_.Headers.Accept.Add(
+                        System.Net.Http.Headers.MediaTypeWithQualityHeaderValue
+                            .Parse("application/json")
                     );
 
                     var urlBuilder_ = new System.Text.StringBuilder();
@@ -1048,15 +1045,12 @@ namespace NFMWorld.Api
             )
         {
             if (asset_type == null)
-
                 throw new System.ArgumentNullException("asset_type");
 
             if (asset_author == null)
-
                 throw new System.ArgumentNullException("asset_author");
 
             if (asset_name == null)
-
                 throw new System.ArgumentNullException("asset_name");
 
             var client_ = _httpClient;
@@ -1067,7 +1061,6 @@ namespace NFMWorld.Api
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
                     if (authorization == null)
-
                         throw new System.ArgumentNullException("authorization");
                     request_.Headers.TryAddWithoutValidation(
                         "Authorization",
@@ -1349,7 +1342,6 @@ namespace NFMWorld.Api
             )
         {
             if (body == null)
-
                 throw new System.ArgumentNullException("body");
 
             var client_ = _httpClient;
@@ -1364,8 +1356,9 @@ namespace NFMWorld.Api
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
                     request_.Method = new System.Net.Http.HttpMethod("POST");
-                    request_.Headers.Accept.Add(System.Net.Http.Headers.MediaTypeWithQualityHeaderValue
-                        .Parse("application/json")
+                    request_.Headers.Accept.Add(
+                        System.Net.Http.Headers.MediaTypeWithQualityHeaderValue
+                            .Parse("application/json")
                     );
 
                     var urlBuilder_ = new System.Text.StringBuilder();
@@ -1538,8 +1531,9 @@ namespace NFMWorld.Api
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
                     request_.Method = new System.Net.Http.HttpMethod("GET");
-                    request_.Headers.Accept.Add(System.Net.Http.Headers.MediaTypeWithQualityHeaderValue
-                        .Parse("application/json")
+                    request_.Headers.Accept.Add(
+                        System.Net.Http.Headers.MediaTypeWithQualityHeaderValue
+                            .Parse("application/json")
                     );
 
                     var urlBuilder_ = new System.Text.StringBuilder();
@@ -1678,7 +1672,6 @@ namespace NFMWorld.Api
             )
         {
             if (body == null)
-
                 throw new System.ArgumentNullException("body");
 
             var client_ = _httpClient;
@@ -1693,8 +1686,9 @@ namespace NFMWorld.Api
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
                     request_.Method = new System.Net.Http.HttpMethod("POST");
-                    request_.Headers.Accept.Add(System.Net.Http.Headers.MediaTypeWithQualityHeaderValue
-                        .Parse("application/json")
+                    request_.Headers.Accept.Add(
+                        System.Net.Http.Headers.MediaTypeWithQualityHeaderValue
+                            .Parse("application/json")
                     );
 
                     var urlBuilder_ = new System.Text.StringBuilder();
@@ -1863,7 +1857,6 @@ namespace NFMWorld.Api
             )
         {
             if (body == null)
-
                 throw new System.ArgumentNullException("body");
 
             var client_ = _httpClient;
@@ -1878,8 +1871,9 @@ namespace NFMWorld.Api
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
                     request_.Method = new System.Net.Http.HttpMethod("POST");
-                    request_.Headers.Accept.Add(System.Net.Http.Headers.MediaTypeWithQualityHeaderValue
-                        .Parse("application/json")
+                    request_.Headers.Accept.Add(
+                        System.Net.Http.Headers.MediaTypeWithQualityHeaderValue
+                            .Parse("application/json")
                     );
 
                     var urlBuilder_ = new System.Text.StringBuilder();
@@ -2048,7 +2042,6 @@ namespace NFMWorld.Api
         )
         {
             if (poll_id == null)
-
                 throw new System.ArgumentNullException("poll_id");
 
             var client_ = _httpClient;
@@ -2059,8 +2052,9 @@ namespace NFMWorld.Api
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
                     request_.Method = new System.Net.Http.HttpMethod("GET");
-                    request_.Headers.Accept.Add(System.Net.Http.Headers.MediaTypeWithQualityHeaderValue
-                        .Parse("application/json")
+                    request_.Headers.Accept.Add(
+                        System.Net.Http.Headers.MediaTypeWithQualityHeaderValue
+                            .Parse("application/json")
                     );
 
                     var urlBuilder_ = new System.Text.StringBuilder();

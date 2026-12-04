@@ -281,7 +281,6 @@ public sealed class GlGraphicsDevice : IGraphicsDevice, IDisposable
     public IBuffer CreateBuffer(BufferDesc desc, ReadOnlySpan<byte> initialData = default)
     {
         if (desc.SizeInBytes <= 0)
-
             throw new ArgumentOutOfRangeException(nameof(desc), $"A buffer of {desc.SizeInBytes} bytes cannot be allocated.");
 
         if (initialData.Length > desc.SizeInBytes)
@@ -298,7 +297,6 @@ public sealed class GlGraphicsDevice : IGraphicsDevice, IDisposable
     public ITexture CreateTexture(TextureDesc desc, ReadOnlySpan<byte> initialData = default)
     {
         if (desc.Width <= 0 || desc.Height <= 0)
-
             throw new ArgumentOutOfRangeException(nameof(desc), $"A {desc.Width}x{desc.Height} texture cannot be allocated.");
 
         // ToInternalFormat throws for the compressed formats ES 3.0 core lacks, before any GL call.
@@ -309,7 +307,6 @@ public sealed class GlGraphicsDevice : IGraphicsDevice, IDisposable
     public IRenderTarget CreateRenderTarget(RenderTargetDesc desc)
     {
         if (desc.Width <= 0 || desc.Height <= 0)
-
             throw new ArgumentOutOfRangeException(
                 nameof(desc),
                 $"A {desc.Width}x{desc.Height} render target cannot be allocated."
@@ -458,7 +455,6 @@ public sealed class GlGraphicsDevice : IGraphicsDevice, IDisposable
         ArgumentNullException.ThrowIfNull(texture);
 
         if (texture is not GlTexture glTexture)
-
             throw new ArgumentException($"{nameof(ReadTexture)} needs a texture this backend created.", nameof(texture));
 
         if (glTexture.Format.IsDepthFormat())
@@ -470,7 +466,6 @@ public sealed class GlGraphicsDevice : IGraphicsDevice, IDisposable
         }
 
         if (level < 0 || level >= (glTexture.MipMapped ? MipLevels(glTexture.Width, glTexture.Height) : 1))
-
             throw new ArgumentOutOfRangeException(nameof(level), level, "Level is outside the texture's mip chain.");
 
         if (x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > glTexture.Width || y + height > glTexture.Height)

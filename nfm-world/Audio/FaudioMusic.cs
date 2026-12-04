@@ -130,7 +130,6 @@ public sealed class FaudioMusic : IRadicalMusic
             _decoded.Dispose();
 
             if (throwOnError)
-
                 throw;
         }
         finally

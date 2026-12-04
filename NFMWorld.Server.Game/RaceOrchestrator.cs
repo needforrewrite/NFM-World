@@ -1098,7 +1098,6 @@ public class RaceOrchestrator : IDisposable
             );
 
             if (!result.Ok)
-
                 throw new InvalidOperationException($"Could not prepare '{item.Id}': {result.Error}");
         }
 
@@ -1113,7 +1112,6 @@ public class RaceOrchestrator : IDisposable
             || entry.Session.ResultsBroadcasted
             || request.PlayerId == Guid.Empty
             || string.IsNullOrWhiteSpace(request.Name))
-
             throw new InvalidOperationException("The race is no longer available to watch.");
         var session = entry.Session;
 
@@ -1161,7 +1159,6 @@ public class RaceOrchestrator : IDisposable
         // path a player chose.
 
         if (MultiplayerContentPolicy.ValidateMatch(raceParams.MatchGameplayInfo) is { } refusal)
-
             throw new InvalidOperationException(refusal);
 
         EnsureContentPrepared(raceParams.MatchGameplayInfo);
@@ -1255,13 +1252,11 @@ public class RaceOrchestrator : IDisposable
     private static void EnsureContentPrepared(MatchGameplayInfo info)
     {
         if (RadpackReader.IsArchiveId(info.StageName) && !ContentCache.IsPrepared(info.StageName))
-
             throw new InvalidOperationException($"Stage '{info.StageName}' has not been prepared.");
 
         if (!RadpackReader.IsArchiveId(info.StageName)
             && !VFS.FileExists($"data/stages/{info.StageName}.txt")
             && !VFS.FileExists($"data/stages/{info.StageName}.radpack"))
-
             throw new InvalidOperationException($"Stage '{info.StageName}' is not installed on this server.");
     }
 

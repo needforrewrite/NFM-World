@@ -114,14 +114,12 @@ public sealed class Host : IDisposable
     private void ThrowIfNotCreated()
     {
         if (!_created)
-
             throw new InvalidOperationException("Host not created");
     }
 
     private static void ThrowIfChannelsExceeded(int channelLimit)
     {
         if (channelLimit < 0 || channelLimit > MaximumChannelCount)
-
             throw new ArgumentOutOfRangeException(nameof(channelLimit));
     }
 
@@ -158,13 +156,10 @@ public sealed class Host : IDisposable
     )
     {
         if (_created)
-
             throw new InvalidOperationException("Host already created");
 
         if (peerLimit < 0 || peerLimit > MaximumPeerId)
-
             throw new ArgumentOutOfRangeException(nameof(peerLimit));
-
         ThrowIfChannelsExceeded(channelLimit);
 
         if (channelLimit != 0 && (channelLimit < MinimumChannelCount || channelLimit > MaximumChannelCount))

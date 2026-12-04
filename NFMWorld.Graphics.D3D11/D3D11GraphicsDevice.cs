@@ -180,7 +180,6 @@ public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice, IDisposable
             // Not a capability check - the whole backend is Win32-only, since TerraFX.Interop.Windows
             // is P/Invoking user32 and d3d11 directly. Failing here with that sentence beats an
             // EntryPointNotFoundException from inside the loader.
-
             throw new PlatformNotSupportedException(
                 "This backend binds Direct3D 11 and DXGI through TerraFX.Interop.Windows and only runs on Windows."
             );
@@ -316,7 +315,6 @@ public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice, IDisposable
     public IBuffer CreateBuffer(BufferDesc desc, ReadOnlySpan<byte> initialData = default)
     {
         if (desc.SizeInBytes <= 0)
-
             throw new ArgumentOutOfRangeException(nameof(desc), $"A buffer of {desc.SizeInBytes} bytes cannot be allocated.");
 
         if (initialData.Length > desc.SizeInBytes)
@@ -339,7 +337,6 @@ public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice, IDisposable
     public ITexture CreateTexture(TextureDesc desc, ReadOnlySpan<byte> initialData = default)
     {
         if (desc.Width <= 0 || desc.Height <= 0)
-
             throw new ArgumentOutOfRangeException(nameof(desc), $"A {desc.Width}x{desc.Height} texture cannot be allocated.");
 
         if (desc.MipMapped && !initialData.IsEmpty)
@@ -357,7 +354,6 @@ public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice, IDisposable
     public IRenderTarget CreateRenderTarget(RenderTargetDesc desc)
     {
         if (desc.Width <= 0 || desc.Height <= 0)
-
             throw new ArgumentOutOfRangeException(
                 nameof(desc),
                 $"A {desc.Width}x{desc.Height} render target cannot be allocated."
@@ -460,7 +456,6 @@ public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice, IDisposable
         ArgumentNullException.ThrowIfNull(texture);
 
         if (texture is not D3D11Texture d3dTexture)
-
             throw new ArgumentException($"{nameof(ReadTexture)} needs a texture this backend created.", nameof(texture));
 
         if (d3dTexture.Format.IsDepthFormat())
@@ -488,7 +483,6 @@ public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice, IDisposable
         }
 
         if (level != 0)
-
             throw new ArgumentOutOfRangeException(nameof(level), level, "Only level 0 is readable through this backend.");
 
         if (x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > d3dTexture.Width || y + height > d3dTexture.Height)

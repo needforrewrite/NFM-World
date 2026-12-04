@@ -302,7 +302,6 @@ internal sealed class GlCommandBuffer : ICommandBuffer
     public void SetVertexBuffer(int slot, IBuffer buffer, int strideBytes, int offsetBytes = 0)
     {
         if ((uint)slot >= MaxVertexStreams)
-
             throw new ArgumentOutOfRangeException(
                 nameof(slot),
                 $"Vertex stream slot {slot} exceeds the {MaxVertexStreams} this backend tracks."

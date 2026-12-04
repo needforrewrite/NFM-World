@@ -926,21 +926,22 @@ internal static unsafe class Program
                     new ShaderStageSources(default, pixel, "", "", "", ""),
                     reflection
                 );
-                Pipelines[index] = (D3D11PipelineState)device.CreatePipeline(new PipelineDesc(
-                    _modules[index],
-                    _modules[index],
-                    [new VertexLayoutDesc(
-                        [
-                            new VertexAttributeDesc("POSITION", 0, 0, VertexAttributeFormat.Float2),
-                            new VertexAttributeDesc("TEXCOORD", 0, 8, VertexAttributeFormat.Float2),
-                        ],
-                        16
-                    )],
-                    BlendStateDesc.Opaque,
-                    DepthStencilStateDesc.None,
-                    new RasterizerStateDesc(CullMode.None),
-                    PrimitiveTopology.TriangleList
-                )
+                Pipelines[index] = (D3D11PipelineState)device.CreatePipeline(
+                    new PipelineDesc(
+                        _modules[index],
+                        _modules[index],
+                        [new VertexLayoutDesc(
+                            [
+                                new VertexAttributeDesc("POSITION", 0, 0, VertexAttributeFormat.Float2),
+                                new VertexAttributeDesc("TEXCOORD", 0, 8, VertexAttributeFormat.Float2),
+                            ],
+                            16
+                        )],
+                        BlendStateDesc.Opaque,
+                        DepthStencilStateDesc.None,
+                        new RasterizerStateDesc(CullMode.None),
+                        PrimitiveTopology.TriangleList
+                    )
                 );
             }
 
@@ -962,12 +963,13 @@ internal static unsafe class Program
                 [0, 0, 255, 255, 255, 255, 0, 255]
             );
             Wrap = device.CreateSampler(new SamplerDesc(TextureFilter.Point, TextureAddressMode.Wrap, TextureAddressMode.Wrap));
-            Clamp = device.CreateSampler(new SamplerDesc(
-                TextureFilter.Point,
-                TextureAddressMode.Clamp,
-                TextureAddressMode
-                    .Clamp
-            )
+            Clamp = device.CreateSampler(
+                new SamplerDesc(
+                    TextureFilter.Point,
+                    TextureAddressMode.Clamp,
+                    TextureAddressMode
+                        .Clamp
+                )
             );
         }
 
@@ -1250,9 +1252,10 @@ internal static unsafe class Program
                 var completed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
                 var cpu = Stopwatch.GetElapsedTime(start, cpuEnd).TotalMilliseconds;
                 var modeName = mode switch { 0 => "production-update", 1 => "native-map", _ => "native-update" };
-                Console.WriteLine($"BENCH: round={round} mode={modeName} cpu_ms={cpu:F3} ns/draw={cpu * 1_000_000 / draws:F1}"
-                                  + $" completed_ms={completed:F3} managed_bytes={allocated}"
-                                  + $" production_buffer_creations={cb.UniformBufferCreationCount - createdBefore}"
+                Console.WriteLine(
+                    $"BENCH: round={round} mode={modeName} cpu_ms={cpu:F3} ns/draw={cpu * 1_000_000 / draws:F1}"
+                    + $" completed_ms={completed:F3} managed_bytes={allocated}"
+                    + $" production_buffer_creations={cb.UniformBufferCreationCount - createdBefore}"
                 );
                 Report(
                     "BENCH",

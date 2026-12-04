@@ -78,7 +78,6 @@ public readonly struct DsnInfo
     public static DsnInfo Parse(string dsn)
     {
         if (!TryParse(dsn, out var result))
-
             throw new ArgumentException($"Invalid Sentry DSN: '{dsn}'");
 
         return result;

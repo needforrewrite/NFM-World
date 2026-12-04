@@ -51,7 +51,6 @@ public static class LegacyAssetImporter
         var source = Encoding.UTF8.GetBytes(text);
 
         if (source.Length > MaxAssetBytes)
-
             throw new InvalidDataException($"The embedded model exceeds {MaxAssetBytes} bytes.");
 
         using var output = new MemoryStream();
@@ -283,7 +282,6 @@ public static class LegacyAssetImporter
         while ((read = inflate.Read(chunk, 0, chunk.Length)) > 0)
         {
             if (output.Length + read > MaxAssetBytes)
-
                 throw new InvalidDataException($"Embedded model inflates past {MaxAssetBytes} bytes.");
             output.Write(chunk, 0, read);
         }

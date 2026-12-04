@@ -56,9 +56,10 @@ public sealed class TimeTrialPhase : StageSelectionPhase
         _stockStages = GetStockStages();
         var cars = BackendGameSparker.cars[Collection.NFMM]
             .Where(car => BackendCar.IsDrivable(car) && IsStockCar(car.FileName));
-        SelectCar(cars.FirstOrDefault(car => car.FileName == MenuHistory.LastPlayed.Car)
-                  ?? cars.FirstOrDefault(car => car.FileName == MenuHistory.DefaultCar)
-                  ?? cars.FirstOrDefault()
+        SelectCar(
+            cars.FirstOrDefault(car => car.FileName == MenuHistory.LastPlayed.Car)
+            ?? cars.FirstOrDefault(car => car.FileName == MenuHistory.DefaultCar)
+            ?? cars.FirstOrDefault()
         );
 
         _actions = new TimeTrialView.Actions(
@@ -211,12 +212,13 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             .Select(path => path.Replace('\\', '/'))
             .Where(VFS.FileExists)
             .Select(path => new StageOption(
-                path[prefix.Length..path.LastIndexOf('.')],
-                (path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
-                    ? MenuPreferences.GetStageName(VFS, path)
+                    path[prefix.Length..path.LastIndexOf('.')],
+                    (path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
+                        ? MenuPreferences.GetStageName(VFS, path)
                     : (RadpackReader.TryRead(path, RadpackType.Track, out _) as RadpackStage)?.Stage.Name)
-                ?? Path.GetFileNameWithoutExtension(path)
-            ))
+                    ?? Path.GetFileNameWithoutExtension(path)
+                )
+            )
             .DistinctBy(stage => stage.Id, StringComparer.OrdinalIgnoreCase)
             .OrderBy(stage => stage.Id, Comparer<string>.Create(NaturalCompare.CompareNatural))
             .ToArray();
@@ -316,10 +318,11 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             var stages = page.Items
                 .Where(item => item.Eligible && ContentHashes.IsCanonical(item.ContentHash))
                 .Select(item => new StageOption(
-                    RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
-                    item.Name,
-                    item.AuthorByline
-                ));
+                        RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
+                        item.Name,
+                        item.AuthorByline
+                    )
+                );
             _state.Picker.Stages.Value = _state.Picker.Stages.Value.Concat(stages).DistinctBy(stage => stage.Id).ToArray();
             _nextStagePage = page.NextCursor;
             _state.HasMoreStages.Value = _nextStagePage.HasValue;
@@ -435,8 +438,10 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     {
         ClearBoard();
 
-        if (!_state.StageReady.Value || CurrentStage is not { } preview
-            || _selectedStage is not { Id: var stage } || _selectedCar is not { FileName: var car } model)
+        if (!_state.StageReady.Value
+            || CurrentStage is not { } preview
+            || _selectedStage is not { Id: var stage }
+            || _selectedCar is not { FileName: var car } model)
 
             return;
 
@@ -598,7 +603,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
                         return;
 
                     if (replay is null || (replay.Version ?? 0) != SavedTimeTrial.CURRENT_VERSION)
-
                         throw new InvalidDataException("that replay is not this build's physics version.");
 
                     ghosts.Add(replay);

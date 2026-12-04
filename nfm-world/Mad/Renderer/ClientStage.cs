@@ -136,7 +136,6 @@ public class ClientStage : IDisposable
                     );
 
                     if (!result.Ok)
-
                         throw new InvalidDataException(result.Error);
                 }
 

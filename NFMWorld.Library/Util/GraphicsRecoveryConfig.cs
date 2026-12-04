@@ -7,7 +7,6 @@ public static class GraphicsRecoveryConfig
         ArgumentException.ThrowIfNullOrWhiteSpace(renderer);
 
         if (renderer.Contains('\r') || renderer.Contains('\n'))
-
             throw new ArgumentException("Invalid renderer name.", nameof(renderer));
         var lines = new List<string>();
 

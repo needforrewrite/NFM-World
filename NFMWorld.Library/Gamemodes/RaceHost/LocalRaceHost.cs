@@ -75,7 +75,6 @@ public sealed class LocalRaceHost : IRaceHost
         var clientPlayerIndex = parameters.Players.FindIndex(e => e.IsClientPlayer);
 
         if (clientPlayerIndex < 0)
-
             throw new InvalidOperationException("A local race needs exactly one client player.");
 
         var ownerId = Guid.NewGuid();
@@ -135,7 +134,6 @@ public sealed class LocalRaceHost : IRaceHost
     public void Start()
     {
         if (_pendingFactory is not null)
-
             throw new InvalidOperationException("The local race stage is still loading.");
 
         if (_started)

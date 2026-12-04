@@ -39,7 +39,6 @@ public readonly record struct Font(FontFamily FontFamily, FontStyle Style, float
                 else if (part.Equals("italic", StringComparison.OrdinalIgnoreCase))
                     flags |= FontStyle.Italic;
                 else
-
                     throw new FormatException($"Invalid font style: {part} in '{str}'. Expected 'bold' or 'italic'.");
             }
 

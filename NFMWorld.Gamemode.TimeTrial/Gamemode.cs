@@ -176,7 +176,6 @@ public class TimeTrialGamemode : PluginGamemode
 
                 break;
             default:
-
                 throw new ArgumentOutOfRangeException();
         }
     }

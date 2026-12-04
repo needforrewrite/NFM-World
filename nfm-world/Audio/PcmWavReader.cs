@@ -28,12 +28,10 @@ public sealed class PcmWavReader : IWaveProvider
         using var reader = new BinaryReader(stream, Encoding.ASCII, leaveOpen: true);
 
         if (new string(reader.ReadChars(4)) != "RIFF")
-
             throw new InvalidDataException("Not a RIFF file.");
         reader.ReadInt32();
 
         if (new string(reader.ReadChars(4)) != "WAVE")
-
             throw new InvalidDataException("Not a WAVE file.");
 
         ushort channels = 0, bitsPerSample = 0, formatTag = 0;
@@ -63,10 +61,8 @@ public sealed class PcmWavReader : IWaveProvider
                 case "data":
 
                     if (formatTag != 1)
-
                         throw new InvalidDataException($"Unsupported WAVE encoding {formatTag}; only PCM is handled.");
                     if (bitsPerSample != 8 && bitsPerSample != 16)
-
                         throw new InvalidDataException(
                             $"Unsupported WAVE sample size {bitsPerSample}; only 8 and 16 bit are handled."
                         );
@@ -81,7 +77,6 @@ public sealed class PcmWavReader : IWaveProvider
             }
 
             if (next > stream.Length)
-
                 throw new InvalidDataException("WAVE file has no data chunk.");
             stream.Position = next;
         }

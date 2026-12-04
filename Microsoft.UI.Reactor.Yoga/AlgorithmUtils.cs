@@ -192,7 +192,6 @@ internal static class BaselineHelper
             );
 
             if (float.IsNaN(result))
-
                 throw new InvalidOperationException("Baseline function returned NaN.");
 
             return result;

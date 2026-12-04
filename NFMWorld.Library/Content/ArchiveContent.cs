@@ -165,10 +165,11 @@ public sealed class ArchiveContentClient : IDisposable
                     hashes,
                     item.TryGetProperty("members", out var members) && members.ValueKind == JsonValueKind.Array
                         ? members.EnumerateArray().Select(member => new ArchiveListReference(
-                            member.GetProperty("contentHash").GetString() ?? "",
-                            member.TryGetProperty("stockGameId", out var gameId) && gameId.ValueKind == JsonValueKind.String
-                                ? gameId.GetString() : null
-                        )).ToArray() : null
+                                member.GetProperty("contentHash").GetString() ?? "",
+                                member.TryGetProperty("stockGameId", out var gameId) && gameId.ValueKind == JsonValueKind.String
+                                    ? gameId.GetString() : null
+                            )
+                        ).ToArray() : null
                 )
             );
         }
@@ -203,9 +204,10 @@ public sealed class ArchiveContentClient : IDisposable
                     item.GetProperty("contentHash").GetString() ?? "",
                     item.TryGetProperty("sizeBytes", out var size) ? size.GetInt64() : 0,
                     item.TryGetProperty("description", out var description)
-                                                                                       && description.ValueKind == JsonValueKind
+                                                                                       && description.ValueKind
+                                                                                       == JsonValueKind
                         .String
-                        ? description.GetString()
+                            ? description.GetString()
                         : null,
                     item.TryGetProperty("author", out var author) && author.ValueKind == JsonValueKind.String
                         ? author.GetString()
@@ -263,7 +265,6 @@ public sealed class ArchiveContentClient : IDisposable
     public async Task<byte[]> DownloadAsync(string hash, int maxBytes, CancellationToken ct, bool forThumbnail = false)
     {
         if (!ContentHashes.IsCanonical(hash))
-
             throw new InvalidDataException("Not a content hash.");
 
         var normalized = hash.ToLowerInvariant();
@@ -275,7 +276,6 @@ public sealed class ArchiveContentClient : IDisposable
         response.EnsureSuccessStatusCode();
 
         if (response.Content.Headers.ContentLength is { } length && length > maxBytes)
-
             throw new InvalidDataException($"Asset is larger than {maxBytes} bytes.");
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
@@ -286,7 +286,6 @@ public sealed class ArchiveContentClient : IDisposable
         while ((read = await stream.ReadAsync(chunk, ct)) > 0)
         {
             if (buffer.Length + read > maxBytes)
-
                 throw new InvalidDataException($"Asset is larger than {maxBytes} bytes.");
             buffer.Write(chunk, 0, read);
         }
@@ -295,7 +294,6 @@ public sealed class ArchiveContentClient : IDisposable
         var actual = Convert.ToHexStringLower(SHA256.HashData(bytes));
 
         if (!string.Equals(actual, normalized, StringComparison.Ordinal))
-
             throw new InvalidDataException("The downloaded asset's hash does not match the requested one.");
 
         return bytes;
@@ -444,7 +442,6 @@ public sealed class ArchiveReplayClient : IDisposable
         response.EnsureSuccessStatusCode();
 
         if (response.Content.Headers.ContentLength is { } length && length > maxBytes)
-
             throw new InvalidDataException($"Replay is larger than {maxBytes} bytes.");
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
@@ -455,7 +452,6 @@ public sealed class ArchiveReplayClient : IDisposable
         while ((read = await stream.ReadAsync(chunk, ct)) > 0)
         {
             if (buffer.Length + read > maxBytes)
-
                 throw new InvalidDataException($"Replay is larger than {maxBytes} bytes.");
             buffer.Write(chunk, 0, read);
         }

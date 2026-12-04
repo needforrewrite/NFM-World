@@ -83,7 +83,6 @@ internal static class WgslFrames
         var length = reader.ReadInt32();
 
         if (length < 0 || length > WgslProtocol.MaxFrameBytes)
-
             throw new InvalidDataException($"A string of {length} byte(s) is out of range.");
 
         return Encoding.UTF8.GetString(reader.ReadBytes(length));

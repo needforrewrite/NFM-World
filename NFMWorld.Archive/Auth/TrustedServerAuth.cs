@@ -48,7 +48,6 @@ public sealed class TrustedServerAuth(ArchiveOptions options, NonceCache nonces)
         while ((read = await request.Body.ReadAsync(chunk, ct)) > 0)
         {
             if (buffer.Length + read > maxBytes)
-
                 throw new InvalidDataException($"Body exceeds {maxBytes} bytes");
             buffer.Write(chunk, 0, read);
         }

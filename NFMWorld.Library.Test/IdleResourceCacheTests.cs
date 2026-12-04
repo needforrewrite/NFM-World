@@ -171,7 +171,6 @@ public class IdleResourceCacheTests
                 resource.Dispose();
 
                 if (ReferenceEquals(resource, failing))
-
                     throw new InvalidOperationException("simulated disposal failure");
             }
         );

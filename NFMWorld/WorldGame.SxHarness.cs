@@ -36,7 +36,6 @@ public partial class WorldGame
             : config.TryGetProperty("scale", out var s) ? s.GetSingle() : height / 720f;
 
         if (width is < 320 or > 7680 || height is < 240 or > 4320 || !float.IsFinite(scale) || scale is < 0.25f or > 4f)
-
             throw new ArgumentOutOfRangeException(nameof(args), "Unsupported harness dimensions or scale.");
         var output = Path.GetFullPath(
             config.GetProperty("output").GetString()!,
@@ -99,7 +98,6 @@ public partial class WorldGame
         if (config.TryGetProperty("pieceCount", out var count))
         {
             if (phase is not StageEditorPhase)
-
                 throw new InvalidOperationException("pieceCount requires the stage-editor view.");
             var tab = new StageEditorTab { TabName = "Layout fixture", Stage = new EditorStage() };
             var rad = new NFMWorldLibrary.Rad.Rad3d([], false, "fixture/road");
@@ -126,7 +124,6 @@ public partial class WorldGame
         if (config.TryGetProperty("modelTab", out var modelTab))
         {
             if (phase is not ModelEditorPhase modelEditor)
-
                 throw new InvalidOperationException("modelTab requires the model-editor view.");
             var isStage = modelTab.GetString() == "stage";
             const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance
@@ -150,7 +147,6 @@ public partial class WorldGame
         if (config.TryGetProperty("stockParts", out var stockParts) && stockParts.GetBoolean())
         {
             if (phase is not StageEditorPhase stageEditor)
-
                 throw new InvalidOperationException("stockParts requires the stage-editor view.");
             const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance
                                                           | System.Reflection.BindingFlags.NonPublic;
@@ -173,7 +169,6 @@ public partial class WorldGame
         if (config.TryGetProperty("onlineParts", out var onlineParts) && onlineParts.GetBoolean())
         {
             if (phase is not StageEditorPhase stageEditor)
-
                 throw new InvalidOperationException("onlineParts requires the stage-editor view.");
             const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance
                                                           | System.Reflection.BindingFlags
@@ -262,7 +257,6 @@ public partial class WorldGame
             while (!ready())
             {
                 if (elapsed.Elapsed > TimeSpan.FromSeconds(10))
-
                     throw new InvalidOperationException("Timed out waiting for asynchronous UI work.");
                 Render();
                 Thread.Sleep(5);
@@ -272,7 +266,6 @@ public partial class WorldGame
         void Save(string name)
         {
             if (Path.GetFileName(name) != name)
-
                 throw new InvalidOperationException("Capture names must be plain file names.");
             game._device.ReadTexture(target.ColorTexture, 0, 0, width, height, pixels);
 
@@ -372,7 +365,6 @@ public partial class WorldGame
 
                     if (Math.Abs(input.LayoutBorderPosition.X - otherInput.LayoutBorderPosition.X) > 1
                         || Math.Abs(input.LayoutBorderSize.X - otherInput.LayoutBorderSize.X) > 1)
-
                         throw new InvalidOperationException($"Inputs do not align: {step}");
 
                     break;
@@ -381,14 +373,12 @@ public partial class WorldGame
                     if (Find(step.GetProperty("target").GetString()!).LayoutBorderSize.Y
                         < step.GetProperty("height").GetSingle()
                         * scale)
-
                         throw new InvalidOperationException($"Control was squeezed: {step}");
 
                     break;
                 case "assert-vertical-scroll":
 
                     if (Find(step.GetProperty("target").GetString()!).ScrollableHeight < 0.5f)
-
                         throw new InvalidOperationException(
                             $"Expected the target to have content to scroll: {step}"
                         );
@@ -398,7 +388,6 @@ public partial class WorldGame
                     var scrolled = Find(step.GetProperty("target").GetString()!);
 
                     if (scrolled.ScrollableWidth > 0.5f)
-
                         throw new InvalidOperationException(
                             $"Expected no horizontal overflow, found {scrolled.ScrollableWidth}: {step}"
                         );
@@ -409,13 +398,11 @@ public partial class WorldGame
 
                     if (step.TryGetProperty("width", out var expectedWidth)
                         && Math.Abs(sized.LayoutBorderSize.X - expectedWidth.GetSingle() * scale) > 1)
-
                         throw new InvalidOperationException(
                             $"Expected width {expectedWidth.GetSingle() * scale}, got {sized.LayoutBorderSize.X}: {step}"
                         );
                     if (step.TryGetProperty("height", out var expectedHeight)
                         && Math.Abs(sized.LayoutBorderSize.Y - expectedHeight.GetSingle() * scale) > 1)
-
                         throw new InvalidOperationException(
                             $"Expected height {expectedHeight.GetSingle() * scale}, got {sized.LayoutBorderSize.Y}: {step}"
                         );
@@ -424,7 +411,6 @@ public partial class WorldGame
                 case "assert-hover":
 
                     if (!Find(step.GetProperty("target").GetString()!).IsHovered)
-
                         throw new InvalidOperationException($"Expected hovered target: {step}");
 
                     break;
@@ -433,7 +419,6 @@ public partial class WorldGame
                     var secondPanel = Find(step.GetProperty("anchor").GetString()!);
 
                     if (Math.Abs(firstPanel.LayoutBorderSize.Y - secondPanel.LayoutBorderSize.Y) > 1)
-
                         throw new InvalidOperationException($"Expected panels to share the same height: {step}");
 
                     break;
@@ -442,7 +427,6 @@ public partial class WorldGame
                     var anchor = Find(step.GetProperty("anchor").GetString()!);
 
                     if (Math.Abs(popup.LayoutBorderPosition.X - anchor.LayoutBorderPosition.X) > 1)
-
                         throw new InvalidOperationException(
                             $"Popup X={popup.LayoutBorderPosition.X}, anchor X={anchor.LayoutBorderPosition.X}"
                         );
@@ -466,7 +450,6 @@ public partial class WorldGame
                     var excludeColor = step.TryGetProperty("exclude", out var exclude) && exclude.GetBoolean();
 
                     if (matchesColor == excludeColor)
-
                         throw new InvalidOperationException($"Unexpected pixel ({pixels[0]}, {pixels[1]}, {pixels[2]}): {step}");
 
                     break;
@@ -487,7 +470,6 @@ public partial class WorldGame
                 case "assert-visible":
 
                     if (!Find(step.GetProperty("target").GetString()!).IsDisplayed)
-
                         throw new InvalidOperationException($"Expected visible target: {step}");
 
                     break;
@@ -496,7 +478,6 @@ public partial class WorldGame
                     var actualText = string.Concat(label.VisualChildren.OfType<TextNode>().Select(node => node.Text));
 
                     if (!actualText.Contains(step.GetProperty("value").GetString()!, StringComparison.Ordinal))
-
                         throw new InvalidOperationException($"Expected text was not shown: {step}; actual: {actualText}");
 
                     break;
@@ -507,7 +488,6 @@ public partial class WorldGame
                     );
 
                     if (nodeCount != step.GetProperty("count").GetInt32())
-
                         throw new InvalidOperationException($"Unexpected node count {nodeCount}: {step}");
 
                     break;
@@ -676,88 +656,90 @@ public partial class WorldGame
         garage.PaintPresetIndex.Value = -1;
         garage.NamingPaintPreset.Value = false;
 
-        return GarageView.Build(new GarageView.Actions(
-            CarSelected: (collection, fileName) =>
-            {
-                var cars = collection == GarageView.OnlineCategory ? onlineCars : collection == "User" ? user : local;
-                if (cars.FirstOrDefault(car => car.FileName == fileName) is { } picked)
-                    garage.CurrentCar.Value = WithStats(picked);
-            },
-            Confirm: () => { },
-            Back: () => { },
-            CategorySelected: category =>
-            {
-                garage.Category.Value = category;
-                var online = category == GarageView.OnlineCategory;
-                garage.OnlineSource.Value = online;
-                garage.OnlineStatus.Value = online ? "20 public car(s). Select one to preview it." : "";
-                garage.Collections.Value = online
+        return GarageView.Build(
+            new GarageView.Actions(
+                CarSelected: (collection, fileName) =>
+                {
+                    var cars = collection == GarageView.OnlineCategory ? onlineCars : collection == "User" ? user : local;
+                    if (cars.FirstOrDefault(car => car.FileName == fileName) is { } picked)
+                        garage.CurrentCar.Value = WithStats(picked);
+                },
+                Confirm: () => { },
+                Back: () => { },
+                CategorySelected: category =>
+                {
+                    garage.Category.Value = category;
+                    var online = category == GarageView.OnlineCategory;
+                    garage.OnlineSource.Value = online;
+                    garage.OnlineStatus.Value = online ? "20 public car(s). Select one to preview it." : "";
+                    garage.Collections.Value = online
                     ? [new CarCollectionViewModel(GarageView.OnlineCategory, onlineCars)]
                     : [new CarCollectionViewModel(category, category == "User" ? user : local)];
-            },
-            OnlineSearch: _ => garage.OnlineStatus.Value =
+                },
+                OnlineSearch: _ => garage.OnlineStatus.Value =
                 "Could not search the archive: Connection refused (localhost:5288) while requesting assets/search?type=Car",
-            Navigate: page => garage.Page.Value = page,
-            ActivateHome: index =>
-            {
-                if (index < 0 || index >= GarageView.HomeEntries.Count)
-
-                    return;
-                garage.HomeCursor.Value = index;
-                var entry = GarageView.HomeEntries[index];
-
-                if (!entry.Enabled)
-
-                    return;
-
-                switch (entry.Action)
+                Navigate: page => garage.Page.Value = page,
+                ActivateHome: index =>
                 {
-                    case GarageHomeAction.ChangeCar:
-                        garage.Page.Value = GaragePage.Cars;
+                    if (index < 0 || index >= GarageView.HomeEntries.Count)
 
-                        break;
-                    case GarageHomeAction.CustomizeCar:
-                        garage.Page.Value = GaragePage.Colors;
+                        return;
+                    garage.HomeCursor.Value = index;
+                    var entry = GarageView.HomeEntries[index];
 
-                        break;
-                }
-            },
-            SetColorChannel: (slot, channel, value) =>
+                    if (!entry.Enabled)
+
+                        return;
+
+                    switch (entry.Action)
+                    {
+                        case GarageHomeAction.ChangeCar:
+                            garage.Page.Value = GaragePage.Cars;
+
+                            break;
+                        case GarageHomeAction.CustomizeCar:
+                            garage.Page.Value = GaragePage.Colors;
+
+                            break;
+                    }
+                },
+                SetColorChannel: (slot, channel, value) =>
                 garage.ColorSlots.Value
                     .FirstOrDefault(entry => entry.Slot == slot)
                     ?.SetChannel(channel, value),
-            ResetColors: () => { },
-            ApplyPaintPreset: index =>
-            {
-                var colors = garage.PaintPresets.Value[index].Colors;
-                foreach (var slot in garage.ColorSlots.Value)
-                    if (slot.Slot < colors.Count && colors[slot.Slot] is { } color)
-                        slot.Set(color);
-                garage.PaintPresetIndex.Value = index;
-            },
-            SavePaintPreset: name =>
-            {
-                name = name.Trim();
+                ResetColors: () => { },
+                ApplyPaintPreset: index =>
+                {
+                    var colors = garage.PaintPresets.Value[index].Colors;
+                    foreach (var slot in garage.ColorSlots.Value)
+                        if (slot.Slot < colors.Count && colors[slot.Slot] is { } color)
+                            slot.Set(color);
+                    garage.PaintPresetIndex.Value = index;
+                },
+                SavePaintPreset: name =>
+                {
+                    name = name.Trim();
 
-                if (name.Length == 0 || garage.PaintPresets.Value.Any(
-                        preset => preset.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
-                ))
+                    if (name.Length == 0
+                        || garage.PaintPresets.Value.Any(
+                            preset => preset.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
+                        ))
 
-                    return "Choose a new preset name.";
+                        return "Choose a new preset name.";
 
-                var colors = new Color3?[CarPaint.SlotCount];
-                foreach (var slot in garage.ColorSlots.Value)
-                    colors[slot.Slot] = slot.Color;
-                garage.PaintPresetIndex.Value = garage.PaintPresets.Value.Count;
-                garage.PaintPresets.Value = [.. garage.PaintPresets.Value, new CarPaintPreset(name, colors)];
-                garage.NamingPaintPreset.Value = false;
-                garage.ActiveColorSlot.Value = 0;
-                FocusManager.ClearFocus();
+                    var colors = new Color3?[CarPaint.SlotCount];
+                    foreach (var slot in garage.ColorSlots.Value)
+                        colors[slot.Slot] = slot.Color;
+                    garage.PaintPresetIndex.Value = garage.PaintPresets.Value.Count;
+                    garage.PaintPresets.Value = [.. garage.PaintPresets.Value, new CarPaintPreset(name, colors)];
+                    garage.NamingPaintPreset.Value = false;
+                    garage.ActiveColorSlot.Value = 0;
+                    FocusManager.ClearFocus();
 
-                return null;
-            }
+                    return null;
+                }
         )
-        );
+            );
     }
 
     /// <summary>
@@ -1451,11 +1433,12 @@ public partial class WorldGame
                 "A Very Long Public Stage Name That Should Not Move The List Sideways",
                 "a-rather-long-author-name"
             )
-        }.Concat(Enumerable.Range(1, 18).Select(i => new StageOption(
-                "archive/" + new string((char)('e' + i % 10), 64),
-                $"Public Stage {i}",
-                "another-author"
-            )
+        }.Concat(
+            Enumerable.Range(1, 18).Select(i => new StageOption(
+                    "archive/" + new string((char)('e' + i % 10), 64),
+                    $"Public Stage {i}",
+                    "another-author"
+                )
         )
         ).ToArray();
 

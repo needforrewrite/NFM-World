@@ -127,7 +127,6 @@ public sealed class SdlWindow : IDisposable
     )
     {
         if (!SDL.SDL_Init(SDL.SDL_InitFlags.SDL_INIT_VIDEO))
-
             throw new InvalidOperationException($"SDL_Init failed: {SDL.SDL_GetError()}");
 
         var flags = extraFlags;
@@ -152,7 +151,6 @@ public sealed class SdlWindow : IDisposable
     )
     {
         if (!SDL.SDL_Init(SDL.SDL_InitFlags.SDL_INIT_VIDEO))
-
             throw new InvalidOperationException($"SDL_Init failed: {SDL.SDL_GetError()}");
 
         return CreateCore(title, width, height, resizable, highPixelDensity, (SDL.SDL_WindowFlags)extraFlagsRaw);
@@ -175,7 +173,6 @@ public sealed class SdlWindow : IDisposable
         var window = SDL.SDL_CreateWindow(title, width, height, flags);
 
         if (window == IntPtr.Zero)
-
             throw new InvalidOperationException($"SDL_CreateWindow failed: {SDL.SDL_GetError()}");
 
         SDL.SDL_StartTextInput(window);
@@ -240,7 +237,6 @@ public sealed class SdlWindow : IDisposable
             if (OperatingSystem.IsBrowser())
             {
                 if (!SDL.SDL_SetWindowFullscreen(_window, value))
-
                     throw new InvalidOperationException($"SDL_SetWindowFullscreen failed: {SDL.SDL_GetError()}");
 
                 return;
@@ -351,20 +347,17 @@ public sealed class SdlWindow : IDisposable
         _borderlessPending = false;
 
         if (!SDL.SDL_GetDisplayBounds(SDL.SDL_GetPrimaryDisplay(), out var bounds))
-
             throw new InvalidOperationException($"SDL_GetDisplayBounds failed: {SDL.SDL_GetError()}");
 
         if ((flags & SDL.SDL_WindowFlags.SDL_WINDOW_MAXIMIZED) != 0)
         {
             if (!SDL.SDL_RestoreWindow(_window))
-
                 throw new InvalidOperationException($"SDL_RestoreWindow failed: {SDL.SDL_GetError()}");
             SDL.SDL_SyncWindow(_window);
         }
 
         if (!SDL.SDL_GetWindowPosition(_window, out var x, out var y)
             || !SDL.SDL_GetWindowSize(_window, out var width, out var height))
-
             throw new InvalidOperationException($"Cannot query window bounds: {SDL.SDL_GetError()}");
 
         if (x == bounds.x && y == bounds.y && width == bounds.w && height == bounds.h)
@@ -373,7 +366,6 @@ public sealed class SdlWindow : IDisposable
 
         if (!SDL.SDL_SetWindowPosition(_window, bounds.x, bounds.y)
             || !SDL.SDL_SetWindowSize(_window, bounds.w, bounds.h))
-
             throw new InvalidOperationException($"Cannot fit borderless window to primary display: {SDL.SDL_GetError()}");
         SDL.SDL_SyncWindow(_window);
         RefreshSize();
@@ -384,7 +376,6 @@ public sealed class SdlWindow : IDisposable
     {
         get => (SDL.SDL_GetWindowFlags(_window) & SDL.SDL_WindowFlags.SDL_WINDOW_BORDERLESS) != 0;
         set { if (!SDL.SDL_SetWindowBordered(_window, !value))
-
             throw new InvalidOperationException($"SDL_SetWindowBordered failed: {SDL.SDL_GetError()}"); }
     }
 
@@ -393,7 +384,6 @@ public sealed class SdlWindow : IDisposable
         if (OperatingSystem.IsBrowser())
         {
             if (!SDL.SDL_SetWindowSize(_window, width, height))
-
                 throw new InvalidOperationException($"SDL_SetWindowSize failed: {SDL.SDL_GetError()}");
 
             return;
@@ -414,7 +404,6 @@ public sealed class SdlWindow : IDisposable
         if ((SDL.SDL_GetWindowFlags(_window) & SDL.SDL_WindowFlags.SDL_WINDOW_MAXIMIZED) != 0)
         {
             if (!SDL.SDL_RestoreWindow(_window))
-
                 throw new InvalidOperationException($"SDL_RestoreWindow failed: {SDL.SDL_GetError()}");
             SDL.SDL_SyncWindow(_window);
         }
@@ -424,7 +413,6 @@ public sealed class SdlWindow : IDisposable
         var height = Math.Max(1, (int)Math.Round(_windowedHeight * (_logicalHeight / (double)Height)));
 
         if (!SDL.SDL_SetWindowSize(_window, width, height))
-
             throw new InvalidOperationException($"SDL_SetWindowSize failed: {SDL.SDL_GetError()}");
         SDL.SDL_SyncWindow(_window);
         RefreshSize();
@@ -564,7 +552,6 @@ public sealed class SdlWindow : IDisposable
         var mode = SDL.SDL_GetDesktopDisplayMode(SDL.SDL_GetPrimaryDisplay());
 
         if (mode == null)
-
             throw new InvalidOperationException($"SDL_GetDesktopDisplayMode failed: {SDL.SDL_GetError()}");
 
         return (mode->w, mode->h);
@@ -582,7 +569,6 @@ public sealed class SdlWindow : IDisposable
         // is idempotent, and Create() re-initializes anyway.
 
         if (!SDL.SDL_Init(SDL.SDL_InitFlags.SDL_INIT_VIDEO))
-
             throw new InvalidOperationException($"SDL_Init failed: {SDL.SDL_GetError()}");
 
         var display = window == IntPtr.Zero ? SDL.SDL_GetPrimaryDisplay() : SDL.SDL_GetDisplayForWindow(window);

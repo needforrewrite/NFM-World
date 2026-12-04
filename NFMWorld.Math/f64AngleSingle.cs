@@ -518,7 +518,6 @@ public struct f64AngleSingle : IComparable, IComparable<f64AngleSingle>, IEquata
             return 1;
 
         if (other is not f64AngleSingle single)
-
             throw new ArgumentException("Argument must be of type Angle.", nameof(other));
 
         fix64 degrees = single.Degrees;

@@ -340,7 +340,6 @@ public sealed class AssetEditModel(
         await using var source = storage.OpenRead(Asset!.StoragePath) ?? throw new FileNotFoundException();
 
         if (source.Length > RadpackLimits.MaxCompressedBytes)
-
             throw new InvalidDataException("The stored upload exceeds the package size limit.");
 
         var bytes = new byte[(int)source.Length];

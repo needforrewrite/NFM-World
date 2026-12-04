@@ -272,16 +272,16 @@ public class LobbyHandshakeTests
 
         await Task.WhenAll(
             Enumerable.Range(0, writers).Select(w => Task.Run(() =>
-                {
-                    for (var i = 0; i < perWriter; i++)
                     {
-                        rig.Server.SendPacketToClient(
+                        for (var i = 0; i < perWriter; i++)
+                        {
+                            rig.Server.SendPacketToClient(
                                 rig.ClientIndex,
                                 new S2C_LobbyChatMessage { SenderId = Guid.Empty, Sender = "w", Message = $"{w}:{i}" }
                             );
+                        }
                     }
-                }
-            )
+                )
             )
         );
 

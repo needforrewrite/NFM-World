@@ -218,7 +218,6 @@ public sealed class FaudioEngine : IDisposable
                 if (FAudio.FAudio_GetDeviceDetails(_audio, 0, out var device) != 0
                     || details.InputChannels == 0
                     || BitOperations.PopCount(device.OutputFormat.dwChannelMask) != details.InputChannels)
-
                     throw new InvalidOperationException("Could not query the audio speaker layout.");
                 _spatialMatrix = new float[details.InputChannels];
                 var handle = new byte[FAudio.F3DAUDIO_HANDLE_BYTESIZE];
@@ -259,7 +258,6 @@ public sealed class FaudioEngine : IDisposable
                 FAudio.F3DAudioCalculate(_spatialHandle, ref listener, ref emitter, FAudio.F3DAUDIO_CALCULATE_MATRIX, ref dsp);
 
                 if (FAudio.FAudioVoice_SetOutputMatrix(voice, _masteringVoice, 1, dsp.DstChannelCount, (IntPtr)matrix, 0) != 0)
-
                     throw new InvalidOperationException("Could not apply the 3D speaker matrix.");
             }
         }

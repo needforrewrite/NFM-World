@@ -23,20 +23,17 @@ internal static unsafe partial class DesktopInstallWindow
                 sdl.SetMainReady();
 
                 if (sdl.Init(0x20) == 0) // SDL_INIT_VIDEO
-
                     throw sdl.Error();
 
                 fixed (byte* title = "NFM World Updater"u8)
                     window = sdl.CreateWindow(title, Width, Height, 0);
 
                 if (window == 0)
-
                     throw sdl.Error();
                 fixed (byte* driver = "software"u8)
                     renderer = sdl.CreateRenderer(window, driver);
 
                 if (renderer == 0)
-
                     throw sdl.Error();
                 sdl.RaiseWindow(window);
 

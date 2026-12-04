@@ -110,7 +110,6 @@ internal sealed class YogaStyle
             if (!float.IsNaN(value))
             {
                 if (value <= 0 || float.IsInfinity(value))
-
                     throw new ArgumentOutOfRangeException(
                         nameof(value),
                         $"AspectRatio must be a positive finite number or NaN; got {value}."

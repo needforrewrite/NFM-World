@@ -452,7 +452,6 @@ namespace Poly2Tri
             catch (PointOnEdgeException)
             {
                 //Debug.WriteLine( String.Format( "Warning: Skipping Edge: {0}", e.Message ) );
-
                 throw;
             }
         }
@@ -808,7 +807,6 @@ namespace Poly2Tri
             {
                 // If we want to integrate the fillEdgeEvent do it here
                 // With current implementation we should never get here
-
                 throw new InvalidOperationException("[BUG:FIXME] FLIP failed due to missing triangle");
             }
 
@@ -989,7 +987,6 @@ namespace Poly2Tri
             {
                 // If we want to integrate the fillEdgeEvent do it here
                 // With current implementation we should never get here
-
                 throw new Exception("[BUG:FIXME] FLIP failed due to missing triangle");
             }
 

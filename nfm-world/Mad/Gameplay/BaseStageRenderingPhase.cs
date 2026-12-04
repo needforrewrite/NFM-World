@@ -61,7 +61,6 @@ public abstract class BaseStageRenderingPhase : BasePhase
     internal void TakeStageFrom(BaseStageRenderingPhase source, bool takeMusic = true)
     {
         if (CurrentStage != null || source.CurrentStage == null || source.StageName != StageName)
-
             throw new InvalidOperationException("Stage handoff requires an empty destination and the same loaded stage.");
 
         CurrentStage = source.CurrentStage;

@@ -340,7 +340,8 @@ internal sealed class GarageController
             int count = state.PaintPresets.Value.Count;
 
             if (state.ActiveColorSlot.Value == UiState.GarageState.PaintPresetControl
-                && key is (Key.Left or Key.Right or Key.Enter) && count > 0)
+                && key is (Key.Left or Key.Right or Key.Enter)
+                && count > 0)
             {
                 int index = state.PaintPresetIndex.Value;
                 int step = key == Key.Left ? -1 : key == Key.Right ? 1 : 0;
@@ -1064,11 +1065,12 @@ internal sealed class GarageController
         UiState.Garage.OriginalWheels.Value = style.OriginalWheels || !CarWheels.HasCustomMeshes(car.Rad);
         var slots = CarWheels.Slots(car.Rad).Select(slot => new UiState.GarageColorSlot(slot.Slot, slot.Color)).ToList();
         var rims = CarWheels.RimSlots(car.Rad);
-        slots.AddRange(rims.Select((rim, index) => new UiState.GarageColorSlot(
-                rim.Slot,
-                rim.Color,
-                rims.Count == 1 ? "Rim Color" : $"Rim Color {index + 1}"
-            )
+        slots.AddRange(
+            rims.Select((rim, index) => new UiState.GarageColorSlot(
+                    rim.Slot,
+                    rim.Color,
+                    rims.Count == 1 ? "Rim Color" : $"Rim Color {index + 1}"
+                )
         )
         );
         UiState.Garage.WheelColorSlots.Value = slots;
@@ -1131,8 +1133,10 @@ internal sealed class GarageController
         var state = UiState.Garage;
         var presets = state.PaintPresets.Value;
 
-        if (state.EditingWheels || (uint)index >= (uint)presets.Count
-            || _backendCar is not { } car || CurrentIdentity() is not { Length: > 0 } identity)
+        if (state.EditingWheels
+            || (uint)index >= (uint)presets.Count
+            || _backendCar is not { } car
+            || CurrentIdentity() is not { Length: > 0 } identity)
 
             return;
 
@@ -1463,7 +1467,8 @@ internal sealed class GarageController
                 .Select(pair => new CarStatsViewModel(
                         pair.Identity,
                         pair.Asset.Name,
-                        MultiplayerContentPolicy.IsStockCar(pair.Identity) ? Collection.NFMM.ToString() : GarageView.OnlineCategory,
+                        MultiplayerContentPolicy.IsStockCar(pair.Identity) ? Collection.NFMM.ToString() : GarageView
+                            .OnlineCategory,
                         0,
                         0,
                         0,
@@ -1482,8 +1487,10 @@ internal sealed class GarageController
                 .ToArray();
 
             UiState.Garage.Collections.Value = [new CarCollectionViewModel(GarageView.OnlineCategory, cars)];
-            if (_carRestriction?.ListPublicId is not null && _backendCar is not null
-                && CurrentIdentity() is { } current && AllowsCar(current))
+            if (_carRestriction?.ListPublicId is not null
+                && _backendCar is not null
+                && CurrentIdentity() is { } current
+                && AllowsCar(current))
                 _selectionReady = true;
             UiState.Garage.OnlineStatus.Value = _carRestriction?.ListPublicId is not null
                 ? cars.Length == 0
@@ -1590,7 +1597,6 @@ internal sealed class GarageController
         }
 
         if (CarSelected == null)
-
             throw new ArgumentNullException(nameof(CarSelected), "Attempted to invoke CarSelected, but it was null.");
 
         var identity = _selectedCarIdentity ?? _backendCar.Rad.FileName;
@@ -1618,7 +1624,6 @@ internal sealed class GarageController
     private void SelectionCancelled()
     {
         if (CarSelectionCancelled == null)
-
             throw new ArgumentNullException(nameof(CarSelected), "Attempted to invoke CarSelectionCancelled, but it was null.");
         CarPaint.Flush();
         CarSelectionCancelled.Invoke(this, EventArgs.Empty);

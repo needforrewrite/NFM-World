@@ -105,15 +105,12 @@ internal sealed class YogaNode
         // propagation reads stale state.
 
         if (ReferenceEquals(child, this))
-
             throw new InvalidOperationException("InsertChild: cannot insert a node into itself.");
         if (child._owner is not null && !ReferenceEquals(child._owner, this))
-
             throw new InvalidOperationException(
                 "InsertChild: child already has a different parent. Remove from prior parent first."
             );
         if (_measureFunc != null)
-
             throw new InvalidOperationException("Cannot add children to a node with a measure function.");
         _children.Insert(index, child);
         child._owner = this;
@@ -428,7 +425,6 @@ internal sealed class YogaNode
         set
         {
             if (value == YogaDisplay.Grid)
-
                 throw new NotImplementedException("Grid layout is not yet implemented in this C# port of Yoga.");
             _style.Display = value;
             MarkDirtyAndPropagate();
@@ -593,7 +589,6 @@ internal sealed class YogaNode
         set
         {
             if (value != null && _children.Count > 0)
-
                 throw new InvalidOperationException("Cannot set measure function on a node with children.");
             _measureFunc = value;
             _nodeType = value != null ? YogaNodeType.Text : YogaNodeType.Default;
@@ -699,7 +694,6 @@ internal sealed class YogaNode
     public void MarkDirty()
     {
         if (_measureFunc == null)
-
             throw new InvalidOperationException("Only leaf nodes with measure functions can be marked dirty.");
         MarkDirtyAndPropagate();
     }
