@@ -1,0 +1,13 @@
+@using System.Globalization
+@using NFMWorld.Archive.Data
+@model Asset
+@{
+    var label = AssetSocial.RatingLabel(Model.UpvoteCount, Model.DownvoteCount);
+    var stars = AssetSocial.Stars(Model.UpvoteCount, Model.DownvoteCount);
+    var fill = (stars * 20).ToString("0.##", CultureInfo.InvariantCulture) + "%";
+}
+
+<span class="asset-rating-stars" role="img" aria-label="@label" title="@label">
+    <span aria-hidden="true">★★★★★</span>
+    <span class="asset-rating-stars-fill" aria-hidden="true" style="width: @fill">★★★★★</span>
+</span>

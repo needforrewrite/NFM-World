@@ -17,7 +17,7 @@ public class StageSoundtrackTests
     [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
-    public async Task StagePropertiesFollowTheSoundtrackWithOrWithoutTheViewer(bool hasViewer)
+    public async Task StagePropertiesFollowTheSoundtrackAndPrecedeVotingWithOrWithoutTheViewer(bool hasViewer)
     {
         using var factory = new ArchiveAppFactory { GamePreviewUrl = hasViewer ? "https://game.example" : "" };
         using var client = factory.CreateClient();
@@ -40,11 +40,14 @@ public class StageSoundtrackTests
         const string properties = "<dl class=\"asset-stage-properties\"";
         var playerStart = page.IndexOf(player, StringComparison.Ordinal);
         var propertiesStart = page.IndexOf(properties, StringComparison.Ordinal);
+        var ratingStart = page.IndexOf("id=\"ratings\"", StringComparison.Ordinal);
         var viewerStart = page.IndexOf("id=\"preview-host\"", StringComparison.Ordinal);
         Assert.IsTrue(playerStart >= 0);
         Assert.AreEqual(playerStart, page.LastIndexOf(player, StringComparison.Ordinal));
         Assert.IsTrue(propertiesStart > playerStart);
         Assert.AreEqual(propertiesStart, page.LastIndexOf(properties, StringComparison.Ordinal));
+        Assert.IsTrue(ratingStart > propertiesStart);
+        Assert.AreEqual(ratingStart, page.LastIndexOf("id=\"ratings\"", StringComparison.Ordinal));
         StringAssert.Contains(page, "<audio controls preload=\"none\" aria-label=\"Soundtrack preview\"");
         Assert.IsFalse(page.Contains(">Soundtrack preview<", StringComparison.Ordinal));
 
@@ -65,12 +68,12 @@ public class StageSoundtrackTests
         {
             var frameEnd = page.IndexOf("</iframe>", viewerStart, StringComparison.Ordinal);
             var viewerEnd = page.IndexOf("</aside>", viewerStart, StringComparison.Ordinal);
-            Assert.IsTrue(frameEnd > viewerStart && playerStart > frameEnd && propertiesStart < viewerEnd);
+            Assert.IsTrue(frameEnd > viewerStart && playerStart > frameEnd && ratingStart < viewerEnd);
         }
         else
         {
             var mainStart = page.IndexOf("id=\"main-content\"", StringComparison.Ordinal);
-            Assert.IsTrue(playerStart > mainStart && propertiesStart < viewerStart);
+            Assert.IsTrue(playerStart > mainStart && ratingStart < viewerStart);
         }
     }
 

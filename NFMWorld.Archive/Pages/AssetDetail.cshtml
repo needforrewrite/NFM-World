@@ -92,6 +92,11 @@
         <partial name="_StageDetails" model="inlineStage" />
     }
 
+    @if (Model.Preview is null)
+    {
+        <partial name="_AssetRating" model="Model" />
+    }
+
     <p class="asset-actions">
         <a href="/assets/@Model.Asset.ContentHash" role="button" data-spa="off">Download @Model.Asset.Type</a>
     </p>
@@ -107,45 +112,45 @@
     <p><a asp-page="/StageThumbnail" asp-route-id="@Model.Asset.Id" role="button" class="secondary" data-spa="off">Edit thumbnail</a></p>
 }
 
-@if (Model.SocialMessage is { } socialMessage)
+<p><a href="/report?kind=Asset&id=@Model.Asset.Id">Report this upload</a></p>
+
+@if (Model.Lists.Count > 0)
 {
-    <p role="status">@socialMessage</p>
+    <h2>Part of</h2>
+    <ul class="asset-list">
+        @foreach (var list in Model.Lists)
+        {
+            <li><a href="/lists/@list.PublicId">@list.Name</a></li>
+        }
+    </ul>
 }
 
-<section id="ratings" class="asset-social">
-    <h2>Rating</h2>
-    <p class="rating-summary">
-        @if (Model.Asset.UpvoteCount + Model.Asset.DownvoteCount == 0)
+@if (Model.More.Count > 0)
+{
+    <h2>More from <partial name="_AssetCreator" model="@Model.Asset.Owner" /></h2>
+    <ul class="asset-list">
+        @foreach (var more in Model.More)
         {
-            <span class="muted">No ratings yet.</span>
+            <li><a href="/asset/@more.Id">@more.Name</a> <span class="muted">@more.Type</span></li>
         }
-        else
-        {
-            <strong>@Model.Stars.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) / 5</strong>
-            <span class="muted">@Model.Asset.UpvoteCount thumbs up · @Model.Asset.DownvoteCount thumbs down</span>
-        }
-    </p>
-    @if (Model.IsSignedIn && Model.Account!.Id != Model.Asset.OwnerId)
-    {
-        <div class="rating-actions">
-            <form method="post" asp-page-handler="Vote" asp-route-id="@Model.Asset.Id" asp-route-value="1">
-                <button type="submit" class="@(Model.ViewerVote == 1 ? null : "secondary outline")">Thumbs up · @Model.Asset.UpvoteCount</button>
-            </form>
-            <form method="post" asp-page-handler="Vote" asp-route-id="@Model.Asset.Id" asp-route-value="-1">
-                <button type="submit" class="@(Model.ViewerVote == -1 ? null : "secondary outline")">Thumbs down · @Model.Asset.DownvoteCount</button>
-            </form>
-        </div>
-    }
-    else if (!Model.IsSignedIn)
-    {
-        <p class="muted"><a href="/account/login?returnUrl=@assetReturnUrl">Sign in</a> to rate this upload.</p>
-    }
-    <p><a href="/report?kind=Asset&id=@Model.Asset.Id">Report this upload</a></p>
-</section>
+    </ul>
+}
 
-<section id="comments" class="asset-social">
+@section PreviewSupplement {
+    @if (Model.Preview is not null && Model.Stage is { } previewStage)
+    {
+        <partial name="_StageDetails" model="previewStage" />
+    }
+    @if (Model.Preview is not null)
+    {
+        <partial name="_AssetRating" model="Model" />
+    }
+}
+
+@section PageSupplement {
+<section id="comments" aria-labelledby="comments-heading" tabindex="-1">
     <div class="section-toolbar">
-        <h2>Comments</h2>
+        <h2 id="comments-heading">Comments</h2>
         @if (Model.CanManageComments)
         {
             <form method="post" asp-page-handler="ToggleComments" asp-route-id="@Model.Asset.Id">
@@ -155,6 +160,11 @@
             </form>
         }
     </div>
+
+    @if (Model.CommentMessage is { } commentMessage)
+    {
+        <p role="status">@commentMessage</p>
+    }
 
     @if (!Model.Asset.CommentsEnabled)
     {
@@ -224,32 +234,4 @@
         <p><a href="/asset/@Model.Asset.Id?commentsAfter=@next#comments">Older comments</a></p>
     }
 </section>
-
-@section PreviewSupplement {
-    @if (Model.Preview is not null && Model.Stage is { } previewStage)
-    {
-        <partial name="_StageDetails" model="previewStage" />
-    }
-}
-
-@if (Model.Lists.Count > 0)
-{
-    <h2>Part of</h2>
-    <ul class="asset-list">
-        @foreach (var list in Model.Lists)
-        {
-            <li><a href="/lists/@list.PublicId">@list.Name</a></li>
-        }
-    </ul>
-}
-
-@if (Model.More.Count > 0)
-{
-    <h2>More from <partial name="_AssetCreator" model="@Model.Asset.Owner" /></h2>
-    <ul class="asset-list">
-        @foreach (var more in Model.More)
-        {
-            <li><a href="/asset/@more.Id">@more.Name</a> <span class="muted">@more.Type</span></li>
-        }
-    </ul>
 }

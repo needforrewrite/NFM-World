@@ -40,14 +40,14 @@ public sealed class AssetDetailModel(
 
     [BindProperty(SupportsGet = true)] public int? CommentsAfter { get; set; }
     [BindProperty] public string? CommentBody { get; set; }
-    [TempData] public string? SocialMessage { get; set; }
+    [TempData] public string? RatingMessage { get; set; }
+    [TempData] public string? CommentMessage { get; set; }
 
     public int? ViewerVote { get; private set; }
     public bool CanManageComments { get; private set; }
     public bool CanComment { get; private set; }
     public IReadOnlyList<AssetCommentView> Comments { get; private set; } = [];
     public int? NextCommentCursor { get; private set; }
-    public double Stars => AssetSocial.Stars(Asset?.UpvoteCount ?? 0, Asset?.DownvoteCount ?? 0);
 
     public async Task<IActionResult> OnGetAsync(int id)
     {
@@ -141,7 +141,7 @@ public sealed class AssetDetailModel(
 
         if (options.ReadOnly)
         {
-            SocialMessage = "This archive is not accepting changes.";
+            RatingMessage = "This archive is not accepting changes.";
 
             return Redirect($"/asset/{id}#ratings");
         }
@@ -154,7 +154,7 @@ public sealed class AssetDetailModel(
 
         if (asset.OwnerId == Account!.Id)
         {
-            SocialMessage = "You cannot rate your own upload.";
+            RatingMessage = "You cannot rate your own upload.";
 
             return Redirect($"/asset/{id}#ratings");
         }
@@ -181,7 +181,7 @@ public sealed class AssetDetailModel(
 
         await Db.SaveChangesAsync();
         await AssetSocial.RecountVotesAsync(Db, id, HttpContext.RequestAborted);
-        SocialMessage = removed ? "Rating removed." : "Rating saved.";
+        RatingMessage = removed ? "Rating removed." : "Rating saved.";
 
         return Redirect($"/asset/{id}#ratings");
     }
@@ -194,7 +194,7 @@ public sealed class AssetDetailModel(
 
         if (options.ReadOnly)
         {
-            SocialMessage = "This archive is not accepting changes.";
+            CommentMessage = "This archive is not accepting changes.";
 
             return Redirect($"/asset/{id}#comments");
         }
@@ -207,7 +207,7 @@ public sealed class AssetDetailModel(
 
         if (!asset.CommentsEnabled)
         {
-            SocialMessage = "Comments are disabled on this upload.";
+            CommentMessage = "Comments are disabled on this upload.";
 
             return Redirect($"/asset/{id}#comments");
         }
@@ -216,7 +216,7 @@ public sealed class AssetDetailModel(
 
         if (Account!.IsBanned(now))
         {
-            SocialMessage = "Your account is banned.";
+            CommentMessage = "Your account is banned.";
 
             return Redirect($"/asset/{id}#comments");
         }
@@ -225,7 +225,7 @@ public sealed class AssetDetailModel(
 
         if (string.IsNullOrEmpty(body) || body.Length > AssetSocial.MaxCommentLength)
         {
-            SocialMessage = $"A comment must be 1-{AssetSocial.MaxCommentLength} characters.";
+            CommentMessage = $"A comment must be 1-{AssetSocial.MaxCommentLength} characters.";
 
             return Redirect($"/asset/{id}#comments");
         }
@@ -237,7 +237,7 @@ public sealed class AssetDetailModel(
 
         if (recent >= AssetSocial.CommentsPerMinute)
         {
-            SocialMessage = "You are commenting too quickly. Wait a moment.";
+            CommentMessage = "You are commenting too quickly. Wait a moment.";
 
             return Redirect($"/asset/{id}#comments");
         }
@@ -264,7 +264,7 @@ public sealed class AssetDetailModel(
 
         if (options.ReadOnly)
         {
-            SocialMessage = "This archive is not accepting changes.";
+            CommentMessage = "This archive is not accepting changes.";
 
             return Redirect($"/asset/{id}#comments");
         }
@@ -284,7 +284,7 @@ public sealed class AssetDetailModel(
         comment.DeletedAt = DateTimeOffset.UtcNow;
         comment.DeletedByUserId = Account.Id;
         await Db.SaveChangesAsync();
-        SocialMessage = "Comment removed.";
+        CommentMessage = "Comment removed.";
 
         return Redirect($"/asset/{id}#comments");
     }
@@ -297,7 +297,7 @@ public sealed class AssetDetailModel(
 
         if (options.ReadOnly)
         {
-            SocialMessage = "This archive is not accepting changes.";
+            CommentMessage = "This archive is not accepting changes.";
 
             return Redirect($"/asset/{id}#comments");
         }
@@ -314,7 +314,7 @@ public sealed class AssetDetailModel(
 
         asset.CommentsEnabled = !asset.CommentsEnabled;
         await Db.SaveChangesAsync();
-        SocialMessage = asset.CommentsEnabled ? "Comments enabled." : "Comments disabled.";
+        CommentMessage = asset.CommentsEnabled ? "Comments enabled." : "Comments disabled.";
 
         return Redirect($"/asset/{id}#comments");
     }

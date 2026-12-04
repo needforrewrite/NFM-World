@@ -83,15 +83,14 @@
                                     <span class="browse-stage-title">@asset.Name</span>
                                 }
                             </span>
-                            <span class="browse-name">@asset.Name</span>
+                            <span class="browse-card-text">
+                                <partial name="_AssetRatingStars" model="asset" />
+                                <span class="browse-name">@asset.Name</span>
+                            </span>
                         </a>
                         <div class="browse-byline">By <partial name="_AssetCreator" model="@asset.Owner" /></div>
                         <div class="browse-meta">
                             <partial name="_AssetBadges" model="@asset" />
-                            <span class="browse-rating"
-                                  title="@asset.UpvoteCount thumbs up · @asset.DownvoteCount thumbs down">
-                                @NFMWorld.Archive.Data.AssetSocial.RatingLabel(asset.UpvoteCount, asset.DownvoteCount)
-                            </span>
                             <span>@asset.Type · @(asset.SizeBytes / 1024) KB</span>
                             <span>@asset.DownloadCount @(asset.DownloadCount == 1 ? "download" : "downloads")</span>
                             @if (preview is not null)

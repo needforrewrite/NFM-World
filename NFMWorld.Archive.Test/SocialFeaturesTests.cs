@@ -220,9 +220,9 @@ public class SocialFeaturesTests
     }
 
     [TestMethod]
-    public async Task Votes_AreOnePerAccount_OwnerCannotVote_AndStarsFollowTheBalance()
+    public async Task Votes_AreOnePerAccount_AndStarsAppearAtFiveVotes()
     {
-        using var factory = new ArchiveAppFactory();
+        using var factory = new ArchiveAppFactory { GamePreviewUrl = "https://game.example" };
         using var owner = Browser(factory);
         using var first = Browser(factory);
         using var second = Browser(factory);
@@ -240,7 +240,7 @@ public class SocialFeaturesTests
         Assert.AreEqual(HttpStatusCode.Redirect, ownerVote.StatusCode);
         var ownerPage = await owner.GetStringAsync($"/asset/{assetId}");
         StringAssert.Contains(ownerPage, "You cannot rate your own upload.");
-        StringAssert.Contains(ownerPage, "No ratings yet.");
+        StringAssert.Contains(ownerPage, "0 of 5 votes");
 
         var firstVote = await PostFormAsync(first, $"/asset/{assetId}?handler=Vote&value=1", $"/asset/{assetId}", []);
         Assert.AreEqual(HttpStatusCode.Redirect, firstVote.StatusCode, await firstVote.Content.ReadAsStringAsync());
@@ -253,27 +253,73 @@ public class SocialFeaturesTests
         }
 
         var afterUp = await first.GetStringAsync($"/asset/{assetId}");
-        StringAssert.Contains(afterUp, "5.0 / 5");
+        StringAssert.Contains(afterUp, "1 of 5 votes");
+        StringAssert.Contains(afterUp, "style=\"width: 0%\"");
+        StringAssert.Contains(afterUp, "aria-pressed=\"true\" aria-label=\"Thumbs up");
+        await AssertBrowseStarsAsync("0%");
+
+        using (var seedScope = factory.Services.CreateScope())
+        {
+            var db = seedScope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            db.AssetVotes.AddRange(
+                new AssetVote
+                {
+                    AssetId = assetId, Value = 1, User = new User { Username = "third", UsernameNormalized = "third" }
+                },
+                new AssetVote
+                {
+                    AssetId = assetId, Value = 1, User = new User
+                    {
+                        Username = "fourth", UsernameNormalized = "fourth"
+                    }
+                },
+                new AssetVote
+                {
+                    AssetId = assetId, Value = -1, User = new User
+                    {
+                        Username = "fifth", UsernameNormalized = "fifth"
+                    }
+                }
+            );
+            await db.SaveChangesAsync();
+            await AssetSocial.RecountVotesAsync(db, assetId, CancellationToken.None);
+        }
+
+        var afterFourthVote = await first.GetStringAsync($"/asset/{assetId}");
+        StringAssert.Contains(afterFourthVote, "4 of 5 votes");
+        StringAssert.Contains(afterFourthVote, "style=\"width: 0%\"");
 
         await PostFormAsync(second, $"/asset/{assetId}?handler=Vote&value=1", $"/asset/{assetId}", []);
-        var afterSecondUp = await second.GetStringAsync($"/asset/{assetId}");
-        StringAssert.Contains(afterSecondUp, "5.0 / 5");
+        var afterFifthVote = await second.GetStringAsync($"/asset/{assetId}");
+        StringAssert.Contains(afterFifthVote, "4.0 out of 5 stars");
+        StringAssert.Contains(afterFifthVote, "style=\"width: 80%\"");
+        await AssertBrowseStarsAsync("80%");
 
         // A second upvote from the same account replaces the first, not adds to it.
         await PostFormAsync(first, $"/asset/{assetId}?handler=Vote&value=-1", $"/asset/{assetId}", []);
         var changed = await first.GetStringAsync($"/asset/{assetId}");
-        StringAssert.Contains(changed, "2.5 / 5");
+        StringAssert.Contains(changed, "3.0 out of 5 stars");
 
         // Pressing the same thumb removes the vote.
         await PostFormAsync(first, $"/asset/{assetId}?handler=Vote&value=-1", $"/asset/{assetId}", []);
         var removed = await first.GetStringAsync($"/asset/{assetId}");
-        StringAssert.Contains(removed, "5.0 / 5");
+        StringAssert.Contains(removed, "4 of 5 votes");
+        StringAssert.Contains(removed, "style=\"width: 0%\"");
 
         using var finalScope = factory.Services.CreateScope();
         var finalDb = finalScope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
-        Assert.AreEqual(1, finalDb.AssetVotes.Count(vote => vote.AssetId == assetId));
-        Assert.AreEqual(1, finalDb.Assets.Single(asset => asset.Id == assetId).UpvoteCount);
-        Assert.AreEqual(0, finalDb.Assets.Single(asset => asset.Id == assetId).DownvoteCount);
+        Assert.AreEqual(4, finalDb.AssetVotes.Count(vote => vote.AssetId == assetId));
+        Assert.AreEqual(3, finalDb.Assets.Single(asset => asset.Id == assetId).UpvoteCount);
+        Assert.AreEqual(1, finalDb.Assets.Single(asset => asset.Id == assetId).DownvoteCount);
+
+        async Task AssertBrowseStarsAsync(string width)
+        {
+            var browse = await first.GetStringAsync("/browse");
+            var stars = browse.IndexOf("class=\"asset-rating-stars\"", StringComparison.Ordinal);
+            var title = browse.IndexOf("class=\"browse-name\">Rated course", StringComparison.Ordinal);
+            Assert.IsTrue(stars >= 0 && title > stars);
+            StringAssert.Contains(browse[stars..title], $"style=\"width: {width}\"");
+        }
     }
 
     [TestMethod]
@@ -315,7 +361,10 @@ public class SocialFeaturesTests
             $"/asset/{assetId}",
             new() { ["CommentBody"] = "Blocked." }
         );
-        StringAssert.Contains(await visitor.GetStringAsync($"/asset/{assetId}"), "Comments are disabled");
+        var blockedPage = await visitor.GetStringAsync($"/asset/{assetId}");
+        var comments = blockedPage.IndexOf("id=\"comments\"", StringComparison.Ordinal);
+        Assert.IsGreaterThanOrEqualTo(0, comments);
+        StringAssert.Contains(blockedPage[comments..], """<p role="status">Comments are disabled on this upload.</p>""");
 
         // Staff may turn comments back on.
         await PostFormAsync(

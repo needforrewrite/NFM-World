@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 
 namespace NFMWorld.Archive.Data;
@@ -11,15 +12,15 @@ public static class AssetSocial
     public const int MaxAvatarBytes = 2 * 1024 * 1024;
     public const int CommentPageSize = 50;
     public const int CommentsPerMinute = 6;
+    public const int MinimumRatingVotes = 5;
 
-    /// <summary>Five stars from the thumbs up share; no votes shows no rating.</summary>
     public static double Stars(int upvotes, int downvotes)
-        => upvotes + downvotes == 0 ? 0 : 5d * upvotes / (upvotes + downvotes);
+        => upvotes + downvotes < MinimumRatingVotes ? 0 : 5d * upvotes / (upvotes + downvotes);
 
     public static string RatingLabel(int upvotes, int downvotes)
-        => upvotes + downvotes == 0
-            ? "No ratings"
-            : $"{Stars(upvotes, downvotes).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}★ ({upvotes + downvotes})";
+        => upvotes + downvotes < MinimumRatingVotes
+            ? $"Rating pending · {upvotes + downvotes} of {MinimumRatingVotes} votes"
+            : $"{Stars(upvotes, downvotes).ToString("0.0", CultureInfo.InvariantCulture)} out of 5 stars · {upvotes + downvotes} votes";
 
     public static string ReasonLabel(ReportReason reason) => reason switch
     {

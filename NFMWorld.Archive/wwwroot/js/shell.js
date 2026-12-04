@@ -12,6 +12,7 @@
 const host = document.getElementById('preview-host');
 const supplement = document.getElementById('preview-supplement');
 const columns = document.getElementById('page-columns');
+const pageSupplement = document.getElementById('page-supplement');
 
 let frame = host.querySelector('iframe');
 
@@ -124,10 +125,11 @@ async function navigate(url, push, restoreState) {
     if (token !== latest) return false;
 
     const nextMain = next.getElementById('main-content');
+    const nextSupplement = next.getElementById('page-supplement');
     const nextHeader = next.querySelector('header.site-header');
     const main = document.getElementById('main-content');
     const header = document.querySelector('header.site-header');
-    if (!nextMain || !nextHeader || !main || !header) {
+    if (!nextMain || !nextSupplement || !nextHeader || !main || !header) {
         location.assign(url);
         return false;
     }
@@ -135,7 +137,7 @@ async function navigate(url, push, restoreState) {
     // innerHTML does not run scripts, so a page that brings its own (the sign-in page's Turnstile
     // widget) needs the real thing. Asked of the document rather than marked on each link: a page
     // that grows a script keeps working without anyone remembering this file.
-    if (nextMain.querySelector('script')) {
+    if (nextMain.querySelector('script') || nextSupplement.querySelector('script')) {
         location.assign(url);
         return false;
     }
@@ -148,6 +150,8 @@ async function navigate(url, push, restoreState) {
 
     main.querySelector('.asset-soundtrack audio')?.pause();
     main.innerHTML = nextMain.innerHTML;
+    pageSupplement.innerHTML = nextSupplement.innerHTML;
+    pageSupplement.hidden = nextSupplement.hidden;
     document.title = next.title;
 
     const stageList = main.querySelector('.tt-stage-list');
@@ -167,8 +171,10 @@ async function navigate(url, push, restoreState) {
     if (push) {
         history.replaceState({ ...history.state, scrollY: previousScrollY, stageListScrollTop }, '');
         history.pushState({ url, scrollY: 0, stageListScrollTop: stageList?.scrollTop ?? 0 }, '', url);
-        main.focus({ preventScroll: true });
-        scrollTo(0, 0);
+        const target = document.getElementById(new URL(url).hash.slice(1));
+        (target ?? main).focus({ preventScroll: true });
+        if (target) target.scrollIntoView();
+        else scrollTo(0, 0);
     }
 
     return true;

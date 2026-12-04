@@ -1,0 +1,50 @@
+@using NFMWorld.Archive.Data
+@model NFMWorld.Archive.Pages.AssetDetailModel
+@{
+    var asset = Model.Asset!;
+    var voteCount = asset.UpvoteCount + asset.DownvoteCount;
+}
+
+<section id="ratings" class="asset-rating" aria-label="Rating" tabindex="-1">
+    <div class="rating-summary">
+        <partial name="_AssetRatingStars" model="asset" />
+        @if (voteCount < AssetSocial.MinimumRatingVotes)
+        {
+            <span class="muted">@voteCount of @AssetSocial.MinimumRatingVotes votes</span>
+        }
+        else
+        {
+            <span class="muted">@voteCount votes</span>
+        }
+    </div>
+    @if (Model.IsSignedIn && Model.Account!.Id != asset.OwnerId)
+    {
+        (int Value, string Label, string Icon, int Count)[] votes =
+        [
+            (1, "Thumbs up", "👍︎", asset.UpvoteCount),
+            (-1, "Thumbs down", "👎︎", asset.DownvoteCount)
+        ];
+        <div class="rating-actions" role="group" aria-label="Vote on this upload">
+            @foreach (var vote in votes)
+            {
+                var selected = Model.ViewerVote == vote.Value;
+                <form method="post" asp-page="/AssetDetail" asp-page-handler="Vote" asp-route-id="@asset.Id" asp-route-value="@vote.Value">
+                    <button type="submit" class="@(selected ? "" : "secondary outline")"
+                            aria-pressed="@(selected ? "true" : "false")" aria-label="@vote.Label · @vote.Count" title="@vote.Label">
+                        <span class="rating-thumb" aria-hidden="true">@vote.Icon</span>
+                        @vote.Count
+                    </button>
+                </form>
+            }
+        </div>
+    }
+    else if (!Model.IsSignedIn)
+    {
+        var returnUrl = Uri.EscapeDataString($"/asset/{asset.Id}");
+        <p class="muted"><a href="/account/login?returnUrl=@returnUrl">Sign in</a> to rate this upload.</p>
+    }
+    @if (Model.RatingMessage is { } ratingMessage)
+    {
+        <p role="status">@ratingMessage</p>
+    }
+</section>
