@@ -189,6 +189,12 @@ public partial class StageEditorPhase
         if (ActiveTab.StarsEnabled)
             writer.WriteLine("stars()");
 
+        StageCode.WriteWeather(
+            writer,
+            ActiveTab.RainEnabled ? ActiveTab.RainColor : null,
+            ActiveTab.SnowEnabled ? ActiveTab.SnowColor : null
+        );
+
         if (ActiveTab.LightsOn)
         {
             writer.WriteLine("lightson()");
@@ -1046,8 +1052,7 @@ public partial class StageEditorPhase
             tab.GroundColor = World.GroundColor;
             tab.PolysEnabled = stageLoader.DrawPolys;
             tab.PolysColor = World.GroundPolysColor;
-            var clouds = stageLoader.EnvironmentInstructions.OfType<CloudsInstruction>().LastOrDefault()?.Clouds
-                         ?? World.Clouds;
+            var clouds = World.Clouds;
             tab.CloudsEnabled = stageLoader.DrawClouds;
             tab.CloudsColor = new Color3((short)clouds[0], (short)clouds[1], (short)clouds[2]);
             tab.CloudsParam4 = clouds[3];
@@ -1070,6 +1075,10 @@ public partial class StageEditorPhase
             tab.FogDensity = stageLoader.FogDensity is { } fogDensity ? Math.Max(0, (fogDensity - 1) / 2) : null;
             tab.LightsOn = stageLoader.LightsOn;
             tab.StarsEnabled = stageLoader.DrawStars;
+            tab.RainEnabled = stageLoader.RainEnabled;
+            tab.RainColor = stageLoader.RainColor ?? StageLoader.DefaultRainColor;
+            tab.SnowEnabled = stageLoader.SnowColor.HasValue;
+            tab.SnowColor = stageLoader.SnowColor ?? StageLoader.DefaultSnowColor;
             tab.LightDirection = stageLoader.LightDirection ?? new Vector3(0, 1, 0);
             tab.MountainCoverage = stageLoader.MountainCoverage;
             tab.Texture = stageLoader.EnvironmentInstructions

@@ -43,6 +43,9 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
 
     public bool VisuallyWasted { get; set; }
 
+    /// <summary>Tests whether stage geometry covers a world position from the stage's rain.</summary>
+    internal Func<Vector3, bool>? IsWeatherSheltered { get; set; }
+
     public MadSfx? Sfx;
 
     private bool _fixing;
@@ -191,7 +194,12 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         }
 
         SyncWasted();
-        Flames.GameTick();
+
+        // A wreck under a roof burns as if it were dry, even while the stage is raining.
+        var raining = World.WeatherEffects && stage?.StageLoader.RainEnabled == true
+                      && IsWeatherSheltered?.Invoke((Vector3)Position)
+                      != true;
+        Flames.GameTick(raining);
         Dust.GameTick(stage);
         Chips.GameTick();
         Sparks.GameTick();
@@ -268,6 +276,8 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         if (!pass.IsShadow)
         {
             queue.AddImmediate(SortKey.Create(RenderBucket.Flames), Flames);
+            if (Flames.Smoke is { HasPuffs: true } smoke)
+                queue.AddImmediate(SortKey.Create(RenderBucket.WreckSmoke), smoke);
             queue.AddImmediate(SortKey.Create(RenderBucket.Dust), Dust);
             queue.AddImmediate(SortKey.Create(RenderBucket.Chips), Chips);
             queue.AddImmediate(SortKey.Create(RenderBucket.Sparks), Sparks);

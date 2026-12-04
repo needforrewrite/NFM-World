@@ -247,6 +247,13 @@ public partial class StageLoader
     /// </summary>
     [TightPackOrder(47), PluginVisible] public UnlimitedArray<string> Description = [];
 
+    [TightPackOrder(48), PluginVisible] public bool RainEnabled;
+    [TightPackOrder(49), PluginVisible] public Color3? SnowColor;
+    [TightPackOrder(50), PluginVisible] public Color3? RainColor;
+
+    public static readonly Color3 DefaultRainColor = new(178, 204, 232);
+    public static readonly Color3 DefaultSnowColor = new(255, 255, 255);
+
     // amodel/amodel2 models, resolved while loading only; pieces hold the Rad3d directly.
     [TightPackIgnore] private readonly Dictionary<string, Rad3d> _embeddedModels = new(StringComparer.OrdinalIgnoreCase);
     [TightPackIgnore] private readonly Func<string, int, Rad3d?>? _resolveModel;
@@ -588,6 +595,23 @@ public partial class StageLoader
                 else if (line.StartsWith("stars("))
                 {
                     DrawStars = !line.Contains("false", StringComparison.OrdinalIgnoreCase);
+                }
+
+                else if (line.StartsWith("rain("))
+                {
+                    var first = Utility.GetString("rain", line, 0).Trim();
+                    RainEnabled = !first.Equals("false", StringComparison.OrdinalIgnoreCase);
+                    RainColor = RainEnabled && first.Length > 0 && !first.Equals("true", StringComparison.OrdinalIgnoreCase)
+                        ? ParseWeatherColor("rain", line)
+                        : null;
+                }
+
+                else if (line.StartsWith("snow("))
+                {
+                    var first = Utility.GetString("snow", line, 0).Trim();
+                    SnowColor = first.Length == 0 ? DefaultSnowColor
+                        : first.Equals("false", StringComparison.OrdinalIgnoreCase) ? null
+                        : ParseWeatherColor("snow", line);
                 }
 
                 else if (line.StartsWith("mountains"))
@@ -1294,6 +1318,12 @@ public partial class StageLoader
         currentGroup = ungrouped;
         Path = "default_stage";
     }
+
+    private static Color3 ParseWeatherColor(string directive, string line) => new(
+        (short)Math.Clamp(Utility.GetInt(directive, line, 0), 0, 255),
+        (short)Math.Clamp(Utility.GetInt(directive, line, 1), 0, 255),
+        (short)Math.Clamp(Utility.GetInt(directive, line, 2), 0, 255)
+    );
 
     [TightPackOnDeserialized]
     private void RestoreOptionalCollections()

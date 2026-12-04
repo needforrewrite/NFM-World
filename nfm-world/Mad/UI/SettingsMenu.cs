@@ -193,6 +193,7 @@ public class SettingsMenu()
     private static bool _lowLatency = false;
     private static bool _pixelOutlines = false;
     private static bool _transparentGlass = true;
+    private static bool _weatherEffects = true;
 
     public static readonly string[] RenderDistanceNames = ["Tiny", "Short", "Medium", "Far", "Very Far", "Unlimited"];
 
@@ -640,6 +641,8 @@ public class SettingsMenu()
             CarThumbnails.InvalidateAll();
         }
 
+        World.WeatherEffects = _weatherEffects;
+
         World.DistantOutlineBehavior = _distantOutlineBehavior;
     }
 
@@ -718,6 +721,7 @@ public class SettingsMenu()
         sw.WriteLine($"video_pixel_outlines {(_pixelOutlines ? 1 : 0)}");
         sw.WriteLine($"video_transparent_glass {(_transparentGlass ? 1 : 0)}");
         sw.WriteLine($"video_render_distance {_renderDistance}");
+        sw.WriteLine($"video_weather_effects {(_weatherEffects ? 1 : 0)}");
         sw.WriteLine();
         sw.WriteLine("// Audio Settings");
         sw.WriteLine($"audio_mute {(_muteAll ? 1 : 0)}");
@@ -888,6 +892,10 @@ public class SettingsMenu()
                     break;
                 case "video_render_distance":
                     _renderDistance = int.Parse(value, CultureInfo.InvariantCulture);
+
+                    break;
+                case "video_weather_effects":
+                    _weatherEffects = int.Parse(value) != 0;
 
                     break;
 
@@ -1413,6 +1421,7 @@ public class SettingsMenu()
             LowLatency = _lowLatency,
             PixelOutlines = _pixelOutlines,
             TransparentGlass = _transparentGlass,
+            WeatherEffects = _weatherEffects,
             LineWidth = _lineWidth,
             DistantOutlineBehavior = (int)_distantOutlineBehavior,
             MasterVolume = _masterVolume,
@@ -1553,6 +1562,11 @@ public class SettingsMenu()
             case "transparentGlass":
                 if (value is bool transparentGlass)
                     _transparentGlass = transparentGlass;
+
+                break;
+            case "weatherEffects":
+                if (value is bool weatherEffects)
+                    _weatherEffects = weatherEffects;
 
                 break;
             case "lineWidth":

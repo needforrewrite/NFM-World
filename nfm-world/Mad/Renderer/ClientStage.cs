@@ -232,10 +232,15 @@ public class ClientStage : IDisposable
     public CarVisual GetCarVisual(BackendCar car)
     {
         if (!_carVisuals.TryGetValue(car, out var visual))
-        {
-            visual = _carVisuals[car] = new CarVisual(car, _crashSounds);
-            _scene.Objects.Add(visual);
-        }
+            visual = _carVisuals[car] = CreateCarVisual(car);
+
+        return visual;
+    }
+
+    private CarVisual CreateCarVisual(BackendCar car)
+    {
+        var visual = new CarVisual(car, _crashSounds) { IsWeatherSheltered = Renderer.IsUnderWeatherCover };
+        _scene.Objects.Add(visual);
 
         return visual;
     }
@@ -368,8 +373,7 @@ public class ClientStage : IDisposable
                 {
                     if (!_carVisuals.ContainsKey(car))
                     {
-                        var visual = _carVisuals[car] = new CarVisual(car, _crashSounds);
-                        _scene.Objects.Add(visual);
+                        _carVisuals[car] = CreateCarVisual(car);
                     }
                 }
 
@@ -401,8 +405,7 @@ public class ClientStage : IDisposable
                 {
                     if (!_carVisuals.ContainsKey(car))
                     {
-                        var visual = _carVisuals[car] = new CarVisual(car, _crashSounds);
-                        _scene.Objects.Add(visual);
+                        _carVisuals[car] = CreateCarVisual(car);
                     }
                 }
 
@@ -432,8 +435,7 @@ public class ClientStage : IDisposable
                 {
                     if (!_carVisuals.ContainsKey(car))
                     {
-                        var visual = _carVisuals[car] = new CarVisual(car, _crashSounds);
-                        _scene.Objects.Add(visual);
+                        _carVisuals[car] = CreateCarVisual(car);
                     }
                 }
 

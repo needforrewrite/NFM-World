@@ -30,6 +30,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
     public GroundPolys? polys;
     public GroundPolys? clouds;
     public Mountains? mountains;
+    private StageWeather? _weather;
 
     private readonly BackendStage backendStage;
 
@@ -563,11 +564,14 @@ public partial class ClientStageRenderer : GameObject, IDisposable
 
     public void ApplyValues()
     {
+        IReadOnlyList<int>? cloudSettings = null;
+
         foreach (var instruction in backendStage.StageLoader.EnvironmentInstructions)
         {
             switch (instruction)
             {
                 case CloudsInstruction clouds:
+                    cloudSettings = clouds.Clouds;
                     World.HasClouds = true;
 
                     break;
@@ -608,6 +612,8 @@ public partial class ClientStageRenderer : GameObject, IDisposable
 
         World.DrawClouds = backendStage.StageLoader.DrawClouds;
         World.HasClouds = backendStage.StageLoader.DrawClouds && World.HasClouds;
+        if (cloudSettings is not null)
+            World.SetClouds(cloudSettings);
 
         if (backendStage.StageLoader.CloudCoverage is { } cloudCoverage)
         {
@@ -730,6 +736,27 @@ public partial class ClientStageRenderer : GameObject, IDisposable
         base.SubmitDraws(queue, camera, lighting, pass);
         foreach (var debris in _debris)
             debris.SubmitDraws(queue, camera, lighting, pass);
+
+        var stage = backendStage.StageLoader;
+
+        if (World.WeatherEffects && !pass.IsShadow && (stage.RainEnabled || stage.SnowColor.HasValue))
+        {
+            _weather ??= new StageWeather(GameSparker.GraphicsDevice, backendStage);
+            queue.AddImmediate(SortKey.Create(RenderBucket.Weather), _weather);
+        }
+    }
+
+    /// <summary>
+    /// Whether stage geometry shelters <paramref name="position"/> from this stage's rain.
+    /// </summary>
+    internal bool IsUnderWeatherCover(Vector3 position)
+    {
+        if (!World.WeatherEffects || !backendStage.StageLoader.RainEnabled)
+            return false;
+
+        _weather ??= new StageWeather(GameSparker.GraphicsDevice, backendStage);
+
+        return _weather.IsUnderCover(position);
     }
 
     public void ResetCheckpointGlow()
@@ -786,6 +813,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
         polys?.Dispose();
         clouds?.Dispose();
         mountains?.Dispose();
+        _weather?.Dispose();
 
         foreach (var mesh in _resolvedMeshes)
             mesh.Dispose();

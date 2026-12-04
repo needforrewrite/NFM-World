@@ -47,8 +47,10 @@ public static partial class World
     // texture (without snap)
     [PluginVisible] public static int[] Texture = [0, 0, 0, 50];
 
+    private const int DefaultCloudHeight = -1000;
+
     // clouds (without sky applied)
-    [PluginVisible] public static int[] Clouds = [210, 210, 210, 1, -1000];
+    [PluginVisible] public static int[] Clouds = [210, 210, 210, 1, DefaultCloudHeight];
 
     // clouds (with sky applied)
     [PluginVisible] public static Color3 CloudColor;
@@ -101,7 +103,7 @@ public static partial class World
         GroundColor = new Color3(100, 200, 100);
         GroundPolysColor = new Color3(120, 180, 120);
         FadeFrom = 8000;
-        Clouds = [210, 210, 210, 1, -1000];
+        Clouds = [210, 210, 210, 1, DefaultCloudHeight];
         CloudColor = new Color3(210, 210, 210);
         FlameOuter = new Color3(255, 169, 89);
         FlameInner = new Color3(255, 207, 136);
@@ -141,27 +143,26 @@ public static partial class World
     public static void SetSky(Color3 skyColor)
     {
         Sky = skyColor;
+        UpdateCloudColor();
+    }
 
-        // osky[0] = i;
-        // osky[1] = i249;
-        // osky[2] = i250;
-
-        for (int i251 = 0; i251 < 3; i251++)
+    public static void SetClouds(IReadOnlyList<int> clouds)
+    {
+        ReadOnlySpan<int> values = stackalloc int[5]
         {
-            CloudColor[i251] = (short)((Sky[i251] * Clouds[3] + Clouds[i251]) / (Clouds[3] + 1));
+            clouds[0], clouds[1], clouds[2], clouds[3], clouds.Count > 4 ? clouds[4] : DefaultCloudHeight
+        };
+        if (!values.SequenceEqual(Clouds))
+            Clouds = values.ToArray();
 
-            // CloudColor[i251] = (short) (CloudColor[i251] + CloudColor[i251] * (Snap[i251] / 100.0F));
+        UpdateCloudColor();
+    }
 
-            if (CloudColor[i251] > 255)
-            {
-                CloudColor[i251] = 255;
-            }
-
-            if (CloudColor[i251] < 0)
-            {
-                CloudColor[i251] = 0;
-            }
-        }
+    private static void UpdateCloudColor()
+    {
+        var skyWeight = Clouds[3] == -1 ? 0L : Clouds[3];
+        for (var channel = 0; channel < 3; channel++)
+            CloudColor[channel] = (short)Math.Clamp((Sky[channel] * skyWeight + Clouds[channel]) / (skyWeight + 1), 0, 255);
     }
 
     public static void SetGround(Color3 groundColor)

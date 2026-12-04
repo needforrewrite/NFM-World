@@ -239,6 +239,10 @@ public class StageEditorTab
 
     public bool LightsOn { get; set; }
     public bool StarsEnabled { get; set; }
+    public bool RainEnabled { get; set; }
+    public Color3 RainColor { get; set; } = StageLoader.DefaultRainColor;
+    public bool SnowEnabled { get; set; }
+    public Color3 SnowColor { get; set; } = StageLoader.DefaultSnowColor;
     public Vector3 LightDirection { get; set; } = new(0, 1, 0);
     public float? MountainCoverage { get; set; }
 

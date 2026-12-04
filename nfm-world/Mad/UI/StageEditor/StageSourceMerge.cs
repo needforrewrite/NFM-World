@@ -129,6 +129,7 @@ internal static class StageSourceMerge
             "name" or "nlaps" or "desc" or "pulsegrnd" or "flameColor1" or "flameColor2" or "flameColor3"
                 or "flameSnapDiv" or "sky" or "fog" or "ground" or "polys" or "texture" or "snap" or "clouds"
                 or "mountains" or "mountaincoverage" or "fadefrom" or "density" or "lightson" or "lightdir" or "stars"
+                or "rain" or "snow"
                 or "aerial" or "soundtrack" or "soundtrackremaster" or "soundtrackfreqmul" or "soundtracktempomul"
                 or "stats" or "gravity" or "grip" or "powerloss" or "dam" or "lava" or "maxhit" or "recoil" or "rage"
                 or "noarrow" or "#editor_ungrouped_order" => directive,

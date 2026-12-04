@@ -134,16 +134,12 @@ public partial class StageEditorPhase
 
         if (ActiveTab.CloudsEnabled)
         {
-            World.Clouds =
-            [
-                ActiveTab.CloudsColor.R, ActiveTab.CloudsColor.G, ActiveTab.CloudsColor.B, ActiveTab.CloudsParam4,
-                ActiveTab.CloudsHeight
-            ];
+            World.SetClouds(
+                [ActiveTab.CloudsColor.R, ActiveTab.CloudsColor.G, ActiveTab.CloudsColor.B, ActiveTab.CloudsParam4, ActiveTab
+                    .CloudsHeight]
+            );
             World.CloudCoverage = ActiveTab.CloudCoverage;
         }
-
-        // CloudColor is derived from Sky and Clouds by SetSky; redo it now both are final.
-        World.SetSky(World.Sky);
 
         // pulsegrnd scales whatever pair is current; the tab just replaced World's own.
         ActiveTab.StageRenderer?.RefreshGroundPulseBase();

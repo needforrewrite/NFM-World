@@ -574,13 +574,14 @@ public static class SettingsView
                         right: 0,
                         pointerEvents: stagePicker.Value is null
                     ),
-                    children: KeyboardNavigation.Scope(MenuPreviewPanel(
-                        config,
-                        options,
-                        Set,
-                        ChooseMenuStage,
-                        () => menuPreview.Value = false
-                    )
+                    children: KeyboardNavigation.Scope(
+                        MenuPreviewPanel(
+                            config,
+                            options,
+                            Set,
+                            ChooseMenuStage,
+                            () => menuPreview.Value = false
+                        )
                     )
                 )
             )
@@ -788,10 +789,11 @@ public static class SettingsView
                 paddingBottom: 12
             )
         };
-        scroll.AddChild(Sx.View(
-            style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0, width: 100.Percent()),
-            children: children
-        )
+        scroll.AddChild(
+            Sx.View(
+                style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0, width: 100.Percent()),
+                children: children
+            )
         );
 
         return scroll;
@@ -913,6 +915,13 @@ public static class SettingsView
                     () => options.Value?.RenderDistanceNames ?? [],
                     () => config.Value?.RenderDistance ?? 0,
                     v => set("renderDistance", v, null)
+                )
+            ),
+            Row(
+                "Weather Effects",
+                Controls.Checkbox(
+                    () => config.Value?.WeatherEffects ?? true,
+                    () => set("weatherEffects", !(config.Value?.WeatherEffects ?? true), null)
                 )
             ),
             Divider(),

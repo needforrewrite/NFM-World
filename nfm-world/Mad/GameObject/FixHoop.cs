@@ -104,7 +104,11 @@ public class FixHoop : StageObjectGameObject, IImmediateRenderElement
         cb.SetVertexBuffer(0, _vertexBuffer, PositionColorVertex.Stride);
         cb.SetIndexBuffer(_indexBuffer);
 
-        p.World.SetValue(cb, Matrix.CreateRotationY((float)Rotation.Xz.Radians) * Matrix.CreateTranslation((Vector3)Position));
+        // The hoop's placed orientation, not the animated spin its mesh gets in GameTick.
+        p.World.SetValue(
+            cb,
+            Matrix.CreateFromEuler((Euler)_obj.Rotation) * Matrix.CreateTranslation((Vector3)_obj.Position)
+        );
         p.View.SetValue(cb, camera.ViewMatrix);
         p.Projection.SetValue(cb, camera.ProjectionMatrix);
 

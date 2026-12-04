@@ -273,6 +273,32 @@ public partial class StageEditorPhase
             )
         ),
         PropertySection(
+            "WEATHER",
+            380,
+            Sx.View(
+                style: () => Sx.Styles(flexDirection: FlexDirection.Row, gapColumn: 12),
+                children:
+                [
+                    WeatherOption(
+                        "Rain",
+                        () => tab.RainEnabled,
+                        () => { tab.RainEnabled = !tab.RainEnabled; WeatherChanged(tab); },
+                        "Rain color",
+                        () => tab.RainColor,
+                        color => { tab.RainColor = color; WeatherChanged(tab); }
+                    ),
+                    WeatherOption(
+                        "Snow",
+                        () => tab.SnowEnabled,
+                        () => { tab.SnowEnabled = !tab.SnowEnabled; WeatherChanged(tab); },
+                        "Snowflake color",
+                        () => tab.SnowColor,
+                        color => { tab.SnowColor = color; WeatherChanged(tab); }
+                    )
+                ]
+            )
+        ),
+        PropertySection(
             "LIGHTING",
             176,
             PropertyCheckbox(
@@ -303,6 +329,22 @@ public partial class StageEditorPhase
             )
         )
     ];
+
+    private Node WeatherOption(
+        string label,
+        Func<bool> enabled,
+        Action toggle,
+        string colorLabel,
+        Func<Color3> color,
+        Action<Color3> change
+    ) => Sx.View(
+        style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexGrow: 1, width: 0, minWidth: 0, gapRow: 3),
+        children:
+        [
+            PropertyCheckbox(label, enabled, toggle),
+            Sx.Show(Observe(enabled), () => ColorField(colorLabel, Observe(color), change))
+        ]
+    );
 
     private void SetLightDirection(StageEditorTab tab, float value, Func<Vector3, float, Vector3> change)
     {
@@ -1055,6 +1097,19 @@ public partial class StageEditorPhase
             tab.HasUnsavedChanges = true;
 
         ApplyTabWorldValuesToWorld();
+        Touch();
+    }
+
+    private void WeatherChanged(StageEditorTab tab)
+    {
+        if (tab.Stage is { StageLoader: var stage })
+        {
+            stage.RainEnabled = tab.RainEnabled;
+            stage.RainColor = tab.RainEnabled ? tab.RainColor : null;
+            stage.SnowColor = tab.SnowEnabled ? tab.SnowColor : null;
+        }
+
+        tab.HasUnsavedChanges = true;
         Touch();
     }
 

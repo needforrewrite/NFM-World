@@ -57,6 +57,7 @@ public sealed record StageCode(string Text, IReadOnlyDictionary<string, Rad3d> M
             writer.WriteLine($"density({density / 2})");
         if (stage.DrawStars)
             writer.WriteLine("stars()");
+        WriteWeather(writer, stage.RainEnabled ? stage.RainColor ?? StageLoader.DefaultRainColor : null, stage.SnowColor);
         if (stage.LightsOn)
             writer.WriteLine("lightson()");
         if (stage.LightDirection is { } light)
@@ -191,6 +192,22 @@ public sealed record StageCode(string Text, IReadOnlyDictionary<string, Rad3d> M
 
     private static void WriteColor(TextWriter writer, string directive, Color3 color)
         => writer.WriteLine($"{directive}({color.R},{color.G},{color.B})");
+
+    public static void WriteWeather(TextWriter writer, Color3? rainColor, Color3? snowColor)
+    {
+        WriteWeatherColor(writer, "rain", rainColor, StageLoader.DefaultRainColor);
+        WriteWeatherColor(writer, "snow", snowColor, StageLoader.DefaultSnowColor);
+    }
+
+    private static void WriteWeatherColor(TextWriter writer, string directive, Color3? color, Color3 defaultColor)
+    {
+        if (color is not { } enabledColor)
+            return;
+        if (enabledColor == defaultColor)
+            writer.WriteLine($"{directive}()");
+        else
+            WriteColor(writer, directive, enabledColor);
+    }
 
     private static void WriteStarts(TextWriter writer, IEnumerable<StageStart> starts)
     {

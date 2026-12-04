@@ -21,6 +21,9 @@ public enum RenderBucket : byte
 
     Cars,
 
+    WreckSmoke,
+    Weather,
+
     CheckpointBounds,
 
     CollisionDebugMesh
