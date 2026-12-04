@@ -832,8 +832,15 @@ tbody tr:last-child :is(td, th) {
     font-variant-numeric: tabular-nums;
 }
 
-#car-stats form {
+#car-stats form,
+#stage-code form {
     max-inline-size: none;
+}
+
+#stage-code textarea {
+    font-family: var(--pico-font-family-monospace);
+    resize: vertical;
+    tab-size: 4;
 }
 
 .stat-groups {

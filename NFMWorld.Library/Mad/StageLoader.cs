@@ -249,6 +249,7 @@ public partial class StageLoader
 
     // amodel/amodel2 models, resolved while loading only; pieces hold the Rad3d directly.
     [TightPackIgnore] private readonly Dictionary<string, Rad3d> _embeddedModels = new(StringComparer.OrdinalIgnoreCase);
+    [TightPackIgnore] private readonly Func<string, int, Rad3d?>? _resolveModel;
 
     public StageLoader(string stageName)
         : this(stageName, stageName, null)
@@ -261,6 +262,9 @@ public partial class StageLoader
     /// </summary>
     public static StageLoader FromLines(string stageName, IEnumerable<string> stageLines)
         => new(stageName, stageName, stageLines);
+
+    public static StageLoader FromLines(string stageName, IEnumerable<string> stageLines, Func<string, int, Rad3d?> resolveModel)
+        => new(stageName, stageName, stageLines, resolveModel);
 
     public StageLoader WithoutRemasteredMusic()
     {
@@ -294,7 +298,8 @@ public partial class StageLoader
                 && !line.StartsWith("fset(")
                 && !line.StartsWith("chk(")
                 && !line.StartsWith("fchk(")
-                && !line.StartsWith("fix("))
+                && !line.StartsWith("fix(")
+                && !line.StartsWith("model("))
 
                 continue;
 
@@ -324,9 +329,15 @@ public partial class StageLoader
         return references;
     }
 
-    private StageLoader(string stageName, string path, IEnumerable<string>? providedLines)
+    private StageLoader(
+        string stageName,
+        string path,
+        IEnumerable<string>? providedLines,
+        Func<string, int, Rad3d?>? resolveModel = null
+    )
     {
         currentGroup = ungrouped;
+        _resolveModel = resolveModel;
 
         Path = path;
 
@@ -894,7 +905,8 @@ public partial class StageLoader
                 }
                 else if (line.StartsWith("nlaps"))
                 {
-                    nlaps = (ushort)Utility.GetInt("nlaps", line, 0);
+                    var laps = Utility.GetInt("nlaps", line, 0);
+                    nlaps = _resolveModel is null ? (ushort)laps : checked((ushort)laps);
                 }
                 else if (line.StartsWith("desc"))
                     ParseDescription(line);
@@ -1411,6 +1423,9 @@ public partial class StageLoader
 
         if (LegacyAssets.LegacyAssetImporter.DecodeEmbeddedRad(data) is not { } text)
         {
+            if (_resolveModel is not null)
+                throw new InvalidDataException($"Could not decode embedded stage model '{label}'.");
+
             Logging.Error($"Could not decode embedded stage model '{label}'.");
 
             return;
@@ -1420,7 +1435,7 @@ public partial class StageLoader
         {
             _embeddedModels[label] = RadParser.ParseRad(text, label);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (_resolveModel is null)
         {
             // A stage's embedded model is untrusted input; it must not take the stage down.
             Logging.Error($"Could not parse embedded stage model '{label}': {ex.Message}");
@@ -1450,6 +1465,17 @@ public partial class StageLoader
 
     private bool TryGetPieceToPlace(string setstring, out Rad3d mesh)
     {
+        if (_resolveModel is not null)
+        {
+            if (!int.TryParse(setstring, out _) && _embeddedModels.TryGetValue(setstring, out mesh!))
+                return true;
+
+            mesh = _resolveModel(setstring, indexOffset)
+                   ?? throw new InvalidDataException($"Stage part '{setstring}' was not found.");
+
+            return true;
+        }
+
         if (int.TryParse(setstring, out var setindex))
         {
             setindex -= indexOffset;

@@ -76,6 +76,19 @@
         </form>
     </section>
 }
+@if (Model.CanEditStageCode && Model.StageCodeVersion is not null)
+{
+    <section id="stage-code">
+        <h2>Stage code</h2>
+        <p>Applying changes replaces the stage file. Time trials recorded with the previous version stop ranking.</p>
+        <form method="post" asp-page-handler="StageCode" asp-route-id="@asset.Id" class="archive-form">
+            <input type="hidden" name="StageCodeVersion" value="@Model.StageCodeVersion" />
+            <label for="StageSource">Source</label>
+            <textarea asp-for="StageSource" rows="24" wrap="off" spellcheck="false" autocapitalize="off"></textarea>
+            <button type="submit">Apply stage code</button>
+        </form>
+    </section>
+}
 @if (asset.IsTakedown)
 {
     <p class="error">This upload was removed by a moderator and is not served.</p>

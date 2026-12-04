@@ -4,6 +4,10 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using NFMWorld.Archive.Data;
+using NFMWorldLibrary;
+using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Multiplayer;
+using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.Archive.Test;
@@ -336,8 +340,9 @@ public class WebPageTests
         using var factory = new ArchiveAppFactory();
         using var client = Browser(factory);
 
-        var token = ExtractAntiforgery(await (await client.GetAsync("/account/login?flow=register"))
-            .Content.ReadAsStringAsync()
+        var token = ExtractAntiforgery(
+            await (await client.GetAsync("/account/login?flow=register"))
+                .Content.ReadAsStringAsync()
         );
         await client.PostAsync(
             "/account/login?handler=Register",
@@ -486,6 +491,129 @@ public class WebPageTests
                 ["__RequestVerificationToken"] = ExtractAntiforgery(page),
                 ["StatsVersion"] = previousHash,
                 ["StatsValues[powerloss]"] = value
+            })
+        );
+    }
+
+    [TestMethod]
+    public async Task PublishedStageCode_RequiresAdminAndPublishesAValidatedStage()
+    {
+        if (ArchiveAppFactory.ValidatorPath is null)
+            Assert.Inconclusive("The validator executable was not built beside the tests.");
+
+        using var factory = new ArchiveAppFactory();
+        using var owner = Browser(factory);
+        using var moderator = Browser(factory);
+        using var admin = Browser(factory);
+        await SignUpAsync(owner, "artist");
+        await SignUpAsync(moderator, "reviewer");
+        await SignUpAsync(admin, "admin");
+        var id = await SeedOwnedAsync(factory, "artist", "Published stage");
+        const string track = "test/music.wav";
+        var model = RadParser.ParseRad("", "custom/road");
+        var stage = StageLoader.FromLines(
+            "course",
+            ["name(Course)", "nlaps(3)", "soundtrack(test,music.wav)", "set(custom/road,100,200,90)"],
+            (name, _) => name == model.FileName ? model : null
+        );
+        var music = new byte[] { 1, 2, 3 };
+        var packed = StockCatalog.PackageStage(
+            "course",
+            stage,
+            new Dictionary<string, StageMusic> { [track] = new(track, music) }
+        );
+        string previousHash;
+        string pendingHash;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+            var stored = await storage.PutAsync(packed, default);
+            var asset = db.Assets.Single(row => row.Id == id);
+            asset.ReviewStatus = AssetReviewStatus.Verified;
+            asset.IsContentLocked = true;
+            asset.ContentHash = previousHash = stored.Hash;
+            asset.StoragePath = stored.RelativePath;
+            asset.SizeBytes = stored.Size;
+            var pending = await storage.PutAsync(StockCatalog.PackageStage("course", new StageLoader { nlaps = 6 }), default);
+            pendingHash = pending.Hash;
+            db.AssetPendingVersions.Add(new AssetPendingVersion
+            {
+                AssetId = id, ContentHash = pending.Hash, StoragePath = pending.RelativePath, SizeBytes = pending.Size
+            });
+            db.Users.Single(user => user.UsernameNormalized == "reviewer").Role = UserRole.Moderator;
+            db.Users.Single(user => user.UsernameNormalized == "admin").Role = UserRole.Admin;
+            db.TimeTrials.Add(new TimeTrial
+            {
+                UserId = asset.OwnerId!.Value, StageHash = previousHash, CarHash = new string('b', 64),
+                StageName = "Course", CarName = "Car", StoragePath = "00/fixture"
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var editUrl = $"/asset/{id}/edit";
+
+        foreach (var client in new[] { owner, moderator })
+        {
+            var page = await client.GetStringAsync(editUrl);
+            Assert.IsFalse(page.Contains("Apply stage code", StringComparison.Ordinal));
+            using var denied = await Submit(client, page, "nlaps(4)");
+            Assert.AreEqual(HttpStatusCode.NotFound, denied.StatusCode);
+        }
+
+        var editor = await admin.GetStringAsync(editUrl);
+        StringAssert.Contains(editor, "Apply stage code");
+        var textarea = Regex.Match(
+            editor,
+            """<textarea\b[^>]*\bname="StageSource"[^>]*>(.*?)</textarea>""",
+            RegexOptions.Singleline
+        );
+        Assert.IsTrue(textarea.Success);
+        var code = WebUtility.HtmlDecode(textarea.Groups[1].Value).Trim();
+        StringAssert.Contains(code, "nlaps(3)");
+        StringAssert.Contains(code, "set(custom/road,100,200,");
+        using var invalid = await Submit(admin, editor, code.Replace("nlaps(3)", "nlaps(bad)", StringComparison.Ordinal));
+        Assert.AreEqual(HttpStatusCode.OK, invalid.StatusCode);
+        var failure = await invalid.Content.ReadAsStringAsync();
+        StringAssert.Contains(failure, "Line 2");
+        StringAssert.Contains(failure, "nlaps(bad)");
+        CollectionAssert.AreEqual(packed, await owner.GetByteArrayAsync($"/assets/{previousHash}"));
+
+        var updatedCode = code.Replace("nlaps(3)", "nlaps(5)", StringComparison.Ordinal)
+            .Replace("set(custom/road,100,200,", "set(custom/road,300,200,", StringComparison.Ordinal)
+                          + "\nlava(0.75)\n";
+        using var saved = await Submit(admin, editor, updatedCode);
+        Assert.AreEqual(HttpStatusCode.Redirect, saved.StatusCode, await saved.Content.ReadAsStringAsync());
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var asset = db.Assets.Single(row => row.Id == id);
+            Assert.AreNotEqual(previousHash, asset.ContentHash);
+            Assert.AreEqual(AssetReviewStatus.Verified, asset.ReviewStatus);
+            Assert.IsTrue(asset.IsContentLocked);
+            Assert.AreEqual(pendingHash, db.AssetPendingVersions.Single().ContentHash);
+            Assert.IsFalse(db.TimeTrials.Single().IsValid);
+            var bytes = await owner.GetByteArrayAsync($"/assets/{asset.ContentHash}");
+            var updated = (RadpackTrackWithMusic)RadpackSerializer.Deserialize(bytes);
+            Assert.AreEqual((ushort)5, updated.Stage.nlaps);
+            Assert.AreEqual(0.75f, updated.Stage.Physics.Lava);
+            Assert.AreEqual("custom/road", updated.Stage.pieces.Single().Object.FileName);
+            Assert.AreEqual(300, (int)updated.Stage.pieces.Single().Position.X);
+            CollectionAssert.AreEqual(music, updated.Music[track]);
+        }
+
+        using var stale = await Submit(admin, editor, updatedCode);
+        StringAssert.Contains(await stale.Content.ReadAsStringAsync(), "The published stage has changed");
+
+        Task<HttpResponseMessage> Submit(HttpClient client, string page, string source) => client.PostAsync(
+            editUrl + "?handler=StageCode",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = ExtractAntiforgery(page),
+                ["StageCodeVersion"] = previousHash,
+                ["StageSource"] = source
             })
         );
     }
@@ -836,11 +964,14 @@ public class WebPageTests
         }
 
         var rejectUrl = LinkAttribute(second, "action=\"([^\"]*handler=Reject[^\"]*)\"");
-        using var rejected = await moderator.PostAsync(rejectUrl, new FormUrlEncodedContent(new Dictionary<string, string>
+        using var rejected = await moderator.PostAsync(
+            rejectUrl,
+            new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["__RequestVerificationToken"] = ExtractAntiforgery(second),
             ["hash"] = hash
-        }));
+        })
+        );
         Assert.AreEqual(HttpStatusCode.Redirect, rejected.StatusCode);
         var location = rejected.Headers.Location!.OriginalString;
         foreach (var filter in filters.Split('&'))
@@ -888,14 +1019,24 @@ public class WebPageTests
             Assert.IsTrue(nav.Success, active);
             var tabs = Regex.Matches(nav.Groups[1].Value, "<a([^>]*)>([^<]*)</a>").ToArray();
 
-            CollectionAssert.AreEqual(links, tabs.Select(tab =>
-                WebUtility.HtmlDecode(Regex.Match(tab.Groups[1].Value, "href=\"([^\"]*)\"").Groups[1].Value)).ToArray());
+            CollectionAssert.AreEqual(
+                links,
+                tabs.Select(tab =>
+                WebUtility.HtmlDecode(Regex.Match(tab.Groups[1].Value, "href=\"([^\"]*)\"").Groups[1].Value)).ToArray()
+            );
             CollectionAssert.AreEqual(labels, tabs.Select(tab => tab.Groups[2].Value).ToArray());
-            Assert.AreEqual(Array.IndexOf(links, active), Array.FindIndex(tabs, tab =>
-                tab.Groups[1].Value.Contains("aria-current=\"page\"", StringComparison.Ordinal)));
-            Assert.AreEqual(1, tabs.Count(tab => tab.Groups[1].Value.Contains("aria-current=\"page\"", StringComparison
-                .Ordinal
-            )
+            Assert.AreEqual(
+                Array.IndexOf(links, active),
+                Array.FindIndex(tabs, tab =>
+                tab.Groups[1].Value.Contains("aria-current=\"page\"", StringComparison.Ordinal))
+            );
+            Assert.AreEqual(
+                1,
+                tabs.Count(tab => tab.Groups[1].Value.Contains(
+                        "aria-current=\"page\"",
+                        StringComparison
+                            .Ordinal
+                    )
             )
             );
         }
@@ -949,10 +1090,13 @@ public class WebPageTests
             .Select(form => WebUtility.HtmlDecode(form.Groups[1].Value))
             .Single(link => Regex.IsMatch(link, $"[?&]id={takenDownId}(&|$)"));
         StringAssert.Contains(action, "removed=true");
-        using var restored = await moderator.PostAsync(action, new FormUrlEncodedContent(new Dictionary<string, string>
+        using var restored = await moderator.PostAsync(
+            action,
+            new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["__RequestVerificationToken"] = ExtractAntiforgery(page)
-        }));
+        })
+        );
         Assert.AreEqual(HttpStatusCode.Redirect, restored.StatusCode);
         StringAssert.Contains(restored.Headers.Location!.OriginalString, "removed=true");
         var updated = await moderator.GetStringAsync(restored.Headers.Location);
@@ -1139,9 +1283,11 @@ public class WebPageTests
         stage.IsPublic = true;
         await db.SaveChangesAsync();
 
-        using var reset = await owner.PostAsync($"{url}?handler=Reset", new FormUrlEncodedContent(
-            new Dictionary<string, string> { ["__RequestVerificationToken"] = ownerToken, ["Version"] = stage.ContentHash }
-        )
+        using var reset = await owner.PostAsync(
+            $"{url}?handler=Reset",
+            new FormUrlEncodedContent(
+                new Dictionary<string, string> { ["__RequestVerificationToken"] = ownerToken, ["Version"] = stage.ContentHash }
+            )
         );
         Assert.AreEqual(HttpStatusCode.NoContent, reset.StatusCode);
         Assert.AreEqual(HttpStatusCode.NotFound, (await visitor.GetAsync(customUrl)).StatusCode);

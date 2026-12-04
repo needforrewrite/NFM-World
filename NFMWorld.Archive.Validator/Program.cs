@@ -1,4 +1,5 @@
 ﻿using System.Text.Json;
+using System.Buffers;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Files;
 using NFMWorldLibrary.Gamemodes;
@@ -52,6 +53,7 @@ public static class Program
                     args.Length > 5 ? args[5] : null
                 ),
                 "radpack" => Radpack(args[1], args.Length > 2 ? args[2] : null),
+                "stage-code" => CompileStageCode(args[1], args[2], args[3], args[4]),
                 "rad" => LegacyRad(args[1], args.Length > 2 ? args[2] : null),
                 "stock-catalog" => ExportStockCatalog(args[1]),
                 _ => Fail($"unknown command {args[0]}")
@@ -265,6 +267,114 @@ public static class Program
         return ok ? 0 : 3;
     }
 
+    private static int CompileStageCode(string packagePath, string sourcePath, string partsPath, string outputPath)
+    {
+        if (new FileInfo(packagePath).Length > RadpackLimits.MaxCompressedBytes)
+            return Fail("The stored stage exceeds the package size limit.");
+        if (RadpackSerializer.Deserialize(File.ReadAllBytes(packagePath)) is not RadpackStage original)
+            return Fail("The stored file is not a stage package.");
+
+        var source = File.ReadAllText(sourcePath).ReplaceLineEndings("\n");
+        var code = StageCode.Reconstruct(original.Stage);
+
+        if (source.TrimEnd() == code.Text.ReplaceLineEndings("\n").TrimEnd())
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new { ok = true, unchanged = true }));
+
+            return 0;
+        }
+
+        var archiveParts = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(partsPath)) ?? [];
+        var shippedParts = BackendGameSparker.stage_parts.Concat(BackendGameSparker.vendor_stage_parts)
+            .Where(part => part is not null)
+            .DistinctBy(part => part.FileName, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(part => part.FileName, StringComparer.OrdinalIgnoreCase);
+        var loadedParts = new Dictionary<string, Rad3d>(StringComparer.OrdinalIgnoreCase);
+        StageLoader stage;
+
+        try
+        {
+            stage = code.Apply(original.Stage, source, ResolvePart);
+        }
+        catch (StageLoadException ex)
+        {
+            return Fail($"Line {ex.LineNumber}: {ex.InnerException?.Message ?? ex.Message}");
+        }
+
+        if (!string.IsNullOrEmpty(stage.remasteredMusicPath))
+            return Fail("Only the original soundtrack can be published to the Archive.");
+
+        var physics = stage.Physics;
+
+        if (!float.IsFinite(physics.Gravity)
+            || !float.IsFinite(physics.Grip)
+            || !float.IsFinite(physics.Powerloss)
+            || !float.IsFinite(physics.Damage)
+            || !float.IsFinite(physics.Lava)
+            || !float.IsFinite(physics.MaxHit)
+            || !float.IsFinite(physics.Recoil)
+            || !float.IsFinite(physics.Rage))
+            return Fail("Stage physics values must be finite numbers.");
+
+        var buffer = new ArrayBufferWriter<byte>();
+        RadpackStage package = original is RadpackTrackWithMusic withMusic
+                               && withMusic.Music.TryGetValue(stage.musicPath, out var track)
+            ? new RadpackTrackWithMusic
+            {
+                Metadata = original.Metadata, Stage = stage, Music = new() { [stage.musicPath] = track }
+            }
+            : new RadpackTrack { Metadata = original.Metadata, Stage = stage };
+        RadpackSerializer.Serialize(package, buffer);
+
+        if (buffer.WrittenCount > RadpackLimits.MaxCompressedBytes)
+            return Fail("The edited stage exceeds the package size limit.");
+        using var output = File.Create(outputPath);
+        output.Write(buffer.WrittenSpan);
+        Console.WriteLine(JsonSerializer.Serialize(new { ok = true }));
+
+        return 0;
+
+        Rad3d? ResolvePart(string name, int offset)
+        {
+            if (int.TryParse(name, out var id))
+            {
+                var index = (long)id - offset;
+
+                return index >= 0 && index < BackendGameSparker.stage_parts.Count
+                    ? BackendGameSparker.stage_parts[(int)index] : null;
+            }
+
+            if (shippedParts.TryGetValue(name, out var shipped))
+                return shipped;
+            if (loadedParts.TryGetValue(name, out var loaded))
+                return loaded;
+            if (!RadpackReader.IsArchiveId(name) || !archiveParts.TryGetValue(name.ToLowerInvariant(), out var path))
+                return null;
+
+            if (new FileInfo(path).Length > RadpackLimits.MaxCompressedBytes)
+                throw new InvalidDataException("A referenced stage piece exceeds the package size limit.");
+
+            var bytes = File.ReadAllBytes(path);
+            var part = bytes.AsSpan().StartsWith("RAD"u8)
+                ? (RadpackReader.Read(
+                    bytes,
+                    name,
+                    RadpackType.TrackPiece,
+                    RadpackLimits.MaxCompressedBytes,
+                    RadpackLimits.MaxDecompressedBytes
+                ) as RadpackRad3d)?.Rad
+                : RadParser.ParseRad(System.Text.Encoding.UTF8.GetString(bytes), name);
+
+            if (part is null)
+                return null;
+
+            part.FileName = name.ToLowerInvariant();
+            loadedParts.Add(name, part);
+
+            return part;
+        }
+    }
+
     private static int Radpack(string path, string? kindName)
     {
         var data = File.ReadAllBytes(path);
@@ -275,9 +385,10 @@ public static class Program
 
         var asset = RadpackSerializer.Deserialize(data, RadpackLimits.MaxCompressedBytes, RadpackLimits.MaxDecompressedBytes);
 
-        if (asset is RadpackStage track && (!string.IsNullOrEmpty(track.Stage.remasteredMusicPath)
-                                            || track.Stage.EmbeddedMusic?.Keys.Any(path => path != track.Stage.musicPath)
-                                            == true))
+        if (asset is RadpackStage track
+            && (!string.IsNullOrEmpty(track.Stage.remasteredMusicPath)
+                || track.Stage.EmbeddedMusic?.Keys.Any(path => path != track.Stage.musicPath)
+                == true))
 
             return Fail("Only the original soundtrack can be published to the Archive.");
 

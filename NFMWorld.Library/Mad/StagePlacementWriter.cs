@@ -1,9 +1,8 @@
 using System.Globalization;
-using NFMWorldLibrary;
 
-namespace NFMWorld.UI;
+namespace NFMWorldLibrary;
 
-internal sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotation, bool reverseCheckpointY)
+public sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotation, bool reverseCheckpointY)
 {
     private int _modelOffset = 10;
 
@@ -17,7 +16,7 @@ internal sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotat
         _modelOffset = offset;
     }
 
-    public void Write(PiecePlacement piece)
+    public void Write(PiecePlacement piece, string? modelId = null)
     {
         int x = (int)piece.Position.X;
         int z = (int)piece.Position.Z;
@@ -30,7 +29,7 @@ internal sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotat
         }
 
         var source = piece.TextSource;
-        var id = piece.Object.FileName;
+        var id = modelId ?? piece.Object.FileName;
 
         if (source is { NumericId: { } numericId })
         {
