@@ -54,10 +54,20 @@ public sealed class User
 
     public DateTimeOffset? LastSeenAt { get; set; }
 
+    /// <summary>Public profile text. Null and empty render the same.</summary>
+    public string? Bio { get; set; }
+
+    public string? AvatarHash { get; set; }
+    public string? AvatarStoragePath { get; set; }
+    public string? AvatarContentType { get; set; }
+    public DateTimeOffset? AvatarUpdatedAt { get; set; }
+
     public List<Session> Sessions { get; set; } = [];
     public List<ExternalLogin> ExternalLogins { get; set; } = [];
     public List<TimeTrial> TimeTrials { get; set; } = [];
     public List<Rating> Ratings { get; set; } = [];
+    public List<AssetVote> AssetVotes { get; set; } = [];
+    public List<AssetComment> Comments { get; set; } = [];
 
     public bool IsBanned(DateTimeOffset now) => BannedUntil is { } until && until > now;
 
@@ -238,7 +248,117 @@ public sealed class Asset
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? UpdatedAt { get; set; }
+
+    /// <summary>Millisecond sort keys, because SQLite cannot ORDER BY a DateTimeOffset.</summary>
+    public long CreatedAtUnixMs { get; set; }
+
+    public long UpdatedAtUnixMs { get; set; }
+
     public int DownloadCount { get; set; }
+
+    /// <summary>Owner/staff switch for the asset's comment thread.</summary>
+    public bool CommentsEnabled { get; set; } = true;
+
+    /// <summary>Denormalised thumbs up/down totals, kept in step with <see cref="Votes"/>.</summary>
+    public int UpvoteCount { get; set; }
+
+    public int DownvoteCount { get; set; }
+
+    public List<AssetVote> Votes { get; set; } = [];
+    public List<AssetComment> Comments { get; set; } = [];
+}
+
+/// <summary>
+/// One account's thumbs up/down on an asset. The unique index is the one-vote rule; changing
+/// the value updates this row rather than adding another.
+/// </summary>
+public sealed class AssetVote
+{
+    public int Id { get; set; }
+
+    public int AssetId { get; set; }
+    public Asset Asset { get; set; } = null!;
+
+    public int UserId { get; set; }
+    public User User { get; set; } = null!;
+
+    /// <summary>+1 for thumbs up, -1 for thumbs down.</summary>
+    public int Value { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>A comment on a public asset. Deletion is a soft hide so reports keep their target.</summary>
+public sealed class AssetComment
+{
+    public int Id { get; set; }
+
+    public int AssetId { get; set; }
+    public Asset Asset { get; set; } = null!;
+
+    public int UserId { get; set; }
+    public User User { get; set; } = null!;
+
+    public required string Body { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public long CreatedAtUnixMs { get; set; }
+
+    public bool IsDeleted { get; set; }
+    public DateTimeOffset? DeletedAt { get; set; }
+    public int? DeletedByUserId { get; set; }
+}
+
+public enum ReportTargetKind : byte
+{
+    Asset = 0,
+    Comment = 1,
+    Profile = 2
+}
+
+public enum ReportReason : byte
+{
+    Spam = 0,
+    Harassment = 1,
+    AdultContent = 2,
+    Malware = 3,
+    Other = 4
+}
+
+public enum ReportStatus : byte
+{
+    Open = 0,
+    Resolved = 1,
+    Dismissed = 2
+}
+
+/// <summary>
+/// A user report against an asset, a comment or a profile. Targets are polymorphic, so the row
+/// stores the kind and id plus the owner at report time for the queue.
+/// </summary>
+public sealed class Report
+{
+    public int Id { get; set; }
+
+    public int? ReporterUserId { get; set; }
+    public User? Reporter { get; set; }
+
+    public ReportTargetKind TargetKind { get; set; }
+    public int TargetId { get; set; }
+
+    /// <summary>Owner of the reported content when the report was filed.</summary>
+    public int? TargetUserId { get; set; }
+
+    public ReportReason Reason { get; set; }
+    public string? Details { get; set; }
+
+    public ReportStatus Status { get; set; } = ReportStatus.Open;
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? ResolvedAt { get; set; }
+    public int? ResolvedByUserId { get; set; }
+    public string? ResolutionNote { get; set; }
 }
 
 /// <summary>

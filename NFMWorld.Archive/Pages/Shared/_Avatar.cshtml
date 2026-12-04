@@ -1,0 +1,10 @@
+@model NFMWorld.Archive.Data.User
+
+@if (Model.AvatarHash is { Length: > 0 })
+{
+    <img class="avatar" src="/profile/@Model.Id/avatar?v=@Model.AvatarHash" alt="" width="96" height="96" loading="lazy" />
+}
+else
+{
+    <span class="avatar avatar-placeholder" aria-hidden="true">@(string.IsNullOrEmpty(Model.Username) ? "?" : char.ToUpperInvariant(Model.Username[0]))</span>
+}

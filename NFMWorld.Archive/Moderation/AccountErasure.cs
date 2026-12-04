@@ -30,6 +30,7 @@ public static class AccountErasure
             .Where(t => t.UserId == target.Id)
             .Select(t => t.StoragePath)
             .ToListAsync(ct);
+        var avatarPath = target.AvatarStoragePath;
 
         // One transaction: the scrub and the row deletes commit together, or the account is left
         // exactly as it was. The username overwrite satisfies the unique index and makes the
@@ -46,6 +47,11 @@ public static class AccountErasure
         target.KickedUntil = null;
         target.MutedUntil = null;
         target.MuteReason = null;
+        target.Bio = null;
+        target.AvatarHash = null;
+        target.AvatarStoragePath = null;
+        target.AvatarContentType = null;
+        target.AvatarUpdatedAt = null;
         target.SecurityStamp++;
         target.DeletionRequestedAt = null;
         target.DeletedAt = now;
@@ -70,6 +76,9 @@ public static class AccountErasure
         // user's own recording (personal data), not published content.
         foreach (var path in replayPaths)
             await storage.DeleteIfUnreferencedAsync(path, db, ct);
+
+        if (avatarPath is not null)
+            await storage.DeleteIfUnreferencedAsync(avatarPath, db, ct);
 
         logger.LogInformation("Erased account {AccountId}", target.Id);
 

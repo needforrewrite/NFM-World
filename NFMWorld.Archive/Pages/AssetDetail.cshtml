@@ -1,6 +1,9 @@
 @page "/asset/{id:int}"
 @model NFMWorld.Archive.Pages.AssetDetailModel
 @using Microsoft.AspNetCore.Http.Extensions
+@{
+    var assetReturnUrl = Uri.EscapeDataString($"/asset/{Model.Asset!.Id}");
+}
 
 @section Head {
     @{
@@ -103,6 +106,124 @@
 {
     <p><a asp-page="/StageThumbnail" asp-route-id="@Model.Asset.Id" role="button" class="secondary" data-spa="off">Edit thumbnail</a></p>
 }
+
+@if (Model.SocialMessage is { } socialMessage)
+{
+    <p role="status">@socialMessage</p>
+}
+
+<section id="ratings" class="asset-social">
+    <h2>Rating</h2>
+    <p class="rating-summary">
+        @if (Model.Asset.UpvoteCount + Model.Asset.DownvoteCount == 0)
+        {
+            <span class="muted">No ratings yet.</span>
+        }
+        else
+        {
+            <strong>@Model.Stars.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) / 5</strong>
+            <span class="muted">@Model.Asset.UpvoteCount thumbs up · @Model.Asset.DownvoteCount thumbs down</span>
+        }
+    </p>
+    @if (Model.IsSignedIn && Model.Account!.Id != Model.Asset.OwnerId)
+    {
+        <div class="rating-actions">
+            <form method="post" asp-page-handler="Vote" asp-route-id="@Model.Asset.Id" asp-route-value="1">
+                <button type="submit" class="@(Model.ViewerVote == 1 ? null : "secondary outline")">Thumbs up · @Model.Asset.UpvoteCount</button>
+            </form>
+            <form method="post" asp-page-handler="Vote" asp-route-id="@Model.Asset.Id" asp-route-value="-1">
+                <button type="submit" class="@(Model.ViewerVote == -1 ? null : "secondary outline")">Thumbs down · @Model.Asset.DownvoteCount</button>
+            </form>
+        </div>
+    }
+    else if (!Model.IsSignedIn)
+    {
+        <p class="muted"><a href="/account/login?returnUrl=@assetReturnUrl">Sign in</a> to rate this upload.</p>
+    }
+    <p><a href="/report?kind=Asset&id=@Model.Asset.Id">Report this upload</a></p>
+</section>
+
+<section id="comments" class="asset-social">
+    <div class="section-toolbar">
+        <h2>Comments</h2>
+        @if (Model.CanManageComments)
+        {
+            <form method="post" asp-page-handler="ToggleComments" asp-route-id="@Model.Asset.Id">
+                <button type="submit" class="secondary outline">
+                    @(Model.Asset.CommentsEnabled ? "Disable comments" : "Enable comments")
+                </button>
+            </form>
+        }
+    </div>
+
+    @if (!Model.Asset.CommentsEnabled)
+    {
+        <p class="muted">Comments are disabled by the uploader or archive staff.</p>
+    }
+
+    @if (Model.Asset.CommentsEnabled)
+    {
+        @if (Model.CanComment)
+        {
+            <form method="post" asp-page-handler="Comment" asp-route-id="@Model.Asset.Id" class="archive-form comment-form">
+                <label>
+                    Add a comment
+                    <textarea asp-for="CommentBody" rows="3" maxlength="@NFMWorld.Archive.Data.AssetSocial.MaxCommentLength"></textarea>
+                </label>
+                <button type="submit">Post comment</button>
+            </form>
+        }
+        else if (!Model.IsSignedIn)
+        {
+            <p class="muted"><a href="/account/login?returnUrl=@assetReturnUrl">Sign in</a> to comment.</p>
+        }
+
+        @if (Model.Comments.Count == 0)
+        {
+            <p class="muted">No comments yet.</p>
+        }
+    }
+
+    @if (Model.Comments.Count > 0)
+    {
+        <div class="comment-list">
+            @foreach (var view in Model.Comments)
+            {
+                <article class="comment" id="comment-@view.Comment.Id">
+                    <header class="comment-head">
+                        <partial name="_Avatar" model="view.Comment.User" />
+                        <strong>
+                            @if (view.Comment.User.IsDeleted)
+                            {
+                                <span class="muted">Deleted account</span>
+                            }
+                            else
+                            {
+                                <a href="/profile/@view.Comment.User.Id">@view.Comment.User.Username</a>
+                            }
+                        </strong>
+                        <time datetime="@view.Comment.CreatedAt.UtcDateTime.ToString("O")">@view.Comment.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</time>
+                    </header>
+                    <p class="comment-body">@view.Comment.Body</p>
+                    <footer class="comment-actions">
+                        <a href="/report?kind=Comment&id=@view.Comment.Id">Report</a>
+                        @if (view.CanDelete)
+                        {
+                            <form method="post" asp-page-handler="DeleteComment" asp-route-id="@Model.Asset.Id" asp-route-commentId="@view.Comment.Id">
+                                <button type="submit" class="secondary outline">Delete</button>
+                            </form>
+                        }
+                    </footer>
+                </article>
+            }
+        </div>
+    }
+
+    @if (Model.NextCommentCursor is { } next)
+    {
+        <p><a href="/asset/@Model.Asset.Id?commentsAfter=@next#comments">Older comments</a></p>
+    }
+</section>
 
 @section PreviewSupplement {
     @if (Model.Preview is not null && Model.Stage is { } previewStage)

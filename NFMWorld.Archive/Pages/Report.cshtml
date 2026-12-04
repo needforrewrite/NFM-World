@@ -1,0 +1,55 @@
+@page "/report"
+@model NFMWorld.Archive.Pages.ReportModel
+@using NFMWorld.Archive.Data
+@{
+    ViewData["Title"] = "Report";
+    var loginReturnUrl = Uri.EscapeDataString($"/report?kind={Model.TargetKind}&id={Model.Id}");
+}
+
+<div class="form-workspace form-workspace-narrow">
+    <p><a href="@Model.TargetUrl">Back to the reported item</a></p>
+    <h1>Report</h1>
+    <p class="muted">Reporting: <a href="@Model.TargetUrl">@Model.TargetLabel</a></p>
+
+    @if (Model.Submitted)
+    {
+        <p role="status">Thanks. Staff will review this report.</p>
+    }
+    else if (Model.Error is not null)
+    {
+        <p class="error" role="alert">@Model.Error</p>
+    }
+
+    @if (!Model.Submitted)
+    {
+        @if (!Model.IsSignedIn)
+        {
+            <p><a href="/account/login?returnUrl=@loginReturnUrl" role="button">Sign in to report</a></p>
+        }
+        else if (!Model.CanReport)
+        {
+            <p class="muted">You cannot report your own content.</p>
+        }
+        else
+        {
+            <form method="post" class="archive-form">
+                <input type="hidden" name="Kind" value="@Model.TargetKind" />
+                <input type="hidden" name="Id" value="@Model.Id" />
+                <label>
+                    Reason
+                    <select name="Reason">
+                        @foreach (var reason in Enum.GetValues<ReportReason>())
+                        {
+                            <option value="@reason" selected="@(string.Equals(Model.Reason, reason.ToString(), StringComparison.OrdinalIgnoreCase))">@AssetSocial.ReasonLabel(reason)</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    Details <small>optional</small>
+                    <textarea name="Details" rows="4" maxlength="@AssetSocial.MaxReportDetailsLength">@Model.Details</textarea>
+                </label>
+                <button type="submit">Submit report</button>
+            </form>
+        }
+    }
+</div>

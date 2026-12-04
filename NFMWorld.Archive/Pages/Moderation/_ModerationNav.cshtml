@@ -11,6 +11,7 @@
     <a asp-page="/Moderation/Assets" asp-route-pending="true" aria-current="@(pending ? "page" : null)">Pending verification</a>
     <a asp-page="/Moderation/Assets" asp-route-removed="true" aria-current="@(removed ? "page" : null)">Rejected and taken down</a>
     <a asp-page="/Moderation/Assets" aria-current="@(assets is not null && !pending && !removed ? "page" : null)">All assets</a>
+    <a asp-page="/Moderation/Reports" aria-current="@(page == "/Moderation/Reports" ? "page" : null)">Reports</a>
     <a asp-page="/Moderation/TimeTrials" aria-current="@(page == "/Moderation/TimeTrials" ? "page" : null)">Time trials</a>
     <a asp-page="/Moderation/StockStages" aria-current="@(page == "/Moderation/StockStages" ? "page" : null)">Retired stock stages</a>
 </nav>

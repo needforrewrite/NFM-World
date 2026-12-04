@@ -117,10 +117,11 @@ if (string.IsNullOrWhiteSpace(options.ValidatorPath) || !File.Exists(options.Val
 // A misconfigured challenge refuses every visitor with the same message a failed challenge
 // shows, so it has to be visible in the startup log rather than only at the login form.
 
-if (!HumanVerifier.UseAltcha(builder.Configuration) && TurnstileVerifier.FindConfigurationProblem(
-    builder.Configuration,
-    app.Environment
-) is { } turnstileProblem)
+if (!HumanVerifier.UseAltcha(builder.Configuration)
+    && TurnstileVerifier.FindConfigurationProblem(
+        builder.Configuration,
+        app.Environment
+    ) is { } turnstileProblem)
 {
     app.Logger.LogWarning(
         "Turnstile is not configured ({Problem}): every web sign-in, registration and Discord "
@@ -178,7 +179,9 @@ app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
 
 if (HumanVerifier.UseAltcha(builder.Configuration))
 {
-    app.MapGet("/altcha/challenge", (HttpContext http, IAltchaService altcha) =>
+    app.MapGet(
+        "/altcha/challenge",
+        (HttpContext http, IAltchaService altcha) =>
         {
             var action = http.Request.Query["action"].ToString();
 
@@ -214,6 +217,25 @@ app.MapResultEndpoints();
 app.MapTimeTrialEndpoints();
 app.MapAssetEndpoints();
 app.MapMethods("/browse/thumbnails/{id:int}/{hash}/{revision:int}.webp", ["GET", "HEAD"], AssetThumbnails.ServeAsync);
+app.MapGet(
+    "/profile/{id:int}/avatar",
+    async (int id, ArchiveDbContext db, FileStorage storage, HttpContext http, CancellationToken ct) =>
+    {
+        var avatar = await db.Users.AsNoTracking()
+            .Where(user => user.Id == id && user.DeletedAt == null && user.AvatarStoragePath != null)
+            .Select(user => new { user.AvatarStoragePath, user.AvatarContentType })
+            .FirstOrDefaultAsync(ct);
+
+        if (avatar?.AvatarStoragePath is not { } path || storage.OpenRead(path) is not { } stream)
+
+            return Results.NotFound();
+
+        http.Response.Headers.CacheControl = "public, max-age=86400";
+        http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+
+        return Results.File(stream, avatar.AvatarContentType ?? "application/octet-stream");
+    }
+);
 app.MapListEndpoints();
 app.MapModerationEndpoints();
 app.MapRazorPages();

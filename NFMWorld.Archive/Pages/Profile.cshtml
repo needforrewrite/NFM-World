@@ -4,43 +4,39 @@
     ViewData["Title"] = Model.Profile.Username;
 }
 
-<header class="asset-header">
-    <h1 class="username">@Model.Profile.Username</h1>
-    @if (Model.Profile.IsVerifiedUploader)
-    {
-        <span class="verification-label"><partial name="_VerifiedUploader" /> <span aria-hidden="true">Verified</span></span>
-    }
+<header class="profile-header">
+    <partial name="_Avatar" model="Model.Profile" />
+    <div class="profile-heading">
+        <h1 class="username">@Model.Profile.Username</h1>
+        @if (Model.Profile.IsVerifiedUploader)
+        {
+            <span class="verification-label"><partial name="_VerifiedUploader" /> <span aria-hidden="true">Verified</span></span>
+        }
+        <p class="muted">
+            Joined @Model.Profile.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd") ·
+            @Model.PublishedCount @(Model.PublishedCount == 1 ? "published asset" : "published assets") ·
+            @Model.TotalDownloads @(Model.TotalDownloads == 1 ? "download" : "downloads")
+        </p>
+    </div>
+    <div class="profile-actions">
+        @if (Model.IsOwnProfile)
+        {
+            <a href="/profile/edit" role="button" class="secondary outline">Edit profile</a>
+        }
+        <a asp-page="/Browse" asp-route-query="@("@" + Model.Profile.Username)" role="button">View assets</a>
+    </div>
 </header>
 
-<div class="section-toolbar">
-    <h2>Published assets</h2>
-    <a role="button" class="secondary outline" asp-page="/Browse" asp-route-author="@Model.Profile.Username">View assets</a>
-</div>
-@if (Model.Assets.Count == 0)
+@if (!string.IsNullOrWhiteSpace(Model.Profile.Bio))
 {
-    <p class="muted">No public uploads.</p>
+    <p class="profile-bio">@Model.Profile.Bio</p>
 }
 else
 {
-    <div class="overflow-auto">
-        <table>
-            <thead>
-                <tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Downloads</th></tr>
-            </thead>
-            <tbody>
-                @foreach (var asset in Model.Assets)
-                {
-                    <tr>
-                        <td><a asp-page="/AssetDetail" asp-route-id="@asset.Id">@asset.Name</a></td>
-                        <td>@asset.Type</td>
-                        <td>@asset.DownloadCount</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
-    @if (Model.NextCursor is { } next)
-    {
-        <p><a asp-page="/Profile" asp-route-id="@Model.Profile.Id" asp-route-after="@next">Older uploads</a></p>
-    }
+    <p class="muted">No bio yet.</p>
+}
+
+@if (!Model.IsOwnProfile)
+{
+    <p><a href="/report?kind=Profile&id=@Model.Profile.Id">Report this profile</a></p>
 }

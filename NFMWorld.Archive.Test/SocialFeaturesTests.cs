@@ -1,0 +1,529 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using NFMWorld.Archive.Data;
+using NFMWorldLibrary.Multiplayer;
+
+namespace NFMWorld.Archive.Test;
+
+[TestClass]
+public class SocialFeaturesTests
+{
+    private static readonly byte[] TinyPng =
+        [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0, 0, 0, 0, 0];
+
+    private static HttpClient Browser(ArchiveAppFactory factory)
+        => factory.CreateClient(
+            new WebApplicationFactoryClientOptions { HandleCookies = true, AllowAutoRedirect = false }
+        );
+
+    private static string ExtractAntiforgery(string html)
+    {
+        var tag = Regex.Match(html, "<input[^>]*__RequestVerificationToken[^>]*>");
+        Assert.IsTrue(tag.Success, "page has no antiforgery token");
+        var value = Regex.Match(tag.Value, "value=\"([^\"]+)\"");
+
+        return value.Groups[1].Value;
+    }
+
+    private static async Task SignUpAsync(HttpClient client, string username)
+    {
+        var page = await client.GetAsync("/account/login?flow=register");
+        var token = ExtractAntiforgery(await page.Content.ReadAsStringAsync());
+        var response = await client.PostAsync(
+            "/account/login?handler=Register",
+            new FormUrlEncodedContent(
+                new Dictionary<string, string>
+                {
+                    ["Username"] = username,
+                    ["RegisterPassword"] = "password123",
+                    ["cf-turnstile-response"] = ArchiveAppFactory.Challenge("register"),
+                    ["__RequestVerificationToken"] = token
+                }
+            )
+        );
+        Assert.AreEqual(HttpStatusCode.Redirect, response.StatusCode);
+    }
+
+    private static async Task<int> SeedAssetAsync(
+        ArchiveAppFactory factory,
+        string owner,
+        string name,
+        AssetType type = AssetType.Stage,
+        DateTimeOffset? createdAt = null
+    )
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        var user = db.Users.FirstOrDefault(row => row.UsernameNormalized == owner);
+
+        if (user is null)
+        {
+            user = new User { Username = owner, UsernameNormalized = owner };
+            db.Users.Add(user);
+            await db.SaveChangesAsync();
+        }
+
+        var hash = new string((char)('a' + db.Assets.Count() % 26), 64);
+        var asset = new Asset
+        {
+            ReviewStatus = AssetReviewStatus.Legacy,
+            OwnerId = user.Id,
+            Type = type,
+            Name = name,
+            ContentHash = hash,
+            StoragePath = $"{hash[..2]}/{hash}",
+            SizeBytes = 1024,
+            IsPublic = true,
+            IsValidated = true,
+            CreatedAt = createdAt ?? DateTimeOffset.UtcNow
+        };
+        db.Assets.Add(asset);
+        await db.SaveChangesAsync();
+
+        return asset.Id;
+    }
+
+    private static async Task<int> UserIdAsync(ArchiveAppFactory factory, string username)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+
+        return db.Users.Single(row => row.UsernameNormalized == username).Id;
+    }
+
+    private static async Task SetRoleAsync(ArchiveAppFactory factory, string username, UserRole role)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        db.Users.Single(row => row.UsernameNormalized == username).Role = role;
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<HttpResponseMessage> PostFormAsync(
+        HttpClient client,
+        string url,
+        string pageUrl,
+        Dictionary<string, string> fields
+    )
+    {
+        var page = await client.GetStringAsync(pageUrl);
+        fields["__RequestVerificationToken"] = ExtractAntiforgery(page);
+
+        return await client.PostAsync(url, new FormUrlEncodedContent(fields));
+    }
+
+    [TestMethod]
+    public async Task SocialMigrationBackfill_ParsesStoredDateTimeOffsetText()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "nfmw-social-" + Guid.NewGuid().ToString("N") + ".db");
+
+        try
+        {
+            await using var connection = new SqliteConnection($"Data Source={path}");
+            await connection.OpenAsync();
+            var command = connection.CreateCommand();
+            command.CommandText =
+                """
+                CREATE TABLE "Assets" (
+                    "CreatedAt" TEXT NOT NULL,
+                    "UpdatedAt" TEXT NULL,
+                    "CreatedAtUnixMs" INTEGER NOT NULL DEFAULT 0,
+                    "UpdatedAtUnixMs" INTEGER NOT NULL DEFAULT 0
+                );
+                INSERT INTO "Assets" VALUES ('2026-12-04 19:13:57.5517389+00:00', NULL, 0, 0);
+                UPDATE "Assets"
+                SET "CreatedAtUnixMs" = COALESCE(CAST(strftime('%s', "CreatedAt") AS INTEGER) * 1000, 0),
+                    "UpdatedAtUnixMs" = COALESCE(
+                        CAST(strftime('%s', COALESCE("UpdatedAt", "CreatedAt")) AS INTEGER) * 1000,
+                        0
+                    );
+                """;
+            await command.ExecuteNonQueryAsync();
+            command.CommandText = """SELECT "CreatedAtUnixMs", "UpdatedAtUnixMs" FROM "Assets";""";
+            await using var reader = await command.ExecuteReaderAsync();
+            Assert.IsTrue(await reader.ReadAsync());
+            var expected = new DateTimeOffset(2026, 12, 4, 19, 13, 57, TimeSpan.Zero).ToUnixTimeMilliseconds();
+            Assert.AreEqual(expected, reader.GetInt64(0));
+            Assert.AreEqual(expected, reader.GetInt64(1));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    [TestMethod]
+    public async Task ProfileEdit_SavesBioAndAvatar_AndProfileLinksToOwnedAssets()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var client = Browser(factory);
+        await SignUpAsync(client, "artist");
+        var assetId = await SeedAssetAsync(factory, "artist", "Owned course");
+        var userId = await UserIdAsync(factory, "artist");
+
+        var edit = await client.GetStringAsync("/profile/edit");
+        var token = ExtractAntiforgery(edit);
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent("I build stages."), "Bio");
+        form.Add(new StringContent(token), "__RequestVerificationToken");
+        var image = new ByteArrayContent(TinyPng);
+        image.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        form.Add(image, "Avatar", "avatar.png");
+
+        var saved = await client.PostAsync("/profile/edit", form);
+        Assert.AreEqual(HttpStatusCode.Redirect, saved.StatusCode, await saved.Content.ReadAsStringAsync());
+
+        var profile = await client.GetStringAsync($"/profile/{userId}");
+        StringAssert.Contains(profile, "I build stages.");
+        StringAssert.Contains(profile, $"/profile/{userId}/avatar?v=");
+        StringAssert.Contains(profile, "View assets");
+        StringAssert.Matches(profile, new Regex("href=\"/Browse\\?query=(%40|@)artist\""));
+        Assert.IsFalse(profile.Contains("Owned course"));
+
+        var avatar = await client.GetAsync($"/profile/{userId}/avatar");
+        Assert.AreEqual(HttpStatusCode.OK, avatar.StatusCode);
+        Assert.AreEqual("image/png", avatar.Content.Headers.ContentType?.MediaType);
+        CollectionAssert.AreEqual(TinyPng, await avatar.Content.ReadAsByteArrayAsync());
+
+        var browse = await client.GetStringAsync("/browse?query=%40artist");
+        StringAssert.Contains(browse, $"href=\"/asset/{assetId}\"");
+    }
+
+    [TestMethod]
+    public async Task ProfileEdit_RejectsNonImageAvatar()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var client = Browser(factory);
+        await SignUpAsync(client, "artist");
+        var userId = await UserIdAsync(factory, "artist");
+
+        var edit = await client.GetStringAsync("/profile/edit");
+        var token = ExtractAntiforgery(edit);
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(token), "__RequestVerificationToken");
+        form.Add(new ByteArrayContent("<script>"u8.ToArray()), "Avatar", "avatar.png");
+
+        var response = await client.PostAsync("/profile/edit", form);
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        StringAssert.Contains(await response.Content.ReadAsStringAsync(), "Choose a PNG, JPEG or WebP image.");
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        Assert.IsNull(db.Users.Single(user => user.Id == userId).AvatarHash);
+    }
+
+    [TestMethod]
+    public async Task Votes_AreOnePerAccount_OwnerCannotVote_AndStarsFollowTheBalance()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var owner = Browser(factory);
+        using var first = Browser(factory);
+        using var second = Browser(factory);
+        await SignUpAsync(owner, "artist");
+        await SignUpAsync(first, "voterone");
+        await SignUpAsync(second, "votertwo");
+        var assetId = await SeedAssetAsync(factory, "artist", "Rated course");
+
+        var ownerVote = await PostFormAsync(
+            owner,
+            $"/asset/{assetId}?handler=Vote&value=1",
+            $"/asset/{assetId}",
+            []
+        );
+        Assert.AreEqual(HttpStatusCode.Redirect, ownerVote.StatusCode);
+        var ownerPage = await owner.GetStringAsync($"/asset/{assetId}");
+        StringAssert.Contains(ownerPage, "You cannot rate your own upload.");
+        StringAssert.Contains(ownerPage, "No ratings yet.");
+
+        var firstVote = await PostFormAsync(first, $"/asset/{assetId}?handler=Vote&value=1", $"/asset/{assetId}", []);
+        Assert.AreEqual(HttpStatusCode.Redirect, firstVote.StatusCode, await firstVote.Content.ReadAsStringAsync());
+
+        using (var voteScope = factory.Services.CreateScope())
+        {
+            var voteDb = voteScope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            Assert.AreEqual(1, voteDb.AssetVotes.Count(vote => vote.AssetId == assetId));
+            Assert.AreEqual(1, voteDb.Assets.Single(asset => asset.Id == assetId).UpvoteCount);
+        }
+
+        var afterUp = await first.GetStringAsync($"/asset/{assetId}");
+        StringAssert.Contains(afterUp, "5.0 / 5");
+
+        await PostFormAsync(second, $"/asset/{assetId}?handler=Vote&value=1", $"/asset/{assetId}", []);
+        var afterSecondUp = await second.GetStringAsync($"/asset/{assetId}");
+        StringAssert.Contains(afterSecondUp, "5.0 / 5");
+
+        // A second upvote from the same account replaces the first, not adds to it.
+        await PostFormAsync(first, $"/asset/{assetId}?handler=Vote&value=-1", $"/asset/{assetId}", []);
+        var changed = await first.GetStringAsync($"/asset/{assetId}");
+        StringAssert.Contains(changed, "2.5 / 5");
+
+        // Pressing the same thumb removes the vote.
+        await PostFormAsync(first, $"/asset/{assetId}?handler=Vote&value=-1", $"/asset/{assetId}", []);
+        var removed = await first.GetStringAsync($"/asset/{assetId}");
+        StringAssert.Contains(removed, "5.0 / 5");
+
+        using var finalScope = factory.Services.CreateScope();
+        var finalDb = finalScope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        Assert.AreEqual(1, finalDb.AssetVotes.Count(vote => vote.AssetId == assetId));
+        Assert.AreEqual(1, finalDb.Assets.Single(asset => asset.Id == assetId).UpvoteCount);
+        Assert.AreEqual(0, finalDb.Assets.Single(asset => asset.Id == assetId).DownvoteCount);
+    }
+
+    [TestMethod]
+    public async Task Comments_RespectTheToggle_AndAuthorsAndStaffCanDelete()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var owner = Browser(factory);
+        using var visitor = Browser(factory);
+        using var moderator = Browser(factory);
+        await SignUpAsync(owner, "artist");
+        await SignUpAsync(visitor, "visitor");
+        await SignUpAsync(moderator, "reviewer");
+        await SetRoleAsync(factory, "reviewer", UserRole.Moderator);
+        var assetId = await SeedAssetAsync(factory, "artist", "Commented course");
+
+        await PostFormAsync(
+            visitor,
+            $"/asset/{assetId}?handler=Comment",
+            $"/asset/{assetId}",
+            new() { ["CommentBody"] = "Nice course." }
+        );
+        var withComment = await visitor.GetStringAsync($"/asset/{assetId}");
+        StringAssert.Contains(withComment, "Nice course.");
+        StringAssert.Contains(withComment, "comment-");
+
+        var disabled = await PostFormAsync(
+            owner,
+            $"/asset/{assetId}?handler=ToggleComments",
+            $"/asset/{assetId}",
+            []
+        );
+        Assert.AreEqual(HttpStatusCode.Redirect, disabled.StatusCode);
+        var disabledPage = await visitor.GetStringAsync($"/asset/{assetId}");
+        StringAssert.Contains(disabledPage, "Comments are disabled by the uploader or archive staff.");
+
+        await PostFormAsync(
+            visitor,
+            $"/asset/{assetId}?handler=Comment",
+            $"/asset/{assetId}",
+            new() { ["CommentBody"] = "Blocked." }
+        );
+        StringAssert.Contains(await visitor.GetStringAsync($"/asset/{assetId}"), "Comments are disabled");
+
+        // Staff may turn comments back on.
+        await PostFormAsync(
+            moderator,
+            $"/asset/{assetId}?handler=ToggleComments",
+            $"/asset/{assetId}",
+            []
+        );
+        var enabledPage = await moderator.GetStringAsync($"/asset/{assetId}");
+        StringAssert.Contains(enabledPage, "Nice course.");
+
+        var commentId = Regex.Match(enabledPage, "id=\"comment-(\\d+)\"").Groups[1].Value;
+        Assert.IsFalse(string.IsNullOrEmpty(commentId));
+
+        await PostFormAsync(
+            visitor,
+            $"/asset/{assetId}?handler=DeleteComment&commentId={commentId}",
+            $"/asset/{assetId}",
+            []
+        );
+        Assert.IsFalse((await visitor.GetStringAsync($"/asset/{assetId}")).Contains("Nice course."));
+    }
+
+    [TestMethod]
+    public async Task Reports_DeduplicateOpenReports_AndStaffResolveThem()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var owner = Browser(factory);
+        using var reporter = Browser(factory);
+        using var moderator = Browser(factory);
+        await SignUpAsync(owner, "artist");
+        await SignUpAsync(reporter, "reporter");
+        await SignUpAsync(moderator, "reviewer");
+        await SetRoleAsync(factory, "reviewer", UserRole.Moderator);
+        var assetId = await SeedAssetAsync(factory, "artist", "Reported course");
+
+        var ownerToken = ExtractAntiforgery(await owner.GetStringAsync($"/asset/{assetId}"));
+        var ownReport = await owner.PostAsync(
+            "/report?kind=Asset&id=" + assetId,
+            new FormUrlEncodedContent(
+                new Dictionary<string, string>
+                {
+                    ["Kind"] = "Asset",
+                    ["Id"] = assetId.ToString(),
+                    ["Reason"] = "Spam",
+                    ["__RequestVerificationToken"] = ownerToken
+                }
+            )
+        );
+        StringAssert.Contains(await ownReport.Content.ReadAsStringAsync(), "You cannot report your own content.");
+
+        var reported = await PostFormAsync(
+            reporter,
+            "/report?kind=Asset&id=" + assetId,
+            "/report?kind=Asset&id=" + assetId,
+            new() { ["Kind"] = "Asset", ["Id"] = assetId.ToString(), ["Reason"] = "Spam", ["Details"] = "Promoting" }
+        );
+        StringAssert.Contains(await reported.Content.ReadAsStringAsync(), "Thanks. Staff will review this report.");
+
+        var duplicate = await PostFormAsync(
+            reporter,
+            "/report?kind=Asset&id=" + assetId,
+            "/report?kind=Asset&id=" + assetId,
+            new() { ["Kind"] = "Asset", ["Id"] = assetId.ToString(), ["Reason"] = "Spam" }
+        );
+        StringAssert.Contains(await duplicate.Content.ReadAsStringAsync(), "You already have an open report");
+
+        int reportId;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            reportId = db.Reports.Single().Id;
+        }
+
+        var queue = await moderator.GetStringAsync("/moderation/reports");
+        StringAssert.Contains(queue, "Reported course");
+        StringAssert.Contains(queue, "Promoting");
+
+        var resolved = await PostFormAsync(
+            moderator,
+            $"/moderation/reports?handler=Resolve&id={reportId}",
+            "/moderation/reports",
+            new() { ["Note"] = "Handled" }
+        );
+        Assert.AreEqual(HttpStatusCode.Redirect, resolved.StatusCode);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var report = db.Reports.Single();
+            Assert.AreEqual(ReportStatus.Resolved, report.Status);
+            Assert.AreEqual("Handled", report.ResolutionNote);
+        }
+    }
+
+    [TestMethod]
+    public async Task Reports_SupportCommentsAndProfiles()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var commenter = Browser(factory);
+        using var reporter = Browser(factory);
+        using var moderator = Browser(factory);
+        await SignUpAsync(commenter, "commenter");
+        await SignUpAsync(reporter, "reporter");
+        await SignUpAsync(moderator, "reviewer");
+        await SetRoleAsync(factory, "reviewer", UserRole.Moderator);
+        var artistId = await UserIdAsync(factory, "commenter");
+        var assetId = await SeedAssetAsync(factory, "commenter", "Commented course");
+
+        await PostFormAsync(
+            commenter,
+            $"/asset/{assetId}?handler=Comment",
+            $"/asset/{assetId}",
+            new() { ["CommentBody"] = "A comment to report." }
+        );
+        int commentId;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            commentId = db.AssetComments.Single().Id;
+        }
+
+        var commentReport = await PostFormAsync(
+            reporter,
+            $"/report?kind=Comment&id={commentId}",
+            $"/report?kind=Comment&id={commentId}",
+            new() { ["Kind"] = "Comment", ["Id"] = commentId.ToString(), ["Reason"] = "Harassment" }
+        );
+        StringAssert.Contains(await commentReport.Content.ReadAsStringAsync(), "Thanks. Staff will review");
+
+        var profileReport = await PostFormAsync(
+            reporter,
+            $"/report?kind=Profile&id={artistId}",
+            $"/report?kind=Profile&id={artistId}",
+            new() { ["Kind"] = "Profile", ["Id"] = artistId.ToString(), ["Reason"] = "Other" }
+        );
+        StringAssert.Contains(await profileReport.Content.ReadAsStringAsync(), "Thanks. Staff will review");
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            CollectionAssert.AreEquivalent(
+                new[] { ReportTargetKind.Comment, ReportTargetKind.Profile },
+                db.Reports.Select(report => report.TargetKind).ToArray()
+            );
+        }
+
+        var queue = await moderator.GetStringAsync("/moderation/reports");
+        StringAssert.Contains(queue, "A comment to report.");
+        StringAssert.Contains(queue, "commenter");
+    }
+
+    [TestMethod]
+    public async Task Browse_SortsByPopularityRatingRecencyAndWindow()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var client = Browser(factory);
+        var now = DateTimeOffset.UtcNow;
+        var newest = await SeedAssetAsync(factory, "artist", "Newest", createdAt: now);
+        var middle = await SeedAssetAsync(factory, "artist", "Middle", createdAt: now.AddDays(-1));
+        var oldest = await SeedAssetAsync(factory, "artist", "Oldest", createdAt: now.AddDays(-2));
+        var ancient = await SeedAssetAsync(factory, "artist", "Ancient", createdAt: now.AddDays(-400));
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var newRow = db.Assets.Single(asset => asset.Id == newest);
+
+            newRow.UpvoteCount = 10;
+            newRow.DownloadCount = 2;
+            newRow.UpdatedAt = now.AddDays(-3);
+            db.Assets.Single(asset => asset.Id == middle).UpvoteCount = 1;
+            db.Assets.Single(asset => asset.Id == middle).DownloadCount = 100;
+            db.Assets.Single(asset => asset.Id == middle).UpdatedAt = now.AddDays(-2);
+            db.Assets.Single(asset => asset.Id == oldest).DownvoteCount = 5;
+            db.Assets.Single(asset => asset.Id == oldest).DownloadCount = 1000;
+            db.Assets.Single(asset => asset.Id == oldest).UpdatedAt = now.AddDays(-1);
+            var ancientRow = db.Assets.Single(asset => asset.Id == ancient);
+            ancientRow.UpvoteCount = 200;
+            ancientRow.DownloadCount = 5000;
+            ancientRow.UpdatedAt = now;
+            await db.SaveChangesAsync();
+        }
+
+        static int[] CardIds(string html) => Regex.Matches(html, "href=\"/asset/(\\d+)\"")
+            .Select(match => int.Parse(match.Groups[1].Value)).ToArray();
+
+        CollectionAssert.AreEqual(
+            new[] { oldest, middle, newest },
+            CardIds(await client.GetStringAsync("/browse?sort=popular&time=week"))
+        );
+        CollectionAssert.AreEqual(
+            new[] { ancient, newest, middle, oldest },
+            CardIds(await client.GetStringAsync("/browse?sort=rated&time=today"))
+        );
+        CollectionAssert.AreEqual(
+            new[] { newest, middle, oldest, ancient },
+            CardIds(await client.GetStringAsync("/browse?sort=recent&time=all"))
+        );
+        CollectionAssert.AreEqual(
+            new[] { ancient, oldest, middle, newest },
+            CardIds(await client.GetStringAsync("/browse?sort=updated&time=all"))
+        );
+        CollectionAssert.AreEqual(
+            new[] { newest, oldest, middle },
+            CardIds(await client.GetStringAsync("/browse?sort=votes&time=week"))
+        );
+    }
+}

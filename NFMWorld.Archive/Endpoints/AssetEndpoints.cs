@@ -26,8 +26,14 @@ public sealed record AssetInfo(
     string ReviewStatus,
     bool AuthorVerified,
     bool IsContentLocked,
-    bool IsAiGenerated
-);
+    bool IsAiGenerated,
+    bool CommentsEnabled = true,
+    int Upvotes = 0,
+    int Downvotes = 0
+)
+{
+    public double Stars => AssetSocial.Stars(Upvotes, Downvotes);
+}
 
 public sealed record AssetSearchPage(IReadOnlyList<AssetInfo> Items, int? NextCursor);
 
@@ -63,7 +69,8 @@ public sealed record AssetUpdate(
     string? Description,
     bool? IsPublic,
     bool? IsTakedown,
-    bool? IsAiGenerated
+    bool? IsAiGenerated,
+    bool? CommentsEnabled = null
 );
 
 /// <summary>
@@ -286,7 +293,10 @@ public static class AssetEndpoints
                             a.ReviewStatus,
                             a.Owner != null && a.Owner.DeletedAt == null && a.Owner.IsVerifiedUploader,
                             a.IsContentLocked,
-                            a.IsAiGenerated
+                            a.IsAiGenerated,
+                            a.CommentsEnabled,
+                            a.UpvoteCount,
+                            a.DownvoteCount
                         )
                     )
                     .ToListAsync(ct);
@@ -521,6 +531,12 @@ public static class AssetEndpoints
                 if (update.IsAiGenerated is { } isAiGenerated)
                 {
                     asset.IsAiGenerated = isAiGenerated;
+                    changed = true;
+                }
+
+                if (update.CommentsEnabled is { } commentsEnabled)
+                {
+                    asset.CommentsEnabled = commentsEnabled;
                     changed = true;
                 }
 
@@ -919,7 +935,10 @@ public static class AssetEndpoints
         AssetReviewStatus ReviewStatus,
         bool AuthorVerified,
         bool IsContentLocked,
-        bool IsAiGenerated
+        bool IsAiGenerated,
+        bool CommentsEnabled,
+        int Upvotes,
+        int Downvotes
     );
 
     private static AssetRow Projection(Asset a) => new(
@@ -938,7 +957,10 @@ public static class AssetEndpoints
         a.ReviewStatus,
         a.Owner is { IsDeleted: false, IsVerifiedUploader: true },
         a.IsContentLocked,
-        a.IsAiGenerated
+        a.IsAiGenerated,
+        a.CommentsEnabled,
+        a.UpvoteCount,
+        a.DownvoteCount
     );
 
     private static AssetInfo ToInfo(Asset asset) => ToInfo(Projection(asset));
@@ -961,7 +983,10 @@ public static class AssetEndpoints
         row.ReviewStatus.ToString(),
         row.AuthorVerified,
         row.IsContentLocked,
-        row.IsAiGenerated
+        row.IsAiGenerated,
+        row.CommentsEnabled,
+        row.Upvotes,
+        row.Downvotes
     );
 
     private static OwnedAssetInfo ToOwnedInfo(Asset asset) => new(

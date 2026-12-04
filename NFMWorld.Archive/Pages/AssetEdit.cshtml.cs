@@ -43,6 +43,7 @@ public sealed class AssetEditModel(
     [BindProperty] public bool IsPublic { get; set; }
     [BindProperty] public bool IsTakedown { get; set; }
     [BindProperty] public bool IsAiGenerated { get; set; }
+    [BindProperty] public bool CommentsEnabled { get; set; }
     [BindProperty] public string? TransferUsername { get; set; }
     [BindProperty] public IFormFile? Replacement { get; set; }
     [BindProperty] public string? StatsVersion { get; set; }
@@ -77,6 +78,7 @@ public sealed class AssetEditModel(
         IsPublic = Asset.IsPublic;
         IsTakedown = Asset.IsTakedown;
         IsAiGenerated = Asset.IsAiGenerated;
+        CommentsEnabled = Asset.CommentsEnabled;
 
         if (CanEditStats)
         {
@@ -142,6 +144,7 @@ public sealed class AssetEditModel(
         if (!IsOwner && !Account!.IsAdmin)
         {
             Asset!.IsTakedown = IsTakedown;
+            Asset.CommentsEnabled = CommentsEnabled;
             await Db.SaveChangesAsync();
             await HttpContext.PurgeAssetsAsync([Asset.ContentHash]);
 
@@ -152,6 +155,7 @@ public sealed class AssetEditModel(
         Asset.Description = description;
         Asset.IsPublic = IsPublic;
         Asset.IsAiGenerated = IsAiGenerated;
+        Asset.CommentsEnabled = CommentsEnabled;
 
         // Takedown is moderation, not an owner's choice: a hidden-by-moderation asset must not
         // come back just because its author resubmitted the form.
@@ -629,9 +633,10 @@ public sealed class AssetEditModel(
         Error = message;
         Name = Asset!.Name;
         Description = Asset.Description;
-        IsPublic = Asset.IsPublic;
+        IsPublic = Asset!.IsPublic;
         IsTakedown = Asset.IsTakedown;
         IsAiGenerated = Asset.IsAiGenerated;
+        CommentsEnabled = Asset.CommentsEnabled;
 
         return Page();
     }

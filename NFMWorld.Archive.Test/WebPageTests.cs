@@ -1005,11 +1005,12 @@ public class WebPageTests
         string[] links =
         [
             "/moderation", "/moderation/assets?pending=true", "/moderation/assets?removed=true",
-            "/moderation/assets", "/moderation/timetrials", "/moderation/stock-stages"
+            "/moderation/assets", "/moderation/reports", "/moderation/timetrials", "/moderation/stock-stages"
         ];
         string[] labels =
         [
-            "Users", "Pending verification", "Rejected and taken down", "All assets", "Time trials", "Retired stock stages"
+            "Users", "Pending verification", "Rejected and taken down", "All assets", "Reports", "Time trials",
+            "Retired stock stages"
         ];
 
         foreach (var active in links)
@@ -1185,12 +1186,10 @@ public class WebPageTests
         StringAssert.Contains(profile, """<span aria-hidden="true">Verified</span>""");
         const string verifiedBadge = "aria-label=\"Verified\"";
         StringAssert.Contains(profile, verifiedBadge);
-        StringAssert.Contains(profile, "Visible course");
-        Assert.IsFalse(profile.Contains("Hidden course"));
-        Assert.IsFalse(profile.Contains("Pending course"));
-        StringAssert.Contains(profile, "author=artist");
         StringAssert.Contains(profile, "View assets");
-        var authoredBrowse = await visitor.GetStringAsync("/browse?author=artist");
+        StringAssert.Contains(profile, "1 published asset");
+        Assert.IsFalse(profile.Contains("Visible course"));
+        var authoredBrowse = await visitor.GetStringAsync("/browse?query=%40artist");
         StringAssert.Contains(authoredBrowse, "Visible course");
         Assert.IsFalse(authoredBrowse.Contains("Hidden course"));
         Assert.IsFalse(authoredBrowse.Contains("Pending course"));

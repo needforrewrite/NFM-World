@@ -5,6 +5,8 @@ using NFMWorld.Archive.Data;
 
 namespace NFMWorld.Archive.Pages;
 
+public sealed record PublicUser(int Id, string Username, bool IsVerifiedUploader);
+
 public sealed class ProfilesModel(ArchiveDbContext db) : ArchivePageModel(db)
 {
     [BindProperty(SupportsGet = true)] public string? Query { get; set; }

@@ -967,6 +967,18 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   to one creator. A profile's **View assets** button links to `/browse?author=<username>`. The match is the folded
   `UsernameNormalized` of a live account, so it is case/width-insensitive and never reaches a deleted account's
   uploads. `AssetSearch` owns both the shorthand parse and the query filter so the page and the API cannot drift.
+- **Social surface.** `User` carries `Bio` and a content-addressed `Avatar*` set; `/profile/{id}/avatar` serves it
+  (PNG/JPEG/WebP only, 2 MB), `/profile/edit` owns the form, and the public page shows the avatar, bio, counts and
+  only a **View assets** button. Assets carry `CommentsEnabled`, denormalised `UpvoteCount`/`DownvoteCount`, and
+  millisecond sort keys (`CreatedAtUnixMs`/`UpdatedAtUnixMs`) because SQLite cannot `ORDER BY` a `DateTimeOffset`;
+  `ArchiveDbContext` fills those on save and the `SocialFeatures` migration backfills old rows. Votes are one
+  `AssetVotes` row per account/asset (unique index), signed-in only and refused on your own upload; the stars shown
+  are `5 × up/(up+down)`. Comments (`AssetComments`) are signed-in, length/rate limited and soft-deleted; the
+  uploader or any moderator toggles `CommentsEnabled` from the asset page or edit form. `Reports` is polymorphic
+  over assets, comments and profiles; `/report` submits, `/moderation/reports` resolves/dismisses, and one reporter
+  cannot keep an open report on the same target. `/browse` takes `sort` (`popular`, `rated`, `recent`, `updated`,
+  `votes`) and `time` (`today`…`all`); `AssetBrowse` owns the names and cutoffs. Rules and display helpers live in
+  `NFMWorld.Archive/Data/AssetSocial.cs`.
 - **Preview in 3D.** `/asset/{id}` frames the upload's preview in an `<iframe>` and each `/browse` row keeps a small
   `3D` link (`AssetPreview.Url`), for the kinds that have a view: `Stage` opens `preview=stage`,
   `Car`/`StagePiece`/`Wheel` open `preview=model`, everything else gets no frame. Both are gated on

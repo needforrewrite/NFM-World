@@ -10,7 +10,7 @@
     <nav class="browse-pagination" aria-label="Browse result pages">
         @if (Model.CurrentPage > 1)
         {
-            <a asp-page="/Browse" asp-route-p="@(Model.CurrentPage - 1)" asp-route-query="@Model.Query" asp-route-author="@Model.Author" asp-route-type="@Model.Type" rel="prev">Previous</a>
+            <a asp-page="/Browse" asp-route-p="@(Model.CurrentPage - 1)" asp-route-query="@Model.Query" asp-route-author="@Model.Author" asp-route-type="@Model.Type" asp-route-sort="@Model.Sort" asp-route-time="@Model.Time" rel="prev">Previous</a>
         }
         else
         {
@@ -29,14 +29,14 @@
             }
             else
             {
-                <a asp-page="/Browse" asp-route-p="@pageNumber" asp-route-query="@Model.Query" asp-route-author="@Model.Author" asp-route-type="@Model.Type" aria-label="Page @pageNumber">@pageNumber</a>
+                <a asp-page="/Browse" asp-route-p="@pageNumber" asp-route-query="@Model.Query" asp-route-author="@Model.Author" asp-route-type="@Model.Type" asp-route-sort="@Model.Sort" asp-route-time="@Model.Time" aria-label="Page @pageNumber">@pageNumber</a>
             }
             previousNumber = pageNumber;
         }
 
         @if (Model.CurrentPage < Model.TotalPages)
         {
-            <a asp-page="/Browse" asp-route-p="@(Model.CurrentPage + 1)" asp-route-query="@Model.Query" asp-route-author="@Model.Author" asp-route-type="@Model.Type" rel="next">Next</a>
+            <a asp-page="/Browse" asp-route-p="@(Model.CurrentPage + 1)" asp-route-query="@Model.Query" asp-route-author="@Model.Author" asp-route-type="@Model.Type" asp-route-sort="@Model.Sort" asp-route-time="@Model.Time" rel="next">Next</a>
         }
         else
         {

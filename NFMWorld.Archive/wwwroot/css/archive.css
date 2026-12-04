@@ -1265,3 +1265,137 @@ td form {
     margin-top: 0;
     font-size: 1.1rem;
 }
+
+.profile-header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.profile-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+.profile-heading h1,
+.profile-heading p {
+    margin: 0;
+}
+
+.profile-actions {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-left: auto;
+}
+
+.profile-bio {
+    max-width: 60rem;
+    white-space: pre-wrap;
+}
+
+.avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 5rem;
+    height: 5rem;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    border: 1px solid var(--pico-muted-border-color);
+    background: var(--archive-well);
+    object-fit: cover;
+}
+
+.avatar-placeholder {
+    color: var(--pico-muted-color);
+    font-size: 1.75rem;
+    text-transform: uppercase;
+}
+
+.profile-avatar-edit {
+    display: flex;
+    gap: 1rem;
+    align-items: flex-start;
+    margin-block: 1rem;
+}
+
+.asset-social {
+    margin-top: 1.5rem;
+}
+
+.rating-actions {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.rating-actions form,
+.comment-actions form {
+    margin: 0;
+}
+
+.comment-form {
+    margin-bottom: 1rem;
+}
+
+.comment-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.comment {
+    padding: 0.75rem;
+    border: 1px solid var(--pico-muted-border-color);
+    border-radius: 0.45rem;
+    background: var(--archive-well);
+}
+
+.comment-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.comment-head .avatar {
+    width: 2rem;
+    height: 2rem;
+    font-size: 0.85rem;
+}
+
+.comment-head time {
+    margin-left: auto;
+    color: var(--pico-muted-color);
+    font-size: 0.8rem;
+}
+
+.comment-body {
+    margin: 0.5rem 0;
+    white-space: pre-wrap;
+}
+
+.comment-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.report-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+}
+
+.report-actions input {
+    width: 10rem;
+    margin: 0;
+}
+
+.browse-rating {
+    color: var(--pico-color);
+}

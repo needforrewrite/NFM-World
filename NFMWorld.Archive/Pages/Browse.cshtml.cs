@@ -11,7 +11,14 @@ public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options, Ass
     [BindProperty(SupportsGet = true)] public string? Query { get; set; }
     [BindProperty(SupportsGet = true)] public string? Author { get; set; }
     [BindProperty(SupportsGet = true)] public string? Type { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Sort { get; set; }
+
+    [BindProperty(Name = "time", SupportsGet = true)]
+    public string? Time { get; set; }
     [BindProperty(SupportsGet = true)] public int? After { get; set; }
+
+    public AssetSort SortOrder { get; private set; } = AssetSort.Recent;
+    public AssetTimeFrame TimeFrame { get; private set; } = AssetTimeFrame.All;
 
     [BindProperty(SupportsGet = true, Name = "p")]
     public int PageNumber { get; set; } = 1;
@@ -35,6 +42,8 @@ public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options, Ass
         await ResolveAccountAsync();
 
         (Query, Author) = AssetSearch.Parse(Query, Author);
+        SortOrder = AssetBrowse.Sort(Sort);
+        TimeFrame = AssetBrowse.TimeFrame(Time);
 
         var q = Db.Assets.Listed().AsNoTracking();
 
@@ -53,6 +62,15 @@ public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options, Ass
         if (!string.IsNullOrWhiteSpace(Type) && Enum.TryParse<AssetType>(Type, true, out var parsed))
             q = q.Where(a => a.Type == parsed);
 
+        // "Top Rated All Time" deliberately ignores the window, as its label says.
+        if (SortOrder != AssetSort.TopRated && TimeFrame != AssetTimeFrame.All)
+        {
+            var cutoff = AssetBrowse.CutoffUnixMs(TimeFrame, DateTimeOffset.UtcNow);
+            q = SortOrder == AssetSort.Updated
+                ? q.Where(a => a.UpdatedAtUnixMs >= cutoff)
+                : q.Where(a => a.CreatedAtUnixMs >= cutoff);
+        }
+
         var cancellationToken = HttpContext.RequestAborted;
 
         if (After is { } after)
@@ -61,7 +79,11 @@ public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options, Ass
 
             return RedirectToPage(
                 "/Browse",
-                new { p = newerCount / PageSize + 1, query = Query, type = Type, author = Author }
+                new
+                {
+                    p = newerCount / PageSize + 1, query = Query, type = Type, author = Author,
+                    sort = Sort, time = Time
+                }
             );
         }
 
@@ -69,9 +91,7 @@ public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options, Ass
         TotalPages = Math.Max(1, (int)Math.Ceiling((double)TotalAssets / PageSize));
         CurrentPage = Math.Clamp(PageNumber, 1, TotalPages);
 
-        // By id, not CreatedAt: SQLite cannot ORDER BY a DateTimeOffset, and insertion order is
-        // creation order for assets. Ordering it in LINQ to Objects would load the whole table.
-        Assets = await q.OrderByDescending(a => a.Id).Skip(Offset).Take(PageSize)
+        Assets = await q.SortBy(SortOrder).Skip(Offset).Take(PageSize)
             .Include(a => a.Owner)
             .ToListAsync(cancellationToken);
 
