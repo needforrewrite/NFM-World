@@ -7,11 +7,13 @@ namespace NFMWorld.Archive.Auth;
 /// </summary>
 public static class UsernamePolicy
 {
-    public const int MinLength = 3;
+    public const int MinLength = 2;
     public const int MaxLength = 32;
 
     /// <summary>Rejects or accepts a proposed username, with the reason when rejected.</summary>
-    public static bool TryValidate(string? username, out string error)
+    public static bool TryValidate(string? username, out string error) => TryValidate(username, MinLength, out error);
+
+    internal static bool TryValidate(string? username, int minLength, out string error)
     {
         if (string.IsNullOrWhiteSpace(username))
         {
@@ -20,9 +22,9 @@ public static class UsernamePolicy
             return false;
         }
 
-        if (username.Length < MinLength || username.Length > MaxLength)
+        if (username.Length < minLength || username.Length > MaxLength)
         {
-            error = $"Username must be {MinLength}-{MaxLength} characters.";
+            error = $"Username must be {minLength}-{MaxLength} characters.";
 
             return false;
         }

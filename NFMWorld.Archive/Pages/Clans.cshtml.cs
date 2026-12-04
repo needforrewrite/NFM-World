@@ -7,6 +7,8 @@ namespace NFMWorld.Archive.Pages;
 
 public sealed class ClansModel(ArchiveDbContext db) : ArchivePageModel(db)
 {
+    private const int MinClanNameLength = 3;
+
     [BindProperty] public string? ClanName { get; set; }
     [BindProperty] public string? Tag { get; set; }
     [BindProperty] public int JoinClanId { get; set; }
@@ -36,7 +38,7 @@ public sealed class ClansModel(ArchiveDbContext db) : ArchivePageModel(db)
 
             return await Fail("You are already in a clan.");
 
-        if (!UsernamePolicy.TryValidate(ClanName, out var nameError))
+        if (!UsernamePolicy.TryValidate(ClanName, MinClanNameLength, out var nameError))
 
             return await Fail(nameError);
 
