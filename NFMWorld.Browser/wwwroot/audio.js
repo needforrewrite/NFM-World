@@ -68,6 +68,21 @@ export async function decodeAudio(bytes) {
 
 export function decodedSampleRate(id) { return buffers.get(id)?.sampleRate ?? 0; }
 export function decodedChannels(id) { return buffers.get(id)?.numberOfChannels ?? 0; }
+export function decodedFloatFrames(id, startFrame, frameCount) {
+    const buffer = buffers.get(id);
+    if (!buffer || startFrame >= buffer.length) return new Uint8Array(0);
+
+    const count = Math.min(frameCount, buffer.length - startFrame);
+    const channels = buffer.numberOfChannels;
+    const out = new Float32Array(count * channels);
+    for (let ch = 0; ch < channels; ch++) {
+        const samples = buffer.getChannelData(ch);
+        for (let i = 0; i < count; i++)
+            out[i * channels + ch] = samples[startFrame + i];
+    }
+    return new Uint8Array(out.buffer);
+}
+
 export function decodedPcm16(id) {
     const buffer = buffers.get(id);
     if (!buffer || buffer.numberOfChannels > 2) return new Uint8Array(0);

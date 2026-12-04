@@ -5,6 +5,7 @@
 // same file compiles for the desktop head (this project is shared), where every call is a no-op and
 // the FAudio classes are used, so the browser-only pieces sit behind WEB_AUDIO.
 
+using System.Diagnostics;
 using NFMWorld.DriverInterface.DriverInterface;
 #if WEB_AUDIO
 using Maxine.Extensions.Collections;
@@ -27,6 +28,7 @@ public static partial class WebAudioBackend
     internal static int CreateBuffer(ReadOnlySpan<byte> pcm16, int sampleRate, int channels) => 0;
 
     internal static Task<int> DecodeAudioAsync(byte[] encoded) => Task.FromResult(0);
+    internal static Task<float> MeasureMusicGainAsync(int buffer) => Task.FromResult(1f);
     internal static int StartBuffer(int buffer, double volume, double rate, bool loop) => 0;
     internal static int StartBufferAt(int buffer, double volume, double rate, bool loop, double offset) => 0;
 
@@ -142,6 +144,39 @@ public static partial class WebAudioBackend
 
     [JSImport("decodedPcm16", Module)]
     private static partial byte[] DecodedPcm16(int buffer);
+
+    [JSImport("decodedFloatFrames", Module)]
+    private static partial byte[] DecodedFloatFrames(int buffer, int startFrame, int frameCount);
+
+    internal static async Task<float> MeasureMusicGainAsync(int buffer)
+    {
+        var sampleRate = DecodedSampleRate(buffer);
+        var channels = DecodedChannels(buffer);
+
+        if (sampleRate <= 0 || channels <= 0)
+            return 1f;
+
+        const int framesPerChunk = 16384;
+        var loudness = new MusicLoudness(sampleRate, channels);
+        var timer = Stopwatch.StartNew();
+
+        for (var startFrame = 0;; startFrame += framesPerChunk)
+        {
+            var pcm = DecodedFloatFrames(buffer, startFrame, framesPerChunk);
+            loudness.AddFloatPcm(pcm);
+
+            if (pcm.Length < framesPerChunk * channels * sizeof(float))
+                break;
+
+            if (timer.ElapsedMilliseconds >= 4)
+            {
+                await LoadingWork.NextFrame;
+                timer.Restart();
+            }
+        }
+
+        return loudness.GetGain();
+    }
 
     internal static async Task<DecodeResult> DecodeTrackForUploadAsync(byte[] encoded)
     {
@@ -416,32 +451,13 @@ public sealed class WebAudioSoundClip : ISoundClip
 public sealed class WebAudioMusic : IRadicalMusic
 {
     private readonly int _buffer;
+    private readonly float _normalizationGain = 1f;
 
     private int _source;
-    private float _volume = 0.8f;
+    private float _volume = IRadicalMusic.CurrentVolume;
     private double _rate = 1.0;
     private bool _paused;
     private bool _disposed;
-
-    /// <summary>
-    /// Decodes a track from a stream the caller already opened - the music archive is fetched
-    /// asynchronously, so the bytes are in hand before this is constructed.
-    /// </summary>
-    public WebAudioMusic(Stream stream, string extension, double tempomul)
-    {
-        using var decoded = AudioDecoder.DecodeTrack(stream, extension);
-
-        // The tempo change is applied by the source node's rate, which shifts pitch as well. The
-        // desktop backend time-stretches instead, but that would decode-and-process a minute-long
-        // track on the page's only thread; every shipped track uses 1.0.
-        _rate = tempomul;
-
-        _buffer = WebAudioBackend.CreateBuffer(
-            decoded.PcmData.AsSpan(0, decoded.PcmData.Count),
-            decoded.SampleRate,
-            (int)decoded.Channels
-        );
-    }
 
     /// <summary>An unplayable instance, for a track that could not be loaded - every call is a
     /// no-op, matching <c>FaudioMusic</c>'s failure state.</summary>
@@ -451,20 +467,66 @@ public sealed class WebAudioMusic : IRadicalMusic
     /// the page and arrive as a ready AudioBuffer handle.</summary>
     public static async Task<WebAudioMusic> LoadAsync(Stream stream, string extension, double tempomul)
     {
-        if (extension.TrimStart('.').ToLowerInvariant() is not ("opus" or "ogg" or "oga"))
+        if (AudioDecoder.IsTrackContainer(extension))
+        {
+            using var track = AudioDecoder.OpenContainedTrack(stream, out var innerExtension);
 
-            return new WebAudioMusic(stream, extension, tempomul);
+            return await LoadAsync(track, innerExtension, tempomul);
+        }
+
+        if (extension.TrimStart('.').ToLowerInvariant() is not ("opus" or "ogg" or "oga"))
+            return await LoadPcmAsync(stream, extension, tempomul);
 
         using var encoded = new MemoryStream();
         stream.CopyTo(encoded);
         var buffer = await WebAudioBackend.DecodeAudioAsync(encoded.ToArray());
 
-        return buffer == 0 ? new WebAudioMusic() : new WebAudioMusic(buffer, tempomul);
+        if (buffer == 0)
+            return new WebAudioMusic();
+
+        try
+        {
+            var gain = await WebAudioBackend.MeasureMusicGainAsync(buffer);
+
+            return new WebAudioMusic(buffer, tempomul, gain);
+        }
+        catch
+        {
+            WebAudioBackend.ReleaseBuffer(buffer);
+
+            throw;
+        }
     }
 
-    private WebAudioMusic(int buffer, double tempomul)
+    private static async Task<WebAudioMusic> LoadPcmAsync(Stream stream, string extension, double tempomul)
+    {
+        using var decoded = AudioDecoder.DecodeTrack(stream, extension);
+        var channels = (int)decoded.Channels;
+        var loudness = new MusicLoudness(decoded.SampleRate, channels);
+        int chunkBytes = 16384 * channels * sizeof(short);
+        var timer = Stopwatch.StartNew();
+
+        for (var offset = 0; offset < decoded.PcmData.Count; offset += chunkBytes)
+        {
+            var count = Math.Min(chunkBytes, decoded.PcmData.Count - offset);
+            loudness.AddPcm16(decoded.PcmData.AsSpan(offset, count));
+
+            if (offset + count < decoded.PcmData.Count && timer.ElapsedMilliseconds >= 4)
+            {
+                await LoadingWork.NextFrame;
+                timer.Restart();
+            }
+        }
+
+        var buffer = WebAudioBackend.CreateBuffer(decoded.PcmData.AsSpan(0, decoded.PcmData.Count), decoded.SampleRate, channels);
+
+        return new WebAudioMusic(buffer, tempomul, loudness.GetGain());
+    }
+
+    private WebAudioMusic(int buffer, double tempomul, float normalizationGain)
     {
         _buffer = buffer;
+        _normalizationGain = normalizationGain;
         _rate = tempomul;
     }
 
@@ -475,7 +537,7 @@ public sealed class WebAudioMusic : IRadicalMusic
             return;
 
         StopSource();
-        _source = WebAudioBackend.StartBuffer(_buffer, _volume, _rate, loop: true);
+        _source = WebAudioBackend.StartBuffer(_buffer, _volume * _normalizationGain, _rate, loop: true);
         _paused = false;
     }
 
@@ -493,7 +555,7 @@ public sealed class WebAudioMusic : IRadicalMusic
     {
         _volume = vol;
         if (_source != 0)
-            WebAudioBackend.SetSourceVolume(_source, vol);
+            WebAudioBackend.SetSourceVolume(_source, _volume * _normalizationGain);
     }
 
     public float GetVolume() => _volume;
