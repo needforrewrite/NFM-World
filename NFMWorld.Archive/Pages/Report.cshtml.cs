@@ -156,7 +156,7 @@ public sealed class ReportModel(ArchiveDbContext db, ArchiveOptions options) : A
                     ? null
                     : new TargetInfo(
                         $"Comment on {comment.AssetName}",
-                        $"/asset/{comment.AssetId}#comment-{comment.Id}",
+                        AssetSocial.CommentUrl(comment.AssetId, comment.Id),
                         comment.UserId
                     );
 

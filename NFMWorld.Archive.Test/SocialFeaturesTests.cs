@@ -352,8 +352,14 @@ public class SocialFeaturesTests
             []
         );
         Assert.AreEqual(HttpStatusCode.Redirect, disabled.StatusCode);
+        var ownerDisabledPage = await owner.GetStringAsync($"/asset/{assetId}");
+        StringAssert.Contains(ownerDisabledPage, "Enable comments");
+        StringAssert.Contains(ownerDisabledPage, "Comments are disabled.");
+        Assert.IsFalse(ownerDisabledPage.Contains("Comments disabled.", StringComparison.Ordinal));
+
         var disabledPage = await visitor.GetStringAsync($"/asset/{assetId}");
-        StringAssert.Contains(disabledPage, "Comments are disabled by the uploader or archive staff.");
+        StringAssert.Contains(disabledPage, "Comments are disabled.");
+        Assert.IsFalse(disabledPage.Contains("Nice course.", StringComparison.Ordinal));
 
         await PostFormAsync(
             visitor,
@@ -362,9 +368,8 @@ public class SocialFeaturesTests
             new() { ["CommentBody"] = "Blocked." }
         );
         var blockedPage = await visitor.GetStringAsync($"/asset/{assetId}");
-        var comments = blockedPage.IndexOf("id=\"comments\"", StringComparison.Ordinal);
-        Assert.IsGreaterThanOrEqualTo(0, comments);
-        StringAssert.Contains(blockedPage[comments..], """<p role="status">Comments are disabled on this upload.</p>""");
+        Assert.AreEqual(1, Regex.Matches(blockedPage, "Comments are disabled\\.").Count);
+        Assert.IsFalse(blockedPage.Contains("Blocked.", StringComparison.Ordinal));
 
         // Staff may turn comments back on.
         await PostFormAsync(
@@ -386,6 +391,83 @@ public class SocialFeaturesTests
             []
         );
         Assert.IsFalse((await visitor.GetStringAsync($"/asset/{assetId}")).Contains("Nice course."));
+    }
+
+    [TestMethod]
+    public async Task Replies_StayWithTheirThreadAndCanBeReachedPastThePreview()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var owner = Browser(factory);
+        using var reader = Browser(factory);
+        await SignUpAsync(owner, "artist");
+        await SignUpAsync(reader, "reader");
+        var assetId = await SeedAssetAsync(factory, "artist", "Discussion");
+        var otherId = await SeedAssetAsync(factory, "artist", "Other upload");
+        var pageUrl = $"/asset/{assetId}";
+
+        await PostFormAsync(owner, $"{pageUrl}?handler=Comment", pageUrl, new() { ["CommentBody"] = "Original comment." });
+        int rootId;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var root = db.AssetComments.Single();
+            Assert.IsNull(root.ParentCommentId);
+            rootId = root.Id;
+        }
+
+        var reply = await PostFormAsync(reader, $"{pageUrl}?handler=Comment", pageUrl, new()
+        {
+            ["CommentBody"] = "First reply.",
+            ["parentCommentId"] = rootId.ToString()
+        });
+        Assert.AreEqual(HttpStatusCode.Redirect, reply.StatusCode);
+
+        int replyId;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var saved = db.AssetComments.Single(comment => comment.ParentCommentId == rootId);
+            replyId = saved.Id;
+            db.AssetComments.AddRange(Enumerable.Range(1, AssetSocial.CommentPageSize + 1).Select(index => new AssetComment
+            {
+                AssetId = assetId,
+                ParentCommentId = rootId,
+                UserId = saved.UserId,
+                Body = $"Later reply {index:D2}."
+            }));
+            await db.SaveChangesAsync();
+        }
+
+        Assert.AreEqual(AssetSocial.CommentUrl(assetId, replyId), reply.Headers.Location?.OriginalString);
+
+        var discussion = await reader.GetStringAsync(pageUrl);
+        StringAssert.Contains(discussion, "Original comment.");
+        StringAssert.Contains(discussion, "View all replies");
+        StringAssert.Contains(discussion, $"Later reply {AssetSocial.CommentPageSize + 1:D2}.");
+        Assert.IsFalse(discussion.Contains("First reply.", StringComparison.Ordinal));
+
+        var fullThread = await reader.GetStringAsync($"{pageUrl}?thread={rootId}");
+        var earlier = Regex.Match(fullThread, """href="([^"]+)"\s*>Earlier replies</a>""");
+        Assert.IsTrue(earlier.Success);
+        var earlierPage = await reader.GetStringAsync(WebUtility.HtmlDecode(earlier.Groups[1].Value));
+        StringAssert.Contains(earlierPage, "First reply.");
+
+        await PostFormAsync(reader, $"/asset/{otherId}?handler=Comment", $"/asset/{otherId}", new()
+        {
+            ["CommentBody"] = "Cross-asset reply.",
+            ["parentCommentId"] = rootId.ToString()
+        });
+        var otherPage = await reader.GetStringAsync($"/asset/{otherId}");
+        StringAssert.Contains(otherPage, "This comment is no longer available for replies.");
+        Assert.IsFalse(otherPage.Contains("Cross-asset reply.", StringComparison.Ordinal));
+
+        await PostFormAsync(owner, $"{pageUrl}?handler=DeleteComment&commentId={rootId}", pageUrl, []);
+        var permalink = await reader.GetStringAsync(AssetSocial.CommentUrl(assetId, replyId));
+        StringAssert.Contains(permalink, "Comment deleted.");
+        StringAssert.Contains(permalink, "First reply.");
+        Assert.IsFalse(permalink.Contains("Original comment.", StringComparison.Ordinal));
     }
 
     [TestMethod]
@@ -451,6 +533,10 @@ public class SocialFeaturesTests
             new() { ["Note"] = "Handled" }
         );
         Assert.AreEqual(HttpStatusCode.Redirect, resolved.StatusCode);
+        var resolvedQueue = await moderator.GetStringAsync("/moderation/reports?status=resolved");
+        StringAssert.Contains(resolvedQueue, "Reported course");
+        StringAssert.Contains(resolvedQueue, "Handled");
+        StringAssert.Contains(await moderator.GetStringAsync("/moderation/reports?status=open"), "No reports in this view.");
 
         using (var scope = factory.Services.CreateScope())
         {

@@ -1,0 +1,57 @@
+@using NFMWorld.Archive.Data
+@model NFMWorld.Archive.Pages.AssetCommentView
+@{
+    var comment = Model.Comment;
+    var postedAt = comment.CreatedAt.UtcDateTime;
+    var author = comment.User.IsDeleted ? "Deleted account" : comment.User.Username;
+}
+
+<article class="comment-entry" id="comment-@comment.Id" tabindex="-1">
+    @if (comment.IsDeleted)
+    {
+        <p class="comment-body muted">Comment deleted.</p>
+    }
+    else
+    {
+        <partial name="_Avatar" model="comment.User" />
+        <div class="comment-content">
+            <div class="comment-head">
+                @if (comment.User.IsDeleted)
+                {
+                    <strong class="muted">@author</strong>
+                }
+                else
+                {
+                    <strong><a href="/profile/@comment.UserId">@author</a></strong>
+                }
+                <a class="comment-time" href="@AssetSocial.CommentUrl(comment.AssetId, comment.Id)">
+                    <time datetime="@postedAt.ToString("O")">@postedAt.ToString("yyyy-MM-dd HH:mm") UTC</time>
+                </a>
+            </div>
+            <p class="comment-body">@comment.Body</p>
+            <div class="comment-actions">
+                @if (Model.CanReply)
+                {
+                    <details class="comment-reply">
+                        <summary class="comment-action">Reply</summary>
+                        <form method="post" asp-page="/AssetDetail" asp-page-handler="Comment" asp-route-id="@comment.AssetId"
+                              class="archive-form comment-form">
+                            <input type="hidden" name="parentCommentId" value="@comment.Id" />
+                            <textarea name="CommentBody" rows="3" maxlength="@AssetSocial.MaxCommentLength"
+                                      aria-label="Reply to @author" required></textarea>
+                            <button type="submit">Post reply</button>
+                        </form>
+                    </details>
+                }
+                <a class="comment-action" href="/report?kind=Comment&id=@comment.Id">Report</a>
+                @if (Model.CanDelete)
+                {
+                    <form method="post" asp-page="/AssetDetail" asp-page-handler="DeleteComment"
+                          asp-route-id="@comment.AssetId" asp-route-commentId="@comment.Id">
+                        <button type="submit" class="comment-action">Delete</button>
+                    </form>
+                }
+            </div>
+        </div>
+    }
+</article>

@@ -171,9 +171,11 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options,
         model.Entity<AssetComment>(e =>
             {
                 e.HasIndex(c => new { c.AssetId, c.Id });
+                e.HasIndex(c => new { c.ParentCommentId, c.AssetId, c.Id });
                 e.HasIndex(c => c.UserId);
                 e.Property(c => c.Body).HasMaxLength(2000);
                 e.HasOne(c => c.Asset).WithMany(a => a.Comments).OnDelete(DeleteBehavior.Cascade);
+                e.HasOne(c => c.ParentComment).WithMany(c => c.Replies).OnDelete(DeleteBehavior.SetNull);
                 e.HasOne(c => c.User).WithMany(u => u.Comments).OnDelete(DeleteBehavior.Cascade);
             }
         );

@@ -168,6 +168,9 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("IsDeleted")
                 .HasColumnType("INTEGER");
 
+                b.Property<int?>("ParentCommentId")
+                .HasColumnType("INTEGER");
+
                 b.Property<int>("UserId")
                 .HasColumnType("INTEGER");
 
@@ -176,6 +179,8 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("UserId");
 
                 b.HasIndex("AssetId", "Id");
+
+                b.HasIndex("ParentCommentId", "AssetId", "Id");
 
                 b.ToTable("AssetComments");
             }
@@ -950,6 +955,11 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 .OnDelete(DeleteBehavior.Cascade)
                 .IsRequired();
 
+                b.HasOne("NFMWorld.Archive.Data.AssetComment", "ParentComment")
+                .WithMany("Replies")
+                .HasForeignKey("ParentCommentId")
+                .OnDelete(DeleteBehavior.SetNull);
+
                 b.HasOne("NFMWorld.Archive.Data.User", "User")
                 .WithMany("Comments")
                 .HasForeignKey("UserId")
@@ -957,6 +967,10 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 .IsRequired();
 
                 b.Navigation("Asset");
+
+                b.Navigation("ParentComment");
+
+                b.Navigation("Replies");
 
                 b.Navigation("User");
             }

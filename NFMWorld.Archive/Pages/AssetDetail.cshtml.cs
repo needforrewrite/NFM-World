@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Data;
@@ -39,6 +40,10 @@ public sealed class AssetDetailModel(
     public IReadOnlyList<(string PublicId, string Name)> Lists { get; private set; } = [];
 
     [BindProperty(SupportsGet = true)] public int? CommentsAfter { get; set; }
+    [BindProperty(SupportsGet = true)] public int? Thread { get; set; }
+
+    [BindProperty(Name = "comment", SupportsGet = true)]
+    public int? FocusedCommentId { get; set; }
     [BindProperty] public string? CommentBody { get; set; }
     [TempData] public string? RatingMessage { get; set; }
     [TempData] public string? CommentMessage { get; set; }
@@ -46,7 +51,7 @@ public sealed class AssetDetailModel(
     public int? ViewerVote { get; private set; }
     public bool CanManageComments { get; private set; }
     public bool CanComment { get; private set; }
-    public IReadOnlyList<AssetCommentView> Comments { get; private set; } = [];
+    public IReadOnlyList<AssetCommentThread> CommentThreads { get; private set; } = [];
     public int? NextCommentCursor { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(int id)
@@ -107,26 +112,89 @@ public sealed class AssetDetailModel(
                 .FirstOrDefaultAsync();
 
         if (Asset.CommentsEnabled || CanManageComments)
-        {
-            var ct = HttpContext.RequestAborted;
-            const int pageSize = AssetSocial.CommentPageSize;
-            var query = Db.AssetComments.AsNoTracking()
-                .Include(comment => comment.User)
-                .Where(comment => comment.AssetId == id && !comment.IsDeleted);
-            if (CommentsAfter is { } cursor)
-                query = query.Where(comment => comment.Id < cursor);
-            var rows = await query.OrderByDescending(comment => comment.Id).Take(pageSize + 1).ToListAsync(ct);
-            var shown = rows.Take(pageSize).ToList();
-            Comments = shown.Select(
-                comment => new AssetCommentView(
-                    comment,
-                    Account is not null && (comment.UserId == Account.Id || Account.IsModerator)
-                )
-            ).ToArray();
-            NextCommentCursor = rows.Count > pageSize ? shown[^1].Id : null;
-        }
+            await LoadCommentsAsync(id);
 
         return Page();
+    }
+
+    private async Task LoadCommentsAsync(int assetId)
+    {
+        var ct = HttpContext.RequestAborted;
+        var comments = Db.AssetComments.AsNoTracking().Where(comment => comment.AssetId == assetId);
+        var focused = FocusedCommentId is { } focusId
+            ? await comments.Where(comment => comment.Id == focusId)
+                .Select(comment => new { comment.Id, comment.ParentCommentId })
+                .FirstOrDefaultAsync(ct)
+            : null;
+
+        if (focused is not null)
+            Thread = focused.ParentCommentId ?? focused.Id;
+
+        var isThread = Thread is not null;
+        var replyCursor = isThread ? CommentsAfter : null;
+        var focusReply = focused?.ParentCommentId is not null ? focused.Id : (int?)null;
+        var threadPageSize = isThread ? 1 : AssetSocial.CommentPageSize;
+        var replyPageSize = isThread ? AssetSocial.CommentPageSize : 3;
+        var roots = comments.Where(comment => comment.ParentCommentId == null
+                                              && (!comment.IsDeleted
+                                                  || comment.Replies.Any(
+                                                      reply => !reply.IsDeleted && reply.AssetId == assetId
+                                                  ))
+        );
+        if (Thread is { } thread)
+            roots = roots.Where(comment => comment.Id == thread);
+        else if (CommentsAfter is { } cursor)
+            roots = roots.Where(comment => comment.Id < cursor);
+
+        var rows = await roots
+            .OrderByDescending(comment => comment.Id)
+            .Take(threadPageSize + 1)
+            .Include(comment => comment.User)
+            .ToListAsync(ct);
+
+        if (rows.Count == 0)
+            return;
+
+        var threadPage = rows.Take(threadPageSize).ToArray();
+        var threadIds = JsonSerializer.Serialize(threadPage.Select(root => root.Id));
+        var replyRows = await Db.AssetComments
+            .FromSql(
+                $"""
+                 SELECT * FROM (
+                     SELECT *, ROW_NUMBER() OVER (PARTITION BY "ParentCommentId" ORDER BY "Id" DESC) AS "ReplyNumber"
+                     FROM "AssetComments"
+                     WHERE "AssetId" = {assetId} AND "IsDeleted" = 0
+                       AND "ParentCommentId" IN (SELECT value FROM json_each({threadIds}))
+                       AND "Id" < {(long?)replyCursor ?? (long)int.MaxValue + 1}
+                       AND "Id" <= {focusReply ?? int.MaxValue}
+                 )
+                 WHERE "ReplyNumber" <= {replyPageSize + 1}
+                 """
+            )
+            .AsNoTracking()
+            .Include(reply => reply.User)
+            .OrderByDescending(reply => reply.Id)
+            .ToListAsync(ct);
+        var repliesByThread = replyRows.ToLookup(reply => reply.ParentCommentId);
+
+        AssetCommentView View(AssetComment comment) => new(
+            comment,
+            !comment.IsDeleted && Account is not null && (comment.UserId == Account.Id || Account.IsModerator),
+            CanComment && !comment.IsDeleted && comment.ParentCommentId is null
+        );
+
+        CommentThreads = threadPage.Select(root =>
+            {
+                var replies = repliesByThread[root.Id].Take(replyPageSize + 1).ToArray();
+
+                return new AssetCommentThread(
+                    View(root),
+                    replies.Take(replyPageSize).Reverse().Select(View).ToArray(),
+                    replies.Length > replyPageSize ? replies[replyPageSize - 1].Id : null
+                );
+            }
+        ).ToArray();
+        NextCommentCursor = rows.Count > threadPageSize ? rows[threadPageSize - 1].Id : null;
     }
 
     public async Task<IActionResult> OnPostVoteAsync(int id, int value)
@@ -186,11 +254,14 @@ public sealed class AssetDetailModel(
         return Redirect($"/asset/{id}#ratings");
     }
 
-    public async Task<IActionResult> OnPostCommentAsync(int id)
+    public async Task<IActionResult> OnPostCommentAsync(int id, int? parentCommentId)
     {
         if (await ResolveAccountAsync() is null)
 
             return RedirectToLogin();
+
+        if (!ModelState.IsValid)
+            return BadRequest();
 
         if (options.ReadOnly)
         {
@@ -206,10 +277,29 @@ public sealed class AssetDetailModel(
             return NotFound();
 
         if (!asset.CommentsEnabled)
-        {
-            CommentMessage = "Comments are disabled on this upload.";
-
             return Redirect($"/asset/{id}#comments");
+
+        var threadUrl = $"/asset/{id}#comments";
+
+        if (parentCommentId is { } parentId)
+        {
+            var parentExists = await Db.AssetComments.AnyAsync(
+                comment => comment.Id == parentId
+                           && comment.AssetId == id
+                           && comment.ParentCommentId == null
+                           && !comment
+                    .IsDeleted,
+                HttpContext.RequestAborted
+            );
+
+            if (!parentExists)
+            {
+                CommentMessage = "This comment is no longer available for replies.";
+
+                return Redirect(threadUrl);
+            }
+
+            threadUrl = $"/asset/{id}?thread={parentId}#comments";
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -218,7 +308,7 @@ public sealed class AssetDetailModel(
         {
             CommentMessage = "Your account is banned.";
 
-            return Redirect($"/asset/{id}#comments");
+            return Redirect(threadUrl);
         }
 
         var body = CommentBody?.Trim();
@@ -227,7 +317,7 @@ public sealed class AssetDetailModel(
         {
             CommentMessage = $"A comment must be 1-{AssetSocial.MaxCommentLength} characters.";
 
-            return Redirect($"/asset/{id}#comments");
+            return Redirect(threadUrl);
         }
 
         var recent = await Db.AssetComments.CountAsync(
@@ -239,21 +329,21 @@ public sealed class AssetDetailModel(
         {
             CommentMessage = "You are commenting too quickly. Wait a moment.";
 
-            return Redirect($"/asset/{id}#comments");
+            return Redirect(threadUrl);
         }
 
-        Db.AssetComments.Add(
-            new AssetComment
-            {
-                AssetId = id,
-                UserId = Account.Id,
-                Body = body,
-                CreatedAtUnixMs = now.ToUnixTimeMilliseconds()
-            }
-        );
+        var savedComment = new AssetComment
+        {
+            AssetId = id,
+            ParentCommentId = parentCommentId,
+            UserId = Account.Id,
+            Body = body,
+            CreatedAtUnixMs = now.ToUnixTimeMilliseconds()
+        };
+        Db.AssetComments.Add(savedComment);
         await Db.SaveChangesAsync();
 
-        return Redirect($"/asset/{id}#comments");
+        return Redirect(parentCommentId is null ? threadUrl : AssetSocial.CommentUrl(id, savedComment.Id));
     }
 
     public async Task<IActionResult> OnPostDeleteCommentAsync(int id, int commentId)
@@ -286,7 +376,9 @@ public sealed class AssetDetailModel(
         await Db.SaveChangesAsync();
         CommentMessage = "Comment removed.";
 
-        return Redirect($"/asset/{id}#comments");
+        return Redirect(comment.ParentCommentId is { } parentId
+            ? $"/asset/{id}?thread={parentId}#comments"
+            : $"/asset/{id}#comments");
     }
 
     public async Task<IActionResult> OnPostToggleCommentsAsync(int id)
@@ -314,7 +406,7 @@ public sealed class AssetDetailModel(
 
         asset.CommentsEnabled = !asset.CommentsEnabled;
         await Db.SaveChangesAsync();
-        CommentMessage = asset.CommentsEnabled ? "Comments enabled." : "Comments disabled.";
+        CommentMessage = asset.CommentsEnabled ? "Comments enabled." : null;
 
         return Redirect($"/asset/{id}#comments");
     }
@@ -345,4 +437,6 @@ public sealed class AssetDetailModel(
         };
 }
 
-public sealed record AssetCommentView(AssetComment Comment, bool CanDelete);
+public sealed record AssetCommentView(AssetComment Comment, bool CanDelete, bool CanReply);
+
+public sealed record AssetCommentThread(AssetCommentView Root, IReadOnlyList<AssetCommentView> Replies, int? EarlierReplyCursor);

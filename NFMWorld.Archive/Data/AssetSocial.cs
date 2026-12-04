@@ -14,6 +14,8 @@ public static class AssetSocial
     public const int CommentsPerMinute = 6;
     public const int MinimumRatingVotes = 5;
 
+    public static string CommentUrl(int assetId, int commentId) => $"/asset/{assetId}?comment={commentId}#comment-{commentId}";
+
     public static double Stars(int upvotes, int downvotes)
         => upvotes + downvotes < MinimumRatingVotes ? 0 : 5d * upvotes / (upvotes + downvotes);
 

@@ -16,7 +16,7 @@ public sealed class ReportsModel(ArchiveDbContext db) : ArchivePageModel(db)
     public IReadOnlyList<ReportRow> Rows { get; private set; } = [];
     public int? NextCursor { get; private set; }
 
-    public async Task<IActionResult> OnGetAsync()
+    public async Task<IActionResult> OnGetAsync(string? status)
     {
         var redirect = await AuthorizeAsync();
 
@@ -24,7 +24,7 @@ public sealed class ReportsModel(ArchiveDbContext db) : ArchivePageModel(db)
 
             return redirect;
 
-        Status = StatusFilter?.ToLowerInvariant() switch
+        Status = (status ?? StatusFilter)?.ToLowerInvariant() switch
         {
             "resolved" => ReportStatus.Resolved,
             "dismissed" => ReportStatus.Dismissed,
@@ -34,8 +34,8 @@ public sealed class ReportsModel(ArchiveDbContext db) : ArchivePageModel(db)
 
         var ct = HttpContext.RequestAborted;
         IQueryable<Report> query = Db.Reports.AsNoTracking().Include(report => report.Reporter);
-        if (Status is { } status)
-            query = query.Where(report => report.Status == status);
+        if (Status is { } activeStatus)
+            query = query.Where(report => report.Status == activeStatus);
         if (After is { } cursor)
             query = query.Where(report => report.Id < cursor);
 
@@ -64,7 +64,7 @@ public sealed class ReportsModel(ArchiveDbContext db) : ArchivePageModel(db)
                     ReportTargetKind.Asset when assets.TryGetValue(report.TargetId, out var asset)
                         => (asset.Name, $"/asset/{asset.Id}"),
                     ReportTargetKind.Comment when comments.TryGetValue(report.TargetId, out var comment)
-                        => (Snippet(comment.Body), $"/asset/{comment.AssetId}#comment-{comment.Id}"),
+                        => (Snippet(comment.Body), AssetSocial.CommentUrl(comment.AssetId, comment.Id)),
                     ReportTargetKind.Profile when profiles.TryGetValue(report.TargetId, out var profile)
                         => (profile.Username, $"/profile/{profile.Id}"),
                     _ => ("(removed)", null)

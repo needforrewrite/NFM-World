@@ -297,6 +297,10 @@ public sealed class AssetComment
     public int AssetId { get; set; }
     public Asset Asset { get; set; } = null!;
 
+    public int? ParentCommentId { get; set; }
+    public AssetComment? ParentComment { get; set; }
+    public List<AssetComment> Replies { get; set; } = [];
+
     public int UserId { get; set; }
     public User User { get; set; } = null!;
 
