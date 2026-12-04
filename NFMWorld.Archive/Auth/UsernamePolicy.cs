@@ -1,4 +1,4 @@
-using System.Text;
+using NFMWorldLibrary.Content;
 
 namespace NFMWorld.Archive.Auth;
 
@@ -58,15 +58,7 @@ public static class UsernamePolicy
     /// Folded form used for uniqueness and lookup: case-insensitive and width-insensitive, so
     /// "Ａlice" and "alice" cannot both exist.
     /// </summary>
-    public static string Normalize(string username)
-    {
-        var normalized = username.Normalize(NormalizationForm.FormKC);
-        var builder = new StringBuilder(normalized.Length);
-        foreach (var c in normalized)
-            builder.Append(char.ToLowerInvariant(c));
-
-        return builder.ToString();
-    }
+    public static string Normalize(string username) => ArchiveUsername.Normalize(username);
 }
 
 public static class PasswordPolicy

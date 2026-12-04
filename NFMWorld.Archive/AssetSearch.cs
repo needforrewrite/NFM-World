@@ -1,5 +1,6 @@
 using NFMWorld.Archive.Auth;
 using NFMWorld.Archive.Data;
+using NFMWorldLibrary.Content;
 
 namespace NFMWorld.Archive;
 
@@ -15,15 +16,7 @@ public static class AssetSearch
         var text = string.IsNullOrWhiteSpace(query) ? null : query.Trim();
         author = string.IsNullOrWhiteSpace(author) ? null : author.Trim();
 
-        if (text is { Length: > 1 } && text[0] == '@')
-        {
-            var name = text[1..].Trim();
-            if (name.Length > 0)
-                author = name;
-            text = null;
-        }
-
-        return (text, author);
+        return ArchiveUsername.FromSearchQuery(text) is { } creator ? (null, creator) : (text, author);
     }
 
     /// <summary>Only uploads owned by the live account with that folded username.</summary>

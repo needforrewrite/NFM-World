@@ -868,13 +868,13 @@ internal sealed class GarageController
 
     private IReadOnlyList<CarStatsViewModel> VisibleCars()
         => GarageView
-            .Filter(UiState.Garage.Collections.Value, UiState.Garage.SearchQuery.Value)
+            .VisibleCollections()
             .SelectMany(collection => collection.Cars)
             .ToArray();
 
     private void MoveGridRow(int delta)
     {
-        var rows = GarageView.Filter(UiState.Garage.Collections.Value, UiState.Garage.SearchQuery.Value)
+        var rows = GarageView.VisibleCollections()
             .SelectMany(collection => collection.Cars.Chunk(GarageView.GridColumns))
             .ToArray();
         var row = Array.FindIndex(rows, cars => cars.Any(car => car.FileName == CurrentIdentity()));
@@ -1311,7 +1311,7 @@ internal sealed class GarageController
 
         if (UiState.Garage.Page.Value == GaragePage.Cars)
         {
-            var shown = GarageView.Filter(UiState.Garage.Collections.Value, UiState.Garage.SearchQuery.Value)
+            var shown = GarageView.VisibleCollections()
                 .SelectMany(collection => collection.Cars)
                 .Select(car => car.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (_backendCar is { } car && CurrentIdentity() is { } identity && shown.Contains(identity))
@@ -1435,14 +1435,17 @@ internal sealed class GarageController
             if (_carRestriction?.ListPublicId is { } publicId)
             {
                 var members = await Content.Value.ListAssetsAsync(publicId, cancellation.Token);
+                var nameQuery = query.Trim();
+                var creator = ArchiveUsername.FromSearchQuery(nameQuery);
+                var normalizedCreator = creator is null ? null : ArchiveUsername.Normalize(creator);
                 results = members
                     .Select(
                         item => (Asset: item, Identity: MultiplayerCarLists.MemberIdentity(item.ContentHash, item.StockGameId))
                     )
                     .Where(pair => pair.Identity is { } identity && AllowsCar(identity))
-                    .Where(pair => string.IsNullOrWhiteSpace(query)
-                                   || pair.Asset.Name.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)
-                    )
+                    .Where(pair => normalizedCreator is not null
+                        ? ArchiveUsername.Matches(pair.Asset.Author, normalizedCreator)
+                        : pair.Asset.Name.Contains(nameQuery, StringComparison.OrdinalIgnoreCase))
                     .Select(pair => (pair.Asset, Identity: pair.Identity!))
                     .DistinctBy(pair => pair.Identity, StringComparer.Ordinal)
                     .ToArray();

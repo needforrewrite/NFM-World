@@ -137,7 +137,12 @@ public static partial class GarageView
     }
 
     /// <summary>The car list after the search filter, shared by the view and the keyboard.</summary>
-    public static IReadOnlyList<CarCollectionViewModel> Filter(
+    public static IReadOnlyList<CarCollectionViewModel> VisibleCollections()
+        => UiState.Garage.OnlineSource.Value
+            ? UiState.Garage.Collections.Value
+            : FilterLocal(UiState.Garage.Collections.Value, UiState.Garage.SearchQuery.Value);
+
+    private static IReadOnlyList<CarCollectionViewModel> FilterLocal(
         IReadOnlyList<CarCollectionViewModel> collections,
         string query
     )
@@ -486,7 +491,7 @@ public static partial class GarageView
             text: () => UiState.Garage.SearchQuery.Value,
             onchange: value => UiState.Garage.SearchQuery.Value = value,
             placeholder: () => UiState.Garage.OnlineSource.Value
-                ? "Search archive or @creator..."
+                ? "Search or @creator ↵"
                 : "Search cars...",
             // Enter picks the first match; online it runs the archive search.
             onsubmit: _ =>
@@ -498,8 +503,7 @@ public static partial class GarageView
                     return;
                 }
 
-                if (Filter(UiState.Garage.Collections.Value, UiState.Garage.SearchQuery.Value)
-                    .FirstOrDefault() is { Cars.Count: > 0 } first)
+                if (VisibleCollections().FirstOrDefault() is { Cars.Count: > 0 } first)
                 {
                     actions.CarSelected(first.Id, first.Cars[0].FileName);
                     UiState.Garage.SearchQuery.Value = "";
@@ -528,9 +532,7 @@ public static partial class GarageView
 
     private static View CarList(Actions actions)
     {
-        var collections = Sx.Computed(
-            () => Filter(UiState.Garage.Collections.Value, UiState.Garage.SearchQuery.Value)
-        );
+        var collections = Sx.Computed(VisibleCollections);
         var cars = Sx.Computed(
             () => collections.Value
                 .SelectMany(collection => collection.Cars)

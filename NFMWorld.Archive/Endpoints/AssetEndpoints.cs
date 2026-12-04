@@ -35,7 +35,7 @@ public sealed record AssetInfo(
     public double Stars => AssetSocial.Stars(Upvotes, Downvotes);
 }
 
-public sealed record AssetSearchPage(IReadOnlyList<AssetInfo> Items, int? NextCursor);
+public sealed record AssetSearchPage(IReadOnlyList<AssetInfo> Items, int? NextCursor, bool CreatorFiltered = false);
 
 /// <summary>
 /// One of the signed-in account's own uploads. Unlike <see cref="AssetInfo"/> it carries the
@@ -309,7 +309,7 @@ public static class AssetEndpoints
                 var commentsEnabled = await ArchiveSettings.ReadCommentsEnabledAsync(db, ct);
                 var items = rows.Take(pageSize).Select(row => ToInfo(row, commentsEnabled)).ToList();
 
-                return Results.Ok(new AssetSearchPage(items, hasMore ? items[^1].Id : null));
+                return Results.Ok(new AssetSearchPage(items, hasMore ? items[^1].Id : null, !string.IsNullOrWhiteSpace(author)));
             }
         );
 

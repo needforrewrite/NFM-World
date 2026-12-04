@@ -80,9 +80,55 @@ public sealed class ArchiveContentClient : IDisposable
         CancellationToken ct
     )
     {
-        var url = $"assets/search?limit={Math.Clamp(limit, 1, 100)}";
+        const int maxPageSize = 100;
+        var pageSize = Math.Clamp(limit, 1, maxPageSize);
+        var creator = ArchiveUsername.FromSearchQuery(query);
+        var (page, creatorFiltered) = await SearchPageAsync(creator is null ? query : null, creator, type, pageSize, after, ct);
+
+        if (creator is null || creatorFiltered)
+            return page;
+
+        // Older archives ignore the author parameter. Filter their pages in archive order.
+        var normalizedCreator = ArchiveUsername.Normalize(creator);
+        var matches = new List<RemoteAsset>(pageSize);
+
+        while (true)
+        {
+            for (var index = 0; index < page.Items.Count; index++)
+            {
+                var asset = page.Items[index];
+
+                if (!ArchiveUsername.Matches(asset.Author, normalizedCreator))
+                    continue;
+
+                matches.Add(asset);
+
+                if (matches.Count == pageSize)
+                    return new RemoteAssetPage(matches, index + 1 < page.Items.Count ? asset.Id : page.NextCursor);
+            }
+
+            if (page.NextCursor is not { } cursor || (after is { } previous && cursor >= previous))
+                return new RemoteAssetPage(matches, null);
+
+            after = cursor;
+            (page, _) = await SearchPageAsync(null, creator, type, maxPageSize, after, ct);
+        }
+    }
+
+    private async Task<(RemoteAssetPage Page, bool CreatorFiltered)> SearchPageAsync(
+        string? query,
+        string? creator,
+        string? type,
+        int limit,
+        int? after,
+        CancellationToken ct
+    )
+    {
+        var url = $"assets/search?limit={limit}";
         if (!string.IsNullOrWhiteSpace(query))
             url += "&query=" + Uri.EscapeDataString(query.Trim());
+        if (creator is not null)
+            url += "&author=" + Uri.EscapeDataString(creator);
         if (!string.IsNullOrWhiteSpace(type))
             url += "&type=" + Uri.EscapeDataString(type.Trim());
         if (after is { } cursor)
@@ -116,7 +162,12 @@ public sealed class ArchiveContentClient : IDisposable
             ? nextCursor.GetInt32()
             : null;
 
-        return new RemoteAssetPage(items, next);
+        var creatorFiltered = body.TryGetProperty("creatorFiltered", out var filtered)
+                              && filtered.ValueKind
+                              == JsonValueKind
+            .True;
+
+        return (new RemoteAssetPage(items, next), creatorFiltered);
     }
 
     /// <summary>
