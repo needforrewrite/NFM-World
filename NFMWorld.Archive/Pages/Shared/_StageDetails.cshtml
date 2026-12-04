@@ -1,0 +1,42 @@
+@using System.Globalization
+@using NFMWorldLibrary
+@model NFMWorld.Archive.StageDetails
+@{
+    var physics = Model.Physics;
+    var defaults = new StagePhysics();
+    string Number(float value) => value.ToString(CultureInfo.InvariantCulture);
+
+    (string Label, string Value, string Description, bool Show)[] properties =
+    [
+        ("Laps", Model.Laps.ToString(CultureInfo.InvariantCulture), "Laps needed to finish the race", true),
+        ("Aerial", "true", "Falling off the stage returns you to the last checkpoint", Model.Aerial),
+        ("Arrow", "false", "The checkpoint arrow is disabled", physics.NoArrow),
+        ("Lava", Number(physics.Lava) + "%", "Ground contact damage as a percentage of maximum health per original game tick", physics.Lava != defaults.Lava),
+        ("Damage", Number(physics.Damage) + "×", "Damage multiplier for stage obstacles", physics.Damage != defaults.Damage),
+        ("Powerloss", Number(physics.Powerloss) + "×", "Power loss rate multiplier", physics.Powerloss != defaults.Powerloss),
+        ("Recoil", Number(physics.Recoil) + "×", "Recoil multiplier when hitting another car", physics.Recoil != defaults.Recoil),
+        ("Rage", Number(physics.Rage) + "×", "Hitting power multiplier at maximum damage", physics.Rage != defaults.Rage),
+        ("Grip", Number(physics.Grip) + "×", "Tyre grip multiplier", physics.Grip != defaults.Grip),
+        ("Gravity", Number(physics.Gravity) + "×", "Gravity multiplier", physics.Gravity != defaults.Gravity),
+        ("Maxhit", Number(physics.MaxHit), "Maximum collision impulse", physics.MaxHit != defaults.MaxHit),
+        ("Stats", "true", "Cars use their recharged stats when available", physics.RechargedStats)
+    ];
+}
+
+@if (Model.HasSoundtrack)
+{
+    <partial name="_StageSoundtrack" model="@Model.ContentHash" />
+}
+
+<dl class="asset-stage-properties" aria-label="Stage properties">
+    @foreach (var property in properties)
+    {
+        if (!property.Show)
+            continue;
+
+        <div title="@property.Description">
+            <dt>@property.Label</dt>
+            <dd>@property.Value</dd>
+        </div>
+    }
+</dl>

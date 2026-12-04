@@ -28,7 +28,7 @@ public sealed class AssetDetailModel(
     /// <summary>True for the uploader and for an administrator; the page shows the edit link then.</summary>
     public bool CanEdit { get; private set; }
     public bool CanEditThumbnail => Asset is { } asset && StageThumbnailModel.CanEdit(options, Account, asset);
-    public bool HasSoundtrack { get; private set; }
+    public StageDetails? Stage { get; private set; }
     public string? ShareThumbnailPath { get; private set; }
     public string ShareDescription { get; private set; } = "";
 
@@ -52,8 +52,8 @@ public sealed class AssetDetailModel(
 
         CanEdit = Account is not null && (Asset.OwnerId == Account.Id || Account.IsModerator);
         Preview = AssetPreview.Request(options, Asset.Type, Asset.ContentHash);
-        HasSoundtrack = Asset.Type == AssetType.Stage
-                        && await soundtracks.HasPreviewAsync(Asset, HttpContext.RequestAborted);
+        if (Asset.Type == AssetType.Stage)
+            Stage = await soundtracks.GetDetailsAsync(Asset, HttpContext.RequestAborted);
 
         ShareThumbnailPath = thumbnails.Url(Asset);
         ShareDescription = DescribeForSharing(Asset);

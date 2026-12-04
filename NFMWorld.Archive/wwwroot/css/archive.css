@@ -806,6 +806,32 @@ tbody tr:last-child :is(td, th) {
     width: min(100%, 24rem);
 }
 
+.asset-stage-properties {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-block: 0.75rem;
+    font-size: 0.85rem;
+}
+
+.asset-stage-properties > div {
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    padding: 0.3rem 0.6rem;
+    border: 1px solid var(--pico-muted-border-color);
+    border-radius: var(--pico-border-radius);
+    background: var(--archive-surface);
+}
+
+.asset-stage-properties dt { color: var(--pico-muted-color); }
+
+.asset-stage-properties dd {
+    margin: 0;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+
 #car-stats form {
     max-inline-size: none;
 }

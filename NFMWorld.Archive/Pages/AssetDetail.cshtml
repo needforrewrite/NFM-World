@@ -84,9 +84,9 @@
         <dd><code class="asset-hash">@Model.Asset.ContentHash</code></dd>
     </dl>
 
-    @if (Model.HasSoundtrack && Model.Preview is null)
+    @if (Model.Preview is null && Model.Stage is { } inlineStage)
     {
-        <partial name="_StageSoundtrack" model="@Model.Asset.ContentHash" />
+        <partial name="_StageDetails" model="inlineStage" />
     }
 
     <p class="asset-actions">
@@ -105,9 +105,9 @@
 }
 
 @section PreviewSupplement {
-    @if (Model.HasSoundtrack && Model.Preview is not null)
+    @if (Model.Preview is not null && Model.Stage is { } previewStage)
     {
-        <partial name="_StageSoundtrack" model="@Model.Asset.ContentHash" />
+        <partial name="_StageDetails" model="previewStage" />
     }
 }
 

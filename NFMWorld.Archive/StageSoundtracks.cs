@@ -9,6 +9,8 @@ using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.Archive;
 
+public sealed record StageDetails(string ContentHash, ushort Laps, bool Aerial, StagePhysics Physics, bool HasSoundtrack);
+
 public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options, ILogger<StageSoundtracks> logger)
     : IDisposable
 {
@@ -18,27 +20,33 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
     private readonly MemoryCache _cache = new(new MemoryCacheOptions { SizeLimit = 32 * 1024 * 1024 });
     private readonly SemaphoreSlim _work = new(2);
 
-    public async Task<bool> HasPreviewAsync(Asset asset, CancellationToken ct)
+    public async Task<StageDetails?> GetDetailsAsync(Asset asset, CancellationToken ct)
     {
-        var key = (asset.ContentHash, "has-soundtrack");
+        var key = (asset.ContentHash, "stage-details");
 
-        if (_cache.TryGetValue(key, out bool available))
+        if (_cache.TryGetValue(key, out StageDetails? details))
 
-            return available;
+            return details;
 
         await _work.WaitAsync(ct);
 
         try
         {
-            if (_cache.TryGetValue(key, out available))
+            if (_cache.TryGetValue(key, out details))
 
-                return available;
+                return details;
 
             var stage = await ReadStageAsync(asset, ct);
-            available = stage is not null && HasTrack(stage, stage.musicPath);
-            _cache.Set(key, available, new MemoryCacheEntryOptions().SetSize(256).SetSlidingExpiration(TimeSpan.FromMinutes(15)));
+            details = stage is null ? null : new StageDetails(
+                asset.ContentHash,
+                stage.nlaps,
+                stage.Aerial,
+                stage.Physics,
+                HasTrack(stage, stage.musicPath)
+            );
+            _cache.Set(key, details, new MemoryCacheEntryOptions().SetSize(256).SetSlidingExpiration(TimeSpan.FromMinutes(15)));
 
-            return available;
+            return details;
         }
         finally
         {
@@ -77,8 +85,11 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
             var filters = PlaybackFilters(stage.musicTempoMul, stage.musicFreqMul);
             var preview = await TranscodeAsync(source, Path.GetExtension(stage.musicPath), filters, ct);
             if (preview is not null)
-                _cache.Set(key, preview, new MemoryCacheEntryOptions().SetSize(preview.Length)
-                    .SetSlidingExpiration(TimeSpan.FromHours(1))
+                _cache.Set(
+                    key,
+                    preview,
+                    new MemoryCacheEntryOptions().SetSize(preview.Length)
+                        .SetSlidingExpiration(TimeSpan.FromHours(1))
                 );
 
             return preview;
@@ -113,7 +124,7 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException)
         {
-            logger.LogWarning(ex, "Could not read stage {AssetId} for soundtrack previews", asset.Id);
+            logger.LogWarning(ex, "Could not read stage {AssetId}", asset.Id);
 
             return null;
         }
@@ -157,7 +168,8 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
     {
         var normalized = path.Replace('\\', '/');
 
-        if (normalized.Contains(':') || normalized.Any(char.IsControl)
+        if (normalized.Contains(':')
+            || normalized.Any(char.IsControl)
             || normalized.Split('/').Any(part => part is "" or "." or ".."))
 
             return null;

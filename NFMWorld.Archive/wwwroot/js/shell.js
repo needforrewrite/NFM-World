@@ -102,7 +102,7 @@ function adopt(nextHost) {
 
 let latest = 0;
 
-async function navigate(url, push) {
+async function navigate(url, push, restoreState) {
     const token = ++latest;
 
     let next;
@@ -140,11 +140,21 @@ async function navigate(url, push) {
         return false;
     }
 
+    const stageListScrollTop = main.querySelector('.tt-stage-list')?.scrollTop ?? 0;
+    const stageQuery = main.querySelector('#tt-query')?.defaultValue;
+    const previousScrollY = scrollY;
+
     adopt(next.getElementById('preview-host'));
 
     main.querySelector('.asset-soundtrack audio')?.pause();
     main.innerHTML = nextMain.innerHTML;
     document.title = next.title;
+
+    const stageList = main.querySelector('.tt-stage-list');
+    if (stageList) {
+        const sameStageQuery = main.querySelector('#tt-query')?.defaultValue === stageQuery;
+        stageList.scrollTop = restoreState?.stageListScrollTop ?? (sameStageQuery ? stageListScrollTop : 0);
+    }
 
     // The tab highlight is server-rendered, so copy it across rather than rebuilding the header -
     // rebuilding would re-create the sign-out form, and any focus in it, on every click.
@@ -155,8 +165,8 @@ async function navigate(url, push) {
     }
 
     if (push) {
-        history.replaceState({ ...history.state, scrollY: scrollY }, '');
-        history.pushState({ url, scrollY: 0 }, '', url);
+        history.replaceState({ ...history.state, scrollY: previousScrollY, stageListScrollTop }, '');
+        history.pushState({ url, scrollY: 0, stageListScrollTop: stageList?.scrollTop ?? 0 }, '', url);
         main.focus({ preventScroll: true });
         scrollTo(0, 0);
     }
@@ -236,7 +246,7 @@ addEventListener('click', event => {
 });
 
 addEventListener('popstate', async event => {
-    if (!await navigate(location.href, false)) return;
+    if (!await navigate(location.href, false, event.state)) return;
 
     // The scroll the entry was left at. Manual restoration, because the document that recorded it
     // is gone by the time the browser would restore it.
