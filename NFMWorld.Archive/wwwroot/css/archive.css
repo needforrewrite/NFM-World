@@ -602,6 +602,10 @@ tbody tr:last-child :is(td, th) {
     margin-bottom: 0;
 }
 
+.administration-comments {
+    margin-top: 1rem;
+}
+
 .form-fields {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));

@@ -203,7 +203,9 @@ public static class AssetEndpoints
                         await db.SaveChangesAsync(ct);
                     }
 
-                    return Results.Ok(new { status = "already present", asset = ToInfo(existing) });
+                    var archiveCommentsEnabled = await ArchiveSettings.ReadCommentsEnabledAsync(db, ct);
+
+                    return Results.Ok(new { status = "already present", asset = ToInfo(existing, archiveCommentsEnabled) });
                 }
 
                 var asset = new Asset
@@ -225,7 +227,9 @@ public static class AssetEndpoints
 
                 asset.Owner = user;
 
-                return Results.Ok(new { status = "stored", asset = ToInfo(asset) });
+                var commentsEnabled = await ArchiveSettings.ReadCommentsEnabledAsync(db, ct);
+
+                return Results.Ok(new { status = "stored", asset = ToInfo(asset, commentsEnabled) });
             };
         assets.MapPost("/upload", upload).WithMetadata(requestLimit);
         assets.MapPost("/publish", upload).WithMetadata(requestLimit);
@@ -302,7 +306,8 @@ public static class AssetEndpoints
                     .ToListAsync(ct);
 
                 var hasMore = rows.Count > pageSize;
-                var items = rows.Take(pageSize).Select(ToInfo).ToList();
+                var commentsEnabled = await ArchiveSettings.ReadCommentsEnabledAsync(db, ct);
+                var items = rows.Take(pageSize).Select(row => ToInfo(row, commentsEnabled)).ToList();
 
                 return Results.Ok(new AssetSearchPage(items, hasMore ? items[^1].Id : null));
             }
@@ -409,8 +414,7 @@ public static class AssetEndpoints
                     .FirstOrDefaultAsync(a => a.ContentHash == hash, ct);
 
                 if (asset is not null)
-
-                    return Results.Ok(ToInfo(asset));
+                    return Results.Ok(ToInfo(asset, await ArchiveSettings.ReadCommentsEnabledAsync(db, ct)));
 
                 var stock = await db.StockAssets.AsNoTracking()
                     .FirstOrDefaultAsync(a => a.ContentHash == hash && a.IsListed, ct);
@@ -432,7 +436,8 @@ public static class AssetEndpoints
                         AssetReviewStatus.Verified.ToString(),
                         false,
                         false,
-                        false
+                        false,
+                        CommentsEnabled: false
                     )
                 );
             }
@@ -536,6 +541,9 @@ public static class AssetEndpoints
 
                 if (update.CommentsEnabled is { } commentsEnabled)
                 {
+                    if (!await ArchiveSettings.ReadCommentsEnabledAsync(db, ct))
+                        return Results.Conflict(new { error = "Asset comments are paused across the Archive." });
+
                     asset.CommentsEnabled = commentsEnabled;
                     changed = true;
                 }
@@ -963,9 +971,12 @@ public static class AssetEndpoints
         a.DownvoteCount
     );
 
-    private static AssetInfo ToInfo(Asset asset) => ToInfo(Projection(asset));
+    private static AssetInfo ToInfo(Asset asset, bool archiveCommentsEnabled) => ToInfo(
+        Projection(asset),
+        archiveCommentsEnabled
+    );
 
-    private static AssetInfo ToInfo(AssetRow row) => new(
+    private static AssetInfo ToInfo(AssetRow row, bool archiveCommentsEnabled) => new(
         row.Id,
         row.Name,
         AssetKinds.Name(row.Type),
@@ -984,7 +995,7 @@ public static class AssetEndpoints
         row.AuthorVerified,
         row.IsContentLocked,
         row.IsAiGenerated,
-        row.CommentsEnabled,
+        archiveCommentsEnabled && row.CommentsEnabled,
         row.Upvotes,
         row.Downvotes
     );

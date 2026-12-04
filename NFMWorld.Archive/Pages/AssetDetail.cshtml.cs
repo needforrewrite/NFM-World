@@ -49,6 +49,7 @@ public sealed class AssetDetailModel(
     [TempData] public string? CommentMessage { get; set; }
 
     public int? ViewerVote { get; private set; }
+    public bool ArchiveCommentsEnabled { get; private set; }
     public bool CanManageComments { get; private set; }
     public bool CanComment { get; private set; }
     public IReadOnlyList<AssetCommentThread> CommentThreads { get; private set; } = [];
@@ -98,9 +99,11 @@ public sealed class AssetDetailModel(
 
         Lists = lists.Select(list => (list.PublicId, list.Name)).ToArray();
 
+        ArchiveCommentsEnabled = await ArchiveSettings.ReadCommentsEnabledAsync(Db, HttpContext.RequestAborted);
         var now = DateTimeOffset.UtcNow;
-        CanManageComments = Account is not null && (Asset.OwnerId == Account.Id || Account.IsModerator);
-        CanComment = Account is not null
+        CanManageComments = ArchiveCommentsEnabled && Account is not null && (Asset.OwnerId == Account.Id || Account.IsModerator);
+        CanComment = ArchiveCommentsEnabled
+                     && Account is not null
                      && Asset.CommentsEnabled
                      && !Account.IsBanned(now)
                      && !Account.IsDeleted;
@@ -111,7 +114,7 @@ public sealed class AssetDetailModel(
                 .Select(vote => (int?)vote.Value)
                 .FirstOrDefaultAsync();
 
-        if (Asset.CommentsEnabled || CanManageComments)
+        if (ArchiveCommentsEnabled && (Asset.CommentsEnabled || CanManageComments))
             await LoadCommentsAsync(id);
 
         return Page();
@@ -270,7 +273,13 @@ public sealed class AssetDetailModel(
             return Redirect($"/asset/{id}#comments");
         }
 
-        var asset = await Db.Assets.Listed().FirstOrDefaultAsync(row => row.Id == id);
+        var ct = HttpContext.RequestAborted;
+        await using var transaction = await Db.Database.BeginTransactionAsync(ct);
+
+        if (!await ArchiveSettings.ReadCommentsEnabledAsync(Db, ct))
+            return NotFound();
+
+        var asset = await Db.Assets.Listed().FirstOrDefaultAsync(row => row.Id == id, ct);
 
         if (asset is null)
 
@@ -289,7 +298,7 @@ public sealed class AssetDetailModel(
                            && comment.ParentCommentId == null
                            && !comment
                     .IsDeleted,
-                HttpContext.RequestAborted
+                ct
             );
 
             if (!parentExists)
@@ -322,7 +331,8 @@ public sealed class AssetDetailModel(
 
         var recent = await Db.AssetComments.CountAsync(
             comment => comment.UserId == Account.Id
-                       && comment.CreatedAtUnixMs > now.AddMinutes(-1).ToUnixTimeMilliseconds()
+                       && comment.CreatedAtUnixMs > now.AddMinutes(-1).ToUnixTimeMilliseconds(),
+            ct
         );
 
         if (recent >= AssetSocial.CommentsPerMinute)
@@ -341,7 +351,8 @@ public sealed class AssetDetailModel(
             CreatedAtUnixMs = now.ToUnixTimeMilliseconds()
         };
         Db.AssetComments.Add(savedComment);
-        await Db.SaveChangesAsync();
+        await Db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         return Redirect(parentCommentId is null ? threadUrl : AssetSocial.CommentUrl(id, savedComment.Id));
     }
@@ -359,8 +370,14 @@ public sealed class AssetDetailModel(
             return Redirect($"/asset/{id}#comments");
         }
 
+        var ct = HttpContext.RequestAborted;
+        await using var transaction = await Db.Database.BeginTransactionAsync(ct);
+
+        if (!await ArchiveSettings.ReadCommentsEnabledAsync(Db, ct))
+            return NotFound();
+
         var comment = await Db.AssetComments
-            .FirstOrDefaultAsync(row => row.Id == commentId && row.AssetId == id && !row.IsDeleted);
+            .FirstOrDefaultAsync(row => row.Id == commentId && row.AssetId == id && !row.IsDeleted, ct);
 
         if (comment is null)
 
@@ -373,7 +390,8 @@ public sealed class AssetDetailModel(
         comment.IsDeleted = true;
         comment.DeletedAt = DateTimeOffset.UtcNow;
         comment.DeletedByUserId = Account.Id;
-        await Db.SaveChangesAsync();
+        await Db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         CommentMessage = "Comment removed.";
 
         return Redirect(comment.ParentCommentId is { } parentId
@@ -394,7 +412,13 @@ public sealed class AssetDetailModel(
             return Redirect($"/asset/{id}#comments");
         }
 
-        var asset = await Db.Assets.FirstOrDefaultAsync(row => row.Id == id);
+        var ct = HttpContext.RequestAborted;
+        await using var transaction = await Db.Database.BeginTransactionAsync(ct);
+
+        if (!await ArchiveSettings.ReadCommentsEnabledAsync(Db, ct))
+            return NotFound();
+
+        var asset = await Db.Assets.FirstOrDefaultAsync(row => row.Id == id, ct);
 
         if (asset is null)
 
@@ -405,7 +429,8 @@ public sealed class AssetDetailModel(
             return Forbid();
 
         asset.CommentsEnabled = !asset.CommentsEnabled;
-        await Db.SaveChangesAsync();
+        await Db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         CommentMessage = asset.CommentsEnabled ? "Comments enabled." : null;
 
         return Redirect($"/asset/{id}#comments");

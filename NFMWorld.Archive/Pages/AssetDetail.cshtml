@@ -1,6 +1,10 @@
 @page "/asset/{id:int}"
 @model NFMWorld.Archive.Pages.AssetDetailModel
 @using Microsoft.AspNetCore.Http.Extensions
+@{
+    ViewData["HidePageSupplement"] = !Model.ArchiveCommentsEnabled;
+}
+
 @section Head {
     @{
         var request = ViewContext.HttpContext.Request;
@@ -148,5 +152,8 @@
 }
 
 @section PageSupplement {
-    <partial name="_AssetComments" model="Model" />
+    @if (Model.ArchiveCommentsEnabled)
+    {
+        <partial name="_AssetComments" model="Model" />
+    }
 }

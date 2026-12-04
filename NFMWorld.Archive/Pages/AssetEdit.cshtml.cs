@@ -61,6 +61,7 @@ public sealed class AssetEditModel(
     public string? Error { get; private set; }
     public string? Message { get; private set; }
     public int MaxUploadBytes { get; private set; }
+    public bool ArchiveCommentsEnabled { get; private set; }
 
     /// <summary>True for the owner and for an administrator; anyone else never sees the page.</summary>
     public bool IsOwner { get; private set; }
@@ -144,7 +145,8 @@ public sealed class AssetEditModel(
         if (!IsOwner && !Account!.IsAdmin)
         {
             Asset!.IsTakedown = IsTakedown;
-            Asset.CommentsEnabled = CommentsEnabled;
+            if (ArchiveCommentsEnabled)
+                Asset.CommentsEnabled = CommentsEnabled;
             await Db.SaveChangesAsync();
             await HttpContext.PurgeAssetsAsync([Asset.ContentHash]);
 
@@ -155,7 +157,8 @@ public sealed class AssetEditModel(
         Asset.Description = description;
         Asset.IsPublic = IsPublic;
         Asset.IsAiGenerated = IsAiGenerated;
-        Asset.CommentsEnabled = CommentsEnabled;
+        if (ArchiveCommentsEnabled)
+            Asset.CommentsEnabled = CommentsEnabled;
 
         // Takedown is moderation, not an owner's choice: a hidden-by-moderation asset must not
         // come back just because its author resubmitted the form.
@@ -622,7 +625,9 @@ public sealed class AssetEditModel(
 
             return NotFound();
 
-        MaxUploadBytes = await ArchiveSettings.ReadUploadLimitBytesAsync(Db, HttpContext.RequestAborted);
+        var settings = await ArchiveSettings.ReadAsync(Db, HttpContext.RequestAborted);
+        MaxUploadBytes = settings.UploadLimitMiB * ArchiveSettings.BytesPerMiB;
+        ArchiveCommentsEnabled = settings.CommentsEnabled;
         ViewData["Title"] = "Edit " + Asset.Name;
 
         return null;

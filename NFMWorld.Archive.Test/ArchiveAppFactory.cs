@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using NFMWorld.Archive.Auth;
+using NFMWorld.Archive.Data;
 
 namespace NFMWorld.Archive.Test;
 
@@ -68,6 +70,14 @@ public class ArchiveAppFactory : WebApplicationFactory<Program>
     }
 
     public static string Challenge(string action) => action + ":" + Guid.NewGuid().ToString("N");
+
+    public async Task EnableCommentsAsync()
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        await db.Settings.Where(setting => setting.Id == ArchiveSettings.SingletonId)
+            .ExecuteUpdateAsync(update => update.SetProperty(setting => setting.CommentsEnabled, true));
+    }
 
     public static Dictionary<string, string> Registration(string username, string password = "password123") => new()
     {

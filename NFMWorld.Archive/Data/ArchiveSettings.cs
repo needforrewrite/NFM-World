@@ -12,6 +12,14 @@ public sealed class ArchiveSettings
 
     public int Id { get; set; }
     public int UploadLimitMiB { get; set; }
+    public bool CommentsEnabled { get; set; }
+
+    public static Task<ArchiveSettings> ReadAsync(ArchiveDbContext db, CancellationToken ct)
+        => db.Settings.AsNoTracking().SingleAsync(setting => setting.Id == SingletonId, ct);
+
+    public static Task<bool> ReadCommentsEnabledAsync(ArchiveDbContext db, CancellationToken ct)
+        => db.Settings.Where(setting => setting.Id == SingletonId).Select(setting => setting.CommentsEnabled)
+            .SingleAsync(ct);
 
     public static Task<int> ReadUploadLimitMiBAsync(ArchiveDbContext db, CancellationToken ct)
         => db.Settings.Where(setting => setting.Id == SingletonId).Select(setting => setting.UploadLimitMiB)

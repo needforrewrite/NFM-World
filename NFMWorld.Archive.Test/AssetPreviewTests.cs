@@ -121,6 +121,7 @@ public class AssetPreviewTests
     public async Task AssetPage_EmbedsThePreviewForAStage()
     {
         using var factory = new ArchiveAppFactory { GamePreviewUrl = GameHost };
+        await factory.EnableCommentsAsync();
         using var client = factory.CreateClient();
         var ids = await SeedAsync(factory, NewAsset("course", AssetType.Stage, Hash('a')));
 

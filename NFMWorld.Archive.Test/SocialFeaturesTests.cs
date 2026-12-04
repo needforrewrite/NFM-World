@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
@@ -330,7 +332,7 @@ public class SocialFeaturesTests
         var ownerVote = await PostFormAsync(
             owner,
             $"/asset/{assetId}?handler=Vote&value=1",
-            $"/asset/{assetId}",
+            "/profile/edit",
             []
         );
         Assert.AreEqual(HttpStatusCode.Redirect, ownerVote.StatusCode);
@@ -434,9 +436,116 @@ public class SocialFeaturesTests
     }
 
     [TestMethod]
+    public async Task Administration_PausesTheCommentSystemAndRestoresExistingThreads()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var admin = Browser(factory);
+        using var moderator = Browser(factory);
+        using var guest = Browser(factory);
+        await SignUpAsync(admin, "adminuser");
+        await SignUpAsync(moderator, "moduser");
+        await SetRoleAsync(factory, "adminuser", UserRole.Admin);
+        await SetRoleAsync(factory, "moduser", UserRole.Moderator);
+        var assetId = await SeedAssetAsync(factory, "adminuser", "Discussion");
+        var otherId = await SeedAssetAsync(factory, "adminuser", "Quiet upload");
+        var page = $"/asset/{assetId}";
+        var otherPage = $"/asset/{otherId}";
+        const string administration = "/administration";
+        const string setting = "/administration?handler=Comments";
+
+        StringAssert.Contains(await admin.GetStringAsync(administration), "Comments are paused across the Archive.");
+        Assert.IsFalse((await guest.GetStringAsync(page)).Contains("id=\"comments\"", StringComparison.Ordinal));
+        var denied = await PostFormAsync(moderator, setting, "/profile/edit", new() { ["enabled"] = "true" });
+        Assert.AreEqual(HttpStatusCode.NotFound, denied.StatusCode);
+
+        await SetCommentsAsync(true);
+        await PostFormAsync(admin, $"{otherPage}?handler=ToggleComments", otherPage, []);
+        await PostFormAsync(admin, $"{page}?handler=Comment", page, new() { ["CommentBody"] = "Existing thread." });
+
+        int commentId;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            commentId = db.AssetComments.Single().Id;
+        }
+
+        var replyFields = new Dictionary<string, string>
+        {
+            ["CommentBody"] = "A stored reply.",
+            ["parentCommentId"] = commentId.ToString()
+        };
+        await PostFormAsync(moderator, $"{page}?handler=Comment", page, replyFields);
+        var reportPage = $"/report?kind=Comment&id={commentId}";
+        var reportFields = new Dictionary<string, string>
+        {
+            ["Kind"] = "Comment", ["Id"] = commentId.ToString(), ["Reason"] = "Harassment"
+        };
+        await PostFormAsync(moderator, reportPage, reportPage, reportFields);
+        int reportId;
+        string hash;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            reportId = db.Reports.Single().Id;
+            hash = db.Assets.Single(asset => asset.Id == assetId).ContentHash;
+        }
+
+        await SetCommentsAsync(false);
+        var hidden = await moderator.GetStringAsync(AssetSocial.CommentUrl(assetId, commentId));
+        Assert.IsFalse(hidden.Contains("id=\"comments\"", StringComparison.Ordinal));
+        Assert.IsFalse(hidden.Contains("Existing thread.", StringComparison.Ordinal));
+        Assert.IsFalse(
+            (await admin.GetStringAsync($"{page}/edit")).Contains("name=\"CommentsEnabled\"", StringComparison.Ordinal)
+        );
+        Assert.AreEqual(HttpStatusCode.NotFound, (await moderator.GetAsync(reportPage)).StatusCode);
+        StringAssert.Contains(await moderator.GetStringAsync("/moderation/reports"), "No reports in this view.");
+        Assert.IsFalse(await MetadataCommentsEnabledAsync());
+
+        await AssertUnavailableAsync($"{page}?handler=Comment", new() { ["CommentBody"] = "Too soon." });
+        await AssertUnavailableAsync($"{page}?handler=Comment", replyFields);
+        await AssertUnavailableAsync($"{page}?handler=ToggleComments", []);
+        await AssertUnavailableAsync($"{page}?handler=DeleteComment&commentId={commentId}", []);
+        await AssertUnavailableAsync("/report", reportFields);
+        await AssertUnavailableAsync($"/moderation/reports?handler=Resolve&id={reportId}", []);
+        var patch = await admin.PatchAsJsonAsync($"/assets/{assetId}", new { commentsEnabled = false });
+        Assert.AreEqual(HttpStatusCode.Conflict, patch.StatusCode);
+
+        await SetCommentsAsync(true);
+        var restored = await guest.GetStringAsync(page);
+        StringAssert.Contains(restored, "Existing thread.");
+        StringAssert.Contains(restored, "A stored reply.");
+        Assert.IsFalse(restored.Contains("Too soon.", StringComparison.Ordinal));
+        Assert.IsTrue(await MetadataCommentsEnabledAsync());
+        StringAssert.Contains(await guest.GetStringAsync(otherPage), "Comments are disabled.");
+        StringAssert.Contains(await moderator.GetStringAsync("/moderation/reports"), "Existing thread.");
+
+        async Task SetCommentsAsync(bool enabled)
+        {
+            var response = await PostFormAsync(admin, setting, administration, new() { ["enabled"] = enabled.ToString() });
+            Assert.AreEqual(HttpStatusCode.Redirect, response.StatusCode);
+        }
+
+        async Task AssertUnavailableAsync(string url, Dictionary<string, string> fields)
+        {
+            var response = await PostFormAsync(moderator, url, "/profile/edit", fields);
+            Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
+        }
+
+        async Task<bool> MetadataCommentsEnabledAsync()
+        {
+            var metadata = await guest.GetFromJsonAsync<JsonElement>($"/assets/meta/{hash}");
+
+            return metadata.GetProperty("commentsEnabled").GetBoolean();
+        }
+    }
+
+    [TestMethod]
     public async Task Comments_RespectTheToggle_AndAuthorsAndStaffCanDelete()
     {
         using var factory = new ArchiveAppFactory();
+        await factory.EnableCommentsAsync();
         using var owner = Browser(factory);
         using var visitor = Browser(factory);
         using var moderator = Browser(factory);
@@ -508,6 +617,7 @@ public class SocialFeaturesTests
     public async Task Replies_StayWithTheirThreadAndCanBeReachedPastThePreview()
     {
         using var factory = new ArchiveAppFactory();
+        await factory.EnableCommentsAsync();
         using var owner = Browser(factory);
         using var reader = Browser(factory);
         await SignUpAsync(owner, "artist");
@@ -594,7 +704,7 @@ public class SocialFeaturesTests
         await SetRoleAsync(factory, "reviewer", UserRole.Moderator);
         var assetId = await SeedAssetAsync(factory, "artist", "Reported course");
 
-        var ownerToken = ExtractAntiforgery(await owner.GetStringAsync($"/asset/{assetId}"));
+        var ownerToken = ExtractAntiforgery(await owner.GetStringAsync("/profile/edit"));
         var ownReport = await owner.PostAsync(
             "/report?kind=Asset&id=" + assetId,
             new FormUrlEncodedContent(
@@ -662,6 +772,7 @@ public class SocialFeaturesTests
     public async Task Reports_SupportCommentsAndProfiles()
     {
         using var factory = new ArchiveAppFactory();
+        await factory.EnableCommentsAsync();
         using var commenter = Browser(factory);
         using var reporter = Browser(factory);
         using var moderator = Browser(factory);

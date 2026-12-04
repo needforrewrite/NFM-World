@@ -30,6 +30,9 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("Id")
                 .HasColumnType("INTEGER");
 
+                b.Property<bool>("CommentsEnabled")
+                .HasColumnType("INTEGER");
+
                 b.Property<int>("UploadLimitMiB")
                 .HasColumnType("INTEGER");
 

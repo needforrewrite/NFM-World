@@ -65,6 +65,10 @@ public sealed class ReportModel(ArchiveDbContext db, ArchiveOptions options) : A
             return Page();
         }
 
+        var ct = HttpContext.RequestAborted;
+        await using var transaction = TargetKind == ReportTargetKind.Comment
+            ? await Db.Database.BeginTransactionAsync(ct)
+            : null;
         var target = await FindTargetAsync();
 
         if (target is null)
@@ -96,7 +100,9 @@ public sealed class ReportModel(ArchiveDbContext db, ArchiveOptions options) : A
                 Details = string.IsNullOrWhiteSpace(details) ? null : details
             }
         );
-        await Db.SaveChangesAsync();
+        await Db.SaveChangesAsync(ct);
+        if (transaction is not null)
+            await transaction.CommitAsync(ct);
         Submitted = true;
 
         return Page();
@@ -141,6 +147,10 @@ public sealed class ReportModel(ArchiveDbContext db, ArchiveOptions options) : A
                     : new TargetInfo($"Asset: {asset.Name}", $"/asset/{asset.Id}", asset.OwnerId);
 
             case ReportTargetKind.Comment:
+
+                if (!await ArchiveSettings.ReadCommentsEnabledAsync(Db, HttpContext.RequestAborted))
+                    return null;
+
                 var comment = await Db.AssetComments.AsNoTracking()
                     .Where(row => row.Id == Id
                                   && !row.IsDeleted

@@ -8,29 +8,24 @@ public sealed class AdministrationModel(ArchiveDbContext db) : ArchivePageModel(
 {
     [BindProperty] public int UploadLimitMiB { get; set; }
     [TempData] public string? Message { get; set; }
+    public bool CommentsEnabled { get; private set; }
 
     public async Task<IActionResult> OnGetAsync()
     {
-        if (await ResolveAccountAsync() is null)
+        if (await AuthorizeAsync() is { } refusal)
+            return refusal;
 
-            return RedirectToLogin();
-        if (!IsAdmin)
-
-            return NotFound();
-
-        UploadLimitMiB = await ArchiveSettings.ReadUploadLimitMiBAsync(Db, HttpContext.RequestAborted);
+        var settings = await ArchiveSettings.ReadAsync(Db, HttpContext.RequestAborted);
+        UploadLimitMiB = settings.UploadLimitMiB;
+        CommentsEnabled = settings.CommentsEnabled;
 
         return Page();
     }
 
     public async Task<IActionResult> OnPostAsync()
     {
-        if (await ResolveAccountAsync() is null)
-
-            return RedirectToLogin();
-        if (!IsAdmin)
-
-            return NotFound();
+        if (await AuthorizeAsync() is { } refusal)
+            return refusal;
 
         if (UploadLimitMiB is < 1 or > ArchiveSettings.MaxUploadMiB)
             ModelState.AddModelError(
@@ -39,8 +34,11 @@ public sealed class AdministrationModel(ArchiveDbContext db) : ArchivePageModel(
             );
 
         if (!ModelState.IsValid)
+        {
+            CommentsEnabled = await ArchiveSettings.ReadCommentsEnabledAsync(Db, HttpContext.RequestAborted);
 
             return Page();
+        }
 
         await Db.Settings.Where(setting => setting.Id == ArchiveSettings.SingletonId)
             .ExecuteUpdateAsync(
@@ -51,5 +49,30 @@ public sealed class AdministrationModel(ArchiveDbContext db) : ArchivePageModel(
         Message = "Archive settings saved.";
 
         return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostCommentsAsync(bool? enabled)
+    {
+        if (await AuthorizeAsync() is { } refusal)
+            return refusal;
+        if (enabled is not { } value || !ModelState.IsValid)
+            return BadRequest();
+
+        await Db.Settings.Where(setting => setting.Id == ArchiveSettings.SingletonId)
+            .ExecuteUpdateAsync(
+                update => update.SetProperty(setting => setting.CommentsEnabled, value),
+                HttpContext.RequestAborted
+            );
+        Message = value ? "Asset comments enabled." : "Asset comments paused.";
+
+        return RedirectToPage();
+    }
+
+    private async Task<IActionResult?> AuthorizeAsync()
+    {
+        if (await ResolveAccountAsync() is null)
+            return RedirectToLogin();
+
+        return IsAdmin ? null : NotFound();
     }
 }

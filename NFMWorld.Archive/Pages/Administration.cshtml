@@ -21,3 +21,12 @@
     <p id="upload-limit-help" class="muted">The limit applies to new uploads and replacement files. Existing files stay available at their current size.</p>
     <button type="submit">Save settings</button>
 </form>
+
+<form method="post" asp-page-handler="Comments" class="archive-form workspace-panel administration-comments">
+    <h2>Asset comments</h2>
+    <p>Comments are @(Model.CommentsEnabled ? "enabled" : "paused") across the Archive.</p>
+    <p class="muted">Pausing hides comments and replies. Reopening restores existing threads and each upload’s comment setting.</p>
+    <button type="submit" name="enabled" value="@(Model.CommentsEnabled ? "false" : "true")">
+        @(Model.CommentsEnabled ? "Pause comments" : "Enable comments")
+    </button>
+</form>

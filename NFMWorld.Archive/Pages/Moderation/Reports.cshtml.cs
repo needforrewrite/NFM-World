@@ -34,6 +34,8 @@ public sealed class ReportsModel(ArchiveDbContext db) : ArchivePageModel(db)
 
         var ct = HttpContext.RequestAborted;
         IQueryable<Report> query = Db.Reports.AsNoTracking().Include(report => report.Reporter);
+        if (!await ArchiveSettings.ReadCommentsEnabledAsync(Db, ct))
+            query = query.Where(report => report.TargetKind != ReportTargetKind.Comment);
         if (Status is { } activeStatus)
             query = query.Where(report => report.Status == activeStatus);
         if (After is { } cursor)
@@ -95,10 +97,18 @@ public sealed class ReportsModel(ArchiveDbContext db) : ArchivePageModel(db)
 
             return redirect;
 
-        var report = await Db.Reports.FirstOrDefaultAsync(row => row.Id == id);
+        var ct = HttpContext.RequestAborted;
+        var report = await Db.Reports.FirstOrDefaultAsync(row => row.Id == id, ct);
 
         if (report is null)
 
+            return NotFound();
+
+        await using var transaction = report.TargetKind == ReportTargetKind.Comment
+            ? await Db.Database.BeginTransactionAsync(ct)
+            : null;
+
+        if (transaction is not null && !await ArchiveSettings.ReadCommentsEnabledAsync(Db, ct))
             return NotFound();
 
         if (report.Status == ReportStatus.Open)
@@ -107,7 +117,9 @@ public sealed class ReportsModel(ArchiveDbContext db) : ArchivePageModel(db)
             report.ResolvedAt = DateTimeOffset.UtcNow;
             report.ResolvedByUserId = Account!.Id;
             report.ResolutionNote = string.IsNullOrWhiteSpace(Note) ? null : Note.Trim();
-            await Db.SaveChangesAsync();
+            await Db.SaveChangesAsync(ct);
+            if (transaction is not null)
+                await transaction.CommitAsync(ct);
             Message = status == ReportStatus.Resolved ? "Report resolved." : "Report dismissed.";
         }
 

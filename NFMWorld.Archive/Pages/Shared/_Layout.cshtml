@@ -96,7 +96,7 @@
             </div>
         </aside>
     </div>
-    <div class="page-supplement" id="page-supplement" hidden="@(!IsSectionDefined("PageSupplement"))">
+    <div class="page-supplement" id="page-supplement" hidden="@(ViewData["HidePageSupplement"] is true || !IsSectionDefined("PageSupplement"))">
         @await RenderSectionAsync("PageSupplement", required: false)
     </div>
 </main>
