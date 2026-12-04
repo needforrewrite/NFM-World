@@ -384,10 +384,13 @@ public class TimeTrialGamemode : PluginGamemode
 
             return;
 
-        _best = previousBest is not null
-                && previousBest.CarName == car.Player.CarName
-                && previousBest.StageName == CurrentStage.Path
-            ? previousBest : SavedTimeTrial.Load(car.Player.CarName, CurrentStage.Path);
+        var best = previousBest is not null
+                   && previousBest.CarName == car.Player.CarName
+                   && previousBest.StageName == CurrentStage.Path
+                   && IsCurrentPhysics(previousBest)
+            ? previousBest
+            : SavedTimeTrial.Load(car.Player.CarName, CurrentStage.Path);
+        _best = best is not null && IsCurrentPhysics(best) ? best : null;
         _current = new SavedTimeTrial(car.Player.CarName, CurrentStage.Path, CurrentStage.StageLoader, car.Rad);
     }
 
@@ -603,11 +606,18 @@ public class TimeTrialGamemode : PluginGamemode
 
         var completed = _current;
         _current = null;
-        var saveBest = _best is null || completed.IsFasterThan(_best);
+        var saveBest = _best is null || !IsCurrentPhysics(_best) || completed.IsFasterThan(_best);
         if (saveBest)
             _best = completed;
         ClientCallbacks.TimeTrialCompleted(completed, saveBest);
     }
+
+    /// <summary>
+    /// An older recording's inputs no longer reproduce on this build, so it cannot play as the
+    /// local best: a current run replaces it even when it is slower.
+    /// </summary>
+    private static bool IsCurrentPhysics(SavedTimeTrial recording)
+        => (recording.Version ?? 0) == SavedTimeTrial.CURRENT_VERSION;
 
     private void RenderFinishedText()
     {

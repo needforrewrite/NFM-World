@@ -463,9 +463,11 @@ public sealed class TimeTrialPhase : StageSelectionPhase
 
                 return;
 
-            _localReplay = local is not null && local.TickCount > 0 && SavedTimeTrial.IsPlayable(local.Version ?? 0)
-                ? local
-                : null;
+            // An older recording's inputs no longer reproduce, so it cannot stand in as "Your best".
+            var currentBest = local is not null
+                              && local.TickCount > 0
+                              && (local.Version ?? 0) == SavedTimeTrial.CURRENT_VERSION;
+            _localReplay = currentBest ? local : null;
             _localSelected = _localReplay is not null;
             PublishRows();
 

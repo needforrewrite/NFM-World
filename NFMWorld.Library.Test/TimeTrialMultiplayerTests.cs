@@ -39,6 +39,12 @@ public class TimeTrialMultiplayerTests
         }
     }
 
+    [TestInitialize]
+    public void MountWriteRoot()
+        => TheVFS.VFS.MountWriteDestination(
+            Path.Combine(Path.GetTempPath(), "nfmw-tt-tests", Guid.NewGuid().ToString("N"))
+        );
+
     private static BackendStage CreateStage(int checkpoints = 2, ushort laps = 1)
     {
         var stage = new BackendStage("timetrial-test", new StageLoader { nlaps = laps });
@@ -123,10 +129,6 @@ public class TimeTrialMultiplayerTests
 
         public void SendServerEvent(ReadOnlySpan<byte> payload) => Sent.Add(payload.ToArray());
 
-        public void TimeTrialCompleted(SavedTimeTrial recording, bool saveBest)
-        {
-        }
-
         public void UpdatePlayers(IReadOnlyList<ClientSidePlayer> players)
         {
         }
@@ -134,7 +136,7 @@ public class TimeTrialMultiplayerTests
 
     private sealed class ClientRace : IDisposable
     {
-        private readonly string _carName = $"timetrial-test/{Guid.NewGuid():N}";
+        private readonly string _carName;
         public BaseGamemodeFactory Factory { get; }
         public BaseClientGamemode Client { get; }
         public ClientContext Context { get; }
@@ -147,9 +149,11 @@ public class TimeTrialMultiplayerTests
             SavedTimeTrial[]? ghosts = null,
             string[]? ghostNames = null,
             ushort laps = 1,
-            bool localBest = false
+            bool localBest = false,
+            string? carName = null
         )
         {
+            _carName = carName ?? $"timetrial-test/{Guid.NewGuid():N}";
             BackendGameSparker.dynamic_models.Add(
                 _carName,
                 (0, new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], _carName))
@@ -172,6 +176,8 @@ public class TimeTrialMultiplayerTests
             );
             Client.Begin();
         }
+
+        public string CarName => _carName;
 
         public void Start() => Client.OnServerState(Event(Factory, "RaceStateEvent", true, 0));
 
@@ -324,6 +330,48 @@ public class TimeTrialMultiplayerTests
         Assert.AreEqual(splits[1], client.HudState.LapTime);
         client.Reset();
         Assert.IsEmpty(splits);
+    }
+
+    [TestMethod]
+    public void OutdatedLocalBest_IsNotRacedAndIsReplacedByACurrentRun()
+    {
+        const string stage = "timetrial-test";
+        var carName = $"timetrial-test/{Guid.NewGuid():N}";
+        var outdated = new SavedTimeTrial(
+            carName,
+            stage,
+            new StageLoader { nlaps = 1 },
+            new Rad3d([], castsShadow: false, fileName: carName)
+        ) { Version = SavedTimeTrial.CURRENT_VERSION - 1 };
+        for (var i = 0; i < 5; i++)
+            outdated.DemoData.Ticks.Add(default);
+        outdated.Save();
+
+        using var race = new ClientRace(localSlot: 0, multiplayer: false, localBest: true, carName: carName);
+        var client = race.Client;
+        var car = client.ClientPlayer!.Car!;
+        Assert.IsEmpty(client.HudState.Ghosts, "an older recording cannot play as the local best");
+
+        // Three countdown intervals reach InProgress; five further ticks make this run six ticks
+        // long, so the obsolete five-tick file is the faster one and only the version check can
+        // let the new run replace it.
+        for (var i = 0; i < GamemodeUtils.CountdownInterval * 3; i++)
+            client.GameTick();
+        for (var i = 0; i < 5; i++)
+            client.GameTick();
+
+        car.CurrentLap = (byte)race.Context.CurrentStage.Nlaps;
+        client.GameTick();
+        client.GameTick();
+
+        var saved = SavedTimeTrial.Load(carName, race.Context.CurrentStage.Path)!;
+        Assert.AreEqual(SavedTimeTrial.CURRENT_VERSION, saved.Version, "the current run replaces the obsolete file");
+        Assert.AreEqual(6, saved.TickCount);
+
+        client.Reset();
+        var ghost = client.HudState.Ghosts.Single();
+        Assert.AreEqual("Your best", ghost.Name);
+        Assert.AreEqual(6, ghost.TotalTicks);
     }
 
     [TestMethod]

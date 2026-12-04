@@ -413,7 +413,11 @@ coverage is `CarPhysicsArcadeHookTests` and `RocketArcadeBehaviourTests`.
   the improved run instead of the copy the hub loaded when it opened. The player's own uploaded best is a
   leaderboard row beside "Your best" and names the same run, so the hub hides it from the selector
   (`TimeTrialIdentity.IsOwnBestUpload`: same account and tick count) while `WorldRecord` still carries the unfiltered
-  top time, and the gamemode also dedupes by `SavedTimeTrial.Digest()` as a backstop. Up to nine ghosts can be
+  top time, and the gamemode also dedupes by `SavedTimeTrial.Digest()` as a backstop. A local best from older
+  physics (`Version != CURRENT_VERSION`) is not "Your best": the hub drops it from the board and the gamemode ignores
+  it, and the gamemode's save-best check (`IsCurrentPhysics`) then lets the first current run replace that file even
+  when it is slower — otherwise the obsolete file stayed the best forever and the player's fresh upload raced beside
+  it. Up to nine ghosts can be
   selected.
   `SavedTimeTrial.TickCount`/`SplitCount`/`GetSplit`
   exist so a plugin can read a recording without reaching into `DemoData`.
