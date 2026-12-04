@@ -45,10 +45,8 @@ namespace SoundTouch.Net.NAudioSupport
             _sourceProvider = sourceProvider ?? throw new ArgumentNullException(nameof(sourceProvider));
 
             if (sourceProvider.WaveFormat.Encoding != WaveFormatEncoding.IeeeFloat)
-
                 throw new ArgumentException(Strings.Argument_WaveFormatIeeeFloat, nameof(sourceProvider));
             if (sourceProvider.WaveFormat.BitsPerSample != 32)
-
                 throw new ArgumentException(Strings.Argument_WaveFormat32BitsPerSample, nameof(sourceProvider));
 
             int sampleRate = sourceProvider.WaveFormat.SampleRate;
@@ -300,7 +298,6 @@ namespace SoundTouch.Net.NAudioSupport
                 UnobservedException(this, eventArgs);
 
                 if (!eventArgs.IsObserved)
-
                     throw;
 
                 return 0;

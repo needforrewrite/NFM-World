@@ -33,7 +33,6 @@ public sealed class FakeSiteverifyHandler : HttpMessageHandler
         Assert.AreEqual(HttpMethod.Post, request.Method);
 
         if (Exception is not null)
-
             throw Exception;
         var fields = (await request.Content!.ReadAsStringAsync(ct)).Split('&')
             .Select(field => field.Split('=', 2))

@@ -405,7 +405,6 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
             var uncovered = reflected.Where(r => !covered.Contains(r.Location)).ToList();
 
             if (uncovered.Count > 0)
-
                 throw new InvalidOperationException(
                     $"The vertex shader declares semantics at locations "
                     + $"[{string.Join(", ", declaredInputs.Select((d, i) => i))}] but the SPIR-V has "
@@ -627,7 +626,6 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
         var result = _cross.CompilerCompile(compiler, &source);
 
         if (result != Result.Success)
-
             throw new InvalidOperationException($"{what} cross-compile failed: {_cross.ContextGetLastErrorStringS(context)}");
 
         return Marshal.PtrToStringUTF8((nint)source) ?? "";

@@ -9,7 +9,6 @@
             _root = Path.GetFullPath(root);
 
             if (!Directory.Exists(_root))
-
                 throw new DirectoryNotFoundException($"Directory not found: {root}");
         }
 

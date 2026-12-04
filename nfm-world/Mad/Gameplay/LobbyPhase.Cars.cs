@@ -370,7 +370,6 @@ public partial class LobbyPhase
                     );
 
                     if (!prepared.Ok)
-
                         throw new InvalidDataException(prepared.Error);
                 }
 
@@ -378,7 +377,6 @@ public partial class LobbyPhase
                 var rad = RadpackReader.TryReadModel(identity, RadpackType.Car, out var error);
 
                 if (error is not null)
-
                     throw new InvalidDataException(error);
 
                 return rad;

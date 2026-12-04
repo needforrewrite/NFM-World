@@ -148,7 +148,6 @@ public static partial class WebAudioBackend
         var buffer = await DecodeAudioNative(encoded);
 
         if (buffer == 0)
-
             throw new InvalidDataException("The browser could not decode the soundtrack.");
 
         try
@@ -157,7 +156,6 @@ public static partial class WebAudioBackend
             var pcm = DecodedPcm16(buffer);
 
             if (pcm.Length == 0 || channels is < 1 or > 2)
-
                 throw new InvalidDataException("The soundtrack must have one or two audio channels.");
             var samples = SafeArrayPool<byte>.Shared.Rent(pcm.Length);
             pcm.CopyTo(samples.AsSpan(0, pcm.Length));

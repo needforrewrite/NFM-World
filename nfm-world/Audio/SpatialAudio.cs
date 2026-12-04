@@ -57,7 +57,6 @@ public static class SpatialAudio
     internal static byte[] ToMono(ReadOnlySpan<byte> pcm, int channels)
     {
         if (channels <= 0 || pcm.Length % (channels * sizeof(short)) != 0)
-
             throw new ArgumentException("Invalid interleaved PCM data.");
         var mono = new byte[pcm.Length / channels];
 

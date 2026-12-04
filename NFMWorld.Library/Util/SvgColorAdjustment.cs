@@ -8,7 +8,6 @@ public static class SvgColorAdjustment
     public static string Apply(string markup, Vector3 multiplier, byte maximumChannel = 255)
     {
         if (!float.IsFinite(multiplier.X) || !float.IsFinite(multiplier.Y) || !float.IsFinite(multiplier.Z))
-
             throw new ArgumentOutOfRangeException(nameof(multiplier));
         var document = XDocument.Parse(markup);
         SvgStyles.Inline(document);

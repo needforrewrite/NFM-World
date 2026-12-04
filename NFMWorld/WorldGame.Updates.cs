@@ -82,7 +82,6 @@ public partial class WorldGame
                 if (manifest is { Format: 1, Product: "NFMWorld" }
                     && manifest.Rid == rid
                     && ReleaseChannel.ParseTag(manifest.Tag) is not null && manifest.Tag != tag)
-
                     throw new InvalidDataException(
                         "This apphost does not match the installed game version. Restart from the extracted game folder."
                     );
@@ -279,7 +278,6 @@ public partial class WorldGame
                 try
                 {
                     if (install.State is null || !IsGameApphost(System.Environment.ProcessPath, install.Root, install.Rid))
-
                         throw new InvalidDataException("This is not a supported portable installation.");
                     InstallLayout.VerifyInstall(install.Root, install.Tag, install.Rid);
                 }
@@ -492,7 +490,6 @@ public partial class WorldGame
                 if (InstallLayout.Hash(helper)
                     != manifest
                     .Files[name])
-
                     throw new InvalidDataException("The updater was modified.");
                 var start = new ProcessStartInfo(helper)
                 {
@@ -519,7 +516,6 @@ public partial class WorldGame
                         || pid
                         == System
                         .Environment.ProcessId)
-
                         throw new InvalidDataException("Cannot identify the game's crash-dump launcher.");
                     using var parent = Process.GetProcessById(pid);
 
@@ -528,7 +524,6 @@ public partial class WorldGame
                         root,
                         rid
                     ))
-
                         throw new InvalidDataException("The crash-dump launcher does not match this installation.");
                     start.ArgumentList.Add("--launcher-pid");
                     start.ArgumentList.Add(rawPid!);
@@ -546,7 +541,6 @@ public partial class WorldGame
                         return;
 
                     if (!process.Start())
-
                         throw new IOException("The updater did not start.");
                     _pipe = process.StandardInput;
                 }

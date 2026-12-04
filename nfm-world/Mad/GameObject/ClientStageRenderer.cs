@@ -254,23 +254,25 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                     ) : null;
                     token.ThrowIfCancellationRequested();
                     var clouds = generateEnvironment && loader.DrawClouds
-                    ? EnvironmentMeshData.Prepare(Environment.BuildClouds(
-                        loader.maxl,
-                        loader.maxr,
-                        loader.maxb,
-                        loader.maxt,
-                        settings
-                    )
+                    ? EnvironmentMeshData.Prepare(
+                        Environment.BuildClouds(
+                            loader.maxl,
+                            loader.maxr,
+                            loader.maxb,
+                            loader.maxt,
+                            settings
+                        )
                     ) : null;
                     token.ThrowIfCancellationRequested();
                     var mountains = generateEnvironment && loader.DrawMountains
-                    ? EnvironmentMeshData.Prepare(Environment.BuildMountains(
-                        loader.maxl,
-                        loader.maxr,
-                        loader.maxb,
-                        loader.maxt,
-                        settings
-                    )
+                    ? EnvironmentMeshData.Prepare(
+                        Environment.BuildMountains(
+                            loader.maxl,
+                            loader.maxr,
+                            loader.maxb,
+                            loader.maxt,
+                            settings
+                        )
                     ) : null;
                     var resolver = new CoplanarSurfaceResolver();
                     var pieces = new List<(StageObject Object, Mesh.Prepared? Replacement)>();
@@ -339,9 +341,10 @@ public partial class ClientStageRenderer : GameObject, IDisposable
             renderer.sky = new Sky(
                 GameSparker.GraphicsDevice,
                 settings.Sky.Snap(settings.Snap),
-                settings.Fog.Snap(settings
-                    .Snap
-            )
+                settings.Fog.Snap(
+                    settings
+                        .Snap
+                )
             );
             renderer.ground = new Ground(
                 GameSparker.GraphicsDevice,

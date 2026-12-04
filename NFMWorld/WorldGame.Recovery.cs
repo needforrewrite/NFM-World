@@ -232,7 +232,6 @@ public partial class WorldGame
         const string backupPath = "data/cfg/config.before-recovery.cfg";
 
         if (!SettingsMenu.Renderers.Contains(renderer))
-
             throw new ArgumentException("Unsupported renderer.", nameof(renderer));
         var original = TheVFS.VFS.FileExists(configPath) ? TheVFS.VFS.ReadAllText(configPath) : "";
 
@@ -247,7 +246,6 @@ public partial class WorldGame
             writer.Write(updated);
 
         if (TheVFS.VFS.ReadAllText(configPath) != updated)
-
             throw new IOException("The saved configuration could not be read back.");
         WriteStartupStatus("");
     }

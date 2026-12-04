@@ -70,19 +70,16 @@ public static class PvpRulePresetConfig
         name = name.Trim();
 
         if (!IsCustomName(name))
-
             throw new ArgumentException("Use a custom preset name of 1 to 40 characters.");
 
         var updated = presets.ToList();
         var index = previousName is null ? -1 : updated.FindIndex(preset => SameName(preset.Name, previousName));
 
         if (previousName is not null && index < 0)
-
             throw new ArgumentException("Select a saved preset to update.");
         var conflict = updated.FindIndex(preset => SameName(preset.Name, name));
 
         if (conflict >= 0 && conflict != index)
-
             throw new ArgumentException("A preset already uses that name.");
 
         var snapshot = new SavedPvpRulePreset(name, new(rules));
@@ -96,8 +93,11 @@ public static class PvpRulePresetConfig
     }
 
     private static bool IsCustomName(string? name)
-        => name is { Length: > 0 and <= 40 } && name == name.Trim() && !name.Any(char.IsControl)
-           && !SameName(name, "Custom") && !GamemodeCatalog.PvpPresets.Any(preset => SameName(preset.Label, name));
+        => name is { Length: > 0 and <= 40 }
+           && name == name.Trim()
+           && !name.Any(char.IsControl)
+           && !SameName(name, "Custom")
+           && !GamemodeCatalog.PvpPresets.Any(preset => SameName(preset.Label, name));
 
     private static bool SameName(string left, string right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 }

@@ -96,13 +96,11 @@ public sealed class PluginAssembly
             // runtime cannot instrument it, say so instead of running it unsandboxed.
 
             if (!PluginPolicy.Supported)
-
                 throw new NotSupportedException(
                     $"Plugin package '{id}' cannot be loaded: the plugin sandbox is unavailable on this platform."
                 );
 
             if (RadpackReader.Read(packagePath, RadpackType.GamemodePackage) is not RadpackGamemode gamemodePackage)
-
                 throw new InvalidDataException($"'{packagePath}' is not a gamemode package.");
 
             assemblyBytes = gamemodePackage.Assembly;

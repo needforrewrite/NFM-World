@@ -113,7 +113,8 @@ internal static class CarThumbnails
             return true;
         }
 
-        if (Users.Count > 0 && RadpackReader.IsArchiveId(id)
+        if (Users.Count > 0
+            && RadpackReader.IsArchiveId(id)
             && (archive is null ? ContentCache.IsPrepared(id) : LoadingModels.Count < MaxOnlineModelLoads))
         {
             LoadingModels.Add(id);
@@ -131,21 +132,22 @@ internal static class CarThumbnails
 
         try
         {
-            model = await Task.Run(async () =>
+            model = await Task.Run(
+                async () =>
                 {
                     if (archive is not null)
                     {
                         var prepared = await ContentCache.PrepareAsync(archive, id, AssetKind.Car, cancellation);
 
                         if (!prepared.Ok)
-
                             throw new InvalidDataException(prepared.Error);
                     }
 
                     cancellation.ThrowIfCancellationRequested();
 
                     return RadpackReader.TryReadModel(id, RadpackType.Car, out _);
-                }, cancellation
+                },
+                cancellation
             );
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -443,11 +445,12 @@ internal static class CarThumbnails
             new BufferDesc(BufferKind.Vertex, BufferUsage.Immutable, bytes.Length),
             bytes
         );
-        using var sampler = device.CreateSampler(new SamplerDesc(
-            Filter: TextureFilter.Linear,
-            AddressU: TextureAddressMode.Clamp,
-            AddressV: TextureAddressMode.Clamp
-        )
+        using var sampler = device.CreateSampler(
+            new SamplerDesc(
+                Filter: TextureFilter.Linear,
+                AddressU: TextureAddressMode.Clamp,
+                AddressV: TextureAddressMode.Clamp
+            )
         );
         cb.SetRenderTarget(target);
         cb.SetViewport(new Viewport(0, 0, width, height));

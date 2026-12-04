@@ -90,7 +90,6 @@ public sealed class ImmediateBatch3D(IGraphicsDevice device) : IGraphics3D, IDis
     public void DrawTriangles(ReadOnlySpan<Vector3> positions, ReadOnlySpan<Color> colors, ReadOnlySpan<int> indices)
     {
         if (colors.Length != positions.Length)
-
             throw new ArgumentException("colors must be the same length as positions.", nameof(colors));
 
         var translucent = false;
@@ -110,7 +109,6 @@ public sealed class ImmediateBatch3D(IGraphicsDevice device) : IGraphics3D, IDis
     public void DrawLines(ReadOnlySpan<Vector3> positions, ReadOnlySpan<Color> colors, ReadOnlySpan<int> indices)
     {
         if (colors.Length != positions.Length)
-
             throw new ArgumentException("colors must be the same length as positions.", nameof(colors));
         AddLines(positions, indices, default, colors);
     }
@@ -119,7 +117,6 @@ public sealed class ImmediateBatch3D(IGraphicsDevice device) : IGraphics3D, IDis
     private void AddLines(ReadOnlySpan<Vector3> positions, ReadOnlySpan<int> indices, Color color, ReadOnlySpan<Color> colors)
     {
         if (indices.Length % 2 != 0)
-
             throw new ArgumentException("indices length must be a multiple of 2.", nameof(indices));
         Validate(positions.Length, indices);
 
@@ -162,7 +159,6 @@ public sealed class ImmediateBatch3D(IGraphicsDevice device) : IGraphics3D, IDis
     private Batch<PositionColorVertex> ReserveTriangles(int vertexCount, ReadOnlySpan<int> indices, bool translucent)
     {
         if (indices.Length % 3 != 0)
-
             throw new ArgumentException("indices length must be a multiple of 3.", nameof(indices));
         Validate(vertexCount, indices);
 
@@ -177,7 +173,6 @@ public sealed class ImmediateBatch3D(IGraphicsDevice device) : IGraphics3D, IDis
         foreach (var index in indices)
         {
             if ((uint)index >= (uint)vertexCount)
-
                 throw new ArgumentOutOfRangeException(
                     nameof(indices),
                     $"Index {index} is out of range for {vertexCount} vertices."

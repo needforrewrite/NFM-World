@@ -1439,7 +1439,6 @@ namespace Poly2Tri
                     //}
                     //Debug.Assert(false);
                     //nodes should never be visited four times apiece (proof?), so we've probably hit a loop...crap
-
                     throw new Exception(
                         "nodes should never be visited four times apiece (proof?), so we've probably hit a loop...crap"
                     );

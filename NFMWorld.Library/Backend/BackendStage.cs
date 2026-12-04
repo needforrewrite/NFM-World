@@ -95,7 +95,6 @@ public partial class BackendStage
         catch (StageLoadException exception)
         {
             if (throwOnError)
-
                 throw;
             SentrySdk.CaptureException(exception);
             Logging.Error(
@@ -105,7 +104,6 @@ public partial class BackendStage
         catch (Exception exception)
         {
             if (throwOnError)
-
                 throw;
             SentrySdk.CaptureException(exception);
             Logging.Error($"Error in stage: {stageName}\n{exception.ToString()}");

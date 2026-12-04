@@ -218,7 +218,9 @@ public class PvpGamemode : PluginGamemode
     {
         base.Begin();
         _constraint = RaceConstraint.From(Config);
-        _physics.CarCollisionsEnabled = !IsMultiplayer || !_constraint.Racing || _constraint.Wasting
+        _physics.CarCollisionsEnabled = !IsMultiplayer
+                                        || !_constraint.Racing
+                                        || _constraint.Wasting
                                         || Config?.GetValueOrDefault("ghost_racing") is not "on";
         CurrentStage.Nlaps = PvpRules.Laps(CurrentStage, _constraint, Config);
         _fixesPerHoop = PvpRules.FixesPerHoop(Config);
@@ -390,8 +392,9 @@ public class PvpGamemode : PluginGamemode
                         crossedCar.Placement,
                         _clientTick
                     );
-                    SendServerEvent<ClientToServerEvent>(player.Info.IsBot
-                        ? new BotCheckpointEvent(player.Index, progress) : progress
+                    SendServerEvent<ClientToServerEvent>(
+                        player.Info.IsBot
+                            ? new BotCheckpointEvent(player.Index, progress) : progress
                     );
                 }
 

@@ -180,7 +180,6 @@ public class VirtualFS
     public void CreateDirectory(string path)
     {
         if (_writeRoot is null)
-
             throw new InvalidOperationException(
                 "No write destination mounted. Call MountWriteDestination first."
             );
@@ -257,7 +256,6 @@ public class VirtualFS
     public Stream OpenWrite(string path)
     {
         if (_writeRoot is null)
-
             throw new InvalidOperationException(
                 "No write destination mounted. Call MountWriteDestination first."
             );
@@ -317,14 +315,12 @@ public class VirtualFS
     private string ResolveWritePath(string path)
     {
         if (_writeRoot is null)
-
             throw new InvalidOperationException("No write destination mounted.");
 
         var fullPath = Path.GetFullPath(Path.Combine(_writeRoot, path.Replace('\\', '/')));
         var relative = Path.GetRelativePath(_writeRoot, fullPath).Replace('\\', '/');
 
         if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith("../", StringComparison.Ordinal))
-
             throw new ArgumentException("The path must stay within the write destination.", nameof(path));
 
         return fullPath;

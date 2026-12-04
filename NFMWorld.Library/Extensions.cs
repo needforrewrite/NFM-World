@@ -126,7 +126,6 @@ public static class Extensions
         public static Span2D<T> Create(Span<T> span, int height, int width)
         {
             if (height * width != span.Length)
-
                 throw new ArgumentException("Span length does not match the provided dimensions.");
 
             return Span2D<T>.DangerousCreate(ref span[0], height, width, 0);

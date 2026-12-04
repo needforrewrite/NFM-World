@@ -144,12 +144,10 @@ public static class StockCatalog
             .Distinct())
         {
             if (!music.TryGetValue(path, out var replacement))
-
                 throw new InvalidDataException($"No replacement music was provided for '{path}'.");
             ValidateMusicPath(replacement.Path);
 
             if (!packagedMusic.TryAdd(replacement.Path, replacement.Bytes))
-
                 throw new InvalidDataException($"Multiple soundtracks use the packaged path '{replacement.Path}'.");
         }
 
@@ -185,7 +183,6 @@ public static class StockCatalog
             while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
             {
                 if (enforceSizeLimit && bytes.Length + read > RadpackLimits.MaxCompressedBytes)
-
                     throw new InvalidDataException($"Music '{path}' exceeds the package size limit.");
                 bytes.Write(buffer, 0, read);
             }
@@ -205,7 +202,6 @@ public static class StockCatalog
             || normalized.Contains(':')
             || normalized.Split('/')
             .Contains(".."))
-
             throw new InvalidDataException($"Music '{path}' must be a relative path under data/music.");
     }
 

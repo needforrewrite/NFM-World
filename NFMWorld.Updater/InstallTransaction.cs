@@ -36,7 +36,6 @@ internal static class InstallTransaction
             var actual = ExistingHash(path);
 
             if (actual is not null && (previous is null || (actual != previous && actual != incoming)))
-
                 throw new InvalidDataException($"Update would overwrite a local file: {name}");
             if (actual != incoming)
                 changes.Add(new(name, actual, incoming));
@@ -60,18 +59,18 @@ internal static class InstallTransaction
             changes.Add(change);
         }
 
-        changes.Add(new(
-            InstallLayout.Manifest,
-            InstallLayout.Hash(InstallLayout.CheckedPath(root, InstallLayout.Manifest)),
-            InstallLayout.Hash(InstallLayout.CheckedPath(stage, InstallLayout.Manifest))
-        )
+        changes.Add(
+            new(
+                InstallLayout.Manifest,
+                InstallLayout.Hash(InstallLayout.CheckedPath(root, InstallLayout.Manifest)),
+                InstallLayout.Hash(InstallLayout.CheckedPath(stage, InstallLayout.Manifest))
+            )
         );
 
         var workspace = InstallLayout.CheckedPath(root, InstallLayout.Workspace, true);
 
         if (InstallLayout
             .Attributes(workspace) is not null)
-
             throw new IOException($"Move the existing update workspace aside: {workspace}");
         Directory.CreateDirectory(workspace);
         var journal = InstallLayout.CheckedPath(root, InstallLayout.Journal);
@@ -105,7 +104,6 @@ internal static class InstallTransaction
             );
 
             if (recovery.Length > InstallLayout.MaxJournal)
-
                 throw new InvalidDataException("Update journal is too large.");
 
             using (var file = new FileStream(journal, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -205,7 +203,6 @@ internal static class InstallTransaction
             var path = InstallLayout.CheckedPath(root, change.Path);
 
             if (ExistingHash(path) != expected)
-
                 throw new IOException($"File changed during update: {change.Path}");
 
             return path;
@@ -241,7 +238,6 @@ internal static class InstallTransaction
         }
 
         if (InstallLayout.Hash(target) != expected)
-
             throw new IOException($"File changed while staging: {source}");
         if (!OperatingSystem.IsWindows())
             File.SetUnixFileMode(target, File.GetUnixFileMode(source) & (UnixFileMode)511);

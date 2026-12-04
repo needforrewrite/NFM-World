@@ -1787,7 +1787,6 @@ public class SettingsMenu()
         name = CameraPreset.ValidateCustomName(name);
 
         if (_cameraPresets.Any(p => p.Name != replaceName && p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
-
             throw new ArgumentException("A camera preset with this name already exists.");
         var preset = CurrentCamera(name);
 
@@ -1798,7 +1797,6 @@ public class SettingsMenu()
             var index = _cameraPresets.FindIndex(p => p.Name == replaceName);
 
             if (index < 0)
-
                 throw new ArgumentException("Choose a custom preset to update.");
             _cameraPresets[index] = preset;
         }
@@ -1811,7 +1809,6 @@ public class SettingsMenu()
     public static void RemoveCameraPreset(string name)
     {
         if (_cameraPresets.RemoveAll(p => p.Name == name) == 0)
-
             throw new ArgumentException("Only custom presets can be removed.");
         if (_cameraPresetName == name)
             _cameraPresetName = "";

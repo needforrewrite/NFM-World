@@ -25,7 +25,8 @@ public static class StockAssetIndex
             export = Directory.CreateTempSubdirectory("nfmw-stock-");
             var result = await validator.RunAsync("stock-catalog", [export.FullName], ct);
 
-            if (!result.Ok || result.Output is not { ValueKind: JsonValueKind.Object } output
+            if (!result.Ok
+                || result.Output is not { ValueKind: JsonValueKind.Object } output
                 || !output.TryGetProperty("entries", out var manifest))
             {
                 logger.LogWarning("Could not export stock assets: {Error}", result.Error ?? "Missing catalog manifest");
@@ -74,7 +75,8 @@ public static class StockAssetIndex
         foreach (var entry in entries.DistinctBy(entry => entry.Hash))
         {
             if (entry.Kind is not (AssetKind.Car or AssetKind.Stage)
-                || !ContentHashes.TryResolve(entry.Hash, out var hash) || entry.Hash != hash)
+                || !ContentHashes.TryResolve(entry.Hash, out var hash)
+                || entry.Hash != hash)
 
                 continue;
 
@@ -87,7 +89,6 @@ public static class StockAssetIndex
             var bytes = await File.ReadAllBytesAsync(Path.Combine(export, hash), ct);
 
             if (StockCatalog.HashOf(bytes) != hash)
-
                 throw new InvalidDataException($"Stock package '{entry.Id}' did not match its catalog hash.");
 
             var stored = await storage.PutAsync(bytes, ct);

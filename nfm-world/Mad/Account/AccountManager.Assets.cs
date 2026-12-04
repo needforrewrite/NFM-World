@@ -49,10 +49,8 @@ public sealed partial class AccountManager
     internal async Task<byte[]> DownloadOwnedAssetAsync(OwnedAsset asset, CancellationToken ct)
     {
         if (ActiveAccount is not { } account)
-
             throw new InvalidOperationException("Sign in to import one of your uploads.");
         if (asset.SizeBytes is <= 0 or > RadpackLimits.MaxCompressedBytes)
-
             throw new InvalidDataException("The upload exceeds the model or stage size limit.");
 
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_baseUri, $"assets/mine/{asset.Id}/content"));
@@ -72,7 +70,6 @@ public sealed partial class AccountManager
                     var publishedBytes = await archive.DownloadAsync(asset.ContentHash, (int)asset.SizeBytes, ct);
 
                     if (publishedBytes.Length != asset.SizeBytes)
-
                         throw new InvalidDataException("The upload changed. Browse your uploads again to refresh the list.");
 
                     return publishedBytes;
@@ -94,7 +91,6 @@ public sealed partial class AccountManager
         response.EnsureSuccessStatusCode();
 
         if (response.Content.Headers.ContentLength is { } size && size != asset.SizeBytes)
-
             throw new InvalidDataException("The upload changed. Browse your uploads again to refresh the list.");
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
@@ -108,7 +104,6 @@ public sealed partial class AccountManager
                 asset.ContentHash,
                 StringComparison.OrdinalIgnoreCase
             ))
-
             throw new InvalidDataException("The upload changed. Browse your uploads again to refresh the list.");
 
         return bytes;
@@ -165,7 +160,6 @@ public sealed partial class AccountManager
             using var response = await _http.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
-
                 throw new HttpRequestException(await ReadErrorAsync(response, assetRequest: true), null, response.StatusCode);
 
             var body = await response.Content.ReadFromJsonAsync(AccountJsonContext.Default.JsonElement);

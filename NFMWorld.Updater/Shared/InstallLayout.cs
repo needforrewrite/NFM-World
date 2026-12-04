@@ -28,7 +28,6 @@ internal static class InstallLayout
     internal static void ValidateRelative(string path)
     {
         if (path.Length > 1024)
-
             throw new InvalidDataException("Package path is too long.");
 
         foreach (var part in path.Split('/'))
@@ -39,7 +38,6 @@ internal static class InstallLayout
                 || part.Any(
                     c => char.IsControl(c) || "\\:<>\"|?*".Contains(c)
                 ))
-
                 throw new InvalidDataException($"Unsafe package path: {path}");
             var stem = part.Split('.')[0].TrimEnd().ToUpperInvariant();
 
@@ -51,7 +49,6 @@ internal static class InstallLayout
                             StringComparison.Ordinal
                         ))
                     && "0123456789¹²³".Contains(stem[3])))
-
                 throw new InvalidDataException($"Reserved package path: {path}");
         }
     }
@@ -75,13 +72,11 @@ internal static class InstallLayout
             || (OperatingSystem.IsWindows()
                 && (input.Length < 3 || !char.IsAsciiLetter(input[0]) || input[1] != ':' || input.AsSpan(2).Contains(':')))
             || input.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(p => p is "." or ".."))
-
             throw new InvalidDataException("Expected an absolute local game installation path.");
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(input));
         var volume = Path.GetPathRoot(full)!;
 
         if (full == volume || (OperatingSystem.IsWindows() && new DriveInfo(volume).DriveType is DriveType.Network))
-
             throw new InvalidDataException("Expected an existing local game installation directory.");
         var parts = full[volume.Length..].Split(Path.DirectorySeparatorChar);
         var current = volume;
@@ -93,7 +88,6 @@ internal static class InstallLayout
             var info = new DirectoryInfo(Path.Combine(current, parts[i]));
 
             if (!info.Exists)
-
                 throw new InvalidDataException("Game installation directory does not exist.");
 
             if (info.Attributes.HasFlag(FileAttributes.ReparsePoint))
@@ -101,7 +95,6 @@ internal static class InstallLayout
                 // Only resolve OS/user parent aliases before establishing the root, never links below it.
 
                 if (i == parts.Length - 1)
-
                     throw new InvalidDataException("Game installation is a linked directory.");
                 current = info.ResolveLinkTarget(true)?.FullName
                           ?? throw new InvalidDataException("Cannot resolve install parent.");
@@ -110,7 +103,6 @@ internal static class InstallLayout
                     && (current.Length < 3
                         || current[1] != ':'
                         || new DriveInfo(Path.GetPathRoot(current)!).DriveType is DriveType.Network))
-
                     throw new InvalidDataException("Game installation must be local.");
             }
             else
@@ -151,7 +143,6 @@ internal static class InstallLayout
         }
 
         if (!IsWithin(root, Path.GetFullPath(current)))
-
             throw new InvalidDataException("Package path escapes the installation.");
 
         return current;
@@ -162,7 +153,6 @@ internal static class InstallLayout
         if ((attrs & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0
             || attrs.HasFlag(FileAttributes.Directory)
             != directory)
-
             throw new InvalidDataException($"Unexpected file type or link: {path}");
     }
 
@@ -182,13 +172,11 @@ internal static class InstallLayout
         using var stream = File.OpenRead(path);
 
         if (stream.Length > limit)
-
             throw new InvalidDataException("Update metadata is too large.");
         var bytes = new byte[(int)stream.Length];
         stream.ReadExactly(bytes);
 
         if (stream.ReadByte() >= 0)
-
             throw new InvalidDataException("Update metadata changed while reading.");
 
         return JsonSerializer.Deserialize(bytes, type) ?? throw new InvalidDataException("Missing update metadata.");
@@ -203,7 +191,6 @@ internal static class InstallLayout
             || manifest.Rid != rid
             || ReleaseChannel.ParseTag(tag) is null
             || ReleaseChannel.AssetName(rid) is null)
-
             throw new InvalidDataException("Installation manifest does not match the game release.");
         var names = new PackagePaths();
 
@@ -213,7 +200,6 @@ internal static class InstallLayout
                 || path.Equals(Manifest, StringComparison.OrdinalIgnoreCase)
                 || !ReleaseChannel.IsHash(hash)
                 || hash.Any(c => c is >= 'A' and <= 'F'))
-
                 throw new InvalidDataException($"Invalid package inventory entry: {path}");
             names.Add(path, false);
         }
@@ -222,7 +208,6 @@ internal static class InstallLayout
 
             if (!manifest.Files
                 .ContainsKey(marker))
-
                 throw new InvalidDataException($"Missing game installation marker: {marker}");
 
         return manifest;
@@ -237,7 +222,6 @@ internal static class InstallLayout
             if (Hash(CheckedPath(root, marker))
                 != manifest
                 .Files[marker])
-
                 throw new InvalidDataException($"Game installation marker was modified: {marker}");
 
         return manifest;
@@ -253,7 +237,6 @@ internal static class InstallLayout
             root,
             CanonicalRoot(temp)
         ))
-
             throw new IOException("The temporary directory is inside the game installation.");
 
         return Directory.CreateTempSubdirectory(prefix);
@@ -267,7 +250,6 @@ internal static class InstallLayout
         );
 
         if (string.IsNullOrEmpty(local))
-
             throw new IOException("Local application data directory is unavailable.");
         var ancestor = local;
         while (!Directory.Exists(ancestor))
@@ -284,14 +266,12 @@ internal static class InstallLayout
         dir = Path.GetFullPath(dir);
 
         if (IsWithin(root, dir))
-
             throw new IOException("Updater state directory is inside the game installation.");
         var relative = Path.GetRelativePath(CanonicalRoot(ancestor), dir).Replace(Path.DirectorySeparatorChar, '/');
         _ = CheckedPath(CanonicalRoot(ancestor), relative, directory: true);
         Directory.CreateDirectory(dir);
 
         if (IsWithin(root, CanonicalRoot(dir)))
-
             throw new IOException("Updater state directory is inside the game installation.");
 
         return Path.Combine(dir, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Key(root)))));
@@ -313,7 +293,6 @@ internal static class InstallLayout
         }
 
         if (Attributes(path) is not { } attrs)
-
             throw new IOException("Updater lock file is missing.");
         RejectType(path, attrs, false);
 
@@ -330,7 +309,6 @@ internal static class InstallLayout
         var journal = ReadJson(journalPath, UpdateJson.Default.UpdateJournal, MaxJournal);
 
         if (journal.NewTag != tag || journal.Entries is not { Length: > 0 and <= 2 * MaxEntries + 1 })
-
             throw new InvalidDataException("An update was interrupted.");
         var manifest = VerifyInstall(root, tag, rid);
         var names = new PackagePaths();
@@ -338,7 +316,6 @@ internal static class InstallLayout
         foreach (var entry in journal.Entries)
         {
             if (Protected(entry.Path))
-
                 throw new InvalidDataException("Invalid update journal.");
             names.Add(entry.Path, false);
 
@@ -348,7 +325,6 @@ internal static class InstallLayout
             var path = CheckedPath(root, entry.Path);
 
             if (manifest.Files.TryGetValue(entry.Path, out var hash) ? Hash(path) != hash : Attributes(path) is not null)
-
                 throw new InvalidDataException("An update was interrupted.");
         }
     }
@@ -372,7 +348,6 @@ internal sealed class PackagePaths
 
         if (_paths.TryGetValue(key, out var old)
             && (old.Path != path || old.Directory != directory || (old.Explicit && explicitEntry)))
-
             throw new InvalidDataException($"Conflicting package path: {path}");
         if (explicitEntry || !_paths.ContainsKey(key))
             _paths[key] = (path, directory, explicitEntry);

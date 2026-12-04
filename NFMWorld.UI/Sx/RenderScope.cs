@@ -19,7 +19,6 @@ public sealed class RenderScope : IDisposable
     public T Own<T>(T resource) where T : IDisposable
     {
         if (_disposed)
-
             throw new ObjectDisposedException(nameof(RenderScope));
 
         _resources.Add(resource);

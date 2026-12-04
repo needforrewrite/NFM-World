@@ -550,7 +550,8 @@ public class ModelEditorPhase : BasePhase
             {
                 model = RadParser.ParseRad(text, "editing");
 
-                if (tab.ModelType == ModelEditorTab.ModelTypeEnum.Car && !HasFlipy(text)
+                if (tab.ModelType == ModelEditorTab.ModelTypeEnum.Car
+                    && !HasFlipy(text)
                     && CarModelMeasurements.DetectFlipy(model) is { } flipy)
                 {
                     model.Stats = model.Stats with { Flipy = flipy };
@@ -680,20 +681,21 @@ public class ModelEditorPhase : BasePhase
         var path = $"data/models/user/{category}/{name}.rad";
 
         if (File.Exists(path))
-
             throw new IOException($"A local model named '{name}' already exists. Enter another model name to import a copy.");
 
         var source = await Task.Run(() =>
             {
                 using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
                 var text = bytes.AsSpan().StartsWith("RAD"u8)
-                ? RadModelSource.Write(((RadpackRad3d)RadpackReader.Read(
-                    bytes,
-                    asset.Name,
-                    type,
-                    RadpackLimits.MaxCompressedBytes,
-                    RadpackLimits.MaxDecompressedBytes
-                )).Rad, isCar
+                ? RadModelSource.Write(
+                    ((RadpackRad3d)RadpackReader.Read(
+                        bytes,
+                        asset.Name,
+                        type,
+                        RadpackLimits.MaxCompressedBytes,
+                        RadpackLimits.MaxDecompressedBytes
+                    )).Rad,
+                    isCar
                 )
                 : reader.ReadToEnd();
                 ParseEditedModel(text, ModelTypeForPath(path));
@@ -723,7 +725,6 @@ public class ModelEditorPhase : BasePhase
         RefreshUserModels();
 
         if (await LoadModelAsync(path, openInNewTab: true) is { } error)
-
             throw new InvalidOperationException(error);
     }
 
@@ -2289,7 +2290,8 @@ public class ModelEditorPhase : BasePhase
     internal static Rad3d ParseEditedModel(string text, ModelEditorTab.ModelTypeEnum type, string name = "editing")
     {
         var model = RadParser.ParseRad(text, name);
-        if (type == ModelEditorTab.ModelTypeEnum.Car && !HasFlipy(text)
+        if (type == ModelEditorTab.ModelTypeEnum.Car
+            && !HasFlipy(text)
             && CarModelMeasurements.DetectFlipy(model) is { } flipy)
             model.Stats = model.Stats with { Flipy = flipy };
 

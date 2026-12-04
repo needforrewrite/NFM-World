@@ -67,20 +67,17 @@ internal static class ReleaseChannel
         const int limit = 1 << 20;
 
         if (result.Content.Headers.ContentLength > limit)
-
             throw new InvalidDataException("Release response is too large.");
         await using var body = await result.Content.ReadAsStreamAsync(deadline.Token);
         var bytes = new byte[limit + 1];
         var length = await body.ReadAtLeastAsync(bytes, bytes.Length, false, deadline.Token);
 
         if (length > limit)
-
             throw new InvalidDataException("Release response is too large.");
         var release = JsonSerializer.Deserialize(bytes.AsSpan(0, length), UpdateJson.Default.GitHubRelease)
                       ?? throw new InvalidDataException("Missing release metadata.");
 
         if (release.Draft is null || release.Prerelease is null || release.Tag is null)
-
             throw new InvalidDataException("Incomplete release metadata.");
 
         if (release.Draft.Value || release.Prerelease.Value || ParseTag(release.Tag) is not { } latest || latest <= installed)
@@ -93,7 +90,6 @@ internal static class ReleaseChannel
             || asset.Url != url
             || !digest.StartsWith("sha256:", StringComparison.Ordinal)
             || !IsHash(digest.AsSpan(7)))
-
             throw new InvalidDataException("This release has no verified download for your platform.");
 
         return new ReleaseCandidate(release.Tag, new Uri(url), asset.Size, digest[7..].ToLowerInvariant());

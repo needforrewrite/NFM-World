@@ -13,7 +13,6 @@ namespace NFMWorld.PhysicsFS
         public ZipFS(string zipPath)
         {
             if (!File.Exists(zipPath))
-
                 throw new FileNotFoundException($"Zip file not found: {zipPath}");
 
             _archive = ZipFile.OpenRead(zipPath);

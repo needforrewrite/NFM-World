@@ -109,7 +109,6 @@ public static class AudioDecoder
     private static DecodeResult DecodeOgg(Stream stream)
     {
         if (OperatingSystem.IsBrowser())
-
             throw new NotSupportedException("Ogg decoding needs libsndfile, which is not part of the browser build.");
 
         using var reader = new SoundFileReader(stream);
@@ -127,7 +126,6 @@ public static class AudioDecoder
     private static DecodeResult DecodeOpus(Stream stream)
     {
         if (OperatingSystem.IsBrowser())
-
             throw new NotSupportedException("Opus decoding needs libsndfile, which is not part of the browser build.");
 
         using var reader = new SoundFileReader(stream);
@@ -138,7 +136,6 @@ public static class AudioDecoder
     private static DecodeResult DecodeAiff(Stream stream)
     {
         if (OperatingSystem.IsBrowser())
-
             throw new NotSupportedException("AIFF decoding needs libsndfile, which is not part of the browser build.");
 
         using var reader = new AiffFileReader(stream);

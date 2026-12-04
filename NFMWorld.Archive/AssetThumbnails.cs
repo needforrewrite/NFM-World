@@ -41,7 +41,6 @@ public sealed class AssetThumbnails(FileStorage storage)
         if (webp.Length is < 12 or > MaxBytes
             || !webp.AsSpan(0, 4).SequenceEqual("RIFF"u8)
             || !webp.AsSpan(8, 4).SequenceEqual("WEBP"u8))
-
             throw new InvalidDataException("Invalid WebP thumbnail.");
 
         var revision = asset.Type == AssetType.Stage && stageRevision == StageRevision ? StageRevision : BaseRevision;
@@ -75,9 +74,14 @@ public sealed class AssetThumbnails(FileStorage storage)
         var frameTag = BinaryPrimitives.ReadUInt32LittleEndian(webp[20..]) & 0x00ffffff;
 
         return BinaryPrimitives.ReadUInt32LittleEndian(webp[4..]) == webp.Length - 8
-               && chunkSize >= 10 && chunkSize <= MaxBytes && chunkSize + (chunkSize & 1u) == webp.Length - 20
-               && (frameTag & 17u) == 16u && (frameTag >> 5) <= chunkSize - 10
-               && webp[23] == 0x9d && webp[24] == 0x01 && webp[25] == 0x2a
+               && chunkSize >= 10
+               && chunkSize <= MaxBytes
+               && chunkSize + (chunkSize & 1u) == webp.Length - 20
+               && (frameTag & 17u) == 16u
+               && (frameTag >> 5) <= chunkSize - 10
+               && webp[23] == 0x9d
+               && webp[24] == 0x01
+               && webp[25] == 0x2a
                && BinaryPrimitives.ReadUInt16LittleEndian(webp[26..]) == 480
                && BinaryPrimitives.ReadUInt16LittleEndian(webp[28..]) == 270;
     }
@@ -101,7 +105,8 @@ public sealed class AssetThumbnails(FileStorage storage)
         var asset = await db.Assets.Listed().AsNoTracking()
             .FirstOrDefaultAsync(row => row.Id == id && row.ContentHash == hash, ct);
 
-        if (asset is null || AssetPreview.Mode(asset.Type) is null
+        if (asset is null
+            || AssetPreview.Mode(asset.Type) is null
             || revision != BaseRevision && asset.Type != AssetType.Stage)
 
             return Results.NotFound();

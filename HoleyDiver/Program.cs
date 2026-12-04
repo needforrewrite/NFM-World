@@ -25,7 +25,6 @@ public class PolygonTriangulator
     )
     {
         if (vertices == null || vertices.Count < 3)
-
             throw new ArgumentException("Must have at least 3 vertices");
 
         Vector3 centroid = ComputeCentroid(vertices);

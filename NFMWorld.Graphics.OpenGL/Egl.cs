@@ -183,14 +183,12 @@ internal static class Egl
                 display = GetAngleDisplay(egl, selection);
 
                 if (display == 0)
-
                     throw new InvalidOperationException(
                         $"eglGetPlatformDisplay returned no display for {selection.Describe()} "
                         + $"(EGL error {ErrorText(egl)})."
                     );
 
                 if (!egl.Initialize(display, out var major, out var minor))
-
                     throw new InvalidOperationException(
                         $"eglInitialize failed for {selection.Describe()} (EGL error {ErrorText(egl)}). "
                         + "This is what an unavailable backend looks like: ANGLE's Vulkan platform needs "
@@ -217,14 +215,12 @@ internal static class Egl
                 Span<int> configCount = stackalloc int[1];
 
                 if (!egl.ChooseConfig(display, configAttribs, configs, 1, configCount) || configCount[0] < 1)
-
                     throw new InvalidOperationException($"eglChooseConfig found no ES3 config (EGL error {ErrorText(egl)}).");
                 var config = configs[0];
 
                 context = egl.CreateContext(display, config, 0, [(int)EGLEnum.ContextClientVersion, 3, (int)EGLEnum.None]);
 
                 if (context == 0)
-
                     throw new InvalidOperationException($"eglCreateContext failed (EGL error {ErrorText(egl)}).");
 
                 surface = egl.CreatePbufferSurface(
@@ -234,7 +230,6 @@ internal static class Egl
                 );
 
                 if (surface == 0)
-
                     throw new InvalidOperationException($"eglCreatePbufferSurface failed (EGL error {ErrorText(egl)}).");
 
                 var result = new Context(egl, glContext)
@@ -343,7 +338,6 @@ internal static class Egl
             );
 
             if (surface == 0)
-
                 throw new InvalidOperationException(
                     $"eglCreatePbufferSurface failed for {width}x{height} (EGL error {ErrorText(_egl)})."
                 );

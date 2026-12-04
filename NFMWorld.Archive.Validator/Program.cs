@@ -128,7 +128,6 @@ public static class Program
             var stock = StockCatalog.Find(AppContext.BaseDirectory, kind, id);
 
             if (stock is null || stock.Hash != path["stock:".Length..])
-
                 throw new InvalidDataException(
                     $"The server's shipped {kind.ToString().ToLowerInvariant()} '{id}' does not match this recording."
                 );

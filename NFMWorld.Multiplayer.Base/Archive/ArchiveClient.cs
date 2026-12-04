@@ -114,7 +114,6 @@ public sealed class ArchiveClient
     public async Task<bool> ReportMatchAsync(MatchReport report, CancellationToken ct)
     {
         if (_keyId is null || _secret is null)
-
             throw new InvalidOperationException("This archive client has no server key; it cannot report results.");
 
         var body = JsonSerializer.SerializeToUtf8Bytes(report, JsonSerializerOptions.Web);
@@ -147,7 +146,6 @@ public sealed class ArchiveClient
     public async Task<(bool Ok, string? Error)> ModerateAsync(ModerationEvent request, CancellationToken ct)
     {
         if (_keyId is null || _secret is null)
-
             throw new InvalidOperationException("This archive client has no server key; it cannot moderate.");
 
         var body = JsonSerializer.SerializeToUtf8Bytes(request, JsonSerializerOptions.Web);

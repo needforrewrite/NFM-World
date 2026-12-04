@@ -19,12 +19,10 @@ public static class OpusTrackEncoder
         int channels = (int)decoded.Channels;
 
         if (channels is not (1 or 2) || decoded.SampleRate <= 0)
-
             throw new ArgumentException("Unsupported PCM format.", nameof(decoded));
         var pcm = decoded.PcmData.AsSpan(0, decoded.PcmData.Count);
 
         if (pcm.Length == 0 || pcm.Length % (channels * sizeof(short)) != 0)
-
             throw new ArgumentException("PCM must contain complete, non-empty 16-bit sample frames.", nameof(decoded));
 
         // Instantiate the managed encoder directly: the factory may probe a native library, which

@@ -102,18 +102,18 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
 
             operation.Report("Downloading the asset…");
 #if !NFMW_PREVIEW
-            var bytes = editorSource ?? await Client.DownloadAsync(
-                hash,
-                RadpackLimits.MaxCompressedBytes,
-                _cancellation.Token,
-                _request.Thumbnail
-            );
+            var bytes = editorSource
+                        ?? await Client.DownloadAsync(
+                            hash,
+                            RadpackLimits.MaxCompressedBytes,
+                            _cancellation.Token,
+                            _request.Thumbnail
+                        );
 #else
             var bytes = editorSource ?? await DownloadVerifiedAsync(hash);
 #endif
 
             if (editorSource is not null && ContentHashes.Of(editorSource) != hash)
-
                 throw new InvalidDataException("The stage has changed since the editor opened.");
             await LoadingWork.NextFrame;
 
@@ -144,7 +144,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
                 );
 
                 if (stage is not RadpackStage track)
-
                     throw new InvalidDataException("The radpack carries no stage.");
 
                 await LoadingWork.NextFrame;
@@ -167,7 +166,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
             );
 
             if (asset is not RadpackRad3d model)
-
                 throw new InvalidDataException("The radpack carries no model.");
 
             await LoadingWork.NextFrame;
@@ -205,11 +203,9 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         var bytes = await Downloader(hash, _request.ArchiveUrl, _cancellation.Token);
 
         if (bytes.Length > RadpackLimits.MaxCompressedBytes)
-
             throw new InvalidDataException($"Asset is larger than {RadpackLimits.MaxCompressedBytes} bytes.");
 
         if (!string.Equals(ContentHashes.Of(bytes), hash, StringComparison.OrdinalIgnoreCase))
-
             throw new InvalidDataException("The downloaded asset's hash does not match the requested one.");
 
         return bytes;
@@ -255,7 +251,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
             || bytes[1] != 'A'
             || bytes[2] != 'D'
             || bytes[3] > (byte)RadpackType.Max)
-
             throw new InvalidDataException("The download is not a radpack.");
 
         return (RadpackType)bytes[3];
@@ -275,7 +270,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
             return ArchivePreviewMode.Stage;
 
         if (_request.Mode == ArchivePreviewMode.Auto)
-
             throw new InvalidDataException($"A {kind} radpack has nothing to show.");
 
         throw new InvalidDataException(
@@ -429,9 +423,12 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
             {
                 var vertices = polygon.Vertices;
 
-                if (!float.IsFinite(vertices[0].X) || !float.IsFinite(vertices[0].Y)
-                    || !float.IsFinite(vertices[1].X) || !float.IsFinite(vertices[1].Y)
-                    || !float.IsFinite(vertices[2].X) || !float.IsFinite(vertices[2].Y))
+                if (!float.IsFinite(vertices[0].X)
+                    || !float.IsFinite(vertices[0].Y)
+                    || !float.IsFinite(vertices[1].X)
+                    || !float.IsFinite(vertices[1].Y)
+                    || !float.IsFinite(vertices[2].X)
+                    || !float.IsFinite(vertices[2].Y))
 
                     continue;
 
