@@ -173,37 +173,9 @@ internal sealed class GarageController
 
     private void CarsKey(Key key)
     {
-        if (GarageView.NavigatingCategories.Value)
+        if (key == Key.Tab)
         {
-            switch (key)
-            {
-                case Key.Left:
-                    MoveCategory(-1);
-
-                    break;
-                case Key.Right:
-                    MoveCategory(1);
-
-                    break;
-                case Key.Down:
-                case Key.Enter:
-                    GarageView.NavigatingCategories.Value = false;
-                    if (!VisibleCars().Any(car => car.FileName == CurrentIdentity()))
-                        MoveSelection(0);
-
-                    break;
-                case Key.Up:
-                    GarageView.NavigatingCategories.Value = false;
-                    var last = VisibleCars().LastOrDefault();
-                    if (last is not null)
-                        SelectCar(last.Collection, last.FileName);
-
-                    break;
-                case Key.Escape:
-                    GarageView.NavigatingCategories.Value = false;
-
-                    break;
-            }
+            MoveCategory(1);
 
             return;
         }
@@ -877,13 +849,6 @@ internal sealed class GarageController
             .SelectMany(collection => collection.Cars.Chunk(GarageView.GridColumns))
             .ToArray();
         var row = Array.FindIndex(rows, cars => cars.Any(car => car.FileName == CurrentIdentity()));
-
-        if (delta < 0 && row <= 0)
-        {
-            GarageView.NavigatingCategories.Value = true;
-
-            return;
-        }
 
         if (rows.Length == 0)
 
