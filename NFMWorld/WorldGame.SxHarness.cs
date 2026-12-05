@@ -1669,8 +1669,6 @@ public partial class WorldGame
                 NFMWorldLibrary.Files.SavedTimeTrial.CURRENT_VERSION,
                 recording
             ),
-            new string('a', 64),
-            new string('b', 64),
             "harness"
         );
 
