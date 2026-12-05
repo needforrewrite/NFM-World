@@ -1409,7 +1409,7 @@ public partial class CarPhysics
                         {
                             if (LeftComponent == 0)
                             {
-                                LeftComponent = 5 * Stat.Airs * _tickRate;
+                                LeftComponent = 5 * Stat.Airs;
                             }
 
                             if (LeftComponent < 20)
@@ -1434,7 +1434,7 @@ public partial class CarPhysics
                         {
                             if (RightComponent == 0)
                             {
-                                RightComponent = 5 * Stat.Airs * _tickRate;
+                                RightComponent = 5 * Stat.Airs;
                             }
 
                             if (RightComponent < 20)
@@ -1459,7 +1459,7 @@ public partial class CarPhysics
                         {
                             if (UpComponent == 0)
                             {
-                                UpComponent = 5 * Stat.Airs * _tickRate;
+                                UpComponent = 5 * Stat.Airs;
                             }
 
                             if (UpComponent < 20)
@@ -1484,7 +1484,7 @@ public partial class CarPhysics
                         {
                             if (DownComponent == 0)
                             {
-                                DownComponent = 5 * Stat.Airs * _tickRate;
+                                DownComponent = 5 * Stat.Airs;
                             }
 
                             if (DownComponent < 20)

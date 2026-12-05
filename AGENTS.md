@@ -1395,7 +1395,7 @@ and sits on these operators, so it is only close to its upstream behaviour (seve
 quaternion because `SinPrecise`/`CosPrecise` are the fork's low-order versions); NFMW uses none of that layer.
 `FromDecimal`, `MulPrecise`, `TryGetMagnitude` and the `Wide*` types are the exact routes. A run of the validator's
 `tt-sim` against a downloaded replay (`/tt/replay/{id}`) and the stock catalog is the end-to-end check that a bump kept
-replays valid. `SavedTimeTrial.CURRENT_VERSION` is 12 because of this restoration.
+replays valid. `SavedTimeTrial.CURRENT_VERSION` became 12 because of this restoration.
 
 ## Testing
 
