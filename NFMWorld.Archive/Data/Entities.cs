@@ -481,6 +481,8 @@ public sealed class AssetListEntry
     public StockAsset? StockAsset { get; set; }
 
     public int Position { get; set; }
+    public int? LapCount { get; set; }
+    public bool DisableSpecialStageProperties { get; set; }
 }
 
 public sealed class StockAsset

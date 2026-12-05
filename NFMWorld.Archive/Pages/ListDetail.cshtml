@@ -42,6 +42,14 @@ else
                             {
                                 @member.Name
                             }
+                            @if (member.LapCount is { } lapCount)
+                            {
+                                <div class="muted">@lapCount @(lapCount == 1 ? "lap" : "laps")</div>
+                            }
+                            @if (member.DisableSpecialStageProperties)
+                            {
+                                <div class="muted">Special properties disabled</div>
+                            }
                         </td>
                         <td>@(member.Author ?? "Unknown")</td>
                         <td>@member.Type</td>

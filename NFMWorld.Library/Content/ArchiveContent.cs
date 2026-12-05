@@ -22,7 +22,9 @@ public sealed record RemoteAsset(
     bool Eligible,
     bool AuthorVerified = false,
     IReadOnlyList<string>? Tags = null,
-    string? StockGameId = null
+    string? StockGameId = null,
+    int? LapCount = null,
+    bool DisableSpecialStageProperties = false
 )
 {
     public string? AuthorByline => string.IsNullOrWhiteSpace(Author) ? null : AuthorVerified ? $"{Author} ✓" : Author;
@@ -30,7 +32,13 @@ public sealed record RemoteAsset(
 
 public sealed record RemoteAssetPage(IReadOnlyList<RemoteAsset> Items, int? NextCursor);
 
-public sealed record ArchiveListReference(string ContentHash, string? StockGameId);
+/// <summary>A null lap count uses the stage default. Special properties include stage physics and aerial mode.</summary>
+public sealed record ArchiveListReference(
+    string ContentHash,
+    string? StockGameId,
+    int? LapCount = null,
+    bool DisableSpecialStageProperties = false
+);
 
 /// <summary>
 /// One public content list. <see cref="ContentHashes"/> is empty unless the request asked for
@@ -216,12 +224,8 @@ public sealed class ArchiveContentClient : IDisposable
                     item.TryGetProperty("count", out var count) ? count.GetInt32() : 0,
                     hashes,
                     item.TryGetProperty("members", out var members) && members.ValueKind == JsonValueKind.Array
-                        ? members.EnumerateArray().Select(member => new ArchiveListReference(
-                                member.GetProperty("contentHash").GetString() ?? "",
-                                member.TryGetProperty("stockGameId", out var gameId) && gameId.ValueKind == JsonValueKind.String
-                                    ? gameId.GetString() : null
-                            )
-                        ).ToArray() : null
+                        ? members.EnumerateArray().Select(ReadListReference).ToArray()
+                        : null
                 )
             );
         }
@@ -247,12 +251,13 @@ public sealed class ArchiveContentClient : IDisposable
 
         foreach (var item in body.GetProperty("items").EnumerateArray())
         {
+            var member = ReadListReference(item);
             items.Add(
                 new RemoteAsset(
                     item.GetProperty("id").GetInt32(),
                     item.GetProperty("name").GetString() ?? "",
                     item.GetProperty("type").GetString() ?? "",
-                    item.GetProperty("contentHash").GetString() ?? "",
+                    member.ContentHash,
                     item.TryGetProperty("sizeBytes", out var size) ? size.GetInt64() : 0,
                     item.TryGetProperty("description", out var description)
                                                                                        && description.ValueKind
@@ -264,14 +269,25 @@ public sealed class ArchiveContentClient : IDisposable
                         ? author.GetString()
                         : null,
                     true,
-                    StockGameId: item.TryGetProperty("stockGameId", out var stockGameId)
-                          && stockGameId.ValueKind == JsonValueKind.String ? stockGameId.GetString() : null
+                    StockGameId: member.StockGameId,
+                    LapCount: member.LapCount,
+                    DisableSpecialStageProperties: member.DisableSpecialStageProperties
                 )
             );
         }
 
         return items;
     }
+
+    private static ArchiveListReference ReadListReference(JsonElement member)
+        => new(
+            member.GetProperty("contentHash").GetString() ?? "",
+            member.TryGetProperty("stockGameId", out var gameId) && gameId.ValueKind == JsonValueKind.String
+                ? gameId.GetString() : null,
+            member.TryGetProperty("lapCount", out var laps) && laps.ValueKind == JsonValueKind.Number
+                ? laps.GetInt32() : null,
+            member.TryGetProperty("disableSpecialStageProperties", out var disabled) && disabled.ValueKind == JsonValueKind.True
+        );
 
     /// <summary>Metadata for one public asset, used to decide eligibility before downloading.</summary>
     public async Task<RemoteAsset?> MetadataAsync(string hash, CancellationToken ct)

@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using NFMWorld.Archive.Data;
+using NFMWorldLibrary;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Radpack;
@@ -313,6 +314,7 @@ public class AssetListTests
         Assert.IsNull(members[1].AssetId);
         Assert.AreEqual(3, members[1].Position);
         Assert.AreEqual("nfmm/test", members[1].StockAsset!.GameId);
+        Assert.IsTrue(members.All(entry => entry.LapCount is null && !entry.DisableSpecialStageProperties));
         Assert.AreEqual(1, await db.Assets.CountAsync());
     }
 
@@ -411,6 +413,73 @@ public class AssetListTests
         detail = await anonymous.GetFromJsonAsync<JsonElement>($"/api/lists/{id}");
         names = detail.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("name").GetString()).ToArray();
         CollectionAssert.AreEqual(new[] { "Second car" }, names);
+    }
+
+    [TestMethod]
+    public async Task StageSettings_AreScopedToOneListAndAvailableToPlaylistClients()
+    {
+        using var factory = new ArchiveAppFactory();
+        var (admin, _) = await SignedInClient(factory, "stagepooladmin", UserRole.Admin);
+        using var anonymous = factory.CreateClient();
+        var bytes = StockCatalog.PackageStage("Brace for Impact", StageLoader.FromLines("course", ["nlaps(6)", "dam(2)"]));
+        var storage = factory.Services.GetRequiredService<FileStorage>();
+        var stored = await storage.PutAsync(bytes, default);
+        var stage = await SeedAssetAsync(factory, "Brace for Impact", AssetType.Stage, hash: stored.Hash);
+        var car = await SeedAssetAsync(factory, "Mixed list car");
+        var list = await CreateListAsync(admin, "Elo 2v2", kind: null);
+        var otherList = await CreateListAsync(admin, "Elo 3v3", "Stage");
+        var listId = list.GetProperty("publicId").GetString()!;
+        var otherId = otherList.GetProperty("publicId").GetString()!;
+        var stageRoute = $"/api/lists/{listId}/assets/{stage}";
+        var carRoute = $"/api/lists/{listId}/assets/{car}";
+
+        Assert.AreEqual(HttpStatusCode.OK, (await admin.PutAsync(stageRoute, null)).StatusCode);
+        Assert.AreEqual(HttpStatusCode.OK, (await admin.PutAsync(carRoute, null)).StatusCode);
+        Assert.AreEqual(HttpStatusCode.OK, (await admin.PutAsync($"/api/lists/{otherId}/assets/{stage}", null)).StatusCode);
+        var stageSettingsRoute = stageRoute + "/stage-settings";
+        var settings = new { lapCount = 4, disableSpecialStageProperties = true };
+        Assert.AreEqual(HttpStatusCode.Unauthorized, (await anonymous.PutAsJsonAsync(stageSettingsRoute, settings)).StatusCode);
+        Assert.AreEqual(
+            HttpStatusCode.BadRequest,
+            (await admin.PutAsJsonAsync(carRoute + "/stage-settings", settings)).StatusCode
+        );
+        Assert.AreEqual(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync(stageSettingsRoute, settings)).StatusCode);
+        Assert.AreEqual(
+            HttpStatusCode.BadRequest,
+            (await admin.PutAsJsonAsync(stageSettingsRoute, new { lapCount = 0 })).StatusCode
+        );
+        Assert.AreEqual(
+            HttpStatusCode.BadRequest,
+            (await admin.PutAsJsonAsync(stageSettingsRoute, new { lapCount = 256 })).StatusCode
+        );
+
+        using var archive = new ArchiveContentClient(anonymous.BaseAddress!.ToString(), anonymous);
+        var entry = (await archive.ListAssetsAsync(listId, default)).Single(item => item.Id == stage);
+        Assert.AreEqual(4, entry.LapCount);
+        Assert.IsTrue(entry.DisableSpecialStageProperties);
+        var reference = (await archive.ListsAsync(null, true, default)).Single(item => item.PublicId == listId)
+            .Members!.Single(member => member.ContentHash == stored.Hash);
+        Assert.AreEqual(new ArchiveListReference(stored.Hash, null, 4, true), reference);
+        var otherEntry = (await archive.ListAssetsAsync(otherId, default)).Single();
+        Assert.IsNull(otherEntry.LapCount);
+        Assert.IsFalse(otherEntry.DisableSpecialStageProperties);
+
+        var page = await anonymous.GetStringAsync($"/lists/{listId}");
+        StringAssert.Contains(page, "4 laps");
+        StringAssert.Contains(page, "Special properties disabled");
+        CollectionAssert.AreEqual(bytes, await anonymous.GetByteArrayAsync($"/assets/{stored.Hash}"));
+
+        var reset = await admin.PutAsJsonAsync(
+            stageSettingsRoute,
+            new
+            {
+                lapCount = (int?)null, disableSpecialStageProperties = true
+            }
+        );
+        Assert.AreEqual(HttpStatusCode.NoContent, reset.StatusCode);
+        entry = (await archive.ListAssetsAsync(listId, default)).Single(item => item.Id == stage);
+        Assert.IsNull(entry.LapCount);
+        Assert.IsTrue(entry.DisableSpecialStageProperties);
     }
 
     [TestMethod]
@@ -549,6 +618,32 @@ public class AssetListTests
 
         var memberHtml = await browser.GetStringAsync(editorPath);
         StringAssert.Contains(memberHtml, "title=\"nfm1/pagestage\">nfm1</span>");
+        var settings = await browser.PostAsync(
+            editorPath + "?handler=StageSettings",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["entryId"] = entry.Id.ToString(), ["lapCount"] = "2", ["disableSpecialStageProperties"] = "true",
+                ["__RequestVerificationToken"] = ExtractAntiforgery(memberHtml)
+            })
+        );
+        Assert.AreEqual(HttpStatusCode.Redirect, settings.StatusCode);
+        var configured = await stockDb.AssetListEntries.AsNoTracking().SingleAsync();
+        Assert.AreEqual(2, configured.LapCount);
+        Assert.IsTrue(configured.DisableSpecialStageProperties);
+
+        var reset = await browser.PostAsync(
+            editorPath + "?handler=StageSettings",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["entryId"] = entry.Id.ToString(), ["lapCount"] = "",
+                ["__RequestVerificationToken"] = ExtractAntiforgery(memberHtml)
+            })
+        );
+        Assert.AreEqual(HttpStatusCode.Redirect, reset.StatusCode);
+        configured = await stockDb.AssetListEntries.AsNoTracking().SingleAsync();
+        Assert.IsNull(configured.LapCount);
+        Assert.IsFalse(configured.DisableSpecialStageProperties);
+
         var remove = await browser.PostAsync(
             editorPath + "?handler=Remove",
             new FormUrlEncodedContent(

@@ -11,7 +11,9 @@ public sealed record AdminListMember(
     string Name,
     string Type,
     bool Listed,
-    string? StockGameId
+    string? StockGameId,
+    int? LapCount,
+    bool DisableSpecialStageProperties
 );
 
 public sealed record AdminListCandidate(
@@ -154,6 +156,38 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
         return RedirectToPage(new { publicId, query = Query });
     }
 
+    public async Task<IActionResult> OnPostStageSettingsAsync(
+        string publicId,
+        int entryId,
+        int? lapCount,
+        bool disableSpecialStageProperties
+    )
+    {
+        if (await GuardAsync() is { } refusal)
+            return refusal;
+
+        var ct = HttpContext.RequestAborted;
+        var entry = await Db.AssetListEntries.Include(entry => entry.List)
+            .Include(entry => entry.Asset).Include(entry => entry.StockAsset)
+            .FirstOrDefaultAsync(entry => entry.Id == entryId && entry.List.PublicId == publicId, ct);
+
+        if (entry is null)
+            return NotFound();
+
+        Message = !ModelState.IsValid
+            ? "Enter a whole number for the lap count, or leave it blank to use the stage default."
+            : await AssetListRules.UpdateStageSettingsAsync(
+                Db,
+                entry,
+                lapCount,
+                disableSpecialStageProperties,
+                ct
+            )
+              ?? "Stage settings saved.";
+
+        return RedirectToPage(new { publicId, query = Query, source = Source });
+    }
+
     /// <summary>Moves a member one place up or down; the list order is what bots and pools pick from.</summary>
     public async Task<IActionResult> OnPostMoveAsync(string publicId, int entryId, int delta)
     {
@@ -236,7 +270,9 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
                                                                                || entry.Asset.ReviewStatus
                                                                                == AssetReviewStatus
                                                                                .Legacy),
-                    entry.StockAsset != null ? entry.StockAsset.GameId : null
+                    entry.StockAsset != null ? entry.StockAsset.GameId : null,
+                    entry.LapCount,
+                    entry.DisableSpecialStageProperties
                 )
             )
             .ToListAsync(HttpContext.RequestAborted);

@@ -26,6 +26,8 @@ public sealed record AssetListCreate(string? Name, string? Description, string? 
 /// </summary>
 public sealed record AssetListUpdate(string? Name, string? Description, string? Kind, bool? IsPublic);
 
+public sealed record AssetListStageUpdate(int? LapCount, bool DisableSpecialStageProperties);
+
 /// <summary>
 /// Public content lists and their administrator surface.
 ///
@@ -81,7 +83,9 @@ public static class ListEndpoints
                         {
                             entry.List.PublicId,
                             ContentHash = entry.StockHash ?? entry.Asset!.ContentHash,
-                            StockGameId = entry.StockAsset != null ? entry.StockAsset.GameId : null
+                            StockGameId = entry.StockAsset != null ? entry.StockAsset.GameId : null,
+                            entry.LapCount,
+                            entry.DisableSpecialStageProperties
                         })
                         .ToListAsync(ct);
 
@@ -89,7 +93,13 @@ public static class ListEndpoints
                     {
                         members.Add(
                             group.Key,
-                            group.Select(row => new ArchiveListReference(row.ContentHash, row.StockGameId))
+                            group.Select(row => new ArchiveListReference(
+                                    row.ContentHash,
+                                    row.StockGameId,
+                                    row.LapCount,
+                                    row.DisableSpecialStageProperties
+                                )
+                            )
                                 .ToArray()
                         );
                     }
@@ -135,7 +145,13 @@ public static class ListEndpoints
                     entries.Count,
                     list.UpdatedAt,
                     entries.Select(entry => entry.ContentHash).ToArray(),
-                    entries.Select(entry => new ArchiveListReference(entry.ContentHash, entry.StockGameId)).ToArray()
+                    entries.Select(entry => new ArchiveListReference(
+                            entry.ContentHash,
+                            entry.StockGameId,
+                            entry.LapCount,
+                            entry.DisableSpecialStageProperties
+                        )
+                    ).ToArray()
                 );
 
                 return Results.Ok(new AssetListDetail(summary, entries));
@@ -284,6 +300,20 @@ public static class ListEndpoints
                 await UpdateMemberAsync(db, publicId, null, hash, http, ct)
         );
 
+        lists.MapPut(
+            "/{publicId}/assets/{assetId:int}/stage-settings",
+            async (ArchiveDbContext db, string publicId, int assetId,
+                AssetListStageUpdate request, HttpContext http, CancellationToken ct) =>
+                await UpdateStageMemberAsync(db, publicId, assetId, null, request, http, ct)
+        );
+
+        lists.MapPut(
+            "/{publicId}/stock/{hash}/stage-settings",
+            async (ArchiveDbContext db, string publicId, string hash,
+                AssetListStageUpdate request, HttpContext http, CancellationToken ct) =>
+                await UpdateStageMemberAsync(db, publicId, null, hash, request, http, ct)
+        );
+
         lists.MapDelete(
             "/{publicId}/assets/{assetId:int}",
             async (ArchiveDbContext db, string publicId, int assetId, HttpContext http, CancellationToken ct) =>
@@ -334,6 +364,44 @@ public static class ListEndpoints
         }
 
         return Results.NoContent();
+    }
+
+    private static async Task<IResult> UpdateStageMemberAsync(
+        ArchiveDbContext db,
+        string publicId,
+        int? assetId,
+        string? stockHash,
+        AssetListStageUpdate request,
+        HttpContext http,
+        CancellationToken ct
+    )
+    {
+        var (_, refusal) = await ResolveAdminAsync(db, http, ct);
+
+        if (refusal is not null)
+            return refusal;
+
+        var entry = await db.AssetListEntries.Include(entry => entry.List)
+            .Include(entry => entry.Asset).Include(entry => entry.StockAsset)
+            .FirstOrDefaultAsync(
+                entry => entry.List.PublicId == publicId
+                         && entry.AssetId == assetId
+                         && entry.StockHash == stockHash,
+                ct
+            );
+
+        if (entry is null)
+            return Results.NotFound();
+
+        var error = await AssetListRules.UpdateStageSettingsAsync(
+            db,
+            entry,
+            request.LapCount,
+            request.DisableSpecialStageProperties,
+            ct
+        );
+
+        return error is null ? Results.NoContent() : Results.BadRequest(new { error });
     }
 
     private static async Task<(User? Admin, IResult? Refusal)> ResolveAdminAsync(

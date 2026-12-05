@@ -245,6 +245,12 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("AssetId")
                 .HasColumnType("INTEGER");
 
+                b.Property<bool>("DisableSpecialStageProperties")
+                .HasColumnType("INTEGER");
+
+                b.Property<int?>("LapCount")
+                .HasColumnType("INTEGER");
+
                 b.Property<int>("ListId")
                 .HasColumnType("INTEGER");
 

@@ -10,7 +10,9 @@ public sealed record PublicListMember(
     long SizeBytes,
     string? Description,
     string? Author,
-    string? StockGameId
+    string? StockGameId,
+    int? LapCount,
+    bool DisableSpecialStageProperties
 );
 
 /// <summary>
@@ -76,7 +78,9 @@ public static class AssetListRules
                     entry.Asset != null ? entry.Asset.Description : null,
                     entry.StockAsset != null ? StockAssetIndex.Author
                     : entry.Asset!.Owner != null && entry.Asset.Owner.DeletedAt == null ? entry.Asset.Owner.Username : null,
-                    entry.StockAsset != null ? entry.StockAsset.GameId : null
+                    entry.StockAsset != null ? entry.StockAsset.GameId : null,
+                    entry.LapCount,
+                    entry.DisableSpecialStageProperties
                 )
             );
 
@@ -87,6 +91,28 @@ public static class AssetListRules
                      != kind,
             ct
         );
+
+    public static async Task<string?> UpdateStageSettingsAsync(
+        ArchiveDbContext db,
+        AssetListEntry entry,
+        int? lapCount,
+        bool disableSpecialStageProperties,
+        CancellationToken ct
+    )
+    {
+        if ((entry.StockAsset?.Type ?? entry.Asset?.Type) != AssetType.Stage)
+            return "Only stages can have stage settings.";
+
+        if (lapCount is < 1 or > byte.MaxValue)
+            return $"Enter a lap count from 1 to {byte.MaxValue}, or leave it blank to use the stage default.";
+
+        entry.LapCount = lapCount;
+        entry.DisableSpecialStageProperties = disableSpecialStageProperties;
+        entry.List.UpdatedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(ct);
+
+        return null;
+    }
 
     public static async Task<string?> AddMemberAsync(
         ArchiveDbContext db,
