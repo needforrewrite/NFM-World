@@ -302,13 +302,25 @@ internal sealed unsafe class WebGpuSwapchain : ISwapchain
     }
 
     /// <summary>
-    /// (Re)configures the surface at the current size. Called on allocation, on resize and after a
-    /// lost or outdated acquisition.
+    /// (Re)configures the surface at the current size. Called on allocation, on resize, when the
+    /// present mode changes and after a lost or outdated acquisition.
     /// </summary>
+    /// <remarks>
+    /// wgpu-native answers a refused configure with a Rust panic, which cannot unwind across the FFI
+    /// boundary and aborts the process. A configure while a surface texture is still acquired is
+    /// refused ("SurfaceOutput must be dropped before a new Surface is made"), so the acquisition is
+    /// handed back here rather than at each caller.
+    /// </remarks>
     private void Configure()
     {
         if (_surface is null)
             return;
+
+        if (_frameAcquired || _surfaceView is not null || _surfaceTexture is not null)
+        {
+            GraphicsDiagnostics.Warning?.Invoke("webgpu: reconfiguring the surface with a frame still acquired; discarding it");
+            DiscardFrame();
+        }
 
         var capabilities = default(Wg.SurfaceCapabilities);
 
