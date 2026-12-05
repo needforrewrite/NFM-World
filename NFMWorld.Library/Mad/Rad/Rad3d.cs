@@ -49,44 +49,44 @@ public sealed partial class Rad3d(
         }
     }
 
-    [JsonPropertyName("colors"), TightPackOrder(0), PluginVisible]
+    [JsonPropertyName("colors"), TightPackOrder(0), PluginVisible, NoGameplayEffect]
     public IReadOnlyList<Color3> Colors { get; set; } = colors;
 
-    [JsonPropertyName("stats"), TightPackOrder(1), PluginVisible]
+    [JsonPropertyName("stats"), TightPackOrder(1), PluginVisible, AffectsGameplay]
     public CarStats Stats { get; set; } = stats;
 
     /// <summary>The car's second stat set (the <c>stats()</c> directive), or null if it had none.</summary>
-    [JsonPropertyName("rechargedStats"), TightPackOrder(12), PluginVisible]
+    [JsonPropertyName("rechargedStats"), TightPackOrder(12), PluginVisible, AffectsGameplay]
     public CarStats? RechargedStats { get; set; } = rechargedStats;
 
-    [JsonPropertyName("wheels"), TightPackOrder(2), PluginVisible]
+    [JsonPropertyName("wheels"), TightPackOrder(2), PluginVisible, AffectsGameplay]
     public Rad3dWheelDef[] Wheels { get; set; } = wheels;
 
-    [JsonPropertyName("rims"), TightPackOrder(3), PluginVisible]
+    [JsonPropertyName("rims"), TightPackOrder(3), PluginVisible, NoGameplayEffect]
     public Rad3dRimsDef? Rims { get; set; } = rims;
 
-    [JsonPropertyName("boxes"), TightPackOrder(4), PluginVisible]
+    [JsonPropertyName("boxes"), TightPackOrder(4), PluginVisible, AffectsGameplay]
     public Rad3dBoxDef[] Boxes { get; set; } = boxes;
 
-    [JsonPropertyName("polys"), TightPackOrder(5), PluginVisible]
+    [JsonPropertyName("polys"), TightPackOrder(5), PluginVisible, NoGameplayEffect]
     public Rad3dPoly[] Polys { get; set; } = polys;
 
-    [JsonPropertyName("shadow"), TightPackOrder(6), PluginVisible]
+    [JsonPropertyName("shadow"), TightPackOrder(6), PluginVisible, NoGameplayEffect]
     public bool CastsShadow { get; set; } = castsShadow;
 
-    [JsonPropertyName("atp"), TightPackOrder(7), PluginVisible]
+    [JsonPropertyName("atp"), TightPackOrder(7), PluginVisible, NoGameplayEffect]
     public Vector2[] Atp { get; set; } = atp;
 
-    [JsonPropertyName("fileName"), TightPackOrder(8), PluginVisible]
+    [JsonPropertyName("fileName"), TightPackOrder(8), PluginVisible, NoGameplayEffect]
     public string FileName { get; set; } = fileName;
 
-    [JsonPropertyName("collisionMesh"), TightPackOrder(9), PluginVisible]
+    [JsonPropertyName("collisionMesh"), TightPackOrder(9), PluginVisible, AffectsGameplay]
     public Rad3dCollisionMesh? CollisionMesh { get; set; } = collisionMesh;
 
-    [JsonPropertyName("collisionHull"), TightPackOrder(10), PluginVisible]
+    [JsonPropertyName("collisionHull"), TightPackOrder(10), PluginVisible, AffectsGameplay]
     public Rad3dCollisionHull? CollisionHull { get; set; } = collisionHull;
 
-    [JsonPropertyName("atLines"), TightPackOrder(11), PluginVisible]
+    [JsonPropertyName("atLines"), TightPackOrder(11), PluginVisible, NoGameplayEffect]
     public IReadOnlyList<Rad3dAttachmentLine>? AtLines { get; set; } = atLines;
 
     private readonly int _hashCode = CalculateHashCode(

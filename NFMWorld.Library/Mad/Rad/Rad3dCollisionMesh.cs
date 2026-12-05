@@ -7,8 +7,8 @@ namespace NFMWorldLibrary.Rad;
 [TightPackable(GenerateType.VersionTolerant), PluginVisible(Visible.IncludingAllMembersOfType)]
 [method: TightPackConstructor]
 public readonly partial record struct Rad3dCollisionMesh(
-    [property: TightPackOrder(0)] f64Vector3[] Vertices,
-    [property: TightPackOrder(1)] ushort[] Indices
+    [property: TightPackOrder(0), AffectsGameplay] f64Vector3[] Vertices,
+    [property: TightPackOrder(1), AffectsGameplay] ushort[] Indices
 )
 {
     [TightPackIgnore] public (f64Vector3 min, f64Vector3 max)[] Aabb { get; } = CalculateAabb(Vertices, Indices);

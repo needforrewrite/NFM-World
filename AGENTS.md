@@ -427,14 +427,20 @@ coverage is `CarPhysicsArcadeHookTests` and `RocketArcadeBehaviourTests`.
   the player's pose, because they are re-simulated from recorded controls and must start where the run did.
 - **Time trials are ranked by gameplay key, not content hash.** `GameplayIdentity` (`NFMWorld.Library/Content/`)
   hashes what the simulation reads and nothing else: `Stage(StageLoader)` and `Model(Rad3d)` (cars and stage
-  pieces). It normalises the object with every cosmetic member reset (`StageLoader.CosmeticMembers`, the
-  `GameplayIdentity.*Cosmetic*` lists), serializes with TightPack, and adds `Rad3d.MaxRadius` because the polys
-  size the collision bounds. Music, weather, fog, names, paint, wheel art, engine sound and the like do not move it.
-  A content hash covered the whole radpack, so every cosmetic or serializer change split the stock boards (the
-  weather fields did exactly that to The Stretch). **A new serialized member of `StageLoader`, `Rad3d` or
-  `PiecePlacement` must be classified as gameplay or cosmetic**, or `GameplayIdentityTests.EverySerializedMember_IsClassified`
-  fails; an unclassified one counts as gameplay, which splits a board rather than letting a ghost desync. `Keys_ArePinned`
-  pins two keys: changing one on purpose splits every board, so bump `GameplayIdentity.Version` with it.
+  pieces). It writes the object **member by member through reflection, not as TightPack bytes**, and **only members
+  marked `[AffectsGameplay]`** (`NFMWorld.Library/Mad/AffectsGameplayAttribute.cs`, on `Rad3d`, `CarStats`, wheels,
+  boxes, collision meshes, `PiecePlacement`, `StageLoader`, `StagePhysics`, starts, walls). Members go in by name
+  (TightPack numbering, ordering and formatters cannot move a key) and a member at its default (zero, false, null,
+  empty) is left out. It adds `Rad3d.MaxRadius` because the polys size the collision bounds. Music, weather, fog,
+  names, paint, wheel art, engine sound and the like are marked `[NoGameplayEffect]`, so they cannot move a key, and a
+  type that gains an unmarked member keeps every key. A content hash covered the whole radpack, so every cosmetic or
+  serializer change split the stock boards (the weather fields did exactly that to The Stretch). **A new serialized
+  member needs exactly one of the two attributes; mark it `[AffectsGameplay]` if the simulation reads it, or two
+  courses that differ in it share a board and a ghost desyncs.**
+  `GameplayIdentityTests.EverySerializedMemberOfAWalkedType_SaysWhetherTheSimulationReadsIt` walks every type reachable
+  through `[AffectsGameplay]` members and fails on a member with neither, and the writer throws for a type none of
+  whose members is marked. A newly marked member that existing content already sets to a non-default value changes
+  those keys, so bump `GameplayIdentity.Version` with it. `Keys_ArePinned` pins two keys.
   Archive side: `GameplayKeys` caches key per content hash, `TimeTrials.StageKey/CarKey` rank, `StageHash/CarHash`
   stay as history; rows whose key cannot be derived have NULL keys and are on no board.
 - **Ghost HUD** — the gamemode fills `HudStateData.Ghosts` with `HudGhostStanding` (race position, recorded ticks,

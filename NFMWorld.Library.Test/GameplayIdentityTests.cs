@@ -43,44 +43,143 @@ public class GameplayIdentityTests
         return stage;
     }
 
-    private static string[] SerializedMembers(Type type)
+    private static MemberInfo[] SerializedMemberInfos(Type type)
         => [.. type.GetMembers(BindingFlags.Public | BindingFlags.Instance)
             .Where(member => member is FieldInfo or PropertyInfo)
-            .Where(member => member.GetCustomAttribute<TightPackOrderAttribute>() is not null)
-            .Select(member => member.Name)];
+            .Where(member => member.GetCustomAttribute<TightPackOrderAttribute>() is not null)];
 
-    private static void AssertPartition(Type type, IEnumerable<string> gameplay, IEnumerable<string> cosmetic)
+    private static Type MemberType(MemberInfo member)
+        => member is FieldInfo field ? field.FieldType : ((PropertyInfo)member).PropertyType;
+
+    // The element type of a collection or nullable member, or the type itself.
+    private static Type ElementType(Type type)
     {
-        var listed = gameplay.Concat(cosmetic).ToArray();
+        type = Nullable.GetUnderlyingType(type) ?? type;
 
-        CollectionAssert.AreEquivalent(
-            SerializedMembers(type),
-            listed,
-            $"{type.Name}: every serialized member must be classified as gameplay or cosmetic exactly once."
-        );
+        if (type.IsArray)
+            return type.GetElementType()!;
+
+        if (type != typeof(string))
+            foreach (var contract in type.GetInterfaces().Prepend(type))
+                if (contract.IsGenericType && contract.GetGenericTypeDefinition() == typeof(IEnumerable<>))
+                    return contract.GetGenericArguments()[0];
+
+        return type;
+    }
+
+    // Every type the key walks: from a stage and a model, through each member marked [AffectsGameplay].
+    private static HashSet<Type> WalkedTypes()
+    {
+        var seen = new HashSet<Type>();
+        var pending = new Queue<Type>([typeof(StageLoader), typeof(Rad3d)]);
+
+        while (pending.TryDequeue(out var type))
+        {
+            if (!seen.Add(type))
+                continue;
+
+            foreach (var member in SerializedMemberInfos(type).Where(
+                m => m.GetCustomAttribute<AffectsGameplayAttribute>() is not null
+            ))
+            {
+                var next = ElementType(MemberType(member));
+
+                if (SerializedMemberInfos(next).Length > 0)
+                    pending.Enqueue(next);
+            }
+        }
+
+        return seen;
     }
 
     [TestMethod]
-    public void EverySerializedMember_IsClassified()
+    public void EverySerializedMemberOfAWalkedType_SaysWhetherTheSimulationReadsIt()
     {
-        AssertPartition(typeof(StageLoader), StageLoader.GameplayMembers, StageLoader.CosmeticMembers.Select(m => m.Name));
-        AssertPartition(typeof(Rad3d), GameplayIdentity.ModelGameplayMembers, GameplayIdentity.ModelCosmeticMembers);
-        AssertPartition(
-            typeof(PiecePlacement),
-            SerializedMembers(typeof(PiecePlacement)).Except(GameplayIdentity.PlacementCosmeticMembers),
-            GameplayIdentity.PlacementCosmeticMembers
-        );
+        var walked = WalkedTypes();
+
+        foreach (var type in walked)
+
+        foreach (var member in SerializedMemberInfos(type))
+        {
+            var affects = member.GetCustomAttribute<AffectsGameplayAttribute>() is not null;
+            var noEffect = member.GetCustomAttribute<NoGameplayEffectAttribute>() is not null;
+
+            Assert.AreNotEqual(
+                affects,
+                noEffect,
+                $"{type.Name}.{member.Name} needs exactly one of [AffectsGameplay] (the simulation reads it) or [NoGameplayEffect]."
+            );
+        }
+
+        // The walk reaches the nested types the key depends on, and stays out of the cosmetic ones.
+        foreach (var expected in new[]
+                 {
+                     typeof(CarStats), typeof(Rad3dWheelDef), typeof(Rad3dBoxDef), typeof(Rad3dCollisionMesh),
+                     typeof(Rad3dCollisionHull), typeof(PiecePlacement), typeof(StagePhysics), typeof(StageStart),
+                     typeof(StageWall)
+                 })
+            CollectionAssert.Contains(walked.ToArray(), expected, expected.Name);
+
+        CollectionAssert.DoesNotContain(walked.ToArray(), typeof(Color3));
+        CollectionAssert.DoesNotContain(walked.ToArray(), typeof(EnvironmentInstruction));
+    }
+
+    private sealed class ProbeV1
+    {
+        [TightPackOrder(0), AffectsGameplay] public int A { get; set; }
+        [TightPackOrder(1), AffectsGameplay] public fix64 B { get; set; }
+    }
+
+    // The same data after a type gained members, renumbered and reordered, none of them marked yet.
+    private sealed class ProbeV2
+    {
+        [TightPackOrder(7), AffectsGameplay] public fix64 B { get; set; }
+        [TightPackOrder(3), AffectsGameplay] public int A { get; set; }
+        [TightPackOrder(9)] public int Added { get; set; }
+        [TightPackOrder(10), NoGameplayEffect] public string[] AddedList { get; set; } = [];
+    }
+
+    // The same type once its new members were marked as read.
+    private sealed class ProbeV3
+    {
+        [TightPackOrder(7), AffectsGameplay] public fix64 B { get; set; }
+        [TightPackOrder(3), AffectsGameplay] public int A { get; set; }
+        [TightPackOrder(9), AffectsGameplay] public int Added { get; set; }
+        [TightPackOrder(10), AffectsGameplay] public string[] AddedList { get; set; } = [];
+        [TightPackOrder(11), AffectsGameplay] public bool AddedFlag { get; set; }
+    }
+
+    private sealed class ProbeUnmarked
+    {
+        [TightPackOrder(0)] public int A { get; set; }
     }
 
     [TestMethod]
-    public void CosmeticLists_NameRealMembers()
+    public void Writer_ReadsOnlyMarkedMembersByName()
     {
-        foreach (var name in GameplayIdentity.StatsCosmeticMembers)
-            Assert.IsNotNull(typeof(CarStats).GetProperty(name), name);
-        foreach (var name in GameplayIdentity.WheelCosmeticMembers)
-            Assert.IsNotNull(typeof(Rad3dWheelDef).GetProperty(name), name);
-        foreach (var name in GameplayIdentity.BoxCosmeticMembers)
-            Assert.IsNotNull(typeof(Rad3dBoxDef).GetProperty(name), name);
+        var before = GameplayIdentity.HashOf(new ProbeV1 { A = 1, B = (fix64)2 });
+
+        // Members that are unmarked or marked as no-effect never move the key, whatever they hold and however TightPack numbers them.
+        Assert.AreEqual(before, GameplayIdentity.HashOf(new ProbeV2 { A = 1, B = (fix64)2 }));
+        Assert.AreEqual(before, GameplayIdentity.HashOf(new ProbeV2 { A = 1, B = (fix64)2, Added = 5, AddedList = ["x"] }));
+        Assert.AreNotEqual(before, GameplayIdentity.HashOf(new ProbeV1 { A = 2, B = (fix64)2 }));
+    }
+
+    [TestMethod]
+    public void Writer_MarkingANewMemberChangesNoKeyUntilContentSetsIt()
+    {
+        var before = GameplayIdentity.HashOf(new ProbeV1 { A = 1, B = (fix64)2 });
+
+        Assert.AreEqual(before, GameplayIdentity.HashOf(new ProbeV3 { A = 1, B = (fix64)2 }));
+        Assert.AreNotEqual(before, GameplayIdentity.HashOf(new ProbeV3 { A = 1, B = (fix64)2, Added = 1 }));
+        Assert.AreNotEqual(before, GameplayIdentity.HashOf(new ProbeV3 { A = 1, B = (fix64)2, AddedList = ["x"] }));
+        Assert.AreNotEqual(before, GameplayIdentity.HashOf(new ProbeV3 { A = 1, B = (fix64)2, AddedFlag = true }));
+    }
+
+    [TestMethod]
+    public void Writer_RefusesATypeWhoseMembersWereNeverMarked()
+    {
+        Assert.ThrowsExactly<InvalidOperationException>(() => GameplayIdentity.HashOf(new ProbeUnmarked { A = 1 }));
     }
 
     [TestMethod]
@@ -207,7 +306,7 @@ public class GameplayIdentityTests
     [TestMethod]
     public void Keys_ArePinned()
     {
-        Assert.AreEqual("b19fee0ad11f1a96ed8f19480a5164c7c7e55a7d3b5bffb52f4a8aedfba154f8", GameplayIdentity.Model(Model()));
-        Assert.AreEqual("ca95ea7b0c9af7a2446d36bdf5de7fb8313061c07d4ff2e1992b07227064b2af", GameplayIdentity.Stage(Stage()));
+        Assert.AreEqual("d43b7469d4be8cc52901860b6cd553d25c10b0489456361cd70960b89d41cf2f", GameplayIdentity.Model(Model()));
+        Assert.AreEqual("78f5fe5047f2dd62a41ffe4b2fef4f8249aeff36f5a7df49436f0be9ff4d9f69", GameplayIdentity.Stage(Stage()));
     }
 }
