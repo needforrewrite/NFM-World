@@ -1009,6 +1009,8 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   or re-src that frame** — any of the three destroys its browsing context and re-pays the boot; that is the one rule the
   whole file exists for. A page with no preview only hides the aside (`hidden` plus the grid's `preview-on` class); the
   runtime keeps running, so coming back is instant.
+  Browse thumbnail hover reuses that same frame after 2.5 seconds, positioning the host over the
+  thumbnail without reparenting it; leaving the thumbnail hides it again.
 
   `<iframe>` is in the layout, not the page: `AssetDetailModel` publishes `AssetPreview.PreviewRequest` through
   `ViewData["Preview"]` and the layout frames it, which is what gives a cold load (or a script-less visit) a working

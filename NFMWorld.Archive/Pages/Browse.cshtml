@@ -70,7 +70,7 @@
                     var thumbnail = Model.ThumbnailUrl(asset);
                     <li class="browse-card">
                         <a class="browse-card-link" href="/asset/@asset.Id">
-                            <span class="browse-art" aria-hidden="true">
+                            <span class="browse-art" aria-hidden="true" data-hover-preview="@preview">
                                 @if (thumbnail is not null)
                                 {
                                     <img src="@thumbnail" alt="" width="480" height="270" loading="lazy" decoding="async" />

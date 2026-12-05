@@ -243,6 +243,26 @@ td button {
     background: radial-gradient(ellipse at 30% 0%, #355679, #15233c 75%);
 }
 
+#preview-host.hover-preview {
+    position: fixed;
+    z-index: 20;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border-radius: 0.4rem 0.4rem 0 0;
+    pointer-events: none;
+}
+
+#preview-host.hover-preview iframe {
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+}
+
+#preview-host.hover-preview.visible iframe { opacity: 1; }
+#preview-host.hover-preview #preview-supplement { display: none; }
+
 .browse-art img {
     position: absolute;
     inset: 0;

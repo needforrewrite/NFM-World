@@ -101,6 +101,61 @@ function adopt(nextHost) {
     else create({ ...request, url: src });
 }
 
+let hoverArt = null;
+let hoverTimer = null;
+
+function positionHoverPreview() {
+    if (!hoverArt || !host.classList.contains('hover-preview')) return;
+    const rect = hoverArt.getBoundingClientRect();
+    Object.assign(host.style, {
+        left: `${rect.left}px`, top: `${rect.top}px`,
+        width: `${rect.width}px`, height: `${rect.height}px`
+    });
+}
+
+function clearHoverPreview() {
+    clearTimeout(hoverTimer);
+    hoverArt = null;
+    if (!host.classList.contains('hover-preview')) return;
+    host.classList.remove('hover-preview', 'visible');
+    host.removeAttribute('style');
+    host.hidden = true;
+    pending = null;
+}
+
+document.addEventListener('mouseover', event => {
+    const art = event.target.closest?.('.browse-art[data-hover-preview]');
+    if (!art || !art.dataset.hoverPreview || art === hoverArt) return;
+    clearHoverPreview();
+    hoverArt = art;
+    hoverTimer = setTimeout(() => {
+        if (hoverArt !== art || !art.isConnected) return;
+        const url = new URL(art.dataset.hoverPreview, document.baseURI);
+        const request = {
+            type: 'preview', url: url.href,
+            hash: url.searchParams.get('hash') ?? '',
+            mode: url.searchParams.get('preview') ?? '',
+            archive: url.searchParams.get('archive') ?? '',
+            title: `3D preview of ${art.closest('.browse-card')?.querySelector('.browse-name')?.textContent ?? 'asset'}`
+        };
+        host.classList.add('hover-preview');
+        positionHoverPreview();
+        host.hidden = false;
+        if (frame) show(request);
+        else create(request);
+        if (ready) requestAnimationFrame(() => {
+            if (hoverArt === art) host.classList.add('visible');
+        });
+    }, 2500);
+});
+
+document.addEventListener('mouseout', event => {
+    if (hoverArt && !hoverArt.contains(event.relatedTarget)) clearHoverPreview();
+});
+addEventListener('scroll', positionHoverPreview, true);
+addEventListener('resize', positionHoverPreview);
+
+
 let latest = 0;
 
 async function navigate(url, push, restoreState) {
@@ -146,6 +201,7 @@ async function navigate(url, push, restoreState) {
     const stageQuery = main.querySelector('#tt-query')?.defaultValue;
     const previousScrollY = scrollY;
 
+    clearHoverPreview();
     adopt(next.getElementById('preview-host'));
 
     main.querySelector('.asset-soundtrack audio')?.pause();
@@ -189,6 +245,7 @@ addEventListener('message', event => {
 
     ready = true;
     if (pending) deliver(pending);
+    if (hoverArt && host.classList.contains('hover-preview')) host.classList.add('visible');
 });
 
 document.addEventListener('error', event => {
