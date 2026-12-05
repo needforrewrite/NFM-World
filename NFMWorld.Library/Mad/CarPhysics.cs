@@ -271,6 +271,9 @@ public partial class CarPhysics
 
     [PluginVisible] public fix64 TotalStuntZy;
 
+    private fix64 _tabletopXyOrigin;
+    private fix64 _tabletopZyOrigin;
+
     [PluginVisible] public int TabletopCounter;
     internal CompletedStunt LatestStunt;
     internal bool UsesRemoteStuntFeedback;
@@ -1184,6 +1187,10 @@ public partial class CarPhysics
 
         if (StuntState == 1)
         {
+            // A bounce keeps the combo, but each takeoff can earn its own tabletop.
+            _tabletopXyOrigin = TotalStuntXy;
+            _tabletopZyOrigin = TotalStuntZy;
+
             var f13 = (Scy[0] + Scy[1] + Scy[2] + Scy[3]) * fix64.Quarter;
 
             for (var i14 = 0; i14 < 4; i14++)
@@ -2836,19 +2843,19 @@ public partial class CarPhysics
             {
                 TotalStuntXy += ((RightComponent - LeftComponent) * _tickRate);
 
-                if (fix64.Abs(TotalStuntXy) > 135)
+                if (fix64.Abs(TotalStuntXy) > 135 || fix64.Abs(TotalStuntXy - _tabletopXyOrigin) > 135)
                 {
                     RightTabletop = true;
                 }
 
                 TotalStuntZy += ((UpComponent - DownComponent) * _tickRate);
 
-                if (TotalStuntZy > 135)
+                if (TotalStuntZy > 135 || TotalStuntZy - _tabletopZyOrigin > 135)
                 {
                     ForwardTabletop = true;
                 }
 
-                if (TotalStuntZy < -135)
+                if (TotalStuntZy < -135 || TotalStuntZy - _tabletopZyOrigin < -135)
                 {
                     BackwardsTabletop = true;
                 }
@@ -2971,6 +2978,8 @@ public partial class CarPhysics
                         TotalStuntXy = 0;
                         TotalStuntZy = 0;
                         TotalStuntXz = 0;
+                        _tabletopXyOrigin = 0;
+                        _tabletopZyOrigin = 0;
                         ForwardTabletop = false;
                         RightTabletop = false;
                         BackwardsTabletop = false;
@@ -2991,6 +3000,8 @@ public partial class CarPhysics
                     TotalStuntXy = 0;
                     TotalStuntZy = 0;
                     TotalStuntXz = 0;
+                    _tabletopXyOrigin = 0;
+                    _tabletopZyOrigin = 0;
                     ForwardTabletop = false;
                     RightTabletop = false;
                     BackwardsTabletop = false;
@@ -3934,6 +3945,8 @@ public partial class CarPhysics
         TotalStuntXy = 0;
         TotalStuntZy = 0;
         TotalStuntXz = 0;
+        _tabletopXyOrigin = 0;
+        _tabletopZyOrigin = 0;
         RightTabletop = false;
         ForwardTabletop = false;
         BackwardsTabletop = false;

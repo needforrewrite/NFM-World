@@ -19,8 +19,9 @@ public partial class SavedTimeTrial
     /// 12 restores the fork's fixed-point rounding after the 2026-12-04 upstream merge drifted it by raw
     /// units, so a run recorded in that window may not reproduce. 13 stops scaling the initial
     /// roll/pitch kick of a stunt that touched the ground by the tick rate.
+    /// 14 lets each takeoff earn a tabletop without cancelling the previous leg's opposite rotation.
     /// </summary>
-    [PluginVisible] public const int CURRENT_VERSION = 13;
+    [PluginVisible] public const int CURRENT_VERSION = 14;
 
     /// <summary>
     /// The oldest version this build can still read and play from its frames. 7 introduced the
