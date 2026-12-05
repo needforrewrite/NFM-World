@@ -15,6 +15,7 @@ public partial class StageEditorPhase
         if (!_isOpen)
             return;
         SyncViewportBounds();
+        UpdateMusicPreview();
 
         if (ActiveTab == null)
             return;

@@ -29,6 +29,8 @@ public static partial class WebAudioBackend
 
     internal static Task<int> DecodeAudioAsync(byte[] encoded) => Task.FromResult(0);
     internal static Task<float> MeasureMusicGainAsync(int buffer) => Task.FromResult(1f);
+    internal static double GetBufferDuration(int buffer) => 0;
+    internal static double GetSourcePlaybackPosition(int source) => 0;
     internal static int StartBuffer(int buffer, double volume, double rate, bool loop) => 0;
     internal static int StartBufferAt(int buffer, double volume, double rate, bool loop, double offset) => 0;
 
@@ -204,6 +206,12 @@ public static partial class WebAudioBackend
 
     [JSImport("startBuffer", Module)]
     internal static partial int StartBuffer(int buffer, double volume, double rate, bool loop);
+
+    [JSImport("bufferDuration", Module)]
+    internal static partial double GetBufferDuration(int buffer);
+
+    [JSImport("sourcePlaybackPosition", Module)]
+    internal static partial double GetSourcePlaybackPosition(int source);
 
     /// <summary>Starts <paramref name="buffer"/> after <paramref name="offset"/> seconds, so a
     /// looping track can be started at the point it should already be at.</summary>
@@ -437,7 +445,7 @@ public sealed class WebAudioSoundClip : ISoundClip
 }
 
 /// <summary>A music track played through Web Audio. Replaces <c>FaudioMusic</c>.</summary>
-public sealed class WebAudioMusic : IRadicalMusic
+public sealed class WebAudioMusic : ISeekableMusic
 {
     private readonly int _buffer;
     private readonly float _normalizationGain = 1f;
@@ -445,6 +453,7 @@ public sealed class WebAudioMusic : IRadicalMusic
     private int _source;
     private float _volume = IRadicalMusic.CurrentVolume;
     private double _rate = 1.0;
+    private double _offsetSeconds;
     private bool _paused;
     private bool _disposed;
 
@@ -517,7 +526,11 @@ public sealed class WebAudioMusic : IRadicalMusic
         _buffer = buffer;
         _normalizationGain = normalizationGain;
         _rate = tempomul;
+        DurationSeconds = WebAudioBackend.GetBufferDuration(buffer);
     }
+
+    public double DurationSeconds { get; }
+    public double PositionSeconds => _source == 0 ? _offsetSeconds : WebAudioBackend.GetSourcePlaybackPosition(_source);
 
     public void Play()
     {
@@ -525,17 +538,38 @@ public sealed class WebAudioMusic : IRadicalMusic
             return;
 
         StopSource();
-        _source = WebAudioBackend.StartBuffer(_buffer, _volume * _normalizationGain, _rate, loop: true);
+        _offsetSeconds = 0;
         _paused = false;
+        StartSource();
     }
 
     public void SetPaused(bool paused)
     {
-        if (_disposed || _source == 0 || _paused == paused)
+        if (_disposed || _buffer == 0 || _paused == paused)
             return;
 
-        WebAudioBackend.SetSourcePaused(_source, paused);
         _paused = paused;
+
+        if (paused)
+        {
+            _offsetSeconds = PositionSeconds;
+            StopSource();
+        }
+        else
+        {
+            StartSource();
+        }
+    }
+
+    public void Seek(double seconds)
+    {
+        if (_disposed || DurationSeconds <= 0 || !double.IsFinite(seconds))
+            return;
+
+        _offsetSeconds = Math.Clamp(seconds, 0, Math.BitDecrement(DurationSeconds));
+        StopSource();
+        if (!_paused)
+            StartSource();
     }
 
     public void SetVolume(float vol)
@@ -563,6 +597,15 @@ public sealed class WebAudioMusic : IRadicalMusic
         if (_buffer != 0)
             WebAudioBackend.ReleaseBuffer(_buffer);
     }
+
+    private void StartSource()
+        => _source = WebAudioBackend.StartBufferAt(
+            _buffer,
+            _volume * _normalizationGain,
+            _rate,
+            loop: true,
+            offset: _offsetSeconds
+        );
 
     private void StopSource()
     {

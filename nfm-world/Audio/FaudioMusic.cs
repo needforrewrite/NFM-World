@@ -17,7 +17,7 @@ namespace NFMWorld.Audio;
 /// straight to the source voice as an <c>FAudioBuffer</c> with no <c>SoundEffect</c> in between.
 /// </para>
 /// </summary>
-public sealed class FaudioMusic : IRadicalMusic
+public sealed class FaudioMusic : ISeekableMusic
 {
     private readonly DecodeResult _decoded;
     private readonly float _normalizationGain = 1f;
@@ -40,6 +40,8 @@ public sealed class FaudioMusic : IRadicalMusic
     private readonly bool _hasStretchedPcm;
 
     private IntPtr _voice;
+    private uint _startFrame;
+    private bool _paused;
 
     /// <summary>
     /// Pins the PCM array FAudio reads from. The buffer stays queued on the voice for as long as
@@ -144,6 +146,7 @@ public sealed class FaudioMusic : IRadicalMusic
         if (!_readable || _voice == IntPtr.Zero)
             return;
 
+        _paused = p0;
         if (p0)
             FAudio.FAudioSourceVoice_Stop(_voice, 0, 0);
         else
@@ -190,7 +193,44 @@ public sealed class FaudioMusic : IRadicalMusic
     private DisposableArraySegment<byte> PcmToPlay =>
         _hasStretchedPcm ? _stretchedPcm : _decoded.PcmData;
 
+    private uint FrameCount => _readable ? (uint)(PcmToPlay.Count / (sizeof(short) * (int)_decoded.Channels)) : 0;
+
+    public double DurationSeconds => _readable ? (double)FrameCount / _decoded.SampleRate : 0;
+
+    public double PositionSeconds
+    {
+        get
+        {
+            var frames = FrameCount;
+
+            if (frames == 0 || _voice == IntPtr.Zero)
+                return 0;
+
+            FAudio.FAudioSourceVoice_GetState(_voice, out var state, 0);
+
+            return (double)((_startFrame + state.SamplesPlayed) % frames) / _decoded.SampleRate;
+        }
+    }
+
     public void Play()
+    {
+        _paused = false;
+        _volume = IRadicalMusic.CurrentVolume;
+        PlayFrom(0);
+    }
+
+    public void Seek(double seconds)
+    {
+        var frames = FrameCount;
+
+        if (frames == 0 || !double.IsFinite(seconds))
+            return;
+
+        var frame = (uint)Math.Clamp(seconds * _decoded.SampleRate, 0, frames - 1);
+        PlayFrom(frame);
+    }
+
+    private void PlayFrom(uint frame)
     {
         if (!_readable)
             return;
@@ -210,24 +250,25 @@ public sealed class FaudioMusic : IRadicalMusic
         if (_voice == IntPtr.Zero)
             return;
 
-        if (!TrySubmitBuffer())
+        if (!TrySubmitBuffer(frame))
         {
             DestroyVoice();
 
             return;
         }
 
-        _volume = IRadicalMusic.CurrentVolume;
+        _startFrame = frame;
         ApplyVolume();
         ApplyFreqMultiplier();
 
-        FAudio.FAudioSourceVoice_Start(_voice, 0, 0);
+        if (!_paused)
+            FAudio.FAudioSourceVoice_Start(_voice, 0, 0);
     }
 
     /// <summary>
     /// Pins the decoded PCM and queues it on the current voice as an infinitely looping buffer.
     /// </summary>
-    private bool TrySubmitBuffer()
+    private bool TrySubmitBuffer(uint frame)
     {
         var pcm = PcmToPlay;
 
@@ -241,7 +282,7 @@ public sealed class FaudioMusic : IRadicalMusic
             Flags = 0,
             AudioBytes = (uint)pcm.Count,
             pAudioData = _pcmHandle.AddrOfPinnedObject() + pcm.Offset,
-            PlayBegin = 0,
+            PlayBegin = frame,
             PlayLength = 0, // 0 = to the end of the buffer
             LoopBegin = 0,
             LoopLength = 0, // 0 = to the end of the buffer
