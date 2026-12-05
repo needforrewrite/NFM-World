@@ -12,11 +12,12 @@ class FakeNode {
 class FakeSource extends FakeNode {
     playbackRate = { value: 1 };
     stopped = false;
-    start() { }
+    start(when, offset) { this.startOffset = offset; }
     stop() { this.stopped = true; this.onended?.(); }
 }
 
 class FakeContext {
+    currentTime = 0;
     destination = {};
     sources = [];
     panners = [];
@@ -106,6 +107,29 @@ test('pause and volume changes preserve the positional routing', () => {
     assert.equal(node.gain.gain.value, 0.3);
     assert.deepEqual(node.gain.connections, [node.panner]);
     audio.stopSource(id);
+});
+
+test('a looping preview tracks seek offsets, rate changes and resume', () => {
+    const track = audio.createBuffer(new Uint8Array(20 * 8000 * 2), 8000, 1);
+    assert.equal(audio.bufferDuration(track), 20);
+
+    const preview = audio.startBufferAt(track, 0.8, 1, true, 14);
+    assert.equal(context.sources.at(-1).startOffset, 14);
+    context.currentTime += 2;
+    audio.setSourceRate(preview, 2);
+    assert.equal(audio.sourcePlaybackPosition(preview), 16);
+    context.currentTime += 3;
+    const offset = audio.sourcePlaybackPosition(preview);
+    assert.equal(offset, 2);
+
+    audio.stopSource(preview);
+    context.currentTime += 10;
+    const resumed = audio.startBufferAt(track, 0.8, 2, true, offset);
+    assert.equal(audio.sourcePlaybackPosition(resumed), offset);
+    context.currentTime += 1;
+    assert.equal(audio.sourcePlaybackPosition(resumed), 4);
+    audio.stopSource(resumed);
+    audio.releaseBuffer(track);
 });
 
 test('finished one-shots release their panner and leave other playback alone', () => {

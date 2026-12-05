@@ -68,6 +68,7 @@ export async function decodeAudio(bytes) {
 
 export function decodedSampleRate(id) { return buffers.get(id)?.sampleRate ?? 0; }
 export function decodedChannels(id) { return buffers.get(id)?.numberOfChannels ?? 0; }
+export function bufferDuration(id) { return buffers.get(id)?.duration ?? 0; }
 export function decodedFloatFrames(id, startFrame, frameCount) {
     const buffer = buffers.get(id);
     if (!buffer || startFrame >= buffer.length) return new Uint8Array(0);
@@ -117,6 +118,8 @@ export function startBufferAt(buffer, volume, rate, loop, offset) {
         offset = offset % b.duration;
     }
     node.playbackRate.value = rate > 0 ? rate : 1;
+    node.playbackOffset = loop ? offset : 0;
+    node.playbackTime = c.currentTime;
     // The gain goes up with the source rather than on the first setSourceVolume: a track would
     // otherwise play its first moment at full volume whatever it was started with.
     node.userVolume = Math.max(0, volume);
@@ -129,7 +132,7 @@ export function startBufferAt(buffer, volume, rate, loop, offset) {
         disconnectSource(node);
     };
     sources.set(id, node);
-    node.start(0, loop ? offset : 0);
+    node.start(0, node.playbackOffset);
     return id;
 }
 
@@ -217,13 +220,24 @@ export function setSourceVolume(id, volume) {
 
 export function setSourceRate(id, rate) {
     const node = sources.get(id);
-    if (node) node.playbackRate.value = rate > 0 ? rate : 1;
+    if (!node) return;
+    const now = node.context.currentTime;
+    node.playbackOffset = playbackPositionAt(node, now);
+    node.playbackTime = now;
+    node.playbackRate.value = rate > 0 ? rate : 1;
 }
 
-// Pausing mutes this one source, not the context. Suspending the context was the obvious reading of
-// "pause the music" and is wrong: it silences every sound effect with it, and every source started
-// during the gap - the next stage's music included - queues up and then all plays at once on resume.
-// Muting keeps the track's position, which is all a paused music track needs.
+function playbackPositionAt(node, time) {
+    const position = node.playbackOffset + (time - node.playbackTime) * node.playbackRate.value;
+    return node.loop ? position % node.buffer.duration : Math.min(position, node.buffer.duration);
+}
+
+export function sourcePlaybackPosition(id) {
+    const node = sources.get(id);
+    return node ? playbackPositionAt(node, node.context.currentTime) : 0;
+}
+
+// Paused sound effects stay muted while their buffers advance.
 export function setSourcePaused(id, paused) {
     const node = sources.get(id);
     if (!node) return;
