@@ -1465,7 +1465,8 @@ public partial class StageEditorPhase
                     HotkeySection("CAMERA", [
                         ("W A S D", "Pan"),
                         ("Shift + W A S D", "Pan 3× faster"),
-                        ("Mouse wheel", "Zoom in / out")
+                        ("Mouse wheel", "Zoom in / out"),
+                        ("Shift + mouse wheel", "Zoom 3× faster")
                     ]),
                     SharedSelectionHotkeys(),
                     SharedEditHotkeys(),
@@ -1478,7 +1479,8 @@ public partial class StageEditorPhase
                         ("Shift + W A S D", "Move 3× faster"),
                         ("Space / Q", "Move up / down"),
                         ("Right mouse drag", "Look around"),
-                        ("Mouse wheel", "Move closer / farther")
+                        ("Mouse wheel", "Move closer / farther"),
+                        ("Shift + mouse wheel", "Move 3× faster")
                     ]),
                     SharedSelectionHotkeys(),
                     SharedEditHotkeys(),
