@@ -8,6 +8,8 @@
     { "action": "click", "target": "Main menu item SETTINGS", "capture": "settings" },
     { "action": "click", "target": "Settings tab Keyboard", "capture": "keyboard" },
     { "action": "assert-visible", "target": "Settings binding GamemodeAction1" },
-    { "action": "assert-visible", "target": "Settings binding GamemodeAction10" }
+    { "action": "assert-visible", "target": "Settings binding GamemodeAction10" },
+    { "action": "key", "value": "Right", "capture": "keyboard-arrow-to-video" },
+    { "action": "key", "value": "Left", "capture": "video-arrow-to-keyboard" }
   ]
 }

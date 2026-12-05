@@ -622,49 +622,61 @@ public static class SettingsView
 
     // ── Shell ─────────────────────────────────────────────────────────
 
-    private static Node TabBar(Signal<Tab> tab, Action<Tab> selectTab) => KeyboardNavigation.Row(
-        Sx.View(
-            style: () => Sx.Styles(
-                flexDirection: FlexDirection.Row,
-                justifyContent: Justify.FlexStart,
-                gapColumn: 0,
-                gapRow: 0,
-                paddingLeft: 24,
-                paddingRight: 24,
-                backgroundColor: new Color(7, 14, 28, 180),
-                borderBottom: 1,
-                borderColor: Border,
-                flexShrink: 0
-            ),
-            children:
-            [
-                MenuTab.Create(
-                    () => "Keyboard",
-                    () => tab.Value == Tab.Keyboard,
-                    () => selectTab(Tab.Keyboard),
-                    name: () => "Settings tab Keyboard"
+    private static Node TabBar(Signal<Tab> tab, Action<Tab> selectTab)
+    {
+        var tabs = Enum.GetValues<Tab>();
+        var nodes = new Dictionary<Tab, View>();
+
+        View CreateTab(Tab value, string label)
+        {
+            var node = MenuTab.Create(
+                () => label,
+                () => tab.Value == value,
+                () => selectTab(value),
+                name: () => $"Settings tab {label}",
+                handleKey: key =>
+                {
+                    if (key is not (Key.Left or Key.Right))
+                        return false;
+
+                    var index = Array.IndexOf(tabs, value);
+                    var direction = key == Key.Left ? -1 : 1;
+                    var next = tabs[(index + direction + tabs.Length) % tabs.Length];
+                    selectTab(next);
+                    nodes[next].Focus();
+
+                    return true;
+                }
+            );
+            nodes[value] = node;
+
+            return node;
+        }
+
+        return KeyboardNavigation.Row(
+            Sx.View(
+                style: () => Sx.Styles(
+                    flexDirection: FlexDirection.Row,
+                    justifyContent: Justify.FlexStart,
+                    gapColumn: 0,
+                    gapRow: 0,
+                    paddingLeft: 24,
+                    paddingRight: 24,
+                    backgroundColor: new Color(7, 14, 28, 180),
+                    borderBottom: 1,
+                    borderColor: Border,
+                    flexShrink: 0
                 ),
-                MenuTab.Create(
-                    () => "Video",
-                    () => tab.Value == Tab.Video,
-                    () => selectTab(Tab.Video),
-                    name: () => "Settings tab Video"
-                ),
-                MenuTab.Create(
-                    () => "Audio",
-                    () => tab.Value == Tab.Audio,
-                    () => selectTab(Tab.Audio),
-                    name: () => "Settings tab Audio"
-                ),
-                MenuTab.Create(
-                    () => "Game",
-                    () => tab.Value == Tab.Game,
-                    () => selectTab(Tab.Game),
-                    name: () => "Settings tab Game"
-                )
-            ]
-        )
-    );
+                children:
+                [
+                    CreateTab(Tab.Keyboard, "Keyboard"),
+                    CreateTab(Tab.Video, "Video"),
+                    CreateTab(Tab.Audio, "Audio"),
+                    CreateTab(Tab.Game, "Game")
+                ]
+            )
+        );
+    }
 
     private static Node SettingsButton(
         string label,
