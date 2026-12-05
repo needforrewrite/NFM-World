@@ -8,9 +8,9 @@ public static class RadarZoom
     /// <summary>World units from the car to the radar's edge at 1x.</summary>
     public const float BaseRange = 6000;
 
-    private static readonly float[] Levels = [0.5f, 0.75f, 1, 1.5f, 2, 3, 4];
+    private static readonly float[] Levels = [0.15f, 0.25f, 0.5f, 0.75f, 1, 1.5f, 2, 3];
 
-    private const int DefaultLevel = 2;
+    private const int DefaultLevel = 3;
 
     private const double TransitionSeconds = 0.2;
 
