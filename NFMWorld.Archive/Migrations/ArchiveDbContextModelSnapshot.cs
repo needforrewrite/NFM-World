@@ -984,6 +984,9 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 .HasMaxLength(32)
                 .HasColumnType("TEXT");
 
+                b.Property<DateTimeOffset?>("UsernameChangedAt")
+                .HasColumnType("TEXT");
+
                 b.HasKey("Id");
 
                 b.HasIndex("DeletedAt");

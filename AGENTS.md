@@ -1053,6 +1053,11 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
 - **Trust boundaries.** Accounts are the archive's; ratings are only written by a request signed with a trusted
   server key, and only the lobby holds one. A game master is run by anyone, so it reports a finished race to the
   lobby (`LOBBY_RESULTS_URL`) and the lobby forwards it to `/results/match`.
+- **Username changes** are on `/account/security` (`UsernameChange.TryChangeAsync`, `Archive:UsernameChangeCooldown`,
+  default 30 days; `User.UsernameChangedAt` is null until the first change, so a new or Discord-generated name can be
+  fixed straight away). Staff renames (`ModerationService`) neither obey nor consume the cooldown. The old name is
+  freed immediately and the pair is kept in `AuthAudit` (`username_change`). Live lobby connections keep the old name
+  until they reconnect.
 - **Sessions** are opaque tokens stored as `selector.SHA256(secret)`; the plaintext is only in the response and the
   client. A security stamp on the user revokes every session at once.
 - **Content-addressed storage.** Every upload is stored under its own SHA-256 (`FileStorage`), so a re-upload of the

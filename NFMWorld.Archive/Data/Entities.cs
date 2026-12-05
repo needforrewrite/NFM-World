@@ -12,6 +12,9 @@ public sealed class User
     /// <summary>Case- and width-folded form of <see cref="Username"/>, the unique index.</summary>
     public required string UsernameNormalized { get; set; }
 
+    /// <summary>When the account last renamed itself; staff renames do not count. Null until the first change.</summary>
+    public DateTimeOffset? UsernameChangedAt { get; set; }
+
     /// <summary>Null for accounts that only sign in through Discord.</summary>
     public string? PasswordHash { get; set; }
 
