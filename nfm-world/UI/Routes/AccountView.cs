@@ -19,7 +19,8 @@ public static class AccountView
         Action Register,
         Action SignOut,
         Action Close,
-        Action ManageAccount
+        Action ManageAccount,
+        Action Discord
     );
 
     private static readonly Signal<bool> Open = new(false);
@@ -54,10 +55,10 @@ public static class AccountView
         Busy.Value = false;
     }
 
-    public static void SetBusy()
+    public static void SetBusy(string message = "")
     {
         Busy.Value = true;
-        Status.Value = "";
+        Status.Value = message;
     }
 
     public static void Reset()
@@ -215,6 +216,13 @@ public static class AccountView
                                         children: [ButtonRow("CANCEL", actions.Close, name: "Account cancel")]
                                     )
                                 ]
+                            )
+                        ),
+                        KeyboardNavigation.Row(
+                            ButtonRow(
+                                () => Busy.Value ? "..." : "SIGN IN WITH DISCORD",
+                                actions.Discord,
+                                name: "Account sign in with Discord"
                             )
                         )
                     ]

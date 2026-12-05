@@ -22,6 +22,28 @@
 </section>
 
 <section class="asset-edit workspace-panel">
+    <h2>Username</h2>
+    <p class="muted">
+        You are signed in as <strong>@Model.Account!.Username</strong>.
+        @if (Model.NextUsernameChangeAt is { } next)
+        {
+            <text>You can change it again on @next.ToString("yyyy-MM-dd").</text>
+        }
+        else
+        {
+            <text>After changing it you must wait @Model.UsernameChangeCooldownDays days before changing it again.</text>
+        }
+    </p>
+    @if (Model.NextUsernameChangeAt is null)
+    {
+        <form method="post" asp-page-handler="ChangeUsername">
+            <label>New username<input asp-for="NewUsername" maxlength="@NFMWorld.Archive.Auth.UsernamePolicy.MaxLength" autocomplete="off" /></label>
+            <button type="submit">Change username</button>
+        </form>
+    }
+</section>
+
+<section class="asset-edit workspace-panel">
     <h2>Password</h2>
     <form method="post" asp-page-handler="SavePassword">
         <label>Current password (leave empty for a Discord-only account)<input type="password" asp-for="CurrentPassword" /></label>
@@ -49,6 +71,7 @@
     else
     {
         <form method="post" action="/auth/discord/link/start">
+            @Html.AntiForgeryToken()
             <button type="submit">Link Discord</button>
         </form>
     }

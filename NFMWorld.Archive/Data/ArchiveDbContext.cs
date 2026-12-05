@@ -6,13 +6,20 @@ namespace NFMWorld.Archive.Data;
 /// The archive's database. SQLite in WAL mode; uploaded files live on disk and this only
 /// indexes them, so a lost database can be rebuilt by rescanning the storage root.
 /// </summary>
-public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options, ThumbnailQueue? thumbnailQueue = null)
-    : DbContext(options)
+public sealed class ArchiveDbContext(
+    DbContextOptions<ArchiveDbContext> options,
+    ThumbnailQueue? thumbnailQueue = null,
+    GameplayKeyIndex? keyIndex = null
+) : DbContext(options)
 {
+    /// <summary>The application's gameplay key index; null on a context built by hand.</summary>
+    public GameplayKeyIndex? KeyIndex => keyIndex;
+
     public DbSet<User> Users => Set<User>();
     public DbSet<Session> Sessions => Set<Session>();
     public DbSet<ExternalLogin> ExternalLogins => Set<ExternalLogin>();
     public DbSet<OauthPending> OauthPending => Set<OauthPending>();
+    public DbSet<DeviceLoginGrant> DeviceLoginGrants => Set<DeviceLoginGrant>();
     public DbSet<AuthAudit> AuthAudit => Set<AuthAudit>();
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<AssetVote> AssetVotes => Set<AssetVote>();
@@ -20,6 +27,7 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options,
     public DbSet<Report> Reports => Set<Report>();
     public DbSet<AssetPendingVersion> AssetPendingVersions => Set<AssetPendingVersion>();
     public DbSet<StockAsset> StockAssets => Set<StockAsset>();
+    public DbSet<GameplayKey> GameplayKeys => Set<GameplayKey>();
     public DbSet<AssetList> AssetLists => Set<AssetList>();
     public DbSet<AssetListEntry> AssetListEntries => Set<AssetListEntry>();
     public DbSet<Clan> Clans => Set<Clan>();
@@ -145,6 +153,8 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options,
             }
         );
 
+        model.Entity<DeviceLoginGrant>(e => { e.HasIndex(g => g.DeviceHash).IsUnique(); });
+
         model.Entity<AuthAudit>(e => { e.HasIndex(a => a.Timestamp); });
 
         model.Entity<Asset>(e =>
@@ -213,6 +223,13 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options,
 
         model.Entity<StockAsset>().HasKey(asset => asset.ContentHash);
 
+        model.Entity<GameplayKey>(e =>
+            {
+                e.HasKey(k => new { k.ContentHash, k.Kind, k.IdentityVersion });
+                e.HasIndex(k => new { k.Kind, k.IdentityVersion, k.Key });
+            }
+        );
+
         model.Entity<AssetListEntry>(e =>
             {
                 e.HasIndex(entry => new { entry.ListId, entry.AssetId }).IsUnique();
@@ -277,8 +294,8 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options,
 
         model.Entity<TimeTrial>(e =>
             {
-                e.HasIndex(t => new { t.UserId, t.StageHash, t.CarHash }).IsUnique();
-                e.HasIndex(t => new { t.StageHash, t.CarHash, t.TotalTicks });
+                e.HasIndex(t => new { t.UserId, t.StageKey, t.CarKey }).IsUnique();
+                e.HasIndex(t => new { t.StageKey, t.CarKey, t.TotalTicks });
                 e.HasOne(t => t.User).WithMany(u => u.TimeTrials).OnDelete(DeleteBehavior.Cascade);
             }
         );

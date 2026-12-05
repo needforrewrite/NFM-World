@@ -64,6 +64,9 @@ public sealed class ArchiveOptions
     /// <summary>Grace between a deletion request and the sweep that erases the account.</summary>
     public TimeSpan DeletionGracePeriod { get; set; } = TimeSpan.FromDays(30);
 
+    /// <summary>Minimum time between a player's own username changes.</summary>
+    public TimeSpan UsernameChangeCooldown { get; set; } = TimeSpan.FromDays(30);
+
     /// <summary>
     /// Origins allowed to fetch asset downloads cross-origin, comma separated; <c>*</c> allows any
     /// page. Assets are public, credential-free downloads, so a page elsewhere - the standalone

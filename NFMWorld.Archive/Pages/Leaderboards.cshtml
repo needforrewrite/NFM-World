@@ -38,8 +38,8 @@
                 @foreach (var option in Model.Stages)
                 {
                     <li>
-                        <a asp-page="/Leaderboards" asp-route-stageHash="@option.Hash" asp-route-query="@Model.Query"
-                           asp-fragment="tt-stage" aria-current="@(option.Hash == Model.StageHash ? "page" : null)">
+                        <a asp-page="/Leaderboards" asp-route-stageKey="@option.Key" asp-route-query="@Model.Query"
+                           asp-fragment="tt-stage" aria-current="@(option.Key == Model.StageKey ? "page" : null)">
                             <span class="tt-stage-name">
                                 <strong>@option.Name</strong>
                                 @if (option.Collection is not null)
@@ -76,7 +76,7 @@
                             }
                             @if (Model.IsModerator)
                             {
-                                <a class="secondary outline" role="button" asp-page="/Moderation/TimeTrials" asp-route-stageHash="@stage.Hash">Moderate</a>
+                                <a class="secondary outline" role="button" asp-page="/Moderation/TimeTrials" asp-route-stageKey="@stage.Key">Moderate</a>
                             }
                         </div>
                     }
@@ -93,7 +93,7 @@
                         }
                     </div>
                     <form method="get" action="/leaderboards#tt-ranking" class="tt-car-filter">
-                        <input type="hidden" name="stageHash" value="@stage.Hash" />
+                        <input type="hidden" name="stageKey" value="@stage.Key" />
                         @if (!string.IsNullOrEmpty(Model.Query))
                         {
                             <input type="hidden" name="query" value="@Model.Query" />
@@ -171,9 +171,9 @@
                                         <td>@(i + 1)</td>
                                         <td>@entry.User.Username@(yours ? " (you)" : "")</td>
                                         <td>
-                                            @if (Model.CarHash is null)
+                                            @if (Model.CarKey is null)
                                             {
-                                                <a asp-page="/Leaderboards" asp-route-stageHash="@stage.Hash" asp-route-carHash="@entry.CarHash"
+                                                <a asp-page="/Leaderboards" asp-route-stageKey="@stage.Key" asp-route-carKey="@entry.CarKey"
                                                    asp-route-query="@Model.Query" asp-fragment="tt-ranking">@Model.CarName(entry)</a>
                                             }
                                             else

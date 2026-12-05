@@ -57,6 +57,7 @@ builder.Services.AddSingleton<RegistrationLimiter>();
 builder.Services.AddSingleton<NonceCache>();
 builder.Services.AddSingleton<TrustedServerAuth>();
 builder.Services.AddSingleton<ValidatorRunner>();
+builder.Services.AddSingleton<GameplayKeyIndex>();
 builder.Services.AddHttpClient();
 builder.Services.AddHttpClient<TurnstileVerifier>(client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddAltcha(o =>
@@ -158,6 +159,15 @@ using (var scope = app.Services.CreateScope())
         var validator = scope.ServiceProvider.GetRequiredService<ValidatorRunner>();
         var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("StockAssetIndex");
         await StockAssetIndex.RefreshAsync(db, storage, validator, logger, CancellationToken.None);
+    }
+
+    if (File.Exists(options.ValidatorPath))
+    {
+        var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+        var validator = scope.ServiceProvider.GetRequiredService<ValidatorRunner>();
+        var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("GameplayKeys");
+        await scope.ServiceProvider.GetRequiredService<GameplayKeyIndex>().EnsureAsync(db, CancellationToken.None);
+        await TimeTrialKeyBackfill.RunAsync(db, storage, validator, logger, CancellationToken.None);
     }
 
     var edge = scope.ServiceProvider.GetRequiredService<CloudflareCache>();

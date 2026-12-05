@@ -156,23 +156,7 @@ public static class AuthEndpoints
                 await db.SaveChangesAsync(ct);
                 SetSessionCookie(http, token, options);
 
-                var rating = await db.Ratings.FirstOrDefaultAsync(r => r.UserId == user.Id && r.Gamemode == "nfmm/pvp", ct);
-
-                return Results.Ok(
-                    new TokenResponse(
-                        token,
-                        new AccountResponse(
-                            user.Username,
-                            user.IsAdmin,
-                            user.Role,
-                            DeletionPendingUntil(user, options),
-                            rating?.Elo ?? 1500,
-                            rating?.Wins ?? 0,
-                            rating?.Losses ?? 0,
-                            rating?.Matches ?? 0
-                        )
-                    )
-                );
+                return Results.Ok(new TokenResponse(token, await DescribeAsync(user, db, options, ct)));
             }
         );
 
@@ -201,20 +185,7 @@ public static class AuthEndpoints
                 if (user is null)
                     return Results.Unauthorized();
 
-                var rating = await db.Ratings.FirstOrDefaultAsync(r => r.UserId == user.Id && r.Gamemode == "nfmm/pvp", ct);
-
-                return Results.Ok(
-                    new AccountResponse(
-                        user.Username,
-                        user.IsAdmin,
-                        user.Role,
-                        DeletionPendingUntil(user, options),
-                        rating?.Elo ?? 1500,
-                        rating?.Wins ?? 0,
-                        rating?.Losses ?? 0,
-                        rating?.Matches ?? 0
-                    )
-                );
+                return Results.Ok(await DescribeAsync(user, db, options, ct));
             }
         );
 
@@ -396,8 +367,29 @@ public static class AuthEndpoints
         user.MuteReason
     };
 
-    private static DateTimeOffset? DeletionPendingUntil(User user, ArchiveOptions options)
+    internal static DateTimeOffset? DeletionPendingUntil(User user, ArchiveOptions options)
         => user.DeletionRequestedAt is { } requested ? requested + options.DeletionGracePeriod : null;
+
+    internal static async Task<AccountResponse> DescribeAsync(
+        User user,
+        ArchiveDbContext db,
+        ArchiveOptions options,
+        CancellationToken ct
+    )
+    {
+        var rating = await db.Ratings.FirstOrDefaultAsync(r => r.UserId == user.Id && r.Gamemode == "nfmm/pvp", ct);
+
+        return new AccountResponse(
+            user.Username,
+            user.IsAdmin,
+            user.Role,
+            DeletionPendingUntil(user, options),
+            rating?.Elo ?? 1500,
+            rating?.Wins ?? 0,
+            rating?.Losses ?? 0,
+            rating?.Matches ?? 0
+        );
+    }
 
     /// <summary>
     /// Issues the session as an HttpOnly cookie as well as returning it in the body. The game
@@ -453,8 +445,8 @@ public static class AuthEndpoints
         );
     }
 
-    private static string? Ip(HttpContext http) => http.Connection.RemoteIpAddress?.ToString();
+    internal static string? Ip(HttpContext http) => http.Connection.RemoteIpAddress?.ToString();
 
-    private static string? UserAgent(HttpContext http)
+    internal static string? UserAgent(HttpContext http)
         => http.Request.Headers.UserAgent.ToString() is { Length: > 0 } ua ? ua : null;
 }

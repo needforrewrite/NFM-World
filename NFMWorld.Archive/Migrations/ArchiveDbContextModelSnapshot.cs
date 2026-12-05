@@ -437,6 +437,33 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
         );
 
         modelBuilder.Entity(
+            "NFMWorld.Archive.Data.DeviceLoginGrant",
+            b =>
+            {
+                b.Property<int>("Id")
+                .ValueGeneratedOnAdd()
+                .HasColumnType("INTEGER");
+
+                b.Property<string>("DeviceHash")
+                .IsRequired()
+                .HasColumnType("TEXT");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                .HasColumnType("TEXT");
+
+                b.Property<int>("UserId")
+                .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DeviceHash")
+                .IsUnique();
+
+                b.ToTable("DeviceLoginGrants");
+            }
+        );
+
+        modelBuilder.Entity(
             "NFMWorld.Archive.Data.ExternalLogin",
             b =>
             {
@@ -463,6 +490,30 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 .IsUnique();
 
                 b.ToTable("ExternalLogins");
+            }
+        );
+
+        modelBuilder.Entity(
+            "NFMWorld.Archive.Data.GameplayKey",
+            b =>
+            {
+                b.Property<string>("ContentHash")
+                .HasColumnType("TEXT");
+
+                b.Property<byte>("Kind")
+                .HasColumnType("INTEGER");
+
+                b.Property<int>("IdentityVersion")
+                .HasColumnType("INTEGER");
+
+                b.Property<string>("Key")
+                .HasColumnType("TEXT");
+
+                b.HasKey("ContentHash", "Kind", "IdentityVersion");
+
+                b.HasIndex("Kind", "IdentityVersion", "Key");
+
+                b.ToTable("GameplayKeys");
             }
         );
 
@@ -602,6 +653,9 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 .HasColumnType("TEXT");
 
                 b.Property<DateTimeOffset>("CreatedAt")
+                .HasColumnType("TEXT");
+
+                b.Property<string>("DeviceHash")
                 .HasColumnType("TEXT");
 
                 b.Property<DateTimeOffset>("ExpiresAt")
@@ -807,6 +861,9 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 .IsRequired()
                 .HasColumnType("TEXT");
 
+                b.Property<string>("CarKey")
+                .HasColumnType("TEXT");
+
                 b.Property<DateTimeOffset>("CreatedAt")
                 .HasColumnType("TEXT");
 
@@ -818,6 +875,9 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("StageHash")
                 .IsRequired()
+                .HasColumnType("TEXT");
+
+                b.Property<string>("StageKey")
                 .HasColumnType("TEXT");
 
                 b.Property<string>("StageName")
@@ -836,9 +896,9 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.HasIndex("StageHash", "CarHash", "TotalTicks");
+                b.HasIndex("StageKey", "CarKey", "TotalTicks");
 
-                b.HasIndex("UserId", "StageHash", "CarHash")
+                b.HasIndex("UserId", "StageKey", "CarKey")
                 .IsUnique();
 
                 b.ToTable("TimeTrials");
@@ -922,6 +982,9 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("UsernameNormalized")
                 .IsRequired()
                 .HasMaxLength(32)
+                .HasColumnType("TEXT");
+
+                b.Property<DateTimeOffset?>("UsernameChangedAt")
                 .HasColumnType("TEXT");
 
                 b.HasKey("Id");

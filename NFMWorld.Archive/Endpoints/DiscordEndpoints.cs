@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Auth;
 using NFMWorld.Archive.Data;
+using NFMWorldLibrary.Accounts;
 
 namespace NFMWorld.Archive.Endpoints;
 
@@ -57,6 +58,11 @@ public static class DiscordEndpoints
                 if (throttle.IsBlocked(ipKey, out _))
                     return Results.StatusCode(StatusCodes.Status429TooManyRequests);
                 var form = await http.Request.ReadFormAsync(ct);
+                var device = form["device"].ToString();
+
+                if (device.Length > 0 && !DeviceLogin.IsHash(device))
+                    return Results.BadRequest(new { error = "Invalid game sign-in request." });
+
                 var verification = await human.VerifyAsync(
                     form["cf-turnstile-response"],
                     form["altcha"],
@@ -79,6 +85,7 @@ public static class DiscordEndpoints
                     {
                         StateHash = Tokens.Hash(state),
                         CodeVerifier = verifier,
+                        DeviceHash = device.Length > 0 ? device : null,
                         ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10)
                     }
                 );
@@ -324,6 +331,30 @@ public static class DiscordEndpoints
                     AuthEndpoints.Audit(db, user.Id, "register_discord", null, http);
                 }
 
+                if (pending.DeviceHash is { } deviceHash)
+                {
+                    // The game that started this is polling for it; the browser is not signed in.
+                    var now = DateTimeOffset.UtcNow;
+                    // SQLite cannot compare DateTimeOffset in SQL; the table only holds in-flight sign-ins.
+                    var spent = (await db.DeviceLoginGrants.AsNoTracking().ToListAsync(ct))
+                        .Where(g => g.ExpiresAt <= now || g.DeviceHash == deviceHash)
+                        .Select(g => g.Id)
+                        .ToList();
+                    await db.DeviceLoginGrants.Where(g => spent.Contains(g.Id)).ExecuteDeleteAsync(ct);
+                    db.DeviceLoginGrants.Add(
+                        new DeviceLoginGrant
+                        {
+                            DeviceHash = deviceHash,
+                            UserId = user.Id,
+                            ExpiresAt = now.AddMinutes(5)
+                        }
+                    );
+                    AuthEndpoints.Audit(db, user.Id, "discord_device_approved", null, http);
+                    await db.SaveChangesAsync(ct);
+
+                    return Results.Redirect("/account/device-complete");
+                }
+
                 var sessionToken = await sessions.CreateAsync(user, null, http.Connection.RemoteIpAddress?.ToString(), ct);
 
                 // Handing the token back through a redirect URL would put it in browser history and
@@ -343,6 +374,43 @@ public static class DiscordEndpoints
                 return Results.Redirect("/");
             }
         );
+
+        // Redeemed by the game with the secret behind the hash it put in the URL. The session is
+        // issued here, so it only ever travels in this response.
+        app.MapPost(
+            "/auth/discord/device/poll",
+            async (
+                DeviceLoginRequest request, ArchiveDbContext db, ArchiveOptions options,
+                SessionService sessions, HttpContext http, CancellationToken ct
+            ) =>
+            {
+                if (request?.Secret is not { Length: > 0 and <= 128 } secret)
+                    return Results.BadRequest(new { error = "Missing secret." });
+
+                var hash = DeviceLogin.Hash(secret);
+                var grant = await db.DeviceLoginGrants.FirstOrDefaultAsync(g => g.DeviceHash == hash, ct);
+
+                // Unknown, expired and not-yet-approved all look alike: the secret is the only thing the caller holds.
+                if (grant is null)
+                    return Results.Accepted();
+
+                // Only the request that removes the row may redeem it.
+                if (await db.DeviceLoginGrants.Where(g => g.Id == grant.Id).ExecuteDeleteAsync(ct) == 0
+                    || grant.ExpiresAt <= DateTimeOffset.UtcNow)
+                    return Results.Accepted();
+
+                var user = await db.Users.FirstOrDefaultAsync(u => u.Id == grant.UserId, ct);
+
+                if (user is null)
+                    return Results.Accepted();
+
+                var token = await sessions.CreateAsync(user, AuthEndpoints.UserAgent(http), AuthEndpoints.Ip(http), ct);
+                AuthEndpoints.Audit(db, user.Id, "discord_device_login", null, http);
+                await db.SaveChangesAsync(ct);
+
+                return Results.Ok(new TokenResponse(token, await AuthEndpoints.DescribeAsync(user, db, options, ct)));
+            }
+        ).RequireCors(CorsPolicies.CrossOrigin);
     }
 
     /// <summary>Discord names allow spaces and symbols; keep only what our username policy admits.</summary>

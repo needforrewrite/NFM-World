@@ -81,8 +81,8 @@ public static class AssetModeration
             asset.PendingVersion = null;
             await db.SaveChangesAsync(ct);
 
-            // The live bytes just stopped being served, so the replays that pinned them no longer count.
-            await TimeTrialInvalidation.InvalidateForAssetAsync(db, previousHash, ct);
+            // The old bytes stopped being served; their replays stay on an Old board unless the new content keys the same.
+            await TimeTrialInvalidation.RefreshKeysAfterReplacementAsync(db, ct);
             await transaction.CommitAsync(ct);
             await storage.DeleteIfUnreferencedAsync(previousPath, db, ct);
             db.EnqueueThumbnail(asset.Id);
@@ -108,7 +108,7 @@ public static class AssetModeration
         });
         await db.SaveChangesAsync(ct);
         if (status == AssetReviewStatus.Rejected)
-            await TimeTrialInvalidation.InvalidateForAssetAsync(db, contentHash, ct);
+            await TimeTrialInvalidation.InvalidateForRemovedAsync(db, contentHash, ct);
         await transaction.CommitAsync(ct);
         if (asset.IsListed)
             db.EnqueueThumbnail(asset.Id);

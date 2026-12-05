@@ -13,29 +13,29 @@ namespace NFMWorldLibrary;
 [TightPackable(GenerateType.VersionTolerant), PluginVisible]
 [TightPackAllowSerialize]
 public readonly partial record struct PiecePlacement(
-    [property: TightPackOrder(0), PluginVisible]
+    [property: TightPackOrder(0), PluginVisible, AffectsGameplay]
     PiecePlacementType Type,
-    [property: TightPackOrder(1), PluginVisible]
+    [property: TightPackOrder(1), PluginVisible, AffectsGameplay]
     Rad3d Object,
-    [property: TightPackOrder(2), PluginVisible]
+    [property: TightPackOrder(2), PluginVisible, AffectsGameplay]
     f64Vector3 Position,
-    [property: TightPackOrder(3), PluginVisible]
+    [property: TightPackOrder(3), PluginVisible, AffectsGameplay]
     f64Euler Rotation,
-    [property: TightPackOrder(4), PluginVisible]
+    [property: TightPackOrder(4), PluginVisible, AffectsGameplay]
     AiNodeKind? NodeKind = null,
-    [property: TightPackOrder(5), PluginVisible]
+    [property: TightPackOrder(5), PluginVisible, AffectsGameplay]
     bool IsSpecial = false,
-    [property: TightPackOrder(6), PluginVisible]
+    [property: TightPackOrder(6), PluginVisible, AffectsGameplay]
     bool IsWall = false,
     // pile(seed,width,height,x,z): the mesh in Object is generated from these three.
-    [property: TightPackOrder(7), PluginVisible]
+    [property: TightPackOrder(7), PluginVisible, NoGameplayEffect]
     int PileSeed = 0,
-    [property: TightPackOrder(8), PluginVisible]
+    [property: TightPackOrder(8), PluginVisible, NoGameplayEffect]
     int PileWidth = 0,
-    [property: TightPackOrder(9), PluginVisible]
+    [property: TightPackOrder(9), PluginVisible, NoGameplayEffect]
     int PileHeight = 0,
     // Set on the pieces a maxr/maxl/maxt/maxb line generates, so converging walls move their own side.
-    [property: TightPackOrder(10), PluginVisible]
+    [property: TightPackOrder(10), PluginVisible, AffectsGameplay]
     WallDirection? WallSide = null
 )
 {
@@ -65,13 +65,13 @@ public enum PiecePlacementType : byte
 // offset = p parameter
 [TightPackable(GenerateType.VersionTolerant), PluginVisible]
 public partial record StageWall(
-    [property: TightPackOrder(0), PluginVisible]
+    [property: TightPackOrder(0), PluginVisible, AffectsGameplay]
     WallDirection Direction,
-    [property: TightPackOrder(1), PluginVisible]
+    [property: TightPackOrder(1), PluginVisible, AffectsGameplay]
     int Count,
-    [property: TightPackOrder(2), PluginVisible]
+    [property: TightPackOrder(2), PluginVisible, AffectsGameplay]
     int Position,
-    [property: TightPackOrder(3), PluginVisible]
+    [property: TightPackOrder(3), PluginVisible, AffectsGameplay]
     int Offset
 );
 
@@ -159,97 +159,158 @@ public partial record PolysInstruction(
 [TightPackable(GenerateType.CircularReference), PluginVisible]
 public partial class StageLoader
 {
-    [TightPackOrder(0), PluginVisible] public string Path;
+    [TightPackOrder(0), PluginVisible, NoGameplayEffect]
+    public string Path;
 
-    [TightPackOrder(1), PluginVisible] public ushort nlaps = 3;
+    [TightPackOrder(1), PluginVisible, AffectsGameplay]
+    public ushort nlaps = 3;
 
     // soundtrack(folder,fileName)
-    [TightPackOrder(2), PluginVisible] public string musicPath = "";
+    [TightPackOrder(2), PluginVisible, NoGameplayEffect]
+    public string musicPath = "";
 
     // soundtrackremaster(folder,fileName)
-    [TightPackOrder(3), PluginVisible] public string remasteredMusicPath = "";
+    [TightPackOrder(3), PluginVisible, NoGameplayEffect]
+    public string remasteredMusicPath = "";
 
     [TightPackIgnore] public IReadOnlyDictionary<string, byte[]>? EmbeddedMusic { get; set; }
 
     // soundtrackfreqmul(mul)
-    [TightPackOrder(4), PluginVisible] public double musicFreqMul = 1.0d;
-    [TightPackOrder(5), PluginVisible] public double musicTempoMul = 1.0d;
-    [TightPackOrder(6), PluginVisible] public string Name = "hogan rewish";
-    [TightPackOrder(7), PluginVisible] public int indexOffset = 10;
+    [TightPackOrder(4), PluginVisible, NoGameplayEffect]
+    public double musicFreqMul = 1.0d;
+
+    [TightPackOrder(5), PluginVisible, NoGameplayEffect]
+    public double musicTempoMul = 1.0d;
+
+    [TightPackOrder(6), PluginVisible, NoGameplayEffect]
+    public string Name = "hogan rewish";
+
+    [TightPackOrder(7), PluginVisible, NoGameplayEffect]
+    public int indexOffset = 10;
 
     [TightPackIgnore] public bool SwapYAndRotation { get; private set; }
     [TightPackIgnore] public bool ReverseCheckpointY { get; private set; }
 
     // left
-    [TightPackOrder(8), PluginVisible] public int Sx;
+    [TightPackOrder(8), PluginVisible, AffectsGameplay]
+    public int Sx;
 
     // top
-    [TightPackOrder(9), PluginVisible] public int Sz;
+    [TightPackOrder(9), PluginVisible, AffectsGameplay]
+    public int Sz;
 
     // width
-    [TightPackOrder(10), PluginVisible] public int Ncx;
+    [TightPackOrder(10), PluginVisible, AffectsGameplay]
+    public int Ncx;
 
     // height
-    [TightPackOrder(11), PluginVisible] public int Ncz;
+    [TightPackOrder(11), PluginVisible, AffectsGameplay]
+    public int Ncz;
 
-    [TightPackOrder(21), PluginVisible] public float? CloudCoverage;
-    [TightPackOrder(22), PluginVisible] public int? FogDensity;
-    [TightPackOrder(23), PluginVisible] public int? FadeFrom;
-    [TightPackOrder(24), PluginVisible] public bool LightsOn;
-    [TightPackOrder(25), PluginVisible] public bool DrawMountains = true;
-    [TightPackOrder(26), PluginVisible] public int? MountainSeed;
-    [TightPackOrder(27), PluginVisible] public float? MountainCoverage;
-    [TightPackOrder(28), PluginVisible] public Vector3? LightDirection;
-    [TightPackOrder(29), PluginVisible] public UnlimitedArray<PiecePlacement> pieces = new();
-    [TightPackOrder(30), PluginVisible] public UnlimitedArray<Rad3dBoxDef> walls = new();
-    [TightPackOrder(31), PluginVisible] public int maxr = 0;
-    [TightPackOrder(32), PluginVisible] public int maxl = 100;
-    [TightPackOrder(33), PluginVisible] public int maxt = 0;
-    [TightPackOrder(34), PluginVisible] public int maxb = 100;
+    [TightPackOrder(21), PluginVisible, NoGameplayEffect]
+    public float? CloudCoverage;
 
-    [TightPackOrder(35), PluginVisible] public UnlimitedArray<EnvironmentInstruction> EnvironmentInstructions = new();
-    [TightPackOrder(36), PluginVisible] public bool DrawPolys = true;
-    [TightPackOrder(37), PluginVisible] public bool DrawClouds = true;
+    [TightPackOrder(22), PluginVisible, NoGameplayEffect]
+    public int? FogDensity;
+
+    [TightPackOrder(23), PluginVisible, NoGameplayEffect]
+    public int? FadeFrom;
+
+    [TightPackOrder(24), PluginVisible, NoGameplayEffect]
+    public bool LightsOn;
+
+    [TightPackOrder(25), PluginVisible, NoGameplayEffect]
+    public bool DrawMountains = true;
+
+    [TightPackOrder(26), PluginVisible, NoGameplayEffect]
+    public int? MountainSeed;
+
+    [TightPackOrder(27), PluginVisible, NoGameplayEffect]
+    public float? MountainCoverage;
+
+    [TightPackOrder(28), PluginVisible, NoGameplayEffect]
+    public Vector3? LightDirection;
+
+    [TightPackOrder(29), PluginVisible, AffectsGameplay]
+    public UnlimitedArray<PiecePlacement> pieces = new();
+
+    [TightPackOrder(30), PluginVisible, AffectsGameplay]
+    public UnlimitedArray<Rad3dBoxDef> walls = new();
+
+    [TightPackOrder(31), PluginVisible, AffectsGameplay]
+    public int maxr = 0;
+
+    [TightPackOrder(32), PluginVisible, AffectsGameplay]
+    public int maxl = 100;
+
+    [TightPackOrder(33), PluginVisible, AffectsGameplay]
+    public int maxt = 0;
+
+    [TightPackOrder(34), PluginVisible, AffectsGameplay]
+    public int maxb = 100;
+
+    [TightPackOrder(35), PluginVisible, NoGameplayEffect]
+    public UnlimitedArray<EnvironmentInstruction> EnvironmentInstructions = new();
+
+    [TightPackOrder(36), PluginVisible, NoGameplayEffect]
+    public bool DrawPolys = true;
+
+    [TightPackOrder(37), PluginVisible, NoGameplayEffect]
+    public bool DrawClouds = true;
 
     // aerial()
-    [TightPackOrder(38), PluginVisible] public bool Aerial;
+    [TightPackOrder(38), PluginVisible, AffectsGameplay]
+    public bool Aerial;
 
     /// <summary>Per-stage physics overrides (phy-addons stage properties).</summary>
-    [TightPackOrder(39), PluginVisible]
+    [TightPackOrder(39), PluginVisible, AffectsGameplay]
     public StagePhysics Physics { get; set; } = new StagePhysics();
 
-    [TightPackOrder(40), PluginVisible] public UnlimitedArray<StageWall> wallDefs = [];
+    [TightPackOrder(40), PluginVisible, AffectsGameplay]
+    public UnlimitedArray<StageWall> wallDefs = [];
 
     [TightPackIgnore, PluginVisible] public UnlimitedArray<HierarchyGroup> groups = [];
     [TightPackIgnore, PluginVisible] public HierarchyGroup ungrouped = new("Ungrouped", [], []);
     [TightPackIgnore, PluginVisible] public HierarchyGroup currentGroup;
     [TightPackIgnore, PluginVisible] public int UngroupedOrderIndex = -1;
 
-    [TightPackOrder(41), PluginVisible] public UnlimitedArray<string> unknownParameters = [];
+    [TightPackOrder(41), PluginVisible, NoGameplayEffect]
+    public UnlimitedArray<string> unknownParameters = [];
 
-    [TightPackOrder(42), PluginVisible] public bool DrawStars;
+    [TightPackOrder(42), PluginVisible, NoGameplayEffect]
+    public bool DrawStars;
 
     /// <summary>Start-position/angle overrides (<c>xstart</c>/<c>ystart</c>/<c>xzstart</c>/…).</summary>
-    [TightPackOrder(43), PluginVisible] public UnlimitedArray<StageStart> Starts = [];
+    [TightPackOrder(43), PluginVisible, AffectsGameplay]
+    public UnlimitedArray<StageStart> Starts = [];
 
     /// <summary>The <c>pulsegrnd</c> directive, or null when the ground is static.</summary>
-    [TightPackOrder(44), PluginVisible] public GroundPulse? Pulse;
+    [TightPackOrder(44), PluginVisible, NoGameplayEffect]
+    public GroundPulse? Pulse;
 
     /// <summary>The <c>flameColor1/2/3</c> palette and snap divisors, or null for the stock fire.</summary>
-    [TightPackOrder(45), PluginVisible] public FlamePalette? FlameColors;
+    [TightPackOrder(45), PluginVisible, NoGameplayEffect]
+    public FlamePalette? FlameColors;
 
     /// <summary>Centres a converging-wall race may close towards (<c>set</c> option parts).</summary>
-    [TightPackOrder(46), PluginVisible] public UnlimitedArray<f64Vector3> WallCentres = [];
+    [TightPackOrder(46), PluginVisible, AffectsGameplay]
+    public UnlimitedArray<f64Vector3> WallCentres = [];
 
     /// <summary>
     /// The <c>desc()</c> briefing lines, at most <see cref="MaxDescriptionLines"/> as in phy.
     /// A line the stage did not set is empty rather than absent.
     /// </summary>
-    [TightPackOrder(47), PluginVisible] public UnlimitedArray<string> Description = [];
+    [TightPackOrder(47), PluginVisible, NoGameplayEffect]
+    public UnlimitedArray<string> Description = [];
 
-    [TightPackOrder(48), PluginVisible] public bool RainEnabled;
-    [TightPackOrder(49), PluginVisible] public Color3? SnowColor;
-    [TightPackOrder(50), PluginVisible] public Color3? RainColor;
+    [TightPackOrder(48), PluginVisible, NoGameplayEffect]
+    public bool RainEnabled;
+
+    [TightPackOrder(49), PluginVisible, NoGameplayEffect]
+    public Color3? SnowColor;
+
+    [TightPackOrder(50), PluginVisible, NoGameplayEffect]
+    public Color3? RainColor;
 
     public static readonly Color3 DefaultRainColor = new(178, 204, 232);
     public static readonly Color3 DefaultSnowColor = new(255, 255, 255);

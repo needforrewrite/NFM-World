@@ -65,7 +65,7 @@ public sealed class IndexModel(
 
         if (pendingPath is not null)
             await storage.DeleteIfUnreferencedAsync(pendingPath, Db, HttpContext.RequestAborted);
-        await TimeTrialInvalidation.InvalidateForAssetAsync(Db, hash, HttpContext.RequestAborted);
+        await TimeTrialInvalidation.InvalidateForRemovedAsync(Db, hash, HttpContext.RequestAborted);
         await HttpContext.PurgeAssetsAsync([hash]);
 
         return Redirect("/");

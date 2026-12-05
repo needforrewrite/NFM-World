@@ -8,8 +8,8 @@ namespace NFMWorldLibrary.Rad;
 [TightPackable(GenerateType.VersionTolerant), PluginVisible(Visible.IncludingAllMembersOfType)]
 [method: TightPackConstructor]
 public readonly partial record struct Rad3dCollisionHull(
-    [property: TightPackOrder(0)] f64Vector3[] Vertices,
-    [property: TightPackOrder(1)] ushort[] Indices
+    [property: TightPackOrder(0), AffectsGameplay] f64Vector3[] Vertices,
+    [property: TightPackOrder(1), AffectsGameplay] ushort[] Indices
 )
 {
     private readonly int _hashCode = CalculateHashCode(Vertices, Indices);

@@ -34,7 +34,7 @@ public class AccountViewTests
     {
         AccountView.Reset();
         using var mounted = Renderer.Mount(() => AccountView.Build(
-                new AccountView.Actions((_, _) => { }, () => { }, () => { }, AccountView.Hide, () => { }),
+                new AccountView.Actions((_, _) => { }, () => { }, () => { }, AccountView.Hide, () => { }, () => { }),
                 () => false,
                 () => "",
                 () => ""
@@ -47,6 +47,7 @@ public class AccountViewTests
         var labels = Descendants(mounted.Root).OfType<TextNode>().Select(t => t.Text).ToArray();
         CollectionAssert.Contains(labels, "SIGN IN");
         CollectionAssert.Contains(labels, "REGISTER IN BROWSER");
+        CollectionAssert.Contains(labels, "SIGN IN WITH DISCORD");
         CollectionAssert.Contains(labels, "Sign in to play multiplayer.");
         CollectionAssert.DoesNotContain(labels, "CREATE ACCOUNT");
         CollectionAssert.DoesNotContain(labels, "CREATE");
@@ -58,7 +59,7 @@ public class AccountViewTests
         AccountView.Reset();
         AccountView.Show();
         using var mounted = Renderer.Mount(() => AccountView.Build(
-                new AccountView.Actions((_, _) => { }, () => { }, () => { }, AccountView.Hide, () => { }),
+                new AccountView.Actions((_, _) => { }, () => { }, () => { }, AccountView.Hide, () => { }, () => { }),
                 () => false,
                 () => "",
                 () => ""
@@ -142,7 +143,7 @@ public class AccountViewTests
         Action signOut,
         Action close
     ) => AccountView.Build(
-        new AccountView.Actions(signIn, register, signOut, close, () => { }),
+        new AccountView.Actions(signIn, register, signOut, close, () => { }, () => { }),
         () => false,
         () => "",
         () => ""

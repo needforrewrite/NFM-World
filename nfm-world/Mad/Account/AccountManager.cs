@@ -146,6 +146,93 @@ public sealed partial class AccountManager : IDisposable
         }
     }
 
+    private static readonly TimeSpan DiscordPollInterval = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan DiscordTimeout = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// Signs in through Discord in the player's browser and waits for the archive to hand the
+    /// session back. <paramref name="codeShown"/> receives the code the page will show, so the
+    /// player can confirm the sign-in is theirs.
+    /// </summary>
+    public async Task<RequestResult> LogInWithDiscordAsync(Action<string> codeShown, CancellationToken cancellation)
+    {
+        try
+        {
+            var secret = DeviceLogin.NewSecret();
+            var hash = DeviceLogin.Hash(secret);
+            var open = OpenBrowserPage(new Uri(_baseUri, $"account/login?flow=discord&device={hash}"));
+
+            if (!open.Success)
+                return open;
+
+            codeShown(DeviceLogin.Code(hash));
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            timeout.CancelAfter(DiscordTimeout);
+            var failures = 0;
+
+            while (true)
+            {
+                try
+                {
+                    await Task.Delay(DiscordPollInterval, timeout.Token);
+
+                    using var response = await _http.PostAsJsonAsync(
+                        new Uri(_baseUri, "auth/discord/device/poll"),
+                        new DeviceLoginRequest(secret),
+                        AccountJsonContext.Default.DeviceLoginRequest,
+                        timeout.Token
+                    );
+
+                    if (response.StatusCode == System.Net.HttpStatusCode.Accepted)
+                    {
+                        failures = 0;
+
+                        continue;
+                    }
+
+                    if (!response.IsSuccessStatusCode)
+                        return new RequestResult(await ReadErrorAsync(response), false);
+
+                    var body = await response.Content.ReadFromJsonAsync(
+                        AccountJsonContext.Default.LoginResponse,
+                        timeout.Token
+                    );
+
+                    if (body?.Token is not { Length: > 0 })
+                        return new RequestResult("The archive returned no session token.", false);
+
+                    AccountStore.Save(body.Token, body.Account.Username, body.Account.Role, body.Account.DeletionPendingUntil);
+                    SetActive(
+                        new Account(body.Token, body.Account.Username, body.Account.Role, body.Account.DeletionPendingUntil)
+                    );
+
+                    return new RequestResult("Success", true);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException
+                                           && !timeout
+                    .IsCancellationRequested)
+                {
+                    // A request timeout (not ours): the archive may just be slow, so keep waiting a few times.
+                    if (++failures >= 5)
+                        return new RequestResult($"Could not reach the archive: {ex.Message}", false);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return cancellation.IsCancellationRequested
+                ? new RequestResult("Cancelled.", false)
+                : new RequestResult("Timed out waiting for Discord sign-in.", false);
+        }
+        catch (Exception ex)
+        {
+            Logging.Warning($"Discord sign-in failed: {ex}");
+
+            return new RequestResult($"Could not sign in: {ex.Message}", false);
+        }
+    }
+
     public void LogOut()
     {
         AccountStore.Clear();

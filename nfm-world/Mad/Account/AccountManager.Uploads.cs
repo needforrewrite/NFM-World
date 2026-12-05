@@ -88,26 +88,14 @@ public sealed partial class AccountManager
     }
 
     /// <summary>
-    /// Submits a finished time trial under the signed-in account. The archive re-simulates the
-    /// replay against its own stored stage and car, so the client's number is never the ranking.
+    /// Submits a finished time trial under the signed-in account. The archive derives the stage
+    /// and car keys from the data embedded in the recording and re-simulates it against its own
+    /// matching assets, so the client's number is never the ranking.
     /// </summary>
-    public Task<RequestResult> UploadTimeTrialAsync(
-        byte[] recording,
-        string stageHash,
-        string carHash,
-        string stageName,
-        string carName
-    )
-        => UploadTimeTrialAsync(recording, stageHash, carHash, stageName, carName, ActiveAccount);
+    public Task<RequestResult> UploadTimeTrialAsync(byte[] recording)
+        => UploadTimeTrialAsync(recording, ActiveAccount);
 
-    internal async Task<RequestResult> UploadTimeTrialAsync(
-        byte[] recording,
-        string stageHash,
-        string carHash,
-        string stageName,
-        string carName,
-        Account? account
-    )
+    internal async Task<RequestResult> UploadTimeTrialAsync(byte[] recording, Account? account)
     {
         if (account is null)
             return new RequestResult("Sign in to submit a time trial.", false);
@@ -121,10 +109,6 @@ public sealed partial class AccountManager
             var file = new ByteArrayContent(recording);
             file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
             form.Add(file, "file", "run.timetrial");
-            form.Add(new StringContent(stageHash), "stageHash");
-            form.Add(new StringContent(carHash), "carHash");
-            form.Add(new StringContent(stageName), "stageName");
-            form.Add(new StringContent(carName), "carName");
 
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, "tt/upload"))
             {

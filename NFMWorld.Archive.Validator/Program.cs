@@ -19,6 +19,8 @@ namespace NFMWorld.Archive.Validator;
 /// archive instead runs this and applies a wall clock of its own.
 ///
 /// Usage: validator tt-info &lt;replay-file&gt;
+///        validator tt-keys &lt;replay-file&gt;
+///        validator gameplay-keys &lt;Stage|Car&gt; &lt;radpack-file&gt;...
 ///        validator tt-sim &lt;replay-file&gt; &lt;stageName&gt; &lt;car-name&gt; &lt;stage-radpack&gt; &lt;car-radpack&gt;
 ///        validator radpack &lt;radpack-file&gt; [asset-kind]
 ///        validator rad &lt;legacy-rad-file&gt; &lt;asset-kind&gt;
@@ -37,6 +39,13 @@ public static class Program
         {
             if (args[0] == "tt-stage-titles")
                 return TimeTrialStageTitles(args[1..]);
+
+            // These read bytes and hash them; neither needs the game's content loaded.
+            if (args[0] == "tt-keys")
+                return TimeTrialKeys(args[1]);
+
+            if (args[0] == "gameplay-keys" && args.Length > 2)
+                return GameplayKeys(args[1], args[2..]);
 
             BackendGameSparker.Load();
 
@@ -426,6 +435,82 @@ public static class Program
             return Fail(invalid);
 
         Console.WriteLine(JsonSerializer.Serialize(new { ok = true, type = "Rad3d", kind = AssetKinds.Name(kind) }));
+
+        return 0;
+    }
+
+    private static int TimeTrialKeys(string path)
+    {
+        if (new FileInfo(path).Length > RadpackLimits.MaxTimeTrialBytes)
+            return Fail("The replay exceeds the size limit.");
+
+        var replay = SavedTimeTrial.Load(File.ReadAllBytes(path));
+
+        if (replay is null)
+            return Fail("replay could not be read");
+
+        if (replay.StageData is not { } stage || replay.CarData is not { } car)
+            return Fail("The replay does not carry its stage and car.");
+
+        Console.WriteLine(
+            JsonSerializer.Serialize(
+                new
+                {
+                    ok = true,
+                    stageKey = GameplayIdentity.Stage(stage),
+                    carKey = GameplayIdentity.Model(car),
+                    stageName = stage.Name,
+                    carName = car.Stats.Name,
+                    replayVersion = replay.Version ?? 0
+                }
+            )
+        );
+
+        return 0;
+    }
+
+    /// <summary>
+    /// The gameplay key of each stored radpack of one kind. A file that cannot be read as that
+    /// kind reports an error of its own instead of failing the batch.
+    /// </summary>
+    private static int GameplayKeys(string kindName, string[] paths)
+    {
+        if (!Enum.TryParse<AssetKind>(kindName, out var kind) || kind is not (AssetKind.Stage or AssetKind.Car))
+            return Fail("The kind must be Stage or Car.");
+
+        var type = AssetKinds.ToRadpackType(kind)!.Value;
+        var results = new List<object>(paths.Length);
+
+        foreach (var path in paths)
+        {
+            try
+            {
+                if (new FileInfo(path).Length > RadpackLimits.MaxCompressedBytes)
+                    throw new InvalidDataException("The file exceeds the package size limit.");
+
+                var asset = RadpackReader.Read(
+                    File.ReadAllBytes(path),
+                    path,
+                    type,
+                    RadpackLimits.MaxCompressedBytes,
+                    RadpackLimits.MaxDecompressedBytes
+                );
+                var key = asset switch
+                {
+                    RadpackStage track => GameplayIdentity.Stage(track.Stage),
+                    RadpackRad3d car => GameplayIdentity.Model(car.Rad),
+                    _ => null
+                };
+
+                results.Add(new { path, key, error = key is null ? "Unsupported asset." : null });
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException or ArgumentException)
+            {
+                results.Add(new { path, key = (string?)null, error = ex.Message });
+            }
+        }
+
+        Console.WriteLine(JsonSerializer.Serialize(new { ok = true, keys = results }));
 
         return 0;
     }

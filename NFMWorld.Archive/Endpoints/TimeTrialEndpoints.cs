@@ -6,8 +6,6 @@ using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.Archive.Endpoints;
 
-public sealed record TimeTrialUpload(string StageHash, string CarHash, string StageName, string CarName);
-
 public sealed record TimeTrialEntry(
     int Id,
     string Username,
@@ -23,8 +21,8 @@ public sealed record TimeTrialReplayEntry(
     string Username,
     string StageName,
     string CarName,
-    string StageHash,
-    string CarHash,
+    string StageKey,
+    string CarKey,
     int TotalTicks,
     int ReplayVersion,
     DateTimeOffset CreatedAt
@@ -36,12 +34,16 @@ public sealed record TimeTrialReplayPage(IReadOnlyList<TimeTrialReplayEntry> Ite
 /// Time-trial upload and leaderboards.
 ///
 /// A submitted replay is ranked only by the tick count the validator's simulation produces, never
-/// by a number the client sends, and only against the stage and car hashes it claims. Both are
-/// content hashes, so editing the stage or the car afterwards cannot silently make an old time
-/// faster or a forged one valid.
+/// by a number the client sends. The replay's embedded stage and car are only keyed (a hash of what
+/// the simulation reads), never simulated: the archive resolves a server-owned asset with the same
+/// gameplay key and simulates the replay against that. Boards group on those keys, so cosmetic
+/// edits to a stage or car (music, paint, weather) keep its board, while a gameplay change starts a
+/// new one.
 /// </summary>
 public static class TimeTrialEndpoints
 {
+    public const string OutOfDate = "This game version is out of date. Update the game to use time trial leaderboards.";
+
     public static void MapTimeTrialEndpoints(this WebApplication app)
     {
         var tt = app.MapGroup("/tt").RequireCors(CorsPolicies.CrossOrigin);
@@ -49,7 +51,7 @@ public static class TimeTrialEndpoints
         tt.MapPost(
             "/upload",
             async (
-                HttpRequest request, ArchiveDbContext db, ArchiveOptions options, ValidatorRunner validator,
+                HttpRequest request, ArchiveDbContext db, ValidatorRunner validator, GameplayKeyIndex keys,
                 FileStorage storage, HttpContext http, CancellationToken ct
             ) =>
             {
@@ -63,72 +65,87 @@ public static class TimeTrialEndpoints
 
                 var form = await request.ReadFormAsync(ct);
                 var file = form.Files["file"];
-                var stageHash = form["stageHash"].ToString();
-                var carHash = form["carHash"].ToString();
-                var stageName = form["stageName"].ToString();
-                var carName = form["carName"].ToString();
 
-                if (file is null || string.IsNullOrEmpty(stageHash) || string.IsNullOrEmpty(carHash))
-                    return Results.BadRequest(new { error = "Missing replay, stage hash or car hash." });
-
-                if (stageHash.Length != 64
-                    || carHash.Length != 64
-                    || !stageHash.All(Uri.IsHexDigit)
-                    || !carHash.All(
-                        Uri.IsHexDigit
-                    ))
-                    return Results.BadRequest(new { error = "Invalid stage or car hash." });
-                stageHash = stageHash.ToLowerInvariant();
-                carHash = carHash.ToLowerInvariant();
-
-                // Custom content comes from validated uploads; stock is checked against the
-                // validator's shipped files and canonical hashes.
-                var usable = db.Assets.Listed().Where(a => a.IsValidated);
-                var stageAsset = await usable
-                    .FirstOrDefaultAsync(a => a.ContentHash == stageHash && a.Type == AssetType.Stage, ct);
-                var carAsset = await usable
-                    .FirstOrDefaultAsync(a => a.ContentHash == carHash && a.Type == AssetType.Car, ct);
+                if (file is null)
+                    return Results.BadRequest(new { error = "Missing replay." });
 
                 if (file.Length > RadpackLimits.MaxTimeTrialBytes)
                     return Results.BadRequest(new { error = "Replay exceeds the size limit." });
 
-                var stagePath = await ReplayAssetPathAsync(db, storage, stageAsset, stageHash, stageName, AssetType.Stage, ct);
-                var carPath = await ReplayAssetPathAsync(db, storage, carAsset, carHash, carName, AssetType.Car, ct);
-
+                // Stored first, then validated, so the file that is simulated is byte-for-byte the
+                // file that later gets served. The name is content-addressed, so a rejected replay
+                // leaves nothing behind once it is deleted.
                 await using var received = file.OpenReadStream();
-                var stored = await StoreAndValidateAsync(
-                    db,
-                    validator,
-                    storage,
-                    received,
-                    stageName,
-                    carName,
-                    stagePath,
-                    carPath,
+                var (_, relative, _) = await storage.PutAsync(received, RadpackLimits.MaxTimeTrialBytes, ct);
+                var path = Path.Combine(storage.Root, relative);
+
+                async Task<IResult> Refuse(string error)
+                {
+                    // A replay or asset already stored under the same bytes must not lose its file.
+                    await storage.DeleteIfUnreferencedAsync(relative, db, ct);
+
+                    return Results.BadRequest(new { error });
+                }
+
+                var identity = await validator.RunAsync("tt-keys", [path], ct);
+
+                if (!identity.Ok
+                    || identity.Output is not { } info
+                    || info.GetProperty("stageKey").GetString() is not { } stageKey
+                    || info.GetProperty("carKey").GetString() is not { } carKey)
+                    return await Refuse(identity.Error ?? "The replay could not be read.");
+
+                if (!info.TryGetProperty("replayVersion", out var version)
+                    || version.GetInt32()
+                    != SavedTimeTrial
+                    .CURRENT_VERSION)
+                    return await Refuse("This replay was recorded on another version of the game and cannot be ranked.");
+
+                var stageAsset = await ResolveAsync(db, keys, AssetType.Stage, stageKey, ct);
+
+                if (stageAsset is null)
+                    return await Refuse(
+                        await db.TimeTrials.AnyAsync(t => t.StageKey == stageKey, ct)
+                            ? "This stage is not an archived stage: it has been updated, so times on the old version are closed."
+                            : "This stage is not an archived stage."
+                    );
+
+                var carAsset = await ResolveAsync(db, keys, AssetType.Car, carKey, ct);
+
+                if (carAsset is null)
+                    return await Refuse(
+                        await db.TimeTrials.AnyAsync(t => t.CarKey == carKey, ct)
+                            ? "This car is not an archived car: it has been updated, so times on the old version are closed."
+                            : "This car is not an archived car."
+                    );
+
+                var result = await validator.RunAsync(
+                    "tt-sim",
+                    [
+                        path, stageAsset.Name, carAsset.Name,
+                        Path.Combine(storage.Root, stageAsset.StoragePath), Path.Combine(storage.Root, carAsset.StoragePath)
+                    ],
                     ct
                 );
 
-                if (stored.Error is { } validationError)
-                    return Results.BadRequest(new { error = validationError });
+                if (!result.Ok)
+                    return await Refuse(result.Error ?? "The replay could not be validated.");
 
                 // The simulation is the authority on the time; a replay that does not reproduce its
                 // own tick count is refused, not stored.
 
-                if (stored.ValidatorOutput is not { } output
+                if (result.Output is not { } output
                     || !output.TryGetProperty("elapsedTicks", out var elapsed)
                     || !output.TryGetProperty("expectedTicks", out var expected)
                     || elapsed.GetInt32() != expected.GetInt32())
-                    return Results.BadRequest(new { error = "The replay did not reproduce its own time." });
-
-                // Replays from another backend version tick different physics, so their time is not
-                // comparable with the leaderboard's.
+                    return await Refuse("The replay did not reproduce its own time.");
 
                 if (!output.TryGetProperty("replayVersion", out var replayVersion))
-                    return Results.BadRequest(new { error = "The replay did not report its version." });
+                    return await Refuse("The replay did not report its version.");
 
                 var totalTicks = elapsed.GetInt32();
                 var existing = await db.TimeTrials
-                    .FirstOrDefaultAsync(t => t.UserId == user.Id && t.StageHash == stageHash && t.CarHash == carHash, ct);
+                    .FirstOrDefaultAsync(t => t.UserId == user.Id && t.StageKey == stageKey && t.CarKey == carKey, ct);
 
                 // One entry per (user, stage, car): a slower retry keeps the old time rather than
                 // replacing it, so a player cannot lose a good time by retrying. An outdated entry
@@ -140,37 +157,29 @@ public static class TimeTrialEndpoints
                     && existing.ReplayVersion == SavedTimeTrial.CURRENT_VERSION
                     && existing.TotalTicks <= totalTicks)
                 {
-                    await storage.DeleteIfUnreferencedAsync(stored.StoragePath, db, ct);
+                    await storage.DeleteIfUnreferencedAsync(relative, db, ct);
 
                     return Results.Ok(new { status = "kept existing faster time", existing.TotalTicks });
                 }
 
                 if (existing is not null)
                 {
-                    // The stored bytes are content-addressed, so a re-upload of the same recording
-                    // lands on the same path: deleting "the old" file would delete the new one.
+                    var previous = existing.StoragePath;
+                    existing.StageHash = stageAsset.ContentHash;
+                    existing.CarHash = carAsset.ContentHash;
+                    existing.StageName = stageAsset.Name;
+                    existing.CarName = carAsset.Name;
+                    existing.TotalTicks = totalTicks;
+                    existing.StoragePath = relative;
+                    existing.ReplayVersion = replayVersion.GetInt32();
+                    existing.CreatedAt = DateTimeOffset.UtcNow;
+                    existing.IsValid = true;
+                    await db.SaveChangesAsync(ct);
 
-                    if (!string.Equals(existing.StoragePath, stored.StoragePath, StringComparison.Ordinal))
-                    {
-                        var previous = existing.StoragePath;
-                        existing.TotalTicks = totalTicks;
-                        existing.StoragePath = stored.StoragePath;
-                        existing.ReplayVersion = replayVersion.GetInt32();
-                        existing.CreatedAt = DateTimeOffset.UtcNow;
-                        existing.IsValid = true;
-                        await db.SaveChangesAsync(ct);
-
-                        // The swap is saved first, so the delete can see the row's new path and
-                        // leave the replacement alone.
+                    // The swap is saved first, so the delete can see the row's new path and leave
+                    // the replacement alone: a re-upload of the same recording lands on the same path.
+                    if (!string.Equals(previous, relative, StringComparison.Ordinal))
                         await storage.DeleteIfUnreferencedAsync(previous, db, ct);
-                    }
-                    else
-                    {
-                        existing.TotalTicks = totalTicks;
-                        existing.ReplayVersion = replayVersion.GetInt32();
-                        existing.CreatedAt = DateTimeOffset.UtcNow;
-                        existing.IsValid = true;
-                    }
                 }
                 else
                 {
@@ -178,18 +187,19 @@ public static class TimeTrialEndpoints
                         new TimeTrial
                         {
                             UserId = user.Id,
-                            StageHash = stageHash,
-                            CarHash = carHash,
-                            StageName = stageName,
-                            CarName = carName,
+                            StageHash = stageAsset.ContentHash,
+                            CarHash = carAsset.ContentHash,
+                            StageKey = stageKey,
+                            CarKey = carKey,
+                            StageName = stageAsset.Name,
+                            CarName = carAsset.Name,
                             TotalTicks = totalTicks,
-                            StoragePath = stored.StoragePath,
+                            StoragePath = relative,
                             ReplayVersion = replayVersion.GetInt32()
                         }
                     );
+                    await db.SaveChangesAsync(ct);
                 }
-
-                await db.SaveChangesAsync(ct);
 
                 return Results.Ok(new { status = "recorded", totalTicks });
             }
@@ -200,12 +210,23 @@ public static class TimeTrialEndpoints
         tt.MapGet(
             "/leaderboard",
             async (
-                    ArchiveDbContext db, string stageHash, string carHash, int? limit, CancellationToken ct
-                ) =>
-                Results.Ok(
+                ArchiveDbContext db, string? stageKey, string? carKey, int? limit, CancellationToken ct
+            ) =>
+            {
+                // An old client sends stageHash/carHash, which no longer address a board.
+                if (string.IsNullOrEmpty(stageKey) || string.IsNullOrEmpty(carKey))
+                    return Results.BadRequest(new { error = OutOfDate });
+
+                stageKey = stageKey.ToLowerInvariant();
+                carKey = carKey.ToLowerInvariant();
+
+                if (!GameplayKeyIndex.IsKey(stageKey) || !GameplayKeyIndex.IsKey(carKey))
+                    return Results.BadRequest(new { error = "Invalid stage or car key." });
+
+                return Results.Ok(
                     await db.TimeTrials
-                        .Where(t => t.StageHash == stageHash
-                                    && t.CarHash == carHash
+                        .Where(t => t.StageKey == stageKey
+                                    && t.CarKey == carKey
                                     && t.IsValid
                                     && t.ReplayVersion == SavedTimeTrial.CURRENT_VERSION
                         )
@@ -221,7 +242,8 @@ public static class TimeTrialEndpoints
                             )
                         )
                         .ToListAsync(ct)
-                )
+                );
+            }
         );
 
         // Public: browsing every replay carries the same data as a leaderboard - username, stage,
@@ -234,7 +256,8 @@ public static class TimeTrialEndpoints
             {
                 var pageSize = Math.Clamp(limit ?? 50, 1, 100);
 
-                var q = db.TimeTrials.Where(t => t.IsValid);
+                // A row without keys is on no board and cannot be addressed by the client.
+                var q = db.TimeTrials.Where(t => t.IsValid && t.StageKey != null && t.CarKey != null);
 
                 if (!string.IsNullOrWhiteSpace(query))
                 {
@@ -260,8 +283,8 @@ public static class TimeTrialEndpoints
                             t.User.Username,
                             t.StageName,
                             t.CarName,
-                            t.StageHash,
-                            t.CarHash,
+                            t.StageKey!,
+                            t.CarKey!,
                             t.TotalTicks,
                             t.ReplayVersion,
                             t.CreatedAt
@@ -272,7 +295,25 @@ public static class TimeTrialEndpoints
                 var hasMore = rows.Count > pageSize;
                 var items = rows.Take(pageSize).ToList();
 
-                return Results.Ok(new TimeTrialReplayPage(items, hasMore ? items[^1].Id : null));
+                // A stage or car with no available asset is an Old board, dated by its last activity.
+                var stages = await GameplayKeyIndex.AvailableKeysAsync(db, AssetType.Stage, ct);
+                var cars = await GameplayKeyIndex.AvailableKeysAsync(db, AssetType.Car, ct);
+                var oldStages = items.Select(t => t.StageKey).Where(k => !stages.Contains(k)).Distinct().ToArray();
+                var oldCars = items.Select(t => t.CarKey).Where(k => !cars.Contains(k)).Distinct().ToArray();
+                var stageDates = await GameplayKeyIndex.NewestActivityAsync(db, AssetType.Stage, oldStages, ct);
+                var carDates = await GameplayKeyIndex.NewestActivityAsync(db, AssetType.Car, oldCars, ct);
+                var labelled = items.Select(
+                    t => t with
+                    {
+                        StageName = stages.Contains(t.StageKey) ? t.StageName : GameplayKeyIndex.OldLabel(
+                            t.StageName,
+                            stageDates[t.StageKey]
+                        ),
+                        CarName = cars.Contains(t.CarKey) ? t.CarName : GameplayKeyIndex.OldLabel(t.CarName, carDates[t.CarKey])
+                    }
+                ).ToList();
+
+                return Results.Ok(new TimeTrialReplayPage(labelled, hasMore ? items[^1].Id : null));
             }
         );
 
@@ -296,63 +337,20 @@ public static class TimeTrialEndpoints
         );
     }
 
-    private sealed record StoredReplay(string StoragePath, System.Text.Json.JsonElement? ValidatorOutput, string? Error);
-
-    /// <summary>
-    /// Stores the upload first, then validates the stored bytes, so the file that is simulated is
-    /// byte-for-byte the file that later gets served. The name is content-addressed, so a
-    /// rejected replay leaves nothing behind once it is deleted.
-    /// </summary>
-    private static async Task<string> ReplayAssetPathAsync(
+    /// <summary>The server asset for a key; a miss fills the key index once and retries.</summary>
+    private static async Task<GameplayAsset?> ResolveAsync(
         ArchiveDbContext db,
-        FileStorage storage,
-        Asset? asset,
-        string hash,
-        string identity,
-        AssetType type,
+        GameplayKeyIndex keys,
+        AssetType kind,
+        string key,
         CancellationToken ct
     )
     {
-        if (asset is not null)
-            return Path.Combine(storage.Root, asset.StoragePath);
+        if (await keys.FindAsync(db, kind, key, ct) is { } found)
+            return found;
 
-        if (identity == RadpackReader.ArchivePrefix + hash)
-        {
-            var stockPath = await db.StockAssets.Where(stock => stock.ContentHash == hash && stock.Type == type && stock.IsListed)
-                .Select(stock => stock.StoragePath).FirstOrDefaultAsync(ct);
+        await keys.EnsureAsync(db, ct);
 
-            if (stockPath is not null)
-                return Path.Combine(storage.Root, stockPath);
-        }
-
-        return $"stock:{hash}";
-    }
-
-    private static async Task<StoredReplay> StoreAndValidateAsync(
-        ArchiveDbContext db,
-        ValidatorRunner validator,
-        FileStorage storage,
-        Stream source,
-        string stageName,
-        string carName,
-        string stageAssetPath,
-        string carAssetPath,
-        CancellationToken ct
-    )
-    {
-        var (_, relative, _) = await storage.PutAsync(source, RadpackLimits.MaxTimeTrialBytes, ct);
-        var path = Path.Combine(storage.Root, relative);
-
-        var result = await validator.RunAsync(
-            "tt-sim",
-            [path, stageName, carName, stageAssetPath, carAssetPath],
-            ct
-        );
-        // The path is content-addressed: a replay or asset already stored under the same bytes
-        // must not lose its file because a second, identical upload failed to validate.
-        if (!result.Ok)
-            await storage.DeleteIfUnreferencedAsync(relative, db, ct);
-
-        return new StoredReplay(relative, result.Output, result.Ok ? null : result.Error ?? "The replay could not be validated.");
+        return await keys.FindAsync(db, kind, key, ct);
     }
 }

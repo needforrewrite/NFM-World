@@ -12,6 +12,9 @@ public sealed class User
     /// <summary>Case- and width-folded form of <see cref="Username"/>, the unique index.</summary>
     public required string UsernameNormalized { get; set; }
 
+    /// <summary>When the account last renamed itself; staff renames do not count. Null until the first change.</summary>
+    public DateTimeOffset? UsernameChangedAt { get; set; }
+
     /// <summary>Null for accounts that only sign in through Discord.</summary>
     public string? PasswordHash { get; set; }
 
@@ -164,7 +167,25 @@ public sealed class OauthPending
     /// <summary>PKCE code verifier for the exchange.</summary>
     public required string CodeVerifier { get; set; }
 
+    /// <summary>Hash of the secret a game client is waiting on; null for a plain browser sign-in.</summary>
+    public string? DeviceHash { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+
+/// <summary>
+/// A completed browser sign-in waiting for the game that asked for it. The session is issued when
+/// the game redeems it, so no token sits in the database. Consumed exactly once.
+/// </summary>
+public sealed class DeviceLoginGrant
+{
+    public int Id { get; set; }
+
+    public required string DeviceHash { get; set; }
+
+    public int UserId { get; set; }
+
     public DateTimeOffset ExpiresAt { get; set; }
 }
 
@@ -569,11 +590,23 @@ public sealed class TimeTrial
     public int UserId { get; set; }
     public User User { get; set; } = null!;
 
-    /// <summary>Content hash of the stage the replay ran against.</summary>
+    /// <summary>
+    /// Content hash of the stage asset the replay was simulated against. Informational: boards
+    /// group on <see cref="StageKey"/>, which survives content changes that do not touch gameplay.
+    /// </summary>
     public required string StageHash { get; set; }
 
-    /// <summary>Content hash of the car the replay ran with.</summary>
+    /// <summary>Content hash of the car asset the replay was simulated against. Informational.</summary>
     public required string CarHash { get; set; }
+
+    /// <summary>
+    /// Gameplay key (64 lowercase hex) of the stage; null for a replay that could not be keyed or
+    /// was superseded by another of the same user's, which keeps it off every board.
+    /// </summary>
+    public string? StageKey { get; set; }
+
+    /// <summary>Gameplay key (64 lowercase hex) of the car; null under the same conditions as <see cref="StageKey"/>.</summary>
+    public string? CarKey { get; set; }
 
     public required string StageName { get; set; }
     public required string CarName { get; set; }
@@ -591,4 +624,22 @@ public sealed class TimeTrial
 
     /// <summary>Marked when the assets it was validated against are later removed, so it stops ranking.</summary>
     public bool IsValid { get; set; } = true;
+}
+
+/// <summary>
+/// Cache of one asset's gameplay key. The key is a pure function of the stored bytes and the
+/// identity version, so a row never goes stale; a null <see cref="Key"/> records bytes that cannot
+/// be keyed (legacy .rad, unreadable) so they are not retried.
+/// </summary>
+public sealed class GameplayKey
+{
+    public required string ContentHash { get; set; }
+
+    /// <summary>Only <see cref="AssetType.Stage"/> and <see cref="AssetType.Car"/>.</summary>
+    public AssetType Kind { get; set; }
+
+    /// <summary><c>GameplayIdentity.Version</c> the key was computed under.</summary>
+    public int IdentityVersion { get; set; }
+
+    public string? Key { get; set; }
 }

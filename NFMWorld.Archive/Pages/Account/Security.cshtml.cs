@@ -16,6 +16,9 @@ public sealed class SecurityModel(
 )
     : ArchivePageModel(db)
 {
+    [BindProperty] public string? NewUsername { get; set; }
+    public DateTimeOffset? NextUsernameChangeAt { get; private set; }
+    public int UsernameChangeCooldownDays => (int)options.UsernameChangeCooldown.TotalDays;
     [BindProperty] public string? CurrentPassword { get; set; }
     [BindProperty] public string? NewPassword { get; set; }
     [BindProperty] public string? ConfirmPassword { get; set; }
@@ -33,10 +36,36 @@ public sealed class SecurityModel(
         HasPassword = Account!.PasswordHash is not null;
         Status = TempData["Status"] as string;
         StatusIsError = TempData["StatusError"] as bool?== true;
+        NextUsernameChangeAt = UsernameChange.NextChangeAt(Account, options, DateTimeOffset.UtcNow);
 
         return Page();
     }
 
+
+    public async Task<IActionResult> OnPostChangeUsernameAsync()
+    {
+        if (await ResolveAccountAsync() is null)
+            return RedirectToLogin();
+
+        if (options.ReadOnly)
+            return Fail("This archive is not accepting changes.");
+
+        var error = await UsernameChange.TryChangeAsync(
+            Db,
+            Account!,
+            NewUsername,
+            options,
+            HttpContext,
+            HttpContext.RequestAborted
+        );
+
+        if (error is not null)
+            return Fail(error);
+
+        TempData["Status"] = "Username changed.";
+
+        return Redirect("/account/security");
+    }
 
     /// <summary>Adds a password to a Discord-only account, or changes the existing one.</summary>
     public async Task<IActionResult> OnPostSavePasswordAsync()

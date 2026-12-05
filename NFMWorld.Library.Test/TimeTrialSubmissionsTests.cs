@@ -1,4 +1,5 @@
-﻿using System.Buffers;
+﻿using TightPack;
+using System.Buffers;
 using System.Security.Cryptography;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
@@ -36,8 +37,6 @@ public class TimeTrialSubmissionsTests
         var recording = RandomBytes();
         var submission = TimeTrialSubmissions.Record(
             Completion(recording),
-            "stage-hash",
-            "car-hash",
             "racer",
             "pending"
         );
@@ -58,8 +57,8 @@ public class TimeTrialSubmissionsTests
     {
         var firstBytes = RandomBytes();
         var secondBytes = RandomBytes();
-        var first = TimeTrialSubmissions.Record(Completion(firstBytes), null, null, "racer", "uploaded");
-        var second = TimeTrialSubmissions.Record(Completion(secondBytes), null, null, "racer", "pending");
+        var first = TimeTrialSubmissions.Record(Completion(firstBytes), "racer", "uploaded");
+        var second = TimeTrialSubmissions.Record(Completion(secondBytes), "racer", "pending");
         Assert.IsNotNull(first);
         Assert.IsNotNull(second);
 
@@ -74,8 +73,8 @@ public class TimeTrialSubmissionsTests
     {
         var recording = RandomBytes();
         var different = RandomBytes();
-        var submission = TimeTrialSubmissions.Record(Completion(recording), null, null, "racer");
-        var other = TimeTrialSubmissions.Record(Completion(different), null, null, "racer");
+        var submission = TimeTrialSubmissions.Record(Completion(recording), "racer");
+        var other = TimeTrialSubmissions.Record(Completion(different), "racer");
         Assert.IsNotNull(submission);
         Assert.IsNotNull(other);
         var saved = $"data/tts/{Guid.NewGuid():N}.timetrial";
@@ -133,8 +132,8 @@ public class TimeTrialSubmissionsTests
     public void Recorder_KeepsOneCopyOfIdenticalBytes()
     {
         var recording = RandomBytes();
-        var first = TimeTrialSubmissions.Record(Completion(recording), null, null, "racer");
-        var second = TimeTrialSubmissions.Record(Completion(recording), null, null, "racer");
+        var first = TimeTrialSubmissions.Record(Completion(recording), "racer");
+        var second = TimeTrialSubmissions.Record(Completion(recording), "racer");
 
         Assert.IsNotNull(first);
         Assert.IsNotNull(second);
@@ -160,10 +159,43 @@ public class TimeTrialSubmissionsTests
     }
 
     [TestMethod]
+    public void List_ReadsSidecarsThatStillCarryContentHashes()
+    {
+        var recording = RandomBytes();
+        var digest = Convert.ToHexStringLower(SHA256.HashData(recording));
+        TheVFS.VFS.WriteAllBytesAtomic($"{TimeTrialSubmissions.PendingDirectory}/{digest}.timetrial", recording);
+        var legacy = new LegacySidecar
+        {
+            Digest = digest,
+            StageName = "nfmm/stage1",
+            CarName = "nfmm/2000tornados",
+            StageHash = new string('a', 64),
+            CarHash = new string('b', 64),
+            Account = "racer",
+            Status = "pending",
+            FinishTicks = 1234,
+            ReplayVersion = 7,
+            RecordedAt = DateTimeOffset.UtcNow
+        };
+        TheVFS.VFS.WriteAllBytesAtomic(
+            $"{TimeTrialSubmissions.PendingDirectory}/{digest}.meta",
+            TightPackSerializer.Serialize(legacy)
+        );
+
+        var listed = TimeTrialSubmissions.List().Single(s => s.Digest == digest);
+
+        Assert.AreEqual("nfmm/stage1", listed.StageName);
+        Assert.AreEqual("racer", listed.Account);
+        Assert.AreEqual("pending", listed.Status);
+        Assert.AreEqual(1234, listed.FinishTicks);
+        Assert.AreEqual(7, listed.ReplayVersion);
+    }
+
+    [TestMethod]
     public void ReadRecording_RefusesBytesThatNoLongerMatchTheDigest()
     {
         var recording = RandomBytes();
-        var submission = TimeTrialSubmissions.Record(Completion(recording), null, null, "racer");
+        var submission = TimeTrialSubmissions.Record(Completion(recording), "racer");
         Assert.IsNotNull(submission, "the submission queue must have room for a fresh run");
         using (var stream = TheVFS.VFS.OpenWrite($"{TimeTrialSubmissions.PendingDirectory}/{submission.Digest}.timetrial"))
             stream.Write(RandomBytes());
@@ -178,4 +210,23 @@ public class TimeTrialSubmissionsTests
 
         return bytes;
     }
+}
+
+/// <summary>
+/// The sidecar shape written before gameplay keys. Guards that the placeholder members at
+/// orders 3 and 4 stay in <see cref="PendingSubmission"/>: removing them shifts later fields.
+/// </summary>
+[TightPackable(GenerateType.VersionTolerant)]
+internal sealed partial class LegacySidecar
+{
+    [TightPackOrder(0)] public required string Digest { get; set; }
+    [TightPackOrder(1)] public required string StageName { get; set; }
+    [TightPackOrder(2)] public required string CarName { get; set; }
+    [TightPackOrder(3)] public string? StageHash { get; set; }
+    [TightPackOrder(4)] public string? CarHash { get; set; }
+    [TightPackOrder(5)] public string? Account { get; set; }
+    [TightPackOrder(6)] public required string Status { get; set; }
+    [TightPackOrder(7)] public int FinishTicks { get; set; }
+    [TightPackOrder(8)] public int ReplayVersion { get; set; }
+    [TightPackOrder(9)] public DateTimeOffset RecordedAt { get; set; }
 }

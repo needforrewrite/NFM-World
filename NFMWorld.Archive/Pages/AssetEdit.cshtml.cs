@@ -463,7 +463,7 @@ public sealed class AssetEditModel(
                     await pending.ExecuteDeleteAsync(HttpContext.RequestAborted);
             }
 
-            await TimeTrialInvalidation.InvalidateForAssetAsync(Db, previousHash, HttpContext.RequestAborted);
+            await TimeTrialInvalidation.RefreshKeysAfterReplacementAsync(Db, HttpContext.RequestAborted);
             await transaction.CommitAsync(HttpContext.RequestAborted);
             Db.EnqueueThumbnail(asset.Id);
         }
@@ -489,15 +489,15 @@ public sealed class AssetEditModel(
             await storage.DeleteIfUnreferencedAsync(stalePending, Db, HttpContext.RequestAborted);
 
         if (!staffEdit)
-            await TimeTrialInvalidation.InvalidateForAssetAsync(Db, previousHash, HttpContext.RequestAborted);
+            await TimeTrialInvalidation.RefreshKeysAfterReplacementAsync(Db, HttpContext.RequestAborted);
         await HttpContext.PurgeAssetsAsync([previousHash]);
 
         if (staffEdit)
             return Redirect(asset.IsListed ? $"/asset/{asset.Id}" : $"/asset/{asset.Id}/edit");
 
         Message = review == AssetReviewStatus.Pending
-            ? "The replacement is awaiting verification. Time trials recorded against the old file no longer rank."
-            : "The file was replaced. Time trials recorded against the old file no longer rank.";
+            ? "The replacement is awaiting verification. Time trials recorded against the old file stay on an Old board."
+            : "The file was replaced. Time trials recorded against the old file stay on an Old board unless the new file plays the same.";
 
         return Page();
     }
@@ -525,7 +525,7 @@ public sealed class AssetEditModel(
 
         if (pendingPath is not null)
             await storage.DeleteIfUnreferencedAsync(pendingPath, Db, HttpContext.RequestAborted);
-        await TimeTrialInvalidation.InvalidateForAssetAsync(Db, hash, HttpContext.RequestAborted);
+        await TimeTrialInvalidation.InvalidateForRemovedAsync(Db, hash, HttpContext.RequestAborted);
         await HttpContext.PurgeAssetsAsync([hash]);
 
         return Redirect("/");
