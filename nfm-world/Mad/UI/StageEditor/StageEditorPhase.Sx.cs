@@ -63,6 +63,9 @@ public partial class StageEditorPhase
     private readonly Signal<string?> _stageCode = new(null);
     private readonly Signal<string?> _stageCodeError = new(null);
     private readonly Signal<bool> _savingStageCode = new(false);
+    private readonly Signal<bool> _showLoadStageDialog = new(false);
+    private readonly Signal<bool> _openStageInNewTab = new(true);
+    private readonly Signal<IReadOnlyList<string>> _availableStages = new([]);
     private StageEditorTab? _codeDocument;
     private TextArea? _stageCodeArea;
 
@@ -82,7 +85,7 @@ public partial class StageEditorPhase
     private void Touch() => _uiRevision.Value = _uiRevision.Value + 1;
 
     private bool EditorDialogOpen() => _showNewStageDialog
-                                       || _showLoadStageDialog
+                                       || _showLoadStageDialog.Value
                                        || _showExportDialog
                                        || _publish.IsOpen
                                        || _showExitWarningDialog
@@ -348,11 +351,7 @@ public partial class StageEditorPhase
                         "File" => new object[]
                         {
                             MenuAction("New stage…", "", OpenNewStage),
-                            MenuAction(
-                                "Open stage…",
-                                "",
-                                () => { RefreshAvailableStages(); _selectedStageIndex = -1; _showLoadStageDialog = true; }
-                            ),
+                            MenuAction("Open stage…", "", OpenStagePicker),
                             MenuAction("Save", "Ctrl+S", () => { if (ActiveTab?.Stage != null) SaveStage(); }),
                             MenuAction(
                                 "Publish / export pack…",
@@ -2519,50 +2518,78 @@ public partial class StageEditorPhase
             ]
         );
 
-    private Node LoadStageDialog()
-        => Dialog(
-            () => _showLoadStageDialog,
-            "LOAD STAGE",
-            () => [
-                Sx.View(
-                    style: () => Sx.Styles(
-                        flexDirection: FlexDirection.Column,
-                        overflow: Overflow.Scroll,
-                        maxHeight: 300,
-                        paddingRight: 8
-                    ),
-                    children: Sx.For(
-                        each: () => { _ = _uiRevision.Value; return _availableStages.ToArray(); },
-                        row: (stage, _) => Sx.View(
-                            style: Observe(() => Sx.Styles(
-                                    flexShrink: 0,
-                                    paddingTop: 7,
-                                    paddingBottom: 7,
-                                    paddingLeft: 10,
-                                    paddingRight: 10,
-                                    borderRadius: 4,
-                                    backgroundColor: _selectedStageIndex == _availableStages.IndexOf(stage)
-                                        ? new Color(39, 66, 108) : new Color(0, 0, 0, 0)
-                                )
-                            ),
-                            onmousedown: _ => { _selectedStageIndex = _availableStages.IndexOf(stage); Touch(); },
-                            children: EditorText(style: () => Sx.TextStyles(fontSize: 12), text: () => stage)
-                        )
-                    )
-                ),
-                DialogButtons(
-                    "LOAD",
-                    () =>
+    private void OpenStagePicker()
+    {
+        RefreshAvailableStages();
+        _showLoadStageDialog.Value = true;
+    }
+
+    private Node LoadStageDialog() => EditorFilePicker.Build(
+        "stage",
+        "data/stages/user",
+        () => _showLoadStageDialog.Value,
+        () => _showLoadStageDialog.Value = false,
+        () => _availableStages.Value,
+        RefreshAvailableStages,
+        _openStageInNewTab,
+        OpenSelectedStage,
+        file =>
+        {
+            var slash = file.IndexOf('/');
+
+            return slash < 0 ? "" : file[..slash];
+        },
+        file => file,
+        modalStyle: () => Sx.Styles(backgroundColor: new Color(3, 8, 20, 200), zIndex: 60)
+    );
+
+    private void OpenSelectedStage(string file)
+    {
+        var target = _openStageInNewTab.Value || FindOpenStageTab(file) >= 0 ? null : ActiveTab;
+
+        void Open()
+        {
+            var replacement = target is null ? null : new StageTabReplacement(
+                target,
+                target.IsDirty ? BuildStageText() : null,
+                target.CodeDraft
+            );
+            _showLoadStageDialog.Value = false;
+            _ = LoadStageAsync(file, replacement: replacement);
+        }
+
+        if (target is not { IsDirty: true })
+        {
+            Open();
+
+            return;
+        }
+
+        var hasDraft = target.CodeDraft is not null;
+        GameSparker.MessageWindow.ShowCustom(
+            "Unsaved changes",
+            $"'{target.TabName}' has unsaved changes.",
+            [hasDraft ? "Review Draft" : "Save and Open", "Discard and Open", "Cancel"],
+            result =>
+            {
+                if (!_showLoadStageDialog.Value || !ReferenceEquals(ActiveTab, target))
+                    return;
+
+                if (result == MessageWindow.MessageResult.Custom2)
+                    Open();
+                else if (result == MessageWindow.MessageResult.Custom1)
+                {
+                    if (hasDraft)
                     {
-                        if (_selectedStageIndex >= 0 && _selectedStageIndex < _availableStages.Count)
-                            LoadStage(_availableStages[_selectedStageIndex]);
-                        _showLoadStageDialog = false;
-                        Touch();
-                    },
-                    () => { _showLoadStageDialog = false; Touch(); }
-                )
-            ]
+                        _showLoadStageDialog.Value = false;
+                        OpenStageCode();
+                    }
+                    else if (SaveVisualStage(target))
+                        Open();
+                }
+            }
         );
+    }
 
     private Node ExportDialog()
         => Dialog(

@@ -1539,7 +1539,7 @@ internal sealed class GarageController
         _onlineCancellation = new CancellationTokenSource();
         var cancellation = _onlineCancellation.Token;
         var generation = ++_onlineGeneration;
-        UiState.Garage.OnlineStatus.Value = "Preparing car...";
+        UiState.Garage.OnlineStatus.Value = "";
         _selectionReady = false;
 
         // Keep the published author on the preview: the committed car has no other memory of it.
