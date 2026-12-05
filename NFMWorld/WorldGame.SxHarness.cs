@@ -590,7 +590,8 @@ public partial class WorldGame
                         Register: static () => { },
                         SignOut: AccountView.Hide,
                         Close: AccountView.Hide,
-                        ManageAccount: static () => { }
+                        ManageAccount: static () => { },
+                        Discord: static () => { }
                     ),
                     () => state.IsLoggedIn.Value,
                     () => state.PlayerName.Value,

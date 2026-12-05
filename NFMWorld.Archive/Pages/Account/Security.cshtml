@@ -49,6 +49,7 @@
     else
     {
         <form method="post" action="/auth/discord/link/start">
+            @Html.AntiForgeryToken()
             <button type="submit">Link Discord</button>
         </form>
     }

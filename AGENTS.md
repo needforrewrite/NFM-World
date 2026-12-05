@@ -1151,6 +1151,13 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   VFS layer after local content. It reads `archive/<sha256>` directly from `/assets/<hash>` without a remote listing
   or name-to-hash manifest; existence/enumeration only know assets already fetched. Online search/listing needs
   explicit endpoints, not a VFS-wide asset index.
+- **Discord sign-in from the game.** The account dialog's SIGN IN WITH DISCORD (`AccountManager.LogInWithDiscordAsync`)
+  keeps a random secret, opens `/account/login?flow=discord&device=<sha256(secret)>` and polls
+  `POST /auth/discord/device/poll` with the secret. Only the hash is in the URL, and the page shows a short code
+  (`DeviceLogin.Code`) the game shows too, so someone sent a link cannot silently hand their account to an attacker's
+  game. `OauthPending.DeviceHash` carries the hash through the OAuth state; the callback then writes a
+  `DeviceLoginGrant` (5 minutes, single use) instead of a browser session cookie, and the poll issues the session, so
+  no token is stored. Unknown, expired and pending grants all answer `202`.
 
 | Gotcha | Rule |
 |---|---|

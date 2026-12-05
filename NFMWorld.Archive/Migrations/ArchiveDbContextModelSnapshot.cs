@@ -437,6 +437,33 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
         );
 
         modelBuilder.Entity(
+            "NFMWorld.Archive.Data.DeviceLoginGrant",
+            b =>
+            {
+                b.Property<int>("Id")
+                .ValueGeneratedOnAdd()
+                .HasColumnType("INTEGER");
+
+                b.Property<string>("DeviceHash")
+                .IsRequired()
+                .HasColumnType("TEXT");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                .HasColumnType("TEXT");
+
+                b.Property<int>("UserId")
+                .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DeviceHash")
+                .IsUnique();
+
+                b.ToTable("DeviceLoginGrants");
+            }
+        );
+
+        modelBuilder.Entity(
             "NFMWorld.Archive.Data.ExternalLogin",
             b =>
             {
@@ -626,6 +653,9 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 .HasColumnType("TEXT");
 
                 b.Property<DateTimeOffset>("CreatedAt")
+                .HasColumnType("TEXT");
+
+                b.Property<string>("DeviceHash")
                 .HasColumnType("TEXT");
 
                 b.Property<DateTimeOffset>("ExpiresAt")

@@ -51,6 +51,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private string _appliedMenuMusic;
     private bool _appliedRemasteredMusic;
     private (string Host, ushort Port, bool Insecure)? _lobbyAfterSignIn;
+    private CancellationTokenSource? _discordLogin;
     private bool _warnedDeletion;
     private bool _shownEarlyBuildWarning;
 
@@ -120,7 +121,8 @@ public class MainMenuPhase : BaseStageRenderingPhase
                         Register: OnRegister,
                         SignOut: OnSignOut,
                         Close: CloseAccount,
-                        ManageAccount: OnManageAccount
+                        ManageAccount: OnManageAccount,
+                        Discord: OnDiscordSignIn
                     ),
                     () => GameSparker.AccountManager.LoggedIn,
                     () => GameSparker.AccountManager.ActiveAccount?.Username ?? "",
@@ -157,6 +159,35 @@ public class MainMenuPhase : BaseStageRenderingPhase
         AccountView.SetStatus((result.Success ? "" : "!") + result.Message, isError: !result.Success);
     }
 
+    private void OnDiscordSignIn()
+    {
+        if (_discordLogin is not null)
+            return;
+
+        var login = _discordLogin = new CancellationTokenSource();
+        AccountView.SetBusy("Opening your browser...");
+        _ = DiscordSignInAsync(login);
+    }
+
+    private async Task DiscordSignInAsync(CancellationTokenSource login)
+    {
+        var result = await GameSparker.AccountManager.LogInWithDiscordAsync(
+            code => AccountView.SetBusy($"Finish signing in with Discord in your browser. The page should show {code}."),
+            login.Token
+        );
+        var cancelled = login.IsCancellationRequested;
+
+        _discordLogin = null;
+        login.Dispose();
+        AccountView.SetStatus(
+            cancelled ? "" : result.Success ? "Signed in." : "!" + result.Message,
+            isError: !cancelled && !result.Success
+        );
+
+        if (result.Success)
+            AccountView.Hide();
+    }
+
     private void OnManageAccount()
     {
         var result = GameSparker.AccountManager.OpenAccountSecurity();
@@ -165,6 +196,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
 
     private void CloseAccount()
     {
+        _discordLogin?.Cancel();
         _lobbyAfterSignIn = null;
         AccountView.Hide();
     }
@@ -319,6 +351,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
             CloseReplays();
             CloseMyContent();
             StopAttractDrive();
+            _discordLogin?.Cancel();
             GameSparker.AccountManager.ActiveAccountChanged -= OnActiveAccountChanged;
             (_logo as IDisposable)?.Dispose();
         }

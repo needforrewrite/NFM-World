@@ -164,7 +164,25 @@ public sealed class OauthPending
     /// <summary>PKCE code verifier for the exchange.</summary>
     public required string CodeVerifier { get; set; }
 
+    /// <summary>Hash of the secret a game client is waiting on; null for a plain browser sign-in.</summary>
+    public string? DeviceHash { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+
+/// <summary>
+/// A completed browser sign-in waiting for the game that asked for it. The session is issued when
+/// the game redeems it, so no token sits in the database. Consumed exactly once.
+/// </summary>
+public sealed class DeviceLoginGrant
+{
+    public int Id { get; set; }
+
+    public required string DeviceHash { get; set; }
+
+    public int UserId { get; set; }
+
     public DateTimeOffset ExpiresAt { get; set; }
 }
 

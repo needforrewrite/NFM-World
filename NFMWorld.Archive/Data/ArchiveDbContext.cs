@@ -19,6 +19,7 @@ public sealed class ArchiveDbContext(
     public DbSet<Session> Sessions => Set<Session>();
     public DbSet<ExternalLogin> ExternalLogins => Set<ExternalLogin>();
     public DbSet<OauthPending> OauthPending => Set<OauthPending>();
+    public DbSet<DeviceLoginGrant> DeviceLoginGrants => Set<DeviceLoginGrant>();
     public DbSet<AuthAudit> AuthAudit => Set<AuthAudit>();
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<AssetVote> AssetVotes => Set<AssetVote>();
@@ -151,6 +152,8 @@ public sealed class ArchiveDbContext(
                 e.HasOne(l => l.User).WithMany(u => u.ExternalLogins).OnDelete(DeleteBehavior.Cascade);
             }
         );
+
+        model.Entity<DeviceLoginGrant>(e => { e.HasIndex(g => g.DeviceHash).IsUnique(); });
 
         model.Entity<AuthAudit>(e => { e.HasIndex(a => a.Timestamp); });
 
