@@ -313,10 +313,13 @@ public class AssetEndpointTests
         CollectionAssert.AreEqual(new[] { stage.Id }, creatorStages.Items.Select(item => item.Id).ToArray());
 
         var browse = await client.GetStringAsync("/browse?author=ARTIST");
+        StringAssert.Contains(browse, "name=\"query\" type=\"search\" value=\"@ARTIST\"");
         StringAssert.Contains(browse, "Artist course");
         StringAssert.Contains(browse, "Artist car");
         Assert.IsFalse(browse.Contains("Other course"));
         var shorthand = await client.GetStringAsync("/browse?query=%40artist");
+        StringAssert.Contains(shorthand, "name=\"query\" type=\"search\" value=\"@artist\"");
+        Assert.IsFalse(shorthand.Contains("browse-author", StringComparison.Ordinal));
         StringAssert.Contains(shorthand, "Artist course");
         Assert.IsFalse(shorthand.Contains("Other course"));
     }
@@ -417,6 +420,7 @@ public class AssetEndpointTests
 
         const string url = "/browse?query=%23Rally&type=Stage&author=artist";
         var first = await client.GetStringAsync(url);
+        StringAssert.Contains(first, "type=\"hidden\" name=\"author\" value=\"artist\"");
         var second = await client.GetStringAsync(PageLink(first, "next"));
         var last = await client.GetStringAsync(PageLink(second, "next"));
         StringAssert.Contains(first, "Showing 1–24 of 50 uploads");

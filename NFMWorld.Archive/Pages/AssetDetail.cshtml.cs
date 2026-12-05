@@ -201,18 +201,18 @@ public sealed class AssetDetailModel(
 
     public async Task<IActionResult> OnPostVoteAsync(int id, int value)
     {
+        var wantsJson = Request.GetTypedHeaders().Accept?.Any(type => type.MediaType == "application/json") == true;
+
         if (await ResolveAccountAsync() is null)
-            return RedirectToLogin();
+            return wantsJson
+                ? new JsonResult(new { message = "Sign in again to rate this upload." }) { StatusCode = 401 }
+                : RedirectToLogin();
 
         if (value is not (1 or -1))
             return BadRequest();
 
         if (options.ReadOnly)
-        {
-            RatingMessage = "This archive is not accepting changes.";
-
-            return Redirect($"/asset/{id}#ratings");
-        }
+            return RejectVote("This archive is not accepting changes.");
 
         var asset = await Db.Assets.Listed().FirstOrDefaultAsync(row => row.Id == id);
 
@@ -220,11 +220,7 @@ public sealed class AssetDetailModel(
             return NotFound();
 
         if (asset.OwnerId == Account!.Id)
-        {
-            RatingMessage = "You cannot rate your own upload.";
-
-            return Redirect($"/asset/{id}#ratings");
-        }
+            return RejectVote("You cannot rate your own upload.");
 
         var vote = await Db.AssetVotes.FirstOrDefaultAsync(row => row.AssetId == id && row.UserId == Account.Id);
         var removed = false;
@@ -247,10 +243,42 @@ public sealed class AssetDetailModel(
         }
 
         await Db.SaveChangesAsync();
-        await AssetSocial.RecountVotesAsync(Db, id, HttpContext.RequestAborted);
-        RatingMessage = removed ? "Rating removed." : "Rating saved.";
+        var cancellationToken = HttpContext.RequestAborted;
+        await AssetSocial.RecountVotesAsync(Db, id, cancellationToken);
+        var message = removed ? "Rating removed." : "Rating saved.";
+
+        if (wantsJson)
+        {
+            var counts = await Db.Assets.Where(row => row.Id == id)
+                .Select(row => new { row.UpvoteCount, row.DownvoteCount })
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (counts is null)
+                return NotFound();
+
+            return new JsonResult(new
+            {
+                viewerVote = removed ? (int?)null : value,
+                countLabel = AssetSocial.VoteCountLabel(counts.UpvoteCount, counts.DownvoteCount),
+                ratingLabel = AssetSocial.RatingLabel(counts.UpvoteCount, counts.DownvoteCount),
+                ratingPercent = Math.Round(AssetSocial.Stars(counts.UpvoteCount, counts.DownvoteCount) * 20, 2),
+                message
+            });
+        }
+
+        RatingMessage = message;
 
         return Redirect($"/asset/{id}#ratings");
+
+        IActionResult RejectVote(string reason)
+        {
+            if (wantsJson)
+                return new JsonResult(new { message = reason }) { StatusCode = 403 };
+
+            RatingMessage = reason;
+
+            return Redirect($"/asset/{id}#ratings");
+        }
     }
 
     public async Task<IActionResult> OnPostCommentAsync(int id, int? parentCommentId)

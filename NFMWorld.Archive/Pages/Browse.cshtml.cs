@@ -41,19 +41,21 @@ public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options, Ass
     {
         await ResolveAccountAsync();
 
-        (Query, Author) = AssetSearch.Parse(Query, Author);
+        var (text, author) = AssetSearch.Parse(Query, Author);
+        Query = text ?? (author is null ? null : "@" + author);
+        Author = text is null ? null : author;
         SortOrder = AssetBrowse.Sort(Sort);
         TimeFrame = AssetBrowse.TimeFrame(Time);
 
         var q = Db.Assets.Listed().AsNoTracking();
 
-        if (!string.IsNullOrWhiteSpace(Author))
-            q = q.AuthoredBy(Author);
+        if (author is not null)
+            q = q.AuthoredBy(author);
 
-        if (!string.IsNullOrWhiteSpace(Query))
+        if (text is not null)
         {
-            var pattern = "%" + Sql.LikeEscape(Query.Trim()) + "%";
-            var tagPattern = "%" + Sql.LikeEscape(AssetTags.SearchText(Query.Trim())) + "%";
+            var pattern = "%" + Sql.LikeEscape(text) + "%";
+            var tagPattern = "%" + Sql.LikeEscape(AssetTags.SearchText(text)) + "%";
             q = q.Where(a => EF.Functions.Like(a.Name, pattern, "\\")
                              || EF.Functions.Like(a.TagsSearch!, tagPattern, "\\")
             );

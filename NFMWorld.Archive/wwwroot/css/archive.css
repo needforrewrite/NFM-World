@@ -1402,7 +1402,7 @@ td form {
     margin: 0;
 }
 
-.asset-voting .rating-actions + p {
+.asset-voting .rating-actions + p:not(:empty) {
     margin-top: 0.45rem;
 }
 

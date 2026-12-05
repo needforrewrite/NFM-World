@@ -34,7 +34,7 @@
 <div class="asset-body">
     <div class="rating-summary">
         <partial name="_AssetRatingStars" model="Model.Asset" />
-        <span class="muted">@NFMWorld.Archive.Data.AssetSocial.VoteCountLabel(Model.Asset!.UpvoteCount, Model.Asset.DownvoteCount)</span>
+        <span class="muted" data-rating-count>@NFMWorld.Archive.Data.AssetSocial.VoteCountLabel(Model.Asset!.UpvoteCount, Model.Asset.DownvoteCount)</span>
     </div>
     <header class="asset-header">
         <h1>@Model.Asset!.Name</h1>
