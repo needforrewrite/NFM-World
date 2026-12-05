@@ -118,10 +118,8 @@ internal static class BoundAxisHelper
         }
 
         if (YogaFloat.IsDefined(max) && max >= 0 && value > max)
-
             return max;
         if (YogaFloat.IsDefined(min) && min >= 0 && value < min)
-
             return min;
 
         return value;
@@ -192,7 +190,6 @@ internal static class BaselineHelper
             );
 
             if (float.IsNaN(result))
-
                 throw new InvalidOperationException("Baseline function returned NaN.");
 
             return result;
@@ -203,11 +200,9 @@ internal static class BaselineHelper
         foreach (var child in node.GetLayoutChildren())
         {
             if (child.LineIndex > 0)
-
                 break;
 
             if (child.Style.PositionType == FlexPositionType.Absolute)
-
                 continue;
 
             if (AlignHelper.ResolveChildAlignment(node, child) == FlexAlign.Baseline
@@ -222,7 +217,6 @@ internal static class BaselineHelper
         }
 
         if (baselineChild == null)
-
             return node.Layout.GetMeasuredDimension(YogaDimension.Height);
 
         float baseline = CalculateBaseline(baselineChild);
@@ -233,17 +227,14 @@ internal static class BaselineHelper
     public static bool IsBaselineLayout(YogaNode node)
     {
         if (FlexDirectionHelper.IsColumn(node.Style.FlexDirection))
-
             return false;
         if (node.Style.AlignItems == FlexAlign.Baseline)
-
             return true;
 
         foreach (var child in node.GetLayoutChildren())
         {
             if (child.Style.PositionType != FlexPositionType.Absolute
                 && child.Style.AlignSelf == FlexAlign.Baseline)
-
                 return true;
         }
 
@@ -276,7 +267,6 @@ internal static class PixelGridHelper
                           + (!double.IsNaN(fractial) && (fractial > 0.5 || InexactEquals(fractial, 0.5)) ? 1.0 : 0.0);
 
         if (double.IsNaN(scaledValue) || double.IsNaN(pointScaleFactor))
-
             return float.NaN;
         var result = (float)(scaledValue / pointScaleFactor);
 
@@ -287,10 +277,8 @@ internal static class PixelGridHelper
         // can still handle huge but finite numbers.
 
         if (float.IsPositiveInfinity(result))
-
             return float.MaxValue;
         if (float.IsNegativeInfinity(result))
-
             return float.MinValue;
 
         return result;
@@ -390,7 +378,6 @@ internal static class CacheHelper
     {
         if ((YogaFloat.IsDefined(lastComputedHeight) && lastComputedHeight < 0)
             || (YogaFloat.IsDefined(lastComputedWidth) && lastComputedWidth < 0))
-
             return false;
 
         float pointScaleFactor = config?.PointScaleFactor ?? 0;
@@ -585,7 +572,6 @@ internal static class FlexLineHelper
 
             if (child.Style.Display == YogaDisplay.None
                 || child.Style.PositionType == FlexPositionType.Absolute)
-
                 continue;
 
             firstElementInLine ??= child;

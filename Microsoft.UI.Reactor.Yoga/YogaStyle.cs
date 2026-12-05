@@ -110,7 +110,6 @@ internal sealed class YogaStyle
             if (!float.IsNaN(value))
             {
                 if (value <= 0 || float.IsInfinity(value))
-
                     throw new ArgumentOutOfRangeException(
                         nameof(value),
                         $"AspectRatio must be a positive finite number or NaN; got {value}."
@@ -141,16 +140,12 @@ internal sealed class YogaStyle
     private static YogaValue ComputeLeftEdge(ReadOnlySpan<YogaValue> edges, FlexLayoutDirection layoutDirection)
     {
         if (layoutDirection == FlexLayoutDirection.LTR && edges[(int)YogaEdge.Start].IsDefined)
-
             return edges[(int)YogaEdge.Start];
         if (layoutDirection == FlexLayoutDirection.RTL && edges[(int)YogaEdge.End].IsDefined)
-
             return edges[(int)YogaEdge.End];
         if (edges[(int)YogaEdge.Left].IsDefined)
-
             return edges[(int)YogaEdge.Left];
         if (edges[(int)YogaEdge.Horizontal].IsDefined)
-
             return edges[(int)YogaEdge.Horizontal];
 
         return edges[(int)YogaEdge.All];
@@ -159,10 +154,8 @@ internal sealed class YogaStyle
     private static YogaValue ComputeTopEdge(ReadOnlySpan<YogaValue> edges)
     {
         if (edges[(int)YogaEdge.Top].IsDefined)
-
             return edges[(int)YogaEdge.Top];
         if (edges[(int)YogaEdge.Vertical].IsDefined)
-
             return edges[(int)YogaEdge.Vertical];
 
         return edges[(int)YogaEdge.All];
@@ -171,16 +164,12 @@ internal sealed class YogaStyle
     private static YogaValue ComputeRightEdge(ReadOnlySpan<YogaValue> edges, FlexLayoutDirection layoutDirection)
     {
         if (layoutDirection == FlexLayoutDirection.LTR && edges[(int)YogaEdge.End].IsDefined)
-
             return edges[(int)YogaEdge.End];
         if (layoutDirection == FlexLayoutDirection.RTL && edges[(int)YogaEdge.Start].IsDefined)
-
             return edges[(int)YogaEdge.Start];
         if (edges[(int)YogaEdge.Right].IsDefined)
-
             return edges[(int)YogaEdge.Right];
         if (edges[(int)YogaEdge.Horizontal].IsDefined)
-
             return edges[(int)YogaEdge.Horizontal];
 
         return edges[(int)YogaEdge.All];
@@ -189,10 +178,8 @@ internal sealed class YogaStyle
     private static YogaValue ComputeBottomEdge(ReadOnlySpan<YogaValue> edges)
     {
         if (edges[(int)YogaEdge.Bottom].IsDefined)
-
             return edges[(int)YogaEdge.Bottom];
         if (edges[(int)YogaEdge.Vertical].IsDefined)
-
             return edges[(int)YogaEdge.Vertical];
 
         return edges[(int)YogaEdge.All];
@@ -277,7 +264,6 @@ internal sealed class YogaStyle
         for (int i = 0; i < 9; i++)
         {
             if (_margin[i].IsPercent || _padding[i].IsPercent)
-
                 return true;
         }
 
@@ -414,7 +400,6 @@ internal sealed class YogaStyle
         float value = _minDimensions[(int)axis].Resolve(referenceLength);
 
         if (BoxSizing == YogaBoxSizing.BorderBox)
-
             return value;
 
         // Match C++ FloatOptional addition: always add padding+border in content-box mode,
@@ -430,7 +415,6 @@ internal sealed class YogaStyle
         float value = _maxDimensions[(int)axis].Resolve(referenceLength);
 
         if (BoxSizing == YogaBoxSizing.BorderBox)
-
             return value;
 
         // Match C++ FloatOptional addition: always add padding+border in content-box mode.

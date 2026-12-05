@@ -29,7 +29,6 @@ public class ModelEditorTab
         set
         {
             if (ReferenceEquals(field, value))
-
                 return;
             var previous = field;
             field = value;
@@ -111,7 +110,6 @@ public class ModelEditorTab
     public string GetDisplayName()
     {
         if (ModelPath == null)
-
             return "Untitled";
         var name = Path.GetFileName(ModelPath);
 
@@ -196,7 +194,6 @@ public class ModelEditorPhase : BasePhase
             var categoryPath = Path.Combine(userModelsPath, category);
 
             if (!Directory.Exists(categoryPath))
-
                 continue;
 
             foreach (var file in Directory.EnumerateFiles(categoryPath, "*.rad", SearchOption.AllDirectories))
@@ -217,7 +214,6 @@ public class ModelEditorPhase : BasePhase
     internal void SetActiveTab(int index)
     {
         if (index < 0 || index >= _tabs.Count)
-
             return;
         _modelLoadGeneration++;
         _activeTabIndex = index;
@@ -236,22 +232,18 @@ public class ModelEditorPhase : BasePhase
     internal string? StartTestDrive(bool withOtherCars)
     {
         if (ActiveTab is not { ModelType: ModelEditorTab.ModelTypeEnum.Car } tab)
-
             return "Test drive is only available for car models.";
         if (tab.Object is null)
-
             return "The model must parse before it can be test driven.";
 
         var rad = tab.Object.Rad;
 
         if (rad.Wheels.Length == 0)
-
             return "This car has no wheels. Add wheels in the Wheels tab before test driving.";
 
         var invalidStat = rad.Stats.Validate(rad.FileName);
 
         if (invalidStat is not null)
-
             return $"This car's {invalidStat} stat is missing or invalid. Fix it in Stats & Physics before test driving.";
 
         // Race car lookup goes through BackendGameSparker. Keep both the internal
@@ -288,7 +280,6 @@ public class ModelEditorPhase : BasePhase
         var tab = ActiveTab;
 
         if (tab?.Object is null)
-
             return;
 
         var players = FreePlayRoster.Create(TestDriveCarName, withOtherCars);
@@ -445,7 +436,6 @@ public class ModelEditorPhase : BasePhase
     internal static string? GetLocalModelFile(ModelEditorTab? tab)
     {
         if (tab?.ModelPath is not { } path || !Path.GetExtension(path).Equals(".rad", StringComparison.OrdinalIgnoreCase))
-
             return null;
 
         var fullPath = Path.GetFullPath(path);
@@ -462,7 +452,6 @@ public class ModelEditorPhase : BasePhase
         var index = _tabs.IndexOf(tab);
 
         if (!_isOpen || index < 0 || GetLocalModelFile(tab) != path)
-
             return;
 
         try
@@ -483,7 +472,6 @@ public class ModelEditorPhase : BasePhase
     internal void PerformCloseTab(int index)
     {
         if (index < 0 || index >= _tabs.Count)
-
             return;
         _modelLoadGeneration++;
 
@@ -512,7 +500,6 @@ public class ModelEditorPhase : BasePhase
     internal string? ReloadActiveTabFromText()
     {
         if (ActiveTab is not { } tab)
-
             return "No model open.";
 
         try
@@ -538,7 +525,6 @@ public class ModelEditorPhase : BasePhase
     internal string? SaveTab(ModelEditorTab tab, bool collapseEditor = false)
     {
         if (tab.ModelPath is null)
-
             return "This model has no file path.";
 
         try
@@ -550,7 +536,8 @@ public class ModelEditorPhase : BasePhase
             {
                 model = RadParser.ParseRad(text, "editing");
 
-                if (tab.ModelType == ModelEditorTab.ModelTypeEnum.Car && !HasFlipy(text)
+                if (tab.ModelType == ModelEditorTab.ModelTypeEnum.Car
+                    && !HasFlipy(text)
                     && CarModelMeasurements.DetectFlipy(model) is { } flipy)
                 {
                     model.Stats = model.Stats with { Flipy = flipy };
@@ -587,7 +574,6 @@ public class ModelEditorPhase : BasePhase
     internal string? OpenInExternalEditor(ModelEditorTab tab)
     {
         if (tab.ModelPath is null)
-
             return "This model has no file path.";
 
         try
@@ -624,7 +610,6 @@ public class ModelEditorPhase : BasePhase
     )
     {
         if (string.IsNullOrWhiteSpace(name))
-
             return "Enter a model name.";
 
         var category = isCar ? "cars" : "stage";
@@ -634,7 +619,6 @@ public class ModelEditorPhase : BasePhase
         var filePath = Path.Combine(userPath, name + ".rad");
 
         if (File.Exists(filePath))
-
             return $"A model named '{Path.GetFileName(filePath)}' already exists.";
 
         string radContent;
@@ -645,13 +629,11 @@ public class ModelEditorPhase : BasePhase
             var refModels = isCar ? BackendGameSparker.CarRads : BackendGameSparker.StageRads;
 
             if (selectedReferenceModel >= refModels.Length)
-
                 return "Select a reference model.";
 
             var refFile = $"data/models/nfmm/{category}/{refModels[selectedReferenceModel]}.rad";
 
             if (!VFS.FileExists(refFile))
-
                 return $"Reference model not found: {refFile}";
 
             radContent = VFS.ReadAllText(refFile);
@@ -680,20 +662,21 @@ public class ModelEditorPhase : BasePhase
         var path = $"data/models/user/{category}/{name}.rad";
 
         if (File.Exists(path))
-
             throw new IOException($"A local model named '{name}' already exists. Enter another model name to import a copy.");
 
         var source = await Task.Run(() =>
             {
                 using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
                 var text = bytes.AsSpan().StartsWith("RAD"u8)
-                ? RadModelSource.Write(((RadpackRad3d)RadpackReader.Read(
-                    bytes,
-                    asset.Name,
-                    type,
-                    RadpackLimits.MaxCompressedBytes,
-                    RadpackLimits.MaxDecompressedBytes
-                )).Rad, isCar
+                ? RadModelSource.Write(
+                    ((RadpackRad3d)RadpackReader.Read(
+                        bytes,
+                        asset.Name,
+                        type,
+                        RadpackLimits.MaxCompressedBytes,
+                        RadpackLimits.MaxDecompressedBytes
+                    )).Rad,
+                    isCar
                 )
                 : reader.ReadToEnd();
                 ParseEditedModel(text, ModelTypeForPath(path));
@@ -704,7 +687,6 @@ public class ModelEditorPhase : BasePhase
         await LoadingWork.NextFrame;
 
         if (!_isOpen || !isCurrent())
-
             return;
 
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -723,14 +705,12 @@ public class ModelEditorPhase : BasePhase
         RefreshUserModels();
 
         if (await LoadModelAsync(path, openInNewTab: true) is { } error)
-
             throw new InvalidOperationException(error);
     }
 
     private string CreateEmptyRadFile()
     {
         // Create a minimal valid .rad file
-
         return @"// Created with NFM World Model Editor
 
 ";
@@ -798,7 +778,6 @@ public class ModelEditorPhase : BasePhase
                     && (!_tabs.Contains(target)
                         || !ReferenceEquals(ActiveTab, target)
                         || target.TextContent != targetText)))
-
                 return null;
 
             ModelEditorTab tab;
@@ -827,7 +806,6 @@ public class ModelEditorPhase : BasePhase
             await LoadingWork.NextFrame;
 
             if (!_isOpen || generation != _modelLoadGeneration)
-
                 return null;
             SentrySdk.CaptureException(ex);
             var err = $"Error loading file: {ex.Message}";
@@ -889,14 +867,12 @@ public class ModelEditorPhase : BasePhase
     private Vector3 GetViewportShift(ModelEditorTab tab)
     {
         if (_view?.LeftPanelOpen != true)
-
             return Vector3.Zero;
 
         var forward = (Vector3)tab.ModelPosition - tab.CameraPosition;
         var distance = forward.Length();
 
         if (distance < 0.001f)
-
             return Vector3.Zero;
 
         forward /= distance;
@@ -929,7 +905,6 @@ public class ModelEditorPhase : BasePhase
     internal void SetModelRotation(int axis, double degrees)
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         var rotation = tab.ModelRotation;
@@ -948,7 +923,6 @@ public class ModelEditorPhase : BasePhase
     internal void SetModelHeight(double height)
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         var position = tab.ModelPosition;
@@ -961,7 +935,6 @@ public class ModelEditorPhase : BasePhase
     internal void SetCameraDistance(double distance)
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         tab.CameraDistance = Math.Clamp((float)distance, 100f, 10000f);
@@ -972,7 +945,6 @@ public class ModelEditorPhase : BasePhase
     internal void ResetActiveView()
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         ResetTabView(tab);
@@ -982,7 +954,6 @@ public class ModelEditorPhase : BasePhase
     internal void SetEditMode(ModelEditorTab.EditModeEnum mode)
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         tab.EditMode = mode;
@@ -1004,7 +975,6 @@ public class ModelEditorPhase : BasePhase
     internal void ClearSelection()
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         tab.SelectedPolygonIndex = -1;
@@ -1017,7 +987,6 @@ public class ModelEditorPhase : BasePhase
     internal void SetReferenceOverlay(bool shown)
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         tab.ShowReferenceOverlay = shown;
@@ -1027,7 +996,6 @@ public class ModelEditorPhase : BasePhase
     internal void SetReferenceCar(int index)
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         tab.ReferenceCarIndex = index;
@@ -1037,7 +1005,6 @@ public class ModelEditorPhase : BasePhase
     internal void SetReferenceOpacity(double opacity)
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         tab.ReferenceOpacity = Math.Clamp((float)opacity, 0.1f, 1.0f);
@@ -1088,7 +1055,6 @@ public class ModelEditorPhase : BasePhase
     internal Color3? GetSlotColor(ModelEditorTab tab, int slot)
     {
         if (slot < 0 || slot >= ColorPrefixes.Length)
-
             return null;
 
         foreach (var raw in tab.TextContent.Split('\n'))
@@ -1096,7 +1062,6 @@ public class ModelEditorPhase : BasePhase
             var line = raw.Trim();
 
             if (TryParseColorCall(line, ColorPrefixes[slot], out var color))
-
                 return color;
         }
 
@@ -1111,20 +1076,16 @@ public class ModelEditorPhase : BasePhase
     internal string? DefineDefaultColors()
     {
         if (ActiveTab is not { } tab)
-
             return "No model open.";
         if (tab.ModelType != ModelEditorTab.ModelTypeEnum.Car)
-
             return "Colour definitions are only available for cars.";
         if (tab.Object is null)
-
             return "The model must parse before colours can be defined.";
 
         var first = GetSlotColor(tab, 0);
         var second = GetSlotColor(tab, 1);
 
         if (first is not null && second is not null)
-
             return null;
 
         var detected = FirstDistinctPolyColors(tab.TextContent);
@@ -1139,7 +1100,6 @@ public class ModelEditorPhase : BasePhase
             foreach (var color in detected)
 
                 if (!used.Contains(color))
-
                     return color;
 
             return used.Contains(fallback) ? new Color3(255, 0, 0) : fallback;
@@ -1165,7 +1125,6 @@ public class ModelEditorPhase : BasePhase
         }
 
         if (lines.Count == 0)
-
             return null;
 
         var insertion = tab.TextContent.IndexOf("<p>", StringComparison.Ordinal);
@@ -1216,13 +1175,11 @@ public class ModelEditorPhase : BasePhase
             }
 
             if (!inPoly || skipPoly || !TryParseColorCall(line, "c(", out var color) || result.Contains(color))
-
                 continue;
 
             result.Add(color);
 
             if (result.Count == 2)
-
                 break;
         }
 
@@ -1233,10 +1190,8 @@ public class ModelEditorPhase : BasePhase
     internal string? SetSlotChannel(int slot, int channel, short value)
     {
         if (ActiveTab is not { } tab)
-
             return "No model open.";
         if (GetSlotColor(tab, slot) is not { } old)
-
             return $"{ColorSlotName(slot)} is not defined.";
 
         var clamped = (short)Math.Clamp(value, (short)0, (short)255);
@@ -1253,10 +1208,8 @@ public class ModelEditorPhase : BasePhase
     internal string? SetSlotColor(int slot, Color3 color)
     {
         if (ActiveTab is not { } tab)
-
             return "No model open.";
         if (GetSlotColor(tab, slot) is not { } old)
-
             return $"{ColorSlotName(slot)} is not defined.";
 
         return SetSlotColor(tab, slot, old, color);
@@ -1265,7 +1218,6 @@ public class ModelEditorPhase : BasePhase
     private string? SetSlotColor(ModelEditorTab tab, int slot, Color3 oldColor, Color3 color)
     {
         if (oldColor == color)
-
             return null;
 
         // The text definition may have been edited by hand since the last parse; the
@@ -1285,13 +1237,11 @@ public class ModelEditorPhase : BasePhase
     private static Color3? FindLiveSlotColor(EditorObject? obj, int slot)
     {
         if (obj is null)
-
             return null;
 
         foreach (var poly in obj.Mesh.Polys)
 
             if (poly.ColNum == slot)
-
                 return poly.Color;
 
         return null;
@@ -1305,13 +1255,11 @@ public class ModelEditorPhase : BasePhase
         color = default;
 
         if (!trimmedLine.StartsWith(prefix, StringComparison.Ordinal))
-
             return false;
 
         var close = trimmedLine.IndexOf(')', prefix.Length);
 
         if (close < 0)
-
             return false;
 
         var parts = trimmedLine[prefix.Length..close].Split(',');
@@ -1320,7 +1268,6 @@ public class ModelEditorPhase : BasePhase
             || !short.TryParse(parts[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var r)
             || !short.TryParse(parts[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var g)
             || !short.TryParse(parts[2].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var b))
-
             return false;
 
         color = new Color3(r, g, b);
@@ -1395,10 +1342,8 @@ public class ModelEditorPhase : BasePhase
             var line = lines[i].Trim();
 
             if (line.StartsWith("</p>", StringComparison.Ordinal) || line.StartsWith("[/p]", StringComparison.Ordinal))
-
                 return false;
             if (line.Equals("wheel", StringComparison.Ordinal) || line.StartsWith("wheel(", StringComparison.Ordinal))
-
                 return true;
         }
 
@@ -1421,7 +1366,6 @@ public class ModelEditorPhase : BasePhase
     private static void ApplyColorToObject(EditorObject? obj, int slot, Color3 oldColor, Color3 newColor)
     {
         if (obj is null)
-
             return;
 
         // Wheels/rims are not player-editable slots at the moment.
@@ -1504,7 +1448,6 @@ public class ModelEditorPhase : BasePhase
     internal string? UseScaleMode(bool percent)
     {
         if (ActiveTab is not { } tab)
-
             return "No model open.";
 
         var settings = GetScaleSettings(tab);
@@ -1531,7 +1474,6 @@ public class ModelEditorPhase : BasePhase
     internal string? SetScalePercent(int x, int y, int z)
     {
         if (ActiveTab is not { } tab)
-
             return "No model open.";
 
         x = Math.Clamp(x, 1, 1000);
@@ -1549,7 +1491,6 @@ public class ModelEditorPhase : BasePhase
     internal string? SetScaleDiv(bool idiv, int value)
     {
         if (ActiveTab is not { } tab)
-
             return "No model open.";
 
         value = Math.Clamp(value, 1, 1000);
@@ -1564,7 +1505,6 @@ public class ModelEditorPhase : BasePhase
     internal string? RotateModel(int axis)
     {
         if (ActiveTab is not { } tab)
-
             return "No model open.";
 
         tab.AlignBaseline ??= tab.TextContent;
@@ -1579,7 +1519,6 @@ public class ModelEditorPhase : BasePhase
     internal string? OffsetModel(int axis, int delta)
     {
         if (ActiveTab is not { } tab)
-
             return "No model open.";
 
         tab.AlignBaseline ??= tab.TextContent;
@@ -1594,7 +1533,6 @@ public class ModelEditorPhase : BasePhase
     internal string? ResetAlignment()
     {
         if (ActiveTab is not { } tab || tab.AlignBaseline is not { } baseline)
-
             return null;
 
         tab.AlignBaseline = null;
@@ -1633,7 +1571,6 @@ public class ModelEditorPhase : BasePhase
     private void RefreshPolygonEditorAfterTextChange(ModelEditorTab tab)
     {
         if (!tab.ShowPolygonEditor)
-
             return;
 
         if (tab.PolygonEditorIsCollision && tab.SelectedCollisionIndex >= 0)
@@ -1653,13 +1590,11 @@ public class ModelEditorPhase : BasePhase
         value = 0;
 
         if (!trimmedLine.StartsWith(prefix, StringComparison.Ordinal))
-
             return false;
 
         var close = trimmedLine.IndexOf(')', prefix.Length);
 
         if (close < 0)
-
             return false;
 
         return int.TryParse(
@@ -1684,7 +1619,6 @@ public class ModelEditorPhase : BasePhase
                 || line.StartsWith("ScaleZ(", StringComparison.Ordinal)
                 || line.StartsWith("div(", StringComparison.Ordinal)
                 || line.StartsWith("idiv(", StringComparison.Ordinal))
-
                 continue;
 
             kept.Add(raw);
@@ -1729,7 +1663,6 @@ public class ModelEditorPhase : BasePhase
             var trimmed = line.TrimStart();
 
             if (!TryParsePointCall(trimmed, out var x, out var y, out var z))
-
                 continue;
 
             if (rotate)
@@ -1765,13 +1698,11 @@ public class ModelEditorPhase : BasePhase
         x = y = z = 0;
 
         if (!trimmedLine.StartsWith("p(", StringComparison.Ordinal))
-
             return false;
 
         var close = trimmedLine.IndexOf(')', 2);
 
         if (close < 0)
-
             return false;
 
         var parts = trimmedLine[2..close].Split(',');
@@ -1807,7 +1738,6 @@ public class ModelEditorPhase : BasePhase
             var line = raw.Trim();
 
             if (!TryParseIntCall(line, "w(", 6, out var values))
-
                 continue;
 
             var custom = tab.Object is { } obj
@@ -1876,13 +1806,10 @@ public class ModelEditorPhase : BasePhase
     internal string? CreateBasicWheels()
     {
         if (ActiveTab is not { } tab)
-
             return "No model open.";
         if (tab.ModelType != ModelEditorTab.ModelTypeEnum.Car)
-
             return "Wheels are only available for cars.";
         if (GetWheelSpecs(tab).Count > 0)
-
             return null;
 
         var minX = float.MaxValue;
@@ -1938,7 +1865,6 @@ public class ModelEditorPhase : BasePhase
         foreach (var raw in tab.TextContent.Split('\n'))
 
             if (raw.TrimStart().StartsWith("rims(", StringComparison.Ordinal))
-
                 return true;
 
         return false;
@@ -1952,7 +1878,6 @@ public class ModelEditorPhase : BasePhase
         var specs = GetWheelSpecs(tab);
 
         if (index < 0 || index >= specs.Count)
-
             return -1;
 
         var self = specs[index];
@@ -1962,13 +1887,11 @@ public class ModelEditorPhase : BasePhase
         for (var i = 0; i < specs.Count; i++)
         {
             if (i == index)
-
                 continue;
 
             var other = specs[i];
 
             if (self.X != 0 && Math.Sign(other.X) == Math.Sign(self.X))
-
                 continue;
 
             var dx = -self.X - other.X;
@@ -1977,7 +1900,6 @@ public class ModelEditorPhase : BasePhase
             var distance = dx * dx + dy * dy + dz * dz;
 
             if (distance >= bestDistance)
-
                 continue;
 
             bestDistance = distance;
@@ -1990,10 +1912,8 @@ public class ModelEditorPhase : BasePhase
     internal string? SetWheels(IReadOnlyList<WheelEdit> edits)
     {
         if (ActiveTab is not { } tab)
-
             return "No model open.";
         if (edits.Count == 0)
-
             return null;
 
         var byIndex = new Dictionary<int, WheelEdit>(edits.Count);
@@ -2012,7 +1932,6 @@ public class ModelEditorPhase : BasePhase
             var trimmed = line.TrimStart();
 
             if (!trimmed.StartsWith("w(", StringComparison.Ordinal))
-
                 continue;
 
             if (byIndex.TryGetValue(ordinal, out var edit))
@@ -2029,7 +1948,6 @@ public class ModelEditorPhase : BasePhase
         }
 
         if (replaced == 0)
-
             return "Wheel not found.";
 
         return ApplyEditedText(tab, string.Join("\n", lines), clearAlignBaseline: true);
@@ -2122,7 +2040,6 @@ public class ModelEditorPhase : BasePhase
         var clip = Vector4.Transform(new Vector4(world, 1f), viewProjection);
 
         if (clip.W <= 0.0001f)
-
             return null;
 
         var inverse = 1f / clip.W;
@@ -2136,7 +2053,6 @@ public class ModelEditorPhase : BasePhase
     internal string? SetRims(int wheelIndex, int r, int g, int b, int size, int depth)
     {
         if (ActiveTab is not { } tab)
-
             return "No model open.";
 
         r = Math.Clamp(r, 0, 255);
@@ -2155,7 +2071,6 @@ public class ModelEditorPhase : BasePhase
                 var trimmed = line.TrimStart();
 
                 if (!TryParseIntCall(trimmed, "rims(", 5, out var current) || !current.SequenceEqual(selected))
-
                     continue;
 
                 var suffix = trimmed[(trimmed.IndexOf(')') + 1)..];
@@ -2190,16 +2105,13 @@ public class ModelEditorPhase : BasePhase
     internal string? SetStats(IReadOnlyList<string> definitions)
     {
         if (ActiveTab is not { } tab)
-
             return "No model open.";
         if (tab.Object is null)
-
             return "The model must parse before its stats can be edited.";
 
         var text = NormalizeStatBlock(tab.TextContent, definitions);
 
         if (text == tab.TextContent)
-
             return null;
 
         return ApplyEditedText(tab, text, clearAlignBaseline: false);
@@ -2217,7 +2129,6 @@ public class ModelEditorPhase : BasePhase
         for (var i = blockStart; i < lines.Length; i++)
         {
             if (IsManagedStatLine(lines[i]))
-
                 continue;
             kept.Add(lines[i]);
         }
@@ -2275,11 +2186,9 @@ public class ModelEditorPhase : BasePhase
         for (var i = lines.Length - 1; i >= 0; i--)
         {
             if (HasDirective(lines[i], "flipy"))
-
                 return true;
 
             if (HasDirective(lines[i], "stats"))
-
                 break;
         }
 
@@ -2289,7 +2198,8 @@ public class ModelEditorPhase : BasePhase
     internal static Rad3d ParseEditedModel(string text, ModelEditorTab.ModelTypeEnum type, string name = "editing")
     {
         var model = RadParser.ParseRad(text, name);
-        if (type == ModelEditorTab.ModelTypeEnum.Car && !HasFlipy(text)
+        if (type == ModelEditorTab.ModelTypeEnum.Car
+            && !HasFlipy(text)
             && CarModelMeasurements.DetectFlipy(model) is { } flipy)
             model.Stats = model.Stats with { Flipy = flipy };
 
@@ -2311,19 +2221,16 @@ public class ModelEditorPhase : BasePhase
         values = [];
 
         if (!trimmedLine.StartsWith(prefix, StringComparison.Ordinal))
-
             return false;
 
         var close = trimmedLine.IndexOf(')', prefix.Length);
 
         if (close < 0)
-
             return false;
 
         var parts = trimmedLine[prefix.Length..close].Split(',');
 
         if (parts.Length < count)
-
             return false;
 
         values = new int[count];
@@ -2336,7 +2243,6 @@ public class ModelEditorPhase : BasePhase
                 CultureInfo.InvariantCulture,
                 out values[i]
             ))
-
                 return false;
         }
 
@@ -2348,16 +2254,13 @@ public class ModelEditorPhase : BasePhase
         base.KeyPressed(key, imguiWantsKeyboard, keys);
 
         if (!_isOpen)
-
             return;
         if (imguiWantsKeyboard)
-
             return;
 
         if (key == Key.Escape)
         {
             if (_view?.HandleEscape() == true)
-
                 return;
 
             if (GameSparker.UiRenderer?.WantsKeyboard == true)
@@ -2405,7 +2308,6 @@ public class ModelEditorPhase : BasePhase
         // A focused UI control or an open dialog owns the keyboard.
 
         if (GameSparker.UiRenderer?.WantsKeyboard == true || _view?.ModalOpen == true)
-
             return;
 
         var keyboardKeys = SdlWindow.GetKeyboardState();
@@ -2475,11 +2377,9 @@ public class ModelEditorPhase : BasePhase
         base.KeyReleased(key, imguiWantsKeyboard, keys);
 
         if (imguiWantsKeyboard)
-
             return;
 
         if (!_isOpen)
-
             return;
 
         switch (key)
@@ -2546,14 +2446,11 @@ public class ModelEditorPhase : BasePhase
         base.MouseMoved(x, y, imguiWantsMouse, buttons, ctrlKey, shiftKey, altKey);
 
         if (imguiWantsMouse)
-
             return;
         if (!GameSparker.Game.IsActive)
-
             return;
 
         if (!_isOpen)
-
             return;
 
         _view?.WheelGizmoMouseMoved(x, y);
@@ -2625,16 +2522,12 @@ public class ModelEditorPhase : BasePhase
         base.MousePressed(x, y, imguiWantsMouse, button, buttons, ctrlKey, shiftKey, altKey);
 
         if (imguiWantsMouse)
-
             return;
         if (!GameSparker.Game.IsActive)
-
             return;
         if (!_isOpen)
-
             return;
         if (GameSparker.UiRenderer?.WantsMouse(x, y) == true)
-
             return;
 
         var tab = ActiveTab;
@@ -2678,16 +2571,12 @@ public class ModelEditorPhase : BasePhase
         base.MouseScrolled(x, y, delta, imguiWantsMouse, buttons, ctrlKey, shiftKey, altKey);
 
         if (imguiWantsMouse)
-
             return;
         if (!GameSparker.Game.IsActive)
-
             return;
         if (!_isOpen)
-
             return;
         if (GameSparker.UiRenderer?.WantsMouse(x, y) == true)
-
             return;
 
         var tab = ActiveTab;
@@ -2723,7 +2612,6 @@ public class ModelEditorPhase : BasePhase
         var tab = ActiveTab;
 
         if (tab is { IsDragging: false } && GameSparker.UiRenderer?.WantsMouse(x, y) == true)
-
             return;
 
         if (tab != null)
@@ -2800,7 +2688,6 @@ public class ModelEditorPhase : BasePhase
     private void SyncPolygonEditorToSelection(ModelEditorTab tab)
     {
         if (!tab.ShowPolygonEditor || tab.Object is null)
-
             return;
 
         if (tab.EditMode == ModelEditorTab.EditModeEnum.Collision)
@@ -2864,7 +2751,6 @@ public class ModelEditorPhase : BasePhase
     private RayPickResult PerformRayPicking(int screenX, int screenY, ModelEditorTab tab)
     {
         if (tab.Object == null)
-
             return new RayPickResult(-1, -1);
 
         var viewportWidth = GameSparker.Game.Window.Width;
@@ -3019,7 +2905,6 @@ public class ModelEditorPhase : BasePhase
         // Check if ray is parallel to triangle (with smaller tolerance)
 
         if (a > -EPSILON && a < EPSILON)
-
             return false;
 
         var f = 1.0f / a;
@@ -3029,7 +2914,6 @@ public class ModelEditorPhase : BasePhase
         // Allow slightly outside bounds for edge cases
 
         if (u < -EPSILON || u > 1.0f + EPSILON)
-
             return false;
 
         var q = Vector3.Cross(s, edge1);
@@ -3038,20 +2922,17 @@ public class ModelEditorPhase : BasePhase
         // Allow slightly outside bounds for edge cases
 
         if (v < -EPSILON || u + v > 1.0f + EPSILON)
-
             return false;
 
         distance = f * Vector3.Dot(edge2, q);
 
         // Only accept intersections in front of the ray
-
         return distance > EPSILON;
     }
 
     private int PerformCollisionPicking(int screenX, int screenY, ModelEditorTab tab)
     {
         if (tab.Object == null || tab.Object.Boxes.Count == 0)
-
             return -1;
 
         var viewportWidth = GameSparker.Game.Window.Width;
@@ -3137,7 +3018,6 @@ public class ModelEditorPhase : BasePhase
         }
 
         if ((tmin > tymax) || (tymin > tmax))
-
             return false;
 
         if (tymin > tmin)
@@ -3157,7 +3037,6 @@ public class ModelEditorPhase : BasePhase
         }
 
         if ((tmin > tzmax) || (tzmin > tmax))
-
             return false;
 
         if (tzmin > tmin)
@@ -3169,7 +3048,6 @@ public class ModelEditorPhase : BasePhase
         // Check if intersection is in front of ray
 
         if (tmax < 0)
-
             return false;
 
         distance = tmin > 0 ? tmin : tmax;
@@ -3182,7 +3060,6 @@ public class ModelEditorPhase : BasePhase
         var tab = ActiveTab;
 
         if (tab == null || tab.SelectedPolygonIndex < 0 || tab.Object == null)
-
             return;
 
         var poly = tab.Object.Mesh.Polys[tab.SelectedPolygonIndex];
@@ -3200,7 +3077,6 @@ public class ModelEditorPhase : BasePhase
         var tab = ActiveTab;
 
         if (tab == null || tab.SelectedPolygonIndex < 0 || tab.Object == null)
-
             return;
 
         var polyList = tab.Object.Mesh.Polys.ToList();
@@ -3222,7 +3098,6 @@ public class ModelEditorPhase : BasePhase
         var tab = ActiveTab;
 
         if (tab == null || tab.Object == null)
-
             return;
 
         // Handle wheel polygon selection
@@ -3235,7 +3110,6 @@ public class ModelEditorPhase : BasePhase
         }
 
         if (tab.SelectedPolygonIndex < 0)
-
             return;
 
         // Body polys can be written as <p>…</p> or [p]…[/p], often mixed in one
@@ -3275,7 +3149,6 @@ public class ModelEditorPhase : BasePhase
     private static (int Start, int End) FindBodyPolygonBlock(string text, int index)
     {
         if (index < 0)
-
             return (-1, -1);
 
         var count = 0;
@@ -3319,7 +3192,6 @@ public class ModelEditorPhase : BasePhase
             if (!BlockLooksLikeWheel(text, i, end))
             {
                 if (count == index)
-
                     return (i, end);
                 count++;
             }
@@ -3337,7 +3209,6 @@ public class ModelEditorPhase : BasePhase
             var line = raw.Trim();
 
             if (line.Equals("wheel", StringComparison.Ordinal) || line.StartsWith("wheel(", StringComparison.Ordinal))
-
                 return true;
         }
 
@@ -3349,7 +3220,6 @@ public class ModelEditorPhase : BasePhase
         var tab = ActiveTab;
 
         if (tab == null || tab.SelectedWheelIndex < 0 || tab.SelectedWheelPolygonIndex < 0 || tab.Object == null)
-
             return;
 
         int selectionStart = -1;
@@ -3658,7 +3528,6 @@ public class ModelEditorPhase : BasePhase
         var tab = ActiveTab;
 
         if (tab == null || tab.SelectedCollisionIndex < 0 || tab.Object == null)
-
             return;
 
         // Find the collision box in the text by searching for <track> tags and counting
@@ -3754,7 +3623,6 @@ public class ModelEditorPhase : BasePhase
     private void UpdateTextContentFromModel(ModelEditorTab tab)
     {
         if (tab.Object == null)
-
             return;
 
         // Don't regenerate from scratch - this would lose comments and formatting
@@ -3789,13 +3657,11 @@ public class ModelEditorPhase : BasePhase
         base.GameTick();
 
         if (!_isOpen)
-
             return;
 
         var tab = ActiveTab;
 
         if (tab == null)
-
             return;
 
         // Apply camera orbit (A/D and Arrow keys)
@@ -3913,7 +3779,6 @@ public class ModelEditorPhase : BasePhase
         var tab = ActiveTab;
 
         if (tab == null)
-
             return;
 
         // Find the c(...) line in the polygon editor content
@@ -3944,7 +3809,6 @@ public class ModelEditorPhase : BasePhase
         var tab = ActiveTab;
 
         if (tab == null || tab.TextEditorSelectionStart < 0 || tab.TextEditorSelectionEnd < 0)
-
             return "Invalid selection range. Please select a polygon again.";
 
         // Validate selection indices are within bounds
@@ -4239,7 +4103,6 @@ public class ModelEditorPhase : BasePhase
         if (tab.Object == null
             || tab.SelectedPolygonIndex < 0
             || tab.SelectedPolygonIndex >= tab.Object.Mesh.Polys.Length)
-
             return;
 
         var obj = tab.Object;
@@ -4341,16 +4204,13 @@ public class ModelEditorPhase : BasePhase
     private void RenderWheelSelectionOverlay(NFMWorld.Graphics.ICommandBuffer cb, ModelEditorTab tab)
     {
         if (tab.Object == null || tab.SelectedWheelIndex < 0 || tab.SelectedWheelPolygonIndex < 0)
-
             return;
         if (tab.SelectedWheelIndex >= tab.Object.WheelObjects.Count)
-
             return;
 
         var wheelObj = tab.Object.WheelObjects[tab.SelectedWheelIndex];
 
         if (tab.SelectedWheelPolygonIndex >= wheelObj.Mesh.Polys.Length)
-
             return;
 
         var index = tab.SelectedWheelPolygonIndex;
@@ -4403,7 +4263,6 @@ public class ModelEditorPhase : BasePhase
     )
     {
         if (tab.Object == null || tab.SelectedCollisionIndex < 0)
-
             return;
 
         // Create a highlighted collision box mesh for the selected collision

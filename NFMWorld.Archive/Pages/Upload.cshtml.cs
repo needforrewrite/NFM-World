@@ -31,7 +31,6 @@ public sealed class UploadModel(
     public async Task<IActionResult> OnGetAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         MaxUploadBytes = await ArchiveSettings.ReadUploadLimitBytesAsync(Db, HttpContext.RequestAborted);
@@ -42,7 +41,6 @@ public sealed class UploadModel(
     public async Task<IActionResult> OnPostAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         MaxUploadBytes = await ArchiveSettings.ReadUploadLimitBytesAsync(Db, HttpContext.RequestAborted);

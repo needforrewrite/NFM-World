@@ -257,7 +257,6 @@ public static class DevConsoleCommands
         var currentIndex = Array.IndexOf(DistantOutlineBehaviors, World.DistantOutlineBehavior);
 
         if (currentIndex < 0)
-
             return DistantOutlineBehaviors[0];
 
         var nextIndex = (currentIndex + offset + DistantOutlineBehaviors.Length) % DistantOutlineBehaviors.Length;
@@ -341,7 +340,6 @@ public static class DevConsoleCommands
         }
 
         if (GameSparker.CurrentPhase is not RacePhase inRacePhase || inRacePhase.ClientCar is not { } car)
-
             return;
 
         var visual = inRacePhase.GetCarVisual(0);
@@ -360,7 +358,6 @@ public static class DevConsoleCommands
         }
 
         if (GameSparker.CurrentPhase is not RacePhase inRacePhase || inRacePhase.ClientCar is not { } car)
-
             return;
 
         var visual = inRacePhase.GetCarVisual(0);
@@ -382,7 +379,6 @@ public static class DevConsoleCommands
         }
 
         if (GameSparker.CurrentPhase is not RacePhase inRacePhase || inRacePhase.ClientCar is not { } car)
-
             return;
 
         var visual = inRacePhase.GetCarVisual(0);
@@ -495,7 +491,6 @@ public static class DevConsoleCommands
     private static void ResetCar(DevConsole console)
     {
         if (GameSparker.CurrentPhase is not RacePhase inRacePhase || inRacePhase.ClientCar is not { } originalCar)
-
             return;
 
         if (inRacePhase.GamemodeInstance is BaseClientGamemode gm)

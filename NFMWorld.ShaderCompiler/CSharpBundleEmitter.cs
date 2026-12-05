@@ -126,7 +126,6 @@ public static class CSharpBundleEmitter
         foreach (var stage in stages)
         {
             if (!sourcesByStage.TryGetValue(stage.Stage, out var sources))
-
                 continue;
 
             var member = MemberName(stage.Stage);

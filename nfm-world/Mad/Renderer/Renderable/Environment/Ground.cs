@@ -48,7 +48,6 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
     public void SubmitDraws(RenderQueue queue, Camera camera, Lighting? lighting, RenderPass pass)
     {
         if (pass.IsShadow)
-
             return;
 
         queue.AddImmediate(SortKey.Create(RenderBucket.Ground), this);

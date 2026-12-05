@@ -84,7 +84,6 @@ public static class MenuTab
                     if (handleKey?.Invoke(key) == true)
                         return true;
                     if (key is not (Key.Enter or Key.Space))
-
                         return false;
                     onPress();
 

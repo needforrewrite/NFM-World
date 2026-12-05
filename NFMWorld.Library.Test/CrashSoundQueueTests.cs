@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Reflection;
 using FixedMathSharp;
-using FixedMathSharp.Utility;
+using FixedMathSharp.Random;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Rad;

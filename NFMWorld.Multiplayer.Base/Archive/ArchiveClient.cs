@@ -86,11 +86,9 @@ public sealed class ArchiveClient
             using var response = await _http.SendAsync(request, ct);
 
             if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
-
                 return (TokenVerification.Rejected, null);
 
             if (!response.IsSuccessStatusCode)
-
                 return (TokenVerification.Unavailable, null);
 
             var account = await response.Content.ReadFromJsonAsync<ArchiveAccount>(ct);
@@ -114,7 +112,6 @@ public sealed class ArchiveClient
     public async Task<bool> ReportMatchAsync(MatchReport report, CancellationToken ct)
     {
         if (_keyId is null || _secret is null)
-
             throw new InvalidOperationException("This archive client has no server key; it cannot report results.");
 
         var body = JsonSerializer.SerializeToUtf8Bytes(report, JsonSerializerOptions.Web);
@@ -147,7 +144,6 @@ public sealed class ArchiveClient
     public async Task<(bool Ok, string? Error)> ModerateAsync(ModerationEvent request, CancellationToken ct)
     {
         if (_keyId is null || _secret is null)
-
             throw new InvalidOperationException("This archive client has no server key; it cannot moderate.");
 
         var body = JsonSerializer.SerializeToUtf8Bytes(request, JsonSerializerOptions.Web);
@@ -165,7 +161,6 @@ public sealed class ArchiveClient
             using var response = await _http.SendAsync(http, ct);
 
             if (!response.IsSuccessStatusCode)
-
                 return (false, $"The archive refused the action ({(int)response.StatusCode}).");
 
             var result = await response.Content.ReadFromJsonAsync<ModerationResult>(ct);
@@ -184,7 +179,6 @@ public sealed class ArchiveClient
     public async Task<ArchiveAccount?> RevalidateAsync(int accountId, CancellationToken ct)
     {
         if (_keyId is null || _secret is null)
-
             return null;
 
         var path = $"auth/account/{accountId}";
@@ -198,7 +192,6 @@ public sealed class ArchiveClient
             using var response = await _http.SendAsync(request, ct);
 
             if (!response.IsSuccessStatusCode)
-
                 return null;
 
             return await response.Content.ReadFromJsonAsync<ArchiveAccount>(ct);

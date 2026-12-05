@@ -48,10 +48,8 @@ public partial class StageEditorPhase
         }
 
         if (imguiWantsKeyboard || UiWantsKeyboard() || EditorModalOpen())
-
             return;
         if (!_isOpen)
-
             return;
 
         // In placement mode
@@ -146,7 +144,6 @@ public partial class StageEditorPhase
                     var piece = ActiveTab.ScenePieces.GetValueOrDefault(deleteId);
 
                     if (piece == null)
-
                         continue;
 
                     if (ActiveTab.Stage != null)
@@ -287,7 +284,6 @@ public partial class StageEditorPhase
         // field gained focus must not leave the camera moving.
 
         if (!_isOpen)
-
             return;
 
         // Camera movement

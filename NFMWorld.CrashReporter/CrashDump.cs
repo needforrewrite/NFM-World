@@ -40,7 +40,6 @@ public static class CrashDump
     public static void Hook()
     {
         if (_hooked || !OperatingSystem.IsWindows())
-
             return;
 
         // The game relaunches itself with this set, which makes the runtime's own createdump
@@ -48,7 +47,6 @@ public static class CrashDump
         // as well would just duplicate it.
 
         if (System.Environment.GetEnvironmentVariable("DOTNET_DbgEnableMiniDump") == "1")
-
             return;
 
         _hooked = true;

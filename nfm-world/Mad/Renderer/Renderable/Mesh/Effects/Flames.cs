@@ -31,6 +31,8 @@ public class Flames : IDisposable, IImmediateRenderElement
 
     private int _tick;
 
+    internal WreckSmoke? Smoke { get; private set; }
+
     public CarDestructionStage DestructionStage => !_car.VisuallyWasted || _embos == 0
         ? CarDestructionStage.None
         : _embos < 16
@@ -43,6 +45,7 @@ public class Flames : IDisposable, IImmediateRenderElement
         _tick = 0;
         _vertexCount = 0;
         _dirty = false;
+        Smoke?.Reset();
         _car.Mesh.Expand = false;
         _car.Mesh.Darken = 1;
     }
@@ -60,7 +63,6 @@ public class Flames : IDisposable, IImmediateRenderElement
         foreach (var poly in car.Mesh.Polys)
         {
             if (poly.PolyType == PolyType.Glass)
-
                 continue;
             sparkVertexCount += poly.Triangles.Length;
             maxPoints = Math.Max(maxPoints, poly.Points.Length);
@@ -75,7 +77,7 @@ public class Flames : IDisposable, IImmediateRenderElement
         );
     }
 
-    public void GameTick()
+    public void GameTick(bool raining)
     {
         if (_car.VisuallyWasted)
         {
@@ -150,8 +152,10 @@ public class Flames : IDisposable, IImmediateRenderElement
                     var innerX = new InlineArray3<float>();
                     var innerY = new InlineArray3<float>();
                     var innerZ = new InlineArray3<float>();
+                    var polygonStep = raining ? 2 : 1;
+                    var heightScale = raining ? 0.55f : 1f;
 
-                    for (var i = 0; i < _car.Mesh.Polys.Length; i++)
+                    for (var i = 0; i < _car.Mesh.Polys.Length; i += polygonStep)
                     {
                         var poly = _car.Mesh.Polys[i];
 
@@ -220,7 +224,8 @@ public class Flames : IDisposable, IImmediateRenderElement
                         outerZ[2] = (outerZ[0] + outerZ[1]) / 2 + i52;
                         var i53 = (int)((Math.Abs(outerX[0] - outerX[1]) + Math.Abs(outerZ[0] - outerZ[1]))
                                         / 1.5
-                                        * (URandom.Single() / 2.0F + 0.5));
+                                        * (URandom.Single() / 2.0F + 0.5)
+                                        * heightScale);
                         outerY[2] = (outerY[0] + outerY[1]) / 2 - i45 * i46 * i53;
 
 
@@ -268,7 +273,7 @@ public class Flames : IDisposable, IImmediateRenderElement
 
                         // We build the outer flame out of two triangles, so that it doesn't overlap with the inner flame.
                         // These triangles share a vertex with the inner flame's center triangle.
-                        var triBase = i * 9;
+                        var triBase = _vertexCount;
                         var outer0 = new Vector3(outerX[0], outerY[0], outerZ[0]); // anchor left
                         var outer1 = new Vector3(outerX[1], outerY[1], outerZ[1]); // anchor right
                         var outer2 = new Vector3(outerX[2], outerY[2], outerZ[2]); // top
@@ -288,12 +293,21 @@ public class Flames : IDisposable, IImmediateRenderElement
                         _triangles[triBase + 6] = new PositionColorVertex(inner0, innerColor);
                         _triangles[triBase + 7] = new PositionColorVertex(inner1, innerColor);
                         _triangles[triBase + 8] = new PositionColorVertex(inner2, innerColor);
+                        _vertexCount += 9;
                     }
 
-                    _vertexCount = 9 * _car.Mesh.Polys.Length;
                     _dirty = true;
                 }
             }
+
+            var emitSmoke = raining && DestructionStage == CarDestructionStage.Fire;
+            if (emitSmoke)
+                Smoke ??= new WreckSmoke(_graphicsDevice);
+            Smoke?.GameTick((Vector3)_car.Position, _car.Car.Rad.MaxRadius, emitSmoke);
+        }
+        else
+        {
+            Smoke?.Reset();
         }
     }
 
@@ -328,7 +342,6 @@ public class Flames : IDisposable, IImmediateRenderElement
         foreach (var poly in _car.Mesh.Polys)
         {
             if (poly.PolyType == PolyType.Glass || !URandom.Boolean())
-
                 continue;
             for (var i = 0; i < poly.Points.Length; i++)
                 _sparkPoints[i] = poly.Points[i]
@@ -347,7 +360,6 @@ public class Flames : IDisposable, IImmediateRenderElement
     public void Render(ICommandBuffer cb, Camera camera, Lighting? _)
     {
         if (!_car.VisuallyWasted || _vertexCount == 0)
-
             return;
 
         if (_dirty)
@@ -370,6 +382,7 @@ public class Flames : IDisposable, IImmediateRenderElement
 
     private void ReleaseUnmanagedResources()
     {
+        Smoke?.Dispose();
         _vertexBuffer.Dispose();
     }
 

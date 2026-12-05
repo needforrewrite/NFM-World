@@ -115,7 +115,6 @@ public class GaragePhase : BaseStageRenderingPhase
     private void PositionPreviewCar()
     {
         if (!_quickSelect || _garage.CurrentCar is not { } car || CurrentStage is null)
-
             return;
         var start = CurrentStage.Backend.GetStartTransform(0, 1);
         car.Position = new(start.Position.X, car.Position.Y, start.Position.Z);

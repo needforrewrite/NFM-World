@@ -77,7 +77,6 @@ public static class CarWheels
                 var fs = fileSystem ?? TheVFS.VFS;
 
                 if (!fs.FileExists(SavePath))
-
                     return;
                 var data = JsonSerializer.Deserialize<Dictionary<string, WheelAppearance>>(fs.ReadAllText(SavePath));
                 if (data is not null)
@@ -96,7 +95,6 @@ public static class CarWheels
         lock (Gate)
         {
             if (!_dirty)
-
                 return;
 
             try
@@ -153,7 +151,6 @@ public static class CarWheels
     )
     {
         if (style.RimColors is { } colors && group < colors.Length && colors[group] is { } color)
-
             return (rims ?? fallback ?? Rad3dRimsDef.Default) with { Color = color };
 
         return rims is { } defined && style.RimColor is { } legacy ? defined with { Color = legacy } : rims;

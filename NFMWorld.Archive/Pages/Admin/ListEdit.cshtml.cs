@@ -11,7 +11,9 @@ public sealed record AdminListMember(
     string Name,
     string Type,
     bool Listed,
-    string? StockGameId
+    string? StockGameId,
+    int? LapCount,
+    bool DisableSpecialStageProperties
 );
 
 public sealed record AdminListCandidate(
@@ -51,11 +53,9 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
     public async Task<IActionResult> OnGetAsync(string publicId)
     {
         if (await GuardAsync() is { } refusal)
-
             return refusal;
 
         if (!await LoadAsync(publicId))
-
             return NotFound();
 
         return Page();
@@ -64,7 +64,6 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
     public async Task<IActionResult> OnPostSaveAsync(string publicId)
     {
         if (await GuardAsync() is { } refusal)
-
             return refusal;
 
         var list = await Db.AssetLists.FirstOrDefaultAsync(
@@ -73,7 +72,6 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
         );
 
         if (list is null)
-
             return NotFound();
 
         if (AssetListRules.NormalizeName(Name) is not { } name)
@@ -119,7 +117,6 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
     public async Task<IActionResult> OnPostAddAsync(string publicId, int? assetId, string? stockHash)
     {
         if (await GuardAsync() is { } refusal)
-
             return refusal;
 
         var list = await Db.AssetLists.FirstOrDefaultAsync(
@@ -128,7 +125,6 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
         );
 
         if (list is null)
-
             return NotFound();
 
         Message = await AssetListRules.AddMemberAsync(Db, list, assetId, stockHash, HttpContext.RequestAborted) ?? "Added.";
@@ -139,7 +135,6 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
     public async Task<IActionResult> OnPostRemoveAsync(string publicId, int entryId)
     {
         if (await GuardAsync() is { } refusal)
-
             return refusal;
 
         var list = await Db.AssetLists.FirstOrDefaultAsync(
@@ -148,7 +143,6 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
         );
 
         if (list is null)
-
             return NotFound();
 
         await Db.AssetListEntries
@@ -162,11 +156,42 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
         return RedirectToPage(new { publicId, query = Query });
     }
 
+    public async Task<IActionResult> OnPostStageSettingsAsync(
+        string publicId,
+        int entryId,
+        int? lapCount,
+        bool disableSpecialStageProperties
+    )
+    {
+        if (await GuardAsync() is { } refusal)
+            return refusal;
+
+        var ct = HttpContext.RequestAborted;
+        var entry = await Db.AssetListEntries.Include(entry => entry.List)
+            .Include(entry => entry.Asset).Include(entry => entry.StockAsset)
+            .FirstOrDefaultAsync(entry => entry.Id == entryId && entry.List.PublicId == publicId, ct);
+
+        if (entry is null)
+            return NotFound();
+
+        Message = !ModelState.IsValid
+            ? "Enter a whole number for the lap count, or leave it blank to use the stage default."
+            : await AssetListRules.UpdateStageSettingsAsync(
+                Db,
+                entry,
+                lapCount,
+                disableSpecialStageProperties,
+                ct
+            )
+              ?? "Stage settings saved.";
+
+        return RedirectToPage(new { publicId, query = Query, source = Source });
+    }
+
     /// <summary>Moves a member one place up or down; the list order is what bots and pools pick from.</summary>
     public async Task<IActionResult> OnPostMoveAsync(string publicId, int entryId, int delta)
     {
         if (await GuardAsync() is { } refusal)
-
             return refusal;
 
         var list = await Db.AssetLists.FirstOrDefaultAsync(
@@ -175,7 +200,6 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
         );
 
         if (list is null)
-
             return NotFound();
 
         var entries = await Db.AssetListEntries
@@ -204,7 +228,6 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
     public async Task<IActionResult> OnPostDeleteAsync(string publicId)
     {
         if (await GuardAsync() is { } refusal)
-
             return refusal;
 
         await Db.AssetLists.Where(list => list.PublicId == publicId).ExecuteDeleteAsync(HttpContext.RequestAborted);
@@ -216,7 +239,6 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
     private async Task<IActionResult?> GuardAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         return IsAdmin ? null : NotFound();
@@ -228,7 +250,6 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
             .FirstOrDefaultAsync(candidate => candidate.PublicId == publicId, HttpContext.RequestAborted);
 
         if (List is null)
-
             return false;
 
         Members = await Db.AssetListEntries.AsNoTracking()
@@ -243,11 +264,15 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
                     (entry.StockAsset != null ? entry.StockAsset.Type : entry.Asset!.Type).ToString(),
                     entry.StockAsset != null ? entry.StockAsset.IsListed : entry.Asset!.IsPublic
                                                                            && !entry.Asset.IsTakedown
-                                                                           && (entry.Asset.ReviewStatus == AssetReviewStatus
+                                                                           && (entry.Asset.ReviewStatus
+                                                                               == AssetReviewStatus
                                                                                .Verified
-                                                                               || entry.Asset.ReviewStatus == AssetReviewStatus
+                                                                               || entry.Asset.ReviewStatus
+                                                                               == AssetReviewStatus
                                                                                .Legacy),
-                    entry.StockAsset != null ? entry.StockAsset.GameId : null
+                    entry.StockAsset != null ? entry.StockAsset.GameId : null,
+                    entry.LapCount,
+                    entry.DisableSpecialStageProperties
                 )
             )
             .ToListAsync(HttpContext.RequestAborted);
@@ -280,33 +305,35 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
 
         if (Source != "stock")
         {
-            candidates.AddRange(await uploads.OrderByDescending(asset => asset.Id).Take(30)
-                .Select(asset => new AdminListCandidate(
-                    asset.Id,
-                    null,
-                    asset.Name,
-                    asset.Type.ToString(),
-                    asset.Owner != null && asset.Owner.DeletedAt == null ? asset.Owner.Username : null
+            candidates.AddRange(
+                await uploads.OrderByDescending(asset => asset.Id).Take(30)
+                    .Select(asset => new AdminListCandidate(
+                            asset.Id,
+                            null,
+                            asset.Name,
+                            asset.Type.ToString(),
+                            asset.Owner != null && asset.Owner.DeletedAt == null ? asset.Owner.Username : null
+                        )
                 )
-                )
-                .ToListAsync(HttpContext.RequestAborted)
+                    .ToListAsync(HttpContext.RequestAborted)
             );
         }
 
         if (Source != "uploads")
         {
-            candidates.AddRange(await stock.OrderBy(asset => asset.Name).ThenBy(asset => asset.GameId)
-                .ThenBy(asset => asset.ContentHash)
-                .Select(asset => new AdminListCandidate(
-                    null,
-                    asset.ContentHash,
-                    asset.Name,
-                    asset.Type.ToString(),
-                    StockAssetIndex.Author,
-                    asset.GameId
+            candidates.AddRange(
+                await stock.OrderBy(asset => asset.Name).ThenBy(asset => asset.GameId)
+                    .ThenBy(asset => asset.ContentHash)
+                    .Select(asset => new AdminListCandidate(
+                            null,
+                            asset.ContentHash,
+                            asset.Name,
+                            asset.Type.ToString(),
+                            StockAssetIndex.Author,
+                            asset.GameId
+                        )
                 )
-                )
-                .ToListAsync(HttpContext.RequestAborted)
+                    .ToListAsync(HttpContext.RequestAborted)
             );
         }
 

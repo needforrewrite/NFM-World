@@ -13,19 +13,15 @@ public partial class StageEditorPhase
     private void ReorderPieces(IReadOnlyList<int> draggedIds, int targetId, bool after)
     {
         if (ActiveTab is not { } tab || draggedIds.Count == 0)
-
             return;
         if (draggedIds.Contains(targetId))
-
             return;
         if (tab.ScenePieces.GetValueOrDefault(targetId) is not { } target)
-
             return;
 
         var block = OrderedPieces(tab, draggedIds);
 
         if (block.Count == 0)
-
             return;
 
         foreach (var piece in block)
@@ -67,14 +63,12 @@ public partial class StageEditorPhase
     private void MovePiecesToGroup(IReadOnlyList<int> ids, int groupId)
     {
         if (ActiveTab is not { } tab || ids.Count == 0)
-
             return;
 
         var target = groupId >= 0 ? tab.HierarchyGroups.GetValueOrDefault(groupId) : null;
         var block = OrderedPieces(tab, ids);
 
         if (block.Count == 0)
-
             return;
 
         var changed = target is null
@@ -82,7 +76,6 @@ public partial class StageEditorPhase
             : block.Any(piece => !target.PieceIds.Contains(piece.Id));
 
         if (!changed)
-
             return;
 
         PushUndoSnapshot();
@@ -113,7 +106,6 @@ public partial class StageEditorPhase
     private static void SyncStagePieceOrder(StageEditorTab tab)
     {
         if (tab.Stage is null)
-
             return;
 
         // Only non-wall pieces live in Stage.pieces.
@@ -128,7 +120,6 @@ public partial class StageEditorPhase
     private void ReorderScenePiecesForGroupOrder()
     {
         if (ActiveTab == null)
-
             return;
         var walls = ActiveTab.ScenePieces
             .Where(p => p.PiecePlacement.IsWall)

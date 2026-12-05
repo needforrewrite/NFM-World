@@ -1,4 +1,5 @@
-﻿using System.Net.Http;
+﻿using System.Net;
+using System.Net.Http;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -21,7 +22,9 @@ public sealed record RemoteAsset(
     bool Eligible,
     bool AuthorVerified = false,
     IReadOnlyList<string>? Tags = null,
-    string? StockGameId = null
+    string? StockGameId = null,
+    int? LapCount = null,
+    bool DisableSpecialStageProperties = false
 )
 {
     public string? AuthorByline => string.IsNullOrWhiteSpace(Author) ? null : AuthorVerified ? $"{Author} ✓" : Author;
@@ -29,7 +32,13 @@ public sealed record RemoteAsset(
 
 public sealed record RemoteAssetPage(IReadOnlyList<RemoteAsset> Items, int? NextCursor);
 
-public sealed record ArchiveListReference(string ContentHash, string? StockGameId);
+/// <summary>A null lap count uses the stage default. Special properties include stage physics and aerial mode.</summary>
+public sealed record ArchiveListReference(
+    string ContentHash,
+    string? StockGameId,
+    int? LapCount = null,
+    bool DisableSpecialStageProperties = false
+);
 
 /// <summary>
 /// One public content list. <see cref="ContentHashes"/> is empty unless the request asked for
@@ -80,9 +89,55 @@ public sealed class ArchiveContentClient : IDisposable
         CancellationToken ct
     )
     {
-        var url = $"assets/search?limit={Math.Clamp(limit, 1, 100)}";
+        const int maxPageSize = 100;
+        var pageSize = Math.Clamp(limit, 1, maxPageSize);
+        var creator = ArchiveUsername.FromSearchQuery(query);
+        var (page, creatorFiltered) = await SearchPageAsync(creator is null ? query : null, creator, type, pageSize, after, ct);
+
+        if (creator is null || creatorFiltered)
+            return page;
+
+        // Older archives ignore the author parameter. Filter their pages in archive order.
+        var normalizedCreator = ArchiveUsername.Normalize(creator);
+        var matches = new List<RemoteAsset>(pageSize);
+
+        while (true)
+        {
+            for (var index = 0; index < page.Items.Count; index++)
+            {
+                var asset = page.Items[index];
+
+                if (!ArchiveUsername.Matches(asset.Author, normalizedCreator))
+                    continue;
+
+                matches.Add(asset);
+
+                if (matches.Count == pageSize)
+                    return new RemoteAssetPage(matches, index + 1 < page.Items.Count ? asset.Id : page.NextCursor);
+            }
+
+            if (page.NextCursor is not { } cursor || (after is { } previous && cursor >= previous))
+                return new RemoteAssetPage(matches, null);
+
+            after = cursor;
+            (page, _) = await SearchPageAsync(null, creator, type, maxPageSize, after, ct);
+        }
+    }
+
+    private async Task<(RemoteAssetPage Page, bool CreatorFiltered)> SearchPageAsync(
+        string? query,
+        string? creator,
+        string? type,
+        int limit,
+        int? after,
+        CancellationToken ct
+    )
+    {
+        var url = $"assets/search?limit={limit}";
         if (!string.IsNullOrWhiteSpace(query))
             url += "&query=" + Uri.EscapeDataString(query.Trim());
+        if (creator is not null)
+            url += "&author=" + Uri.EscapeDataString(creator);
         if (!string.IsNullOrWhiteSpace(type))
             url += "&type=" + Uri.EscapeDataString(type.Trim());
         if (after is { } cursor)
@@ -116,7 +171,12 @@ public sealed class ArchiveContentClient : IDisposable
             ? nextCursor.GetInt32()
             : null;
 
-        return new RemoteAssetPage(items, next);
+        var creatorFiltered = body.TryGetProperty("creatorFiltered", out var filtered)
+                              && filtered.ValueKind
+                              == JsonValueKind
+            .True;
+
+        return (new RemoteAssetPage(items, next), creatorFiltered);
     }
 
     /// <summary>
@@ -164,11 +224,8 @@ public sealed class ArchiveContentClient : IDisposable
                     item.TryGetProperty("count", out var count) ? count.GetInt32() : 0,
                     hashes,
                     item.TryGetProperty("members", out var members) && members.ValueKind == JsonValueKind.Array
-                        ? members.EnumerateArray().Select(member => new ArchiveListReference(
-                            member.GetProperty("contentHash").GetString() ?? "",
-                            member.TryGetProperty("stockGameId", out var gameId) && gameId.ValueKind == JsonValueKind.String
-                                ? gameId.GetString() : null
-                        )).ToArray() : null
+                        ? members.EnumerateArray().Select(ReadListReference).ToArray()
+                        : null
                 )
             );
         }
@@ -185,7 +242,6 @@ public sealed class ArchiveContentClient : IDisposable
         );
 
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-
             return [];
 
         response.EnsureSuccessStatusCode();
@@ -195,24 +251,27 @@ public sealed class ArchiveContentClient : IDisposable
 
         foreach (var item in body.GetProperty("items").EnumerateArray())
         {
+            var member = ReadListReference(item);
             items.Add(
                 new RemoteAsset(
                     item.GetProperty("id").GetInt32(),
                     item.GetProperty("name").GetString() ?? "",
                     item.GetProperty("type").GetString() ?? "",
-                    item.GetProperty("contentHash").GetString() ?? "",
+                    member.ContentHash,
                     item.TryGetProperty("sizeBytes", out var size) ? size.GetInt64() : 0,
                     item.TryGetProperty("description", out var description)
-                                                                                       && description.ValueKind == JsonValueKind
+                                                                                       && description.ValueKind
+                                                                                       == JsonValueKind
                         .String
-                        ? description.GetString()
+                            ? description.GetString()
                         : null,
                     item.TryGetProperty("author", out var author) && author.ValueKind == JsonValueKind.String
                         ? author.GetString()
                         : null,
                     true,
-                    StockGameId: item.TryGetProperty("stockGameId", out var stockGameId)
-                          && stockGameId.ValueKind == JsonValueKind.String ? stockGameId.GetString() : null
+                    StockGameId: member.StockGameId,
+                    LapCount: member.LapCount,
+                    DisableSpecialStageProperties: member.DisableSpecialStageProperties
                 )
             );
         }
@@ -220,17 +279,25 @@ public sealed class ArchiveContentClient : IDisposable
         return items;
     }
 
+    private static ArchiveListReference ReadListReference(JsonElement member)
+        => new(
+            member.GetProperty("contentHash").GetString() ?? "",
+            member.TryGetProperty("stockGameId", out var gameId) && gameId.ValueKind == JsonValueKind.String
+                ? gameId.GetString() : null,
+            member.TryGetProperty("lapCount", out var laps) && laps.ValueKind == JsonValueKind.Number
+                ? laps.GetInt32() : null,
+            member.TryGetProperty("disableSpecialStageProperties", out var disabled) && disabled.ValueKind == JsonValueKind.True
+        );
+
     /// <summary>Metadata for one public asset, used to decide eligibility before downloading.</summary>
     public async Task<RemoteAsset?> MetadataAsync(string hash, CancellationToken ct)
     {
         if (!ContentHashes.IsCanonical(hash))
-
             return null;
 
         using var response = await _http.GetAsync(new Uri(_baseUri, $"assets/meta/{hash.ToLowerInvariant()}"), ct);
 
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-
             return null;
         response.EnsureSuccessStatusCode();
 
@@ -263,7 +330,6 @@ public sealed class ArchiveContentClient : IDisposable
     public async Task<byte[]> DownloadAsync(string hash, int maxBytes, CancellationToken ct, bool forThumbnail = false)
     {
         if (!ContentHashes.IsCanonical(hash))
-
             throw new InvalidDataException("Not a content hash.");
 
         var normalized = hash.ToLowerInvariant();
@@ -275,7 +341,6 @@ public sealed class ArchiveContentClient : IDisposable
         response.EnsureSuccessStatusCode();
 
         if (response.Content.Headers.ContentLength is { } length && length > maxBytes)
-
             throw new InvalidDataException($"Asset is larger than {maxBytes} bytes.");
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
@@ -286,7 +351,6 @@ public sealed class ArchiveContentClient : IDisposable
         while ((read = await stream.ReadAsync(chunk, ct)) > 0)
         {
             if (buffer.Length + read > maxBytes)
-
                 throw new InvalidDataException($"Asset is larger than {maxBytes} bytes.");
             buffer.Write(chunk, 0, read);
         }
@@ -295,7 +359,6 @@ public sealed class ArchiveContentClient : IDisposable
         var actual = Convert.ToHexStringLower(SHA256.HashData(bytes));
 
         if (!string.Equals(actual, normalized, StringComparison.Ordinal))
-
             throw new InvalidDataException("The downloaded asset's hash does not match the requested one.");
 
         return bytes;
@@ -314,8 +377,8 @@ public sealed record RemoteReplay(
     string Username,
     string StageName,
     string CarName,
-    string StageHash,
-    string CarHash,
+    string StageKey,
+    string CarKey,
     int TotalTicks,
     int ReplayVersion,
     DateTimeOffset? CreatedAt = null
@@ -354,21 +417,29 @@ public sealed class ArchiveReplayClient : IDisposable
     }
 
     /// <summary>
-    /// The ranked times for one stage and car, fastest first. Outdated replay versions are
-    /// excluded by the archive, so every row can be raced as a ghost.
+    /// The ranked times for one stage and car gameplay key, fastest first. Outdated replay
+    /// versions are excluded by the archive, so every row can be raced as a ghost. A refusal that
+    /// carries an <c>error</c> message (an out-of-date game) surfaces that message.
     /// </summary>
     public async Task<IReadOnlyList<RemoteLeaderboardEntry>> LeaderboardAsync(
-        string stageHash,
-        string carHash,
+        string stageKey,
+        string carKey,
         int limit,
         CancellationToken ct
     )
     {
-        var url = $"tt/leaderboard?stageHash={Uri.EscapeDataString(stageHash)}"
-                  + $"&carHash={Uri.EscapeDataString(carHash)}&limit={Math.Clamp(limit, 1, 100)}";
+        var url = $"tt/leaderboard?stageKey={Uri.EscapeDataString(stageKey)}"
+                  + $"&carKey={Uri.EscapeDataString(carKey)}&limit={Math.Clamp(limit, 1, 100)}";
 
         using var response = await _http.GetAsync(new Uri(_baseUri, url), ct);
-        response.EnsureSuccessStatusCode();
+
+        if (!response.IsSuccessStatusCode)
+        {
+            if (response.StatusCode == HttpStatusCode.BadRequest && await ReadErrorMessageAsync(response, ct) is { } message)
+                throw new HttpRequestException(message, null, response.StatusCode);
+
+            response.EnsureSuccessStatusCode();
+        }
 
         using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(ct));
         var items = new List<RemoteLeaderboardEntry>();
@@ -390,6 +461,25 @@ public sealed class ArchiveReplayClient : IDisposable
         }
 
         return items;
+    }
+
+    private static async Task<string?> ReadErrorMessageAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        try
+        {
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+
+            return body.ValueKind == JsonValueKind.Object
+                   && body.TryGetProperty("error", out var error)
+                   && error.ValueKind == JsonValueKind.String
+                   && !string.IsNullOrWhiteSpace(error.GetString())
+                ? error.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     public async Task<RemoteReplayPage> BrowseAsync(string? query, int limit, int? after, CancellationToken ct)
@@ -414,8 +504,8 @@ public sealed class ArchiveReplayClient : IDisposable
                     item.GetProperty("username").GetString() ?? "",
                     item.GetProperty("stageName").GetString() ?? "",
                     item.GetProperty("carName").GetString() ?? "",
-                    item.GetProperty("stageHash").GetString() ?? "",
-                    item.GetProperty("carHash").GetString() ?? "",
+                    item.GetProperty("stageKey").GetString() ?? "",
+                    item.GetProperty("carKey").GetString() ?? "",
                     item.GetProperty("totalTicks").GetInt32(),
                     item.GetProperty("replayVersion").GetInt32(),
                     item.TryGetProperty("createdAt", out var createdAt)
@@ -444,7 +534,6 @@ public sealed class ArchiveReplayClient : IDisposable
         response.EnsureSuccessStatusCode();
 
         if (response.Content.Headers.ContentLength is { } length && length > maxBytes)
-
             throw new InvalidDataException($"Replay is larger than {maxBytes} bytes.");
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
@@ -455,7 +544,6 @@ public sealed class ArchiveReplayClient : IDisposable
         while ((read = await stream.ReadAsync(chunk, ct)) > 0)
         {
             if (buffer.Length + read > maxBytes)
-
                 throw new InvalidDataException($"Replay is larger than {maxBytes} bytes.");
             buffer.Write(chunk, 0, read);
         }
@@ -486,7 +574,6 @@ public static class ContentHashes
         var trimmed = reference?.Trim();
 
         if (string.IsNullOrEmpty(trimmed))
-
             return false;
 
         var candidate = RadpackReader.IsArchiveId(trimmed)
@@ -494,7 +581,6 @@ public static class ContentHashes
             : trimmed;
 
         if (!IsCanonical(candidate))
-
             return false;
 
         hash = candidate.ToLowerInvariant();
@@ -536,7 +622,6 @@ public static class ContentCache
     public static void Mount()
     {
         if (_mounted is not null)
-
             return;
 
         foreach (var root in CacheRoots())
@@ -586,7 +671,6 @@ public static class ContentCache
     public static void MountAt(string root)
     {
         if (_mounted is not null)
-
             return;
 
         Directory.CreateDirectory(root);
@@ -621,21 +705,17 @@ public static class ContentCache
     )
     {
         if (_root is null)
-
             return ContentPrepareResult.Failure("The content cache is not mounted.");
 
         if (!ContentHashes.TryResolve(reference, out var normalized))
-
             return ContentPrepareResult.Failure("Not a content hash.");
 
         var radpackKind = AssetKinds.ToRadpackType(kind);
 
         if (radpackKind is null)
-
             return ContentPrepareResult.Failure($"{AssetKinds.Name((byte)kind)} is not downloadable content.");
 
         if (ReadPrepared(normalized, radpackKind.Value, out _))
-
             return ContentPrepareResult.Success;
 
         var gate = Gates[byte.Parse(
@@ -649,7 +729,6 @@ public static class ContentCache
         try
         {
             if (ReadPrepared(normalized, radpackKind.Value, out _))
-
                 return ContentPrepareResult.Success;
 
             byte[] bytes;
@@ -664,7 +743,6 @@ public static class ContentCache
             }
 
             if (!TryDecode(bytes, normalized, radpackKind.Value, out var error))
-
                 return ContentPrepareResult.Failure(error!);
 
             try
@@ -688,7 +766,6 @@ public static class ContentCache
     public static void Invalidate(string reference)
     {
         if (_root is null || !ContentHashes.TryResolve(reference, out var hash))
-
             return;
 
         var path = PathFor(hash);
@@ -761,7 +838,6 @@ public static class ContentCache
         var path = PathFor(normalizedHash);
 
         if (!File.Exists(path))
-
             return false;
 
         byte[] bytes;
@@ -776,7 +852,6 @@ public static class ContentCache
         }
 
         if (TryDecode(bytes, normalizedHash, kind, out error))
-
             return true;
 
         try
@@ -876,13 +951,11 @@ internal sealed class ArchiveCacheFileSystem(string root) : IVirtualFileSystem
             normalized = normalized[2..];
 
         if (!normalized.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase))
-
             return null;
 
         var hash = normalized[Prefix.Length..];
 
         if (!ContentHashes.IsCanonical(hash))
-
             return null;
 
         var file = Path.Combine(root, ContentHashes.Normalize(hash));

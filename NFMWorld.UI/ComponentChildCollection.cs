@@ -72,7 +72,6 @@ public class ComponentChildCollection(Component parent) : NonSynchronizedObserva
     public void MoveChild(int oldIndex, int newIndex)
     {
         if (oldIndex == newIndex)
-
             return;
 
         var item = Items[oldIndex];

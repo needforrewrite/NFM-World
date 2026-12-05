@@ -408,7 +408,6 @@ namespace Poly2Tri
             }
 
             // error condition - not even verts to calculate, non-simple poly, etc.
-
             return WindingOrderType.Unknown;
         }
 
@@ -703,7 +702,6 @@ namespace Poly2Tri
                 error |= PolygonError.NotEnoughVertices;
 
                 // no other tests will be valid at this point, so just return
-
                 return error;
             }
 
@@ -822,7 +820,6 @@ namespace Poly2Tri
             //{
             //    Console.WriteLine("Found invalid polygon: {0} {1}\n", Point2DList.GetErrorString(error), this.ToString());
             //}
-
             return error;
         }
 
@@ -1014,7 +1011,6 @@ namespace Poly2Tri
             if (Count <= 3)
             {
                 // Can't do anything useful here to a triangle
-
                 return;
             }
 

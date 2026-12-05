@@ -56,7 +56,6 @@ public sealed class SentryUploader : IDisposable
     public void Enqueue(SentryEnvelopeItem item)
     {
         if (_disposed)
-
             return;
 
         // Debounce: coalesce same-type items within the debounce window
@@ -134,7 +133,6 @@ public sealed class SentryUploader : IDisposable
                 var batch = ReadBatch(reader, ct);
 
                 if (batch.Count == 0)
-
                     break; // Channel completed
 
                 ProcessBatch(batch, ct);
@@ -181,7 +179,6 @@ public sealed class SentryUploader : IDisposable
             waitTask.Wait(ct);
 
             if (!reader.TryRead(out first))
-
                 return _emptyBatch.ToList(); // Channel completed
         }
 
@@ -205,7 +202,6 @@ public sealed class SentryUploader : IDisposable
                 var remaining = deadline - DateTimeOffset.UtcNow;
 
                 if (remaining <= TimeSpan.Zero)
-
                     break;
 
                 if (reader.TryRead(out var item))
@@ -226,7 +222,6 @@ public sealed class SentryUploader : IDisposable
     private void ProcessBatch(List<SentryEnvelopeItem> batch, CancellationToken ct)
     {
         if (batch.Count == 0)
-
             return;
 
         try
@@ -271,7 +266,6 @@ public sealed class SentryUploader : IDisposable
     public void Dispose()
     {
         if (_disposed)
-
             return;
         _disposed = true;
 

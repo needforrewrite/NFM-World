@@ -7,7 +7,6 @@ public partial class StageEditorPhase
     private void RecreateScene()
     {
         if (ActiveTab?.Stage == null || ActiveTab?.StageRenderer == null)
-
             return;
 
         // Create scene with the stage renderer and all current wall meshes
@@ -35,7 +34,6 @@ public partial class StageEditorPhase
     private async Task RebuildClientRendererAsync()
     {
         if (ActiveTab is not { Stage: not null } tab || _editorDisposed)
-
             return;
         if (_rendererRequests.TryGetValue(tab, out var previous))
             previous.Cancel();
@@ -60,7 +58,6 @@ public partial class StageEditorPhase
             cancellation.Token.ThrowIfCancellationRequested();
 
             if (_editorDisposed || !_tabs.Contains(tab))
-
                 return;
             var old = tab.StageRenderer;
 
@@ -106,7 +103,6 @@ public partial class StageEditorPhase
     private void ApplyTabWorldValuesToWorld()
     {
         if (ActiveTab == null)
-
             return;
         World.SetSky(ActiveTab.SkyColor);
         World.Fog = ActiveTab.FogColor;
@@ -134,16 +130,12 @@ public partial class StageEditorPhase
 
         if (ActiveTab.CloudsEnabled)
         {
-            World.Clouds =
-            [
-                ActiveTab.CloudsColor.R, ActiveTab.CloudsColor.G, ActiveTab.CloudsColor.B, ActiveTab.CloudsParam4,
-                ActiveTab.CloudsHeight
-            ];
+            World.SetClouds(
+                [ActiveTab.CloudsColor.R, ActiveTab.CloudsColor.G, ActiveTab.CloudsColor.B, ActiveTab.CloudsParam4, ActiveTab
+                    .CloudsHeight]
+            );
             World.CloudCoverage = ActiveTab.CloudCoverage;
         }
-
-        // CloudColor is derived from Sky and Clouds by SetSky; redo it now both are final.
-        World.SetSky(World.Sky);
 
         // pulsegrnd scales whatever pair is current; the tab just replaced World's own.
         ActiveTab.StageRenderer?.RefreshGroundPulseBase();
@@ -163,7 +155,6 @@ public partial class StageEditorPhase
     private void RecreateEnvironment()
     {
         if (ActiveTab?.StageRenderer is null)
-
             return;
 
         RecreateSky();
@@ -176,7 +167,6 @@ public partial class StageEditorPhase
     private void RecreateGround()
     {
         if (ActiveTab?.StageRenderer is not { } renderer)
-
             return;
 
         renderer.ground?.Dispose();
@@ -187,7 +177,6 @@ public partial class StageEditorPhase
     private void RecreatePolys()
     {
         if (ActiveTab?.StageRenderer is not { } renderer || ActiveTab.Stage is null)
-
             return;
 
         var tab = ActiveTab;
@@ -206,7 +195,6 @@ public partial class StageEditorPhase
     private void RecreateSky()
     {
         if (ActiveTab?.StageRenderer is not { } renderer)
-
             return;
 
         renderer.sky?.Dispose();
@@ -217,7 +205,6 @@ public partial class StageEditorPhase
     private void RecreateScenery()
     {
         if (ActiveTab?.StageRenderer is not { } renderer)
-
             return;
 
         var tab = ActiveTab;
@@ -276,7 +263,6 @@ public partial class StageEditorPhase
             cancellation.Token.ThrowIfCancellationRequested();
 
             if (_editorDisposed || !ReferenceEquals(tab.StageRenderer, renderer))
-
                 return;
 
             switch (part)
@@ -319,7 +305,6 @@ public partial class StageEditorPhase
     private void UpdateCameraPosition()
     {
         if (ActiveTab == null)
-
             return;
 
         if (ActiveTab.ViewMode == StageEditorTab.ViewModeEnum.Scene)

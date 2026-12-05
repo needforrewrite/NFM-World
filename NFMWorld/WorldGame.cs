@@ -200,7 +200,6 @@ public partial class WorldGame : IDisposable, IGameHost
         foreach (var arg in args)
         {
             if (!arg.StartsWith(RendererArgumentPrefix, StringComparison.OrdinalIgnoreCase))
-
                 continue;
 
             var value = arg[RendererArgumentPrefix.Length..];
@@ -241,7 +240,6 @@ public partial class WorldGame : IDisposable, IGameHost
             }
 
             if (value.Equals("desktopgl", StringComparison.OrdinalIgnoreCase))
-
                 return Renderer.DesktopGl;
 
             if (value.Equals("webgpu", StringComparison.OrdinalIgnoreCase))
@@ -336,7 +334,6 @@ public partial class WorldGame : IDisposable, IGameHost
         _eglPlatformAttribs = SDL.SDL_malloc((UIntPtr)(attributes.Length * sizeof(nint)));
 
         if (_eglPlatformAttribs == IntPtr.Zero)
-
             throw new OutOfMemoryException("SDL_malloc failed for the EGL platform attribute list.");
 
         var target = (nint*)_eglPlatformAttribs;
@@ -368,7 +365,6 @@ public partial class WorldGame : IDisposable, IGameHost
     private static int ReadGrantedMultiSampleCount()
     {
         if (SDL.SDL_GL_GetAttribute(SDL.SDL_GLAttr.SDL_GL_MULTISAMPLESAMPLES, out var granted))
-
             return granted;
 
         Logging.Warning($"Could not read the granted multisample count back from SDL: {SDL.SDL_GetError()}");
@@ -422,7 +418,6 @@ public partial class WorldGame : IDisposable, IGameHost
     private static void ReportMissingVulkanLoader()
     {
         if (!AngleVulkanLoader.MayBeMissing(_angleSelection) || AngleVulkanLoader.IsPresent)
-
             return;
 
         Logging.Warning(
@@ -461,7 +456,6 @@ public partial class WorldGame : IDisposable, IGameHost
 
             // GL's strings are only valid until the next GL call on the context, so they are
             // marshalled here rather than handed out as pointers.
-
             return value is null ? "(null)" : Marshal.PtrToStringUTF8((nint)value) ?? "(unreadable)";
         }
 
@@ -609,7 +603,6 @@ public partial class WorldGame : IDisposable, IGameHost
         // ignored failure that made the original ordering look harmless.
 
         if (!SDL.SDL_Init(SDL.SDL_InitFlags.SDL_INIT_VIDEO))
-
             throw new InvalidOperationException($"SDL_Init failed: {SDL.SDL_GetError()}");
 
         // Which device this process runs on. Three arms, and what they actually differ in is who
@@ -657,12 +650,12 @@ public partial class WorldGame : IDisposable, IGameHost
                 ReportMissingVulkanLoader();
 
                 var (angleContext, angleWindow) = CreateGlContext(
-                        profileMask: EsProfile,
-                        major: 3,
-                        minor: 0,
+                    profileMask: EsProfile,
+                    major: 3,
+                    minor: 0,
                     // Forces SDL down its EGL path rather than WGL, so the context is ANGLE's.
-                        hint: (SDL.SDL_HINT_OPENGL_ES_DRIVER, "1")
-                    );
+                    hint: (SDL.SDL_HINT_OPENGL_ES_DRIVER, "1")
+                );
 
                 _glContext = angleContext;
                 Window = angleWindow;
@@ -678,12 +671,12 @@ public partial class WorldGame : IDisposable, IGameHost
                 _setSwapInterval = interval => SDL.SDL_GL_SetSwapInterval(interval);
 
                 _device = GlGraphicsDevice.Create(
-                        SDL.SDL_GL_GetProcAddress,
-                        angleWindow.Width,
-                        angleWindow.Height,
-                        () => SDL.SDL_GL_SwapWindow(angleWindow.Handle),
-                        _glGrantedMultiSampleCount
-                    );
+                    SDL.SDL_GL_GetProcAddress,
+                    angleWindow.Width,
+                    angleWindow.Height,
+                    () => SDL.SDL_GL_SwapWindow(angleWindow.Handle),
+                    _glGrantedMultiSampleCount
+                );
                 ReportGlRenderer(_angleSelection);
 
                 break;
@@ -691,9 +684,9 @@ public partial class WorldGame : IDisposable, IGameHost
 #else
 
             throw new NotSupportedException(
-                    "The ANGLE renderer needs a build with the ANGLE backend enabled - rebuild with "
-                    + "-p:DefineConstants=ANGLE."
-                );
+                "The ANGLE renderer needs a build with the ANGLE backend enabled - rebuild with "
+                + "-p:DefineConstants=ANGLE."
+            );
 #endif
 
             case Renderer.D3d11:
@@ -827,7 +820,6 @@ public partial class WorldGame : IDisposable, IGameHost
         SyncBackendVSync();
 
         if (_graphicsRecoveryMode)
-
             return;
 
         Window.Resized += OnWindowResized;
@@ -837,7 +829,6 @@ public partial class WorldGame : IDisposable, IGameHost
         Window.KeyChanged += (key, down, repeat) =>
         {
             if (!down || !repeat)
-
                 return;
 
             var imguiWantsKeyboard = ImguiWantsKeyboard;
@@ -847,7 +838,6 @@ public partial class WorldGame : IDisposable, IGameHost
         Window.TextInput += character =>
         {
             if (GameSparker.devConsole.IsOpen() || GameSparker.MessageWindow.IsOpen)
-
                 return;
             var imguiWantsKeyboard = ImguiWantsKeyboard;
 
@@ -981,7 +971,6 @@ public partial class WorldGame : IDisposable, IGameHost
         }
 
         if (!SDL.SDL_GL_LoadLibrary(null))
-
             throw new InvalidOperationException($"SDL_GL_LoadLibrary failed: {SDL.SDL_GetError()}");
 
         var window = SdlWindow.Create(
@@ -994,7 +983,6 @@ public partial class WorldGame : IDisposable, IGameHost
         var context = SDL.SDL_GL_CreateContext(window.Handle);
 
         if (context == IntPtr.Zero)
-
             throw new InvalidOperationException($"SDL_GL_CreateContext failed: {SDL.SDL_GetError()}");
 
         return (context, window);
@@ -1101,7 +1089,6 @@ public partial class WorldGame : IDisposable, IGameHost
     public void Dispose()
     {
         if (_disposed)
-
             return;
         _disposed = true;
 
@@ -1577,7 +1564,6 @@ public partial class WorldGame : IDisposable, IGameHost
 #else
 
         if (ImguiRenderer is null)
-
             return;
 
         var vertices = 0;
@@ -1587,7 +1573,6 @@ public partial class WorldGame : IDisposable, IGameHost
             vertices = DrawBootFrame(message);
 
             if (vertices > 0)
-
                 return;
         }
 
@@ -1847,7 +1832,6 @@ public partial class WorldGame : IDisposable, IGameHost
         using var heldUpdateLease = updateLease;
 
         if (blockStartup)
-
             return;
 
         var serverEnvironmentArgument = args.LastOrDefault(arg =>
@@ -1899,7 +1883,6 @@ public partial class WorldGame : IDisposable, IGameHost
         }
 
         if (program is null)
-
             return;
         var firstFrame = true;
 
@@ -2007,7 +1990,6 @@ public partial class WorldGame : IDisposable, IGameHost
             }
 
             // What is this platform??
-
             return "unknown";
         }
 
@@ -2126,7 +2108,6 @@ public partial class WorldGame : IDisposable, IGameHost
         // dlopen treats a slash-containing name as a path relative to the CWD (ignoring
         // LD_LIBRARY_PATH), so a relative "libs/..." only resolves when launched from the
         // output folder. AppContext.BaseDirectory is always the output folder.
-
         return NativeLibrary.Load(Path.Combine(AppContext.BaseDirectory, "libs", dir, newLibraryName));
     }
 }

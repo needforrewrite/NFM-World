@@ -175,7 +175,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     private async Task InitializeRaceAsync()
     {
         if (_initializingRace)
-
             return;
         _initializingRace = true;
         using var loading = LoadingWork.Begin("Preparing race...");
@@ -189,7 +188,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
                 await LoadingWork.NextFrame;
 
                 if (_raceDisposed || CurrentStage is null)
-
                     return;
                 local.InitializeStage(serverStage);
             }
@@ -197,7 +195,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
                 await LoadingWork.NextFrame;
 
             if (_raceDisposed || CurrentStage is null)
-
                 return;
             InitializeRace(_host);
         }
@@ -206,7 +203,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             await LoadingWork.NextFrame;
 
             if (_raceDisposed || CurrentStage is null)
-
                 return;
             Logging.Error($"Could not load stage '{CurrentStage?.Backend.Path}': {ex.Message}\n{ex.StackTrace}");
             OnStageLoadFailed(ex);
@@ -286,7 +282,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             || RaceState != RaceState.InProgress
             || _host is not NetworkRaceHost network
             || GamemodeInstance is not BaseClientGamemode gm)
-
             return;
 
         foreach (var player in gm.Players)
@@ -337,7 +332,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         base.PushUiState();
 
         if (GamemodeInstance is not BaseClientGamemode gm)
-
             return;
 
         UiState.Race.Update(gm.HudState, IsPaused);
@@ -509,7 +503,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             );
 
             if (isViewed)
-
                 continue;
             hud.Opponents++;
             if (car.Wasted)
@@ -540,7 +533,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         }
 
         if (WatchingPlayers)
-
             return;
 
         // If the client is out, or there is no car left to chase, car targeting ends. Losing the
@@ -564,7 +556,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         }
 
         if (ArrowTarget(client, targetCar) is not { } target)
-
             return;
 
         var direction = target - new Vector3((float)client.Position.X, (float)client.Position.Y, (float)client.Position.Z);
@@ -572,7 +563,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
 
         if (direction.X * direction.X + direction.Z * direction.Z < 1
             || forward.X * forward.X + forward.Z * forward.Z < 1)
-
             return;
         var angle = MathF.Atan2(
             forward.Z * direction.X - forward.X * direction.Z,
@@ -603,13 +593,11 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         _raceClockMs = System.Environment.TickCount64 - _raceClockStart;
 
         if (GamemodeInstance is not BaseClientGamemode gm)
-
             return;
 
         var lap = gm.HudState.Lap;
 
         if (lap < 1)
-
             return;
 
         if (lap != _trackedLap)
@@ -630,21 +618,16 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     private Vector3? ArrowTarget(BackendCar? client, BackendCar? targetCar)
     {
         if (client is null || client.Wasted)
-
             return null;
         if (CurrentStage.Backend.Physics.NoArrow)
-
             return null;
         if (client.Control.Arrace && targetCar is not null)
-
             return new Vector3((float)targetCar.Position.X, (float)targetCar.Position.Y, (float)targetCar.Position.Z);
         if (CurrentStage.Backend.Nlaps == 0)
-
             return null;
         var checkpoints = CurrentStage.Backend.Checkpoints;
 
         if (checkpoints.Count == 0)
-
             return null;
         var checkpoint = checkpoints[Math.Clamp((int)client.CurrentCheckpoint, 0, checkpoints.Count - 1)];
 
@@ -716,18 +699,15 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     private BackendCar? TargetCarFor(BackendCar client)
     {
         if (GamemodeInstance is not BaseClientGamemode gm)
-
             return null;
         var opponents = OrderedOpponents(gm);
 
         if (opponents.Length == 0)
-
             return null;
 
         // ArrowLock is a player index, so other cars dying cannot shift it onto a different car.
 
         if (LockTargetHelper.LockedCar(opponents, client.Control.ArrowLock) is { } locked)
-
             return locked;
 
         BackendCar? best = null;
@@ -737,7 +717,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         foreach (var player in opponents)
         {
             if (player.Car is not { Wasted: false } car)
-
                 continue;
             var dx = (double)(car.Position.X - client.Position.X);
             var dz = (double)(car.Position.Z - client.Position.Z);
@@ -754,7 +733,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             var onscreen = clip.W > 0 && MathF.Abs(clip.X) <= clip.W && MathF.Abs(clip.Y) <= clip.W;
 
             if ((bestOnscreen && !onscreen) || (onscreen == bestOnscreen && distance >= nearest))
-
                 continue;
             nearest = distance;
             best = car;
@@ -775,7 +753,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     private int SpectateTargetAt(int slot)
     {
         if (GamemodeInstance is not BaseClientGamemode gm)
-
             return -1;
         var players = _spectating ? OrderedPlayers(gm) : OrderedOpponents(gm);
 
@@ -788,12 +765,10 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     private BackendCar? SpectateCar()
     {
         if (GamemodeInstance is not BaseClientGamemode gm)
-
             return null;
         var players = OrderedPlayers(gm);
 
         if (LockTargetHelper.LockedCar(players, _spectateTarget) is { } current)
-
             return current;
 
         _spectateTarget = -1;
@@ -820,7 +795,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     private int OpponentTargetAt(int slot)
     {
         if (GamemodeInstance is not BaseClientGamemode gm)
-
             return -1;
         var opponents = OrderedOpponents(gm);
 
@@ -859,7 +833,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     private void PauseRace()
     {
         if (IsPaused)
-
             return;
         CloseChat();
         _input.Reset(ClientCar?.Control);
@@ -879,7 +852,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     private void ResumeRace()
     {
         if (!IsPaused)
-
             return;
         IsPaused = false;
         SoundEffects.SetPaused(false);
@@ -889,7 +861,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     private void RestartRace()
     {
         if (_host is not LocalRaceHost)
-
             return;
         GamemodeInstance?.Reset();
     }
@@ -897,7 +868,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     void IClientCallbacks.RaceRestarted()
     {
         if (_host is not LocalRaceHost localHost)
-
             return;
         localHost.Restart();
         RaceResults = null;
@@ -976,7 +946,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     private void DetachStageEvents(BackendStage stage)
     {
         if (_host is not NetworkRaceHost network)
-
             return;
         network.StagePieceStateReceived -= stage.ApplyPieceState;
         stage.ObjectHit -= SendStageImpact;
@@ -1020,11 +989,9 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         base.KeyPressed(key, imguiWantsKeyboard, keys);
 
         if (imguiWantsKeyboard || _chat.Open.Value || _finish.ShowSummary.Value)
-
             return;
 
         if (IsPaused && PauseMenuView.HandleKeyPressed(GameSparker.UiRenderer?.ActiveRoot, key))
-
             return;
 
         // Enter opens pause during gameplay and selects an item once the menu is open.
@@ -1044,7 +1011,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         // ── While paused, the UI owns input ────────────────────────
 
         if (IsPaused)
-
             return;
 
         if (key != Key.None && key == SettingsMenu.Bindings.ToggleHud)
@@ -1065,19 +1031,16 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         if (WatchingPlayers)
         {
             if (key == SettingsMenu.Bindings.ToggleArrace)
-
                 return;
             var slots = SettingsMenu.Bindings.LockSlots;
 
             for (var slot = 0; slot < slots.Length; slot++)
             {
                 if (key != slots[slot])
-
                     continue;
                 var target = SpectateTargetAt(slot);
 
                 if (target < 0)
-
                     break;
                 // Releasing the lock picks a default target again.
                 _spectateLock = _spectateLock == target ? -1 : target;
@@ -1103,7 +1066,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         base.KeyTyped(character, imguiWantsKeyboard);
 
         if (imguiWantsKeyboard || IsPaused || _chat.Open.Value || _finish.ShowSummary.Value)
-
             return;
 
         GamemodeInstance?.KeyTyped(character);
@@ -1143,7 +1105,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         _input.KeyReleased(key, ClientCar?.Control);
 
         if (IsPaused || _chat.Open.Value || _finish.ShowSummary.Value)
-
             return;
 
         GamemodeInstance?.KeyReleased(key, keys);
@@ -1163,7 +1124,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         base.MousePressed(x, y, imguiWantsMouse, button, buttons, ctrlKey, shiftKey, altKey);
 
         if (IsPaused || _chat.Open.Value || _finish.ShowSummary.Value)
-
             return;
 
         GamemodeInstance?.MousePressed(x, y, button, buttons, ctrlKey, shiftKey, altKey);
@@ -1183,7 +1143,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         base.MouseReleased(x, y, imguiWantsMouse, button, buttons, ctrlKey, shiftKey, altKey);
 
         if (IsPaused || _chat.Open.Value || _finish.ShowSummary.Value)
-
             return;
 
         GamemodeInstance?.MouseReleased(x, y, button, buttons, ctrlKey, shiftKey, altKey);
@@ -1203,7 +1162,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         base.MouseScrolled(x, y, delta, imguiWantsMouse, buttons, ctrlKey, shiftKey, altKey);
 
         if (IsPaused || _chat.Open.Value || _finish.ShowSummary.Value)
-
             return;
 
         GamemodeInstance?.MouseScrolled(x, y, delta, buttons, ctrlKey, shiftKey, altKey);
@@ -1222,7 +1180,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         base.MouseMoved(x, y, imguiWantsMouse, buttons, ctrlKey, shiftKey, altKey);
 
         if (IsPaused || _chat.Open.Value || _finish.ShowSummary.Value)
-
             return;
 
         GamemodeInstance?.MouseMoved(x, y, buttons, ctrlKey, shiftKey, altKey);
@@ -1239,7 +1196,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     public override void Render(NFMWorld.Graphics.ICommandBuffer cb, float alpha)
     {
         if (CurrentStage is null)
-
             return;
         base.Render(cb, alpha);
 
@@ -1299,18 +1255,15 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     private void ApplyPlayerState(int carIndex, PlayerState state)
     {
         if (GamemodeInstance is not BaseClientGamemode gm)
-
             return;
 
         // A car this client simulates is authoritative here; relaying it back would fight
         // the local physics with its own history.
 
         if (IsLocallySimulated(gm.Players[carIndex]))
-
             return;
 
         if (state.Ticks <= _lastTick[carIndex])
-
             return;
 
         _lastTick[carIndex] = state.Ticks;
@@ -1327,7 +1280,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     public override void GameTick()
     {
         if (CurrentStage is null || GamemodeInstance is null)
-
             return;
         _settingsCamera.RestoreNormal(Camera);
 
@@ -1355,7 +1307,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         ResetWithdrawnFinish();
 
         if (_finish.ShowSummary.Value)
-
             return;
 
         // The Game Master is gone and reconnection gave up. WaitingToStart used to sit on the
@@ -1442,14 +1393,12 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
                 foreach (var player in gm.Players)
                 {
                     if (!player.Info.IsBot || player.Car is not { } botCar)
-
                         continue;
 
                     // An empty owner is a bot this build drives itself (singleplayer roster
                     // reused online); treat it as ours rather than leaving it undriven.
 
                     if (player.Info.OwnerId != Guid.Empty && player.Info.OwnerId != _localPlayerId)
-
                         continue;
                     _host.SendPlayerState(PlayerState.CreateFrom(tick, botCar), player.Info.Id);
                 }

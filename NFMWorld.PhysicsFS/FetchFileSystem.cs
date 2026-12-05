@@ -49,7 +49,6 @@ public sealed class FetchFileSystem : IVirtualFileSystem
         var bytes = _fetch(normalized);
 
         if (bytes is null)
-
             return null;
 
         Register(normalized);
@@ -93,7 +92,6 @@ public sealed class FetchFileSystem : IVirtualFileSystem
     private void LoadPaths()
     {
         if (_pathsLoaded || _listPaths == null)
-
             return;
         foreach (var path in _listPaths())
             Register(path);

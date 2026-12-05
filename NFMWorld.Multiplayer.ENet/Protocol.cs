@@ -115,19 +115,16 @@ internal static class Protocol
         commandSize = 0;
 
         if (data.Length - offset < 4)
-
             return false;
 
         var type = (CommandType)(data[offset] & ProtocolConstants.CommandMask);
 
         if (type >= CommandType.Count)
-
             return false;
 
         var size = CommandSizes[(int)type];
 
         if (size == 0 || data.Length - offset < size)
-
             return false;
 
         commandSize = size;

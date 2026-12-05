@@ -49,7 +49,6 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
     public void SubmitDraws(RenderQueue queue, Camera camera, Lighting? lighting, RenderPass pass)
     {
         if (pass.IsShadow)
-
             return;
 
         queue.AddImmediate(SortKey.Create(RenderBucket.GroundPolys), this);

@@ -60,7 +60,6 @@ public sealed class GraphicsSettingsShim(SdlWindow window, ISwapchain swapchain,
         get
         {
             if (!PreferMultiSampling)
-
                 return 0;
             var requested = GraphicsDevice.PresentationParameters.MultiSampleCount;
 

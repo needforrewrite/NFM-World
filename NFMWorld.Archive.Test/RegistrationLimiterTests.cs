@@ -55,7 +55,6 @@ public class RegistrationLimiterTests
                 using var lease = await limiter.AcquireAsync(Context());
 
                 if (lease is null)
-
                     return false;
                 lease.Commit();
 

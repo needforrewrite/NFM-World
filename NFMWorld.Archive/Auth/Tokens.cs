@@ -27,7 +27,6 @@ public static class Tokens
         var dot = token.IndexOf('.');
 
         if (dot <= 0 || dot == token.Length - 1)
-
             return (token, Hash(token));
 
         return (token[..dot], Hash(token[(dot + 1)..]));

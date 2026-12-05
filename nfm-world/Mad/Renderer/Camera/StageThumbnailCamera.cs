@@ -16,7 +16,6 @@ internal static class StageThumbnailCamera
         foreach (var piece in stage.pieces)
         {
             if (piece.IsWall || piece.Object is not { Polys.Length: > 0 } model)
-
                 continue;
 
             var position = (Vector3)piece.Position;
@@ -31,7 +30,6 @@ internal static class StageThumbnailCamera
             scenery.Add(position);
 
             if (piece.Type != PiecePlacementType.CollisionObject)
-
                 continue;
 
             var rotation = Matrix.CreateFromEuler((Euler)piece.Rotation);
@@ -45,7 +43,6 @@ internal static class StageThumbnailCamera
             foreach (var polygon in model.Polys)
             {
                 if (MathF.Abs(Vector3.TransformNormal(polygon.Normal, rotation).Y) < 0.7f)
-
                     continue;
 
                 var area = 0f;
@@ -100,7 +97,8 @@ internal static class StageThumbnailCamera
                           - Vector3.UnitY * (0.64f * distance);
                 var target = surface.Center + forward * (0.55f * distance);
                 var score = ScoreView(eye, target, distance, scenery, markers)
-                            + (surface.Road ? 0.3f : 0f) + random.NextSingle() * 0.2f;
+                            + (surface.Road ? 0.3f : 0f)
+                            + random.NextSingle() * 0.2f;
 
                 if (score > bestScore)
                 {

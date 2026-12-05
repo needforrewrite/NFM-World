@@ -35,7 +35,6 @@ public static class ValidatorLocator
                 );
 
                 if (File.Exists(candidate))
-
                     return candidate;
             }
         }

@@ -96,6 +96,9 @@
             </div>
         </aside>
     </div>
+    <div class="page-supplement" id="page-supplement" hidden="@(ViewData["HidePageSupplement"] is true || !IsSectionDefined("PageSupplement"))">
+        @await RenderSectionAsync("PageSupplement", required: false)
+    </div>
 </main>
 <script src="~/js/shell.js" asp-append-version="true" defer></script>
 </body>

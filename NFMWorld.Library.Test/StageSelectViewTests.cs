@@ -221,8 +221,9 @@ public class StageSelectViewTests
                 Assert.AreEqual(viewport.X, overlay.LayoutBorderSize.X, 0.5f);
                 Assert.AreEqual(viewport.Y, overlay.LayoutBorderSize.Y, 0.5f);
                 Assert.IsTrue(overlay.Styles.BackgroundColor is { A: > 0 });
-                Assert.IsFalse(Descendants(root).OfType<Text>().SelectMany(text => text.Children.OfType<TextNode>())
-                    .Any(node => node.Text == state.Status.Value)
+                Assert.IsFalse(
+                    Descendants(root).OfType<Text>().SelectMany(text => text.Children.OfType<TextNode>())
+                        .Any(node => node.Text == state.Status.Value)
                 );
             }
             else

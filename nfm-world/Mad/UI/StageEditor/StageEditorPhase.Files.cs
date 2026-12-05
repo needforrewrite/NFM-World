@@ -90,7 +90,6 @@ public partial class StageEditorPhase
     private string ConvertStageNameToFilename(string stageName)
     {
         // Convert to lowercase and replace spaces with underscores
-
         return stageName.ToLower().Replace(' ', '_');
     }
 
@@ -188,6 +187,12 @@ public partial class StageEditorPhase
 
         if (ActiveTab.StarsEnabled)
             writer.WriteLine("stars()");
+
+        StageCode.WriteWeather(
+            writer,
+            ActiveTab.RainEnabled ? ActiveTab.RainColor : null,
+            ActiveTab.SnowEnabled ? ActiveTab.SnowColor : null
+        );
 
         if (ActiveTab.LightsOn)
         {
@@ -299,16 +304,15 @@ public partial class StageEditorPhase
     private static string? GetLocalStageFile(StageEditorTab? tab)
     {
         if (tab?.StageFileName is not { Length: > 0 } name)
-
             return null;
 
         var relative = name.Replace('\\', '/');
 
-        if (Path.IsPathRooted(relative) || relative.Contains(':')
+        if (Path.IsPathRooted(relative)
+            || relative.Contains(':')
             || relative.Split('/').Any(part => part.TrimEnd(' ') is "" or "." or ".."
                                                || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
             ))
-
             return null;
 
         return $"data/stages/user/{relative}.txt";
@@ -319,7 +323,6 @@ public partial class StageEditorPhase
         var index = _tabs.IndexOf(tab);
 
         if (!_isOpen || index < 0 || GetLocalStageFile(tab) != path)
-
             return;
 
         try
@@ -349,7 +352,6 @@ public partial class StageEditorPhase
     private void SaveStage()
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         if (tab.CodeDraft is not null)
@@ -368,7 +370,6 @@ public partial class StageEditorPhase
         try
         {
             if (BuildStageText() is not { } serialized)
-
                 return false;
 
             var text = GetStageSource(tab, serialized);
@@ -622,13 +623,11 @@ public partial class StageEditorPhase
         void EnqueueIfBackground(int index)
         {
             if (visited[index])
-
                 return;
 
             var c = pixels[index];
 
             if (!IsNearMatte(c, matteColor, matteTolerance))
-
                 return;
 
             visited[index] = true;
@@ -726,7 +725,6 @@ public partial class StageEditorPhase
             if (!result.Ok)
             {
                 if (strict)
-
                     throw new IOException($"Could not load stage part '{reference}': {result.Error}");
                 Logging.Warning($"Could not prepare stage part '{reference}': {result.Error}");
 
@@ -782,7 +780,6 @@ public partial class StageEditorPhase
         await LoadingWork.NextFrame;
 
         if (!isCurrent())
-
             return;
         await LoadStageAsync(fileName, loader, isCurrent);
         await LoadingWork.NextFrame;
@@ -800,15 +797,16 @@ public partial class StageEditorPhase
     {
         var path = $"data/stages/user/{stageFileName}.txt";
 
-        if (importedStage is not null && (VFS.FileExists(path) || _openingStages.Contains(stageFileName)
-                                          || _tabs.Any(
-                                              tab => string.Equals(
-                                                  tab.StageFileName,
-                                                  stageFileName,
-                                                  StringComparison.OrdinalIgnoreCase
-                                              )
-                                          )))
-
+        if (importedStage is not null
+            && (VFS.FileExists(path)
+                || _openingStages.Contains(stageFileName)
+                || _tabs.Any(
+                    tab => string.Equals(
+                        tab.StageFileName,
+                        stageFileName,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )))
             throw new IOException(
                 $"A local stage named '{stageFileName}' already exists. Enter another stage name to import a copy."
             );
@@ -841,7 +839,6 @@ public partial class StageEditorPhase
         if (!_openingStages.Add(stageFileName))
         {
             if (sourceEdit is not null)
-
                 throw new InvalidOperationException("This stage is already loading.");
 
             return;
@@ -878,13 +875,15 @@ public partial class StageEditorPhase
                 tab.PreservedDirectives.AddRange(directives);
             }
 
-            tab.Stage = await Task.Run(() =>
+            tab.Stage = await Task.Run(
+                () =>
                 {
                     var id = $"user/{stageFileName}";
                     var loader = importedStage ?? (source is null ? null : StageLoader.FromLines(id, source.Split('\n')));
 
                     return new BackendStage(id, loader, throwOnError: true);
-                }, token
+                },
+                token
             );
             await LoadingWork.NextFrame;
             token.ThrowIfCancellationRequested();
@@ -926,7 +925,6 @@ public partial class StageEditorPhase
             }
 
             if (sourceEdit is { } edit && !ReferenceEquals(ActiveTab, edit.Document))
-
                 throw new InvalidOperationException("The stage changed while the code was loading.");
 
             previousEnvironment = ActiveTab;
@@ -951,13 +949,11 @@ public partial class StageEditorPhase
             foreach (var piece in tab.Stage.Pieces)
             {
                 if (piece is not StageObject collisionObject)
-
                     continue;
 
                 // Skip wall pieces - they're handled as EditorStageWalls
 
                 if (collisionObject.OriginalPlacement.IsWall)
-
                     continue;
 
                 var instance = new StagePieceInstance(collisionObject, tab.GetNextPieceId());
@@ -987,7 +983,6 @@ public partial class StageEditorPhase
                             var candidate = tab.ScenePieces.ByIndex(pieceCursor++);
 
                             if (candidate.PiecePlacement != placement)
-
                                 continue;
 
                             hierarchyGroup.PieceIds.Add(candidate.Id);
@@ -1045,8 +1040,7 @@ public partial class StageEditorPhase
             tab.GroundColor = World.GroundColor;
             tab.PolysEnabled = stageLoader.DrawPolys;
             tab.PolysColor = World.GroundPolysColor;
-            var clouds = stageLoader.EnvironmentInstructions.OfType<CloudsInstruction>().LastOrDefault()?.Clouds
-                         ?? World.Clouds;
+            var clouds = World.Clouds;
             tab.CloudsEnabled = stageLoader.DrawClouds;
             tab.CloudsColor = new Color3((short)clouds[0], (short)clouds[1], (short)clouds[2]);
             tab.CloudsParam4 = clouds[3];
@@ -1069,6 +1063,10 @@ public partial class StageEditorPhase
             tab.FogDensity = stageLoader.FogDensity is { } fogDensity ? Math.Max(0, (fogDensity - 1) / 2) : null;
             tab.LightsOn = stageLoader.LightsOn;
             tab.StarsEnabled = stageLoader.DrawStars;
+            tab.RainEnabled = stageLoader.RainEnabled;
+            tab.RainColor = stageLoader.RainColor ?? StageLoader.DefaultRainColor;
+            tab.SnowEnabled = stageLoader.SnowColor.HasValue;
+            tab.SnowColor = stageLoader.SnowColor ?? StageLoader.DefaultSnowColor;
             tab.LightDirection = stageLoader.LightDirection ?? new Vector3(0, 1, 0);
             tab.MountainCoverage = stageLoader.MountainCoverage;
             tab.Texture = stageLoader.EnvironmentInstructions
@@ -1161,11 +1159,9 @@ public partial class StageEditorPhase
                 ApplyTabWorldValuesToWorld();
 
             if (importedStage is not null || sourceEdit is not null)
-
                 throw;
 
             if (_editorDisposed || ex is OperationCanceledException)
-
                 return;
             SentrySdk.CaptureException(ex);
             Logging.Error($"Error loading stage: {ex.Message}");
@@ -1198,9 +1194,10 @@ public partial class StageEditorPhase
         {
             var part = placement.Object;
 
-            if (placement.Type == PiecePlacementType.Pile || placement.IsWall || stockParts.Contains(part.FileName)
+            if (placement.Type == PiecePlacementType.Pile
+                || placement.IsWall
+                || stockParts.Contains(part.FileName)
                 || !embedded.Add(part))
-
                 continue;
 
             part.FileName = $"imported-part-{directives.Count + 1}";
@@ -1214,12 +1211,10 @@ public partial class StageEditorPhase
     private static string SaveImportedMusic(StageLoader stage, string path)
     {
         if (stage.EmbeddedMusic?.TryGetValue(path, out var bytes) != true)
-
             return path;
         var extension = Path.GetExtension(path);
 
         if (extension.Length is < 2 or > 12 || !extension.Skip(1).All(char.IsAsciiLetterOrDigit))
-
             throw new InvalidDataException("The embedded soundtrack has an invalid file extension.");
         var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
         var local = $"custom/archive-{hash}{extension.ToLowerInvariant()}";
@@ -1262,7 +1257,6 @@ public partial class StageEditorPhase
     private void WriteDescription(TextWriter writer)
     {
         if (ActiveTab!.DescriptionLines.Count == 0)
-
             return;
 
         var lines = ActiveTab.DescriptionLines.Select(line => line.Replace("\r", " ").Replace("\n", " "));
@@ -1313,7 +1307,6 @@ public partial class StageEditorPhase
         var slash = path.LastIndexOf('/');
 
         if (slash <= 0 || slash == path.Length - 1)
-
             return;
 
         writer.WriteLine($"{directive}({path[..slash]},{path[(slash + 1)..]})");

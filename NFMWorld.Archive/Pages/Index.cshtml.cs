@@ -20,7 +20,6 @@ public sealed class IndexModel(
     public async Task<IActionResult> OnGetAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         Ratings = await Db.Ratings.Where(r => r.UserId == Account!.Id).OrderBy(r => r.Gamemode).ToListAsync();
@@ -43,21 +42,17 @@ public sealed class IndexModel(
     public async Task<IActionResult> OnPostDeleteAsync(int id)
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         if (options.ReadOnly)
-
             return Forbid();
 
         var asset = await Db.Assets.Include(a => a.PendingVersion).FirstOrDefaultAsync(a => a.Id == id);
 
         if (asset is null || asset.OwnerId != Account!.Id)
-
             return NotFound();
 
         if (asset.IsContentLocked)
-
             return Forbid();
 
         var path = asset.StoragePath;
@@ -70,7 +65,7 @@ public sealed class IndexModel(
 
         if (pendingPath is not null)
             await storage.DeleteIfUnreferencedAsync(pendingPath, Db, HttpContext.RequestAborted);
-        await TimeTrialInvalidation.InvalidateForAssetAsync(Db, hash, HttpContext.RequestAborted);
+        await TimeTrialInvalidation.InvalidateForRemovedAsync(Db, hash, HttpContext.RequestAborted);
         await HttpContext.PurgeAssetsAsync([hash]);
 
         return Redirect("/");

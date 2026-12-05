@@ -96,7 +96,6 @@ public class MadSfx : IDisposable
         for (var gear = 0; gear < 5; gear++)
         {
             if (!pengs[gear])
-
                 continue;
             Sound(SfxLibrary.engs[_engineSignature, gear]).Stop();
             pengs[gear] = false;
@@ -193,7 +192,6 @@ public class MadSfx : IDisposable
         for (var wheel = 0; wheel < 4; wheel++)
 
             if (SkidSoundFilter.HasLateralSlip((float)_carPhysics.Scx[wheel], (float)_carPhysics.Scz[wheel], heading))
-
                 return true;
 
         return false;

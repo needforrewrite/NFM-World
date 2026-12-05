@@ -28,5 +28,6 @@ public enum ModerationActionKind : byte
     RejectAsset = 19,
     TransferAsset = 20,
     LockAsset = 21,
-    UnlockAsset = 22
+    UnlockAsset = 22,
+    RemoveAvatar = 23
 }

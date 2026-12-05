@@ -76,7 +76,6 @@ public sealed class GamemodePlugin
         var assembly = PluginAssembly.Load(id, path, packagePath);
 
         if (assembly is null)
-
             return null;
 
         if (assembly.Assembly.GetCustomAttribute<GamemodeAttribute>() is not { } attribute)
@@ -121,7 +120,6 @@ public sealed class GamemodePlugin
     public void Unload()
     {
         if (_clientConstructor is null)
-
             return;
 
         // Drop the reflection handles last: they are the plugin object's own

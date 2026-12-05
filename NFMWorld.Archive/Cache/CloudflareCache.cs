@@ -35,7 +35,6 @@ public sealed class CloudflareCache(HttpClient http, ArchiveOptions options, ILo
     public async Task PurgeAssetsAsync(IEnumerable<string> contentHashes)
     {
         if (!IsConfigured)
-
             return;
 
         var baseUrl = options.PublicBaseUrl.TrimEnd('/');
@@ -53,7 +52,6 @@ public sealed class CloudflareCache(HttpClient http, ArchiveOptions options, ILo
             // 30 URLs. A transient failure is followed by the next moderation action anyway.
 
             if (!await PurgeAsync(batch))
-
                 return;
         }
     }

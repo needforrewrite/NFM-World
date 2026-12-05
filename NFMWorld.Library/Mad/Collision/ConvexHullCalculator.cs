@@ -370,7 +370,6 @@ namespace NFMWorldLibrary.Collision
             for (int i = 0; i < points.Length; i++)
             {
                 if (i == b0 || i == b1 || i == b2 || i == b3)
-
                     continue;
 
                 openSet!.Add(new PointFace(i, UNASSIGNED, fix64.Zero));
@@ -462,7 +461,6 @@ namespace NFMWorldLibrary.Collision
                     var p1 = points[i1];
 
                     if (AreCoincident(p0, p1))
-
                         continue;
 
                     for (int i2 = i1 + 1; i2 < count - 1; i2++)
@@ -470,7 +468,6 @@ namespace NFMWorldLibrary.Collision
                         var p2 = points[i2];
 
                         if (AreCollinear(p0, p1, p2))
-
                             continue;
 
                         for (int i3 = i2 + 1; i3 < count - 0; i3++)
@@ -478,7 +475,6 @@ namespace NFMWorldLibrary.Collision
                             var p3 = points[i3];
 
                             if (AreCoplanar(p0, p1, p2, p3))
-
                                 continue;
 
                             b0 = i0;
@@ -961,7 +957,6 @@ namespace NFMWorldLibrary.Collision
             }
 
             if (splitVerts)
-
                 return;
 
             for (int i = 0; i < verts.Count; i++)
@@ -978,7 +973,7 @@ namespace NFMWorldLibrary.Collision
 
             for (int i = 0; i < normals?.Count; i++)
             {
-                normals[i] = normals[i].Normalized();
+                normals[i] = normals[i].Normalized;
             }
         }
 
@@ -998,7 +993,7 @@ namespace NFMWorldLibrary.Collision
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static f64Vector3 Normal(f64Vector3 v0, f64Vector3 v1, f64Vector3 v2)
         {
-            return Cross(v1 - v0, v2 - v0).Normalized();
+            return Cross(v1 - v0, v2 - v0).Normalized;
         }
 
         /// <summary>

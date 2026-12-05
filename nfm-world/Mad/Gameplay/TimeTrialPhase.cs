@@ -56,9 +56,10 @@ public sealed class TimeTrialPhase : StageSelectionPhase
         _stockStages = GetStockStages();
         var cars = BackendGameSparker.cars[Collection.NFMM]
             .Where(car => BackendCar.IsDrivable(car) && IsStockCar(car.FileName));
-        SelectCar(cars.FirstOrDefault(car => car.FileName == MenuHistory.LastPlayed.Car)
-                  ?? cars.FirstOrDefault(car => car.FileName == MenuHistory.DefaultCar)
-                  ?? cars.FirstOrDefault()
+        SelectCar(
+            cars.FirstOrDefault(car => car.FileName == MenuHistory.LastPlayed.Car)
+            ?? cars.FirstOrDefault(car => car.FileName == MenuHistory.DefaultCar)
+            ?? cars.FirstOrDefault()
         );
 
         _actions = new TimeTrialView.Actions(
@@ -211,12 +212,13 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             .Select(path => path.Replace('\\', '/'))
             .Where(VFS.FileExists)
             .Select(path => new StageOption(
-                path[prefix.Length..path.LastIndexOf('.')],
-                (path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
-                    ? MenuPreferences.GetStageName(VFS, path)
+                    path[prefix.Length..path.LastIndexOf('.')],
+                    (path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
+                        ? MenuPreferences.GetStageName(VFS, path)
                     : (RadpackReader.TryRead(path, RadpackType.Track, out _) as RadpackStage)?.Stage.Name)
-                ?? Path.GetFileNameWithoutExtension(path)
-            ))
+                    ?? Path.GetFileNameWithoutExtension(path)
+                )
+            )
             .DistinctBy(stage => stage.Id, StringComparer.OrdinalIgnoreCase)
             .OrderBy(stage => stage.Id, Comparer<string>.Create(NaturalCompare.CompareNatural))
             .ToArray();
@@ -239,7 +241,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     private void SelectCollection(string collection)
     {
         if (_state.Picker.OnlineSource.Value || _state.Picker.Collection.Value == collection || _state.Working.Value)
-
             return;
 
         _state.Picker.Collection.Value = collection;
@@ -258,7 +259,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     private void SelectSource(bool online)
     {
         if (_state.Picker.OnlineSource.Value == online)
-
             return;
 
         _searchCancellation?.Cancel();
@@ -285,7 +285,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     private async Task SearchOnlineAsync(string query, int? after = null)
     {
         if (!_state.Picker.OnlineSource.Value || (after.HasValue && _state.Picker.Busy.Value))
-
             return;
 
         using var loading = LoadingWork.Begin("Searching the Archive…");
@@ -310,16 +309,16 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             await LoadingWork.NextFrame;
 
             if (generation != _searchGeneration)
-
                 return;
 
             var stages = page.Items
                 .Where(item => item.Eligible && ContentHashes.IsCanonical(item.ContentHash))
                 .Select(item => new StageOption(
-                    RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
-                    item.Name,
-                    item.AuthorByline
-                ));
+                        RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
+                        item.Name,
+                        item.AuthorByline
+                    )
+                );
             _state.Picker.Stages.Value = _state.Picker.Stages.Value.Concat(stages).DistinctBy(stage => stage.Id).ToArray();
             _nextStagePage = page.NextCursor;
             _state.HasMoreStages.Value = _nextStagePage.HasValue;
@@ -343,11 +342,9 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     private void SelectStage(string stage)
     {
         if (_state.Working.Value || _state.Picker.Stages.Value.FirstOrDefault(option => option.Id == stage) is not { } option)
-
             return;
 
         if (stage == _selectedStage?.Id && (_state.StageLoading.Value || _state.Laps.Value > 0))
-
             return;
 
         _selectedStage = option;
@@ -365,7 +362,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     private void SelectCar(Rad3d? car)
     {
         if (_selectedCar?.FileName == car?.FileName)
-
             return;
 
         _selectedCar = car;
@@ -381,7 +377,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     private void OpenCarPicker()
     {
         if (_state.Working.Value || _carPicker is not null)
-
             return;
 
         FocusManager.ClearFocus();
@@ -406,7 +401,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     private void CloseCarPicker()
     {
         if (_carPicker is null)
-
             return;
 
         FocusManager.ClearFocus();
@@ -435,9 +429,10 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     {
         ClearBoard();
 
-        if (!_state.StageReady.Value || CurrentStage is not { } preview
-            || _selectedStage is not { Id: var stage } || _selectedCar is not { FileName: var car } model)
-
+        if (!_state.StageReady.Value
+            || CurrentStage is not { } preview
+            || _selectedStage is not { Id: var stage }
+            || _selectedCar is not { FileName: var car } model)
             return;
 
         var generation = _boardGeneration;
@@ -447,28 +442,28 @@ public sealed class TimeTrialPhase : StageSelectionPhase
 
         try
         {
-            var (local, stageHash, carHash) = await Task.Run(() => (
+            var (local, stageKey, carKey) = await Task.Run(() => (
                 SavedTimeTrial.Load(car, stage),
-                TimeTrialIdentity.Resolve(stage, () => StockCatalog.PackageStage(stage, preview.Backend.StageLoader))!,
-                TimeTrialIdentity.Resolve(car, () => StockCatalog.PackageModel(AssetKind.Car, car, model))!
+                GameplayIdentity.Stage(preview.Backend.StageLoader),
+                GameplayIdentity.Model(model)
             ), token);
             await LoadingWork.NextFrame;
 
             if (generation != _boardGeneration)
-
                 return;
 
-            _localReplay = local is not null && local.TickCount > 0 && SavedTimeTrial.IsPlayable(local.Version ?? 0)
-                ? local
-                : null;
+            // An older recording's inputs no longer reproduce, so it cannot stand in as "Your best".
+            var currentBest = local is not null
+                              && local.TickCount > 0
+                              && (local.Version ?? 0) == SavedTimeTrial.CURRENT_VERSION;
+            _localReplay = currentBest ? local : null;
             _localSelected = _localReplay is not null;
             PublishRows();
 
-            var remote = await _replays.LeaderboardAsync(stageHash, carHash, 10, token);
+            var remote = await _replays.LeaderboardAsync(stageKey, carKey, 10, token);
             await LoadingWork.NextFrame;
 
             if (generation != _boardGeneration)
-
                 return;
 
             _remoteEntries = remote;
@@ -480,8 +475,14 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             or IOException or InvalidDataException)
         {
             await LoadingWork.NextFrame;
+
             if (generation == _boardGeneration)
-                _state.BoardStatus.Value = "Leaderboard unavailable.";
+            {
+                // The archive's 400 explains an out-of-date build; other failures stay generic.
+                _state.BoardStatus.Value = ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.BadRequest }
+                    ? ex.Message
+                    : "Leaderboard unavailable.";
+            }
         }
         finally
         {
@@ -511,7 +512,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             var entry = _remoteEntries[i];
 
             if (IsOwnUpload(entry))
-
                 continue;
             rows.Add(
                 new TimeTrialGhostRow(
@@ -542,7 +542,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     private void ToggleGhost(int id)
     {
         if (_state.Working.Value || !_state.Ghosts.Value.Any(ghost => ghost.Id == id))
-
             return;
 
         _state.Status.Value = "";
@@ -594,11 +593,9 @@ public sealed class TimeTrialPhase : StageSelectionPhase
                     await LoadingWork.NextFrame;
 
                     if (_disposed)
-
                         return;
 
                     if (replay is null || (replay.Version ?? 0) != SavedTimeTrial.CURRENT_VERSION)
-
                         throw new InvalidDataException("that replay is not this build's physics version.");
 
                     ghosts.Add(replay);
@@ -615,7 +612,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             }
 
             if (_disposed)
-
                 return;
 
             var config = new Dictionary<string, object>
@@ -666,7 +662,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     private async Task WatchAsync(int id)
     {
         if (_state.Working.Value || !_state.Ghosts.Value.Any(ghost => ghost.Id == id))
-
             return;
 
         using var loading = LoadingWork.Begin("Loading the replay…");
@@ -688,7 +683,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             await LoadingWork.NextFrame;
 
             if (_disposed)
-
                 return;
 
             if (replay is null)

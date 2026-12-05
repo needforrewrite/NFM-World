@@ -12,6 +12,9 @@ public sealed class User
     /// <summary>Case- and width-folded form of <see cref="Username"/>, the unique index.</summary>
     public required string UsernameNormalized { get; set; }
 
+    /// <summary>When the account last renamed itself; staff renames do not count. Null until the first change.</summary>
+    public DateTimeOffset? UsernameChangedAt { get; set; }
+
     /// <summary>Null for accounts that only sign in through Discord.</summary>
     public string? PasswordHash { get; set; }
 
@@ -54,10 +57,28 @@ public sealed class User
 
     public DateTimeOffset? LastSeenAt { get; set; }
 
+    /// <summary>Public profile text. Null and empty render the same.</summary>
+    public string? Bio { get; set; }
+
+    public string? AvatarHash { get; set; }
+    public string? AvatarStoragePath { get; set; }
+    public string? AvatarContentType { get; set; }
+    public DateTimeOffset? AvatarUpdatedAt { get; set; }
+
+    public void ClearAvatar()
+    {
+        AvatarHash = null;
+        AvatarStoragePath = null;
+        AvatarContentType = null;
+        AvatarUpdatedAt = null;
+    }
+
     public List<Session> Sessions { get; set; } = [];
     public List<ExternalLogin> ExternalLogins { get; set; } = [];
     public List<TimeTrial> TimeTrials { get; set; } = [];
     public List<Rating> Ratings { get; set; } = [];
+    public List<AssetVote> AssetVotes { get; set; } = [];
+    public List<AssetComment> Comments { get; set; } = [];
 
     public bool IsBanned(DateTimeOffset now) => BannedUntil is { } until && until > now;
 
@@ -146,7 +167,25 @@ public sealed class OauthPending
     /// <summary>PKCE code verifier for the exchange.</summary>
     public required string CodeVerifier { get; set; }
 
+    /// <summary>Hash of the secret a game client is waiting on; null for a plain browser sign-in.</summary>
+    public string? DeviceHash { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+
+/// <summary>
+/// A completed browser sign-in waiting for the game that asked for it. The session is issued when
+/// the game redeems it, so no token sits in the database. Consumed exactly once.
+/// </summary>
+public sealed class DeviceLoginGrant
+{
+    public int Id { get; set; }
+
+    public required string DeviceHash { get; set; }
+
+    public int UserId { get; set; }
+
     public DateTimeOffset ExpiresAt { get; set; }
 }
 
@@ -238,7 +277,121 @@ public sealed class Asset
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? UpdatedAt { get; set; }
+
+    /// <summary>Millisecond sort keys, because SQLite cannot ORDER BY a DateTimeOffset.</summary>
+    public long CreatedAtUnixMs { get; set; }
+
+    public long UpdatedAtUnixMs { get; set; }
+
     public int DownloadCount { get; set; }
+
+    /// <summary>Owner/staff switch for the asset's comment thread.</summary>
+    public bool CommentsEnabled { get; set; } = true;
+
+    /// <summary>Denormalised thumbs up/down totals, kept in step with <see cref="Votes"/>.</summary>
+    public int UpvoteCount { get; set; }
+
+    public int DownvoteCount { get; set; }
+
+    public List<AssetVote> Votes { get; set; } = [];
+    public List<AssetComment> Comments { get; set; } = [];
+}
+
+/// <summary>
+/// One account's thumbs up/down on an asset. The unique index is the one-vote rule; changing
+/// the value updates this row rather than adding another.
+/// </summary>
+public sealed class AssetVote
+{
+    public int Id { get; set; }
+
+    public int AssetId { get; set; }
+    public Asset Asset { get; set; } = null!;
+
+    public int UserId { get; set; }
+    public User User { get; set; } = null!;
+
+    /// <summary>+1 for thumbs up, -1 for thumbs down.</summary>
+    public int Value { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>A comment on a public asset. Deletion is a soft hide so reports keep their target.</summary>
+public sealed class AssetComment
+{
+    public int Id { get; set; }
+
+    public int AssetId { get; set; }
+    public Asset Asset { get; set; } = null!;
+
+    public int? ParentCommentId { get; set; }
+    public AssetComment? ParentComment { get; set; }
+    public List<AssetComment> Replies { get; set; } = [];
+
+    public int UserId { get; set; }
+    public User User { get; set; } = null!;
+
+    public required string Body { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public long CreatedAtUnixMs { get; set; }
+
+    public bool IsDeleted { get; set; }
+    public DateTimeOffset? DeletedAt { get; set; }
+    public int? DeletedByUserId { get; set; }
+}
+
+public enum ReportTargetKind : byte
+{
+    Asset = 0,
+    Comment = 1,
+    Profile = 2
+}
+
+public enum ReportReason : byte
+{
+    Spam = 0,
+    Harassment = 1,
+    AdultContent = 2,
+    Malware = 3,
+    Other = 4
+}
+
+public enum ReportStatus : byte
+{
+    Open = 0,
+    Resolved = 1,
+    Dismissed = 2
+}
+
+/// <summary>
+/// A user report against an asset, a comment or a profile. Targets are polymorphic, so the row
+/// stores the kind and id plus the owner at report time for the queue.
+/// </summary>
+public sealed class Report
+{
+    public int Id { get; set; }
+
+    public int? ReporterUserId { get; set; }
+    public User? Reporter { get; set; }
+
+    public ReportTargetKind TargetKind { get; set; }
+    public int TargetId { get; set; }
+
+    /// <summary>Owner of the reported content when the report was filed.</summary>
+    public int? TargetUserId { get; set; }
+
+    public ReportReason Reason { get; set; }
+    public string? Details { get; set; }
+
+    public ReportStatus Status { get; set; } = ReportStatus.Open;
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? ResolvedAt { get; set; }
+    public int? ResolvedByUserId { get; set; }
+    public string? ResolutionNote { get; set; }
 }
 
 /// <summary>
@@ -328,6 +481,8 @@ public sealed class AssetListEntry
     public StockAsset? StockAsset { get; set; }
 
     public int Position { get; set; }
+    public int? LapCount { get; set; }
+    public bool DisableSpecialStageProperties { get; set; }
 }
 
 public sealed class StockAsset
@@ -437,11 +592,23 @@ public sealed class TimeTrial
     public int UserId { get; set; }
     public User User { get; set; } = null!;
 
-    /// <summary>Content hash of the stage the replay ran against.</summary>
+    /// <summary>
+    /// Content hash of the stage asset the replay was simulated against. Informational: boards
+    /// group on <see cref="StageKey"/>, which survives content changes that do not touch gameplay.
+    /// </summary>
     public required string StageHash { get; set; }
 
-    /// <summary>Content hash of the car the replay ran with.</summary>
+    /// <summary>Content hash of the car asset the replay was simulated against. Informational.</summary>
     public required string CarHash { get; set; }
+
+    /// <summary>
+    /// Gameplay key (64 lowercase hex) of the stage; null for a replay that could not be keyed or
+    /// was superseded by another of the same user's, which keeps it off every board.
+    /// </summary>
+    public string? StageKey { get; set; }
+
+    /// <summary>Gameplay key (64 lowercase hex) of the car; null under the same conditions as <see cref="StageKey"/>.</summary>
+    public string? CarKey { get; set; }
 
     public required string StageName { get; set; }
     public required string CarName { get; set; }
@@ -459,4 +626,22 @@ public sealed class TimeTrial
 
     /// <summary>Marked when the assets it was validated against are later removed, so it stops ranking.</summary>
     public bool IsValid { get; set; } = true;
+}
+
+/// <summary>
+/// Cache of one asset's gameplay key. The key is a pure function of the stored bytes and the
+/// identity version, so a row never goes stale; a null <see cref="Key"/> records bytes that cannot
+/// be keyed (legacy .rad, unreadable) so they are not retried.
+/// </summary>
+public sealed class GameplayKey
+{
+    public required string ContentHash { get; set; }
+
+    /// <summary>Only <see cref="AssetType.Stage"/> and <see cref="AssetType.Car"/>.</summary>
+    public AssetType Kind { get; set; }
+
+    /// <summary><c>GameplayIdentity.Version</c> the key was computed under.</summary>
+    public int IdentityVersion { get; set; }
+
+    public string? Key { get; set; }
 }

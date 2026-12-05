@@ -78,7 +78,6 @@ public static class AssetKinds
     public static bool IsUploadExtensionAllowed(byte assetType, string extension)
     {
         if (!IsPublishable(assetType))
-
             return false;
 
         return !extension.Equals(".rad", StringComparison.OrdinalIgnoreCase)
@@ -105,7 +104,6 @@ public static class AssetKinds
         assetType = 0;
 
         if (string.IsNullOrWhiteSpace(text))
-
             return false;
 
         switch (text.Trim().ToLowerInvariant())

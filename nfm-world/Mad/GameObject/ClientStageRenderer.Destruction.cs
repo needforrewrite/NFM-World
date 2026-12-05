@@ -64,7 +64,6 @@ public partial class ClientStageRenderer
             }
 
             if (!broken.Shatter)
-
                 continue;
             PlayStageSound(SfxLibrary.objectBreak[broken.Object.DestructionId % SfxLibrary.objectBreak.Length], broken.Object);
 
@@ -82,7 +81,6 @@ public partial class ClientStageRenderer
             _debris[i].GameTick(stage);
 
             if (!_debris[i].Expired)
-
                 continue;
             _debris[i].Dispose();
             _debris.RemoveAt(i);
@@ -93,7 +91,6 @@ public partial class ClientStageRenderer
         for (var i = _objectSounds.Count - 1; i >= 0; i--)
         {
             if (_objectSounds[i].IsActive)
-
                 continue;
             _objectSounds[i].Dispose();
             _objectSounds.RemoveAt(i);
@@ -123,7 +120,6 @@ public partial class ClientStageRenderer
     internal void PlayStageSound(ISoundClip? sample, StageObject obj)
     {
         if (sample is null)
-
             return;
         var sound = sample.CreateSpatialInstance();
         _objectSounds.Add(sound);

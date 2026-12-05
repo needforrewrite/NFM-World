@@ -34,14 +34,12 @@ public readonly struct ShapeWall(
         if (fix64.Abs(localPosition.X) > rad.X || fix64.Abs(localPosition.Y) > rad.Y || fix64.Abs(localPosition.Z) > rad.Z)
         {
             // Inside?
-
             return null;
         }
 
         if (f64Vector3.Dot(velocity, pushDir) >= 0)
         {
             // Moving into the wall?
-
             return null;
         }
 

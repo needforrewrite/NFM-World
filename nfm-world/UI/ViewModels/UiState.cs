@@ -124,7 +124,6 @@ public static class UiState
                 _ = LapTimeMs.Value;
 
                 if (CountdownTimer.Value > 0)
-
                     return $"Starting in {CountdownTimer.Value}";
 
                 return StateTextEndsAt.Value is { } endsAt && DateTime.UtcNow >= endsAt

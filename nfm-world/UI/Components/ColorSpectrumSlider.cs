@@ -45,7 +45,6 @@ internal sealed class ColorSpectrumSlider(
         var width = LayoutContentSize.X - inset * 2;
 
         if (width <= 0)
-
             return;
         var progress = Math.Clamp((x - LayoutContentPosition.X - inset) / width, 0, 1);
         onChange(Minimum + progress * (1 - Minimum));

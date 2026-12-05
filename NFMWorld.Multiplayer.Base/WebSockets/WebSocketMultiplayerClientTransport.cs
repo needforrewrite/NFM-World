@@ -123,7 +123,6 @@ public class WebSocketMultiplayerClientTransport : BaseMultiplayerClientTranspor
         // reconnect must not report the new connection as dropped.
 
         if (!ReferenceEquals(client, _client))
-
             return;
 
         client.Dispose();

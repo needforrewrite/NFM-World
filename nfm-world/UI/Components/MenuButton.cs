@@ -59,7 +59,6 @@ public static class MenuButton
         node.MouseLeft += _ => hovered.Value = false;
 
         if (disabled)
-
             return node;
 
         return KeyboardNavigation.Bind(
@@ -67,7 +66,6 @@ public static class MenuButton
             key =>
             {
                 if (key is not (Key.Enter or Key.Space))
-
                     return false;
                 onPress();
 

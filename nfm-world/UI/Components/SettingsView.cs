@@ -73,7 +73,6 @@ public static class SettingsView
         public void Release()
         {
             if (!_held)
-
                 return;
             _held = false;
             _releasedAt = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -113,7 +112,6 @@ public static class SettingsView
         public void HandleRepeatedKey(Key key, in Keys keys)
         {
             if (capturing())
-
                 return;
             if (!handleKey(key))
                 GameSparker.UiRenderer?.HandleKeyPressed(key, keys);
@@ -148,16 +146,13 @@ public static class SettingsView
     private static UiState.RaceState? FindMenuHudPreview(Node? node)
     {
         if (node is null || node is Component { IsDisplayed: false })
-
             return null;
         if (node is InputView settings)
-
             return settings.MenuHudPreview;
 
         foreach (var child in node.VisualChildren)
 
             if (FindMenuHudPreview(child) is { } preview)
-
                 return preview;
 
         return null;
@@ -166,10 +161,8 @@ public static class SettingsView
     private static bool FindPreview(Node? node, bool scene = false, bool hud = false)
     {
         if (node is null || node is Component { IsDisplayed: false })
-
             return false;
         if (node is InputView settings)
-
             return hud ? settings.HudPreviewActive : scene ? settings.ScenePreviewActive : settings.PreviewActive;
 
         return node.VisualChildren.Any(child => FindPreview(child, scene, hud));
@@ -178,16 +171,13 @@ public static class SettingsView
     public static bool HandleKeyPressed(Node? node, Key key)
     {
         if (node is null || node is Component { IsDisplayed: false })
-
             return false;
         if (node is InputView settings)
-
             return settings.HandleKey(key);
 
         foreach (var child in node.VisualChildren)
 
             if (HandleKeyPressed(child, key))
-
                 return true;
 
         return false;
@@ -196,7 +186,6 @@ public static class SettingsView
     public static bool HandleKeyRepeated(Node? node, Key key, in Keys keys)
     {
         if (node is null || node is Component { IsDisplayed: false })
-
             return false;
 
         if (node is InputView settings)
@@ -209,7 +198,6 @@ public static class SettingsView
         foreach (var child in node.VisualChildren)
 
             if (HandleKeyRepeated(child, key, keys))
-
                 return true;
 
         return false;
@@ -308,7 +296,6 @@ public static class SettingsView
         bool HandleKey(Key key)
         {
             if (stagePicker.Value is { } picker)
-
                 return picker.HandleKey(key);
 
             if (capturing.Value is { } action)
@@ -321,7 +308,6 @@ public static class SettingsView
             }
 
             if (root is not null && navigation.HandleKey(root, key))
-
                 return true;
 
             if (confirm.Value is not null || restartRequired.Value)
@@ -346,7 +332,6 @@ public static class SettingsView
             }
 
             if (key != Key.Escape)
-
                 return false;
 
             if (hudPreview.Value)
@@ -574,13 +559,14 @@ public static class SettingsView
                         right: 0,
                         pointerEvents: stagePicker.Value is null
                     ),
-                    children: KeyboardNavigation.Scope(MenuPreviewPanel(
-                        config,
-                        options,
-                        Set,
-                        ChooseMenuStage,
-                        () => menuPreview.Value = false
-                    )
+                    children: KeyboardNavigation.Scope(
+                        MenuPreviewPanel(
+                            config,
+                            options,
+                            Set,
+                            ChooseMenuStage,
+                            () => menuPreview.Value = false
+                        )
                     )
                 )
             )
@@ -741,7 +727,6 @@ public static class SettingsView
             key =>
             {
                 if (key is not (Key.Enter or Key.Space))
-
                     return false;
                 feedback.Press();
                 onPress();
@@ -800,10 +785,11 @@ public static class SettingsView
                 paddingBottom: 12
             )
         };
-        scroll.AddChild(Sx.View(
-            style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0, width: 100.Percent()),
-            children: children
-        )
+        scroll.AddChild(
+            Sx.View(
+                style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0, width: 100.Percent()),
+                children: children
+            )
         );
 
         return scroll;
@@ -925,6 +911,13 @@ public static class SettingsView
                     () => options.Value?.RenderDistanceNames ?? [],
                     () => config.Value?.RenderDistance ?? 0,
                     v => set("renderDistance", v, null)
+                )
+            ),
+            Row(
+                "Weather Effects",
+                Controls.Checkbox(
+                    () => config.Value?.WeatherEffects ?? true,
+                    () => set("weatherEffects", !(config.Value?.WeatherEffects ?? true), null)
                 )
             ),
             Divider(),
@@ -1462,7 +1455,6 @@ public static class SettingsView
             }
 
             if (presets is null || index < 0 || index >= presets.Count)
-
                 return;
             SettingsMenu.SelectCameraPreset(presets[index].Name);
             refresh();
@@ -1592,7 +1584,6 @@ public static class SettingsView
                                             () =>
                                             {
                                                 if (target.Value is not { } preset)
-
                                                     return;
                                                 SettingsMenu.RemoveCameraPreset(preset);
                                                 target.Value = null;
@@ -1871,7 +1862,6 @@ public static class SettingsView
             key =>
             {
                 if (key is not (Key.Enter or Key.Space))
-
                     return false;
                 onPress();
 
@@ -1900,7 +1890,6 @@ public static class SettingsView
             key =>
             {
                 if (key is not (Key.Enter or Key.Space))
-
                     return false;
                 onPress();
 
@@ -1989,7 +1978,6 @@ public static class SettingsView
     private static string KeyCodeToName(int code)
     {
         if (code == 0)
-
             return "None";
 
         var name = code switch
@@ -2014,16 +2002,12 @@ public static class SettingsView
         };
 
         if (name is not null)
-
             return name;
         if (code is >= 65 and <= 90)
-
             return ((char)code).ToString();
         if (code is >= 48 and <= 57)
-
             return ((char)code).ToString();
         if (code is >= 96 and <= 105)
-
             return $"NumPad{code - 96}";
 
         return $"Key(0x{code:x})";

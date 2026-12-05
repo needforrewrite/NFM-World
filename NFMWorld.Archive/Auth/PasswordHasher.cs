@@ -34,11 +34,9 @@ public static class PasswordHasher
         var parts = stored.Split('$');
 
         if (parts.Length != 4 || parts[0] != Prefix)
-
             return false;
 
         if (!int.TryParse(parts[1], out var iterations) || iterations <= 0)
-
             return false;
 
         byte[] salt, expected;

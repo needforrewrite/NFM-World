@@ -177,7 +177,6 @@ namespace Poly2Tri
             }
 
             // error condition - not even verts to calculate, non-simple poly, etc.
-
             return Point2DList.WindingOrderType.Unknown;
         }
 
@@ -248,7 +247,6 @@ namespace Poly2Tri
                                 if (bReverseSearch)
                                 {
                                     // didn't find a match going in either direction, so the polygons are not the same
-
                                     return false;
                                 }
                                 else
@@ -697,7 +695,6 @@ namespace Poly2Tri
                             currentIndex = otherIndex;
 
                             // Stop checking intersections for this point.
-
                             break;
                         }
                     }
@@ -794,7 +791,6 @@ namespace Poly2Tri
                 if (intersectOut.Contains(currentPoly[currentIndex]))
                 {
                     // This can happen when the two polygons only share a single edge, and neither is inside the other
-
                     break;
                 }
 
@@ -851,7 +847,6 @@ namespace Poly2Tri
                             currentIndex = otherIndex;
 
                             // Stop checking intersections for this point.
-
                             break;
                         }
                     }
@@ -1001,7 +996,6 @@ namespace Poly2Tri
                                 forward = !forward;
 
                                 // Stop checking ctx.mIntersections for this point.
-
                                 break;
                             }
                         }
@@ -1047,7 +1041,6 @@ namespace Poly2Tri
                                 forward = !forward;
 
                                 // Stop checking intersections for this point.
-
                                 break;
                             }
                         }
@@ -1409,7 +1402,6 @@ namespace Poly2Tri
             if (nextNode == null)
             {
                 // Borked, clean up our mess and return
-
                 return PolygonUtil.SplitComplexPolygonCleanup(verts);
             }
 
@@ -1439,7 +1431,6 @@ namespace Poly2Tri
                     //}
                     //Debug.Assert(false);
                     //nodes should never be visited four times apiece (proof?), so we've probably hit a loop...crap
-
                     throw new Exception(
                         "nodes should never be visited four times apiece (proof?), so we've probably hit a loop...crap"
                     );
@@ -1463,7 +1454,6 @@ namespace Poly2Tri
             if (resultVecs.Count < 1)
             {
                 // Borked, clean up our mess and return
-
                 return PolygonUtil.SplitComplexPolygonCleanup(verts);
             }
             else
@@ -1744,7 +1734,6 @@ namespace Poly2Tri
                 // Because of the possibility of collapsing nearby points,
                 // we may end up with "spider legs" dangling off of a region.
                 // The correct behavior here is to turn around.
-
                 return incoming;
             }
 
@@ -1814,7 +1803,6 @@ namespace Poly2Tri
             //    }
             //}
             //Debug.Assert(result != null);
-
             return result;
         }
 
@@ -1825,7 +1813,6 @@ namespace Poly2Tri
             SplitComplexPolygonNode res = GetRightestConnection(temp);
 
             //Debug.Assert(res != null);
-
             return res;
         }
     }
@@ -2067,7 +2054,6 @@ namespace Poly2Tri
             }
 
             // true if any intersections were found.
-
             return (intersections.Count > 0);
         }
 

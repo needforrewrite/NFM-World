@@ -335,11 +335,16 @@ public class AssetCrudTests
             asset.StoragePath = relative;
             asset.ContentHash = stored.Hash;
 
+            // The stage's key stops resolving with its only asset; the car's stays available.
+            GameplayKeyFixtures.AddKey(db, stored.Hash, AssetType.Stage, Hash('d'));
+            GameplayKeyFixtures.AddKeyedStock(db, AssetType.Car, Hash('c'), Hash('e'));
             var replay = new TimeTrial
             {
                 User = db.Users.Single(u => u.UsernameNormalized == "artist"),
                 StageHash = stored.Hash,
-                CarHash = Hash('b'),
+                CarHash = Hash('c'),
+                StageKey = Hash('d'),
+                CarKey = Hash('e'),
                 StageName = "course",
                 CarName = "car",
                 StoragePath = "replays/one",

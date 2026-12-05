@@ -79,7 +79,6 @@ internal sealed class ReplayBrowserController : IDisposable
     private void SelectSource(bool online)
     {
         if (_state.Online.Value == online)
-
             return;
 
         _onlineCancellation?.Cancel();
@@ -136,7 +135,6 @@ internal sealed class ReplayBrowserController : IDisposable
             await LoadingWork.NextFrame;
 
             if (generation != _onlineGeneration)
-
                 return;
 
             var rows = page.Items.Select(ToRemoteEntry).ToArray();
@@ -156,7 +154,6 @@ internal sealed class ReplayBrowserController : IDisposable
             await LoadingWork.NextFrame;
 
             if (generation != _onlineGeneration)
-
                 return;
 
             if (!append)
@@ -197,7 +194,6 @@ internal sealed class ReplayBrowserController : IDisposable
             await LoadingWork.NextFrame;
 
             if (_disposed || generation != _onlineGeneration)
-
                 return false;
             _localEntries = result.Entries;
             ApplyLocalFilter();
@@ -252,7 +248,6 @@ internal sealed class ReplayBrowserController : IDisposable
                     recording = VFS.ReadAllBytes(file);
 
                     if (!seen.Add(Convert.ToHexStringLower(SHA256.HashData(recording))))
-
                         continue;
                     replay = SavedTimeTrial.Load(recording);
                 }
@@ -331,7 +326,6 @@ internal sealed class ReplayBrowserController : IDisposable
     private void Open(string id)
     {
         if (_state.Busy.Value)
-
             return;
 
         if (id.StartsWith(RemotePrefix, StringComparison.Ordinal))
@@ -357,7 +351,6 @@ internal sealed class ReplayBrowserController : IDisposable
             await LoadingWork.NextFrame;
 
             if (_disposed || generation != _onlineGeneration)
-
                 return;
 
             if (replay is null)
@@ -409,7 +402,6 @@ internal sealed class ReplayBrowserController : IDisposable
             await LoadingWork.NextFrame;
 
             if (_disposed || generation != _onlineGeneration)
-
                 return;
 
             if (replay is null)
@@ -436,7 +428,6 @@ internal sealed class ReplayBrowserController : IDisposable
             await LoadingWork.NextFrame;
 
             if (_disposed || generation != _onlineGeneration)
-
                 return;
             _state.Status.Value = $"Could not download replay #{id}: {ex.Message}";
         }
@@ -454,7 +445,6 @@ internal sealed class ReplayBrowserController : IDisposable
     private async Task DeleteAsync(string id)
     {
         if (_state.Online.Value || _state.Busy.Value || !_localEntries.Any(entry => entry.Id == id && entry.Deletable))
-
             return;
 
         var generation = ++_onlineGeneration;
@@ -465,12 +455,10 @@ internal sealed class ReplayBrowserController : IDisposable
             await TimeTrialUploader.DeleteAsync(id);
 
             if (_disposed || generation != _onlineGeneration)
-
                 return;
             _state.SelectedId.Value = null;
 
             if (!await RefreshLocalAsync(generation))
-
                 return;
             _state.Status.Value = "Replay deleted from this device.";
         }
@@ -492,7 +480,6 @@ internal sealed class ReplayBrowserController : IDisposable
     private async Task UploadRecordingsAsync(IReadOnlyList<ReplayBrowserEntry> uploadable)
     {
         if (_state.Online.Value || _state.Busy.Value)
-
             return;
 
         if (uploadable.Count == 0)
@@ -513,11 +500,9 @@ internal sealed class ReplayBrowserController : IDisposable
                 results.Add(await TimeTrialUploader.UploadAsync(entry.Id));
 
             if (_disposed || generation != _onlineGeneration)
-
                 return;
 
             if (!await RefreshLocalAsync(generation))
-
                 return;
             var submitted = results.Count(result => result.Success);
             var failure = results.FirstOrDefault(result => !result.Success);
@@ -541,7 +526,6 @@ internal sealed class ReplayBrowserController : IDisposable
     public void Dispose()
     {
         if (_disposed)
-
             return;
         _disposed = true;
         _onlineGeneration++;

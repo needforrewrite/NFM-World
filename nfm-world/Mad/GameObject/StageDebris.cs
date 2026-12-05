@@ -36,7 +36,6 @@ internal sealed class StageDebris : GameObject, IDisposable
                 var poly = polys[i];
 
                 if (poly.Points.Length < 3)
-
                     continue;
                 var center = Vector3.Transform(poly.Centroid, world);
                 var points = poly.Points.Select(p => Vector3.Transform(p, world) - center).ToArray();

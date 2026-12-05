@@ -44,7 +44,8 @@ internal sealed class ThumbnailBrowser : IAsyncDisposable
             _debugHost = await LaunchAsync(options.ThumbnailBrowserPath!, token);
         }
         else if (Uri.TryCreate(options.ThumbnailBrowserEndpoint, UriKind.Absolute, out var host)
-                 && host.Scheme == "http" && host.IsLoopback)
+                 && host.Scheme == "http"
+                 && host.IsLoopback)
         {
             _debugHost = host;
         }
@@ -61,7 +62,6 @@ internal sealed class ThumbnailBrowser : IAsyncDisposable
         _tabId = tab.RootElement.GetProperty("id").GetString();
 
         if (_tabId is not { Length: 32 } || !_tabId.All(Uri.IsHexDigit))
-
             throw new IOException("Chromium returned an invalid thumbnail tab identifier.");
 
         using var activated = await http.GetAsync(new Uri(_debugHost, $"/json/activate/{_tabId}"), token);
@@ -107,7 +107,6 @@ internal sealed class ThumbnailBrowser : IAsyncDisposable
             await Task.Delay(100, token);
 
         if (_process.HasExited)
-
             throw new IOException($"Chromium exited with code {_process.ExitCode}.");
 
         var lines = await File.ReadAllLinesAsync(portFile, token);
@@ -131,11 +130,9 @@ internal sealed class ThumbnailBrowser : IAsyncDisposable
         var status = result.GetProperty("status").GetString();
 
         if (status == "unavailable")
-
             throw new IOException("The browser preview did not start in thumbnail mode.");
 
         if (status != "ok")
-
             return (null, 0);
 
         var revision = result.GetProperty("stageRevision").GetInt32();
@@ -165,12 +162,10 @@ internal sealed class ThumbnailBrowser : IAsyncDisposable
                 read = await _socket.ReceiveAsync(message.GetMemory(8192), ct);
 
                 if (read.MessageType == WebSocketMessageType.Close)
-
                     throw new IOException("Chromium closed the thumbnail session.");
                 message.Advance(read.Count);
 
                 if (message.WrittenCount > 256 * 1024)
-
                     throw new IOException("Chromium returned an oversized thumbnail response.");
             } while (!read.EndOfMessage);
 
@@ -178,13 +173,11 @@ internal sealed class ThumbnailBrowser : IAsyncDisposable
             var root = response.RootElement;
 
             if (!root.TryGetProperty("id", out var responseId) || responseId.GetInt32() != id)
-
                 continue;
 
             if (root.TryGetProperty("error", out _)
                 || !root.TryGetProperty("result", out var result)
                 || result.TryGetProperty("exceptionDetails", out _))
-
                 throw new IOException("Chromium could not evaluate the thumbnail capture.");
 
             return result.GetProperty("result").GetProperty("value").Clone();

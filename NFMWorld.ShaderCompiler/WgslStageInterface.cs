@@ -48,7 +48,6 @@ internal static class WgslStageInterface
         var missing = MissingInputs(vertexWgsl, fragmentWgsl);
 
         if (missing.Count == 0)
-
             return fragmentWgsl;
 
         var entry = FragmentEntry.Match(fragmentWgsl);
@@ -82,7 +81,6 @@ internal static class WgslStageInterface
         var returnType = VertexReturnType.Match(vertexWgsl);
 
         if (!returnType.Success)
-
             return missing;
 
         var body = Regex.Match(
@@ -95,7 +93,6 @@ internal static class WgslStageInterface
         {
             // The entry returns a type declared elsewhere, which this parser cannot follow. The
             // mismatch then surfaces as a pipeline validation error rather than silently.
-
             return missing;
         }
 
@@ -113,7 +110,6 @@ internal static class WgslStageInterface
             var location = member.Groups[1].Value;
 
             if (consumed.Contains(location))
-
                 continue;
 
             var attributes = member.Groups[2].Value.Trim();

@@ -25,7 +25,6 @@ public sealed class ValidatorRunner(ArchiveOptions options, ILogger<ValidatorRun
     )
     {
         if (!await _gate.WaitAsync(TimeSpan.FromSeconds(30), ct))
-
             return new ValidatorResult(false, null, "The validator is busy; try again shortly.");
 
         try
@@ -47,7 +46,6 @@ public sealed class ValidatorRunner(ArchiveOptions options, ILogger<ValidatorRun
         var executable = options.ValidatorPath;
 
         if (string.IsNullOrEmpty(executable) || !File.Exists(executable))
-
             return new ValidatorResult(false, null, "Validator is not configured on this server.");
 
         var startInfo = new ProcessStartInfo(executable)
@@ -76,7 +74,6 @@ public sealed class ValidatorRunner(ArchiveOptions options, ILogger<ValidatorRun
         try
         {
             if (!process.Start())
-
                 return new ValidatorResult(false, null, "Validator could not be started.");
 
             // Reading both pipes concurrently: a validator that writes more than a pipe buffer
@@ -103,7 +100,6 @@ public sealed class ValidatorRunner(ArchiveOptions options, ILogger<ValidatorRun
             var stderr = await stderrTask;
 
             if (process.ExitCode == 0)
-
                 return new ValidatorResult(true, Parse(stdout), null);
 
             logger.LogInformation("Validator refused {Command} (exit {Code}): {Output}", command, process.ExitCode, stdout);
@@ -138,7 +134,6 @@ public sealed class ValidatorRunner(ArchiveOptions options, ILogger<ValidatorRun
         var line = stdout.Trim().Split('\n').LastOrDefault()?.Trim();
 
         if (string.IsNullOrEmpty(line))
-
             return null;
 
         try

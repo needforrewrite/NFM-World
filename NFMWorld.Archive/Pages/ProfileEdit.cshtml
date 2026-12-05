@@ -1,0 +1,45 @@
+@page "/profile/edit"
+@model NFMWorld.Archive.Pages.ProfileEditModel
+@{
+    ViewData["Title"] = "Edit profile";
+}
+
+<div class="form-workspace form-workspace-narrow">
+    <p><a href="/profile/@Model.Account!.Id">Back to profile</a></p>
+    <h1>Edit profile</h1>
+
+    @if (Model.Error is not null)
+    {
+        <p class="error" role="alert">@Model.Error</p>
+    }
+
+    <form method="post" enctype="multipart/form-data" class="archive-form">
+        <label>
+            Bio
+            <textarea asp-for="Bio" rows="6" maxlength="@NFMWorld.Archive.Data.AssetSocial.MaxBioLength"
+                      placeholder="Tell people what you make."></textarea>
+        </label>
+
+        <div class="profile-avatar-edit">
+            <partial name="_Avatar" model="Model.Account" />
+            <div>
+                <label>
+                    New avatar
+                    <input asp-for="Avatar" type="file" accept="image/png,image/jpeg,image/webp" />
+                </label>
+                @if (Model.Account.AvatarHash is { Length: > 0 })
+                {
+                    <label>
+                        <input asp-for="RemoveAvatar" />
+                        Remove current avatar
+                    </label>
+                }
+                <p class="muted">PNG, JPEG or WebP, up to 2 MB.</p>
+            </div>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit">Save profile</button>
+        </div>
+    </form>
+</div>

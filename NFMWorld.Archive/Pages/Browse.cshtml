@@ -9,8 +9,12 @@
 <div class="browse-layout">
     <aside class="browse-filters" aria-label="Browse filters">
         <form method="get" action="/browse">
-            <label for="browse-query">Search by name or hashtag</label>
+            <label for="browse-query">Search by name, hashtag or @@creator</label>
             <input id="browse-query" name="query" type="search" value="@Model.Query" placeholder="Search uploads" />
+            @if (Model.Author is not null)
+            {
+                <input type="hidden" name="author" value="@Model.Author" />
+            }
             <label for="browse-type">Asset type</label>
             <select id="browse-type" name="type">
                 <option value="">All types</option>
@@ -19,8 +23,29 @@
                     <option value="@type" selected="@string.Equals(Model.Type, type, StringComparison.OrdinalIgnoreCase)">@type</option>
                 }
             </select>
+            <label for="browse-sort">Sort order</label>
+            <select id="browse-sort" name="sort">
+                <option value="popular" selected="@(Model.SortOrder == NFMWorld.Archive.Data.AssetSort.Popular)">Most Popular</option>
+                <option value="rated" selected="@(Model.SortOrder == NFMWorld.Archive.Data.AssetSort.TopRated)">Top Rated All Time</option>
+                <option value="recent" selected="@(Model.SortOrder == NFMWorld.Archive.Data.AssetSort.Recent)">Most Recent</option>
+                <option value="updated" selected="@(Model.SortOrder == NFMWorld.Archive.Data.AssetSort.Updated)">Last Updated</option>
+                <option value="votes" selected="@(Model.SortOrder == NFMWorld.Archive.Data.AssetSort.Votes)">Total Ratings</option>
+            </select>
+            <label for="browse-time">Time frame</label>
+            <select id="browse-time" name="time">
+                <option value="today" selected="@(Model.TimeFrame == NFMWorld.Archive.Data.AssetTimeFrame.Today)">Today</option>
+                <option value="week" selected="@(Model.TimeFrame == NFMWorld.Archive.Data.AssetTimeFrame.Week)">One Week</option>
+                <option value="month" selected="@(Model.TimeFrame == NFMWorld.Archive.Data.AssetTimeFrame.Month)">Thirty Days</option>
+                <option value="three_months" selected="@(Model.TimeFrame == NFMWorld.Archive.Data.AssetTimeFrame.ThreeMonths)">Three Months</option>
+                <option value="six_months" selected="@(Model.TimeFrame == NFMWorld.Archive.Data.AssetTimeFrame.SixMonths)">Six Months</option>
+                <option value="year" selected="@(Model.TimeFrame == NFMWorld.Archive.Data.AssetTimeFrame.Year)">One Year</option>
+                <option value="all" selected="@(Model.TimeFrame == NFMWorld.Archive.Data.AssetTimeFrame.All)">All Time</option>
+            </select>
             <button type="submit">Search</button>
-            @if (!string.IsNullOrWhiteSpace(Model.Query) || !string.IsNullOrWhiteSpace(Model.Type))
+            @if (!string.IsNullOrWhiteSpace(Model.Query)
+                 || !string.IsNullOrWhiteSpace(Model.Type)
+                 || Model.SortOrder != NFMWorld.Archive.Data.AssetSort.Recent
+                 || Model.TimeFrame != NFMWorld.Archive.Data.AssetTimeFrame.All)
             {
                 <a class="browse-clear" asp-page="/Browse">Clear filters</a>
             }
@@ -45,7 +70,7 @@
                     var thumbnail = Model.ThumbnailUrl(asset);
                     <li class="browse-card">
                         <a class="browse-card-link" href="/asset/@asset.Id">
-                            <span class="browse-art" aria-hidden="true">
+                            <span class="browse-art" aria-hidden="true" data-hover-preview="@preview">
                                 @if (thumbnail is not null)
                                 {
                                     <img src="@thumbnail" alt="" width="480" height="270" loading="lazy" decoding="async" />
@@ -59,7 +84,10 @@
                                     <span class="browse-stage-title">@asset.Name</span>
                                 }
                             </span>
-                            <span class="browse-name">@asset.Name</span>
+                            <span class="browse-card-text">
+                                <partial name="_AssetRatingStars" model="asset" />
+                                <span class="browse-name">@asset.Name</span>
+                            </span>
                         </a>
                         <div class="browse-byline">By <partial name="_AssetCreator" model="@asset.Owner" /></div>
                         <div class="browse-meta">

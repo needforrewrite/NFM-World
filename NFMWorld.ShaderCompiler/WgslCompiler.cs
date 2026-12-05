@@ -74,7 +74,6 @@ public static class WgslCompiler
             lock (TranslatorGate)
             {
                 if (TranslatorFailure is not null)
-
                     return TranslatorFailure;
 
                 if (!TranslatorStarted)
@@ -114,7 +113,6 @@ public static class WgslCompiler
     )
     {
         if (UnavailableReason is { } reason)
-
             throw new WgslUnavailableException($"WGSL cannot be produced on this host: {reason}");
 
         // Per-module failures are the shader's, so they throw; a translator that stopped answering
@@ -153,7 +151,6 @@ public static class WgslCompiler
             default:
 
                 // No reply at all: the process died, which is the case this whole file exists for.
-
                 throw new WgslUnavailableException($"WGSL cannot be produced on this host: {Stop(null)}");
         }
     }
@@ -176,7 +173,6 @@ public static class WgslCompiler
     )
     {
         if (LocalUnavailableReason is { } reason)
-
             throw new InvalidOperationException($"WGSL cannot be produced on this host: {reason}");
 
         // One option matters: the derivative-uniformity rule is a WGSL restriction that predates the
@@ -236,14 +232,12 @@ public static class WgslCompiler
     private static byte[] RetargetBindings(byte[] spirv, IReadOnlyDictionary<int, int> bindings)
     {
         if (spirv.Length % 4 != 0)
-
             throw new InvalidOperationException($"SPIR-V length {spirv.Length} is not a multiple of 4.");
 
         var words = new uint[spirv.Length / 4];
         Buffer.BlockCopy(spirv, 0, words, 0, spirv.Length);
 
         if (words.Length < 5 || words[0] != 0x07230203)
-
             throw new InvalidOperationException("Not a SPIR-V module.");
 
         var seen = new HashSet<int>();
@@ -254,7 +248,6 @@ public static class WgslCompiler
             var opcode = (int)(words[i] & 0xffff);
 
             if (count == 0)
-
                 throw new InvalidOperationException("Malformed SPIR-V: an instruction has a zero word count.");
 
             if (opcode == OpDecorate && count >= 4)
@@ -265,7 +258,6 @@ public static class WgslCompiler
                 if (decoration == DecorationBinding)
                 {
                     if (!bindings.TryGetValue(target, out var binding))
-
                         throw new InvalidOperationException(
                             $"SPIR-V variable %{target} carries a binding the reflection did not report; "
                             + "the two cannot be reconciled, and leaving it would collide with another "
@@ -319,7 +311,6 @@ public static class WgslCompiler
         }
 
         if (probe!.Value.Status == WgslProtocol.StatusOk)
-
             return host;
 
         TranslatorFailure = probe.Value.First;
@@ -333,7 +324,6 @@ public static class WgslCompiler
         var host = Translator;
 
         if (host is null)
-
             return null;
 
         using var buffer = new MemoryStream();
@@ -358,7 +348,6 @@ public static class WgslCompiler
         lock (TranslatorGate)
         {
             if (TranslatorFailure is not null)
-
                 return TranslatorFailure;
 
             TranslatorFailure = said
@@ -446,7 +435,6 @@ public static class WgslCompiler
         {
             if (cause is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException
                 or TypeLoadException or FileNotFoundException)
-
                 return true;
         }
 
@@ -474,7 +462,6 @@ public static class WgslCompiler
         var overridePath = Environment.GetEnvironmentVariable("NFMW_TAINT");
 
         if (!string.IsNullOrEmpty(overridePath) && File.Exists(overridePath))
-
             return overridePath;
 
         foreach (var directory in new[]
@@ -484,24 +471,20 @@ public static class WgslCompiler
                  })
         {
             if (string.IsNullOrEmpty(directory))
-
                 continue;
             var candidate = Path.Combine(directory, fileName);
 
             if (File.Exists(candidate))
-
                 return candidate;
         }
 
         foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
         {
             if (directory.Length == 0)
-
                 continue;
             var candidate = Path.Combine(directory, fileName);
 
             if (File.Exists(candidate))
-
                 return candidate;
         }
 

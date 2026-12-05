@@ -1,23 +1,21 @@
 using System.Globalization;
-using NFMWorldLibrary;
 
-namespace NFMWorld.UI;
+namespace NFMWorldLibrary;
 
-internal sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotation, bool reverseCheckpointY)
+public sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotation, bool reverseCheckpointY)
 {
     private int _modelOffset = 10;
 
     public void SetModelOffset(int offset)
     {
         if (_modelOffset == offset)
-
             return;
 
         writer.WriteLine($"modeloffset({offset})");
         _modelOffset = offset;
     }
 
-    public void Write(PiecePlacement piece)
+    public void Write(PiecePlacement piece, string? modelId = null)
     {
         int x = (int)piece.Position.X;
         int z = (int)piece.Position.Z;
@@ -30,7 +28,7 @@ internal sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotat
         }
 
         var source = piece.TextSource;
-        var id = piece.Object.FileName;
+        var id = modelId ?? piece.Object.FileName;
 
         if (source is { NumericId: { } numericId })
         {
@@ -108,7 +106,6 @@ internal sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotat
     private static string WriteAiSuffix(string suffix, AiNodeKind? original, AiNodeKind? kind)
     {
         if (original == kind)
-
             return suffix;
 
         var tag = kind switch
@@ -131,7 +128,6 @@ internal sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotat
             suffix = suffix[TagLength(suffix)..];
 
         if (tag is null)
-
             return suffix;
 
         return suffix.Length == 0 || char.IsWhiteSpace(suffix[0]) ? tag + suffix : $"{tag} {suffix}";

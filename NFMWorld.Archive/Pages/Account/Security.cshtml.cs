@@ -16,6 +16,9 @@ public sealed class SecurityModel(
 )
     : ArchivePageModel(db)
 {
+    [BindProperty] public string? NewUsername { get; set; }
+    public DateTimeOffset? NextUsernameChangeAt { get; private set; }
+    public int UsernameChangeCooldownDays => (int)options.UsernameChangeCooldown.TotalDays;
     [BindProperty] public string? CurrentPassword { get; set; }
     [BindProperty] public string? NewPassword { get; set; }
     [BindProperty] public string? ConfirmPassword { get; set; }
@@ -27,23 +30,47 @@ public sealed class SecurityModel(
     public async Task<IActionResult> OnGetAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         Providers = await Db.ExternalLogins.Where(l => l.UserId == Account!.Id).ToListAsync();
         HasPassword = Account!.PasswordHash is not null;
         Status = TempData["Status"] as string;
         StatusIsError = TempData["StatusError"] as bool?== true;
+        NextUsernameChangeAt = UsernameChange.NextChangeAt(Account, options, DateTimeOffset.UtcNow);
 
         return Page();
     }
 
 
+    public async Task<IActionResult> OnPostChangeUsernameAsync()
+    {
+        if (await ResolveAccountAsync() is null)
+            return RedirectToLogin();
+
+        if (options.ReadOnly)
+            return Fail("This archive is not accepting changes.");
+
+        var error = await UsernameChange.TryChangeAsync(
+            Db,
+            Account!,
+            NewUsername,
+            options,
+            HttpContext,
+            HttpContext.RequestAborted
+        );
+
+        if (error is not null)
+            return Fail(error);
+
+        TempData["Status"] = "Username changed.";
+
+        return Redirect("/account/security");
+    }
+
     /// <summary>Adds a password to a Discord-only account, or changes the existing one.</summary>
     public async Task<IActionResult> OnPostSavePasswordAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         var user = await Db.Users.Include(u => u.ExternalLogins).FirstAsync(u => u.Id == Account!.Id);
@@ -52,16 +79,13 @@ public sealed class SecurityModel(
         if (hasPassword)
         {
             if (string.IsNullOrEmpty(CurrentPassword) || !PasswordHasher.Verify(CurrentPassword, user.PasswordHash))
-
                 return Fail("The current password is wrong.");
         }
 
         if (NewPassword != ConfirmPassword)
-
             return Fail("The new passwords do not match.");
 
         if (!PasswordPolicy.TryValidate(NewPassword, out var error))
-
             return Fail(error);
 
         user.PasswordHash = PasswordHasher.Hash(NewPassword!);
@@ -78,19 +102,16 @@ public sealed class SecurityModel(
     public async Task<IActionResult> OnPostRemovePasswordAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         var user = await Db.Users.Include(u => u.ExternalLogins).FirstAsync(u => u.Id == Account!.Id);
 
         if (!user.ExternalLogins.Any())
-
             return Fail("Link another sign-in method before removing the password.");
 
         if (string.IsNullOrEmpty(CurrentPassword)
             || user.PasswordHash is not { } hash
             || !PasswordHasher.Verify(CurrentPassword, hash))
-
             return Fail("The current password is wrong.");
 
         user.PasswordHash = null;
@@ -106,13 +127,11 @@ public sealed class SecurityModel(
     public async Task<IActionResult> OnPostUnlinkDiscordAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         var user = await Db.Users.Include(u => u.ExternalLogins).FirstAsync(u => u.Id == Account!.Id);
 
         if (user.PasswordHash is null)
-
             return Fail("Add a password before unlinking Discord.");
 
         await Db.ExternalLogins.Where(l => l.UserId == user.Id && l.Provider == "discord").ExecuteDeleteAsync();

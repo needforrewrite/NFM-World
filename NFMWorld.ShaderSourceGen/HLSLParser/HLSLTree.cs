@@ -638,7 +638,6 @@ public class HLSLTree
         while (statement != null)
         {
             if (statement.NodeType == HLSLNodeType.Function && statement is HLSLFunction fn && fn.Name == name)
-
                 return fn;
             statement = statement.NextStatement;
         }
@@ -654,7 +653,6 @@ public class HLSLTree
         while (statement != null)
         {
             if (statement.NodeType == HLSLNodeType.Declaration && statement is HLSLDeclaration decl && decl.Name == name)
-
                 return decl;
 
             if (statement.NodeType == HLSLNodeType.Buffer && statement is HLSLBuffer buffer)
@@ -692,7 +690,6 @@ public class HLSLTree
         while (statement != null)
         {
             if (statement.NodeType == HLSLNodeType.Struct && statement is HLSLStruct s && s.Name == name)
-
                 return s;
             statement = statement.NextStatement;
         }
@@ -707,7 +704,6 @@ public class HLSLTree
         while (statement != null)
         {
             if (statement.NodeType == HLSLNodeType.Technique && statement is HLSLTechnique t && t.Name == name)
-
                 return t;
             statement = statement.NextStatement;
         }
@@ -724,7 +720,6 @@ public class HLSLTree
         while (statement != null)
         {
             if (statement.NodeType == HLSLNodeType.Pipeline && statement is HLSLPipeline p)
-
                 return p;
             statement = statement.NextStatement;
         }
@@ -739,7 +734,6 @@ public class HLSLTree
         while (statement != null)
         {
             if (statement.NodeType == HLSLNodeType.Pipeline && statement is HLSLPipeline p && p.Name == name)
-
                 return p;
             statement = statement.NextStatement;
         }
@@ -754,7 +748,6 @@ public class HLSLTree
         while (statement != null)
         {
             if (statement.NodeType == HLSLNodeType.Buffer && statement is HLSLBuffer b && b.Name == name)
-
                 return b;
             statement = statement.NextStatement;
         }
@@ -767,23 +760,18 @@ public class HLSLTree
         value = 0;
 
         if (expression == null)
-
             return false;
 
         if ((expression.ExpressionType.Flags & (int)HLSLTypeFlags.Const) == 0)
-
             return false;
         if (expression.ExpressionType.BaseType != HLSLBaseType.Int && expression.ExpressionType.BaseType != HLSLBaseType.Bool)
-
             return false;
         if (expression.ExpressionType.Array)
-
             return false;
 
         if (expression.NodeType == HLSLNodeType.BinaryExpression && expression is HLSLBinaryExpression bin)
         {
             if (!GetExpressionValue(bin.Expression1, out var v1) || !GetExpressionValue(bin.Expression2, out var v2))
-
                 return false;
 
             switch (bin.BinaryOp)
@@ -855,7 +843,6 @@ public class HLSLTree
         if (expression.NodeType == HLSLNodeType.UnaryExpression && expression is HLSLUnaryExpression un)
         {
             if (!GetExpressionValue(un.Expression, out value))
-
                 return false;
 
             switch (un.UnaryOp)
@@ -882,7 +869,6 @@ public class HLSLTree
             var decl = FindGlobalDeclaration(id.Name!);
 
             if (decl == null || (decl.Type.Flags & (int)HLSLTypeFlags.Const) == 0)
-
                 return false;
 
             return GetExpressionValue(decl.Assignment, out value);
@@ -1431,7 +1417,6 @@ public static class HLSLTreeOperations
         void Chain(HLSLStatement? head, HLSLStatement? tail)
         {
             if (head == null)
-
                 return;
             if (first == null)
                 first = head;

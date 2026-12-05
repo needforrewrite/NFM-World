@@ -19,19 +19,17 @@ public sealed class StockStagesModel(ArchiveDbContext db, FileStorage storage) :
     public async Task<IActionResult> OnGetAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
         if (!IsModerator)
-
             return NotFound();
 
         Stages = await RetiredStages.OrderBy(stage => stage.Name).ThenBy(stage => stage.ContentHash)
             .Select(stage => new Row(
-                stage.ContentHash,
-                stage.Name,
-                stage.GameId,
-                Db.AssetListEntries.Count(entry => entry.StockHash == stage.ContentHash)
-            )
+                    stage.ContentHash,
+                    stage.Name,
+                    stage.GameId,
+                    Db.AssetListEntries.Count(entry => entry.StockHash == stage.ContentHash)
+                )
             )
             .ToListAsync(HttpContext.RequestAborted);
 
@@ -41,10 +39,8 @@ public sealed class StockStagesModel(ArchiveDbContext db, FileStorage storage) :
     public async Task<IActionResult> OnPostDeleteAsync(string hash)
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
         if (!IsModerator)
-
             return NotFound();
 
         var ct = HttpContext.RequestAborted;
@@ -55,7 +51,6 @@ public sealed class StockStagesModel(ArchiveDbContext db, FileStorage storage) :
             var stage = await RetiredStages.SingleOrDefaultAsync(candidate => candidate.ContentHash == hash, ct);
 
             if (stage is null)
-
                 return NotFound();
 
             path = stage.StoragePath;

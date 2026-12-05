@@ -68,7 +68,6 @@ public class Scene : IDisposable
                 var shadowTarget = i < GameSparker.ShadowRenderTargets.Count ? GameSparker.ShadowRenderTargets[i] : null;
 
                 if (shadowTarget is null)
-
                     continue;
 
                 cb.SetRenderTarget(shadowTarget);
@@ -137,7 +136,6 @@ public class Scene : IDisposable
     public void Dispose()
     {
         if (_disposed)
-
             return;
 
         _disposed = true;

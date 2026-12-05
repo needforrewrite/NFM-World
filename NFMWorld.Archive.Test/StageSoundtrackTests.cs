@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using NFMWorld.Archive.Data;
 using NFMWorld.Archive.Validation;
@@ -16,36 +17,63 @@ public class StageSoundtrackTests
     [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
-    public async Task SoundtrackAppearsBelowThePreviewOrInTheDetails(bool hasViewer)
+    public async Task StagePropertiesFollowTheSoundtrackAndPrecedeVotingWithOrWithoutTheViewer(bool hasViewer)
     {
         using var factory = new ArchiveAppFactory { GamePreviewUrl = hasViewer ? "https://game.example" : "" };
         using var client = factory.CreateClient();
         const string track = "test/tone.wav";
         var asset = await StoreAsync(
             factory,
-            new StageLoader { musicPath = track },
+            StageLoader.FromLines(
+                "course",
+                [
+                    "soundtrack(test,tone.wav)", "nlaps(5)", "lava(0.75)", "dam(1.5)", "powerloss(2)",
+                    "aerial()", "recoil(0.5)", "rage(1.25)", "grip(0.8)", "noarrow()",
+                    "gravity(0.6)", "maxhit(2)", "stats()"
+                ]
+            ),
             new Dictionary<string, StageMusic> { [track] = new(track, [1, 2, 3]) }
         );
 
         var page = await client.GetStringAsync($"/asset/{asset.Id}");
         const string player = "<div class=\"asset-soundtrack\">";
+        const string properties = "<dl class=\"asset-stage-properties\"";
         var playerStart = page.IndexOf(player, StringComparison.Ordinal);
+        var propertiesStart = page.IndexOf(properties, StringComparison.Ordinal);
+        var ratingStart = page.IndexOf("id=\"ratings\"", StringComparison.Ordinal);
         var viewerStart = page.IndexOf("id=\"preview-host\"", StringComparison.Ordinal);
         Assert.IsTrue(playerStart >= 0);
         Assert.AreEqual(playerStart, page.LastIndexOf(player, StringComparison.Ordinal));
+        Assert.IsTrue(propertiesStart > playerStart);
+        Assert.AreEqual(propertiesStart, page.LastIndexOf(properties, StringComparison.Ordinal));
+        Assert.IsTrue(ratingStart > propertiesStart);
+        Assert.AreEqual(ratingStart, page.LastIndexOf("id=\"ratings\"", StringComparison.Ordinal));
         StringAssert.Contains(page, "<audio controls preload=\"none\" aria-label=\"Soundtrack preview\"");
         Assert.IsFalse(page.Contains(">Soundtrack preview<", StringComparison.Ordinal));
+
+        (string Label, string Value)[] expected =
+        [
+            ("Laps", "5"), ("Aerial", "true"), ("Arrow", "false"), ("Lava", "0.75%"),
+            ("Damage", "1.5×"), ("Powerloss", "2×"), ("Recoil", "0.5×"), ("Rage", "1.25×"),
+            ("Grip", "0.8×"), ("Gravity", "0.6×"), ("Maxhit", "600"), ("Stats", "true")
+        ];
+        var decoded = WebUtility.HtmlDecode(page);
+        foreach (var (label, value) in expected)
+            Assert.IsTrue(
+                Regex.IsMatch(decoded, $"<dt>{label}</dt>\\s*<dd>{Regex.Escape(value)}</dd>"),
+                $"Missing {label} {value}"
+            );
 
         if (hasViewer)
         {
             var frameEnd = page.IndexOf("</iframe>", viewerStart, StringComparison.Ordinal);
             var viewerEnd = page.IndexOf("</aside>", viewerStart, StringComparison.Ordinal);
-            Assert.IsTrue(frameEnd > viewerStart && playerStart > frameEnd && playerStart < viewerEnd);
+            Assert.IsTrue(frameEnd > viewerStart && playerStart > frameEnd && ratingStart < viewerEnd);
         }
         else
         {
             var mainStart = page.IndexOf("id=\"main-content\"", StringComparison.Ordinal);
-            Assert.IsTrue(playerStart > mainStart && playerStart < viewerStart);
+            Assert.IsTrue(playerStart > mainStart && ratingStart < viewerStart);
         }
     }
 
@@ -63,6 +91,12 @@ public class StageSoundtrackTests
 
         var page = await client.GetStringAsync($"/asset/{asset.Id}");
         Assert.IsFalse(page.Contains("class=\"asset-soundtrack\"", StringComparison.Ordinal));
+        StringAssert.Contains(page, "class=\"asset-stage-properties\"");
+        Assert.IsTrue(Regex.IsMatch(page, "<dt>Laps</dt>\\s*<dd>3</dd>"));
+        Assert.IsFalse(page.Contains("<dt>Aerial</dt>", StringComparison.Ordinal));
+        Assert.IsFalse(page.Contains("<dt>Arrow</dt>", StringComparison.Ordinal));
+        Assert.IsFalse(page.Contains("<dt>Lava</dt>", StringComparison.Ordinal));
+        Assert.IsFalse(page.Contains("<dt>Grip</dt>", StringComparison.Ordinal));
         var url = $"/assets/{asset.ContentHash}/soundtrack";
         Assert.AreEqual(HttpStatusCode.NotFound, (await client.GetAsync(url)).StatusCode);
     }
@@ -126,11 +160,14 @@ public class StageSoundtrackTests
         using var factory = new ArchiveAppFactory();
         using var client = factory.CreateClient();
         const string track = "test/tone.wav";
-        var stage = StageLoader.FromLines("tone", [
-            "soundtrack(test,tone.wav)",
-            FormattableString.Invariant($"soundtrackfreqmul({frequency})"),
-            FormattableString.Invariant($"soundtracktempomul({tempo})")
-        ]);
+        var stage = StageLoader.FromLines(
+            "tone",
+            [
+                "soundtrack(test,tone.wav)",
+                FormattableString.Invariant($"soundtrackfreqmul({frequency})"),
+                FormattableString.Invariant($"soundtracktempomul({tempo})")
+            ]
+        );
         var asset = await StoreAsync(factory, stage, new Dictionary<string, StageMusic> { [track] = new(track, Tone()) });
         var preview = await client.GetByteArrayAsync($"/assets/{asset.ContentHash}/soundtrack");
         var pcm = await DecodePreviewAsync(preview);

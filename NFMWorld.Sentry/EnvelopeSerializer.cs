@@ -337,7 +337,6 @@ public static class EnvelopeSerializer
             var trimmed = line.Trim();
 
             if (string.IsNullOrEmpty(trimmed))
-
                 continue;
 
             if (!first)
@@ -421,7 +420,6 @@ public static class EnvelopeSerializer
     public static string EscapeJsonString(string value)
     {
         if (string.IsNullOrEmpty(value))
-
             return string.Empty;
 
         var sb = new StringBuilder(value.Length + 8);

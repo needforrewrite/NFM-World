@@ -36,7 +36,6 @@ internal sealed class NotifyCollectionChangedImpl<T> : INotifyCollectionChanged<
     private void OnCollectionChanged(in NotifyCollectionChangedEventArgs<T> args)
     {
         if (CollectionChanged == null && PropertyChanged == null)
-
             return;
 
         switch (args.Action)

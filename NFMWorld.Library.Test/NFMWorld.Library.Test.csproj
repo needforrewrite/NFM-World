@@ -18,6 +18,7 @@
     <ItemGroup>
         <ProjectReference Include="..\NFMWorld.Library\NFMWorld.Library.csproj"/>
         <ProjectReference Include="..\NFMWorld.ClientOnlyAnalyzer\NFMWorld.ClientOnlyAnalyzer.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer"/>
+        <ProjectReference Include="..\TightPack\src\TightPack.Generator\TightPack.Generator.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer"/>
         <ProjectReference Include="..\NFMWorld.UI\NFMWorld.UI.csproj"/>
         <ProjectReference Include="..\NFMWorld.Graphics.Abstraction\NFMWorld.Graphics.Abstraction.csproj"/>
         <ProjectReference Include="..\NFMWorld.Shaders.Abstraction\NFMWorld.Shaders.Abstraction.csproj"/>
@@ -32,9 +33,9 @@
     <ItemGroup>
         <Compile Include="..\NFMWorld.Updater\Shared\*.cs;..\NFMWorld.Updater\*.cs" Exclude="..\NFMWorld.Updater\Program.cs" Link="Updates\%(Filename)%(Extension)" />
         <Compile Include="..\nfm-world\Mad\Gameplay\MenuHistory.cs" Link="MenuHistory.cs"/>
-        <Compile Include="..\nfm-world\Mad\UI\StageEditor\StagePlacementWriter.cs" Link="StagePlacementWriter.cs"/>
         <Compile Include="..\nfm-world\Mad\UI\StageEditor\StageSourceMerge.cs" Link="StageSourceMerge.cs"/>
         <Compile Include="..\nfm-world\Content\LoadingWork.cs" Link="LoadingWork.cs"/>
+        <Compile Include="..\nfm-world\Audio\MusicLoudness.cs" Link="MusicLoudness.cs"/>
         <Compile Include="..\nfm-world\UI\Routes\AccountView.cs" Link="AccountView.cs"/>
         <Compile Include="..\nfm-world\UI\Routes\ReplayBrowserView.cs" Link="ReplayBrowserView.cs"/>
         <Compile Include="..\nfm-world\UI\Routes\StageSelectView.cs" Link="StageSelectView.cs"/>

@@ -32,7 +32,6 @@ internal sealed class GarageCarList : View
         var columns = GarageView.GridColumns;
 
         if (_revealedCar == identity && ReferenceEquals(_collections, collections) && _query == query && _columns == columns)
-
             return;
 
         if (!ReferenceEquals(_collections, collections) || _query != query)
@@ -47,13 +46,11 @@ internal sealed class GarageCarList : View
     private static Component? FindCard(Node node, string name)
     {
         if (node is Component component && component.Name == name)
-
             return component;
 
         foreach (var child in node.VisualChildren)
 
             if (FindCard(child, name) is { } found)
-
                 return found;
 
         return null;
@@ -81,7 +78,6 @@ internal sealed class GarageCarList : View
         _thumbOffset = null;
 
         if (e.Button != MouseButton.Primary || !OnTrack(e.Position))
-
             return;
 
         var travel = LayoutPaddingSize.Y - ThumbHeight;

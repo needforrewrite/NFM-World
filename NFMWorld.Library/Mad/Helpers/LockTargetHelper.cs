@@ -16,13 +16,11 @@ public static class LockTargetHelper
     public static BackendCar? LockedCar(ClientSidePlayer[] opponents, int lockIndex)
     {
         if (lockIndex < 0)
-
             return null;
 
         foreach (var player in opponents)
         {
             if (player.Index != lockIndex)
-
                 continue;
 
             return player.Car is { Wasted: false } car ? car : null;

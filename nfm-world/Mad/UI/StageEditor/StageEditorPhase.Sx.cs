@@ -184,16 +184,13 @@ public partial class StageEditorPhase
     private string ShortName(string name, string? radName = null)
     {
         if (_onlinePartNames.TryGetValue(name, out var onlineName))
-
             return onlineName;
 
         if (!string.IsNullOrWhiteSpace(radName)
             && !string.Equals(radName, RadParser.DefaultName, StringComparison.OrdinalIgnoreCase))
-
             return radName;
 
         if (RadpackReader.IsArchiveId(name))
-
             return "part " + name[RadpackReader.ArchivePrefix.Length..][..8];
 
         var slash = name.LastIndexOf('/');
@@ -423,7 +420,6 @@ public partial class StageEditorPhase
                 onmousedown: e =>
                 {
                     if (e.Button != MouseButton.Primary)
-
                         return;
                     _dismissedEditorOverlay = true;
                     _openEditorMenu.Value = null;
@@ -446,7 +442,6 @@ public partial class StageEditorPhase
             key =>
             {
                 if (key is not (Key.Enter or Key.Space))
-
                     return false;
                 _openEditorMenu.Value = null;
                 action();
@@ -469,28 +464,29 @@ public partial class StageEditorPhase
     }
 
     private Node TabStrip()
-        => KeyboardNavigation.Row(Sx.View(
-            name: () => "Stage document tabs",
-            style: () => Sx.Styles(
-                position: Position.Absolute,
-                pointerEvents: !CommandMenuOpen,
-                left: 0,
-                right: 0,
-                top: MenuBarHeight,
-                height: TabStripHeight,
-                flexDirection: FlexDirection.Row,
-                alignItems: Align.Stretch,
-                paddingLeft: 8,
-                backgroundColor: new Color(7, 14, 28),
-                borderBottom: 1,
-                borderColor: new Color(128, 170, 255, 45)
-            ),
-            children:
+        => KeyboardNavigation.Row(
+            Sx.View(
+                name: () => "Stage document tabs",
+                style: () => Sx.Styles(
+                    position: Position.Absolute,
+                    pointerEvents: !CommandMenuOpen,
+                    left: 0,
+                    right: 0,
+                    top: MenuBarHeight,
+                    height: TabStripHeight,
+                    flexDirection: FlexDirection.Row,
+                    alignItems: Align.Stretch,
+                    paddingLeft: 8,
+                    backgroundColor: new Color(7, 14, 28),
+                    borderBottom: 1,
+                    borderColor: new Color(128, 170, 255, 45)
+                ),
+                children:
             [
                 ScrollableDocumentTabs(Sx.For(each: Observe(() => _tabs.ToArray()), row: (tab, _) => TabChip(tab))),
                 ActionButton("+", OpenNewStage)
             ]
-        )
+            )
         );
 
     private Node TabChip(StageEditorTab tab) => DocumentTab(
@@ -503,7 +499,6 @@ public partial class StageEditorPhase
     private void SelectTab(int index)
     {
         if (index == _activeTabIndex || index < 0 || index >= _tabs.Count)
-
             return;
 
         _activeTabIndex = index;
@@ -519,7 +514,6 @@ public partial class StageEditorPhase
     private void RequestDeleteStage()
     {
         if (ActiveTab is not { } tab || GetLocalStageFile(tab) is not { } path)
-
             return;
 
         GameSparker.MessageWindow.ShowYesNo(
@@ -641,7 +635,6 @@ public partial class StageEditorPhase
         _ = _uiRevision.Value;
 
         if (ActiveTab is not { } tab)
-
             return [];
 
         var query = _hierarchySearch.Trim();
@@ -672,7 +665,6 @@ public partial class StageEditorPhase
             }
 
             if (index == tab.HierarchyGroups.Count)
-
                 break;
 
             var group = tab.HierarchyGroups.ByIndex(index);
@@ -724,7 +716,6 @@ public partial class StageEditorPhase
     private Node HierarchyRow(HierarchyRowVm row)
     {
         if (row.Kind == HierarchyRowKind.Borders)
-
             return BordersHeader();
 
         var heading = row.Kind is HierarchyRowKind.Group or HierarchyRowKind.Ungrouped;
@@ -845,7 +836,6 @@ public partial class StageEditorPhase
                     () =>
                     {
                         if (!HasPlaceableStageGeometry())
-
                             return;
                         PushUndoSnapshot();
                         AutoGenerateStageBordersFromGeometry();
@@ -858,7 +848,6 @@ public partial class StageEditorPhase
     private bool IsRowSelected(HierarchyRowVm row)
     {
         if (ActiveTab is not { } tab)
-
             return false;
 
         return row.Kind switch
@@ -872,7 +861,6 @@ public partial class StageEditorPhase
     private void OnHierarchyRowPressed(HierarchyRowVm row, MouseEvent e)
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         if (e.Button == MouseButton.Secondary)
@@ -884,7 +872,6 @@ public partial class StageEditorPhase
         }
 
         if (e.Button != MouseButton.Primary)
-
             return;
 
         switch (row.Kind)
@@ -949,7 +936,6 @@ public partial class StageEditorPhase
     private static void SelectGroup(StageEditorTab tab, int groupId)
     {
         if (tab.HierarchyGroups.GetValueOrDefault(groupId) is not { } group)
-
             return;
 
         tab.SelectedPieceIds.Clear();
@@ -964,13 +950,11 @@ public partial class StageEditorPhase
     private void OnHierarchyRowHovered(HierarchyRowVm row, MouseMoveEvent e, Component rowView)
     {
         if (_hierDragPieceIds.Count == 0 && _hierDragGroupId < 0)
-
             return;
 
         if (!_hierDragging)
         {
             if (Math.Abs(e.Position.X - _hierDragStartX) < 4 && Math.Abs(e.Position.Y - _hierDragStartY) < 4)
-
                 return;
             _hierDragging = true;
         }
@@ -978,7 +962,6 @@ public partial class StageEditorPhase
         if (!IsValidHierarchyDrop(row))
         {
             if (_hierDropRow is null)
-
                 return;
 
             _hierDropRow = null;
@@ -991,7 +974,6 @@ public partial class StageEditorPhase
         var above = e.Position.Y < rowView.LayoutBorderPosition.Y + (rowView.LayoutBorderSize.Y / 2f);
 
         if (_hierDropRow == row && _hierDropAbove == above)
-
             return;
 
         _hierDropRow = row;
@@ -1002,7 +984,6 @@ public partial class StageEditorPhase
     private bool IsValidHierarchyDrop(HierarchyRowVm row)
     {
         if (_hierDragGroupId >= 0)
-
             return row.Kind == HierarchyRowKind.Group;
 
         return row.Kind is HierarchyRowKind.Piece or HierarchyRowKind.Group or HierarchyRowKind.Ungrouped;
@@ -1065,7 +1046,6 @@ public partial class StageEditorPhase
     private void ReorderGroup(int groupId, int targetIndex)
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         var from = -1;
@@ -1073,7 +1053,6 @@ public partial class StageEditorPhase
         for (var i = 0; i < tab.HierarchyGroups.Count; i++)
         {
             if (tab.HierarchyGroups.ByIndex(i).Id != groupId)
-
                 continue;
             from = i;
 
@@ -1081,7 +1060,6 @@ public partial class StageEditorPhase
         }
 
         if (from < 0 || from == targetIndex)
-
             return;
 
         PushUndoSnapshot();
@@ -1098,7 +1076,6 @@ public partial class StageEditorPhase
     private void CreateGroupFromSelection()
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         PushUndoSnapshot();
@@ -1127,7 +1104,6 @@ public partial class StageEditorPhase
         _ = _uiRevision.Value;
 
         if (_contextRow is not { } row || ActiveTab is not { } tab)
-
             return [];
 
         var rows = new List<MenuRowVm>();
@@ -1171,7 +1147,6 @@ public partial class StageEditorPhase
             onmousedown: e =>
             {
                 if (e.Button != MouseButton.Primary)
-
                     return;
                 _dismissedEditorOverlay = true;
                 RunMenuCommand(row);
@@ -1189,7 +1164,6 @@ public partial class StageEditorPhase
         CloseHierarchyContextMenu();
 
         if (ActiveTab is not { } tab)
-
             return;
 
         switch (row.Command)
@@ -1234,7 +1208,6 @@ public partial class StageEditorPhase
         _openEditorMenu.Value = null;
 
         if (row.Kind is not (HierarchyRowKind.Piece or HierarchyRowKind.Group))
-
             return;
 
         _contextRow = row;
@@ -1270,7 +1243,6 @@ public partial class StageEditorPhase
             onmousedown: e =>
             {
                 if (!_contextMenuOpen)
-
                     return;
                 _dismissedEditorOverlay = true;
                 CloseHierarchyContextMenu();
@@ -1432,14 +1404,15 @@ public partial class StageEditorPhase
                 paddingRight: 12
             )
         };
-        scroll.AddChild(Sx.View(
-            style: () => Sx.Styles(
-                width: 100.Percent(),
-                flexShrink: 0,
-                flexDirection: FlexDirection.Column,
-                gapRow: 8
-            ),
-            children:
+        scroll.AddChild(
+            Sx.View(
+                style: () => Sx.Styles(
+                    width: 100.Percent(),
+                    flexShrink: 0,
+                    flexDirection: FlexDirection.Column,
+                    gapRow: 8
+                ),
+                children:
             [
                 EditorShow(
                     () => ActiveTab?.ViewMode == StageEditorTab.ViewModeEnum.TopDown,
@@ -1447,7 +1420,8 @@ public partial class StageEditorPhase
                     () => HotkeySections(topDown: false)
                 )
             ]
-        ));
+            )
+        );
 
         return scroll;
     }
@@ -1462,26 +1436,32 @@ public partial class StageEditorPhase
             children: topDown
                 ?
                 [
-                    HotkeySection("CAMERA", [
-                        ("W A S D", "Pan"),
-                        ("Shift + W A S D", "Pan 3× faster"),
-                        ("Mouse wheel", "Zoom in / out"),
-                        ("Shift + mouse wheel", "Zoom 3× faster")
-                    ]),
+                    HotkeySection(
+                        "CAMERA",
+                        [
+                            ("W A S D", "Pan"),
+                            ("Shift + W A S D", "Pan 3× faster"),
+                            ("Mouse wheel", "Zoom in / out"),
+                            ("Shift + mouse wheel", "Zoom 3× faster")
+                        ]
+                    ),
                     SharedSelectionHotkeys(),
                     SharedEditHotkeys(),
                     SharedPlacementHotkeys()
                 ]
                 :
                 [
-                    HotkeySection("CAMERA", [
-                        ("W A S D", "Move"),
-                        ("Shift + W A S D", "Move 3× faster"),
-                        ("Space / Q", "Move up / down"),
-                        ("Right mouse drag", "Look around"),
-                        ("Mouse wheel", "Move closer / farther"),
-                        ("Shift + mouse wheel", "Move 3× faster")
-                    ]),
+                    HotkeySection(
+                        "CAMERA",
+                        [
+                            ("W A S D", "Move"),
+                            ("Shift + W A S D", "Move 3× faster"),
+                            ("Space / Q", "Move up / down"),
+                            ("Right mouse drag", "Look around"),
+                            ("Mouse wheel", "Move closer / farther"),
+                            ("Shift + mouse wheel", "Move 3× faster")
+                        ]
+                    ),
                     SharedSelectionHotkeys(),
                     SharedEditHotkeys(),
                     SharedPlacementHotkeys()
@@ -1489,35 +1469,44 @@ public partial class StageEditorPhase
         );
 
     private Node SharedSelectionHotkeys()
-        => HotkeySection("SELECTION", [
-            ("Left mouse", "Select / box select"),
-            ("Ctrl + left mouse", "Toggle selection"),
-            ("Shift + box select", "Add to selection"),
-            ("Drag gizmo", "Move / rotate selection"),
-            ("Shift + gizmo", "Snap rotate 15° / toggle grid")
-        ]);
+        => HotkeySection(
+            "SELECTION",
+            [
+                ("Left mouse", "Select / box select"),
+                ("Ctrl + left mouse", "Toggle selection"),
+                ("Shift + box select", "Add to selection"),
+                ("Drag gizmo", "Move / rotate selection"),
+                ("Shift + gizmo", "Snap rotate 15° / toggle grid")
+            ]
+        );
 
     private Node SharedEditHotkeys()
-        => HotkeySection("EDIT", [
-            ("Ctrl + C", "Copy selection"),
-            ("Ctrl + V", "Paste selection"),
-            ("Ctrl + Z", "Undo"),
-            ("Ctrl + Y / Ctrl + Shift + Z", "Redo"),
-            ("Delete", "Delete selection"),
-            ("Ctrl + S", "Save stage")
-        ]);
+        => HotkeySection(
+            "EDIT",
+            [
+                ("Ctrl + C", "Copy selection"),
+                ("Ctrl + V", "Paste selection"),
+                ("Ctrl + Z", "Undo"),
+                ("Ctrl + Y / Ctrl + Shift + Z", "Redo"),
+                ("Delete", "Delete selection"),
+                ("Ctrl + S", "Save stage")
+            ]
+        );
 
     private Node SharedPlacementHotkeys()
-        => HotkeySection("PLACEMENT", [
-            ("Left mouse", "Place part"),
-            ("Q / E", "Rotate −45° / +45°"),
-            ("Middle mouse", "Rotate +90°"),
-            ("Ctrl + mouse wheel", "Rotate 15°"),
-            ("Shift + mouse wheel", "Adjust height"),
-            ("R", "Reset rotation"),
-            ("G", "Toggle grid snap"),
-            ("Esc", "Cancel placement")
-        ]);
+        => HotkeySection(
+            "PLACEMENT",
+            [
+                ("Left mouse", "Place part"),
+                ("Q / E", "Rotate −45° / +45°"),
+                ("Middle mouse", "Rotate +90°"),
+                ("Ctrl + mouse wheel", "Rotate 15°"),
+                ("Shift + mouse wheel", "Adjust height"),
+                ("R", "Reset rotation"),
+                ("G", "Toggle grid snap"),
+                ("Esc", "Cancel placement")
+            ]
+        );
 
     private Node HotkeySection(string title, (string Key, string Action)[] rows)
         => Sx.View(
@@ -1590,7 +1579,6 @@ public partial class StageEditorPhase
     private void SetViewMode(StageEditorTab.ViewModeEnum mode)
     {
         if (ActiveTab is not { } tab || tab.ViewMode == mode)
-
             return;
         tab.ViewMode = mode;
         UpdateCameraPosition();
@@ -1602,7 +1590,6 @@ public partial class StageEditorPhase
         _ = _uiRevision.Value;
 
         if (ActiveTab is not { } tab)
-
             return "";
 
         var snap = _snapEnabled ? "Snap: ON" : "Snap: OFF";
@@ -1823,7 +1810,6 @@ public partial class StageEditorPhase
                 if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
                     || !float
                     .IsFinite(parsed))
-
                     return;
                 set(parsed);
                 Touch();
@@ -1887,7 +1873,6 @@ public partial class StageEditorPhase
     private void DeleteSelection()
     {
         if (ActiveTab is not { } tab || tab.Stage is null)
-
             return;
 
         PushUndoSnapshot();
@@ -1899,7 +1884,6 @@ public partial class StageEditorPhase
                 var piece = tab.ScenePieces.GetValueOrDefault(id);
 
                 if (piece is null)
-
                     continue;
                 tab.Stage.Pieces.Remove(piece.Obj);
                 tab.ScenePieces.Remove(piece);
@@ -2071,7 +2055,6 @@ public partial class StageEditorPhase
             if (query.Length > 0
                 && !name.Contains(query, StringComparison.OrdinalIgnoreCase)
                 && !displayName.Contains(query, StringComparison.OrdinalIgnoreCase))
-
                 continue;
 
             var category = RadpackReader.IsArchiveId(name) ? OnlinePartsCategory
@@ -2080,7 +2063,6 @@ public partial class StageEditorPhase
                   || name.StartsWith("vendor/", StringComparison.OrdinalIgnoreCase) ? 2 : 3;
 
             if (_partsCategory != 0 && category != _partsCategory)
-
                 continue;
 
             result.Add((i, part));
@@ -2118,22 +2100,23 @@ public partial class StageEditorPhase
                 // outline has to be absent rather than zero-width.
                 var swapping = swapTarget();
 
-                return PartTileStyle.Over(Sx.Styles(
-                    backgroundColor: active() ? new Color(55, 90, 150, 220)
+                return PartTileStyle.Over(
+                    Sx.Styles(
+                        backgroundColor: active() ? new Color(55, 90, 150, 220)
                         : hovered.Value ? new Color(39, 66, 108) : PartTileStyle.BackgroundColor,
-                    borderTop: swapping ? 2 : 0,
-                    borderBottom: swapping ? 2 : 0,
-                    borderLeft: swapping ? 2 : 0,
-                    borderRight: swapping ? 2 : 0,
-                    borderColor: swapping ? new Color(255, 190, 30) : null
-                ));
+                        borderTop: swapping ? 2 : 0,
+                        borderBottom: swapping ? 2 : 0,
+                        borderLeft: swapping ? 2 : 0,
+                        borderRight: swapping ? 2 : 0,
+                        borderColor: swapping ? new Color(255, 190, 30) : null
+                    )
+                );
             },
             onmouseenter: _ => hovered.Value = true,
             onmouseleave: _ => hovered.Value = false,
             onmousedown: e =>
             {
                 if (e.Button != MouseButton.Primary)
-
                     return;
 
                 if (_isSwapMode)
@@ -2216,7 +2199,6 @@ public partial class StageEditorPhase
         var index = _availableParts.IndexOf(part);
 
         if (index < 0)
-
             return;
 
         _pendingPlacementPartIndex = index;
@@ -2326,7 +2308,6 @@ public partial class StageEditorPhase
         protected override void RenderContent(System.Numerics.Vector2 position, System.Numerics.Vector2 size)
         {
             if (_requested)
-
                 return;
 
             _requested = true;
@@ -2341,7 +2322,6 @@ public partial class StageEditorPhase
     private void SwapSelection(Rad3d replacement)
     {
         if (ActiveTab is not { } tab || tab.ActivePieceId < 0)
-
             return;
 
         PushUndoSnapshot();
@@ -2397,7 +2377,6 @@ public partial class StageEditorPhase
     private void OpenStageCode()
     {
         if (_stageCode.Value is not null || ActiveTab is not { } tab || BuildStageText() is not { } serialized)
-
             return;
 
         _codeDocument = tab;
@@ -2411,7 +2390,6 @@ public partial class StageEditorPhase
     private void HideStageCode()
     {
         if (_savingStageCode.Value)
-
             return;
 
         _stageCode.Value = null;
@@ -2436,7 +2414,6 @@ public partial class StageEditorPhase
                     onchange: text =>
                     {
                         if (_codeDocument is not { } tab)
-
                             return;
                         tab.CodeDraft = text;
                         _stageCodeError.Value = null;
@@ -2456,7 +2433,8 @@ public partial class StageEditorPhase
                             ),
                             EditorText(
                                 style: () => Sx.TextStyles(fontSize: 11, foregroundColor: new Color(255, 200, 100)),
-                                text: () => _savingStageCode.Value ? "SAVING…" : _codeDocument?.CodeDraft is not null ? "MODIFIED" : ""
+                                text: () => _savingStageCode.Value ? "SAVING…" : _codeDocument
+                                    ?.CodeDraft is not null ? "MODIFIED" : ""
                             ),
                             ActionButton("SAVE", () => SaveStageCode(preview: false)),
                             ActionButton("SAVE & PREVIEW", () => SaveStageCode(preview: true)),
@@ -2497,10 +2475,13 @@ public partial class StageEditorPhase
                     value => { _newStageName = value; Touch(); },
                     () => "Stage name (optional for Archive imports)"
                 ),
-                Sx.Show(Observe(() => !string.IsNullOrWhiteSpace(_newStageName)), () => EditorText(
-                    style: () => Sx.TextStyles(fontSize: 11),
-                    text: () => $"File: {ConvertStageNameToFilename(_newStageName)}.txt"
-                )),
+                Sx.Show(
+                    Observe(() => !string.IsNullOrWhiteSpace(_newStageName)),
+                    () => EditorText(
+                        style: () => Sx.TextStyles(fontSize: 11),
+                        text: () => $"File: {ConvertStageNameToFilename(_newStageName)}.txt"
+                    )
+                ),
                 EditorText(
                     style: () => Sx.TextStyles(fontSize: 12, foregroundColor: new Color(140, 166, 202)),
                     text: () => "Starting road"
@@ -2521,7 +2502,6 @@ public partial class StageEditorPhase
                     () =>
                     {
                         if (string.IsNullOrWhiteSpace(_newStageName))
-
                             return;
                         var start = _newStageStartPartIndex > 0 ? _newStageStartPartOptions[_newStageStartPartIndex] : null;
                         CreateEmptyStage(_newStageName, start);
@@ -2607,7 +2587,6 @@ public partial class StageEditorPhase
     private void OpenStagePublishing()
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         if (tab.CodeDraft is not null)
@@ -2641,7 +2620,6 @@ public partial class StageEditorPhase
     private NFMWorldLibrary.StageLoader? SnapshotActiveStage(string name)
     {
         if (ActiveTab is not { } tab || BuildStageText() is not { } serialized)
-
             return null;
 
         var id = "user/" + ConvertStageNameToFilename(name);

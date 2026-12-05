@@ -91,7 +91,6 @@ public sealed class ReplayViewerPhase : BaseStageRenderingPhase
     protected override void OnStageLoaded()
     {
         if (_state.MissingContent.Value)
-
             return;
         CurrentStage!.SetCars(CarsInRace);
         ApplyFrame(0);
@@ -124,7 +123,6 @@ public sealed class ReplayViewerPhase : BaseStageRenderingPhase
     private void TogglePlay()
     {
         if (_state.MissingContent.Value)
-
             return;
 
         if (!_playing && _frame >= _totalFrames - 1)
@@ -140,7 +138,6 @@ public sealed class ReplayViewerPhase : BaseStageRenderingPhase
     private void Restart()
     {
         if (_state.MissingContent.Value)
-
             return;
 
         _frame = 0;
@@ -153,7 +150,6 @@ public sealed class ReplayViewerPhase : BaseStageRenderingPhase
     private void Step(int delta)
     {
         if (_state.MissingContent.Value)
-
             return;
 
         _playing = false;
@@ -164,7 +160,6 @@ public sealed class ReplayViewerPhase : BaseStageRenderingPhase
     private void Seek(double frame)
     {
         if (_state.MissingContent.Value)
-
             return;
 
         _frame = (int)Math.Clamp(frame, 0, _totalFrames - 1);
@@ -191,7 +186,6 @@ public sealed class ReplayViewerPhase : BaseStageRenderingPhase
     private void ApplyFrame(int index)
     {
         if (_car is null || index < 0 || index >= _totalFrames)
-
             return;
 
         _replay.DemoData.GetEntry(index).ApplyToCar(_car);
@@ -211,10 +205,8 @@ public sealed class ReplayViewerPhase : BaseStageRenderingPhase
     public override void GameTick()
     {
         if (CurrentStage is null)
-
             return;
         if (_state.MissingContent.Value)
-
             return;
 
         if (_playing && _totalFrames > 0)
@@ -249,7 +241,6 @@ public sealed class ReplayViewerPhase : BaseStageRenderingPhase
         base.KeyPressed(key, imguiWantsKeyboard, keys);
 
         if (imguiWantsKeyboard || _state.MissingContent.Value)
-
             return;
 
         switch (key)

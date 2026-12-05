@@ -72,7 +72,6 @@ public sealed class MenuCameraDirector
     private bool TryCarActionShot(BackendStage stage)
     {
         if (stage.Checkpoints.Count == 0)
-
             return false;
         var finalCheckpoint = stage.Nodes.IndexOf(stage.Checkpoints[stage.Checkpoints.Count - 1]);
         var roads = _survey.Roads.Concat(_survey.Cruises)
@@ -82,7 +81,6 @@ public sealed class MenuCameraDirector
             ).ToArray();
 
         if (roads.Length == 0)
-
             return false;
 
         for (var attempt = 0; attempt < 24; attempt++)
@@ -102,7 +100,6 @@ public sealed class MenuCameraDirector
             }
 
             if (!IsPathClear())
-
                 continue;
             SetGaze(road.Direction, 10, 14, (_random.NextSingle() - 0.5f) * 4);
             CarActionRoad = road;
@@ -122,7 +119,6 @@ public sealed class MenuCameraDirector
             : _survey.Cruises;
 
         if (roads.Count == 0)
-
             return false;
 
         for (var attempt = 0; attempt < 20; attempt++)
@@ -144,7 +140,6 @@ public sealed class MenuCameraDirector
             }
 
             if (_positions.Any(position => !_survey.InCourse(position)) || !IsPathClear())
-
                 continue;
             SetGaze(
                 kind == 1 ? -road.Direction : road.Direction,
@@ -310,7 +305,6 @@ public sealed class MenuCameraDirector
         for (var i = 0; i < _positions.Length; i++)
         {
             if (!_survey.IsClear(_positions[i], _positions[Math.Max(0, i - 1)], 250))
-
                 return false;
         }
 
@@ -400,7 +394,6 @@ public sealed class MenuCameraDirector
                     var start = target + new Vector3(MathF.Cos(heading) * 8000, -3000, MathF.Sin(heading) * 8000);
 
                     if (_stage != null && !_survey.IsClear(start, position, 150))
-
                         continue;
                     _arrivalStart = start;
 

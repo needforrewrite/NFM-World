@@ -836,7 +836,6 @@ public class BrowserConsoleLoggerProvider : ILoggerProvider
         )
         {
             if (!IsEnabled(logLevel))
-
                 return;
 
             Console.WriteLine($"[{logLevel}] {categoryName}: {formatter(state, exception)}");

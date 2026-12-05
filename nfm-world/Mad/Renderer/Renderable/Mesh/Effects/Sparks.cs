@@ -156,7 +156,6 @@ public class Sparks : IDisposable, IImmediateRenderElement
         if (_sparkCount == 0)
         {
             // Fast exit if no sparks are active
-
             return;
         }
 
@@ -251,7 +250,6 @@ public class Sparks : IDisposable, IImmediateRenderElement
                 if (lineLenSq < 0.01f)
                 {
                     // Console.WriteLine("Degenerate line!!!");
-
                     continue;
                 }
 
@@ -308,7 +306,6 @@ public class Sparks : IDisposable, IImmediateRenderElement
     public void Render(ICommandBuffer cb, Camera camera, Lighting? _)
     {
         if (_vertexCount == 0 || _triangleCount == 0)
-
             return;
 
         if (_dirty)

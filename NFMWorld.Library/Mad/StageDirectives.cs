@@ -23,9 +23,9 @@ public enum StartAxis : byte
 /// </summary>
 [TightPackable(GenerateType.VersionTolerant), PluginVisible]
 public partial record StageStart(
-    [property: TightPackOrder(0), PluginVisible] StartAxis Axis,
-    [property: TightPackOrder(1), PluginVisible] int PlayerCount,
-    [property: TightPackOrder(2), PluginVisible] float[] Values
+    [property: TightPackOrder(0), PluginVisible, AffectsGameplay] StartAxis Axis,
+    [property: TightPackOrder(1), PluginVisible, AffectsGameplay] int PlayerCount,
+    [property: TightPackOrder(2), PluginVisible, AffectsGameplay] float[] Values
 );
 
 /// <summary>

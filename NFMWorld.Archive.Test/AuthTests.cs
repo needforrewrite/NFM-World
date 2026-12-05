@@ -44,6 +44,7 @@ public class PasswordHasherTests
 public class UsernamePolicyTests
 {
     [TestMethod]
+    [DataRow("ab")]
     [DataRow("alice")]
     [DataRow("Alice_99")]
     public void TryValidate_AcceptsOrdinaryNames(string name)
@@ -51,7 +52,7 @@ public class UsernamePolicyTests
 
     [TestMethod]
     [DataRow("")]
-    [DataRow("ab")]
+    [DataRow("a")]
     public void TryValidate_RejectsShortNames(string name)
         => Assert.IsFalse(UsernamePolicy.TryValidate(name, out _));
 
@@ -75,12 +76,14 @@ public class UsernamePolicyTests
 public class AuthEndpointTests
 {
     [TestMethod]
-    public async Task Register_ThenMe_ReturnsTheAccount()
+    [DataRow("alice")]
+    [DataRow("ab")]
+    public async Task Register_ThenMe_ReturnsTheAccount(string username)
     {
         using var factory = new ArchiveAppFactory();
         using var client = factory.CreateClient();
 
-        var register = await client.PostAsJsonAsync("/auth/register", ArchiveAppFactory.Registration("alice"));
+        var register = await client.PostAsJsonAsync("/auth/register", ArchiveAppFactory.Registration(username));
         Assert.AreEqual(HttpStatusCode.OK, register.StatusCode, await register.Content.ReadAsStringAsync());
 
         var body = await register.Content.ReadFromJsonAsync<JsonElement>();
@@ -92,7 +95,7 @@ public class AuthEndpointTests
         Assert.AreEqual(HttpStatusCode.OK, me.StatusCode);
 
         var account = await me.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.AreEqual("alice", account.GetProperty("username").GetString());
+        Assert.AreEqual(username, account.GetProperty("username").GetString());
     }
 
     [TestMethod]

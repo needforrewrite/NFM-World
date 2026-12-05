@@ -197,7 +197,6 @@ public class NonSynchronizedObservableCollection<T> : Collection<T>, INonSynchro
             NotifyCollectionChangedEventHandler<T>? handler = CollectionChanged;
 
             if (handler is { HasSingleTarget: false })
-
                 throw new InvalidOperationException("Cannot modify the collection during a CollectionChanged event.");
         }
     }

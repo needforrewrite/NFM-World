@@ -45,7 +45,6 @@ public class StageSelectPhase : StageSelectionPhase
         _stageNames = MenuPreferences.GetStageNames(VFS);
 
         if (_allStages.Length == 0)
-
             throw new DirectoryNotFoundException(
                 "No playable stages were found in data/stages. Check that the game assets are installed."
             );
@@ -116,7 +115,6 @@ public class StageSelectPhase : StageSelectionPhase
     private string StageLabel(string stageId)
     {
         if (_stageNames.TryGetValue(stageId, out var name))
-
             return name;
 
         var slash = stageId.LastIndexOf('/');
@@ -127,7 +125,6 @@ public class StageSelectPhase : StageSelectionPhase
     private void SetOnlineSource(bool online)
     {
         if (_state.OnlineSource.Value == online)
-
             return;
 
         _onlineCancellation?.Cancel();
@@ -172,7 +169,6 @@ public class StageSelectPhase : StageSelectionPhase
             await LoadingWork.NextFrame;
 
             if (generation != _onlineGeneration)
-
                 return;
 
             var options = page.Items
@@ -193,7 +189,6 @@ public class StageSelectPhase : StageSelectionPhase
             await LoadingWork.NextFrame;
 
             if (generation != _onlineGeneration)
-
                 return;
 
             _state.Stages.Value = [];
@@ -210,7 +205,6 @@ public class StageSelectPhase : StageSelectionPhase
     private void SelectCollection(string collection)
     {
         if (_state.OnlineSource.Value || _state.Collection.Value == collection)
-
             return;
 
         _state.Collection.Value = collection;
@@ -228,7 +222,6 @@ public class StageSelectPhase : StageSelectionPhase
         var option = _state.Stages.Value.FirstOrDefault(stage => stage.Id == stageId);
 
         if (option is null)
-
             return;
 
         _state.Selected.Value = stageId;
@@ -236,7 +229,6 @@ public class StageSelectPhase : StageSelectionPhase
         _state.Status.Value = "";
 
         if (stageId == _loadedStage && !IsStageLoading)
-
             return;
         _state.DescriptionLines.Value = [];
 
@@ -272,7 +264,6 @@ public class StageSelectPhase : StageSelectionPhase
     private void Confirm()
     {
         if (!_state.ConfirmEnabled.Value || IsStageLoading)
-
             return;
 
         var selected = _state.Selected.Value;
@@ -297,7 +288,6 @@ public class StageSelectPhase : StageSelectionPhase
     private void RefreshStages(bool loadPreview)
     {
         if (_state.OnlineSource.Value)
-
             return;
 
         var query = _state.Search.Value.Trim();
@@ -313,7 +303,6 @@ public class StageSelectPhase : StageSelectionPhase
         _state.Stages.Value = stages;
 
         if (!loadPreview)
-
             return;
 
         if (stages.Length == 0)
@@ -339,7 +328,6 @@ public class StageSelectPhase : StageSelectionPhase
         base.GameTick();
 
         if (_state.DescriptionLines.Value.Count == 0)
-
             return;
 
         // A slow bob; the briefing is meant to hover over the course, not sit on it.
@@ -352,7 +340,6 @@ public class StageSelectPhase : StageSelectionPhase
         base.KeyPressed(key, imguiWantsKeyboard, keys);
 
         if (imguiWantsKeyboard)
-
             return;
 
         StageSelectView.HandlePreviewKey(_state, _actions, key);

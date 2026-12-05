@@ -1,0 +1,102 @@
+@using NFMWorld.Archive.Data
+@model NFMWorld.Archive.Pages.AssetDetailModel
+@{
+    var asset = Model.Asset!;
+    var assetUrl = $"/asset/{asset.Id}";
+}
+
+<section id="comments" aria-labelledby="comments-heading" tabindex="-1">
+    <div class="section-toolbar">
+        <h2 id="comments-heading">Comments</h2>
+        @if (Model.CanManageComments)
+        {
+            <form method="post" asp-page="/AssetDetail" asp-page-handler="ToggleComments" asp-route-id="@asset.Id">
+                <button type="submit" class="secondary outline">
+                    @(asset.CommentsEnabled ? "Disable comments" : "Enable comments")
+                </button>
+            </form>
+        }
+    </div>
+
+    @if (Model.CommentMessage is { } message)
+    {
+        <p role="status">@message</p>
+    }
+
+    @if (!asset.CommentsEnabled)
+    {
+        <p class="muted">Comments are disabled.</p>
+    }
+    else if (!Model.IsSignedIn)
+    {
+        var returnUrl = Uri.EscapeDataString($"{Context.Request.Path}{Context.Request.QueryString}#comments");
+        <p class="muted"><a href="/account/login?returnUrl=@returnUrl">Sign in</a> to comment.</p>
+    }
+
+    @if (Model.Thread is { } threadId && (asset.CommentsEnabled || Model.CanManageComments))
+    {
+        <nav class="comment-thread-nav" aria-label="Comment thread">
+            <a href="@assetUrl#comments">All comments</a>
+            @if (Model.CommentsAfter is not null || Model.FocusedCommentId is { } focused && focused != threadId)
+            {
+                <a href="@assetUrl?thread=@threadId#comments">Newest replies</a>
+            }
+        </nav>
+    }
+    else if (Model.CanComment)
+    {
+        <form method="post" asp-page="/AssetDetail" asp-page-handler="Comment" asp-route-id="@asset.Id"
+              class="archive-form comment-form">
+            <label>
+                Add a comment
+                <textarea asp-for="CommentBody" rows="3" maxlength="@AssetSocial.MaxCommentLength" required></textarea>
+            </label>
+            <button type="submit">Post comment</button>
+        </form>
+    }
+
+    @if (asset.CommentsEnabled && Model.CommentThreads.Count == 0)
+    {
+        <p class="muted">@(Model.Thread is null ? "No comments yet." : "This thread is unavailable.")</p>
+    }
+
+    @if (Model.CommentThreads.Count > 0)
+    {
+        <div class="comment-list">
+            @foreach (var thread in Model.CommentThreads)
+            {
+                var threadUrl = $"{assetUrl}?thread={thread.Root.Comment.Id}";
+                <div class="comment-thread">
+                    <partial name="_AssetComment" model="thread.Root" />
+                    @if (thread.Replies.Count > 0)
+                    {
+                        <div class="comment-replies" role="group" aria-label="Replies">
+                            @foreach (var reply in thread.Replies)
+                            {
+                                <partial name="_AssetComment" model="reply" />
+                            }
+                            @if (thread.EarlierReplyCursor is { } earlier)
+                            {
+                                <p class="comment-pager">
+                                    @if (Model.Thread is null)
+                                    {
+                                        <a href="@threadUrl#comments">View all replies</a>
+                                    }
+                                    else
+                                    {
+                                        <a href="@threadUrl&commentsAfter=@earlier#comments">Earlier replies</a>
+                                    }
+                                </p>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+
+    @if (Model.NextCommentCursor is { } next)
+    {
+        <p class="comment-pager"><a href="@assetUrl?commentsAfter=@next#comments">Older comments</a></p>
+    }
+</section>

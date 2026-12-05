@@ -12,6 +12,7 @@
 const host = document.getElementById('preview-host');
 const supplement = document.getElementById('preview-supplement');
 const columns = document.getElementById('page-columns');
+const pageSupplement = document.getElementById('page-supplement');
 
 let frame = host.querySelector('iframe');
 
@@ -100,9 +101,64 @@ function adopt(nextHost) {
     else create({ ...request, url: src });
 }
 
+let hoverArt = null;
+let hoverTimer = null;
+
+function positionHoverPreview() {
+    if (!hoverArt || !host.classList.contains('hover-preview')) return;
+    const rect = hoverArt.getBoundingClientRect();
+    Object.assign(host.style, {
+        left: `${rect.left}px`, top: `${rect.top}px`,
+        width: `${rect.width}px`, height: `${rect.height}px`
+    });
+}
+
+function clearHoverPreview() {
+    clearTimeout(hoverTimer);
+    hoverArt = null;
+    if (!host.classList.contains('hover-preview')) return;
+    host.classList.remove('hover-preview', 'visible');
+    host.removeAttribute('style');
+    host.hidden = true;
+    pending = null;
+}
+
+document.addEventListener('mouseover', event => {
+    const art = event.target.closest?.('.browse-art[data-hover-preview]');
+    if (!art || !art.dataset.hoverPreview || art === hoverArt) return;
+    clearHoverPreview();
+    hoverArt = art;
+    hoverTimer = setTimeout(() => {
+        if (hoverArt !== art || !art.isConnected) return;
+        const url = new URL(art.dataset.hoverPreview, document.baseURI);
+        const request = {
+            type: 'preview', url: url.href,
+            hash: url.searchParams.get('hash') ?? '',
+            mode: url.searchParams.get('preview') ?? '',
+            archive: url.searchParams.get('archive') ?? '',
+            title: `3D preview of ${art.closest('.browse-card')?.querySelector('.browse-name')?.textContent ?? 'asset'}`
+        };
+        host.classList.add('hover-preview');
+        positionHoverPreview();
+        host.hidden = false;
+        if (frame) show(request);
+        else create(request);
+        if (ready) requestAnimationFrame(() => {
+            if (hoverArt === art) host.classList.add('visible');
+        });
+    }, 2500);
+});
+
+document.addEventListener('mouseout', event => {
+    if (hoverArt && !hoverArt.contains(event.relatedTarget)) clearHoverPreview();
+});
+addEventListener('scroll', positionHoverPreview, true);
+addEventListener('resize', positionHoverPreview);
+
+
 let latest = 0;
 
-async function navigate(url, push) {
+async function navigate(url, push, restoreState) {
     const token = ++latest;
 
     let next;
@@ -124,10 +180,11 @@ async function navigate(url, push) {
     if (token !== latest) return false;
 
     const nextMain = next.getElementById('main-content');
+    const nextSupplement = next.getElementById('page-supplement');
     const nextHeader = next.querySelector('header.site-header');
     const main = document.getElementById('main-content');
     const header = document.querySelector('header.site-header');
-    if (!nextMain || !nextHeader || !main || !header) {
+    if (!nextMain || !nextSupplement || !nextHeader || !main || !header) {
         location.assign(url);
         return false;
     }
@@ -135,16 +192,29 @@ async function navigate(url, push) {
     // innerHTML does not run scripts, so a page that brings its own (the sign-in page's Turnstile
     // widget) needs the real thing. Asked of the document rather than marked on each link: a page
     // that grows a script keeps working without anyone remembering this file.
-    if (nextMain.querySelector('script')) {
+    if (nextMain.querySelector('script') || nextSupplement.querySelector('script')) {
         location.assign(url);
         return false;
     }
 
+    const stageListScrollTop = main.querySelector('.tt-stage-list')?.scrollTop ?? 0;
+    const stageQuery = main.querySelector('#tt-query')?.defaultValue;
+    const previousScrollY = scrollY;
+
+    clearHoverPreview();
     adopt(next.getElementById('preview-host'));
 
     main.querySelector('.asset-soundtrack audio')?.pause();
     main.innerHTML = nextMain.innerHTML;
+    pageSupplement.innerHTML = nextSupplement.innerHTML;
+    pageSupplement.hidden = nextSupplement.hidden;
     document.title = next.title;
+
+    const stageList = main.querySelector('.tt-stage-list');
+    if (stageList) {
+        const sameStageQuery = main.querySelector('#tt-query')?.defaultValue === stageQuery;
+        stageList.scrollTop = restoreState?.stageListScrollTop ?? (sameStageQuery ? stageListScrollTop : 0);
+    }
 
     // The tab highlight is server-rendered, so copy it across rather than rebuilding the header -
     // rebuilding would re-create the sign-out form, and any focus in it, on every click.
@@ -155,10 +225,12 @@ async function navigate(url, push) {
     }
 
     if (push) {
-        history.replaceState({ ...history.state, scrollY: scrollY }, '');
-        history.pushState({ url, scrollY: 0 }, '', url);
-        main.focus({ preventScroll: true });
-        scrollTo(0, 0);
+        history.replaceState({ ...history.state, scrollY: previousScrollY, stageListScrollTop }, '');
+        history.pushState({ url, scrollY: 0, stageListScrollTop: stageList?.scrollTop ?? 0 }, '', url);
+        const target = document.getElementById(new URL(url).hash.slice(1));
+        (target ?? main).focus({ preventScroll: true });
+        if (target) target.scrollIntoView();
+        else scrollTo(0, 0);
     }
 
     return true;
@@ -173,6 +245,7 @@ addEventListener('message', event => {
 
     ready = true;
     if (pending) deliver(pending);
+    if (hoverArt && host.classList.contains('hover-preview')) host.classList.add('visible');
 });
 
 document.addEventListener('error', event => {
@@ -182,9 +255,56 @@ document.addEventListener('error', event => {
     }
 }, true);
 
+async function submitRating(form, value) {
+    if (form.hasAttribute('aria-busy')) return;
+
+    const body = new FormData(form);
+    body.set('value', value);
+    const status = form.parentElement.querySelector('[role="status"]');
+    status.textContent = '';
+    form.setAttribute('aria-busy', 'true');
+
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST',
+            headers: { Accept: 'application/json' },
+            body
+        });
+        const rating = await response.json();
+        if (!form.isConnected) return;
+
+        status.textContent = rating.message;
+        if (!response.ok) return;
+
+        for (const button of form.querySelectorAll('button[name="value"]')) {
+            const selected = Number(button.value) === rating.viewerVote;
+            button.setAttribute('aria-pressed', String(selected));
+            button.classList.toggle('secondary', !selected);
+            button.classList.toggle('outline', !selected);
+        }
+
+        const summary = document.querySelector('.rating-summary');
+        const stars = summary.querySelector('.asset-rating-stars');
+        stars.setAttribute('aria-label', rating.ratingLabel);
+        stars.title = rating.countLabel;
+        stars.querySelector('.asset-rating-stars-fill').style.width = `${rating.ratingPercent}%`;
+        summary.querySelector('[data-rating-count]').textContent = rating.countLabel;
+    } catch {
+        status.textContent = 'Could not update your rating.';
+    } finally {
+        form.removeAttribute('aria-busy');
+    }
+}
+
 document.addEventListener('submit', event => {
     const form = event.target;
     if (event.defaultPrevented || !(form instanceof HTMLFormElement)) return;
+
+    if (form.matches('[data-asset-rating]') && event.submitter?.name === 'value') {
+        event.preventDefault();
+        submitRating(form, event.submitter.value);
+        return;
+    }
 
     const { assetConfirmation, assetName } = form.dataset;
     let prompt;
@@ -236,7 +356,7 @@ addEventListener('click', event => {
 });
 
 addEventListener('popstate', async event => {
-    if (!await navigate(location.href, false)) return;
+    if (!await navigate(location.href, false, event.state)) return;
 
     // The scroll the entry was left at. Manual restoration, because the document that recorded it
     // is gone by the time the browser would restore it.

@@ -67,14 +67,12 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         var creator = players.Get(creatorclientIndex);
 
         if (creator is null || !MultiplayerContentPolicy.IsAcceptedGamemode(gamemode))
-
             return null;
 
         var parameters = gamemodeParameters is null ? new Dictionary<string, string>() : new(gamemodeParameters);
         var restriction = MultiplayerCarRestriction.Find(parameters.GetValueOrDefault(MultiplayerCarRestriction.RuleName));
 
         if (restriction is null)
-
             return null;
 
         maxPlayers = (byte)Math.Clamp((int)maxPlayers, 2, MatchGameplayInfo.MaxPlayers);
@@ -82,7 +80,6 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         var botCar = botCount > 0 ? restriction.PickBotCar() : MultiplayerContentPolicy.DefaultCar;
 
         if (botCar is null)
-
             return null;
 
         parameters[MultiplayerCarRestriction.RuleName] = restriction.Id;
@@ -111,7 +108,6 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
             creator.InSession = (0, session.Id);
 
             if (!_sessions.TryAdd(session.Id, session))
-
                 return null;
 
             return session;
@@ -127,7 +123,6 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         var player = players.Get(clientIndex);
 
         if (player is null)
-
             return (null, null);
 
         // Two joins arriving at once must not both take the same free slot.
@@ -135,19 +130,16 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         lock (_lock)
         {
             if (player.Banned || player.IsInGame)
-
                 return (null, null);
 
             // Already in it: re-leaving would end a session that only this player is in.
 
             if (player.InSession is { } already && already.SessionIndex == sessionId)
-
                 return (_sessions.TryGetValue(sessionId, out var joinedCurrent) ? joinedCurrent : null, null);
 
             if (!_sessions.TryGetValue(sessionId, out var target)
                 || target.State != SessionState.NotStarted
                 || !HasOpenSlot(target))
-
                 return (null, null);
 
             if (inviteId != Guid.Empty)
@@ -155,11 +147,9 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
                 if (!target.Invites.TryGetValue(player.AccountId, out var invite)
                     || invite.Id != inviteId
                     || invite.ExpiresAtUnixMs <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
-
                     return (null, null);
             }
             else if (target.RemovedAccounts.ContainsKey(player.AccountId))
-
                 return (null, null);
 
             GameSession? leftSession = null;
@@ -189,7 +179,6 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         var player = players.Get(clientIndex);
 
         if (player is null)
-
             return null;
 
         lock (_lock)
@@ -197,7 +186,6 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
             if (player.InSession is not { } current
                 || current.SessionIndex != sessionId
                 || !_sessions.TryGetValue(sessionId, out var session))
-
                 return null;
 
             RemovePlayer(session, player);
@@ -215,7 +203,6 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         lock (_lock)
         {
             if (player.InSession is not { } current || !_sessions.TryGetValue(current.SessionIndex, out var session))
-
                 return null;
 
             RemovePlayer(session, player);
@@ -273,14 +260,12 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         // about to fail and be put back to NotStarted, and a running one keeps a live owner.
 
         if (session.Players.Values.Contains(session.CreatorId))
-
             return;
 
         var successorId = session.Players.OrderBy(slot => slot.Key).First().Value;
         var successor = players.Get(successorId);
 
         if (successor is null)
-
             return;
 
         session.CreatorId = successor.Id;
@@ -310,7 +295,6 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
             if (playerId == Guid.Empty
                 || OpenGameOwnedBy(clientIndex, sessionId) is not { } session
                 || session.CreatorId == playerId)
-
                 return false;
 
             if (players.Get(playerId) is { AccountId: > 0, InSession: { } current } player
@@ -328,7 +312,6 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
             var bot = session.Bots.FirstOrDefault(slot => slot.Value.Id == playerId);
 
             if (bot.Value.Id != playerId)
-
                 return false;
 
             var bots = new Dictionary<byte, ServerSidePlayerInfo>(session.Bots);
@@ -349,7 +332,6 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
                 || players.Get(playerId) is not { IsAuthenticated: true, AccountId: > 0, Banned: false } player
                 || player.InSession?.SessionIndex
                 == sessionId)
-
                 return null;
 
             var now = DateTimeOffset.UtcNow;
@@ -374,25 +356,21 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
                 || value is null
                 || !session.GamemodeParameters.TryGetValue(name, out var current)
                 || current == value)
-
                 return false;
 
             if (name == MultiplayerCarRestriction.RuleName)
             {
                 if (MultiplayerCarRestriction.Find(value) is not { } restriction)
-
                     return false;
 
                 value = restriction.Id;
 
                 if (current == value)
-
                     return false;
 
                 if (session.Bots.Count > 0)
                 {
                     if (restriction.PickBotCar() is not { } botCar)
-
                         return false;
 
                     session.Bots = session.Bots.ToDictionary(slot => slot.Key, slot => slot.Value with { CarName = botCar });
@@ -415,13 +393,11 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         {
             if (OpenGameOwnedBy(clientIndex, sessionId) is not { } session
                 || !session.Players.Values.All(session.ReadyPlayers.Contains))
-
                 return false;
 
             var participants = session.Players.Values.Select(players.Get).ToArray();
 
             if (participants.Any(participant => participant is null or { Banned: true }))
-
                 return false;
 
             foreach (var participant in participants)
@@ -466,7 +442,6 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
                     var player = players.Get(id);
 
                     if (player is null)
-
                         continue;
                     player.InSession = null;
                     player.IsInGame = false;
@@ -499,7 +474,6 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
                             && session.ClosesAtUnixMs <= now;
 
             if (!empty && !expired && !abandoned)
-
                 continue;
 
             foreach (var playerId in session.Players.Values)
@@ -507,7 +481,6 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
                 var player = players.Get(playerId);
 
                 if (player?.InSession?.SessionIndex != id)
-
                     continue;
                 player.InSession = null;
                 player.IsInGame = false;
@@ -540,12 +513,11 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         lock (_lock)
         {
             if (player is null || player.Banned || player.InSession?.SessionIndex != sessionId
-                || !_sessions.TryGetValue(sessionId, out var session) || session.State != SessionState.NotStarted)
-
+                || !_sessions.TryGetValue(sessionId, out var session)
+                || session.State != SessionState.NotStarted)
                 return false;
 
             if (!isReady)
-
                 return session.ReadyPlayers.Remove(player.Id);
 
             var restriction = MultiplayerCarRestriction.Find(
@@ -562,7 +534,8 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         lock (_lock)
         {
             var vehicle = MultiplayerContentPolicy.CoerceCar(identity.SelectedVehicle);
-            if (vehicle != player.Vehicle && player.InSession is { } membership
+            if (vehicle != player.Vehicle
+                && player.InSession is { } membership
                 && _sessions.TryGetValue(membership.SessionIndex, out var session))
                 session.ReadyPlayers.Remove(player.Id);
 
@@ -578,7 +551,6 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         lock (_lock)
         {
             if (!_sessions.TryGetValue(sessionId, out var session) || session.State != SessionState.Started)
-
                 return [];
 
             var clients = new List<uint>();
@@ -586,7 +558,6 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
             foreach (var id in session.Players.Values)
             {
                 if (players.Get(id) is not { } player)
-
                     continue;
 
                 player.IsInGame = false;

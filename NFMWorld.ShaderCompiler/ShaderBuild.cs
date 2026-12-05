@@ -62,7 +62,6 @@ public static class ShaderBuild
         var techniques = TechniqueParser.Parse(source, path);
 
         if (techniques.Count == 0)
-
             throw new InvalidOperationException($"{path}: no technique is declared - nothing to compile.");
 
         var stripped = TechniqueParser.Strip(source);
@@ -88,7 +87,6 @@ public static class ShaderBuild
             {
                 // A malformed include target is not an exception the caller can act on; returning
                 // null makes glslang report it as the unresolved include it is, in its own message.
-
                 return null;
             }
 
@@ -137,7 +135,6 @@ public static class ShaderBuild
                 var (spirv, error) = spirvCompiler.Compile(stripped, path, stage, entry, defines);
 
                 if (spirv is null)
-
                     throw new InvalidOperationException(
                         $"{path} [technique {technique.Name}]: {stage} stage HLSL->SPIR-V failed.\n{error}"
                     );
@@ -239,7 +236,6 @@ public static class ShaderBuild
             // an error here rather than the warning it is for a full build.
 
             if (webGpuBrowserOnly && !emitsWgsl)
-
                 throw new InvalidOperationException(
                     $"{path} [technique {technique.Name}]: the WebGPU-only flavour needs the WGSL translator, and it is unavailable."
                 );
@@ -291,7 +287,6 @@ public static class ShaderBuild
             for (var i = 0; i < list.Count; i++)
 
                 if (nameOf(list[i]) == name)
-
                     return i;
 
             return -1;
@@ -396,7 +391,6 @@ public static class ShaderBuild
         }
 
         if (errors.Length > 0)
-
             throw new InvalidOperationException(errors.ToString().TrimEnd());
 
         return written;

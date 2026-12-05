@@ -36,7 +36,6 @@ public partial class UnlimitedArray<T> : IList<T>, IReadOnlyList<T>
                 ThrowArgumentOutOfRange(index);
 
             if (index < _size)
-
                 return _items[index];
 
             return default!;

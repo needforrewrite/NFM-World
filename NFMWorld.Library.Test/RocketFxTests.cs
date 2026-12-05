@@ -156,7 +156,6 @@ public class RocketFxTests
             for (var i = 0; i < stages.Length; i++)
             {
                 if (stages[i] == 0)
-
                     continue;
                 var dx = xs[i] - cx;
                 var dz = zs[i] - cz;

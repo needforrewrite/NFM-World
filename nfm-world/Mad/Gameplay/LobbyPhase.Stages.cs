@@ -37,7 +37,6 @@ public partial class LobbyPhase
                     .FirstOrDefault(id => !_sessionStages.ContainsKey(id));
 
                 if (identity is null)
-
                     break;
                 var name = RadpackReader.IsArchiveId(identity) ? "Unavailable stage" : SessionStageName(identity);
 
@@ -69,7 +68,6 @@ public partial class LobbyPhase
                 await LoadingWork.NextFrame;
 
                 if (cancellation.IsCancellationRequested)
-
                     return;
                 _sessionStages[identity] = name;
                 Publish();
@@ -92,7 +90,6 @@ public partial class LobbyPhase
         var hasPack = VFS.FileExists(packedPath);
 
         if (!hasText && !hasPack)
-
             return identity;
 
         var fallbackName = identity[(identity.LastIndexOf('/') + 1)..];

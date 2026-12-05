@@ -90,7 +90,6 @@ public sealed class RegistrationLimiter
         foreach (var (key, bucket) in _buckets)
         {
             if (bucket.Users != 0)
-
                 continue;
             RemoveExpired(bucket.Creations, now);
             if (bucket.Creations.Count == 0)
@@ -117,7 +116,6 @@ public sealed class RegistrationLimiter
             var bucket = Interlocked.Exchange(ref _bucket, null);
 
             if (bucket is null)
-
                 return;
             bucket.Gate.Release();
             _owner.ReleaseReference(bucket);

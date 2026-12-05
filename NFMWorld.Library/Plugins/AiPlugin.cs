@@ -50,7 +50,6 @@ public sealed class AiPlugin
         var assembly = PluginAssembly.Load(id, path);
 
         if (assembly is null)
-
             return null;
 
         if (assembly.Assembly.GetCustomAttribute<AiAttribute>() is not { } attribute)

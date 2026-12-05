@@ -56,7 +56,6 @@ public static class ModerationEndpoints
                 var error = auth.Verify("POST", "/moderation/events", body, request.Headers.Authorization, out _);
 
                 if (error is not null)
-
                     return Results.Json(new { error }, statusCode: StatusCodes.Status401Unauthorized);
 
                 ModerationEventRequest? payload;
@@ -71,13 +70,11 @@ public static class ModerationEndpoints
                 }
 
                 if (payload is null)
-
                     return Results.BadRequest(new { error = "Malformed moderation event." });
 
                 var actor = await db.Users.FirstOrDefaultAsync(u => u.Id == payload.ActorAccountId, ct);
 
                 if (actor is null)
-
                     return Results.Json(new { error = "Unknown actor." }, statusCode: StatusCodes.Status403Forbidden);
 
                 var duration = payload.DurationSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : (TimeSpan?)null;
@@ -102,10 +99,8 @@ public static class ModerationEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
                 if (!user.IsModerator)
-
                     return Results.Json(new { error = "Staff only." }, statusCode: StatusCodes.Status403Forbidden);
 
                 var outcome = await service.ApplyAsync(
@@ -122,7 +117,6 @@ public static class ModerationEndpoints
                 );
 
                 if (!outcome.Ok)
-
                     return Refusal(outcome.Error);
 
                 return Results.Json(new { ok = true, error = (string?)null });
@@ -137,10 +131,8 @@ public static class ModerationEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
                 if (!user.IsModerator)
-
                     return Results.Json(new { error = "Staff only." }, statusCode: StatusCodes.Status403Forbidden);
 
                 var take = Math.Clamp(limit ?? 50, 1, MaxListLimit);
@@ -199,10 +191,8 @@ public static class ModerationEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
                 if (!user.IsModerator)
-
                     return Results.Json(new { error = "Staff only." }, statusCode: StatusCodes.Status403Forbidden);
 
                 var take = Math.Clamp(limit ?? 50, 1, MaxListLimit);
@@ -255,10 +245,8 @@ public static class ModerationEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
                 if (!user.IsModerator)
-
                     return Results.Json(new { error = "Staff only." }, statusCode: StatusCodes.Status403Forbidden);
 
                 var found = await AssetModeration.SetTakedownAsync(db, id, isTakedown: true, user, http, ct);
@@ -274,10 +262,8 @@ public static class ModerationEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
                 if (!user.IsModerator)
-
                     return Results.Json(new { error = "Staff only." }, statusCode: StatusCodes.Status403Forbidden);
 
                 var found = await AssetModeration.SetTakedownAsync(db, id, isTakedown: false, user, http, ct);
@@ -291,7 +277,6 @@ public static class ModerationEndpoints
     private static IResult Refusal(string? error)
     {
         if (error is not { Length: > 0 })
-
             return Results.Json(
                 new { ok = false, error = "The action was refused." },
                 statusCode: StatusCodes
@@ -299,7 +284,6 @@ public static class ModerationEndpoints
             );
 
         if (error.Contains("No such account"))
-
             return Results.Json(new { ok = false, error }, statusCode: StatusCodes.Status404NotFound);
 
         return Results.Json(new { ok = false, error }, statusCode: StatusCodes.Status403Forbidden);

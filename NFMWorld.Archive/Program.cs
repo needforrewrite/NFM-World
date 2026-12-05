@@ -2,6 +2,7 @@ using Altcha.AspNetCore;
 using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Net.Http.Headers;
 using NFMWorld.Archive;
 using NFMWorld.Archive.Auth;
 using NFMWorld.Archive.Cache;
@@ -56,6 +57,7 @@ builder.Services.AddSingleton<RegistrationLimiter>();
 builder.Services.AddSingleton<NonceCache>();
 builder.Services.AddSingleton<TrustedServerAuth>();
 builder.Services.AddSingleton<ValidatorRunner>();
+builder.Services.AddSingleton<GameplayKeyIndex>();
 builder.Services.AddHttpClient();
 builder.Services.AddHttpClient<TurnstileVerifier>(client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddAltcha(o =>
@@ -103,7 +105,6 @@ static void ApplyCrossOrigin(CorsPolicyBuilder policy, string? configured)
 var app = builder.Build();
 
 if (RoleCommand.TryParse(args, out var roleArgs))
-
     return await RoleCommand.RunAsync(roleArgs, options, app.Logger, CancellationToken.None);
 
 if (string.IsNullOrWhiteSpace(options.ValidatorPath) || !File.Exists(options.ValidatorPath))
@@ -117,10 +118,11 @@ if (string.IsNullOrWhiteSpace(options.ValidatorPath) || !File.Exists(options.Val
 // A misconfigured challenge refuses every visitor with the same message a failed challenge
 // shows, so it has to be visible in the startup log rather than only at the login form.
 
-if (!HumanVerifier.UseAltcha(builder.Configuration) && TurnstileVerifier.FindConfigurationProblem(
-    builder.Configuration,
-    app.Environment
-) is { } turnstileProblem)
+if (!HumanVerifier.UseAltcha(builder.Configuration)
+    && TurnstileVerifier.FindConfigurationProblem(
+        builder.Configuration,
+        app.Environment
+    ) is { } turnstileProblem)
 {
     app.Logger.LogWarning(
         "Turnstile is not configured ({Problem}): every web sign-in, registration and Discord "
@@ -159,6 +161,15 @@ using (var scope = app.Services.CreateScope())
         await StockAssetIndex.RefreshAsync(db, storage, validator, logger, CancellationToken.None);
     }
 
+    if (File.Exists(options.ValidatorPath))
+    {
+        var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+        var validator = scope.ServiceProvider.GetRequiredService<ValidatorRunner>();
+        var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("GameplayKeys");
+        await scope.ServiceProvider.GetRequiredService<GameplayKeyIndex>().EnsureAsync(db, CancellationToken.None);
+        await TimeTrialKeyBackfill.RunAsync(db, storage, validator, logger, CancellationToken.None);
+    }
+
     var edge = scope.ServiceProvider.GetRequiredService<CloudflareCache>();
 
     if (edge.IsConfigured)
@@ -178,15 +189,15 @@ app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
 
 if (HumanVerifier.UseAltcha(builder.Configuration))
 {
-    app.MapGet("/altcha/challenge", (HttpContext http, IAltchaService altcha) =>
+    app.MapGet(
+        "/altcha/challenge",
+        (HttpContext http, IAltchaService altcha) =>
         {
             var action = http.Request.Query["action"].ToString();
 
             if (action is not ("signin" or "register" or "discord"))
-
                 return Results.BadRequest();
             if (string.IsNullOrWhiteSpace(builder.Configuration["ALTCHA_SECRET"]))
-
                 return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             http.Response.Headers.CacheControl = "no-store";
 
@@ -214,6 +225,26 @@ app.MapResultEndpoints();
 app.MapTimeTrialEndpoints();
 app.MapAssetEndpoints();
 app.MapMethods("/browse/thumbnails/{id:int}/{hash}/{revision:int}.webp", ["GET", "HEAD"], AssetThumbnails.ServeAsync);
+app.MapGet(
+    "/profile/{id:int}/avatar",
+    async (int id, ArchiveDbContext db, FileStorage storage, HttpContext http, CancellationToken ct) =>
+    {
+        http.Response.Headers.CacheControl = "public, no-cache";
+        var avatar = await db.Users.AsNoTracking()
+            .Where(user => user.Id == id && user.DeletedAt == null && user.AvatarStoragePath != null)
+            .Select(user => new { user.AvatarStoragePath, user.AvatarContentType, user.AvatarHash })
+            .FirstOrDefaultAsync(ct);
+
+        if (avatar?.AvatarStoragePath is not { } path || storage.OpenRead(path) is not { } stream)
+            return Results.NotFound();
+
+        http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+
+        var entityTag = avatar.AvatarHash is { } hash ? new EntityTagHeaderValue($"\"{hash}\"") : null;
+
+        return Results.File(stream, avatar.AvatarContentType ?? "application/octet-stream", entityTag: entityTag);
+    }
+);
 app.MapListEndpoints();
 app.MapModerationEndpoints();
 app.MapRazorPages();

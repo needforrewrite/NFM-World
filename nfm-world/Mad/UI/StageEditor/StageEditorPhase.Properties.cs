@@ -28,19 +28,15 @@ public partial class StageEditorPhase
 
     private BottomTab _bottomTab = BottomTab.Parts;
 
-    private enum MusicTarget
-    {
-        Track,
-        Remaster
-    }
-
     private const string MusicNoneEntry = "(none)";
 
-    private MusicTarget _musicTarget = MusicTarget.Track;
     private string[]? _musicEntries;
-    private IRadicalMusic? _previewMusic;
+    private ISeekableMusic? _previewMusic;
     private string? _previewMusicPath;
     private IRadicalMusic? _musicBeforePreview;
+    private readonly Signal<double> _musicPreviewPosition = new(0);
+    private bool _musicPreviewPaused;
+    private double? _musicPreviewSeek;
 
     private void SelectBottomTab(BottomTab tab)
     {
@@ -171,7 +167,6 @@ public partial class StageEditorPhase
     private Node PropertySections(BottomTab tab, StageEditorTab? tabDocument)
     {
         if (tabDocument is not { } document)
-
             return Sx.View(style: () => Sx.Styles(display: Display.Contents));
 
         return Sx.View(
@@ -273,6 +268,32 @@ public partial class StageEditorPhase
             )
         ),
         PropertySection(
+            "WEATHER",
+            380,
+            Sx.View(
+                style: () => Sx.Styles(flexDirection: FlexDirection.Row, gapColumn: 12),
+                children:
+                [
+                    WeatherOption(
+                        "Rain",
+                        () => tab.RainEnabled,
+                        () => { tab.RainEnabled = !tab.RainEnabled; WeatherChanged(tab); },
+                        "Rain color",
+                        () => tab.RainColor,
+                        color => { tab.RainColor = color; WeatherChanged(tab); }
+                    ),
+                    WeatherOption(
+                        "Snow",
+                        () => tab.SnowEnabled,
+                        () => { tab.SnowEnabled = !tab.SnowEnabled; WeatherChanged(tab); },
+                        "Snowflake color",
+                        () => tab.SnowColor,
+                        color => { tab.SnowColor = color; WeatherChanged(tab); }
+                    )
+                ]
+            )
+        ),
+        PropertySection(
             "LIGHTING",
             176,
             PropertyCheckbox(
@@ -303,6 +324,22 @@ public partial class StageEditorPhase
             )
         )
     ];
+
+    private Node WeatherOption(
+        string label,
+        Func<bool> enabled,
+        Action toggle,
+        string colorLabel,
+        Func<Color3> color,
+        Action<Color3> change
+    ) => Sx.View(
+        style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexGrow: 1, width: 0, minWidth: 0, gapRow: 3),
+        children:
+        [
+            PropertyCheckbox(label, enabled, toggle),
+            Sx.Show(Observe(enabled), () => ColorField(colorLabel, Observe(color), change))
+        ]
+    );
 
     private void SetLightDirection(StageEditorTab tab, float value, Func<Vector3, float, Vector3> change)
     {
@@ -434,33 +471,22 @@ public partial class StageEditorPhase
                 ),
                 children:
                 [
-                    ModeButton(
-                        () => "TRACK",
-                        () => _musicTarget == MusicTarget.Track,
-                        () => SelectMusicTarget(MusicTarget.Track)
-                    ),
-                    ModeButton(
-                        () => "REMASTER",
-                        () => _musicTarget == MusicTarget.Remaster,
-                        () => SelectMusicTarget(MusicTarget.Remaster)
-                    ),
-                    Sx.View(style: () => Sx.Styles(width: 8, flexShrink: 0)),
                     Sx.View(
                         style: () => Sx.Styles(width: 280, flexShrink: 0),
                         children: Controls.Dropdown(
                             options: MusicDropdownEntries,
                             value: Observe(() => MusicEntryIndex(tab)),
-                            onSelect: index => SetMusicTargetPath(tab, MusicDropdownEntries()[index]),
+                            onSelect: index => SetMusicPath(tab, MusicDropdownEntries()[index]),
                             unselectedLabel: "(none)",
                             width: 280,
                             compact: true
                         )
                     ),
                     EditorControls.CompactButton(() => "IMPORT", ImportMusic),
-                    EditorControls.CompactButton(() => "PREVIEW", PreviewSelectedMusic),
                     EditorControls.CompactButton(() => "STOP", () => StopMusicPreview())
                 ]
             ),
+            MusicPreviewControls(),
             EditorText(
                 style: () => Sx.TextStyles(fontSize: 9, foregroundColor: new Color(255, 255, 255, 110)),
                 text: () => "Imports are copied into data/music/custom."
@@ -488,26 +514,81 @@ public partial class StageEditorPhase
         )
     ];
 
-    private void SelectMusicTarget(MusicTarget target)
+    private void SetMusicPath(StageEditorTab tab, string path)
     {
-        _musicTarget = target;
-        Touch();
+        path = path == MusicNoneEntry ? "" : path;
+
+        if (tab.MusicPath == path)
+            return;
+
+        StopMusicPreview(notify: false);
+        tab.MusicPath = path;
+        StagePropertyChanged();
     }
 
-    private string MusicTargetPath(StageEditorTab tab)
-        => _musicTarget == MusicTarget.Track ? tab.MusicPath : tab.RemasteredMusicPath;
+    private Node MusicPreviewControls()
+        => Sx.View(
+            style: () => Sx.Styles(flexDirection: FlexDirection.Row, alignItems: Align.Center, gapColumn: 4),
+            children:
+            [
+                EditorControls.CompactButton(
+                    Observe(() => _previewMusic is null ? "PREVIEW" : _musicPreviewPaused ? "RESUME" : "PAUSE"),
+                    () => _ = ToggleMusicPreviewAsync(),
+                    style: EditorControls.CompactStyle(minWidth: 72),
+                    name: () => "Soundtrack play or pause"
+                ),
+                Sx.Show(
+                    when: Observe(() => _previewMusic?.DurationSeconds > 0),
+                    then: () => new object?[]
+                    {
+                        Controls.Slider(
+                            () => _musicPreviewPosition.Value,
+                            SeekMusicPreview,
+                            min: 0,
+                            max: Observe(() => _previewMusic?.DurationSeconds ?? 0),
+                            step: 1,
+                            compact: true
+                        ),
+                        EditorText(
+                            style: () => Sx.TextStyles(fontSize: 10, foregroundColor: EditorPalette.TextBlue),
+                            text: () =>
+                                $"{FormatMusicTime(_musicPreviewPosition.Value)} / {FormatMusicTime(_previewMusic?.DurationSeconds ?? 0)}"
+                        )
+                    }
+            )
+        ]
+        );
 
-    private void SetMusicTargetPath(StageEditorTab tab, string path)
+    private static string FormatMusicTime(double seconds)
     {
-        if (path == MusicNoneEntry)
-            path = "";
+        var wholeSeconds = (int)seconds;
 
-        if (_musicTarget == MusicTarget.Track)
-            tab.MusicPath = path;
-        else
-            tab.RemasteredMusicPath = path;
+        return $"{wholeSeconds / 60}:{wholeSeconds % 60:00}";
+    }
 
-        StagePropertyChanged();
+    private void SeekMusicPreview(double seconds)
+    {
+        if (_previewMusic is not { } music)
+            return;
+
+        var position = Math.Clamp(seconds, 0, music.DurationSeconds);
+        _musicPreviewSeek = position;
+        _musicPreviewPosition.Value = position;
+    }
+
+    private void UpdateMusicPreview()
+    {
+        if (_previewMusic is not { } music)
+            return;
+
+        if (_musicPreviewSeek is { } position)
+        {
+            _musicPreviewSeek = null;
+            music.Seek(position);
+        }
+
+        if (_bottomTab == BottomTab.Music)
+            _musicPreviewPosition.Value = music.PositionSeconds;
     }
 
     /// <summary>
@@ -547,10 +628,9 @@ public partial class StageEditorPhase
     {
         _ = _uiRevision.Value;
         var entries = MusicEntries();
-        var current = ActiveTab is { } tab ? MusicTargetPath(tab) : "";
+        var current = ActiveTab?.MusicPath ?? "";
 
         if (current.Length == 0 || entries.Contains(current, StringComparer.OrdinalIgnoreCase))
-
             return entries;
 
         var list = entries.ToList();
@@ -561,13 +641,12 @@ public partial class StageEditorPhase
 
     private int MusicEntryIndex(StageEditorTab tab)
     {
-        var current = MusicTargetPath(tab);
+        var current = tab.MusicPath;
         var entries = MusicDropdownEntries();
 
         for (var i = 0; i < entries.Count; i++)
         {
             if (string.Equals(entries[i], current, StringComparison.OrdinalIgnoreCase))
-
                 return i;
         }
 
@@ -578,7 +657,6 @@ public partial class StageEditorPhase
     private void ImportMusic()
     {
         if (OperatingSystem.IsBrowser())
-
             return;
 
         try
@@ -602,7 +680,6 @@ public partial class StageEditorPhase
     private void ImportedMusic(IReadOnlyList<string> files)
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         string? last = null;
@@ -614,11 +691,10 @@ public partial class StageEditorPhase
         }
 
         if (last is null)
-
             return;
 
         _musicEntries = null;
-        SetMusicTargetPath(tab, last);
+        SetMusicPath(tab, last);
     }
 
     private static string? CopyMusicFile(string source)
@@ -660,17 +736,14 @@ public partial class StageEditorPhase
     private static string SanitizeMusicFileName(string name)
         => name.Replace(',', '_').Replace('(', '_').Replace(')', '_').Trim();
 
-    private void PreviewSelectedMusic() => _ = PreviewSelectedMusicAsync();
-
     private int _musicPreviewGeneration;
 
-    private async Task PreviewSelectedMusicAsync()
+    private async Task ToggleMusicPreviewAsync()
     {
         if (ActiveTab is not { } tab)
-
             return;
 
-        var path = MusicTargetPath(tab);
+        var path = tab.MusicPath;
 
         if (string.IsNullOrEmpty(path))
         {
@@ -679,21 +752,19 @@ public partial class StageEditorPhase
             return;
         }
 
-        if (string.Equals(_previewMusicPath, path, StringComparison.OrdinalIgnoreCase))
+        if (_previewMusic is { } preview && string.Equals(_previewMusicPath, path, StringComparison.OrdinalIgnoreCase))
         {
-            StopMusicPreview();
+            _musicPreviewPaused = !_musicPreviewPaused;
+            preview.SetPaused(_musicPreviewPaused);
+            Touch();
 
             return;
         }
 
         StopMusicPreview(notify: false);
         var generation = _musicPreviewGeneration;
-        var previous = GameSparker.CurrentMusic;
-
-        // Only the plain soundtrack is pitch/tempo adjusted; the remaster plays as authored.
-        var adjusted = _musicTarget == MusicTarget.Track;
-        var tempo = adjusted ? tab.MusicTempoMul : 1d;
-        var frequency = adjusted ? tab.MusicFreqMul : 1d;
+        var tempo = tab.MusicTempoMul;
+        var frequency = tab.MusicFreqMul;
         var vfsPath = "data/music/" + path;
 
         try
@@ -711,7 +782,7 @@ public partial class StageEditorPhase
             music.SetFreqMultiplier(frequency);
             _previewMusic = music;
             _previewMusicPath = path;
-            _musicBeforePreview = previous;
+            _musicBeforePreview = GameSparker.CurrentMusic;
             GameSparker.CurrentMusic = music;
         }
         catch (Exception exception)
@@ -726,6 +797,9 @@ public partial class StageEditorPhase
     private void StopMusicPreview(bool notify = true)
     {
         _musicPreviewGeneration++;
+        _musicPreviewSeek = null;
+        _musicPreviewPaused = false;
+        _musicPreviewPosition.Value = 0;
 
         if (_previewMusic is { } music)
         {
@@ -784,7 +858,6 @@ public partial class StageEditorPhase
     private void SetPhysics(Func<StagePhysics, StagePhysics> change)
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         tab.Physics = change(tab.Physics);
@@ -1058,6 +1131,19 @@ public partial class StageEditorPhase
         Touch();
     }
 
+    private void WeatherChanged(StageEditorTab tab)
+    {
+        if (tab.Stage is { StageLoader: var stage })
+        {
+            stage.RainEnabled = tab.RainEnabled;
+            stage.RainColor = tab.RainEnabled ? tab.RainColor : null;
+            stage.SnowColor = tab.SnowEnabled ? tab.SnowColor : null;
+        }
+
+        tab.HasUnsavedChanges = true;
+        Touch();
+    }
+
     /// <summary>Ground colour is baked into the ground quad's vertices.</summary>
     private void StageGroundChanged()
     {
@@ -1073,7 +1159,6 @@ public partial class StageEditorPhase
     private void StageSkyChanged()
     {
         if (ActiveTab is not { } tab)
-
             return;
 
         tab.HasUnsavedChanges = true;

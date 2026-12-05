@@ -33,17 +33,14 @@ public sealed class CrashSoundQueue<TSource> where TSource : class
     public void Enqueue(TSource source, CrashSoundEvent sound)
     {
         if (!float.IsFinite(sound.Strength))
-
             return;
 
         if (_pending.TryGetValue(sound.Contact, out var previous))
         {
             if (sound.Kind == 1 && previous.Sound.Kind != 1)
-
                 return;
             if ((sound.Kind == 1) == (previous.Sound.Kind == 1)
                 && MathF.Abs(sound.Strength) <= MathF.Abs(previous.Sound.Strength))
-
                 return;
         }
 
@@ -116,7 +113,6 @@ public sealed class CrashSoundQueue<TSource> where TSource : class
 
                 if (!queuedContact.Involves(contact.FirstCar)
                     && (contact.SecondCar < 0 || !queuedContact.Involves(contact.SecondCar)))
-
                     continue;
                 queuedIndex = i;
 
@@ -152,7 +148,6 @@ public sealed class CrashSoundQueue<TSource> where TSource : class
         foreach (var (source, pending) in _landings)
         {
             if (_landingCooldowns.ContainsKey(source))
-
                 continue;
             play(source, pending.Sound);
             _landingCooldowns[source] = (_tick + Math.Max(1, (int)(3 / Physics.PHYSICS_MULTIPLIER)), pending.Sound.Contact);

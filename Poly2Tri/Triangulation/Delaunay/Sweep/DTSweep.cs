@@ -452,7 +452,6 @@ namespace Poly2Tri
             catch (PointOnEdgeException)
             {
                 //Debug.WriteLine( String.Format( "Warning: Skipping Edge: {0}", e.Message ) );
-
                 throw;
             }
         }
@@ -808,7 +807,6 @@ namespace Poly2Tri
             {
                 // If we want to integrate the fillEdgeEvent do it here
                 // With current implementation we should never get here
-
                 throw new InvalidOperationException("[BUG:FIXME] FLIP failed due to missing triangle");
             }
 
@@ -905,7 +903,6 @@ namespace Poly2Tri
 
                     // TODO: implement support for point on constraint edge
                     //throw new PointOnEdgeException("Point on constrained edge not supported yet", eq, op, ep);
-
                     return false;
                 default:
 
@@ -989,7 +986,6 @@ namespace Poly2Tri
             {
                 // If we want to integrate the fillEdgeEvent do it here
                 // With current implementation we should never get here
-
                 throw new Exception("[BUG:FIXME] FLIP failed due to missing triangle");
             }
 
@@ -1356,7 +1352,6 @@ namespace Poly2Tri
 
                 // If triangle have been legalized no need to check the other edges since
                 // the recursive legalization will handles those so we can end here.
-
                 return true;
             }
 

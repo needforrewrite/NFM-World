@@ -12,27 +12,28 @@ namespace NFMWorld.Archive.Pages;
 public sealed class LeaderboardsModel(
     ArchiveDbContext db,
     TimeTrialStageTitles stageTitles,
+    GameplayKeyIndex keyIndex,
     FileStorage storage,
     IMemoryCache cache
 )
     : ArchivePageModel(db)
 {
-    public sealed record StageGroup(string Hash, string Name, string? Collection, int Count);
+    public sealed record StageGroup(string Key, string Name, string? Collection, int Count);
 
-    public sealed record CarBoard(string Key, string Name, string[] CarHashes, string? StockCollection);
+    public sealed record CarBoard(string Key, string Name, string[] CarKeys, string? StockCollection);
 
     private const int BoardLimit = 100;
     private IReadOnlyDictionary<string, string> _carNames = new Dictionary<string, string>();
 
-    [BindProperty(SupportsGet = true)] public string? StageHash { get; set; }
-    [BindProperty(SupportsGet = true)] public string? CarHash { get; set; }
+    [BindProperty(SupportsGet = true)] public string? StageKey { get; set; }
+    [BindProperty(SupportsGet = true)] public string? CarKey { get; set; }
     [BindProperty(SupportsGet = true)] public string? Board { get; set; }
     [BindProperty(SupportsGet = true)] public string? Query { get; set; }
 
     public IReadOnlyList<StageGroup> Stages { get; private set; } = [];
     public IReadOnlyList<CarBoard> CarCategories { get; private set; } = [];
     public IReadOnlyList<CarBoard> Cars { get; private set; } = [];
-    public StageGroup? SelectedStage => Stages.FirstOrDefault(stage => stage.Hash == StageHash);
+    public StageGroup? SelectedStage => Stages.FirstOrDefault(stage => stage.Key == StageKey);
 
     /// <summary>The archive upload backing the selected stage, so the hero can link to its page.</summary>
     public int? StageAssetId { get; private set; }
@@ -44,7 +45,7 @@ public sealed class LeaderboardsModel(
     [TempData] public string? ModerationMessage { get; set; }
 
     public string CarName(TimeTrial entry)
-        => _carNames.GetValueOrDefault(entry.CarHash) ?? ReadableName(entry.CarName);
+        => _carNames.GetValueOrDefault(entry.CarKey ?? "") ?? ReadableName(entry.CarName);
 
     public static string FormatTime(int ticks)
     {
@@ -58,117 +59,143 @@ public sealed class LeaderboardsModel(
         var account = await ResolveAccountAsync();
         var ct = HttpContext.RequestAborted;
         Query = Query?.Trim();
-        StageHash = StageHash?.Trim().ToLowerInvariant();
-        CarHash = CarHash?.Trim().ToLowerInvariant();
+        StageKey = StageKey?.Trim().ToLowerInvariant();
+        CarKey = CarKey?.Trim().ToLowerInvariant();
 
-        var trials = Db.TimeTrials.AsNoTracking().Where(t => t.IsValid);
-        var assets = Db.Assets.Listed().AsNoTracking();
-        var stock = Db.StockAssets.AsNoTracking().Where(asset => asset.IsListed);
-        string[] matchingStageHashes = [];
+        // A row without keys is on no board.
+        var trials = Db.TimeTrials.AsNoTracking().Where(t => t.IsValid && t.StageKey != null && t.CarKey != null);
+        string[] matchingStageKeys = [];
 
         if (Query is { Length: > 0 })
         {
             var pattern = "%" + Sql.LikeEscape(Query) + "%";
-            matchingStageHashes = await trials.Where(t => EF.Functions.Like(t.StageName, pattern, "\\")
-                                                          || EF.Functions.Like(t.CarName, pattern, "\\")
-                                                          || EF.Functions.Like(t.User.Username, pattern, "\\")
-                                                          || assets.Any(
-                                                              a => (a.Type == AssetType.Stage && a.ContentHash == t.StageHash
-                                                                    || a.Type == AssetType.Car && a.ContentHash == t.CarHash)
-                                                                   && EF.Functions.Like(a.Name, pattern, "\\")
-                                                          )
-                                                          || stock.Any(
-                                                              a => (a.Type == AssetType.Stage && a.ContentHash == t.StageHash
-                                                                    || a.Type == AssetType.Car && a.ContentHash == t.CarHash)
-                                                                   && EF.Functions.Like(a.Name, pattern, "\\")
-                                                          )
-            ).Select(t => t.StageHash).Distinct().ToArrayAsync(ct);
+            var assets = Db.Assets.Listed().AsNoTracking();
+            var stock = Db.StockAssets.AsNoTracking().Where(asset => asset.IsListed);
+
+            // Keys whose current server asset carries a matching title.
+            var titledKeys = Db.GameplayKeys
+                .Where(k => k.IdentityVersion == GameplayKeyIndex.Version
+                            && k.Key != null
+                            && (assets.Any(a => a.ContentHash == k.ContentHash
+                                                && a.Type == k.Kind
+                                                && EF.Functions.Like(a.Name, pattern, "\\")
+                            )
+                                || stock.Any(a => a.ContentHash == k.ContentHash
+                                                  && a.Type == k.Kind
+                                                  && EF.Functions.Like(a.Name, pattern, "\\")
+                                ))
+                )
+                .Select(k => k.Key!);
+            matchingStageKeys = await trials.Where(t => EF.Functions.Like(t.StageName, pattern, "\\")
+                                                        || EF.Functions.Like(t.CarName, pattern, "\\")
+                                                        || EF.Functions.Like(t.User.Username, pattern, "\\")
+                                                        || titledKeys.Contains(t.StageKey!)
+                                                        || titledKeys.Contains(t.CarKey!)
+            ).Select(t => t.StageKey!).Distinct().ToArrayAsync(ct);
         }
 
         var stageRows = await trials
-            .GroupBy(t => t.StageHash)
+            .GroupBy(t => t.StageKey!)
             .Select(
                 g => new
                 {
-                    Hash = g.Key, StoredName = g.Min(t => t.StageName)!, Count = g.Count(), LastReplay = g.Max(t => t.Id)
+                    Key = g.Key, StoredName = g.Min(t => t.StageName)!, Count = g.Count(), LastReplay = g.Max(t => t.Id)
                 }
             )
-            .OrderByDescending(stage => stage.Hash == StageHash)
-            .ThenByDescending(stage => matchingStageHashes.Contains(stage.Hash))
+            .OrderByDescending(stage => stage.Key == StageKey)
+            .ThenByDescending(stage => matchingStageKeys.Contains(stage.Key))
             .ThenBy(stage => stage.StoredName)
-            .ThenBy(stage => stage.Hash)
+            .ThenBy(stage => stage.Key)
             .Take(500)
             .ToListAsync(ct);
 
         if (stageRows.Count == 0)
-
             return Page();
 
-        var stageHashes = stageRows.Select(stage => stage.Hash).ToArray();
-        var stageAssets = (await assets.Where(a => a.Type == AssetType.Stage && stageHashes.Contains(a.ContentHash))
-            .OrderByDescending(a => a.Id).ToListAsync(ct))
-            .DistinctBy(a => a.ContentHash)
-            .ToDictionary(a => a.ContentHash);
-        var stockStages = await stock.Where(a => a.Type == AssetType.Stage && stageHashes.Contains(a.ContentHash))
-            .ToDictionaryAsync(a => a.ContentHash, ct);
+        var stageAssets = await keyIndex.ResolveAsync(
+            Db,
+            AssetType.Stage,
+            stageRows.Select(stage => stage.Key).ToArray(),
+            ct
+        );
+
+        // A board whose stage no longer has an available asset is frozen: shown from the stored names.
+        var availableStages = await GameplayKeyIndex.AvailableKeysAsync(Db, AssetType.Stage, ct);
         var knownTitles = stageRows.ToDictionary(
-            stage => stage.Hash,
+            stage => stage.Key,
             stage =>
             {
-                var title = stageAssets.GetValueOrDefault(stage.Hash)?.Name ?? stockStages.GetValueOrDefault(stage.Hash)?.Name;
+                if (!availableStages.Contains(stage.Key) && !stage.StoredName.Contains('/'))
+                    return stage.StoredName;
+
+                var title = stageAssets.GetValueOrDefault(stage.Key)?.Name;
 
                 return !string.IsNullOrWhiteSpace(title) && !title.Equals(stage.StoredName, StringComparison.OrdinalIgnoreCase)
                 ? title : TimeTrialStageTitles.ShippedTitle(stage.StoredName);
             }
         );
-        var unnamedReplayIds = stageRows.Where(stage => knownTitles[stage.Hash] is null).Select(stage => stage.LastReplay)
+        var unnamedReplayIds = stageRows.Where(stage => knownTitles[stage.Key] is null).Select(stage => stage.LastReplay)
             .ToArray();
         var recoveredTitles = unnamedReplayIds.Length == 0 ? [] : await stageTitles.FromReplaysAsync(
             await trials.Where(t => unnamedReplayIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.StoragePath, ct),
             ct
         );
 
+        var oldStageActivity = await GameplayKeyIndex.NewestActivityAsync(
+            Db,
+            AssetType.Stage,
+            stageRows.Select(stage => stage.Key).Where(key => !availableStages.Contains(key)).ToArray(),
+            ct
+        );
         Stages = stageRows.Select(stage =>
             {
-                var asset = stageAssets.GetValueOrDefault(stage.Hash);
-                var builtin = stockStages.GetValueOrDefault(stage.Hash);
-                var identity = builtin?.GameId ?? stage.StoredName;
+                var resolved = stageAssets.GetValueOrDefault(stage.Key);
+                var identity = resolved?.Stock?.GameId ?? stage.StoredName;
                 var slash = identity.IndexOf('/');
-                var collection = asset is not null || identity.StartsWith("archive/", StringComparison.OrdinalIgnoreCase)
+                var collection = resolved?.AssetId is not null
+                                 || identity.StartsWith("archive/", StringComparison.OrdinalIgnoreCase)
                     ? "Archive"
                     : slash > 0 ? identity[..slash].ToUpperInvariant() : null;
 
-                var name = knownTitles[stage.Hash]
+                var name = knownTitles[stage.Key]
                            ?? recoveredTitles.GetValueOrDefault(stage.LastReplay)
                            ?? ReadableName(identity);
+                var isOld = !availableStages.Contains(stage.Key);
+                var newest = oldStageActivity.GetValueOrDefault(stage.Key);
 
-                return new StageGroup(stage.Hash, name, collection, stage.Count);
+                return (Group: new StageGroup(
+                    stage.Key,
+                    isOld ? GameplayKeyIndex.OldLabel(name, newest) : name,
+                    collection,
+                    stage.Count
+                ),
+                    BaseName: name, IsOld: isOld, Newest: newest);
             }
         )
             .Where(stage => string.IsNullOrEmpty(Query)
-                            || matchingStageHashes.Contains(stage.Hash)
-                            || stage.Name.Contains(Query, StringComparison.OrdinalIgnoreCase)
+                            || matchingStageKeys.Contains(stage.Group.Key)
+                            || stage.Group.Name.Contains(Query, StringComparison.OrdinalIgnoreCase)
             )
-            .OrderBy(stage => stage.Name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(stage => stage.Collection, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(stage => stage.Hash, StringComparer.Ordinal)
+            .OrderBy(stage => stage.BaseName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(stage => stage.IsOld)
+            .ThenByDescending(stage => stage.Newest)
+            .ThenBy(stage => stage.Group.Collection, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(stage => stage.Group.Key, StringComparer.Ordinal)
+            .Select(stage => stage.Group)
             .ToArray();
 
         if (Stages.Count == 0)
-
             return Page();
 
-        StageHash = SelectedStage?.Hash ?? Stages[0].Hash;
+        StageKey = SelectedStage?.Key ?? Stages[0].Key;
+        StageAssetId = stageAssets.GetValueOrDefault(StageKey)?.AssetId;
 
-        if (stageAssets.TryGetValue(StageHash, out var selectedAsset))
-            StageAssetId = selectedAsset.Id;
-
-        var stageTrials = trials.Where(t => t.StageHash == StageHash);
+        var stageTrials = trials.Where(t => t.StageKey == StageKey);
         var carRows = await stageTrials
-            .GroupBy(t => t.CarHash)
+            .GroupBy(t => t.CarKey!)
             .Select(g => new
             {
-                Hash = g.Key,
+                Key = g.Key,
                 StoredName = g.Min(t => t.CarName)!,
                 HasRankedRuns = g.Any(t => t.ReplayVersion == SavedTimeTrial.CURRENT_VERSION)
             })
@@ -177,67 +204,77 @@ public sealed class LeaderboardsModel(
         if (carRows.Count == 0)
             return Page();
 
-        var carHashes = carRows.Select(car => car.Hash).ToArray();
-        var carUploads = await assets.Where(a => a.Type == AssetType.Car && carHashes.Contains(a.ContentHash))
-            .OrderByDescending(a => a.Id).Select(a => new { a.ContentHash, a.Name }).ToListAsync(ct);
-        var stockCars = await stock.Where(a => a.Type == AssetType.Car && carHashes.Contains(a.ContentHash))
-            .ToDictionaryAsync(a => a.ContentHash, ct);
-        var carUploadNames = carUploads.DistinctBy(a => a.ContentHash).ToDictionary(a => a.ContentHash, a => a.Name);
-        var stockCollections = stockCars.Values.ToDictionary(car => car.ContentHash, car => StockCollectionName(car.GameId));
-        var classMembers = new List<(string Collection, string Class, string Hash)>();
+        var cars = await keyIndex.ResolveAsync(Db, AssetType.Car, carRows.Select(car => car.Key).ToArray(), ct);
+        var stockCollections = cars.Values.Where(car => car.Stock is not null)
+            .ToDictionary(car => car.Key, car => StockCollectionName(car.Stock!.GameId));
+        var classMembers = new List<(string Collection, string Class, string Key)>();
 
-        foreach (var car in stockCars.Values)
+        foreach (var car in cars.Values.Where(car => car.Stock is not null))
         {
-            var collection = stockCollections[car.ContentHash];
-            if (collection is not null && await StockCarClassAsync(car, collection, ct) is { } carClass)
-                classMembers.Add((collection, carClass, car.ContentHash));
+            var collection = stockCollections[car.Key];
+            if (collection is not null && await StockCarClassAsync(car.Stock!, collection, ct) is { } carClass)
+                classMembers.Add((collection, carClass, car.Key));
         }
 
         CarCategories = classMembers.GroupBy(car => (car.Collection, car.Class))
             .Select(group => new CarBoard(
                     $"stock:{group.Key.Collection}:{group.Key.Class}",
                     $"{group.Key.Collection} · Class {group.Key.Class}",
-                    group.Select(car => car.Hash).ToArray(),
+                    group.Select(car => car.Key).ToArray(),
                     group.Key.Collection
                 )
             )
             .OrderBy(category => category.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        Cars = carRows.Select(car => new CarBoard(
-                $"car:{car.Hash}",
-                DisplayName(
-                    car.StoredName,
-                    carUploadNames.GetValueOrDefault(car.Hash) ?? stockCars.GetValueOrDefault(car.Hash)?.Name
-                ),
-                [car.Hash],
-                stockCollections.GetValueOrDefault(car.Hash)
-            )
-        )
-            .OrderBy(car => car.Name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(car => car.Key, StringComparer.Ordinal)
-            .ToArray();
-        _carNames = Cars.ToDictionary(car => car.CarHashes[0], car => car.Name);
+        var availableCars = await GameplayKeyIndex.AvailableKeysAsync(Db, AssetType.Car, ct);
+        var oldCarActivity = await GameplayKeyIndex.NewestActivityAsync(
+            Db,
+            AssetType.Car,
+            carRows.Select(car => car.Key).Where(key => !availableCars.Contains(key)).ToArray(),
+            ct
+        );
+        Cars = carRows.Select(car =>
+            {
+                var isOld = !availableCars.Contains(car.Key);
+                var name = DisplayName(car.StoredName, cars.GetValueOrDefault(car.Key)?.Name);
+                var newest = oldCarActivity.GetValueOrDefault(car.Key);
 
-        var rankedCarHashes = carRows.Where(car => car.HasRankedRuns).Select(car => car.Hash).ToHashSet();
+                return (Board: new CarBoard(
+                    $"car:{car.Key}",
+                    isOld ? GameplayKeyIndex.OldLabel(name, newest) : name,
+                    [car.Key],
+                    stockCollections.GetValueOrDefault(car.Key)
+                ), BaseName: name, IsOld: isOld, Newest: newest);
+            }
+        )
+            .OrderBy(car => car.BaseName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(car => car.IsOld)
+            .ThenByDescending(car => car.Newest)
+            .ThenBy(car => car.Board.Key, StringComparer.Ordinal)
+            .Select(car => car.Board)
+            .ToArray();
+        _carNames = Cars.ToDictionary(car => car.CarKeys[0], car => car.Name);
+
+        var rankedCarKeys = carRows.Where(car => car.HasRankedRuns).Select(car => car.Key).ToHashSet();
         var boards = CarCategories.Concat(Cars);
-        var requestedBoard = Board?.Trim() ?? (CarHash is null ? null : $"car:{CarHash}");
+        var requestedBoard = Board?.Trim() ?? (CarKey is null ? null : $"car:{CarKey}");
         var selectedBoard = boards.FirstOrDefault(board => board.Key.Equals(requestedBoard, StringComparison.OrdinalIgnoreCase))
-                            ?? boards.OrderByDescending(board => board.CarHashes.Any(rankedCarHashes.Contains))
+                            ?? boards.OrderByDescending(board => board.CarKeys.Any(rankedCarKeys.Contains))
             .ThenByDescending(board => board.StockCollection == "NFMM")
             .ThenByDescending(board => board.StockCollection is not null)
             .ThenBy(board => board.Key.StartsWith("car:", StringComparison.Ordinal))
             .First();
         Board = selectedBoard.Key;
-        CarHash = Board.StartsWith("car:", StringComparison.Ordinal) ? selectedBoard.CarHashes[0] : null;
+        CarKey = Board.StartsWith("car:", StringComparison.Ordinal) ? selectedBoard.CarKeys[0] : null;
 
-        var selectedHashes = selectedBoard.CarHashes;
-        var selectedTrials = selectedHashes.Length == 1
-            ? stageTrials.Where(t => t.CarHash == selectedHashes[0])
-            : stageTrials.Where(t => selectedHashes.Contains(t.CarHash));
+        var selectedKeys = selectedBoard.CarKeys;
+        var selectedTrials = selectedKeys.Length == 1
+            ? stageTrials.Where(t => t.CarKey == selectedKeys[0])
+            : stageTrials.Where(t => selectedKeys.Contains(t.CarKey!));
         var current = selectedTrials.Where(t => t.ReplayVersion == SavedTimeTrial.CURRENT_VERSION);
 
         // Equal times across cars use the earlier entry so each driver has one stable row.
-        var ranked = selectedHashes.Length > 1
+        var ranked = selectedKeys.Length > 1
             ? current.Where(t => !current.Any(other => other.UserId == t.UserId
                                                        && (other.TotalTicks < t.TotalTicks
                                                            || other.TotalTicks == t.TotalTicks
@@ -311,7 +348,6 @@ public sealed class LeaderboardsModel(
     private static string ReadableName(string identity)
     {
         if (identity.StartsWith("archive/", StringComparison.OrdinalIgnoreCase))
-
             return "Unnamed upload";
 
         var name = identity[(identity.LastIndexOf('/') + 1)..];

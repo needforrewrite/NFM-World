@@ -183,7 +183,6 @@ bool QueueFadingTone(float initialVolume, Action<long> afterDestroy)
     var fadingVoice = engine.CreateSourceVoice(sampleRate, channels);
 
     if (fadingVoice == IntPtr.Zero)
-
         return false;
 
     var fadingPin = GCHandle.Alloc(pcm, GCHandleType.Pinned);
@@ -200,7 +199,6 @@ bool QueueFadingTone(float initialVolume, Action<long> afterDestroy)
         if (FAudio.FAudioSourceVoice_SubmitSourceBuffer(fadingVoice, ref buffer, IntPtr.Zero) != 0
             || FAudio.FAudioVoice_SetVolume(fadingVoice, initialVolume, 0) != 0
             || FAudio.FAudioSourceVoice_Start(fadingVoice, 0, 0) != 0)
-
             return false;
 
         var submittedAt = Stopwatch.GetTimestamp();

@@ -17,9 +17,11 @@ namespace NFMWorld.Audio;
 /// straight to the source voice as an <c>FAudioBuffer</c> with no <c>SoundEffect</c> in between.
 /// </para>
 /// </summary>
-public sealed class FaudioMusic : IRadicalMusic
+public sealed class FaudioMusic : ISeekableMusic
 {
     private readonly DecodeResult _decoded;
+    private readonly float _normalizationGain = 1f;
+    private float _volume = IRadicalMusic.CurrentVolume;
 
     /// <summary>
     /// Whether this instance holds decodable audio. Cleared by <see cref="Dispose"/> so that a
@@ -38,6 +40,8 @@ public sealed class FaudioMusic : IRadicalMusic
     private readonly bool _hasStretchedPcm;
 
     private IntPtr _voice;
+    private uint _startFrame;
+    private bool _paused;
 
     /// <summary>
     /// Pins the PCM array FAudio reads from. The buffer stays queued on the voice for as long as
@@ -104,6 +108,10 @@ public sealed class FaudioMusic : IRadicalMusic
                 _hasStretchedPcm = true;
             }
 
+            var loudness = new MusicLoudness(result.SampleRate, (int)result.Channels);
+            var pcm = PcmToPlay;
+            loudness.AddPcm16(pcm.AsSpan(0, pcm.Count));
+            _normalizationGain = loudness.GetGain();
             _readable = true;
         }
         catch (Exception e)
@@ -124,7 +132,6 @@ public sealed class FaudioMusic : IRadicalMusic
             _decoded.Dispose();
 
             if (throwOnError)
-
                 throw;
         }
         finally
@@ -137,9 +144,9 @@ public sealed class FaudioMusic : IRadicalMusic
     public void SetPaused(bool p0)
     {
         if (!_readable || _voice == IntPtr.Zero)
-
             return;
 
+        _paused = p0;
         if (p0)
             FAudio.FAudioSourceVoice_Stop(_voice, 0, 0);
         else
@@ -149,7 +156,6 @@ public sealed class FaudioMusic : IRadicalMusic
     public void Dispose()
     {
         if (!_readable)
-
             return;
         _readable = false;
 
@@ -187,10 +193,46 @@ public sealed class FaudioMusic : IRadicalMusic
     private DisposableArraySegment<byte> PcmToPlay =>
         _hasStretchedPcm ? _stretchedPcm : _decoded.PcmData;
 
+    private uint FrameCount => _readable ? (uint)(PcmToPlay.Count / (sizeof(short) * (int)_decoded.Channels)) : 0;
+
+    public double DurationSeconds => _readable ? (double)FrameCount / _decoded.SampleRate : 0;
+
+    public double PositionSeconds
+    {
+        get
+        {
+            var frames = FrameCount;
+
+            if (frames == 0 || _voice == IntPtr.Zero)
+                return 0;
+
+            FAudio.FAudioSourceVoice_GetState(_voice, out var state, 0);
+
+            return (double)((_startFrame + state.SamplesPlayed) % frames) / _decoded.SampleRate;
+        }
+    }
+
     public void Play()
     {
-        if (!_readable)
+        _paused = false;
+        _volume = IRadicalMusic.CurrentVolume;
+        PlayFrom(0);
+    }
 
+    public void Seek(double seconds)
+    {
+        var frames = FrameCount;
+
+        if (frames == 0 || !double.IsFinite(seconds))
+            return;
+
+        var frame = (uint)Math.Clamp(seconds * _decoded.SampleRate, 0, frames - 1);
+        PlayFrom(frame);
+    }
+
+    private void PlayFrom(uint frame)
+    {
+        if (!_readable)
             return;
 
         // A voice is single-use once its buffers are flushed, and the pitch/volume state from a
@@ -201,37 +243,36 @@ public sealed class FaudioMusic : IRadicalMusic
         var engine = FaudioEngine.Instance;
 
         if (engine is null)
-
             return; // no audio device - play silently rather than failing
 
         _voice = engine.CreateSourceVoice(_decoded.SampleRate, (int)_decoded.Channels);
 
         if (_voice == IntPtr.Zero)
-
             return;
 
-        if (!TrySubmitBuffer())
+        if (!TrySubmitBuffer(frame))
         {
             DestroyVoice();
 
             return;
         }
 
-        FAudio.FAudioVoice_SetVolume(_voice, IRadicalMusic.CurrentVolume, 0);
+        _startFrame = frame;
+        ApplyVolume();
         ApplyFreqMultiplier();
 
-        FAudio.FAudioSourceVoice_Start(_voice, 0, 0);
+        if (!_paused)
+            FAudio.FAudioSourceVoice_Start(_voice, 0, 0);
     }
 
     /// <summary>
     /// Pins the decoded PCM and queues it on the current voice as an infinitely looping buffer.
     /// </summary>
-    private bool TrySubmitBuffer()
+    private bool TrySubmitBuffer(uint frame)
     {
         var pcm = PcmToPlay;
 
         if (pcm.Array is not { } array || pcm.Count == 0)
-
             return false;
 
         _pcmHandle = GCHandle.Alloc(array, GCHandleType.Pinned);
@@ -241,7 +282,7 @@ public sealed class FaudioMusic : IRadicalMusic
             Flags = 0,
             AudioBytes = (uint)pcm.Count,
             pAudioData = _pcmHandle.AddrOfPinnedObject() + pcm.Offset,
-            PlayBegin = 0,
+            PlayBegin = frame,
             PlayLength = 0, // 0 = to the end of the buffer
             LoopBegin = 0,
             LoopLength = 0, // 0 = to the end of the buffer
@@ -269,25 +310,16 @@ public sealed class FaudioMusic : IRadicalMusic
 
     public void SetVolume(float vol)
     {
-        IRadicalMusic.CurrentVolume = vol;
+        IRadicalMusic.CurrentVolume = _volume = vol;
 
-        if (_voice == IntPtr.Zero)
-
-            return;
-
-        FAudio.FAudioVoice_SetVolume(_voice, vol, 0);
+        if (_voice != IntPtr.Zero)
+            ApplyVolume();
     }
 
-    public float GetVolume()
-    {
-        if (_voice == IntPtr.Zero)
+    public float GetVolume() => _voice == IntPtr.Zero ? 0f : _volume;
 
-            return 0f;
-
-        FAudio.FAudioVoice_GetVolume(_voice, out var volume);
-
-        return volume;
-    }
+    private void ApplyVolume() =>
+        FAudio.FAudioVoice_SetVolume(_voice, _volume * _normalizationGain, 0);
 
     /// <summary>
     /// Sets the playback rate multiplier. FAudio's frequency ratio is already linear, so the

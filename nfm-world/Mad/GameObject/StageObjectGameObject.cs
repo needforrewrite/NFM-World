@@ -81,7 +81,6 @@ public class StageObjectGameObject : MeshedGameObject, IDisposable
         Rotation = _obj.Rotation;
 
         if (_visibleDamage == _obj.Damage)
-
             return;
         _visibleDamage = _obj.Damage;
 
@@ -116,7 +115,6 @@ public class StageObjectGameObject : MeshedGameObject, IDisposable
     public void Dispose()
     {
         if (_disposed)
-
             return;
         _disposed = true;
         DisposeOwnedResources();

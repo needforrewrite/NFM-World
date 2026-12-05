@@ -16,16 +16,13 @@ public sealed class AssetThumbnails(FileStorage storage)
     public int? StoredRevision(Asset asset)
     {
         if (AssetPreview.Mode(asset.Type) is null)
-
             return null;
 
         if (asset.Type == AssetType.Stage)
         {
             if (HasCustomStage(asset))
-
                 return CustomStageRevision;
             if (storage.Exists(PathFor(asset.StoragePath, StageRevision)))
-
                 return StageRevision;
         }
 
@@ -41,7 +38,6 @@ public sealed class AssetThumbnails(FileStorage storage)
         if (webp.Length is < 12 or > MaxBytes
             || !webp.AsSpan(0, 4).SequenceEqual("RIFF"u8)
             || !webp.AsSpan(8, 4).SequenceEqual("WEBP"u8))
-
             throw new InvalidDataException("Invalid WebP thumbnail.");
 
         var revision = asset.Type == AssetType.Stage && stageRevision == StageRevision ? StageRevision : BaseRevision;
@@ -68,16 +64,20 @@ public sealed class AssetThumbnails(FileStorage storage)
         if (webp.Length is < 30 or > MaxBytes
             || !webp[..4].SequenceEqual("RIFF"u8)
             || !webp[8..16].SequenceEqual("WEBPVP8 "u8))
-
             return false;
 
         var chunkSize = BinaryPrimitives.ReadUInt32LittleEndian(webp[16..]);
         var frameTag = BinaryPrimitives.ReadUInt32LittleEndian(webp[20..]) & 0x00ffffff;
 
         return BinaryPrimitives.ReadUInt32LittleEndian(webp[4..]) == webp.Length - 8
-               && chunkSize >= 10 && chunkSize <= MaxBytes && chunkSize + (chunkSize & 1u) == webp.Length - 20
-               && (frameTag & 17u) == 16u && (frameTag >> 5) <= chunkSize - 10
-               && webp[23] == 0x9d && webp[24] == 0x01 && webp[25] == 0x2a
+               && chunkSize >= 10
+               && chunkSize <= MaxBytes
+               && chunkSize + (chunkSize & 1u) == webp.Length - 20
+               && (frameTag & 17u) == 16u
+               && (frameTag >> 5) <= chunkSize - 10
+               && webp[23] == 0x9d
+               && webp[24] == 0x01
+               && webp[25] == 0x2a
                && BinaryPrimitives.ReadUInt16LittleEndian(webp[26..]) == 480
                && BinaryPrimitives.ReadUInt16LittleEndian(webp[28..]) == 270;
     }
@@ -95,15 +95,14 @@ public sealed class AssetThumbnails(FileStorage storage)
         http.Response.Headers.CacheControl = "no-store";
 
         if (revision is not (BaseRevision or StageRevision or CustomStageRevision))
-
             return Results.NotFound();
 
         var asset = await db.Assets.Listed().AsNoTracking()
             .FirstOrDefaultAsync(row => row.Id == id && row.ContentHash == hash, ct);
 
-        if (asset is null || AssetPreview.Mode(asset.Type) is null
+        if (asset is null
+            || AssetPreview.Mode(asset.Type) is null
             || revision != BaseRevision && asset.Type != AssetType.Stage)
-
             return Results.NotFound();
 
         var image = storage.OpenThumbnail(revision == CustomStageRevision
@@ -111,7 +110,6 @@ public sealed class AssetThumbnails(FileStorage storage)
             : PathFor(asset.StoragePath, revision));
 
         if (image is null)
-
             return Results.NotFound();
 
         http.Response.Headers.CacheControl = "private, no-cache";

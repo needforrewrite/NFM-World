@@ -30,6 +30,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
     public GroundPolys? polys;
     public GroundPolys? clouds;
     public Mountains? mountains;
+    private StageWeather? _weather;
 
     private readonly BackendStage backendStage;
 
@@ -128,7 +129,6 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                 if (piece is StageObject obj)
                 {
                     if (_cachedObjects.ContainsKey(obj))
-
                         continue;
 
                     var mesh = GetStageMesh(obj.Rad);
@@ -254,23 +254,25 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                     ) : null;
                     token.ThrowIfCancellationRequested();
                     var clouds = generateEnvironment && loader.DrawClouds
-                    ? EnvironmentMeshData.Prepare(Environment.BuildClouds(
-                        loader.maxl,
-                        loader.maxr,
-                        loader.maxb,
-                        loader.maxt,
-                        settings
-                    )
+                    ? EnvironmentMeshData.Prepare(
+                        Environment.BuildClouds(
+                            loader.maxl,
+                            loader.maxr,
+                            loader.maxb,
+                            loader.maxt,
+                            settings
+                        )
                     ) : null;
                     token.ThrowIfCancellationRequested();
                     var mountains = generateEnvironment && loader.DrawMountains
-                    ? EnvironmentMeshData.Prepare(Environment.BuildMountains(
-                        loader.maxl,
-                        loader.maxr,
-                        loader.maxb,
-                        loader.maxt,
-                        settings
-                    )
+                    ? EnvironmentMeshData.Prepare(
+                        Environment.BuildMountains(
+                            loader.maxl,
+                            loader.maxr,
+                            loader.maxb,
+                            loader.maxt,
+                            settings
+                        )
                     ) : null;
                     var resolver = new CoplanarSurfaceResolver();
                     var pieces = new List<(StageObject Object, Mesh.Prepared? Replacement)>();
@@ -339,9 +341,10 @@ public partial class ClientStageRenderer : GameObject, IDisposable
             renderer.sky = new Sky(
                 GameSparker.GraphicsDevice,
                 settings.Sky.Snap(settings.Snap),
-                settings.Fog.Snap(settings
-                    .Snap
-            )
+                settings.Fog.Snap(
+                    settings
+                        .Snap
+                )
             );
             renderer.ground = new Ground(
                 GameSparker.GraphicsDevice,
@@ -446,7 +449,6 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                 seenObjects.Add(obj);
 
                 if (_cachedObjects.ContainsKey(obj))
-
                     continue;
                 geometryChanged = true;
 
@@ -560,11 +562,14 @@ public partial class ClientStageRenderer : GameObject, IDisposable
 
     public void ApplyValues()
     {
+        IReadOnlyList<int>? cloudSettings = null;
+
         foreach (var instruction in backendStage.StageLoader.EnvironmentInstructions)
         {
             switch (instruction)
             {
                 case CloudsInstruction clouds:
+                    cloudSettings = clouds.Clouds;
                     World.HasClouds = true;
 
                     break;
@@ -605,6 +610,8 @@ public partial class ClientStageRenderer : GameObject, IDisposable
 
         World.DrawClouds = backendStage.StageLoader.DrawClouds;
         World.HasClouds = backendStage.StageLoader.DrawClouds && World.HasClouds;
+        if (cloudSettings is not null)
+            World.SetClouds(cloudSettings);
 
         if (backendStage.StageLoader.CloudCoverage is { } cloudCoverage)
         {
@@ -675,10 +682,8 @@ public partial class ClientStageRenderer : GameObject, IDisposable
     private void TickGroundPulse()
     {
         if (_pulse is not { } pulse)
-
             return;
         if (++_pulseTicks < Physics.OriginalTicksPerNewTick)
-
             return;
         _pulseTicks = 0;
 
@@ -727,6 +732,27 @@ public partial class ClientStageRenderer : GameObject, IDisposable
         base.SubmitDraws(queue, camera, lighting, pass);
         foreach (var debris in _debris)
             debris.SubmitDraws(queue, camera, lighting, pass);
+
+        var stage = backendStage.StageLoader;
+
+        if (World.WeatherEffects && !pass.IsShadow && (stage.RainEnabled || stage.SnowColor.HasValue))
+        {
+            _weather ??= new StageWeather(GameSparker.GraphicsDevice, backendStage);
+            queue.AddImmediate(SortKey.Create(RenderBucket.Weather), _weather);
+        }
+    }
+
+    /// <summary>
+    /// Whether stage geometry shelters <paramref name="position"/> from this stage's rain.
+    /// </summary>
+    internal bool IsUnderWeatherCover(Vector3 position)
+    {
+        if (!World.WeatherEffects || !backendStage.StageLoader.RainEnabled)
+            return false;
+
+        _weather ??= new StageWeather(GameSparker.GraphicsDevice, backendStage);
+
+        return _weather.IsUnderCover(position);
     }
 
     public void ResetCheckpointGlow()
@@ -749,10 +775,8 @@ public partial class ClientStageRenderer : GameObject, IDisposable
         // array hands back default past its end - a null key is not a dictionary lookup here.
 
         if (currentCheckpoint >= backendStage.Checkpoints.Count)
-
             return;
         if (backendStage.Checkpoints[currentCheckpoint] is not { } checkpointStageObject)
-
             return;
 
         if (_cachedObjects.TryGetValue(checkpointStageObject, out var gameObject))
@@ -771,7 +795,6 @@ public partial class ClientStageRenderer : GameObject, IDisposable
     public void Dispose()
     {
         if (_disposed)
-
             return;
 
         _disposed = true;
@@ -783,6 +806,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
         polys?.Dispose();
         clouds?.Dispose();
         mountains?.Dispose();
+        _weather?.Dispose();
 
         foreach (var mesh in _resolvedMeshes)
             mesh.Dispose();

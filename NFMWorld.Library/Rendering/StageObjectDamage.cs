@@ -9,7 +9,6 @@ public static class StageObjectDamage
     public static Rad3dPoly[] Deform(StageObject obj)
     {
         if (obj.Damage == 0 || obj.Durability == 0)
-
             return obj.Rad.Polys;
         var fraction = Math.Clamp((float)obj.Damage / obj.Durability, 0, 1);
         var amplitude = Math.Clamp(obj.MaxRadius * 0.12f, 8, 120);

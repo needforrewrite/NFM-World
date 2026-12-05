@@ -21,7 +21,6 @@ public sealed class MouseCursorState
         Locked = windowFocused && !free;
 
         if (!windowFocused)
-
             return (true, null);
 
         if (!free)
@@ -38,7 +37,6 @@ public sealed class MouseCursorState
         }
 
         if (!_hidden)
-
             return (true, null);
         _hidden = false;
         var restored = Vector2.Clamp(_menuPosition, Vector2.Zero, Vector2.Max(Vector2.Zero, viewport - Vector2.One));

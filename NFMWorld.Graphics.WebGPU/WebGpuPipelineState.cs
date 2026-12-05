@@ -101,7 +101,6 @@ internal sealed unsafe class WebGpuPipelineState : IPipelineState
     internal WebGpuPipelineVariant GetVariant(in WebGpuPipelineKey key)
     {
         if (_lastKey == key && _lastVariant is not null)
-
             return _lastVariant;
 
         if (!_byKey.TryGetValue(key, out var variant))
@@ -127,11 +126,9 @@ internal sealed unsafe class WebGpuPipelineState : IPipelineState
         foreach (var input in Reflection.VertexInputs)
         {
             if (!string.Equals(input.Semantic, semantic, StringComparison.OrdinalIgnoreCase))
-
                 continue;
 
             if (index >= input.SemanticIndex && index < input.SemanticIndex + input.Registers)
-
                 return input.Location + (index - input.SemanticIndex);
         }
 
@@ -243,7 +240,6 @@ internal sealed unsafe class WebGpuPipelineState : IPipelineState
                 var location = LocationOf(attribute.Semantic, attribute.Slot);
 
                 if (location < 0)
-
                     continue;
 
                 attributes[attributeIndex++] = new Wg.VertexAttribute
@@ -511,7 +507,6 @@ internal sealed unsafe class WebGpuPipelineVariant : IDisposable
     private void ReleaseCachedBindGroup()
     {
         if (_cachedBindGroup is null)
-
             return;
 
         // Deferred: a render pass stores the group's id and resolves it when the pass ends, so

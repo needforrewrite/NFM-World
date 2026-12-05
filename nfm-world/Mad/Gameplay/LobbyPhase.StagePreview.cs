@@ -41,13 +41,11 @@ public partial class LobbyPhase
             || _stagePreview.Value is not null
             || Lobby.Page.Value != UiState.LobbyPage.Match
             || Lobby.ViewedSessionId.Value != sessionId)
-
             return;
 
         var stageId = _activeSessions.FirstOrDefault(session => session.Id == sessionId).StageName;
 
         if (!MultiplayerContentPolicy.IsAcceptedStage(stageId))
-
             return;
 
         FocusManager.ClearFocus();
@@ -154,12 +152,12 @@ public partial class LobbyPhase
         public void ToggleSoundtrack()
         {
             if (_disposed)
-
                 return;
 
             if (_soundtrackState.Value == SoundtrackState.Playing)
                 StopSoundtrack();
-            else if (_soundtrackState.Value == SoundtrackState.Ready && _stage is { } stage
+            else if (_soundtrackState.Value == SoundtrackState.Ready
+                     && _stage is { } stage
                      && MusicLoader.GetStageTrack(stage) is { } track)
             {
                 byte[]? embedded = null;
@@ -180,7 +178,6 @@ public partial class LobbyPhase
                 await LoadingWork.NextFrame;
 
                 if (_disposed)
-
                     return;
 
                 music.SetFreqMultiplier(track.Frequency);
@@ -211,7 +208,6 @@ public partial class LobbyPhase
         private void StopSoundtrack()
         {
             if (_soundtrack is not { } music)
-
                 return;
 
             if (ReferenceEquals(GameSparker.CurrentMusic, music))
@@ -225,7 +221,6 @@ public partial class LobbyPhase
         public void Tick()
         {
             if (_stage is not { } stage)
-
                 return;
             stage.OnBeforeGameTick();
             stage.GameTick();
@@ -237,7 +232,6 @@ public partial class LobbyPhase
         public void Render(ICommandBuffer cb, float alpha)
         {
             if (_stage is not { } stage || _target is not { } target)
-
                 return;
             var swapchain = GameSparker.GraphicsDevice.Swapchain;
 

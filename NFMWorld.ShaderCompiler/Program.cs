@@ -16,7 +16,6 @@ using NFMWorld.ShaderCompiler;
 // other job and writes to stdout in binary, so nothing here may print.
 
 if (args.Contains(WgslTranslatorServer.Argument))
-
     return WgslTranslatorServer.Run();
 
 var shaderPath = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));

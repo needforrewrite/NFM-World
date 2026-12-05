@@ -11,7 +11,6 @@ public class FixHoopHelper
     public static bool HandleFixHoops(BackendStage currentStage, BackendCar car)
     {
         if (car.HasLeftRace || FindFixHoop(currentStage, car.Position) < 0)
-
             return false;
         car.Fix();
 
@@ -24,7 +23,6 @@ public class FixHoopHelper
         for (var i = 0; i < stage.FixHoops.Count; i++)
 
             if (IsInRange(stage.FixHoops[i], position, 200))
-
                 return i;
 
         return -1;
@@ -34,14 +32,12 @@ public class FixHoopHelper
     public static bool IsInRange(StageObject hoop, f64Vector3 position, int depth)
     {
         if (!hoop.IsFixHoopActive)
-
             return false;
-        var hoopPosition = hoop.Position;
 
-        return hoop.Rotation.Xz.Degrees == 0
-            ? fix64.Abs(position.Z - hoopPosition.Z) < depth
-              && UMath.Py(position.X / 100, hoopPosition.X / 100, position.Y / 100, hoopPosition.Y / 100) < 30
-            : fix64.Abs(position.X - hoopPosition.X) < depth
-              && UMath.Py(position.Z / 100, hoopPosition.Z / 100, position.Y / 100, hoopPosition.Y / 100) < 30;
+        // The hoop faces along its own Z; axis-aligned tests only matched an unrotated hoop.
+        var inverseRotation = Matrix.Transpose(Matrix.CreateFromEuler((Euler)hoop.Rotation));
+        var local = Vector3.TransformNormal((Vector3)(position - hoop.Position), inverseRotation);
+
+        return fix64.Abs((fix64)local.Z) < depth && UMath.Py(local.X / 100f, 0f, local.Y / 100f, 0f) < 30;
     }
 }

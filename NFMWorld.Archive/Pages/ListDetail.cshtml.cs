@@ -18,7 +18,6 @@ public sealed class ListDetailModel(ArchiveDbContext db) : ArchivePageModel(db)
             .FirstOrDefaultAsync(candidate => candidate.PublicId == publicId && candidate.IsPublic);
 
         if (List is null)
-
             return NotFound();
 
         Members = await Db.AssetListEntries.AsNoTracking()

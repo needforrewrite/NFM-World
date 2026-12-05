@@ -110,7 +110,6 @@ internal sealed class TextEditContextMenu : View
     public void Hide()
     {
         if (!IsOpen)
-
             return;
 
         IsOpen = false;
@@ -223,7 +222,6 @@ internal sealed class TextEditContextMenu : View
         public void SetEnabled(bool enabled)
         {
             if (_enabled == enabled)
-
                 return;
 
             _enabled = enabled;
@@ -245,7 +243,6 @@ internal sealed class TextEditContextMenu : View
         public void SetHover(bool hovered)
         {
             if (!_enabled || _hovered == hovered)
-
                 return;
 
             _hovered = hovered;

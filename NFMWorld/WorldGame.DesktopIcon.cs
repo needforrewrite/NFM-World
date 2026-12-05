@@ -32,7 +32,6 @@ public partial class WorldGame
         ReadOnlySpan<byte> pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
 
         if (size < 6 || BinaryPrimitives.ReadUInt32LittleEndian(icon) != 0x00010000)
-
             throw new InvalidDataException("Invalid ICO header.");
 
         var count = BinaryPrimitives.ReadUInt16LittleEndian(icon[4..]);
@@ -43,9 +42,9 @@ public partial class WorldGame
             var length = BinaryPrimitives.ReadUInt32LittleEndian(entry[8..]);
             var offset = BinaryPrimitives.ReadUInt32LittleEndian(entry[12..]);
 
-            if (offset <= size && length <= size - offset
+            if (offset <= size
+                && length <= size - offset
                 && icon.Slice((int)offset, (int)length).StartsWith(pngSignature))
-
                 return new MemoryStream(data, (int)offset, (int)length, writable: false);
         }
 
@@ -65,7 +64,6 @@ public partial class WorldGame
             );
 
             if (surface == 0)
-
                 return;
 
             try

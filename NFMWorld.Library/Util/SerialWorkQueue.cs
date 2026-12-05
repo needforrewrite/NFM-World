@@ -29,7 +29,6 @@ public sealed class SerialWorkQueue
     public Task WhenIdle()
     {
         lock (_sync)
-
             return _tail;
     }
 }

@@ -83,7 +83,6 @@ public class EditorObject : StaticMeshObject, IDisposable
     public void Dispose()
     {
         if (_disposed)
-
             return;
         _disposed = true;
         Mesh.Dispose();

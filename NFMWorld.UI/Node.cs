@@ -75,7 +75,6 @@ public abstract partial class Node
     internal void AdoptPendingScope(RenderScope scope)
     {
         if (_pendingScope is null)
-
             return;
 
         var pending = _pendingScope;

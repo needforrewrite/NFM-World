@@ -36,7 +36,6 @@ public static class SdlFileDialog
     )
     {
         if (_pending is not null)
-
             return;
 
         var state = new PendingDialog { OnFiles = onFiles, FilterMemory = new IntPtr[filters.Count * 2] };
@@ -100,7 +99,6 @@ public static class SdlFileDialog
         }
 
         if (GCHandle.FromIntPtr(userdata).Target is not PendingDialog state)
-
             return;
 
         state.Files = [.. files];
@@ -112,7 +110,6 @@ public static class SdlFileDialog
     private static void OnMainThread(IntPtr userdata)
     {
         if (GCHandle.FromIntPtr(userdata).Target is not PendingDialog state)
-
             return;
 
         if (ReferenceEquals(_pending, state))

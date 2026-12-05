@@ -24,7 +24,6 @@ internal static class ContentCacheMaintenance
         var now = System.Environment.TickCount64;
 
         if (now - _lastTrim < 1000)
-
             return;
         _lastTrim = now;
         Clean(() => StageMeshCache.Trim());

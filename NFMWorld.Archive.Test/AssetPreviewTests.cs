@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using NFMWorld.Archive.Data;
@@ -120,6 +121,7 @@ public class AssetPreviewTests
     public async Task AssetPage_EmbedsThePreviewForAStage()
     {
         using var factory = new ArchiveAppFactory { GamePreviewUrl = GameHost };
+        await factory.EnableCommentsAsync();
         using var client = factory.CreateClient();
         var ids = await SeedAsync(factory, NewAsset("course", AssetType.Stage, Hash('a')));
 
@@ -133,6 +135,12 @@ public class AssetPreviewTests
         // Beside the swap target, not inside it: the frame outlives every navigation, so it cannot
         // be part of the content that gets replaced.
         StringAssert.Contains(html, """<div class="page-columns preview-on" id="page-columns">""");
+        StringAssert.Matches(
+            html,
+            new Regex(
+                """</aside>\s*</div>\s*<div class="page-supplement" id="page-supplement">\s*<section id="comments" """
+            )
+        );
     }
 
     [TestMethod]

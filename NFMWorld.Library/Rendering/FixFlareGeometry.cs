@@ -36,7 +36,6 @@ public static class FixFlareGeometry
     public static void WriteShell(Vector3 center, Vector3 halfSize, float inflation, Span<Vector3> points)
     {
         if (points.Length < ShellVertexCount)
-
             throw new ArgumentException($"A shell needs {ShellVertexCount} points.", nameof(points));
 
         var radius = halfSize * inflation;
@@ -71,7 +70,6 @@ public static class FixFlareGeometry
         var required = ShellTriangleCount * 3;
 
         if (indices.Length < required)
-
             throw new ArgumentException($"A shell needs {required} indices.", nameof(indices));
 
         var index = 0;

@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Auth;
 using NFMWorld.Archive.Data;
+using NFMWorldLibrary.Accounts;
 
 namespace NFMWorld.Archive.Endpoints;
 
@@ -41,7 +42,6 @@ public static class DiscordEndpoints
             ) =>
             {
                 if (string.IsNullOrEmpty(options.DiscordClientId) || string.IsNullOrEmpty(options.DiscordRedirectUri))
-
                     return Results.NotFound();
 
                 try
@@ -56,9 +56,13 @@ public static class DiscordEndpoints
                 var ipKey = "ip:" + (http.Connection.RemoteIpAddress?.ToString() ?? "unknown");
 
                 if (throttle.IsBlocked(ipKey, out _))
-
                     return Results.StatusCode(StatusCodes.Status429TooManyRequests);
                 var form = await http.Request.ReadFormAsync(ct);
+                var device = form["device"].ToString();
+
+                if (device.Length > 0 && !DeviceLogin.IsHash(device))
+                    return Results.BadRequest(new { error = "Invalid game sign-in request." });
+
                 var verification = await human.VerifyAsync(
                     form["cf-turnstile-response"],
                     form["altcha"],
@@ -68,7 +72,6 @@ public static class DiscordEndpoints
                 );
 
                 if (!verification.Accepted)
-
                     return Results.BadRequest(new { error = verification.Message });
                 throttle.RecordFailure(ipKey);
 
@@ -82,6 +85,7 @@ public static class DiscordEndpoints
                     {
                         StateHash = Tokens.Hash(state),
                         CodeVerifier = verifier,
+                        DeviceHash = device.Length > 0 ? device : null,
                         ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10)
                     }
                 );
@@ -122,13 +126,11 @@ public static class DiscordEndpoints
             ) =>
             {
                 if (string.IsNullOrEmpty(options.DiscordClientId) || string.IsNullOrEmpty(options.DiscordRedirectUri))
-
                     return Results.NotFound();
 
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
                 try
@@ -188,7 +190,6 @@ public static class DiscordEndpoints
                 if (string.IsNullOrEmpty(code)
                     || string.IsNullOrEmpty(state)
                     || (!state.StartsWith("turnstile.", StringComparison.Ordinal) && !isLink))
-
                     return Results.BadRequest(new { error = "Missing code or state." });
 
                 // The state must be the one this browser started with, not merely a live one: a
@@ -199,7 +200,6 @@ public static class DiscordEndpoints
                         System.Text.Encoding.UTF8.GetBytes(browserState),
                         System.Text.Encoding.UTF8.GetBytes(state)
                     ))
-
                     return Results.BadRequest(new { error = "This login attempt was started in a different browser." });
 
                 http.Response.Cookies.Delete("nfmw_oauth_state");
@@ -208,7 +208,6 @@ public static class DiscordEndpoints
                 var pending = await db.OauthPending.FirstOrDefaultAsync(p => p.StateHash == stateHash, ct);
 
                 if (pending is null)
-
                     return Results.BadRequest(new { error = "Unknown or already-used login attempt." });
 
                 // Consume it whether or not the exchange succeeds: a state is valid for exactly one attempt.
@@ -216,7 +215,6 @@ public static class DiscordEndpoints
                 await db.SaveChangesAsync(ct);
 
                 if (pending.ExpiresAt <= DateTimeOffset.UtcNow)
-
                     return Results.BadRequest(new { error = "Login attempt expired." });
 
                 var client = clients.CreateClient("discord");
@@ -237,13 +235,11 @@ public static class DiscordEndpoints
                 );
 
                 if (!tokenResponse.IsSuccessStatusCode)
-
                     return Results.BadRequest(new { error = "Discord rejected the authorization code." });
 
                 var token = await tokenResponse.Content.ReadFromJsonAsync<DiscordTokenResponse>(ct);
 
                 if (string.IsNullOrEmpty(token?.AccessToken))
-
                     return Results.BadRequest(new { error = "Discord returned no access token." });
 
                 using var userRequest = new HttpRequestMessage(HttpMethod.Get, UserUrl);
@@ -251,13 +247,11 @@ public static class DiscordEndpoints
                 using var userResponse = await client.SendAsync(userRequest, ct);
 
                 if (!userResponse.IsSuccessStatusCode)
-
                     return Results.BadRequest(new { error = "Could not read the Discord profile." });
 
                 var discordUser = await userResponse.Content.ReadFromJsonAsync<DiscordUser>(ct);
 
                 if (string.IsNullOrEmpty(discordUser?.Id))
-
                     return Results.BadRequest(new { error = "Discord returned no user id." });
 
                 if (isLink)
@@ -268,14 +262,12 @@ public static class DiscordEndpoints
                     var linkUser = await http.GetUserAsync(db, ct);
 
                     if (linkUser is null)
-
                         return Results.BadRequest(new { error = "Sign in before linking Discord." });
 
                     var existing = await db.ExternalLogins
                         .AnyAsync(l => l.Provider == "discord" && l.ProviderUserId == discordUser.Id, ct);
 
                     if (existing)
-
                         return Results.BadRequest(new { error = "That Discord account is already linked." });
 
                     db.ExternalLogins.Add(
@@ -305,7 +297,6 @@ public static class DiscordEndpoints
                 else
                 {
                     if (options.ReadOnly)
-
                         return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
                     var baseName = SanitizeUsername(discordUser.Username) ?? $"discord{discordUser.Id}";
@@ -323,7 +314,6 @@ public static class DiscordEndpoints
                     using var creation = await limiter.AcquireAsync(http);
 
                     if (creation is null)
-
                         return Results.StatusCode(StatusCodes.Status429TooManyRequests);
 
                     db.Users.Add(user);
@@ -339,6 +329,30 @@ public static class DiscordEndpoints
                     );
                     await db.SaveChangesAsync(ct);
                     AuthEndpoints.Audit(db, user.Id, "register_discord", null, http);
+                }
+
+                if (pending.DeviceHash is { } deviceHash)
+                {
+                    // The game that started this is polling for it; the browser is not signed in.
+                    var now = DateTimeOffset.UtcNow;
+                    // SQLite cannot compare DateTimeOffset in SQL; the table only holds in-flight sign-ins.
+                    var spent = (await db.DeviceLoginGrants.AsNoTracking().ToListAsync(ct))
+                        .Where(g => g.ExpiresAt <= now || g.DeviceHash == deviceHash)
+                        .Select(g => g.Id)
+                        .ToList();
+                    await db.DeviceLoginGrants.Where(g => spent.Contains(g.Id)).ExecuteDeleteAsync(ct);
+                    db.DeviceLoginGrants.Add(
+                        new DeviceLoginGrant
+                        {
+                            DeviceHash = deviceHash,
+                            UserId = user.Id,
+                            ExpiresAt = now.AddMinutes(5)
+                        }
+                    );
+                    AuthEndpoints.Audit(db, user.Id, "discord_device_approved", null, http);
+                    await db.SaveChangesAsync(ct);
+
+                    return Results.Redirect("/account/device-complete");
                 }
 
                 var sessionToken = await sessions.CreateAsync(user, null, http.Connection.RemoteIpAddress?.ToString(), ct);
@@ -360,13 +374,49 @@ public static class DiscordEndpoints
                 return Results.Redirect("/");
             }
         );
+
+        // Redeemed by the game with the secret behind the hash it put in the URL. The session is
+        // issued here, so it only ever travels in this response.
+        app.MapPost(
+            "/auth/discord/device/poll",
+            async (
+                DeviceLoginRequest request, ArchiveDbContext db, ArchiveOptions options,
+                SessionService sessions, HttpContext http, CancellationToken ct
+            ) =>
+            {
+                if (request?.Secret is not { Length: > 0 and <= 128 } secret)
+                    return Results.BadRequest(new { error = "Missing secret." });
+
+                var hash = DeviceLogin.Hash(secret);
+                var grant = await db.DeviceLoginGrants.FirstOrDefaultAsync(g => g.DeviceHash == hash, ct);
+
+                // Unknown, expired and not-yet-approved all look alike: the secret is the only thing the caller holds.
+                if (grant is null)
+                    return Results.Accepted();
+
+                // Only the request that removes the row may redeem it.
+                if (await db.DeviceLoginGrants.Where(g => g.Id == grant.Id).ExecuteDeleteAsync(ct) == 0
+                    || grant.ExpiresAt <= DateTimeOffset.UtcNow)
+                    return Results.Accepted();
+
+                var user = await db.Users.FirstOrDefaultAsync(u => u.Id == grant.UserId, ct);
+
+                if (user is null)
+                    return Results.Accepted();
+
+                var token = await sessions.CreateAsync(user, AuthEndpoints.UserAgent(http), AuthEndpoints.Ip(http), ct);
+                AuthEndpoints.Audit(db, user.Id, "discord_device_login", null, http);
+                await db.SaveChangesAsync(ct);
+
+                return Results.Ok(new TokenResponse(token, await AuthEndpoints.DescribeAsync(user, db, options, ct)));
+            }
+        ).RequireCors(CorsPolicies.CrossOrigin);
     }
 
     /// <summary>Discord names allow spaces and symbols; keep only what our username policy admits.</summary>
     private static string? SanitizeUsername(string? discordUsername)
     {
         if (string.IsNullOrWhiteSpace(discordUsername))
-
             return null;
 
         var cleaned = new string(

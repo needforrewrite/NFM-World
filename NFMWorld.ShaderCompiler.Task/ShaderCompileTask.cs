@@ -160,7 +160,6 @@ public sealed class ShaderCompileTask : Microsoft.Build.Utilities.Task
             foreach (var stale in Directory.EnumerateFiles(OutputDirectory, "*.g.cs"))
             {
                 if (writtenPaths.Contains(Path.GetFullPath(stale)))
-
                     continue;
 
                 try
@@ -176,7 +175,6 @@ public sealed class ShaderCompileTask : Microsoft.Build.Utilities.Task
         }
 
         if (failed)
-
             return false;
 
         // The translator can also die partway through, which leaves the earlier bundles with WGSL and
@@ -204,7 +202,6 @@ public sealed class ShaderCompileTask : Microsoft.Build.Utilities.Task
             foreach (var stale in superseded.Where(path => path.Length > 0).Distinct(StringComparer.Ordinal))
             {
                 if (string.Equals(stale, achieved, StringComparison.Ordinal) || !File.Exists(stale))
-
                     continue;
 
                 try

@@ -44,7 +44,6 @@ public sealed class FileStorage(string root)
                     size += read;
 
                     if (size > maxBytes)
-
                         throw new InvalidDataException($"Upload exceeds {maxBytes} bytes");
                     hasher.AppendData(buffer, 0, read);
                     await file.WriteAsync(buffer.AsMemory(0, read), ct);
@@ -141,7 +140,6 @@ public sealed class FileStorage(string root)
         var destination = Resolve(imagePath);
 
         if (!File.Exists(source) || !overwrite && File.Exists(destination))
-
             return false;
 
         var temp = destination + "." + Guid.NewGuid().ToString("N");
@@ -153,7 +151,6 @@ public sealed class FileStorage(string root)
             lock (_thumbnailLock)
             {
                 if (!File.Exists(source) || !overwrite && File.Exists(destination))
-
                     return false;
                 File.Move(temp, destination, overwrite);
 
@@ -194,7 +191,8 @@ public sealed class FileStorage(string root)
         var referenced = await db.TimeTrials.AnyAsync(t => t.StoragePath == relativePath, ct)
                          || await db.Assets.AnyAsync(a => a.StoragePath == relativePath, ct)
                          || await db.AssetPendingVersions.AnyAsync(v => v.StoragePath == relativePath, ct)
-                         || await db.StockAssets.AnyAsync(a => a.StoragePath == relativePath, ct);
+                         || await db.StockAssets.AnyAsync(a => a.StoragePath == relativePath, ct)
+                         || await db.Users.AnyAsync(u => u.AvatarStoragePath == relativePath, ct);
         if (!referenced)
             Delete(relativePath);
     }
@@ -209,7 +207,6 @@ public sealed class FileStorage(string root)
         var full = Path.GetFullPath(Path.Combine(_root, relativePath));
 
         if (!full.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-
             throw new InvalidOperationException($"Storage path escapes the root: {relativePath}");
 
         return full;

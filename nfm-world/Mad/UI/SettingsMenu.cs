@@ -48,6 +48,8 @@ public class SettingsMenu()
         public Key CycleView { get; set; } = Key.V;
         public Key CarCam { get; set; } = Key.W;
         public Key OpenChat { get; set; } = Key.Y;
+        public Key RadarZoomIn { get; set; } = Key.Oemplus;
+        public Key RadarZoomOut { get; set; } = Key.OemMinus;
 
         /// <summary>
         /// Locks the guidance arrow (and the car cam) onto the opponent in that sidebar slot.
@@ -193,6 +195,7 @@ public class SettingsMenu()
     private static bool _lowLatency = false;
     private static bool _pixelOutlines = false;
     private static bool _transparentGlass = true;
+    private static bool _weatherEffects = true;
 
     public static readonly string[] RenderDistanceNames = ["Tiny", "Short", "Medium", "Far", "Very Far", "Unlimited"];
 
@@ -248,7 +251,6 @@ public class SettingsMenu()
     private static string[] GetSupportedResolutions(IntPtr window = default)
     {
         if (OperatingSystem.IsBrowser())
-
             return
             [
                 "640 x 480", "800 x 600", "1024 x 768", "1280 x 720", "1280 x 1024", "1920 x 1080", "2560 x 1440",
@@ -267,7 +269,6 @@ public class SettingsMenu()
     public static void RefreshSupportedResolutions()
     {
         if (OperatingSystem.IsBrowser())
-
             return;
         var selected = _resolutions[Math.Clamp(_selectedResolution, 0, _resolutions.Length - 1)];
         var resolutions = GetSupportedResolutions(GameSparker.Game.Window.Handle);
@@ -281,7 +282,6 @@ public class SettingsMenu()
         }
 
         if (_resolutions.SequenceEqual(resolutions))
-
             return;
         _resolutions = resolutions;
         _selectedResolution = Array.IndexOf(resolutions, selected);
@@ -298,7 +298,6 @@ public class SettingsMenu()
     public static void RegisterResolution(int width, int height)
     {
         if (!OperatingSystem.IsBrowser() && _selectedDisplayMode == 2)
-
             return;
         var res = $"{width} x {height}";
 
@@ -332,7 +331,6 @@ public class SettingsMenu()
     public void HandleKeyCapture(Key key)
     {
         if (_capturingAction == null || !_isOpen)
-
             return;
 
         // Cancel capture on ESC
@@ -640,6 +638,8 @@ public class SettingsMenu()
             CarThumbnails.InvalidateAll();
         }
 
+        World.WeatherEffects = _weatherEffects;
+
         World.DistantOutlineBehavior = _distantOutlineBehavior;
     }
 
@@ -718,6 +718,7 @@ public class SettingsMenu()
         sw.WriteLine($"video_pixel_outlines {(_pixelOutlines ? 1 : 0)}");
         sw.WriteLine($"video_transparent_glass {(_transparentGlass ? 1 : 0)}");
         sw.WriteLine($"video_render_distance {_renderDistance}");
+        sw.WriteLine($"video_weather_effects {(_weatherEffects ? 1 : 0)}");
         sw.WriteLine();
         sw.WriteLine("// Audio Settings");
         sw.WriteLine($"audio_mute {(_muteAll ? 1 : 0)}");
@@ -773,6 +774,8 @@ public class SettingsMenu()
         sw.WriteLine($"key_cycleview {(int)Bindings.CycleView}");
         sw.WriteLine($"key_carcam {(int)Bindings.CarCam}");
         sw.WriteLine($"key_chat {(int)Bindings.OpenChat}");
+        sw.WriteLine($"key_radarzoomin {(int)Bindings.RadarZoomIn}");
+        sw.WriteLine($"key_radarzoomout {(int)Bindings.RadarZoomOut}");
         sw.WriteLine($"key_console {(int)Bindings.ToggleDevConsole}");
         for (var i = 0; i < 10; i++)
             sw.WriteLine($"key_lockslot{i + 1} {(int)Bindings.LockSlots[i]}");
@@ -808,13 +811,11 @@ public class SettingsMenu()
             var trimmed = line.Trim();
 
             if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith("//"))
-
                 continue;
 
             var parts = trimmed.Split(' ', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
             if (parts.Length != 2)
-
                 continue;
 
             ParseConfigLine(parts[0], parts[1]);
@@ -888,6 +889,10 @@ public class SettingsMenu()
                     break;
                 case "video_render_distance":
                     _renderDistance = int.Parse(value, CultureInfo.InvariantCulture);
+
+                    break;
+                case "video_weather_effects":
+                    _weatherEffects = int.Parse(value) != 0;
 
                     break;
 
@@ -1046,6 +1051,14 @@ public class SettingsMenu()
                     Bindings.ToggleRadar = (Key)int.Parse(value, CultureInfo.InvariantCulture);
 
                     break;
+                case "key_radarzoomin":
+                    Bindings.RadarZoomIn = (Key)int.Parse(value, CultureInfo.InvariantCulture);
+
+                    break;
+                case "key_radarzoomout":
+                    Bindings.RadarZoomOut = (Key)int.Parse(value, CultureInfo.InvariantCulture);
+
+                    break;
                 case "key_togglehud":
                     Bindings.ToggleHud = (Key)int.Parse(value, CultureInfo.InvariantCulture);
 
@@ -1093,13 +1106,11 @@ public class SettingsMenu()
                 var trimmed = line.Trim();
 
                 if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith("//"))
-
                     continue;
 
                 var parts = trimmed.Split(' ', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
                 if (parts.Length != 2)
-
                     continue;
 
                 var key = parts[0];
@@ -1285,13 +1296,11 @@ public class SettingsMenu()
                 var trimmed = line.Trim();
 
                 if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith("//"))
-
                     continue;
 
                 var parts = trimmed.Split(' ', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
                 if (parts.Length != 2)
-
                     continue;
 
                 var key = parts[0];
@@ -1387,6 +1396,8 @@ public class SettingsMenu()
                     : prop.Name switch
                     {
                         nameof(KeyBindings.OpenChat) => "Open Chat",
+                        nameof(KeyBindings.RadarZoomIn) => "Radar Zoom In",
+                        nameof(KeyBindings.RadarZoomOut) => "Radar Zoom Out",
                         nameof(KeyBindings.ToggleHud) => "Toggle HUD",
                         nameof(KeyBindings.CarCam) => "Car Cam",
                         string n when n.StartsWith("GamemodeAction") => $"Gamemode Action {n["GamemodeAction".Length..]}",
@@ -1413,6 +1424,7 @@ public class SettingsMenu()
             LowLatency = _lowLatency,
             PixelOutlines = _pixelOutlines,
             TransparentGlass = _transparentGlass,
+            WeatherEffects = _weatherEffects,
             LineWidth = _lineWidth,
             DistantOutlineBehavior = (int)_distantOutlineBehavior,
             MasterVolume = _masterVolume,
@@ -1553,6 +1565,11 @@ public class SettingsMenu()
             case "transparentGlass":
                 if (value is bool transparentGlass)
                     _transparentGlass = transparentGlass;
+
+                break;
+            case "weatherEffects":
+                if (value is bool weatherEffects)
+                    _weatherEffects = weatherEffects;
 
                 break;
             case "lineWidth":
@@ -1755,7 +1772,6 @@ public class SettingsMenu()
     public static void SelectModifiedCameraPreset()
     {
         if (_modifiedCameraPreset is not { } modified)
-
             return;
         SetCamera(modified);
         _cameraPresetName = "";
@@ -1787,7 +1803,6 @@ public class SettingsMenu()
         name = CameraPreset.ValidateCustomName(name);
 
         if (_cameraPresets.Any(p => p.Name != replaceName && p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
-
             throw new ArgumentException("A camera preset with this name already exists.");
         var preset = CurrentCamera(name);
 
@@ -1798,7 +1813,6 @@ public class SettingsMenu()
             var index = _cameraPresets.FindIndex(p => p.Name == replaceName);
 
             if (index < 0)
-
                 throw new ArgumentException("Choose a custom preset to update.");
             _cameraPresets[index] = preset;
         }
@@ -1811,7 +1825,6 @@ public class SettingsMenu()
     public static void RemoveCameraPreset(string name)
     {
         if (_cameraPresets.RemoveAll(p => p.Name == name) == 0)
-
             throw new ArgumentException("Only custom presets can be removed.");
         if (_cameraPresetName == name)
             _cameraPresetName = "";

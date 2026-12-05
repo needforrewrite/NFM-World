@@ -16,7 +16,6 @@ public static class HudText
         foreach (var part in Parse(template))
 
             if (part.Token && !Tokens.Contains(part.Text))
-
                 throw new FormatException($"Unknown HUD token '{{{part.Text}}}'.");
     }
 
@@ -26,14 +25,12 @@ public static class HudText
         var parts = Parse(template).ToArray();
 
         if (parts.All(part => !part.Token))
-
             return _ => template;
         var showsLaps = parts.Any(part => part.Token && part.Text is "lap" or "totalLaps");
 
         return data =>
         {
             if (showsLaps && data.TotalLaps == 0)
-
                 return "";
             var text = new StringBuilder();
             foreach (var part in parts)
@@ -53,7 +50,6 @@ public static class HudText
             var literal = template[offset..start];
 
             if (literal.Contains('}'))
-
                 throw new FormatException("Unmatched '}' in HUD text.");
 
             if (literal.Length > 0)
@@ -66,7 +62,6 @@ public static class HudText
             var end = template.IndexOf('}', start + 1);
 
             if (end < 0)
-
                 throw new FormatException("Unmatched '{' in HUD text.");
 
             yield return (true, template[(start + 1)..end]);

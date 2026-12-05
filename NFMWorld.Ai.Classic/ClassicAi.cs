@@ -69,7 +69,6 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
     public override void RunAi()
     {
         if (Car is not { } car)
-
             return;
 
         var control = car.Control;
@@ -80,7 +79,6 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
         control.Handb = false;
 
         if (car.Wasted)
-
             return;
 
         _originalTick = ++_tickCounter >= Physics.OriginalTicksPerNewTick;
@@ -95,7 +93,6 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
         var path = Path;
 
         if (path.Count == 0)
-
             return;
 
         var mad = car.CarPhysics;
@@ -255,7 +252,7 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
 
     /// <summary>The angle of a direction vector, in the same convention as <see cref="Heading"/>.</summary>
     private static fix64 Direction(fix64 dx, fix64 dz)
-        => FixedMath.Atan2(dz, dx) * ((fix64)180 / FixedMath.PI);
+        => FixedMath.Atan2(dz, dx) * ((fix64)180 / fix64.Pi);
 
     /// <summary>
     /// The heading that points from the car at (x, z), in the same convention as
@@ -272,7 +269,6 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
             var candidate = Players[i];
 
             if (!candidate.Info.IsBot && !candidate.IsFake && candidate.Car is { } rivalCar)
-
                 return rivalCar;
         }
 
@@ -285,7 +281,6 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
         for (var i = 0; i < Players.Count; i++)
         {
             if (Players[i].Car is { } candidate && candidate.CarPhysics.Im == im)
-
                 return candidate;
         }
 
@@ -383,7 +378,6 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
         var path = Path;
 
         if (_driver.Missed || path.CheckpointCount == 0)
-
             return point;
 
         var checkpoint = path.CheckpointPath(car.CurrentCheckpoint % path.CheckpointCount);
@@ -399,7 +393,6 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
         var path = Path;
 
         if (path.Count == 0)
-
             return;
 
         if (point < 0 || point >= path.Count)
@@ -439,7 +432,6 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
         }
 
         if (++_driver.SampleTicks < StuckSampleTicks)
-
             return;
 
         _driver.SampleTicks = 0;
@@ -473,7 +465,6 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
         _driver.GoodSamples = 0;
 
         if (++_driver.StuckTicks < StuckSamplesToUnstick)
-
             return;
 
         _driver.StuckTicks = 0;
@@ -522,7 +513,6 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
         var abs = FixedMath.Abs(off);
 
         if (_driver.SteerFreeze != 0 || abs < _driver.SteerTolerance)
-
             return;
 
         if (off < fix64.Zero)

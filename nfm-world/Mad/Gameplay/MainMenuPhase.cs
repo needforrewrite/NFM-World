@@ -51,6 +51,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private string _appliedMenuMusic;
     private bool _appliedRemasteredMusic;
     private (string Host, ushort Port, bool Insecure)? _lobbyAfterSignIn;
+    private CancellationTokenSource? _discordLogin;
     private bool _warnedDeletion;
     private bool _shownEarlyBuildWarning;
 
@@ -120,7 +121,8 @@ public class MainMenuPhase : BaseStageRenderingPhase
                         Register: OnRegister,
                         SignOut: OnSignOut,
                         Close: CloseAccount,
-                        ManageAccount: OnManageAccount
+                        ManageAccount: OnManageAccount,
+                        Discord: OnDiscordSignIn
                     ),
                     () => GameSparker.AccountManager.LoggedIn,
                     () => GameSparker.AccountManager.ActiveAccount?.Username ?? "",
@@ -157,6 +159,35 @@ public class MainMenuPhase : BaseStageRenderingPhase
         AccountView.SetStatus((result.Success ? "" : "!") + result.Message, isError: !result.Success);
     }
 
+    private void OnDiscordSignIn()
+    {
+        if (_discordLogin is not null)
+            return;
+
+        var login = _discordLogin = new CancellationTokenSource();
+        AccountView.SetBusy("Opening your browser...");
+        _ = DiscordSignInAsync(login);
+    }
+
+    private async Task DiscordSignInAsync(CancellationTokenSource login)
+    {
+        var result = await GameSparker.AccountManager.LogInWithDiscordAsync(
+            code => AccountView.SetBusy($"Finish signing in with Discord in your browser. The page should show {code}."),
+            login.Token
+        );
+        var cancelled = login.IsCancellationRequested;
+
+        _discordLogin = null;
+        login.Dispose();
+        AccountView.SetStatus(
+            cancelled ? "" : result.Success ? "Signed in." : "!" + result.Message,
+            isError: !cancelled && !result.Success
+        );
+
+        if (result.Success)
+            AccountView.Hide();
+    }
+
     private void OnManageAccount()
     {
         var result = GameSparker.AccountManager.OpenAccountSecurity();
@@ -165,6 +196,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
 
     private void CloseAccount()
     {
+        _discordLogin?.Cancel();
         _lobbyAfterSignIn = null;
         AccountView.Hide();
     }
@@ -215,7 +247,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
             || race.CurrentStage is not { } stage
             || stage.Backend.Path != MenuHistory.Stage
             || stage.Backend.Path != race.StageName)
-
             return false;
 
         var takeMusic = MenuPreferences.ResolveMusic(TheVFS.VFS, SettingsMenu.MenuMusic) is null;
@@ -254,7 +285,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
         }
 
         if (car is not { } chosen)
-
             return;
         CarsInRace.Clear();
         _menuCar = new BackendCar(chosen, 0, 0, 0, true);
@@ -269,7 +299,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private void ApplyMenuPreferences(bool checkHistory = false)
     {
         if (CurrentStage is null && IsStageLoading)
-
             return;
         var selection = SettingsMenu.MenuStage == MenuPreferences.LastPlayedStage
             ? MenuHistory.Stage : SettingsMenu.MenuStage;
@@ -281,7 +310,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
         var stageName = RadpackReader.IsArchiveId(selection) ? selection : ResolveMenuStage(MenuHistory.Stage);
 
         if (!stageChanged && !musicChanged && !checkHistory && StageName == stageName)
-
             return;
 
         if (StageName != stageName)
@@ -323,6 +351,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
             CloseReplays();
             CloseMyContent();
             StopAttractDrive();
+            _discordLogin?.Cancel();
             GameSparker.AccountManager.ActiveAccountChanged -= OnActiveAccountChanged;
             (_logo as IDisposable)?.Dispose();
         }
@@ -338,13 +367,11 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private void WarnIfDeletionPending()
     {
         if (_warnedDeletion || GameSparker.MessageWindow.IsOpen)
-
             return;
 
         var account = GameSparker.AccountManager.ActiveAccount;
 
         if (account?.DeletionPendingUntil is not { } until)
-
             return;
 
         _warnedDeletion = true;
@@ -358,7 +385,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private void WarnIfEarlyBuild()
     {
         if (_shownEarlyBuildWarning || SettingsMenu.EarlyBuildWarningDismissed || GameSparker.MessageWindow.IsOpen)
-
             return;
 
         _shownEarlyBuildWarning = true;
@@ -411,7 +437,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private void OpenReplays()
     {
         if (_replays is not null)
-
             return;
         _replays = new ReplayBrowserController(CloseReplays);
         _replaysOpen.Value = true;
@@ -427,7 +452,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private void OpenMyContent()
     {
         if (_myContent is not null)
-
             return;
         _myContent = new MyContentController(CloseMyContent);
         _myContentOpen.Value = true;
@@ -443,7 +467,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private void OnGarageClicked()
     {
         if (_garage != null)
-
             return;
         if (_menuCar == null)
             SetupMenuCar();
@@ -583,7 +606,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
         ApplyMenuPreferences();
 
         if (CurrentStage is null)
-
             return;
 
         if (ReferenceEquals(GameSparker.CurrentPhase, this)
@@ -735,7 +757,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private void BeginTransition(bool toMenu)
     {
         if (_transitionTime >= 0)
-
             return;
         UiState.MainMenu.SceneryOnly.Value = false;
         _transitionToMenu = toMenu;
@@ -837,7 +858,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
             MainMenuView.KeyPressed(key);
 
         if (imguiWantsKeyboard || _menuVisible || _transitionTime >= 0 || _introTime < IntroFadeStart)
-
             return;
 
         // Escape stays the scenery-only toggle for the whole intro; every other key skips straight
@@ -869,7 +889,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
             _garageCamera.Press(x, y, imguiWantsMouse, button);
 
         if (imguiWantsMouse || _menuVisible || _transitionTime >= 0 || _introTime < IntroFadeStart)
-
             return;
 
         BeginTransition(true);

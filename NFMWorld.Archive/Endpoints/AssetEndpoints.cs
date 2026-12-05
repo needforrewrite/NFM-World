@@ -26,10 +26,16 @@ public sealed record AssetInfo(
     string ReviewStatus,
     bool AuthorVerified,
     bool IsContentLocked,
-    bool IsAiGenerated
-);
+    bool IsAiGenerated,
+    bool CommentsEnabled = true,
+    int Upvotes = 0,
+    int Downvotes = 0
+)
+{
+    public double Stars => AssetSocial.Stars(Upvotes, Downvotes);
+}
 
-public sealed record AssetSearchPage(IReadOnlyList<AssetInfo> Items, int? NextCursor);
+public sealed record AssetSearchPage(IReadOnlyList<AssetInfo> Items, int? NextCursor, bool CreatorFiltered = false);
 
 /// <summary>
 /// One of the signed-in account's own uploads. Unlike <see cref="AssetInfo"/> it carries the
@@ -63,7 +69,8 @@ public sealed record AssetUpdate(
     string? Description,
     bool? IsPublic,
     bool? IsTakedown,
-    bool? IsAiGenerated
+    bool? IsAiGenerated,
+    bool? CommentsEnabled = null
 );
 
 /// <summary>
@@ -100,21 +107,17 @@ public static class AssetEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
                 if (options.ReadOnly)
-
                     return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
                 if (!request.HasFormContentType)
-
                     return Results.BadRequest(new { error = "Expected a multipart upload." });
 
                 var maxBytes = await ArchiveSettings.ReadUploadLimitBytesAsync(db, ct);
 
                 if (await AssetUpload.ReadFormWithinLimitAsync(request, maxBytes, ct) is not { } form)
-
                     return UploadTooLarge(maxBytes);
 
                 var file = form.Files["file"];
@@ -123,34 +126,27 @@ public static class AssetEndpoints
                 var typeText = form["type"].ToString();
 
                 if (file is null || name is null)
-
                     return Results.BadRequest(new { error = "Missing file or name." });
 
                 if (AssetUpload.DescriptionTooLong(description))
-
                     return Results.BadRequest(new { error = "The description is too long." });
 
                 var isPublic = true;
 
                 if (form.ContainsKey("isPublic") && !bool.TryParse(form["isPublic"], out isPublic))
-
                     return Results.BadRequest(new { error = "Invalid publication visibility." });
 
                 var isAiGenerated = false;
 
                 if (form.ContainsKey("isAiGenerated") && !bool.TryParse(form["isAiGenerated"], out isAiGenerated))
-
                     return Results.BadRequest(new { error = "Invalid AI declaration." });
 
                 if (!AssetKinds.TryParseName(typeText, out var kind))
-
                     return Results.BadRequest(new { error = "Unknown asset type." });
 
                 if (file.Length > maxBytes)
-
                     return UploadTooLarge(maxBytes);
                 if (AssetUpload.CheckClaim(kind, file.FileName) is { } claimError)
-
                     return Results.BadRequest(new { error = claimError });
 
                 await using var source = file.OpenReadStream();
@@ -166,7 +162,6 @@ public static class AssetEndpoints
                 );
 
                 if (stored.Error is { } error)
-
                     return Results.BadRequest(new { error });
 
                 // Identical bytes are one asset. If it is already catalogued, the upload is a
@@ -178,11 +173,9 @@ public static class AssetEndpoints
                 if (existing is not null)
                 {
                     if (!existing.IsListed && existing.OwnerId != user.Id)
-
                         return Results.Conflict(new { error = "These bytes are already in the Archive." });
 
                     if ((byte)existing.Type != kind)
-
                         return Results.BadRequest(
                             new
                             {
@@ -196,7 +189,9 @@ public static class AssetEndpoints
                         await db.SaveChangesAsync(ct);
                     }
 
-                    return Results.Ok(new { status = "already present", asset = ToInfo(existing) });
+                    var archiveCommentsEnabled = await ArchiveSettings.ReadCommentsEnabledAsync(db, ct);
+
+                    return Results.Ok(new { status = "already present", asset = ToInfo(existing, archiveCommentsEnabled) });
                 }
 
                 var asset = new Asset
@@ -218,7 +213,9 @@ public static class AssetEndpoints
 
                 asset.Owner = user;
 
-                return Results.Ok(new { status = "stored", asset = ToInfo(asset) });
+                var commentsEnabled = await ArchiveSettings.ReadCommentsEnabledAsync(db, ct);
+
+                return Results.Ok(new { status = "stored", asset = ToInfo(asset, commentsEnabled) });
             };
         assets.MapPost("/upload", upload).WithMetadata(requestLimit);
         assets.MapPost("/publish", upload).WithMetadata(requestLimit);
@@ -226,7 +223,7 @@ public static class AssetEndpoints
         assets.MapGet(
             "/search",
             async (
-                ArchiveDbContext db, string? query, string? type, int? limit, int? after,
+                ArchiveDbContext db, string? query, string? type, string? author, int? limit, int? after,
                 CancellationToken ct
             ) =>
             {
@@ -235,16 +232,20 @@ public static class AssetEndpoints
                 if (!string.IsNullOrWhiteSpace(type))
                 {
                     if (!AssetKinds.TryParseName(type, out var parsed))
-
                         return Results.BadRequest(new { error = "Unknown asset type." });
                     kind = parsed;
                 }
 
                 var pageSize = Math.Clamp(limit ?? 50, 1, MaxSearchLimit);
 
+                (query, author) = AssetSearch.Parse(query, author);
+
                 var q = db.Assets.Listed();
                 if (kind is { } filter)
                     q = q.Where(a => (byte)a.Type == filter);
+
+                if (!string.IsNullOrWhiteSpace(author))
+                    q = q.AuthoredBy(author);
 
                 if (!string.IsNullOrWhiteSpace(query))
                 {
@@ -281,15 +282,19 @@ public static class AssetEndpoints
                             a.ReviewStatus,
                             a.Owner != null && a.Owner.DeletedAt == null && a.Owner.IsVerifiedUploader,
                             a.IsContentLocked,
-                            a.IsAiGenerated
+                            a.IsAiGenerated,
+                            a.CommentsEnabled,
+                            a.UpvoteCount,
+                            a.DownvoteCount
                         )
                     )
                     .ToListAsync(ct);
 
                 var hasMore = rows.Count > pageSize;
-                var items = rows.Take(pageSize).Select(ToInfo).ToList();
+                var commentsEnabled = await ArchiveSettings.ReadCommentsEnabledAsync(db, ct);
+                var items = rows.Take(pageSize).Select(row => ToInfo(row, commentsEnabled)).ToList();
 
-                return Results.Ok(new AssetSearchPage(items, hasMore ? items[^1].Id : null));
+                return Results.Ok(new AssetSearchPage(items, hasMore ? items[^1].Id : null, !string.IsNullOrWhiteSpace(author)));
             }
         );
 
@@ -305,7 +310,6 @@ public static class AssetEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
                 byte? kind = null;
@@ -313,7 +317,6 @@ public static class AssetEndpoints
                 if (!string.IsNullOrWhiteSpace(type))
                 {
                     if (!AssetKinds.TryParseName(type, out var parsed))
-
                         return Results.BadRequest(new { error = "Unknown asset type." });
                     kind = parsed;
                 }
@@ -387,15 +390,13 @@ public static class AssetEndpoints
             async (string hash, ArchiveDbContext db, CancellationToken ct) =>
             {
                 if (!IsHash(hash))
-
                     return Results.BadRequest(new { error = "Not a content hash." });
 
                 var asset = await db.Assets.Listed().Include(a => a.Owner)
                     .FirstOrDefaultAsync(a => a.ContentHash == hash, ct);
 
                 if (asset is not null)
-
-                    return Results.Ok(ToInfo(asset));
+                    return Results.Ok(ToInfo(asset, await ArchiveSettings.ReadCommentsEnabledAsync(db, ct)));
 
                 var stock = await db.StockAssets.AsNoTracking()
                     .FirstOrDefaultAsync(a => a.ContentHash == hash && a.IsListed, ct);
@@ -417,7 +418,8 @@ public static class AssetEndpoints
                         AssetReviewStatus.Verified.ToString(),
                         false,
                         false,
-                        false
+                        false,
+                        CommentsEnabled: false
                     )
                 );
             }
@@ -435,11 +437,9 @@ public static class AssetEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
                 if (options.ReadOnly)
-
                     return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
                 var asset = await db.Assets.Include(a => a.Owner).Include(a => a.PendingVersion).FirstOrDefaultAsync(
@@ -448,13 +448,11 @@ public static class AssetEndpoints
                 );
 
                 if (asset is null)
-
                     return Results.NotFound();
 
                 var isOwner = asset.OwnerId == user.Id;
 
                 if (!isOwner && !user.IsModerator)
-
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
                 // A moderator may only take a row down or restore it; changing a name,
@@ -463,18 +461,15 @@ public static class AssetEndpoints
                 if (!isOwner
                     && !user.IsAdmin
                     && (update.Name is not null || update.Description is not null || update.IsPublic is not null))
-
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
                 if (update.IsTakedown is not null && !user.IsModerator)
-
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
                 // The AI declaration is the author's statement about their own file; staff may
                 // correct it, a moderator acting on someone else's row may not rewrite it.
 
                 if (update.IsAiGenerated is not null && !isOwner && !user.IsAdmin)
-
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
                 var changed = false;
@@ -484,7 +479,6 @@ public static class AssetEndpoints
                     var name = AssetUpload.NormalizeName(update.Name);
 
                     if (name is null)
-
                         return Results.BadRequest(new { error = "A name is required and must be short." });
                     asset.Name = name;
                     changed = true;
@@ -495,7 +489,6 @@ public static class AssetEndpoints
                     var description = AssetUpload.NormalizeDescription(update.Description);
 
                     if (AssetUpload.DescriptionTooLong(description))
-
                         return Results.BadRequest(new { error = "The description is too long." });
                     asset.Description = description;
                     changed = true;
@@ -516,6 +509,15 @@ public static class AssetEndpoints
                 if (update.IsAiGenerated is { } isAiGenerated)
                 {
                     asset.IsAiGenerated = isAiGenerated;
+                    changed = true;
+                }
+
+                if (update.CommentsEnabled is { } commentsEnabled)
+                {
+                    if (!await ArchiveSettings.ReadCommentsEnabledAsync(db, ct))
+                        return Results.Conflict(new { error = "Asset comments are paused across the Archive." });
+
+                    asset.CommentsEnabled = commentsEnabled;
                     changed = true;
                 }
 
@@ -541,11 +543,9 @@ public static class AssetEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
                 if (options.ReadOnly)
-
                     return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
                 var asset = await db.Assets.Include(a => a.Owner).Include(a => a.PendingVersion).FirstOrDefaultAsync(
@@ -554,40 +554,33 @@ public static class AssetEndpoints
                 );
 
                 if (asset is null)
-
                     return Results.NotFound();
 
                 // Replacing content is the author's act, or an admin repairing a broken upload;
                 // a moderator deletes instead of re-publishing someone else's work.
 
                 if (asset.OwnerId != user.Id && !user.IsAdmin)
-
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
                 if (!request.HasFormContentType)
-
                     return Results.BadRequest(new { error = "Expected a multipart upload." });
 
                 var maxBytes = await ArchiveSettings.ReadUploadLimitBytesAsync(db, ct);
 
                 if (await AssetUpload.ReadFormWithinLimitAsync(request, maxBytes, ct) is not { } form)
-
                     return UploadTooLarge(maxBytes);
 
                 var file = form.Files["file"];
 
                 if (file is null)
-
                     return Results.BadRequest(new { error = "Missing file." });
                 if (file.Length > maxBytes)
-
                     return UploadTooLarge(maxBytes);
 
                 var hasName = form.ContainsKey("name");
                 var name = hasName ? AssetUpload.NormalizeName(form["name"].ToString()) : asset.Name;
 
                 if (name is null)
-
                     return Results.BadRequest(new { error = "A name is required and must be short." });
 
                 var description = form.ContainsKey("description")
@@ -595,19 +588,16 @@ public static class AssetEndpoints
                     : asset.Description;
 
                 if (AssetUpload.DescriptionTooLong(description))
-
                     return Results.BadRequest(new { error = "The description is too long." });
 
                 var isPublic = asset.IsPublic;
 
                 if (form.ContainsKey("isPublic") && !bool.TryParse(form["isPublic"], out isPublic))
-
                     return Results.BadRequest(new { error = "Invalid publication visibility." });
 
                 var kind = (byte)asset.Type;
 
                 if (AssetUpload.CheckClaim(kind, file.FileName) is { } claimError)
-
                     return Results.BadRequest(new { error = claimError });
 
                 await using var source = file.OpenReadStream();
@@ -622,13 +612,11 @@ public static class AssetEndpoints
                 );
 
                 if (stored.Error is { } error)
-
                     return Results.BadRequest(new { error });
 
                 if (string.Equals(stored.Hash, asset.ContentHash, StringComparison.Ordinal))
                 {
                     if (asset.Name == name && asset.Description == description && asset.IsPublic == isPublic)
-
                         return Results.Ok(new { status = "unchanged", asset = ToOwnedInfo(asset) });
 
                     asset.Name = name;
@@ -652,7 +640,6 @@ public static class AssetEndpoints
                     asset.IsPublic = isPublic;
 
                     if (await AssetUpload.StagePendingReplacementAsync(db, storage, asset, stored, ct) is { } stageError)
-
                         return Results.BadRequest(new { error = stageError });
 
                     await http.PurgeAssetsAsync([asset.ContentHash]);
@@ -668,7 +655,6 @@ public static class AssetEndpoints
                 );
 
                 if (other is not null)
-
                     return Results.BadRequest(
                         new
                         {
@@ -706,8 +692,8 @@ public static class AssetEndpoints
                 if (stalePending is not null)
                     await storage.DeleteIfUnreferencedAsync(stalePending, db, ct);
 
-                // Every replay pinned the bytes that just stopped being served.
-                await TimeTrialInvalidation.InvalidateForAssetAsync(db, previousHash, ct);
+                // The replaced content's board stays, as an Old board; key the new bytes so an identical one stays current.
+                await TimeTrialInvalidation.RefreshKeysAfterReplacementAsync(db, ct);
                 await http.PurgeAssetsAsync([previousHash]);
 
                 return Results.Ok(new { status = "replaced", asset = ToOwnedInfo(asset) });
@@ -723,28 +709,23 @@ public static class AssetEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
                 if (options.ReadOnly)
-
                     return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
                 var asset = await db.Assets.Include(a => a.PendingVersion).FirstOrDefaultAsync(a => a.Id == id, ct);
 
                 if (asset is null)
-
                     return Results.NotFound();
 
                 if (asset.OwnerId != user.Id && !user.IsModerator)
-
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
                 // A content lock is an administrator's hold on the row; only they may lift it by
                 // deleting the upload.
 
                 if (asset.IsContentLocked && !user.IsAdmin)
-
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
                 var path = asset.StoragePath;
@@ -757,7 +738,7 @@ public static class AssetEndpoints
 
                 if (pendingPath is not null)
                     await storage.DeleteIfUnreferencedAsync(pendingPath, db, ct);
-                await TimeTrialInvalidation.InvalidateForAssetAsync(db, hash, ct);
+                await TimeTrialInvalidation.InvalidateForRemovedAsync(db, hash, ct);
                 await http.PurgeAssetsAsync([hash]);
 
                 return Results.NoContent();
@@ -769,14 +750,12 @@ public static class AssetEndpoints
             async (string hash, ArchiveDbContext db, StageSoundtracks soundtracks, HttpContext http, CancellationToken ct) =>
             {
                 if (!IsHash(hash))
-
                     return Results.BadRequest();
 
                 var asset = await db.Assets.Listed()
                     .FirstOrDefaultAsync(a => a.ContentHash == hash && a.Type == AssetType.Stage, ct);
 
                 if (asset is null || await soundtracks.PreviewAsync(asset, ct) is not { } preview)
-
                     return Results.NotFound();
 
                 http.Response.Headers.CacheControl = "no-store";
@@ -793,7 +772,6 @@ public static class AssetEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
                 var asset = await db.Assets.FirstOrDefaultAsync(
@@ -802,7 +780,6 @@ public static class AssetEndpoints
                 );
 
                 if (asset is null || storage.OpenRead(asset.StoragePath) is not { } stream)
-
                     return Results.NotFound();
 
                 http.Response.Headers.CacheControl = "private, no-store";
@@ -820,7 +797,6 @@ public static class AssetEndpoints
                 http.Response.Headers.CacheControl = "no-store";
 
                 if (!IsHash(hash))
-
                     return Results.BadRequest();
 
                 var asset = await db.Assets.Listed().AsNoTracking().FirstOrDefaultAsync(a => a.ContentHash == hash, ct);
@@ -831,7 +807,6 @@ public static class AssetEndpoints
                         asset
                             .StoragePath
                     ) is not { } stream)
-
                     return Results.NotFound();
 
                 http.Response.Headers.CacheControl = "private, max-age=300";
@@ -848,7 +823,6 @@ public static class AssetEndpoints
             ) =>
             {
                 if (!IsHash(hash))
-
                     return Results.BadRequest();
 
                 var asset = await db.Assets.Listed().FirstOrDefaultAsync(a => a.ContentHash == hash, ct);
@@ -859,13 +833,11 @@ public static class AssetEndpoints
                 var path = asset?.StoragePath ?? stock?.StoragePath;
 
                 if (path is null)
-
                     return Results.NotFound();
 
                 var stream = storage.OpenRead(path);
 
                 if (stream is null)
-
                     return Results.NotFound();
 
                 if (asset is not null)
@@ -914,7 +886,10 @@ public static class AssetEndpoints
         AssetReviewStatus ReviewStatus,
         bool AuthorVerified,
         bool IsContentLocked,
-        bool IsAiGenerated
+        bool IsAiGenerated,
+        bool CommentsEnabled,
+        int Upvotes,
+        int Downvotes
     );
 
     private static AssetRow Projection(Asset a) => new(
@@ -933,12 +908,18 @@ public static class AssetEndpoints
         a.ReviewStatus,
         a.Owner is { IsDeleted: false, IsVerifiedUploader: true },
         a.IsContentLocked,
-        a.IsAiGenerated
+        a.IsAiGenerated,
+        a.CommentsEnabled,
+        a.UpvoteCount,
+        a.DownvoteCount
     );
 
-    private static AssetInfo ToInfo(Asset asset) => ToInfo(Projection(asset));
+    private static AssetInfo ToInfo(Asset asset, bool archiveCommentsEnabled) => ToInfo(
+        Projection(asset),
+        archiveCommentsEnabled
+    );
 
-    private static AssetInfo ToInfo(AssetRow row) => new(
+    private static AssetInfo ToInfo(AssetRow row, bool archiveCommentsEnabled) => new(
         row.Id,
         row.Name,
         AssetKinds.Name(row.Type),
@@ -956,7 +937,10 @@ public static class AssetEndpoints
         row.ReviewStatus.ToString(),
         row.AuthorVerified,
         row.IsContentLocked,
-        row.IsAiGenerated
+        row.IsAiGenerated,
+        archiveCommentsEnabled && row.CommentsEnabled,
+        row.Upvotes,
+        row.Downvotes
     );
 
     private static OwnedAssetInfo ToOwnedInfo(Asset asset) => new(

@@ -73,7 +73,6 @@ public class LobbyModerationTests
             var path = request.RequestUri?.AbsolutePath ?? "";
 
             if (path == "/auth/verify")
-
                 return Task.FromResult(VerifyResponse(request.Headers.Authorization?.ToString()));
 
             return Task.FromResult(Accepted());

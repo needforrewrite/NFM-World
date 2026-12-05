@@ -136,7 +136,6 @@ public class FnaShaderIncrementalGenerator : IIncrementalGenerator
                                 {
                                     if (declaration.Type.BaseType is HLSLBaseType.Sampler or HLSLBaseType.Sampler2D
                                         or HLSLBaseType.SamplerCube)
-
                                         continue;
 
                                     // A "texture" declaration resolves against ShaderReflection.Textures
@@ -159,7 +158,6 @@ public class FnaShaderIncrementalGenerator : IIncrementalGenerator
                             {
                                 if (declaration.Type.BaseType is HLSLBaseType.Sampler or HLSLBaseType.Sampler2D
                                     or HLSLBaseType.SamplerCube)
-
                                     continue;
 
                                 sb.AppendLine($"public {declaration.Type.BaseType}EffectParameter {declaration.Name} {{ get; }}");

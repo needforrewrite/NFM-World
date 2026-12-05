@@ -144,8 +144,9 @@ public class ContentCacheTests
         using var client = Client(new FakeHandler(_ => bytes));
         Assert.IsTrue((await ContentCache.PrepareAsync(client, hash, AssetKind.Car, CancellationToken.None)).Ok);
 
-        Assert.IsEmpty(TheVFS.VFS.EnumerateFiles("data/tts", "*.timetrial", SearchOption.AllDirectories)
-            .Where(path => path.StartsWith("archive/", StringComparison.Ordinal))
+        Assert.IsEmpty(
+            TheVFS.VFS.EnumerateFiles("data/tts", "*.timetrial", SearchOption.AllDirectories)
+                .Where(path => path.StartsWith("archive/", StringComparison.Ordinal))
         );
         Assert.IsEmpty(TheVFS.VFS.EnumerateFiles("archive", "*.timetrial", SearchOption.AllDirectories));
         CollectionAssert.Contains(

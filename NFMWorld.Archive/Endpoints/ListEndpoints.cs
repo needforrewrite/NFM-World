@@ -26,6 +26,8 @@ public sealed record AssetListCreate(string? Name, string? Description, string? 
 /// </summary>
 public sealed record AssetListUpdate(string? Name, string? Description, string? Kind, bool? IsPublic);
 
+public sealed record AssetListStageUpdate(int? LapCount, bool DisableSpecialStageProperties);
+
 /// <summary>
 /// Public content lists and their administrator surface.
 ///
@@ -46,7 +48,6 @@ public static class ListEndpoints
             async (ArchiveDbContext db, string? kind, bool? include, CancellationToken ct) =>
             {
                 if (!AssetListRules.TryParseKind(kind, out var parsed))
-
                     return Results.BadRequest(new { error = "Unknown asset kind." });
 
                 var publicLists = db.AssetLists.AsNoTracking().Where(list => list.IsPublic);
@@ -82,14 +83,24 @@ public static class ListEndpoints
                         {
                             entry.List.PublicId,
                             ContentHash = entry.StockHash ?? entry.Asset!.ContentHash,
-                            StockGameId = entry.StockAsset != null ? entry.StockAsset.GameId : null
+                            StockGameId = entry.StockAsset != null ? entry.StockAsset.GameId : null,
+                            entry.LapCount,
+                            entry.DisableSpecialStageProperties
                         })
                         .ToListAsync(ct);
 
                     foreach (var group in rowsWithHashes.GroupBy(row => row.PublicId))
                     {
-                        members.Add(group.Key, group.Select(row => new ArchiveListReference(row.ContentHash, row.StockGameId))
-                            .ToArray()
+                        members.Add(
+                            group.Key,
+                            group.Select(row => new ArchiveListReference(
+                                    row.ContentHash,
+                                    row.StockGameId,
+                                    row.LapCount,
+                                    row.DisableSpecialStageProperties
+                                )
+                            )
+                                .ToArray()
                         );
                     }
                 }
@@ -119,7 +130,6 @@ public static class ListEndpoints
                     .FirstOrDefaultAsync(candidate => candidate.PublicId == publicId && candidate.IsPublic, ct);
 
                 if (list is null)
-
                     return Results.NotFound();
 
                 var entries = await db.AssetListEntries.AsNoTracking()
@@ -135,7 +145,13 @@ public static class ListEndpoints
                     entries.Count,
                     list.UpdatedAt,
                     entries.Select(entry => entry.ContentHash).ToArray(),
-                    entries.Select(entry => new ArchiveListReference(entry.ContentHash, entry.StockGameId)).ToArray()
+                    entries.Select(entry => new ArchiveListReference(
+                            entry.ContentHash,
+                            entry.StockGameId,
+                            entry.LapCount,
+                            entry.DisableSpecialStageProperties
+                        )
+                    ).ToArray()
                 );
 
                 return Results.Ok(new AssetListDetail(summary, entries));
@@ -151,19 +167,15 @@ public static class ListEndpoints
                 var (_, refusal) = await ResolveAdminAsync(db, http, ct);
 
                 if (refusal is not null)
-
                     return refusal;
 
                 if (AssetListRules.NormalizeName(request.Name) is not { } name)
-
                     return Results.BadRequest(new { error = $"Enter a name of 1-{AssetListRules.MaxNameLength} characters." });
 
                 if (!AssetListRules.TryNormalizeDescription(request.Description, out var description))
-
                     return Results.BadRequest(new { error = "The description is too long." });
 
                 if (!AssetListRules.TryParseKind(request.Kind, out var kind))
-
                     return Results.BadRequest(new { error = "Unknown asset kind." });
 
                 var list = new AssetList
@@ -201,19 +213,16 @@ public static class ListEndpoints
                 var (_, refusal) = await ResolveAdminAsync(db, http, ct);
 
                 if (refusal is not null)
-
                     return refusal;
 
                 var list = await db.AssetLists.FirstOrDefaultAsync(candidate => candidate.PublicId == publicId, ct);
 
                 if (list is null)
-
                     return Results.NotFound();
 
                 if (request.Name is not null)
                 {
                     if (AssetListRules.NormalizeName(request.Name) is not { } name)
-
                         return Results.BadRequest(
                             new { error = $"Enter a name of 1-{AssetListRules.MaxNameLength} characters." }
                         );
@@ -223,7 +232,6 @@ public static class ListEndpoints
                 if (request.Description is not null)
                 {
                     if (!AssetListRules.TryNormalizeDescription(request.Description, out var description))
-
                         return Results.BadRequest(new { error = "The description is too long." });
                     list.Description = description;
                 }
@@ -231,7 +239,6 @@ public static class ListEndpoints
                 if (request.Kind is not null)
                 {
                     if (!AssetListRules.TryParseKind(request.Kind, out var kind))
-
                         return Results.BadRequest(new { error = "Unknown asset kind." });
 
                     // Narrowing the kind would leave members of another kind in a list that no
@@ -239,7 +246,6 @@ public static class ListEndpoints
 
                     if (kind is { } narrowed
                         && await AssetListRules.HasOtherKindAsync(db, list.Id, narrowed, ct))
-
                         return Results.BadRequest(new { error = "Remove members of the other kind first." });
 
                     list.Kind = kind;
@@ -272,7 +278,6 @@ public static class ListEndpoints
                 var (_, refusal) = await ResolveAdminAsync(db, http, ct);
 
                 if (refusal is not null)
-
                     return refusal;
 
                 var deleted = await db.AssetLists
@@ -293,6 +298,20 @@ public static class ListEndpoints
             "/{publicId}/stock/{hash}",
             async (ArchiveDbContext db, string publicId, string hash, HttpContext http, CancellationToken ct) =>
                 await UpdateMemberAsync(db, publicId, null, hash, http, ct)
+        );
+
+        lists.MapPut(
+            "/{publicId}/assets/{assetId:int}/stage-settings",
+            async (ArchiveDbContext db, string publicId, int assetId,
+                AssetListStageUpdate request, HttpContext http, CancellationToken ct) =>
+                await UpdateStageMemberAsync(db, publicId, assetId, null, request, http, ct)
+        );
+
+        lists.MapPut(
+            "/{publicId}/stock/{hash}/stage-settings",
+            async (ArchiveDbContext db, string publicId, string hash,
+                AssetListStageUpdate request, HttpContext http, CancellationToken ct) =>
+                await UpdateStageMemberAsync(db, publicId, null, hash, request, http, ct)
         );
 
         lists.MapDelete(
@@ -320,13 +339,11 @@ public static class ListEndpoints
         var (_, refusal) = await ResolveAdminAsync(db, http, ct);
 
         if (refusal is not null)
-
             return refusal;
 
         var list = await db.AssetLists.FirstOrDefaultAsync(candidate => candidate.PublicId == publicId, ct);
 
         if (list is null)
-
             return Results.NotFound();
 
         if (!remove)
@@ -349,6 +366,44 @@ public static class ListEndpoints
         return Results.NoContent();
     }
 
+    private static async Task<IResult> UpdateStageMemberAsync(
+        ArchiveDbContext db,
+        string publicId,
+        int? assetId,
+        string? stockHash,
+        AssetListStageUpdate request,
+        HttpContext http,
+        CancellationToken ct
+    )
+    {
+        var (_, refusal) = await ResolveAdminAsync(db, http, ct);
+
+        if (refusal is not null)
+            return refusal;
+
+        var entry = await db.AssetListEntries.Include(entry => entry.List)
+            .Include(entry => entry.Asset).Include(entry => entry.StockAsset)
+            .FirstOrDefaultAsync(
+                entry => entry.List.PublicId == publicId
+                         && entry.AssetId == assetId
+                         && entry.StockHash == stockHash,
+                ct
+            );
+
+        if (entry is null)
+            return Results.NotFound();
+
+        var error = await AssetListRules.UpdateStageSettingsAsync(
+            db,
+            entry,
+            request.LapCount,
+            request.DisableSpecialStageProperties,
+            ct
+        );
+
+        return error is null ? Results.NoContent() : Results.BadRequest(new { error });
+    }
+
     private static async Task<(User? Admin, IResult? Refusal)> ResolveAdminAsync(
         ArchiveDbContext db,
         HttpContext http,
@@ -358,7 +413,6 @@ public static class ListEndpoints
         var user = await http.GetUserAsync(db, ct);
 
         if (user is null)
-
             return (null, Results.Unauthorized());
 
         return user.IsAdmin

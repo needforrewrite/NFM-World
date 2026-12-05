@@ -133,19 +133,14 @@ public readonly partial record struct Rad3dPoly
     public bool Equals(Rad3dPoly other)
     {
         if (!Color.Equals(other.Color))
-
             return false;
         if (ColNum != other.ColNum)
-
             return false;
         if (PolyType != other.PolyType)
-
             return false;
         if (LineType != other.LineType)
-
             return false;
         if (!DecalOffset.Equals(other.DecalOffset))
-
             return false;
 
         return Points.SequenceEqual(other.Points);

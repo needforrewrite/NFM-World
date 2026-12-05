@@ -87,23 +87,24 @@ public static partial class GarageView
                 paddingBottom: 10
             )
         };
-        strip.AddChild(Sx.View(
-            style: () => Sx.Styles(flexDirection: FlexDirection.Row, flexShrink: 0, gapColumn: 10),
-            children: Sx.For(
-                each: () => Filter(UiState.Garage.Collections.Value, UiState.Garage.SearchQuery.Value)
-                    .SelectMany(collection => collection.Cars).ToArray(),
-                row: (car, _) =>
-                {
-                    var tile = new QuickCarTile(car.FileName)
+        strip.AddChild(
+            Sx.View(
+                style: () => Sx.Styles(flexDirection: FlexDirection.Row, flexShrink: 0, gapColumn: 10),
+                children: Sx.For(
+                    each: () => VisibleCollections()
+                        .SelectMany(collection => collection.Cars).ToArray(),
+                    row: (car, _) =>
+                    {
+                        var tile = new QuickCarTile(car.FileName)
                     {
                         Styles = Sx.Styles(width: 154, flexShrink: 0, flexDirection: FlexDirection.Column)
                     };
-                    tile.AddChild(CarCard(car, car.Collection, actions, fillWidth: true));
+                        tile.AddChild(CarCard(car, car.Collection, actions, fillWidth: true));
 
-                    return tile;
-                }
+                        return tile;
+                    }
+                )
             )
-        )
         );
         bool HasCategoryChoice() => UiState.Garage.Categories.Value.Count > 1;
         var dock = Sx.View(

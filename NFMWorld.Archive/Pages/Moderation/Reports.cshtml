@@ -1,0 +1,92 @@
+@page "/moderation/reports"
+@model NFMWorld.Archive.Pages.Moderation.ReportsModel
+@using NFMWorld.Archive.Data
+@{
+    ViewData["Title"] = "Reports";
+}
+
+<h1>Reports</h1>
+<partial name="_ModerationNav" model="Model" />
+
+@if (Model.Message is { } message)
+{
+    <p role="status">@message</p>
+}
+
+<nav class="moderation-nav" aria-label="Report filters">
+    <a href="/moderation/reports?status=open" aria-current="@(Model.Status == ReportStatus.Open ? "page" : null)">Open</a>
+    <a href="/moderation/reports?status=resolved" aria-current="@(Model.Status == ReportStatus.Resolved ? "page" : null)">Resolved</a>
+    <a href="/moderation/reports?status=dismissed" aria-current="@(Model.Status == ReportStatus.Dismissed ? "page" : null)">Dismissed</a>
+    <a href="/moderation/reports?status=all" aria-current="@(Model.Status is null ? "page" : null)">All</a>
+</nav>
+
+@if (Model.Rows.Count == 0)
+{
+    <p class="muted">No reports in this view.</p>
+}
+else
+{
+    <div class="overflow-auto">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Target</th>
+                    <th scope="col">Kind</th>
+                    <th scope="col">Reason</th>
+                    <th scope="col">Reporter</th>
+                    <th scope="col">Filed</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr>
+                        <td>
+                            @if (row.TargetUrl is { } url)
+                            {
+                                <a href="@url">@row.TargetLabel</a>
+                            }
+                            else
+                            {
+                                <span class="muted">@row.TargetLabel</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(row.Report.Details))
+                            {
+                                <div class="muted">@row.Report.Details</div>
+                            }
+                        </td>
+                        <td>@row.Kind</td>
+                        <td>@AssetSocial.ReasonLabel(row.Report.Reason)</td>
+                        <td>@row.Reporter</td>
+                        <td>@row.Report.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>
+                            @row.Report.Status
+                            @if (row.Report.ResolutionNote is { Length: > 0 } note)
+                            {
+                                <div class="muted">@note</div>
+                            }
+                        </td>
+                        <td class="table-actions">
+                            @if (row.Report.Status == ReportStatus.Open)
+                            {
+                                <form method="post" asp-route-id="@row.Report.Id" class="report-actions">
+                                    <input type="hidden" name="StatusFilter" value="@(Model.Status?.ToString().ToLowerInvariant() ?? "all")" />
+                                    <input name="Note" placeholder="Note (optional)" aria-label="Resolution note" />
+                                    <button type="submit" asp-page-handler="Resolve" class="secondary outline">Resolve</button>
+                                    <button type="submit" asp-page-handler="Dismiss" class="secondary outline">Dismiss</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (Model.NextCursor is { } next)
+    {
+        <p><a href="/moderation/reports?status=@(Model.Status?.ToString().ToLowerInvariant() ?? "all")&after=@next">Older reports</a></p>
+    }
+}

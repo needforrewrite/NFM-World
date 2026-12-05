@@ -163,7 +163,6 @@ public class RocketArcadeBehaviourTests
             }
 
             // Y is positive downward, so the peak height is the smallest Y.
-
             return restingY - lowest;
         }
 

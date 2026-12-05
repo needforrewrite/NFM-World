@@ -29,10 +29,8 @@ public partial class RacePhase
     private void ResetWithdrawnFinish()
     {
         if (GamemodeInstance is not BaseClientGamemode { HudState.Finished: false })
-
             return;
         if (ShowingDeathResult)
-
             return;
         _finishRequested = false;
         if (_finish.Active.Value)
@@ -42,7 +40,6 @@ public partial class RacePhase
     internal bool HandleRaceFinishKey(Key key)
     {
         if (!_finish.Active.Value || IsPaused)
-
             return false;
 
         if (_finish.ShowSummary.Value && key == Key.Escape)
@@ -53,7 +50,6 @@ public partial class RacePhase
         }
 
         if (key != Key.Enter && key != SettingsMenu.Bindings.Enter)
-
             return false;
         ContinueRaceFinish();
 
@@ -63,7 +59,6 @@ public partial class RacePhase
     private void ContinueRaceFinish()
     {
         if (!_finish.CanContinue.Value)
-
             return;
 
         if (_finish.ShowSummary.Value)

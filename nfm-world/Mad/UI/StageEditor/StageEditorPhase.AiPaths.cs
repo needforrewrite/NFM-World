@@ -77,12 +77,12 @@ public partial class StageEditorPhase
     private static bool CanEditAiTag(StagePieceInstance piece)
         => piece.PiecePlacement.Type == PiecePlacementType.FixHoop
            || (piece.PiecePlacement.Type == PiecePlacementType.CollisionObject
-               && piece.Rotation.Xy.Degrees == 0 && piece.Rotation.Zy.Degrees == 0);
+               && piece.Rotation.Xy.Degrees == 0
+               && piece.Rotation.Zy.Degrees == 0);
 
     private void UpdateInspectedAiTag(StagePieceInstance piece, PiecePlacement placement)
     {
         if (ActiveTab is not { } tab || !ReferenceEquals(SelectedPiece(), piece) || piece.PiecePlacement == placement)
-
             return;
 
         PushUndoSnapshot();
@@ -107,16 +107,22 @@ public partial class StageEditorPhase
         ),
         children:
         [
-            Sx.View(style: () => Sx.Styles(gapColumn: 8, pointerEvents: false), children:
+            Sx.View(
+                style: () => Sx.Styles(gapColumn: 8, pointerEvents: false),
+                children:
             [
                 AiPathLegendItem("Route", RouteColor), AiPathLegendItem("Checkpoint", CheckpointColor),
                 AiPathLegendItem("Repair", RepairColor), AiPathLegendItem("Sequence", SequenceColor)
-            ]),
-            Sx.View(style: () => Sx.Styles(gapColumn: 8, pointerEvents: false), children:
+            ]
+            ),
+            Sx.View(
+                style: () => Sx.Styles(gapColumn: 8, pointerEvents: false),
+                children:
             [
                 AiPathLegendItem("Turn", TurnColor), AiPathLegendItem("Ramp", RampColor),
                 AiPathLegendItem("Halfpipe", HalfpipeColor), AiPathLegendItem("Avoid / Reset", MarkerColor)
-            ])
+            ]
+            )
         ]
     );
 
@@ -144,7 +150,6 @@ public partial class StageEditorPhase
                 };
 
                 if (kind is null)
-
                     continue;
 
                 var point = (Vector3)piece.Position - new Vector3(0, 100, 0);
@@ -218,7 +223,6 @@ public partial class StageEditorPhase
         var length = horizontal.Length();
 
         if (length < 1)
-
             return;
 
         var forward = horizontal / length * MathF.Min(250, length * 0.22f);

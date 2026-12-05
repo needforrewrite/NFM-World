@@ -62,7 +62,6 @@ public static class AssetUpload
         );
 
         if (live is not null)
-
             return live.IsListed
                 ? $"Those bytes are already uploaded as \"{live.Name}\"."
                 : "These bytes are already in the Archive.";
@@ -73,7 +72,6 @@ public static class AssetUpload
         );
 
         if (other is not null)
-
             return "Those bytes are already awaiting review on another upload.";
 
         var replaced = asset.PendingVersion?.StoragePath;
@@ -109,7 +107,6 @@ public static class AssetUpload
     public static string? DiscardPendingVersion(ArchiveDbContext db, Asset asset)
     {
         if (asset.PendingVersion is not { } pending)
-
             return null;
 
         db.AssetPendingVersions.Remove(pending);
@@ -123,7 +120,6 @@ public static class AssetUpload
         var requestLimit = maxBytes + MultipartOverheadBytes;
 
         if (request.ContentLength > requestLimit)
-
             return null;
 
         if (request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } feature)
@@ -147,17 +143,14 @@ public static class AssetUpload
     public static string? CheckClaim(byte kind, string? fileName)
     {
         if (!AssetKinds.IsPublishable(kind))
-
             return $"{AssetKinds.Name(kind)} cannot be published as an asset.";
 
         var extension = Path.GetExtension(fileName ?? "");
 
         if (!AllowedExtensions.Contains(extension))
-
             return "Only .radpack and .rad files are accepted.";
 
         if (!AssetKinds.IsUploadExtensionAllowed(kind, extension))
-
             return "A legacy .rad file can only be a Car, StagePiece or Wheel.";
 
         return null;
@@ -274,7 +267,6 @@ public static class AssetUpload
         var result = await validator.RunAsync("radpack", [path, AssetKinds.Name(kind)], ct);
 
         if (!result.Ok)
-
             return result.Error ?? "The asset is not a readable radpack.";
 
         // The kind inside the file has to agree with what the uploader claimed; otherwise a car
@@ -284,7 +276,6 @@ public static class AssetUpload
             && output.TryGetProperty("kind", out var validated)
             && validated.GetString() is { } validatedKind
             && !string.Equals(validatedKind, AssetKinds.Name(kind), StringComparison.OrdinalIgnoreCase))
-
             return $"The asset is a {validatedKind}, not a {AssetKinds.Name(kind)}.";
 
         return null;

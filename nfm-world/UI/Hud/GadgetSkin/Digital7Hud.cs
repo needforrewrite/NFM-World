@@ -116,11 +116,9 @@ internal sealed class Digital7Hud(IHudData race) : GadgetHud(race)
         foreach (var racer in Race.Racers)
         {
             if (racer.Wasted)
-
                 continue;
 
             if (row >= maxRows)
-
                 break;
             var y = 58 + 30 * row;
             RoundedRect(Snap(0, 0, 0, 100), 684, y, 111, 25, 8);
@@ -146,7 +144,6 @@ internal sealed class Digital7Hud(IHudData race) : GadgetHud(race)
     private void Arrow()
     {
         if (Race.ArrowAngle is not { } angle)
-
             return;
         var accent = Snap(50, 204, 255, 220);
         var white = Snap(250, 250, 250, 220);
@@ -177,7 +174,6 @@ internal sealed class Digital7Hud(IHudData race) : GadgetHud(race)
     private void Radar()
     {
         if (Race.ClientPosition is null)
-
             return;
         var side = S(172);
         var x = X(6);

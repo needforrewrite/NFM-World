@@ -95,7 +95,6 @@ public partial class BackendStage
         catch (StageLoadException exception)
         {
             if (throwOnError)
-
                 throw;
             SentrySdk.CaptureException(exception);
             Logging.Error(
@@ -105,7 +104,6 @@ public partial class BackendStage
         catch (Exception exception)
         {
             if (throwOnError)
-
                 throw;
             SentrySdk.CaptureException(exception);
             Logging.Error($"Error in stage: {stageName}\n{exception.ToString()}");
@@ -369,7 +367,6 @@ public partial class BackendStage
         foreach (var start in StageLoader.Starts)
         {
             if (start.PlayerCount != 0 && start.PlayerCount != playerCount)
-
                 continue;
 
             double value;
@@ -381,7 +378,6 @@ public partial class BackendStage
             else
             {
                 if (index >= start.Values.Length)
-
                     continue;
                 value = start.Values[index];
             }
@@ -399,7 +395,7 @@ public partial class BackendStage
         }
 
         return new StartTransform(
-            new f64Vector3(x, y, z),
+            f64Vector3.FromDouble(x, y, z),
             new f64Euler(
                 f64AngleSingle.FromDegrees((fix64)yaw),
                 f64AngleSingle.FromDegrees((fix64)pitch),

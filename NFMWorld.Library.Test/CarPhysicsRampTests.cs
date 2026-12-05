@@ -32,7 +32,6 @@ public class CarPhysicsRampTests
         TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
 
         if (BackendGameSparker.stage_parts.Count != 0)
-
             return;
         var n = 0;
         foreach (var part in BackendGameSparker.StageRads)
@@ -88,13 +87,11 @@ public class CarPhysicsRampTests
             }
 
             if (!onRamp)
-
                 continue;
 
             if (landedAt >= 0)
             {
                 if (tick == landedAt + 21 * tps)
-
                     return (entry, min, (double)physics.Speed);
             }
             else if (!physics.Wtouch)

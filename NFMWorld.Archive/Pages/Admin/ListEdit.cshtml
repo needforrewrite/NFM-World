@@ -2,6 +2,8 @@
 @model NFMWorld.Archive.Pages.AdminListEditModel
 @{
     ViewData["Title"] = Model.List!.Name;
+    const string stageType = nameof(NFMWorld.Archive.Data.AssetType.Stage);
+    var hasStages = Model.Members.Any(member => member.Type == stageType);
 }
 
 <p><a href="/admin/lists">← Content lists</a></p>
@@ -47,7 +49,14 @@ else
     <div class="overflow-auto">
         <table>
             <thead>
-                <tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Listed</th><th scope="col"></th></tr>
+                <tr>
+                    <th scope="col">#</th><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Listed</th>
+                    @if (hasStages)
+                    {
+                        <th scope="col">Stage settings</th>
+                    }
+                    <th scope="col"></th>
+                </tr>
             </thead>
             <tbody>
                 @{ var index = 0; }
@@ -71,6 +80,40 @@ else
                         </td>
                         <td>@member.Type</td>
                         <td>@(member.Listed ? "Yes" : "No")</td>
+                        @if (hasStages)
+                        {
+                            <td>
+                                @if (member.Type == stageType)
+                                {
+                                    <details>
+                                        <summary>Edit stage settings</summary>
+                                        <form method="post" asp-page-handler="StageSettings" asp-route-query="@Model.Query"
+                                              asp-route-source="@Model.Source" class="archive-form">
+                                            <input type="hidden" name="entryId" value="@member.EntryId" />
+                                            <label>Lap count
+                                                <input type="number" name="lapCount" value="@member.LapCount" min="1" max="@byte.MaxValue"
+                                                       step="1" placeholder="Stage default" />
+                                                <small>Leave blank to use the stage's lap count.</small>
+                                            </label>
+                                            <label>
+                                                <input type="checkbox" name="disableSpecialStageProperties" value="true"
+                                                       checked="@member.DisableSpecialStageProperties" />
+                                                Disable special stage properties
+                                            </label>
+                                            <div class="form-actions"><button type="submit" class="secondary outline">Save stage settings</button></div>
+                                        </form>
+                                    </details>
+                                    @if (member.LapCount is { } lapCount)
+                                    {
+                                        <div class="muted">@lapCount @(lapCount == 1 ? "lap" : "laps")</div>
+                                    }
+                                    @if (member.DisableSpecialStageProperties)
+                                    {
+                                        <div class="muted">Special properties disabled</div>
+                                    }
+                                }
+                            </td>
+                        }
                         <td class="list-actions">
                             <form method="post" asp-page-handler="Move">
                                 <input type="hidden" name="entryId" value="@member.EntryId" />

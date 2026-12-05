@@ -8,7 +8,6 @@ public static class SvgColorAdjustment
     public static string Apply(string markup, Vector3 multiplier, byte maximumChannel = 255)
     {
         if (!float.IsFinite(multiplier.X) || !float.IsFinite(multiplier.Y) || !float.IsFinite(multiplier.Z))
-
             throw new ArgumentOutOfRangeException(nameof(multiplier));
         var document = XDocument.Parse(markup);
         SvgStyles.Inline(document);
@@ -27,7 +26,6 @@ public static class SvgColorAdjustment
                                 var colon = declaration.IndexOf(':');
 
                                 if (colon < 0)
-
                                     return declaration;
                                 var name = declaration[..colon].Trim();
 
@@ -49,7 +47,6 @@ public static class SvgColorAdjustment
         if (value.Length is not (4 or 5 or 7 or 9)
             || value[0] != '#'
             || value.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") >= 0)
-
             return value;
         var shortForm = value.Length <= 5;
 

@@ -30,10 +30,8 @@ public sealed class AssetsModel(ArchiveDbContext db, FileStorage storage) : Arch
     public async Task<IActionResult> OnGetAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
         if (!IsModerator)
-
             return NotFound();
 
         const int page = 50;
@@ -117,10 +115,8 @@ public sealed class AssetsModel(ArchiveDbContext db, FileStorage storage) : Arch
     public async Task<IActionResult> OnGetReviewFileAsync(int id, string hash)
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
         if (!IsModerator)
-
             return NotFound();
 
         var asset = await Db.Assets.Include(a => a.PendingVersion)
@@ -134,7 +130,6 @@ public sealed class AssetsModel(ArchiveDbContext db, FileStorage storage) : Arch
                     : null;
 
         if (asset is null || path is null || storage.OpenRead(path) is not { } stream)
-
             return NotFound();
 
         var header = new byte[3];
@@ -167,10 +162,8 @@ public sealed class AssetsModel(ArchiveDbContext db, FileStorage storage) : Arch
     private async Task<IActionResult> ReviewAsync(int id, string hash, AssetReviewStatus status)
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
         if (!IsModerator)
-
             return NotFound();
 
         ReviewMessage = await AssetModeration.ReviewAsync(
@@ -198,16 +191,13 @@ public sealed class AssetsModel(ArchiveDbContext db, FileStorage storage) : Arch
     private async Task<IActionResult> SetAsync(int id, bool isTakedown)
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
         if (!IsModerator)
-
             return NotFound();
 
         var asset = await Db.Assets.FirstOrDefaultAsync(a => a.Id == id);
 
         if (asset is null)
-
             return NotFound();
 
         await NFMWorld.Archive.Moderation.AssetModeration.SetTakedownAsync(

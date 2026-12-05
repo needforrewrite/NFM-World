@@ -112,7 +112,6 @@ public static class TimeTrialSimulator
             host.Update();
 
             if (finished)
-
                 break;
 
             if (players is [.., { Car: { } car }])

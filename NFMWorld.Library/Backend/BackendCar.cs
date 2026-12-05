@@ -45,7 +45,6 @@ public partial class BackendCar : BackendGameObject
     public void MarkDeparted(PlayerDepartureReason reason, bool announce = true)
     {
         if (HasLeftRace)
-
             return;
         AnnounceDeparture = announce;
         _fixing = false;
@@ -134,7 +133,6 @@ public partial class BackendCar : BackendGameObject
     private static Rad3dWheelDef[] SelectCollisionWheels(Rad3dWheelDef[] wheels)
     {
         if (wheels.Length <= 4)
-
             return wheels;
 
         // Keep the four physics slots in their authored order. Extra wheels compete at the nearest slot.
@@ -143,7 +141,6 @@ public partial class BackendCar : BackendGameObject
         foreach (var wheel in wheels.AsSpan(4))
         {
             if (wheel.Height == 0)
-
                 continue;
             var slot = 0;
             var closest = double.PositiveInfinity;
@@ -155,7 +152,6 @@ public partial class BackendCar : BackendGameObject
                 var distance = dx * dx + dz * dz;
 
                 if (distance >= closest)
-
                     continue;
                 closest = distance;
                 slot = i;
@@ -188,7 +184,6 @@ public partial class BackendCar : BackendGameObject
     private void IterateFix()
     {
         if (HasLeftRace)
-
             return;
 
         if (_fixing)
@@ -223,7 +218,6 @@ public partial class BackendCar : BackendGameObject
     public void ResetPosition()
     {
         if (HasLeftRace)
-
             return;
         CarPhysics.Reseto(CarPhysics.Im, this);
         Position = new f64Vector3(fix64.Zero, World.Ground - GroundAt, fix64.Zero);
@@ -234,7 +228,6 @@ public partial class BackendCar : BackendGameObject
     public void Fix()
     {
         if (HasLeftRace)
-
             return;
         _fixing = true;
         Fixed?.Invoke();
@@ -244,7 +237,6 @@ public partial class BackendCar : BackendGameObject
     public void RespawnInPlace()
     {
         if (!Wasted || HasLeftRace)
-
             return;
         CarPhysics.Reseto(CarPhysics.Im, this);
         CarPhysics.FinishedFix();

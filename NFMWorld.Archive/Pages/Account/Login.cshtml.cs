@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Auth;
 using NFMWorld.Archive.Data;
 using NFMWorld.Archive.Endpoints;
+using NFMWorldLibrary.Accounts;
 
 namespace NFMWorld.Archive.Pages.Account;
 
@@ -21,6 +22,10 @@ public sealed class LoginModel(
     [BindProperty] public string? RegisterPassword { get; set; }
     [BindProperty] public string? ReturnUrl { get; set; }
 
+    /// <summary>Hash of the secret a game client waits on; set only for a Discord sign-in started from the game.</summary>
+    [BindProperty]
+    public string? Device { get; set; }
+
     [BindProperty(Name = "cf-turnstile-response")]
     public string? TurnstileResponse { get; set; }
     [BindProperty(Name = "altcha")] public string? AltchaResponse { get; set; }
@@ -28,10 +33,16 @@ public sealed class LoginModel(
     public string? Error { get; private set; }
     public string Flow { get; private set; } = "signin";
 
-    public IActionResult OnGet(string? returnUrl, string? flow)
+    public IActionResult OnGet(string? returnUrl, string? flow, string? device)
     {
         Flow = flow is "register" or "discord" ? flow : "signin";
         ReturnUrl = returnUrl;
+
+        if (DeviceLogin.IsHash(device))
+        {
+            Device = device;
+            Flow = "discord";
+        }
 
         return Page();
     }
@@ -52,7 +63,6 @@ public sealed class LoginModel(
         }
 
         if (!await VerifyTurnstileAsync("signin"))
-
             return Page();
 
         var user = await Db.Users.FirstOrDefaultAsync(u => u.UsernameNormalized == normalized);
@@ -95,7 +105,6 @@ public sealed class LoginModel(
         }
 
         if (!await VerifyTurnstileAsync("register"))
-
             return Page();
 
         if (!UsernamePolicy.TryValidate(Username, out var nameError))
@@ -124,7 +133,6 @@ public sealed class LoginModel(
         using var creation = await limiter.AcquireAsync(HttpContext);
 
         if (creation is null)
-
             return StatusCode(StatusCodes.Status429TooManyRequests);
 
 
@@ -162,7 +170,6 @@ public sealed class LoginModel(
         );
 
         if (challenge.Accepted)
-
             return true;
         Error = challenge.Message;
 

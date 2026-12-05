@@ -6,10 +6,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using NFMWorld.Archive;
 using NFMWorld.Archive.Data;
 using NFMWorldLibrary;
+using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
 
@@ -263,6 +265,119 @@ public class AssetEndpointTests
     }
 
     [TestMethod]
+    public async Task Search_FiltersByCreator_FromTheAuthorFieldAndTheAtShorthand()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var client = factory.CreateClient();
+        var stage = NewAsset("Artist course", AssetType.Stage, Hash('a'));
+        var car = NewAsset("Artist car", AssetType.Car, Hash('b'));
+        var foreign = NewAsset("Other course", AssetType.Stage, Hash('c'));
+        await SeedAsync(factory, stage, car, foreign);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var other = new User { Username = "otherperson", UsernameNormalized = "otherperson" };
+            db.Users.Add(other);
+            await db.SaveChangesAsync();
+            db.Assets.Single(asset => asset.Id == foreign.Id).OwnerId = other.Id;
+            await db.SaveChangesAsync();
+        }
+
+        static int[] Ids(JsonElement page) => page.GetProperty("items").EnumerateArray()
+            .Select(item => item.GetProperty("id").GetInt32()).Order().ToArray();
+
+        CollectionAssert.AreEquivalent(
+            new[] { stage.Id, car.Id }.Order().ToArray(),
+            Ids(await client.GetFromJsonAsync<JsonElement>("/assets/search?author=ARTIST"))
+        );
+        CollectionAssert.AreEquivalent(
+            new[] { car.Id },
+            Ids(await client.GetFromJsonAsync<JsonElement>("/assets/search?author=artist&type=Car"))
+        );
+        CollectionAssert.AreEquivalent(
+            new[] { stage.Id, car.Id }.Order().ToArray(),
+            Ids(await client.GetFromJsonAsync<JsonElement>("/assets/search?query=%40artist"))
+        );
+        CollectionAssert.AreEquivalent(
+            new[] { stage.Id },
+            Ids(await client.GetFromJsonAsync<JsonElement>("/assets/search?query=%40artist&type=Stage"))
+        );
+
+        var creatorPage = await client.GetFromJsonAsync<JsonElement>("/assets/search?author=artist");
+        Assert.IsTrue(creatorPage.GetProperty("creatorFiltered").GetBoolean());
+        using var archive = new ArchiveContentClient(client.BaseAddress!.ToString(), client);
+        var creatorCars = await archive.SearchAsync("@ＡＲＴＩＳＴ", "Car", 2, null, CancellationToken.None);
+        CollectionAssert.AreEqual(new[] { car.Id }, creatorCars.Items.Select(item => item.Id).ToArray());
+        var creatorStages = await archive.SearchAsync("@Artist", "Stage", 2, null, CancellationToken.None);
+        CollectionAssert.AreEqual(new[] { stage.Id }, creatorStages.Items.Select(item => item.Id).ToArray());
+
+        var browse = await client.GetStringAsync("/browse?author=ARTIST");
+        StringAssert.Contains(browse, "name=\"query\" type=\"search\" value=\"@ARTIST\"");
+        StringAssert.Contains(browse, "Artist course");
+        StringAssert.Contains(browse, "Artist car");
+        Assert.IsFalse(browse.Contains("Other course"));
+        var shorthand = await client.GetStringAsync("/browse?query=%40artist");
+        StringAssert.Contains(shorthand, "name=\"query\" type=\"search\" value=\"@artist\"");
+        Assert.IsFalse(shorthand.Contains("browse-author", StringComparison.Ordinal));
+        StringAssert.Contains(shorthand, "Artist course");
+        Assert.IsFalse(shorthand.Contains("Other course"));
+    }
+
+    [TestMethod]
+    [DataRow("Car", "WorldArchive")]
+    [DataRow("Stage", "ACV")]
+    public async Task GameSearch_FindsCreatorAssetsAcrossOlderArchivePages(string kind, string creator)
+    {
+        var rows = new[] { "other", creator, "other", creator, creator, "other", creator }.Select(
+            (author, index) => new RemoteAsset(
+                7 - index,
+                $"Publication {index + 1}",
+                kind,
+                (index + 1).ToString("x64"),
+                100,
+                null,
+                author,
+                true
+            )
+        )
+            .ToArray();
+        using var http = new HttpClient(new OlderArchiveSearchHandler(rows, creator, kind));
+        using var archive = new ArchiveContentClient("https://archive.example/", http);
+
+        var first = await archive.SearchAsync("@" + creator, kind, 2, null, CancellationToken.None);
+        CollectionAssert.AreEqual(new[] { 6, 4 }, first.Items.Select(item => item.Id).ToArray());
+        Assert.AreEqual(4, first.NextCursor);
+
+        var next = await archive.SearchAsync("@" + creator, kind, 2, first.NextCursor, CancellationToken.None);
+        CollectionAssert.AreEqual(new[] { 3, 1 }, next.Items.Select(item => item.Id).ToArray());
+        Assert.IsNull(next.NextCursor);
+    }
+
+    private sealed class OlderArchiveSearchHandler(RemoteAsset[] rows, string creator, string kind) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var query = QueryHelpers.ParseQuery(request.RequestUri!.Query);
+            Assert.AreEqual(creator, query["author"].ToString());
+            Assert.AreEqual(kind, query["type"].ToString());
+            Assert.IsFalse(query.ContainsKey("query"));
+            var limit = int.Parse(query["limit"].ToString());
+            var after = query.TryGetValue("after", out var value) ? int.Parse(value.ToString()) : int.MaxValue;
+            var results = rows.Where(row => row.Id < after).Take(limit + 1).ToArray();
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new
+                {
+                    items = results.Take(limit),
+                    nextCursor = results.Length > limit ? results[limit - 1].Id : (int?)null
+                })
+            });
+        }
+    }
+
+    [TestMethod]
     public async Task Browse_PageLinksKeepFiltersAndVisitEachMatchingUploadInOrder()
     {
         using var factory = new ArchiveAppFactory();
@@ -278,8 +393,19 @@ public class AssetEndpointTests
         var hidden = NewAsset("Hidden", AssetType.Stage, Hash('a'), isPublic: false);
         var otherType = NewAsset("Other type", AssetType.Car, Hash('b'));
         var otherTag = NewAsset("Other tag", AssetType.Stage, Hash('c'));
-        hidden.Description = otherType.Description = "#Rally";
-        await SeedAsync(factory, [.. matches, hidden, otherType, otherTag]);
+        var foreign = NewAsset("Other author", AssetType.Stage, Hash('d'));
+        hidden.Description = otherType.Description = foreign.Description = "#Rally";
+        await SeedAsync(factory, [.. matches, hidden, otherType, otherTag, foreign]);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var other = new User { Username = "otherperson", UsernameNormalized = "otherperson" };
+            db.Users.Add(other);
+            await db.SaveChangesAsync();
+            db.Assets.Single(asset => asset.Id == foreign.Id).OwnerId = other.Id;
+            await db.SaveChangesAsync();
+        }
 
         static int[] CardIds(string html) => Regex.Matches(html, "href=\"/asset/(\\d+)\"")
             .Select(match => int.Parse(match.Groups[1].Value)).ToArray();
@@ -292,8 +418,9 @@ public class AssetEndpointTests
             return WebUtility.HtmlDecode(link.Groups[1].Value);
         }
 
-        const string url = "/browse?query=%23Rally&type=Stage";
+        const string url = "/browse?query=%23Rally&type=Stage&author=artist";
         var first = await client.GetStringAsync(url);
+        StringAssert.Contains(first, "type=\"hidden\" name=\"author\" value=\"artist\"");
         var second = await client.GetStringAsync(PageLink(first, "next"));
         var last = await client.GetStringAsync(PageLink(second, "next"));
         StringAssert.Contains(first, "Showing 1–24 of 50 uploads");
@@ -335,7 +462,6 @@ public class AssetEndpointTests
                 seen.Add(item.GetProperty("id").GetInt32());
 
             if (body.GetProperty("nextCursor").ValueKind == JsonValueKind.Null)
-
                 break;
             cursor = body.GetProperty("nextCursor").GetInt32();
         }

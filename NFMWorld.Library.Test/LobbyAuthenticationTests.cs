@@ -230,7 +230,8 @@ public class LobbyAuthenticationTests
             Assert.IsEmpty(updated.ReadyPlayers);
             Assert.AreNotEqual(game.ReadyRevision, updated.ReadyRevision);
             var notices = transport.Sent.Where(entry => entry.Packet is S2C_LobbyChatMessage chat
-                                                        && chat.SessionId == game.Id && chat.Message
+                                                        && chat.SessionId == game.Id
+                                                        && chat.Message
                 .Contains("changed the game rules")
             ).ToArray();
             CollectionAssert.AreEquivalent(new uint[] { 1, 2 }, notices.Select(entry => entry.Client).ToArray());

@@ -28,7 +28,7 @@ public static partial class GameSparker
 
     public static IGraphicsDevice GraphicsDevice = null!;
     public static readonly string version = GetVersionString();
-    public const string ApplicationVersion = "v0.7.70";
+    public const string ApplicationVersion = "v0.7.74";
     public static readonly string ExeVersion = ApplicationVersion
                                                + "."
                                                + (BuildInformation.Read(
@@ -223,17 +223,14 @@ public static partial class GameSparker
         }
 
         if (!imguiWantsKeyboard && MessageWindow.HandleKey(key))
-
             return;
 
 #if !NFMW_PREVIEW
 
         if (!imguiWantsKeyboard && NFMWorld.UI.Components.SettingsView.HandleKeyPressed(UiRenderer?.ActiveRoot, key))
-
             return;
 
         if (!imguiWantsKeyboard && NFMWorld.UI.Routes.AccountView.HandleKeyPressed(UiRenderer?.ActiveRoot, key))
-
             return;
 
         var bindings = SettingsMenu.Bindings;
@@ -283,7 +280,6 @@ public static partial class GameSparker
     public static void KeyRepeated(Key key, Keys keys, bool imguiWantsKeyboard)
     {
         if (imguiWantsKeyboard || devConsole.IsOpen())
-
             return;
 
         if (MessageWindow.IsOpen)
@@ -299,10 +295,8 @@ public static partial class GameSparker
 #if !NFMW_PREVIEW
 
             if (NFMWorld.UI.Components.SettingsView.HandleKeyRepeated(UiRenderer?.ActiveRoot, key, keys))
-
                 return;
             if (NFMWorld.UI.Routes.AccountView.HandleKeyRepeated(UiRenderer?.ActiveRoot, key))
-
                 return;
             if (CurrentPhase is MainMenuPhase menu)
                 menu.NavigationKeyRepeated(key);
@@ -321,7 +315,6 @@ public static partial class GameSparker
         DebugKeyStates[key] = false;
 
         if (!PhaseKeys.Remove(key) || devConsole.IsOpen())
-
             return;
 
         if (!imguiWantsKeyboard)
@@ -454,13 +447,11 @@ public static partial class GameSparker
     )
     {
         if (devConsole.IsOpen())
-
             return;
         var messageOpen = MessageWindow.IsOpen;
 
         if (!wantCaptureMouse && UiRenderer?.HandleMousePressed(mouseX, mouseY, nfmButton, buttons, ctrlKey, shiftKey, altKey)
             == true)
-
             return;
 
         if (!messageOpen)
@@ -479,7 +470,6 @@ public static partial class GameSparker
     )
     {
         if (devConsole.IsOpen())
-
             return;
         if (UiRenderer?.HandleMouseReleased(
             mouseX,
@@ -492,7 +482,6 @@ public static partial class GameSparker
             dispatchToUi: !wantCaptureMouse
         )
             == true)
-
             return;
 
         if (!MessageWindow.IsOpen)
@@ -510,7 +499,6 @@ public static partial class GameSparker
     )
     {
         if (devConsole.IsOpen())
-
             return;
 
         if (!wantCaptureMouse)
@@ -542,7 +530,6 @@ public static partial class GameSparker
     )
     {
         if (devConsole.IsOpen())
-
             return;
         UiRenderer?.HandleMouseDragged(
             mouseX,
@@ -569,7 +556,6 @@ public static partial class GameSparker
     )
     {
         if (devConsole.IsOpen())
-
             return;
 
         if (!wantCaptureMouse)

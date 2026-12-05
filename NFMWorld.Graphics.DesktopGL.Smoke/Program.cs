@@ -517,7 +517,6 @@ internal static class Program
     private static void CheckSamplers(string name, GlShaderProgram program, ShaderReflection reflection)
     {
         if (reflection.Textures.Count == 0)
-
             return;
 
         var names = string.Join(", ", reflection.Textures.Select(t => t.Name));
@@ -572,7 +571,6 @@ internal static class Program
     private static void CheckUniformBlock(string name, GlShaderProgram program, ShaderReflection reflection)
     {
         if (reflection.Uniforms.Count == 0)
-
             return;
 
         var block = program.UniformBlock;
@@ -1856,7 +1854,6 @@ internal static class Program
             var error = _gl.GetError();
 
             if (error == GLEnum.NoError)
-
                 break;
             errors.Add(error);
         }

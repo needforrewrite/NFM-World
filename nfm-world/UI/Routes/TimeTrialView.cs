@@ -65,7 +65,6 @@ public static class TimeTrialView
         if (FocusManager.FocusedNode is TextInput or TextArea)
         {
             if (key != Key.Escape)
-
                 return false;
 
             FocusManager.ClearFocus();
@@ -74,7 +73,6 @@ public static class TimeTrialView
         }
 
         if (StageSelectView.HandlePreviewNavigation(state.Picker, actions.Picker, key))
-
             return true;
 
         switch (key)
@@ -201,14 +199,16 @@ public static class TimeTrialView
     private static Node StageHeading(TimeTrialState state, Actions actions)
         => Sx.View(
             name: () => "Time trial stage preview",
-            style: () => Panel().Over(Sx.Styles(
-                position: Position.Absolute,
-                left: 0,
-                top: 0,
-                width: 49.Percent(),
-                maxWidth: 430,
-                gapRow: 4
-            )),
+            style: () => Panel().Over(
+                Sx.Styles(
+                    position: Position.Absolute,
+                    left: 0,
+                    top: 0,
+                    width: 49.Percent(),
+                    maxWidth: 430,
+                    gapRow: 4
+                )
+            ),
             children:
             [
                 Sx.View(
@@ -236,7 +236,6 @@ public static class TimeTrialView
     private static string StageDetails(TimeTrialState state)
     {
         if (state.StageLoading.Value)
-
             return "Loading stage…";
 
         var author = state.StageAuthor.Value;
@@ -244,7 +243,6 @@ public static class TimeTrialView
         var distance = laps == 1 ? "1 lap" : $"{laps} laps";
 
         if (!state.StageReady.Value)
-
             return author.Length > 0 ? $"By {author}" : "";
 
         return author.Length == 0 ? distance : $"{distance}  ·  By {author}";
@@ -341,33 +339,45 @@ public static class TimeTrialView
             )
         };
         list.AddChild(Sx.Show(() => state.BoardBusy.Value, () => Note(() => "Loading times…")));
-        list.AddChild(Sx.Show(() => state.BoardStatus.Value.Length > 0, () => Note(() => state.BoardStatus.Value, Theme
-            .Warning
-        )
-        )
+        list.AddChild(
+            Sx.Show(
+                () => state.BoardStatus.Value.Length > 0,
+                () => Note(
+                    () => state.BoardStatus.Value,
+                    Theme
+                        .Warning
+                )
+            )
         );
-        list.AddChild(Sx.Show(
-            () => state.StageReady.Value && state.CarName.Value.Length > 0 && !state.BoardBusy.Value
-                  && state.BoardStatus.Value.Length == 0 && !state.Ghosts.Value.Any(row => !row.Local),
-            () => Note(() => "No posted times yet.")
-        ));
+        list.AddChild(
+            Sx.Show(
+                () => state.StageReady.Value
+                      && state.CarName.Value.Length > 0
+                      && !state.BoardBusy.Value
+                      && state.BoardStatus.Value.Length == 0
+                      && !state.Ghosts.Value.Any(row => !row.Local),
+                () => Note(() => "No posted times yet.")
+            )
+        );
         list.AddChild(Sx.For(() => state.Ghosts.Value, (ghost, _) => GhostRow(ghost, actions)));
 
         return Sx.View(
             name: () => "Time trial leaderboard",
-            style: () => Panel().Over(Sx.Styles(
-                position: Position.Absolute,
-                right: 0,
-                top: 0,
-                width: 43.Percent(),
-                maxWidth: 305,
+            style: () => Panel().Over(
+                Sx.Styles(
+                    position: Position.Absolute,
+                    right: 0,
+                    top: 0,
+                    width: 43.Percent(),
+                    maxWidth: 305,
                 // Nine selectable ghosts plus "Your best" have to fit without scrolling.
-                maxHeight: 80.Percent(),
-                minHeight: 0,
-                gapRow: 4,
-                paddingTop: 8,
-                paddingBottom: 8
-            )),
+                    maxHeight: 80.Percent(),
+                    minHeight: 0,
+                    gapRow: 4,
+                    paddingTop: 8,
+                    paddingBottom: 8
+                )
+            ),
             children:
             [
                 Title(() => "Leaderboard", 17),
@@ -414,11 +424,14 @@ public static class TimeTrialView
                     style: () => Sx.Styles(alignItems: Align.Center, gapColumn: 6),
                     children:
                     [
-                        Sx.Show(() => !ghost.Local, () => Sx.Text(
-                            style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.MenuDim),
-                            layout: () => Sx.Styles(width: 20, flexShrink: 0),
-                            text: () => ghost.Rank.ToString()
-                        )),
+                        Sx.Show(
+                            () => !ghost.Local,
+                            () => Sx.Text(
+                                style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.MenuDim),
+                                layout: () => Sx.Styles(width: 20, flexShrink: 0),
+                                text: () => ghost.Rank.ToString()
+                            )
+                        ),
                         Sx.Text(
                             style: () => Sx.WrappingText(
                                 fontSize: 12,

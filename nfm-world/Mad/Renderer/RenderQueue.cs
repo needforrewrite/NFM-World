@@ -93,14 +93,12 @@ public class RenderQueue(IGraphicsDevice graphicsDevice) : IDisposable
             // Apply frustum culling
 
             if (!_camera.Frustum.Intersects(bsphereValue))
-
                 return;
 
             // Apply distance culling
 
             if (Vector3.DistanceSquared(_camera.Position, bsphereValue.Center)
                 > CameraSettings.RenderDistanceSqr + (bsphereValue.Radius * bsphereValue.Radius))
-
                 return;
         }
 
@@ -181,7 +179,6 @@ public class RenderQueue(IGraphicsDevice graphicsDevice) : IDisposable
                     var instances = cachedGroup.Instances;
 
                     if (instances.Count == 0)
-
                         continue;
 
                     // The hash is the change test, and one pass over the list is all an

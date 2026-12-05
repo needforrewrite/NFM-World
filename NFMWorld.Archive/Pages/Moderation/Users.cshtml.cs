@@ -31,10 +31,8 @@ public sealed class UsersModel(ArchiveDbContext db) : ArchivePageModel(db)
     public async Task<IActionResult> OnGetAsync(string? query, int? after)
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
         if (!IsModerator)
-
             return NotFound();
 
         Query = (query ?? "").Trim();

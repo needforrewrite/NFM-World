@@ -65,7 +65,6 @@ public sealed class ClosingWalls
         foreach (var piece in pieces)
         {
             if (piece is not StageObject { OriginalPlacement.IsWall: true } wall)
-
                 continue;
             var placement = wall.OriginalPlacement;
 
@@ -79,7 +78,6 @@ public sealed class ClosingWalls
         }
 
         if (_rightDef is null || _leftDef is null || _topDef is null || _bottomDef is null)
-
             return;
 
         _startRight = _rightEdge = _rightDef.Position;
@@ -92,7 +90,6 @@ public sealed class ClosingWalls
     private WallDirection? GetLegacyWallSide(PiecePlacement piece)
     {
         // Older radpacks store the generated wall transforms but omit WallSide.
-
         return (double)piece.Rotation.Xz.Degrees switch
         {
             0 when _rightDef is { } right && piece.Position.X == right.Position => WallDirection.Right,
@@ -112,7 +109,6 @@ public sealed class ClosingWalls
     public void Begin(double minutesToGo, StageLoader loader)
     {
         if (!Enabled)
-
             return;
 
         _minutesToGo = Math.Max(0, minutesToGo);
@@ -139,7 +135,6 @@ public sealed class ClosingWalls
     public void Update(double elapsedMinutes)
     {
         if (!Enabled)
-
             return;
 
         var closing = elapsedMinutes >= _minutesToGo;
@@ -159,7 +154,6 @@ public sealed class ClosingWalls
     public bool IsInBounds(fix64 x, fix64 z)
     {
         if (!Enabled || !Closing)
-
             return true;
 
         return x >= Left && x < Right && z >= Bottom && z < Top;
@@ -185,7 +179,6 @@ public sealed class ClosingWalls
         var bottomChanged = bottom != (double)Bottom;
 
         if (!closing && !rightChanged && !leftChanged && !topChanged && !bottomChanged)
-
             return;
 
         // Phy moves the wall pieces themselves; the renderer re-reads StageObject positions each tick.
@@ -226,7 +219,6 @@ public sealed class ClosingWalls
     internal void AppendCollidables(List<CollisionShapeRef> target, int indexBase)
     {
         if (!Enabled || !Closing)
-
             return;
 
         Append(_rightDef, indexBase, target);
@@ -238,7 +230,6 @@ public sealed class ClosingWalls
     private void Append(StageWall? def, int index, List<CollisionShapeRef> target)
     {
         if (def is null)
-
             return;
 
         var length = def.Count * 2400.0;
@@ -250,8 +241,8 @@ public sealed class ClosingWalls
                 box = new Rad3dBoxDef(
                     Xy: 90,
                     Zy: 0,
-                    Radius: new f64Vector3(600, 7100, length),
-                    Translation: new f64Vector3((double)Right + 500, -5000, length + def.Offset - 2400),
+                    Radius: f64Vector3.FromDouble(600, 7100, length),
+                    Translation: f64Vector3.FromDouble((double)Right + 500, -5000, length + def.Offset - 2400),
                     SurfaceType: SurfaceType.Road,
                     Damage: 1,
                     NotWall: false,
@@ -263,8 +254,8 @@ public sealed class ClosingWalls
                 box = new Rad3dBoxDef(
                     Xy: -90,
                     Zy: 0,
-                    Radius: new f64Vector3(600, 7100, length),
-                    Translation: new f64Vector3((double)Left - 500, -5000, length + def.Offset - 2400),
+                    Radius: f64Vector3.FromDouble(600, 7100, length),
+                    Translation: f64Vector3.FromDouble((double)Left - 500, -5000, length + def.Offset - 2400),
                     SurfaceType: SurfaceType.Road,
                     Damage: 1,
                     NotWall: false,
@@ -276,8 +267,8 @@ public sealed class ClosingWalls
                 box = new Rad3dBoxDef(
                     Xy: 0,
                     Zy: 90,
-                    Radius: new f64Vector3(length, 7100, 600),
-                    Translation: new f64Vector3(length + def.Offset - 2400, -5000, (double)Top + 500),
+                    Radius: f64Vector3.FromDouble(length, 7100, 600),
+                    Translation: f64Vector3.FromDouble(length + def.Offset - 2400, -5000, (double)Top + 500),
                     SurfaceType: SurfaceType.Road,
                     Damage: 1,
                     NotWall: false,
@@ -289,8 +280,8 @@ public sealed class ClosingWalls
                 box = new Rad3dBoxDef(
                     Xy: 180,
                     Zy: -90,
-                    Radius: new f64Vector3(length, 7100, 600),
-                    Translation: new f64Vector3(length + def.Offset - 2400, -5000, (double)Bottom - 500),
+                    Radius: f64Vector3.FromDouble(length, 7100, 600),
+                    Translation: f64Vector3.FromDouble(length + def.Offset - 2400, -5000, (double)Bottom - 500),
                     SurfaceType: SurfaceType.Road,
                     Damage: 1,
                     NotWall: false,

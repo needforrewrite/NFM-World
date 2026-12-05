@@ -2,6 +2,8 @@
 using Microsoft.EntityFrameworkCore;
 using System.Buffers;
 using System.Text;
+using System.Text.Json;
+using NFMWorldLibrary;
 using NFMWorldLibrary.Rad;
 using NFMWorld.Archive.Cache;
 using NFMWorld.Archive.Data;
@@ -27,17 +29,31 @@ public sealed class AssetEditModel(
 )
     : ArchivePageModel(db)
 {
+    private const int MaxStageCodeBytes = 4 * 1024 * 1024;
+
+    private enum ContentEdit
+    {
+        Upload,
+        CarStats,
+        StageCode
+    }
+
     [BindProperty] public string? Name { get; set; }
     [BindProperty] public string? Description { get; set; }
     [BindProperty] public bool IsPublic { get; set; }
     [BindProperty] public bool IsTakedown { get; set; }
     [BindProperty] public bool IsAiGenerated { get; set; }
+    [BindProperty] public bool CommentsEnabled { get; set; }
     [BindProperty] public string? TransferUsername { get; set; }
     [BindProperty] public IFormFile? Replacement { get; set; }
     [BindProperty] public string? StatsVersion { get; set; }
     [BindProperty] public Dictionary<string, string?> StatsValues { get; set; } = [];
+    [BindProperty] public string? StageCodeVersion { get; set; }
+    [BindProperty] public string? StageSource { get; set; }
 
     public bool CanEditStats => IsModerator && !options.ReadOnly && Asset is { Type: AssetType.Car, IsListed: true };
+
+    public bool CanEditStageCode => IsAdmin && !options.ReadOnly && Asset is { Type: AssetType.Stage };
 
     public bool CanEditThumbnail => Asset is { } asset && StageThumbnailModel.CanEdit(options, Account, asset);
 
@@ -45,6 +61,7 @@ public sealed class AssetEditModel(
     public string? Error { get; private set; }
     public string? Message { get; private set; }
     public int MaxUploadBytes { get; private set; }
+    public bool ArchiveCommentsEnabled { get; private set; }
 
     /// <summary>True for the owner and for an administrator; anyone else never sees the page.</summary>
     public bool IsOwner { get; private set; }
@@ -54,7 +71,6 @@ public sealed class AssetEditModel(
         var redirect = await LoadAsync(id);
 
         if (redirect is not null)
-
             return redirect;
 
         Name = Asset!.Name;
@@ -62,6 +78,7 @@ public sealed class AssetEditModel(
         IsPublic = Asset.IsPublic;
         IsTakedown = Asset.IsTakedown;
         IsAiGenerated = Asset.IsAiGenerated;
+        CommentsEnabled = Asset.CommentsEnabled;
 
         if (CanEditStats)
         {
@@ -78,6 +95,24 @@ public sealed class AssetEditModel(
             }
         }
 
+        if (CanEditStageCode)
+        {
+            try
+            {
+                var package = RadpackSerializer.Deserialize(await ReadPackageBytesAsync()) as RadpackStage
+                              ?? throw new InvalidDataException();
+                StageSource = StageCode.Reconstruct(package.Stage).Text;
+                if (Encoding.UTF8.GetByteCount(StageSource) <= MaxStageCodeBytes)
+                    StageCodeVersion = Asset.ContentHash;
+                else
+                    Error = "The stage code exceeds the web editor's size limit.";
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException)
+            {
+                Error = "The stored stage could not be opened for code editing.";
+            }
+        }
+
         return Page();
     }
 
@@ -86,21 +121,17 @@ public sealed class AssetEditModel(
         var redirect = await LoadAsync(id);
 
         if (redirect is not null)
-
             return redirect;
 
         if (options.ReadOnly)
-
             return Refuse("This archive is not accepting changes.");
 
         if (AssetUpload.NormalizeName(Name) is not { } name)
-
             return Refuse($"Choose a name of at most {AssetUpload.MaxNameLength} characters.");
 
         var description = AssetUpload.NormalizeDescription(Description);
 
         if (AssetUpload.DescriptionTooLong(description))
-
             return Refuse($"The description must be at most {AssetUpload.MaxDescriptionLength} characters.");
 
         // A non-owner moderator may only take a row down or restore it; an admin may change
@@ -109,6 +140,8 @@ public sealed class AssetEditModel(
         if (!IsOwner && !Account!.IsAdmin)
         {
             Asset!.IsTakedown = IsTakedown;
+            if (ArchiveCommentsEnabled)
+                Asset.CommentsEnabled = CommentsEnabled;
             await Db.SaveChangesAsync();
             await HttpContext.PurgeAssetsAsync([Asset.ContentHash]);
 
@@ -119,6 +152,8 @@ public sealed class AssetEditModel(
         Asset.Description = description;
         Asset.IsPublic = IsPublic;
         Asset.IsAiGenerated = IsAiGenerated;
+        if (ArchiveCommentsEnabled)
+            Asset.CommentsEnabled = CommentsEnabled;
 
         // Takedown is moderation, not an owner's choice: a hidden-by-moderation asset must not
         // come back just because its author resubmitted the form.
@@ -136,19 +171,15 @@ public sealed class AssetEditModel(
         var redirect = await LoadAsync(id);
 
         if (redirect is not null)
-
             return redirect;
 
         if (options.ReadOnly)
-
             return Refuse("This archive is not accepting changes.");
 
         if (!IsOwner)
-
             return Refuse("Only the author can replace an upload's file.");
 
         if (Replacement is null)
-
             return Refuse("Choose a file.");
 
         if (Replacement.Length > MaxUploadBytes)
@@ -161,12 +192,11 @@ public sealed class AssetEditModel(
         var kind = (byte)Asset!.Type;
 
         if (AssetUpload.CheckClaim(kind, Replacement.FileName) is { } claimError)
-
             return Refuse(claimError);
 
         await using var source = Replacement.OpenReadStream();
 
-        return await SaveReplacementAsync(source, kind, statsEdit: false);
+        return await SaveReplacementAsync(source, kind, ContentEdit.Upload);
     }
 
     public async Task<IActionResult> OnPostStatsAsync(int id)
@@ -174,13 +204,10 @@ public sealed class AssetEditModel(
         var redirect = await LoadAsync(id);
 
         if (redirect is not null)
-
             return redirect;
         if (!CanEditStats)
-
             return NotFound();
         if (StatsVersion != Asset!.ContentHash)
-
             return Refuse("The published car has changed. Reload before editing its stats.");
 
         RadpackRad3d package;
@@ -205,7 +232,6 @@ public sealed class AssetEditModel(
             var value = StatsValues[field.Key]?.Trim() ?? "";
 
             if (value == field.Read(original).Trim())
-
                 continue;
 
             try
@@ -219,7 +245,6 @@ public sealed class AssetEditModel(
         }
 
         if (updated == original)
-
             return Redirect($"/asset/{Asset.Id}/edit");
 
         package.Rad.Stats = updated;
@@ -227,24 +252,97 @@ public sealed class AssetEditModel(
         RadpackSerializer.Serialize(package, buffer);
 
         if (buffer.WrittenCount > MaxUploadBytes)
-
             return Refuse(AssetUpload.SizeLimitMessage(MaxUploadBytes));
         await using var source = new MemoryStream(buffer.WrittenMemory.ToArray(), writable: false);
 
-        return await SaveReplacementAsync(source, (byte)Asset.Type, statsEdit: true);
+        return await SaveReplacementAsync(source, (byte)Asset.Type, ContentEdit.CarStats);
+    }
+
+    public async Task<IActionResult> OnPostStageCodeAsync(int id)
+    {
+        var redirect = await LoadAsync(id);
+
+        if (redirect is not null)
+            return redirect;
+        if (!CanEditStageCode)
+            return NotFound();
+        if (StageCodeVersion != Asset!.ContentHash)
+            return Refuse("The published stage has changed. Reload before editing its code.");
+        if (string.IsNullOrWhiteSpace(StageSource))
+            return Refuse("Enter the stage code.");
+        if (Encoding.UTF8.GetByteCount(StageSource) > MaxStageCodeBytes)
+            return Refuse("The stage code exceeds the web editor's size limit.");
+
+        var ct = HttpContext.RequestAborted;
+        var references = StageLoader.ReferencedArchiveModels(StageSource.Split('\n'))
+            .Select(name => name[RadpackReader.ArchivePrefix.Length..]).ToArray();
+        var parts = await Db.Assets.Listed().AsNoTracking()
+            .Where(part => part.Type == AssetType.StagePiece && part.IsValidated && references.Contains(part.ContentHash))
+            .Select(part => new { part.ContentHash, part.StoragePath }).ToListAsync(ct);
+        var partFiles = parts.DistinctBy(part => part.ContentHash).ToDictionary(
+            part => RadpackReader.ArchivePrefix + part.ContentHash,
+            part => Path.Combine(storage.Root, part.StoragePath)
+        );
+        var directory = Directory.CreateTempSubdirectory("nfmw-stage-code-");
+
+        try
+        {
+            var sourcePath = Path.Combine(directory.FullName, "stage.txt");
+            var partsPath = Path.Combine(directory.FullName, "parts.json");
+            var outputPath = Path.Combine(directory.FullName, "stage.radpack");
+            await System.IO.File.WriteAllTextAsync(sourcePath, StageSource, ct);
+            await System.IO.File.WriteAllTextAsync(partsPath, JsonSerializer.Serialize(partFiles), ct);
+            var result = await validator.RunAsync(
+                "stage-code",
+                [Path.Combine(storage.Root, Asset.StoragePath), sourcePath, partsPath, outputPath],
+                ct
+            );
+
+            if (!result.Ok)
+                return Refuse(result.Error ?? "The stage code could not be compiled.");
+            if (result.Output is { } output
+                && output.TryGetProperty("unchanged", out var unchanged)
+                && unchanged.ValueKind
+                == JsonValueKind.True)
+                return Redirect($"/asset/{id}/edit");
+            if (!System.IO.File.Exists(outputPath))
+                return Refuse("The validator did not produce a stage file.");
+            await using var source = System.IO.File.OpenRead(outputPath);
+
+            if (source.Length > MaxUploadBytes)
+                return Refuse(AssetUpload.SizeLimitMessage(MaxUploadBytes));
+
+            return await SaveReplacementAsync(source, (byte)AssetType.Stage, ContentEdit.StageCode);
+        }
+        finally
+        {
+            try
+            {
+                directory.Delete(recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    private async Task<byte[]> ReadPackageBytesAsync()
+    {
+        await using var source = storage.OpenRead(Asset!.StoragePath) ?? throw new FileNotFoundException();
+
+        if (source.Length > RadpackLimits.MaxCompressedBytes)
+            throw new InvalidDataException("The stored upload exceeds the package size limit.");
+
+        var bytes = new byte[(int)source.Length];
+        await source.ReadExactlyAsync(bytes, HttpContext.RequestAborted);
+
+        return bytes;
     }
 
     private async Task<RadpackRad3d> ReadCarAsync()
     {
         var asset = Asset!;
-        await using var source = storage.OpenRead(asset.StoragePath) ?? throw new FileNotFoundException();
-
-        if (source.Length > RadpackLimits.MaxCompressedBytes)
-
-            throw new InvalidDataException("The stored car exceeds the package size limit.");
-
-        var bytes = new byte[(int)source.Length];
-        await source.ReadExactlyAsync(bytes, HttpContext.RequestAborted);
+        var bytes = await ReadPackageBytesAsync();
 
         if (bytes.AsSpan().StartsWith("RAD"u8))
         {
@@ -267,9 +365,10 @@ public sealed class AssetEditModel(
         };
     }
 
-    private async Task<IActionResult> SaveReplacementAsync(Stream source, byte kind, bool statsEdit)
+    private async Task<IActionResult> SaveReplacementAsync(Stream source, byte kind, ContentEdit edit)
     {
         var asset = Asset!;
+        var staffEdit = edit != ContentEdit.Upload;
         var stored = await AssetUpload.StoreAndValidateReplacementAsync(
             storage,
             validator,
@@ -281,7 +380,6 @@ public sealed class AssetEditModel(
         );
 
         if (stored.Error is { } validationError)
-
             return Refuse(validationError);
 
         if (string.Equals(stored.Hash, asset.ContentHash, StringComparison.Ordinal))
@@ -297,14 +395,13 @@ public sealed class AssetEditModel(
         );
 
         if (other is not null)
-
             return Refuse(other.IsListed || other.OwnerId == Account!.Id
                 ? $"Those bytes are already uploaded as \"{other.Name}\"."
                 : "These bytes are already in the Archive.");
 
         // A published, content-locked asset keeps its current bytes; the replacement waits as a
         // pending version until staff verify it.
-        if (!statsEdit && asset.IsContentLocked && asset.IsListed)
+        if (!staffEdit && asset.IsContentLocked && asset.IsListed)
         {
             if (await AssetUpload.StagePendingReplacementAsync(
                 Db,
@@ -313,7 +410,6 @@ public sealed class AssetEditModel(
                 stored,
                 HttpContext.RequestAborted
             ) is { } stageError)
-
                 return Refuse(stageError);
 
             Message = "The replacement is awaiting verification. The published version is unchanged until staff approve it.";
@@ -324,19 +420,17 @@ public sealed class AssetEditModel(
         var previousPath = asset.StoragePath;
         var previousHash = asset.ContentHash;
         var review = asset.ReviewStatus;
-        // Unlocking while a version was staged means this direct replacement wins.
-        var stalePending = AssetUpload.DiscardPendingVersion(Db, asset);
+        string? stalePending;
 
-        if (statsEdit)
+        if (staffEdit)
         {
+            await using var transaction = await Db.Database.BeginTransactionAsync(HttpContext.RequestAborted);
             var updatedAt = DateTimeOffset.UtcNow;
             var affected = await Db.Assets.Where(row => row.Id == asset.Id
                                                         && row.ContentHash == previousHash
-                                                        && row.IsPublic
-                                                        && !row.IsTakedown
-                                                        && (row.ReviewStatus == AssetReviewStatus.Verified
-                                                            || row.ReviewStatus
-                                                            == AssetReviewStatus.Legacy)
+                                                        && row.IsPublic == asset.IsPublic
+                                                        && row.IsTakedown == asset.IsTakedown
+                                                        && row.ReviewStatus == review
             )
                 .ExecuteUpdateAsync(
                     set => set.SetProperty(row => row.ContentHash, stored.Hash)
@@ -349,21 +443,34 @@ public sealed class AssetEditModel(
 
             if (affected == 0)
             {
+                await transaction.RollbackAsync(HttpContext.RequestAborted);
                 await storage.DeleteIfUnreferencedAsync(stored.RelativePath, Db, HttpContext.RequestAborted);
 
-                return Refuse("The published car has changed. Reload before editing its stats.");
+                return Refuse(edit == ContentEdit.CarStats
+                    ? "The published car has changed. Reload before editing its stats."
+                    : "The published stage has changed. Reload before editing its code.");
             }
 
-            if (stalePending is not null)
+            stalePending = null;
+
+            if (edit == ContentEdit.CarStats)
             {
-                await Db.SaveChangesAsync();
-                await storage.DeleteIfUnreferencedAsync(stalePending, Db, HttpContext.RequestAborted);
+                var pending = Db.AssetPendingVersions.Where(version => version.AssetId == asset.Id);
+                stalePending = await pending.Select(version => version.StoragePath).FirstOrDefaultAsync(
+                    HttpContext.RequestAborted
+                );
+                if (stalePending is not null)
+                    await pending.ExecuteDeleteAsync(HttpContext.RequestAborted);
             }
 
+            await TimeTrialInvalidation.RefreshKeysAfterReplacementAsync(Db, HttpContext.RequestAborted);
+            await transaction.CommitAsync(HttpContext.RequestAborted);
             Db.EnqueueThumbnail(asset.Id);
         }
         else
         {
+            // Unlocking while a version was staged means this direct replacement wins.
+            stalePending = AssetUpload.DiscardPendingVersion(Db, asset);
             asset.ContentHash = stored.Hash;
             asset.StoragePath = stored.RelativePath;
             asset.SizeBytes = stored.SizeBytes;
@@ -378,19 +485,19 @@ public sealed class AssetEditModel(
 
         await storage.DeleteIfUnreferencedAsync(previousPath, Db, HttpContext.RequestAborted);
 
-        if (!statsEdit && stalePending is not null)
+        if (stalePending is not null)
             await storage.DeleteIfUnreferencedAsync(stalePending, Db, HttpContext.RequestAborted);
 
-        await TimeTrialInvalidation.InvalidateForAssetAsync(Db, previousHash, HttpContext.RequestAborted);
+        if (!staffEdit)
+            await TimeTrialInvalidation.RefreshKeysAfterReplacementAsync(Db, HttpContext.RequestAborted);
         await HttpContext.PurgeAssetsAsync([previousHash]);
 
-        if (statsEdit)
-
-            return Redirect($"/asset/{asset.Id}");
+        if (staffEdit)
+            return Redirect(asset.IsListed ? $"/asset/{asset.Id}" : $"/asset/{asset.Id}/edit");
 
         Message = review == AssetReviewStatus.Pending
-            ? "The replacement is awaiting verification. Time trials recorded against the old file no longer rank."
-            : "The file was replaced. Time trials recorded against the old file no longer rank.";
+            ? "The replacement is awaiting verification. Time trials recorded against the old file stay on an Old board."
+            : "The file was replaced. Time trials recorded against the old file stay on an Old board unless the new file plays the same.";
 
         return Page();
     }
@@ -400,15 +507,12 @@ public sealed class AssetEditModel(
         var redirect = await LoadAsync(id);
 
         if (redirect is not null)
-
             return redirect;
 
         if (options.ReadOnly)
-
             return Refuse("This archive is not accepting changes.");
 
         if (Asset!.IsContentLocked && !Account!.IsAdmin)
-
             return Refuse("This upload is content-locked; only an administrator may delete it.");
 
         var path = Asset.StoragePath;
@@ -421,7 +525,7 @@ public sealed class AssetEditModel(
 
         if (pendingPath is not null)
             await storage.DeleteIfUnreferencedAsync(pendingPath, Db, HttpContext.RequestAborted);
-        await TimeTrialInvalidation.InvalidateForAssetAsync(Db, hash, HttpContext.RequestAborted);
+        await TimeTrialInvalidation.InvalidateForRemovedAsync(Db, hash, HttpContext.RequestAborted);
         await HttpContext.PurgeAssetsAsync([hash]);
 
         return Redirect("/");
@@ -436,15 +540,12 @@ public sealed class AssetEditModel(
         var redirect = await LoadAsync(id);
 
         if (redirect is not null)
-
             return redirect;
 
         if (options.ReadOnly)
-
             return Refuse("This archive is not accepting changes.");
 
         if (!Account!.IsAdmin)
-
             return Refuse("Only an administrator may change a content lock.");
 
         await AssetModeration.SetContentLockAsync(Db, Asset!, locked, Account, HttpContext.RequestAborted);
@@ -457,20 +558,16 @@ public sealed class AssetEditModel(
         var redirect = await LoadAsync(id);
 
         if (redirect is not null)
-
             return redirect;
 
         if (options.ReadOnly)
-
             return Refuse("This archive is not accepting changes.");
 
         if (!Account!.IsAdmin)
-
             return Refuse("Only an administrator may transfer an upload.");
 
         if (await AssetModeration.TransferAsync(Db, Asset!, TransferUsername, Account, HttpContext.RequestAborted)
             is { } error)
-
             return Refuse(error);
 
         return Redirect($"/asset/{id}");
@@ -480,7 +577,6 @@ public sealed class AssetEditModel(
     private async Task<IActionResult?> LoadAsync(int id)
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
 
         // Deliberately not the public visibility rule: an owner must be able to reach a row they
@@ -489,16 +585,16 @@ public sealed class AssetEditModel(
             .FirstOrDefaultAsync(a => a.Id == id);
 
         if (Asset is null)
-
             return NotFound();
 
         IsOwner = Asset.OwnerId == Account!.Id;
 
         if (!IsOwner && !Account.IsModerator)
-
             return NotFound();
 
-        MaxUploadBytes = await ArchiveSettings.ReadUploadLimitBytesAsync(Db, HttpContext.RequestAborted);
+        var settings = await ArchiveSettings.ReadAsync(Db, HttpContext.RequestAborted);
+        MaxUploadBytes = settings.UploadLimitMiB * ArchiveSettings.BytesPerMiB;
+        ArchiveCommentsEnabled = settings.CommentsEnabled;
         ViewData["Title"] = "Edit " + Asset.Name;
 
         return null;
@@ -509,9 +605,10 @@ public sealed class AssetEditModel(
         Error = message;
         Name = Asset!.Name;
         Description = Asset.Description;
-        IsPublic = Asset.IsPublic;
+        IsPublic = Asset!.IsPublic;
         IsTakedown = Asset.IsTakedown;
         IsAiGenerated = Asset.IsAiGenerated;
+        CommentsEnabled = Asset.CommentsEnabled;
 
         return Page();
     }

@@ -18,19 +18,19 @@ public sealed class HumanVerifier(IConfiguration configuration, TurnstileVerifie
     )
     {
         if (!IsAltcha)
-
             return await turnstile.VerifyAsync(turnstileToken, action, ct, remoteIp);
 
         if (string.IsNullOrWhiteSpace(configuration["ALTCHA_SECRET"]))
-
             return new(false, TurnstileVerifier.UnavailableError);
 
         var result = await altcha.VerifyAsync(altchaToken, cancellationToken: ct);
         var data = result.Payload?.Challenge?.Parameters?.Data;
 
-        if (result.Verified && data is not null && data.TryGetValue("action", out var value)
-            && value.ValueKind == System.Text.Json.JsonValueKind.String && value.GetString() == action)
-
+        if (result.Verified
+            && data is not null
+            && data.TryGetValue("action", out var value)
+            && value.ValueKind == System.Text.Json.JsonValueKind.String
+            && value.GetString() == action)
             return TurnstileOutcome.Pass;
 
         return new(false, TurnstileVerifier.Error);

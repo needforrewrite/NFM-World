@@ -55,7 +55,6 @@ public abstract class BaseClientGamemode : IGamemode
         foreach (var player in players)
         {
             if (player.Info.IsClientPlayer)
-
                 return player;
         }
 
@@ -349,7 +348,6 @@ public abstract class BaseClientGamemode : IGamemode
     private void ReleaseBots()
     {
         if (_bots.Count == 0)
-
             return;
 
         // Drop the references the gamemode holds before releasing the assemblies: an

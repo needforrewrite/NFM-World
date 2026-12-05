@@ -106,7 +106,6 @@ public static class StageSelectView
     public static bool ClearSearch()
     {
         if (SearchDraft.Value.Length == 0)
-
             return false;
 
         SearchDraft.Value = "";
@@ -119,7 +118,6 @@ public static class StageSelectView
         if (FocusManager.FocusedNode is TextInput or TextArea)
         {
             if (key != Key.Escape)
-
                 return false;
             ClearSearch();
             actions.SearchChanged("");
@@ -147,7 +145,6 @@ public static class StageSelectView
                     var collections = state.Collections.Value;
 
                     if (collections.Count == 0)
-
                         break;
                     var index = collections.ToList().IndexOf(state.Collection.Value);
                     var next = index < 0 ? (delta > 0 ? 0 : collections.Count - 1)
@@ -159,7 +156,6 @@ public static class StageSelectView
                     var stages = state.Stages.Value;
 
                     if (stages.Count == 0)
-
                         break;
                     var index = stages.ToList().FindIndex(stage => stage.Id == state.Selected.Value);
                     var next = index < 0 ? (delta > 0 ? 0 : stages.Count - 1)
@@ -213,13 +209,11 @@ public static class StageSelectView
         private static Component? Find(Node root, string name)
         {
             if (root is Component component && component.Name == name)
-
                 return component;
 
             foreach (var child in root.VisualChildren)
 
                 if (Find(child, name) is { } found)
-
                     return found;
 
             return null;
@@ -249,11 +243,9 @@ public static class StageSelectView
     public static bool HandlePreviewKey(StageSelectState state, Actions actions, Key key)
     {
         if (FocusManager.FocusedNode is TextInput or TextArea)
-
             return HandleKey(state, actions, key);
 
         if (HandlePreviewNavigation(state, actions, key))
-
             return true;
 
         switch (key)
@@ -339,19 +331,21 @@ public static class StageSelectView
             Styles = Sx.Styles(flexDirection: FlexDirection.Column, flexGrow: 1, minHeight: 0, gapRow: 4)
         };
         browser.AddChild(SourcePicker(state, actions, tabs: true));
-        browser.AddChild(Sx.Show(
-            () => !state.OnlineSource.Value && state.Collections.Value.Count > 1,
-            () => Controls.Dropdown(
-                options: () => state.Collections.Value,
-                value: () => state.Collections.Value.ToList().IndexOf(state.Collection.Value),
-                onSelect: index =>
-                {
-                    actions.CollectionSelected(state.Collections.Value[index]);
-                    FocusManager.ClearFocus();
-                },
-                width: 140
+        browser.AddChild(
+            Sx.Show(
+                () => !state.OnlineSource.Value && state.Collections.Value.Count > 1,
+                () => Controls.Dropdown(
+                    options: () => state.Collections.Value,
+                    value: () => state.Collections.Value.ToList().IndexOf(state.Collection.Value),
+                    onSelect: index =>
+                    {
+                        actions.CollectionSelected(state.Collections.Value[index]);
+                        FocusManager.ClearFocus();
+                    },
+                    width: 140
+                )
             )
-        ));
+        );
         browser.AddChild(SearchBox(state, actions, compact: true));
         browser.AddChild(Status(state));
         browser.AddChild(List(state, actions, compact: true));
@@ -368,15 +362,16 @@ public static class StageSelectView
             Name = "Stage preview controls",
             Styles = Sx.Styles(width: 100.Percent(), height: 100.Percent())
         };
-        root.AddChild(Sx.View(
-            style: () => Sx.Styles(
-                position: Position.Absolute,
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0
-            ),
-            children:
+        root.AddChild(
+            Sx.View(
+                style: () => Sx.Styles(
+                    position: Position.Absolute,
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0
+                ),
+                children:
             [
                 PreviewBrowser(state, actions),
                 Sx.View(
@@ -395,7 +390,7 @@ public static class StageSelectView
                     ]
                 )
             ]
-        )
+            )
         );
         var title = Sx.Text(
             style: () => Sx.WrappingText(
@@ -415,29 +410,30 @@ public static class StageSelectView
         );
         title.Name = "Stage preview title";
         root.AddChild(title);
-        root.AddChild(Sx.Show(
-            () => state.Busy.Value,
-            () => Sx.View(
-                name: () => "Stage preview loading",
-                style: () => Sx.Styles(
-                    position: Position.Absolute,
-                    top: 0,
-                    bottom: 0,
-                    left: 0,
-                    right: 0,
-                    alignItems: Align.Center,
-                    justifyContent: Justify.Center,
-                    backgroundColor: new Color(0, 0, 0, 145),
-                    zIndex: 900,
-                    pointerEvents: false
-                ),
-                children: new LoadingSpinner
+        root.AddChild(
+            Sx.Show(
+                () => state.Busy.Value,
+                () => Sx.View(
+                    name: () => "Stage preview loading",
+                    style: () => Sx.Styles(
+                        position: Position.Absolute,
+                        top: 0,
+                        bottom: 0,
+                        left: 0,
+                        right: 0,
+                        alignItems: Align.Center,
+                        justifyContent: Justify.Center,
+                        backgroundColor: new Color(0, 0, 0, 145),
+                        zIndex: 900,
+                        pointerEvents: false
+                    ),
+                    children: new LoadingSpinner
             {
                 Radius = 16,
                 Styles = Sx.Styles(width: 56, height: 56, flexShrink: 0)
             }
+                )
             )
-        )
         );
 
         return root;
@@ -544,7 +540,6 @@ public static class StageSelectView
         protected override void RenderContent(Vector2 position, Vector2 size)
         {
             if (image() is not { } frame || size.X <= 0 || size.Y <= 0)
-
                 return;
             var scale = Math.Min(size.X / frame.Width, size.Y / frame.Height);
             var displayedSize = new Vector2(frame.Width, frame.Height) * scale;
@@ -615,18 +610,19 @@ public static class StageSelectView
             {
                 var open = state.BrowserOpen.Value;
 
-                return PreviewPanelStyle().Over(Sx.Styles(
-                    width: open ? 16.Percent() : 174,
-                    minWidth: 156,
-                    maxWidth: 192,
-                    minHeight: 0,
-                    alignSelf: open && !state.OnlineSource.Value && state.Collections.Value.Count > 1
-                        ? Align.Stretch : Align.Start,
-                    flexShrink: 0,
-                    flexDirection: FlexDirection.Column,
-                    gapRow: 8,
-                    borderRight: 1
-                )
+                return PreviewPanelStyle().Over(
+                    Sx.Styles(
+                        width: open ? 16.Percent() : 174,
+                        minWidth: 156,
+                        maxWidth: 192,
+                        minHeight: 0,
+                        alignSelf: open && !state.OnlineSource.Value && state.Collections.Value.Count > 1
+                            ? Align.Stretch : Align.Start,
+                        flexShrink: 0,
+                        flexDirection: FlexDirection.Column,
+                        gapRow: 8,
+                        borderRight: 1
+                    )
                 );
             },
             children:
@@ -689,15 +685,16 @@ public static class StageSelectView
     private static Node StageTray(StageSelectState state, Actions actions)
         => Sx.View(
             name: () => "Stage preview tray",
-            style: () => PreviewPanelStyle().Over(Sx.Styles(
-                width: 100.Percent(),
-                flexShrink: 0,
-                flexDirection: FlexDirection.Column,
-                gapRow: 4,
-                paddingTop: 5,
-                paddingBottom: 5,
-                borderTop: 1
-            )
+            style: () => PreviewPanelStyle().Over(
+                Sx.Styles(
+                    width: 100.Percent(),
+                    flexShrink: 0,
+                    flexDirection: FlexDirection.Column,
+                    gapRow: 4,
+                    paddingTop: 5,
+                    paddingBottom: 5,
+                    borderTop: 1
+                )
             ),
             children:
             [
@@ -849,7 +846,7 @@ public static class StageSelectView
                             children: Sx.Text(
                                 style: () => Sx.WrappingText(fontSize: 11, foregroundColor: Theme.MenuDim),
                                 layout: () => Sx.Styles(width: 100.Percent()),
-                                text: () => "Stages published by players. Search to narrow the list."
+                                text: () => "Stages published by players. Search by name, #hashtag or @creator."
                             )
                         )
                     )
@@ -885,7 +882,6 @@ public static class StageSelectView
         // (and the debugger) can still see that the picker exists and takes no space.
 
         if (actions.SourceSelected is null || actions.OnlineSearch is null)
-
             return Sx.View(
                 name: () => "Stage select source",
                 style: () => Sx.Styles(height: 0, flexShrink: 0)
@@ -1072,17 +1068,18 @@ public static class StageSelectView
         {
             _state = state;
             Styles = Sx.Styles(width: 100.Percent(), height: 32, flexShrink: 0, overflow: Overflow.Hidden);
-            AddChild(Sx.Text(
-                style: () => Sx.TextStyles(
-                    fontSize: _fontSize.Value,
-                    fontFamily: FontFamily.Adventure,
-                    fontStyle: FontStyle.Bold,
-                    verticalAlignment: TextVerticalAlignment.Center,
-                    foregroundColor: Theme.MenuTextBlue
-                ),
-                layout: () => Sx.Styles(width: 100.Percent(), height: 100.Percent(), flexShrink: 0),
-                text: () => Heading(state)
-            )
+            AddChild(
+                Sx.Text(
+                    style: () => Sx.TextStyles(
+                        fontSize: _fontSize.Value,
+                        fontFamily: FontFamily.Adventure,
+                        fontStyle: FontStyle.Bold,
+                        verticalAlignment: TextVerticalAlignment.Center,
+                        foregroundColor: Theme.MenuTextBlue
+                    ),
+                    layout: () => Sx.Styles(width: 100.Percent(), height: 100.Percent(), flexShrink: 0),
+                    text: () => Heading(state)
+                )
             );
         }
 
@@ -1114,12 +1111,10 @@ public static class StageSelectView
         foreach (var stage in state.Stages.Value)
         {
             if (stage.Id == selected)
-
                 return stage.Label;
         }
 
         if (state.OnlineSource.Value)
-
             return "Public stages";
 
         return string.IsNullOrEmpty(state.Collection.Value)
@@ -1165,7 +1160,7 @@ public static class StageSelectView
                 actions.SearchChanged(value);
             },
             placeholder: () => state.OnlineSource.Value
-                ? compact ? "Search online ↵" : "Search public stages, Enter to load..."
+                ? compact ? "@creator or search ↵" : "Search by name, #tag or @creator, Enter to load..."
                 : "Search stages...",
             onsubmit: _ =>
             {
@@ -1255,7 +1250,7 @@ public static class StageSelectView
                     text: () => state.Search.Value.Length > 0
                         ? "Clear the search to see every stage."
                         : state.OnlineSource.Value
-                            ? "Try a different search, or publish a stage to the archive."
+                            ? "Try another name, #tag or @creator, or publish a stage to the archive."
                             : "Pick another collection."
                 )
             ]

@@ -96,13 +96,11 @@ public sealed class PluginAssembly
             // runtime cannot instrument it, say so instead of running it unsandboxed.
 
             if (!PluginPolicy.Supported)
-
                 throw new NotSupportedException(
                     $"Plugin package '{id}' cannot be loaded: the plugin sandbox is unavailable on this platform."
                 );
 
             if (RadpackReader.Read(packagePath, RadpackType.GamemodePackage) is not RadpackGamemode gamemodePackage)
-
                 throw new InvalidDataException($"'{packagePath}' is not a gamemode package.");
 
             assemblyBytes = gamemodePackage.Assembly;
@@ -173,7 +171,6 @@ public sealed class PluginAssembly
             .ToArray();
 
         if (types.Length == 0)
-
             return null;
 
         if (types.Length > 1)
@@ -213,7 +210,6 @@ public sealed class PluginAssembly
     public void Unload()
     {
         if (_unloaded)
-
             return;
 
         _unloaded = true;
@@ -222,7 +218,6 @@ public sealed class PluginAssembly
         // the next run loads again - so its formatters and type handles have to stay too.
 
         if (!PluginLoadContext.IsCollectibleSupported)
-
             return;
 
         var dropped = TightPackFormatterRegistry.DropFormatters(Assembly);

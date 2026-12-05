@@ -71,9 +71,10 @@ namespace Poly2Tri
                 point = new PolygonPoint(
                     radius * Math.Cos((PI_2 * i) / vertexCount),
                     radius
-                    * Math.Sin((PI_2 * i)
-                               / vertexCount
-                )
+                    * Math.Sin(
+                        (PI_2 * i)
+                        / vertexCount
+                    )
                 );
                 points[i] = point;
             }
@@ -101,9 +102,10 @@ namespace Poly2Tri
                 point = new PolygonPoint(
                     radius * Math.Cos((PI_2 * i) / vertexCount),
                     radius
-                    * Math.Sin((PI_2 * i)
-                               / vertexCount
-                )
+                    * Math.Sin(
+                        (PI_2 * i)
+                        / vertexCount
+                    )
                 );
                 points[i] = point;
             }

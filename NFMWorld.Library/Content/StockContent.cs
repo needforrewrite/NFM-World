@@ -33,7 +33,6 @@ public static class StockCatalog
         var packages = new List<StockPackage>();
 
         if (!Directory.Exists(shippedRoot))
-
             return packages;
 
         AddModelDirectory(packages, shippedRoot, "data/models/nfmm/cars", AssetKind.Car);
@@ -59,7 +58,6 @@ public static class StockCatalog
             var prefix = id.Split('/')[0];
 
             if (prefix is not ("nfmm" or "world" or "elo" or "football"))
-
                 return null;
             var cars = new List<StockPackage>();
             AddModelDirectory(cars, shippedRoot, $"data/models/{prefix}/cars", AssetKind.Car);
@@ -68,12 +66,10 @@ public static class StockCatalog
         }
 
         if (kind != AssetKind.Stage)
-
             return null;
         var directory = Path.Combine(shippedRoot, "data", "stages");
 
         if (!Directory.Exists(directory))
-
             return null;
         var file = Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
             .Where(path => Path.GetExtension(path) is ".radpack" or ".txt")
@@ -81,14 +77,12 @@ public static class StockCatalog
             .FirstOrDefault(path => Path.ChangeExtension(Path.GetRelativePath(directory, path), null).Replace('\\', '/') == id);
 
         if (file is null)
-
             return null;
         var stage = Path.GetExtension(file) == ".radpack"
             ? (ReadPackage(file, RadpackType.Track) as RadpackStage)?.Stage
             : StageLoader.FromLines(id, File.ReadLines(file));
 
         if (stage is null)
-
             return null;
         var bytes = PackageStage(id, stage);
 
@@ -144,12 +138,10 @@ public static class StockCatalog
             .Distinct())
         {
             if (!music.TryGetValue(path, out var replacement))
-
                 throw new InvalidDataException($"No replacement music was provided for '{path}'.");
             ValidateMusicPath(replacement.Path);
 
             if (!packagedMusic.TryAdd(replacement.Path, replacement.Bytes))
-
                 throw new InvalidDataException($"Multiple soundtracks use the packaged path '{replacement.Path}'.");
         }
 
@@ -185,7 +177,6 @@ public static class StockCatalog
             while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
             {
                 if (enforceSizeLimit && bytes.Length + read > RadpackLimits.MaxCompressedBytes)
-
                     throw new InvalidDataException($"Music '{path}' exceeds the package size limit.");
                 bytes.Write(buffer, 0, read);
             }
@@ -205,7 +196,6 @@ public static class StockCatalog
             || normalized.Contains(':')
             || normalized.Split('/')
             .Contains(".."))
-
             throw new InvalidDataException($"Music '{path}' must be a relative path under data/music.");
     }
 
@@ -228,7 +218,6 @@ public static class StockCatalog
         var directory = Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
 
         if (!Directory.Exists(directory))
-
             return;
 
         var prefix = relative["data/models/".Length..].Split('/')[0];
@@ -247,7 +236,6 @@ public static class StockCatalog
                     : RadParser.ParseRad(File.ReadAllText(file), id);
 
                 if (rad is null)
-
                     continue;
 
                 // Identity is the canonical package, not the loose file, so a stock file edited in
@@ -268,13 +256,11 @@ public static class StockCatalog
     private static void AddTextStages(List<StockPackage> packages, string root)
     {
         if (BackendGameSparker.stage_parts.Count == 0)
-
             return;
 
         var directory = Path.Combine(root, "data", "stages");
 
         if (!Directory.Exists(directory))
-
             return;
 
         foreach (var file in Directory.EnumerateFiles(directory, "*.txt", SearchOption.AllDirectories)
@@ -315,7 +301,6 @@ public static class StockCatalog
         var directory = Path.Combine(root, "data", "stages");
 
         if (!Directory.Exists(directory))
-
             return;
 
         foreach (var file in Directory.EnumerateFiles(directory, "*.radpack", SearchOption.AllDirectories)
@@ -327,7 +312,6 @@ public static class StockCatalog
                 id = id[..id.LastIndexOf('.')];
 
                 if (ReadPackage(file, RadpackType.Track) is not RadpackStage track)
-
                     continue;
 
                 var writer = new ArrayBufferWriter<byte>();

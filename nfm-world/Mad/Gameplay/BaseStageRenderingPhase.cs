@@ -61,7 +61,6 @@ public abstract class BaseStageRenderingPhase : BasePhase
     internal void TakeStageFrom(BaseStageRenderingPhase source, bool takeMusic = true)
     {
         if (CurrentStage != null || source.CurrentStage == null || source.StageName != StageName)
-
             throw new InvalidOperationException("Stage handoff requires an empty destination and the same loaded stage.");
 
         CurrentStage = source.CurrentStage;
@@ -213,7 +212,6 @@ public abstract class BaseStageRenderingPhase : BasePhase
             next?.Dispose();
 
             if (token.IsCancellationRequested || _disposed)
-
                 return;
             IsStageLoading = false;
             Logging.Error($"Could not load stage '{stageName}': {ex.Message}\n{ex.StackTrace}");
@@ -246,7 +244,6 @@ public abstract class BaseStageRenderingPhase : BasePhase
     protected virtual void LoadStageMusic(bool reloadIfLoaded = false)
     {
         if (!reloadIfLoaded && (_stageMusic is not null || _musicRequest is not null))
-
             return;
         _musicRequest = null;
 
@@ -319,7 +316,6 @@ public abstract class BaseStageRenderingPhase : BasePhase
         base.KeyPressed(key, imguiWantsKeyboard, keys);
 
         if (imguiWantsKeyboard)
-
             return;
     }
 
@@ -355,7 +351,6 @@ public abstract class BaseStageRenderingPhase : BasePhase
         base.Render(cb, alpha);
 
         if (CurrentStage == null)
-
             return;
 
         foreach (var lightCamera in LightCameras)

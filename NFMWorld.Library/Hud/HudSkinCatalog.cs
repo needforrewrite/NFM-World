@@ -21,10 +21,8 @@ public static class HudSkinCatalog
                 var folder = path[..path.LastIndexOf('/')];
 
                 if (folder != $"{Directory}/{definition.Id}")
-
                     throw new FormatException("Install skins in data/hud/skins/<id>/skin.json.");
                 if (!ids.Add(definition.Id))
-
                     throw new FormatException($"Duplicate or reserved skin id '{definition.Id}'.");
                 packages.Add(new HudSkinPackage(folder, definition));
             }

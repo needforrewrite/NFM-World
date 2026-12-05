@@ -18,7 +18,6 @@ public sealed class ResourceLease<T> : IDisposable
         var release = Interlocked.Exchange(ref _release, null);
 
         if (release is null)
-
             return;
         _value = default!;
         release();
@@ -53,7 +52,6 @@ public sealed class IdleResourceCache<TKey, TValue> where TKey : notnull
         ArgumentOutOfRangeException.ThrowIfNegative(maxUnused);
 
         if (idleTimeout < TimeSpan.Zero)
-
             throw new ArgumentOutOfRangeException(nameof(idleTimeout));
         _maxUnused = maxUnused;
         _idleTimeout = idleTimeout;
@@ -70,7 +68,6 @@ public sealed class IdleResourceCache<TKey, TValue> where TKey : notnull
     public bool TryGetValue(TKey key, out TValue value)
     {
         if (_dispose is not null)
-
             throw new InvalidOperationException("Disposable resources require a lease.");
 
         lock (_gate)
@@ -92,7 +89,6 @@ public sealed class IdleResourceCache<TKey, TValue> where TKey : notnull
     public TValue GetOrAdd(TKey key, Func<TKey, TValue> create)
     {
         if (_dispose is not null)
-
             throw new InvalidOperationException("Disposable resources require a lease.");
         TValue value;
         bool trim;
@@ -186,7 +182,6 @@ public sealed class IdleResourceCache<TKey, TValue> where TKey : notnull
             foreach (var pair in _entries.Where(pair => pair.Value.Pins == 0).OrderBy(pair => pair.Value.Used).ToArray())
             {
                 if (!clearUnused && excess <= 0 && _clock.GetElapsedTime(pair.Value.Used, now) < _idleTimeout)
-
                     continue;
                 _entries.Remove(pair.Key);
                 _unused--;
@@ -210,7 +205,6 @@ public sealed class IdleResourceCache<TKey, TValue> where TKey : notnull
         }
 
         if (failures is not null)
-
             throw new AggregateException("Some cached resources could not be disposed.", failures);
     }
 }

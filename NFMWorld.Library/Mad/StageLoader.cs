@@ -13,29 +13,29 @@ namespace NFMWorldLibrary;
 [TightPackable(GenerateType.VersionTolerant), PluginVisible]
 [TightPackAllowSerialize]
 public readonly partial record struct PiecePlacement(
-    [property: TightPackOrder(0), PluginVisible]
+    [property: TightPackOrder(0), PluginVisible, AffectsGameplay]
     PiecePlacementType Type,
-    [property: TightPackOrder(1), PluginVisible]
+    [property: TightPackOrder(1), PluginVisible, AffectsGameplay]
     Rad3d Object,
-    [property: TightPackOrder(2), PluginVisible]
+    [property: TightPackOrder(2), PluginVisible, AffectsGameplay]
     f64Vector3 Position,
-    [property: TightPackOrder(3), PluginVisible]
+    [property: TightPackOrder(3), PluginVisible, AffectsGameplay]
     f64Euler Rotation,
-    [property: TightPackOrder(4), PluginVisible]
+    [property: TightPackOrder(4), PluginVisible, AffectsGameplay]
     AiNodeKind? NodeKind = null,
-    [property: TightPackOrder(5), PluginVisible]
+    [property: TightPackOrder(5), PluginVisible, AffectsGameplay]
     bool IsSpecial = false,
-    [property: TightPackOrder(6), PluginVisible]
+    [property: TightPackOrder(6), PluginVisible, AffectsGameplay]
     bool IsWall = false,
     // pile(seed,width,height,x,z): the mesh in Object is generated from these three.
-    [property: TightPackOrder(7), PluginVisible]
+    [property: TightPackOrder(7), PluginVisible, NoGameplayEffect]
     int PileSeed = 0,
-    [property: TightPackOrder(8), PluginVisible]
+    [property: TightPackOrder(8), PluginVisible, NoGameplayEffect]
     int PileWidth = 0,
-    [property: TightPackOrder(9), PluginVisible]
+    [property: TightPackOrder(9), PluginVisible, NoGameplayEffect]
     int PileHeight = 0,
     // Set on the pieces a maxr/maxl/maxt/maxb line generates, so converging walls move their own side.
-    [property: TightPackOrder(10), PluginVisible]
+    [property: TightPackOrder(10), PluginVisible, AffectsGameplay]
     WallDirection? WallSide = null
 )
 {
@@ -65,13 +65,13 @@ public enum PiecePlacementType : byte
 // offset = p parameter
 [TightPackable(GenerateType.VersionTolerant), PluginVisible]
 public partial record StageWall(
-    [property: TightPackOrder(0), PluginVisible]
+    [property: TightPackOrder(0), PluginVisible, AffectsGameplay]
     WallDirection Direction,
-    [property: TightPackOrder(1), PluginVisible]
+    [property: TightPackOrder(1), PluginVisible, AffectsGameplay]
     int Count,
-    [property: TightPackOrder(2), PluginVisible]
+    [property: TightPackOrder(2), PluginVisible, AffectsGameplay]
     int Position,
-    [property: TightPackOrder(3), PluginVisible]
+    [property: TightPackOrder(3), PluginVisible, AffectsGameplay]
     int Offset
 );
 
@@ -159,96 +159,165 @@ public partial record PolysInstruction(
 [TightPackable(GenerateType.CircularReference), PluginVisible]
 public partial class StageLoader
 {
-    [TightPackOrder(0), PluginVisible] public string Path;
+    [TightPackOrder(0), PluginVisible, NoGameplayEffect]
+    public string Path;
 
-    [TightPackOrder(1), PluginVisible] public ushort nlaps = 3;
+    [TightPackOrder(1), PluginVisible, AffectsGameplay]
+    public ushort nlaps = 3;
 
     // soundtrack(folder,fileName)
-    [TightPackOrder(2), PluginVisible] public string musicPath = "";
+    [TightPackOrder(2), PluginVisible, NoGameplayEffect]
+    public string musicPath = "";
 
     // soundtrackremaster(folder,fileName)
-    [TightPackOrder(3), PluginVisible] public string remasteredMusicPath = "";
+    [TightPackOrder(3), PluginVisible, NoGameplayEffect]
+    public string remasteredMusicPath = "";
 
     [TightPackIgnore] public IReadOnlyDictionary<string, byte[]>? EmbeddedMusic { get; set; }
 
     // soundtrackfreqmul(mul)
-    [TightPackOrder(4), PluginVisible] public double musicFreqMul = 1.0d;
-    [TightPackOrder(5), PluginVisible] public double musicTempoMul = 1.0d;
-    [TightPackOrder(6), PluginVisible] public string Name = "hogan rewish";
-    [TightPackOrder(7), PluginVisible] public int indexOffset = 10;
+    [TightPackOrder(4), PluginVisible, NoGameplayEffect]
+    public double musicFreqMul = 1.0d;
+
+    [TightPackOrder(5), PluginVisible, NoGameplayEffect]
+    public double musicTempoMul = 1.0d;
+
+    [TightPackOrder(6), PluginVisible, NoGameplayEffect]
+    public string Name = "hogan rewish";
+
+    [TightPackOrder(7), PluginVisible, NoGameplayEffect]
+    public int indexOffset = 10;
 
     [TightPackIgnore] public bool SwapYAndRotation { get; private set; }
     [TightPackIgnore] public bool ReverseCheckpointY { get; private set; }
 
     // left
-    [TightPackOrder(8), PluginVisible] public int Sx;
+    [TightPackOrder(8), PluginVisible, AffectsGameplay]
+    public int Sx;
 
     // top
-    [TightPackOrder(9), PluginVisible] public int Sz;
+    [TightPackOrder(9), PluginVisible, AffectsGameplay]
+    public int Sz;
 
     // width
-    [TightPackOrder(10), PluginVisible] public int Ncx;
+    [TightPackOrder(10), PluginVisible, AffectsGameplay]
+    public int Ncx;
 
     // height
-    [TightPackOrder(11), PluginVisible] public int Ncz;
+    [TightPackOrder(11), PluginVisible, AffectsGameplay]
+    public int Ncz;
 
-    [TightPackOrder(21), PluginVisible] public float? CloudCoverage;
-    [TightPackOrder(22), PluginVisible] public int? FogDensity;
-    [TightPackOrder(23), PluginVisible] public int? FadeFrom;
-    [TightPackOrder(24), PluginVisible] public bool LightsOn;
-    [TightPackOrder(25), PluginVisible] public bool DrawMountains = true;
-    [TightPackOrder(26), PluginVisible] public int? MountainSeed;
-    [TightPackOrder(27), PluginVisible] public float? MountainCoverage;
-    [TightPackOrder(28), PluginVisible] public Vector3? LightDirection;
-    [TightPackOrder(29), PluginVisible] public UnlimitedArray<PiecePlacement> pieces = new();
-    [TightPackOrder(30), PluginVisible] public UnlimitedArray<Rad3dBoxDef> walls = new();
-    [TightPackOrder(31), PluginVisible] public int maxr = 0;
-    [TightPackOrder(32), PluginVisible] public int maxl = 100;
-    [TightPackOrder(33), PluginVisible] public int maxt = 0;
-    [TightPackOrder(34), PluginVisible] public int maxb = 100;
+    [TightPackOrder(21), PluginVisible, NoGameplayEffect]
+    public float? CloudCoverage;
 
-    [TightPackOrder(35), PluginVisible] public UnlimitedArray<EnvironmentInstruction> EnvironmentInstructions = new();
-    [TightPackOrder(36), PluginVisible] public bool DrawPolys = true;
-    [TightPackOrder(37), PluginVisible] public bool DrawClouds = true;
+    [TightPackOrder(22), PluginVisible, NoGameplayEffect]
+    public int? FogDensity;
+
+    [TightPackOrder(23), PluginVisible, NoGameplayEffect]
+    public int? FadeFrom;
+
+    [TightPackOrder(24), PluginVisible, NoGameplayEffect]
+    public bool LightsOn;
+
+    [TightPackOrder(25), PluginVisible, NoGameplayEffect]
+    public bool DrawMountains = true;
+
+    [TightPackOrder(26), PluginVisible, NoGameplayEffect]
+    public int? MountainSeed;
+
+    [TightPackOrder(27), PluginVisible, NoGameplayEffect]
+    public float? MountainCoverage;
+
+    [TightPackOrder(28), PluginVisible, NoGameplayEffect]
+    public Vector3? LightDirection;
+
+    [TightPackOrder(29), PluginVisible, AffectsGameplay]
+    public UnlimitedArray<PiecePlacement> pieces = new();
+
+    [TightPackOrder(30), PluginVisible, AffectsGameplay]
+    public UnlimitedArray<Rad3dBoxDef> walls = new();
+
+    [TightPackOrder(31), PluginVisible, AffectsGameplay]
+    public int maxr = 0;
+
+    [TightPackOrder(32), PluginVisible, AffectsGameplay]
+    public int maxl = 100;
+
+    [TightPackOrder(33), PluginVisible, AffectsGameplay]
+    public int maxt = 0;
+
+    [TightPackOrder(34), PluginVisible, AffectsGameplay]
+    public int maxb = 100;
+
+    [TightPackOrder(35), PluginVisible, NoGameplayEffect]
+    public UnlimitedArray<EnvironmentInstruction> EnvironmentInstructions = new();
+
+    [TightPackOrder(36), PluginVisible, NoGameplayEffect]
+    public bool DrawPolys = true;
+
+    [TightPackOrder(37), PluginVisible, NoGameplayEffect]
+    public bool DrawClouds = true;
 
     // aerial()
-    [TightPackOrder(38), PluginVisible] public bool Aerial;
+    [TightPackOrder(38), PluginVisible, AffectsGameplay]
+    public bool Aerial;
 
     /// <summary>Per-stage physics overrides (phy-addons stage properties).</summary>
-    [TightPackOrder(39), PluginVisible]
+    [TightPackOrder(39), PluginVisible, AffectsGameplay]
     public StagePhysics Physics { get; set; } = new StagePhysics();
 
-    [TightPackOrder(40), PluginVisible] public UnlimitedArray<StageWall> wallDefs = [];
+    [TightPackOrder(40), PluginVisible, AffectsGameplay]
+    public UnlimitedArray<StageWall> wallDefs = [];
 
     [TightPackIgnore, PluginVisible] public UnlimitedArray<HierarchyGroup> groups = [];
     [TightPackIgnore, PluginVisible] public HierarchyGroup ungrouped = new("Ungrouped", [], []);
     [TightPackIgnore, PluginVisible] public HierarchyGroup currentGroup;
     [TightPackIgnore, PluginVisible] public int UngroupedOrderIndex = -1;
 
-    [TightPackOrder(41), PluginVisible] public UnlimitedArray<string> unknownParameters = [];
+    [TightPackOrder(41), PluginVisible, NoGameplayEffect]
+    public UnlimitedArray<string> unknownParameters = [];
 
-    [TightPackOrder(42), PluginVisible] public bool DrawStars;
+    [TightPackOrder(42), PluginVisible, NoGameplayEffect]
+    public bool DrawStars;
 
     /// <summary>Start-position/angle overrides (<c>xstart</c>/<c>ystart</c>/<c>xzstart</c>/…).</summary>
-    [TightPackOrder(43), PluginVisible] public UnlimitedArray<StageStart> Starts = [];
+    [TightPackOrder(43), PluginVisible, AffectsGameplay]
+    public UnlimitedArray<StageStart> Starts = [];
 
     /// <summary>The <c>pulsegrnd</c> directive, or null when the ground is static.</summary>
-    [TightPackOrder(44), PluginVisible] public GroundPulse? Pulse;
+    [TightPackOrder(44), PluginVisible, NoGameplayEffect]
+    public GroundPulse? Pulse;
 
     /// <summary>The <c>flameColor1/2/3</c> palette and snap divisors, or null for the stock fire.</summary>
-    [TightPackOrder(45), PluginVisible] public FlamePalette? FlameColors;
+    [TightPackOrder(45), PluginVisible, NoGameplayEffect]
+    public FlamePalette? FlameColors;
 
     /// <summary>Centres a converging-wall race may close towards (<c>set</c> option parts).</summary>
-    [TightPackOrder(46), PluginVisible] public UnlimitedArray<f64Vector3> WallCentres = [];
+    [TightPackOrder(46), PluginVisible, AffectsGameplay]
+    public UnlimitedArray<f64Vector3> WallCentres = [];
 
     /// <summary>
     /// The <c>desc()</c> briefing lines, at most <see cref="MaxDescriptionLines"/> as in phy.
     /// A line the stage did not set is empty rather than absent.
     /// </summary>
-    [TightPackOrder(47), PluginVisible] public UnlimitedArray<string> Description = [];
+    [TightPackOrder(47), PluginVisible, NoGameplayEffect]
+    public UnlimitedArray<string> Description = [];
+
+    [TightPackOrder(48), PluginVisible, NoGameplayEffect]
+    public bool RainEnabled;
+
+    [TightPackOrder(49), PluginVisible, NoGameplayEffect]
+    public Color3? SnowColor;
+
+    [TightPackOrder(50), PluginVisible, NoGameplayEffect]
+    public Color3? RainColor;
+
+    public static readonly Color3 DefaultRainColor = new(178, 204, 232);
+    public static readonly Color3 DefaultSnowColor = new(255, 255, 255);
 
     // amodel/amodel2 models, resolved while loading only; pieces hold the Rad3d directly.
     [TightPackIgnore] private readonly Dictionary<string, Rad3d> _embeddedModels = new(StringComparer.OrdinalIgnoreCase);
+    [TightPackIgnore] private readonly Func<string, int, Rad3d?>? _resolveModel;
 
     public StageLoader(string stageName)
         : this(stageName, stageName, null)
@@ -261,6 +330,9 @@ public partial class StageLoader
     /// </summary>
     public static StageLoader FromLines(string stageName, IEnumerable<string> stageLines)
         => new(stageName, stageName, stageLines);
+
+    public static StageLoader FromLines(string stageName, IEnumerable<string> stageLines, Func<string, int, Rad3d?> resolveModel)
+        => new(stageName, stageName, stageLines, resolveModel);
 
     public StageLoader WithoutRemasteredMusic()
     {
@@ -294,8 +366,8 @@ public partial class StageLoader
                 && !line.StartsWith("fset(")
                 && !line.StartsWith("chk(")
                 && !line.StartsWith("fchk(")
-                && !line.StartsWith("fix("))
-
+                && !line.StartsWith("fix(")
+                && !line.StartsWith("model("))
                 continue;
 
             var rest = line;
@@ -305,7 +377,6 @@ public partial class StageLoader
                 var index = rest.IndexOf(RadpackReader.ArchivePrefix, StringComparison.OrdinalIgnoreCase);
 
                 if (index < 0)
-
                     break;
 
                 rest = rest[index..];
@@ -324,9 +395,15 @@ public partial class StageLoader
         return references;
     }
 
-    private StageLoader(string stageName, string path, IEnumerable<string>? providedLines)
+    private StageLoader(
+        string stageName,
+        string path,
+        IEnumerable<string>? providedLines,
+        Func<string, int, Rad3d?>? resolveModel = null
+    )
     {
         currentGroup = ungrouped;
+        _resolveModel = resolveModel;
 
         Path = path;
 
@@ -374,7 +451,6 @@ public partial class StageLoader
                         embeddedData.Append(line[4..]);
 
                         if (--embeddedLines > 0)
-
                             continue;
 
                         RegisterEmbeddedModel(embeddedLabel, embeddedData.ToString());
@@ -579,6 +655,23 @@ public partial class StageLoader
                     DrawStars = !line.Contains("false", StringComparison.OrdinalIgnoreCase);
                 }
 
+                else if (line.StartsWith("rain("))
+                {
+                    var first = Utility.GetString("rain", line, 0).Trim();
+                    RainEnabled = !first.Equals("false", StringComparison.OrdinalIgnoreCase);
+                    RainColor = RainEnabled && first.Length > 0 && !first.Equals("true", StringComparison.OrdinalIgnoreCase)
+                        ? ParseWeatherColor("rain", line)
+                        : null;
+                }
+
+                else if (line.StartsWith("snow("))
+                {
+                    var first = Utility.GetString("snow", line, 0).Trim();
+                    SnowColor = first.Length == 0 ? DefaultSnowColor
+                        : first.Equals("false", StringComparison.OrdinalIgnoreCase) ? null
+                        : ParseWeatherColor("snow", line);
+                }
+
                 else if (line.StartsWith("mountains"))
                 {
                     // Check for mountains(false) first
@@ -631,7 +724,6 @@ public partial class StageLoader
                     var setModel = Utility.GetString(setPrefix, line, 0);
 
                     if (!TryGetPieceToPlace(setModel, out var set))
-
                         continue;
 
                     // phy marks a handful of part ids as candidates for the converging-wall centre.
@@ -671,7 +763,7 @@ public partial class StageLoader
                     var obj = new PiecePlacement(
                         PiecePlacementType.CollisionObject,
                         set,
-                        new f64Vector3(
+                        f64Vector3.FromDouble(
                             Utility.GetInt(setPrefix, line, 1),
                             setheight,
                             Utility.GetInt(setPrefix, line, 2)
@@ -758,7 +850,6 @@ public partial class StageLoader
                     var chkModel = Utility.GetString(chkPrefix, line, 0);
 
                     if (!TryGetPieceToPlace(chkModel, out var mesh))
-
                         continue;
 
                     if (mesh.FileName == "nfmm/aircheckpoint")
@@ -802,7 +893,7 @@ public partial class StageLoader
                     var obj = new PiecePlacement(
                         PiecePlacementType.CheckPoint,
                         mesh,
-                        new f64Vector3(
+                        f64Vector3.FromDouble(
                             Utility.GetInt(chkPrefix, line, 1),
                             chkheight,
                             Utility.GetInt(chkPrefix, line, 2)
@@ -836,7 +927,6 @@ public partial class StageLoader
                     var fixModel = Utility.GetString("fix", line, 0);
 
                     if (!TryGetPieceToPlace(fixModel, out var mesh))
-
                         continue;
 
                     var fix = new PiecePlacement(
@@ -894,7 +984,8 @@ public partial class StageLoader
                 }
                 else if (line.StartsWith("nlaps"))
                 {
-                    nlaps = (ushort)Utility.GetInt("nlaps", line, 0);
+                    var laps = Utility.GetInt("nlaps", line, 0);
+                    nlaps = _resolveModel is null ? (ushort)laps : checked((ushort)laps);
                 }
                 else if (line.StartsWith("desc"))
                     ParseDescription(line);
@@ -1035,7 +1126,6 @@ public partial class StageLoader
                     // phy-addons free-placed model: model(label,x,y,z,xy,xz,zy)
 
                     if (!TryGetPieceToPlace(Utility.GetString("model", line, 0), out var model))
-
                         continue;
 
                     var obj = new PiecePlacement(
@@ -1106,7 +1196,6 @@ public partial class StageLoader
                 else if (line.StartsWith("maxr"))
                 {
                     if (!TryGetPieceToPlace("nfmm/thewall", out var wall))
-
                         continue;
 
                     var n = GetWallCount("maxr", line);
@@ -1130,8 +1219,8 @@ public partial class StageLoader
 
                     walls.Add(
                         new Rad3dBoxDef(
-                            Translation: new f64Vector3(o + 500, -5000, (long)n * 4800 / 2 + p - 2400),
-                            Radius: new f64Vector3(600, 7100, (long)n * 4800 / 2),
+                            Translation: f64Vector3.FromDouble(o + 500, -5000, (long)n * 4800 / 2 + p - 2400),
+                            Radius: f64Vector3.FromDouble(600, 7100, (long)n * 4800 / 2),
                             Xy: 90,
                             Zy: 0,
                             SurfaceType: 0,
@@ -1146,7 +1235,6 @@ public partial class StageLoader
                 else if (line.StartsWith("maxl"))
                 {
                     if (!TryGetPieceToPlace("nfmm/thewall", out var wall))
-
                         continue;
 
                     var n = GetWallCount("maxl", line);
@@ -1170,8 +1258,8 @@ public partial class StageLoader
 
                     walls.Add(
                         new Rad3dBoxDef(
-                            Translation: new f64Vector3(o - 500, -5000, (long)n * 4800 / 2 + p - 2400),
-                            Radius: new f64Vector3(600, 7100, (long)n * 4800 / 2),
+                            Translation: f64Vector3.FromDouble(o - 500, -5000, (long)n * 4800 / 2 + p - 2400),
+                            Radius: f64Vector3.FromDouble(600, 7100, (long)n * 4800 / 2),
                             Xy: -90,
                             Zy: 0,
                             SurfaceType: 0,
@@ -1186,7 +1274,6 @@ public partial class StageLoader
                 else if (line.StartsWith("maxt"))
                 {
                     if (!TryGetPieceToPlace("nfmm/thewall", out var wall))
-
                         continue;
 
                     var n = GetWallCount("maxt", line);
@@ -1210,8 +1297,8 @@ public partial class StageLoader
 
                     walls.Add(
                         new Rad3dBoxDef(
-                            Translation: new f64Vector3((long)n * 4800 / 2 + p - 2400, -5000, o + 500),
-                            Radius: new f64Vector3((long)n * 4800 / 2, 7100, 600),
+                            Translation: f64Vector3.FromDouble((long)n * 4800 / 2 + p - 2400, -5000, o + 500),
+                            Radius: f64Vector3.FromDouble((long)n * 4800 / 2, 7100, 600),
                             Xy: 0,
                             Zy: 90,
                             SurfaceType: 0,
@@ -1226,7 +1313,6 @@ public partial class StageLoader
                 else if (line.StartsWith("maxb"))
                 {
                     if (!TryGetPieceToPlace("nfmm/thewall", out var wall))
-
                         continue;
 
                     var n = GetWallCount("maxb", line);
@@ -1250,8 +1336,8 @@ public partial class StageLoader
 
                     walls.Add(
                         new Rad3dBoxDef(
-                            Translation: new f64Vector3((long)n * 4800 / 2 + p - 2400, -5000, o - 500),
-                            Radius: new f64Vector3((long)n * 4800 / 2, 7100, 600),
+                            Translation: f64Vector3.FromDouble((long)n * 4800 / 2 + p - 2400, -5000, o - 500),
+                            Radius: f64Vector3.FromDouble((long)n * 4800 / 2, 7100, 600),
                             Xy: 180,
                             Zy: -90,
                             SurfaceType: 0,
@@ -1283,6 +1369,12 @@ public partial class StageLoader
         Path = "default_stage";
     }
 
+    private static Color3 ParseWeatherColor(string directive, string line) => new(
+        (short)Math.Clamp(Utility.GetInt(directive, line, 0), 0, 255),
+        (short)Math.Clamp(Utility.GetInt(directive, line, 1), 0, 255),
+        (short)Math.Clamp(Utility.GetInt(directive, line, 2), 0, 255)
+    );
+
     [TightPackOnDeserialized]
     private void RestoreOptionalCollections()
     {
@@ -1313,7 +1405,6 @@ public partial class StageLoader
             end = line.Length;
 
         if (end <= 5)
-
             return;
 
         var body = line[5..end];
@@ -1323,10 +1414,8 @@ public partial class StageLoader
             var comma = body.IndexOf(',');
 
             if (!int.TryParse(body[..comma], NumberStyles.Integer, CultureInfo.InvariantCulture, out var index))
-
                 return;
             if (index is < 0 or >= MaxDescriptionLines)
-
                 return;
 
             SetDescriptionLine(index, body[(comma + 1)..]);
@@ -1356,7 +1445,6 @@ public partial class StageLoader
         var open = line.IndexOf('(');
 
         if (open < 0)
-
             return;
 
         var close = line.LastIndexOf(')');
@@ -1364,13 +1452,10 @@ public partial class StageLoader
         var parts = args.Split(',');
 
         if (parts.Length < 2)
-
             return;
         if (!int.TryParse(parts[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var count))
-
             return;
         if (count is <= 0 or > 8)
-
             return;
 
         var values = new List<float>(count);
@@ -1382,7 +1467,6 @@ public partial class StageLoader
         }
 
         if (values.Count == 0)
-
             return;
 
         Starts.Add(new StageStart(axis, count, [.. values]));
@@ -1406,11 +1490,13 @@ public partial class StageLoader
     private void RegisterEmbeddedModel(string label, string data)
     {
         if (string.IsNullOrWhiteSpace(label))
-
             return;
 
         if (LegacyAssets.LegacyAssetImporter.DecodeEmbeddedRad(data) is not { } text)
         {
+            if (_resolveModel is not null)
+                throw new InvalidDataException($"Could not decode embedded stage model '{label}'.");
+
             Logging.Error($"Could not decode embedded stage model '{label}'.");
 
             return;
@@ -1420,7 +1506,7 @@ public partial class StageLoader
         {
             _embeddedModels[label] = RadParser.ParseRad(text, label);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (_resolveModel is null)
         {
             // A stage's embedded model is untrusted input; it must not take the stage down.
             Logging.Error($"Could not parse embedded stage model '{label}': {ex.Message}");
@@ -1450,6 +1536,17 @@ public partial class StageLoader
 
     private bool TryGetPieceToPlace(string setstring, out Rad3d mesh)
     {
+        if (_resolveModel is not null)
+        {
+            if (!int.TryParse(setstring, out _) && _embeddedModels.TryGetValue(setstring, out mesh!))
+                return true;
+
+            mesh = _resolveModel(setstring, indexOffset)
+                   ?? throw new InvalidDataException($"Stage part '{setstring}' was not found.");
+
+            return true;
+        }
+
         if (int.TryParse(setstring, out var setindex))
         {
             setindex -= indexOffset;

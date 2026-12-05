@@ -15,7 +15,6 @@ public sealed class TimeTrialStageTitles(FileStorage storage, ValidatorRunner va
     public static string? ShippedTitle(string identity)
     {
         if (RadpackReader.IsArchiveId(identity) || !MultiplayerContentPolicy.IsStockStage(identity))
-
             return null;
 
         var path = $"data/stages/{identity}.txt";

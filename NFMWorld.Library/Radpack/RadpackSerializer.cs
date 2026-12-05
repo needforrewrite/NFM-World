@@ -34,7 +34,6 @@ public static class RadpackSerializer
     public static RadpackAsset Deserialize(ReadOnlySpan<byte> data, int maxCompressedBytes, int maxDecompressedBytes)
     {
         if (data.Length > maxCompressedBytes)
-
             throw new InvalidDataException($"Radpack exceeds {maxCompressedBytes} compressed bytes");
 
         if (data.Length < 4)
@@ -119,7 +118,6 @@ public static class RadpackTypes
     public static void ValidatePayload(RadpackAsset asset)
     {
         if (asset is RadpackGamemode { Assembly: var assembly } && !IsManagedAssembly(assembly))
-
             throw new InvalidDataException("The gamemode package does not contain a .NET assembly");
     }
 
@@ -127,7 +125,6 @@ public static class RadpackTypes
     public static bool IsManagedAssembly(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 0x40 || bytes[0] != 'M' || bytes[1] != 'Z')
-
             return false;
 
         var peOffset = BitConverter.ToInt32(bytes[0x3C..0x40]);

@@ -60,7 +60,6 @@ public class ENetMultiplayerClientTransport : BaseMultiplayerClientTransport
                 if (_client.CheckEvents(out var netEvent) <= 0)
                 {
                     if (_client.Service(15, out netEvent) <= 0)
-
                         break;
 
                     polled = true;

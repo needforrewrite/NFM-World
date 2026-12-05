@@ -47,7 +47,6 @@ public partial class RadParser
             //     pl.oy[i] += wy;
             //     pl.oz[i] += wz;
             // }
-
             return Polys
                 .Select(poly =>
                     {
@@ -170,7 +169,6 @@ public partial class RadParser
             var line = radFile.AsSpan(lineRange).Trim();
 
             if (line.IsEmpty)
-
                 continue;
 
             try
@@ -247,7 +245,6 @@ public partial class RadParser
     private static Rad3d RepositionCar(Rad3d rad3d)
     {
         if (rad3d.Wheels is { Length: < 4 })
-
             return rad3d;
 
         // reposition car so that ground is at y=0 and the wheel x and z are equidistant from the origin

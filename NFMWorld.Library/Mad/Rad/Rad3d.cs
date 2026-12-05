@@ -49,44 +49,44 @@ public sealed partial class Rad3d(
         }
     }
 
-    [JsonPropertyName("colors"), TightPackOrder(0), PluginVisible]
+    [JsonPropertyName("colors"), TightPackOrder(0), PluginVisible, NoGameplayEffect]
     public IReadOnlyList<Color3> Colors { get; set; } = colors;
 
-    [JsonPropertyName("stats"), TightPackOrder(1), PluginVisible]
+    [JsonPropertyName("stats"), TightPackOrder(1), PluginVisible, AffectsGameplay]
     public CarStats Stats { get; set; } = stats;
 
     /// <summary>The car's second stat set (the <c>stats()</c> directive), or null if it had none.</summary>
-    [JsonPropertyName("rechargedStats"), TightPackOrder(12), PluginVisible]
+    [JsonPropertyName("rechargedStats"), TightPackOrder(12), PluginVisible, AffectsGameplay]
     public CarStats? RechargedStats { get; set; } = rechargedStats;
 
-    [JsonPropertyName("wheels"), TightPackOrder(2), PluginVisible]
+    [JsonPropertyName("wheels"), TightPackOrder(2), PluginVisible, AffectsGameplay]
     public Rad3dWheelDef[] Wheels { get; set; } = wheels;
 
-    [JsonPropertyName("rims"), TightPackOrder(3), PluginVisible]
+    [JsonPropertyName("rims"), TightPackOrder(3), PluginVisible, NoGameplayEffect]
     public Rad3dRimsDef? Rims { get; set; } = rims;
 
-    [JsonPropertyName("boxes"), TightPackOrder(4), PluginVisible]
+    [JsonPropertyName("boxes"), TightPackOrder(4), PluginVisible, AffectsGameplay]
     public Rad3dBoxDef[] Boxes { get; set; } = boxes;
 
-    [JsonPropertyName("polys"), TightPackOrder(5), PluginVisible]
+    [JsonPropertyName("polys"), TightPackOrder(5), PluginVisible, NoGameplayEffect]
     public Rad3dPoly[] Polys { get; set; } = polys;
 
-    [JsonPropertyName("shadow"), TightPackOrder(6), PluginVisible]
+    [JsonPropertyName("shadow"), TightPackOrder(6), PluginVisible, NoGameplayEffect]
     public bool CastsShadow { get; set; } = castsShadow;
 
-    [JsonPropertyName("atp"), TightPackOrder(7), PluginVisible]
+    [JsonPropertyName("atp"), TightPackOrder(7), PluginVisible, NoGameplayEffect]
     public Vector2[] Atp { get; set; } = atp;
 
-    [JsonPropertyName("fileName"), TightPackOrder(8), PluginVisible]
+    [JsonPropertyName("fileName"), TightPackOrder(8), PluginVisible, NoGameplayEffect]
     public string FileName { get; set; } = fileName;
 
-    [JsonPropertyName("collisionMesh"), TightPackOrder(9), PluginVisible]
+    [JsonPropertyName("collisionMesh"), TightPackOrder(9), PluginVisible, AffectsGameplay]
     public Rad3dCollisionMesh? CollisionMesh { get; set; } = collisionMesh;
 
-    [JsonPropertyName("collisionHull"), TightPackOrder(10), PluginVisible]
+    [JsonPropertyName("collisionHull"), TightPackOrder(10), PluginVisible, AffectsGameplay]
     public Rad3dCollisionHull? CollisionHull { get; set; } = collisionHull;
 
-    [JsonPropertyName("atLines"), TightPackOrder(11), PluginVisible]
+    [JsonPropertyName("atLines"), TightPackOrder(11), PluginVisible, NoGameplayEffect]
     public IReadOnlyList<Rad3dAttachmentLine>? AtLines { get; set; } = atLines;
 
     private readonly int _hashCode = CalculateHashCode(
@@ -133,52 +133,36 @@ public sealed partial class Rad3d(
     public bool Equals(Rad3d? other)
     {
         if (other is null)
-
             return false;
         if (ReferenceEquals(this, other))
-
             return true;
         if (!Colors.SequenceEqual(other.Colors))
-
             return false;
         if (!Stats.Equals(other.Stats))
-
             return false;
         if (!Wheels.SequenceEqual(other.Wheels))
-
             return false;
         if (!Nullable.Equals(Rims, other.Rims))
-
             return false;
         if (!Boxes.SequenceEqual(other.Boxes))
-
             return false;
         if (!Polys.SequenceEqual(other.Polys))
-
             return false;
         if (CastsShadow != other.CastsShadow)
-
             return false;
         if (!Atp.SequenceEqual(other.Atp))
-
             return false;
         if (CollisionMesh != null && !CollisionMesh.Equals(other.CollisionMesh))
-
             return false;
         if (CollisionMesh == null && other.CollisionMesh != null)
-
             return false;
         if (CollisionHull != null && !CollisionHull.Equals(other.CollisionHull))
-
             return false;
         if (CollisionHull == null && other.CollisionHull != null)
-
             return false;
         if (AtLines != null && !AtLines.SequenceEqual(other.AtLines))
-
             return false;
         if (AtLines == null && other.AtLines != null)
-
             return false;
 
         return true;
@@ -326,25 +310,18 @@ public sealed partial class Rad3d(
         public bool Equals(Rad3d? x, Rad3d? y)
         {
             if (x is null && y is null)
-
                 return true;
             if (x is null || y is null)
-
                 return false;
             if (!x.Colors.SequenceEqual(y.Colors))
-
                 return false;
             if (!x.Wheels.SequenceEqual(y.Wheels))
-
                 return false;
             if (!Nullable.Equals(x.Rims, y.Rims))
-
                 return false;
             if (!x.Polys.SequenceEqual(y.Polys))
-
                 return false;
             if (x.CastsShadow != y.CastsShadow)
-
                 return false;
 
             return true;

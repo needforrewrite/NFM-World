@@ -312,7 +312,6 @@ namespace NFMWorld.CrashReporter
             string? dialogTool = await FindLinuxDialogTool();
 
             if (string.IsNullOrEmpty(dialogTool))
-
                 return result;
 
             try
@@ -402,7 +401,6 @@ namespace NFMWorld.CrashReporter
                     await zenityProcess.WaitForExitAsync();
 
                     if (!string.IsNullOrEmpty(zenityPath))
-
                         return "zenity";
                 }
             }
@@ -428,7 +426,6 @@ namespace NFMWorld.CrashReporter
                     await kdialogProcess.WaitForExitAsync();
 
                     if (!string.IsNullOrEmpty(kdialogPath))
-
                         return "kdialog";
                 }
             }
@@ -519,13 +516,10 @@ namespace NFMWorld.CrashReporter
         public static async Task<CrashReportResult> ShowDialog(string errorMessage, string? errorDetails = null)
         {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-
                 return await ShowWindowsDialog(errorMessage, errorDetails);
             else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
-
                 return await ShowMacDialog(errorMessage, errorDetails);
             else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
-
                 return await ShowLinuxDialog(errorMessage, errorDetails);
 
             return new CrashReportResult { Submitted = false };

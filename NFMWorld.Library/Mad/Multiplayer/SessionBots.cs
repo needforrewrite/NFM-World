@@ -26,7 +26,6 @@ public static class SessionBots
         for (byte slot = 0; slot < limit && bots.Count < count; slot++)
         {
             if (taken.Contains(slot))
-
                 continue;
 
             bots[slot] = new ServerSidePlayerInfo

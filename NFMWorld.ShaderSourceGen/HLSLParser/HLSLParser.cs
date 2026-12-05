@@ -492,7 +492,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
             HLSLStatement? statement = null;
 
             if (!ParseTopLevel(ref statement))
-
                 return false;
 
             if (statement != null)
@@ -658,10 +657,8 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         }
 
         if (Accept((int)HLSLToken.Uniform))
-
             return true;
         if (Accept((int)HLSLToken.Inline))
-
             return true;
 
         return false;
@@ -763,12 +760,10 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                     else if (st == (int)HLSLToken.Half)
                         type.SamplerType = HLSLBaseType.Half;
                     else
-
                         return _tokenizer.Error("Expected half or float.");
                     _tokenizer.Next();
 
                     if (!Expect('>'))
-
                         return false;
                 }
             }
@@ -817,10 +812,8 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         name = "";
 
         if (!AcceptType(false, type))
-
             return false;
         if (!ExpectIdentifier(out name))
-
             return false;
 
         if (Accept('['))
@@ -828,12 +821,10 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
             type.Array = true;
 
             if (Accept(']') && allowUnsizedArray)
-
                 return true;
             HLSLExpression? arraySize = null;
 
             if (!ParseExpression(ref arraySize) || !Expect(']'))
-
                 return false;
             type.ArraySize = arraySize;
         }
@@ -868,7 +859,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         if (Accept((int)HLSLToken.Struct))
         {
             if (!ExpectIdentifier(out var structName))
-
                 return false;
 
             if (FindUserDefinedType(structName) != null)
@@ -879,7 +869,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
             }
 
             if (!Expect('{'))
-
                 return false;
 
             var structure = HLSLTree.AddNode<HLSLStruct>(fileName, line);
@@ -891,12 +880,10 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
             while (!Accept('}'))
             {
                 if (CheckForUnexpectedEndOfStream('}'))
-
                     return false;
                 HLSLStructField? field = null;
 
                 if (!ParseFieldDeclaration(ref field))
-
                     return false;
                 if (lastField == null)
                     structure.Field = field;
@@ -919,13 +906,11 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                     || !Expect('(')
                     || !ExpectIdentifier(out var regName)
                     || !Expect(')'))
-
                     return false;
                 buffer.RegisterName = regName;
             }
 
             if (!Expect('{'))
-
                 return false;
 
             HLSLDeclaration? lastField = null;
@@ -933,7 +918,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
             while (!Accept('}'))
             {
                 if (CheckForUnexpectedEndOfStream('}'))
-
                     return false;
                 HLSLDeclaration? field = null;
 
@@ -953,7 +937,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 lastField = field;
 
                 if (!Expect(';'))
-
                     return false;
             }
 
@@ -962,7 +945,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         else if (AcceptType(true, type))
         {
             if (!ExpectIdentifier(out var globalName))
-
                 return false;
 
             if (Accept('('))
@@ -976,7 +958,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 BeginScope();
 
                 if (!ParseArgumentList(function))
-
                     return false;
 
                 var declaration = FindFunction(function);
@@ -995,7 +976,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 }
 
                 if (Accept(':') && !ExpectIdentifier(out var sem))
-
                     return false;
                 else if (_tokenizer.Token != '{')
                     function.Semantic = string.FromSpan(_tokenizer.Identifier);
@@ -1003,7 +983,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 if (declaration != null)
                 {
                     if (declaration.Forward != null || declaration.Statement != null)
-
                         return _tokenizer.Error("Duplicate function definition");
                     declaration.Forward = function;
                 }
@@ -1011,7 +990,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                     _functions.Add(function);
 
                 if (!Expect('{') || !ParseBlock(ref function.Statement, function.ReturnType))
-
                     return false;
                 EndScope();
                 statement = function;
@@ -1031,7 +1009,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                         HLSLExpression? arrSize = null;
 
                         if (!ParseExpression(ref arrSize) || !Expect(']'))
-
                             return false;
                         decl.Type.ArraySize = arrSize;
                     }
@@ -1047,7 +1024,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                              || !Expect('(')
                              || !ExpectIdentifier(out var regN)
                              || !Expect(')'))
-
                         return false;
                     else
                         decl.RegisterName = regN;
@@ -1056,7 +1032,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 DeclareVariable(globalName, decl.Type);
 
                 if (!ParseDeclarationAssignment(decl))
-
                     return false;
                 statement = decl;
             }
@@ -1084,13 +1059,11 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         if (Accept('{'))
         {
             if (!ParseBlock(ref firstStatement, returnType))
-
                 return false;
         }
         else
         {
             if (!ParseStatement(ref firstStatement, returnType))
-
                 return false;
         }
 
@@ -1107,12 +1080,10 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         while (!Accept('}'))
         {
             if (CheckForUnexpectedEndOfStream('}'))
-
                 return false;
             HLSLStatement? statement = null;
 
             if (!ParseStatement(ref statement, returnType))
-
                 return false;
 
             if (statement != null)
@@ -1136,7 +1107,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         var line = LineNumber;
 
         if (Accept(';'))
-
             return true;
 
         HLSLAttribute? attributes = null;
@@ -1149,16 +1119,13 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
             HLSLExpression? cond = null;
 
             if (!Expect('(') || !ParseExpression(ref cond) || !Expect(')'))
-
                 return false;
             ifSt.Condition = cond;
             statement = ifSt;
 
             if (!ParseStatementOrBlock(ref ifSt.Statement, returnType))
-
                 return false;
             if (Accept((int)HLSLToken.Else))
-
                 return ParseStatementOrBlock(ref ifSt.ElseStatement, returnType);
 
             return true;
@@ -1170,37 +1137,31 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
             forSt.Attributes = attributes;
 
             if (!Expect('('))
-
                 return false;
             BeginScope();
             HLSLDeclaration? init = null;
 
             if (!ParseDeclaration(ref init))
-
                 return false;
             forSt.Initialization = init;
 
             if (!Expect(';'))
-
                 return false;
             HLSLExpression? cond = null;
             ParseExpression(ref cond);
             forSt.Condition = cond;
 
             if (!Expect(';'))
-
                 return false;
             HLSLExpression? inc = null;
             ParseExpression(ref inc);
             forSt.Increment = inc;
 
             if (!Expect(')'))
-
                 return false;
             statement = forSt;
 
             if (!ParseStatementOrBlock(ref forSt.Statement, returnType))
-
                 return false;
             EndScope();
 
@@ -1245,13 +1206,11 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
             HLSLExpression? expr = null;
 
             if (!Accept(';') && !ParseExpression(ref expr))
-
                 return false;
             ret.Expression = expr;
             var voidType = new HLSLType(HLSLBaseType.Void);
 
             if (!CheckTypeCast(ret.Expression != null ? ret.Expression.ExpressionType : voidType, returnType))
-
                 return false;
             statement = ret;
 
@@ -1282,7 +1241,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         HLSLType type = new();
 
         if (!AcceptType(false, type))
-
             return false;
 
         HLSLDeclaration? first = null, last = null;
@@ -1290,7 +1248,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         do
         {
             if (!ExpectIdentifier(out var name))
-
                 return false;
 
             if (Accept('['))
@@ -1298,12 +1255,10 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 type.Array = true;
 
                 if (Accept(']'))
-
                     return true;
                 HLSLExpression? arrSize = null;
 
                 if (!ParseExpression(ref arrSize) || !Expect(']'))
-
                     return false;
                 type.ArraySize = arrSize;
             }
@@ -1314,7 +1269,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
             DeclareVariable(decl.Name, decl.Type);
 
             if (!ParseDeclarationAssignment(decl))
-
                 return false;
             if (first == null)
                 first = decl;
@@ -1338,7 +1292,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 HLSLExpression? initExpr = null;
 
                 if (!Expect('{') || !ParseExpressionList('}', true, ref initExpr, out numValues))
-
                     return false;
                 declaration.Assignment = initExpr;
             }
@@ -1347,7 +1300,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 HLSLExpression? samplerExpr = null;
 
                 if (!ParseSamplerState(ref samplerExpr))
-
                     return false;
                 declaration.Assignment = samplerExpr;
             }
@@ -1356,7 +1308,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 HLSLExpression? expr = null;
 
                 if (!ParseExpression(ref expr))
-
                     return false;
                 declaration.Assignment = expr;
             }
@@ -1370,14 +1321,12 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         field = HLSLTree.AddNode<HLSLStructField>(FileName, LineNumber);
 
         if (!ExpectDeclaration(false, field.Type, out var name))
-
             return false;
         field.Name = name;
 
         if (Accept(':'))
         {
             if (!ExpectIdentifier(out var sem))
-
                 return false;
             field.Semantic = sem;
         }
@@ -1390,7 +1339,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
     private bool ParseExpression(ref HLSLExpression? expression)
     {
         if (!ParseBinaryExpression(0, ref expression))
-
             return false;
 
         if (AcceptAssign(out var assignOp))
@@ -1398,7 +1346,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
             HLSLExpression? expr2 = null;
 
             if (!ParseExpression(ref expr2))
-
                 return false;
             var bin = HLSLTree.AddNode<HLSLBinaryExpression>(expression!.FileName!, expression.Line);
             bin.BinaryOp = assignOp;
@@ -1407,7 +1354,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
             bin.ExpressionType = expression.ExpressionType;
 
             if (!CheckTypeCast(expr2!.ExpressionType, expression.ExpressionType))
-
                 return false;
             expression = bin;
         }
@@ -1432,7 +1378,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         };
 
         if ((int)binaryOp == -1)
-
             return false;
 
         if (_binaryOpPriority[(int)binaryOp] > priority)
@@ -1463,7 +1408,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         else if (pre && token == '~')
             unaryOp = HLSLUnaryOp.BitNot;
         else
-
             return false;
         _tokenizer.Next();
 
@@ -1485,7 +1429,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         else if (Accept((int)HLSLToken.DivideEqual))
             op = HLSLBinaryOp.DivAssign;
         else
-
             return false;
 
         return true;
@@ -1498,7 +1441,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         var needsEndParen = false;
 
         if (!ParseTerminalExpression(ref expression, ref needsEndParen))
-
             return false;
         if (needsEndParen)
             priority = 0;
@@ -1510,7 +1452,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 HLSLExpression? expr2 = null;
 
                 if (!ParseBinaryExpression(_binaryOpPriority[(int)binaryOp], ref expr2))
-
                     return false;
                 var bin = HLSLTree.AddNode<HLSLBinaryExpression>(fileName, line);
                 bin.BinaryOp = binaryOp;
@@ -1537,10 +1478,8 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 if (!ParseBinaryExpression(ConditionalOpPriority, ref e1)
                     || !Expect(':')
                     || !ParseBinaryExpression(ConditionalOpPriority, ref e2))
-
                     return false;
                 if (GetTypeCastRank(_tree, e1!.ExpressionType, e2!.ExpressionType) == -1)
-
                     return _tokenizer.Error("':' no possible conversion");
                 cond.TrueExpression = e1;
                 cond.FalseExpression = e2;
@@ -1548,13 +1487,11 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 expression = cond;
             }
             else
-
                 break;
 
             if (needsEndParen)
             {
                 if (!Expect(')'))
-
                     return false;
                 needsEndParen = false;
             }
@@ -1574,7 +1511,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         HLSLExpression? args = null;
 
         if (!ParseExpressionList(')', false, ref args, out numArgs))
-
             return false;
         ctor.Argument = args;
         ctor.ExpressionType = ctor.Type;
@@ -1597,7 +1533,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
             HLSLExpression? inner = null;
 
             if (!ParseTerminalExpression(ref inner, ref needsEndParen))
-
                 return false;
             un.Expression = inner;
 
@@ -1633,7 +1568,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 HLSLExpression? inner = null;
 
                 if (!Expect(')') || !ParseExpression(ref inner))
-
                     return false;
                 cast.Expression = inner;
                 expression = cast;
@@ -1642,7 +1576,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
             }
 
             if (!ParseExpression(ref expression) || !Expect(')'))
-
                 return false;
         }
         else
@@ -1709,7 +1642,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 Expect('(');
 
                 if (!ParsePartialConstructor(ref expression, ctorType.BaseType, ctorType.TypeName))
-
                     return false;
             }
             else
@@ -1717,7 +1649,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 var ident = HLSLTree.AddNode<HLSLIdentifierExpression>(fileName, line);
 
                 if (!ExpectIdentifier(out var idName))
-
                     return false;
                 ident.Name = idName;
 
@@ -1741,7 +1672,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                     return true;
                 }
                 else
-
                     return _tokenizer.Error($"Undeclared identifier '{ident.Name}'");
 
                 expression = ident;
@@ -1770,12 +1700,10 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 ma.Object = expression;
 
                 if (!ExpectIdentifier(out var fld))
-
                     return false;
                 ma.Field = fld;
 
                 if (!GetMemberType(expression!.ExpressionType, ma))
-
                     return _tokenizer.Error($"Couldn't access '{fld}'");
                 expression = ma;
                 done = false;
@@ -1788,7 +1716,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 HLSLExpression? idx = null;
 
                 if (!ParseExpression(ref idx) || !Expect(']'))
-
                     return false;
                 aa.Index = idx;
 
@@ -1814,7 +1741,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                     };
 
                     if (aa.ExpressionType.BaseType == HLSLBaseType.Unknown)
-
                         return _tokenizer.Error("array, matrix, vector, or indexable object type expected");
                 }
 
@@ -1828,18 +1754,15 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 HLSLExpression? args = null;
 
                 if (!ParseExpressionList(')', false, ref args, out fc.NumArguments))
-
                     return false;
                 fc.Argument = args;
 
                 if (expression!.NodeType != HLSLNodeType.IdentifierExpression)
-
                     return _tokenizer.Error("Expected function identifier");
                 var identExpr = (HLSLIdentifierExpression)expression;
                 var fn = MatchFunctionCall(fc, identExpr.Name!);
 
                 if (fn == null)
-
                     return false;
                 fc.Function = fn;
                 fc.ExpressionType = fn.ReturnType;
@@ -1859,19 +1782,15 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         while (!Accept(endToken))
         {
             if (CheckForUnexpectedEndOfStream(endToken))
-
                 return false;
             if (numExpressions > 0 && !Expect(','))
-
                 return false;
 
             if (allowEmptyEnd && Accept(endToken))
-
                 break;
             HLSLExpression? expr = null;
 
             if (!ParseExpression(ref expr))
-
                 return false;
             if (first == null)
                 first = expr;
@@ -1895,10 +1814,8 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         while (!Accept(')'))
         {
             if (CheckForUnexpectedEndOfStream(')'))
-
                 return false;
             if (function.NumArguments > 0 && !Expect(','))
-
                 return false;
 
             var arg = HLSLTree.AddNode<HLSLArgument>(fileName, line);
@@ -1914,7 +1831,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 arg.Modifier = HLSLArgumentModifier.Const;
 
             if (!ExpectDeclaration(true, arg.Type, out var argName))
-
                 return false;
             arg.Name = argName;
             DeclareVariable(arg.Name, arg.Type);
@@ -1922,14 +1838,12 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
             var sem = "";
 
             if (Accept(':') && !ExpectIdentifier(out sem))
-
                 return false;
             arg.Semantic = sem;
 
             HLSLExpression? defVal = null;
 
             if (Accept('=') && !ParseExpression(ref defVal))
-
                 return false;
             arg.DefaultValue = defVal;
 
@@ -1951,26 +1865,22 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
     private bool ParseSamplerState(ref HLSLExpression? expression)
     {
         if (!Expect((int)HLSLToken.SamplerState))
-
             return false;
         var fileName = FileName;
         var line = LineNumber;
         var ss = HLSLTree.AddNode<HLSLSamplerState>(fileName, line);
 
         if (!Expect('{'))
-
             return false;
         HLSLStateAssignment? last = null;
 
         while (!Accept('}'))
         {
             if (CheckForUnexpectedEndOfStream('}'))
-
                 return false;
             HLSLStateAssignment? sa = null;
 
             if (!ParseStateAssignment(ref sa, true, false))
-
                 return false;
             if (last == null)
                 ss.StateAssignments = sa;
@@ -1988,13 +1898,10 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
     private bool ParseTechnique(ref HLSLStatement? statement)
     {
         if (!Accept((int)HLSLToken.Technique))
-
             return false;
         if (!ExpectIdentifier(out var name))
-
             return false;
         if (!Expect('{'))
-
             return false;
         var tech = HLSLTree.AddNode<HLSLTechnique>(FileName, LineNumber);
         tech.Name = name;
@@ -2003,12 +1910,10 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         while (!Accept('}'))
         {
             if (CheckForUnexpectedEndOfStream('}'))
-
                 return false;
             HLSLPass? pass = null;
 
             if (!ParsePass(ref pass))
-
                 return false;
             if (lastPass == null)
                 tech.Passes = pass;
@@ -2026,12 +1931,10 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
     private bool ParsePass(ref HLSLPass? pass)
     {
         if (!Accept((int)HLSLToken.Pass))
-
             return false;
         AcceptIdentifier(out var passName);
 
         if (!Expect('{'))
-
             return false;
         var fileName = FileName;
         var line = LineNumber;
@@ -2042,12 +1945,10 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         while (!Accept('}'))
         {
             if (CheckForUnexpectedEndOfStream('}'))
-
                 return false;
             HLSLStateAssignment? sa = null;
 
             if (!ParseStateAssignment(ref sa, false, false))
-
                 return false;
             if (last == null)
                 pass.StateAssignments = sa;
@@ -2063,12 +1964,10 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
     private bool ParsePipeline(ref HLSLStatement? statement)
     {
         if (!Accept("pipeline"))
-
             return false;
         AcceptIdentifier(out var pipelineName);
 
         if (!Expect('{'))
-
             return false;
         var pipeline = HLSLTree.AddNode<HLSLPipeline>(FileName, LineNumber);
         pipeline.Name = pipelineName;
@@ -2077,12 +1976,10 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         while (!Accept('}'))
         {
             if (CheckForUnexpectedEndOfStream('}'))
-
                 return false;
             HLSLStateAssignment? sa = null;
 
             if (!ParseStateAssignment(ref sa, false, true))
-
                 return false;
             if (last == null)
                 pipeline.StateAssignments = sa;
@@ -2100,13 +1997,10 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
     private bool ParseStage(ref HLSLStatement? statement)
     {
         if (!Accept("stage"))
-
             return false;
         if (!ExpectIdentifier(out var stageName))
-
             return false;
         if (!Expect('{'))
-
             return false;
         var stage = HLSLTree.AddNode<HLSLStage>(FileName, LineNumber);
         stage.Name = stageName;
@@ -2114,7 +2008,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         var voidType = new HLSLType(HLSLBaseType.Void);
 
         if (!Expect('{') || !ParseBlock(ref stage.Statement, voidType))
-
             return false;
         EndScope();
         statement = stage;
@@ -2129,16 +2022,13 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         stateAssignment = HLSLTree.AddNode<HLSLStateAssignment>(fileName, line);
 
         if (!ParseStateName(isSamplerState, isPipeline, out var stateName, out var state))
-
             return false;
         stateAssignment.StateName = state.Name;
         stateAssignment.D3dRenderState = state.D3drs;
 
         if (!Expect('='))
-
             return false;
         if (!ParseStateValue(state, stateAssignment))
-
             return false;
 
         return Expect(';');
@@ -2156,7 +2046,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         else if (_tokenizer.Token == (int)HLSLToken.Texture)
             ident = "texture";
         else
-
             return _tokenizer.Error("Syntax error: expected identifier");
         var found = GetEffectState(ident, isSamplerState, isPipeline);
 
@@ -2292,7 +2181,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 }
             }
             else
-
                 return false;
 
             _tokenizer.Next();
@@ -2310,7 +2198,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         do
         {
             if (!ExpectIdentifier(out var id))
-
                 return false;
             var attr = HLSLTree.AddNode<HLSLAttribute>(fileName, line);
             if (id == "unroll")
@@ -2334,12 +2221,10 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
     private bool ParseAttributeBlock(ref HLSLAttribute? attribute)
     {
         if (!Accept('['))
-
             return false;
         ParseAttributeList(ref attribute);
 
         if (!Expect(']'))
-
             return false;
         ParseAttributeBlock(ref attribute);
 
@@ -2391,7 +2276,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         foreach (var fn in _functions)
 
             if (fn.Name == name)
-
                 return fn;
 
         return null;
@@ -2404,7 +2288,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
             if (fn.Name == fun.Name
                 && AreTypesEqual(fn.ReturnType, fun.ReturnType)
                 && AreArgumentListsEqual(fn.Argument, fun.Argument))
-
                 return fn;
         }
 
@@ -2416,7 +2299,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         foreach (var t in _userTypes)
 
             if (t.Name == name)
-
                 return t;
 
         return null;
@@ -2427,13 +2309,11 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         foreach (var fn in _functions)
 
             if (fn.Name == name)
-
                 return true;
 
         foreach (var intr in _intrinsics)
 
             if (intr.Function.Name == name)
-
                 return true;
 
         return false;
@@ -2485,7 +2365,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
     private static int GetTypeCastRank(HLSLTree tree, HLSLType srcType, HLSLType dstType)
     {
         if (srcType.Array != dstType.Array)
-
             return -1;
 
         if (srcType.Array)
@@ -2494,18 +2373,15 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
             tree.GetExpressionValue(dstType.ArraySize, out var dstSize);
 
             if (srcSize != dstSize)
-
                 return -1;
         }
 
         if (srcType.BaseType == HLSLBaseType.UserDefined && dstType.BaseType == HLSLBaseType.UserDefined)
-
             return srcType.TypeName == dstType.TypeName ? 0 : -1;
 
         if (srcType.BaseType == dstType.BaseType)
         {
             if (srcType.BaseType.IsSamplerType())
-
                 return srcType.SamplerType == dstType.SamplerType ? 0 : -1;
 
             return 0;
@@ -2515,7 +2391,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         ref readonly var dstDesc = ref _baseTypeDescriptions[(int)dstType.BaseType];
 
         if (srcDesc.NumericType == NumericType.NaN || dstDesc.NumericType == NumericType.NaN)
-
             return -1;
 
         var result = _numberTypeRank[(int)srcDesc.NumericType, (int)dstDesc.NumericType] << 1;
@@ -2529,7 +2404,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         else if (srcDesc.NumDimensions != dstDesc.NumDimensions
                  || srcDesc.NumComponents != dstDesc.NumComponents
                  || srcDesc.Height != dstDesc.Height)
-
             return -1;
 
         return result;
@@ -2538,7 +2412,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
     private static bool AreTypesEqual(HLSLType a, HLSLType b)
     {
         if (a.BaseType == HLSLBaseType.UserDefined && b.BaseType == HLSLBaseType.UserDefined)
-
             return a.TypeName == b.TypeName;
 
         return a.BaseType == b.BaseType;
@@ -2549,7 +2422,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         while (a != null && b != null)
         {
             if (!AreTypesEqual(a.Type, b.Type) || a.Modifier != b.Modifier)
-
                 return false;
             a = a.NextArgument;
             b = b.NextArgument;
@@ -2566,13 +2438,11 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
             || type2.BaseType < HLSLBaseType_Ext.FirstNumeric
             || type2.BaseType > HLSLBaseType_Ext.LastNumeric
             || type2.Array)
-
             return false;
 
         if (op is HLSLBinaryOp.BitAnd or HLSLBinaryOp.BitOr or HLSLBinaryOp.BitXor)
 
             if (type1.BaseType < HLSLBaseType_Ext.FirstInteger || type1.BaseType > HLSLBaseType_Ext.LastInteger)
-
                 return false;
 
         switch (op)
@@ -2610,7 +2480,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
     private static bool GetFunctionCallCastRanks(HLSLTree tree, HLSLFunctionCall call, HLSLFunction function, int[] rankBuffer)
     {
         if (function.NumArguments < call.NumArguments)
-
             return false;
         var expr = call.Argument;
         var arg = function.Argument;
@@ -2620,7 +2489,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
             var rank = GetTypeCastRank(tree, expr!.ExpressionType, arg!.Type);
 
             if (rank == -1)
-
                 return false;
             rankBuffer[i] = rank;
             arg = arg.NextArgument;
@@ -2630,7 +2498,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         for (var i = call.NumArguments; i < function.NumArguments; i++)
         {
             if (arg?.DefaultValue == null)
-
                 return false;
             arg = arg?.NextArgument;
         }
@@ -2684,7 +2551,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
     )
     {
         if (!nameEqual)
-
             return;
         nameMatches = true;
         var result = CompareFunctions(call, fn, matched);
@@ -2707,10 +2573,8 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         if (!(v1 && v2))
         {
             if (v1)
-
                 return CompareFunctionsResult.Function1Better;
             if (v2)
-
                 return CompareFunctionsResult.Function2Better;
 
             return CompareFunctionsResult.FunctionsEqual;
@@ -2724,10 +2588,8 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         for (var i = 0; i < call.NumArguments; i++)
         {
             if (r1[i] < r2[i])
-
                 return CompareFunctionsResult.Function1Better;
             if (r2[i] < r1[i])
-
                 return CompareFunctionsResult.Function2Better;
         }
 
@@ -2743,7 +2605,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
             var structure = FindUserDefinedType(objectType.TypeName!);
 
             if (structure == null)
-
                 return false;
             var f = structure.Field;
 
@@ -2765,7 +2626,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         ref readonly var desc = ref _baseTypeDescriptions[(int)objectType.BaseType];
 
         if (desc.NumericType == NumericType.NaN)
-
             return false;
 
         var swizzleLength = 0;
@@ -2800,24 +2660,20 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                 }
 
                 if (n + 1 >= field.Length || !char.IsDigit(field[n]) || !char.IsDigit(field[n + 1]))
-
                     return false;
                 int r = (field[n] - '0') - b, c1 = (field[n + 1] - '0') - b;
 
                 if (r >= desc.Height || c1 >= desc.NumComponents)
-
                     return false;
                 swizzleLength++;
                 n += 2;
             }
 
             if (n != field.Length)
-
                 return false;
         }
 
         if (swizzleLength is 0 or > 4)
-
             return _tokenizer.Error($"Invalid swizzle '{field}'");
 
         ReadOnlySpan<HLSLBaseType> types = desc.NumericType switch
@@ -2842,7 +2698,6 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         foreach (var s in states)
 
             if (s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-
                 return s;
 
         return null;
@@ -2853,11 +2708,9 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         foreach (var v in values)
         {
             if (v.Name == null)
-
                 break;
 
             if (v.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-
                 return v;
         }
 

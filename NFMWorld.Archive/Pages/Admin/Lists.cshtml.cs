@@ -20,10 +20,8 @@ public sealed class AdminListsModel(ArchiveDbContext db) : ArchivePageModel(db)
     public async Task<IActionResult> OnGetAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
         if (!IsAdmin)
-
             return NotFound();
 
         await LoadAsync();
@@ -34,10 +32,8 @@ public sealed class AdminListsModel(ArchiveDbContext db) : ArchivePageModel(db)
     public async Task<IActionResult> OnPostCreateAsync()
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
         if (!IsAdmin)
-
             return NotFound();
 
         if (AssetListRules.NormalizeName(Name) is not { } name)
@@ -79,10 +75,8 @@ public sealed class AdminListsModel(ArchiveDbContext db) : ArchivePageModel(db)
     public async Task<IActionResult> OnPostDeleteAsync(string publicId)
     {
         if (await ResolveAccountAsync() is null)
-
             return RedirectToLogin();
         if (!IsAdmin)
-
             return NotFound();
 
         await Db.AssetLists.Where(list => list.PublicId == publicId).ExecuteDeleteAsync(HttpContext.RequestAborted);

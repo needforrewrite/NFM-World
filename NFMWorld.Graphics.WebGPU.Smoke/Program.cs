@@ -738,7 +738,6 @@ internal static unsafe class Program
         foreach (var uniform in pipeline.Reflection.Uniforms)
         {
             if (uniform.Name == name)
-
                 return uniform.Offset;
         }
 

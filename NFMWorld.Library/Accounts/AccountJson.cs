@@ -56,6 +56,7 @@ public sealed record StoredAccount(string Token, string Username, UserRole Role,
 [JsonSerializable(typeof(AssetUpdateRequest))]
 [JsonSerializable(typeof(AccountResponse))]
 [JsonSerializable(typeof(LoginResponse))]
+[JsonSerializable(typeof(DeviceLoginRequest))]
 [JsonSerializable(typeof(StoredAccount))]
 [JsonSerializable(typeof(JsonElement))]
 public partial class AccountJsonContext : JsonSerializerContext;

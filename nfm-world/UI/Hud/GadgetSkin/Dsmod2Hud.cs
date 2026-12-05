@@ -52,7 +52,6 @@ internal sealed class Dsmod2Hud(IHudData race) : GadgetHud(race)
             Text($"{Race.Wasted} / {Race.Opponents}", 154, 20, 13, blue, FontFamily.Yukari, false);
 
         if (!Race.HasPosition)
-
             return;
         var pos = Race.Position;
         var width = TextWidth($"{pos}", 72, FontFamily.Yukari);
@@ -96,11 +95,9 @@ internal sealed class Dsmod2Hud(IHudData race) : GadgetHud(race)
         foreach (var racer in Race.Racers)
         {
             if (racer.Wasted)
-
                 continue;
 
             if (row >= maxRows)
-
                 break;
             var y = 58 + 30 * row;
 
@@ -125,13 +122,10 @@ internal sealed class Dsmod2Hud(IHudData race) : GadgetHud(race)
     private void Arrow()
     {
         if (Race.Spectating)
-
             return;
         if (Race.ArrowAngle is not { } angle)
-
             return;
         if (!Race.ArrowAtCars && MathF.Abs(angle) <= 7 && !Race.IsPreview)
-
             return;
 
         // xtGraphics.arrow: rotate the seven X/Z vertices, then project at y=-90. The same shape
@@ -184,7 +178,6 @@ internal sealed class Dsmod2Hud(IHudData race) : GadgetHud(race)
     private void Radar()
     {
         if (Race.ClientPosition is null)
-
             return;
         var side = S(172);
         var x = X(6);

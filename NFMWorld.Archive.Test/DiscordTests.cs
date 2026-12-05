@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using NFMWorld.Archive.Data;
+using NFMWorldLibrary.Accounts;
 
 namespace NFMWorld.Archive.Test;
 
@@ -94,6 +95,92 @@ public class DiscordTests
     }
 
     [TestMethod]
+    public async Task Discord_SignedInUserCanLinkFromTheSecurityPage()
+    {
+        using var factory = new DiscordArchiveAppFactory();
+        using var client = factory.CreateClient(new() { AllowAutoRedirect = false });
+        Assert.AreEqual(
+            HttpStatusCode.OK,
+            (await client.PostAsJsonAsync("/auth/register", ArchiveAppFactory.Registration("linker"))).StatusCode
+        );
+
+        var html = await client.GetStringAsync("/account/security");
+        var form = Regex.Match(html, "<form[^>]*action=\"/auth/discord/link/start\".*?</form>", RegexOptions.Singleline).Value;
+        var antiforgery = Regex.Match(form, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        Assert.IsFalse(string.IsNullOrEmpty(antiforgery), "the link form must carry an antiforgery token");
+
+        var start = await client.PostAsync(
+            "/auth/discord/link/start",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = antiforgery })
+        );
+        Assert.AreEqual(HttpStatusCode.Redirect, start.StatusCode);
+        var state = Regex.Match(start.Headers.Location!.Query, "[?&]state=([^&]+)").Groups[1].Value;
+
+        var callback = await client.GetAsync("/auth/discord/callback?code=test-code&state=" + state);
+        Assert.AreEqual("/account/security", callback.Headers.Location!.ToString());
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        Assert.AreEqual("12345", db.ExternalLogins.Single().ProviderUserId);
+    }
+
+    [TestMethod]
+    public async Task DiscordDeviceLogin_HandsTheSessionToTheGameOnceAndOnlyToTheSecretHolder()
+    {
+        using var factory = new DiscordArchiveAppFactory();
+        using var client = factory.CreateClient(new() { AllowAutoRedirect = false });
+        var secret = DeviceLogin.NewSecret();
+        var hash = DeviceLogin.Hash(secret);
+
+        var html = await client.GetStringAsync("/account/login?flow=signin&device=" + hash);
+        StringAssert.Contains(html, DeviceLogin.Code(hash));
+        StringAssert.Contains(html, "value=\"" + hash + "\"");
+
+        var antiforgery = Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        var form = new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = antiforgery,
+            ["cf-turnstile-response"] = ArchiveAppFactory.Challenge("discord"),
+            ["device"] = "not-a-hash"
+        };
+        Assert.AreEqual(
+            HttpStatusCode.BadRequest,
+            (await client.PostAsync("/auth/discord/start", new FormUrlEncodedContent(form))).StatusCode
+        );
+
+        form["device"] = hash;
+        var start = await client.PostAsync("/auth/discord/start", new FormUrlEncodedContent(form));
+        var state = Regex.Match(start.Headers.Location!.Query, "[?&]state=([^&]+)").Groups[1].Value;
+
+        var early = await client.PostAsJsonAsync("/auth/discord/device/poll", new DeviceLoginRequest(secret));
+        Assert.AreEqual(HttpStatusCode.Accepted, early.StatusCode);
+
+        var callback = await client.GetAsync("/auth/discord/callback?code=test-code&state=" + state);
+        Assert.AreEqual("/account/device-complete", callback.Headers.Location!.ToString());
+        Assert.IsFalse(
+            callback.Headers.Contains("Set-Cookie")
+            && callback.Headers.GetValues("Set-Cookie").Any(
+                c => c.StartsWith("nfmw_session")
+            )
+        );
+
+        var wrong = await client.PostAsJsonAsync("/auth/discord/device/poll", new DeviceLoginRequest(DeviceLogin.NewSecret()));
+        Assert.AreEqual(HttpStatusCode.Accepted, wrong.StatusCode);
+
+        var redeemed = await client.PostAsJsonAsync("/auth/discord/device/poll", new DeviceLoginRequest(secret));
+        Assert.AreEqual(HttpStatusCode.OK, redeemed.StatusCode);
+        var login = await redeemed.Content.ReadFromJsonAsync(AccountJsonContext.Default.LoginResponse);
+        Assert.AreEqual("discorduser", login!.Account.Username);
+
+        using var authed = new HttpRequestMessage(HttpMethod.Get, "/auth/me");
+        authed.Headers.Authorization = new("Bearer", login.Token);
+        Assert.AreEqual(HttpStatusCode.OK, (await client.SendAsync(authed)).StatusCode);
+
+        var again = await client.PostAsJsonAsync("/auth/discord/device/poll", new DeviceLoginRequest(secret));
+        Assert.AreEqual(HttpStatusCode.Accepted, again.StatusCode);
+    }
+
+    [TestMethod]
     public async Task DiscordCreation_SharesRegistrationLimit()
     {
         using var factory = new DiscordArchiveAppFactory();
@@ -106,11 +193,14 @@ public class DiscordTests
 
         var html = await client.GetStringAsync("/account/login?flow=discord");
         var antiforgery = Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
-        var start = await client.PostAsync("/auth/discord/start", new FormUrlEncodedContent(new Dictionary<string, string>
+        var start = await client.PostAsync(
+            "/auth/discord/start",
+            new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["__RequestVerificationToken"] = antiforgery,
             ["cf-turnstile-response"] = ArchiveAppFactory.Challenge("discord")
-        }));
+        })
+        );
         Assert.AreEqual(HttpStatusCode.Redirect, start.StatusCode);
         var state = Regex.Match(start.Headers.Location!.Query, "[?&]state=([^&]+)").Groups[1].Value;
         var response = await client.GetAsync("/auth/discord/callback?code=test-code&state=" + state);

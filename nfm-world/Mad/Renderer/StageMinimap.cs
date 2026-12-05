@@ -17,7 +17,6 @@ public static class StageMinimap
         foreach (var piece in stage.Pieces.OfType<StageObject>())
         {
             if (!includeWalls && piece.OriginalPlacement.IsWall)
-
                 continue;
 
             var world = Matrix.CreateFromEuler((Euler)piece.Rotation)
@@ -36,7 +35,6 @@ public static class StageMinimap
                     var area = ((double)b.X - a.X) * (c.Z - a.Z) - ((double)b.Z - a.Z) * (c.X - a.X);
 
                     if (Math.Abs(area) < 1e-3)
-
                         continue;
 
                     surfaces.Add(
@@ -52,7 +50,6 @@ public static class StageMinimap
         }
 
         // The game's vertical axis points down, so higher Y surfaces go behind lower ones.
-
         return surfaces.OrderByDescending(surface => surface.Height)
             .Select(surface => surface.Polygon).ToArray();
     }

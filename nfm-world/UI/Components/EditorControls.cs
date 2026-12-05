@@ -231,7 +231,6 @@ public static class EditorControls
             var style = Styles with { PaddingBottom = gutter };
 
             if (Styles == style)
-
                 return false;
 
             Styles = style;

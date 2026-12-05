@@ -238,7 +238,6 @@ public static class MyContentView
             onmousedown: e =>
             {
                 if (e.Button != MouseButton.Primary)
-
                     return;
 
                 var items = state.Items.Value;
@@ -246,7 +245,6 @@ public static class MyContentView
                 for (var i = 0; i < items.Count; i++)
                 {
                     if (items[i].Id != item.Id)
-
                         continue;
 
                     state.Cursor.Value = i;
@@ -325,15 +323,16 @@ public static class MyContentView
                                 : $"{item.Type} · {FormatSize(item.SizeBytes)} · {StateLabel(item)}\n{item.Description}"
                             : ""
                     ),
-                    KeyboardNavigation.Row(Sx.View(
-                        name: () => "My content buttons",
-                        style: () => Sx.Styles(
-                            flexDirection: FlexDirection.Row,
-                            flexWrap: Wrap.Wrap,
-                            gapColumn: 8,
-                            gapRow: 8
-                        ),
-                        children:
+                    KeyboardNavigation.Row(
+                        Sx.View(
+                            name: () => "My content buttons",
+                            style: () => Sx.Styles(
+                                flexDirection: FlexDirection.Row,
+                                flexWrap: Wrap.Wrap,
+                                gapColumn: 8,
+                                gapRow: 8
+                            ),
+                            children:
                         [
                             ActionButton(
                                 () => "EDIT",
@@ -367,7 +366,7 @@ public static class MyContentView
                                 ButtonVariant.Danger
                             )
                         ]
-                    )
+                        )
                     )
                 ]
             )
@@ -610,7 +609,6 @@ public static class MyContentView
             key =>
             {
                 if (key is not (Key.Enter or Key.Space))
-
                     return false;
                 UiState.MyContent.EditPublic.Value = !UiState.MyContent.EditPublic.Value;
 

@@ -52,7 +52,6 @@ public static class Debug
     )
     {
         if (vertices.Length == 0)
-
             return;
 
         var buffer = EnsureLineBuffer(device, vertices.Length);
@@ -84,7 +83,6 @@ public static class Debug
     )
     {
         if (boxes.Length == 0)
-
             return;
 
         // 12 edges per box, 2 vertices each.
@@ -173,7 +171,6 @@ public static class Debug
         }
 
         if (neededVertices == 0)
-
             return;
 
         if (_selectionOutlineVertices.Length < neededVertices)
@@ -206,7 +203,6 @@ public static class Debug
         }
 
         if (cursor == 0)
-
             return;
 
         DrawLines(
@@ -222,7 +218,6 @@ public static class Debug
     private static Vector3[] GetOrCreateOutlineEdges(Rad3d rad)
     {
         if (SelectionOutlineLocalEdges.TryGetValue(rad, out var cached))
-
             return cached;
 
         float minX = float.MaxValue;
@@ -409,7 +404,6 @@ public static class Debug
     )
     {
         if (gizmoDragging != GizmoAxis.None)
-
             return;
 
         float closestDist = 20f; // hover threshold in pixels
@@ -499,7 +493,6 @@ public static class Debug
         screenPos = default;
 
         if (clip.W <= 0f)
-
             return false;
         var ndc = new Vector3(clip.X / clip.W, clip.Y / clip.W, clip.Z / clip.W);
         screenPos = new Vector2(
@@ -543,7 +536,6 @@ public static class Debug
         projectedAxisLength = 0f;
 
         if (!WorldToScreen(piecePos, out var ss0, activeCamera))
-
             return false;
 
         if (WorldToScreen(piecePos + new Vector3(axisLength, 0, 0), out var ssX, activeCamera))
@@ -576,7 +568,6 @@ public static class Debug
         foreach (var poly in rad.Polys)
         {
             if (poly.Points.Length < 3)
-
                 continue;
 
             var startIndex = (uint)fillVerts.Count;
@@ -634,7 +625,6 @@ public static class Debug
         foreach (var poly in rad.Polys)
         {
             if (poly.Points.Length < 2)
-
                 continue;
 
             for (int i = 0; i < poly.Points.Length; i++)

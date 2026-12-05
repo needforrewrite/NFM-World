@@ -17,10 +17,10 @@ public sealed class ThumbnailWorker(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (string.IsNullOrWhiteSpace(options.GamePreviewUrl)
-            || string.IsNullOrWhiteSpace(options.ThumbnailBrowserPath) && string.IsNullOrWhiteSpace(
+            || string.IsNullOrWhiteSpace(options.ThumbnailBrowserPath)
+            && string.IsNullOrWhiteSpace(
                 options.ThumbnailBrowserEndpoint
             ))
-
             return;
 
         var nextBackfill = DateTimeOffset.MinValue;
@@ -62,7 +62,6 @@ public sealed class ThumbnailWorker(
                 var batch = await ReadBatchAsync(after, ct);
 
                 if (batch.Count == 0)
-
                     break;
                 after = batch[^1].Id;
 
@@ -99,15 +98,14 @@ public sealed class ThumbnailWorker(
         async Task ProcessAssetAsync(Asset asset)
         {
             if (thumbnails.StoredRevision(asset) is { } revision
-                && (asset.Type != AssetType.Stage || revision >= AssetThumbnails.StageRevision
+                && (asset.Type != AssetType.Stage
+                    || revision >= AssetThumbnails.StageRevision
                     || DateTimeOffset.UtcNow < _nextStageUpgrade))
-
                 return;
 
             var preview = AssetPreview.Request(options, asset.Type, asset.ContentHash);
 
             if (preview is null)
-
                 return;
 
             browser ??= await ThumbnailBrowser.StartAsync(options, ct);
@@ -136,7 +134,6 @@ public sealed class ThumbnailWorker(
         var (image, stageRevision) = await browser.RenderAsync(preview, ct);
 
         if (image is null)
-
             return false;
 
         await thumbnails.SaveAsync(asset, image, stageRevision, ct);
@@ -153,8 +150,10 @@ public sealed class ThumbnailWorker(
 
         return await db.Assets.Listed().AsNoTracking()
             .Where(a => a.Id < after
-                        && (a.Type == AssetType.Car || a.Type == AssetType.Stage
-                            || a.Type == AssetType.StagePiece || a.Type == AssetType.Wheel)
+                        && (a.Type == AssetType.Car
+                            || a.Type == AssetType.Stage
+                            || a.Type == AssetType.StagePiece
+                            || a.Type == AssetType.Wheel)
             )
             .OrderByDescending(a => a.Id).Take(100).ToListAsync(ct);
     }

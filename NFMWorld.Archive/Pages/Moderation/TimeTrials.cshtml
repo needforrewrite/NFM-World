@@ -17,7 +17,7 @@
         <input type="search" name="query" value="@Model.Query" placeholder="Stage, car, player or id" />
     </label>
     <button type="submit">Search</button>
-    @if (!string.IsNullOrWhiteSpace(Model.StageHash) || !string.IsNullOrWhiteSpace(Model.CarHash))
+    @if (!string.IsNullOrWhiteSpace(Model.StageKey) || !string.IsNullOrWhiteSpace(Model.CarKey))
     {
         <a asp-page="/Moderation/TimeTrials">Clear board filter</a>
     }
@@ -51,16 +51,25 @@ else
                     <tr>
                         <td>@entry.Id</td>
                         <td>@entry.User.Username</td>
-                        <td><a href="/leaderboards?stageHash=@entry.StageHash&carHash=@entry.CarHash">@entry.StageName</a></td>
-                        <td>@entry.CarName</td>
+                        <td>
+                            @if (entry.StageKey is null || entry.CarKey is null)
+                            {
+                                @Model.StageLabel(entry)
+                            }
+                            else
+                            {
+                                <a href="/leaderboards?stageKey=@entry.StageKey&carKey=@entry.CarKey">@Model.StageLabel(entry)</a>
+                            }
+                        </td>
+                        <td>@Model.CarLabel(entry)</td>
                         <td>@TimeSpan.FromSeconds(entry.TotalTicks / (double)NFMWorldLibrary.Physics.TargetTps).ToString(@"m\:ss\.fff")</td>
                         <td>v@(entry.ReplayVersion)@(entry.ReplayVersion == NFMWorldLibrary.Files.SavedTimeTrial.CURRENT_VERSION ? "" : " (outdated)")</td>
                         <td>@entry.CreatedAt.ToString("yyyy-MM-dd")</td>
                         <td class="tt-moderation-actions">
                             <a href="/tt/replay/@entry.Id">Download</a>
                             <form method="post" asp-page-handler="Delete" asp-route-id="@entry.Id"
-                                  asp-route-query="@Model.Query" asp-route-stageHash="@Model.StageHash"
-                                  asp-route-carHash="@Model.CarHash" asp-route-after="@Model.After"
+                                  asp-route-query="@Model.Query" asp-route-stageKey="@Model.StageKey"
+                                  asp-route-carKey="@Model.CarKey" asp-route-after="@Model.After"
                                   data-tt-delete="@entry.Id">
                                 <button type="submit" class="secondary outline">Delete</button>
                             </form>
@@ -75,7 +84,7 @@ else
     {
         <p>
             <a asp-page="/Moderation/TimeTrials" asp-route-query="@Model.Query"
-               asp-route-stageHash="@Model.StageHash" asp-route-carHash="@Model.CarHash"
+               asp-route-stageKey="@Model.StageKey" asp-route-carKey="@Model.CarKey"
                asp-route-after="@next">Next page</a>
         </p>
     }

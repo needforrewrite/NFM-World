@@ -35,11 +35,9 @@ public sealed record CameraPreset(string Name, float Fov, int FollowY, int Follo
         name = (name ?? "").Trim();
 
         if (name.Length is 0 or > 40 || name.Any(char.IsControl))
-
             throw new ArgumentException("Use a preset name between 1 and 40 characters.");
         if (name.Equals(NFMW.Name, StringComparison.OrdinalIgnoreCase)
             || name.Equals(Classic.Name, StringComparison.OrdinalIgnoreCase))
-
             throw new ArgumentException("World and Classic are built-in presets. Choose another name.");
 
         return name;
@@ -82,7 +80,6 @@ public static class CameraPresetConfig
         foreach (var preset in presets)
         {
             if (preset is null || !float.IsFinite(preset.Fov) || preset.Fov <= 0 || preset.Fov >= 180)
-
                 continue;
 
             try
@@ -111,7 +108,6 @@ public static class CameraPresetConfig
             var trimmed = line.Trim();
 
             if (trimmed.Length == 0 || trimmed.StartsWith("//"))
-
                 continue;
             var parts = trimmed.Split(' ', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 

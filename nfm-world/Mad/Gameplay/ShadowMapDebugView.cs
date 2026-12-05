@@ -43,17 +43,14 @@ internal static class ShadowMapDebugView
         // Before the counters, so a backend that cannot read back does not consume a capture slot.
 
         if (!GameSparker.GraphicsDevice.SupportsTextureReadback)
-
             return;
 
         var targets = GameSparker.ShadowRenderTargets;
 
         if (targets.Count == 0)
-
             return;
 
         if (_framesSinceCapture++ < CaptureIntervalFrames)
-
             return;
         _framesSinceCapture = 0;
 
@@ -61,7 +58,6 @@ internal static class ShadowMapDebugView
         _nextCascade++;
 
         if (targets[cascade] is not { } target)
-
             return;
 
         var resolution = GameSparker.ShadowResolution;
@@ -122,7 +118,6 @@ internal static class ShadowMapDebugView
         }
 
         if (!_bound)
-
             return;
 
         var windowSize = new Vector2(PreviewSize + 24, PreviewSize + 64);
@@ -149,7 +144,6 @@ internal static class ShadowMapDebugView
     private static void EnsureTexture()
     {
         if (_previewTexture is not null)
-
             return;
 
         _previewTexture = GameSparker.GraphicsDevice.CreateTexture(
@@ -168,7 +162,6 @@ internal static class ShadowMapDebugView
     public static void Dispose()
     {
         if (_previewTexture is null)
-
             return;
 
         if (_bound && GameSparker.Game.ImguiRenderer is { } imgui)

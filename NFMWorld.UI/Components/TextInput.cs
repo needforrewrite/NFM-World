@@ -133,7 +133,6 @@ public partial class TextInput : Component
     private string DisplayText()
     {
         if (string.IsNullOrEmpty(Text))
-
             return Placeholder ?? "";
 
         return MaskCharacter is { } mask ? new string(mask, Text.Length) : Text;
@@ -281,7 +280,6 @@ public partial class TextInput : Component
     private (int start, int end)? GetSelectionRange()
     {
         if (_selectionAnchor is not { } anchor || anchor == _cursorIndex)
-
             return null;
 
         var start = Math.Min(anchor, _cursorIndex);
@@ -305,7 +303,6 @@ public partial class TextInput : Component
         var sel = GetSelectionRange();
 
         if (sel is not { } range)
-
             return false;
 
         var t = CurrentText;
@@ -334,7 +331,6 @@ public partial class TextInput : Component
         var laidOut = _text.LaidOutComplexText;
 
         if (laidOut is not { } container || container.Elements.Count == 0)
-
             return 0;
 
         var targetIdx = Math.Clamp(charIndex, 0, CurrentText.Length);
@@ -355,7 +351,6 @@ public partial class TextInput : Component
             var charsBefore = targetIdx - accumIdx;
 
             if (charsBefore <= 0)
-
                 return elem.Position.X;
 
             var fontMetrics = G.GetFontMetrics(elem.Font);
@@ -386,7 +381,6 @@ public partial class TextInput : Component
         var laidOut = _text.LaidOutComplexText;
 
         if (laidOut is not { } container || container.Elements.Count == 0)
-
             return 0;
 
         var accumIdx = 0;
@@ -398,7 +392,6 @@ public partial class TextInput : Component
             var elemWidth = fontMetrics.MeasureText(elem.Text).X;
 
             if (cursorX < elemStartX)
-
                 return accumIdx;
 
             if (cursorX >= elemStartX && cursorX <= elemStartX + elemWidth)
@@ -427,7 +420,6 @@ public partial class TextInput : Component
         }
 
         // Clicked past all elements — cursor at end
-
         return accumIdx;
     }
 
@@ -458,7 +450,6 @@ public partial class TextInput : Component
         // Ignore other control characters
 
         if (char.IsControl(c))
-
             return;
 
         // Replace selection or insert at cursor
@@ -535,7 +526,6 @@ public partial class TextInput : Component
     private void HandleBackspace()
     {
         if (DeleteSelection())
-
             return;
 
         if (_cursorIndex > 0)
@@ -570,7 +560,6 @@ public partial class TextInput : Component
     private void PasteClipboard()
     {
         if (ResolveGetClipboard?.Invoke() is not { } pasted)
-
             return;
 
         // A single-line field has no line breaks; strip whatever the source carried.
@@ -636,7 +625,6 @@ public partial class TextInput : Component
     private void HandleDelete()
     {
         if (DeleteSelection())
-
             return;
 
         var t = CurrentText;
@@ -716,7 +704,6 @@ public partial class TextInput : Component
         }
 
         if (@event.Button != MouseButton.Primary)
-
             return;
 
         CloseContextMenu();
@@ -758,7 +745,6 @@ public partial class TextInput : Component
     protected override void OnMouseDragged(MouseDragEvent @event)
     {
         if (!_isDragging)
-
             return;
 
         _clickCount = 1; // a drag is not part of a multi-click sequence
@@ -805,7 +791,6 @@ public partial class TextInput : Component
         _horizontalOffset = Math.Clamp(_horizontalOffset, 0, Math.Max(0, end - width));
 
         if (!IsFocused)
-
             return;
         var caret = GetCursorXForCharIndex(_cursorIndex);
         if (caret < _horizontalOffset)
@@ -852,7 +837,6 @@ public partial class TextInput : Component
         protected override void RenderContent(Vector2 position, Vector2 size)
         {
             if (!_owner.IsFocused)
-
                 return;
 
             G.SaveState();

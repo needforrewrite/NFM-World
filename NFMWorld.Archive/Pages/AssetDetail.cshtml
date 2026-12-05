@@ -1,6 +1,9 @@
 @page "/asset/{id:int}"
 @model NFMWorld.Archive.Pages.AssetDetailModel
 @using Microsoft.AspNetCore.Http.Extensions
+@{
+    ViewData["HidePageSupplement"] = !Model.ArchiveCommentsEnabled;
+}
 
 @section Head {
     @{
@@ -29,6 +32,10 @@
 <p><a href="/browse">← Back to browse</a></p>
 
 <div class="asset-body">
+    <div class="rating-summary">
+        <partial name="_AssetRatingStars" model="Model.Asset" />
+        <span class="muted" data-rating-count>@NFMWorld.Archive.Data.AssetSocial.VoteCountLabel(Model.Asset!.UpvoteCount, Model.Asset.DownvoteCount)</span>
+    </div>
     <header class="asset-header">
         <h1>@Model.Asset!.Name</h1>
         <span class="asset-kind">@Model.Asset.Type</span>
@@ -84,9 +91,14 @@
         <dd><code class="asset-hash">@Model.Asset.ContentHash</code></dd>
     </dl>
 
-    @if (Model.HasSoundtrack && Model.Preview is null)
+    @if (Model.Preview is null && Model.Stage is { } inlineStage)
     {
-        <partial name="_StageSoundtrack" model="@Model.Asset.ContentHash" />
+        <partial name="_StageDetails" model="inlineStage" />
+    }
+
+    @if (Model.Preview is null)
+    {
+        <partial name="_AssetVoting" model="Model" />
     }
 
     <p class="asset-actions">
@@ -104,12 +116,7 @@
     <p><a asp-page="/StageThumbnail" asp-route-id="@Model.Asset.Id" role="button" class="secondary" data-spa="off">Edit thumbnail</a></p>
 }
 
-@section PreviewSupplement {
-    @if (Model.HasSoundtrack && Model.Preview is not null)
-    {
-        <partial name="_StageSoundtrack" model="@Model.Asset.ContentHash" />
-    }
-}
+<p><a href="/report?kind=Asset&id=@Model.Asset.Id">Report this upload</a></p>
 
 @if (Model.Lists.Count > 0)
 {
@@ -131,4 +138,22 @@
             <li><a href="/asset/@more.Id">@more.Name</a> <span class="muted">@more.Type</span></li>
         }
     </ul>
+}
+
+@section PreviewSupplement {
+    @if (Model.Preview is not null && Model.Stage is { } previewStage)
+    {
+        <partial name="_StageDetails" model="previewStage" />
+    }
+    @if (Model.Preview is not null)
+    {
+        <partial name="_AssetVoting" model="Model" />
+    }
+}
+
+@section PageSupplement {
+    @if (Model.ArchiveCommentsEnabled)
+    {
+        <partial name="_AssetComments" model="Model" />
+    }
 }

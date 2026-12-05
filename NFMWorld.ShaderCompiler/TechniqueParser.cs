@@ -70,7 +70,6 @@ public static class TechniqueParser
                 var header = TechniqueHeader.Match(line);
 
                 if (!header.Success)
-
                     continue;
 
                 name = header.Groups[1].Value;
@@ -98,16 +97,13 @@ public static class TechniqueParser
             depth += line.Count(c => c == '{') - line.Count(c => c == '}');
 
             if (depth > 0 || !line.Contains('}'))
-
                 continue;
 
             if (vertexEntry is null)
-
                 throw new InvalidOperationException(
                     $"{fileName}: technique '{name}' declares no VertexShader entry point."
                 );
             if (pixelEntry is null)
-
                 throw new InvalidOperationException(
                     $"{fileName}: technique '{name}' declares no PixelShader entry point."
                 );
@@ -117,7 +113,6 @@ public static class TechniqueParser
         }
 
         if (name is not null)
-
             throw new InvalidOperationException(
                 $"{fileName}: technique '{name}' has no closing brace - the source is truncated."
             );

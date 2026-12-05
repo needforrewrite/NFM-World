@@ -103,14 +103,12 @@ public static class NaturalCompare
                 {
                     // One number has more digits than the other (ignoring leading zeros) - the longer
                     // number must be larger
-
                     return isDigitA ? 1 : -1;
                 }
                 else if (resultIfSameLength != 0)
                 {
                     // Both numbers are the same length (ignoring leading zeros) and at least one of
                     // the digits differed - the first difference determines the result
-
                     return resultIfSameLength;
                 }
 
@@ -120,7 +118,6 @@ public static class NaturalCompare
                 if (lA != lB)
                 {
                     // Both numbers are equivalent but one has more leading zeros
-
                     return lA > lB ? -1 : 1;
                 }
                 else if (zeroA != zeroB && softResultWeight < 2)

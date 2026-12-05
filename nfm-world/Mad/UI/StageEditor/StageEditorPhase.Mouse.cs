@@ -18,11 +18,9 @@ public partial class StageEditorPhase
             || _viewportMax.X <= _viewportMin.X
             || _viewportMax.Y <= _viewportMin.Y
             || !IsMouseInViewport(x, y))
-
             return false;
 
         if (GameSparker.UiRenderer?.ActiveRoot is not { } root)
-
             return true;
 
         foreach (var hit in FocusManager.HitTestChain(root, new Vector2(x, y)))
@@ -32,7 +30,6 @@ public partial class StageEditorPhase
                 ancestor = ancestor.VisualParent;
 
             if (ancestor == null)
-
                 return false;
         }
 
@@ -50,10 +47,8 @@ public partial class StageEditorPhase
     )
     {
         if (!GameSparker.Game.IsActive)
-
             return;
         if (!_isOpen)
-
             return;
 
         _cursorPosition.Value = (x, y);
@@ -94,7 +89,6 @@ public partial class StageEditorPhase
                                 var sp = ActiveTab.ScenePieces.GetValueOrDefault(sid);
 
                                 if (sp == null)
-
                                     continue;
                                 float newX = (float)spos.X + worldDelta;
                                 if (_isShiftPressed != _gridSnapEnabled && _gridSnapSize > 0f)
@@ -134,7 +128,6 @@ public partial class StageEditorPhase
                                 var sp = ActiveTab.ScenePieces.GetValueOrDefault(sid);
 
                                 if (sp == null)
-
                                     continue;
                                 float newY = (float)spos.Y + worldDelta;
                                 if (_isShiftPressed != _gridSnapEnabled && _gridSnapSize > 0f)
@@ -168,7 +161,6 @@ public partial class StageEditorPhase
                                 var sp = ActiveTab.ScenePieces.GetValueOrDefault(sid);
 
                                 if (sp == null)
-
                                     continue;
                                 float newZ = (float)spos.Z + worldDelta;
                                 if (_isShiftPressed != _gridSnapEnabled && _gridSnapSize > 0f)
@@ -195,7 +187,6 @@ public partial class StageEditorPhase
                         var sp = ActiveTab.ScenePieces.GetValueOrDefault(sid);
 
                         if (sp == null)
-
                             continue;
                         float relX = (float)startPos.X - _gizmoCentroidX;
                         float relZ = (float)startPos.Z - _gizmoCentroidZ;
@@ -404,13 +395,10 @@ public partial class StageEditorPhase
         }
 
         if (!CanUseViewport(x, y, imguiWantsMouse))
-
             return;
         if (!GameSparker.Game.IsActive)
-
             return;
         if (!_isOpen)
-
             return;
 
         _mouseX = x;
@@ -511,13 +499,10 @@ public partial class StageEditorPhase
         base.MouseScrolled(x, y, delta, imguiWantsMouse, buttons, ctrlKey, shiftKey, altKey);
 
         if (!GameSparker.Game.IsActive)
-
             return;
         if (!_isOpen)
-
             return;
         if (!CanUseViewport(x, y, imguiWantsMouse))
-
             return;
 
         _mouseX = x;
@@ -643,10 +628,8 @@ public partial class StageEditorPhase
                         foreach (var piece in ActiveTab.ScenePieces)
                         {
                             if (piece.Obj == null)
-
                                 continue;
                             if (!PieceIntersectsRect(piece, minX, minY, maxX, maxY))
-
                                 continue;
 
                             ActiveTab.SelectedPieceIds.Add(piece.Id);
@@ -783,7 +766,6 @@ public partial class StageEditorPhase
         var center = new Vector3((float)piece.Position.X, (float)piece.Position.Y, (float)piece.Position.Z);
 
         if (!Debug.WorldToScreen(center, out var screen, activeCamera))
-
             return false;
 
         var radius = (float)(piece.Obj?.MaxRadius ?? 0);

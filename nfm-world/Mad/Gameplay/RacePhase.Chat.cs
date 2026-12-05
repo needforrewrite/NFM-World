@@ -16,7 +16,6 @@ public partial class RacePhase
     internal bool HandleChatKey(Key key)
     {
         if (_host is not NetworkRaceHost || IsPaused || _finish.ShowSummary.Value)
-
             return false;
 
         if (_chat.Open.Value)
@@ -39,7 +38,6 @@ public partial class RacePhase
         }
 
         if (key == Key.None || key != SettingsMenu.Bindings.OpenChat || FocusManager.FocusedNode is TextInput or TextArea)
-
             return false;
         _input.Reset(ClientCar?.Control);
         _chat.Open.Value = true;
@@ -51,7 +49,6 @@ public partial class RacePhase
     internal bool ConsumeChatOpeningText()
     {
         if (_chatOpeningKey is null || !_chat.Open.Value)
-
             return false;
         _chatOpeningKey = null;
 
@@ -69,7 +66,6 @@ public partial class RacePhase
     private void CloseChat()
     {
         if (!_chat.Open.Value)
-
             return;
         _chat.Open.Value = false;
         _chatOpeningKey = null;
@@ -92,7 +88,6 @@ public partial class RacePhase
     private void ReceivePlayerLeft(S2C_PlayerLeft departure)
     {
         if (_raceDisposed || GamemodeInstance is not BaseClientGamemode gamemode)
-
             return;
         foreach (var player in gamemode.Players)
             if (player.Info.Id == departure.PlayerId)

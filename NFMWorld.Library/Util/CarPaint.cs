@@ -112,19 +112,16 @@ public static class CarPaint
             var fs = fileSystem ?? TheVFS.VFS;
 
             if (!fs.FileExists(SavePath))
-
                 return;
 
             var model = JsonSerializer.Deserialize<CarPaintFile>(fs.ReadAllText(SavePath));
 
             if (model?.Cars is null)
-
                 return;
 
             foreach (var (carId, slots) in model.Cars)
             {
                 if (string.IsNullOrWhiteSpace(carId) || slots is null)
-
                     continue;
 
                 var bySlot = new Dictionary<string, Color3>();
@@ -142,7 +139,6 @@ public static class CarPaint
             foreach (var (carId, presets) in model.Presets ?? [])
             {
                 if (string.IsNullOrWhiteSpace(carId) || presets is null)
-
                     continue;
 
                 var list = new Dictionary<string, IReadOnlyList<Color3?>>(StringComparer.OrdinalIgnoreCase);
@@ -152,7 +148,6 @@ public static class CarPaint
                     var name = rawName.Trim();
 
                     if (!ValidPresetName(name) || packed is null)
-
                         continue;
 
                     var colors = packed.Take(SlotCount)
@@ -190,7 +185,6 @@ public static class CarPaint
     public static void Set(string carId, int slot, Color3 color, VirtualFS? fileSystem = null)
     {
         if (slot < 0 || slot >= SlotCount)
-
             return;
 
         lock (Gate)
@@ -230,8 +224,10 @@ public static class CarPaint
     private static bool ValidPresetName(string name) => name.Length is > 0 and <= 48
                                                         && !name.Any(char.IsControl)
                                                         && !DefaultPresets.Any(
-                                                            preset => preset.Name.Equals(name, StringComparison
-                                                                .OrdinalIgnoreCase
+                                                            preset => preset.Name.Equals(
+                                                                name,
+                                                                StringComparison
+                                                                    .OrdinalIgnoreCase
                                                             )
                                                         );
 
@@ -241,7 +237,6 @@ public static class CarPaint
         name = name.Trim();
 
         if (!ValidPresetName(name))
-
             return "Choose a preset name between 1 and 48 characters. Team Red and Team Blue are reserved.";
 
         lock (Gate)
@@ -252,7 +247,6 @@ public static class CarPaint
                 colors[slot.Slot] = ClampBodyColor(slot.Color);
 
             if (!colors.Any(color => color.HasValue))
-
                 return "This car has no editable body colors.";
 
             var key = Key(carId);
@@ -260,14 +254,12 @@ public static class CarPaint
                 Presets[key] = saved = new Dictionary<string, IReadOnlyList<Color3?>>(StringComparer.OrdinalIgnoreCase);
 
             if (!saved.TryAdd(name, Array.AsReadOnly(colors)))
-
                 return "A preset with that name already exists.";
 
             var wasDirty = _dirty;
             _dirty = true;
 
             if (Save(fileSystem))
-
                 return null;
 
             saved.Remove(name);
@@ -288,7 +280,6 @@ public static class CarPaint
             foreach (var slot in Slots(rad))
             {
                 if (slot.Slot >= preset.Colors.Count || preset.Colors[slot.Slot] is not { } color)
-
                     continue;
 
                 SetOverride(key, slot.Slot, color);
@@ -296,7 +287,6 @@ public static class CarPaint
             }
 
             if (!changed)
-
                 return;
 
             _version++;
@@ -314,7 +304,6 @@ public static class CarPaint
             EnsureLoaded();
 
             if (!Overrides.Remove(Key(carId)))
-
                 return;
 
             _version++;
@@ -329,7 +318,6 @@ public static class CarPaint
         lock (Gate)
         {
             if (!_dirty)
-
                 return true;
 
             _lastSave = Environment.TickCount64;
@@ -407,7 +395,6 @@ public static class CarPaint
             for (var i = 0; i < polys.Length; i++)
             {
                 if (polys[i].ColNum is not { } slot || slot < 0 || slot >= SlotCount)
-
                     continue;
                 var color = colors is not null && slot < colors.Count && colors[slot] is { } chosen
                     ? ClampBodyColor(chosen) : state?.Base[slot] ?? polys[i].Color;
@@ -445,7 +432,6 @@ public static class CarPaint
             CarWheels.Apply(rad, CarWheels.Get(carId));
 
             if (state.Version == _version)
-
                 return;
 
             if (!state.Captured)
@@ -465,7 +451,6 @@ public static class CarPaint
                     : state.Base[slot];
 
                 if (target is null)
-
                     continue;
 
                 for (var i = 0; i < polys.Length; i++)
@@ -495,7 +480,6 @@ public static class CarPaint
         foreach (var poly in rad.Polys)
 
             if (poly.ColNum == slot)
-
                 return poly.Color;
 
         return null;

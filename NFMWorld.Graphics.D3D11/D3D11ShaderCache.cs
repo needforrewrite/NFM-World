@@ -77,7 +77,6 @@ internal sealed class D3D11ShaderCache
     internal static D3D11ShaderCache? Create(bool enabled)
     {
         if (!enabled)
-
             return null;
 
         var directories = CandidateDirectories();
@@ -198,7 +197,6 @@ internal sealed class D3D11ShaderCache
                 var path = Path.Combine(directory, name);
 
                 if (!File.Exists(path))
-
                     continue;
 
                 var bytes = File.ReadAllBytes(path);
@@ -207,11 +205,9 @@ internal sealed class D3D11ShaderCache
                 // header is one written by something else, or truncated by a crash mid-write.
 
                 if (bytes.Length <= Magic.Length + 1 || !bytes.AsSpan(0, Magic.Length).SequenceEqual(Magic))
-
                     continue;
 
                 if (bytes[Magic.Length] != FormatVersion)
-
                     continue;
 
                 return bytes[(Magic.Length + 1)..];
@@ -241,7 +237,6 @@ internal sealed class D3D11ShaderCache
     internal void Store(string hlsl, string profile, byte[] dxbc)
     {
         if (_writeDirectory is not { } directory)
-
             return;
 
         try
@@ -249,7 +244,6 @@ internal sealed class D3D11ShaderCache
             var path = Path.Combine(directory, KeyFor(hlsl, profile));
 
             if (File.Exists(path))
-
                 return;
 
             var payload = new byte[Magic.Length + 1 + dxbc.Length];

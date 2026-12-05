@@ -157,7 +157,6 @@ public class Chips : IDisposable, IImmediateRenderElement
     public void Render(ICommandBuffer cb, Camera camera, Lighting? _)
     {
         if (_triangleCount == 0)
-
             return;
 
         if (_dirty)

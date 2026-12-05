@@ -4,40 +4,51 @@
     ViewData["Title"] = Model.Profile.Username;
 }
 
-<header class="asset-header">
-    <h1 class="username">@Model.Profile.Username</h1>
-    @if (Model.Profile.IsVerifiedUploader)
-    {
-        <span class="verification-label"><partial name="_VerifiedUploader" /> <span aria-hidden="true">Verified</span></span>
-    }
+<header class="profile-header">
+    <partial name="_Avatar" model="Model.Profile" />
+    <div class="profile-heading">
+        <h1 class="username">@Model.Profile.Username</h1>
+        @if (Model.Profile.IsVerifiedUploader)
+        {
+            <span class="verification-label"><partial name="_VerifiedUploader" /> <span aria-hidden="true">Verified</span></span>
+        }
+        <p class="muted">
+            Joined @Model.Profile.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd") ·
+            @Model.PublishedCount @(Model.PublishedCount == 1 ? "published asset" : "published assets") ·
+            @Model.TotalDownloads @(Model.TotalDownloads == 1 ? "download" : "downloads")
+        </p>
+    </div>
+    <div class="profile-actions">
+        @if (Model.IsOwnProfile)
+        {
+            <a href="/profile/edit" role="button" class="secondary outline">Edit profile</a>
+        }
+        @if (Model.CanRemoveAvatar)
+        {
+            <form method="post" asp-page-handler="RemoveAvatar" asp-route-id="@Model.Profile.Id">
+                <input type="hidden" name="avatarHash" value="@Model.Profile.AvatarHash" />
+                <button type="submit" class="secondary outline" data-confirmation="Remove this profile picture?">Remove profile picture</button>
+            </form>
+        }
+        <a asp-page="/Browse" asp-route-query="@("@" + Model.Profile.Username)" role="button">View assets</a>
+    </div>
 </header>
 
-<h2>Published assets</h2>
-@if (Model.Assets.Count == 0)
+@if (Model.AvatarMessage is { } message)
 {
-    <p class="muted">No public uploads.</p>
+    <p role="status">@message</p>
+}
+
+@if (!string.IsNullOrWhiteSpace(Model.Profile.Bio))
+{
+    <p class="profile-bio">@Model.Profile.Bio</p>
 }
 else
 {
-    <div class="overflow-auto">
-        <table>
-            <thead>
-                <tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Downloads</th></tr>
-            </thead>
-            <tbody>
-                @foreach (var asset in Model.Assets)
-                {
-                    <tr>
-                        <td><a asp-page="/AssetDetail" asp-route-id="@asset.Id">@asset.Name</a></td>
-                        <td>@asset.Type</td>
-                        <td>@asset.DownloadCount</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
-    @if (Model.NextCursor is { } next)
-    {
-        <p><a asp-page="/Profile" asp-route-id="@Model.Profile.Id" asp-route-after="@next">Older uploads</a></p>
-    }
+    <p class="muted">No bio yet.</p>
+}
+
+@if (!Model.IsOwnProfile)
+{
+    <p><a href="/report?kind=Profile&id=@Model.Profile.Id">Report this profile</a></p>
 }

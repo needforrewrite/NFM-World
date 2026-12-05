@@ -16,8 +16,12 @@ public partial class SavedTimeTrial
     /// Bumped whenever physics or the file format changes. Only recordings at this version are
     /// ranked: an older one's inputs may no longer reproduce its frames. 11 starts a time-trial car
     /// on the stage grid instead of the world origin, so every earlier run is a different trajectory.
+    /// 12 restores the fork's fixed-point rounding after the 2026-12-04 upstream merge drifted it by raw
+    /// units, so a run recorded in that window may not reproduce. 13 stops scaling the initial
+    /// roll/pitch kick of a stunt that touched the ground by the tick rate.
+    /// 14 lets each takeoff earn a tabletop without cancelling the previous leg's opposite rotation.
     /// </summary>
-    [PluginVisible] public const int CURRENT_VERSION = 11;
+    [PluginVisible] public const int CURRENT_VERSION = 14;
 
     /// <summary>
     /// The oldest version this build can still read and play from its frames. 7 introduced the
@@ -204,7 +208,6 @@ public partial class SavedTimeTrial
     public (bool Up, bool Down, bool Left, bool Right, bool Handb)? GetTick(int tick)
     {
         if (tick >= DemoData.Ticks.Count)
-
             return null;
         var tickData = DemoData.GetEntry(tick);
 
@@ -228,13 +231,11 @@ public partial class SavedTimeTrial
     public long GetLapTime(int checkpointsInLap, int lap)
     {
         if (checkpointsInLap <= 0)
-
             return 0;
         int startIndex = lap * checkpointsInLap;
         int endIndex = startIndex + checkpointsInLap;
 
         if (startIndex >= Splits.SplitTimes.Count)
-
             return 0;
 
         long startTime = startIndex == 0 ? 0 : Splits.SplitTimes[startIndex - 1];

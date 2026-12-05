@@ -49,7 +49,6 @@ internal sealed class CustomHud : Component
         var scale = MathF.Min(size.X / _skin.ReferenceWidth, size.Y / _skin.ReferenceHeight) * SettingsMenu.HudScale;
 
         if (scale <= 0)
-
             return;
         G.SaveState();
         G.IntersectScissor(position.X, position.Y, size.X, size.Y);
@@ -64,7 +63,6 @@ internal sealed class CustomHud : Component
                 var layout = element.Layout;
 
                 if (!layout.IsVisible(_data))
-
                     continue;
                 var origin = Anchor(layout.Anchor, position, size);
                 var x = origin.X + layout.X * scale;
@@ -123,7 +121,6 @@ internal sealed class CustomHud : Component
         G.SetColor(color);
 
         if (amount <= 0)
-
             return;
         if (layout.Vertical)
             G.FillRect((int)x, (int)(y + height * (1 - amount)), (int)width, (int)(height * amount));
@@ -134,7 +131,6 @@ internal sealed class CustomHud : Component
     private void Arrow(Element element, float x, float y, float width, float height, float scale)
     {
         if (_data.ArrowAngle is not { } angle)
-
             return;
         ReadOnlySpan<float> xs = [0, -0.5f, -0.2f, -0.2f, 0.2f, 0.2f, 0.5f];
         ReadOnlySpan<float> ys = [-0.5f, 0, 0, 0.5f, 0.5f, 0, 0];
@@ -154,7 +150,6 @@ internal sealed class CustomHud : Component
         G.FillPolygon(px, py, 7);
 
         if (element.Layout.OutlineWidth <= 0)
-
             return;
         G.SetColor(element.Outline);
         G.SetStrokeWidth(element.Layout.OutlineWidth * scale);
@@ -169,11 +164,9 @@ internal sealed class CustomHud : Component
         foreach (var racer in _data.Racers)
         {
             if (racer.Wasted)
-
                 continue;
 
             if (y + rowHeight > bottom)
-
                 break;
 
             if (racer.IsClient)

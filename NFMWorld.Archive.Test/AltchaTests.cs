@@ -17,13 +17,13 @@ public sealed class AltchaArchiveAppFactory : ArchiveAppFactory
         builder.UseSetting("HUMAN_VERIFICATION", "altcha");
         builder.UseSetting("ALTCHA_SECRET", "test-secret-for-altcha-not-production");
         builder.ConfigureServices(services => services.PostConfigure<AltchaOptions>(options =>
-            {
-                options.Challenge.Algorithm = "SHA-256";
-                options.Challenge.Cost = 1;
-                options.Challenge.CounterMin = 1;
-                options.Challenge.CounterMax = 3;
-            }
-        )
+                {
+                    options.Challenge.Algorithm = "SHA-256";
+                    options.Challenge.Cost = 1;
+                    options.Challenge.CounterMin = 1;
+                    options.Challenge.CounterMax = 3;
+                }
+            )
         );
     }
 }
@@ -37,11 +37,13 @@ public class AltchaTests
         var challenge = JsonSerializer.Deserialize<Challenge>(json, AltchaJson.SerializerOptions)!;
         var solution = AltchaPow.SolveChallenge(new SolveChallengeOptions { Challenge = challenge });
 
-        return Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(
-            new Payload { Challenge = challenge, Solution = solution },
-            AltchaJson.SerializerOptions
-        )
-        )
+        return Convert.ToBase64String(
+            Encoding.UTF8.GetBytes(
+                JsonSerializer.Serialize(
+                    new Payload { Challenge = challenge, Solution = solution },
+                    AltchaJson.SerializerOptions
+                )
+            )
         );
     }
 

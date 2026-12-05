@@ -95,7 +95,6 @@ public class FixFlare : IDisposable, IImmediateRenderElement
     public void Render(ICommandBuffer cb, Camera camera, Lighting? _)
     {
         if (!_active)
-
             return;
 
         var center = (_min + _max) * 0.5f;

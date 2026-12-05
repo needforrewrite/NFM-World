@@ -21,6 +21,9 @@ public enum DistantOutlineBehavior
 public static partial class World
 {
     public static bool TransparentGlass = true;
+
+    /// <summary>Draw stage rain/snow. Off also skips the rain collision index and its fire effect.</summary>
+    public static bool WeatherEffects = true;
     public static DistantOutlineBehavior DistantOutlineBehavior = DistantOutlineBehavior.DistanceFalloffWithCutoff;
 
     // The default follow camera is 838 units from the car, 900 prevents shrinking too early

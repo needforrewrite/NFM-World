@@ -31,8 +31,20 @@ else
         <p class="error" role="alert">@Model.Error</p>
     }
 
+    @if (Model.Device is not null)
+    {
+        <p>
+            Signing in to the game. Continue only if the game is showing this code:
+            <strong>@NFMWorldLibrary.Accounts.DeviceLogin.Code(Model.Device)</strong>
+        </p>
+    }
+
     <form method="post" action="@formAction">
         @Html.AntiForgeryToken()
+        @if (Model.Device is not null)
+        {
+            <input type="hidden" name="device" value="@Model.Device" />
+        }
         <input type="hidden" asp-for="ReturnUrl" />
         @if (Model.Flow != "discord")
         {
@@ -57,7 +69,7 @@ else
         <button type="submit">@(Model.Flow == "register" ? "Register" : title)</button>
     </form>
 
-    <nav class="account-options" aria-label="Account options">
+    <nav class="account-options" aria-label="Account options" hidden="@(Model.Device is not null)">
         @if (Model.Flow != "signin")
         {
             <p><a asp-page="/Account/Login" asp-route-returnUrl="@Model.ReturnUrl">Sign in with a password</a></p>

@@ -23,7 +23,6 @@ public class ChatManager(IMultiplayerServerTransport transport, PlayerRegistry p
         var sender = players.Get(senderId);
 
         if (sender is not { IsAuthenticated: true, AccountId: > 0 })
-
             return null;
 
         var isSpectator = sessionId != 0 && sender.InSession?.SessionIndex != sessionId;
@@ -98,7 +97,6 @@ public class ChatManager(IMultiplayerServerTransport transport, PlayerRegistry p
         var player = players.Get(playerId);
 
         if (player is null)
-
             return;
         transport.SendPacketToClient(player.ClientIndex, new S2C_ModerationNotice { Message = message, Fatal = fatal });
     }
@@ -109,7 +107,6 @@ public class ChatManager(IMultiplayerServerTransport transport, PlayerRegistry p
         var player = players.Get(playerId);
 
         if (player is null)
-
             return;
         transport.SendPacketToClient(player.ClientIndex, new S2C_ModerationResult { Ok = ok, Message = message });
     }

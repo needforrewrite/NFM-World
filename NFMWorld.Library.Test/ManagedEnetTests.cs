@@ -57,7 +57,6 @@ public class ManagedEnetTests
         while (Environment.TickCount64 < deadline)
         {
             if (condition())
-
                 return true;
 
             Thread.Sleep(1);

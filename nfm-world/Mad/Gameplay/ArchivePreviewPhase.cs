@@ -102,23 +102,22 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
 
             operation.Report("Downloading the asset…");
 #if !NFMW_PREVIEW
-            var bytes = editorSource ?? await Client.DownloadAsync(
-                hash,
-                RadpackLimits.MaxCompressedBytes,
-                _cancellation.Token,
-                _request.Thumbnail
-            );
+            var bytes = editorSource
+                        ?? await Client.DownloadAsync(
+                            hash,
+                            RadpackLimits.MaxCompressedBytes,
+                            _cancellation.Token,
+                            _request.Thumbnail
+                        );
 #else
             var bytes = editorSource ?? await DownloadVerifiedAsync(hash);
 #endif
 
             if (editorSource is not null && ContentHashes.Of(editorSource) != hash)
-
                 throw new InvalidDataException("The stage has changed since the editor opened.");
             await LoadingWork.NextFrame;
 
             if (_cancellation.IsCancellationRequested)
-
                 return;
 
             if (_request.Mode == ArchivePreviewMode.Model && !bytes.AsSpan().StartsWith("RAD"u8))
@@ -144,13 +143,11 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
                 );
 
                 if (stage is not RadpackStage track)
-
                     throw new InvalidDataException("The radpack carries no stage.");
 
                 await LoadingWork.NextFrame;
 
                 if (_cancellation.IsCancellationRequested)
-
                     return;
                 BeginStageLoad(reference, loadMusic: false, stageData: track.Stage);
 
@@ -167,13 +164,11 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
             );
 
             if (asset is not RadpackRad3d model)
-
                 throw new InvalidDataException("The radpack carries no model.");
 
             await LoadingWork.NextFrame;
 
             if (_cancellation.IsCancellationRequested)
-
                 return;
             BuildModel(model.Rad);
         }
@@ -205,11 +200,9 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         var bytes = await Downloader(hash, _request.ArchiveUrl, _cancellation.Token);
 
         if (bytes.Length > RadpackLimits.MaxCompressedBytes)
-
             throw new InvalidDataException($"Asset is larger than {RadpackLimits.MaxCompressedBytes} bytes.");
 
         if (!string.Equals(ContentHashes.Of(bytes), hash, StringComparison.OrdinalIgnoreCase))
-
             throw new InvalidDataException("The downloaded asset's hash does not match the requested one.");
 
         return bytes;
@@ -239,7 +232,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         await LoadingWork.NextFrame;
 
         if (_disposed || _cancellation.IsCancellationRequested)
-
             return;
         if (_request.Thumbnail)
             ThumbnailFailed = true;
@@ -255,7 +247,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
             || bytes[1] != 'A'
             || bytes[2] != 'D'
             || bytes[3] > (byte)RadpackType.Max)
-
             throw new InvalidDataException("The download is not a radpack.");
 
         return (RadpackType)bytes[3];
@@ -267,15 +258,12 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         var isModel = kind is RadpackType.Car or RadpackType.TrackPiece or RadpackType.Wheel;
 
         if (isModel && _request.Mode != ArchivePreviewMode.Stage)
-
             return ArchivePreviewMode.Model;
 
         if (kind == RadpackType.Track && _request.Mode != ArchivePreviewMode.Model)
-
             return ArchivePreviewMode.Stage;
 
         if (_request.Mode == ArchivePreviewMode.Auto)
-
             throw new InvalidDataException($"A {kind} radpack has nothing to show.");
 
         throw new InvalidDataException(
@@ -392,7 +380,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
     public void MoveThumbnailCamera(float forward, float strafe, float rise, float dx, float dy, float elapsed, bool boost)
     {
         if (!_thumbnailEditor || CurrentStage is null)
-
             return;
 
         var direction = Vector3.Normalize(Camera.LookAt - Camera.Position);
@@ -429,10 +416,12 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
             {
                 var vertices = polygon.Vertices;
 
-                if (!float.IsFinite(vertices[0].X) || !float.IsFinite(vertices[0].Y)
-                    || !float.IsFinite(vertices[1].X) || !float.IsFinite(vertices[1].Y)
-                    || !float.IsFinite(vertices[2].X) || !float.IsFinite(vertices[2].Y))
-
+                if (!float.IsFinite(vertices[0].X)
+                    || !float.IsFinite(vertices[0].Y)
+                    || !float.IsFinite(vertices[1].X)
+                    || !float.IsFinite(vertices[1].Y)
+                    || !float.IsFinite(vertices[2].X)
+                    || !float.IsFinite(vertices[2].Y))
                     continue;
 
                 writer.WriteStartArray();
@@ -481,7 +470,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         base.MousePressed(x, y, imguiWantsMouse, button, buttons, ctrlKey, shiftKey, altKey);
 
         if (_model is null || imguiWantsMouse || button != MouseButton.Primary)
-
             return;
 
         _orbiting = true;
@@ -504,7 +492,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         base.MouseMoved(x, y, imguiWantsMouse, buttons, ctrlKey, shiftKey, altKey);
 
         if (!_orbiting || _model is null)
-
             return;
 
         _yaw = _dragYaw + (x - _dragX) * OrbitSensitivity;
@@ -542,7 +529,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         base.MouseScrolled(x, y, delta, imguiWantsMouse, buttons, ctrlKey, shiftKey, altKey);
 
         if (_model is null || imguiWantsMouse || delta == 0)
-
             return;
 
         _distance = Math.Clamp(_distance - delta * ZoomSpeed, MinDistance, MaxDistance);
@@ -554,7 +540,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         base.Dispose(disposing);
 
         if (!disposing || _disposed)
-
             return;
         _disposed = true;
 

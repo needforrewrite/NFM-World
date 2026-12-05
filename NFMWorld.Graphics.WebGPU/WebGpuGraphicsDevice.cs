@@ -187,7 +187,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
     private void FlushPendingDestroys()
     {
         if (_pendingDestroys.Count == 0)
-
             return;
 
         foreach (var destroy in _pendingDestroys)
@@ -253,7 +252,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
     internal void Poll(bool waitForWork)
     {
         if (_ext is null)
-
             return;
 
         _ext.DevicePoll(_device, waitForWork, null);
@@ -376,7 +374,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         var instance = WebGpuInterop.CreateInstance(api);
 
         if (instance is null)
-
             throw new InvalidOperationException("wgpu-native could not create an instance.");
 
         var surface = CreateSurface(api, instance, description);
@@ -395,14 +392,15 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         Wg.Adapter* adapter = null;
         string? adapterError = null;
         var adapterDone = false;
-        var adapterCallback = Wg.PfnRequestAdapterCallback.From((Wg.RequestAdapterCallback)((status, candidate, message, _, _) =>
-        {
-            if (status == Wg.RequestAdapterStatus.Success)
-                adapter = candidate;
-            else
-                adapterError = WebGpuInterop.Read(message) ?? status.ToString();
-            adapterDone = true;
-        })
+        var adapterCallback = Wg.PfnRequestAdapterCallback.From(
+            (Wg.RequestAdapterCallback)((status, candidate, message, _, _) =>
+            {
+                if (status == Wg.RequestAdapterStatus.Success)
+                    adapter = candidate;
+                else
+                    adapterError = WebGpuInterop.Read(message) ?? status.ToString();
+                adapterDone = true;
+            })
         );
 
         // AllowProcessEvents, not WaitAnyOnly: this build's wgpuInstanceWaitAny aborts, so a
@@ -431,7 +429,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         var adapterInfo = default(Wg.AdapterInfo);
 
         if (api.AdapterGetInfo(adapter, &adapterInfo) != Wg.Status.Success)
-
             throw new InvalidOperationException("wgpu-native did not report the adapter's identity.");
 
         var adapterName = WebGpuInterop.Read(adapterInfo.Description)
@@ -443,7 +440,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         var limits = default(Wg.Limits);
 
         if (api.AdapterGetLimits(adapter, &limits) != Wg.Status.Success)
-
             throw new InvalidOperationException("wgpu-native did not report the adapter's limits.");
 
         // BC textures are how every RAD model carries its art, and float32 filtering is what the
@@ -490,14 +486,15 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         WgpuDevice* device = null;
         string? deviceError = null;
         var deviceDone = false;
-        var deviceCallback = Wg.PfnRequestDeviceCallback.From((Wg.RequestDeviceCallback)((status, created, message, _, _) =>
-        {
-            if (status == Wg.RequestDeviceStatus.Success)
-                device = created;
-            else
-                deviceError = WebGpuInterop.Read(message) ?? status.ToString();
-            deviceDone = true;
-        })
+        var deviceCallback = Wg.PfnRequestDeviceCallback.From(
+            (Wg.RequestDeviceCallback)((status, created, message, _, _) =>
+            {
+                if (status == Wg.RequestDeviceStatus.Success)
+                    device = created;
+                else
+                    deviceError = WebGpuInterop.Read(message) ?? status.ToString();
+                deviceDone = true;
+            })
         );
 
         api.AdapterRequestDevice(adapter, &deviceDescriptor, new Wg.RequestDeviceCallbackInfo
@@ -588,14 +585,12 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         ArgumentNullException.ThrowIfNull(context);
 
         if (width <= 0 || height <= 0)
-
             throw new ArgumentOutOfRangeException(nameof(width), $"A {width}x{height} back buffer cannot be created.");
 
         var api = new Wg.WebGPU(context);
         var instance = WebGpuInterop.CreateInstance(api);
 
         if (instance is null)
-
             throw new InvalidOperationException("emdawnwebgpu could not create an instance.");
 
         var device = (WgpuDevice*)deviceHandle;
@@ -624,7 +619,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         var limits = default(Wg.Limits);
 
         if (api.DeviceGetLimits(device, &limits) != Wg.Status.Success)
-
             throw new InvalidOperationException("emdawnwebgpu did not report the device's limits.");
 
         // BC textures are absent in every browser today, so that arm of the format mapping never
@@ -701,7 +695,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         var window = description.Window;
 
         if (window.Kind == WebGpuWindowKind.None)
-
             return null;
 
         if (window.Handle == 0)
@@ -806,7 +799,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
     internal void CheckCreated(bool created, string what, [System.Runtime.CompilerServices.CallerMemberName] string site = "")
     {
         if (created)
-
             return;
 
         throw new InvalidOperationException(
@@ -878,7 +870,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
     public IBuffer CreateBuffer(BufferDesc desc, ReadOnlySpan<byte> initialData = default)
     {
         if (desc.SizeInBytes <= 0)
-
             throw new ArgumentOutOfRangeException(nameof(desc), $"A buffer of {desc.SizeInBytes} bytes cannot be allocated.");
 
         if (initialData.Length > desc.SizeInBytes)
@@ -895,7 +886,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
     public ITexture CreateTexture(TextureDesc desc, ReadOnlySpan<byte> initialData = default)
     {
         if (desc.Width <= 0 || desc.Height <= 0)
-
             throw new ArgumentOutOfRangeException(nameof(desc), $"A {desc.Width}x{desc.Height} texture cannot be allocated.");
 
         var texture = new WebGpuTexture(this, desc.Width, desc.Height, desc.Format, desc.RenderTargetable, desc.MipMapped);
@@ -909,7 +899,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
     public IRenderTarget CreateRenderTarget(RenderTargetDesc desc)
     {
         if (desc.Width <= 0 || desc.Height <= 0)
-
             throw new ArgumentOutOfRangeException(
                 nameof(desc),
                 $"A {desc.Width}x{desc.Height} render target cannot be allocated."
@@ -929,7 +918,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         ArgumentNullException.ThrowIfNull(desc.PixelShader);
 
         if (desc.VertexShader is not WebGpuShaderModule vertex)
-
             throw new ArgumentException($"{nameof(desc)}'s vertex shader was not created by this backend.", nameof(desc));
 
         var pixelModule = desc.PixelShader as WebGpuShaderModule;
@@ -946,7 +934,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
     internal void WriteBuffer(WgpuBuffer* buffer, ulong offset, ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
-
             return;
 
         // Copies move whole 4-byte words, so an odd tail - three 16-bit indices, say - is written
@@ -989,7 +976,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
     )
     {
         if (data.IsEmpty)
-
             return;
 
         var rowBytes = texture.Format.RowBytes(width);
@@ -1047,7 +1033,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         ArgumentNullException.ThrowIfNull(texture);
 
         if (texture is not WebGpuTexture webGpuTexture)
-
             throw new ArgumentException($"{nameof(ReadTexture)} needs a texture this backend created.", nameof(texture));
 
         if (_browser)
@@ -1055,7 +1040,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
             // A readback needs a MapRead buffer and a mapped-range callback. emdawnwebgpu implements
             // neither (wgpuBufferMapAsync returns a future, and its JS side has no mapAsync path at
             // all), so this fails at buffer creation rather than here unless it is refused.
-
             throw new NotSupportedException(
                 "Reading a texture back is not available on the browser's WebGPU backend: it needs "
                 + "wgpuBufferMapAsync, which emdawnwebgpu does not implement."
@@ -1087,7 +1071,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         }
 
         if (level != 0)
-
             throw new ArgumentOutOfRangeException(nameof(level), level, "Only level 0 is readable through this backend.");
 
         if (x < 0
@@ -1190,7 +1173,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
             var mappedRange = (byte*)Api.BufferGetConstMappedRange(buffer, 0, (nuint)stagingSize);
 
             if (mappedRange is null)
-
                 throw new InvalidOperationException("wgpu-native returned no mapped range for the readback buffer.");
 
             for (var row = 0; row < height; row++)
@@ -1209,7 +1191,6 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
     public void Dispose()
     {
         if (Instance is null)
-
             return;
 
         FlushPendingDestroys();

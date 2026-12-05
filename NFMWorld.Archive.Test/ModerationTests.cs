@@ -67,6 +67,26 @@ public class ModerationTests
     }
 
     [TestMethod]
+    public async Task Admin_CanRenameAnAccountToTwoCharacters()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var client = (await SignedInClientAsync(factory, "chief")).Client;
+        await PromoteAsync(factory, "chief", UserRole.Admin);
+        using var player = (await SignedInClientAsync(factory, "player")).Client;
+        var playerId = UserId(factory, "player");
+
+        var response = await client.PostAsJsonAsync("/moderation/actions", new
+        {
+            action = (int)ModerationActionKind.Rename,
+            targetUserId = playerId,
+            argument = "ab"
+        });
+
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+        Assert.AreEqual(playerId, UserId(factory, "ab"));
+    }
+
+    [TestMethod]
     public async Task Moderator_CannotBanAnAdmin()
     {
         using var factory = new ArchiveAppFactory();

@@ -12,11 +12,12 @@ class FakeNode {
 class FakeSource extends FakeNode {
     playbackRate = { value: 1 };
     stopped = false;
-    start() { }
+    start(when, offset) { this.startOffset = offset; }
     stop() { this.stopped = true; this.onended?.(); }
 }
 
 class FakeContext {
+    currentTime = 0;
     destination = {};
     sources = [];
     panners = [];
@@ -24,7 +25,10 @@ class FakeContext {
         'upX', 'upY', 'upZ'].map(key => [key, { value: 0 }]));
     createBuffer(channels, frames, rate) {
         const data = Array.from({ length: channels }, () => new Float32Array(frames));
-        return { duration: frames / rate, getChannelData: channel => data[channel] };
+        return {
+            duration: frames / rate, length: frames, numberOfChannels: channels, sampleRate: rate,
+            getChannelData: channel => data[channel]
+        };
     }
     createBufferSource() {
         const node = new FakeSource();
@@ -47,7 +51,7 @@ class FakeContext {
     }
     async decodeAudioData(data) {
         if (!data.byteLength) throw new Error('empty');
-        return { duration: data.byteLength / 48000, getChannelData: () => new Float32Array(data.byteLength / 4) };
+        return this.createBuffer(2, data.byteLength / 2, 48000);
     }
 }
 
@@ -105,6 +109,29 @@ test('pause and volume changes preserve the positional routing', () => {
     audio.stopSource(id);
 });
 
+test('a looping preview tracks seek offsets, rate changes and resume', () => {
+    const track = audio.createBuffer(new Uint8Array(20 * 8000 * 2), 8000, 1);
+    assert.equal(audio.bufferDuration(track), 20);
+
+    const preview = audio.startBufferAt(track, 0.8, 1, true, 14);
+    assert.equal(context.sources.at(-1).startOffset, 14);
+    context.currentTime += 2;
+    audio.setSourceRate(preview, 2);
+    assert.equal(audio.sourcePlaybackPosition(preview), 16);
+    context.currentTime += 3;
+    const offset = audio.sourcePlaybackPosition(preview);
+    assert.equal(offset, 2);
+
+    audio.stopSource(preview);
+    context.currentTime += 10;
+    const resumed = audio.startBufferAt(track, 0.8, 2, true, offset);
+    assert.equal(audio.sourcePlaybackPosition(resumed), offset);
+    context.currentTime += 1;
+    assert.equal(audio.sourcePlaybackPosition(resumed), 4);
+    audio.stopSource(resumed);
+    audio.releaseBuffer(track);
+});
+
 test('finished one-shots release their panner and leave other playback alone', () => {
     const effect = audio.startBuffer(buffer, 0.5, 1, false);
     audio.setSourcePosition(effect, 1, 2, 3);
@@ -128,4 +155,21 @@ test('the page decoder turns compressed bytes into a playable buffer handle', as
     assert.equal(context.sources.at(-1).buffer.duration > 0, true);
     audio.stopSource(source);
     assert.equal(await audio.decodeAudio(new Uint8Array(0)), 0);
+});
+
+test('native music analysis reads bounded interleaved frames without clipping float peaks', async () => {
+    const handle = await audio.decodeAudio(new Uint8Array(8));
+    const source = audio.startBuffer(handle, 0, 1, true);
+    const native = context.sources.at(-1).buffer;
+    native.getChannelData(0).set([0.25, 1.125, -0.5, 0]);
+    native.getChannelData(1).set([0.5, -0.75, 0.125, -0.25]);
+
+    const frames = audio.decodedFloatFrames(handle, 1, 2);
+    assert.deepEqual([...new Float32Array(frames.buffer)], [1.125, -0.75, -0.5, 0.125]);
+    const tail = audio.decodedFloatFrames(handle, 3, 10);
+    assert.deepEqual([...new Float32Array(tail.buffer)], [0, -0.25]);
+    assert.equal(audio.decodedFloatFrames(handle, 4, 2).byteLength, 0);
+
+    audio.stopSource(source);
+    audio.releaseBuffer(handle);
 });

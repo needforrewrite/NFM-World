@@ -21,7 +21,6 @@ public partial class LobbyPhase
         var packets = Transport.GetNewPackets();
 
         if (_deferredLobbyPackets.Count == 0)
-
             return packets;
 
         _deferredLobbyPackets.AddRange(packets);

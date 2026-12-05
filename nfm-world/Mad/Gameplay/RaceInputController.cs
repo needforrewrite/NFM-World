@@ -1,5 +1,6 @@
 using NFMWorld.DriverInterface;
 using NFMWorld.UI;
+using NFMWorld.UI.Hud;
 using NFMWorldLibrary;
 
 namespace NFMWorld.Gameplay;
@@ -55,7 +56,6 @@ public sealed class RaceInputController
         UpdateControlState(control);
 
         if (control is null)
-
             return;
         control.Enter = false;
         control.Lookback = 0;
@@ -64,7 +64,6 @@ public sealed class RaceInputController
     public void SetCarCamHeld(bool held, Control? control)
     {
         if (CarCamHeld == held)
-
             return;
         CarCamHeld = held;
         UpdateControlState(control);
@@ -78,7 +77,6 @@ public sealed class RaceInputController
         _airborne = airborne;
 
         if (control is null)
-
             return;
 
         var bindings = SettingsMenu.Bindings;
@@ -121,8 +119,13 @@ public sealed class RaceInputController
         if (firstPress && key == bindings.ToggleSFX)
             SettingsMenu.ToggleSfxMute();
 
-        if (control is null)
+        if (firstPress && key == bindings.RadarZoomIn)
+            RadarZoom.ZoomIn();
 
+        if (firstPress && key == bindings.RadarZoomOut)
+            RadarZoom.ZoomOut();
+
+        if (control is null)
             return;
 
         if (key == bindings.Enter)
@@ -153,12 +156,10 @@ public sealed class RaceInputController
             for (var slot = 0; slot < slots.Length; slot++)
             {
                 if (key != slots[slot])
-
                     continue;
                 var target = lockTarget?.Invoke(slot) ?? -1;
 
                 if (target < 0)
-
                     break;
                 // Locking implies targeting; pressing the same digit again releases it.
                 control.ArrowLock = control.ArrowLock == target ? -1 : target;
@@ -181,7 +182,6 @@ public sealed class RaceInputController
         UpdateControlState(control);
 
         if (control is null)
-
             return;
 
         if (key == Key.Escape)
@@ -197,7 +197,6 @@ public sealed class RaceInputController
     private void UpdateControlState(Control? control)
     {
         if (control is null)
-
             return;
 
         var bindings = SettingsMenu.Bindings;

@@ -53,7 +53,6 @@ internal static class CarThumbnails
     public static Signal<bool> ReadySignal(string id)
     {
         if (Ready.TryGetValue(id, out var reference) && reference.TryGetTarget(out var current))
-
             return current;
         var signal = new Signal<bool>(Cache.ContainsKey(id));
         Ready[id] = new(signal);
@@ -64,7 +63,6 @@ internal static class CarThumbnails
     public static IImage? Get(string id)
     {
         if (!Cache.TryGetValue(id, out var entry))
-
             return null;
         entry.Used = Stopwatch.GetTimestamp();
 
@@ -78,7 +76,6 @@ internal static class CarThumbnails
         Users.Remove(owner);
 
         if (Users.Count != 0)
-
             return;
         CancelModelLoads();
         Pending.Clear();
@@ -89,7 +86,6 @@ internal static class CarThumbnails
     public static void Request(string id, Rad3d rad)
     {
         if (id.Length == 0 || Cache.ContainsKey(id) || !Queued.Add(id))
-
             return;
 
         var version = Versions[id] = ++_nextVersion;
@@ -99,11 +95,9 @@ internal static class CarThumbnails
     public static bool RequestKnown(string id, ArchiveContentClient? archive = null)
     {
         if (Cache.ContainsKey(id) || Queued.Contains(id) || LoadingModels.Contains(id))
-
             return true;
 
         if (FailedModels.Contains(id))
-
             return false;
 
         if (BackendGameSparker.FindLoadedCar(id) is { } model)
@@ -113,7 +107,8 @@ internal static class CarThumbnails
             return true;
         }
 
-        if (Users.Count > 0 && RadpackReader.IsArchiveId(id)
+        if (Users.Count > 0
+            && RadpackReader.IsArchiveId(id)
             && (archive is null ? ContentCache.IsPrepared(id) : LoadingModels.Count < MaxOnlineModelLoads))
         {
             LoadingModels.Add(id);
@@ -131,21 +126,22 @@ internal static class CarThumbnails
 
         try
         {
-            model = await Task.Run(async () =>
+            model = await Task.Run(
+                async () =>
                 {
                     if (archive is not null)
                     {
                         var prepared = await ContentCache.PrepareAsync(archive, id, AssetKind.Car, cancellation);
 
                         if (!prepared.Ok)
-
                             throw new InvalidDataException(prepared.Error);
                     }
 
                     cancellation.ThrowIfCancellationRequested();
 
                     return RadpackReader.TryReadModel(id, RadpackType.Car, out _);
-                }, cancellation
+                },
+                cancellation
             );
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -161,7 +157,6 @@ internal static class CarThumbnails
         await LoadingWork.NextFrame;
 
         if (cancellation.IsCancellationRequested)
-
             return;
 
         LoadingModels.Remove(id);
@@ -187,7 +182,6 @@ internal static class CarThumbnails
         var key = WheelKey(id, original);
 
         if (Cache.ContainsKey(key) || Queued.Contains(key) || rad.Wheels.Length == 0)
-
             return;
         var style = CarWheels.Get(id);
         style.OriginalWheels = original;
@@ -235,7 +229,6 @@ internal static class CarThumbnails
             var pending = Pending.Dequeue();
 
             if (pending.Version != Versions.GetValueOrDefault(pending.Id))
-
                 continue;
 
             if (pending.ReadyAfterFrame > LoadingWork.FrameId)
@@ -260,7 +253,6 @@ internal static class CarThumbnails
         }
 
         if (!found)
-
             return;
         var (id, rad, _, _) = next;
 
@@ -284,7 +276,6 @@ internal static class CarThumbnails
     public static void TrimUnused(Func<string, bool>? visible = null, bool clear = false)
     {
         if (!clear && visible is null && Users.Count > 0)
-
             return;
         var now = Stopwatch.GetTimestamp();
         if (visible is not null)
@@ -298,7 +289,6 @@ internal static class CarThumbnails
         foreach (var pair in unused)
         {
             if (!clear && excess <= 0 && Stopwatch.GetElapsedTime(pair.Value.Used, now) < TimeSpan.FromMinutes(2))
-
                 continue;
             Invalidate(pair.Key);
             excess--;
@@ -330,7 +320,6 @@ internal static class CarThumbnails
         for (var index = Retired.Count - 1; index >= 0; index--)
         {
             if (!force && Retired[index].AfterFrame > LoadingWork.FrameId)
-
                 continue;
             Retired[index].Target.Dispose();
             Retired.RemoveAt(index);
@@ -443,11 +432,12 @@ internal static class CarThumbnails
             new BufferDesc(BufferKind.Vertex, BufferUsage.Immutable, bytes.Length),
             bytes
         );
-        using var sampler = device.CreateSampler(new SamplerDesc(
-            Filter: TextureFilter.Linear,
-            AddressU: TextureAddressMode.Clamp,
-            AddressV: TextureAddressMode.Clamp
-        )
+        using var sampler = device.CreateSampler(
+            new SamplerDesc(
+                Filter: TextureFilter.Linear,
+                AddressU: TextureAddressMode.Clamp,
+                AddressV: TextureAddressMode.Clamp
+            )
         );
         cb.SetRenderTarget(target);
         cb.SetViewport(new Viewport(0, 0, width, height));
@@ -516,7 +506,6 @@ internal static class CarThumbnails
             base.OnBeforeRender(alpha);
 
             if (points.Count == 0)
-
                 return;
 
             var minimum = new Vector2(float.PositiveInfinity);

@@ -93,7 +93,6 @@ public class GameMasterHttpClient
     private static void EnsureProtocolAccepted(HttpResponseMessage response)
     {
         if (response.StatusCode != HttpStatusCode.Conflict)
-
             return;
 
         throw new InvalidOperationException(

@@ -1,5 +1,5 @@
 using FixedMathSharp;
-using FixedMathSharp.Utility;
+using FixedMathSharp.Random;
 using Maxine.Extensions.Collections;
 using NFMWorld.DriverInterface;
 using NFMWorld.PluginSystem;

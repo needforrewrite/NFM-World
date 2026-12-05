@@ -20,15 +20,12 @@ public sealed partial class AccountManager
     )
     {
         if (ActiveAccount is not { } account)
-
             return new AssetUploadResult(false, "Sign in from the main menu to publish.", null);
 
         if (!AssetKinds.IsPublishable((byte)kind))
-
             return new AssetUploadResult(false, $"{AssetKinds.Name((byte)kind)} cannot be published.", null);
 
         if (radpack.Length > RadpackLimits.MaxCompressedBytes)
-
             return new AssetUploadResult(false, "The package is too large to publish.", null);
 
         async Task<HttpResponseMessage> SendUploadAsync(string route)
@@ -57,14 +54,12 @@ public sealed partial class AccountManager
             var routeUnavailable = IsPublicationRouteUnavailable(publish);
 
             if (routeUnavailable && !isPublic)
-
                 return new AssetUploadResult(false, "This Archive needs an update before it can publish hidden uploads.", null);
 
             using var legacy = routeUnavailable ? await SendUploadAsync("assets/upload") : null;
             var response = legacy ?? publish;
 
             if (!response.IsSuccessStatusCode)
-
                 return new AssetUploadResult(false, await ReadErrorAsync(response, assetRequest: true), null);
 
             var body = await response.Content.ReadFromJsonAsync(AccountJsonContext.Default.JsonElement);
@@ -74,7 +69,6 @@ public sealed partial class AccountManager
                 : null;
 
             if (body.TryGetProperty("status", out var status) && status.GetString() == "already present")
-
                 return new AssetUploadResult(
                     false,
                     "These bytes are already in the Archive. Select your existing upload to update it.",
@@ -94,33 +88,19 @@ public sealed partial class AccountManager
     }
 
     /// <summary>
-    /// Submits a finished time trial under the signed-in account. The archive re-simulates the
-    /// replay against its own stored stage and car, so the client's number is never the ranking.
+    /// Submits a finished time trial under the signed-in account. The archive derives the stage
+    /// and car keys from the data embedded in the recording and re-simulates it against its own
+    /// matching assets, so the client's number is never the ranking.
     /// </summary>
-    public Task<RequestResult> UploadTimeTrialAsync(
-        byte[] recording,
-        string stageHash,
-        string carHash,
-        string stageName,
-        string carName
-    )
-        => UploadTimeTrialAsync(recording, stageHash, carHash, stageName, carName, ActiveAccount);
+    public Task<RequestResult> UploadTimeTrialAsync(byte[] recording)
+        => UploadTimeTrialAsync(recording, ActiveAccount);
 
-    internal async Task<RequestResult> UploadTimeTrialAsync(
-        byte[] recording,
-        string stageHash,
-        string carHash,
-        string stageName,
-        string carName,
-        Account? account
-    )
+    internal async Task<RequestResult> UploadTimeTrialAsync(byte[] recording, Account? account)
     {
         if (account is null)
-
             return new RequestResult("Sign in to submit a time trial.", false);
 
         if (recording.Length > RadpackLimits.MaxTimeTrialBytes)
-
             return new RequestResult("The recording is too large to submit.", false);
 
         try
@@ -129,10 +109,6 @@ public sealed partial class AccountManager
             var file = new ByteArrayContent(recording);
             file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
             form.Add(file, "file", "run.timetrial");
-            form.Add(new StringContent(stageHash), "stageHash");
-            form.Add(new StringContent(carHash), "carHash");
-            form.Add(new StringContent(stageName), "stageName");
-            form.Add(new StringContent(carName), "carName");
 
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, "tt/upload"))
             {
@@ -143,7 +119,6 @@ public sealed partial class AccountManager
             using var response = await _http.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
-
                 return new RequestResult(await ReadErrorAsync(response), false);
 
             return new RequestResult("Submitted.", true);

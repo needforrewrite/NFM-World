@@ -17,7 +17,6 @@ public class LobbyStateBroadcaster(
         foreach (var (clientIndex, player) in players.All)
         {
             if (!player.IsAuthenticated || player.AccountId <= 0)
-
                 continue;
 
             var packet = BuildSnapshot(player.Id);
@@ -37,7 +36,6 @@ public class LobbyStateBroadcaster(
             // the registry's placeholder name until the handshake finished.
 
             if (!client.IsAuthenticated || client.AccountId <= 0)
-
                 continue;
 
             playerList.Add(

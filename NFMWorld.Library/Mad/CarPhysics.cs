@@ -3,7 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using FixedMathSharp;
-using FixedMathSharp.Utility;
+using FixedMathSharp.Random;
 using Maxine.Extensions.Collections;
 using NFMWorld.PluginSystem;
 using NFMWorldLibrary.Backend;
@@ -148,12 +148,10 @@ public partial class CarPhysics
     internal void RecordDamageSource(int sourceCar)
     {
         if (Wasted || Cntdest > 0)
-
             return;
         sourceCar = _crashContact?.OtherCar ?? sourceCar;
 
         if (sourceCar < 0 || sourceCar == Im)
-
             return;
         LastDamageFrom = sourceCar;
         _hasDamageCredit = true;
@@ -165,7 +163,6 @@ public partial class CarPhysics
     internal void UpdateDamageCredit()
     {
         if (!_hasDamageCredit || Wasted || Cntdest > 0 || DamagePoints >= Stat.Maxmag)
-
             return;
 
         if (++_damageCreditAge >= DamageCreditTimeoutTicks)
@@ -274,6 +271,9 @@ public partial class CarPhysics
 
     [PluginVisible] public fix64 TotalStuntZy;
 
+    private fix64 _tabletopXyOrigin;
+    private fix64 _tabletopZyOrigin;
+
     [PluginVisible] public int TabletopCounter;
     internal CompletedStunt LatestStunt;
     internal bool UsesRemoteStuntFeedback;
@@ -357,7 +357,6 @@ public partial class CarPhysics
     public void TurnYaw(fix64 degrees)
     {
         if (Car is null)
-
             return;
         var yaw = Car.Rotation.Xz.Degrees;
         Car.Rotation = Car.Rotation with
@@ -391,7 +390,6 @@ public partial class CarPhysics
         {
             // The nose is model +Z; ToWorldAxis applies the same transform the wheels use, so
             // this axis cannot disagree with the car's rendered heading.
-
             return ToWorldAxis(fix64.Zero, fix64.Zero, fix64.One);
         }
     }
@@ -454,13 +452,10 @@ public partial class CarPhysics
     private void RecordStageImpact(CollisionShapeRef shape, f64Vector3 impulse, f64Vector3 velocity)
     {
         if (Car is { DamagesStageObjects: false })
-
             return;
         if (shape.Owner is not { DestructionId: >= 0, IsDestroyed: false } obj)
-
             return;
         if (BackendStage.ImpactDamage(impulse) == 0)
-
             return;
         if (!_stageImpacts.TryGetValue(obj.DestructionId, out var previous)
             || impulse.LengthNoOverflow() > previous.Impulse.LengthNoOverflow())
@@ -1192,6 +1187,10 @@ public partial class CarPhysics
 
         if (StuntState == 1)
         {
+            // A bounce keeps the combo, but each takeoff can earn its own tabletop.
+            _tabletopXyOrigin = TotalStuntXy;
+            _tabletopZyOrigin = TotalStuntZy;
+
             var f13 = (Scy[0] + Scy[1] + Scy[2] + Scy[3]) * fix64.Quarter;
 
             for (var i14 = 0; i14 < 4; i14++)
@@ -1417,7 +1416,7 @@ public partial class CarPhysics
                         {
                             if (LeftComponent == 0)
                             {
-                                LeftComponent = 5 * Stat.Airs * _tickRate;
+                                LeftComponent = 5 * Stat.Airs;
                             }
 
                             if (LeftComponent < 20)
@@ -1442,7 +1441,7 @@ public partial class CarPhysics
                         {
                             if (RightComponent == 0)
                             {
-                                RightComponent = 5 * Stat.Airs * _tickRate;
+                                RightComponent = 5 * Stat.Airs;
                             }
 
                             if (RightComponent < 20)
@@ -1467,7 +1466,7 @@ public partial class CarPhysics
                         {
                             if (UpComponent == 0)
                             {
-                                UpComponent = 5 * Stat.Airs * _tickRate;
+                                UpComponent = 5 * Stat.Airs;
                             }
 
                             if (UpComponent < 20)
@@ -1492,7 +1491,7 @@ public partial class CarPhysics
                         {
                             if (DownComponent == 0)
                             {
-                                DownComponent = 5 * Stat.Airs * _tickRate;
+                                DownComponent = 5 * Stat.Airs;
                             }
 
                             if (DownComponent < 20)
@@ -2223,7 +2222,6 @@ public partial class CarPhysics
             for (var i = 0; i < 4; i++)
             {
                 if (nWheelsOnSurface >= 3 && !isWheelGrounded[i])
-
                     continue;
                 wheelpos[used++] = new f64Vector3(wheelx[i], wheely[i] - wheelGround, wheelz[i]);
             }
@@ -2232,13 +2230,13 @@ public partial class CarPhysics
 
             if (used == 3)
             {
-                terrainNormal = f64Vector3.Cross(wheelpos[1] - wheelpos[0], wheelpos[2] - wheelpos[0]).Normal;
+                terrainNormal = f64Vector3.Cross(wheelpos[1] - wheelpos[0], wheelpos[2] - wheelpos[0]).Normalized;
             }
             else
             {
-                var terrainNormal1 = f64Vector3.Cross(wheelpos[1] - wheelpos[0], wheelpos[2] - wheelpos[0]).Normal;
-                var terrainNormal2 = f64Vector3.Cross(wheelpos[3] - wheelpos[1], wheelpos[2] - wheelpos[1]).Normal;
-                terrainNormal = (terrainNormal1 + terrainNormal2).Normal;
+                var terrainNormal1 = f64Vector3.Cross(wheelpos[1] - wheelpos[0], wheelpos[2] - wheelpos[0]).Normalized;
+                var terrainNormal2 = f64Vector3.Cross(wheelpos[3] - wheelpos[1], wheelpos[2] - wheelpos[1]).Normalized;
+                terrainNormal = (terrainNormal1 + terrainNormal2).Normalized;
             }
 
             // Rotation order: Rx(Pxy)·Rz(Pzy)·Ry(Xz) applied to up=(0,-1,0):
@@ -2307,7 +2305,6 @@ public partial class CarPhysics
             var lean = fix64.Abs(a) - 90; // > 0: past vertical, towards 180
 
             if (fix64.Abs(lean) >= 30)
-
                 return angle;
             var away = lean > fix64.Zero ? fix64.One : -fix64.One;
 
@@ -2324,7 +2321,6 @@ public partial class CarPhysics
         )
         {
             if (rest <= fix64.Zero)
-
                 return 180;
             var ratio = UMath.Hypot3(x[a] - x[b], y[a] - y[b], z[a] - z[b]) / rest;
 
@@ -2847,19 +2843,19 @@ public partial class CarPhysics
             {
                 TotalStuntXy += ((RightComponent - LeftComponent) * _tickRate);
 
-                if (fix64.Abs(TotalStuntXy) > 135)
+                if (fix64.Abs(TotalStuntXy) > 135 || fix64.Abs(TotalStuntXy - _tabletopXyOrigin) > 135)
                 {
                     RightTabletop = true;
                 }
 
                 TotalStuntZy += ((UpComponent - DownComponent) * _tickRate);
 
-                if (TotalStuntZy > 135)
+                if (TotalStuntZy > 135 || TotalStuntZy - _tabletopZyOrigin > 135)
                 {
                     ForwardTabletop = true;
                 }
 
-                if (TotalStuntZy < -135)
+                if (TotalStuntZy < -135 || TotalStuntZy - _tabletopZyOrigin < -135)
                 {
                     BackwardsTabletop = true;
                 }
@@ -2982,6 +2978,8 @@ public partial class CarPhysics
                         TotalStuntXy = 0;
                         TotalStuntZy = 0;
                         TotalStuntXz = 0;
+                        _tabletopXyOrigin = 0;
+                        _tabletopZyOrigin = 0;
                         ForwardTabletop = false;
                         RightTabletop = false;
                         BackwardsTabletop = false;
@@ -3002,6 +3000,8 @@ public partial class CarPhysics
                     TotalStuntXy = 0;
                     TotalStuntZy = 0;
                     TotalStuntXz = 0;
+                    _tabletopXyOrigin = 0;
+                    _tabletopZyOrigin = 0;
                     ForwardTabletop = false;
                     RightTabletop = false;
                     BackwardsTabletop = false;
@@ -3134,10 +3134,8 @@ public partial class CarPhysics
     private void GroundScrape(ContO conto, int wheel, fix64 x, fix64 y, fix64 z, fix64 wheelGround, SurfaceType surface)
     {
         if (!BadLanding || surface is not (SurfaceType.Road or SurfaceType.OffTrack))
-
             return;
         if (Scx[wheel] * Scx[wheel] + Scz[wheel] * Scz[wheel] < 3600)
-
             return;
 
         IsGroundScraping = true;
@@ -3190,7 +3188,6 @@ public partial class CarPhysics
                 foreach (var collidable in stage.RetrievePointCollidables(wheelx[k], wheelz[k]))
                 {
                     if (collidable.Owner is { IsDestroyed: true })
-
                         continue;
 
                     if (collidable.TryGetValue(out ShapeMesh boxMesh))
@@ -3209,7 +3206,6 @@ public partial class CarPhysics
                             var p2 = collisionMesh.Vertices[collisionMesh.Indices[i + 2]];
 
                             if (!TriangleMesh.PointInTriangleAABB(collisionMesh.Aabb[i / 3], localPosition))
-
                                 continue;
 
                             var edge1 = p1 - p0;
@@ -3219,7 +3215,6 @@ public partial class CarPhysics
                             var floatLength = normal.LengthNoOverflow();
 
                             if (floatLength < (fix64)1e-3f)
-
                                 continue; // degenerate triangle
                             var normalizedNormal = new f64Vector3(
                                 normal.X / floatLength,
@@ -3581,7 +3576,6 @@ public partial class CarPhysics
         foreach (var (id, impact) in _stageImpacts)
         {
             if (_lastStageImpact.TryGetValue(id, out var last) && _stageCollisionTick - last < Physics.TargetTps / 5)
-
                 continue;
             _lastStageImpact[id] = _stageCollisionTick;
             stage.ReportObjectHit(Im, impact);
@@ -3897,7 +3891,6 @@ public partial class CarPhysics
         _stageCollisionTick = 0;
 
         if (DepartureReason.HasValue)
-
             return;
         ResetDamageCredit();
         Cn = i;
@@ -3952,6 +3945,8 @@ public partial class CarPhysics
         TotalStuntXy = 0;
         TotalStuntZy = 0;
         TotalStuntXz = 0;
+        _tabletopXyOrigin = 0;
+        _tabletopZyOrigin = 0;
         RightTabletop = false;
         ForwardTabletop = false;
         BackwardsTabletop = false;
@@ -4011,7 +4006,6 @@ public partial class CarPhysics
     public void FinishedFix()
     {
         if (DepartureReason.HasValue)
-
             return;
         ResetDamageCredit();
         RoofDamage = 0;

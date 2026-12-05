@@ -31,18 +31,14 @@ public static class PauseMenuView
     public static bool HandleKeyPressed(Node? node, Key key)
     {
         if (node is null || node is Component { IsDisplayed: false })
-
             return false;
         if (node is InputView menu)
-
             return menu.HandleKey(key);
 
         foreach (var child in node.VisualChildren)
 
             if (HandleKeyPressed(child, key))
-
                 return true;
-
         return false;
     }
 
@@ -85,7 +81,6 @@ public static class PauseMenuView
         bool HandleKey(Key key)
         {
             if (page.Value == Page.Settings)
-
                 return true;
             var count = page.Value == Page.Menu ? items.Count : 2;
 
@@ -103,7 +98,6 @@ public static class PauseMenuView
                 else
                     Open(Page.Menu);
             }
-
             return true;
         }
 
@@ -178,7 +172,6 @@ public static class PauseMenuView
                 }
             )
         );
-
         return root;
     }
 
@@ -306,7 +299,6 @@ public static class PauseMenuView
             e.StopPropagation();
 
             if (e.Button != MouseButton.Primary)
-
                 return;
             selected.Value = index;
             activate();

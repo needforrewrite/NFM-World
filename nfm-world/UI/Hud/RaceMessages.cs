@@ -47,7 +47,6 @@ public sealed class RaceMessages : Component
     protected override void RenderContent(Vector2 position, Vector2 size)
     {
         if (_race.IsPreview || _race is UiState.RaceState state && state.Finished.Value && state.ResultTitle.Value is not null)
-
             return;
         var now = Stopwatch.GetTimestamp();
         var dt = Math.Clamp((float)Stopwatch.GetElapsedTime(_lastFrame, now).TotalSeconds, 0, 0.1f);
@@ -62,12 +61,10 @@ public sealed class RaceMessages : Component
     private void DrawLine(HudMessage? message, float top, Vector2 position, Vector2 size)
     {
         if (message is not { } value)
-
             return;
         var scale = MathF.Min(size.X / 960, size.Y / 540);
 
         if (scale <= 0)
-
             return;
 
         var font = new Font(FontFamily.NotoSans, FontStyle.Bold, 16 * scale);
@@ -97,7 +94,6 @@ public sealed class RaceMessages : Component
         };
 
         if (!SettingsMenu.HudFlash)
-
             return colour;
 
         return (int)(_clock * BlinkHz) % 2 == 0

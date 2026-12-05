@@ -81,7 +81,6 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
             _uniforms = new byte[size];
 
         if (ReferenceEquals(_pipeline, webGpu))
-
             return;
 
         _pipeline = webGpu;
@@ -106,7 +105,6 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
         // A negative slot is a uniform the compiler dropped; the generated wrappers no-op on it.
 
         if (slot < 0)
-
             return;
 
         if (slot + value.Length > _uniforms.Length)
@@ -135,7 +133,6 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
         foreach (var uniform in pipeline.Reflection.Uniforms)
         {
             if (uniform.Offset == offset)
-
                 return uniform.Type == Shaders.UniformType.Matrix4x4;
         }
 
@@ -189,7 +186,6 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
         var webGpu = (WebGpuRenderTarget?)target;
 
         if (ReferenceEquals(_target, webGpu))
-
             return;
 
         // A clear belongs to the attachments it was issued against, so it has to be consumed before
@@ -222,7 +218,6 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
     public void Clear(ClearOptions options, ColorRgba color, float depth = 1f, int stencil = 0)
     {
         if (options == ClearOptions.None)
-
             return;
 
         // WebGPU expresses a clear as the load operation of a pass, so it is remembered and folded
@@ -243,7 +238,6 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
     public void UpdateBuffer(IBuffer buffer, ReadOnlySpan<byte> data, int offsetBytes = 0)
     {
         if (data.IsEmpty)
-
             return;
 
         // Through the staging ring rather than a queue write: this lands mid-frame and has to stay
@@ -272,7 +266,6 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
     public void UpdateTexture(ITexture texture, int x, int y, int width, int height, ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
-
             return;
 
         var webGpu = (WebGpuTexture)texture;
@@ -440,7 +433,6 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
     private void EnsurePass()
     {
         if (_pass is not null)
-
             return;
 
         var colorFormat = Wg.TextureFormat.Undefined;
@@ -560,7 +552,6 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
     private void FlushPendingClear()
     {
         if (_pendingClear == ClearOptions.None)
-
             return;
 
         EnsurePass();
@@ -570,7 +561,6 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
     private void EndPass()
     {
         if (_pass is null)
-
             return;
 
         _device.Api.RenderPassEncoderEnd(_pass);
@@ -587,7 +577,6 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
     private void ApplyViewportAndScissor()
     {
         if (_pass is null)
-
             return;
 
         var width = _target?.Color.Width ?? _swapchain.Width;
@@ -613,7 +602,6 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
     private void ApplyScissor()
     {
         if (_pass is null)
-
             return;
 
         var width = _target?.Color.Width ?? _swapchain.Width;

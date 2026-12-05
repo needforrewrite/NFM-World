@@ -54,7 +54,6 @@ internal sealed class MyContentController : IDisposable
         }
 
         if (FocusManager.FocusedNode is TextInput or TextArea)
-
             return;
 
         switch (key)
@@ -114,7 +113,6 @@ internal sealed class MyContentController : IDisposable
         var count = state.Items.Value.Count;
 
         if (count == 0)
-
             return;
 
         state.Cursor.Value = (Math.Clamp(state.Cursor.Value, 0, count - 1) + delta + count) % count;
@@ -143,7 +141,6 @@ internal sealed class MyContentController : IDisposable
             await LoadingWork.NextFrame;
 
             if (_disposed || generation != _generation)
-
                 return;
 
             state.Items.Value = items;

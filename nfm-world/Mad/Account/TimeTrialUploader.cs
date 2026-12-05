@@ -14,9 +14,8 @@ namespace NFMWorld.Accounts;
 /// </summary>
 /// <remarks>
 /// The recording is copied and written before any network work, so leaving the race, an expired
-/// session or a restart never loses a legitimate finish. Content is identified by the canonical
-/// hash of the exact stage and car the recording carries; unpublished custom content stays local
-/// and is marked <c>publish-required</c> rather than uploaded under a guessed identity.
+/// session or a restart never loses a legitimate finish. The archive derives the stage and car
+/// gameplay keys from the data embedded in the recording, so the upload is the recording alone.
 /// </remarks>
 public static class TimeTrialUploader
 {
@@ -24,12 +23,6 @@ public static class TimeTrialUploader
     private static readonly SerialWorkQueue LocalWork = new();
 
     private sealed record Prepared(PendingSubmission? Submission, byte[] Recording, string? Error = null);
-
-    private static readonly Lazy<ArchiveContentClient> Content =
-        new(() => new ArchiveContentClient(ArchiveEndpoint.Url));
-
-    private static readonly Lazy<IReadOnlyList<StockPackage>> Stock =
-        new(() => StockCatalog.Build(AppContext.BaseDirectory, includeTextStages: true));
 
     private static bool _recovered;
 
@@ -78,29 +71,13 @@ public static class TimeTrialUploader
             return new Prepared(null, [], "That recording could not be read.");
         }
 
-        // Archive content is named by the hash of its stored bytes; only local stock content
-        // needs the canonical package hashed here. Packing an archive stage first changes its
-        // hash, so the upload could never be found by the replay that ran on it.
-        var stageHash = TimeTrialIdentity.Resolve(
-            replay.StageName,
-            replay.StageData is { } stage ? () => StockCatalog.PackageStage(replay.StageName, stage) : null
-        );
-        var carHash = TimeTrialIdentity.ResolveCar(
-            replay.CarName,
-            replay.CarData,
-            FindStockCar(replay.CarName)
-        );
-
         var submission = TimeTrialSubmissions.Record(
             completion,
-            stageHash,
-            carHash,
             account?.Username,
             account is null ? "pending" : "preparing"
         );
 
         if (submission is null)
-
             return new Prepared(null, [], "The submission queue is full. The recording is still saved locally.");
 
         return new Prepared(submission, completion.Recording);
@@ -155,12 +132,10 @@ public static class TimeTrialUploader
                 var replay = SavedTimeTrial.Load(recording);
 
                 if (replay is null)
-
                     return new Prepared(null, [], "That recording could not be read.");
                 var existing = TimeTrialSubmissions.FindRecording(TimeTrialSubmissions.List(), recording);
 
                 if (existing is not null)
-
                     return new Prepared(existing, recording);
 
                 return Prepare(
@@ -210,7 +185,6 @@ public static class TimeTrialUploader
         try
         {
             if (TimeTrialSubmissions.ReadRecording(submission) is null)
-
                 return new RequestResult("This recording is no longer saved locally.", false);
 
             if (account is null)
@@ -232,60 +206,7 @@ public static class TimeTrialUploader
                 );
             }
 
-            var stockCar = FindStockCar(submission.CarName);
-            if (stockCar is not null && submission.CarHash != stockCar.Hash
-                && SavedTimeTrial.Load(recording) is { } replay && replay.CarName == submission.CarName
-                && TimeTrialIdentity.ResolveCar(replay.CarName, replay.CarData, stockCar) == stockCar.Hash)
-                submission.CarHash = stockCar.Hash;
-
-            if (submission.StageHash is not { } stageHash || submission.CarHash is not { } carHash)
-            {
-                return Finish(
-                    submission,
-                    "publish-required",
-                    "This recording has no stage or car content identity. Its content must be published before uploading.",
-                    false
-                );
-            }
-
-            try
-            {
-                var stock = Stock.Value;
-                var stageIsStock = stock.Any(
-                    p => p.Kind == AssetKind.Stage && p.Id == submission.StageName && p.Hash == stageHash
-                );
-                var carIsStock = stockCar?.Hash == carHash;
-                var stage = stageIsStock ? null : await Content.Value.MetadataAsync(stageHash, CancellationToken.None)
-                    .ConfigureAwait(false);
-                var car = carIsStock ? null : await Content.Value.MetadataAsync(carHash, CancellationToken.None)
-                    .ConfigureAwait(false);
-
-                if ((!stageIsStock && stage is null) || (!carIsStock && car is null))
-                {
-                    var missing = !stageIsStock
-                                  && stage is null ? $"stage '{submission.StageName}'" : $"car '{submission.CarName}'";
-
-                    return Finish(
-                        submission,
-                        "publish-required",
-                        $"The custom {missing} is not available at {ArchiveEndpoint.Url}. Publish the matching content first.",
-                        false
-                    );
-                }
-            }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
-            {
-                return Finish(submission, "pending", $"Archive metadata request failed: {ex.Message}", false);
-            }
-
-            var result = await GameSparker.AccountManager.UploadTimeTrialAsync(
-                recording,
-                stageHash,
-                carHash,
-                submission.StageName,
-                submission.CarName,
-                account
-            ).ConfigureAwait(false);
+            var result = await GameSparker.AccountManager.UploadTimeTrialAsync(recording, account).ConfigureAwait(false);
 
             return Finish(
                 submission,
@@ -298,27 +219,6 @@ public static class TimeTrialUploader
         {
             Gate.Release();
         }
-    }
-
-    private static StockPackage? FindStockCar(string identity)
-    {
-        if (ContentHashes.TryResolve(identity, out _))
-
-            return null;
-
-        if (!OperatingSystem.IsBrowser())
-
-            return Stock.Value.FirstOrDefault(package => package.Kind == AssetKind.Car && package.Id == identity);
-
-        if (!MultiplayerContentPolicy.IsStockCar(identity)
-            || !BackendGameSparker.CarRads.Contains(identity["nfmm/".Length..], StringComparer.Ordinal)
-            || BackendGameSparker.GetCar(identity).Rad is not { } car)
-
-            return null;
-
-        var bytes = StockCatalog.PackageModel(AssetKind.Car, identity, car);
-
-        return new StockPackage(identity, AssetKind.Car, bytes, ContentHashes.Of(bytes), bytes.Length);
     }
 
     private static RequestResult Finish(PendingSubmission submission, string status, string message, bool success)

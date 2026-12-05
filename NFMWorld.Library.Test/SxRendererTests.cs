@@ -60,12 +60,12 @@ public class SxRendererTests
         var writes = 0;
 
         var mounted = Renderer.Mount(() => Sx.View(() =>
-            {
-                writes++;
+                {
+                    writes++;
 
-                return Sx.Styles(borderColor: active.Value ? new Maxine.Extensions.Mathematics.Color(79, 195, 247) : null);
-            }
-        )
+                    return Sx.Styles(borderColor: active.Value ? new Maxine.Extensions.Mathematics.Color(79, 195, 247) : null);
+                }
+            )
         );
 
         var afterMount = writes;
@@ -86,12 +86,12 @@ public class SxRendererTests
         var mounted = Renderer.Mount(() => Sx.For(
                 () => items.Value,
                 (item, _) =>
-            {
-                built.Add(item);
+                {
+                    built.Add(item);
 
-                return Sx.Text(text: () => item);
-            }
-        )
+                    return Sx.Text(text: () => item);
+                }
+            )
         );
 
         Assert.AreEqual(3, built.Count);
@@ -162,11 +162,11 @@ public class SxRendererTests
 
         using var mounted = Renderer.Mount(() => Sx.For(
                 each: () =>
-            {
-                reads++;
+                {
+                    reads++;
 
-                return items.Value;
-            },
+                    return items.Value;
+                },
                 row: (item, _) => Sx.Text(text: () => item)
             )
         );
@@ -428,11 +428,11 @@ public class SxRendererTests
         var mounted = Renderer.Mount(() => Sx.Show(
                 () => visible.Value,
                 () =>
-            {
-                mounts++;
+                {
+                    mounts++;
 
-                return Sx.Text(text: () => "on");
-            },
+                    return Sx.Text(text: () => "on");
+                },
                 () => Sx.Text(text: () => "off")
             )
         );
@@ -631,19 +631,19 @@ public class SxRendererTests
         );
 
         using var mounted = Renderer.Mount(() => Dialog(() =>
-            {
-                factoryRuns++;
-                control = Sx.Text(text: () =>
-                    {
-                        effectRuns++;
+                {
+                    factoryRuns++;
+                    control = Sx.Text(text: () =>
+                        {
+                            effectRuns++;
 
-                        return probe.Value.ToString();
-                    }
-                );
+                            return probe.Value.ToString();
+                        }
+                    );
 
-                return [control];
-            }
-        )
+                    return [control];
+                }
+            )
         );
         Renderer.Flush();
 
@@ -706,16 +706,17 @@ public class SxRendererTests
 
         using var mounted = Renderer.Mount(() => Sx.Show(
                 () => menu.Value is not null,
-                () => Sx.View(children: (Func<object?>)(() => rows = Sx.View(
-                    style: () => Sx.Styles(flexDirection: FlexDirection.Column),
-                    children: menu.Value switch
+                () => Sx.View(
+                    children: (Func<object?>)(() => rows = Sx.View(
+                        style: () => Sx.Styles(flexDirection: FlexDirection.Column),
+                        children: menu.Value switch
                 {
                     "File" => new object[] { Action("New"), Action("Open") },
                     "Edit" => new object[] { Action("Undo") },
                     _ => new object[] { Action("Top down") }
                 }
-                ))
-            )
+                    ))
+                )
             )
         );
 
@@ -951,7 +952,8 @@ public class SxRendererTests
         var probe = new Signal<int>(0);
         var builds = 0;
         var runs = 0;
-        using var mounted = Renderer.Mount(() => Sx.View(children:
+        using var mounted = Renderer.Mount(() => Sx.View(
+                children:
         [
             (Func<object?>)(() =>
             {

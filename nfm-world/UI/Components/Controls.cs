@@ -137,7 +137,6 @@ public static class Controls
             public bool SetOption(int index, string option, bool selected)
             {
                 if (_index == index && _selected == selected)
-
                     return false;
 
                 if (_index != index)
@@ -186,7 +185,6 @@ public static class Controls
                         for (Node? current = target; current != null; current = current.VisualParent)
 
                             if (ReferenceEquals(current, dropdown))
-
                                 return true;
 
                         return false;
@@ -282,10 +280,8 @@ public static class Controls
             key =>
             {
                 if (key is not (Key.Enter or Key.Space or Key.Left or Key.Right))
-
                     return false;
                 if (key == Key.Left && !checkedValue() || key == Key.Right && checkedValue())
-
                     return true;
                 onToggle();
 
@@ -341,7 +337,6 @@ public static class Controls
         void SetFromPointer(MouseEvent e)
         {
             if (row is null)
-
                 return;
 
             // Always re-read: the node is laid out before any press can reach it, but its
@@ -349,7 +344,6 @@ public static class Controls
             var width = TrackWidth();
 
             if (width <= 0)
-
                 return;
 
             var local = (e.Position.X - row.LayoutPaddingPosition.X - (thumbWidth / 2)) / width;
@@ -437,16 +431,13 @@ public static class Controls
             );
 
         // The row is positioned, so it is the containing block for the track and thumb.
-
         return KeyboardNavigation.Bind(
             row,
             key =>
             {
                 if (key is Key.Enter or Key.Space)
-
                     return true;
                 if (key is not (Key.Left or Key.Right or Key.Home or Key.End))
-
                     return false;
                 var upper = Math.Max(min, max());
                 var next = key == Key.Home ? min
@@ -498,7 +489,6 @@ public static class Controls
             }
 
             if (root == null)
-
                 return;
 
             openOptions = options().ToArray();

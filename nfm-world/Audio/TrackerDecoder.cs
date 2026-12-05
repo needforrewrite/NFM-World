@@ -94,7 +94,6 @@ public static unsafe class TrackerDecoder
                     );
 
                     if (framesRead == 0)
-
                         break; // end of module
 
                     totalFramesRead += framesRead;

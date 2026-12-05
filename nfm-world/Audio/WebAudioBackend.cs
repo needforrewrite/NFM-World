@@ -5,6 +5,7 @@
 // same file compiles for the desktop head (this project is shared), where every call is a no-op and
 // the FAudio classes are used, so the browser-only pieces sit behind WEB_AUDIO.
 
+using System.Diagnostics;
 using NFMWorld.DriverInterface.DriverInterface;
 #if WEB_AUDIO
 using Maxine.Extensions.Collections;
@@ -27,6 +28,9 @@ public static partial class WebAudioBackend
     internal static int CreateBuffer(ReadOnlySpan<byte> pcm16, int sampleRate, int channels) => 0;
 
     internal static Task<int> DecodeAudioAsync(byte[] encoded) => Task.FromResult(0);
+    internal static Task<float> MeasureMusicGainAsync(int buffer) => Task.FromResult(1f);
+    internal static double GetBufferDuration(int buffer) => 0;
+    internal static double GetSourcePlaybackPosition(int source) => 0;
     internal static int StartBuffer(int buffer, double volume, double rate, bool loop) => 0;
     internal static int StartBufferAt(int buffer, double volume, double rate, bool loop, double offset) => 0;
 
@@ -117,7 +121,6 @@ public static partial class WebAudioBackend
     internal static int CreateBuffer(ReadOnlySpan<byte> pcm16, int sampleRate, int channels)
     {
         if (pcm16.IsEmpty)
-
             return 0;
 
         return CreateBufferNative(pcm16.ToArray(), sampleRate, channels);
@@ -143,12 +146,44 @@ public static partial class WebAudioBackend
     [JSImport("decodedPcm16", Module)]
     private static partial byte[] DecodedPcm16(int buffer);
 
+    [JSImport("decodedFloatFrames", Module)]
+    private static partial byte[] DecodedFloatFrames(int buffer, int startFrame, int frameCount);
+
+    internal static async Task<float> MeasureMusicGainAsync(int buffer)
+    {
+        var sampleRate = DecodedSampleRate(buffer);
+        var channels = DecodedChannels(buffer);
+
+        if (sampleRate <= 0 || channels <= 0)
+            return 1f;
+
+        const int framesPerChunk = 16384;
+        var loudness = new MusicLoudness(sampleRate, channels);
+        var timer = Stopwatch.StartNew();
+
+        for (var startFrame = 0;; startFrame += framesPerChunk)
+        {
+            var pcm = DecodedFloatFrames(buffer, startFrame, framesPerChunk);
+            loudness.AddFloatPcm(pcm);
+
+            if (pcm.Length < framesPerChunk * channels * sizeof(float))
+                break;
+
+            if (timer.ElapsedMilliseconds >= 4)
+            {
+                await LoadingWork.NextFrame;
+                timer.Restart();
+            }
+        }
+
+        return loudness.GetGain();
+    }
+
     internal static async Task<DecodeResult> DecodeTrackForUploadAsync(byte[] encoded)
     {
         var buffer = await DecodeAudioNative(encoded);
 
         if (buffer == 0)
-
             throw new InvalidDataException("The browser could not decode the soundtrack.");
 
         try
@@ -157,7 +192,6 @@ public static partial class WebAudioBackend
             var pcm = DecodedPcm16(buffer);
 
             if (pcm.Length == 0 || channels is < 1 or > 2)
-
                 throw new InvalidDataException("The soundtrack must have one or two audio channels.");
             var samples = SafeArrayPool<byte>.Shared.Rent(pcm.Length);
             pcm.CopyTo(samples.AsSpan(0, pcm.Length));
@@ -172,6 +206,12 @@ public static partial class WebAudioBackend
 
     [JSImport("startBuffer", Module)]
     internal static partial int StartBuffer(int buffer, double volume, double rate, bool loop);
+
+    [JSImport("bufferDuration", Module)]
+    internal static partial double GetBufferDuration(int buffer);
+
+    [JSImport("sourcePlaybackPosition", Module)]
+    internal static partial double GetSourcePlaybackPosition(int source);
 
     /// <summary>Starts <paramref name="buffer"/> after <paramref name="offset"/> seconds, so a
     /// looping track can be started at the point it should already be at.</summary>
@@ -239,7 +279,6 @@ public sealed class WebAudioSoundClip : ISoundClip
         public void Release()
         {
             if (--Users != 0)
-
                 return;
             WebAudioBackend.ReleaseBuffer(Buffer);
             if (MonoBuffer != Buffer)
@@ -302,7 +341,6 @@ public sealed class WebAudioSoundClip : ISoundClip
     public void SetPosition(Vector3 position)
     {
         if (!SpatialAudio.Finite(position))
-
             return;
         _position = position;
     }
@@ -310,7 +348,6 @@ public sealed class WebAudioSoundClip : ISoundClip
     public void Dispose()
     {
         if (_disposed)
-
             return;
         _disposed = true;
         Stop();
@@ -320,7 +357,6 @@ public sealed class WebAudioSoundClip : ISoundClip
     private void ApplySpatial()
     {
         if (_source == 0 || !_spatial)
-
             return;
         var position = _loop || _followPosition ? _position : _playPosition;
         WebAudioBackend.SetSourcePosition(_source, position.X, position.Y, position.Z);
@@ -366,7 +402,6 @@ public sealed class WebAudioSoundClip : ISoundClip
         Active.Remove(this);
 
         if (_source == 0)
-
             return;
         WebAudioBackend.StopSource(_source);
         _source = 0;
@@ -384,18 +419,15 @@ public sealed class WebAudioSoundClip : ISoundClip
     private void Start(bool loop)
     {
         if (_disposed)
-
             return;
         Stop();
 
         if (Buffer == 0)
-
             return;
         _loop = loop;
         _playPosition = _position;
 
         if (_spatial && !loop && SpatialAudio.Gain(_playPosition) <= 0)
-
             return;
 
         var source = WebAudioBackend.StartBuffer(Buffer, _spatial ? 0 : SoundEffects.Volume, 1.0, loop);
@@ -413,35 +445,17 @@ public sealed class WebAudioSoundClip : ISoundClip
 }
 
 /// <summary>A music track played through Web Audio. Replaces <c>FaudioMusic</c>.</summary>
-public sealed class WebAudioMusic : IRadicalMusic
+public sealed class WebAudioMusic : ISeekableMusic
 {
     private readonly int _buffer;
+    private readonly float _normalizationGain = 1f;
 
     private int _source;
-    private float _volume = 0.8f;
+    private float _volume = IRadicalMusic.CurrentVolume;
     private double _rate = 1.0;
+    private double _offsetSeconds;
     private bool _paused;
     private bool _disposed;
-
-    /// <summary>
-    /// Decodes a track from a stream the caller already opened - the music archive is fetched
-    /// asynchronously, so the bytes are in hand before this is constructed.
-    /// </summary>
-    public WebAudioMusic(Stream stream, string extension, double tempomul)
-    {
-        using var decoded = AudioDecoder.DecodeTrack(stream, extension);
-
-        // The tempo change is applied by the source node's rate, which shifts pitch as well. The
-        // desktop backend time-stretches instead, but that would decode-and-process a minute-long
-        // track on the page's only thread; every shipped track uses 1.0.
-        _rate = tempomul;
-
-        _buffer = WebAudioBackend.CreateBuffer(
-            decoded.PcmData.AsSpan(0, decoded.PcmData.Count),
-            decoded.SampleRate,
-            (int)decoded.Channels
-        );
-    }
 
     /// <summary>An unplayable instance, for a track that could not be loaded - every call is a
     /// no-op, matching <c>FaudioMusic</c>'s failure state.</summary>
@@ -451,49 +465,118 @@ public sealed class WebAudioMusic : IRadicalMusic
     /// the page and arrive as a ready AudioBuffer handle.</summary>
     public static async Task<WebAudioMusic> LoadAsync(Stream stream, string extension, double tempomul)
     {
-        if (extension.TrimStart('.').ToLowerInvariant() is not ("opus" or "ogg" or "oga"))
+        if (AudioDecoder.IsTrackContainer(extension))
+        {
+            using var track = AudioDecoder.OpenContainedTrack(stream, out var innerExtension);
 
-            return new WebAudioMusic(stream, extension, tempomul);
+            return await LoadAsync(track, innerExtension, tempomul);
+        }
+
+        if (extension.TrimStart('.').ToLowerInvariant() is not ("opus" or "ogg" or "oga"))
+            return await LoadPcmAsync(stream, extension, tempomul);
 
         using var encoded = new MemoryStream();
         stream.CopyTo(encoded);
         var buffer = await WebAudioBackend.DecodeAudioAsync(encoded.ToArray());
 
-        return buffer == 0 ? new WebAudioMusic() : new WebAudioMusic(buffer, tempomul);
+        if (buffer == 0)
+            return new WebAudioMusic();
+
+        try
+        {
+            var gain = await WebAudioBackend.MeasureMusicGainAsync(buffer);
+
+            return new WebAudioMusic(buffer, tempomul, gain);
+        }
+        catch
+        {
+            WebAudioBackend.ReleaseBuffer(buffer);
+
+            throw;
+        }
     }
 
-    private WebAudioMusic(int buffer, double tempomul)
+    private static async Task<WebAudioMusic> LoadPcmAsync(Stream stream, string extension, double tempomul)
+    {
+        using var decoded = AudioDecoder.DecodeTrack(stream, extension);
+        var channels = (int)decoded.Channels;
+        var loudness = new MusicLoudness(decoded.SampleRate, channels);
+        int chunkBytes = 16384 * channels * sizeof(short);
+        var timer = Stopwatch.StartNew();
+
+        for (var offset = 0; offset < decoded.PcmData.Count; offset += chunkBytes)
+        {
+            var count = Math.Min(chunkBytes, decoded.PcmData.Count - offset);
+            loudness.AddPcm16(decoded.PcmData.AsSpan(offset, count));
+
+            if (offset + count < decoded.PcmData.Count && timer.ElapsedMilliseconds >= 4)
+            {
+                await LoadingWork.NextFrame;
+                timer.Restart();
+            }
+        }
+
+        var buffer = WebAudioBackend.CreateBuffer(decoded.PcmData.AsSpan(0, decoded.PcmData.Count), decoded.SampleRate, channels);
+
+        return new WebAudioMusic(buffer, tempomul, loudness.GetGain());
+    }
+
+    private WebAudioMusic(int buffer, double tempomul, float normalizationGain)
     {
         _buffer = buffer;
+        _normalizationGain = normalizationGain;
         _rate = tempomul;
+        DurationSeconds = WebAudioBackend.GetBufferDuration(buffer);
     }
+
+    public double DurationSeconds { get; }
+    public double PositionSeconds => _source == 0 ? _offsetSeconds : WebAudioBackend.GetSourcePlaybackPosition(_source);
 
     public void Play()
     {
         if (_disposed || _buffer == 0)
-
             return;
 
         StopSource();
-        _source = WebAudioBackend.StartBuffer(_buffer, _volume, _rate, loop: true);
+        _offsetSeconds = 0;
         _paused = false;
+        StartSource();
     }
 
     public void SetPaused(bool paused)
     {
-        if (_disposed || _source == 0 || _paused == paused)
-
+        if (_disposed || _buffer == 0 || _paused == paused)
             return;
 
-        WebAudioBackend.SetSourcePaused(_source, paused);
         _paused = paused;
+
+        if (paused)
+        {
+            _offsetSeconds = PositionSeconds;
+            StopSource();
+        }
+        else
+        {
+            StartSource();
+        }
+    }
+
+    public void Seek(double seconds)
+    {
+        if (_disposed || DurationSeconds <= 0 || !double.IsFinite(seconds))
+            return;
+
+        _offsetSeconds = Math.Clamp(seconds, 0, Math.BitDecrement(DurationSeconds));
+        StopSource();
+        if (!_paused)
+            StartSource();
     }
 
     public void SetVolume(float vol)
     {
         _volume = vol;
         if (_source != 0)
-            WebAudioBackend.SetSourceVolume(_source, vol);
+            WebAudioBackend.SetSourceVolume(_source, _volume * _normalizationGain);
     }
 
     public float GetVolume() => _volume;
@@ -508,7 +591,6 @@ public sealed class WebAudioMusic : IRadicalMusic
     public void Dispose()
     {
         if (_disposed)
-
             return;
         _disposed = true;
         StopSource();
@@ -516,10 +598,18 @@ public sealed class WebAudioMusic : IRadicalMusic
             WebAudioBackend.ReleaseBuffer(_buffer);
     }
 
+    private void StartSource()
+        => _source = WebAudioBackend.StartBufferAt(
+            _buffer,
+            _volume * _normalizationGain,
+            _rate,
+            loop: true,
+            offset: _offsetSeconds
+        );
+
     private void StopSource()
     {
         if (_source == 0)
-
             return;
         WebAudioBackend.StopSource(_source);
         _source = 0;

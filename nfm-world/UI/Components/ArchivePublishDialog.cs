@@ -42,7 +42,6 @@ internal sealed class ArchivePublishDialog
     )
     {
         if (IsOpen)
-
             return;
         var document = new Document(kind, name, GameSparker.AccountManager.ActiveAccount, publish, export);
         _uploads.Value = [];
@@ -282,7 +281,6 @@ internal sealed class ArchivePublishDialog
     private void Select(Document document, OwnedAsset? asset)
     {
         if (_busy.Value)
-
             return;
         _targetId.Value = asset?.Id;
         _name.Value = asset?.Name ?? document.Name;
@@ -297,7 +295,6 @@ internal sealed class ArchivePublishDialog
             || _loading.Value
             || _busy.Value
             || document.Account.Token != GameSparker.AccountManager.ActiveAccount?.Token)
-
             return;
         _loading.Value = true;
         _listError.Value = "";
@@ -316,7 +313,6 @@ internal sealed class ArchivePublishDialog
         await LoadingWork.NextFrame;
 
         if (!ReferenceEquals(_document.Value, document))
-
             return;
         _loading.Value = false;
         _listError.Value = error ?? "";
@@ -331,7 +327,6 @@ internal sealed class ArchivePublishDialog
         await LoadingWork.NextFrame;
 
         if (request != _uploadLimitRequest || !ReferenceEquals(_document.Value, document))
-
             return;
 
         _uploadLimit.Value = limit is { } bytes
@@ -342,7 +337,6 @@ internal sealed class ArchivePublishDialog
     private async Task SubmitAsync(Document document)
     {
         if (_busy.Value || _loading.Value || document.Account is null)
-
             return;
 
         if (document.Account.Token != GameSparker.AccountManager.ActiveAccount?.Token)
@@ -388,7 +382,6 @@ internal sealed class ArchivePublishDialog
         _ = RefreshUploadLimitAsync(document);
 
         if (!result.Success)
-
             return;
 
         await RefreshAsync(document);
@@ -407,7 +400,6 @@ internal sealed class ArchivePublishDialog
     private void Export(Document document)
     {
         if (_busy.Value || document.Export is null)
-
             return;
         var name = _name.Value.Trim();
         var path = document.Export(name.Length > 0 ? name : document.Name);

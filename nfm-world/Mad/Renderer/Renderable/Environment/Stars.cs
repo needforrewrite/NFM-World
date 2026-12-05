@@ -71,7 +71,6 @@ internal sealed class Stars : IDisposable
     public void Render(ICommandBuffer cb, Camera camera)
     {
         if (camera.Width <= 0 || camera.Height <= 0)
-
             return;
 
         var view = camera.ViewMatrix;
@@ -86,13 +85,11 @@ internal sealed class Stars : IDisposable
             var clip = Vector4.Transform(new Vector4(star.Position, 1), viewProjection);
 
             if (clip.W <= 0)
-
                 continue;
             var x = clip.X / clip.W;
             var y = clip.Y / clip.W;
 
             if (x < -1 || x > 1 || y < -1 || y > 1)
-
                 continue;
 
             var core = Vector3.Lerp(star.Tint, Vector3.One, 0.5f);
@@ -104,7 +101,6 @@ internal sealed class Stars : IDisposable
         }
 
         if (_vertexCount == 0)
-
             return;
         cb.SetPipeline(_pipeline);
         cb.UpdateBuffer(_vertexBuffer, MemoryMarshal.AsBytes(_vertices.AsSpan(0, _vertexCount)));
@@ -134,7 +130,6 @@ internal sealed class Stars : IDisposable
                 AddVertex(camera, center + b * outer, outerColor);
 
                 if (ring == 0)
-
                     continue;
                 AddVertex(camera, center + a * inner, innerColor);
                 AddVertex(camera, center + b * outer, outerColor);

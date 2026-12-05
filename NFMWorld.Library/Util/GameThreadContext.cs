@@ -40,7 +40,6 @@ public class GameThreadContext : SynchronizationContext
         protected override IEnumerable<Task>? GetScheduledTasks()
         {
             // We cannot access the tasks in the ConcurrentQueue when other threads are frozen.
-
             return null;
         }
 

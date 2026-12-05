@@ -60,13 +60,12 @@ public class DesktopUpdaterTests
         Assert.ThrowsExactly<IOException>(() => fixture.Apply(
                 next,
                 path =>
-            {
-                if (path == InstallLayout.Manifest)
-
-                    throw new IOException("Injected write failure");
-            },
-            (stage, done, total) => progress.Add((stage, done, total))
-        )
+                {
+                    if (path == InstallLayout.Manifest)
+                        throw new IOException("Injected write failure");
+                },
+                (stage, done, total) => progress.Add((stage, done, total))
+            )
         );
         Assert.AreEqual(InstallStage.RestoringFiles, progress[^1].Stage);
         Assert.IsTrue(progress[^1].Done > 0);
@@ -213,23 +212,24 @@ public class DesktopUpdaterTests
         Assert.AreEqual("old binary", fixture.Read("NFMWorld.exe"));
     }
 
-    private static HttpClient ReleaseClient(string tag, bool draft, bool prerelease) => new(new Handler(_ => new StringContent(
-            JsonSerializer.Serialize(
-                new GitHubRelease(
-                    tag,
-                    draft,
-                    prerelease,
-                    [new(
-                        ReleaseChannel.AssetName(Rid),
-                        "uploaded",
-                        1,
-                        "sha256:" + new string('0', 64),
-                        $"https://github.com/needforrewrite/NFM-World/releases/download/{tag}/{ReleaseChannel.AssetName(Rid)}"
-                    )]
-                ),
-                UpdateJson.Default.GitHubRelease
+    private static HttpClient ReleaseClient(string tag, bool draft, bool prerelease) => new(
+        new Handler(_ => new StringContent(
+                JsonSerializer.Serialize(
+                    new GitHubRelease(
+                        tag,
+                        draft,
+                        prerelease,
+                        [new(
+                            ReleaseChannel.AssetName(Rid),
+                            "uploaded",
+                            1,
+                            "sha256:" + new string('0', 64),
+                            $"https://github.com/needforrewrite/NFM-World/releases/download/{tag}/{ReleaseChannel.AssetName(Rid)}"
+                        )]
+                    ),
+                    UpdateJson.Default.GitHubRelease
+                )
             )
-        )
     )
     );
 
@@ -316,14 +316,14 @@ public class DesktopUpdaterTests
         internal string Read(string path) => File.ReadAllText(Path.Combine(Root, path));
         internal void Apply(InstallManifest next, Action<string>? fault = null, Action<InstallStage, int, int>? progress = null)
             => InstallTransaction.Apply(
-            Root,
-            Staged,
-            _old,
-            next,
-            _ => { },
-            fault,
-            progress
-        );
+                Root,
+                Staged,
+                _old,
+                next,
+                _ => { },
+                fault,
+                progress
+            );
 
         public void Dispose() => _temp.Delete(recursive: true);
     }

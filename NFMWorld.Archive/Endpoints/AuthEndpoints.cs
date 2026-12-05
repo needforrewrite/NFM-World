@@ -53,7 +53,6 @@ public static class AuthEndpoints
             ) =>
             {
                 if (options.ReadOnly)
-
                     return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
 
@@ -66,25 +65,20 @@ public static class AuthEndpoints
                 );
 
                 if (!challenge.Accepted)
-
                     return Results.BadRequest(new { error = challenge.Message });
 
                 if (!UsernamePolicy.TryValidate(request.Username, out var nameError))
-
                     return Results.BadRequest(new { error = nameError });
                 if (!PasswordPolicy.TryValidate(request.Password, out var passwordError))
-
                     return Results.BadRequest(new { error = passwordError });
 
                 var normalized = UsernamePolicy.Normalize(request.Username!);
 
                 if (await db.Users.AnyAsync(u => u.UsernameNormalized == normalized, ct))
-
                     return Results.Conflict(new { error = "That username is taken." });
                 using var creation = await limiter.AcquireAsync(http);
 
                 if (creation is null)
-
                     return Results.Json(
                         new { error = "Too many accounts created. Try again later." },
                         statusCode: StatusCodes.Status429TooManyRequests
@@ -162,23 +156,7 @@ public static class AuthEndpoints
                 await db.SaveChangesAsync(ct);
                 SetSessionCookie(http, token, options);
 
-                var rating = await db.Ratings.FirstOrDefaultAsync(r => r.UserId == user.Id && r.Gamemode == "nfmm/pvp", ct);
-
-                return Results.Ok(
-                    new TokenResponse(
-                        token,
-                        new AccountResponse(
-                            user.Username,
-                            user.IsAdmin,
-                            user.Role,
-                            DeletionPendingUntil(user, options),
-                            rating?.Elo ?? 1500,
-                            rating?.Wins ?? 0,
-                            rating?.Losses ?? 0,
-                            rating?.Matches ?? 0
-                        )
-                    )
-                );
+                return Results.Ok(new TokenResponse(token, await DescribeAsync(user, db, options, ct)));
             }
         );
 
@@ -205,23 +183,9 @@ public static class AuthEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
-                var rating = await db.Ratings.FirstOrDefaultAsync(r => r.UserId == user.Id && r.Gamemode == "nfmm/pvp", ct);
-
-                return Results.Ok(
-                    new AccountResponse(
-                        user.Username,
-                        user.IsAdmin,
-                        user.Role,
-                        DeletionPendingUntil(user, options),
-                        rating?.Elo ?? 1500,
-                        rating?.Wins ?? 0,
-                        rating?.Losses ?? 0,
-                        rating?.Matches ?? 0
-                    )
-                );
+                return Results.Ok(await DescribeAsync(user, db, options, ct));
             }
         );
 
@@ -257,7 +221,6 @@ public static class AuthEndpoints
                 );
 
                 if (error is not null)
-
                     return Results.Json(new { error }, statusCode: StatusCodes.Status401Unauthorized);
 
                 var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
@@ -275,7 +238,6 @@ public static class AuthEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
                 // Bumping the stamp invalidates every session, including ones we cannot see here.
@@ -299,18 +261,15 @@ public static class AuthEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
                 // A Discord-only account has no hash to verify; anything else must prove the
                 // current password.
 
                 if (user.PasswordHash is { } hash && !PasswordHasher.Verify(request.CurrentPassword ?? "", hash))
-
                     return Results.BadRequest(new { error = "The current password is wrong." });
 
                 if (!PasswordPolicy.TryValidate(request.NewPassword, out var error))
-
                     return Results.BadRequest(new { error });
 
                 user.PasswordHash = PasswordHasher.Hash(request.NewPassword!);
@@ -321,19 +280,20 @@ public static class AuthEndpoints
                 var token = await sessions.CreateAsync(user, null, http.Connection.RemoteIpAddress?.ToString(), ct);
                 SetSessionCookie(http, token, options);
 
-                return Results.Ok(new TokenResponse(
-                    token,
-                    new AccountResponse(
-                        user.Username,
-                        user.IsAdmin,
-                        user.Role,
-                        DeletionPendingUntil(user, options),
-                        1500,
-                        0,
-                        0,
-                        0
+                return Results.Ok(
+                    new TokenResponse(
+                        token,
+                        new AccountResponse(
+                            user.Username,
+                            user.IsAdmin,
+                            user.Role,
+                            DeletionPendingUntil(user, options),
+                            1500,
+                            0,
+                            0,
+                            0
+                        )
                     )
-                )
                 );
             }
         );
@@ -350,18 +310,15 @@ public static class AuthEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
                 // Removing the only sign-in method would make the account unreachable.
                 var hasDiscord = await db.ExternalLogins.AnyAsync(l => l.UserId == user.Id, ct);
 
                 if (!hasDiscord)
-
                     return Results.BadRequest(new { error = "Link another sign-in method before removing the password." });
 
                 if (user.PasswordHash is { } hash && !PasswordHasher.Verify(request.CurrentPassword ?? "", hash))
-
                     return Results.BadRequest(new { error = "The current password is wrong." });
 
                 user.PasswordHash = null;
@@ -380,11 +337,9 @@ public static class AuthEndpoints
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
-
                     return Results.Unauthorized();
 
                 if (user.PasswordHash is null)
-
                     return Results.BadRequest(new { error = "Add a password before unlinking Discord." });
 
                 await db.ExternalLogins
@@ -412,8 +367,29 @@ public static class AuthEndpoints
         user.MuteReason
     };
 
-    private static DateTimeOffset? DeletionPendingUntil(User user, ArchiveOptions options)
+    internal static DateTimeOffset? DeletionPendingUntil(User user, ArchiveOptions options)
         => user.DeletionRequestedAt is { } requested ? requested + options.DeletionGracePeriod : null;
+
+    internal static async Task<AccountResponse> DescribeAsync(
+        User user,
+        ArchiveDbContext db,
+        ArchiveOptions options,
+        CancellationToken ct
+    )
+    {
+        var rating = await db.Ratings.FirstOrDefaultAsync(r => r.UserId == user.Id && r.Gamemode == "nfmm/pvp", ct);
+
+        return new AccountResponse(
+            user.Username,
+            user.IsAdmin,
+            user.Role,
+            DeletionPendingUntil(user, options),
+            rating?.Elo ?? 1500,
+            rating?.Wins ?? 0,
+            rating?.Losses ?? 0,
+            rating?.Matches ?? 0
+        );
+    }
 
     /// <summary>
     /// Issues the session as an HttpOnly cookie as well as returning it in the body. The game
@@ -449,7 +425,6 @@ public static class AuthEndpoints
         var token = BearerToken(http) ?? http.Request.Cookies["nfmw_session"];
 
         if (string.IsNullOrEmpty(token))
-
             return null;
 
         var sessions = http.RequestServices.GetRequiredService<SessionService>();
@@ -470,8 +445,8 @@ public static class AuthEndpoints
         );
     }
 
-    private static string? Ip(HttpContext http) => http.Connection.RemoteIpAddress?.ToString();
+    internal static string? Ip(HttpContext http) => http.Connection.RemoteIpAddress?.ToString();
 
-    private static string? UserAgent(HttpContext http)
+    internal static string? UserAgent(HttpContext http)
         => http.Request.Headers.UserAgent.ToString() is { Length: > 0 } ua ? ua : null;
 }

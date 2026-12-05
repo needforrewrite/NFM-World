@@ -9,6 +9,8 @@ using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.Archive;
 
+public sealed record StageDetails(string ContentHash, ushort Laps, bool Aerial, StagePhysics Physics, bool HasSoundtrack);
+
 public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options, ILogger<StageSoundtracks> logger)
     : IDisposable
 {
@@ -18,27 +20,31 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
     private readonly MemoryCache _cache = new(new MemoryCacheOptions { SizeLimit = 32 * 1024 * 1024 });
     private readonly SemaphoreSlim _work = new(2);
 
-    public async Task<bool> HasPreviewAsync(Asset asset, CancellationToken ct)
+    public async Task<StageDetails?> GetDetailsAsync(Asset asset, CancellationToken ct)
     {
-        var key = (asset.ContentHash, "has-soundtrack");
+        var key = (asset.ContentHash, "stage-details");
 
-        if (_cache.TryGetValue(key, out bool available))
-
-            return available;
+        if (_cache.TryGetValue(key, out StageDetails? details))
+            return details;
 
         await _work.WaitAsync(ct);
 
         try
         {
-            if (_cache.TryGetValue(key, out available))
-
-                return available;
+            if (_cache.TryGetValue(key, out details))
+                return details;
 
             var stage = await ReadStageAsync(asset, ct);
-            available = stage is not null && HasTrack(stage, stage.musicPath);
-            _cache.Set(key, available, new MemoryCacheEntryOptions().SetSize(256).SetSlidingExpiration(TimeSpan.FromMinutes(15)));
+            details = stage is null ? null : new StageDetails(
+                asset.ContentHash,
+                stage.nlaps,
+                stage.Aerial,
+                stage.Physics,
+                HasTrack(stage, stage.musicPath)
+            );
+            _cache.Set(key, details, new MemoryCacheEntryOptions().SetSize(256).SetSlidingExpiration(TimeSpan.FromMinutes(15)));
 
-            return available;
+            return details;
         }
         finally
         {
@@ -51,7 +57,6 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
         var key = (asset.ContentHash, "preview");
 
         if (_cache.TryGetValue(key, out byte[]? cached) && cached is not null)
-
             return cached;
 
         await _work.WaitAsync(ct);
@@ -59,26 +64,26 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
         try
         {
             if (_cache.TryGetValue(key, out cached) && cached is not null)
-
                 return cached;
 
             var stage = await ReadStageAsync(asset, ct);
 
             if (stage is null || !HasTrack(stage, stage.musicPath))
-
                 return null;
 
             await using var source = OpenTrack(stage, stage.musicPath);
 
             if (source is null)
-
                 return null;
 
             var filters = PlaybackFilters(stage.musicTempoMul, stage.musicFreqMul);
             var preview = await TranscodeAsync(source, Path.GetExtension(stage.musicPath), filters, ct);
             if (preview is not null)
-                _cache.Set(key, preview, new MemoryCacheEntryOptions().SetSize(preview.Length)
-                    .SetSlidingExpiration(TimeSpan.FromHours(1))
+                _cache.Set(
+                    key,
+                    preview,
+                    new MemoryCacheEntryOptions().SetSize(preview.Length)
+                        .SetSlidingExpiration(TimeSpan.FromHours(1))
                 );
 
             return preview;
@@ -103,7 +108,6 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
             await using var file = storage.OpenRead(asset.StoragePath);
 
             if (file is null || file.Length < 4 || file.Length > RadpackLimits.MaxCompressedBytes)
-
                 return null;
 
             var bytes = new byte[(int)file.Length];
@@ -113,7 +117,7 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException)
         {
-            logger.LogWarning(ex, "Could not read stage {AssetId} for soundtrack previews", asset.Id);
+            logger.LogWarning(ex, "Could not read stage {AssetId}", asset.Id);
 
             return null;
         }
@@ -122,11 +126,9 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
     private static bool HasTrack(StageLoader stage, string? path)
     {
         if (string.IsNullOrWhiteSpace(path) || Demuxer(Path.GetExtension(path)) is null)
-
             return false;
 
         if (stage.EmbeddedMusic?.TryGetValue(path, out var data) == true)
-
             return data is { Length: > 0 and <= MaxTrackBytes };
 
         return ShippedPath(path) is { } shipped && File.Exists(shipped);
@@ -135,17 +137,14 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
     private static Stream? OpenTrack(StageLoader stage, string path)
     {
         if (stage.EmbeddedMusic?.TryGetValue(path, out var data) == true)
-
             return new MemoryStream(data, writable: false);
 
         if (ShippedPath(path) is not { } shipped)
-
             return null;
 
         var file = File.OpenRead(shipped);
 
         if (file.Length is > 0 and <= MaxTrackBytes)
-
             return file;
 
         file.Dispose();
@@ -157,9 +156,9 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
     {
         var normalized = path.Replace('\\', '/');
 
-        if (normalized.Contains(':') || normalized.Any(char.IsControl)
+        if (normalized.Contains(':')
+            || normalized.Any(char.IsControl)
             || normalized.Split('/').Any(part => part is "" or "." or ".."))
-
             return null;
 
         var full = Path.GetFullPath(Path.Combine(MusicRoot, normalized));
@@ -230,7 +229,6 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
     private async Task<byte[]?> DecodeAsync(Stream source, string? format, string filters, CancellationToken ct)
     {
         if (format is null)
-
             return null;
 
         if (format == "zip")
@@ -240,7 +238,6 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
             var inner = Demuxer(Path.GetExtension(entry?.Name));
 
             if (entry is null || entry.Length is <= 0 or > MaxTrackBytes || inner is null or "zip")
-
                 return null;
 
             await using var unpacked = entry.Open();
@@ -322,7 +319,6 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
                 int read = await source.ReadAsync(buffer.AsMemory(0, Math.Min(buffer.Length, remaining)), ct);
 
                 if (read == 0)
-
                     return;
 
                 try
