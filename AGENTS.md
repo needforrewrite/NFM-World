@@ -1352,11 +1352,32 @@ exactly. Never read files with `System.IO` directly — the browser's MEMFS has 
 never use `==` between fixed-point and float values, use epsilon tolerance in tests. A `FixedMathSharp` bump breaks
 every dependent project — run all downstream tests.
 
-`fix64.Parse`/`TryParse` (and so `BracketParser.GetNumber<fix64>`) deliberately parse through `float`, not exactly,
-**despite upstream FixedMathSharp parsing exactly via `decimal`**. Car stats and stage values were parsed that way when
-the archive's first replays were recorded, and an exact parse changes their low bits (`1.3` is `0x14ccccc00` through a
-float, `0x14ccccccd` exactly), which changes physics, stock packages and every replay. When merging upstream, keep the
-fork's behaviour (`Fixed64.Conversions.cs`); `Fix64ParsingTests` pins it. `FromDecimal` is the exact route.
+**Recorded time trials replay through the fork's exact fixed-point bits, and upstream FixedMathSharp has drifted from
+them.** Merging upstream (the 2026-12-04 bump) changed car stats, then trigonometry, rounding and normalisation by one
+to a few raw units, which desynced every replay recorded before it (the leading Stretch time stopped re-simulating:
+"did not finish within the tick limit") without any `SavedTimeTrial.CURRENT_VERSION` change. The fork therefore keeps
+these, each commented `NFMW:` in `FixedMathSharp/src/`, and `Fixed64ForkParityTests` plus `Fix64ParsingTests` pin them:
+
+|Fork behaviour|Upstream|
+|---|---|
+|`Parse`/`TryParse` go through `float` (`1.3` = `0x14ccccc00`)|exact via `decimal` (`0x14ccccccd`)|
+|`Fixed64 *` rounds an exact tie up (half bit set → +1)|ties to even|
+|`Fixed64 /` rounds an exact tie away from zero|ties to even|
+|`HalfPi` `0x1921FB545`, `Rad2Deg` `0x394BB834C8`, `Deg2Rad` `0x477D1A9`, `Ln2` `0xB17217F8`; `RadToDeg`/`DegToRad` are a plain multiply|derived by division / `MultiplyDivide`|
+|`Atan` (Taylor, stop below one raw unit), `Tan` (continued fraction), `Asin` Padé constants rounded|different series, thresholds and truncated constants|
+|`Vector3d.GetMagnitude`/`GetNormalized` square, `Sqrt`, divide per component; `Midpoint` is `(a+b)*Half`|scaled/wide arithmetic, `FastDiv`|
+|`(long)fix64` floors|truncates toward zero|
+
+Ties are the trap: a differential run of random inputs misses them, because an exact tie needs trailing zero bits
+(`odd raw * Half`, `raw / 2`), which physics produces constantly. Use structured inputs (powers of two, halves, whole
+numbers) when comparing two builds. **When merging upstream, keep these.** The fork's own tests were rewritten to these
+expectations (84 of them, each marked `// NFMW: ... Intentional`); a merged upstream test that asserts ties-to-even or
+exact magnitude will fail the same way and should be changed the same way, not the source. The geometry layer is upstream's
+and sits on these operators, so it is only close to its upstream behaviour (several tests now use an exact quarter-turn
+quaternion because `SinPrecise`/`CosPrecise` are the fork's low-order versions); NFMW uses none of that layer.
+`FromDecimal`, `MulPrecise`, `TryGetMagnitude` and the `Wide*` types are the exact routes. A run of the validator's
+`tt-sim` against a downloaded replay (`/tt/replay/{id}`) and the stock catalog is the end-to-end check that a bump kept
+replays valid. `SavedTimeTrial.CURRENT_VERSION` is 12 because of this restoration.
 
 ## Testing
 

@@ -16,8 +16,10 @@ public partial class SavedTimeTrial
     /// Bumped whenever physics or the file format changes. Only recordings at this version are
     /// ranked: an older one's inputs may no longer reproduce its frames. 11 starts a time-trial car
     /// on the stage grid instead of the world origin, so every earlier run is a different trajectory.
+    /// 12 restores the fork's fixed-point rounding after the 2026-12-04 upstream merge drifted it by raw
+    /// units, so a run recorded in that window may not reproduce.
     /// </summary>
-    [PluginVisible] public const int CURRENT_VERSION = 11;
+    [PluginVisible] public const int CURRENT_VERSION = 12;
 
     /// <summary>
     /// The oldest version this build can still read and play from its frames. 7 introduced the
