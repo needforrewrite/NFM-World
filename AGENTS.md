@@ -405,7 +405,7 @@ coverage is `CarPhysicsArcadeHookTests` and `RocketArcadeBehaviourTests`.
 - **Time Trial hub** — `TimeTrialPhase` (`nfm-world/Mad/Gameplay/`) is one screen over the live stage preview:
   stage list/search on the left, car strip and the selected car's top-10 archive board in the middle, per-row ghost
   toggles and WATCH. It replaces the old stage-select → car-select flow; `MainMenuPhase.OnTTClicked` pushes it
-  directly. A board is keyed by the exact stage and car content hashes, so only that car's ghosts can be raced.
+  directly. A board is keyed by the stage and car gameplay keys (the hub computes them from the loaded stage and car), so a paint job or a music change keeps its board and only a physics change opens a new one.
   The hub downloads up to five selected recordings and passes them to the gamemode as `"ghosts"` (a
   `SavedTimeTrial[]`) plus `"ghostNames"` (a `string[]`). Passing the key at all means "only these"; without it the
   gamemode falls back to the local best run. The local best is *not* one of those replays: the hub passes
@@ -425,14 +425,18 @@ coverage is `CarPhysicsArcadeHookTests` and `RocketArcadeBehaviourTests`.
   `BackendStage.GetStartTransform(index, Players.Count)`, the same grid PvP uses, so a stage's `xstart`/`zstart`/
   `startheight` overrides apply and a solo car sits behind the line rather than at the world origin. Ghost cars copy
   the player's pose, because they are re-simulated from recorded controls and must start where the run did.
-- **Online ghost uploads name archive content by its stored hash.** `TimeTrialIdentity.Resolve` returns
-  `archive/<sha256>`'s hash directly and only packs local stock content; repacking a downloaded archive stage
-  produced a different hash, so the submission could never find the asset it ran on.
-- **A stock car with paint or wheel artwork is still stock.** `TimeTrialIdentity.ResolveCar` repacks the recorded
-  car with the stock body poly colours, wheel polys, wheel rims and palette restored, and takes the stock hash only
-  when that repack is byte-identical — so stats, wheel fitment, boxes and collision data must all match. A user's
-  painted Radical One used to hash as a custom car, and the upload then waited for content that was never published;
-  `TimeTrialUploader` repairs such sidecars when an existing submission is retried.
+- **Time trials are ranked by gameplay key, not content hash.** `GameplayIdentity` (`NFMWorld.Library/Content/`)
+  hashes what the simulation reads and nothing else: `Stage(StageLoader)` and `Model(Rad3d)` (cars and stage
+  pieces). It normalises the object with every cosmetic member reset (`StageLoader.CosmeticMembers`, the
+  `GameplayIdentity.*Cosmetic*` lists), serializes with TightPack, and adds `Rad3d.MaxRadius` because the polys
+  size the collision bounds. Music, weather, fog, names, paint, wheel art, engine sound and the like do not move it.
+  A content hash covered the whole radpack, so every cosmetic or serializer change split the stock boards (the
+  weather fields did exactly that to The Stretch). **A new serialized member of `StageLoader`, `Rad3d` or
+  `PiecePlacement` must be classified as gameplay or cosmetic**, or `GameplayIdentityTests.EverySerializedMember_IsClassified`
+  fails; an unclassified one counts as gameplay, which splits a board rather than letting a ghost desync. `Keys_ArePinned`
+  pins two keys: changing one on purpose splits every board, so bump `GameplayIdentity.Version` with it.
+  Archive side: `GameplayKeys` caches key per content hash, `TimeTrials.StageKey/CarKey` rank, `StageHash/CarHash`
+  stay as history; rows whose key cannot be derived have NULL keys and are on no board.
 - **Ghost HUD** — the gamemode fills `HudStateData.Ghosts` with `HudGhostStanding` (race position, recorded ticks,
   split delta at the player's latest checkpoint). `RacePhase` copies them to `UiState.RaceState.Ghosts`; `RaceGhosts`
   draws the list outside the HUD skin, so every skin gets it. Deltas are positive when the ghost is ahead.
@@ -1100,8 +1104,15 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   legacy row can be replaced by the radpack the editors always produce. The row keeps its id and owner, which is why a
   published link and an inventory entry survive an update; one row per distinct file stays an invariant, so replacing
   with bytes already published under another name is refused.
-- **Deleting or replacing unranks its replays.** `TimeTrialInvalidation.InvalidateForAssetAsync` clears `IsValid` on
-  every `TimeTrial` that pinned the old hash; invalid rows are excluded from `/tt/leaderboard`, `/tt/replays` and
+- **Removing unranks its replays; replacing does not.** `TimeTrialInvalidation.InvalidateForRemovedAsync` (delete,
+  takedown, reject) fills the key index and clears `IsValid` only on rows whose stage/car key belonged to the removed
+  content and no longer has an available asset (listed, validated upload, or listed stock); earlier Old boards are
+  untouched. A replacement (`RefreshKeysAfterReplacementAsync`) never invalidates: if the new bytes are
+  gameplay-identical the board simply continues, and if not, the old key has no asset any more and its board is
+  **Old**. Old is *derived* (`GameplayKeyIndex.AvailableKeysAsync`), not stored, and shown as `GameplayKeyIndex.OldLabel`
+  (" (Old, yyyy-MM-dd)", the UTC date of the newest valid replay on that key) on `/leaderboards`, `/tt/replays` names and the moderation rows; an Old board is frozen
+  (`/tt/upload` refuses its key with an "it has been updated" message) and publishing the old content again revives it.
+  Invalid rows are excluded from `/tt/leaderboard`, `/tt/replays` and
   `/tt/replay/{id}`, and a later re-simulation of the same (user, stage, car) restores validity. Never delete a replay
   row for this: the player's history is theirs, the ranking is what the missing bytes invalidated.
 - **MY CONTENT** is the in-game CRUD surface: WORKSHOP → MY CONTENT, a full-screen overlay
@@ -1340,6 +1351,12 @@ exactly. Never read files with `System.IO` directly — the browser's MEMFS has 
 `fix64`, `f64Vector3`, `Fixed4x4`, `DeterministicRandom`, etc. Fixed → float conversions are **lossy** by design:
 never use `==` between fixed-point and float values, use epsilon tolerance in tests. A `FixedMathSharp` bump breaks
 every dependent project — run all downstream tests.
+
+`fix64.Parse`/`TryParse` (and so `BracketParser.GetNumber<fix64>`) deliberately parse through `float`, not exactly,
+**despite upstream FixedMathSharp parsing exactly via `decimal`**. Car stats and stage values were parsed that way when
+the archive's first replays were recorded, and an exact parse changes their low bits (`1.3` is `0x14ccccc00` through a
+float, `0x14ccccccd` exactly), which changes physics, stock packages and every replay. When merging upstream, keep the
+fork's behaviour (`Fixed64.Conversions.cs`); `Fix64ParsingTests` pins it. `FromDecimal` is the exact route.
 
 ## Testing
 
@@ -1599,8 +1616,10 @@ Added with the archive/content work; read this before touching content loading, 
   existing packages must be re-exported to acquire missing music.
 - **Time trials** — the client notifies `IClientCallbacks.TimeTrialCompleted` once per completed run
   (never for simulation), `TimeTrialSubmissions` writes the recording and a TightPack sidecar before
-  network work, and `TimeTrialUploader` retries from the replay browser. The archive simulates the
-  exact archived stage *and* car (`tt-sim` takes both paths). `GET /tt/replays` lists every valid
+  network work, and `TimeTrialUploader` retries from the replay browser. The upload is the replay file only: the
+  archive derives the stage and car **gameplay keys** from the data the recording embeds (`validator tt-keys`),
+  resolves a server-owned asset with that key and simulates against *that* asset (`tt-sim` takes both paths) —
+  never against the embedded copies, which a replay could rig. `GET /tt/replays` lists every valid
   replay (public, keyset-paged by id like `/assets/search`, optional `query` over stage, car and
   driver); `ArchiveReplayClient` reads it and fetches `/tt/replay/{id}`. `GET /tt/replay/{id}` and
   the browse list are public because they carry only a username, a stage/car name and a time.

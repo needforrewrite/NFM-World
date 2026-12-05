@@ -442,10 +442,10 @@ public sealed class TimeTrialPhase : StageSelectionPhase
 
         try
         {
-            var (local, stageHash, carHash) = await Task.Run(() => (
+            var (local, stageKey, carKey) = await Task.Run(() => (
                 SavedTimeTrial.Load(car, stage),
-                TimeTrialIdentity.Resolve(stage, () => StockCatalog.PackageStage(stage, preview.Backend.StageLoader))!,
-                TimeTrialIdentity.Resolve(car, () => StockCatalog.PackageModel(AssetKind.Car, car, model))!
+                GameplayIdentity.Stage(preview.Backend.StageLoader),
+                GameplayIdentity.Model(model)
             ), token);
             await LoadingWork.NextFrame;
 
@@ -460,7 +460,7 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             _localSelected = _localReplay is not null;
             PublishRows();
 
-            var remote = await _replays.LeaderboardAsync(stageHash, carHash, 10, token);
+            var remote = await _replays.LeaderboardAsync(stageKey, carKey, 10, token);
             await LoadingWork.NextFrame;
 
             if (generation != _boardGeneration)
@@ -475,8 +475,14 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             or IOException or InvalidDataException)
         {
             await LoadingWork.NextFrame;
+
             if (generation == _boardGeneration)
-                _state.BoardStatus.Value = "Leaderboard unavailable.";
+            {
+                // The archive's 400 explains an out-of-date build; other failures stay generic.
+                _state.BoardStatus.Value = ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.BadRequest }
+                    ? ex.Message
+                    : "Leaderboard unavailable.";
+            }
         }
         finally
         {

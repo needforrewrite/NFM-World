@@ -692,8 +692,8 @@ public static class AssetEndpoints
                 if (stalePending is not null)
                     await storage.DeleteIfUnreferencedAsync(stalePending, db, ct);
 
-                // Every replay pinned the bytes that just stopped being served.
-                await TimeTrialInvalidation.InvalidateForAssetAsync(db, previousHash, ct);
+                // The replaced content's board stays, as an Old board; key the new bytes so an identical one stays current.
+                await TimeTrialInvalidation.RefreshKeysAfterReplacementAsync(db, ct);
                 await http.PurgeAssetsAsync([previousHash]);
 
                 return Results.Ok(new { status = "replaced", asset = ToOwnedInfo(asset) });
@@ -738,7 +738,7 @@ public static class AssetEndpoints
 
                 if (pendingPath is not null)
                     await storage.DeleteIfUnreferencedAsync(pendingPath, db, ct);
-                await TimeTrialInvalidation.InvalidateForAssetAsync(db, hash, ct);
+                await TimeTrialInvalidation.InvalidateForRemovedAsync(db, hash, ct);
                 await http.PurgeAssetsAsync([hash]);
 
                 return Results.NoContent();

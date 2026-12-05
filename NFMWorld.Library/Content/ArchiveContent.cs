@@ -1,4 +1,5 @@
-﻿using System.Net.Http;
+﻿using System.Net;
+using System.Net.Http;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -360,8 +361,8 @@ public sealed record RemoteReplay(
     string Username,
     string StageName,
     string CarName,
-    string StageHash,
-    string CarHash,
+    string StageKey,
+    string CarKey,
     int TotalTicks,
     int ReplayVersion,
     DateTimeOffset? CreatedAt = null
@@ -400,21 +401,29 @@ public sealed class ArchiveReplayClient : IDisposable
     }
 
     /// <summary>
-    /// The ranked times for one stage and car, fastest first. Outdated replay versions are
-    /// excluded by the archive, so every row can be raced as a ghost.
+    /// The ranked times for one stage and car gameplay key, fastest first. Outdated replay
+    /// versions are excluded by the archive, so every row can be raced as a ghost. A refusal that
+    /// carries an <c>error</c> message (an out-of-date game) surfaces that message.
     /// </summary>
     public async Task<IReadOnlyList<RemoteLeaderboardEntry>> LeaderboardAsync(
-        string stageHash,
-        string carHash,
+        string stageKey,
+        string carKey,
         int limit,
         CancellationToken ct
     )
     {
-        var url = $"tt/leaderboard?stageHash={Uri.EscapeDataString(stageHash)}"
-                  + $"&carHash={Uri.EscapeDataString(carHash)}&limit={Math.Clamp(limit, 1, 100)}";
+        var url = $"tt/leaderboard?stageKey={Uri.EscapeDataString(stageKey)}"
+                  + $"&carKey={Uri.EscapeDataString(carKey)}&limit={Math.Clamp(limit, 1, 100)}";
 
         using var response = await _http.GetAsync(new Uri(_baseUri, url), ct);
-        response.EnsureSuccessStatusCode();
+
+        if (!response.IsSuccessStatusCode)
+        {
+            if (response.StatusCode == HttpStatusCode.BadRequest && await ReadErrorMessageAsync(response, ct) is { } message)
+                throw new HttpRequestException(message, null, response.StatusCode);
+
+            response.EnsureSuccessStatusCode();
+        }
 
         using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(ct));
         var items = new List<RemoteLeaderboardEntry>();
@@ -436,6 +445,25 @@ public sealed class ArchiveReplayClient : IDisposable
         }
 
         return items;
+    }
+
+    private static async Task<string?> ReadErrorMessageAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        try
+        {
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+
+            return body.ValueKind == JsonValueKind.Object
+                   && body.TryGetProperty("error", out var error)
+                   && error.ValueKind == JsonValueKind.String
+                   && !string.IsNullOrWhiteSpace(error.GetString())
+                ? error.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     public async Task<RemoteReplayPage> BrowseAsync(string? query, int limit, int? after, CancellationToken ct)
@@ -460,8 +488,8 @@ public sealed class ArchiveReplayClient : IDisposable
                     item.GetProperty("username").GetString() ?? "",
                     item.GetProperty("stageName").GetString() ?? "",
                     item.GetProperty("carName").GetString() ?? "",
-                    item.GetProperty("stageHash").GetString() ?? "",
-                    item.GetProperty("carHash").GetString() ?? "",
+                    item.GetProperty("stageKey").GetString() ?? "",
+                    item.GetProperty("carKey").GetString() ?? "",
                     item.GetProperty("totalTicks").GetInt32(),
                     item.GetProperty("replayVersion").GetInt32(),
                     item.TryGetProperty("createdAt", out var createdAt)

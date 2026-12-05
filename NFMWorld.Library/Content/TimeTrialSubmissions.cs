@@ -16,6 +16,10 @@ public sealed partial class PendingSubmission
 
     [TightPackOrder(1)] public required string StageName { get; set; }
     [TightPackOrder(2)] public required string CarName { get; set; }
+
+    // Dead since gameplay keys: nothing writes or reads these. TightPack tolerant members are
+    // wire-positional (order is only a sort key), so deleting them would shift every later field
+    // of sidecars already on disk.
     [TightPackOrder(3)] public string? StageHash { get; set; }
     [TightPackOrder(4)] public string? CarHash { get; set; }
 
@@ -36,9 +40,9 @@ public sealed partial class PendingSubmission
 /// Durable queue of completed time trials, stored beside the recordings through the VFS.
 /// </summary>
 /// <remarks>
-/// A run is written before any network work, with its immutable content hashes and the account
-/// that ran it, so an offline finish, a login expiry or a restart loses nothing and a later
-/// sign-in cannot attribute the run to somebody else. The sidecar is bound to the recording by
+/// A run is written before any network work, with the account that ran it, so an offline
+/// finish, a login expiry or a restart loses nothing and a later sign-in cannot attribute the
+/// run to somebody else. The sidecar is bound to the recording by
 /// the recording's own digest.
 /// </remarks>
 public static class TimeTrialSubmissions
@@ -54,8 +58,6 @@ public static class TimeTrialSubmissions
 
     public static PendingSubmission? Record(
         TimeTrialCompletion completion,
-        string? stageHash,
-        string? carHash,
         string? account,
         string status = "pending"
     )
@@ -85,8 +87,6 @@ public static class TimeTrialSubmissions
             Digest = digest,
             StageName = completion.StageName,
             CarName = completion.CarName,
-            StageHash = stageHash,
-            CarHash = carHash,
             Account = account,
             Status = status,
             FinishTicks = checked((int)completion.FinishTicks),

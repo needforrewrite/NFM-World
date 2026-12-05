@@ -12,8 +12,8 @@ namespace NFMWorld.Archive.Pages.Moderation;
 public sealed class TimeTrialsModel(ArchiveDbContext db, FileStorage storage) : ArchivePageModel(db)
 {
     [BindProperty(SupportsGet = true)] public string? Query { get; set; }
-    [BindProperty(SupportsGet = true)] public string? StageHash { get; set; }
-    [BindProperty(SupportsGet = true)] public string? CarHash { get; set; }
+    [BindProperty(SupportsGet = true)] public string? StageKey { get; set; }
+    [BindProperty(SupportsGet = true)] public string? CarKey { get; set; }
     [BindProperty(SupportsGet = true)] public int? After { get; set; }
 
     public IReadOnlyList<TimeTrial> Rows { get; private set; } = [];
@@ -39,10 +39,10 @@ public sealed class TimeTrialsModel(ArchiveDbContext db, FileStorage storage) : 
         const int page = 50;
         var q = Db.TimeTrials.Include(t => t.User).AsQueryable();
 
-        if (StageHash is { Length: > 0 })
-            q = q.Where(t => t.StageHash == StageHash);
-        if (CarHash is { Length: > 0 })
-            q = q.Where(t => t.CarHash == CarHash);
+        if (StageKey is { Length: > 0 })
+            q = q.Where(t => t.StageKey == StageKey);
+        if (CarKey is { Length: > 0 })
+            q = q.Where(t => t.CarKey == CarKey);
 
         Query = Query?.Trim();
 
@@ -68,16 +68,46 @@ public sealed class TimeTrialsModel(ArchiveDbContext db, FileStorage storage) : 
         var rows = await q.OrderByDescending(t => t.Id).Take(page + 1).ToListAsync(ct);
         NextCursor = rows.Count > page ? rows[page - 1].Id : null;
         Rows = rows.Take(page).ToList();
+        _availableStages = await GameplayKeyIndex.AvailableKeysAsync(Db, AssetType.Stage, ct);
+        _availableCars = await GameplayKeyIndex.AvailableKeysAsync(Db, AssetType.Car, ct);
+        _stageDates = await GameplayKeyIndex.NewestActivityAsync(
+            Db,
+            AssetType.Stage,
+            Rows.Select(t => t.StageKey).OfType<string>().Where(k => !_availableStages.Contains(k)).Distinct().ToArray(),
+            ct
+        );
+        _carDates = await GameplayKeyIndex.NewestActivityAsync(
+            Db,
+            AssetType.Car,
+            Rows.Select(t => t.CarKey).OfType<string>().Where(k => !_availableCars.Contains(k)).Distinct().ToArray(),
+            ct
+        );
     }
 
-    public Task<IActionResult> OnPostDeleteAsync(int id, string? query, string? stageHash, string? carHash, int? after)
-        => DeleteAsync(id, query, stageHash, carHash, after);
+    private IReadOnlySet<string> _availableStages = new HashSet<string>();
+    private IReadOnlySet<string> _availableCars = new HashSet<string>();
+    private Dictionary<string, DateTimeOffset> _stageDates = [];
+    private Dictionary<string, DateTimeOffset> _carDates = [];
+
+    /// <summary>The stored stage name, labelled Old (with its last activity) when the stage no longer has an available asset.</summary>
+    public string StageLabel(TimeTrial entry)
+        => entry.StageKey is { } key && !_availableStages.Contains(key)
+            ? GameplayKeyIndex.OldLabel(entry.StageName, _stageDates.GetValueOrDefault(key, entry.CreatedAt))
+            : entry.StageName;
+
+    public string CarLabel(TimeTrial entry)
+        => entry.CarKey is { } key && !_availableCars.Contains(key)
+            ? GameplayKeyIndex.OldLabel(entry.CarName, _carDates.GetValueOrDefault(key, entry.CreatedAt))
+            : entry.CarName;
+
+    public Task<IActionResult> OnPostDeleteAsync(int id, string? query, string? stageKey, string? carKey, int? after)
+        => DeleteAsync(id, query, stageKey, carKey, after);
 
     private async Task<IActionResult> DeleteAsync(
         int id,
         string? query,
-        string? stageHash,
-        string? carHash,
+        string? stageKey,
+        string? carKey,
         int? after
     )
     {
@@ -107,7 +137,7 @@ public sealed class TimeTrialsModel(ArchiveDbContext db, FileStorage storage) : 
             StatusMessage = $"Deleted time trial #{id}.";
         }
 
-        return RedirectToPage(Route(query, stageHash, carHash, after));
+        return RedirectToPage(Route(query, stageKey, carKey, after));
     }
 
     public async Task<IActionResult> OnPostDeleteAllAsync(string? confirm)
@@ -150,16 +180,16 @@ public sealed class TimeTrialsModel(ArchiveDbContext db, FileStorage storage) : 
         return RedirectToPage();
     }
 
-    private Dictionary<string, string> Route(string? query, string? stageHash, string? carHash, int? after)
+    private Dictionary<string, string> Route(string? query, string? stageKey, string? carKey, int? after)
     {
         Dictionary<string, string> route = [];
 
         if (!string.IsNullOrWhiteSpace(query))
             route["query"] = query;
-        if (!string.IsNullOrWhiteSpace(stageHash))
-            route["stageHash"] = stageHash;
-        if (!string.IsNullOrWhiteSpace(carHash))
-            route["carHash"] = carHash;
+        if (!string.IsNullOrWhiteSpace(stageKey))
+            route["stageKey"] = stageKey;
+        if (!string.IsNullOrWhiteSpace(carKey))
+            route["carKey"] = carKey;
         if (after is { } cursor)
             route["after"] = cursor.ToString(System.Globalization.CultureInfo.InvariantCulture);
 

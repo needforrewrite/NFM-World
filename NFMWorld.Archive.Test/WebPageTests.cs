@@ -544,9 +544,13 @@ public class WebPageTests
             });
             db.Users.Single(user => user.UsernameNormalized == "reviewer").Role = UserRole.Moderator;
             db.Users.Single(user => user.UsernameNormalized == "admin").Role = UserRole.Admin;
+            var stageKey = GameplayIdentity.Stage(stage);
+            GameplayKeyFixtures.AddKey(db, previousHash, AssetType.Stage, stageKey);
+            GameplayKeyFixtures.AddKeyedStock(db, AssetType.Car, new string('c', 64), new string('b', 64));
             db.TimeTrials.Add(new TimeTrial
             {
-                UserId = asset.OwnerId!.Value, StageHash = previousHash, CarHash = new string('b', 64),
+                UserId = asset.OwnerId!.Value, StageHash = previousHash, CarHash = new string('c', 64),
+                StageKey = stageKey, CarKey = new string('b', 64),
                 StageName = "Course", CarName = "Car", StoragePath = "00/fixture"
             });
             await db.SaveChangesAsync();
@@ -594,7 +598,7 @@ public class WebPageTests
             Assert.AreEqual(AssetReviewStatus.Verified, asset.ReviewStatus);
             Assert.IsTrue(asset.IsContentLocked);
             Assert.AreEqual(pendingHash, db.AssetPendingVersions.Single().ContentHash);
-            Assert.IsFalse(db.TimeTrials.Single().IsValid);
+            Assert.IsTrue(db.TimeTrials.Single().IsValid, "a replacement leaves the old board as an Old board");
             var bytes = await owner.GetByteArrayAsync($"/assets/{asset.ContentHash}");
             var updated = (RadpackTrackWithMusic)RadpackSerializer.Deserialize(bytes);
             Assert.AreEqual((ushort)5, updated.Stage.nlaps);
