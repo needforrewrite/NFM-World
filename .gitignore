@@ -81,4 +81,3 @@ gamemode.deps.json
 /.env
 /tools/release_gui.py
 /tools/test_release_gui.py
-/video/bug.mp4
