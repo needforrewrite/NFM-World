@@ -121,7 +121,19 @@ public partial class StageEditorPhase
                         pointerEvents: !EditorDialogOpen()
                     );
                 },
-                children: [TopBar(), TabStrip(), LeftPanel(), CenterViewport(), RightPanel(), BottomPanel()]
+                children:
+                [
+                    TopBar(),
+                    TabStrip(),
+                    LeftPanel(),
+                    CenterViewport(),
+                    RightPanel(),
+                    BottomPanel(),
+                    EditorShow(
+                        () => _showHotkeys.Value,
+                        HotkeysOverlay
+                    )
+                ]
             ),
             Dialogs(),
             RectSelectionOverlay(),
@@ -190,6 +202,7 @@ public partial class StageEditorPhase
     }
 
     private readonly Signal<string?> _openEditorMenu = new(null);
+    private readonly Signal<bool> _showHotkeys = new(false);
     private bool _dismissedEditorOverlay;
     private readonly Dictionary<string, View> _editorMenuTriggers = new();
 
@@ -375,6 +388,11 @@ public partial class StageEditorPhase
                         {
                             MenuAction("3D scene", "", () => SetViewMode(StageEditorTab.ViewModeEnum.Scene)),
                             MenuAction("Top down", "", () => SetViewMode(StageEditorTab.ViewModeEnum.TopDown)),
+                            MenuAction(
+                                _showHotkeys.Value ? "Hide Hotkeys" : "Show Hotkeys",
+                                "",
+                                () => _showHotkeys.Value = !_showHotkeys.Value
+                            ),
                             MenuAction(_showAiPaths ? "Hide AI paths" : "Show AI paths", "", () => _showAiPaths = !_showAiPaths)
                         }
                     }
@@ -1326,6 +1344,246 @@ public partial class StageEditorPhase
 
         return surface;
     }
+
+    private Node HotkeysOverlay()
+        => Sx.View(
+            name: () => "Stage editor hotkeys overlay",
+            style: () => Sx.Styles(
+                position: Position.Absolute,
+                top: ChromeTop + 12,
+                right: InspectorWidth + 12,
+                height: 360,
+                width: 330,
+                flexDirection: FlexDirection.Column,
+                backgroundColor: new Color(8, 16, 32, 248),
+                borderTop: 1,
+                borderBottom: 1,
+                borderLeft: 1,
+                borderRight: 1,
+                borderColor: Border,
+                borderRadius: 8
+            ),
+            children:
+            [
+                Sx.View(
+                    style: () => Sx.Styles(
+                        flexDirection: FlexDirection.Row,
+                        alignItems: Align.Center,
+                        paddingTop: 10,
+                        paddingBottom: 10,
+                        paddingLeft: 14,
+                        paddingRight: 14,
+                        flexShrink: 0,
+                        backgroundColor: new Color(22, 42, 80, 190),
+                        borderBottom: 1,
+                        borderColor: Border
+                    ),
+                    children:
+                    [
+                        EditorText(
+                            style: () => Sx.TextStyles(
+                                fontSize: 13,
+                                fontFamily: FontFamily.Adventure,
+                                fontStyle: FontStyle.Bold,
+                                foregroundColor: TextBlue
+                            ),
+                            text: () => ActiveTab?.ViewMode == StageEditorTab.ViewModeEnum.TopDown
+                                ? "TOP-DOWN VIEW HOTKEYS"
+                                : "3D VIEW HOTKEYS"
+                        ),
+                        Sx.View(style: () => Sx.Styles(flexGrow: 1)),
+                        CompactButton(
+                            () => "×",
+                            () => _showHotkeys.Value = false,
+                            style: () => Sx.Styles(
+                                width: 24,
+                                height: 24,
+                                minWidth: 24,
+                                minHeight: 24,
+                                paddingTop: 0,
+                                paddingBottom: 0,
+                                paddingLeft: 0,
+                                paddingRight: 0,
+                                flexShrink: 0
+                            ),
+                            textStyle: () => Sx.TextStyles(fontSize: 14, foregroundColor: TextBlue),
+                            name: () => "Stage editor hide hotkeys"
+                        )
+                    ]
+                ),
+                HotkeysScrollContent()
+            ]
+        );
+
+    private Node HotkeysScrollContent()
+    {
+        var scroll = new ScrollView
+        {
+            Name = "Stage editor hotkeys scroll",
+            Styles = Sx.Styles(
+                flexGrow: 1,
+                flexShrink: 1,
+                minHeight: 0,
+                flexDirection: FlexDirection.Column,
+                overflow: Overflow.Scroll,
+                paddingTop: 10,
+                paddingBottom: 10,
+                paddingLeft: 12,
+                paddingRight: 12
+            )
+        };
+        scroll.AddChild(Sx.View(
+            style: () => Sx.Styles(
+                width: 100.Percent(),
+                flexShrink: 0,
+                flexDirection: FlexDirection.Column,
+                gapRow: 8
+            ),
+            children:
+            [
+                EditorShow(
+                    () => ActiveTab?.ViewMode == StageEditorTab.ViewModeEnum.TopDown,
+                    () => HotkeySections(topDown: true),
+                    () => HotkeySections(topDown: false)
+                )
+            ]
+        ));
+
+        return scroll;
+    }
+
+    private Node HotkeySections(bool topDown)
+        => Sx.View(
+            style: () => Sx.Styles(
+                width: 100.Percent(),
+                flexDirection: FlexDirection.Column,
+                gapRow: 8
+            ),
+            children: topDown
+                ?
+                [
+                    HotkeySection("CAMERA", [
+                        ("W A S D", "Pan"),
+                        ("Shift + W A S D", "Pan 3× faster"),
+                        ("Mouse wheel", "Zoom in / out")
+                    ]),
+                    SharedSelectionHotkeys(),
+                    SharedEditHotkeys(),
+                    SharedPlacementHotkeys()
+                ]
+                :
+                [
+                    HotkeySection("CAMERA", [
+                        ("W A S D", "Move"),
+                        ("Shift + W A S D", "Move 3× faster"),
+                        ("Space / Q", "Move up / down"),
+                        ("Right mouse drag", "Look around"),
+                        ("Mouse wheel", "Move closer / farther")
+                    ]),
+                    SharedSelectionHotkeys(),
+                    SharedEditHotkeys(),
+                    SharedPlacementHotkeys()
+                ]
+        );
+
+    private Node SharedSelectionHotkeys()
+        => HotkeySection("SELECTION", [
+            ("Left mouse", "Select / box select"),
+            ("Ctrl + left mouse", "Toggle selection"),
+            ("Shift + box select", "Add to selection"),
+            ("Drag gizmo", "Move / rotate selection"),
+            ("Shift + gizmo", "Snap rotate 15° / toggle grid")
+        ]);
+
+    private Node SharedEditHotkeys()
+        => HotkeySection("EDIT", [
+            ("Ctrl + C", "Copy selection"),
+            ("Ctrl + V", "Paste selection"),
+            ("Ctrl + Z", "Undo"),
+            ("Ctrl + Y / Ctrl + Shift + Z", "Redo"),
+            ("Delete", "Delete selection"),
+            ("Ctrl + S", "Save stage")
+        ]);
+
+    private Node SharedPlacementHotkeys()
+        => HotkeySection("PLACEMENT", [
+            ("Left mouse", "Place part"),
+            ("Q / E", "Rotate −45° / +45°"),
+            ("Middle mouse", "Rotate +90°"),
+            ("Ctrl + mouse wheel", "Rotate 15°"),
+            ("Shift + mouse wheel", "Adjust height"),
+            ("R", "Reset rotation"),
+            ("G", "Toggle grid snap"),
+            ("Esc", "Cancel placement")
+        ]);
+
+    private Node HotkeySection(string title, (string Key, string Action)[] rows)
+        => Sx.View(
+            style: () => Sx.Styles(
+                width: 100.Percent(),
+                flexShrink: 0,
+                flexDirection: FlexDirection.Column,
+                gapRow: 3,
+                paddingTop: 7,
+                paddingBottom: 7,
+                paddingLeft: 8,
+                paddingRight: 8,
+                backgroundColor: new Color(255, 255, 255, 9),
+                borderRadius: 4
+            ),
+            children:
+            [
+                EditorText(
+                    style: () => Sx.TextStyles(
+                        fontSize: 9,
+                        fontStyle: FontStyle.Bold,
+                        foregroundColor: Blue
+                    ),
+                    text: () => title
+                ),
+                Sx.For(
+                    each: () => rows,
+                    row: (row, _) => HotkeyRow(row.Key, row.Action)
+                )
+            ]
+        );
+
+    private static Node HotkeyRow(string key, string action)
+        => Sx.View(
+            style: () => Sx.Styles(
+                width: 100.Percent(),
+                flexShrink: 0,
+                flexDirection: FlexDirection.Row,
+                alignItems: Align.Center,
+                gapColumn: 8
+            ),
+            children:
+            [
+                Sx.Text(
+                    style: () => Sx.TextStyles(
+                        fontSize: 10,
+                        fontStyle: FontStyle.Bold,
+                        foregroundColor: TextBlue
+                    ),
+                    layout: () => Sx.Styles(
+                        width: 142,
+                        flexShrink: 0,
+                        paddingTop: 3,
+                        paddingBottom: 3,
+                        paddingLeft: 5,
+                        paddingRight: 5,
+                        backgroundColor: new Color(22, 42, 80, 180),
+                        borderRadius: 3
+                    ),
+                    text: () => key
+                ),
+                Sx.Text(
+                    style: () => Sx.TextStyles(fontSize: 10, foregroundColor: new Color(210, 220, 235)),
+                    layout: () => Sx.Styles(flexGrow: 1, minWidth: 0),
+                    text: () => action
+                )
+            ]
+        );
 
     private void SetViewMode(StageEditorTab.ViewModeEnum mode)
     {
