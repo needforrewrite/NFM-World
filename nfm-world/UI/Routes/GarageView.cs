@@ -851,7 +851,7 @@ public static partial class GarageView
                     )
                 ),
                 Hint(() => (UiState.Garage.HasBodyColors ? "Tab tabs · " : "")
-                           + "↑ ↓ navigate · ← → control · Shift + ← → paint · Enter select"
+                           + "↑ ↓ select · ← → adjust · Shift + ← → adjust faster · Enter activate"
                 )
             ]
         );

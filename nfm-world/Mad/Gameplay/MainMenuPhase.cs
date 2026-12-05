@@ -767,6 +767,12 @@ public class MainMenuPhase : BaseStageRenderingPhase
             _garage.KeyRepeated(key, imguiWantsKeyboard, keys);
     }
 
+    public override void KeyHeld(bool imguiWantsKeyboard, in Keys keys)
+    {
+        base.KeyHeld(imguiWantsKeyboard, keys);
+        _garage?.KeyHeld(imguiWantsKeyboard, keys);
+    }
+
     public override void Render(NFMWorld.Graphics.ICommandBuffer cb, float alpha)
     {
         base.Render(cb, alpha);
