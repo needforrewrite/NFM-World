@@ -11,8 +11,10 @@
         <form method="get" action="/browse">
             <label for="browse-query">Search by name, hashtag or @@creator</label>
             <input id="browse-query" name="query" type="search" value="@Model.Query" placeholder="Search uploads" />
-            <label for="browse-author">Creator</label>
-            <input id="browse-author" name="author" type="search" value="@Model.Author" placeholder="Username" />
+            @if (Model.Author is not null)
+            {
+                <input type="hidden" name="author" value="@Model.Author" />
+            }
             <label for="browse-type">Asset type</label>
             <select id="browse-type" name="type">
                 <option value="">All types</option>
@@ -41,7 +43,6 @@
             </select>
             <button type="submit">Search</button>
             @if (!string.IsNullOrWhiteSpace(Model.Query)
-                 || !string.IsNullOrWhiteSpace(Model.Author)
                  || !string.IsNullOrWhiteSpace(Model.Type)
                  || Model.SortOrder != NFMWorld.Archive.Data.AssetSort.Recent
                  || Model.TimeFrame != NFMWorld.Archive.Data.AssetTimeFrame.All)

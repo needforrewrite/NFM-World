@@ -198,9 +198,56 @@ document.addEventListener('error', event => {
     }
 }, true);
 
+async function submitRating(form, value) {
+    if (form.hasAttribute('aria-busy')) return;
+
+    const body = new FormData(form);
+    body.set('value', value);
+    const status = form.parentElement.querySelector('[role="status"]');
+    status.textContent = '';
+    form.setAttribute('aria-busy', 'true');
+
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST',
+            headers: { Accept: 'application/json' },
+            body
+        });
+        const rating = await response.json();
+        if (!form.isConnected) return;
+
+        status.textContent = rating.message;
+        if (!response.ok) return;
+
+        for (const button of form.querySelectorAll('button[name="value"]')) {
+            const selected = Number(button.value) === rating.viewerVote;
+            button.setAttribute('aria-pressed', String(selected));
+            button.classList.toggle('secondary', !selected);
+            button.classList.toggle('outline', !selected);
+        }
+
+        const summary = document.querySelector('.rating-summary');
+        const stars = summary.querySelector('.asset-rating-stars');
+        stars.setAttribute('aria-label', rating.ratingLabel);
+        stars.title = rating.countLabel;
+        stars.querySelector('.asset-rating-stars-fill').style.width = `${rating.ratingPercent}%`;
+        summary.querySelector('[data-rating-count]').textContent = rating.countLabel;
+    } catch {
+        status.textContent = 'Could not update your rating.';
+    } finally {
+        form.removeAttribute('aria-busy');
+    }
+}
+
 document.addEventListener('submit', event => {
     const form = event.target;
     if (event.defaultPrevented || !(form instanceof HTMLFormElement)) return;
+
+    if (form.matches('[data-asset-rating]') && event.submitter?.name === 'value') {
+        event.preventDefault();
+        submitRating(form, event.submitter.value);
+        return;
+    }
 
     const { assetConfirmation, assetName } = form.dataset;
     let prompt;

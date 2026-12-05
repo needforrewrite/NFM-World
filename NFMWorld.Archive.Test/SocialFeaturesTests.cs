@@ -367,6 +367,7 @@ public class SocialFeaturesTests
         Assert.IsTrue(detailStars >= 0 && detailTitle > detailStars);
         var voteForm = Regex.Match(afterUp, """<form\b[^>]*class="rating-actions"[^>]*>([\s\S]*?)</form>""");
         Assert.IsTrue(voteForm.Success);
+        StringAssert.Contains(voteForm.Value, "data-asset-rating");
         StringAssert.Contains(voteForm.Value, "aria-pressed=\"true\" aria-label=\"Thumbs up\"");
         StringAssert.Contains(voteForm.Value, "aria-label=\"Thumbs down\"");
         await AssertBrowseStarsAsync("0%");
@@ -408,13 +409,13 @@ public class SocialFeaturesTests
         StringAssert.Contains(afterFifthVote, "style=\"width: 80%\"");
         await AssertBrowseStarsAsync("80%");
 
-        // A second upvote from the same account replaces the first, not adds to it.
-        await PostFormAsync(first, $"/asset/{assetId}?handler=Vote&value=-1", $"/asset/{assetId}", []);
+        // Switching thumbs updates the existing vote and returns the rating for the page.
+        await AssertVoteInPlaceAsync(-1, -1, "5 votes", "3.0 out of 5 stars", 60, "Rating saved.");
         var changed = await first.GetStringAsync($"/asset/{assetId}");
         StringAssert.Contains(changed, "3.0 out of 5 stars");
 
         // Pressing the same thumb removes the vote.
-        await PostFormAsync(first, $"/asset/{assetId}?handler=Vote&value=-1", $"/asset/{assetId}", []);
+        await AssertVoteInPlaceAsync(-1, null, "4 votes", "Unrated", 0, "Rating removed.");
         var removed = await first.GetStringAsync($"/asset/{assetId}");
         StringAssert.Contains(removed, ">4 votes</span>");
         StringAssert.Contains(removed, "style=\"width: 0%\"");
@@ -424,6 +425,25 @@ public class SocialFeaturesTests
         Assert.AreEqual(4, finalDb.AssetVotes.Count(vote => vote.AssetId == assetId));
         Assert.AreEqual(3, finalDb.Assets.Single(asset => asset.Id == assetId).UpvoteCount);
         Assert.AreEqual(1, finalDb.Assets.Single(asset => asset.Id == assetId).DownvoteCount);
+
+        async Task AssertVoteInPlaceAsync(int value, int? viewerVote, string count, string label, int percent, string message)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"/asset/{assetId}?handler=Vote");
+            request.Headers.Accept.ParseAdd("application/json");
+            request.Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["value"] = value.ToString(),
+                ["__RequestVerificationToken"] = ExtractAntiforgery(afterFourthVote)
+            });
+            using var response = await first.SendAsync(request);
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+            var rating = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.AreEqual(viewerVote, rating.GetProperty("viewerVote").Deserialize<int?>());
+            Assert.AreEqual(count, rating.GetProperty("countLabel").GetString());
+            Assert.AreEqual(label, rating.GetProperty("ratingLabel").GetString());
+            Assert.AreEqual(percent, rating.GetProperty("ratingPercent").GetInt32());
+            Assert.AreEqual(message, rating.GetProperty("message").GetString());
+        }
 
         async Task AssertBrowseStarsAsync(string width)
         {
