@@ -353,7 +353,8 @@ public partial class WorldGame
                     // step can only exercise plain navigation keys.
                     var ctrl = step.TryGetProperty("ctrl", out var ctrlProp) && ctrlProp.GetBoolean();
                     var heldKeys = ctrl ? default(Keys) | Key.LControlKey : default(Keys);
-                    ui.HandleKeyPressed(key, heldKeys);
+                    if (!NFMWorld.UI.Components.SettingsView.HandleKeyPressed(ui.ActiveRoot, key))
+                        ui.HandleKeyPressed(key, heldKeys);
                     ui.HandleKeyReleased(key, heldKeys);
 
                     break;

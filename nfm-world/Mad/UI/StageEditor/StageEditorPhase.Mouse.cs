@@ -534,15 +534,26 @@ public partial class StageEditorPhase
             if (ActiveTab.ViewMode == StageEditorTab.ViewModeEnum.TopDown)
             {
                 // Exponential zoom gives a consistent feel across near/far ranges.
-                float wheelSteps = delta / 120f;
+                float wheelSteps = (delta / 120f) * (shiftKey ? 3f : 1f);
                 float zoomFactor = MathF.Pow(1.15f, -wheelSteps);
                 ActiveTab.TopDownHeight = MathF.Max(500f, ActiveTab.TopDownHeight * zoomFactor);
                 UpdateCameraPosition();
             }
             else
             {
-                // Keep old distance tracking for compatibility
-                ActiveTab.CameraDistance = Math.Clamp(ActiveTab.CameraDistance - delta * 50f, 100f, 10000f);
+                float yaw = ActiveTab.CameraYaw * (float)Math.PI / 180f;
+                float pitch = ActiveTab.CameraPitch * (float)Math.PI / 180f;
+                var lookDirection = Vector3.Normalize(
+                    new Vector3(
+                        MathF.Cos(pitch) * MathF.Sin(yaw),
+                        MathF.Sin(pitch),
+                        MathF.Cos(pitch) * MathF.Cos(yaw)
+                    )
+                );
+
+                float speed = CAMERA_MOVE_SPEED * (shiftKey ? 3f : 1f);
+                ActiveTab.CameraPosition += lookDirection * (delta / 120f) * speed;
+                UpdateCameraPosition();
             }
         }
     }

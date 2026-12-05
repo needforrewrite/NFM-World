@@ -367,11 +367,6 @@ public partial class StageEditorPhase : BasePhase
         "nfmm/offroad",
     };
 
-    // Load stage dialog state
-    private bool _showLoadStageDialog = false;
-    private List<string> _availableStages = new();
-    private int _selectedStageIndex = -1;
-
     // Unsaved changes warning dialogs
     private bool _showExitWarningDialog = false;
     private bool _showCloseTabWarningDialog = false;

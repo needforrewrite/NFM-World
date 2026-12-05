@@ -181,6 +181,12 @@ public class GaragePhase : BaseStageRenderingPhase
     public override void KeyRepeated(Key key, bool imguiWantsKeyboard, in Keys keys)
         => _garage.KeyRepeated(key, imguiWantsKeyboard, keys);
 
+    public override void KeyHeld(bool imguiWantsKeyboard, in Keys keys)
+    {
+        base.KeyHeld(imguiWantsKeyboard, keys);
+        _garage.KeyHeld(imguiWantsKeyboard, keys);
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing)

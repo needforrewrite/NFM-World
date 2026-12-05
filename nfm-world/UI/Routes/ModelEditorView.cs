@@ -44,7 +44,6 @@ public sealed class ModelEditorView
     private readonly Signal<int> _newReference = new(0);
     private readonly Signal<bool> _loadOpenInTab = new(true);
     private readonly Signal<IReadOnlyList<string>> _loadFiles = new([]);
-    private readonly Signal<string> _loadSearch = new("");
     private readonly Signal<string> _scaleXField = new("100");
     private readonly Signal<string> _scaleYField = new("100");
     private readonly Signal<string> _scaleZField = new("100");
@@ -3586,7 +3585,6 @@ public sealed class ModelEditorView
 
     private void OpenLoadDialog()
     {
-        _loadSearch.Value = "";
         RefreshLoadFiles();
         _loadOpen.Value = true;
     }
@@ -3596,19 +3594,6 @@ public sealed class ModelEditorView
         _phase.RefreshUserModels();
         _loadFiles.Value = _phase.UserModelNames;
         Refresh();
-    }
-
-    /// <summary>Files in a category, filtered by the search box and sorted by relative path.</summary>
-    private List<string> FilteredFiles(string prefix)
-    {
-        _ = _revision.Value;
-        var query = _loadSearch.Value.Trim();
-
-        return _loadFiles.Value
-            .Where(file => file.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            .Where(file => query.Length == 0 || file.Contains(query, StringComparison.OrdinalIgnoreCase))
-            .Order(StringComparer.OrdinalIgnoreCase)
-            .ToList();
     }
 
     private void LoadSelectedModel(string path)
@@ -3791,181 +3776,18 @@ public sealed class ModelEditorView
         _newImport.Value = false;
     }
 
-    private Node LoadModelDialog() => Modal(
+    private Node LoadModelDialog() => EditorFilePicker.Build(
+        "model",
+        "data/models/user",
         () => _loadOpen.Value,
-        () => DialogPanel(
-            () => [
-                Sx.View(
-                    style: () => Sx.Styles(
-                        flexDirection: FlexDirection.Column,
-                        flexShrink: 0,
-                        gapRow: 10
-                    ),
-                    children:
-                        [
-                            Sx.View(
-                                style: () => Sx.Styles(
-                                    flexDirection: FlexDirection.Row,
-                                    alignItems: Align.FlexStart,
-                                    gapColumn: 12,
-                                    gapRow: 12
-                                ),
-                                children:
-                                [
-                                    Sx.View(
-                                        style: () => Sx.Styles(flexGrow: 1),
-                                        children: DialogTitle("OPEN MODEL", "Models in data/models/user. Click one to open it.")
-                                    ),
-                                    Button.Create(
-                                        () => "REFRESH",
-                                        RefreshLoadFiles,
-                                        size: ButtonSize.Sm,
-                                        style: () => Sx.Styles(minWidth: 94, flexShrink: 0)
-                                    )
-                                ]
-                            ),
-                            Controls.TextField(
-                                () => _loadSearch.Value,
-                                value => _loadSearch.Value = value,
-                                () => "Search models..."
-                            ),
-                            Controls.Checkbox(
-                                () => _loadOpenInTab.Value,
-                                () => _loadOpenInTab.Value = !_loadOpenInTab.Value,
-                                () => "Open in new tab"
-                            )
-                        ]
-                ),
-                Sx.View(
-                    style: () => Sx.Styles(
-                        flexGrow: 1,
-                        height: 0,
-                        minHeight: 0,
-                        overflow: Overflow.Scroll,
-                        flexDirection: FlexDirection.Column,
-                        gapRow: 2,
-                        paddingTop: 4,
-                        paddingBottom: 4,
-                        paddingRight: 8
-                    ),
-                    children:
-                        [
-                            Sx.Show(
-                                when: () => _loadSearch.Value.Trim().Length == 0 && _loadFiles.Value.Count == 0,
-                                then: () => Sx.Text(
-                                    style: () => Sx.TextStyles(
-                                        fontSize: 13,
-                                        foregroundColor: new Color(255, 255, 255, 130)
-                                    ),
-                                    layout: () => Sx.Styles(marginTop: 8),
-                                    text: () => "No user models found in data/models/user."
-                                )
-                            ),
-                            Sx.Show(
-                                when: () => _loadSearch.Value.Trim().Length > 0
-                                            && FilteredFiles("cars/").Count == 0
-                                            && FilteredFiles("stage/").Count == 0,
-                                then: () => Sx.Text(
-                                    style: () => Sx.TextStyles(
-                                        fontSize: 13,
-                                        foregroundColor: new Color(255, 255, 255, 130)
-                                    ),
-                                    layout: () => Sx.Styles(marginTop: 8),
-                                    text: () => $"No models match \"{_loadSearch.Value.Trim()}\"."
-                                )
-                            ),
-                            FileSection("CARS", "cars/"),
-                            FileSection("STAGE", "stage/")
-                        ]
-                ),
-                Sx.View(
-                    style: () => Sx.Styles(
-                        flexDirection: FlexDirection.Row,
-                        flexShrink: 0,
-                        alignItems: Align.Center,
-                        gapColumn: 10,
-                        gapRow: 10
-                    ),
-                    children:
-                        [
-                            Sx.Text(
-                                style: () => Sx.TextStyles(
-                                    fontSize: 11,
-                                    foregroundColor: new Color(255, 255, 255, 120)
-                                ),
-                                layout: () => Sx.Styles(flexGrow: 1),
-                                text: () => $"{FilteredFiles("cars/").Count + FilteredFiles("stage/").Count} models"
-                            ),
-                            Button.Create(
-                                () => "CANCEL",
-                                () => _loadOpen.Value = false,
-                                variant: ButtonVariant.Ghost,
-                                style: () => Sx.Styles(minWidth: 100)
-                            )
-                        ]
-                )
-            ],
-            style: () => Sx.Styles(
-                width: 640,
-                height: "76%",
-                maxHeight: 700,
-                gapRow: 10,
-                paddingTop: 20,
-                paddingBottom: 20,
-                paddingLeft: 22,
-                paddingRight: 22
-            )
-        ),
-        () => _loadOpen.Value = false
+        () => _loadOpen.Value = false,
+        () => _loadFiles.Value,
+        RefreshLoadFiles,
+        _loadOpenInTab,
+        file => LoadSelectedModel("./data/models/user/" + file),
+        file => file[..file.IndexOf('/')],
+        file => file[(file.IndexOf('/') + 1)..]
     );
-
-    private Node FileSection(string title, string prefix) => Sx.Show(
-        when: () => FilteredFiles(prefix).Count > 0,
-        then: () => Sx.View(
-            style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0, gapRow: 2),
-            children:
-            [
-                Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 11, fontStyle: FontStyle.Bold, foregroundColor: Blue),
-                    layout: () => Sx.Styles(flexShrink: 0, marginTop: 6, marginBottom: 2),
-                    text: () => $"{title} · {FilteredFiles(prefix).Count}"
-                ),
-                Sx.For(
-                    each: () => FilteredFiles(prefix),
-                    row: (file, _) => FileRow(file, prefix)
-                )
-            ]
-        )
-    );
-
-    private Node FileRow(string file, string prefix)
-    {
-        var hovered = new Signal<bool>(false);
-
-        return Sx.View(
-            style: () => Sx.Styles(
-                flexDirection: FlexDirection.Row,
-                flexShrink: 0,
-                alignItems: Align.Center,
-                paddingTop: 7,
-                paddingBottom: 7,
-                paddingLeft: 10,
-                paddingRight: 10,
-                borderRadius: 5,
-                backgroundColor: hovered.Value ? new Color(55, 90, 150, 150) : Theme.Transparent
-            ),
-            onmouseenter: _ => hovered.Value = true,
-            onmouseleave: _ => hovered.Value = false,
-            onmousedown: _ => LoadSelectedModel("./data/models/user/" + file),
-            children: Sx.Text(
-                style: () => Sx.TextStyles(
-                    fontSize: 13,
-                    foregroundColor: hovered.Value ? new Color(255, 255, 255) : TextBlue
-                ),
-                text: () => file[prefix.Length..]
-            )
-        );
-    }
 
     private Node PolygonEditorDialog() => Sx.Show(
         when: () =>

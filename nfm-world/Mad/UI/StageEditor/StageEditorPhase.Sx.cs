@@ -63,6 +63,9 @@ public partial class StageEditorPhase
     private readonly Signal<string?> _stageCode = new(null);
     private readonly Signal<string?> _stageCodeError = new(null);
     private readonly Signal<bool> _savingStageCode = new(false);
+    private readonly Signal<bool> _showLoadStageDialog = new(false);
+    private readonly Signal<bool> _openStageInNewTab = new(true);
+    private readonly Signal<IReadOnlyList<string>> _availableStages = new([]);
     private StageEditorTab? _codeDocument;
     private TextArea? _stageCodeArea;
 
@@ -82,7 +85,7 @@ public partial class StageEditorPhase
     private void Touch() => _uiRevision.Value = _uiRevision.Value + 1;
 
     private bool EditorDialogOpen() => _showNewStageDialog
-                                       || _showLoadStageDialog
+                                       || _showLoadStageDialog.Value
                                        || _showExportDialog
                                        || _publish.IsOpen
                                        || _showExitWarningDialog
@@ -121,7 +124,19 @@ public partial class StageEditorPhase
                         pointerEvents: !EditorDialogOpen()
                     );
                 },
-                children: [TopBar(), TabStrip(), LeftPanel(), CenterViewport(), RightPanel(), BottomPanel()]
+                children:
+                [
+                    TopBar(),
+                    TabStrip(),
+                    LeftPanel(),
+                    CenterViewport(),
+                    RightPanel(),
+                    BottomPanel(),
+                    EditorShow(
+                        () => _showHotkeys.Value,
+                        HotkeysOverlay
+                    )
+                ]
             ),
             Dialogs(),
             RectSelectionOverlay(),
@@ -187,6 +202,7 @@ public partial class StageEditorPhase
     }
 
     private readonly Signal<string?> _openEditorMenu = new(null);
+    private readonly Signal<bool> _showHotkeys = new(false);
     private bool _dismissedEditorOverlay;
     private readonly Dictionary<string, View> _editorMenuTriggers = new();
 
@@ -335,11 +351,7 @@ public partial class StageEditorPhase
                         "File" => new object[]
                         {
                             MenuAction("New stage…", "", OpenNewStage),
-                            MenuAction(
-                                "Open stage…",
-                                "",
-                                () => { RefreshAvailableStages(); _selectedStageIndex = -1; _showLoadStageDialog = true; }
-                            ),
+                            MenuAction("Open stage…", "", OpenStagePicker),
                             MenuAction("Save", "Ctrl+S", () => { if (ActiveTab?.Stage != null) SaveStage(); }),
                             MenuAction(
                                 "Publish / export pack…",
@@ -372,6 +384,11 @@ public partial class StageEditorPhase
                         {
                             MenuAction("3D scene", "", () => SetViewMode(StageEditorTab.ViewModeEnum.Scene)),
                             MenuAction("Top down", "", () => SetViewMode(StageEditorTab.ViewModeEnum.TopDown)),
+                            MenuAction(
+                                _showHotkeys.Value ? "Hide Hotkeys" : "Show Hotkeys",
+                                "",
+                                () => _showHotkeys.Value = !_showHotkeys.Value
+                            ),
                             MenuAction(_showAiPaths ? "Hide AI paths" : "Show AI paths", "", () => _showAiPaths = !_showAiPaths)
                         }
                     }
@@ -1298,6 +1315,265 @@ public partial class StageEditorPhase
 
         return surface;
     }
+
+    private Node HotkeysOverlay()
+        => Sx.View(
+            name: () => "Stage editor hotkeys overlay",
+            style: () => Sx.Styles(
+                position: Position.Absolute,
+                top: ChromeTop + 12,
+                right: InspectorWidth + 12,
+                height: 360,
+                width: 330,
+                flexDirection: FlexDirection.Column,
+                backgroundColor: new Color(8, 16, 32, 248),
+                borderTop: 1,
+                borderBottom: 1,
+                borderLeft: 1,
+                borderRight: 1,
+                borderColor: Border,
+                borderRadius: 8
+            ),
+            children:
+            [
+                Sx.View(
+                    style: () => Sx.Styles(
+                        flexDirection: FlexDirection.Row,
+                        alignItems: Align.Center,
+                        paddingTop: 10,
+                        paddingBottom: 10,
+                        paddingLeft: 14,
+                        paddingRight: 14,
+                        flexShrink: 0,
+                        backgroundColor: new Color(22, 42, 80, 190),
+                        borderBottom: 1,
+                        borderColor: Border
+                    ),
+                    children:
+                    [
+                        EditorText(
+                            style: () => Sx.TextStyles(
+                                fontSize: 13,
+                                fontFamily: FontFamily.Adventure,
+                                fontStyle: FontStyle.Bold,
+                                foregroundColor: TextBlue
+                            ),
+                            text: () => ActiveTab?.ViewMode == StageEditorTab.ViewModeEnum.TopDown
+                                ? "TOP-DOWN VIEW HOTKEYS"
+                                : "3D VIEW HOTKEYS"
+                        ),
+                        Sx.View(style: () => Sx.Styles(flexGrow: 1)),
+                        CompactButton(
+                            () => "×",
+                            () => _showHotkeys.Value = false,
+                            style: () => Sx.Styles(
+                                width: 24,
+                                height: 24,
+                                minWidth: 24,
+                                minHeight: 24,
+                                paddingTop: 0,
+                                paddingBottom: 0,
+                                paddingLeft: 0,
+                                paddingRight: 0,
+                                flexShrink: 0
+                            ),
+                            textStyle: () => Sx.TextStyles(fontSize: 14, foregroundColor: TextBlue),
+                            name: () => "Stage editor hide hotkeys"
+                        )
+                    ]
+                ),
+                HotkeysScrollContent()
+            ]
+        );
+
+    private Node HotkeysScrollContent()
+    {
+        var scroll = new ScrollView
+        {
+            Name = "Stage editor hotkeys scroll",
+            Styles = Sx.Styles(
+                flexGrow: 1,
+                flexShrink: 1,
+                minHeight: 0,
+                flexDirection: FlexDirection.Column,
+                overflow: Overflow.Scroll,
+                paddingTop: 10,
+                paddingBottom: 10,
+                paddingLeft: 12,
+                paddingRight: 12
+            )
+        };
+        scroll.AddChild(
+            Sx.View(
+                style: () => Sx.Styles(
+                    width: 100.Percent(),
+                    flexShrink: 0,
+                    flexDirection: FlexDirection.Column,
+                    gapRow: 8
+                ),
+                children:
+            [
+                EditorShow(
+                    () => ActiveTab?.ViewMode == StageEditorTab.ViewModeEnum.TopDown,
+                    () => HotkeySections(topDown: true),
+                    () => HotkeySections(topDown: false)
+                )
+            ]
+            )
+        );
+
+        return scroll;
+    }
+
+    private Node HotkeySections(bool topDown)
+        => Sx.View(
+            style: () => Sx.Styles(
+                width: 100.Percent(),
+                flexDirection: FlexDirection.Column,
+                gapRow: 8
+            ),
+            children: topDown
+                ?
+                [
+                    HotkeySection(
+                        "CAMERA",
+                        [
+                            ("W A S D", "Pan"),
+                            ("Shift + W A S D", "Pan 3× faster"),
+                            ("Mouse wheel", "Zoom in / out"),
+                            ("Shift + mouse wheel", "Zoom 3× faster")
+                        ]
+                    ),
+                    SharedSelectionHotkeys(),
+                    SharedEditHotkeys(),
+                    SharedPlacementHotkeys()
+                ]
+                :
+                [
+                    HotkeySection(
+                        "CAMERA",
+                        [
+                            ("W A S D", "Move"),
+                            ("Shift + W A S D", "Move 3× faster"),
+                            ("Space / Q", "Move up / down"),
+                            ("Right mouse drag", "Look around"),
+                            ("Mouse wheel", "Move closer / farther"),
+                            ("Shift + mouse wheel", "Move 3× faster")
+                        ]
+                    ),
+                    SharedSelectionHotkeys(),
+                    SharedEditHotkeys(),
+                    SharedPlacementHotkeys()
+                ]
+        );
+
+    private Node SharedSelectionHotkeys()
+        => HotkeySection(
+            "SELECTION",
+            [
+                ("Left mouse", "Select / box select"),
+                ("Ctrl + left mouse", "Toggle selection"),
+                ("Shift + box select", "Add to selection"),
+                ("Drag gizmo", "Move / rotate selection"),
+                ("Shift + gizmo", "Snap rotate 15° / toggle grid")
+            ]
+        );
+
+    private Node SharedEditHotkeys()
+        => HotkeySection(
+            "EDIT",
+            [
+                ("Ctrl + C", "Copy selection"),
+                ("Ctrl + V", "Paste selection"),
+                ("Ctrl + Z", "Undo"),
+                ("Ctrl + Y / Ctrl + Shift + Z", "Redo"),
+                ("Delete", "Delete selection"),
+                ("Ctrl + S", "Save stage")
+            ]
+        );
+
+    private Node SharedPlacementHotkeys()
+        => HotkeySection(
+            "PLACEMENT",
+            [
+                ("Left mouse", "Place part"),
+                ("Q / E", "Rotate −45° / +45°"),
+                ("Middle mouse", "Rotate +90°"),
+                ("Ctrl + mouse wheel", "Rotate 15°"),
+                ("Shift + mouse wheel", "Adjust height"),
+                ("R", "Reset rotation"),
+                ("G", "Toggle grid snap"),
+                ("Esc", "Cancel placement")
+            ]
+        );
+
+    private Node HotkeySection(string title, (string Key, string Action)[] rows)
+        => Sx.View(
+            style: () => Sx.Styles(
+                width: 100.Percent(),
+                flexShrink: 0,
+                flexDirection: FlexDirection.Column,
+                gapRow: 3,
+                paddingTop: 7,
+                paddingBottom: 7,
+                paddingLeft: 8,
+                paddingRight: 8,
+                backgroundColor: new Color(255, 255, 255, 9),
+                borderRadius: 4
+            ),
+            children:
+            [
+                EditorText(
+                    style: () => Sx.TextStyles(
+                        fontSize: 9,
+                        fontStyle: FontStyle.Bold,
+                        foregroundColor: Blue
+                    ),
+                    text: () => title
+                ),
+                Sx.For(
+                    each: () => rows,
+                    row: (row, _) => HotkeyRow(row.Key, row.Action)
+                )
+            ]
+        );
+
+    private static Node HotkeyRow(string key, string action)
+        => Sx.View(
+            style: () => Sx.Styles(
+                width: 100.Percent(),
+                flexShrink: 0,
+                flexDirection: FlexDirection.Row,
+                alignItems: Align.Center,
+                gapColumn: 8
+            ),
+            children:
+            [
+                Sx.Text(
+                    style: () => Sx.TextStyles(
+                        fontSize: 10,
+                        fontStyle: FontStyle.Bold,
+                        foregroundColor: TextBlue
+                    ),
+                    layout: () => Sx.Styles(
+                        width: 142,
+                        flexShrink: 0,
+                        paddingTop: 3,
+                        paddingBottom: 3,
+                        paddingLeft: 5,
+                        paddingRight: 5,
+                        backgroundColor: new Color(22, 42, 80, 180),
+                        borderRadius: 3
+                    ),
+                    text: () => key
+                ),
+                Sx.Text(
+                    style: () => Sx.TextStyles(fontSize: 10, foregroundColor: new Color(210, 220, 235)),
+                    layout: () => Sx.Styles(flexGrow: 1, minWidth: 0),
+                    text: () => action
+                )
+            ]
+        );
 
     private void SetViewMode(StageEditorTab.ViewModeEnum mode)
     {
@@ -2242,50 +2518,78 @@ public partial class StageEditorPhase
             ]
         );
 
-    private Node LoadStageDialog()
-        => Dialog(
-            () => _showLoadStageDialog,
-            "LOAD STAGE",
-            () => [
-                Sx.View(
-                    style: () => Sx.Styles(
-                        flexDirection: FlexDirection.Column,
-                        overflow: Overflow.Scroll,
-                        maxHeight: 300,
-                        paddingRight: 8
-                    ),
-                    children: Sx.For(
-                        each: () => { _ = _uiRevision.Value; return _availableStages.ToArray(); },
-                        row: (stage, _) => Sx.View(
-                            style: Observe(() => Sx.Styles(
-                                    flexShrink: 0,
-                                    paddingTop: 7,
-                                    paddingBottom: 7,
-                                    paddingLeft: 10,
-                                    paddingRight: 10,
-                                    borderRadius: 4,
-                                    backgroundColor: _selectedStageIndex == _availableStages.IndexOf(stage)
-                                        ? new Color(39, 66, 108) : new Color(0, 0, 0, 0)
-                                )
-                            ),
-                            onmousedown: _ => { _selectedStageIndex = _availableStages.IndexOf(stage); Touch(); },
-                            children: EditorText(style: () => Sx.TextStyles(fontSize: 12), text: () => stage)
-                        )
-                    )
-                ),
-                DialogButtons(
-                    "LOAD",
-                    () =>
+    private void OpenStagePicker()
+    {
+        RefreshAvailableStages();
+        _showLoadStageDialog.Value = true;
+    }
+
+    private Node LoadStageDialog() => EditorFilePicker.Build(
+        "stage",
+        "data/stages/user",
+        () => _showLoadStageDialog.Value,
+        () => _showLoadStageDialog.Value = false,
+        () => _availableStages.Value,
+        RefreshAvailableStages,
+        _openStageInNewTab,
+        OpenSelectedStage,
+        file =>
+        {
+            var slash = file.IndexOf('/');
+
+            return slash < 0 ? "" : file[..slash];
+        },
+        file => file,
+        modalStyle: () => Sx.Styles(backgroundColor: new Color(3, 8, 20, 200), zIndex: 60)
+    );
+
+    private void OpenSelectedStage(string file)
+    {
+        var target = _openStageInNewTab.Value || FindOpenStageTab(file) >= 0 ? null : ActiveTab;
+
+        void Open()
+        {
+            var replacement = target is null ? null : new StageTabReplacement(
+                target,
+                target.IsDirty ? BuildStageText() : null,
+                target.CodeDraft
+            );
+            _showLoadStageDialog.Value = false;
+            _ = LoadStageAsync(file, replacement: replacement);
+        }
+
+        if (target is not { IsDirty: true })
+        {
+            Open();
+
+            return;
+        }
+
+        var hasDraft = target.CodeDraft is not null;
+        GameSparker.MessageWindow.ShowCustom(
+            "Unsaved changes",
+            $"'{target.TabName}' has unsaved changes.",
+            [hasDraft ? "Review Draft" : "Save and Open", "Discard and Open", "Cancel"],
+            result =>
+            {
+                if (!_showLoadStageDialog.Value || !ReferenceEquals(ActiveTab, target))
+                    return;
+
+                if (result == MessageWindow.MessageResult.Custom2)
+                    Open();
+                else if (result == MessageWindow.MessageResult.Custom1)
+                {
+                    if (hasDraft)
                     {
-                        if (_selectedStageIndex >= 0 && _selectedStageIndex < _availableStages.Count)
-                            LoadStage(_availableStages[_selectedStageIndex]);
-                        _showLoadStageDialog = false;
-                        Touch();
-                    },
-                    () => { _showLoadStageDialog = false; Touch(); }
-                )
-            ]
+                        _showLoadStageDialog.Value = false;
+                        OpenStageCode();
+                    }
+                    else if (SaveVisualStage(target))
+                        Open();
+                }
+            }
         );
+    }
 
     private Node ExportDialog()
         => Dialog(

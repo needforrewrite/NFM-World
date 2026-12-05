@@ -42,6 +42,9 @@ internal sealed class GarageController
     private bool _selectionReady = true;
     private CancellationTokenSource? _onlineCancellation;
     private int _onlineGeneration;
+    private int _colorScrubDirection;
+    private bool _colorScrubShift;
+    private long _nextColorScrubAt;
 
     private Collection _currentCollection = Collection.NFMM;
     private UnlimitedArray<Rad3d> _cars = BackendGameSparker.cars[Collection.NFMM];
@@ -141,7 +144,53 @@ internal sealed class GarageController
         if (key is not (Key.Up or Key.Down or Key.Left or Key.Right))
             return;
 
+        if (UiState.Garage.Page.Value == GaragePage.Colors
+            && key is (Key.Left or Key.Right)
+            && CanAdjustSelectedColor())
+
+            return;
+
         KeyPressed(key, imguiWantsKeyboard, keys);
+    }
+
+    public void KeyHeld(bool imguiWantsKeyboard, in Keys keys)
+    {
+        if (UiState.Garage.Page.Value != GaragePage.Colors
+            || imguiWantsKeyboard
+            || !CanAdjustSelectedColor())
+        {
+            StopColorScrub();
+
+            return;
+        }
+
+        var direction = keys.Left ? -1 : keys.Right ? 1 : 0;
+
+        if (direction == 0)
+        {
+            StopColorScrub();
+
+            return;
+        }
+
+        var shift = keys.ShiftKey;
+        var now = System.Environment.TickCount64;
+
+        if (direction != _colorScrubDirection || shift != _colorScrubShift)
+        {
+            _colorScrubDirection = direction;
+            _colorScrubShift = shift;
+            _nextColorScrubAt = now;
+        }
+
+        if (now < _nextColorScrubAt)
+
+            return;
+        var interval = shift ? 10 : 40;
+        var steps = Math.Min(8, (int)((now - _nextColorScrubAt) / interval) + 1);
+        for (var step = 0; step < steps; step++)
+            AdjustColor(direction);
+        _nextColorScrubAt += steps * interval;
     }
 
     private void HomeKey(Key key)
@@ -169,37 +218,9 @@ internal sealed class GarageController
 
     private void CarsKey(Key key)
     {
-        if (GarageView.NavigatingCategories.Value)
+        if (key == Key.Tab)
         {
-            switch (key)
-            {
-                case Key.Left:
-                    MoveCategory(-1);
-
-                    break;
-                case Key.Right:
-                    MoveCategory(1);
-
-                    break;
-                case Key.Down:
-                case Key.Enter:
-                    GarageView.NavigatingCategories.Value = false;
-                    if (!VisibleCars().Any(car => car.FileName == CurrentIdentity()))
-                        MoveSelection(0);
-
-                    break;
-                case Key.Up:
-                    GarageView.NavigatingCategories.Value = false;
-                    var last = VisibleCars().LastOrDefault();
-                    if (last is not null)
-                        SelectCar(last.Collection, last.FileName);
-
-                    break;
-                case Key.Escape:
-                    GarageView.NavigatingCategories.Value = false;
-
-                    break;
-            }
+            MoveCategory(1);
 
             return;
         }
@@ -325,7 +346,17 @@ internal sealed class GarageController
         if (state.CustomizeTabsFocused.Value && key is (Key.Down or Key.Up or Key.Enter))
         {
             state.CustomizeTabsFocused.Value = false;
-            state.ActiveColorSlot.Value = key == Key.Up ? state.EditingSlots.Count : state.FirstCustomizeControl;
+
+            if (key == Key.Up)
+            {
+                state.ActiveColorSlot.Value = state.EditingSlots.Count;
+                state.ActiveColorChannel.Value = 2;
+            }
+            else
+            {
+                state.ActiveColorSlot.Value = state.FirstCustomizeControl;
+                state.ActiveColorChannel.Value = 0;
+            }
 
             return;
         }
@@ -366,8 +397,6 @@ internal sealed class GarageController
             return;
         }
 
-        var shift = keys.ShiftKey;
-
         switch (key)
         {
             case Key.Enter:
@@ -385,17 +414,13 @@ internal sealed class GarageController
 
                 break;
             case Key.Left:
-                if (shift)
-                    AdjustColor(-16);
-                else
-                    MoveColorChannel(-1);
+                AdjustColor(-1);
+                StartColorScrub(-1, keys.ShiftKey);
 
                 break;
             case Key.Right:
-                if (shift)
-                    AdjustColor(16);
-                else
-                    MoveColorChannel(1);
+                AdjustColor(1);
+                StartColorScrub(1, keys.ShiftKey);
 
                 break;
             case Key.Escape:
@@ -860,13 +885,6 @@ internal sealed class GarageController
             .ToArray();
         var row = Array.FindIndex(rows, cars => cars.Any(car => car.FileName == CurrentIdentity()));
 
-        if (delta < 0 && row <= 0)
-        {
-            GarageView.NavigatingCategories.Value = true;
-
-            return;
-        }
-
         if (rows.Length == 0)
             return;
         var column = row < 0 ? 0 : Array.FindIndex(rows[row], car => car.FileName == CurrentIdentity());
@@ -1310,29 +1328,39 @@ internal sealed class GarageController
     {
         var state = UiState.Garage;
         var count = state.EditingSlots.Count;
-        var next = state.ActiveColorSlot.Value + delta;
         var minimum = state.FirstCustomizeControl;
+        var slot = state.ActiveColorSlot.Value;
+        var channel = state.ActiveColorChannel.Value;
 
-        if (next < minimum || next > count)
+        if (slot >= 0 && slot < count)
+        {
+            channel += delta;
+
+            if (channel is >= 0 and <= 2)
+            {
+                state.ActiveColorChannel.Value = channel;
+
+                return;
+            }
+
+            slot += delta;
+            state.ActiveColorChannel.Value = delta > 0 ? 0 : 2;
+        }
+        else
+        {
+            slot += delta;
+            if (slot >= 0 && slot < count)
+                state.ActiveColorChannel.Value = delta > 0 ? 0 : 2;
+        }
+
+        if (slot < minimum || slot > count)
         {
             state.CustomizeTabsFocused.Value = state.HasBodyColors;
 
             return;
         }
 
-        state.ActiveColorSlot.Value = next;
-    }
-
-    private void MoveColorChannel(int delta)
-    {
-        if (UiState.Garage.EditingSlots.Count == 0
-            || UiState.Garage.ActiveColorSlot.Value < 0
-            || UiState.Garage.ActiveColorSlot.Value >= UiState.Garage.EditingSlots.Count)
-            return;
-        var index = (UiState.Garage.ActiveColorChannel.Value + delta) % 3;
-        if (index < 0)
-            index += 3;
-        UiState.Garage.ActiveColorChannel.Value = index;
+        state.ActiveColorSlot.Value = slot;
     }
 
     private void AdjustColor(int delta)
@@ -1349,6 +1377,33 @@ internal sealed class GarageController
         var slot = slots[Math.Clamp(UiState.Garage.ActiveColorSlot.Value, 0, slots.Count - 1)];
         var channel = Math.Clamp(UiState.Garage.ActiveColorChannel.Value, 0, 2);
         SetColorChannel(slot.Slot, channel, slot.Channel(channel) + delta / 255.0);
+    }
+
+    private static bool CanAdjustSelectedColor()
+    {
+        var state = UiState.Garage;
+
+        return !state.NamingPaintPreset.Value
+               && !state.CustomizeTabsFocused.Value
+               && state.ActiveColorSlot.Value >= 0
+               && state.ActiveColorSlot.Value < state.EditingSlots.Count
+               && FocusManager.FocusedNode is not Component
+                   { Name: "Garage paint preset dropdown" }
+               && FocusManager.FocusedNode is not TextInput or TextArea;
+    }
+
+    private void StartColorScrub(int direction, bool shift)
+    {
+        _colorScrubDirection = direction;
+        _colorScrubShift = shift;
+        _nextColorScrubAt = System.Environment.TickCount64 + 40;
+    }
+
+    private void StopColorScrub()
+    {
+        _colorScrubDirection = 0;
+        _colorScrubShift = false;
+        _nextColorScrubAt = 0;
     }
 
     /// <summary>
@@ -1484,7 +1539,7 @@ internal sealed class GarageController
         _onlineCancellation = new CancellationTokenSource();
         var cancellation = _onlineCancellation.Token;
         var generation = ++_onlineGeneration;
-        UiState.Garage.OnlineStatus.Value = "Preparing car...";
+        UiState.Garage.OnlineStatus.Value = "";
         _selectionReady = false;
 
         // Keep the published author on the preview: the committed car has no other memory of it.

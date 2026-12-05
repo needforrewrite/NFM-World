@@ -17,7 +17,8 @@ public static class MenuTab
         Func<bool>? highlighted = null,
         bool keyboardNavigation = true,
         Func<Styles>? style = null,
-        Func<TextStyles>? textStyle = null
+        Func<TextStyles>? textStyle = null,
+        Func<Key, bool>? handleKey = null
     )
     {
         var hovered = new Signal<bool>(false);
@@ -80,6 +81,8 @@ public static class MenuTab
                 node,
                 key =>
                 {
+                    if (handleKey?.Invoke(key) == true)
+                        return true;
                     if (key is not (Key.Enter or Key.Space))
                         return false;
                     onPress();
