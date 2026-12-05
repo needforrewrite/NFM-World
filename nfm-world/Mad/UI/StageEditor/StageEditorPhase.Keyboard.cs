@@ -37,6 +37,13 @@ public partial class StageEditorPhase
             return;
         }
 
+        if (key == Key.Escape && _showLoadStageDialog.Value)
+        {
+            _showLoadStageDialog.Value = false;
+
+            return;
+        }
+
         if (_stageCode.Value is not null)
         {
             if (key == Key.Escape)

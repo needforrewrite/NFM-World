@@ -85,4 +85,40 @@ public class MenuTabTests
         Renderer.Flush();
         Assert.AreEqual(selectedColor, underline.Styles.BackgroundColor);
     }
+
+    [TestMethod]
+    public void ArrowHandler_ActivatesAndFocusesAdjacentTab()
+    {
+        var selected = new Signal<int>(0);
+        View? first = null;
+        View? second = null;
+        using var mounted = Renderer.Mount(() => KeyboardNavigation.Row(Sx.View(children:
+            [
+                first = MenuTab.Create(
+                    () => "First",
+                    () => selected.Value == 0,
+                    () => selected.Value = 0,
+                    handleKey: key =>
+                    {
+                        if (key != Key.Right)
+                            return false;
+                        selected.Value = 1;
+                        second!.Focus();
+
+                        return true;
+                    }
+                ),
+                second = MenuTab.Create(() => "Second", () => selected.Value == 1, () => selected.Value = 1)
+            ])
+        ));
+        var root = (View)mounted.Root;
+        var navigation = new KeyboardNavigation();
+        navigation.UpdateFocus(root);
+
+        Assert.AreSame(first, FocusManager.FocusedNode);
+        Assert.IsTrue(navigation.HandleKey(root, Key.Right));
+        Renderer.Flush();
+        Assert.AreEqual(1, selected.Value);
+        Assert.AreSame(second, FocusManager.FocusedNode);
+    }
 }

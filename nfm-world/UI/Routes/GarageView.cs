@@ -422,7 +422,7 @@ public static partial class GarageView
                 CategoryTabs(actions),
                 StatusLine(),
                 CarList(actions),
-                Hint("← → ↑ ↓ pick · ↑ from top row: tabs · Enter select · Esc back")
+                Hint("Tab categories · ← → ↑ ↓ pick · Enter select · Esc back")
             ]
         );
 
@@ -850,7 +850,7 @@ public static partial class GarageView
                     )
                 ),
                 Hint(() => (UiState.Garage.HasBodyColors ? "Tab tabs · " : "")
-                           + "↑ ↓ navigate · ← → control · Shift + ← → paint · Enter select"
+                           + "↑ ↓ select · ← → adjust · Shift + ← → adjust faster · Enter activate"
                 )
             ]
         );

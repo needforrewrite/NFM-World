@@ -747,22 +747,16 @@ public partial class StageEditorPhase
 
     private void RefreshAvailableStages()
     {
-        _availableStages.Clear();
-
-        // Through the VFS: in the browser the user's stages live in MEMFS, not on disk.
         const string directory = "data/stages/user/";
-
-        foreach (var file in VFS.EnumerateFiles(directory, "*.txt", SearchOption.AllDirectories))
-        {
-            var stagePath = file[directory.Length..];
-            if (Path.GetFileNameWithoutExtension(stagePath).Length > 0)
-                _availableStages.Add(Path.ChangeExtension(stagePath, null));
-        }
-
-        _availableStages.Sort();
+        _availableStages.Value = VFS.EnumerateFiles(directory, "*.txt", SearchOption.AllDirectories)
+            .Select(file => file[directory.Length..].Replace('\\', '/'))
+            .Where(file => Path.GetFileNameWithoutExtension(file).Length > 0)
+            .Select(file => Path.ChangeExtension(file, null))
+            .Distinct()
+            .ToArray();
     }
 
-    private void LoadStage(string stageFileName) => _ = LoadStageAsync(stageFileName);
+    private int FindOpenStageTab(string file) => _tabs.FindIndex(tab => tab.StageFileName == file);
 
     private readonly HashSet<string> _openingStages = new(StringComparer.OrdinalIgnoreCase);
 
@@ -788,11 +782,14 @@ public partial class StageEditorPhase
 
     private sealed record StageSourceEdit(StageEditorTab Document, string Text);
 
+    private sealed record StageTabReplacement(StageEditorTab Document, string? VisualSource, string? Draft);
+
     private async Task LoadStageAsync(
         string stageFileName,
         StageLoader? importedStage = null,
         Func<bool>? importIsCurrent = null,
-        StageSourceEdit? sourceEdit = null
+        StageSourceEdit? sourceEdit = null,
+        StageTabReplacement? replacement = null
     )
     {
         var path = $"data/stages/user/{stageFileName}.txt";
@@ -811,29 +808,13 @@ public partial class StageEditorPhase
                 $"A local stage named '{stageFileName}' already exists. Enter another stage name to import a copy."
             );
 
-        // Check if this stage is already open in a tab
+        var existingIndex = FindOpenStageTab(stageFileName);
 
-        foreach (var tab in _tabs)
+        if (sourceEdit is null && existingIndex >= 0)
         {
-            if (sourceEdit is null && tab.StageFileName == stageFileName)
-            {
-                // Stage already open, switch to that tab
+            SelectTab(existingIndex);
 
-                for (int i = 0; i < _tabs.Count; i++)
-                {
-                    if (_tabs[i] == tab)
-                    {
-                        _activeTabIndex = i;
-                        UpdateCameraPosition();
-
-                        break;
-                    }
-                }
-
-                Logging.Info($"Stage '{stageFileName}' is already open, switched to that tab.");
-
-                return;
-            }
+            return;
         }
 
         if (!_openingStages.Add(stageFileName))
@@ -926,6 +907,20 @@ public partial class StageEditorPhase
 
             if (sourceEdit is { } edit && !ReferenceEquals(ActiveTab, edit.Document))
                 throw new InvalidOperationException("The stage changed while the code was loading.");
+
+            if (replacement is { } target
+                && (!ReferenceEquals(ActiveTab, target.Document)
+                    || target.Document.CodeDraft != target.Draft
+                    || (target.VisualSource is null ? target.Document.IsDirty : BuildStageText() != target.VisualSource)))
+            {
+                DisposeStageTab(tab);
+                GameSparker.MessageWindow.ShowMessage(
+                    "Could not replace tab",
+                    "The current stage changed while the new stage was loading."
+                );
+
+                return;
+            }
 
             previousEnvironment = ActiveTab;
             tab.StageRenderer.Activate();
@@ -1082,10 +1077,12 @@ public partial class StageEditorPhase
 
             // Add tab and activate it
             var previousTabIndex = _activeTabIndex;
+            var replaced = sourceEdit?.Document ?? replacement?.Document;
 
-            if (sourceEdit is { Document: var replaced })
+            if (replaced is not null)
             {
-                CopyStageView(replaced, tab);
+                if (sourceEdit is not null)
+                    CopyStageView(replaced, tab);
                 _tabs[_activeTabIndex] = tab;
             }
             else
@@ -1096,6 +1093,9 @@ public partial class StageEditorPhase
 
             try
             {
+                RecreateScene();
+                RebuildAllWalls();
+
                 if (importedStage is not null)
                 {
                     tab.MusicPath = SaveImportedMusic(importedStage, tab.MusicPath);
@@ -1115,8 +1115,8 @@ public partial class StageEditorPhase
             }
             catch
             {
-                if (sourceEdit is { Document: var original })
-                    _tabs[_activeTabIndex] = original;
+                if (replaced is not null)
+                    _tabs[_activeTabIndex] = replaced;
                 else
                     _tabs.RemoveAt(_activeTabIndex);
                 _activeTabIndex = previousTabIndex;
@@ -1128,11 +1128,11 @@ public partial class StageEditorPhase
             pendingTab = null;
             previousEnvironment = null;
 
-            if (sourceEdit is { Document: var old })
+            if (replaced is not null)
             {
-                if (_rendererRequests.Remove(old, out var request))
+                if (_rendererRequests.Remove(replaced, out var request))
                     request.Cancel();
-                DisposeStageTab(old);
+                DisposeStageTab(replaced);
                 _undoStack.Clear();
                 _redoStack.Clear();
                 StopMusicPreview(notify: false);
@@ -1141,20 +1141,14 @@ public partial class StageEditorPhase
                 UpdateCameraPosition();
             }
 
-            // Recreate scene at the very end to ensure it has the final clean pieces array
-            RecreateScene();
-
-            // Rebuild walls AFTER recreating scene
-            RebuildAllWalls();
-
             Logging.Info($"Loaded stage: {tab.Stage.Name}");
             Touch();
         }
         catch (Exception ex)
         {
             await LoadingWork.NextFrame;
-            pendingTab?.StageRenderer?.Dispose();
-            pendingTab?.Scene?.Dispose();
+            if (pendingTab is not null)
+                DisposeStageTab(pendingTab);
             if (previousEnvironment is not null && ReferenceEquals(ActiveTab, previousEnvironment))
                 ApplyTabWorldValuesToWorld();
 
@@ -1165,6 +1159,7 @@ public partial class StageEditorPhase
                 return;
             SentrySdk.CaptureException(ex);
             Logging.Error($"Error loading stage: {ex.Message}");
+            GameSparker.MessageWindow.ShowMessage("Could not open stage", ex.Message);
         }
         finally
         {
