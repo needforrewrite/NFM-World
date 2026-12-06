@@ -10,7 +10,10 @@ using SignalsDotnet;
 namespace NFMWorld.UI.Routes;
 
 /// <summary>One selectable stage. <see cref="Id"/> is what the game loads; the label is for people.</summary>
-public sealed record StageOption(string Id, string Label, string? Subtitle = null);
+public sealed record StageOption(string Id, string Label, string? Subtitle = null)
+{
+    public Action? RemoveFromSaved { get; init; }
+}
 
 /// <summary>Reactive state the stage selector renders. The hosting phase owns and writes it.</summary>
 public sealed class StageSelectState
@@ -654,7 +657,10 @@ public static class StageSelectView
                         )
                     ]
                 ),
-                Sx.Show(() => state.BrowserOpen.Value, () => SourcePicker(state, actions, tabs: true)),
+                Sx.Show(
+                    () => state.BrowserOpen.Value,
+                    () => SourcePicker(state, actions, tabs: true, includeBrowseArchive: false)
+                ),
                 Sx.Show(
                     () => state.BrowserOpen.Value && !state.OnlineSource.Value && state.Collections.Value.Count > 1,
                     () => PreviewCategories(state, actions)
@@ -711,6 +717,7 @@ public static class StageSelectView
                             style: () => Sx.Styles(width: 0, minWidth: 0, flexGrow: 1, maxWidth: 240),
                             children: SearchBox(state, actions, compact: true)
                         ),
+                        BrowseArchiveButton(actions),
                         Sx.Text(
                             style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.MenuDim),
                             layout: () => Sx.Styles(flexGrow: 1, minWidth: 0),
@@ -876,7 +883,7 @@ public static class StageSelectView
             text: () => text
         );
 
-    private static Node SourcePicker(StageSelectState state, Actions actions, bool tabs = false)
+    private static Node SourcePicker(StageSelectState state, Actions actions, bool tabs = false, bool includeBrowseArchive = true)
     {
         // A host with no archive search cannot leave LOCAL, so it gets no picker at all rather
         // than two buttons where one does nothing. The empty view keeps the node name so a test
@@ -895,14 +902,7 @@ public static class StageSelectView
             [
                 SourceButton(false, "LOCAL", "Stage select source local"),
                 SourceButton(true, actions.BrowseArchive is null ? "ONLINE" : "SAVED", "Stage select source online"),
-                Sx.Show(
-                    () => actions.BrowseArchive is not null,
-                    () => Button.Create(
-                        () => "BROWSE ARCHIVE",
-                        actions.BrowseArchive!,
-                        size: ButtonSize.Sm
-                    )
-                )
+                includeBrowseArchive ? BrowseArchiveButton(actions) : null
             ]
         );
 
@@ -925,6 +925,17 @@ public static class StageSelectView
                 name: () => name
             );
     }
+
+    private static Node BrowseArchiveButton(Actions actions)
+        => Sx.Show(
+            () => actions.BrowseArchive is not null,
+            () => Button.Create(
+                () => "BROWSE ARCHIVE",
+                actions.BrowseArchive!,
+                size: ButtonSize.Sm,
+                style: () => Sx.Styles(flexShrink: 0)
+            )
+        );
 
     private static Node CollectionRail(StageSelectState state, Actions actions, bool sideBySide = false)
         => Sx.View(
@@ -1350,6 +1361,10 @@ public static class StageSelectView
                             )
                         )
                     ]
+                ),
+                Sx.Show(
+                    () => (!card || fullWidth) && state.OnlineSource.Value && stage.RemoveFromSaved is not null,
+                    () => Button.Create(() => "UNSAVE", stage.RemoveFromSaved!, size: ButtonSize.Sm)
                 )
             ]
         );

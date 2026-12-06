@@ -392,6 +392,7 @@ public static class UiState
 
         public Signal<IReadOnlyList<CarCollectionViewModel>> Collections { get; } = new([]);
         public Signal<CarStatsViewModel?> CurrentCar { get; } = new(null);
+        public Signal<string?> SavedCarSelection { get; } = new();
 
         /// <summary>The picker tabs: each installed collection, then the archive.</summary>
         public Signal<IReadOnlyList<string>> Categories { get; } = new([]);
@@ -524,6 +525,8 @@ public sealed record CarStatsViewModel(
     public string? Author { get; init; }
     public IReadOnlyList<string>? Tags { get; init; }
     public string? Class { get; init; }
+    public int? SavedAssetId { get; init; }
+    public string? SavedCategory { get; init; }
 }
 
 /// <summary>A named group of cars in the garage.</summary>

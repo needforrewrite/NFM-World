@@ -32,14 +32,17 @@ internal static class LobbyStageSelection
     /// Search results as selectable stages. An archive stage is named by its content hash, which
     /// is what the lobby and the game master resolve, and by the author that published it.
     /// </summary>
-    public static IReadOnlyList<StageOption> RemoteStages(IEnumerable<RemoteAsset> items)
+    public static IReadOnlyList<StageOption> RemoteStages(
+        IEnumerable<RemoteAsset> items,
+        Func<RemoteAsset, Action>? remove = null
+    )
         => items
             .Where(item => item.Eligible && item.ContentHash.Length > 0)
             .Select(item => new StageOption(
                     RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
                     string.IsNullOrWhiteSpace(item.Name) ? ShortHash(item.ContentHash) : item.Name,
                     item.AuthorByline
-                )
+                ) { RemoveFromSaved = remove?.Invoke(item) }
             )
             .ToArray();
 
@@ -69,7 +72,7 @@ internal static class LobbyStageSelection
         if (state.SelectedArchiveStage.Value is { } archive
             && archive.Id == selected
             && remote.All(option => option.Id != selected))
-            remote = [archive, .. remote];
+            remote = [archive with { RemoveFromSaved = null }, .. remote];
         Show(state, remote);
         Select(state, selected);
     }

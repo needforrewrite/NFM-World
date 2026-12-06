@@ -2259,15 +2259,22 @@ public partial class StageEditorPhase
     {
         var reference = OnlinePartReference(asset);
 
-        return EditorShow(
-            when: () => _availableParts.Contains(reference),
-            then: () =>
-            {
-                var part = _availableParts.GetValueOrDefault(reference)!;
+        return Sx.View(
+            style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0, gapRow: 3),
+            children:
+            [
+                EditorShow(
+                    when: () => _availableParts.Contains(reference),
+                    then: () =>
+                    {
+                        var part = _availableParts.GetValueOrDefault(reference)!;
 
-                return PartButton((_availableParts.IndexOf(part), part));
-            },
-            otherwise: () => RemotePartTile(asset, reference)
+                        return PartButton((_availableParts.IndexOf(part), part));
+                    },
+                    otherwise: () => RemotePartTile(asset, reference)
+                ),
+                ActionButton("UNSAVE", () => _ = RemoveSavedPartAsync(asset))
+            ]
         );
     }
 

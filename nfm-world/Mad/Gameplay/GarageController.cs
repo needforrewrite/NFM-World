@@ -1,4 +1,5 @@
 ﻿using System.Net.Http;
+using NFMWorld.Accounts;
 using NFMWorld.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.UI.Components;
@@ -42,7 +43,9 @@ internal sealed class GarageController
     private string? _selectedCarAuthor;
     private bool _selectionReady = true;
     private CancellationTokenSource? _onlineCancellation;
+    private CancellationTokenSource? _savedCarsCancellation;
     private int _onlineGeneration;
+    private int _savedCarSession;
     private int _colorScrubDirection;
     private bool _colorScrubShift;
     private long _nextColorScrubAt;
@@ -219,6 +222,9 @@ internal sealed class GarageController
 
     private void CarsKey(Key key)
     {
+        if (FocusManager.FocusedNode is TextInput { Name: "Garage saved category name" })
+            return;
+
         if (key == Key.Tab)
         {
             MoveCategory(1);
@@ -455,15 +461,15 @@ internal sealed class GarageController
                     FlushThumbnailChanges();
             },
             RequestOnlineThumbnail: id => CarThumbnails.RequestKnown(id, ContentClient),
-            BrowseArchive: organize => ArchiveBrowser.Open(
+            BrowseArchive: () => ArchiveBrowser.Open(
                 AssetKind.Car,
                 () =>
                 {
-                    if (UiState.Garage.Category.Value == GarageView.SavedCategory)
+                    if (UiState.Garage.Category.Value is GarageView.SavedCategory or GarageView.AllCategory)
                         _ = LoadSavedCarsAsync();
-                },
-                organize
-            )
+                }
+            ),
+            UpdateSavedCar: UpdateSavedCarAsync
         );
 
         return _quickSelect
@@ -516,12 +522,14 @@ internal sealed class GarageController
     {
         CarThumbnails.EndUse(this);
         _onlineGeneration++;
+        _savedCarSession++;
         _painting = false;
         FlushThumbnailChanges();
         CarPaint.Flush();
         _onlineCancellation?.Cancel();
         _onlineCancellation?.Dispose();
         _onlineCancellation = null;
+        CancelSavedCarsLoad();
         UiState.Garage.Page.Value = GaragePage.Home;
     }
 
@@ -615,6 +623,8 @@ internal sealed class GarageController
 
         if (RadpackReader.IsArchiveId(fileName))
         {
+            if (UiState.Garage.Category.Value == GarageView.SavedCategory)
+                UiState.Garage.SavedCarSelection.Value = fileName;
             _ = PrepareOnlineCarAsync(fileName);
 
             return;
@@ -652,44 +662,34 @@ internal sealed class GarageController
         CarPaint.Flush();
         GarageView.ClearSearch();
         _onlineCancellation?.Cancel();
+        CancelSavedCarsLoad();
         _onlineGeneration++;
         UiState.Garage.Category.Value = category;
+        UiState.Garage.SavedCarSelection.Value = null;
+        if (CurrentIdentity() is { } identity && !RadpackReader.IsArchiveId(identity))
+            _selectionReady = _backendCar is not null && AllowsCar(identity);
 
         if (category is GarageView.SavedCategory or GarageView.PoolCategory)
         {
             UiState.Garage.OnlineSource.Value = category == GarageView.PoolCategory;
             UiState.Garage.Collections.Value = [];
-            _selectionReady = false;
+
             if (category == GarageView.SavedCategory)
                 _ = LoadSavedCarsAsync();
             else
+            {
+                _selectionReady = false;
                 SearchOnline("");
+            }
 
             return;
         }
 
-        _selectionReady = true;
-
-        if (FillCategory(category))
-            return;
-
-        SelectVisibleCar();
-    }
-
-    private void SelectVisibleCar()
-    {
-        var identity = CurrentIdentity();
-        var shown = UiState.Garage.Collections.Value.SelectMany(collection => collection.Cars).ToArray();
-
-        if (shown.Length > 0
-            && !shown.Any(car => string.Equals(car.FileName, identity, StringComparison.OrdinalIgnoreCase)))
-        {
-            SelectCar(shown[0].Collection, shown[0].FileName);
-        }
+        FillCategory(category);
     }
 
     /// <summary>Publishes one local category's drivable cars and queues their card images.</summary>
-    private bool FillCategory(string category)
+    private void FillCategory(string category)
     {
         if (category == GarageView.AllCategory)
         {
@@ -703,37 +703,26 @@ internal sealed class GarageController
                 )
                 .Where(collection => collection.Cars.Count > 0)
                 .ToArray();
-            var checkingArchiveCar = false;
-
             if (_quickSelect
                 && UiState.Garage.CurrentCar.Value is { } selected
                 && AllowsCar(selected.FileName)
+                && !RadpackReader.IsArchiveId(selected.FileName)
                 && !UiState.Garage.Collections.Value.SelectMany(collection => collection.Cars)
                 .Any(car => car.FileName == selected.FileName))
-            {
-                if (RadpackReader.IsArchiveId(selected.FileName))
-                {
-                    checkingArchiveCar = true;
-                    _ = CheckArchiveCarForAllAsync(selected);
-                }
-                else
-                {
-                    AppendCarToAll(selected);
-                }
-            }
+                AppendCarToAll(selected);
 
             foreach (var car in BackendGameSparker.cars.Values.SelectMany(cars => cars).Where(IsBrowsableCar))
                 CarThumbnails.Request(car.FileName, car);
 
-            return checkingArchiveCar;
+            _ = LoadSavedCarsAsync();
+
+            return;
         }
 
         if (!Enum.TryParse<Collection>(category, out var collection)
             || !BackendGameSparker.cars.TryGetValue(collection, out var cars))
-            return false;
+            return;
 
-        _currentCollection = collection;
-        _cars = cars;
         UiState.Garage.OnlineSource.Value = false;
         UiState.Garage.OnlineStatus.Value = "";
         UiState.Garage.Collections.Value =
@@ -743,58 +732,11 @@ internal sealed class GarageController
 
         foreach (var car in cars.Where(IsBrowsableCar))
             CarThumbnails.Request(car.FileName, car);
-
-        return false;
     }
 
     private void AppendCarToAll(CarStatsViewModel car)
         => UiState.Garage.Collections.Value =
             [.. UiState.Garage.Collections.Value, new CarCollectionViewModel(car.Collection, [car])];
-
-    private async Task CheckArchiveCarForAllAsync(CarStatsViewModel selected)
-    {
-        _onlineCancellation?.Cancel();
-        _onlineCancellation?.Dispose();
-        _onlineCancellation = new CancellationTokenSource();
-        var cancellation = _onlineCancellation.Token;
-        var generation = ++_onlineGeneration;
-        _selectionReady = false;
-        UiState.Garage.OnlineStatus.Value = "Checking the selected Archive car...";
-
-        var saved = false;
-        var failure = "This car version is no longer in your saved cars.";
-
-        try
-        {
-            var entries = await GameSparker.AccountManager.ListSavedAssetsAsync(AssetKind.Car, cancellation);
-            saved = entries.Any(entry => entry.Reference.Equals(selected.FileName, StringComparison.OrdinalIgnoreCase));
-        }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
-        {
-            return;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
-        {
-            failure = "Could not verify the selected Archive car.";
-        }
-
-        await LoadingWork.NextFrame;
-
-        if (generation != _onlineGeneration || cancellation.IsCancellationRequested)
-            return;
-
-        if (saved)
-        {
-            AppendCarToAll(selected);
-            _selectionReady = true;
-            UiState.Garage.OnlineStatus.Value = "";
-
-            return;
-        }
-
-        SelectVisibleCar();
-        UiState.Garage.OnlineStatus.Value = failure;
-    }
 
     /// <summary>
     /// Every installed collection with at least one car the physics can build, then the
@@ -1305,8 +1247,14 @@ internal sealed class GarageController
             var shown = GarageView.VisibleCollections()
                 .SelectMany(collection => collection.Cars)
                 .Select(car => car.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            if (_backendCar is { } car && CurrentIdentity() is { } identity && shown.Contains(identity))
+
+            if (_backendCar is { } car && CurrentIdentity() is { } identity)
+            {
+                // The selected-car panel stays visible when the grid filters this car out.
+                shown.Add(identity);
                 CarThumbnails.Request(identity, car.Rad);
+            }
+
             CarThumbnails.RenderPending(cb, shown.Contains);
         }
         else if (UiState.Garage.Page.Value == GaragePage.Colors
@@ -1438,59 +1386,145 @@ internal sealed class GarageController
         visual.Mesh.RebuildMesh();
     }
 
+    private void CancelSavedCarsLoad()
+    {
+        _savedCarsCancellation?.Cancel();
+        _savedCarsCancellation?.Dispose();
+        _savedCarsCancellation = null;
+    }
+
     private async Task LoadSavedCarsAsync()
     {
-        _onlineCancellation?.Cancel();
-        _onlineCancellation?.Dispose();
-        _onlineCancellation = new CancellationTokenSource();
-        var ct = _onlineCancellation.Token;
-        var generation = ++_onlineGeneration;
-        _selectionReady = false;
-        UiState.Garage.Collections.Value = [];
+        CancelSavedCarsLoad();
+        _savedCarsCancellation = new CancellationTokenSource();
+        var ct = _savedCarsCancellation.Token;
+        var selectionGeneration = _onlineGeneration;
+        var all = UiState.Garage.Category.Value == GarageView.AllCategory;
+        CarCollectionViewModel[] local = all
+            ? UiState.Garage.Collections.Value.Where(group => group.Id != GarageView.SavedCategory).ToArray()
+            : [];
+        var validateSelection = CurrentIdentity() is { } identity && RadpackReader.IsArchiveId(identity);
+        if (validateSelection)
+            _selectionReady = false;
 
-        if (!GameSparker.AccountManager.LoggedIn)
+        var signedIn = GameSparker.AccountManager.LoggedIn;
+        var status = !all && !signedIn ? "Sign in to see your saved cars." : "";
+        SavedAssetEntry[] saved = [];
+
+        if (signedIn)
         {
-            UiState.Garage.OnlineStatus.Value = "Sign in to see your saved cars.";
+            using var loading = LoadingWork.Begin("Loading saved cars...");
+            if (!all)
+                UiState.Garage.OnlineStatus.Value = "Loading saved cars...";
 
-            return;
+            try
+            {
+                saved = await GameSparker.AccountManager.ListSavedAssetsAsync(AssetKind.Car, ct);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+            {
+                status = "Could not load your saved cars.";
+            }
         }
 
-        using var loading = LoadingWork.Begin("Loading saved cars...");
-        UiState.Garage.OnlineStatus.Value = "Loading saved cars...";
+        await LoadingWork.NextFrame;
+
+        if (ct.IsCancellationRequested)
+            return;
+
+        var localIds = local.SelectMany(group => group.Cars).Select(car => car.FileName)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var cars = saved
+            .Where(entry => ContentHashes.IsCanonical(entry.Asset.ContentHash)
+                            && AllowsCar(entry.Reference)
+                            && !localIds.Contains(entry.Reference)
+            )
+            .DistinctBy(entry => entry.Reference, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(entry => entry.Asset.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(entry => ArchiveCarView(entry.Asset, entry.Reference) with
+            {
+                SavedAssetId = entry.Asset.Id,
+                SavedCategory = entry.Category
+            }).ToArray();
+
+        UiState.Garage.Collections.Value = all
+            ? cars.Length == 0 ? local : [.. local, new CarCollectionViewModel(GarageView.SavedCategory, cars)]
+            : GroupSavedCars(cars);
+
+        if (selectionGeneration != _onlineGeneration)
+            return;
+
+        UiState.Garage.OnlineStatus.Value = status;
+        if (validateSelection)
+            _selectionReady = _backendCar is not null
+                              && UiState.Garage.Collections.Value
+                .SelectMany(group => group.Cars).Any(car => car.FileName == CurrentIdentity());
+    }
+
+    private static CarCollectionViewModel[] GroupSavedCars(IEnumerable<CarStatsViewModel> cars)
+        => cars.GroupBy(
+            car => string.IsNullOrEmpty(car.SavedCategory) ? "Uncategorized" : car.SavedCategory,
+            StringComparer.OrdinalIgnoreCase
+        )
+            .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(group => new CarCollectionViewModel(
+                    group.Key!,
+                    group.OrderBy(car => car.Name, StringComparer.OrdinalIgnoreCase).ToArray()
+                )
+            )
+            .ToArray();
+
+    private async Task<string?> UpdateSavedCarAsync(int assetId, string? category)
+    {
+        var account = GameSparker.AccountManager;
+        var token = account.ActiveAccount?.Token;
+        var session = _savedCarSession;
 
         try
         {
-            var saved = await GameSparker.AccountManager.ListSavedAssetsAsync(AssetKind.Car, ct);
-            await LoadingWork.NextFrame;
-
-            if (ct.IsCancellationRequested || generation != _onlineGeneration)
-                return;
-
-            var cars = saved.Where(entry => ContentHashes.IsCanonical(entry.Asset.ContentHash) && AllowsCar(entry.Reference))
-                .DistinctBy(entry => entry.Reference, StringComparer.OrdinalIgnoreCase)
-                .GroupBy(
-                    entry => string.IsNullOrEmpty(entry.Category) ? "Uncategorized" : entry.Category,
-                    StringComparer.OrdinalIgnoreCase
-                )
-                .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
-                .Select(group => new CarCollectionViewModel(
-                        group.Key!,
-                        group.OrderBy(entry => entry.Asset.Name, StringComparer.OrdinalIgnoreCase)
-                            .Select(entry => ArchiveCarView(entry.Asset, entry.Reference)).ToArray()
-                    )
-                )
-                .ToArray();
-            UiState.Garage.Collections.Value = cars;
-            UiState.Garage.OnlineStatus.Value = "";
-            _selectionReady = _backendCar is not null
-                              && cars.SelectMany(group => group.Cars).Any(car => car.FileName == CurrentIdentity());
+            if (category is null)
+                await account.SetSavedAssetAsync(assetId, false, CancellationToken.None);
+            else
+                await account.CategorizeSavedCarAsync(assetId, category, CancellationToken.None);
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidOperationException)
         {
             await LoadingWork.NextFrame;
-            if (!ct.IsCancellationRequested && generation == _onlineGeneration)
-                UiState.Garage.OnlineStatus.Value = "Could not load your saved cars.";
+
+            return ex.Message;
         }
+
+        await LoadingWork.NextFrame;
+
+        if (_savedCarSession != session || account.ActiveAccount?.Token != token)
+            return null;
+
+        if (UiState.Garage.Category.Value == GarageView.AllCategory)
+        {
+            _ = LoadSavedCarsAsync();
+
+            return null;
+        }
+
+        if (UiState.Garage.Category.Value != GarageView.SavedCategory)
+            return null;
+
+        var cars = UiState.Garage.Collections.Value.SelectMany(group => group.Cars).ToArray();
+
+        if (category is null)
+        {
+            if (cars.Any(car => car.SavedAssetId == assetId && car.FileName == CurrentIdentity()))
+                _selectionReady = false;
+            UiState.Garage.Collections.Value = GroupSavedCars(cars.Where(car => car.SavedAssetId != assetId));
+        }
+        else
+        {
+            UiState.Garage.Collections.Value = GroupSavedCars(cars.Select(car => car.SavedAssetId == assetId
+                ? car with { SavedCategory = category }
+                : car));
+        }
+
+        return null;
     }
 
     private static CarStatsViewModel ArchiveCarView(RemoteAsset asset, string identity)
@@ -1584,7 +1618,7 @@ internal sealed class GarageController
         _selectionReady = false;
 
         // Keep the published author on the preview: the committed car has no other memory of it.
-        _selectedCarAuthor = UiState.Garage.Collections.Value
+        var author = UiState.Garage.Collections.Value
             .SelectMany(collection => collection.Cars)
             .FirstOrDefault(car => car.FileName.Equals(hashOrIdentity, StringComparison.OrdinalIgnoreCase))
             ?.Author;
@@ -1627,6 +1661,10 @@ internal sealed class GarageController
         var identity = RadpackReader.Identity(
             RadpackReader.IsArchiveId(hashOrIdentity) ? hashOrIdentity : RadpackReader.ArchivePrefix + hashOrIdentity
         );
+
+        if (UiState.Garage.Category.Value is GarageView.SavedCategory or GarageView.AllCategory
+            && !UiState.Garage.Collections.Value.SelectMany(group => group.Cars).Any(car => car.FileName == identity))
+            return;
         var (_, rad) = BackendGameSparker.GetCar(identity);
 
         if (rad is null)
@@ -1641,6 +1679,7 @@ internal sealed class GarageController
         _selectedCarIdx = 0;
         _currentCollection = Collection.User;
         _selectedCarIdentity = identity;
+        _selectedCarAuthor = author;
         _selectionReady = true;
         UiState.Garage.OnlineStatus.Value = "";
         SetupCurrentCar();

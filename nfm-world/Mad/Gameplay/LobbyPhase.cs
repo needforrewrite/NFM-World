@@ -1460,7 +1460,12 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
 
         try
         {
-            var stages = await SavedStageOptions.LoadAsync(query, cancellation.Token);
+            var stages = await SavedStageOptions.LoadAsync(
+                query,
+                state,
+                () => _ = SearchStagesOnlineAsync(state.Search.Value),
+                cancellation.Token
+            );
             await LoadingWork.NextFrame;
 
             if (generation != _stageSearchGeneration)

@@ -24,6 +24,7 @@ public static class SavedAssetEndpoints
         HttpContext http,
         ArchiveDbContext db,
         AssetThumbnails thumbnails,
+        ArchiveOptions options,
         string? query,
         string? type,
         string? sort,
@@ -66,7 +67,8 @@ public static class SavedAssetEndpoints
             {
                 asset = AssetEndpoints.ToInfo(asset, comments),
                 category = saved.GetValueOrDefault(asset.Id),
-                thumbnailRevision = thumbnails.StoredRevision(asset)
+                thumbnailRevision = thumbnails.StoredRevision(asset),
+                previewUrl = AssetPreview.Url(options, asset.Type, asset.ContentHash)
             })
         });
     }

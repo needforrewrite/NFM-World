@@ -17,7 +17,7 @@ namespace NFMWorld.UI.Components;
 #if NFMW_PREVIEW
 internal static class ArchiveBrowser
 {
-    public static void Open(AssetKind? type = null, Action? changed = null, bool organize = false)
+    public static void Open(AssetKind? type = null, Action? changed = null)
     {
     }
 }
@@ -36,7 +36,6 @@ internal sealed class ArchiveBrowser : IDisposable
     private static readonly Color Canvas = new(13, 22, 40);
     private static readonly Color Card = new(21, 35, 59);
     private static readonly Color ImageFill = new(29, 47, 76);
-    private const int PageSize = 24;
     private const int FilterWidth = 210;
 
     private readonly CancellationTokenSource _lifetime = new();
@@ -49,15 +48,19 @@ internal sealed class ArchiveBrowser : IDisposable
     private readonly Signal<bool> _busy = new(false);
     private readonly Signal<string> _status = new("");
     private readonly Signal<SavedAssetEntry?> _selected = new(null);
-    private readonly Signal<string> _category = new("");
 
-    private sealed record CardPreview(SavedAssetEntry Entry, Signal<IImage?> Image);
+    // Sx.For keys each card by reference. Signal equality and hashing change with their value.
+    private sealed class CardPreview(SavedAssetEntry entry)
+    {
+        public SavedAssetEntry Entry { get; } = entry;
+        public Signal<IImage?> Image { get; } = new();
+        public Signal<bool> Saved { get; } = new(entry.Category is not null);
+    }
 
     private readonly Signal<IReadOnlyList<CardPreview>> _cards = new([]);
     private readonly List<ITexture> _textures = [];
     private readonly SemaphoreSlim _thumbnailRequests = new(4);
     private readonly bool _fixedType;
-    private readonly bool _organize;
     private readonly Action? _changed;
     private bool _dirty;
     private bool _mutating;
@@ -68,16 +71,15 @@ internal sealed class ArchiveBrowser : IDisposable
 
     private static AccountManager Account => GameSparker.AccountManager;
 
-    public static void Open(AssetKind? type = null, Action? changed = null, bool organize = false)
-        => GameSparker.UiRenderer?.OpenArchiveBrowser(new ArchiveBrowser(type, changed, organize));
+    public static void Open(AssetKind? type = null, Action? changed = null)
+        => GameSparker.UiRenderer?.OpenArchiveBrowser(new ArchiveBrowser(type, changed));
 
-    private ArchiveBrowser(AssetKind? type, Action? changed, bool organize)
+    private ArchiveBrowser(AssetKind? type, Action? changed)
     {
         _fixedType = type.HasValue;
         if (type is { } kind)
             _type.Value = (int)kind + 1;
         _changed = changed;
-        _organize = organize;
     }
 
     public void Start() => _ = LoadAsync(1);
@@ -121,7 +123,7 @@ internal sealed class ArchiveBrowser : IDisposable
                             fontSize: 28,
                             foregroundColor: Theme.MenuBlue
                         ),
-                        text: () => _organize ? "ORGANIZE SAVED CARS" : "ARCHIVE BROWSER"
+                        text: () => "ARCHIVE BROWSER"
                     )
                 ]
             ),
@@ -149,11 +151,11 @@ internal sealed class ArchiveBrowser : IDisposable
         children:
         [
             Label(() => "Search"),
-            Field(_query, _organize ? "Name or category" : "Name, #tag or @creator", Submit),
+            Field(_query, "Name, #tag or @creator", Submit),
             Sx.Show(() => !_fixedType, () => Filter("Asset type", Types, _type)),
-            Sx.Show(() => _fixedType && !_organize, () => Label(() => Types[_type.Value], true)),
-            Sx.Show(() => !_organize, () => Filter("Sort order", Sorts, _sort)),
-            Sx.Show(() => !_organize && _sort.Value != 3, () => Filter("Time frame", Times, _time)),
+            Sx.Show(() => _fixedType, () => Label(() => Types[_type.Value], true)),
+            Filter("Sort order", Sorts, _sort),
+            Sx.Show(() => _sort.Value != 3, () => Filter("Time frame", Times, _time)),
             MenuButton.Create(() => "SEARCH", Submit, size: ButtonSize.Sm),
             Sx.Show(() => !Account.LoggedIn, () => Label(() => "Sign in to save assets.")),
             Sx.Show(() => _selected.Value is not null, Details)
@@ -173,8 +175,7 @@ internal sealed class ArchiveBrowser : IDisposable
                     value.Value = index;
                     Submit();
                 },
-                width: FilterWidth,
-                compact: true
+                width: FilterWidth
             )
         ]
     );
@@ -187,18 +188,6 @@ internal sealed class ArchiveBrowser : IDisposable
             Sx.Show(
                 () => !string.IsNullOrWhiteSpace(_selected.Value?.Asset.Description),
                 () => Label(() => _selected.Value?.Asset.Description ?? "")
-            ),
-            Sx.Show(
-                () => _selected.Value is { Category: not null, Asset.Type: "Car" },
-                () => Sx.View(
-                    style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 6),
-                    children:
-                [
-                    Label(() => "Garage category"),
-                    Field(_category, "Uncategorized", SaveCategory),
-                    BrowserButton("SET CATEGORY", SaveCategory, () => !_busy.Value)
-                ]
-                )
             )
         ]
     );
@@ -217,7 +206,7 @@ internal sealed class ArchiveBrowser : IDisposable
                         _busy.Value ? "Loading Archive…" : $"{_page.Value.Count} assets")
                     ),
                     BrowserButton(
-                        "PREVIOUS",
+                        () => "PREVIOUS",
                         () => _ = LoadAsync(_page.Value.Page - 1),
                         () => !_busy.Value && _page.Value.Page > 1
                     ),
@@ -231,7 +220,7 @@ internal sealed class ArchiveBrowser : IDisposable
                         layout: () => Sx.Styles(minWidth: 84, flexShrink: 0)
                     ),
                     BrowserButton(
-                        "NEXT",
+                        () => "NEXT",
                         () => _ = LoadAsync(_page.Value.Page + 1),
                         () => !_busy.Value && _page.Value.Page < _page.Value.Pages
                     )
@@ -251,6 +240,8 @@ internal sealed class ArchiveBrowser : IDisposable
                             width: 100.Percent(),
                             flexShrink: 0,
                             flexWrap: Wrap.Wrap,
+                            alignContent: Align.FlexStart,
+                            alignItems: Align.FlexStart,
                             gapColumn: 12,
                             gapRow: 12
                         ),
@@ -276,6 +267,7 @@ internal sealed class ArchiveBrowser : IDisposable
             name: () => $"Archive asset {entry.Asset.Id}",
             style: () => Sx.Styles(
                 width: 210,
+                height: 286,
                 flexShrink: 0,
                 flexDirection: FlexDirection.Column,
                 gapRow: 6,
@@ -291,37 +283,69 @@ internal sealed class ArchiveBrowser : IDisposable
                 borderRight: 1,
                 borderColor: _selected.Value?.Asset.Id == entry.Asset.Id ? Theme.MenuBlue : Theme.MenuBorder
             ),
-            onmousedown: _ => Select(entry),
+            onmousedown: _ => _selected.Value = entry,
             children:
             [
                 picture,
-                Label(() => entry.Asset.Name, true),
-                Label(() => entry.Asset.AuthorByline ?? "Archive"),
-                Label(() => entry.Stars > 0
-                    ? $"{typeLabel} · {entry.Stars:F1} ★ · {entry.Downloads} downloads"
-                    : $"{typeLabel} · {entry.Downloads} downloads"),
-                Sx.Show(() => entry.Category is { Length: > 0 }, () => Label(() => entry.Category!)),
+                CardLabel(() => RatingLabel(entry.Stars), 16),
                 Sx.View(
-                    style: () => Sx.Styles(gapColumn: 5, justifyContent: Justify.SpaceBetween),
+                    style: () => Sx.Styles(height: 52, flexDirection: FlexDirection.Column, flexShrink: 0),
+                    children:
+                    [
+                        Sx.View(
+                            style: () => Sx.Styles(maxHeight: 36, flexShrink: 0, overflow: Overflow.Hidden),
+                            children: Label(() => entry.Asset.Name, title: true)
+                        ),
+                        CardLabel(() => entry.Asset.AuthorByline is { } author ? $"By {author}" : "Archive", 16)
+                    ]
+                ),
+                CardLabel(() => $"{typeLabel} · {entry.Asset.SizeBytes / 1024} KB · {entry.Downloads} downloads", 30),
+                Sx.View(
+                    style: () => Sx.Styles(alignItems: Align.Center, gapColumn: 8, flexShrink: 0),
                     children:
                     [
                         Sx.Show(
                             () => entry.Asset.Eligible && entry.Asset.Type is "Car" or "Stage" or "StagePiece",
                             () => BrowserButton(
-                                entry.Category is not null ? "REMOVE" : "SAVE",
-                                () => _ = UpdateEntryAsync(entry, entry.Category is null),
-                                () => !_busy.Value && Account.LoggedIn
+                                () => card.Saved.Value ? "UNSAVE" : "SAVE",
+                                () => _ = ToggleSavedAsync(card),
+                                () => !_busy.Value && Account.LoggedIn,
+                                width: 82
                             )
                         ),
                         Sx.Show(
-                            () => entry is { Category: not null, Asset.Type: "Car" },
-                            () => BrowserButton("CATEGORY", () => Select(entry), () => !_busy.Value)
+                            () => entry.Asset.Type is "Car" or "Stage" or "StagePiece" or "Wheel",
+                            () => BrowserButton(
+                                () => "VIEW ONLINE",
+                                () =>
+                                {
+                                    var result = Account.OpenAssetPreview(entry);
+                                    if (!result.Success)
+                                        _status.Value = result.Message ?? "Could not open the Archive page.";
+                                },
+                                () => true,
+                                width: 102
+                            )
                         )
                     ]
                 )
             ]
         );
     }
+
+    private static string RatingLabel(double rating)
+    {
+        var filled = (int)Math.Round(Math.Clamp(rating, 0, 5), MidpointRounding.AwayFromZero);
+        var stars = new string('★', filled) + new string('☆', 5 - filled);
+
+        return rating > 0 ? $"{stars}  {rating:F1}" : stars;
+    }
+
+    private static Node CardLabel(Func<string> text, float height)
+        => Sx.View(
+            style: () => Sx.Styles(height: height, flexShrink: 0, overflow: Overflow.Hidden),
+            children: Label(text)
+        );
 
     private static Node Label(Func<string> text, bool title = false) => Sx.Text(
         style: () => Sx.WrappingText(
@@ -336,7 +360,10 @@ internal sealed class ArchiveBrowser : IDisposable
     private static Node Field(Signal<string> value, string placeholder, Action submit) => Sx.TextInput(
         style: () => Sx.Styles(
             height: 32,
-            paddingLeft: 8,
+            paddingTop: 7,
+            paddingBottom: 7,
+            paddingLeft: 12,
+            paddingRight: 12,
             backgroundColor: Canvas,
             borderTop: 1,
             borderBottom: 1,
@@ -349,26 +376,26 @@ internal sealed class ArchiveBrowser : IDisposable
         text: () => value.Value,
         onchange: text => value.Value = text,
         placeholder: () => placeholder,
-        onsubmit: _ => submit()
+        onsubmit: _ => submit(),
+        textStyle: () => Sx.TextStyles(fontSize: 13)
     );
 
-    private static Node BrowserButton(string label, Action action, Func<bool> enabled)
+    private static Node BrowserButton(Func<string> label, Action action, Func<bool> enabled, int? width = null)
         => MenuButton.Create(
-            () => label,
+            label,
             () =>
             {
                 if (enabled())
                     action();
             },
             size: ButtonSize.Sm,
-            style: () => Sx.Styles(flexShrink: 0, opacity: enabled() ? 1 : 0.45f)
+            style: () => Sx.Styles(
+                width: width is { } fixedWidth ? MeasurementWidthHeight.Point(fixedWidth) : null,
+                flexShrink: 0,
+                opacity: enabled() ? 1 : 0.45f
+            ),
+            textStyle: width.HasValue ? () => Sx.TextStyles(fontSize: 13) : null
         );
-
-    private void Select(SavedAssetEntry entry)
-    {
-        _selected.Value = entry;
-        _category.Value = entry.Category ?? "";
-    }
 
     private void Submit()
     {
@@ -378,7 +405,7 @@ internal sealed class ArchiveBrowser : IDisposable
         _ = LoadAsync(1);
     }
 
-    private async Task LoadAsync(int page, bool resetScroll = true)
+    private async Task LoadAsync(int page)
     {
         if (_disposed)
             return;
@@ -394,29 +421,25 @@ internal sealed class ArchiveBrowser : IDisposable
 
         try
         {
-            var result = _organize
-                ? await LoadOrganizerAsync(page, _submittedQuery, ct)
-                : await Account.BrowseAssetsAsync(
-                    _submittedQuery,
-                    type == 0 ? null : AssetKinds.Name((byte)(type - 1)),
-                    SortKeys[_sort.Value],
-                    TimeKeys[_time.Value],
-                    page,
-                    ct
-                );
+            var result = await Account.BrowseAssetsAsync(
+                _submittedQuery,
+                type == 0 ? null : AssetKinds.Name((byte)(type - 1)),
+                SortKeys[_sort.Value],
+                TimeKeys[_time.Value],
+                page,
+                ct
+            );
             await LoadingWork.NextFrame;
 
             if (ct.IsCancellationRequested)
                 return;
 
-            if (resetScroll && _scroll is not null)
+            if (_scroll is not null)
                 _scroll.ScrollTop = 0;
             ReleaseImages();
             _page.Value = result;
-            _cards.Value = result.Items.Select(entry => new CardPreview(entry, new Signal<IImage?>(null))).ToArray();
-            _selected.Value = null;
-            if (result.Items.FirstOrDefault(entry => entry.Asset.Id == selectedId) is { } selected)
-                Select(selected);
+            _cards.Value = result.Items.Select(entry => new CardPreview(entry)).ToArray();
+            _selected.Value = result.Items.FirstOrDefault(entry => entry.Asset.Id == selectedId);
             foreach (var card in _cards.Value)
                 if (card.Entry.ThumbnailRevision.HasValue && ContentHashes.IsCanonical(card.Entry.Asset.ContentHash))
                     _ = LoadThumbnailAsync(card.Entry, card.Image, ct);
@@ -432,21 +455,6 @@ internal sealed class ArchiveBrowser : IDisposable
             if (!ct.IsCancellationRequested)
                 _busy.Value = false;
         }
-    }
-
-    private static async Task<ArchiveBrowsePage> LoadOrganizerAsync(int page, string query, CancellationToken ct)
-    {
-        var saved = await Account.ListSavedAssetsAsync(AssetKind.Car, ct);
-        var filtered = saved.Where(entry => entry.Asset.Name.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)
-                                            || entry.Category?.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)
-                                            == true
-        )
-            .OrderBy(entry => entry.Category, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(entry => entry.Asset.Name, StringComparer.OrdinalIgnoreCase).ToArray();
-        var pages = Math.Max(1, (filtered.Length + PageSize - 1) / PageSize);
-        page = Math.Clamp(page, 1, pages);
-
-        return new ArchiveBrowsePage(filtered.Skip((page - 1) * PageSize).Take(PageSize).ToArray(), page, pages, filtered.Length);
     }
 
     private async Task LoadThumbnailAsync(SavedAssetEntry entry, Signal<IImage?> image, CancellationToken ct)
@@ -479,32 +487,18 @@ internal sealed class ArchiveBrowser : IDisposable
         }
     }
 
-    private void SaveCategory()
-    {
-        if (_selected.Value is { Category: not null, Asset.Type: "Car" } entry)
-        {
-            var category = _category.Value.Trim();
-            _ = MutateAsync(
-                entry with { Category = category },
-                ct => Account.CategorizeSavedCarAsync(entry.Asset.Id, category, ct)
-            );
-        }
-    }
-
-    private Task UpdateEntryAsync(SavedAssetEntry entry, bool save)
-        => MutateAsync(entry with { Category = save ? "" : null }, ct => Account.SetSavedAssetAsync(entry.Asset.Id, save, ct));
-
-    private async Task MutateAsync(SavedAssetEntry updated, Func<CancellationToken, Task> update)
+    private async Task ToggleSavedAsync(CardPreview card)
     {
         if (_busy.Value)
             return;
+        var save = !card.Saved.Value;
         _busy.Value = true;
         _mutating = true;
         _status.Value = "";
 
         try
         {
-            await update(_lifetime.Token);
+            await Account.SetSavedAssetAsync(card.Entry.Asset.Id, save, _lifetime.Token);
             await LoadingWork.NextFrame;
             _dirty = true;
             _mutating = false;
@@ -512,17 +506,8 @@ internal sealed class ArchiveBrowser : IDisposable
             if (_disposed)
                 return;
 
-            if (_organize)
-            {
-                await LoadAsync(_page.Value.Page, resetScroll: false);
-
-                return;
-            }
-
-            _cards.Value = _cards.Value.Select(card => card.Entry.Asset.Id == updated.Asset.Id
-                ? card with { Entry = updated }
-                : card).ToArray();
-            Select(updated);
+            card.Saved.Value = save;
+            _selected.Value = card.Entry;
             _busy.Value = false;
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or OperationCanceledException)

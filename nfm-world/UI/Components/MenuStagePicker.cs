@@ -207,7 +207,13 @@ internal sealed class MenuStagePicker : IDisposable
 
         try
         {
-            var stages = await SavedStageOptions.LoadAsync(query, cancellation.Token);
+            var stages = await SavedStageOptions.LoadAsync(
+                query,
+                _state,
+                () => _ = SearchAsync(_state.Search.Value),
+                cancellation.Token,
+                () => !_disposed && Contains(GameSparker.UiRenderer?.ActiveRoot, _view)
+            );
             _completions.Enqueue(() =>
                 {
                     if (!IsCurrent(generation))

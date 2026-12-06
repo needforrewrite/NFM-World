@@ -65,7 +65,6 @@ public static class MainMenuView
         [
             new("PLAY", "Play public, private matches online or play singleplayer.", () => PushPage(BuildPlayMenu(actions))),
             new("GARAGE", "Customize and inspect your vehicles in the garage.", actions.Garage),
-            new("ARCHIVE", "Browse and save cars, stages and parts.", () => ArchiveBrowser.Open()),
             new("WORKSHOP", "Build your own models and stages.", () => PushPage(BuildWorkshopMenu(actions))),
             new("SETTINGS", "Adjust game settings.", () => SettingsOpen.Value = true),
             new("EXTRAS", "View credits, statistics and replays.", () => PushPage(BuildExtrasMenu(actions))),
@@ -439,6 +438,7 @@ public static class MainMenuView
         [
             new("MODEL EDITOR", "View and edit custom models.", actions.ModelEditor),
             new("STAGE EDITOR", "Design your own stages.", actions.StageEditor),
+            new("ARCHIVE", "Browse and save cars, stages and parts.", () => ArchiveBrowser.Open()),
             new("MY CONTENT", "Manage the models and stages you have published.", actions.MyContent),
             new("CAMPAIGN EDITOR", "Craft custom experiences.", () => actions.Unavailable("campaignEditor"), enabled: false),
             new("BACK", "Return to the previous menu.", PopPage),

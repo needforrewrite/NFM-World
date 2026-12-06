@@ -89,7 +89,8 @@ public static partial class GarageView
         Action<bool>? WheelStyle = null,
         Action<bool>? PaintInteraction = null,
         Func<string, bool>? RequestOnlineThumbnail = null,
-        Action<bool>? BrowseArchive = null
+        Action? BrowseArchive = null,
+        Func<int, string?, Task<string?>>? UpdateSavedCar = null
     );
 
     private static readonly Color MenuBlue = Theme.MenuBlue;
@@ -421,11 +422,11 @@ public static partial class GarageView
                             layout: () => Sx.Styles(flexGrow: 1, minWidth: 0),
                             text: () => "CHANGE CAR"
                         ),
+                        BrowseArchiveButton(actions),
                         SearchBox(actions)
                     ]
                 ),
                 CategoryTabs(actions),
-                SavedControls(actions),
                 StatusLine(),
                 CarList(actions),
                 Hint("Tab categories · ← → ↑ ↓ pick · Enter select · Esc back")
@@ -685,7 +686,7 @@ public static partial class GarageView
 
     private static View CarCard(CarStatsViewModel car, string collectionId, Actions actions, bool fillWidth = false)
     {
-        var isSelected = () => UiState.Garage.CurrentCar.Value?.FileName == car.FileName;
+        var isSelected = () => SelectedCarIdentity() == car.FileName;
         var hovered = new Signal<bool>(false);
 
         return Sx.View(
@@ -721,25 +722,130 @@ public static partial class GarageView
         );
     }
 
-    private static Node SavedControls(Actions actions, bool compact = false)
+    private static Node BrowseArchiveButton(Actions actions)
         => Sx.Show(
             () => actions.BrowseArchive is not null && UiState.Garage.Category.Value == SavedCategory,
-            () => Sx.View(
-                style: () => Sx.Styles(gapColumn: 8, flexShrink: 0),
-                children:
-                [
-                    Button.Create(() => "BROWSE ARCHIVE", () => actions.BrowseArchive!(false), size: ButtonSize.Sm),
-                    Sx.Show(
-                        () => !compact,
-                        () => Button.Create(
-                            () => "ORGANIZE SAVED",
-                            () => actions.BrowseArchive!(true),
-                            size: ButtonSize.Sm
-                        )
-                    )
-                ]
+            () => Button.Create(
+                () => "BROWSE ARCHIVE",
+                actions.BrowseArchive!,
+                size: ButtonSize.Sm,
+                style: () => Sx.Styles(flexShrink: 0)
             )
         );
+
+    private static Node SavedControls(Actions actions)
+        => Sx.Show(
+            () => actions.UpdateSavedCar is not null
+                  && UiState.Garage.Page.Value == GaragePage.Cars
+                  && UiState.Garage.Category.Value == SavedCategory,
+            () => Sx.For(
+                () => SelectedSavedCar() is { } car ? new[] { car } : [],
+                (car, _) => SavedCarControls(car, actions.UpdateSavedCar!)
+            )
+        );
+
+    private static CarStatsViewModel? SelectedSavedCar()
+    {
+        var identity = SelectedCarIdentity();
+
+        return UiState.Garage.Collections.Value.SelectMany(group => group.Cars)
+            .FirstOrDefault(car => car.SavedAssetId.HasValue && car.FileName == identity);
+    }
+
+    private static string? SelectedCarIdentity()
+        => (UiState.Garage.Category.Value == SavedCategory ? UiState.Garage.SavedCarSelection.Value : null)
+           ?? UiState.Garage.CurrentCar.Value?.FileName;
+
+    private static Node SavedCarControls(CarStatsViewModel car, Func<int, string?, Task<string?>> update)
+    {
+        var editing = new Signal<bool>(false);
+        var name = new Signal<string>(car.SavedCategory ?? "");
+        var pending = new Signal<bool>(false);
+        var error = new Signal<string?>();
+
+        async Task SaveAsync(string? category)
+        {
+            if (pending.Value)
+                return;
+            pending.Value = true;
+            error.Value = await update(car.SavedAssetId!.Value, category);
+            pending.Value = false;
+            if (error.Value is null)
+                editing.Value = false;
+        }
+
+        return Sx.View(
+            style: () => Sx.Styles(
+                width: 100.Percent(),
+                flexDirection: FlexDirection.Column,
+                flexShrink: 0,
+                gapRow: 6,
+                marginBottom: 8
+            ),
+            children:
+            [
+                Sx.Show(
+                    () => !editing.Value,
+                    () => Sx.View(
+                        style: () => Sx.Styles(gapColumn: 8, flexShrink: 0),
+                        children:
+                    [
+                        Button.Create(() => "CATEGORY", () => { if (!pending.Value) editing.Value = true; }, size: ButtonSize.Sm),
+                        Button.Create(() => "UNSAVE", () => _ = SaveAsync(null), size: ButtonSize.Sm)
+                    ]
+                    )
+                ),
+                Sx.Show(
+                    () => editing.Value,
+                    () =>
+                    {
+                        void Save() => _ = SaveAsync(name.Value.Trim());
+                        var input = EditorControls.Field(
+                            () => name.Value,
+                            value => { name.Value = value; error.Value = null; },
+                            placeholder: () => "Uncategorized",
+                            onSubmit: Save,
+                            style: () => Sx.Styles(width: 100.Percent())
+                        );
+                        input.Name = "Garage saved category name";
+                        input.KeyPressed = key =>
+                    {
+                        if (key.KeyChar == Key.Escape && !pending.Value)
+                            editing.Value = false;
+                    };
+                        input.Focus();
+
+                        return Sx.View(
+                            style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 6),
+                            children:
+                    [
+                        input,
+                        Sx.View(
+                            style: () => Sx.Styles(gapColumn: 8, gapRow: 6, flexWrap: Wrap.Wrap),
+                            children:
+                            [
+                                Button.Create(() => pending.Value ? "SAVING…" : "SAVE CATEGORY", Save, size: ButtonSize.Sm),
+                                Button.Create(
+                                    () => "CANCEL",
+                                    () => { if (!pending.Value) editing.Value = false; },
+                                    size: ButtonSize.Sm
+                                )
+                            ]
+                        )
+                    ]
+                        );
+                    }
+                ),
+                Sx.Show(
+                    () => error.Value is not null,
+                    () => Sx.Text(
+                        style: () => Sx.WrappingText(fontSize: 11, foregroundColor: Theme.Warning),
+                        text: () => error.Value
+                    )
+                )
+            ]
+        );
+    }
 
     /// <summary>
     /// The card's car image. A model is baked to a texture a couple of times a frame, so the
@@ -1089,6 +1195,7 @@ public static partial class GarageView
                 ),
                 PaintSwatches(),
                 StatsPanel(),
+                SavedControls(actions),
                 Sx.Show(
                     when: () => UiState.Garage.CurrentCar.Value is not null,
                     then: () => Button.Create(

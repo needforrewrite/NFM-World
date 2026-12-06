@@ -304,7 +304,12 @@ public sealed class TimeTrialPhase : StageSelectionPhase
 
         try
         {
-            var stages = await SavedStageOptions.LoadAsync(query, cancellation.Token);
+            var stages = await SavedStageOptions.LoadAsync(
+                query,
+                _state.Picker,
+                refresh: null,
+                cancellation.Token
+            );
             await LoadingWork.NextFrame;
 
             if (generation != _searchGeneration)

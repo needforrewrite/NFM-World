@@ -13,7 +13,8 @@ internal sealed record SavedAssetEntry(
     string? Category,
     int? ThumbnailRevision = null,
     int Downloads = 0,
-    double Stars = 0)
+    double Stars = 0,
+    string? PreviewUrl = null)
 {
     public string Reference => RadpackReader.ArchivePrefix + Asset.ContentHash;
 }
@@ -22,6 +23,12 @@ internal sealed record ArchiveBrowsePage(SavedAssetEntry[] Items, int Page, int 
 
 public sealed partial class AccountManager
 {
+    internal RequestResult OpenAssetPreview(SavedAssetEntry entry)
+        => OpenBrowserPage(Uri.TryCreate(entry.PreviewUrl, UriKind.Absolute, out var preview)
+                           && preview.Scheme is "http" or "https"
+                               ? preview
+            : new Uri(_baseUri, $"asset/{entry.Asset.Id}"));
+
     internal async Task<ArchiveBrowsePage> BrowseAssetsAsync(
         string query,
         string? type,
@@ -126,7 +133,8 @@ public sealed partial class AccountManager
                 ? revision.GetInt32()
                 : null,
             asset.GetProperty("downloadCount").GetInt32(),
-            asset.GetProperty("stars").GetDouble()
+            asset.GetProperty("stars").GetDouble(),
+            item.TryGetProperty("previewUrl", out var preview) ? preview.GetString() : null
         );
     }
 }

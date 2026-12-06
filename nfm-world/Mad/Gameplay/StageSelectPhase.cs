@@ -179,7 +179,12 @@ public class StageSelectPhase : StageSelectionPhase
 
         try
         {
-            var options = await SavedStageOptions.LoadAsync(query, cancellation.Token);
+            var options = await SavedStageOptions.LoadAsync(
+                query,
+                _state,
+                () => _ = LoadSavedStagesAsync(_state.Search.Value),
+                cancellation.Token
+            );
             await LoadingWork.NextFrame;
 
             if (generation != _onlineGeneration)

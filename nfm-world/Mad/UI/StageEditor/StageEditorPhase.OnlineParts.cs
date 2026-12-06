@@ -1,5 +1,6 @@
 using System.Net.Http;
 using Maxine.Extensions;
+using NFMWorld.Accounts;
 using NFMWorld.Gameplay;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Radpack;
@@ -83,6 +84,22 @@ public partial class StageEditorPhase
         _onlinePartStatus = "";
         Touch();
         _ = DownloadOnlinePartAsync(asset, reference);
+    }
+
+    private async Task RemoveSavedPartAsync(RemoteAsset asset)
+    {
+        var error = await SavedAssetRemoval.RemoveAsync(asset.Id);
+
+        if (_editorDisposed)
+            return;
+
+        if (error is null)
+            LoadSavedParts();
+        else
+        {
+            _onlinePartStatus = error;
+            Touch();
+        }
     }
 
     private async Task DownloadOnlinePartAsync(RemoteAsset asset, string reference)
