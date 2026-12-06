@@ -941,6 +941,11 @@ reference it) but **no NFMWorld code uses it** — treat any MemoryPack referenc
 - The browser head packs `nfm-world/data`, `NFMWorld.Library/data` **and** the built `data/` output into archives at
   build time — plugin DLLs only exist in the build output, never in the sources, which is why the output directory is
   in that list.
+- **A shipped soundtrack never lives under `data/music/custom`.** That folder is user-writable, so a stable release
+  excludes it entirely (`tools/desktop_release.py`'s `MUTABLE`) and the updater refuses every package path under it —
+  the stage editor's imports go there and must survive an update. The mp stages' five tracker modules therefore sit in
+  `data/music/mp`, and `StageMusicPackagingTests.EveryShippedTrack_ResolvesToAShippedFile` fails on any shipped
+  `soundtrack(...)`/`soundtrackremaster(...)` that names `custom` or a file that is missing.
 - RAD car/stage meshes are parsed by `NFMWorld.Library/Mad/Rad/RadParser.cs`; a `phyangulation` line selects the
   `Phyrexian` triangulation algorithm (see HoleyDiver below).
 - **Never cache derived state in a serialized type's initializer.** A `[TightPackable]` type is rebuilt through its

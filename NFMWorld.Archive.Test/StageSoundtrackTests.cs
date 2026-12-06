@@ -103,8 +103,8 @@ public class StageSoundtrackTests
 
     [TestMethod]
     [DataRow("interface/dancefevr.mp3", true)]
-    [DataRow("custom/ROZ_Shuffle.mod", true)]
-    [DataRow("custom/quake.mod", true)]
+    [DataRow("mp/ROZ_Shuffle.mod", true)]
+    [DataRow("mp/quake.mod", true)]
     [DataRow("nfm1/stage1.zipo", false)]
     public async Task OriginalSoundtrackRendersAndSupportsRanges(string path, bool embedded)
     {

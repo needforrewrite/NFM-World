@@ -153,12 +153,13 @@ public class StageMusicPackagingTests
     }
 
     /// <summary>
-    /// A remaster directive that names a file which is not shipped plays nothing, with no error:
+    /// A soundtrack directive that names a file which is not shipped plays nothing, with no error:
     /// the loader only records the path. Re-encoding the OSTs therefore has to keep the stage text
-    /// and the files in step.
+    /// and the files in step, and a track must not live in <c>data/music/custom</c>, which the
+    /// desktop package excludes as user-writable.
     /// </summary>
     [TestMethod]
-    public void EveryShippedRemasterTrack_ResolvesToAShippedFile()
+    public void EveryShippedTrack_ResolvesToAShippedFile()
     {
         TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
 
@@ -169,24 +170,30 @@ public class StageMusicPackagingTests
         {
             foreach (var line in TheVFS.VFS.ReadAllText(file).Split('\n'))
             {
-                var start = line.IndexOf("soundtrackremaster(", StringComparison.Ordinal);
+                foreach (var directive in new[] { "soundtrack(", "soundtrackremaster(" })
+                {
+                    var start = line.IndexOf(directive, StringComparison.Ordinal);
 
-                if (start < 0)
-                    continue;
+                    if (start < 0)
+                        continue;
 
-                var args = line[(start + "soundtrackremaster(".Length)..].Split(')')[0].Split(',');
+                    var args = line[(start + directive.Length)..].Split(')')[0].Split(',');
 
-                if (args.Length < 2)
-                    continue;
+                    if (args.Length < 2)
+                        continue;
 
-                declared++;
-                var path = $"data/music/{args[0].Trim()}/{args[1].Trim()}";
-                if (!TheVFS.VFS.FileExists(path))
-                    missing.Add($"{file} -> {path}");
+                    declared++;
+                    var folder = args[0].Trim();
+                    var path = $"data/music/{folder}/{args[1].Trim()}";
+                    if (!TheVFS.VFS.FileExists(path))
+                        missing.Add($"{file} -> {path}");
+                    else if (folder.Equals("custom", StringComparison.OrdinalIgnoreCase))
+                        missing.Add($"{file} -> {path} (desktop packages exclude data/music/custom)");
+                }
             }
         }
 
-        Assert.AreNotEqual(0, declared, "no shipped stage declares a remastered track");
+        Assert.AreNotEqual(0, declared, "no shipped stage declares a soundtrack");
         CollectionAssert.AreEqual(Array.Empty<string>(), missing, string.Join("\n", missing));
     }
 
