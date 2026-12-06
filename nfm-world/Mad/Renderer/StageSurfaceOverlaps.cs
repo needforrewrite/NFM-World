@@ -62,7 +62,10 @@ internal static class StageSurfaceOverlaps
                         surface.Points,
                         ImmutableArray.CreateRange(surface.Triangles),
                         poly.Centroid,
-                        poly.Normal
+                        poly.Normal,
+                        Shiny: poly.Shiny,
+                        ShinyStrength: poly.ShinyStrength,
+                        ShinyBrightness: poly.ShinyBrightness
                     )
                 );
             }
@@ -84,7 +87,10 @@ internal static class StageSurfaceOverlaps
                         [a, b],
                         [],
                         (a + b) * 0.5f,
-                        poly.Normal
+                        poly.Normal,
+                        Shiny: poly.Shiny,
+                        ShinyStrength: poly.ShinyStrength,
+                        ShinyBrightness: poly.ShinyBrightness
                     )
                 );
             }

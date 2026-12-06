@@ -13,6 +13,8 @@ public class WheelMeshBuilder
 
     private float _size = 2.0F;
 
+    private bool _rimShiny;
+
     private List<Rad3dPoly> _planes = new(19);
 
     public WheelMeshBuilder(Rad3dWheelDef wheelDef, Rad3dRimsDef? rimsN)
@@ -24,6 +26,7 @@ public class WheelMeshBuilder
             _rc[0] = rims.Color.R;
             _rc[1] = rims.Color.G;
             _rc[2] = rims.Color.B;
+            _rimShiny = rims.Shiny;
             _size = rims.Size / 10.0F;
 
             if (_size < 0.0F)
@@ -148,32 +151,32 @@ public class WheelMeshBuilder
         z[0] = (cz + 10.0F * _size);
         y[1] = (cy + 8.66f * _size);
         z[1] = (cz + 5.0F * _size);
-        AddPoly(x, z, y, 3, _rc, [0, 1, 2]);
+        AddPoly(x, z, y, 3, _rc, [0, 1, 2], shiny: _rimShiny);
         y[0] = (cy + 8.66f * _size);
         z[0] = (cz + 5.0F * _size);
         y[1] = (cy + 8.66f * _size);
         z[1] = (cz - 5.0F * _size);
-        AddPoly(x, z, y, 3, _rc, [0, 1, 2]);
+        AddPoly(x, z, y, 3, _rc, [0, 1, 2], shiny: _rimShiny);
         y[0] = (cy + 8.66f * _size);
         z[0] = (cz - 5.0F * _size);
         y[1] = cy;
         z[1] = (cz - 10.0F * _size);
-        AddPoly(x, z, y, 3, _rc, [0, 1, 2]);
+        AddPoly(x, z, y, 3, _rc, [0, 1, 2], shiny: _rimShiny);
         y[0] = cy;
         z[0] = (cz - 10.0F * _size);
         y[1] = (cy - 8.66f * _size);
         z[1] = (cz - 5.0F * _size);
-        AddPoly(x, z, y, 3, _rc, [0, 1, 2]);
+        AddPoly(x, z, y, 3, _rc, [0, 1, 2], shiny: _rimShiny);
         y[0] = (cy - 8.66f * _size);
         z[0] = (cz - 5.0F * _size);
         y[1] = (cy - 8.66f * _size);
         z[1] = (cz + 5.0F * _size);
-        AddPoly(x, z, y, 3, _rc, [0, 1, 2]);
+        AddPoly(x, z, y, 3, _rc, [0, 1, 2], shiny: _rimShiny);
         y[0] = (cy - 8.66f * _size);
         z[0] = (cz + 5.0F * _size);
         y[1] = cy;
         z[1] = (cz + 10.0F * _size);
-        AddPoly(x, z, y, 3, _rc, [0, 1, 2]);
+        AddPoly(x, z, y, 3, _rc, [0, 1, 2], shiny: _rimShiny);
         x[0] = (cx - 4.0F * w10);
         y[0] = (cy - 12.557F * h10);
         z[0] = (cz + 3.3646F * h10);
@@ -340,7 +343,8 @@ public class WheelMeshBuilder
             int n,
             Span<int> c,
             ImmutableArray<uint> tri,
-            bool noOutline = false
+            bool noOutline = false,
+            bool shiny = false
         )
         {
             var verts = new Vector3[n];
@@ -358,7 +362,8 @@ public class WheelMeshBuilder
                     noOutline ? null : LineType.Flat,
                     0.0f,
                     verts,
-                    tri
+                    tri,
+                    Shiny: shiny
                 )
             );
         }

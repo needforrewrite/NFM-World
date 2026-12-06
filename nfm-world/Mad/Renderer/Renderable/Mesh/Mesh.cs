@@ -163,7 +163,16 @@ public class Mesh : IDisposable
             foreach (var point in poly.Points)
             {
                 var color = poly.Color;
-                data.Add(new VertexPositionNormalColorCentroid(point, poly.Normal, poly.Centroid, color, decalOffset));
+                data.Add(
+                    new VertexPositionNormalColorCentroid(
+                        point,
+                        poly.Normal,
+                        poly.Centroid,
+                        color,
+                        decalOffset,
+                        poly.Shiny ? new Vector2(poly.ShinyStrength, poly.ShinyBrightness) : Vector2.Zero
+                    )
+                );
             }
 
             for (var index = 0; index < poly.Triangles.Length; index += 3)
@@ -247,12 +256,13 @@ public class Mesh : IDisposable
         Vector3 Normal,
         Vector3 Centroid,
         Color Color,
-        float DecalOffset
+        float DecalOffset,
+        Vector2 Shiny
     )
     {
         /// <summary>
         /// Position/Normal/Centroid float3s, Color as a packed byte4 despite HLSL's
-        /// "float3 Color : COLOR0", DecalOffset float1 - matches Poly.fx's <c>VertexShaderInput</c>,
+        /// "float3 Color : COLOR0", DecalOffset float1 and Shiny float2 - matches Poly.fx's <c>VertexShaderInput</c>,
         /// expressed against the graphics abstraction for <see cref="Graphics.PipelineDesc.VertexLayouts"/>.
         ///
         /// The list is written in Poly.fx's <em>declaration</em> order, not this struct's memory
@@ -277,8 +287,9 @@ public class Mesh : IDisposable
                 new VertexAttributeDesc("COLOR", 0, 36, VertexAttributeFormat.Byte4Normalized),
                 new VertexAttributeDesc("POSITION", 1, 24, VertexAttributeFormat.Float3),
                 new VertexAttributeDesc("TEXCOORD", 0, 40, VertexAttributeFormat.Float1),
+                new VertexAttributeDesc("TEXCOORD", 1, 44, VertexAttributeFormat.Float2),
             ],
-            StrideInBytes: 44
+            StrideInBytes: 52
         );
     }
 

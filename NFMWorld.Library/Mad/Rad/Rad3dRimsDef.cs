@@ -11,7 +11,9 @@ public readonly partial record struct Rad3dRimsDef(
     [property: JsonPropertyName("size"), TightPackOrder(1), PluginVisible]
     float Size,
     [property: JsonPropertyName("depth"), TightPackOrder(2), PluginVisible]
-    float Depth
+    float Depth,
+    [property: JsonPropertyName("shiny"), TightPackOrder(3), PluginVisible]
+    bool Shiny = false
 )
 {
     public static Rad3dRimsDef Default => new(new Color3(120, 120, 120), 20, 30);

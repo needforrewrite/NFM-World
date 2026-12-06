@@ -1726,7 +1726,7 @@ public class ModelEditorPhase : BasePhase
         bool Custom
     );
 
-    internal readonly record struct RimsSpec(int R, int G, int B, int Size, int Depth);
+    internal readonly record struct RimsSpec(int R, int G, int B, int Size, int Depth, bool Shiny = false);
 
     internal List<WheelSpec> GetWheelSpecs(ModelEditorTab tab)
     {
@@ -1768,8 +1768,14 @@ public class ModelEditorPhase : BasePhase
         var lines = tab.TextContent.Split('\n');
         var index = FindRimsLine(lines, wheelIndex, out _);
 
-        return index >= 0 && TryParseIntCall(lines[index].Trim(), "rims(", 5, out var values)
-            ? new RimsSpec(values[0], values[1], values[2], values[3], values[4])
+        if (index < 0)
+            return new RimsSpec(120, 120, 120, 20, 30);
+
+        var line = lines[index].Trim();
+        var shiny = TryParseIntCall(line, "rims(", 6, out var withShiny) && withShiny[5] != 0;
+
+        return TryParseIntCall(line, "rims(", 5, out var values)
+            ? new RimsSpec(values[0], values[1], values[2], values[3], values[4], shiny)
             : new RimsSpec(120, 120, 120, 20, 30);
     }
 
@@ -2050,7 +2056,7 @@ public class ModelEditorPhase : BasePhase
         );
     }
 
-    internal string? SetRims(int wheelIndex, int r, int g, int b, int size, int depth)
+    internal string? SetRims(int wheelIndex, int r, int g, int b, int size, int depth, bool shiny)
     {
         if (ActiveTab is not { } tab)
             return "No model open.";
@@ -2059,7 +2065,7 @@ public class ModelEditorPhase : BasePhase
         g = Math.Clamp(g, 0, 255);
         b = Math.Clamp(b, 0, 255);
 
-        var replacement = $"rims({r},{g},{b},{size},{depth})";
+        var replacement = $"rims({r},{g},{b},{size},{depth}{(shiny ? ",1" : "")})";
         var lines = tab.TextContent.Split('\n');
         var index = FindRimsLine(lines, wheelIndex, out var firstWheel);
 
@@ -4069,7 +4075,7 @@ public class ModelEditorPhase : BasePhase
             DisposeWheelHighlight();
 
             var polys = wheel.Mesh.Polys
-                .Select(poly => poly with { Color = new Color3(255, 40, 220), PolyType = PolyType.Flat })
+                .Select(poly => poly with { Color = new Color3(255, 40, 220), PolyType = PolyType.Flat, Shiny = false })
                 .ToArray();
 
             _wheelHighlight = new MeshedGameObject(new Mesh(new Rad3d(polys, false, "wheelHighlight")))

@@ -93,7 +93,8 @@ public static class RadModelSource
 
         return text.ToString();
 
-        void Rim(Rad3dRimsDef rim) => Add($"rims({Rgb(rim.Color)},{(int)rim.Size},{(int)rim.Depth})");
+        void Rim(Rad3dRimsDef rim) =>
+            Add($"rims({Rgb(rim.Color)},{(int)rim.Size},{(int)rim.Depth}{(rim.Shiny ? ",1" : "")})");
 
         void Polygon(Rad3dPoly polygon, int? wheel)
         {
@@ -113,6 +114,15 @@ public static class RadModelSource
             };
             if (material is not null)
                 text.AppendLine(material);
+
+            if (polygon.Shiny)
+            {
+                if (polygon.ShinyStrength != 1f || polygon.ShinyBrightness != 1f)
+                    Add($"shiny({(double)polygon.ShinyStrength:R},{(double)polygon.ShinyBrightness:R})");
+                else
+                    text.AppendLine("shiny");
+            }
+
             var outline = polygon.LineType switch
             {
                 LineType.BrightColored => "gr(-10)",

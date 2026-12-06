@@ -63,6 +63,7 @@ public sealed class ModelEditorView
     private readonly Signal<string> _rimB = new("140");
     private readonly Signal<string> _rimSize = new("20");
     private readonly Signal<string> _rimDepth = new("20");
+    private readonly Signal<bool> _rimShiny = new(false);
     private readonly Signal<int> _statsStateVersion = new(0);
     private readonly Dictionary<string, Signal<string>> _statFields = CreateStatSignals();
 
@@ -2913,6 +2914,7 @@ public sealed class ModelEditorView
         _rimB.Value = rims.B.ToString();
         _rimSize.Value = rims.Size.ToString();
         _rimDepth.Value = rims.Depth.ToString();
+        _rimShiny.Value = rims.Shiny;
     }
 
     private static List<int> WheelIndices(int count)
@@ -3427,7 +3429,16 @@ public sealed class ModelEditorView
                 children:
                 [
                     WheelField("SIZE", _rimSize, 30, ScheduleRimApply),
-                    WheelField("DEPTH", _rimDepth, 34, ScheduleRimApply)
+                    WheelField("DEPTH", _rimDepth, 34, ScheduleRimApply),
+                    Controls.Checkbox(
+                        () => _rimShiny.Value,
+                        () =>
+                        {
+                            _rimShiny.Value = !_rimShiny.Value;
+                            ScheduleRimApply();
+                        },
+                        () => "SHINY"
+                    )
                 ]
             )
         ]
@@ -3462,7 +3473,7 @@ public sealed class ModelEditorView
 
         PushHistory(coalesce: live);
 
-        if (_phase.SetRims(_selectedWheelIndex.Value, r, g, b, size, depth) is { } error)
+        if (_phase.SetRims(_selectedWheelIndex.Value, r, g, b, size, depth, _rimShiny.Value) is { } error)
         {
             if (!live)
                 ShowError("Rims", error);
@@ -3905,7 +3916,7 @@ public sealed class ModelEditorView
     {
         _ = _revision.Value;
         var collision = _phase.ActiveTab?.PolygonEditorIsCollision == true;
-        var flags = collision ? new[] { "dam()", "notwall()" } : ["gr(-18)", "decal", "noOutline()"];
+        var flags = collision ? new[] { "dam()", "notwall()" } : ["gr(-18)", "decal", "shiny", "noOutline()"];
 
         return flags.Select(flag => (object?)Button.Create(
                 () => flag,

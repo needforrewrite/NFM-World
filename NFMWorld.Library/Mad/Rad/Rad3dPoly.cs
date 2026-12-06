@@ -33,6 +33,21 @@ public readonly partial record struct Rad3dPoly
     [JsonPropertyName("decalOffset"), TightPackOrder(4)]
     public float DecalOffset { get; init; }
 
+    /// <summary>
+    /// Renders with the fake reflective sheen. RAD tag: <c>shiny</c> or
+    /// <c>shiny(strength,brightness)</c> (values clamp to 0..4).
+    /// </summary>
+    [JsonPropertyName("shiny"), TightPackOrder(11), PluginVisible, NoGameplayEffect]
+    public bool Shiny { get; init; }
+
+    /// <summary>How strong the chrome blend is; 1 is the default, higher values are more mirror-like.</summary>
+    [JsonPropertyName("shinyStrength"), TightPackOrder(12), PluginVisible, NoGameplayEffect]
+    public float ShinyStrength { get; init; } = 1f;
+
+    /// <summary>Multiplier on the poly's shaded colour before the chrome is blended in; 1 is unchanged.</summary>
+    [JsonPropertyName("shinyBrightness"), TightPackOrder(13), PluginVisible, NoGameplayEffect]
+    public float ShinyBrightness { get; init; } = 1f;
+
     [JsonPropertyName("p"), TightPackOrder(5)]
     public Vector3[] Points { get; init; }
 
@@ -69,7 +84,10 @@ public readonly partial record struct Rad3dPoly
         ImmutableArray<uint>? Triangles = null,
         Vector3? Centroid = null,
         Vector3? Normal = null,
-        PolygonTriangulator.TriangulationAlgorithm TriangulationAlgorithm = PolygonTriangulator.TriangulationAlgorithm.Libtess
+        PolygonTriangulator.TriangulationAlgorithm TriangulationAlgorithm = PolygonTriangulator.TriangulationAlgorithm.Libtess,
+        bool Shiny = false,
+        float ShinyStrength = 1f,
+        float ShinyBrightness = 1f
     )
     {
         this.Color = Color;
@@ -77,13 +95,27 @@ public readonly partial record struct Rad3dPoly
         this.PolyType = PolyType;
         this.LineType = LineType;
         this.DecalOffset = DecalOffset;
+        this.Shiny = Shiny;
+        this.ShinyStrength = ShinyStrength;
+        this.ShinyBrightness = ShinyBrightness;
         this.Points = Points;
         this.Triangles = Triangles ?? Triangulate(Points);
         this.Centroid = Centroid ?? PolygonTriangulator.ComputeCentroid(Points);
         this.Normal = Normal ?? GetNormal(Points, this.Centroid);
         this.TriangulationAlgorithm = TriangulationAlgorithm;
         TriangulationVersion = Triangles != null ? int.MaxValue : CurrentTriangulationVersion; // Manual triangulation = max value
-        _hashCode = CalculateHashCode(Color, ColNum, PolyType, LineType, DecalOffset, Points, this.Triangles.AsSpan());
+        _hashCode = CalculateHashCode(
+            Color,
+            ColNum,
+            PolyType,
+            LineType,
+            DecalOffset,
+            Shiny,
+            ShinyStrength,
+            ShinyBrightness,
+            Points,
+            this.Triangles.AsSpan()
+        );
     }
 
     private static Vector3 GetNormal(Vector3[] verts, Vector3 centroid)
@@ -142,6 +174,12 @@ public readonly partial record struct Rad3dPoly
             return false;
         if (!DecalOffset.Equals(other.DecalOffset))
             return false;
+        if (Shiny != other.Shiny)
+            return false;
+        if (!ShinyStrength.Equals(other.ShinyStrength))
+            return false;
+        if (!ShinyBrightness.Equals(other.ShinyBrightness))
+            return false;
 
         return Points.SequenceEqual(other.Points);
     }
@@ -152,6 +190,9 @@ public readonly partial record struct Rad3dPoly
         PolyType polyType,
         LineType? lineType,
         float decalOffset,
+        bool shiny,
+        float shinyStrength,
+        float shinyBrightness,
         ReadOnlySpan<Vector3> points,
         ReadOnlySpan<uint> triangles
     )
@@ -162,6 +203,9 @@ public readonly partial record struct Rad3dPoly
         hashCode.Add(polyType);
         hashCode.Add(lineType);
         hashCode.Add(decalOffset);
+        hashCode.Add(shiny);
+        hashCode.Add(shinyStrength);
+        hashCode.Add(shinyBrightness);
         hashCode.Add(points.Length);
 
         foreach (var point in points)

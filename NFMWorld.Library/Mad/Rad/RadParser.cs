@@ -466,14 +466,16 @@ public partial class RadParser
         else if (line.StartsWith("rims("))
         {
             _rimDefinitions++;
+            var numbers = BracketParser.GetNumbers(line, stackalloc int[6]);
             _rims = new Rad3dRimsDef(
                 Color: new Color3(
-                    (byte)BracketParser.GetNumbers(line, stackalloc int[3])[0],
-                    (byte)BracketParser.GetNumbers(line, stackalloc int[3])[1],
-                    (byte)BracketParser.GetNumbers(line, stackalloc int[3])[2]
+                    (byte)numbers[0],
+                    (byte)numbers[1],
+                    (byte)numbers[2]
                 ),
-                Size: BracketParser.GetNumbers(line, stackalloc int[5])[3],
-                Depth: BracketParser.GetNumbers(line, stackalloc int[5])[4]
+                Size: numbers[3],
+                Depth: numbers[4],
+                Shiny: numbers.Length > 5 && numbers[5] != 0
             );
         }
 
@@ -703,6 +705,27 @@ public partial class RadParser
                 _currentPoly = _currentPoly with { TriangulationAlgorithm = PolygonTriangulator.TriangulationAlgorithm.Libtess };
             else if (line.StartsWith("glass"))
                 _currentPoly = _currentPoly with { PolyType = PolyType.Glass };
+            else if (line.StartsWith("shiny"))
+            {
+                var strength = 1f;
+                var brightness = 1f;
+
+                if (line.Length > 5 && line[5] == '(')
+                {
+                    var values = BracketParser.GetNumbers(line, stackalloc float[2]);
+                    if (values.Length > 0)
+                        strength = Math.Clamp(values[0], 0f, 4f);
+                    if (values.Length > 1)
+                        brightness = Math.Clamp(values[1], 0f, 4f);
+                }
+
+                _currentPoly = _currentPoly with
+                {
+                    Shiny = true,
+                    ShinyStrength = strength,
+                    ShinyBrightness = brightness
+                };
+            }
             // confusing: NFMM allows you to have a polygon be BOTH glass and light, which doesn't make any sense in NFMW. so we just ignore the light part if it's non flat.
             else if (line.StartsWith("lightBrake") && _currentPoly.PolyType == PolyType.Flat)
                 _currentPoly = _currentPoly with { PolyType = PolyType.BrakeLight };

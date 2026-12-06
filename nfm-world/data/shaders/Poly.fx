@@ -16,6 +16,9 @@ float3 SnapColor;
 bool IsFullbright;
 bool UseBaseColor;
 float3 BaseColor;
+// Fake reflection: the sky/ground colours a shiny poly's reflected view ray is tinted by.
+float3 SkyColor;
+float3 GroundColor;
 float3 FogColor;
 float FogDistance;
 // log2 of the normalized fog density (see VS_ApplyFog). The log2 is folded on the CPU so the
@@ -38,6 +41,7 @@ struct VertexShaderInput
 	float3 Color : COLOR0;
 	float3 Centroid : POSITION1;
 	float DecalOffset : TEXCOORD0;
+	float2 Shiny : TEXCOORD1; // x: strength, y: brightness
 };
 
 struct VertexShaderOutput
@@ -50,6 +54,7 @@ struct VertexShaderOutput
     float ViewLength : TEXCOORD5;     // length of the view-space position for fog calculations
     float Lit : TEXCOORD6;            // 1 = apply diffuse/snap, 0 = fullbright
     float Diffuse : TEXCOORD7;        // pre-computed in VS, consumed in PS
+    nointerpolation float2 Shiny : TEXCOORD9; // x: strength, y: brightness
 };
 
 VertexShaderOutput MainVS(
@@ -110,6 +115,7 @@ VertexShaderOutput MainVS(
     float3 centroidWorld = mul(float4(input.Centroid, 1), world).xyz;
     output.Lit = (IsFullbright == false && isFullbright == false) ? 1.0f : 0.0f;
     output.Diffuse = ComputePolygonDiffuse(centroidWorld, output.NormalWorld, LightDirection, CameraPosition);
+    output.Shiny = input.Shiny;
 
     // Ship the UNLIT color; diffuse application + snap + fog happen in PS.
     output.Color = float4(color, min(alphaOverride, Alpha));
@@ -119,7 +125,10 @@ VertexShaderOutput MainVS(
 
 float4 MainPS(VertexShaderOutput input) : SV_TARGET
 {
-    float3 color = input.Color.rgb;
+    // Paint colour shipped from the vertex shader (c(r,g,b) for a normal poly). The lit
+    // `color` below may be darkened by the diffuse/shadow pass; the shine tints from this.
+    float3 paint = input.Color.rgb;
+    float3 color = paint;
     float  alpha = input.Color.a;
 
     if (input.Lit > 0.0)
@@ -137,6 +146,68 @@ float4 MainPS(VertexShaderOutput input) : SV_TARGET
         // Apply the combined diffuse exactly once, then snap.
         ApplyDiffuseFactor(color, diff, EnvironmentLight);
         VS_Snap(color, SnapColor);
+    }
+
+    if (input.Shiny.x > 0.0)
+    {
+        float shine = max(input.Shiny.x, 0.0);
+        float3 n = normalize(input.NormalWorld);
+        float3 v = normalize(CameraPosition - input.WorldPos.xyz);
+        // Mirror copies and fs(±1) polygons can carry a reversed normal. Shade the side the
+        // camera actually sees so every shiny poly responds the same way.
+        if (dot(n, v) < 0.0)
+            n = -n;
+        float3 r = reflect(-v, n);
+
+        // Fake reflection. The stage's own sky is often dark and low-contrast (a chrome
+        // car on a dark map reflected almost nothing), so use a bright studio gradient
+        // with a hint of the stage tint instead of sampling it directly.
+        // Up is -Y in this engine.
+        float up = saturate(-r.y);
+        float3 reflection = lerp(
+            float3(0.08, 0.08, 0.10),
+            float3(0.92, 0.96, 1.0),
+            smoothstep(0.0, 0.5, up)
+        );
+        reflection += SkyColor * 0.12;
+        reflection = lerp(reflection, GroundColor, saturate(r.y * 4.0) * 0.15);
+
+        // Hard horizon band: the part that reads as chrome rather than gloss paint.
+        float horizon = 1.0 - saturate(abs(r.y) * 8.0);
+        reflection = lerp(reflection, float3(1.0, 1.0, 1.0), horizon * 0.85);
+
+        // Fixed world-space studio lights. The stage light is often vertical, and a
+        // vertical-only gradient makes Y rotation invisible - these give the highlight
+        // somewhere to sweep as the car yaws.
+        float3 studioLight = normalize(float3(0.45, -0.6, 0.65));
+        float3 studioLight2 = normalize(float3(-0.7, -0.25, 0.55));
+        float3 l = studioLight;
+
+        float softbox = pow(saturate(dot(r, l)), 6.0) * 1.4
+                      + pow(saturate(dot(r, studioLight2)), 10.0) * 0.8;
+        reflection += softbox * float3(1.0, 0.98, 0.94);
+
+        // Sun glint along the reflected ray.
+        float glint = pow(saturate(dot(r, l)), 32.0);
+        reflection += glint * 1.1;
+
+        // Coloured chrome: brightness from the reflection, hue from c(r,g,b).
+        float envLum = dot(reflection, float3(0.299, 0.587, 0.114));
+        float3 chrome = saturate(paint * (0.5 + envLum * 1.25) + reflection * 0.12);
+
+        // A view rim keeps the shine readable at every rotation, not only when the
+        // reflected ray happens to catch the horizon.
+        float rim = pow(1.0 - saturate(dot(n, v)), 2.0);
+        chrome += rim * 0.35 * saturate(paint * 1.5 + 0.25);
+
+        float3 h = normalize(v + l);
+        float spec = pow(saturate(dot(n, h)), 24.0);
+        chrome += spec * saturate(paint * 1.4 + 0.3) * (0.9 * shine);
+
+        // Brightness darkens the body while leaving the reflection mostly readable.
+        float bright = max(input.Shiny.y, 0.0);
+        float fresnel = pow(1.0 - saturate(dot(n, v)), 3.0);
+        color = lerp(color * bright, chrome * (0.65 + 0.35 * bright), saturate((0.5 + 0.5 * fresnel) * shine));
     }
 
     // Fog was applied last in the original vertex shader (always). The view-space position is
