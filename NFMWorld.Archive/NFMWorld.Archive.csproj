@@ -11,6 +11,8 @@
     <ItemGroup>
         <PackageReference Include="Altcha.AspNetCore" Version="1.2.0" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
+        <PackageReference Include="SkiaSharp" Version="3.119.1" />
+        <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.119.1" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

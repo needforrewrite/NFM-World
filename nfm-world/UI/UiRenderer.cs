@@ -6,6 +6,7 @@ using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.Gameplay;
 using NFMWorld.UI;
+using NFMWorld.UI.Components;
 using NFMWorld.UI.ViewModels;
 using Sx = NFMWorld.Reactor.Sx.Sx;
 
@@ -25,6 +26,9 @@ public class UiRenderer : IDisposable
     private MountedUi? _mounted;
     private object? _owner;
     private Node? _phaseRoot;
+#if !NFMW_PREVIEW
+    private readonly SignalsDotnet.Signal<ArchiveBrowser?> _archiveBrowser = new(null);
+#endif
     private readonly HashSet<MouseButton> _consumedMouseButtons = [];
 
     public View? ActiveRoot { get; private set; }
@@ -36,6 +40,51 @@ public class UiRenderer : IDisposable
     /// whether key input belongs to the UI rather than to the phase.
     /// </summary>
     public bool WantsKeyboard => FocusManager.FocusedNode is not null;
+
+#if NFMW_PREVIEW
+    internal bool ArchiveBrowserOpen => false;
+#else
+    internal bool ArchiveBrowserOpen => _archiveBrowser.Value is not null;
+
+    internal void OpenArchiveBrowser(ArchiveBrowser browser)
+    {
+        CloseArchiveBrowser();
+        FocusManager.ClearFocus();
+        FocusManager.ClearHover();
+        _archiveBrowser.Value = browser;
+        browser.Start();
+    }
+
+    internal void CloseArchiveBrowser()
+    {
+        if (_archiveBrowser.Value is not { } browser)
+            return;
+
+        _archiveBrowser.Value = null;
+        FocusManager.ClearFocus();
+        FocusManager.ClearHover();
+        browser.Dispose();
+    }
+
+    internal void HandleArchiveBrowserKey(Key key, in Keys keys)
+    {
+        if (_archiveBrowser.Value is not { } browser)
+            return;
+
+        if (key == Key.Escape)
+            browser.Close();
+        else if (key == Key.Tab && browser.Root is { } root)
+        {
+            if (keys.ShiftKey)
+                FocusManager.FocusPrev(root);
+            else
+                FocusManager.FocusNext(root);
+            (FocusManager.FocusedNode as Component)?.ScrollIntoView();
+        }
+        else
+            HandleKeyPressed(key, keys);
+    }
+#endif
 
     /// <summary>
     /// Whether the mounted tree contains an element under this point. Phases use it to
@@ -92,10 +141,13 @@ public class UiRenderer : IDisposable
                     Sx.View(
                         style: () => Sx.Styles(
                             display: Display.Contents,
-                            pointerEvents: !GameSparker.MessageWindow.IsOpen
+                            pointerEvents: !GameSparker.MessageWindow.IsOpen && !ArchiveBrowserOpen
                         ),
                         children: _phaseRoot
                     ),
+#if !NFMW_PREVIEW
+                    Sx.Show(() => ArchiveBrowserOpen, () => _archiveBrowser.Value!.Build()),
+#endif
                     GameSparker.MessageWindow.BuildUi(),
                     NFMWorld.UI.Components.LoadingOverlay.Build(
                         () => phase is NFMWorld.Gameplay.StageSelectPhase stageSelect && stageSelect.ShowingLoadingOverlay
@@ -131,6 +183,9 @@ public class UiRenderer : IDisposable
 
     private void Unmount()
     {
+#if !NFMW_PREVIEW
+        CloseArchiveBrowser();
+#endif
         FocusManager.ClearFocus();
         FocusManager.ClearHover();
 
@@ -247,7 +302,9 @@ public class UiRenderer : IDisposable
         // Focus handling lives in FocusManager: it focuses the focusable element
         // under the cursor, or clears focus when the clicked tree has none.
         FocusManager.HandleMousePressed(root, @event);
+        var archiveOpen = ArchiveBrowserOpen;
         var consumed = root.DispatchMousePressed(@event);
+        consumed |= archiveOpen && !ArchiveBrowserOpen;
         if (consumed)
             _consumedMouseButtons.Add(button);
         UiScheduler.Instance.Flush();

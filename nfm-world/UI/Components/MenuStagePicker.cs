@@ -50,7 +50,17 @@ internal sealed class MenuStagePicker : IDisposable
             Close,
             Source,
             query => _ = SearchAsync(query),
-            SourceControlsHint: "PgUp  Local / PgDn  Archive"
+            SourceControlsHint: "PgUp  Local / PgDn  Saved",
+            BrowseArchive: () => ArchiveBrowser.Open(
+                AssetKind.Stage,
+                () =>
+                {
+                    if (_state.OnlineSource.Value)
+                        _ = SearchAsync(_state.Search.Value);
+                    else
+                        Source(true);
+                }
+            )
         );
         RefreshLocal();
         if (RadpackReader.IsArchiveId(selected))
@@ -188,28 +198,22 @@ internal sealed class MenuStagePicker : IDisposable
 
     private async Task SearchAsync(string query)
     {
-        using var loading = LoadingWork.Begin("Searching archive...");
+        using var loading = LoadingWork.Begin("Loading saved stages...");
         CancelRequest();
         var cancellation = _request = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var generation = _generation;
         _state.Busy.Value = true;
-        _state.Status.Value = "Searching the archive...";
+        _state.Status.Value = "Loading saved stages...";
 
         try
         {
-            var page = await GarageController.ContentClient.SearchAsync(query, "Stage", 40, null, cancellation.Token);
+            var stages = await SavedStageOptions.LoadAsync(query, cancellation.Token);
             _completions.Enqueue(() =>
                 {
                     if (!IsCurrent(generation))
                         return;
-                    _state.Stages.Value = page.Items.Where(item => item.Eligible)
-                        .Select(item => new StageOption(
-                                RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
-                                item.Name,
-                                item.AuthorByline
-                            )
-                        ).ToArray();
-                    _state.Status.Value = _state.Stages.Value.Count == 0 ? "No public stages matched." : "";
+                    _state.Stages.Value = stages;
+                    _state.Status.Value = SavedStageOptions.Status;
                 }
             );
         }
@@ -221,7 +225,7 @@ internal sealed class MenuStagePicker : IDisposable
             _completions.Enqueue(() =>
                 {
                     if (IsCurrent(generation))
-                        _state.Status.Value = "Could not search the archive: " + ex.Message;
+                        _state.Status.Value = "Could not load saved stages: " + ex.Message;
                 }
             );
         }

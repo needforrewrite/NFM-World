@@ -1,0 +1,80 @@
+@page "/admin/saved-assets"
+@model NFMWorld.Archive.Pages.Admin.SavedAssetsModel
+@using NFMWorldLibrary.Radpack
+@{
+    ViewData["Title"] = "Saved assets";
+    var scope = Model.Target is null ? "all" : "account";
+    var scopeName = Model.Target?.Username ?? "all accounts";
+}
+
+<h1>Saved assets</h1>
+<p><a asp-page="/Administration">Administration</a></p>
+
+<form method="get" class="archive-form workspace-panel">
+    <label for="username">Find an account by username</label>
+    <input id="username" name="username" required />
+    <button type="submit">Find account</button>
+    @if (Model.Target is not null)
+    {
+        <a asp-page="/Admin/SavedAssets">View all accounts</a>
+    }
+</form>
+
+@if (Model.Message is { } message)
+{
+    <p role="status">@message</p>
+}
+
+<h2>@scopeName</h2>
+@if (Model.Counts.Count == 0)
+{
+    <p>No saved assets.</p>
+}
+else
+{
+    <form method="post" asp-page-handler="Clear" asp-route-userId="@Model.UserId" class="archive-form workspace-panel">
+        <input type="hidden" name="scope" value="@scope" />
+        <label for="type">Asset type to clear</label>
+        <select id="type" name="type" required>
+            <option value="">Select a type</option>
+            @foreach (var entry in Model.Counts)
+            {
+                var name = AssetKinds.Name((byte)entry.Type);
+                <option value="@name">@name (@entry.Count)</option>
+            }
+        </select>
+        <label><input type="checkbox" name="confirmed" value="true" required /> Remove every saved entry of this type for @scopeName</label>
+        <button type="submit" class="error">Clear saved entries</button>
+    </form>
+}
+
+@if (Model.Target is not null && Model.Entries.Count > 0)
+{
+    <table>
+        <thead><tr><th>Asset</th><th>Type</th><th>Category</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var entry in Model.Entries)
+        {
+            <tr>
+                <td><a href="/asset/@entry.Id">@entry.Name</a> <small>#@entry.Id</small></td>
+                <td>@AssetKinds.Name((byte)entry.Type)</td>
+                <td>@entry.Category</td>
+                <td>
+                    <form method="post" asp-page-handler="Remove" asp-route-userId="@Model.UserId" asp-route-p="@Model.P">
+                        <button type="submit" name="assetId" value="@entry.Id" class="secondary">Remove</button>
+                    </form>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    @if (Model.P > 1)
+    {
+        <a asp-route-userId="@Model.UserId" asp-route-p="@(Model.P - 1)">Previous</a>
+    }
+    <span>Page @Model.P of @Model.PageCount</span>
+    @if (Model.P < Model.PageCount)
+    {
+        <a asp-route-userId="@Model.UserId" asp-route-p="@(Model.P + 1)">Next</a>
+    }
+}

@@ -240,21 +240,9 @@ public static class AssetEndpoints
 
                 (query, author) = AssetSearch.Parse(query, author);
 
-                var q = db.Assets.Listed();
+                var q = db.Assets.Listed().Filter(query, author);
                 if (kind is { } filter)
                     q = q.Where(a => (byte)a.Type == filter);
-
-                if (!string.IsNullOrWhiteSpace(author))
-                    q = q.AuthoredBy(author);
-
-                if (!string.IsNullOrWhiteSpace(query))
-                {
-                    var escaped = Sql.LikeEscape(query.Trim());
-                    var tagPattern = "%" + Sql.LikeEscape(AssetTags.SearchText(query.Trim())) + "%";
-                    q = q.Where(a => EF.Functions.Like(a.Name, "%" + escaped + "%", "\\")
-                                     || EF.Functions.Like(a.TagsSearch!, tagPattern, "\\")
-                    );
-                }
 
                 // Newest first by id: SQLite cannot ORDER BY a DateTimeOffset, and ids follow
                 // creation order. The cursor is the last id of this page, so paging stays stable
@@ -914,7 +902,7 @@ public static class AssetEndpoints
         a.DownvoteCount
     );
 
-    private static AssetInfo ToInfo(Asset asset, bool archiveCommentsEnabled) => ToInfo(
+    internal static AssetInfo ToInfo(Asset asset, bool archiveCommentsEnabled) => ToInfo(
         Projection(asset),
         archiveCommentsEnabled
     );

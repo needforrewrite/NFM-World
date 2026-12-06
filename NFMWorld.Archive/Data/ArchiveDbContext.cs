@@ -22,6 +22,7 @@ public sealed class ArchiveDbContext(
     public DbSet<DeviceLoginGrant> DeviceLoginGrants => Set<DeviceLoginGrant>();
     public DbSet<AuthAudit> AuthAudit => Set<AuthAudit>();
     public DbSet<Asset> Assets => Set<Asset>();
+    public DbSet<SavedAsset> SavedAssets => Set<SavedAsset>();
     public DbSet<AssetVote> AssetVotes => Set<AssetVote>();
     public DbSet<AssetComment> AssetComments => Set<AssetComment>();
     public DbSet<Report> Reports => Set<Report>();
@@ -166,6 +167,15 @@ public sealed class ArchiveDbContext(
                 e.HasIndex(a => new { a.CreatedAtUnixMs, a.Id });
                 e.HasIndex(a => new { a.UpdatedAtUnixMs, a.Id });
                 e.HasOne(a => a.Owner).WithMany().OnDelete(DeleteBehavior.SetNull);
+            }
+        );
+
+        model.Entity<SavedAsset>(e =>
+            {
+                e.HasKey(asset => new { asset.UserId, asset.AssetId });
+                e.Property(asset => asset.Category).HasMaxLength(SavedAsset.MaxCategoryLength);
+                e.HasOne(asset => asset.Asset).WithMany().OnDelete(DeleteBehavior.Cascade);
+                e.HasOne<User>().WithMany().HasForeignKey(asset => asset.UserId).OnDelete(DeleteBehavior.Cascade);
             }
         );
 

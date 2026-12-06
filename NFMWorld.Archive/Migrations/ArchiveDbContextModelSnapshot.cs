@@ -16,12 +16,26 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261204194126_SocialFeatures";
+    public override string LastMigrationId => "20261206120000_SavedAssets";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder.HasAnnotation("ProductVersion", "11.0.0");
+
+        modelBuilder.Entity(
+            "NFMWorld.Archive.Data.SavedAsset",
+            b =>
+            {
+                b.Property<int>("UserId").HasColumnType("INTEGER");
+                b.Property<int>("AssetId").HasColumnType("INTEGER");
+                b.Property<string>("Category").IsRequired().HasMaxLength(40).HasColumnType("TEXT");
+
+                b.HasKey("UserId", "AssetId");
+                b.HasIndex("AssetId");
+                b.ToTable("SavedAssets");
+            }
+        );
 
         modelBuilder.Entity(
             "NFMWorld.Archive.Data.ArchiveSettings",
@@ -1193,6 +1207,18 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 .OnDelete(DeleteBehavior.SetNull);
 
                 b.Navigation("Reporter");
+            }
+        );
+
+        modelBuilder.Entity(
+            "NFMWorld.Archive.Data.SavedAsset",
+            b =>
+            {
+                b.HasOne("NFMWorld.Archive.Data.Asset", "Asset").WithMany().HasForeignKey("AssetId")
+                .OnDelete(DeleteBehavior.Cascade).IsRequired();
+                b.HasOne("NFMWorld.Archive.Data.User", null).WithMany().HasForeignKey("UserId")
+                .OnDelete(DeleteBehavior.Cascade).IsRequired();
+                b.Navigation("Asset");
             }
         );
 

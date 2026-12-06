@@ -65,6 +65,7 @@ public static class MainMenuView
         [
             new("PLAY", "Play public, private matches online or play singleplayer.", () => PushPage(BuildPlayMenu(actions))),
             new("GARAGE", "Customize and inspect your vehicles in the garage.", actions.Garage),
+            new("ARCHIVE", "Browse and save cars, stages and parts.", () => ArchiveBrowser.Open()),
             new("WORKSHOP", "Build your own models and stages.", () => PushPage(BuildWorkshopMenu(actions))),
             new("SETTINGS", "Adjust game settings.", () => SettingsOpen.Value = true),
             new("EXTRAS", "View credits, statistics and replays.", () => PushPage(BuildExtrasMenu(actions))),

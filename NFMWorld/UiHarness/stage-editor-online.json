@@ -6,6 +6,6 @@
   "output": "../../.git/sx-menu-captures",
   "steps": [
     { "action": "capture", "capture": "stage-editor-closed" },
-    { "action": "click", "target": "Parts category ONLINE", "capture": "stage-editor-online" }
+    { "action": "click", "target": "Parts category SAVED", "capture": "stage-editor-saved" }
   ]
 }

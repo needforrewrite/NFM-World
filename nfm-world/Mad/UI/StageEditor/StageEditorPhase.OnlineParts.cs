@@ -12,72 +12,53 @@ public partial class StageEditorPhase
     private static string OnlinePartReference(RemoteAsset asset)
         => RadpackReader.ArchivePrefix + asset.ContentHash.ToLowerInvariant();
 
-    private void SearchOnlineParts(string query)
+    private void LoadSavedParts()
     {
         _onlinePartSearch?.Cancel();
         _onlinePartSearch?.Dispose();
         var search = _onlinePartSearch = new CancellationTokenSource();
         var generation = ++_onlinePartSearchGeneration;
-        _onlinePartSearching = true;
-        _onlinePartStatus = "";
+        _onlinePartResults = [];
+        _onlinePartStatus = GameSparker.AccountManager.LoggedIn
+            ? "Loading saved stage parts..."
+            : "Sign in to see your saved parts.";
         Touch();
-        _ = SearchOnlinePartsAsync(query, generation, search.Token);
+        _ = LoadSavedPartsAsync(generation, search.Token);
     }
 
-    /// <summary>Opens the online list on the first visit; a later visit keeps the last results.</summary>
-    private void SearchOnlinePartsIfNeeded()
-    {
-        if (!_onlinePartSearching && _onlinePartResults.Count == 0)
-            SearchOnlineParts("");
-    }
-
-    private async Task SearchOnlinePartsAsync(string query, int generation, CancellationToken token)
+    private async Task LoadSavedPartsAsync(int generation, CancellationToken token)
     {
         try
         {
-            var page = await GarageController.ContentClient.SearchAsync(
-                query,
-                AssetKinds.Name(AssetKinds.StagePiece),
-                40,
-                null,
-                token
-            );
+            var saved = await GameSparker.AccountManager.ListSavedAssetsAsync(AssetKind.StagePiece, token);
             await LoadingWork.NextFrame;
 
             if (generation != _onlinePartSearchGeneration || _editorDisposed)
                 return;
 
-            _onlinePartResults = page.Items.Where(item => item.Eligible).ToList();
+            _onlinePartResults = saved.Select(entry => entry.Asset).Where(asset => ContentHashes.IsCanonical(asset.ContentHash))
+                .DistinctBy(asset => asset.ContentHash, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(asset => asset.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            _onlinePartStatus = !GameSparker.AccountManager.LoggedIn ? "Sign in to see your saved parts."
+                : _onlinePartResults.Count == 0 ? "Save stage parts from the Archive to see them here." : "";
             foreach (var item in _onlinePartResults)
                 _onlinePartNames[OnlinePartReference(item)] = item.Name;
         }
 
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
         {
             await LoadingWork.NextFrame;
 
-            if (generation != _onlinePartSearchGeneration || _editorDisposed)
+            if (generation != _onlinePartSearchGeneration || _editorDisposed || token.IsCancellationRequested)
                 return;
 
             _onlinePartResults = [];
-            _onlinePartStatus = $"Could not search the archive: {ex.Message}";
+            _onlinePartStatus = "Could not load your saved parts.";
         }
         finally
         {
-            if (generation == _onlinePartSearchGeneration)
-            {
-                await LoadingWork.NextFrame;
-
-                if (generation == _onlinePartSearchGeneration && !_editorDisposed)
-                {
-                    _onlinePartSearching = false;
-                    Touch();
-                }
-            }
+            if (generation == _onlinePartSearchGeneration && !_editorDisposed)
+                Touch();
         }
     }
 

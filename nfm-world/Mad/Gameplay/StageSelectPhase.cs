@@ -2,6 +2,7 @@ using System.Net.Http;
 using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
+using NFMWorld.UI.Components;
 using NFMWorld.UI.Routes;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Content;
@@ -17,8 +18,6 @@ namespace NFMWorld.Gameplay;
 public class StageSelectPhase : StageSelectionPhase
 {
     public event EventHandler<string>? StageSelected;
-
-    private static readonly ArchiveContentClient ContentClient = GarageController.ContentClient;
 
     private readonly string[] _allStages;
     private readonly IReadOnlyDictionary<string, string> _stageNames;
@@ -39,7 +38,21 @@ public class StageSelectPhase : StageSelectionPhase
             Confirm: Confirm,
             Back: GameSparker.ReturnToMainMenu,
             SourceSelected: SetOnlineSource,
-            OnlineSearch: query => _ = SearchOnlineAsync(query)
+            OnlineSearch: query => _ = LoadSavedStagesAsync(query),
+            BrowseArchive: () => ArchiveBrowser.Open(
+                AssetKind.Stage,
+                () =>
+                {
+                    if (_state.OnlineSource.Value)
+                    {
+                        StageSelectView.ClearSearch();
+                        _state.Search.Value = "";
+                        _ = LoadSavedStagesAsync("");
+                    }
+                    else
+                        SetOnlineSource(true);
+                }
+            )
         );
         _allStages = MenuPreferences.GetStages(VFS);
         _stageNames = MenuPreferences.GetStageNames(VFS);
@@ -144,7 +157,7 @@ public class StageSelectPhase : StageSelectionPhase
 
         if (online)
         {
-            _ = SearchOnlineAsync("");
+            _ = LoadSavedStagesAsync("");
 
             return;
         }
@@ -154,10 +167,11 @@ public class StageSelectPhase : StageSelectionPhase
         RefreshStages(loadPreview: true);
     }
 
-    private async Task SearchOnlineAsync(string query)
+    private async Task LoadSavedStagesAsync(string query)
     {
-        using var loading = LoadingWork.Begin("Searching archive...");
+        using var loading = LoadingWork.Begin("Loading saved stages...");
         _onlineCancellation?.Cancel();
+        _onlineCancellation?.Dispose();
         var cancellation = _onlineCancellation = new CancellationTokenSource();
         var generation = ++_onlineGeneration;
         _state.Busy.Value = true;
@@ -165,26 +179,24 @@ public class StageSelectPhase : StageSelectionPhase
 
         try
         {
-            var page = await ContentClient.SearchAsync(query, "Stage", 40, null, cancellation.Token);
+            var options = await SavedStageOptions.LoadAsync(query, cancellation.Token);
             await LoadingWork.NextFrame;
 
             if (generation != _onlineGeneration)
                 return;
 
-            var options = page.Items
-                .Where(item => item.Eligible)
-                .Select(item => new StageOption(
-                        RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
-                        item.Name,
-                        item.AuthorByline
-                    )
-                )
-                .ToArray();
-
             _state.Stages.Value = options;
-            _state.Status.Value = "";
+
+            if (string.IsNullOrWhiteSpace(query) && !options.Any(option => option.Id == _state.Selected.Value))
+            {
+                _confirmAfterLoad = false;
+                _state.Selected.Value = "";
+                _state.ConfirmEnabled.Value = false;
+            }
+
+            _state.Status.Value = SavedStageOptions.Status;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
         {
             await LoadingWork.NextFrame;
 
@@ -192,7 +204,7 @@ public class StageSelectPhase : StageSelectionPhase
                 return;
 
             _state.Stages.Value = [];
-            _state.Status.Value = $"Could not search the archive: {ex.Message}";
+            _state.Status.Value = "Could not load your saved stages.";
         }
         finally
         {

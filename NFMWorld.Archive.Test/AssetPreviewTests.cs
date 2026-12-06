@@ -99,6 +99,12 @@ public class AssetPreviewTests
         Assert.AreEqual((long)image.Length, headResponse.Content.Headers.ContentLength);
         Assert.AreEqual(0, (await headResponse.Content.ReadAsByteArrayAsync()).Length);
         CollectionAssert.AreEqual(image, await crawler.GetByteArrayAsync(imagePath));
+
+        using var gameThumbnail = await crawler.GetAsync($"/assets/thumbnail/{stage.Id}/{stage.ContentHash}/3.png");
+        Assert.AreEqual(HttpStatusCode.OK, gameThumbnail.StatusCode);
+        Assert.AreEqual("image/png", gameThumbnail.Content.Headers.ContentType?.MediaType);
+        var png = await gameThumbnail.Content.ReadAsByteArrayAsync();
+        CollectionAssert.AreEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, png[..8]);
     }
 
     [TestMethod]

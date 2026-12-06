@@ -7,7 +7,7 @@ namespace NFMWorld.Gameplay;
 
 /// <summary>
 /// The lobby's create dialog stage list. LOCAL offers the shipped stages a session may use;
-/// ONLINE is the public archive, which the phase searches because it owns the network work.
+/// SAVED offers the account's Archive stages.
 /// </summary>
 /// <remarks>
 /// The list lives on <c>UiState.Lobby.CreateStages</c> so the selector renders one state either

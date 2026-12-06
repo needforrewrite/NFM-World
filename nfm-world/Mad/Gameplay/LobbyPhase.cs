@@ -1405,7 +1405,6 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
 
         if (state.OnlineSource.Value)
         {
-            // Archive search is a request, not a filter: Enter starts it.
             state.Search.Value = query;
 
             return;
@@ -1457,29 +1456,29 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         var generation = _stageSearchGeneration;
 
         state.Busy.Value = true;
-        state.Status.Value = "Searching the archive...";
+        state.Status.Value = "Loading saved stages...";
 
         try
         {
-            var page = await GarageController.ContentClient.SearchAsync(query, "Stage", 40, null, cancellation.Token);
+            var stages = await SavedStageOptions.LoadAsync(query, cancellation.Token);
+            await LoadingWork.NextFrame;
 
             if (generation != _stageSearchGeneration)
                 return;
 
-            var stages = LobbyStageSelection.RemoteStages(page.Items);
             LobbyStageSelection.ShowRemote(state, stages);
-            state.Status.Value = stages.Count == 0
-                ? "No public stages matched."
-                : $"{stages.Count} public stage(s). Pick one to use it.";
+            state.Status.Value = SavedStageOptions.Status;
         }
         catch (Exception ex)
         {
+            await LoadingWork.NextFrame;
+
             if (generation != _stageSearchGeneration)
                 return;
 
             // The chosen stage keeps its row, so a failed search does not look like a lost pick.
             LobbyStageSelection.ShowRemote(state, []);
-            state.Status.Value = $"Could not search the archive: {ex.Message}";
+            state.Status.Value = $"Could not load saved stages: {ex.Message}";
         }
         finally
         {

@@ -238,6 +238,7 @@ public partial class WorldGame
         void Render()
         {
             GameThreadContext.EnsureInstalled().ExecutePendingTasks();
+            LoadingWork.Update();
             NFMWorld.Reactor.Sx.Renderer.Flush();
             var cb = game._device.AcquireCommandBuffer();
             cb.SetRenderTarget(target);
@@ -625,22 +626,24 @@ public partial class WorldGame
 
         var local = new[] { Car("Bullet", "NFMM"), Car("Monster", "NFMM"), Car("Mega", "NFMM"), Car("F1", "NFMM") };
         var user = new[] { Car("My Custom Car", "User"), Car("Prototype", "User") };
-        var online = new List<CarStatsViewModel>
+        var saved = new List<CarStatsViewModel>
         {
-            Car("Sunset Racer", "Online", "archive/" + new string('a', 64)) with { Author = "maxine" },
-            Car("Night Runner", "Online", "archive/" + new string('b', 64)) with { Author = "uwx" },
-            Car("Rally Boss", "Online", "archive/" + new string('c', 64)) with { Author = "maxine" },
-            Car("A Very Long Public Car Name That Should Not Move The List Sideways", "Online", "archive/" + new string('d', 64))
+            Car("Sunset Racer", GarageView.SavedCategory, "archive/" + new string('a', 64)) with { Author = "maxine" },
+            Car("Night Runner", GarageView.SavedCategory, "archive/" + new string('b', 64)) with { Author = "uwx" },
+            Car("Rally Boss", GarageView.SavedCategory, "archive/" + new string('c', 64)) with { Author = "maxine" },
+            Car(
+                "A Very Long Public Car Name That Should Not Move The List Sideways",
+                GarageView.SavedCategory,
+                "archive/" + new string('d', 64)
+            )
                 with { Author = "a-rather-long-author-name" }
         };
         for (var i = 0; i < 16; i++)
-            online.Add(Car($"Public Car {i + 1}", "Online", "archive/" + new string((char)('e' + i % 10), 64)) with
+            saved.Add(Car($"Saved Car {i + 1}", GarageView.SavedCategory, "archive/" + $"{i + 1:x64}") with
             {
                 Author = "another-author"
             });
-        var onlineCars = online.ToArray();
-
-        garage.Categories.Value = ["NFMM", "User", GarageView.OnlineCategory];
+        garage.Categories.Value = ["NFMM", "User", GarageView.SavedCategory];
         garage.Category.Value = "NFMM";
         garage.Collections.Value = [new CarCollectionViewModel("NFMM", local)];
         garage.CurrentCar.Value = WithStats(local[0]);
@@ -662,7 +665,8 @@ public partial class WorldGame
             new GarageView.Actions(
                 CarSelected: (collection, fileName) =>
                 {
-                    var cars = collection == GarageView.OnlineCategory ? onlineCars : collection == "User" ? user : local;
+                    IEnumerable<CarStatsViewModel> cars = collection == GarageView.SavedCategory ? saved
+                        : collection == "User" ? user : local;
                     if (cars.FirstOrDefault(car => car.FileName == fileName) is { } picked)
                         garage.CurrentCar.Value = WithStats(picked);
                 },
@@ -671,15 +675,12 @@ public partial class WorldGame
                 CategorySelected: category =>
                 {
                     garage.Category.Value = category;
-                    var online = category == GarageView.OnlineCategory;
-                    garage.OnlineSource.Value = online;
-                    garage.OnlineStatus.Value = online ? "20 public car(s). Select one to preview it." : "";
-                    garage.Collections.Value = online
-                    ? [new CarCollectionViewModel(GarageView.OnlineCategory, onlineCars)]
-                    : [new CarCollectionViewModel(category, category == "User" ? user : local)];
+                    garage.Collections.Value = category == GarageView.SavedCategory
+                        ? [new CarCollectionViewModel("Race cars", saved.Take(2).ToArray()),
+                            new CarCollectionViewModel("Uncategorized", saved.Skip(2).ToArray())]
+                        : [new CarCollectionViewModel(category, category == "User" ? user : local)];
                 },
-                OnlineSearch: _ => garage.OnlineStatus.Value =
-                "Could not search the archive: Connection refused (localhost:5288) while requesting assets/search?type=Car",
+                OnlineSearch: _ => { },
                 Navigate: page => garage.Page.Value = page,
                 ActivateHome: index =>
                 {

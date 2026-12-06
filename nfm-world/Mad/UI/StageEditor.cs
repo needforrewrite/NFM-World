@@ -401,7 +401,6 @@ public partial class StageEditorPhase : BasePhase
     private readonly HashSet<string> _onlinePartPlacementRequests = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _onlinePartSlowDownloads = new(StringComparer.Ordinal);
     private string _onlinePartStatus = "";
-    private bool _onlinePartSearching;
     private int _onlinePartSearchGeneration;
     private CancellationTokenSource? _onlinePartSearch;
 

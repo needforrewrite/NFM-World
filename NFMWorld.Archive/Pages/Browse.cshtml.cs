@@ -47,31 +47,11 @@ public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options, Ass
         SortOrder = AssetBrowse.Sort(Sort);
         TimeFrame = AssetBrowse.TimeFrame(Time);
 
-        var q = Db.Assets.Listed().AsNoTracking();
-
-        if (author is not null)
-            q = q.AuthoredBy(author);
-
-        if (text is not null)
-        {
-            var pattern = "%" + Sql.LikeEscape(text) + "%";
-            var tagPattern = "%" + Sql.LikeEscape(AssetTags.SearchText(text)) + "%";
-            q = q.Where(a => EF.Functions.Like(a.Name, pattern, "\\")
-                             || EF.Functions.Like(a.TagsSearch!, tagPattern, "\\")
-            );
-        }
+        var q = Db.Assets.Listed().AsNoTracking().Filter(text, author)
+            .InTimeFrame(SortOrder, TimeFrame, DateTimeOffset.UtcNow);
 
         if (!string.IsNullOrWhiteSpace(Type) && Enum.TryParse<AssetType>(Type, true, out var parsed))
             q = q.Where(a => a.Type == parsed);
-
-        // "Top Rated All Time" deliberately ignores the window, as its label says.
-        if (SortOrder != AssetSort.TopRated && TimeFrame != AssetTimeFrame.All)
-        {
-            var cutoff = AssetBrowse.CutoffUnixMs(TimeFrame, DateTimeOffset.UtcNow);
-            q = SortOrder == AssetSort.Updated
-                ? q.Where(a => a.UpdatedAtUnixMs >= cutoff)
-                : q.Where(a => a.CreatedAtUnixMs >= cutoff);
-        }
 
         var cancellationToken = HttpContext.RequestAborted;
 

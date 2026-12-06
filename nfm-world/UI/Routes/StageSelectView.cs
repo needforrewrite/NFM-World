@@ -34,7 +34,7 @@ public sealed class StageSelectState
     public Signal<bool> BrowsingCollections { get; } = new(false);
     public Signal<bool> BrowserOpen { get; } = new(false);
 
-    /// <summary>True while the list shows public archive stages instead of local content.</summary>
+    /// <summary>True while the list shows Archive stages instead of local content.</summary>
     public Signal<bool> OnlineSource { get; } = new(false);
 
     /// <summary>True while an online search or download is in flight.</summary>
@@ -88,7 +88,8 @@ public static class StageSelectView
         Action Back,
         Action<bool>? SourceSelected = null,
         Action<string>? OnlineSearch = null,
-        string? SourceControlsHint = null
+        string? SourceControlsHint = null,
+        Action? BrowseArchive = null
     );
 
     private static readonly Signal<string> SearchDraft = new("");
@@ -893,7 +894,15 @@ public static class StageSelectView
             children:
             [
                 SourceButton(false, "LOCAL", "Stage select source local"),
-                SourceButton(true, "ONLINE", "Stage select source online")
+                SourceButton(true, actions.BrowseArchive is null ? "ONLINE" : "SAVED", "Stage select source online"),
+                Sx.Show(
+                    () => actions.BrowseArchive is not null,
+                    () => Button.Create(
+                        () => "BROWSE ARCHIVE",
+                        actions.BrowseArchive!,
+                        size: ButtonSize.Sm
+                    )
+                )
             ]
         );
 
@@ -1097,7 +1106,7 @@ public static class StageSelectView
 
     /// <summary>Where the list is drawn from: local content, or the public archive.</summary>
     private static string Overline(StageSelectState state)
-        => state.OnlineSource.Value ? "PUBLIC ARCHIVE" : "STAGE LIBRARY";
+        => state.OnlineSource.Value ? "SAVED STAGES" : "STAGE LIBRARY";
 
     /// <summary>
     /// The selection's own name, which is the one thing that changes while browsing; it replaces
@@ -1115,7 +1124,7 @@ public static class StageSelectView
         }
 
         if (state.OnlineSource.Value)
-            return "Public stages";
+            return "Saved stages";
 
         return string.IsNullOrEmpty(state.Collection.Value)
             ? "Stages"
@@ -1160,7 +1169,7 @@ public static class StageSelectView
                 actions.SearchChanged(value);
             },
             placeholder: () => state.OnlineSource.Value
-                ? compact ? "@creator or search ↵" : "Search by name, #tag or @creator, Enter to load..."
+                ? compact ? "Search saved stages ↵" : "Search saved stages by name, #tag or @creator…"
                 : "Search stages...",
             onsubmit: _ =>
             {
@@ -1238,7 +1247,7 @@ public static class StageSelectView
                         horizontalAlignment: TextHorizontalAlignment.Center
                     ),
                     layout: () => Sx.Styles(width: 100.Percent()),
-                    text: () => state.OnlineSource.Value ? "No public stages found." : "No stages match."
+                    text: () => state.OnlineSource.Value ? "No saved stages found." : "No stages match."
                 ),
                 Sx.Text(
                     style: () => Sx.WrappingText(
@@ -1250,7 +1259,7 @@ public static class StageSelectView
                     text: () => state.Search.Value.Length > 0
                         ? "Clear the search to see every stage."
                         : state.OnlineSource.Value
-                            ? "Try another name, #tag or @creator, or publish a stage to the archive."
+                            ? "Save stages from the Archive to see them here."
                             : "Pick another collection."
                 )
             ]

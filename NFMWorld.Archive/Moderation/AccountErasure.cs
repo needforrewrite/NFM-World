@@ -55,6 +55,7 @@ public static class AccountErasure
 
         // The User row survives, so the cascade no longer fires; delete explicitly.
         await db.Sessions.Where(s => s.UserId == target.Id).ExecuteDeleteAsync(ct);
+        await db.SavedAssets.Where(asset => asset.UserId == target.Id).ExecuteDeleteAsync(ct);
         await db.ExternalLogins.Where(l => l.UserId == target.Id).ExecuteDeleteAsync(ct);
         await db.Ratings.Where(r => r.UserId == target.Id).ExecuteDeleteAsync(ct);
         await db.ClanMembers.Where(m => m.UserId == target.Id).ExecuteDeleteAsync(ct);

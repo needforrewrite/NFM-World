@@ -84,12 +84,16 @@
     },
     {
       "action": "click",
-      "target": "Garage category Online",
-      "capture": "online"
+      "target": "Garage category Saved",
+      "capture": "saved"
     },
     {
       "action": "assert-hover",
-      "target": "Garage category Online"
+      "target": "Garage category Saved"
+    },
+    {
+      "action": "assert-visible",
+      "target": "Garage collection Race cars"
     },
     {
       "action": "assert-visible",
@@ -98,7 +102,7 @@
     {
       "action": "click",
       "target": "Garage car archive/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "capture": "online-picked"
+      "capture": "saved-picked"
     },
     {
       "action": "click",

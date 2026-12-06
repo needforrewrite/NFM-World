@@ -58,7 +58,6 @@ public class TimeTrialViewTests
                 SourceSelected: value => online = state.Picker.OnlineSource.Value = value,
                 OnlineSearch: _ => { }
             ),
-            MoreStages: () => { },
             ChangeCar: () => pickerOpened++,
             ToggleGhost: id => toggled = id,
             WatchGhost: id => watched = id,

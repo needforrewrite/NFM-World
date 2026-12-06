@@ -4,6 +4,7 @@ using NFMWorld.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI;
+using NFMWorld.UI.Components;
 using NFMWorld.UI.Routes;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
@@ -43,8 +44,6 @@ public sealed class TimeTrialPhase : StageSelectionPhase
     private int _boardGeneration;
     private StageOption? _selectedStage;
     private Rad3d? _selectedCar;
-    private int? _nextStagePage;
-    private string _archiveQuery = "";
     private bool _localSelected;
     private bool _disposed;
     private SavedTimeTrial? _localReplay;
@@ -70,9 +69,18 @@ public sealed class TimeTrialPhase : StageSelectionPhase
                 Confirm: () => _state.Picker.BrowserOpen.Value = false,
                 Back: GameSparker.ReturnToMainMenu,
                 SourceSelected: SelectSource,
-                OnlineSearch: query => _ = SearchOnlineAsync(query)
+                OnlineSearch: query => _ = LoadSavedStagesAsync(query),
+                BrowseArchive: () => ArchiveBrowser.Open(
+                    AssetKind.Stage,
+                    () =>
+                    {
+                        if (_state.Picker.OnlineSource.Value)
+                            _ = LoadSavedStagesAsync(_state.Picker.Search.Value);
+                        else
+                            SelectSource(true);
+                    }
+                )
             ),
-            MoreStages: () => _ = SearchOnlineAsync(_archiveQuery, _nextStagePage),
             ChangeCar: OpenCarPicker,
             ToggleGhost: ToggleGhost,
             WatchGhost: id => _ = WatchAsync(id),
@@ -268,11 +276,10 @@ public sealed class TimeTrialPhase : StageSelectionPhase
         StageSelectView.ClearSearch();
         _state.Picker.Busy.Value = false;
         _state.Picker.Status.Value = "";
-        _state.HasMoreStages.Value = false;
         _state.Picker.Stages.Value = [];
 
         if (online)
-            _ = SearchOnlineAsync("");
+            _ = LoadSavedStagesAsync("");
         else
         {
             RefreshStageList();
@@ -282,12 +289,12 @@ public sealed class TimeTrialPhase : StageSelectionPhase
         }
     }
 
-    private async Task SearchOnlineAsync(string query, int? after = null)
+    private async Task LoadSavedStagesAsync(string query)
     {
-        if (!_state.Picker.OnlineSource.Value || (after.HasValue && _state.Picker.Busy.Value))
+        if (!_state.Picker.OnlineSource.Value)
             return;
 
-        using var loading = LoadingWork.Begin("Searching the Archive…");
+        using var loading = LoadingWork.Begin("Loading saved stages...");
         _searchCancellation?.Cancel();
         _searchCancellation?.Dispose();
         var cancellation = _searchCancellation = new CancellationTokenSource();
@@ -295,37 +302,20 @@ public sealed class TimeTrialPhase : StageSelectionPhase
         _state.Picker.Busy.Value = true;
         _state.Picker.Status.Value = "";
 
-        if (!after.HasValue)
-        {
-            _archiveQuery = query;
-            _nextStagePage = null;
-            _state.HasMoreStages.Value = false;
-            _state.Picker.Stages.Value = [];
-        }
-
         try
         {
-            var page = await GarageController.ContentClient.SearchAsync(query, "Stage", 40, after, cancellation.Token);
+            var stages = await SavedStageOptions.LoadAsync(query, cancellation.Token);
             await LoadingWork.NextFrame;
 
             if (generation != _searchGeneration)
                 return;
 
-            var stages = page.Items
-                .Where(item => item.Eligible && ContentHashes.IsCanonical(item.ContentHash))
-                .Select(item => new StageOption(
-                        RadpackReader.ArchivePrefix + item.ContentHash.ToLowerInvariant(),
-                        item.Name,
-                        item.AuthorByline
-                    )
-                );
-            _state.Picker.Stages.Value = _state.Picker.Stages.Value.Concat(stages).DistinctBy(stage => stage.Id).ToArray();
-            _nextStagePage = page.NextCursor;
-            _state.HasMoreStages.Value = _nextStagePage.HasValue;
+            _state.Picker.Stages.Value = stages;
+            _state.Picker.Status.Value = SavedStageOptions.Status;
             if (_selectedStage is null && _state.Picker.Stages.Value.FirstOrDefault() is { } first)
                 SelectStage(first.Id);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
         {
             await LoadingWork.NextFrame;
             if (generation == _searchGeneration)

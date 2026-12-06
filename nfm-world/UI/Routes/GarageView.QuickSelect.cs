@@ -145,6 +145,7 @@ public static partial class GarageView
                             : $"← → car  ·  Enter {confirmLabel.ToLowerInvariant()}  ·  C customize  ·  Esc back"
                     ),
                     Sx.Show(HasCategoryChoice, () => QuickCategoryPicker(actions)),
+                    SavedControls(actions, compact: true),
                     SearchBox(actions, releaseFocus: true, compact: true)
                 ]
                 ),

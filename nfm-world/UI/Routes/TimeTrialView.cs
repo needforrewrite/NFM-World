@@ -26,7 +26,6 @@ public sealed record TimeTrialGhostRow(
 public sealed class TimeTrialState
 {
     public StageSelectState Picker { get; } = new();
-    public Signal<bool> HasMoreStages { get; } = new(false);
     public Signal<string> StageName { get; } = new("");
     public Signal<string> StageAuthor { get; } = new("");
     public Signal<int> Laps { get; } = new(0);
@@ -52,7 +51,6 @@ public static class TimeTrialView
 {
     public sealed record Actions(
         StageSelectView.Actions Picker,
-        Action MoreStages,
         Action ChangeCar,
         Action<int> ToggleGhost,
         Action<int> WatchGhost,
@@ -183,16 +181,7 @@ public static class TimeTrialView
                         actions.Picker.StageSelected(stage);
                         ShowStagePicker(state, false);
                     }
-                }),
-                Sx.Show(
-                    () => state.HasMoreStages.Value && !state.Picker.Busy.Value,
-                    () => Button.Create(
-                        () => "More stages",
-                        actions.MoreStages,
-                        size: ButtonSize.Sm,
-                        style: () => Sx.Styles(flexShrink: 0)
-                    )
-                )
+                })
             ]
         );
 

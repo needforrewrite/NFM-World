@@ -846,7 +846,8 @@ public partial class WorldGame : IDisposable, IGameHost
                 GameSparker.UiRenderer?.HandleKeyTyped(character);
             }
 
-            GameSparker.CurrentPhase.KeyTyped(character, imguiWantsKeyboard);
+            if (GameSparker.UiRenderer?.ArchiveBrowserOpen != true)
+                GameSparker.CurrentPhase.KeyTyped(character, imguiWantsKeyboard);
         };
     }
 
@@ -1216,7 +1217,10 @@ public partial class WorldGame : IDisposable, IGameHost
 
         // Edge events alone can drop a key that is still held; let the phase re-assert the
         // physical state before the frame's game tick.
-        GameSparker.CurrentPhase.KeyHeld(imguiWantsKeyboard || GameSparker.MessageWindow.IsOpen, keys);
+        GameSparker.CurrentPhase.KeyHeld(
+            imguiWantsKeyboard || GameSparker.MessageWindow.IsOpen || GameSparker.UiRenderer?.ArchiveBrowserOpen == true,
+            keys
+        );
     }
 
     private void UpdateMouseCursor()

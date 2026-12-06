@@ -1940,13 +1940,12 @@ public partial class StageEditorPhase
                 ModeButton(() => "VENDOR", () => _partsCategory == 2, () => { _partsCategory = 2; Touch(); }),
                 ModeButton(() => "USER", () => _partsCategory == 3, () => { _partsCategory = 3; Touch(); }),
                 ModeButton(
-                    () => "ONLINE",
+                    () => "SAVED",
                     () => _partsCategory == OnlinePartsCategory,
                     () =>
                     {
                         _partsCategory = OnlinePartsCategory;
-                        Touch();
-                        SearchOnlinePartsIfNeeded();
+                        LoadSavedParts();
                     }
                 ),
                 Field(
@@ -1954,16 +1953,11 @@ public partial class StageEditorPhase
                     value => { _partsSearch = value; Touch(); },
                     () => "Search parts",
                     minWidth: 124,
-                    onSubmit: () =>
-                    {
-                        if (_partsCategory == OnlinePartsCategory)
-                            SearchOnlineParts(_partsSearch);
-                    },
                     style: () => Sx.Styles(width: 196)
                 ),
                 EditorShow(
                     when: () => { _ = _uiRevision.Value; return _partsCategory == OnlinePartsCategory; },
-                    then: () => ActionButton("SEARCH", () => SearchOnlineParts(_partsSearch))
+                    then: () => ActionButton("BROWSE ARCHIVE", () => ArchiveBrowser.Open(AssetKind.StagePiece, LoadSavedParts))
                 ),
                 RevisionButton(
                     () => _snapEnabled ? "SNAP ON" : "SNAP OFF",
@@ -2049,6 +2043,9 @@ public partial class StageEditorPhase
         {
             var part = _availableParts[i];
             var name = part.FileName;
+
+            if (RadpackReader.IsArchiveId(name))
+                continue;
             var displayName = ShortName(name, part.Stats.Name);
 
             if (query.Length > 0
@@ -2056,8 +2053,7 @@ public partial class StageEditorPhase
                 && !displayName.Contains(query, StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            var category = RadpackReader.IsArchiveId(name) ? OnlinePartsCategory
-                : name.StartsWith("nfmm/", StringComparison.OrdinalIgnoreCase) ? 1
+            var category = name.StartsWith("nfmm/", StringComparison.OrdinalIgnoreCase) ? 1
                 : name.StartsWith("nfmw/", StringComparison.OrdinalIgnoreCase)
                   || name.StartsWith("vendor/", StringComparison.OrdinalIgnoreCase) ? 2 : 3;
 
@@ -2240,7 +2236,18 @@ public partial class StageEditorPhase
                         {
                             _ = _uiRevision.Value;
 
-                            return _onlinePartResults;
+                            var query = _partsSearch.Trim();
+
+                            return _onlinePartResults.Where(
+                                asset => asset.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                                         || asset.Tags?.Any(tag => tag.Contains(
+                                                 query.TrimStart('#'),
+                                                 StringComparison.OrdinalIgnoreCase
+                                             )
+                                         )
+                                         == true
+                            )
+                                .ToArray();
                         },
                         row: (asset, _) => OnlinePartTile(asset)
                     )
@@ -2275,7 +2282,7 @@ public partial class StageEditorPhase
         };
         var tile = new VisiblePartTileView(() => DownloadOnlinePart(asset, placeWhenReady: false))
         {
-            Name = $"Online stage part {reference}",
+            Name = $"Saved stage part {reference}",
             Styles = PartTileStyle,
             MousePressed = e => { if (e.Button == MouseButton.Primary) DownloadOnlinePart(asset); }
         };
@@ -2291,7 +2298,7 @@ public partial class StageEditorPhase
                 ),
                 children: Sx.Text(
                     style: () => Sx.TextStyles(fontSize: 9, foregroundColor: new Color(150, 190, 255)),
-                    text: () => downloading() ? "Loading…" : "Online"
+                    text: () => downloading() ? "Loading…" : "Archive"
                 )
             )
         );

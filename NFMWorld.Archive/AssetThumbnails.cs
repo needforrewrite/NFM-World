@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
 using NFMWorld.Archive.Data;
+using SkiaSharp;
 
 namespace NFMWorld.Archive;
 
@@ -94,20 +95,7 @@ public sealed class AssetThumbnails(FileStorage storage)
     {
         http.Response.Headers.CacheControl = "no-store";
 
-        if (revision is not (BaseRevision or StageRevision or CustomStageRevision))
-            return Results.NotFound();
-
-        var asset = await db.Assets.Listed().AsNoTracking()
-            .FirstOrDefaultAsync(row => row.Id == id && row.ContentHash == hash, ct);
-
-        if (asset is null
-            || AssetPreview.Mode(asset.Type) is null
-            || revision != BaseRevision && asset.Type != AssetType.Stage)
-            return Results.NotFound();
-
-        var image = storage.OpenThumbnail(revision == CustomStageRevision
-            ? CustomPath(asset)
-            : PathFor(asset.StoragePath, revision));
+        var image = await OpenListedAsync(id, hash, revision, db, storage, ct);
 
         if (image is null)
             return Results.NotFound();
@@ -125,5 +113,59 @@ public sealed class AssetThumbnails(FileStorage storage)
         }
 
         return Results.File(image, "image/webp", entityTag: new EntityTagHeaderValue($"\"{hash}-{revision}\""));
+    }
+
+    public static async Task<IResult> ServeGameAsync(
+        int id,
+        string hash,
+        int revision,
+        ArchiveDbContext db,
+        FileStorage storage,
+        HttpContext http,
+        CancellationToken ct
+    )
+    {
+        http.Response.Headers.CacheControl = "private, no-store";
+        await using var image = await OpenListedAsync(id, hash, revision, db, storage, ct);
+
+        if (image is null)
+            return Results.NotFound();
+
+        using var codec = SKCodec.Create(image);
+
+        if (codec is null
+            || codec.EncodedFormat != SKEncodedImageFormat.Webp
+            || codec.Info.Width is < 1 or > 1024 || codec.Info.Height is < 1 or > 1024)
+            return Results.NotFound();
+
+        using var bitmap = SKBitmap.Decode(codec);
+        using var png = bitmap?.Encode(SKEncodedImageFormat.Png, 100);
+
+        return png is null ? Results.NotFound() : Results.File(png.ToArray(), "image/png");
+    }
+
+    private static async Task<Stream?> OpenListedAsync(
+        int id,
+        string hash,
+        int revision,
+        ArchiveDbContext db,
+        FileStorage storage,
+        CancellationToken ct
+    )
+    {
+        if (revision is not (BaseRevision or StageRevision or CustomStageRevision))
+            return null;
+
+        var asset = await db.Assets.Listed().AsNoTracking()
+            .FirstOrDefaultAsync(row => row.Id == id && row.ContentHash == hash, ct);
+
+        if (asset is null
+            || AssetPreview.Mode(asset.Type) is null
+            || revision != BaseRevision && asset.Type != AssetType.Stage)
+            return null;
+
+        return storage.OpenThumbnail(revision == CustomStageRevision
+            ? CustomPath(asset)
+            : PathFor(asset.StoragePath, revision));
     }
 }

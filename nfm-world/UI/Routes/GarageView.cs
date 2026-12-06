@@ -5,6 +5,7 @@ using NFMWorld.Reactor.Sx;
 using NFMWorld.UI.Components;
 using NFMWorld.UI.ViewModels;
 using SignalsDotnet;
+using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Util;
 
 namespace NFMWorld.UI.Routes;
@@ -32,7 +33,8 @@ public sealed record GarageHomeEntry(
 public static partial class GarageView
 {
     /// <summary>Id of the archive tab, alongside the installed collection ids.</summary>
-    public const string OnlineCategory = "Online";
+    public const string SavedCategory = "Saved";
+    public const string PoolCategory = "Car Pool";
     public const string AllCategory = "All";
 
     /// <summary>Home and paint menu width.</summary>
@@ -86,7 +88,8 @@ public static partial class GarageView
         Action<bool>? CustomizeTab = null,
         Action<bool>? WheelStyle = null,
         Action<bool>? PaintInteraction = null,
-        Func<string, bool>? RequestOnlineThumbnail = null
+        Func<string, bool>? RequestOnlineThumbnail = null,
+        Action<bool>? BrowseArchive = null
     );
 
     private static readonly Color MenuBlue = Theme.MenuBlue;
@@ -156,7 +159,9 @@ public static partial class GarageView
         foreach (var collection in collections)
         {
             var matched = collection.Cars
-                .Where(car => car.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                .Where(car => (UiState.Garage.Category.Value == SavedCategory
+                               && collection.Id.Contains(query, StringComparison.OrdinalIgnoreCase))
+                              || car.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
                               || car.Tags?.Any(tag => tag.Contains(query, StringComparison.OrdinalIgnoreCase))
                               == true
                 )
@@ -420,6 +425,7 @@ public static partial class GarageView
                     ]
                 ),
                 CategoryTabs(actions),
+                SavedControls(actions),
                 StatusLine(),
                 CarList(actions),
                 Hint("Tab categories · ← → ↑ ↓ pick · Enter select · Esc back")
@@ -579,7 +585,7 @@ public static partial class GarageView
                             ]
                         ),
                         Sx.Show(
-                            when: () => cars.Value.Length == 0,
+                            when: () => cars.Value.Length == 0 && UiState.Garage.OnlineStatus.Value.Length == 0,
                             then: () => Sx.Text(
                                 style: () => Sx.WrappingText(fontSize: 13, foregroundColor: Theme.TextFaint),
                                 layout: () => Sx.Styles(
@@ -588,10 +594,14 @@ public static partial class GarageView
                                     paddingBottom: 20,
                                     paddingLeft: 4
                                 ),
-                                text: () => UiState.Garage.OnlineSource.Value
+                                text: () => UiState.Garage.Category.Value == SavedCategory
                                     ? UiState.Garage.SearchQuery.Value.Trim().Length > 0
-                                        ? $"No public cars match \"{UiState.Garage.SearchQuery.Value}\""
-                                        : "Search the archive to list public cars."
+                                        ? "No saved cars match."
+                                        : "Save cars from the Archive to see them here."
+                                    : UiState.Garage.OnlineSource.Value
+                                        ? UiState.Garage.SearchQuery.Value.Trim().Length > 0
+                                            ? $"No cars match \"{UiState.Garage.SearchQuery.Value}\""
+                                        : "No cars in this pool."
                                     : UiState.Garage.SearchQuery.Value.Trim().Length > 0
                                         ? $"No cars match \"{UiState.Garage.SearchQuery.Value}\""
                                         : "No cars in this category."
@@ -615,7 +625,7 @@ public static partial class GarageView
             children:
             [
                 Sx.Show(
-                    when: () => UiState.Garage.Category.Value == AllCategory,
+                    when: () => UiState.Garage.Category.Value is AllCategory or SavedCategory,
                     then: () => Sx.View(
                         style: () => Sx.Styles(
                             width: 100.Percent(),
@@ -695,7 +705,7 @@ public static partial class GarageView
             onmouseleave: _ => hovered.Value = false,
             children:
             [
-                CarThumbnail(car.FileName, collectionId == OnlineCategory ? actions.RequestOnlineThumbnail : null),
+                CarThumbnail(car.FileName, RadpackReader.IsArchiveId(car.FileName) ? actions.RequestOnlineThumbnail : null),
                 Sx.Text(
                     style: () => Sx.WrappingText(
                         fontSize: 14,
@@ -710,6 +720,26 @@ public static partial class GarageView
             ]
         );
     }
+
+    private static Node SavedControls(Actions actions, bool compact = false)
+        => Sx.Show(
+            () => actions.BrowseArchive is not null && UiState.Garage.Category.Value == SavedCategory,
+            () => Sx.View(
+                style: () => Sx.Styles(gapColumn: 8, flexShrink: 0),
+                children:
+                [
+                    Button.Create(() => "BROWSE ARCHIVE", () => actions.BrowseArchive!(false), size: ButtonSize.Sm),
+                    Sx.Show(
+                        () => !compact,
+                        () => Button.Create(
+                            () => "ORGANIZE SAVED",
+                            () => actions.BrowseArchive!(true),
+                            size: ButtonSize.Sm
+                        )
+                    )
+                ]
+            )
+        );
 
     /// <summary>
     /// The card's car image. A model is baked to a texture a couple of times a frame, so the

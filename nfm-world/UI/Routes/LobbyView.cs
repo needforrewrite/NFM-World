@@ -7,6 +7,7 @@ using NFMWorld.UI.Hud;
 using NFMWorld.UI.ViewModels;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Plugins;
+using NFMWorldLibrary.Radpack;
 using SignalsDotnet;
 using LobbyPage = NFMWorld.UI.ViewModels.UiState.LobbyPage;
 
@@ -1961,7 +1962,17 @@ public static class LobbyView
                                         Confirm: actions.Create,
                                         Back: actions.CloseCreate,
                                         SourceSelected: actions.SetStageSource,
-                                        OnlineSearch: actions.SearchStagesOnline
+                                        OnlineSearch: actions.SearchStagesOnline,
+                                        BrowseArchive: () => ArchiveBrowser.Open(
+                                            AssetKind.Stage,
+                                            () =>
+                                            {
+                                                if (lobby.CreateStages.OnlineSource.Value)
+                                                    actions.SearchStagesOnline(lobby.CreateStages.Search.Value);
+                                                else
+                                                    actions.SetStageSource(true);
+                                            }
+                                        )
                                     )
                                 )
                             ]

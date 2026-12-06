@@ -129,6 +129,23 @@ public static class AssetBrowse
         _ => 0
     };
 
+    public static IQueryable<Asset> InTimeFrame(
+        this IQueryable<Asset> assets,
+        AssetSort sort,
+        AssetTimeFrame frame,
+        DateTimeOffset now
+    )
+    {
+        if (sort == AssetSort.TopRated || frame == AssetTimeFrame.All)
+            return assets;
+
+        var cutoff = CutoffUnixMs(frame, now);
+
+        return sort == AssetSort.Updated
+            ? assets.Where(asset => asset.UpdatedAtUnixMs >= cutoff)
+            : assets.Where(asset => asset.CreatedAtUnixMs >= cutoff);
+    }
+
     public static IQueryable<Asset> SortBy(this IQueryable<Asset> assets, AssetSort sort) => sort switch
     {
         AssetSort.Popular => assets

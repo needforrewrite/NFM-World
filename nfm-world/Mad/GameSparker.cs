@@ -227,6 +227,14 @@ public static partial class GameSparker
 
 #if !NFMW_PREVIEW
 
+        if (UiRenderer?.ArchiveBrowserOpen == true)
+        {
+            if (!imguiWantsKeyboard)
+                UiRenderer.HandleArchiveBrowserKey(key, keys);
+
+            return;
+        }
+
         if (!imguiWantsKeyboard && NFMWorld.UI.Components.SettingsView.HandleKeyPressed(UiRenderer?.ActiveRoot, key))
             return;
 
@@ -289,6 +297,19 @@ public static partial class GameSparker
 
             return;
         }
+
+#if !NFMW_PREVIEW
+
+        if (UiRenderer?.ArchiveBrowserOpen == true)
+        {
+            if (key is Key.Up or Key.Down or Key.Left or Key.Right
+                || (FocusManager.FocusedNode is TextInput or TextArea && key is Key.Back or Key.Delete))
+                UiRenderer.HandleKeyPressed(key, keys);
+
+            return;
+        }
+
+#endif
 
         if (key is Key.Up or Key.Down or Key.Left or Key.Right)
         {
@@ -448,13 +469,13 @@ public static partial class GameSparker
     {
         if (devConsole.IsOpen())
             return;
-        var messageOpen = MessageWindow.IsOpen;
+        var modalOpen = MessageWindow.IsOpen || UiRenderer?.ArchiveBrowserOpen == true;
 
         if (!wantCaptureMouse && UiRenderer?.HandleMousePressed(mouseX, mouseY, nfmButton, buttons, ctrlKey, shiftKey, altKey)
             == true)
             return;
 
-        if (!messageOpen)
+        if (!modalOpen)
             CurrentPhase.MousePressed(mouseX, mouseY, wantCaptureMouse, nfmButton, buttons, ctrlKey, shiftKey, altKey);
     }
 
@@ -484,7 +505,7 @@ public static partial class GameSparker
             == true)
             return;
 
-        if (!MessageWindow.IsOpen)
+        if (!MessageWindow.IsOpen && UiRenderer?.ArchiveBrowserOpen != true)
             CurrentPhase.MouseReleased(mouseX, mouseY, wantCaptureMouse, nfmButton, buttons, ctrlKey, shiftKey, altKey);
     }
 
@@ -513,7 +534,7 @@ public static partial class GameSparker
             FocusManager.ClearHover();
         }
 
-        if (!MessageWindow.IsOpen)
+        if (!MessageWindow.IsOpen && UiRenderer?.ArchiveBrowserOpen != true)
             CurrentPhase.MouseMoved(mouseX, mouseY, wantCaptureMouse, buttons, ctrlKey, shiftKey, altKey);
     }
 
@@ -563,7 +584,7 @@ public static partial class GameSparker
             UiRenderer?.HandleMouseScrolled(mouseX, mouseY, delta, buttons, ctrlKey, shiftKey, altKey);
         }
 
-        if (!MessageWindow.IsOpen)
+        if (!MessageWindow.IsOpen && UiRenderer?.ArchiveBrowserOpen != true)
             CurrentPhase.MouseScrolled(mouseX, mouseY, delta, wantCaptureMouse, buttons, ctrlKey, shiftKey, altKey);
     }
 }

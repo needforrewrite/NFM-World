@@ -9,6 +9,10 @@
 <div class="form-workspace">
 <p><a asp-page="/Moderation/Users">Back to moderation</a></p>
 <h1 class="username">@target.Username <span class="muted">(#@target.Id)</span></h1>
+@if (Model.IsAdmin && !target.IsDeleted)
+{
+    <p><a asp-page="/Admin/SavedAssets" asp-route-userId="@target.Id">View saved assets</a></p>
+}
 
 @if (Model.Status is { } status)
 {
