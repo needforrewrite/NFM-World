@@ -16,6 +16,7 @@ public sealed class RaceInputController
 
     private bool _freelook;
     public bool CarCamHeld { get; private set; }
+    public int CameraLookback { get; private set; }
 
     /// <summary>
     /// Aerial bounce only applies while airborne.
@@ -53,6 +54,7 @@ public sealed class RaceInputController
     {
         _pressedKeys.Clear();
         CarCamHeld = false;
+        CameraLookback = 0;
         UpdateControlState(control);
 
         if (control is null)
@@ -61,12 +63,21 @@ public sealed class RaceInputController
         control.Lookback = 0;
     }
 
-    public void SetCarCamHeld(bool held, Control? control)
+    public void RefreshCamera(in Keys keys, Control? control)
     {
-        if (CarCamHeld == held)
-            return;
-        CarCamHeld = held;
-        UpdateControlState(control);
+        var bindings = SettingsMenu.Bindings;
+        var carCamHeld = bindings.CarCam != Key.None && keys[bindings.CarCam];
+
+        if (CarCamHeld != carCamHeld)
+        {
+            CarCamHeld = carCamHeld;
+            UpdateControlState(control);
+        }
+
+        CameraLookback = keys[bindings.LookRight] ? 2
+            : keys[bindings.LookLeft] ? 3
+            : keys[bindings.LookBack] ? -1
+            : 0;
     }
 
     /// <summary>

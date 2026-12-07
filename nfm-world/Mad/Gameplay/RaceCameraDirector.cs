@@ -39,7 +39,13 @@ public sealed class RaceCameraDirector
         _freelookCamera.Reset();
     }
 
-    public void Update(PerspectiveCamera camera, BackendCar car, bool carCamHeld = false, Vector3? arrowTarget = null)
+    public void Update(
+        PerspectiveCamera camera,
+        BackendCar car,
+        bool carCamHeld = false,
+        Vector3? arrowTarget = null,
+        int? lookback = null
+    )
     {
         if (carCamHeld && arrowTarget is { } target)
         {
@@ -62,7 +68,7 @@ public sealed class RaceCameraDirector
                     camera,
                     car,
                     (float)car.CarPhysics.Cxz,
-                    car.Control.Lookback,
+                    lookback ?? car.Control.Lookback,
                     (float)car.CarPhysics.Speed,
                     car.Stats.Swits[2]
                 );
@@ -73,7 +79,7 @@ public sealed class RaceCameraDirector
                     camera,
                     car,
                     (float)car.CarPhysics.StaticCameraXz,
-                    car.Control.Lookback,
+                    lookback ?? car.Control.Lookback,
                     (float)car.CarPhysics.Speed,
                     car.Stats.Swits[2]
                 );

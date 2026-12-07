@@ -1075,25 +1075,27 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     {
         base.KeyHeld(imguiWantsKeyboard, keys);
 
-        if (_chat.Open.Value || _finish.ShowSummary.Value || WatchingPlayers || ShowingDeathResult)
-        {
-            _input.Reset(ClientCar?.Control);
-
-            return;
-        }
-
         var car = ClientCar;
+        var watchingPlayers = WatchingPlayers;
+        var inputBlocked = _chat.Open.Value || _finish.ShowSummary.Value || ShowingDeathResult;
+        if (inputBlocked || watchingPlayers)
+            _input.Reset(car?.Control);
+
+        if (inputBlocked)
+            return;
+
+        var control = watchingPlayers ? null : car?.Control;
 
         if (imguiWantsKeyboard || IsPaused || GameSparker.devConsole.IsOpen())
         {
-            _input.SetCarCamHeld(false, car?.Control);
+            _input.RefreshCamera(default, control);
 
             return;
         }
 
-        var binding = SettingsMenu.Bindings.CarCam;
-        _input.SetCarCamHeld(GameSparker.Game.IsActive && binding != Key.None && keys[binding], car?.Control);
-        _input.Refresh(in keys, car?.Control, car?.CarPhysics.Mtouch == false);
+        _input.RefreshCamera(GameSparker.Game.IsActive ? keys : default, control);
+        if (!watchingPlayers)
+            _input.Refresh(in keys, control, car?.CarPhysics.Mtouch == false);
     }
 
     public override void KeyReleased(Key key, bool imguiWantsKeyboard, in Keys keys)
@@ -1349,25 +1351,20 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         UpdateWatchedFeedback();
         _carCamOpponent = null;
 
-        if (WatchingPlayers)
-        {
-            // Watching a race with no car of our own: the camera rides the chosen car. A race
-            // with no cars yet (still loading) leaves the camera where it is.
-            _cameraDirector.Navigation = _input.Navigation;
-            if (SpectateCar() is { } watched)
-                _cameraDirector.Update(Camera, watched);
-        }
-        else if (ClientCar is { } car)
+        var watchingPlayers = WatchingPlayers;
+
+        if ((watchingPlayers ? SpectateCar() : ClientCar) is { } car)
         {
             var carCamHeld = !IsPaused && _input.CarCamHeld;
-            if (carCamHeld && car.Control.Arrace)
+            if (carCamHeld && !watchingPlayers && car.Control.Arrace)
                 _carCamOpponent = TargetCarFor(car);
             _cameraDirector.Navigation = _input.Navigation;
             _cameraDirector.Update(
                 Camera,
                 car,
                 carCamHeld,
-                carCamHeld ? ArrowTarget(car, _carCamOpponent) : null
+                carCamHeld ? ArrowTarget(car, _carCamOpponent) : null,
+                lookback: watchingPlayers ? _input.CameraLookback : null
             );
         }
 
