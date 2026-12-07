@@ -654,40 +654,96 @@ public class ModelEditorPhase : BasePhase
         return null;
     }
 
-    internal async Task ImportOwnedModelAsync(OwnedAsset asset, byte[] bytes, string name, Func<bool> isCurrent)
+    internal Task ImportOwnedModelAsync(OwnedAsset asset, byte[] bytes, string name, Func<bool> isCurrent)
     {
         bool isCar = asset.Type == "Car";
         var type = isCar ? RadpackType.Car : RadpackType.TrackPiece;
+
+        return ImportModelAsync(
+            name,
+            isCar,
+            openInNewTab: true,
+            () =>
+            {
+                if (bytes.AsSpan().StartsWith("RAD"u8))
+                    return RadModelSource.Write(
+                        ((RadpackRad3d)RadpackReader.Read(
+                            bytes,
+                            asset.Name,
+                            type,
+                            RadpackLimits.MaxCompressedBytes,
+                            RadpackLimits.MaxDecompressedBytes
+                        )).Rad,
+                        isCar
+                    );
+
+                using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
+
+                return reader.ReadToEnd();
+            },
+            isCurrent
+        );
+    }
+
+    internal Task ImportModelFileAsync(string sourcePath, string name, bool isCar, bool openInNewTab, Func<bool> isCurrent)
+        => ImportModelAsync(
+            name,
+            isCar,
+            openInNewTab,
+            () =>
+            {
+                if (!string.Equals(Path.GetExtension(sourcePath), ".rad", StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("Choose a .rad model file.");
+
+                var text = File.ReadAllText(sourcePath);
+
+                if (string.IsNullOrWhiteSpace(text))
+                    throw new IOException("The model file is empty.");
+
+                return text;
+            },
+            isCurrent
+        );
+
+    private async Task ImportModelAsync(
+        string name,
+        bool isCar,
+        bool openInNewTab,
+        Func<string> readSource,
+        Func<bool> isCurrent
+    )
+    {
         var category = isCar ? "cars" : "stage";
-        var path = $"data/models/user/{category}/{name}.rad";
+        var path = $"./data/models/user/{category}/{name}.rad";
 
         if (File.Exists(path))
             throw new IOException($"A local model named '{name}' already exists. Enter another model name to import a copy.");
 
-        var source = await Task.Run(() =>
+        var target = openInNewTab ? null : ActiveTab;
+        var targetText = target?.TextContent;
+        var (source, prepared) = await Task.Run(() =>
             {
-                using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
-                var text = bytes.AsSpan().StartsWith("RAD"u8)
-                ? RadModelSource.Write(
-                    ((RadpackRad3d)RadpackReader.Read(
-                        bytes,
-                        asset.Name,
-                        type,
-                        RadpackLimits.MaxCompressedBytes,
-                        RadpackLimits.MaxDecompressedBytes
-                    )).Rad,
-                    isCar
-                )
-                : reader.ReadToEnd();
-                ParseEditedModel(text, ModelTypeForPath(path));
+                var text = readSource();
+                var model = ParseEditedModel(text, ModelTypeForPath(path), path, out var convertedLegacyStats);
 
-                return text;
+                if (isCar && convertedLegacyStats)
+                {
+                    model.Stats = model.Stats with { HasMaxmag = true };
+                    var definitions = RadModelSource.WriteStats(model.Stats, isCar: true)
+                        .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                    text = NormalizeStatBlock(text, definitions, replaceLegacy: true);
+                }
+
+                return (text, Mesh.Prepare(model));
             }
         );
         await LoadingWork.NextFrame;
 
         if (!_isOpen || !isCurrent())
             return;
+
+        if (!openInNewTab && (!ReferenceEquals(target, ActiveTab) || target?.TextContent != targetText))
+            throw new InvalidOperationException("The current tab changed while the model was loading.");
 
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = $"{path}.tmp-{Guid.NewGuid():N}";
@@ -703,8 +759,9 @@ public class ModelEditorPhase : BasePhase
         }
 
         RefreshUserModels();
+        _modelLoadGeneration++;
 
-        if (await LoadModelAsync(path, openInNewTab: true) is { } error)
+        if (OpenModelTab(path, source, prepared, null, openInNewTab) is { } error)
             throw new InvalidOperationException(error);
     }
 
@@ -760,7 +817,9 @@ public class ModelEditorPhase : BasePhase
                 {
                     try
                     {
-                        return (Mesh: (Mesh.Prepared?)Mesh.Prepare(ParseEditedModel(radContent, ModelTypeForPath(filePath))),
+                        return (Mesh: (Mesh.Prepared?)Mesh.Prepare(
+                            ParseEditedModel(radContent, ModelTypeForPath(filePath), filePath)
+                        ),
                             Error: (string?)null);
                     }
                     catch (Exception ex)
@@ -780,26 +839,7 @@ public class ModelEditorPhase : BasePhase
                         || target.TextContent != targetText)))
                 return null;
 
-            ModelEditorTab tab;
-
-            if (openInNewTab || _activeTabIndex < 0 || _tabs.Count == 0)
-            {
-                // Create new tab
-                tab = CreateNewTab();
-                _tabs.Add(tab);
-                _activeTabIndex = _tabs.Count - 1;
-            }
-            else
-            {
-                // Use current tab; unsaved changes were handled by the view before this call
-                tab = ActiveTab!;
-            }
-
-            var parseError = LoadModelIntoTab(tab, filePath, radContent, parsed.Mesh, parsed.Error);
-            _view?.OnActiveTabChanged();
-            _view?.Refresh();
-
-            return parseError;
+            return OpenModelTab(filePath, radContent, parsed.Mesh, parsed.Error, openInNewTab);
         }
         catch (Exception ex)
         {
@@ -813,6 +853,30 @@ public class ModelEditorPhase : BasePhase
 
             return err;
         }
+    }
+
+    private string? OpenModelTab(
+        string filePath,
+        string source,
+        Mesh.Prepared? prepared,
+        string? parseError,
+        bool openInNewTab
+    )
+    {
+        var tab = openInNewTab ? null : ActiveTab;
+
+        if (tab is null)
+        {
+            tab = CreateNewTab();
+            _tabs.Add(tab);
+            _activeTabIndex = _tabs.Count - 1;
+        }
+
+        var error = LoadModelIntoTab(tab, filePath, source, prepared, parseError);
+        _view?.OnActiveTabChanged();
+        _view?.Refresh();
+
+        return error;
     }
 
     private string? LoadModelIntoTab(
@@ -2123,7 +2187,7 @@ public class ModelEditorPhase : BasePhase
         return ApplyEditedText(tab, text, clearAlignBaseline: false);
     }
 
-    private static string NormalizeStatBlock(string text, IReadOnlyList<string> definitions)
+    private static string NormalizeStatBlock(string text, IReadOnlyList<string> definitions, bool replaceLegacy = false)
     {
         var newline = text.Contains("\r\n") ? "\r\n" : "\n";
         var carriageReturn = newline == "\r\n" ? "\r" : "";
@@ -2134,7 +2198,7 @@ public class ModelEditorPhase : BasePhase
 
         for (var i = blockStart; i < lines.Length; i++)
         {
-            if (IsManagedStatLine(lines[i]))
+            if (IsManagedStatLine(lines[i]) || (replaceLegacy && DirectiveKey(lines[i]) is "stat" or "physics"))
                 continue;
             kept.Add(lines[i]);
         }
@@ -2202,8 +2266,16 @@ public class ModelEditorPhase : BasePhase
     }
 
     internal static Rad3d ParseEditedModel(string text, ModelEditorTab.ModelTypeEnum type, string name = "editing")
+        => ParseEditedModel(text, type, name, out _);
+
+    private static Rad3d ParseEditedModel(
+        string text,
+        ModelEditorTab.ModelTypeEnum type,
+        string name,
+        out bool convertedLegacyStats
+    )
     {
-        var model = RadParser.ParseRad(text, name);
+        var model = RadParser.ParseRad(text, name, out convertedLegacyStats);
         if (type == ModelEditorTab.ModelTypeEnum.Car
             && !HasFlipy(text)
             && CarModelMeasurements.DetectFlipy(model) is { } flipy)

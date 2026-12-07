@@ -317,12 +317,7 @@ internal sealed class ArchiveBrowser : IDisposable
                             () => entry.Asset.Type is "Car" or "Stage" or "StagePiece" or "Wheel",
                             () => BrowserButton(
                                 () => "VIEW ONLINE",
-                                () =>
-                                {
-                                    var result = Account.OpenAssetPreview(entry);
-                                    if (!result.Success)
-                                        _status.Value = result.Message ?? "Could not open the Archive page.";
-                                },
+                                () => ViewOnline(entry),
                                 () => true,
                                 width: 102
                             )
@@ -331,6 +326,32 @@ internal sealed class ArchiveBrowser : IDisposable
                 )
             ]
         );
+    }
+
+    private void ViewOnline(SavedAssetEntry entry)
+    {
+        void Open(bool suppressWarning)
+        {
+            if (_disposed)
+                return;
+
+            var result = Account.OpenAssetPreview(entry);
+            if (!result.Success)
+                _status.Value = result.Message ?? "Could not open the Archive page.";
+            else if (suppressWarning && !SettingsMenu.DismissArchiveBrowserWarning())
+                _status.Value = "Could not save your warning preference.";
+        }
+
+        if (SettingsMenu.ArchiveBrowserWarningDismissed)
+            Open(false);
+        else
+            GameSparker.MessageWindow.ShowConfirmationWithCheckbox(
+                "Open in browser",
+                "This opens the asset in your default web browser and may minimize the game or switch focus away from it.",
+                "Open",
+                "Do not show again",
+                Open
+            );
     }
 
     private static string RatingLabel(double rating)

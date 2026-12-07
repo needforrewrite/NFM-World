@@ -453,6 +453,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             }
         }
 
+        RetryUnavailableCars();
         _stagePreview.Value?.Tick();
     }
 

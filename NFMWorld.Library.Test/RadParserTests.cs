@@ -1,3 +1,4 @@
+using NFMWorldLibrary;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Util;
 
@@ -6,6 +7,102 @@ namespace NFMWorld.Library.Test;
 [TestClass]
 public class RadParserTests
 {
+    private const string LegacyCarStats = """
+                                          stat(200,174,130,16,160)
+                                          handling(200)
+                                          physics(24,72,100,14,50,90,15,50,10,68,78,139,49,1,0,87189)
+                                          """;
+
+    [TestMethod]
+    public void LegacyCustomCarStats_MatchNfmmAndRoundTripAsNativeStats()
+    {
+        const string geometry = """
+                                <p>
+                                p(0,-30,0)
+                                p(320,-30,0)
+                                p(0,-30,120)
+                                </p>
+                                w(-50,0,80,0,10,17)
+                                w(50,0,80,0,10,17)
+                                w(-50,0,-80,0,10,21)
+                                w(50,0,-80,0,10,21)
+                                """;
+        var stats = RadParser.ParseRad(LegacyCarStats + "\n" + geometry, "user/Legacy Car.rad", out var converted).Stats;
+
+        Assert.IsTrue(converted);
+        Assert.AreEqual("Legacy Car", stats.Name);
+        Assert.AreEqual("A", stats.Class);
+        Assert.AreEqual(new Int3(100, 200, 310), stats.Swits);
+        Assert.AreEqual(12.44, (double)stats.Acelf.X, 0.00001);
+        Assert.AreEqual(7.26, (double)stats.Acelf.Y, 0.00001);
+        Assert.AreEqual(4.48, (double)stats.Acelf.Z, 0.00001);
+        Assert.AreEqual(60, stats.Airc);
+        Assert.AreEqual(3630000, stats.Powerloss);
+        Assert.AreEqual(28981, stats.Clrad);
+        Assert.AreEqual(-30, stats.Flipy);
+        Assert.AreEqual(0.8025, (double)stats.Comprad, 0.00001);
+        Assert.AreEqual(0.8834, (double)stats.Simag, 0.00001);
+        Assert.AreEqual(1.0, (double)stats.Dishandle);
+        Assert.IsNull(stats.InvalidStat);
+
+        var native = RadParser.ParseRad(RadModelSource.WriteStats(stats, isCar: true) + geometry, "native", out converted);
+        Assert.IsFalse(converted);
+        Assert.AreEqual(stats with { HasMaxmag = true }, native.Stats);
+    }
+
+    [TestMethod]
+    public void LegacyCustomCarStats_RescaleDurabilityForNearbyBodyVertices()
+    {
+        const string nearby = "<p>\np(0,0,0)\np(20,0,0)\np(0,0,20)\n</p>\n";
+        const string distant = "<p>\np(500,0,0)\np(520,0,0)\np(500,0,20)\n</p>\n";
+        const string wheels = """
+                              w(-20,0,20,0,10,20)
+                              w(20,0,20,0,10,20)
+                              w(-20,0,-20,0,10,20)
+                              w(20,0,-20,0,10,20)
+                              """;
+        var source = LegacyCarStats + "\n" + string.Concat(Enumerable.Repeat(distant, 72));
+        var sparse = RadParser.ParseRad(source + string.Concat(Enumerable.Repeat(nearby, 36)) + wheels);
+        var detailed = RadParser.ParseRad(source + string.Concat(Enumerable.Repeat(nearby, 72)) + wheels);
+
+        Assert.AreEqual(139502, sparse.Stats.Maxmag);
+        Assert.AreEqual(69751, detailed.Stats.Maxmag);
+    }
+
+    [TestMethod]
+    public void LegacyCustomCarStats_NormalizeRatingsAndUseLowSpeedPhysics()
+    {
+        const string source = """
+                              stat(80,40,120,199,200)
+                              physics(200,0,0,100,0,100,100,100,100,100,100,10,-10,100,8,10000)
+                              """;
+        var stats = RadParser.ParseRad(source, "legacy", out var converted).Stats;
+
+        Assert.IsTrue(converted);
+        Assert.AreEqual("B", stats.Class);
+        Assert.AreEqual(new Int3(80, 106, 171), stats.Swits);
+        Assert.AreEqual(7.5, (double)stats.Acelf.X);
+        Assert.AreEqual(41, stats.Airc);
+        Assert.AreEqual(2500000, stats.Powerloss);
+        Assert.AreEqual(19300, stats.Maxmag);
+        Assert.AreEqual(1000, stats.Clrad);
+        Assert.AreEqual(30, stats.Lift);
+        Assert.AreEqual(2.0, (double)stats.Push);
+        Assert.AreEqual(0.0, (double)stats.Dishandle);
+        Assert.AreEqual((sbyte)0, stats.Enginsignature);
+    }
+
+    [TestMethod]
+    public void LegacyCustomCarStats_KeepExplicitNativeStats()
+    {
+        var expected = CarStats.Default with { Name = "Native Car", HasMaxmag = true };
+        var source = LegacyCarStats + "\n" + RadModelSource.WriteStats(expected, isCar: true);
+        var model = RadParser.ParseRad(source, "native", out var converted);
+
+        Assert.IsFalse(converted);
+        Assert.AreEqual(expected, model.Stats);
+    }
+
     [TestMethod]
     public void MissingPolygonColors_InheritLastDefinedRgbAndPaintSlot()
     {

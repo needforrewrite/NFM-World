@@ -302,6 +302,7 @@ public partial class StageEditorPhase : BasePhase
 
     // Active tab property
     private StageEditorTab? ActiveTab => _activeTabIndex >= 0 && _activeTabIndex < _tabs.Count ? _tabs[_activeTabIndex] : null;
+    private bool HasActiveStage => ActiveTab?.Stage is not null;
 
     // Viewport bounds for scissor testing
     private Vector2 _viewportMin;
@@ -403,6 +404,7 @@ public partial class StageEditorPhase : BasePhase
     private string _onlinePartStatus = "";
     private int _onlinePartSearchGeneration;
     private CancellationTokenSource? _onlinePartSearch;
+    private string? _onlinePartAccountToken;
 
     // Swap piece mode
     private bool _isSwapMode = false;
@@ -543,8 +545,20 @@ public partial class StageEditorPhase : BasePhase
         if (wasActive)
         {
             _activeTabIndex = -1;
+
             if (_tabs.Count > 0)
+            {
                 SelectTab(Math.Min(index, _tabs.Count - 1));
+            }
+            else
+            {
+                _pendingPlacementPartIndex = -1;
+                _hasValidPlacementPos = false;
+                _isSwapMode = false;
+                _isRectSelecting = false;
+                _onlinePartPlacementRequests.Clear();
+                CloseHierarchyContextMenu();
+            }
         }
         else if (index < _activeTabIndex)
         {

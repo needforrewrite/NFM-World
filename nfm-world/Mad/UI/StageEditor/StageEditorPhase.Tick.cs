@@ -20,6 +20,11 @@ public partial class StageEditorPhase
         if (ActiveTab == null)
             return;
 
+        if (_bottomTab == BottomTab.Parts
+            && _partsCategory is 0 or OnlinePartsCategory
+            && (_onlinePartSearch is null || _onlinePartAccountToken != GameSparker.AccountManager.ActiveAccount?.Token))
+            LoadSavedParts();
+
         if (EditorModalOpen() || UiWantsKeyboard() || !GameSparker.Game.IsActive)
         {
             _moveForward = _moveBackward = _moveLeft = _moveRight = _moveUp = _moveDown = false;
@@ -110,7 +115,7 @@ public partial class StageEditorPhase
     /// </summary>
     private void SyncViewportBounds()
     {
-        if (_viewportView is null)
+        if (!HasActiveStage || _viewportView is null)
         {
             _viewportMin = _viewportMax = default;
 

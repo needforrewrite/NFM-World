@@ -572,6 +572,26 @@ from `PhysicsController.GameTick`. Two ship:
 
 ---
 
+## Car damage visuals
+
+- `MeshDamage` (`nfm-world/Mad/Renderer/Renderable/Mesh/Utils/`) deforms a car's mesh on collision events and
+  darkens body polygons through `CarVisual.Bfase`. Deformation is strongest at the contacting wheel and
+  falls off toward the edge of the car's damage radius (`HitStrength`, 0.45–1.3×), with 19/14 scales and a
+  24-unit clamp so extreme impacts cannot invert a panel. Glass is excluded, so cracked windows stay rigid.
+- Roof squash uses the same orientation test as `CarPhysics.Regy` — exactly one axis flipped — and runs only
+  when a point actually moved, so an upright landing no longer chips the car. A missing `msquash` stat falls
+  back to 7, and each pass is bounded by the remaining `msquash` budget.
+- Glass shattering follows health rather than impact: `CarVisual.GameTick` feeds
+  `CarPhysics.DamagePoints / Stats.Maxmag` to `GlassDamage`, which swaps each glass polygon for
+  `GlassShatter.Build` output at per-window random thresholds. Stage 1 cracks the intact pane; later
+  stages replace it with jagged fragments attached along the window perimeter (the centre is open),
+  and the fragments recede toward the rim as damage rises. Split widths, tip depth/direction and dropped
+  pieces are randomized so the result is not a uniform starburst. No piece ever leaves the window plane.
+  `GlassShatter` is pure geometry in `NFMWorld.Library/Mad/Rad/` and is unit-tested.
+- Sharding changes the polygon count, so `CarVisual.Bfase` is reallocated with `Mesh.Polys`.
+  `MeshDamage.NewCar` restores both and calls `GlassDamage.ResetAfterRepair`; `Chips` and `Flames` size
+  their buffers from `GlassDamage.MaxPolyCount` (`GlassShatter.MaxPolygonCount` per window).
+
 ## Race HUD
 
 - `nfm-world/UI/Hud/HudSkinRegistry.cs` registers Classic, World and discovered JSON skins;

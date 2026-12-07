@@ -133,26 +133,25 @@ internal static class OwnedAssetImport
 
     private static string FileName(string preferredName, OwnedAsset asset)
     {
-        static bool IsValid(string name) => name.Length > 0
-                                            && name.Length <= 120
-                                            && !name.EndsWith('.')
-                                            && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
-                                            && !name.Contains('/')
-                                            && !name.Contains('\\')
-                                            && !name.Contains(':');
-
         var name = preferredName.Trim();
 
         if (name.Length == 0)
         {
             var fallback = asset.Name.Trim();
 
-            return IsValid(fallback) ? fallback : $"archive-{asset.Id}";
+            return IsValidLocalFileName(fallback) ? fallback : $"archive-{asset.Id}";
         }
 
-        if (!IsValid(name))
+        if (!IsValidLocalFileName(name))
             throw new InvalidOperationException("Enter a valid local file name.");
 
         return name;
     }
+
+    internal static bool IsValidLocalFileName(string name) => name.Length is > 0 and <= 120
+                                                              && !name.EndsWith('.')
+                                                              && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+                                                              && !name.Contains('/')
+                                                              && !name.Contains('\\')
+                                                              && !name.Contains(':');
 }

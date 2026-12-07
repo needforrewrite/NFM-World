@@ -121,6 +121,7 @@ public partial class StageEditorPhase
                         right: 0,
                         bottom: 0,
                         zIndex: 1,
+                        backgroundColor: HasActiveStage ? null : new Color(7, 14, 28),
                         pointerEvents: !EditorDialogOpen()
                     );
                 },
@@ -128,20 +129,28 @@ public partial class StageEditorPhase
                 [
                     TopBar(),
                     TabStrip(),
-                    LeftPanel(),
-                    CenterViewport(),
-                    RightPanel(),
-                    BottomPanel(),
                     EditorShow(
-                        () => _showHotkeys.Value,
-                        HotkeysOverlay
+                        () => HasActiveStage,
+                        () => new[]
+                        {
+                            LeftPanel(),
+                            CenterViewport(),
+                            RightPanel(),
+                            BottomPanel(),
+                            EditorShow(() => _showHotkeys.Value, HotkeysOverlay)
+                        },
+                        () =>
+                        {
+                            _viewportView = null;
+
+                            return null;
+                        }
                     )
                 ]
             ),
             Dialogs(),
-            RectSelectionOverlay(),
             MenuOverlay(),
-            ContextMenuOverlay()
+            EditorShow(() => HasActiveStage, () => new[] { RectSelectionOverlay(), ContextMenuOverlay() })
         ]
     );
 
@@ -237,35 +246,43 @@ public partial class StageEditorPhase
                     layout: () => Sx.Styles(marginRight: 16, flexShrink: 0),
                     text: () => "STAGE EDITOR"
                 ),
-                MenuTrigger("File"), MenuTrigger("Edit"), MenuTrigger("View"),
-                Sx.View(style: () => Sx.Styles(width: 10, flexShrink: 0)),
-                ModeButton(
-                    () => "3D SCENE",
-                    () => ActiveTab?.ViewMode == StageEditorTab.ViewModeEnum.Scene,
-                    () => SetViewMode(StageEditorTab.ViewModeEnum.Scene)
-                ),
-                ModeButton(
-                    () => "TOP DOWN",
-                    () => ActiveTab?.ViewMode == StageEditorTab.ViewModeEnum.TopDown,
-                    () => SetViewMode(StageEditorTab.ViewModeEnum.TopDown)
-                ),
-                ModeButton(
-                    () => ActiveTab?.TopDownOrtho == true ? "ORTHO" : "PERSPECTIVE",
-                    () => ActiveTab?.TopDownOrtho == true,
-                    () =>
+                MenuTrigger("File"),
+                EditorShow(
+                    () => HasActiveStage,
+                    () => new[]
                     {
-                        if (ActiveTab is { } tab)
-                        {
-                            tab.TopDownOrtho = !tab.TopDownOrtho;
-                            UpdateCameraPosition();
-                        }
+                        MenuTrigger("Edit"),
+                        MenuTrigger("View"),
+                        Sx.View(style: () => Sx.Styles(width: 10, flexShrink: 0)),
+                        ModeButton(
+                            () => "3D SCENE",
+                            () => ActiveTab?.ViewMode == StageEditorTab.ViewModeEnum.Scene,
+                            () => SetViewMode(StageEditorTab.ViewModeEnum.Scene)
+                        ),
+                        ModeButton(
+                            () => "TOP DOWN",
+                            () => ActiveTab?.ViewMode == StageEditorTab.ViewModeEnum.TopDown,
+                            () => SetViewMode(StageEditorTab.ViewModeEnum.TopDown)
+                        ),
+                        ModeButton(
+                            () => ActiveTab?.TopDownOrtho == true ? "ORTHO" : "PERSPECTIVE",
+                            () => ActiveTab?.TopDownOrtho == true,
+                            () =>
+                            {
+                                if (ActiveTab is { } tab)
+                                {
+                                    tab.TopDownOrtho = !tab.TopDownOrtho;
+                                    UpdateCameraPosition();
+                                }
 
-                        Touch();
+                                Touch();
+                            }
+                        )
                     }
                 ),
                 Sx.View(style: () => Sx.Styles(flexGrow: 1, pointerEvents: false)),
                 EditorShow(
-                    () => ActiveTab?.Stage is not null,
+                    () => HasActiveStage,
                     () => ActionButton("CODE", OpenStageCode)
                 ),
                 EditorText(
@@ -352,24 +369,22 @@ public partial class StageEditorPhase
                         {
                             MenuAction("New stage…", "", OpenNewStage),
                             MenuAction("Open stage…", "", OpenStagePicker),
-                            MenuAction("Save", "Ctrl+S", () => { if (ActiveTab?.Stage != null) SaveStage(); }),
-                            MenuAction(
-                                "Publish / export pack…",
-                                "",
-                                () =>
+                            EditorShow(
+                                () => HasActiveStage,
+                                () => new[]
                                 {
-                                    OpenStagePublishing();
+                                    MenuAction("Save", "Ctrl+S", () => { if (HasActiveStage) SaveStage(); }),
+                                    MenuAction("Publish / export pack…", "", OpenStagePublishing),
+                                    MenuAction(
+                                        "Export top-down image…",
+                                        "",
+                                        () => { _exportResultMessage = ""; _showExportDialog = true; }
+                                    ),
+                                    EditorShow(
+                                        () => GetLocalStageFile(ActiveTab) is not null,
+                                        () => MenuAction("Delete local stage…", "", RequestDeleteStage)
+                                    )
                                 }
-                            ),
-                            MenuAction(
-                                "Export top-down image…",
-                                "",
-                                () => { _exportResultMessage = ""; _showExportDialog = true; }
-                            ),
-                            MenuAction("Close tab", "", () => { if (ActiveTab != null) CloseTab(_activeTabIndex); }),
-                            Sx.Show(
-                                Observe(() => GetLocalStageFile(ActiveTab) is not null),
-                                () => MenuAction("Delete local stage…", "", RequestDeleteStage)
                             ),
                             MenuAction("Exit editor", "", RequestExit)
                         },
@@ -382,8 +397,6 @@ public partial class StageEditorPhase
                         },
                         _ => new object[]
                         {
-                            MenuAction("3D scene", "", () => SetViewMode(StageEditorTab.ViewModeEnum.Scene)),
-                            MenuAction("Top down", "", () => SetViewMode(StageEditorTab.ViewModeEnum.TopDown)),
                             MenuAction(
                                 _showHotkeys.Value ? "Hide Hotkeys" : "Show Hotkeys",
                                 "",
@@ -453,12 +466,22 @@ public partial class StageEditorPhase
     }
 
     private int _newStageSession;
+    private bool _importingStageFile;
+    private string _stageFileImportError = "";
 
     private void OpenNewStage()
     {
         _newStageSession++;
         _newStageName = "";
+        _stageFileImportError = "";
+        _importingStageFile = false;
         _showNewStageDialog = true;
+        Touch();
+    }
+
+    private void CloseNewStageDialog()
+    {
+        _showNewStageDialog = false;
         Touch();
     }
 
@@ -1293,22 +1316,12 @@ public partial class StageEditorPhase
             ),
             children:
             [
-                EditorShow(
-                    when: () => ActiveTab?.Stage != null,
-                    then: () => EditorText(
-                        style: () => Sx.TextStyles(fontSize: 10, foregroundColor: new Color(255, 255, 255, 140)),
-                        layout: () => Sx.Styles(position: Position.Absolute, top: 8, left: 12),
-                        text: StatusText
-                    ),
-                    otherwise: () => Sx.View(
-                        style: () => Sx.Styles(flexGrow: 1, alignItems: Align.Center, justifyContent: Justify.Center),
-                        children: EditorText(
-                            style: () => Sx.TextStyles(fontSize: 14, foregroundColor: new Color(255, 255, 255, 130)),
-                            text: () => "No stage is loaded. Use NEW or LOAD."
-                        )
-                    )
+                EditorText(
+                    style: () => Sx.TextStyles(fontSize: 10, foregroundColor: new Color(255, 255, 255, 140)),
+                    layout: () => Sx.Styles(position: Position.Absolute, top: 8, left: 12),
+                    text: StatusText
                 ),
-                EditorShow(() => _showAiPaths && ActiveTab?.Stage != null, AiPathLegend)
+                EditorShow(() => _showAiPaths, AiPathLegend)
             ]
         );
         _viewportView = surface;
@@ -1916,8 +1929,8 @@ public partial class StageEditorPhase
                 PartsToolbar(),
                 EditorShow(
                     when: () => _partsCategory == OnlinePartsCategory,
-                    then: () => OnlinePartsGrid(),
-                    otherwise: () => PartsGrid()
+                    then: SavedPartsContent,
+                    otherwise: () => PartsGrid(includeLocal: true)
                 )
             ]
         );
@@ -1937,7 +1950,6 @@ public partial class StageEditorPhase
             [
                 ModeButton(() => "ALL", () => _partsCategory == 0, () => { _partsCategory = 0; Touch(); }),
                 ModeButton(() => "NFMM", () => _partsCategory == 1, () => { _partsCategory = 1; Touch(); }),
-                ModeButton(() => "VENDOR", () => _partsCategory == 2, () => { _partsCategory = 2; Touch(); }),
                 ModeButton(() => "USER", () => _partsCategory == 3, () => { _partsCategory = 3; Touch(); }),
                 ModeButton(
                     () => "SAVED",
@@ -2014,7 +2026,7 @@ public partial class StageEditorPhase
             ]
         );
 
-    private Node PartsGrid()
+    private Node PartsGrid(bool includeLocal)
         => Sx.View(
             style: () => Sx.Styles(
                 flexDirection: FlexDirection.Row,
@@ -2030,7 +2042,11 @@ public partial class StageEditorPhase
                 paddingBottom: 4,
                 paddingRight: 8
             ),
-            children: Sx.For(each: FilteredParts, row: (part, _) => PartButton(part))
+            children:
+            [
+                includeLocal ? Sx.For(each: FilteredParts, row: (part, _) => PartButton(part)) : null,
+                Sx.For(each: FilteredSavedParts, row: (asset, _) => OnlinePartTile(asset))
+            ]
         );
 
     private IReadOnlyList<(int Index, Rad3d Part)> FilteredParts()
@@ -2191,6 +2207,9 @@ public partial class StageEditorPhase
 
     private void BeginPlacement(Rad3d part)
     {
+        if (!HasActiveStage)
+            return;
+
         var index = _availableParts.IndexOf(part);
 
         if (index < 0)
@@ -2203,7 +2222,7 @@ public partial class StageEditorPhase
         Touch();
     }
 
-    private Node OnlinePartsGrid()
+    private Node SavedPartsContent()
         => Sx.View(
             style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexGrow: 1, minHeight: 0, gapRow: 4),
             children:
@@ -2216,65 +2235,40 @@ public partial class StageEditorPhase
                         text: () => CurrentOnlinePartStatus()
                     )
                 ),
-                Sx.View(
-                    style: () => Sx.Styles(
-                        flexDirection: FlexDirection.Row,
-                        flexWrap: Wrap.Wrap,
-                        gapColumn: 4,
-                        gapRow: 4,
-                        overflow: Overflow.Scroll,
-                        flexGrow: 1,
-                        minHeight: 0,
-                        alignContent: Align.FlexStart,
-                        alignItems: Align.FlexStart,
-                        paddingTop: 4,
-                        paddingBottom: 4,
-                        paddingRight: 8
-                    ),
-                    children: Sx.For(
-                        each: () =>
-                        {
-                            _ = _uiRevision.Value;
-
-                            var query = _partsSearch.Trim();
-
-                            return _onlinePartResults.Where(
-                                asset => asset.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-                                         || asset.Tags?.Any(tag => tag.Contains(
-                                                 query.TrimStart('#'),
-                                                 StringComparison.OrdinalIgnoreCase
-                                             )
-                                         )
-                                         == true
-                            )
-                                .ToArray();
-                        },
-                        row: (asset, _) => OnlinePartTile(asset)
-                    )
-                )
+                PartsGrid(includeLocal: false)
             ]
         );
+
+    private IReadOnlyList<RemoteAsset> FilteredSavedParts()
+    {
+        _ = _uiRevision.Value;
+
+        if (_partsCategory is not (0 or OnlinePartsCategory))
+            return [];
+
+        var query = _partsSearch.Trim();
+        var tagQuery = query.TrimStart('#');
+
+        return _onlinePartResults.Where(
+            asset => asset.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                     || asset.Tags?.Any(tag => tag.Contains(tagQuery, StringComparison.OrdinalIgnoreCase))
+                     == true
+        ).ToArray();
+    }
 
     private Node OnlinePartTile(RemoteAsset asset)
     {
         var reference = OnlinePartReference(asset);
 
-        return Sx.View(
-            style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0, gapRow: 3),
-            children:
-            [
-                EditorShow(
-                    when: () => _availableParts.Contains(reference),
-                    then: () =>
-                    {
-                        var part = _availableParts.GetValueOrDefault(reference)!;
+        return EditorShow(
+            when: () => _availableParts.Contains(reference),
+            then: () =>
+            {
+                var part = _availableParts.GetValueOrDefault(reference)!;
 
-                        return PartButton((_availableParts.IndexOf(part), part));
-                    },
-                    otherwise: () => RemotePartTile(asset, reference)
-                ),
-                ActionButton("UNSAVE", () => _ = RemoveSavedPartAsync(asset))
-            ]
+                return PartButton((_availableParts.IndexOf(part), part));
+            },
+            otherwise: () => RemotePartTile(asset, reference)
         );
     }
 
@@ -2486,7 +2480,7 @@ public partial class StageEditorPhase
                 EditorField(
                     () => _newStageName,
                     value => { _newStageName = value; Touch(); },
-                    () => "Stage name (optional for Archive imports)"
+                    () => "Stage name (optional for imports)"
                 ),
                 Sx.Show(
                     Observe(() => !string.IsNullOrWhiteSpace(_newStageName)),
@@ -2505,31 +2499,43 @@ public partial class StageEditorPhase
                     onSelect: index => { _newStageStartPartIndex = index; Touch(); },
                     width: 370
                 ),
-                OwnedAssetImport.Build(
-                    () => _showNewStageDialog && !_editorDisposed,
-                    () => _newStageSession,
-                    () => "Stage",
-                    () => _newStageName,
-                    ImportOwnedStageAsync,
-                    () => { _showNewStageDialog = false; Touch(); },
-                    () =>
+                EditorShow(
+                    () => _stageFileImportError.Length > 0,
+                    () => EditorText(style: () => Sx.WrappingText(fontSize: 12), text: () => _stageFileImportError)
+                ),
+                EditorShow(
+                    () => !_importingStageFile,
+                    () => new Node?[]
                     {
-                        if (string.IsNullOrWhiteSpace(_newStageName))
-                            return;
-                        var start = _newStageStartPartIndex > 0 ? _newStageStartPartOptions[_newStageStartPartIndex] : null;
-                        CreateEmptyStage(_newStageName, start);
-                        _showNewStageDialog = false;
-                        Touch();
+                        OperatingSystem.IsBrowser() ? null : Button.Create(() => "IMPORT STAGE .TXT", OpenStageFilePicker),
+                        OwnedAssetImport.Build(
+                            () => _showNewStageDialog && !_editorDisposed && !_importingStageFile,
+                            () => _newStageSession,
+                            () => "Stage",
+                            () => _newStageName,
+                            ImportOwnedStageAsync,
+                            CloseNewStageDialog,
+                            () =>
+                            {
+                                if (_importingStageFile || string.IsNullOrWhiteSpace(_newStageName))
+                                    return;
+                                var start = _newStageStartPartIndex
+                                            > 0 ? _newStageStartPartOptions[_newStageStartPartIndex] : null;
+                                CreateEmptyStage(_newStageName, start);
+                                CloseNewStageDialog();
+                            },
+                            (label, submit) => Sx.View(
+                                style: () => Sx.Styles(flexDirection: FlexDirection.Row, gapColumn: 8),
+                                children: [
+                                    CompactButton(label, submit, style: CompactStyle(minHeight: 26)),
+                                    ActionButton("CANCEL", CloseNewStageDialog)
+                                ]
+                            )
+                        )
                     },
-                    (label, submit) => Sx.View(
-                        style: () => Sx.Styles(flexDirection: FlexDirection.Row, gapColumn: 8),
-                        children: [
-                            CompactButton(label, submit, style: CompactStyle(minHeight: 26)),
-                            ActionButton("CANCEL", () => { _showNewStageDialog = false; Touch(); })
-                        ]
-                    )
-                )
-            ]
+                () => ActionButton("CANCEL", CloseNewStageDialog)
+            )
+        ]
         );
 
     private void OpenStagePicker()

@@ -15,7 +15,12 @@ namespace NFMWorld.Gameplay;
 
 public partial class LobbyPhase
 {
-    private sealed record CarDetails(string Name, string? Class, CarColorSlot[] Colors);
+    private sealed record CarDetails(
+        string Name,
+        string? Class,
+        CarColorSlot[] Colors,
+        long? RetryAt = null,
+        int RetryDelayMs = 0);
 
     private readonly Dictionary<string, CarDetails> _carDetails = new(StringComparer.OrdinalIgnoreCase);
     private readonly Signal<bool> _showCarPicker = new(false);
@@ -23,6 +28,7 @@ public partial class LobbyPhase
     private CancellationTokenSource? _copyCancellation;
     private bool _resolvingCars;
     private bool _carsActive;
+    private long _nextCarRetryCheck;
     private long _carAction;
     private GarageController? _carPicker;
     private MultiplayerCarRestriction? _pickerRestriction;
@@ -281,9 +287,27 @@ public partial class LobbyPhase
         foreach (var identity in _carDetails.Keys.Where(id => !identities.Contains(id)).ToArray())
             _carDetails.Remove(identity);
 
-        if (!_carsActive || _resolvingCars || identities.All(_carDetails.ContainsKey))
+        if (!_carsActive || _resolvingCars)
             return;
-        _ = ResolvePlayerCarsAsync(_carCancellation.Token);
+
+        var now = System.Environment.TickCount64;
+        if (identities.Any(id => NeedsCarDetails(id, now)))
+            _ = ResolvePlayerCarsAsync(_carCancellation.Token);
+    }
+
+    private bool NeedsCarDetails(string identity, long now)
+        => !_carDetails.TryGetValue(identity, out var details) || details.RetryAt <= now;
+
+    private void RetryUnavailableCars()
+    {
+        var now = System.Environment.TickCount64;
+
+        if (!_carsActive || _resolvingCars || now < _nextCarRetryCheck)
+            return;
+
+        _nextCarRetryCheck = now + 1_000;
+        if (_carDetails.Values.Any(details => details.RetryAt <= now))
+            ResolvePlayerCars();
     }
 
     private async Task ResolvePlayerCarsAsync(CancellationToken cancellation)
@@ -292,22 +316,23 @@ public partial class LobbyPhase
 
         try
         {
-            using var loading = LoadingWork.Begin("Loading player cars...");
-
             while (!cancellation.IsCancellationRequested)
             {
-                var identity = LobbyCarIdentities().FirstOrDefault(id => !_carDetails.ContainsKey(id));
+                var now = System.Environment.TickCount64;
+                var identity = LobbyCarIdentities().FirstOrDefault(id => NeedsCarDetails(id, now));
 
                 if (identity is null)
                     break;
-                CarDetails details;
+
+                _carDetails.TryGetValue(identity, out var previous);
+                using var loading = previous is null ? LoadingWork.Begin("Loading player cars...") : null;
+                CarDetails? details = null;
 
                 try
                 {
                     var rad = await ReadLobbyCarAsync(identity, cancellation);
-                    details = rad is null
-                        ? new CarDetails("Unavailable car", null, [])
-                        : new CarDetails(rad.Stats.Name, rad.Stats.Class, CarPaint.Slots(rad).ToArray());
+                    if (rad is not null)
+                        details = new CarDetails(rad.Stats.Name, rad.Stats.Class, CarPaint.Slots(rad).ToArray());
                 }
                 catch (OperationCanceledException)
                 {
@@ -315,16 +340,36 @@ public partial class LobbyPhase
                 }
                 catch (Exception ex)
                 {
-                    Logging.Warning($"Could not read lobby car '{identity}': {ex.Message}");
-                    details = new CarDetails("Unavailable car", null, []);
+                    if (previous is null)
+                        Logging.Warning($"Could not read lobby car '{identity}': {ex.Message}");
                 }
 
                 await LoadingWork.NextFrame;
 
                 if (cancellation.IsCancellationRequested)
                     return;
-                _carDetails[identity] = details;
-                Publish();
+
+                if (!ReferenceEquals(previous, _carDetails.GetValueOrDefault(identity))
+                    || !LobbyCarIdentities().Contains(identity, StringComparer.OrdinalIgnoreCase))
+                    continue;
+
+                var failed = details is null;
+
+                if (failed && MultiplayerContentPolicy.IsCanonicalArchiveId(identity))
+                {
+                    var retryDelay = previous is null ? 5_000 : Math.Min(previous.RetryDelayMs * 2, 60_000);
+                    details = new CarDetails(
+                        "Unavailable car",
+                        null,
+                        [],
+                        System.Environment.TickCount64 + retryDelay,
+                        retryDelay
+                    );
+                }
+
+                _carDetails[identity] = details ?? new CarDetails("Unavailable car", null, []);
+                if (!failed || previous is null)
+                    Publish();
             }
         }
         finally

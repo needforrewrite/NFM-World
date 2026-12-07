@@ -1,6 +1,7 @@
 ﻿using System.Globalization;
 using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
+using NFMWorld.Platform.SDL3;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI.Components;
@@ -39,6 +40,7 @@ public sealed class ModelEditorView
     private readonly Signal<bool> _newIsCar = new(true);
     private readonly Signal<string> _newName = new("");
     private int _newModelSession;
+    private readonly Signal<bool> _newModelFileImporting = new(false);
     private readonly Signal<bool> _newOpenInTab = new(true);
     private readonly Signal<bool> _newImport = new(false);
     private readonly Signal<int> _newReference = new(0);
@@ -208,6 +210,8 @@ public sealed class ModelEditorView
 
     /// <summary>Whether the left dock (code or polygon editor) is covering part of the viewport.</summary>
     public bool LeftPanelOpen => _phase.ActiveTab is { } tab && (tab.TextEditorExpanded || tab.ShowPolygonEditor);
+
+    private bool HasDocument => _activeTab.Value is not null;
 
     /// <summary>Whether the Wheels tab is showing, for the 3D wheel highlight.</summary>
     public bool WheelsTabActive => _bottomTab.Value == BottomTab.Wheels;
@@ -462,35 +466,47 @@ public sealed class ModelEditorView
         _statsStateVersion.Value++;
 
         return Sx.View(
-            style: () => Sx.Styles(position: Position.Absolute, left: 0, top: 0, right: 0, bottom: 0),
+            style: () => Sx.Styles(
+                position: Position.Absolute,
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+                backgroundColor: HasDocument ? null : new Color(7, 14, 28)
+            ),
             children:
             [
                 TopBar(),
                 TabStrip(),
-                SelectionPanel(),
-                CodePanel(),
-                BottomPanel(),
-                EmptyState(),
-                NewModelDialog(),
-                LoadModelDialog(),
-                CopyStatsDialog(),
-                _publish.Build(),
-                PolygonEditorDialog(),
-                ConfirmDialog(),
-                ErrorDialog(),
-                WheelGizmoOverlay(),
-                .. WheelGizmoHandles(),
-                new LiveEditorTicker(this)
-                {
-                    Styles = Sx.Styles(
-                        position: Position.Absolute,
-                        width: 0,
-                        height: 0,
-                        pointerEvents: false
-                    )
+                Sx.Show(
+                    () => HasDocument,
+                    () => new object?[]
+                    {
+                        SelectionPanel(),
+                        CodePanel(),
+                        BottomPanel(),
+                        PolygonEditorDialog(),
+                        WheelGizmoOverlay(),
+                        WheelGizmoHandles()
+                    }
+            ),
+            NewModelDialog(),
+            LoadModelDialog(),
+            CopyStatsDialog(),
+            _publish.Build(),
+            ConfirmDialog(),
+            ErrorDialog(),
+            new LiveEditorTicker(this)
+            {
+                Styles = Sx.Styles(
+                    position: Position.Absolute,
+                    width: 0,
+                    height: 0,
+                    pointerEvents: false
+                )
                 }
-            ]
-        );
+        ]
+            );
     }
 
     // ── Chrome ─────────────────────────────────────────────────────────
@@ -510,21 +526,24 @@ public sealed class ModelEditorView
                 text: () => "MODEL EDITOR"
             ),
             Sx.View(style: () => Sx.Styles(flexGrow: 1)),
-            Button.Create(
-                () => "CODE",
-                ToggleCodeEditor,
-                active: () =>
-                {
-                    _ = _revision.Value;
+            Sx.Show(
+                () => HasDocument,
+                () => Button.Create(
+                    () => "CODE",
+                    ToggleCodeEditor,
+                    active: () =>
+                    {
+                        _ = _revision.Value;
 
-                    return _phase.ActiveTab is { TextEditorExpanded: true, ShowPolygonEditor: false };
-                },
-                size: ButtonSize.Sm,
-                style: () => Sx.Styles(minWidth: 68, flexShrink: 0)
+                        return _phase.ActiveTab is { TextEditorExpanded: true, ShowPolygonEditor: false };
+                    },
+                    size: ButtonSize.Sm,
+                    style: () => Sx.Styles(minWidth: 68, flexShrink: 0)
+                )
             ),
             ToolbarButton("NEW", OpenNewModelDialog, ButtonVariant.Primary, name: "Model editor NEW"),
             ToolbarButton("OPEN", OpenLoadDialog, name: "Model editor OPEN"),
-            ToolbarButton("PUBLISH", PublishActiveModel, name: "Model editor PUBLISH"),
+            Sx.Show(() => HasDocument, () => ToolbarButton("PUBLISH", PublishActiveModel, name: "Model editor PUBLISH")),
             Sx.Show(
                 () => { _ = _revision.Value; return ModelEditorPhase.GetLocalModelFile(_phase.ActiveTab) is not null; },
                 () => ToolbarButton("DELETE MODEL", RequestDeleteModel, ButtonVariant.Danger)
@@ -569,86 +588,6 @@ public sealed class ModelEditorView
 
         return -1;
     }
-
-    private Node EmptyState() => Sx.Show(
-        // Only with no open tab: an open tab owns the editor even when its parse failed.
-        when: () =>
-        {
-            _ = _revision.Value;
-
-            return _phase.Tabs.Count == 0;
-        },
-        then: () => Sx.View(
-            // Centre in the 3D viewport, not under the anchored footer - and stop at the
-            // footer so it can never swallow the footer's clicks.
-            style: () => Sx.Styles(
-                position: Position.Absolute,
-                top: 78,
-                left: 0,
-                right: 0,
-                bottom: BottomPanelHeight,
-                alignItems: Align.Center,
-                justifyContent: Justify.Center,
-                zIndex: 5
-            ),
-            children: Sx.View(
-                style: () => Sx.Styles(
-                    flexDirection: FlexDirection.Column,
-                    alignItems: Align.Center,
-                    gapRow: 10,
-                    paddingTop: 22,
-                    paddingBottom: 22,
-                    paddingLeft: 30,
-                    paddingRight: 30,
-                    backgroundColor: Panel,
-                    borderTop: 1,
-                    borderBottom: 1,
-                    borderLeft: 1,
-                    borderRight: 1,
-                    borderColor: Border,
-                    borderRadius: 12
-                ),
-                children:
-                [
-                    Sx.Text(
-                        style: () => Sx.TextStyles(
-                            fontSize: 24,
-                            fontFamily: FontFamily.Adventure,
-                            fontStyle: FontStyle.Bold,
-                            foregroundColor: Blue
-                        ),
-                        text: () => "NO MODEL OPEN"
-                    ),
-                    Sx.Text(
-                        style: () => Sx.TextStyles(fontSize: 13, foregroundColor: TextBlue),
-                        text: () => "Open an existing model or create a new one."
-                    ),
-                    Sx.View(
-                        style: () => Sx.Styles(
-                            flexDirection: FlexDirection.Row,
-                            gapColumn: 10,
-                            gapRow: 10,
-                            marginTop: 6
-                        ),
-                        children:
-                        [
-                            Button.Create(
-                                () => "NEW MODEL",
-                                OpenNewModelDialog,
-                                ButtonVariant.Primary,
-                                style: () => Sx.Styles(minWidth: 130)
-                            ),
-                            Button.Create(
-                                () => "OPEN MODEL",
-                                OpenLoadDialog,
-                                style: () => Sx.Styles(minWidth: 130)
-                            )
-                        ]
-                    )
-                ]
-            )
-        )
-    );
 
     // ── Selection / edit mode ──────────────────────────────────────────
 
@@ -3589,9 +3528,86 @@ public sealed class ModelEditorView
     {
         _newModelSession++;
         _newName.Value = "";
+        _newModelFileImporting.Value = false;
         _newImport.Value = false;
         _newReference.Value = 0;
         _newModelOpen.Value = true;
+    }
+
+    private bool IsNewModelSession(int session) => _phase.IsOpen && _newModelOpen.Value && _newModelSession == session;
+
+    private void OpenModelFilePicker()
+    {
+        if (OperatingSystem.IsBrowser() || _newModelFileImporting.Value)
+            return;
+
+        var session = _newModelSession;
+
+        try
+        {
+            SdlFileDialog.OpenFile(
+                GameSparker.Game.Window.Handle,
+                [("RAD model files", "rad")],
+                null,
+                files =>
+                {
+                    if (files.Count > 0 && IsNewModelSession(session))
+                        ImportSelectedModelFile(files[0]);
+                }
+            );
+        }
+        catch (InvalidOperationException ex)
+        {
+            ShowError("Import Model", ex.Message);
+        }
+    }
+
+    private void ImportSelectedModelFile(string sourcePath)
+    {
+        var name = _newName.Value.Trim();
+        if (name.Length == 0)
+            name = Path.GetFileNameWithoutExtension(sourcePath).Trim();
+
+        if (!OwnedAssetImport.IsValidLocalFileName(name))
+        {
+            ShowError("Import Model", "Enter a valid local model name.");
+
+            return;
+        }
+
+        var session = ++_newModelSession;
+        var isCar = _newIsCar.Value;
+        var openInNewTab = _newOpenInTab.Value;
+        ConfirmModelReplacement(openInNewTab, () => _ = ImportModelFileAsync(sourcePath, name, isCar, openInNewTab, session));
+    }
+
+    private async Task ImportModelFileAsync(string sourcePath, string name, bool isCar, bool openInNewTab, int session)
+    {
+        bool IsCurrent() => IsNewModelSession(session);
+
+        if (!IsCurrent())
+            return;
+
+        _newModelFileImporting.Value = true;
+        using var loading = LoadingWork.Begin("Importing model file...");
+
+        try
+        {
+            await _phase.ImportModelFileAsync(sourcePath, name, isCar, openInNewTab, IsCurrent);
+            if (IsCurrent())
+                _newModelOpen.Value = false;
+        }
+        catch (Exception ex)
+        {
+            await LoadingWork.NextFrame;
+            if (IsCurrent())
+                ShowError("Import Model", ex.Message);
+        }
+        finally
+        {
+            if (_newModelSession == session)
+                _newModelFileImporting.Value = false;
+        }
     }
 
     private void OpenLoadDialog()
@@ -3620,38 +3636,40 @@ public sealed class ModelEditorView
                 ShowError("Parse Error", error);
         }
 
-        _ = _revision.Value;
-        var tab = _phase.ActiveTab;
+        ConfirmModelReplacement(openInNewTab, Load);
+    }
 
-        if (!openInNewTab && tab != null && tab.TextEditorDirty && tab.ModelPath != null)
+    private void ConfirmModelReplacement(bool openInNewTab, Action proceed)
+    {
+        if (openInNewTab || _phase.ActiveTab is not { TextEditorDirty: true, ModelPath: { } path } tab)
         {
-            ShowConfirm(
-                "Unsaved Changes",
-                $"Save changes to {System.IO.Path.GetFileName(tab.ModelPath)}?",
-                [
-                    new ConfirmAction(
-                        "Save",
-                        () =>
-                        {
-                            if (_phase.SaveTab(tab) is { } error)
-                            {
-                                ShowError("Save Failed", error);
-
-                                return;
-                            }
-
-                            Load();
-                        }
-                    ),
-                    new ConfirmAction("Don't Save", Load),
-                    new ConfirmAction("Cancel", () => { })
-                ]
-            );
+            proceed();
 
             return;
         }
 
-        Load();
+        ShowConfirm(
+            "Unsaved Changes",
+            $"Save changes to {Path.GetFileName(path)}?",
+            [
+                new ConfirmAction(
+                    "Save",
+                    () =>
+                    {
+                        if (_phase.SaveTab(tab) is { } error)
+                        {
+                            ShowError("Save Failed", error);
+
+                            return;
+                        }
+
+                        proceed();
+                    }
+                ),
+                new ConfirmAction("Don't Save", proceed),
+                new ConfirmAction("Cancel", () => { })
+            ]
+        );
     }
 
     // ── Dialogs ────────────────────────────────────────────────────────
@@ -3680,7 +3698,7 @@ public sealed class ModelEditorView
                 Controls.TextField(
                     () => _newName.Value,
                     value => _newName.Value = value,
-                    () => "model_name"
+                    () => "Optional for file or Archive imports"
                 ),
                 Controls.Checkbox(
                     () => _newOpenInTab.Value,
@@ -3710,45 +3728,55 @@ public sealed class ModelEditorView
                             ]
                     )
                 ),
-                OwnedAssetImport.Build(
-                    () => _newModelOpen.Value && _phase.IsOpen,
-                    () => _newModelSession,
-                    () => _newIsCar.Value ? "Car" : "StagePiece",
-                    () => _newName.Value,
-                    _phase.ImportOwnedModelAsync,
-                    () => { _newModelOpen.Value = false; Refresh(); },
-                    CreateModel,
-                    (label, submit) => Sx.View(
-                        style: () => Sx.Styles(
-                            flexDirection: FlexDirection.Row,
-                            justifyContent: Justify.FlexEnd,
-                            gapColumn: 10,
-                            gapRow: 10,
-                            marginTop: 4
-                        ),
-                        children:
-                            [
-                                Button.Create(
-                                    () => "CANCEL",
-                                    () => _newModelOpen.Value = false,
-                                    variant: ButtonVariant.Ghost,
-                                    style: () => Sx.Styles(minWidth: 100),
-                                    name: () => "Model editor new cancel"
+                Sx.Show(
+                    () => !_newModelFileImporting.Value,
+                    () => new Node?[]
+                    {
+                        OperatingSystem.IsBrowser() ? null : Button.Create(() => "IMPORT .RAD FILE", OpenModelFilePicker),
+                        OwnedAssetImport.Build(
+                            () => _newModelOpen.Value && _phase.IsOpen && !_newModelFileImporting.Value,
+                            () => _newModelSession,
+                            () => _newIsCar.Value ? "Car" : "StagePiece",
+                            () => _newName.Value,
+                            _phase.ImportOwnedModelAsync,
+                            () => { _newModelOpen.Value = false; Refresh(); },
+                            CreateModel,
+                            (label, submit) => Sx.View(
+                                style: () => Sx.Styles(
+                                    flexDirection: FlexDirection.Row,
+                                    justifyContent: Justify.FlexEnd,
+                                    gapColumn: 10,
+                                    gapRow: 10,
+                                    marginTop: 4
                                 ),
-                                Button.Create(
-                                    label,
-                                    submit,
-                                    ButtonVariant.Primary,
-                                    style: () => Sx.Styles(minWidth: 120)
-                                )
-                            ]
-                    )
-                )
-            ],
-            style: () => Sx.Styles(width: 470, paddingTop: 22, paddingBottom: 22, paddingLeft: 24, paddingRight: 24)
-        ),
+                                children:
+                                [
+                                    NewModelCancelButton(),
+                                    Button.Create(
+                                        label,
+                                        submit,
+                                        ButtonVariant.Primary,
+                                        style: () => Sx.Styles(minWidth: 120)
+                                    )
+                                ]
+                            )
+                        )
+                    },
+                NewModelCancelButton
+            )
+        ],
+        style: () => Sx.Styles(width: 470, paddingTop: 22, paddingBottom: 22, paddingLeft: 24, paddingRight: 24)
+    ),
         () => _newModelOpen.Value = false,
         name: () => "Model editor new dialog"
+        );
+
+    private Node NewModelCancelButton() => Button.Create(
+        () => "CANCEL",
+        () => _newModelOpen.Value = false,
+        variant: ButtonVariant.Ghost,
+        style: () => Sx.Styles(minWidth: 100),
+        name: () => "Model editor new cancel"
     );
 
     private Node TypeButton(string label, bool car)
@@ -3769,6 +3797,9 @@ public sealed class ModelEditorView
 
     private void CreateModel()
     {
+        if (_newModelFileImporting.Value)
+            return;
+
         if (_phase.CreateNewModel(
             _newName.Value,
             _newIsCar.Value,

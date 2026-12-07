@@ -7,13 +7,10 @@ public partial class StageEditorPhase
 {
     public override void Render(NFMWorld.Graphics.ICommandBuffer cb, float alpha)
     {
-        if (!_isOpen)
+        if (!_isOpen || ActiveTab?.Stage is null)
             return;
         if (_bottomTab == BottomTab.Parts)
             ProcessOnePreviewThumbnail(cb);
-
-        if (ActiveTab == null)
-            return;
 
         // Pending top-down export (requested from the export dialog, see _exportRequested).
 

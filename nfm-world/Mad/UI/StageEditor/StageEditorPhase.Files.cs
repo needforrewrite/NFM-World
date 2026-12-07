@@ -3,7 +3,9 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Maxine.Extensions;
 using NFMWorld.Accounts;
+using NFMWorld.Platform.SDL3;
 using NFMWorld.Sentry;
+using NFMWorld.UI.Components;
 using NFMWorld.Util;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
@@ -760,6 +762,92 @@ public partial class StageEditorPhase
 
     private readonly HashSet<string> _openingStages = new(StringComparer.OrdinalIgnoreCase);
 
+    private bool IsNewStageSession(int session) => !_editorDisposed && _showNewStageDialog && _newStageSession == session;
+
+    private void OpenStageFilePicker()
+    {
+        if (OperatingSystem.IsBrowser() || _importingStageFile)
+            return;
+
+        var session = _newStageSession;
+
+        try
+        {
+            SdlFileDialog.OpenFile(
+                GameSparker.Game.Window.Handle,
+                [("Stage text files", "txt")],
+                null,
+                files =>
+                {
+                    if (files.Count > 0 && IsNewStageSession(session))
+                        _ = ImportStageFileAsync(files[0]);
+                }
+            );
+        }
+        catch (InvalidOperationException ex)
+        {
+            _stageFileImportError = ex.Message;
+            Touch();
+        }
+    }
+
+    private async Task ImportStageFileAsync(string sourcePath)
+    {
+        var session = ++_newStageSession;
+        bool IsCurrent() => IsNewStageSession(session);
+
+        _importingStageFile = true;
+        _stageFileImportError = "";
+        Touch();
+        using var loading = LoadingWork.Begin("Importing stage file...");
+
+        try
+        {
+            if (!string.Equals(Path.GetExtension(sourcePath), ".txt", StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Choose a .txt stage file.");
+
+            var name = _newStageName.Trim();
+            if (name.Length == 0)
+                name = Path.GetFileNameWithoutExtension(sourcePath).Trim();
+
+            if (!OwnedAssetImport.IsValidLocalFileName(name))
+                throw new IOException("Enter a valid local stage name.");
+
+            var source = await File.ReadAllTextAsync(sourcePath, _editorLoading.Token);
+            await LoadingWork.NextFrame;
+
+            if (!IsCurrent())
+                return;
+
+            if (string.IsNullOrWhiteSpace(source))
+                throw new IOException("The stage file is empty.");
+
+            await LoadStageAsync(ConvertStageNameToFilename(name), importIsCurrent: IsCurrent, importedSource: source);
+
+            if (IsCurrent())
+            {
+                RefreshAvailableStages();
+                CloseNewStageDialog();
+            }
+        }
+        catch (Exception ex)
+        {
+            await LoadingWork.NextFrame;
+            if (IsCurrent() && ex is not OperationCanceledException)
+                _stageFileImportError = ex.Message;
+        }
+        finally
+        {
+            await LoadingWork.NextFrame;
+
+            if (_newStageSession == session && !_editorDisposed)
+            {
+                _importingStageFile = false;
+                Touch();
+            }
+        }
+    }
+
     private async Task ImportOwnedStageAsync(OwnedAsset asset, byte[] bytes, string name, Func<bool> isCurrent)
     {
         var fileName = ConvertStageNameToFilename(name);
@@ -789,12 +877,14 @@ public partial class StageEditorPhase
         StageLoader? importedStage = null,
         Func<bool>? importIsCurrent = null,
         StageSourceEdit? sourceEdit = null,
-        StageTabReplacement? replacement = null
+        StageTabReplacement? replacement = null,
+        string? importedSource = null
     )
     {
         var path = $"data/stages/user/{stageFileName}.txt";
+        var isImport = importedStage is not null || importedSource is not null;
 
-        if (importedStage is not null
+        if (isImport
             && (VFS.FileExists(path)
                 || _openingStages.Contains(stageFileName)
                 || _tabs.Any(
@@ -838,14 +928,14 @@ public partial class StageEditorPhase
 
             // Load the stage using the Stage class (it expects filename without extension)
             var token = _editorLoading.Token;
-            var source = sourceEdit?.Text;
+            var source = sourceEdit?.Text ?? importedSource;
 
             if (importedStage is null)
             {
                 if (source is null && VFS.FileExists(path))
                     source = VFS.ReadAllText(path);
                 if (source is not null)
-                    await PrepareStageArchivePartsAsync(source.Split('\n'), token, strict: sourceEdit is not null);
+                    await PrepareStageArchivePartsAsync(source.Split('\n'), token, strict: isImport || sourceEdit is not null);
             }
             else
             {
@@ -1101,7 +1191,6 @@ public partial class StageEditorPhase
                     tab.MusicPath = SaveImportedMusic(importedStage, tab.MusicPath);
                     tab.RemasteredMusicPath = SaveImportedMusic(importedStage, tab.RemasteredMusicPath);
                     source = BuildStageText()!;
-                    VFS.WriteAllBytesAtomic(path, Encoding.UTF8.GetBytes(source), overwrite: false);
                 }
 
                 if (source is not null)
@@ -1109,6 +1198,9 @@ public partial class StageEditorPhase
                     tab.SourceText = source;
                     tab.SourceBaseline = importedStage is not null ? source : BuildStageText();
                 }
+
+                if (isImport)
+                    VFS.WriteAllBytesAtomic(path, Encoding.UTF8.GetBytes(source!), overwrite: false);
 
                 if (sourceEdit is not null)
                     WriteStageSource(tab, sourceEdit.Text);
@@ -1152,7 +1244,7 @@ public partial class StageEditorPhase
             if (previousEnvironment is not null && ReferenceEquals(ActiveTab, previousEnvironment))
                 ApplyTabWorldValuesToWorld();
 
-            if (importedStage is not null || sourceEdit is not null)
+            if (isImport || sourceEdit is not null)
                 throw;
 
             if (_editorDisposed || ex is OperationCanceledException)

@@ -160,7 +160,7 @@ public static partial class GarageView
         foreach (var collection in collections)
         {
             var matched = collection.Cars
-                .Where(car => (UiState.Garage.Category.Value == SavedCategory
+                .Where(car => (car.SavedAssetId.HasValue
                                && collection.Id.Contains(query, StringComparison.OrdinalIgnoreCase))
                               || car.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
                               || car.Tags?.Any(tag => tag.Contains(query, StringComparison.OrdinalIgnoreCase))

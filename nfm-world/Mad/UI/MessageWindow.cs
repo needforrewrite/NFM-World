@@ -58,6 +58,30 @@ public class MessageWindow
     public void ShowYesNo(string title, string message, Action<MessageResult>? callback = null)
         => Show(title, () => message, ["Yes", "No"], [MessageResult.Yes, MessageResult.No], callback, 1);
 
+    public void ShowConfirmationWithCheckbox(
+        string title,
+        string message,
+        string confirmLabel,
+        string checkboxLabel,
+        Action<bool> confirmed
+    )
+    {
+        var option = new Checkbox(checkboxLabel, new Signal<bool>(false));
+        Show(
+            title,
+            () => message,
+            [confirmLabel, "Cancel"],
+            [MessageResult.OK, MessageResult.Cancel],
+            result =>
+            {
+                if (result == MessageResult.OK)
+                    confirmed(option.Checked.Value);
+            },
+            selected: 1,
+            option: option
+        );
+    }
+
     public void ShowOKCancel(string title, string message, Action<MessageResult>? callback = null)
         => Show(title, () => message, ["OK", "Cancel"], [MessageResult.OK, MessageResult.Cancel], callback, 1);
 

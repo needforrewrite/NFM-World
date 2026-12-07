@@ -1401,7 +1401,7 @@ internal sealed class GarageController
         var selectionGeneration = _onlineGeneration;
         var all = UiState.Garage.Category.Value == GarageView.AllCategory;
         CarCollectionViewModel[] local = all
-            ? UiState.Garage.Collections.Value.Where(group => group.Id != GarageView.SavedCategory).ToArray()
+            ? UiState.Garage.Collections.Value.Where(group => group.Cars.All(car => !car.SavedAssetId.HasValue)).ToArray()
             : [];
         var validateSelection = CurrentIdentity() is { } identity && RadpackReader.IsArchiveId(identity);
         if (validateSelection)
@@ -1432,24 +1432,28 @@ internal sealed class GarageController
         if (ct.IsCancellationRequested)
             return;
 
-        var localIds = local.SelectMany(group => group.Cars).Select(car => car.FileName)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var cars = saved
-            .Where(entry => ContentHashes.IsCanonical(entry.Asset.ContentHash)
-                            && AllowsCar(entry.Reference)
-                            && !localIds.Contains(entry.Reference)
-            )
+            .Where(entry => ContentHashes.IsCanonical(entry.Asset.ContentHash) && AllowsCar(entry.Reference))
             .DistinctBy(entry => entry.Reference, StringComparer.OrdinalIgnoreCase)
-            .OrderBy(entry => entry.Asset.Name, StringComparer.OrdinalIgnoreCase)
             .Select(entry => ArchiveCarView(entry.Asset, entry.Reference) with
             {
                 SavedAssetId = entry.Asset.Id,
                 SavedCategory = entry.Category
             }).ToArray();
 
-        UiState.Garage.Collections.Value = all
-            ? cars.Length == 0 ? local : [.. local, new CarCollectionViewModel(GarageView.SavedCategory, cars)]
-            : GroupSavedCars(cars);
+        var savedGroups = GroupSavedCars(cars);
+
+        if (all)
+        {
+            var savedIds = cars.Select(car => car.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var installedGroups = local.Select(group => group.Cars.Any(car => savedIds.Contains(car.FileName))
+                ? group with { Cars = group.Cars.Where(car => !savedIds.Contains(car.FileName)).ToArray() }
+                    : group)
+                .Where(group => group.Cars.Count > 0);
+            UiState.Garage.Collections.Value = [.. installedGroups, .. savedGroups];
+        }
+        else
+            UiState.Garage.Collections.Value = savedGroups;
 
         if (selectionGeneration != _onlineGeneration)
             return;

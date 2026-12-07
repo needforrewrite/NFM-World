@@ -19,8 +19,9 @@ public partial class StageEditorPhase
         _onlinePartSearch?.Dispose();
         var search = _onlinePartSearch = new CancellationTokenSource();
         var generation = ++_onlinePartSearchGeneration;
+        _onlinePartAccountToken = GameSparker.AccountManager.ActiveAccount?.Token;
         _onlinePartResults = [];
-        _onlinePartStatus = GameSparker.AccountManager.LoggedIn
+        _onlinePartStatus = _onlinePartAccountToken is not null
             ? "Loading saved stage parts..."
             : "Sign in to see your saved parts.";
         Touch();
@@ -84,22 +85,6 @@ public partial class StageEditorPhase
         _onlinePartStatus = "";
         Touch();
         _ = DownloadOnlinePartAsync(asset, reference);
-    }
-
-    private async Task RemoveSavedPartAsync(RemoteAsset asset)
-    {
-        var error = await SavedAssetRemoval.RemoveAsync(asset.Id);
-
-        if (_editorDisposed)
-            return;
-
-        if (error is null)
-            LoadSavedParts();
-        else
-        {
-            _onlinePartStatus = error;
-            Touch();
-        }
     }
 
     private async Task DownloadOnlinePartAsync(RemoteAsset asset, string reference)
