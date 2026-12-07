@@ -94,6 +94,7 @@
                             <partial name="_AssetBadges" model="@asset" />
                             <span>@asset.Type · @(asset.SizeBytes / 1024) KB</span>
                             <span>@asset.DownloadCount @(asset.DownloadCount == 1 ? "download" : "downloads")</span>
+                            <span title="Players with this asset saved">@Model.SaveCounts.GetValueOrDefault(asset.Id) saved</span>
                             @if (preview is not null)
                             {
                                 <a class="asset-preview" href="@preview" target="_blank" rel="noopener" title="Preview in 3D">3D</a>

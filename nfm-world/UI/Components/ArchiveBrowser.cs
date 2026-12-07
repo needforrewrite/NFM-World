@@ -55,6 +55,7 @@ internal sealed class ArchiveBrowser : IDisposable
         public SavedAssetEntry Entry { get; } = entry;
         public Signal<IImage?> Image { get; } = new();
         public Signal<bool> Saved { get; } = new(entry.Category is not null);
+        public Signal<int?> SaveCount { get; } = new(entry.SaveCount);
     }
 
     private readonly Signal<IReadOnlyList<CardPreview>> _cards = new([]);
@@ -287,7 +288,9 @@ internal sealed class ArchiveBrowser : IDisposable
             children:
             [
                 picture,
-                CardLabel(() => RatingLabel(entry.Stars), 16),
+                CardLabel(() => card.SaveCount.Value is { } count
+                    ? $"{RatingLabel(entry.Stars)}   ·   {count} saved"
+                    : RatingLabel(entry.Stars), 16),
                 Sx.View(
                     style: () => Sx.Styles(height: 52, flexDirection: FlexDirection.Column, flexShrink: 0),
                     children:
@@ -519,7 +522,7 @@ internal sealed class ArchiveBrowser : IDisposable
 
         try
         {
-            await Account.SetSavedAssetAsync(card.Entry.Asset.Id, save, _lifetime.Token);
+            var saveCount = await Account.SetSavedAssetAsync(card.Entry.Asset.Id, save, _lifetime.Token);
             await LoadingWork.NextFrame;
             _dirty = true;
             _mutating = false;
@@ -528,6 +531,7 @@ internal sealed class ArchiveBrowser : IDisposable
                 return;
 
             card.Saved.Value = save;
+            card.SaveCount.Value = saveCount;
             _selected.Value = card.Entry;
             _busy.Value = false;
         }

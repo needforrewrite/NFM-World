@@ -99,7 +99,13 @@ static void ApplyCrossOrigin(CorsPolicyBuilder policy, string? configured)
 
     policy.WithMethods("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE")
         .WithHeaders("Content-Type", "Authorization", "Range", "If-Range")
-        .WithExposedHeaders("Content-Length", "Content-Range", "Accept-Ranges", "Content-Disposition");
+        .WithExposedHeaders(
+            "Content-Length",
+            "Content-Range",
+            "Accept-Ranges",
+            "Content-Disposition",
+            SavedAssetEndpoints.SaveCountHeader
+        );
 }
 
 var app = builder.Build();

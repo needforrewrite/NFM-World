@@ -87,6 +87,9 @@
         <dt>Downloads</dt>
         <dd>@Model.Asset.DownloadCount</dd>
 
+        <dt>Saved by</dt>
+        <dd>@Model.SaveCount @(Model.SaveCount == 1 ? "player" : "players")</dd>
+
         <dt>SHA-256</dt>
         <dd><code class="asset-hash">@Model.Asset.ContentHash</code></dd>
     </dl>

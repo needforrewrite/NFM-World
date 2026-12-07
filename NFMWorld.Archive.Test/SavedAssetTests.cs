@@ -67,6 +67,38 @@ public sealed class SavedAssetTests
     }
 
     [TestMethod]
+    public async Task BrowseSaveCount_TracksCurrentUniqueSavers()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var alice = await AccountAsync(factory, "savedalice");
+        using var bob = await AccountAsync(factory, "savedbob");
+        using var anonymous = factory.CreateClient();
+        var (car, stage) = await SeedAsync(factory);
+
+        Assert.AreEqual(0, await BrowseSaveCountAsync(anonymous, "Car"));
+        Assert.AreEqual(0, await BrowseSaveCountAsync(anonymous, "Stage"));
+        using var firstSave = await alice.PutAsync($"/assets/saved/{car}", null);
+        Assert.AreEqual(HttpStatusCode.NoContent, firstSave.StatusCode);
+        Assert.AreEqual("1", firstSave.Headers.GetValues("X-Asset-Save-Count").Single());
+        using var duplicate = await alice.PutAsync($"/assets/saved/{car}", null);
+        Assert.AreEqual("1", duplicate.Headers.GetValues("X-Asset-Save-Count").Single());
+        using var secondSave = await bob.PutAsync($"/assets/saved/{car}", null);
+        Assert.AreEqual("2", secondSave.Headers.GetValues("X-Asset-Save-Count").Single());
+        Assert.AreEqual(2, await BrowseSaveCountAsync(anonymous, "Car"));
+
+        using var stageSave = await alice.PutAsync($"/assets/saved/{stage}", null);
+        Assert.AreEqual("1", stageSave.Headers.GetValues("X-Asset-Save-Count").Single());
+        using var unsave = await alice.DeleteAsync($"/assets/saved/{car}");
+        Assert.AreEqual(HttpStatusCode.NoContent, unsave.StatusCode);
+        Assert.AreEqual("1", unsave.Headers.GetValues("X-Asset-Save-Count").Single());
+        Assert.AreEqual(1, await BrowseSaveCountAsync(anonymous, "Car"));
+        Assert.AreEqual(1, await BrowseSaveCountAsync(anonymous, "Stage"));
+    }
+
+    private static async Task<int> BrowseSaveCountAsync(HttpClient client, string type)
+        => (await ItemsAsync(client, $"/assets/browse?type={type}")).Single().GetProperty("saveCount").GetInt32();
+
+    [TestMethod]
     public async Task Browse_CanReachOlderPagesAndApplyTheArchiveSort()
     {
         using var factory = new ArchiveAppFactory();

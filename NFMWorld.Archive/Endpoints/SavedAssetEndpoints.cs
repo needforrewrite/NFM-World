@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Data;
 using NFMWorldLibrary.Radpack;
@@ -6,6 +7,7 @@ namespace NFMWorld.Archive.Endpoints;
 
 public static class SavedAssetEndpoints
 {
+    internal const string SaveCountHeader = "X-Asset-Save-Count";
     private const int BrowsePageSize = 24;
     private const int SavedPageSize = 100;
 
@@ -56,6 +58,7 @@ public static class SavedAssetEndpoints
             ? new Dictionary<int, string>()
             : await db.SavedAssets.Where(entry => entry.UserId == account.Id && ids.Contains(entry.AssetId))
                 .ToDictionaryAsync(entry => entry.AssetId, entry => entry.Category, ct);
+        var saveCounts = await SavedAsset.CountByAssetAsync(db, ids, ct);
         var comments = await ArchiveSettings.ReadCommentsEnabledAsync(db, ct);
 
         return Results.Ok(new
@@ -66,6 +69,7 @@ public static class SavedAssetEndpoints
             items = rows.Select(asset => new
             {
                 asset = AssetEndpoints.ToInfo(asset, comments),
+                saveCount = saveCounts.GetValueOrDefault(asset.Id),
                 category = saved.GetValueOrDefault(asset.Id),
                 thumbnailRevision = thumbnails.StoredRevision(asset),
                 previewUrl = AssetPreview.Url(options, asset.Type, asset.ContentHash)
@@ -130,9 +134,10 @@ public static class SavedAssetEndpoints
             ct
         );
 
-        return changed > 0 || await db.SavedAssets.AnyAsync(entry => entry.UserId == account.Id && entry.AssetId == id, ct)
-            ? Results.NoContent()
-            : Results.NotFound(new { error = "This asset is unavailable to save." });
+        if (changed == 0 && !await db.SavedAssets.AnyAsync(entry => entry.UserId == account.Id && entry.AssetId == id, ct))
+            return Results.NotFound(new { error = "This asset is unavailable to save." });
+
+        return await SavedAssetChangedAsync(http, db, id, ct);
     }
 
     private static async Task<IResult> CategorizeAsync(
@@ -164,6 +169,17 @@ public static class SavedAssetEndpoints
             return Results.Unauthorized();
 
         await db.SavedAssets.Where(entry => entry.UserId == account.Id && entry.AssetId == id).ExecuteDeleteAsync(ct);
+
+        return await SavedAssetChangedAsync(http, db, id, ct);
+    }
+
+    private static async Task<IResult> SavedAssetChangedAsync(HttpContext http, ArchiveDbContext db, int id, CancellationToken ct)
+    {
+        var count = await db.Assets.Listed().Where(asset => asset.Id == id)
+            .Select(asset => (int?)db.SavedAssets.Count(entry => entry.AssetId == asset.Id))
+            .SingleOrDefaultAsync(ct);
+        if (count is { } saveCount)
+            http.Response.Headers[SaveCountHeader] = saveCount.ToString(CultureInfo.InvariantCulture);
 
         return Results.NoContent();
     }

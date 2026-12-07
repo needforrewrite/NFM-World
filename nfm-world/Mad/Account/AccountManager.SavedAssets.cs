@@ -14,7 +14,8 @@ internal sealed record SavedAssetEntry(
     int? ThumbnailRevision = null,
     int Downloads = 0,
     double Stars = 0,
-    string? PreviewUrl = null)
+    string? PreviewUrl = null,
+    int? SaveCount = null)
 {
     public string Reference => RadpackReader.ArchivePrefix + Asset.ContentHash;
 }
@@ -72,7 +73,7 @@ public sealed partial class AccountManager
         return ActiveAccount?.Token == account.Token ? saved.ToArray() : [];
     }
 
-    internal async Task SetSavedAssetAsync(int id, bool save, CancellationToken ct)
+    internal async Task<int?> SetSavedAssetAsync(int id, bool save, CancellationToken ct)
         => await ModifySavedAssetAsync(save ? HttpMethod.Put : HttpMethod.Delete, $"assets/saved/{id}", ct);
 
     internal async Task CategorizeSavedCarAsync(int id, string category, CancellationToken ct)
@@ -89,7 +90,7 @@ public sealed partial class AccountManager
         return await response.Content.ReadAsByteArrayAsync(ct);
     }
 
-    private async Task ModifySavedAssetAsync(HttpMethod method, string path, CancellationToken ct)
+    private async Task<int?> ModifySavedAssetAsync(HttpMethod method, string path, CancellationToken ct)
     {
         var account = ActiveAccount ?? throw new InvalidOperationException("Sign in to save Archive assets.");
         using var request = new HttpRequestMessage(method, new Uri(_baseUri, path));
@@ -98,6 +99,9 @@ public sealed partial class AccountManager
 
         if (!response.IsSuccessStatusCode)
             throw new HttpRequestException(await ReadErrorAsync(response, assetRequest: true), null, response.StatusCode);
+
+        return response.Headers.TryGetValues("X-Asset-Save-Count", out var counts)
+               && int.TryParse(counts.FirstOrDefault(), out var count) ? count : null;
     }
 
     private async Task<JsonElement> ReadArchiveAsync(string path, Account? account, CancellationToken ct)
@@ -134,7 +138,8 @@ public sealed partial class AccountManager
                 : null,
             asset.GetProperty("downloadCount").GetInt32(),
             asset.GetProperty("stars").GetDouble(),
-            item.TryGetProperty("previewUrl", out var preview) ? preview.GetString() : null
+            item.TryGetProperty("previewUrl", out var preview) ? preview.GetString() : null,
+            item.TryGetProperty("saveCount", out var saves) && saves.TryGetInt32(out var count) ? count : null
         );
     }
 }

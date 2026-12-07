@@ -19,6 +19,7 @@ public sealed class AssetDetailModel(
     : ArchivePageModel(db)
 {
     public Asset? Asset { get; private set; }
+    public int SaveCount { get; private set; }
 
     /// <summary>
     /// The browser build's view of this upload, or null when it has no 3D view. The layout frames
@@ -66,6 +67,7 @@ public sealed class AssetDetailModel(
         if (Asset is null)
             return NotFound();
 
+        SaveCount = await Db.SavedAssets.CountAsync(entry => entry.AssetId == id, HttpContext.RequestAborted);
         CanEdit = Account is not null && (Asset.OwnerId == Account.Id || Account.IsModerator);
         Preview = AssetPreview.Request(options, Asset.Type, Asset.ContentHash);
         if (Asset.Type == AssetType.Stage)

@@ -24,6 +24,7 @@ public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options, Ass
     public int PageNumber { get; set; } = 1;
 
     public IReadOnlyList<Asset> Assets { get; private set; } = [];
+    public IReadOnlyDictionary<int, int> SaveCounts { get; private set; } = new Dictionary<int, int>();
     public int CurrentPage { get; private set; }
     public int TotalPages { get; private set; }
     public int TotalAssets { get; private set; }
@@ -76,6 +77,7 @@ public sealed class BrowseModel(ArchiveDbContext db, ArchiveOptions options, Ass
         Assets = await q.SortBy(SortOrder).Skip(Offset).Take(PageSize)
             .Include(a => a.Owner)
             .ToListAsync(cancellationToken);
+        SaveCounts = await SavedAsset.CountByAssetAsync(Db, Assets.Select(asset => asset.Id).ToArray(), cancellationToken);
 
         return Page();
     }
