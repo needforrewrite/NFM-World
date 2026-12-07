@@ -50,12 +50,14 @@ public class Flames : IDisposable, IImmediateRenderElement
         _car.Mesh.Darken = 1;
     }
 
-    public Flames(CarVisual car, IGraphicsDevice graphicsDevice)
+    public Flames(CarVisual car, IGraphicsDevice graphicsDevice, int polyCapacity = 0)
     {
         _car = car;
         _graphicsDevice = graphicsDevice;
-        _pa = new int[car.Mesh.Polys.Length];
-        _pb = new int[car.Mesh.Polys.Length];
+
+        var capacity = Math.Max(car.Mesh.Polys.Length, polyCapacity);
+        _pa = new int[capacity];
+        _pb = new int[capacity];
 
         var sparkVertexCount = 0;
         var maxPoints = 0;
@@ -69,7 +71,7 @@ public class Flames : IDisposable, IImmediateRenderElement
         }
 
         _sparkPoints = new Vector3[maxPoints];
-        _triangles = new PositionColorVertex[Math.Max(9 * car.Mesh.Polys.Length, sparkVertexCount)];
+        _triangles = new PositionColorVertex[Math.Max(9 * capacity, sparkVertexCount)];
         var maxBytes = _triangles.Length * PositionColorVertex.Stride;
         _vertexBuffer = graphicsDevice.CreateBuffer(
             new BufferDesc(BufferKind.Vertex, BufferUsage.Dynamic, maxBytes),

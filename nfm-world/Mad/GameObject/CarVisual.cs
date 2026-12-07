@@ -16,8 +16,11 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
     /// </summary>
     public BackendCar Car { get; }
 
-    // Stores "brokenness" phase for damageable meshes
-    public readonly float[] Bfase;
+    // Stores "brokenness" phase for damageable meshes. Reallocated when a window gains crack
+    // polygons, because that changes the polygon count this is indexed by.
+    public float[] Bfase { get; internal set; }
+
+    internal GlassDamage GlassDamage { get; }
 
     internal readonly Flames Flames;
     internal readonly Dust Dust;
@@ -56,6 +59,7 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         : base(new CarMesh(car.Rad))
     {
         Bfase = new float[Mesh.Polys.Length];
+        GlassDamage = new GlassDamage(this);
 
         Car = car;
         _wheels = car.Rad.Wheels
@@ -67,9 +71,9 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         foreach (var w in _wheels)
             w.RenderBucket = RenderBucket.Cars;
 
-        Flames = new Flames(this, GameSparker.GraphicsDevice);
+        Flames = new Flames(this, GameSparker.GraphicsDevice, GlassDamage.MaxPolyCount);
         Dust = new Dust(GameSparker.GraphicsDevice);
-        Chips = new Chips(this, GameSparker.GraphicsDevice);
+        Chips = new Chips(this, GameSparker.GraphicsDevice, GlassDamage.MaxPolyCount);
         Sparks = new Sparks(car, this, GameSparker.GraphicsDevice);
         FixFlare = new FixFlare(this, _wheels, GameSparker.GraphicsDevice);
 
@@ -194,6 +198,13 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         }
 
         SyncWasted();
+
+        var damageFraction = Car.Stats.Maxmag > 0
+            ? Math.Clamp((float)Car.CarPhysics.DamagePoints / Car.Stats.Maxmag, 0f, 1f)
+            : 0f;
+
+        if (GlassDamage.Tick(damageFraction))
+            Mesh.RebuildMesh();
 
         // A wreck under a roof burns as if it were dry, even while the stage is raining.
         var raining = World.WeatherEffects && stage?.StageLoader.RainEnabled == true

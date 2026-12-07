@@ -98,6 +98,7 @@ public partial class RadParser
     private readonly Dictionary<Color3, int> _wheelColors = new();
 
     private CarStats _stats = new();
+    private readonly Vector2[]? _legacyDamageWheelCenters;
 
     // Starts as a copy of _stats; the second stat set updates it in place.
     private CarStats? _rechargedStats;
@@ -141,10 +142,12 @@ public partial class RadParser
     // mapping of wheel mesh index to indices of wheels it applies to or -1 for all wheels
     private UnlimitedArray<int[]> _physhotWheelTargets = [];
 
-    private RadParser(string fileName)
+    private RadParser(string fileName, bool hasLegacyStats)
     {
         _currentPolys = _mainCarPolys;
         _fileName = fileName;
+        if (hasLegacyStats)
+            _legacyDamageWheelCenters = new Vector2[4];
     }
 
     [GeneratedRegex(
@@ -157,9 +160,12 @@ public partial class RadParser
     public const string DefaultName = "hogan rewish";
 
     public static Rad3d ParseRad(string radFile, string fileName = DefaultName)
+        => ParseRad(radFile, fileName, out _);
+
+    public static Rad3d ParseRad(string radFile, string fileName, out bool convertedLegacyStats)
     {
         var transaction = SentrySdk.StartTransaction("load_rad", fileName);
-        var parser = new RadParser(fileName);
+        var parser = new RadParser(fileName, radFile.Contains("stat(", StringComparison.Ordinal));
         var lines = radFile.AsSpan().Split("\n");
         int lineNumber = 0;
 
@@ -216,27 +222,37 @@ public partial class RadParser
             };
         }
 
-        var result = RepositionCar(
-            new Rad3d(
-                colors: parser._colors.Keys.ToArray(),
-                stats: parser._stats,
-                rechargedStats: parser._rechargedStats,
-                wheels: parser._wheels.ToArray(),
-                rims: parser._rimDefinitions <= 1 ? parser._rims : null,
-                boxes: parser._boxes.ToArray(),
-                polys: parser._mainCarPolys.ToArray(),
-                castsShadow: parser._castsShadow,
-                atp: parser._atp.ToArray(),
-                atLines: parser._atLines.Count > 0 ? parser._atLines.ToArray() : null,
-                collisionMesh: parser._meshCollisionVerts.Count > 0
-                    ? new Rad3dCollisionMesh(parser._meshCollisionVerts.ToArray(), parser._meshCollisionIndices.ToArray())
-                    : null,
-                collisionHull: parser._hullVerts.Count > 0
-                    ? new Rad3dCollisionHull(CollectionsMarshal.AsSpan(parser._hullVerts))
-                    : null,
-                fileName: fileName
-            )
+        var result = new Rad3d(
+            colors: parser._colors.Keys.ToArray(),
+            stats: parser._stats,
+            rechargedStats: parser._rechargedStats,
+            wheels: parser._wheels.ToArray(),
+            rims: parser._rimDefinitions <= 1 ? parser._rims : null,
+            boxes: parser._boxes.ToArray(),
+            polys: parser._mainCarPolys.ToArray(),
+            castsShadow: parser._castsShadow,
+            atp: parser._atp.ToArray(),
+            atLines: parser._atLines.Count > 0 ? parser._atLines.ToArray() : null,
+            collisionMesh: parser._meshCollisionVerts.Count > 0
+                ? new Rad3dCollisionMesh(parser._meshCollisionVerts.ToArray(), parser._meshCollisionIndices.ToArray())
+                : null,
+            collisionHull: parser._hullVerts.Count > 0
+                ? new Rad3dCollisionHull(CollectionsMarshal.AsSpan(parser._hullVerts))
+                : null,
+            fileName: fileName
         );
+        var legacyStats = parser._legacyDamageWheelCenters is { } wheelCenters
+            ? LegacyCustomCarStats.Convert(
+                radFile,
+                result,
+                wheelCenters.AsSpan(0, Math.Min(wheelCenters.Length, result.Wheels.Length))
+            )
+            : null;
+        convertedLegacyStats = legacyStats.HasValue;
+        if (legacyStats is { } stats)
+            result.Stats = stats;
+
+        result = RepositionCar(result);
         transaction.Finish();
 
         return result;
@@ -430,6 +446,13 @@ public partial class RadParser
         else if (line.StartsWith("w("))
         {
             var (cx, (cy, (cz, (rotates, (width, (height, _)))))) = BracketParser.GetNumbers(line, stackalloc int[6]);
+            // NFMM's wheel keys omit the width scale used by the rendered wheel and body.
+            if (_legacyDamageWheelCenters is { } wheelCenters && _wheels.Count < wheelCenters.Length)
+                wheelCenters[_wheels.Count] = new Vector2(
+                    (int)(cx * (float)idiv * (float)scaleX),
+                    (int)(cz * (float)idiv * (float)scaleZ)
+                );
+
             _wheels.Add(
                 new Rad3dWheelDef(
                     Position: new f64Vector3(

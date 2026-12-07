@@ -105,7 +105,7 @@ public sealed partial class Rad3d(
 
     private readonly int _visualHashCode = CalculateVisualHashCode(colors, wheels, rims, polys, castsShadow);
 
-    private static int CalculateMaxRadius(Rad3dPoly[] polys)
+    internal static int CalculateMaxRadius(Rad3dPoly[] polys)
     {
         var maxR = 0;
 

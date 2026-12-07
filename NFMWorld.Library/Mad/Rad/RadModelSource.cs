@@ -12,11 +12,11 @@ public static class RadModelSource
 
         if (model.RechargedStats is { } recharged)
         {
-            Stats(recharged);
+            AppendStats(text, recharged, isCar);
             text.AppendLine("stats()");
         }
 
-        Stats(model.Stats);
+        AppendStats(text, model.Stats, isCar);
         if (model.CastsShadow)
             text.AppendLine("shadow");
 
@@ -141,45 +141,55 @@ public static class RadModelSource
                 Add($"tri({polygon.Triangles[i]},{polygon.Triangles[i + 1]},{polygon.Triangles[i + 2]})");
             text.AppendLine("</p>");
         }
+    }
 
-        void Stats(CarStats s)
-        {
-            Add($"name({Caption(s.Name)})");
-            if (s.Class is { } carClass)
-                Add($"class({Caption(carClass)})");
-            Add($"swits({s.Swits.X},{s.Swits.Y},{s.Swits.Z})");
-            Add($"acelf({(double)s.Acelf.X:R},{(double)s.Acelf.Y:R},{(double)s.Acelf.Z:R})");
-            Add($"handb({s.Handb})");
-            Add($"airs({(double)s.Airs:R})");
-            Add($"airc({s.Airc})");
-            Add($"turn({(int)s.Turn})");
-            Add($"grip({(double)s.Grip:R})");
-            Add($"bounce({(double)s.Bounce:R})");
-            Add($"simag({(double)s.Simag:R})");
-            Add($"moment({(double)s.Moment:R})");
-            Add($"comprad({(double)s.Comprad:R})");
-            Add($"push({(double)s.Push:R})");
-            Add($"revpush({(double)s.Revpush:R})");
-            Add($"lift({s.Lift})");
-            Add($"revlift({s.Revlift})");
-            Add($"powerloss({s.Powerloss})");
-            Add($"flipy({s.Flipy})");
-            Add($"msquash({s.Msquash})");
-            Add($"clrad({s.Clrad})");
-            Add($"dammult({(double)s.Dammult:R})");
-            Add($"dishandle({(double)s.Dishandle:R})");
-            Add($"outdam({(double)s.Outdam:R})");
-            Add($"enginsignature({s.Enginsignature})");
-            Add($"turnradius({s.TurnRadius})");
-            if (s.HasMaxmag || (isCar && s.Maxmag > 0))
-                Add($"maxmag({s.Maxmag})");
-            if (s.RoadGrip is { } road)
-                Add($"roadgrip({(double)road:R})");
-            if (s.OffRoadGrip is { } offRoad)
-                Add($"offroadgrip({(double)offRoad:R})");
-            if (s.OffTrackGrip is { } offTrack)
-                Add($"offtrackgrip({(double)offTrack:R})");
-        }
+    public static string WriteStats(CarStats stats, bool isCar)
+    {
+        var text = new StringBuilder();
+        AppendStats(text, stats, isCar);
+
+        return text.ToString();
+    }
+
+    private static void AppendStats(StringBuilder text, CarStats s, bool isCar)
+    {
+        void Add(FormattableString line) => text.AppendLine(line.ToString(CultureInfo.InvariantCulture));
+
+        Add($"name({Caption(s.Name)})");
+        if (s.Class is { } carClass)
+            Add($"class({Caption(carClass)})");
+        Add($"swits({s.Swits.X},{s.Swits.Y},{s.Swits.Z})");
+        Add($"acelf({(double)s.Acelf.X:R},{(double)s.Acelf.Y:R},{(double)s.Acelf.Z:R})");
+        Add($"handb({s.Handb})");
+        Add($"airs({(double)s.Airs:R})");
+        Add($"airc({s.Airc})");
+        Add($"turn({(int)s.Turn})");
+        Add($"grip({(double)s.Grip:R})");
+        Add($"bounce({(double)s.Bounce:R})");
+        Add($"simag({(double)s.Simag:R})");
+        Add($"moment({(double)s.Moment:R})");
+        Add($"comprad({(double)s.Comprad:R})");
+        Add($"push({(double)s.Push:R})");
+        Add($"revpush({(double)s.Revpush:R})");
+        Add($"lift({s.Lift})");
+        Add($"revlift({s.Revlift})");
+        Add($"powerloss({s.Powerloss})");
+        Add($"flipy({s.Flipy})");
+        Add($"msquash({s.Msquash})");
+        Add($"clrad({s.Clrad})");
+        Add($"dammult({(double)s.Dammult:R})");
+        Add($"dishandle({(double)s.Dishandle:R})");
+        Add($"outdam({(double)s.Outdam:R})");
+        Add($"enginsignature({s.Enginsignature})");
+        Add($"turnradius({s.TurnRadius})");
+        if (s.HasMaxmag || (isCar && s.Maxmag > 0))
+            Add($"maxmag({s.Maxmag})");
+        if (s.RoadGrip is { } road)
+            Add($"roadgrip({(double)road:R})");
+        if (s.OffRoadGrip is { } offRoad)
+            Add($"offroadgrip({(double)offRoad:R})");
+        if (s.OffTrackGrip is { } offTrack)
+            Add($"offtrackgrip({(double)offTrack:R})");
     }
 
     private static int Q(double value) => checked((int)Math.Round(value * 100));

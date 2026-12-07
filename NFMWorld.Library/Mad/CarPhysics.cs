@@ -292,7 +292,9 @@ public partial class CarPhysics
 
     [PluginVisible] internal fix64 py = 0;
 
-    internal int pieceRad = 27; // used for regx/regy/regz to determine if a piece is in range of a wheel
+    private const int DamageSampleGroups = 27;
+    private const int DamageSamplesPerGroup = 4;
+    internal const int DamageSamplesPerImpact = DamageSampleGroups * DamageSamplesPerGroup;
 
     private CrashContactContext? _crashContact;
 
@@ -3654,11 +3656,11 @@ public partial class CarPhysics
             Shakedam = (int)((fix64.Abs(f) + Shakedam) * fix64.Half);
             EmitCrashSound(i, (int)f, 0, conto);
 
-            for (var i111 = 0; i111 < pieceRad; i111++)
+            for (var i111 = 0; i111 < DamageSampleGroups; i111++)
             {
                 fix64 f112 = 0;
 
-                for (var i113 = 0; i113 < 4; i113++)
+                for (var i113 = 0; i113 < DamageSamplesPerGroup; i113++)
                 {
                     f112 = f / 20 * random.NextFixed6401();
 
@@ -3758,11 +3760,11 @@ public partial class CarPhysics
 
             if (i99 * i98 == 0 || Mtouch)
             {
-                for (var i102 = 0; i102 < pieceRad; i102++)
+                for (var i102 = 0; i102 < DamageSampleGroups; i102++)
                 {
                     fix64 f103 = 0;
 
-                    for (var i104 = 0; i104 < 4; i104++)
+                    for (var i104 = 0; i104 < DamageSamplesPerGroup; i104++)
                     {
                         f103 = f / 20 * random.NextFixed6401();
 
@@ -3782,11 +3784,11 @@ public partial class CarPhysics
                     var dividend = 0;
                     var divisor = 1;
 
-                    for (var i107 = 0; i107 < pieceRad; i107++)
+                    for (var i107 = 0; i107 < DamageSampleGroups; i107++)
                     {
                         fix64 f108 = 0;
 
-                        for (var i109 = 0; i109 < 4; i109++)
+                        for (var i109 = 0; i109 < DamageSamplesPerGroup; i109++)
                         {
                             f108 = f / 15 * random.NextFixed6401();
                             dividend += (int)f108;
@@ -3861,11 +3863,11 @@ public partial class CarPhysics
 
             EmitCrashSound(i, (int)f, 0, conto, soundSurface, soundPosition);
 
-            for (var i115 = 0; i115 < pieceRad; i115++)
+            for (var i115 = 0; i115 < DamageSampleGroups; i115++)
             {
                 fix64 f116 = 0;
 
-                for (var i117 = 0; i117 < 4; i117++)
+                for (var i117 = 0; i117 < DamageSamplesPerGroup; i117++)
                 {
                     f116 = f / 20 * random.NextFixed6401();
 

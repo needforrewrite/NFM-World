@@ -229,6 +229,9 @@ public static partial class GameSparker
 
         if (UiRenderer?.ArchiveBrowserOpen == true)
         {
+            if (TryOpenDevConsole(key))
+                return;
+
             if (!imguiWantsKeyboard)
                 UiRenderer.HandleArchiveBrowserKey(key, keys);
 
@@ -258,21 +261,8 @@ public static partial class GameSparker
             && key == bindings.ToggleMusic)
             SettingsMenu.ToggleMusicMute();
 
-        if (key == bindings.ToggleDevConsole && FocusManager.FocusedNode is not TextInput and not TextArea)
-        {
-            devConsole.Toggle();
-            var phase = CurrentPhase;
-            var heldKeys = PhaseKeys.ToArray();
-            PhaseKeys.Clear();
-
-            foreach (var heldKey in heldKeys)
-            {
-                DebugKeyStates[heldKey] = false;
-                phase.KeyReleased(heldKey, true, default);
-            }
-
+        if (TryOpenDevConsole(key))
             return;
-        }
 
 #endif
 
@@ -284,6 +274,27 @@ public static partial class GameSparker
         PhaseKeys.Add(key);
         CurrentPhase.KeyPressed(key, imguiWantsKeyboard, keys);
     }
+
+#if !NFMW_PREVIEW
+    private static bool TryOpenDevConsole(Key key)
+    {
+        if (key != SettingsMenu.Bindings.ToggleDevConsole || FocusManager.FocusedNode is TextInput or TextArea)
+            return false;
+
+        devConsole.Toggle();
+        var phase = CurrentPhase;
+        var heldKeys = PhaseKeys.ToArray();
+        PhaseKeys.Clear();
+
+        foreach (var heldKey in heldKeys)
+        {
+            DebugKeyStates[heldKey] = false;
+            phase.KeyReleased(heldKey, true, default);
+        }
+
+        return true;
+    }
+#endif
 
     public static void KeyRepeated(Key key, Keys keys, bool imguiWantsKeyboard)
     {

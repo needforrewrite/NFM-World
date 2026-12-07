@@ -29,13 +29,15 @@ public class Chips : IDisposable, IImmediateRenderElement
     private bool _dirty;
     private readonly IBuffer _triangleBuffer;
 
-    public Chips(CarVisual car, IGraphicsDevice graphicsDevice)
+    public Chips(CarVisual car, IGraphicsDevice graphicsDevice, int polyCapacity = 0)
     {
         _car = car;
         _graphicsDevice = graphicsDevice;
-        _chips = new Chip[_car.Mesh.Polys.Length];
 
-        _triangles = new PositionColorVertex[3 * _car.Mesh.Polys.Length];
+        var capacity = Math.Max(_car.Mesh.Polys.Length, polyCapacity);
+        _chips = new Chip[capacity];
+
+        _triangles = new PositionColorVertex[3 * capacity];
         var maxBytes = _triangles.Length * PositionColorVertex.Stride;
         _triangleBuffer = graphicsDevice.CreateBuffer(
             new BufferDesc(BufferKind.Vertex, BufferUsage.Dynamic, maxBytes),

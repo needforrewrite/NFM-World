@@ -8,15 +8,32 @@ namespace NFMWorld;
 
 public static class MeshDamage
 {
+    // Kept close to the original 100/20 (100/15 for roof) scale; the clamp only stops extreme
+    // impacts from turning a panel inside out.
+    private const float BreakThreshold = 100.0f;
+    private const float BreakScaleXz = 19.0f;
+    private const float BreakScaleY = 14.0f;
+    private const float MaxBreak = 24.0f;
+    private const float DefaultMsquash = 7.0f;
+    private const float HitFalloffMin = 0.45f;
+    private const float HitFalloffMax = 1.30f;
+
+    /// <summary>Strongest at the contacting wheel, fading toward the edge of the car's damage radius.</summary>
+    private static float HitStrength(float distanceSquared, float radiusSquared)
+    {
+        if (radiusSquared <= 0f)
+            return 1f;
+
+        var falloff = 1f - Math.Clamp(distanceSquared / radiusSquared, 0f, 1f);
+
+        return HitFalloffMin + (HitFalloffMax - HitFalloffMin) * falloff;
+    }
+
     public static void NewCar(BackendCar car, CarVisual visual)
     {
         visual.Mesh.Polys = visual.Mesh.OriginalPolys.Select(static poly => poly.SafeClone()).ToArray();
-
-        for (var i = 0; i < visual.Mesh.Polys.Length; i++)
-        {
-            visual.Bfase[i] = 0.0f;
-        }
-
+        visual.Bfase = new float[visual.Mesh.Polys.Length];
+        visual.GlassDamage.ResetAfterRepair();
         visual.Mesh.RebuildMesh();
     }
 
@@ -32,33 +49,44 @@ public static class MeshDamage
 
         damageFactor *= (float)stat.Dammult;
 
-        if (Math.Abs(damageFactor) > 100.0f)
+        if (Math.Abs(damageFactor) > BreakThreshold)
         {
-            if (damageFactor > 100.0f)
+            if (damageFactor > BreakThreshold)
             {
-                damageFactor -= 100.0f;
+                damageFactor -= BreakThreshold;
             }
 
-            if (damageFactor < -100.0f)
+            if (damageFactor < -BreakThreshold)
             {
-                damageFactor += 100.0f;
+                damageFactor += BreakThreshold;
             }
+
+            var radiusSquared = (float)stat.Clrad;
 
             for (var i = 0; i < visual.Mesh.Polys.Length; i++)
             {
+                if (visual.Mesh.Polys[i].PolyType == PolyType.Glass)
+                    continue;
+
                 var breakFactor = 0.0f;
 
                 for (var j = 0; j < visual.Mesh.Polys[i].Points.Length; j++)
                 {
-                    if (UMath.Py(
+                    var distanceSquared = UMath.Py(
                         (float)wheel.Position.X,
                         visual.Mesh.Polys[i].Points[j].X, // x
                         (float)wheel.Position.Z,
                         visual.Mesh.Polys[i].Points[j].Z // z
-                    )
-                        < stat.Clrad)
+                    );
+
+                    if (distanceSquared < radiusSquared)
                     {
-                        breakFactor = damageFactor / 20.0f * Random.Single();
+                        var strength = HitStrength(distanceSquared, radiusSquared);
+                        breakFactor = Math.Clamp(
+                            damageFactor / BreakScaleXz * Random.Single() * strength,
+                            -MaxBreak,
+                            MaxBreak
+                        );
                         visual.Mesh.Polys[i].Points[j].Z -= (breakFactor
                                                              * UMath.SinUnsafe((float)visual.Rotation.Xz.Degrees)
                                                              * UMath.CosUnsafe((float)visual.Rotation.Zy.Degrees)); // z
@@ -139,16 +167,16 @@ public static class MeshDamage
 
         damageFactor *= (float)stat.Dammult;
 
-        if (Math.Abs(damageFactor) > 100.0f)
+        if (Math.Abs(damageFactor) > BreakThreshold)
         {
-            if (damageFactor > 100.0f)
+            if (damageFactor > BreakThreshold)
             {
-                damageFactor -= 100.0f;
+                damageFactor -= BreakThreshold;
             }
 
-            if (damageFactor < -100.0f)
+            if (damageFactor < -BreakThreshold)
             {
-                damageFactor += 100.0f;
+                damageFactor += BreakThreshold;
             }
 
             var flipZy = 0;
@@ -192,23 +220,34 @@ public static class MeshDamage
                 flipXy = 1;
             }
 
+            var radiusSquared = (float)stat.Clrad;
+
             if (flipXy * flipZy == 0 || mtouch)
             {
                 for (var i = 0; i < visual.Mesh.Polys.Length; i++)
                 {
+                    if (visual.Mesh.Polys[i].PolyType == PolyType.Glass)
+                        continue;
+
                     var breakFactor = 0.0f;
 
                     for (var j = 0; j < visual.Mesh.Polys[i].Points.Length; j++)
                     {
-                        if (UMath.Py(
+                        var distanceSquared = UMath.Py(
                             (float)wheel.Position.X,
                             visual.Mesh.Polys[i].Points[j].X, // x
                             (float)wheel.Position.Z,
                             visual.Mesh.Polys[i].Points[j].Z // z
-                        )
-                            < stat.Clrad)
+                        );
+
+                        if (distanceSquared < radiusSquared)
                         {
-                            breakFactor = damageFactor / 20.0f * Random.Single();
+                            var strength = HitStrength(distanceSquared, radiusSquared);
+                            breakFactor = Math.Clamp(
+                                damageFactor / BreakScaleXz * Random.Single() * strength,
+                                -MaxBreak,
+                                MaxBreak
+                            );
                             visual.Mesh.Polys[i].Points[j].Z += breakFactor * UMath.SinUnsafe((float)zy); // z
                             visual.Mesh.Polys[i].Points[j].X -= breakFactor * UMath.SinUnsafe((float)xy); // x
                         }
@@ -270,37 +309,65 @@ public static class MeshDamage
                 }
             }
 
-            if (flipXy * flipZy == 1)
+            // Matches Regy: RoofDamage accumulates when exactly one axis is flipped, i.e. the car is
+            // on its roof. The old == 1 test ran this branch on a normal upright landing.
+            if (flipXy * flipZy == -1)
             {
                 if (nbsq > 0)
                 {
                     var totalDmg = 0f;
                     var damagedPts = 1;
+                    var msquash = stat.Msquash == int.MinValue
+                        ? DefaultMsquash
+                        : Math.Max(0f, (float)stat.Msquash);
+                    var budget = MathF.Max(0f, msquash - squash);
 
                     for (var i = 0; i < visual.Mesh.Polys.Length; i++)
                     {
+                        if (visual.Mesh.Polys[i].PolyType == PolyType.Glass)
+                            continue;
+
                         var polyDmg = 0.0f;
+                        var moved = false;
 
                         for (var j = 0; j < visual.Mesh.Polys[i].Points.Length; j++)
                         {
-                            polyDmg = damageFactor / 15.0f * Random.Single();
+                            var point = visual.Mesh.Polys[i].Points[j];
+                            var distanceSquared = UMath.Py(
+                                (float)wheel.Position.X,
+                                point.X,
+                                (float)wheel.Position.Z,
+                                point.Z
+                            );
+
+                            if (distanceSquared >= radiusSquared)
+                                continue;
+
+                            var strength = HitStrength(distanceSquared, radiusSquared);
+                            var dmg = Math.Clamp(
+                                damageFactor / BreakScaleY * Random.Single() * strength,
+                                -budget,
+                                budget
+                            );
 
                             if ((
-                                    Math.Abs(visual.Mesh.Polys[i].Points[j].Y /* y */ - stat.Flipy - squash) < stat.Msquash * 3
-                                    || visual.Mesh.Polys[i].Points[j].Y /* y */ < stat.Flipy + squash
+                                    Math.Abs(point.Y /* y */ - stat.Flipy - squash) < msquash * 3f
+                                    || point.Y /* y */ < stat.Flipy + squash
                                 )
-                                && squash < stat.Msquash)
+                                && squash < msquash)
                             {
-                                visual.Mesh.Polys[i].Points[j].Y /* y */ += polyDmg;
-                                totalDmg += polyDmg;
+                                visual.Mesh.Polys[i].Points[j].Y /* y */ += dmg;
+                                totalDmg += dmg;
                                 damagedPts++;
+                                polyDmg = dmg;
+                                moved = true;
                             }
                         }
 
-                        if (visual.Mesh.Polys[i].PolyType != PolyType.Glass && polyDmg != 0.0f)
-                        {
-                            visual.Bfase[i] += polyDmg;
-                        }
+                        if (!moved)
+                            continue;
+
+                        visual.Bfase[i] += Math.Abs(polyDmg);
 
                         if (Math.Abs(polyDmg) >= 1.0)
                         {
@@ -333,33 +400,44 @@ public static class MeshDamage
 
         damageFactor *= (float)stat.Dammult;
 
-        if (Math.Abs(damageFactor) > 100.0f)
+        if (Math.Abs(damageFactor) > BreakThreshold)
         {
-            if (damageFactor > 100.0f)
+            if (damageFactor > BreakThreshold)
             {
-                damageFactor -= 100.0f;
+                damageFactor -= BreakThreshold;
             }
 
-            if (damageFactor < -100.0f)
+            if (damageFactor < -BreakThreshold)
             {
-                damageFactor += 100.0f;
+                damageFactor += BreakThreshold;
             }
+
+            var radiusSquared = (float)stat.Clrad;
 
             for (var i = 0; i < visual.Mesh.Polys.Length; i++)
             {
+                if (visual.Mesh.Polys[i].PolyType == PolyType.Glass)
+                    continue;
+
                 var breakFactor = 0.0f;
 
                 for (var j = 0; j < visual.Mesh.Polys[i].Points.Length; j++)
                 {
-                    if (UMath.Py(
+                    var distanceSquared = UMath.Py(
                         (float)wheel.Position.X,
                         visual.Mesh.Polys[i].Points[j].X, // x
                         (float)wheel.Position.Z,
                         visual.Mesh.Polys[i].Points[j].Z // z
-                    )
-                        < stat.Clrad)
+                    );
+
+                    if (distanceSquared < radiusSquared)
                     {
-                        breakFactor = damageFactor / 20.0f * Random.Single();
+                        var strength = HitStrength(distanceSquared, radiusSquared);
+                        breakFactor = Math.Clamp(
+                            damageFactor / BreakScaleXz * Random.Single() * strength,
+                            -MaxBreak,
+                            MaxBreak
+                        );
                         visual.Mesh.Polys[i].Points[j].Z += breakFactor
                                                             * UMath.CosUnsafe((float)visual.Rotation.Xz.Degrees)
                                                             * UMath.CosUnsafe((float)visual.Rotation.Zy.Degrees); // z
