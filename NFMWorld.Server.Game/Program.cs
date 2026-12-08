@@ -96,7 +96,7 @@ try
     while (!cts.IsCancellationRequested)
     {
         var ctx = await http.GetContextAsync().WaitAsync(cts.Token);
-        _ = Task.Run(async () => await HandleRequestAsync(ctx, orchestrator, knownKeys));
+        _ = Task.Run(() => HandleRequestAsync(ctx, orchestrator, knownKeys, contentClient, cts.Token));
     }
 }
 catch (OperationCanceledException)
@@ -115,7 +115,9 @@ return;
 static async Task HandleRequestAsync(
     HttpListenerContext ctx,
     RaceOrchestrator orchestrator,
-    IReadOnlyDictionary<string, byte[]> knownKeys
+    IReadOnlyDictionary<string, byte[]> knownKeys,
+    ArchiveContentClient contentClient,
+    CancellationToken ct
 )
 {
     var req = ctx.Request;
@@ -224,7 +226,7 @@ static async Task HandleRequestAsync(
                 ?.StartsWith(MultiplayerCarLists.RestrictionPrefix, StringComparison.Ordinal)
                 == true
                 && MultiplayerContentPolicy.ValidateMatch(match) is not null)
-                await MultiplayerCarLists.RefreshAsync(contentClient, cts.Token, force: true);
+                await MultiplayerCarLists.RefreshAsync(contentClient, ct, force: true);
             var responseBytes = TightPackSerializer.Serialize(orchestrator.CreateRace(raceParams));
 
             res.ContentType = "application/octet-stream";
