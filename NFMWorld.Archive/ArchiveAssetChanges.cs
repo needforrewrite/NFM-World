@@ -13,7 +13,7 @@ internal sealed class ArchiveAssetChanges
         new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
     ).SetResult();
 
-    public static void MapArchiveAssetChanges(this WebApplication app) => app.MapGet("/assets/changes", StreamAsync);
+    public static void MapEndpoint(WebApplication app) => app.MapGet("/assets/changes", StreamAsync);
 
     private static async Task StreamAsync(
         HttpContext http,

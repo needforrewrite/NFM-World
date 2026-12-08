@@ -232,7 +232,7 @@ app.MapDiscordEndpoints();
 app.MapResultEndpoints();
 app.MapTimeTrialEndpoints();
 app.MapAssetEndpoints();
-app.MapArchiveAssetChanges();
+ArchiveAssetChanges.MapEndpoint(app);
 app.MapRaceAssetEndpoints();
 app.MapSavedAssetEndpoints();
 app.MapMethods("/browse/thumbnails/{id:int}/{hash}/{revision:int}.webp", ["GET", "HEAD"], AssetThumbnails.ServeAsync);
