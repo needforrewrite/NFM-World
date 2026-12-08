@@ -1,4 +1,3 @@
-using System.Net.Http;
 using NFMWorld.Accounts;
 using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
@@ -14,10 +13,11 @@ internal sealed class ArchivePublishDialog
     private sealed record Document(
         AssetKind Kind,
         string Name,
-        Account? Account,
+        Signal<Account?> Account,
         Func<ArchivePublication, Task<AssetUploadResult>> Publish,
         Func<string, string?>? Export);
 
+    private readonly AccountDialog _signIn;
     private readonly Signal<Document?> _document = new(null);
     private readonly Signal<IReadOnlyList<OwnedAsset>> _uploads = new([]);
     private readonly Signal<int?> _targetId = new(null);
@@ -32,6 +32,8 @@ internal sealed class ArchivePublishDialog
     private readonly Signal<string> _uploadLimit = new("");
     private int _uploadLimitRequest;
 
+    public ArchivePublishDialog() => _signIn = new AccountDialog(OnSignedIn);
+
     public bool IsOpen => _document.Value is not null;
 
     public void Open(
@@ -43,7 +45,7 @@ internal sealed class ArchivePublishDialog
     {
         if (IsOpen)
             return;
-        var document = new Document(kind, name, GameSparker.AccountManager.ActiveAccount, publish, export);
+        var document = new Document(kind, name, new Signal<Account?>(GameSparker.AccountManager.ActiveAccount), publish, export);
         _uploads.Value = [];
         _search.Value = "";
         _loading.Value = false;
@@ -57,11 +59,38 @@ internal sealed class ArchivePublishDialog
 
     public void Close()
     {
-        if (!_busy.Value)
+        if (_signIn.IsOpen)
+            _signIn.Close();
+        else if (!_busy.Value)
             _document.Value = null;
     }
 
-    public Node Build() => Sx.Show(() => IsOpen, () => BuildDialog(_document.Value!));
+    public void CancelSignIn() => _signIn.Close();
+
+    public Node Build() => Sx.Show(
+        () => IsOpen,
+        () => Sx.View(
+            style: () => Sx.Styles(display: Display.Contents),
+            children:
+            [
+                BuildDialog(_document.Value!),
+                EditorControls.Modal(
+                    () => _signIn.IsOpen,
+                    () => _signIn.Build(),
+                    style: () => Sx.Styles(zIndex: 61)
+                )
+            ]
+        )
+    );
+
+    private void OnSignedIn()
+    {
+        if (_document.Value is not { } document)
+            return;
+
+        document.Account.Value = GameSparker.AccountManager.ActiveAccount;
+        _ = RefreshAsync(document);
+    }
 
     private Node BuildDialog(Document document) => Sx.View(
         name: () => "Archive publishing",
@@ -125,9 +154,20 @@ internal sealed class ArchivePublishDialog
                         ..(document.Export is null ? Array.Empty<Node>() :
                             [Button.Create(() => "EXPORT PACK", () => Export(document), size: ButtonSize.Sm)]),
                         Sx.Show(
+                            () => document.Account.Value is null,
+                            () => Button.Create(
+                                () => "SIGN IN",
+                                _signIn.Open,
+                                ButtonVariant.Primary,
+                                size: ButtonSize.Sm,
+                                name: () => "Archive publishing sign in",
+                                consumeGesture: true
+                            )
+                        ),
+                        Sx.Show(
                             () => !_busy.Value
                                   && !_loading.Value
-                                  && document.Account is not null
+                                  && document.Account.Value is not null
                                   && (_targetId.Value is null
                                       || _uploads.Value.Any(
                                           asset => asset.Id == _targetId.Value && !asset.IsTakedown
@@ -173,13 +213,13 @@ internal sealed class ArchivePublishDialog
                     (asset, _) => UploadRow(document, asset)
                 )
             ),
-            Label(() => document.Account is null ? "Sign in from the main menu to publish."
+            Label(() => document.Account.Value is null ? "Sign in to see your uploads."
                 : _loading.Value ? "Loading your uploads…"
                 : _listError.Value.Length > 0 ? _listError.Value
                 : _uploads.Value.Count == 0 ? "You have no uploads in this category."
                 : _uploads.Value.Any(MatchesSearch) ? "" : "No matching uploads.", 12, Theme.TextSecondary),
             Sx.Show(
-                () => document.Account is not null && !_loading.Value,
+                () => document.Account.Value is not null && !_loading.Value,
                 () => Button.Create(
                     () => "REFRESH",
                     () => _ = RefreshAsync(document),
@@ -291,10 +331,10 @@ internal sealed class ArchivePublishDialog
 
     private async Task RefreshAsync(Document document)
     {
-        if (document.Account is null
+        if (document.Account.Value is not { } account
             || _loading.Value
             || _busy.Value
-            || document.Account.Token != GameSparker.AccountManager.ActiveAccount?.Token)
+            || account.Token != GameSparker.AccountManager.ActiveAccount?.Token)
             return;
         _loading.Value = true;
         _listError.Value = "";
@@ -336,10 +376,10 @@ internal sealed class ArchivePublishDialog
 
     private async Task SubmitAsync(Document document)
     {
-        if (_busy.Value || _loading.Value || document.Account is null)
+        if (_busy.Value || _loading.Value || document.Account.Value is not { } account)
             return;
 
-        if (document.Account.Token != GameSparker.AccountManager.ActiveAccount?.Token)
+        if (account.Token != GameSparker.AccountManager.ActiveAccount?.Token)
         {
             _status.Value = "Your account changed. Reopen publishing to continue.";
 

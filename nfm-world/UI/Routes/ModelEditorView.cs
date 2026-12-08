@@ -402,6 +402,8 @@ public sealed class ModelEditorView
             _statsStateVersion.Value++;
     }
 
+    internal void CancelPublishSignIn() => _publish.CancelSignIn();
+
     /// <summary>Escape: close the topmost dialog, else report false so the phase can exit.</summary>
     public bool HandleEscape()
     {

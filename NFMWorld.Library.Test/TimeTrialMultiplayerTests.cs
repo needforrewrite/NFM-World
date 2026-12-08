@@ -150,13 +150,14 @@ public class TimeTrialMultiplayerTests
             string[]? ghostNames = null,
             ushort laps = 1,
             bool localBest = false,
-            string? carName = null
+            string? carName = null,
+            Rad3d? carModel = null
         )
         {
             _carName = carName ?? $"timetrial-test/{Guid.NewGuid():N}";
             BackendGameSparker.dynamic_models.Add(
                 _carName,
-                (0, new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], _carName))
+                (0, carModel ?? new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], _carName))
             );
             Factory = CreateFactory(simulation, ghosts, ghostNames, localBest);
             Context = new ClientContext(CreateStage(checkpoints, laps), multiplayer);
@@ -278,14 +279,24 @@ public class TimeTrialMultiplayerTests
     }
 
     [TestMethod]
-    public void ConfiguredGhosts_AreRacedInTheSameCarAndReportedOnTheHud()
+    public void ConfiguredGhosts_UseTheirRecordedCarAppearanceAndAreReportedOnTheHud()
     {
-        var ghosts = new[] { Ghost(20), Ghost(30) };
+        var carName = $"timetrial-test/{Guid.NewGuid():N}";
+        var local = Model(new Color3(200, 30, 30), new Color3(80, 80, 80), new Color3(90, 90, 90));
+        var first = Model(new Color3(30, 200, 30), new Color3(170, 170, 170), new Color3(30, 60, 200));
+        var second = Model(new Color3(30, 30, 200), new Color3(220, 220, 220), new Color3(200, 60, 30));
+        var ghosts = new[]
+        {
+            SavedTimeTrial.Load(Ghost(20, first).ToBytes())!,
+            SavedTimeTrial.Load(Ghost(30, second).ToBytes())!
+        };
         using var race = new ClientRace(
             localSlot: 0,
             multiplayer: false,
             ghosts: ghosts,
-            ghostNames: ["alpha", "beta"]
+            ghostNames: ["alpha", "beta"],
+            carName: carName,
+            carModel: local
         );
 
         Assert.AreEqual(3, race.Client.NumPlayers, "the local car plus both selected ghosts");
@@ -297,12 +308,43 @@ public class TimeTrialMultiplayerTests
         );
         CollectionAssert.AreEqual(new[] { 20, 30 }, race.Client.HudState.Ghosts.Select(ghost => ghost.TotalTicks).ToArray());
 
+        var models = new[] { local, first, second };
+
+        for (var i = 0; i < models.Length; i++)
+        {
+            var actual = race.Client.Players[i].Car!.Rad;
+            Assert.AreEqual(models[i].Polys[0].Color, actual.Polys[0].Color);
+            Assert.AreEqual(models[i].Wheels[0].Polys![0].Color, actual.Wheels[0].Polys![0].Color);
+            Assert.AreEqual(models[i].Rims, actual.Rims);
+        }
+
         for (var i = 0; i < GamemodeUtils.CountdownInterval * 4; i++)
             race.Client.GameTick();
 
         Assert.AreEqual(3, race.Client.HudState.TotalRacers);
         Assert.AreEqual(2, race.Client.HudState.Ghosts.Count);
         Assert.IsTrue(race.Client.Players.Skip(1).All(player => player.Car is not null));
+
+        Rad3d Model(Color3 body, Color3 wheel, Color3 rims)
+        {
+            var poly = new Rad3dPoly(body, 0, PolyType.Flat, null, 0, [Vector3.Zero, Vector3.UnitY * 10, Vector3.UnitZ * 10]);
+            var wheels = new Rad3dWheelDef[4];
+            Array.Fill(wheels, new Rad3dWheelDef(default, 0, 20, 20, [poly with { Color = wheel }]));
+
+            return new Rad3d([], CarStats.Default, wheels, new Rad3dRimsDef(rims, 20, 30), [], [poly], false, [], carName);
+        }
+    }
+
+    [TestMethod]
+    public void GhostWithoutAnEmbeddedCar_UsesTheInstalledModel()
+    {
+        var carName = $"timetrial-test/{Guid.NewGuid():N}";
+        var recording = Ghost(20);
+        recording.CarName = carName;
+        recording.CarData = null;
+
+        using var race = new ClientRace(localSlot: 0, multiplayer: false, ghosts: [recording], carName: carName);
+        Assert.AreSame(BackendGameSparker.GetCar(carName).Rad, race.Client.Players[1].Car!.Rad);
     }
 
     [TestMethod]
@@ -441,13 +483,14 @@ public class TimeTrialMultiplayerTests
         Assert.AreEqual(start.Rotation, car.Rotation);
     }
 
-    private static SavedTimeTrial Ghost(int ticks)
+    private static SavedTimeTrial Ghost(int ticks, Rad3d? car = null)
     {
+        car ??= new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], "test/car");
         var recording = new SavedTimeTrial(
-            "test/car",
+            car.FileName,
             "test/stage",
             new StageLoader(),
-            new Rad3d([], castsShadow: false, fileName: "test/car")
+            car
         );
 
         for (var i = 0; i < ticks; i++)

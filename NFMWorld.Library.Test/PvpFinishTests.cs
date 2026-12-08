@@ -138,20 +138,23 @@ public class PvpFinishTests
         ushort laps,
         int checkpoints,
         Dictionary<string, object>? config = null,
-        StageObject? hoop = null,
-        bool withWalls = false
+        StageObject[]? hoops = null,
+        bool withWalls = false,
+        List<ServerSidePlayerInfo>? players = null
     )
     {
         var factory = CreateFactory(config);
         var context = new ServerContext(CreateStage(laps, checkpoints, withWalls));
-        if (hoop is not null)
-            context.CurrentStage.FixHoops.Add(hoop);
+        if (hoops is not null)
+            foreach (var hoop in hoops)
+                context.CurrentStage.FixHoops.Add(hoop);
         var server = factory.CreateServerGamemode(
             new ServerGamemodeParameters
             {
                 // A concrete List, as the real hosts pass: the sandbox cannot enumerate the
                 // compiler's single-element collection-expression type.
-                Players = new List<ServerSidePlayerInfo>
+                Players = players
+                          ?? new List<ServerSidePlayerInfo>
                 {
                     new() { Id = PlayerId, PlayerName = "test", CarName = "test", Color = default }
                 }
@@ -272,7 +275,7 @@ public class PvpFinishTests
         var rules = new Dictionary<string, object> { ["fixing"] = "limited" };
         if (limit is not null)
             rules["fix_limit"] = limit;
-        var (factory, server, context) = CreateRace(3, 2, rules, hoop);
+        var (factory, server, context) = CreateRace(3, 2, rules, [hoop]);
 
         try
         {
@@ -301,6 +304,84 @@ public class PvpFinishTests
         finally
         {
             factory.End();
+        }
+    }
+
+    [TestMethod]
+    public void LimitedFixHoopsShareUsesAcrossCarsAndExpireForLiveAndRejoiningClients()
+    {
+        var otherId = Guid.NewGuid();
+        var carName = $"pvp-test/{Guid.NewGuid():N}";
+        int[] hoopPositions = [1000, 8000, 16_000];
+        var (factory, server, context) = CreateRace(
+            3,
+            2,
+            new() { ["constraint"] = "racing", ["fixing"] = "limited", ["fix_limit"] = 2 },
+            hoopPositions.Select(x => CreateCheckpoint(x)).ToArray(),
+            players:
+            [
+                new() { Id = PlayerId, PlayerName = "first", CarName = carName, Color = default },
+                new() { Id = otherId, PlayerName = "second", CarName = carName, Color = default }
+            ]
+        );
+        var stage = CreateStage(3, 2);
+        foreach (var x in hoopPositions)
+            stage.FixHoops.Add(CreateCheckpoint(x));
+        var client = (BaseClientGamemode)factory.CreateGameMode(
+            new ClientGamemodeParameters
+            {
+                Players =
+                [
+                    new ClientSidePlayerInfo("first", carName, default, isBot: false, isClientPlayer: true),
+                    new ClientSidePlayerInfo("second", carName, default, isBot: false, isClientPlayer: false)
+                ]
+            },
+            new ClientContext(stage, multiplayer: true)
+        );
+
+        try
+        {
+            BackendGameSparker.dynamic_models.Add(
+                carName,
+                (0, new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], carName))
+            );
+            client.Begin();
+            context.Events.Clear();
+            context.PlayerPositions[PlayerId] = context.CurrentStage.FixHoops[0].Position;
+            context.PlayerPositions[otherId] = context.CurrentStage.FixHoops[1].Position;
+
+            var firstUse = SerializeEvent(factory, "UseFixHoopEvent", 0, 0);
+            var lastUse = SerializeEvent(factory, "UseFixHoopEvent", 1, 1);
+            server.OnClientEvent(PlayerId, firstUse.Span);
+            client.OnServerEvent(context.Events.Single().Span);
+            Assert.IsTrue(client.Players[0].Car!.IsFixing);
+            Assert.IsFalse(client.Players[1].Car!.IsFixing);
+            Assert.IsTrue(stage.FixHoops.All(hoop => hoop.IsFixHoopActive));
+
+            server.OnClientEvent(otherId, lastUse.Span);
+            Assert.HasCount(2, context.Events);
+            client.OnServerEvent(context.Events[^1].Span);
+            Assert.IsTrue(client.Players[1].Car!.IsFixing);
+            foreach (var hoop in stage.FixHoops)
+                Assert.AreEqual(-1, FixHoopHelper.FindFixHoop(stage, hoop.Position));
+
+            for (var tick = 0; tick < GamemodeUtils.ServerTps; tick++)
+                server.GameTick();
+            server.OnClientEvent(PlayerId, firstUse.Span);
+            server.OnClientEvent(otherId, lastUse.Span);
+            Assert.HasCount(2, context.Events);
+
+            client.Reset();
+            Assert.IsTrue(stage.FixHoops.All(hoop => hoop.IsFixHoopActive));
+            client.OnServerState(server.CaptureState()!.Value.Span);
+            Assert.IsTrue(stage.FixHoops.All(hoop => !hoop.IsFixHoopActive));
+        }
+        finally
+        {
+            client.End();
+            server.End();
+            factory.End();
+            BackendGameSparker.dynamic_models.Remove(carName);
         }
     }
 

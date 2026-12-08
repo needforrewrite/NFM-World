@@ -22,6 +22,8 @@ public static class BackendGameSparker
     public static UnlimitedArray<Rad3d> vendor_stage_parts = [];
     public static UnlimitedArray<Rad3d> user_stage_parts = [];
 
+    private const string UserStagePartPrefix = "user/stage/";
+
     /// <summary>Models registered at runtime (test drives), keyed by name. Cars only.</summary>
     public static Dictionary<string, (int Index, Rad3d Rad)> dynamic_models = new();
 
@@ -206,7 +208,8 @@ public static class BackendGameSparker
             "user/",
             null,
             result => user_stage_parts.Add(result),
-            tolerant: true
+            tolerant: true,
+            nestedLabelPrefix: UserStagePartPrefix
         );
 
         error_mesh = RadParser.ParseRad(Encoding.UTF8.GetString(VFS.ReadAllBytes("./data/models/error.rad")), "error.rad");
@@ -324,7 +327,8 @@ public static class BackendGameSparker
         string labelPrefix,
         Action<int, Rad3d>? saveIndexed,
         Action<Rad3d>? save,
-        bool tolerant
+        bool tolerant,
+        string? nestedLabelPrefix = null
     )
     {
         if (!VFS.DirectoryExists(folder))
@@ -336,7 +340,9 @@ public static class BackendGameSparker
 
         var extras = new List<Rad3d>();
 
-        foreach (var file in VFS.EnumerateFiles(folder))
+        var searchOption = nestedLabelPrefix is not null ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
+
+        foreach (var file in VFS.EnumerateFiles(folder, searchOption: searchOption))
         {
             var extension = Path.GetExtension(file);
 
@@ -349,11 +355,14 @@ public static class BackendGameSparker
             if (orderedNames is not null && index == -1)
                 Logging.Debug($"Extra file found: {file}");
 
+            var relativePath = nestedLabelPrefix is not null ? Path.GetRelativePath(folder, file).Replace('\\', '/') : name;
+            var nested = relativePath.Contains('/');
+            var label = nested ? nestedLabelPrefix + Path.ChangeExtension(relativePath, null) : labelPrefix + name;
             Rad3d? model;
 
             try
             {
-                model = ReadModelFile(file, extension, kind, labelPrefix + name);
+                model = ReadModelFile(file, extension, kind, label);
             }
             catch (Exception ex) when (tolerant)
             {
@@ -365,6 +374,9 @@ public static class BackendGameSparker
 
             if (model is null)
                 continue;
+
+            if (nested)
+                model.FileName = label;
 
             if (index > -1)
                 saveIndexed!(index, model);
@@ -564,6 +576,11 @@ public static class BackendGameSparker
     {
         IReadOnlyList<Rad3d>[] arrays = [stage_parts, vendor_stage_parts, user_stage_parts];
 
+        name = name.Replace('\\', '/');
+        var shortUserPath = name.StartsWith("user/", StringComparison.OrdinalIgnoreCase)
+                            && !name.StartsWith(UserStagePartPrefix, StringComparison.OrdinalIgnoreCase);
+        var qualifiedName = shortUserPath ? UserStagePartPrefix + name["user/".Length..] : null;
+        (int Id, Rad3d? Rad) userPart = (-1, null);
         var total = 0;
 
         foreach (var t in arrays)
@@ -575,9 +592,17 @@ public static class BackendGameSparker
                     return (total, part);
                 }
 
+                if (qualifiedName is not null
+                    && ReferenceEquals(t, user_stage_parts)
+                    && string.Equals(part.FileName, qualifiedName, StringComparison.OrdinalIgnoreCase))
+                    userPart = (total, part);
+
                 total++;
             }
         }
+
+        if (userPart.Rad is not null)
+            return userPart;
 
         var identity = RadpackReader.Identity(name);
 
@@ -597,9 +622,8 @@ public static class BackendGameSparker
 
         if (model is not null)
         {
-            // An archive piece's only resolvable name is its reference; the package carries the
-            // author's local path, which no other machine can place or save.
-            if (RadpackReader.IsArchiveId(name))
+            // Save placements using the reference that resolved the piece, including archive hashes.
+            if (RadpackReader.IsArchiveId(name) || name.StartsWith(UserStagePartPrefix, StringComparison.OrdinalIgnoreCase))
                 model.FileName = identity;
 
             return _stagePartFiles.GetOrAdd(

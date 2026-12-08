@@ -53,6 +53,21 @@ public class TimeTrialSubmissionsTests
     }
 
     [TestMethod]
+    public void Record_AllowsNewUploadWithTwentyPendingRuns()
+    {
+        for (var i = 0; i < 20; i++)
+            Assert.IsNotNull(TimeTrialSubmissions.Record(Completion(RandomBytes()), "racer"));
+
+        var recording = RandomBytes();
+        var submission = TimeTrialSubmissions.Record(Completion(recording), "racer", "preparing");
+
+        Assert.IsNotNull(submission);
+        var listed = TimeTrialSubmissions.List().Single(s => s.Digest == submission.Digest);
+        Assert.AreEqual("preparing", listed.Status);
+        CollectionAssert.AreEqual(recording, TimeTrialSubmissions.ReadRecording(listed));
+    }
+
+    [TestMethod]
     public void FindRecording_DistinguishesRunsWithTheSameStageAndCar()
     {
         var firstBytes = RandomBytes();
@@ -196,7 +211,7 @@ public class TimeTrialSubmissionsTests
     {
         var recording = RandomBytes();
         var submission = TimeTrialSubmissions.Record(Completion(recording), "racer");
-        Assert.IsNotNull(submission, "the submission queue must have room for a fresh run");
+        Assert.IsNotNull(submission);
         using (var stream = TheVFS.VFS.OpenWrite($"{TimeTrialSubmissions.PendingDirectory}/{submission.Digest}.timetrial"))
             stream.Write(RandomBytes());
 

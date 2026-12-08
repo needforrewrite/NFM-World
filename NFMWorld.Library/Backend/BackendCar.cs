@@ -102,6 +102,7 @@ public partial class BackendCar : BackendGameObject
         Player = player;
     }
 
+    [PluginVisible]
     public BackendCar(Rad3d rad, int im, fix64 x, fix64 z, bool isClientPlayer)
     {
         Rad = rad;

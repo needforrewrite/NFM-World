@@ -2645,7 +2645,7 @@ public partial class StageEditorPhase
             return;
         }
 
-        if (SnapshotActiveStage(tab.TabName) is not { } stage)
+        if (BuildStageText() is null)
         {
             GameSparker.MessageWindow.ShowMessage("Publish unavailable", "The stage could not be prepared.");
 
@@ -2655,26 +2655,62 @@ public partial class StageEditorPhase
         _publish.Open(
             AssetKind.Stage,
             tab.TabName,
-            publication => ArchivePublisher.PublishStageAsync(stage, publication),
-            name => ArchivePublisher.ExportLocalStage(stage, name)
+            publication => PublishStageAsync(tab, publication),
+            name => ReferenceEquals(ActiveTab, tab)
+                    && tab.CodeDraft is null
+                    && BuildStageText() is { } serialized
+                    && SnapshotStage(tab, GetStageSource(tab, serialized)) is { } stage
+                        ? ArchivePublisher.ExportLocalStage(stage, name)
+                : null
         );
     }
 
-    /// <summary>
-    /// Serializes the live document (unsaved edits included) and resolves it into a detached
-    /// stage. Neither step touches the tab, its dirty flag or its undo history.
-    /// </summary>
-    private NFMWorldLibrary.StageLoader? SnapshotActiveStage(string name)
+    private async Task<AssetUploadResult> PublishStageAsync(StageEditorTab tab, ArchivePublication publication)
     {
-        if (ActiveTab is not { } tab || BuildStageText() is not { } serialized)
-            return null;
+        if (!ReferenceEquals(ActiveTab, tab) || tab.CodeDraft is not null || BuildStageText() is not { } serialized)
+            return new(false, "The stage could not be prepared.", null);
 
-        var id = "user/" + ConvertStageNameToFilename(name);
+        var source = GetStageSource(tab, serialized);
+        var publishedSource = StageSourceMerge.WithDefaultName(source, publication.Name);
+        var addedName = source != publishedSource;
+
+        if (addedName && publication.Name.IndexOfAny([')', '|', '\r', '\n']) >= 0)
+            return new(false, "The stage name cannot contain a closing parenthesis, a vertical bar, or a line break.", null);
+        if (SnapshotStage(tab, publishedSource) is not { } stage)
+            return new(false, "The stage could not be prepared.", null);
+
+        var result = await ArchivePublisher.PublishStageAsync(stage, publication);
+
+        if (!result.Success || !addedName)
+            return result;
+
+        await LoadingWork.NextFrame;
+
+        if (!_editorDisposed
+            && ReferenceEquals(ActiveTab, tab)
+            && tab.CodeDraft is null
+            && BuildStageText() == serialized
+            && GetStageSource(tab, serialized) == source
+            && tab.Stage is { } liveStage)
+        {
+            tab.TabName = liveStage.Name = liveStage.StageLoader.Name = stage.Name;
+            tab.SourceText = publishedSource;
+            tab.SourceBaseline = BuildStageText();
+            tab.HasUnsavedChanges = true;
+            Touch();
+        }
+
+        return result;
+    }
+
+    private StageLoader? SnapshotStage(StageEditorTab tab, string source)
+    {
+        var id = "user/" + ConvertStageNameToFilename(tab.TabName);
 
         try
         {
-            var stage = NFMWorldLibrary.StageLoader.FromLines(id, GetStageSource(tab, serialized).Split('\n'));
-            stage.EmbeddedMusic = ActiveTab?.Stage?.StageLoader.EmbeddedMusic;
+            var stage = StageLoader.FromLines(id, source.Split('\n'));
+            stage.EmbeddedMusic = tab.Stage?.StageLoader.EmbeddedMusic;
 
             return stage;
         }

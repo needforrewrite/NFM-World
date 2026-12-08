@@ -20,7 +20,7 @@ public sealed partial class AccountManager
     )
     {
         if (ActiveAccount is not { } account)
-            return new AssetUploadResult(false, "Sign in from the main menu to publish.", null);
+            return new AssetUploadResult(false, "Sign in to publish.", null);
 
         if (!AssetKinds.IsPublishable((byte)kind))
             return new AssetUploadResult(false, $"{AssetKinds.Name((byte)kind)} cannot be published.", null);

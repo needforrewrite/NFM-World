@@ -43,6 +43,7 @@ public static class UiState
         public int Opponents { get; set; }
         public float? ArrowAngle { get; set; }
         public string ArrowTarget { get; set; } = "";
+        public int? ArrowTargetPlayerIndex { get; set; }
         public bool ArrowAtCars { get; set; }
         public bool Spectating { get; set; }
         public bool ArrowLocked { get; set; }

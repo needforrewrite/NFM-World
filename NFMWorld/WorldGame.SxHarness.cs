@@ -534,6 +534,7 @@ public partial class WorldGame
     /// </summary>
     private static Node MainMenuFixture(bool signedIn, string deletionPending, bool updateFixture)
     {
+        var account = new AccountView();
         var state = UiState.MainMenu;
         state.StageName.Value = "Twisted Magic";
         state.MenuVisible.Value = true;
@@ -542,7 +543,7 @@ public partial class WorldGame
         state.Set(signedIn ? "twisted_magic" : null, signedIn);
         MainMenuView.Reset();
         if (signedIn && deletionPending.Length > 0)
-            AccountView.Show();
+            account.Show();
 
         var logo = TheGraphics.G.LoadImage("data/images/logo.svg");
         var messages = new MessageWindow();
@@ -571,7 +572,7 @@ public partial class WorldGame
                         Rocket: static () => { },
                         Unavailable: static _ => { },
                         Replays: static () => { },
-                        Account: AccountView.Show,
+                        Account: account.Show,
                         Multiplayer: static () => { },
                         MyContent: static () => { },
                         CheckForUpdates: updateFixture ? OfferUpdate : null
@@ -586,12 +587,12 @@ public partial class WorldGame
                         )
                     }
                 ),
-                AccountView.Build(
+                account.Build(
                     new AccountView.Actions(
                         SignIn: static (_, _) => { },
                         Register: static () => { },
-                        SignOut: AccountView.Hide,
-                        Close: AccountView.Hide,
+                        SignOut: account.Hide,
+                        Close: account.Hide,
                         ManageAccount: static () => { },
                         Discord: static () => { }
                     ),

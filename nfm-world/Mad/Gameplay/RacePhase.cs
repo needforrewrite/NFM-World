@@ -388,6 +388,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
 
         hud.ArrowAngle = null;
         hud.ArrowTarget = "";
+        hud.ArrowTargetPlayerIndex = null;
         hud.ArrowAtCars = false;
         hud.ArrowLocked = false;
         hud.ArrowDistanceMeters = null;
@@ -547,12 +548,11 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         hud.ArrowAtCars = client?.Control.Arrace ?? false;
         hud.ArrowLocked = hud.ArrowAtCars && (client?.Control.ArrowLock ?? -1) >= 0;
 
-        if (client is not null && (hud.ArrowAtCars || hud.Spectating))
+        if (hud.ArrowAtCars && targetCar is not null)
         {
-            hud.ArrowTarget = targetCar is null
-                ? ""
-                : OrderedOpponents(gm).FirstOrDefault(p => ReferenceEquals(p.Car, targetCar))?.Info.PlayerName
-                  ?? "";
+            var opponent = OrderedOpponents(gm).FirstOrDefault(p => ReferenceEquals(p.Car, targetCar));
+            hud.ArrowTarget = opponent?.Info.PlayerName ?? "";
+            hud.ArrowTargetPlayerIndex = opponent?.Index;
         }
 
         if (ArrowTarget(client, targetCar) is not { } target)
@@ -693,8 +693,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
 
     /// <summary>
     /// The car the arrow targets: the car locked by <see cref="Control.ArrowLock"/> when it is
-    /// still a live opponent, otherwise the nearest onscreen opponent, falling back to the nearest
-    /// at all. Called by both the HUD and the car camera, so they always agree on who is chased.
+    /// still a live opponent, otherwise the nearest live opponent. Shared with the car camera.
     /// </summary>
     private BackendCar? TargetCarFor(BackendCar client)
     {
@@ -712,7 +711,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
 
         BackendCar? best = null;
         var nearest = double.PositiveInfinity;
-        var bestOnscreen = false;
 
         foreach (var player in opponents)
         {
@@ -721,22 +719,11 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             var dx = (double)(car.Position.X - client.Position.X);
             var dz = (double)(car.Position.Z - client.Position.Z);
             var distance = dx * dx + dz * dz;
-            var clip = Vector4.Transform(
-                new Vector4(
-                    (float)car.Position.X,
-                    (float)car.Position.Y,
-                    (float)car.Position.Z,
-                    1
-                ),
-                Camera.ViewProjectionMatrix
-            );
-            var onscreen = clip.W > 0 && MathF.Abs(clip.X) <= clip.W && MathF.Abs(clip.Y) <= clip.W;
 
-            if ((bestOnscreen && !onscreen) || (onscreen == bestOnscreen && distance >= nearest))
+            if (distance >= nearest)
                 continue;
             nearest = distance;
             best = car;
-            bestOnscreen = onscreen;
         }
 
         return best;

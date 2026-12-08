@@ -16,6 +16,7 @@ internal sealed class WorldArrow : Component
     private readonly IHudData _race;
     private float _shown;
     private long _lastTicks;
+    private int? _targetPlayerIndex;
 
     public WorldArrow(IHudData race, float size)
     {
@@ -33,8 +34,9 @@ internal sealed class WorldArrow : Component
         }
 
         var now = System.Environment.TickCount64;
+        var targetPlayerIndex = _race.ArrowTargetPlayerIndex;
 
-        if (_lastTicks == 0)
+        if (_lastTicks == 0 || (targetPlayerIndex.HasValue && targetPlayerIndex != _targetPlayerIndex))
             _shown = target;
         else
         {
@@ -43,6 +45,7 @@ internal sealed class WorldArrow : Component
         }
 
         _lastTicks = now;
+        _targetPlayerIndex = targetPlayerIndex;
 
         var radians = _shown * MathF.PI / 180;
         var sin = MathF.Sin(radians);

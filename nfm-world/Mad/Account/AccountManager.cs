@@ -113,28 +113,38 @@ public sealed partial class AccountManager : IDisposable
     private static partial void OpenBrowser(string url, string target, string features);
 #endif
 
-    public async Task<RequestResult> LogInToLocalAccount(string username, string password)
+    public async Task<RequestResult> LogInToLocalAccount(
+        string username,
+        string password,
+        CancellationToken cancellation = default
+    )
     {
         try
         {
             using var response = await _http.PostAsJsonAsync(
                 new Uri(_baseUri, "auth/login"),
                 new LoginRequest(username, password),
-                AccountJsonContext.Default.LoginRequest
+                AccountJsonContext.Default.LoginRequest,
+                cancellation
             );
 
             if (!response.IsSuccessStatusCode)
                 return new RequestResult(await ReadErrorAsync(response), false);
 
-            var body = await response.Content.ReadFromJsonAsync(AccountJsonContext.Default.LoginResponse);
+            var body = await response.Content.ReadFromJsonAsync(AccountJsonContext.Default.LoginResponse, cancellation);
 
             if (body?.Token is not { Length: > 0 })
                 return new RequestResult("The archive returned no session token.", false);
 
+            cancellation.ThrowIfCancellationRequested();
             AccountStore.Save(body.Token, body.Account.Username, body.Account.Role, body.Account.DeletionPendingUntil);
             SetActive(new Account(body.Token, body.Account.Username, body.Account.Role, body.Account.DeletionPendingUntil));
 
             return new RequestResult("Success", true);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            return new RequestResult("Cancelled.", false);
         }
         catch (Exception ex)
         {
@@ -202,6 +212,7 @@ public sealed partial class AccountManager : IDisposable
                     if (body?.Token is not { Length: > 0 })
                         return new RequestResult("The archive returned no session token.", false);
 
+                    timeout.Token.ThrowIfCancellationRequested();
                     AccountStore.Save(body.Token, body.Account.Username, body.Account.Role, body.Account.DeletionPendingUntil);
                     SetActive(
                         new Account(body.Token, body.Account.Username, body.Account.Role, body.Account.DeletionPendingUntil)

@@ -78,7 +78,7 @@ public static class TimeTrialUploader
         );
 
         if (submission is null)
-            return new Prepared(null, [], "The submission queue is full. The recording is still saved locally.");
+            return new Prepared(null, [], "That recording is empty.");
 
         return new Prepared(submission, completion.Recording);
     }

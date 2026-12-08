@@ -51,6 +51,7 @@ public interface IHudData
     /// <summary>The name of the music track playing, or null when none.</summary>
     string? MusicTrack => null;
     string ArrowTarget { get; }
+    int? ArrowTargetPlayerIndex => null;
     bool ArrowAtCars { get; }
 
     /// <summary>

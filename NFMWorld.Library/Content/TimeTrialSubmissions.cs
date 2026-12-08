@@ -2,7 +2,6 @@
 using TightPack;
 using NFMWorld.Gameplay;
 using NFMWorldLibrary.Backend;
-using NFMWorldLibrary.Util;
 
 namespace NFMWorldLibrary.Content;
 
@@ -51,8 +50,6 @@ public static class TimeTrialSubmissions
         ? $"data/tts/pending-{environment}"
         : "data/tts/pending";
 
-    public const int MaxPending = 20;
-
     private const string RecordingSuffix = ".timetrial";
     private const string SidecarSuffix = ".meta";
 
@@ -66,19 +63,6 @@ public static class TimeTrialSubmissions
             return null;
 
         var digest = Convert.ToHexStringLower(SHA256.HashData(completion.Recording));
-        // Only work that is still outstanding counts against the bound. Uploaded runs stay on
-        // disk for the browser, so counting them would fill the queue for good after 20 races.
-        var existing = List();
-
-        if (existing.All(s => s.Digest != digest)
-            && existing.Count(s => s.Status == "pending") >= MaxPending)
-        {
-            // Bound the queue rather than growing without limit while offline.
-            Logging.Warning("[TT] Submission queue is full; the run was saved locally only.");
-
-            return null;
-        }
-
         var recordingPath = $"{PendingDirectory}/{digest}{RecordingSuffix}";
         VFS.WriteAllBytesAtomic(recordingPath, completion.Recording);
 

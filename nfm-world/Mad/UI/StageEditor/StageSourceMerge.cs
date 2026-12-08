@@ -1,8 +1,41 @@
+using NFMWorldLibrary;
+
 namespace NFMWorld.UI;
 
 internal static class StageSourceMerge
 {
     private const string Layout = "layout";
+
+    public static string WithDefaultName(string source, string name)
+    {
+        var lines = source.Split('\n');
+        const string prefix = "name(";
+        var argument = name.Replace(',', '|');
+
+        for (var i = lines.Length - 1; i >= 0; i--)
+        {
+            var line = DirectiveLine(lines[i]);
+
+            if (!line.StartsWith(prefix, StringComparison.Ordinal))
+                continue;
+
+            if (!string.IsNullOrWhiteSpace(Utility.GetString(prefix, line, 0)))
+                return source;
+
+            var raw = lines[i];
+            var argumentStart = raw.IndexOf(prefix, StringComparison.Ordinal) + prefix.Length;
+            var argumentEnd = raw.IndexOfAny([',', ')'], argumentStart);
+            lines[i] = raw[..argumentStart]
+                       + argument
+                       + (argumentEnd >= 0 ? raw[argumentEnd..] : raw.EndsWith('\r') ? ")\r" : ")");
+
+            return string.Join('\n', lines);
+        }
+
+        var newline = source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+
+        return $"{prefix}{argument}){newline}{source}";
+    }
 
     public static string Apply(string source, string baseline, string edited)
     {
@@ -101,7 +134,7 @@ internal static class StageSourceMerge
         return groups;
     }
 
-    private static string? Key(string raw)
+    private static string DirectiveLine(string raw)
     {
         var line = raw.Trim();
         if (line.StartsWith("ds:", StringComparison.Ordinal))
@@ -109,6 +142,12 @@ internal static class StageSourceMerge
         if (line.StartsWith('?'))
             line = line[1..];
 
+        return line;
+    }
+
+    private static string? Key(string raw)
+    {
+        var line = DirectiveLine(raw);
         var paren = line.IndexOf('(');
         var directive = paren < 0 ? line : line[..paren];
 

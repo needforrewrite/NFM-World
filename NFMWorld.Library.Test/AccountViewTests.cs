@@ -12,6 +12,8 @@ namespace NFMWorld.Library.Test;
 [DoNotParallelize]
 public class AccountViewTests
 {
+    private readonly AccountView _view = new();
+
     [TestInitialize]
     public void Setup()
     {
@@ -23,7 +25,6 @@ public class AccountViewTests
     [TestCleanup]
     public void Cleanup()
     {
-        AccountView.Reset();
         Renderer.Flush();
         FocusManager.ClearFocus();
         FocusManager.ClearHover();
@@ -32,16 +33,15 @@ public class AccountViewTests
     [TestMethod]
     public void SignedOutDialog_OffersSignInAndBrowserRegistrationOnly()
     {
-        AccountView.Reset();
-        using var mounted = Renderer.Mount(() => AccountView.Build(
-                new AccountView.Actions((_, _) => { }, () => { }, () => { }, AccountView.Hide, () => { }, () => { }),
+        using var mounted = Renderer.Mount(() => _view.Build(
+                new AccountView.Actions((_, _) => { }, () => { }, () => { }, _view.Hide, () => { }, () => { }),
                 () => false,
                 () => "",
                 () => ""
             )
         );
-        AccountView.Show();
-        AccountView.SetStatus("Sign in to play multiplayer.", false);
+        _view.Show();
+        _view.SetStatus("Sign in to play multiplayer.", false);
         Renderer.Flush();
 
         var labels = Descendants(mounted.Root).OfType<TextNode>().Select(t => t.Text).ToArray();
@@ -56,17 +56,16 @@ public class AccountViewTests
     [TestMethod]
     public void ClosingDialog_RemovesItsFields()
     {
-        AccountView.Reset();
-        AccountView.Show();
-        using var mounted = Renderer.Mount(() => AccountView.Build(
-                new AccountView.Actions((_, _) => { }, () => { }, () => { }, AccountView.Hide, () => { }, () => { }),
+        _view.Show();
+        using var mounted = Renderer.Mount(() => _view.Build(
+                new AccountView.Actions((_, _) => { }, () => { }, () => { }, _view.Hide, () => { }, () => { }),
                 () => false,
                 () => "",
                 () => ""
             )
         );
         Assert.IsTrue(Descendants(mounted.Root).OfType<TextNode>().Any(t => t.Text == "USERNAME"));
-        AccountView.Hide();
+        _view.Hide();
         Renderer.Flush();
         Assert.IsFalse(Descendants(mounted.Root).OfType<TextNode>().Any(t => t.Text == "USERNAME"));
     }
@@ -75,7 +74,7 @@ public class AccountViewTests
     public void Hover_HighlightsDialogButtons()
     {
         using var mounted = Renderer.Mount(() => BuildDialog((_, _) => { }, () => { }, () => { }, () => { }));
-        AccountView.Show();
+        _view.Show();
         Renderer.Flush();
         var root = (View)mounted.Root;
         root.LayoutAndRender(new Vector2(900, 700));
@@ -103,7 +102,7 @@ public class AccountViewTests
                 () => presses.Add("close")
             )
         );
-        AccountView.Show();
+        _view.Show();
         Renderer.Flush();
         var root = (View)mounted.Root;
         root.LayoutAndRender(new Vector2(900, 700));
@@ -137,12 +136,12 @@ public class AccountViewTests
         CollectionAssert.AreEqual(new[] { "register" }, presses);
     }
 
-    private static Node BuildDialog(
+    private Node BuildDialog(
         Action<string, string> signIn,
         Action register,
         Action signOut,
         Action close
-    ) => AccountView.Build(
+    ) => _view.Build(
         new AccountView.Actions(signIn, register, signOut, close, () => { }, () => { }),
         () => false,
         () => "",

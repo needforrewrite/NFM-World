@@ -7,6 +7,18 @@ namespace NFMWorld.Library.Test;
 public class StageSourceMergeTests
 {
     [TestMethod]
+    [DataRow("// name(Example)\r\nnlaps(3)\r\n", "name(Race| Again)\r\n// name(Example)\r\nnlaps(3)\r\n", "Race, Again")]
+    [DataRow("ds:?name( ) // comment\nnlaps(3)", "ds:?name(Race| Again) // comment\nnlaps(3)", "Race, Again")]
+    [DataRow("?name(Original)\nnlaps(3)\n", "?name(Original)\nnlaps(3)\n", "Original")]
+    public void PublicationNameFillsMissingStageName(string source, string expectedSource, string expectedName)
+    {
+        var namedSource = StageSourceMerge.WithDefaultName(source, "Race, Again");
+
+        Assert.AreEqual(expectedSource, namedSource);
+        Assert.AreEqual(expectedName, StageLoader.FromLines("test", namedSource.Split('\n')).Name);
+    }
+
+    [TestMethod]
     public void MusicEditPreservesImplicitDefaultsAndOriginalDirectives()
     {
         var source = "// Stage notes\r\nname(Test)\r\n?clouds(1)\r\nds:distfog(7346)\r\n"
@@ -38,11 +50,13 @@ public class StageSourceMergeTests
 
         var saved = StageSourceMerge.Apply(source, baseline, moved);
 
-        Assert.AreEqual(source.Replace(
-            "set(custom/arch,0,0,0)",
-            "#editor_ungrouped\nset(custom/arch,9,0,0)",
-            StringComparison.Ordinal
-        ), saved
+        Assert.AreEqual(
+            source.Replace(
+                "set(custom/arch,0,0,0)",
+                "#editor_ungrouped\nset(custom/arch,9,0,0)",
+                StringComparison.Ordinal
+            ),
+            saved
         );
         Assert.AreEqual(saved, StageSourceMerge.Apply(saved, moved, moved));
     }

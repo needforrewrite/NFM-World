@@ -379,7 +379,7 @@ public class TimeTrialGamemode : PluginGamemode
     }
 
     /// <summary>
-    /// Adds a translucent copy of the player's car for each selected ghost. A caller that passed
+    /// Adds a translucent car from each selected recording. A caller that passed
     /// a ghost list gets exactly that list, plus the live local best when it asked for it
     /// (<c>localBest</c>); otherwise the local best run is the only ghost.
     /// </summary>
@@ -420,15 +420,19 @@ public class TimeTrialGamemode : PluginGamemode
 
         foreach (var (name, replay) in runs)
         {
+            var rad = replay.CarData ?? BackendGameSparker.GetCar(replay.CarName).Rad;
+            if (rad is not { Wheels.Length: >= 4 })
+                continue;
+
             var ghostIndex = Players.Count;
-            var ghostCar = new BackendCar(source, ghostIndex, false) { CurrentLap = 0, DamagesStageObjects = false };
-            ghostCar.Position = source.Position;
-            ghostCar.Rotation = source.Rotation;
-            var info = new ClientSidePlayerInfo(name, source.Player.CarName, source.Player.Color, false, false)
+            var position = source.Position;
+            var ghostCar = new BackendCar(rad, ghostIndex, position.X, position.Z, false)
             {
-                CarColors = source.Player.CarColors,
-                Wheels = source.Player.Wheels
+                DamagesStageObjects = false
             };
+            ghostCar.Position = new f64Vector3(position.X, position.Y + source.GroundAt - ghostCar.GroundAt, position.Z);
+            ghostCar.Rotation = source.Rotation;
+            var info = new ClientSidePlayerInfo(name, replay.CarName, ghostCar.Player.Color, false, false);
             Players.Add(new ClientSidePlayer(info, ghostIndex, isFake: true) { Car = ghostCar });
             _ghosts.Add(new GhostRunner(name, replay) { Index = ghostIndex });
 

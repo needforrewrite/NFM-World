@@ -68,7 +68,7 @@ using f64Vector3 = FixedMathSharp.Vector3d;
 [assembly: GamemodeConfigPropertyOption("laps", Label = "20", Value = "20")]
 
 [assembly: GamemodeConfigProperty(Name = "fixing", Type = typeof(string), Label = "Fix hoops", Description =
-    "How many repairs each hoop provides.")]
+    "Whether fix hoops are unlimited, share a repair limit, or are disabled.")]
 [assembly: GamemodeConfigPropertyOption("fixing", Label = "Unlimited", Value = "unlimited")]
 [assembly: GamemodeConfigPropertyOption("fixing", Label = "Limited", Value = "limited")]
 [assembly: GamemodeConfigPropertyOption("fixing", Label = "No Fixing", Value = "none")]
@@ -76,8 +76,8 @@ using f64Vector3 = FixedMathSharp.Vector3d;
 [assembly: GamemodeConfigProperty(
     Name = "fix_limit",
     Type = typeof(int),
-    Label = "Uses per hoop (1–10)",
-    Description = "Shared repairs available at each fix hoop.",
+    Label = "Total repairs (1–10)",
+    Description = "Repairs shared by all cars and fix hoops in the race.",
     VisibleWhenProperty = "fixing",
     VisibleWhenValue = "limited"
 )]
@@ -115,7 +115,7 @@ namespace NFMWorld.Gamemode.Pvp;
 
 internal static class PvpRules
 {
-    public static int FixesPerHoop(IReadOnlyDictionary<string, object>? config)
+    public static int FixLimit(IReadOnlyDictionary<string, object>? config)
         => config?.GetValueOrDefault("fixing")?.ToString() switch
         {
             "limited" => int.TryParse(config?.GetValueOrDefault("fix_limit")?.ToString(), out var limit)
@@ -158,7 +158,7 @@ public class PvpGamemode : PluginGamemode
     private bool _survivalFinish;
 
     private RaceConstraint _constraint = RaceConstraint.Both;
-    private int _fixesPerHoop;
+    private int _fixLimit;
     private int[] _hoopContacts = [];
     private int[] _respawnTicks = [];
 
@@ -223,9 +223,8 @@ public class PvpGamemode : PluginGamemode
                                         || _constraint.Wasting
                                         || Config?.GetValueOrDefault("ghost_racing") is not "on";
         CurrentStage.Nlaps = PvpRules.Laps(CurrentStage, _constraint, Config);
-        _fixesPerHoop = PvpRules.FixesPerHoop(Config);
-        for (var i = 0; i < CurrentStage.FixHoops.Count; i++)
-            CurrentStage.SetFixHoopActive(i, _fixesPerHoop != 0);
+        _fixLimit = PvpRules.FixLimit(Config);
+        SetFixHoopsActive(_fixLimit != 0);
         _hoopContacts = new int[Players.Count];
         Array.Fill(_hoopContacts, -1);
         _respawnTicks = new int[Players.Count];
@@ -251,10 +250,15 @@ public class PvpGamemode : PluginGamemode
 
     public override void End()
     {
-        for (var i = 0; i < CurrentStage.FixHoops.Count; i++)
-            CurrentStage.SetFixHoopActive(i, true);
+        SetFixHoopsActive(true);
         CurrentStage.Nlaps = CurrentStage.StageLoader.nlaps;
         base.End();
+    }
+
+    private void SetFixHoopsActive(bool active)
+    {
+        for (var i = 0; i < CurrentStage.FixHoops.Count; i++)
+            CurrentStage.SetFixHoopActive(i, active);
     }
 
     public override void Reset()
@@ -297,14 +301,14 @@ public class PvpGamemode : PluginGamemode
 
     private void TickFixHoop(ClientSidePlayer player, BackendCar car)
     {
-        if (_fixesPerHoop < 0)
+        if (_fixLimit < 0)
         {
             FixHoopHelper.HandleFixHoops(CurrentStage, car);
 
             return;
         }
 
-        if (_fixesPerHoop == 0 || !Owns(player) || car.HasLeftRace)
+        if (_fixLimit == 0 || !Owns(player) || car.HasLeftRace)
             return;
         var hoop = FixHoopHelper.FindFixHoop(CurrentStage, car.Position);
         var previous = _hoopContacts[player.Index];
@@ -510,9 +514,8 @@ public class PvpGamemode : PluginGamemode
 
                 break;
             case FixHoopSnapshotEvent snapshot:
-                for (var i = 0; i < Math.Min(snapshot.Remaining.Length, CurrentStage.FixHoops.Count); i++)
-                    if (snapshot.Remaining[i] == 0)
-                        CurrentStage.SetFixHoopActive(i, false);
+                if (Array.IndexOf(snapshot.Remaining, 0) >= 0)
+                    SetFixHoopsActive(false);
                 Apply(TightPackSerializer.Deserialize<ServerToClientEvent>(snapshot.RaceState));
 
                 break;
@@ -520,10 +523,10 @@ public class PvpGamemode : PluginGamemode
                 if (Players[use.RacerSlot].Car is { } repairedCar)
                     repairedCar.Fix();
                 if (use.Remaining == 0)
-                    CurrentStage.SetFixHoopActive(use.Hoop, false);
+                    SetFixHoopsActive(false);
                 AnnounceRaceNotice(use.Remaining == 0
                     ? "Fix hoops have expired!"
-                    : $"Fix hoop uses left: {use.Remaining}");
+                    : $"Repairs left: {use.Remaining}");
 
                 break;
         }
@@ -611,7 +614,7 @@ public class PvpServerGamemode(
 
     private RaceConstraint _constraint = RaceConstraint.Both;
 
-    private int[] _remainingFixes = [];
+    private int? _remainingFixes;
     private int _winnerSlot = -1;
     private bool _wastedVictory;
     private bool _lastCarStanding;
@@ -629,9 +632,8 @@ public class PvpServerGamemode(
         _wallCountdownSeconds = CurrentStage.Walls.Enabled ? ConvergingWalls.From(Config).Minutes * 60 : 0;
         _nextWallWarning = 0;
         CurrentStage.Nlaps = PvpRules.Laps(CurrentStage, _constraint, Config);
-        var fixesPerHoop = PvpRules.FixesPerHoop(Config);
-        _remainingFixes = fixesPerHoop > 0 ? new int[CurrentStage.FixHoops.Count] : [];
-        Array.Fill(_remainingFixes, fixesPerHoop);
+        var fixLimit = PvpRules.FixLimit(Config);
+        _remainingFixes = fixLimit > 0 ? fixLimit : null;
         _winnerSlot = -1;
         _wastedVictory = false;
         _lastCarStanding = false;
@@ -661,8 +663,14 @@ public class PvpServerGamemode(
             );
         var payload = TightPackSerializer.Serialize(state);
 
-        return _remainingFixes.Length == 0 ? payload
-            : TightPackSerializer.Serialize<ServerToClientEvent>(new FixHoopSnapshotEvent(payload, _remainingFixes));
+        if (_remainingFixes is not { } remaining || CurrentStage.FixHoops.Count == 0)
+            return payload;
+
+        // Keep the existing per-hoop snapshot format for clients on the previous build.
+        var remainingByHoop = new int[CurrentStage.FixHoops.Count];
+        Array.Fill(remainingByHoop, remaining);
+
+        return TightPackSerializer.Serialize<ServerToClientEvent>(new FixHoopSnapshotEvent(payload, remainingByHoop));
     }
 
     public override void StartRace()
@@ -1026,7 +1034,7 @@ public class PvpServerGamemode(
 
     private void UseFixHoop(Guid sender, UseFixHoopEvent use)
     {
-        if ((uint)use.Hoop >= (uint)_remainingFixes.Length || _remainingFixes[use.Hoop] == 0)
+        if (_remainingFixes is not { } remaining || remaining <= 0 || (uint)use.Hoop >= (uint)CurrentStage.FixHoops.Count)
             return;
         var racer = OwnedRacer(sender, use.RacerSlot);
 
@@ -1039,7 +1047,7 @@ public class PvpServerGamemode(
             return;
 
         info.NextFixTick = _serverTick + GamemodeUtils.ServerTps / 2;
-        var remaining = --_remainingFixes[use.Hoop];
+        _remainingFixes = --remaining;
         BroadcastEvent<ServerToClientEvent>(new FixHoopUsedEvent(use.RacerSlot, use.Hoop, remaining));
     }
 

@@ -4,6 +4,7 @@ using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI;
+using NFMWorld.UI.Components;
 using NFMWorld.UI.Routes;
 using NFMWorld.UI.ViewModels;
 using NFMWorldLibrary;
@@ -51,7 +52,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private string _appliedMenuMusic;
     private bool _appliedRemasteredMusic;
     private (string Host, ushort Port, bool Insecure)? _lobbyAfterSignIn;
-    private CancellationTokenSource? _discordLogin;
+    private readonly AccountDialog _account = new();
     private bool _warnedDeletion;
     private bool _shownEarlyBuildWarning;
 
@@ -107,7 +108,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
                         Rocket: OnRocketClicked,
                         Unavailable: _ => GameSparker.MessageWindow.ShowMessage("Info", "This feature is currently unavailable."),
                         Replays: OpenReplays,
-                        Account: AccountView.Show,
+                        Account: _account.Open,
                         Multiplayer: OnMultiplayerClicked,
                         MyContent: OpenMyContent,
                         CheckForUpdates: GameSparker.CheckForDesktopUpdates
@@ -115,21 +116,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
                     logo,
                     GameSparker.ExeVersion
                 ),
-                AccountView.Build(
-                    new AccountView.Actions(
-                        SignIn: OnSignIn,
-                        Register: OnRegister,
-                        SignOut: OnSignOut,
-                        Close: CloseAccount,
-                        ManageAccount: OnManageAccount,
-                        Discord: OnDiscordSignIn
-                    ),
-                    () => GameSparker.AccountManager.LoggedIn,
-                    () => GameSparker.AccountManager.ActiveAccount?.Username ?? "",
-                    () => GameSparker.AccountManager.ActiveAccount?.DeletionPendingUntil is { } d
-                        ? d.UtcDateTime.ToString("yyyy-MM-dd")
-                        : ""
-                )
+                _account.Build(CloseAccount)
             ]
         ),
         () => _garage!.BuildUi(),
@@ -139,79 +126,17 @@ public class MainMenuPhase : BaseStageRenderingPhase
         () => _myContent!.BuildUi()
     );
 
-    private void OnSignIn(string username, string password)
-    {
-        AccountView.SetBusy();
-        _ = SignInAsync(username, password);
-    }
-
-    private async Task SignInAsync(string username, string password)
-    {
-        var result = await GameSparker.AccountManager.LogInToLocalAccount(username, password);
-        AccountView.SetStatus(result.Success ? "Signed in." : "!" + result.Message, isError: !result.Success);
-        if (result.Success)
-            AccountView.Hide();
-    }
-
-    private void OnRegister()
-    {
-        var result = GameSparker.AccountManager.OpenRegistration();
-        AccountView.SetStatus((result.Success ? "" : "!") + result.Message, isError: !result.Success);
-    }
-
-    private void OnDiscordSignIn()
-    {
-        if (_discordLogin is not null)
-            return;
-
-        var login = _discordLogin = new CancellationTokenSource();
-        AccountView.SetBusy("Opening your browser...");
-        _ = DiscordSignInAsync(login);
-    }
-
-    private async Task DiscordSignInAsync(CancellationTokenSource login)
-    {
-        var result = await GameSparker.AccountManager.LogInWithDiscordAsync(
-            code => AccountView.SetBusy($"Finish signing in with Discord in your browser. The page should show {code}."),
-            login.Token
-        );
-        var cancelled = login.IsCancellationRequested;
-
-        _discordLogin = null;
-        login.Dispose();
-        AccountView.SetStatus(
-            cancelled ? "" : result.Success ? "Signed in." : "!" + result.Message,
-            isError: !cancelled && !result.Success
-        );
-
-        if (result.Success)
-            AccountView.Hide();
-    }
-
-    private void OnManageAccount()
-    {
-        var result = GameSparker.AccountManager.OpenAccountSecurity();
-        AccountView.SetStatus((result.Success ? "" : "!") + result.Message, isError: !result.Success);
-    }
-
     private void CloseAccount()
     {
-        _discordLogin?.Cancel();
         _lobbyAfterSignIn = null;
-        AccountView.Hide();
+        _account.Close();
     }
 
     public void RequireLobbySignIn(string host, ushort port, bool insecure)
     {
         _lobbyAfterSignIn = (host, port, insecure);
-        AccountView.Show();
-        AccountView.SetStatus("Sign in to play multiplayer. New accounts can be registered in your browser.", isError: false);
-    }
-
-    private void OnSignOut()
-    {
-        GameSparker.AccountManager.LogOut();
-        AccountView.Hide();
+        _account.Open();
+        _account.SetStatus("Sign in to play multiplayer. New accounts can be registered in your browser.");
     }
 
     public override void Enter()
@@ -351,7 +276,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
             CloseReplays();
             CloseMyContent();
             StopAttractDrive();
-            _discordLogin?.Cancel();
+            _account.Close();
             GameSparker.AccountManager.ActiveAccountChanged -= OnActiveAccountChanged;
             (_logo as IDisposable)?.Dispose();
         }
@@ -614,7 +539,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
             && _garage is null
             && !_replaysOpen.Value
             && !_myContentOpen.Value
-            && !AccountView.IsOpen
+            && !_account.IsOpen
             && !MainMenuView.HasBlockingOverlay)
         {
             WarnIfDeletionPending();
@@ -773,7 +698,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
 
     public void NavigationKeyRepeated(Key key)
     {
-        if (EnableUiInput && _garage is null && _replays is null && _myContent is null && !AccountView.IsOpen)
+        if (EnableUiInput && _garage is null && _replays is null && _myContent is null && !_account.IsOpen)
             MainMenuView.KeyPressed(key);
     }
 
@@ -821,7 +746,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
             return;
         }
 
-        if (AccountView.IsOpen)
+        if (_account.IsOpen)
         {
             if (!imguiWantsKeyboard && key == Key.Escape)
                 CloseAccount();

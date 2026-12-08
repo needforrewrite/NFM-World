@@ -647,6 +647,7 @@ public partial class StageEditorPhase : BasePhase
 
     public override void Exit()
     {
+        _publish.CancelSignIn();
         base.Exit();
         _isOpen = false;
         StopMusicPreview(notify: false);

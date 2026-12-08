@@ -7,12 +7,12 @@ using SignalsDotnet;
 namespace NFMWorld.UI.Routes;
 
 /// <summary>
-/// Sign in / create account, shown over the main menu.
+/// Sign in and manage an Archive account.
 ///
 /// The fields and status are signals local to the view, so typing re-renders nothing but the
 /// field it changes; the async calls run through the actions the phase supplies.
 /// </summary>
-public static class AccountView
+public sealed class AccountView
 {
     public sealed record Actions(
         Action<string, string> SignIn,
@@ -23,53 +23,46 @@ public static class AccountView
         Action Discord
     );
 
-    private static readonly Signal<bool> Open = new(false);
-    private static readonly Signal<string> Username = new("");
-    private static readonly Signal<string> Password = new("");
-    private static readonly Signal<string> Status = new("");
-    private static readonly Signal<bool> Busy = new(false);
+    private readonly Signal<bool> Open = new(false);
+    private readonly Signal<string> Username = new("");
+    private readonly Signal<string> Password = new("");
+    private readonly Signal<string> Status = new("");
+    private readonly Signal<bool> Busy = new(false);
 
     private static readonly Color MenuBlue = new(128, 170, 255);
     private static readonly Color ErrorRed = new(255, 140, 140);
 
-    public static bool IsOpen => Open.Value;
+    public bool IsOpen => Open.Value;
 
-    public static void Show()
+    public void Show()
     {
         Status.Value = "";
         Password.Value = "";
         Open.Value = true;
     }
 
-    public static void Hide()
+    public void Hide()
     {
         Open.Value = false;
         Password.Value = "";
         Status.Value = "";
-    }
-
-    /// <summary>Called by the phase when a request finishes.</summary>
-    public static void SetStatus(string message, bool isError)
-    {
-        Status.Value = message;
         Busy.Value = false;
     }
 
-    public static void SetBusy(string message = "")
+    /// <summary>Called by the phase when a request finishes.</summary>
+    public void SetStatus(string message, bool isError)
+    {
+        Status.Value = isError ? "!" + message : message;
+        Busy.Value = false;
+    }
+
+    public void SetBusy(string message = "")
     {
         Busy.Value = true;
         Status.Value = message;
     }
 
-    public static void Reset()
-    {
-        Open.Value = false;
-        Password.Value = "";
-        Status.Value = "";
-        Busy.Value = false;
-    }
-
-    public static Node Build(Actions actions, Func<bool> signedIn, Func<string> username, Func<string> deletionNotice)
+    public Node Build(Actions actions, Func<bool> signedIn, Func<string> username, Func<string> deletionNotice)
     {
         return Sx.Show(
             when: () => Open.Value,
@@ -77,7 +70,7 @@ public static class AccountView
         );
     }
 
-    private static Node Card(Actions actions, Func<bool> signedIn, Func<string> username, Func<string> deletionNotice)
+    private Node Card(Actions actions, Func<bool> signedIn, Func<string> username, Func<string> deletionNotice)
     {
         var navigation = new KeyboardNavigation();
         KeyboardScope? root = null;
@@ -233,15 +226,14 @@ public static class AccountView
         return root;
     }
 
-    private static void Submit(Actions actions)
+    private void Submit(Actions actions)
     {
         if (Busy.Value)
             return;
 
         if (string.IsNullOrWhiteSpace(Username.Value) || string.IsNullOrWhiteSpace(Password.Value))
         {
-            SetStatus("!Enter a username and password.", isError: true);
-            Busy.Value = false;
+            SetStatus("Enter a username and password.", isError: true);
 
             return;
         }

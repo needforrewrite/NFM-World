@@ -9,13 +9,17 @@ namespace NFMWorld.UI.Components;
 
 public sealed class ClassicHud(IHudData race) : Component
 {
+    private const float ArrowSwitchDuration = 0.15f;
+
     private IImage? _damage = HudImages.TryLoad("data/images/damage.hud.svg", SnapMultiplier(), 225);
     private IImage? _power = HudImages.TryLoad("data/images/power.hud.svg", SnapMultiplier(), 225);
     private Color3 _svgSnap = World.Snap;
     private long _lastFrame = Stopwatch.GetTimestamp();
     private float _clock;
     private float _arrowAngle;
+    private float _arrowSwitchTimeRemaining;
     private bool _hadArrow;
+    private int? _arrowTargetPlayerIndex;
 
     private IHudData Race => race;
 
@@ -341,10 +345,34 @@ public sealed class ClassicHud(IHudData race) : Component
             return;
         }
 
-        if (!_hadArrow)
-            _arrowAngle = target;
+        var targetPlayerIndex = Race.ArrowTargetPlayerIndex;
+        var targetChanged = targetPlayerIndex.HasValue && targetPlayerIndex != _arrowTargetPlayerIndex;
+
+        if (!_hadArrow || targetChanged)
+        {
+            if (_hadArrow && _arrowTargetPlayerIndex.HasValue && !Race.ArrowLocked)
+                _arrowSwitchTimeRemaining = ArrowSwitchDuration;
+            else
+            {
+                _arrowAngle = target;
+                _arrowSwitchTimeRemaining = 0;
+            }
+        }
+
         _hadArrow = true;
-        _arrowAngle += Math.Clamp(target - _arrowAngle, -300 * dt, 300 * dt);
+        _arrowTargetPlayerIndex = targetPlayerIndex;
+
+        if (targetPlayerIndex.HasValue && !Race.ArrowLocked && _arrowSwitchTimeRemaining > 0.0001f)
+        {
+            _arrowAngle = float.Lerp(_arrowAngle, target, Math.Min(dt / _arrowSwitchTimeRemaining, 1));
+            _arrowSwitchTimeRemaining = Math.Max(0, _arrowSwitchTimeRemaining - dt);
+        }
+        else
+        {
+            _arrowSwitchTimeRemaining = 0;
+            _arrowAngle += Math.Clamp(target - _arrowAngle, -300 * dt, 300 * dt);
+        }
+
         var center = position.X + size.X / 2;
         var top = position.Y;
         if (Race.ArrowAtCars)

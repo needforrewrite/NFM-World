@@ -385,6 +385,7 @@ public class ModelEditorPhase : BasePhase
 
     public override void Exit()
     {
+        _view?.CancelPublishSignIn();
         _modelLoadGeneration++;
         base.Exit();
 
