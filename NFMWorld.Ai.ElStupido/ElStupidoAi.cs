@@ -12,6 +12,8 @@ using NFMWorldLibrary.Util;
 
 namespace NFMWorld.Ai.ElStupido;
 
+//
+
 /// <summary>
 /// Port of <c>data/ais/el_stupido.luau</c>.
 /// </summary>
