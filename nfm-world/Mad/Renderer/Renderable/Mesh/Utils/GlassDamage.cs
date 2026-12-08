@@ -1,11 +1,12 @@
+using System.Collections.Immutable;
 using NFMWorldLibrary.Rad;
 
 namespace NFMWorld;
 
 /// <summary>
-/// Shards a car's window polygons as its damage fraction rises. The shards keep their perimeter
-/// vertices anchored to the frame. Visual-only state: the pristine polygons are rebuilt from
-/// <see cref="Mesh.OriginalPolys"/> when the car is repaired.
+/// Shards a car's window polygons as its damage fraction rises. A hidden outline polygon follows the
+/// body deformation, so rebuilt shards stay attached to the deforming window frame. Visual-only state:
+/// the pristine polygons are rebuilt from <see cref="Mesh.OriginalPolys"/> when the car is repaired.
 /// </summary>
 internal sealed class GlassDamage
 {
@@ -42,7 +43,7 @@ internal sealed class GlassDamage
                 )
             );
 
-            maxPolys += GlassShatter.MaxPolygonCount(source) - 1;
+            maxPolys += GlassShatter.MaxPolygonCount(source);
         }
 
         MaxPolyCount = maxPolys;
@@ -64,7 +65,23 @@ internal sealed class GlassDamage
                 continue;
 
             window.Stage = stage;
-            Replace(window, GlassShatter.Build(window.Source, stage, window.Seed));
+            window.TrackerPoints ??= window.PointsInMesh[0];
+
+            var output = GlassShatter.Build(CurrentSource(window), stage, window.Seed);
+            var hasTracker = stage >= 2;
+
+            // The stage-1 pane becomes the outline carrier; from stage 2 it is replaced by a hidden
+            // tracker so the same point array is never deformed twice in one hit.
+            if (stage == 1 && output.Length > 0)
+                window.TrackerPoints = output[0].Points;
+
+            var replacement = new Rad3dPoly[output.Length + (hasTracker ? 1 : 0)];
+            output.CopyTo(replacement, 0);
+
+            if (hasTracker)
+                replacement[^1] = TrackerPoly(window);
+
+            Replace(window, replacement);
             changed = true;
         }
 
@@ -77,9 +94,47 @@ internal sealed class GlassDamage
         foreach (var window in _windows)
         {
             window.Stage = 0;
+            window.TrackerPoints = null;
             window.PointsInMesh = [_visual.Mesh.Polys[window.OriginalIndex].Points];
         }
     }
+
+    private static Rad3dPoly CurrentSource(Window window)
+    {
+        var points = window.TrackerPoints!;
+        var centroid = Vector3.Zero;
+
+        foreach (var point in points)
+            centroid += point;
+
+        centroid /= points.Length;
+
+        return new Rad3dPoly(
+            window.Source.Color,
+            window.Source.ColNum,
+            window.Source.PolyType,
+            window.Source.LineType,
+            window.Source.DecalOffset,
+            points,
+            window.Source.Triangles,
+            centroid,
+            window.Source.Normal
+        );
+    }
+
+    // Invisible polygon that carries the window outline through body deformation. No triangles and
+    // no LineType means nothing renders, but MeshDamage still moves its points with the body.
+    private static Rad3dPoly TrackerPoly(Window window) => new(
+        window.Source.Color,
+        window.Source.ColNum,
+        PolyType.Glass,
+        null,
+        window.Source.DecalOffset,
+        window.TrackerPoints!,
+        ImmutableArray<uint>.Empty,
+        window.Source.Centroid,
+        window.Source.Normal
+    );
 
     private void Replace(Window window, Rad3dPoly[] replacement)
     {
@@ -146,6 +201,7 @@ internal sealed class GlassDamage
         public required int OriginalIndex;
         public required Rad3dPoly Source;
         public required Vector3[][] PointsInMesh;
+        public Vector3[]? TrackerPoints;
         public required int Seed;
         public required float CrackAt;
         public required float ShatterAt;

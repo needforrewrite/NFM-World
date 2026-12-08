@@ -575,9 +575,11 @@ from `PhysicsController.GameTick`. Two ship:
 ## Car damage visuals
 
 - `MeshDamage` (`nfm-world/Mad/Renderer/Renderable/Mesh/Utils/`) deforms a car's mesh on collision events and
-  darkens body polygons through `CarVisual.Bfase`. Deformation is strongest at the contacting wheel and
-  falls off toward the edge of the car's damage radius (`HitStrength`, 0.45–1.3×), with 19/14 scales and a
-  24-unit clamp so extreme impacts cannot invert a panel. Glass is excluded, so cracked windows stay rigid.
+  darkens body polygons through `CarVisual.Bfase`. The dent is capped to 35% of the model's bounding radius
+  (never the full `Clrad`, which covers whole custom cars), falls off smoothly from 1.25× at the contacting
+  wheel to 0.10× at that radius, varies only 0.75–1.25× per vertex, and the per-hit step is capped at 20%
+  of the radius. Glass deforms with the body; a hidden outline polygon (`GlassDamage`'s tracker) carries
+  the deformed window frame so rebuilt shards stay attached.
 - Roof squash uses the same orientation test as `CarPhysics.Regy` — exactly one axis flipped — and runs only
   when a point actually moved, so an upright landing no longer chips the car. A missing `msquash` stat falls
   back to 7, and each pass is bounded by the remaining `msquash` budget.

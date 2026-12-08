@@ -27,7 +27,15 @@ Roof squash (`MeshDamage.DamageY`) must test `flipXy * flipZy == -1`, matching `
 missing `msquash` parses as `int.MinValue`, so the visual falls back to 7 and bounds each pass by the
 remaining `msquash` budget. Chips and `Bfase` are only touched when a point actually moved.
 
-Body deformation is localized around the wheel that took the hit: `HitStrength` scales each point from
-1.3× at the contact down to 0.45× at the edge of `Clrad`, and the axis scales are 19 (X/Z) and 14
-(roof). A 24-unit per-hit clamp only stops extreme impacts from inverting a panel. Glass is excluded
-from that deformation so the fragments stay welded to their frame.
+Body deformation is localized around the wheel that took the hit. `VisualRadius` caps the dent at 35% of
+the model's bounding radius, because `Clrad` is a collision stat and can cover the whole car on custom
+models (that made every hit a model-wide shear). `HitStrength` falls off quadratically from 1.25× at the
+contact to 0.10× at that radius, the per-vertex random variation is only 0.75–1.25×, and the per-hit
+step is capped at 20% of the radius (plus the 24-unit absolute clamp).
+
+Glass is **not** excluded from deformation. `GlassDamage` keeps one hidden outline polygon (no triangles,
+no `LineType`, so it never renders) whose points are the current window frame; `MeshDamage` deforms it
+like any other polygon. Shards are rebuilt from that outline at each stage, so they stay attached to a
+warped body instead of hanging at their pristine position. The stage-1 pane itself is the outline
+carrier; from stage 2 the hidden tracker takes over, and the same point array is never deformed twice in
+one hit.
