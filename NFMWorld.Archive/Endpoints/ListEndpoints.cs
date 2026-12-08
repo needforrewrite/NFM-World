@@ -354,7 +354,7 @@ public static class ListEndpoints
         }
 
         var removed = await db.AssetListEntries
-            .Where(entry => entry.ListId == list.Id && entry.AssetId == assetId && entry.StockHash == stockHash)
+            .Where(entry => entry.ListId == list.Id).MatchingAsset(db, assetId, stockHash)
             .ExecuteDeleteAsync(ct);
 
         if (removed > 0)
@@ -383,12 +383,8 @@ public static class ListEndpoints
 
         var entry = await db.AssetListEntries.Include(entry => entry.List)
             .Include(entry => entry.Asset).Include(entry => entry.StockAsset)
-            .FirstOrDefaultAsync(
-                entry => entry.List.PublicId == publicId
-                         && entry.AssetId == assetId
-                         && entry.StockHash == stockHash,
-                ct
-            );
+            .Where(entry => entry.List.PublicId == publicId).MatchingAsset(db, assetId, stockHash)
+            .FirstOrDefaultAsync(ct);
 
         if (entry is null)
             return Results.NotFound();

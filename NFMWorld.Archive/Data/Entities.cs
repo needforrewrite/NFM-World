@@ -495,6 +495,7 @@ public sealed class StockAsset
     public long SizeBytes { get; set; }
     public bool IsListed { get; set; } = true;
     public bool IsShipped { get; set; } = true;
+    public bool IsCurrentVersion { get; set; } = true;
 }
 
 public sealed class Clan

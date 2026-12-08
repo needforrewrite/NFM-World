@@ -246,7 +246,12 @@ public sealed class ArchiveDbContext(
             }
         );
 
-        model.Entity<StockAsset>().HasKey(asset => asset.ContentHash);
+        model.Entity<StockAsset>(e =>
+            {
+                e.HasKey(asset => asset.ContentHash);
+                e.HasIndex(asset => new { asset.Type, asset.GameId, asset.IsCurrentVersion });
+            }
+        );
 
         model.Entity<GameplayKey>(e =>
             {

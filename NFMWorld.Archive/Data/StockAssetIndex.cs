@@ -70,6 +70,7 @@ public static class StockAssetIndex
         var hashes = entries.Select(entry => entry.Hash).Distinct().ToArray();
         var found = await db.StockAssets.Where(asset => hashes.Contains(asset.ContentHash))
             .ToDictionaryAsync(asset => asset.ContentHash, ct);
+        var currentStageHashes = new Dictionary<string, string>(StringComparer.Ordinal);
         var added = 0;
 
         foreach (var entry in entries.DistinctBy(entry => entry.Hash))
@@ -78,6 +79,9 @@ public static class StockAssetIndex
                 || !ContentHashes.TryResolve(entry.Hash, out var hash)
                 || entry.Hash != hash)
                 continue;
+
+            if (entry.Kind == AssetKind.Stage)
+                currentStageHashes.TryAdd(entry.Id, hash);
 
             var existing = found.GetValueOrDefault(hash);
 
@@ -111,15 +115,61 @@ public static class StockAssetIndex
             added++;
         }
 
-        if (shippedStageIds is not null)
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+        if (shippedStageIds is not null || currentStageHashes.Count > 0)
         {
-            var stages = await db.StockAssets.Where(asset => asset.Type == AssetType.Stage).ToListAsync(ct);
+            await db.StockAssets.Where(asset => asset.Type == AssetType.Stage).LoadAsync(ct);
+            var stages = db.StockAssets.Local.Where(asset => asset.Type == AssetType.Stage).ToArray();
+            var replacements = new Dictionary<string, string>(StringComparer.Ordinal);
+
             foreach (var stage in stages)
-                stage.IsShipped = shippedStageIds.Contains(stage.GameId);
+            {
+                if (shippedStageIds is not null)
+                    stage.IsShipped = shippedStageIds.Contains(stage.GameId);
+
+                if (!currentStageHashes.TryGetValue(stage.GameId, out var currentHash))
+                    continue;
+
+                stage.IsCurrentVersion = stage.ContentHash == currentHash;
+                if (stage.IsShipped && !stage.IsCurrentVersion)
+                    replacements.Add(stage.ContentHash, currentHash);
+            }
+
+            if (replacements.Count > 0)
+                await UpdateStageListMembersAsync(db, replacements, ct);
         }
 
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         return added;
+    }
+
+    private static async Task UpdateStageListMembersAsync(
+        ArchiveDbContext db,
+        Dictionary<string, string> replacements,
+        CancellationToken ct
+    )
+    {
+        var hashes = replacements.Keys.Concat(replacements.Values).Distinct().ToArray();
+        var entries = await db.AssetListEntries.Include(entry => entry.List)
+            .Where(entry => entry.StockHash != null && hashes.Contains(entry.StockHash))
+            .OrderBy(entry => entry.Position).ThenBy(entry => entry.Id)
+            .ToListAsync(ct);
+        var groups = entries.GroupBy(entry => (entry.ListId,
+            Hash: replacements.GetValueOrDefault(entry.StockHash!, entry.StockHash!))).ToArray();
+
+        // Drop duplicate memberships before changing the surviving entry's unique list/hash pair.
+        db.AssetListEntries.RemoveRange(groups.SelectMany(group => group.Skip(1)));
+        await db.SaveChangesAsync(ct);
+
+        foreach (var group in groups)
+        {
+            var entry = group.First();
+            if (entry.StockHash != group.Key.Hash || group.Count() > 1)
+                entry.List.UpdatedAt = DateTimeOffset.UtcNow;
+            entry.StockHash = group.Key.Hash;
+        }
     }
 }

@@ -16,7 +16,7 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208130000_AssetRevisions";
+    public override string LastMigrationId => "20261209100000_CurrentStockStageVersions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -869,6 +869,8 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 .IsRequired()
                 .HasColumnType("TEXT");
 
+                b.Property<bool>("IsCurrentVersion").HasColumnType("INTEGER");
+
                 b.Property<bool>("IsListed")
                 .HasColumnType("INTEGER");
 
@@ -890,6 +892,8 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 .HasColumnType("INTEGER");
 
                 b.HasKey("ContentHash");
+
+                b.HasIndex("Type", "GameId", "IsCurrentVersion");
 
                 b.ToTable("StockAssets");
             }

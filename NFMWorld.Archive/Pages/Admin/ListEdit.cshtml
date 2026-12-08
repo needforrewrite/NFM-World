@@ -47,7 +47,7 @@
 else
 {
     <div class="overflow-auto">
-        <table>
+        <table class="list-members">
             <thead>
                 <tr>
                     <th scope="col">#</th><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Listed</th>
@@ -85,16 +85,19 @@ else
                             <td>
                                 @if (member.Type == stageType)
                                 {
-                                    <details>
+                                    var lapCountId = $"lap-count-{member.EntryId}";
+                                    var lapHintId = $"{lapCountId}-hint";
+                                    <details class="list-stage-settings">
                                         <summary>Edit stage settings</summary>
                                         <form method="post" asp-page-handler="StageSettings" asp-route-query="@Model.Query"
                                               asp-route-source="@Model.Source" class="archive-form">
                                             <input type="hidden" name="entryId" value="@member.EntryId" />
-                                            <label>Lap count
-                                                <input type="number" name="lapCount" value="@member.LapCount" min="1" max="@byte.MaxValue"
-                                                       step="1" placeholder="Stage default" />
-                                                <small>Leave blank to use the stage's lap count.</small>
-                                            </label>
+                                            <div class="list-stage-laps">
+                                                <label for="@lapCountId">Lap count</label>
+                                                <input id="@lapCountId" type="number" name="lapCount" value="@member.LapCount" min="1"
+                                                       max="@byte.MaxValue" step="1" placeholder="Stage default" aria-describedby="@lapHintId" />
+                                                <small id="@lapHintId">Leave blank to use the stage's lap count.</small>
+                                            </div>
                                             <label>
                                                 <input type="checkbox" name="disableSpecialStageProperties" value="true"
                                                        checked="@member.DisableSpecialStageProperties" />

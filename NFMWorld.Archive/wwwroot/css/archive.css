@@ -622,6 +622,36 @@ tbody tr:last-child :is(td, th) {
     margin-bottom: 0;
 }
 
+.list-members tr:has(.list-stage-settings[open]) > td {
+    vertical-align: top;
+}
+
+.list-stage-settings {
+    inline-size: max-content;
+    max-inline-size: 19rem;
+    margin-bottom: 0;
+}
+
+.list-stage-settings > summary {
+    display: flex;
+    align-items: center;
+    inline-size: fit-content;
+}
+
+.list-stage-laps {
+    display: grid;
+    gap: 0.3rem;
+}
+
+.list-stage-laps input {
+    max-inline-size: 10rem;
+}
+
+.list-stage-laps small,
+.list-stage-settings button {
+    margin: 0;
+}
+
 .administration-comments {
     margin-top: 1rem;
 }

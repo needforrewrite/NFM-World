@@ -279,8 +279,14 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
 
         var memberIds = Members.Where(member => member.AssetId.HasValue).Select(member => member.AssetId!.Value).ToArray();
         var stockHashes = Members.Where(member => member.StockHash is not null).Select(member => member.StockHash!).ToArray();
+        var stockStageIds = Members.Where(member => member.Type == nameof(AssetType.Stage) && member.StockGameId is not null)
+            .Select(member => member.StockGameId!).ToArray();
         var uploads = Db.Assets.Listed().Where(asset => !memberIds.Contains(asset.Id));
-        var stock = Db.StockAssets.Where(asset => asset.IsListed && !stockHashes.Contains(asset.ContentHash));
+        var stock = Db.StockAssets.SelectableStock().Where(asset => !stockHashes.Contains(asset.ContentHash)
+                                                                    && (asset.Type != AssetType.Stage
+                                                                        || !stockStageIds
+                                                                        .Contains(asset.GameId))
+        );
 
         if (List.Kind is { } kind)
         {

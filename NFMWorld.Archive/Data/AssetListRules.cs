@@ -67,6 +67,32 @@ public static class AssetListRules
                                           || entry.Asset.ReviewStatus == AssetReviewStatus.Legacy))
         );
 
+    public static IQueryable<StockAsset> SelectableStock(this IQueryable<StockAsset> assets)
+        => assets.Where(asset => asset.IsListed
+                                 && (asset.Type != AssetType.Stage
+                                     || asset.IsShipped && asset.IsCurrentVersion)
+        );
+
+    public static IQueryable<AssetListEntry> MatchingAsset(
+        this IQueryable<AssetListEntry> entries,
+        ArchiveDbContext db,
+        int? assetId,
+        string? stockHash
+    )
+    {
+        if (stockHash is null)
+            return entries.Where(entry => entry.AssetId == assetId && entry.StockHash == null);
+
+        var stageIds = db.StockAssets.Where(asset => asset.Type == AssetType.Stage && asset.ContentHash == stockHash)
+            .Select(asset => asset.GameId);
+
+        return entries.Where(entry => entry.StockHash == stockHash
+                                      || entry.StockAsset != null
+                                      && entry.StockAsset.Type == AssetType.Stage
+                                      && stageIds.Contains(entry.StockAsset.GameId)
+        );
+    }
+
     public static IQueryable<PublicListMember> DescribePublicMembers(this IQueryable<AssetListEntry> entries)
         => entries.PublicMembers().OrderBy(entry => entry.Position).ThenBy(entry => entry.Id)
             .Select(entry => new PublicListMember(
@@ -125,11 +151,26 @@ public static class AssetListRules
         if ((assetId is null) == (stockHash is null))
             return "Choose one asset to add.";
 
-        var type = stockHash is not null
-            ? await db.StockAssets.Where(asset => asset.ContentHash == stockHash && asset.IsListed)
-                .Select(asset => (AssetType?)asset.Type).FirstOrDefaultAsync(ct)
-            : await db.Assets.Listed().Where(asset => asset.Id == assetId)
+        AssetType? type;
+
+        if (stockHash is not null)
+        {
+            var requested = await db.StockAssets.AsNoTracking().FirstOrDefaultAsync(asset => asset.ContentHash == stockHash, ct);
+            var selectable = db.StockAssets.SelectableStock();
+            var current = requested?.Type == AssetType.Stage
+                ? await selectable.FirstOrDefaultAsync(
+                    asset => asset.Type == AssetType.Stage && asset.GameId == requested.GameId,
+                    ct
+                )
+                : await selectable.FirstOrDefaultAsync(asset => asset.ContentHash == stockHash, ct);
+            type = current?.Type;
+            stockHash = current?.ContentHash;
+        }
+        else
+        {
+            type = await db.Assets.Listed().Where(asset => asset.Id == assetId)
                 .Select(asset => (AssetType?)asset.Type).FirstOrDefaultAsync(ct);
+        }
 
         if (type is null)
             return "Only a publicly listed asset can join a list.";
@@ -138,7 +179,7 @@ public static class AssetListRules
 
         var members = db.AssetListEntries.Where(entry => entry.ListId == list.Id);
 
-        if (await members.AnyAsync(entry => entry.AssetId == assetId && entry.StockHash == stockHash, ct))
+        if (await members.MatchingAsset(db, assetId, stockHash).AnyAsync(ct))
             return null;
 
         var position = await members.Select(entry => (int?)entry.Position).MaxAsync(ct) ?? -1;

@@ -178,6 +178,59 @@ public class AssetListTests
     }
 
     [TestMethod]
+    public async Task ReindexingAStockStageKeepsOneListEntryAndPreservesItsSettings()
+    {
+        using var factory = new ArchiveAppFactory();
+        var (client, _) = await SignedInClient(factory, "revisionadmin", UserRole.Admin);
+        using var admin = client;
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+        const string gameId = "nfm2/versioned-stage";
+        var original = await storage.PutAsync(new byte[] { 1, 2 }, default);
+        var second = await storage.PutAsync(new byte[] { 2, 1 }, default);
+        var latestBytes = new byte[] { 2, 3 };
+        var latest = StockCatalog.HashOf(latestBytes);
+        await File.WriteAllBytesAsync(Path.Combine(storage.Root, latest), latestBytes);
+        foreach (var package in new[] { original, second })
+            db.StockAssets.Add(new StockAsset
+            {
+                ContentHash = package.Hash, GameId = gameId, Name = "Versioned stage", Type = AssetType.Stage,
+                StoragePath = package.RelativePath, SizeBytes = package.Size
+            });
+
+        var list = new AssetList
+        {
+            PublicId = "versioned-stage-list", Name = "Stage list", Kind = AssetType.Stage, IsPublic = true
+        };
+        var earliest = new AssetListEntry
+        {
+            StockHash = original.Hash, Position = 2, LapCount = 4, DisableSpecialStageProperties = true
+        };
+        list.Entries.Add(earliest);
+        list.Entries.Add(new AssetListEntry { StockHash = second.Hash, Position = 3 });
+        db.AssetLists.Add(list);
+        await db.SaveChangesAsync();
+
+        var manifest = new[] { new StockListing(gameId, AssetKind.Stage, "Versioned stage", latest) };
+        Assert.AreEqual(1, await StockAssetIndex.ImportAsync(db, storage, storage.Root, manifest, default));
+        Assert.AreEqual(0, await StockAssetIndex.ImportAsync(db, storage, storage.Root, manifest, default));
+        var current = await db.StockAssets.SelectableStock().SingleAsync();
+        Assert.AreEqual(latest, current.ContentHash);
+        Assert.AreEqual(3, await db.StockAssets.CountAsync());
+        Assert.IsTrue(storage.Exists(original.RelativePath));
+
+        using var addOld = await admin.PutAsync($"/api/lists/{list.PublicId}/stock/{original.Hash}", null);
+        Assert.AreEqual(HttpStatusCode.OK, addOld.StatusCode);
+        var entry = await db.AssetListEntries.AsNoTracking().SingleAsync();
+        Assert.AreEqual(earliest.Id, entry.Id);
+        Assert.AreEqual(2, entry.Position);
+        Assert.AreEqual(latest, entry.StockHash);
+        Assert.AreEqual(4, entry.LapCount);
+        Assert.IsTrue(entry.DisableSpecialStageProperties);
+    }
+
+    [TestMethod]
     [DataRow(UserRole.Admin)]
     [DataRow(UserRole.Moderator)]
     [DataRow(UserRole.User)]
