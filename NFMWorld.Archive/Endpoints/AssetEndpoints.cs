@@ -2,6 +2,7 @@
 using NFMWorld.Archive.Cache;
 using NFMWorld.Archive.Data;
 using NFMWorld.Archive.Validation;
+using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.Archive.Endpoints;
@@ -86,6 +87,31 @@ public static class AssetEndpoints
 
     public static void MapAssetEndpoints(this WebApplication app)
     {
+        app.MapPost(
+            "/assets/replacements",
+            async (string[] hashes, ArchiveDbContext db, CancellationToken ct) =>
+            {
+                if (hashes.Length > 128 || hashes.Any(hash => !ContentHashes.IsCanonical(hash)))
+                    return Results.BadRequest();
+
+                var requested = hashes.Select(ContentHashes.Normalize).ToHashSet(StringComparer.Ordinal);
+                var listed = db.Assets.Listed();
+                var replacements = await db.AssetRevisions
+                    .Where(revision => requested.Contains(revision.ContentHash)
+                                       && !listed.Any(asset => asset.ContentHash == revision.ContentHash)
+                    )
+                    .Join(
+                        listed.Where(asset => asset.Type == AssetType.Car || asset.Type == AssetType.Stage),
+                        revision => revision.AssetId,
+                        asset => asset.Id,
+                        (revision, asset) => new { Previous = revision.ContentHash, Latest = asset.ContentHash }
+                    )
+                    .ToDictionaryAsync(asset => asset.Previous, asset => asset.Latest, ct);
+
+                return Results.Ok(replacements);
+            }
+        ).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(16 * 1024));
+
         var assets = app.MapGroup("/assets").RequireCors(CorsPolicies.CrossOrigin);
         var requestLimit = new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(AssetUpload.MaxRequestBytes);
 
@@ -460,6 +486,7 @@ public static class AssetEndpoints
                 if (update.IsAiGenerated is not null && !isOwner && !user.IsAdmin)
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
 
+                var wasListed = asset.IsListed;
                 var changed = false;
 
                 if (update.Name is not null)
@@ -512,6 +539,8 @@ public static class AssetEndpoints
                 if (changed)
                 {
                     await db.SaveChangesAsync(ct);
+                    if (!wasListed)
+                        http.SignalPublishedAsset(asset);
                     // The edge holds the old 200 (and the old download name).
                     await http.PurgeAssetsAsync([asset.ContentHash]);
                 }
@@ -673,6 +702,7 @@ public static class AssetEndpoints
                 // authority, so the stale version must not survive to be promoted over it.
                 var stalePending = AssetUpload.DiscardPendingVersion(db, asset);
                 await db.SaveChangesAsync(ct);
+                http.SignalPublishedAsset(asset);
 
                 // Saved first, so the delete sees the row's new path and leaves the replacement alone.
                 await storage.DeleteIfUnreferencedAsync(previous, db, ct);
@@ -821,7 +851,22 @@ public static class AssetEndpoints
                 var path = asset?.StoragePath ?? stock?.StoragePath;
 
                 if (path is null)
-                    return Results.NotFound();
+                {
+                    var retainedPath = await RaceAssetEndpoints.FindRetainedPathAsync(db, hash.ToLowerInvariant(), ct);
+
+                    if (retainedPath is null || storage.OpenRead(retainedPath) is not { } retained)
+                        return Results.NotFound();
+
+                    http.Response.Headers.CacheControl = "no-store";
+                    http.Response.Headers["CDN-Cache-Control"] = "no-store";
+
+                    return Results.File(
+                        retained,
+                        "application/octet-stream",
+                        fileDownloadName: $"{hash}.radpack",
+                        enableRangeProcessing: true
+                    );
+                }
 
                 var stream = storage.OpenRead(path);
 

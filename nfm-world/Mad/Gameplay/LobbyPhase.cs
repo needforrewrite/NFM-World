@@ -383,6 +383,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                     _activeSessions = lobbyState.ActiveSessions
                         .Where(session => MultiplayerContentPolicy.IsAcceptedGamemode(session.Gamemode))
                         .ToList();
+                    if (_carsActive && lobbyState.ArchiveReplacements is { Count: > 0 } replacements)
+                        ApplyArchiveReplacements(replacements);
                     Publish();
                     RefreshCarPickerRestriction();
 
@@ -1265,20 +1267,20 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
     /// Loads the archive's published car lists in the background; each becomes a car-pool choice.
     /// The lobby is usable meanwhile, and the choices appear when the fetch lands.
     /// </summary>
-    private void RefreshCarListsIfStale()
+    private void RefreshCarListsIfStale(bool force = false)
     {
-        if (_carListsRefreshing || !MultiplayerCarLists.IsStale)
+        if (_carListsRefreshing || !force && !MultiplayerCarLists.IsStale)
             return;
 
         _carListsRefreshing = true;
-        _ = RefreshCarListsAsync();
+        _ = RefreshCarListsAsync(force);
     }
 
-    private async Task RefreshCarListsAsync()
+    private async Task RefreshCarListsAsync(bool force)
     {
         try
         {
-            if (await MultiplayerCarLists.RefreshAsync(GarageController.ContentClient, CancellationToken.None))
+            if (await MultiplayerCarLists.RefreshAsync(GarageController.ContentClient, CancellationToken.None, force))
             {
                 // Signals may only be written from the game thread; the fetch completed on the pool.
                 await LoadingWork.NextFrame;

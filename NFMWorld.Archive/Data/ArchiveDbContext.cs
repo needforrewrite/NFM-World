@@ -22,6 +22,8 @@ public sealed class ArchiveDbContext(
     public DbSet<DeviceLoginGrant> DeviceLoginGrants => Set<DeviceLoginGrant>();
     public DbSet<AuthAudit> AuthAudit => Set<AuthAudit>();
     public DbSet<Asset> Assets => Set<Asset>();
+    public DbSet<AssetRevision> AssetRevisions => Set<AssetRevision>();
+    public DbSet<RaceAssetLease> RaceAssetLeases => Set<RaceAssetLease>();
     public DbSet<SavedAsset> SavedAssets => Set<SavedAsset>();
     public DbSet<AssetVote> AssetVotes => Set<AssetVote>();
     public DbSet<AssetComment> AssetComments => Set<AssetComment>();
@@ -123,6 +125,19 @@ public sealed class ArchiveDbContext(
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<ArchiveSettings>().Property(setting => setting.Id).ValueGeneratedNever();
+        model.Entity<AssetRevision>(e =>
+            {
+                e.HasKey(revision => revision.ContentHash);
+                e.HasOne(revision => revision.Asset).WithMany().HasForeignKey(revision => revision.AssetId);
+            }
+        );
+        model.Entity<RaceAssetLease>(e =>
+            {
+                e.HasKey(lease => new { lease.MatchKey, lease.ContentHash });
+                e.HasIndex(lease => new { lease.ContentHash, lease.ExpiresAtUnixMs });
+                e.HasIndex(lease => lease.StoragePath);
+            }
+        );
 
         model.Entity<User>(e =>
             {

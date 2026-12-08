@@ -51,6 +51,79 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         return session;
     }
 
+    internal string[] ArchiveSelections()
+    {
+        lock (_lock)
+        {
+            var open = _sessions.Values.Where(session => session.State == SessionState.NotStarted).ToArray();
+
+            return players.All.Select(entry => entry.Value)
+                .Where(player => player.IsAuthenticated && !player.IsInGame).Select(player => player.Vehicle)
+                .Concat(open.Select(session => session.StageName))
+                .Concat(open.SelectMany(session => session.Bots.Values.Select(bot => bot.CarName)))
+                .Where(MultiplayerContentPolicy.IsCanonicalArchiveId).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+    }
+
+    internal Dictionary<string, string> ApplyArchiveReplacements(IReadOnlyDictionary<string, string> replacements)
+    {
+        var applied = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var changedSessions = new HashSet<GameSession>();
+
+        string Replace(string identity)
+        {
+            if (!replacements.TryGetValue(identity, out var latest))
+                return identity;
+
+            applied[identity] = latest;
+
+            return latest;
+        }
+
+        lock (_lock)
+        {
+            foreach (var (_, player) in players.All)
+            {
+                if (!player.IsAuthenticated || player.IsInGame)
+                    continue;
+
+                var latest = Replace(player.Vehicle);
+
+                if (latest == player.Vehicle)
+                    continue;
+
+                player.Vehicle = latest;
+                if (player.InSession is { } membership
+                    && _sessions.TryGetValue(membership.SessionIndex, out var session)
+                    && session.State == SessionState.NotStarted)
+                    changedSessions.Add(session);
+            }
+
+            foreach (var session in _sessions.Values.Where(session => session.State == SessionState.NotStarted))
+            {
+                var stage = Replace(session.StageName);
+
+                if (stage == session.StageName && !session.Bots.Values.Any(bot => replacements.ContainsKey(bot.CarName)))
+                    continue;
+
+                session.StageName = stage;
+                session.Bots = session.Bots.ToDictionary(
+                    bot => bot.Key,
+                    bot => bot.Value with { CarName = Replace(bot.Value.CarName) }
+                );
+                changedSessions.Add(session);
+            }
+
+            foreach (var session in changedSessions)
+            {
+                session.ReadyPlayers.Clear();
+                session.ReadyRevision++;
+            }
+        }
+
+        return applied;
+    }
+
     /// <summary>Creates a new session. Returns the created session.</summary>
     /// <param name="bots">
     /// Bots that reserve lobby slots alongside the creator.

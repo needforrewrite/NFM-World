@@ -92,7 +92,14 @@ public sealed class FileStorage(string root)
     {
         var full = Resolve(relativePath);
 
-        return File.Exists(full) ? File.OpenRead(full) : null;
+        try
+        {
+            return new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        }
+        catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
     }
 
     public bool Exists(string relativePath) => File.Exists(Resolve(relativePath));
@@ -188,13 +195,20 @@ public sealed class FileStorage(string root)
         CancellationToken ct
     )
     {
+        await using var transaction = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
         var referenced = await db.TimeTrials.AnyAsync(t => t.StoragePath == relativePath, ct)
                          || await db.Assets.AnyAsync(a => a.StoragePath == relativePath, ct)
                          || await db.AssetPendingVersions.AnyAsync(v => v.StoragePath == relativePath, ct)
                          || await db.StockAssets.AnyAsync(a => a.StoragePath == relativePath, ct)
+                         || await db.RaceAssetLeases.AnyAsync(lease => lease.StoragePath == relativePath, ct)
                          || await db.Users.AnyAsync(u => u.AvatarStoragePath == relativePath, ct);
         if (!referenced)
             Delete(relativePath);
+
+        if (transaction is not null)
+            await transaction.CommitAsync(ct);
     }
 
     /// <summary>

@@ -16,12 +16,42 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261206120000_SavedAssets";
+    public override string LastMigrationId => "20261208130000_AssetRevisions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder.HasAnnotation("ProductVersion", "11.0.0");
+
+        modelBuilder.Entity(
+            "NFMWorld.Archive.Data.AssetRevision",
+            b =>
+            {
+                b.Property<string>("ContentHash").HasColumnType("TEXT");
+                b.Property<int>("AssetId").HasColumnType("INTEGER");
+                b.HasKey("ContentHash");
+                b.HasIndex("AssetId");
+                b.ToTable("AssetRevisions");
+            }
+        );
+
+        modelBuilder.Entity(
+            "NFMWorld.Archive.Data.RaceAssetLease",
+            b =>
+            {
+                b.Property<Guid>("MatchKey").HasColumnType("TEXT");
+                b.Property<string>("ContentHash").HasColumnType("TEXT");
+                b.Property<string>("StoragePath").IsRequired().HasColumnType("TEXT");
+                b.Property<int?>("AssetId").HasColumnType("INTEGER");
+                b.Property<string>("StockGameId").HasColumnType("TEXT");
+                b.Property<long>("ExpiresAtUnixMs").HasColumnType("INTEGER");
+                b.Property<bool>("Released").HasColumnType("INTEGER");
+                b.HasKey("MatchKey", "ContentHash");
+                b.HasIndex("ContentHash", "ExpiresAtUnixMs");
+                b.HasIndex("StoragePath");
+                b.ToTable("RaceAssetLeases");
+            }
+        );
 
         modelBuilder.Entity(
             "NFMWorld.Archive.Data.SavedAsset",
@@ -1028,6 +1058,16 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 .OnDelete(DeleteBehavior.SetNull);
 
                 b.Navigation("Owner");
+            }
+        );
+
+        modelBuilder.Entity(
+            "NFMWorld.Archive.Data.AssetRevision",
+            b =>
+            {
+                b.HasOne("NFMWorld.Archive.Data.Asset", "Asset").WithMany().HasForeignKey("AssetId")
+                .OnDelete(DeleteBehavior.Cascade).IsRequired();
+                b.Navigation("Asset");
             }
         );
 

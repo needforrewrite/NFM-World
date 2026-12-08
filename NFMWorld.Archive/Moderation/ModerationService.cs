@@ -202,9 +202,15 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
                     .ToListAsync(ct);
                 await db.Assets.Where(a => a.OwnerId == target.Id)
                     .ExecuteUpdateAsync(s => s.SetProperty(a => a.IsTakedown, isTakedown), ct);
+
                 if (!isTakedown)
+                {
                     foreach (var asset in assets)
                         db.EnqueueThumbnail(asset.Id);
+                    if (assets.Count > 0)
+                        http.RequestServices.GetRequiredService<ArchiveAssetChanges>().Signal();
+                }
+
                 await http.PurgeAssetsAsync(assets.Select(a => a.ContentHash).ToArray());
 
                 break;

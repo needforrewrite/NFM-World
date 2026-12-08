@@ -91,16 +91,16 @@ public static class MultiplayerCarLists
     /// Fetches the published car lists when the snapshot is stale. Returns true when the snapshot
     /// was replaced. Concurrent callers share one request.
     /// </summary>
-    public static async Task<bool> RefreshAsync(ArchiveContentClient client, CancellationToken ct)
+    public static async Task<bool> RefreshAsync(ArchiveContentClient client, CancellationToken ct, bool force = false)
     {
-        if (!IsStale)
+        if (!force && !IsStale)
             return false;
 
         await RefreshGate.WaitAsync(ct);
 
         try
         {
-            if (!IsStale)
+            if (!force && !IsStale)
                 return false;
 
             var remote = await client.ListsAsync("Car", includeMembers: true, ct);

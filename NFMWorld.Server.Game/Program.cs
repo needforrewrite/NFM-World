@@ -219,6 +219,12 @@ static async Task HandleRequestAsync(
         try
         {
             var raceParams = TightPackSerializer.Deserialize<Lobby2RaceServer_CreateRace>(bodyArray);
+            var match = raceParams.MatchGameplayInfo;
+            if (match.Parameters.GetValueOrDefault(MultiplayerCarRestriction.RuleName)
+                ?.StartsWith(MultiplayerCarLists.RestrictionPrefix, StringComparison.Ordinal)
+                == true
+                && MultiplayerContentPolicy.ValidateMatch(match) is not null)
+                await MultiplayerCarLists.RefreshAsync(contentClient, cts.Token, force: true);
             var responseBytes = TightPackSerializer.Serialize(orchestrator.CreateRace(raceParams));
 
             res.ContentType = "application/octet-stream";

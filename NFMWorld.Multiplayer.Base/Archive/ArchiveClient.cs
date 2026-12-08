@@ -67,6 +67,71 @@ public sealed class ArchiveClient
 
     public bool CanReportResults => _keyId is not null && _secret is not null;
     public bool CanModerate => _keyId is not null && _secret is not null;
+    public string BaseUrl => _baseUri.AbsoluteUri;
+
+    public async Task<Dictionary<string, string>> FindAssetReplacementsAsync(string[] hashes, CancellationToken ct)
+    {
+        using var response = await _http.PostAsJsonAsync(new Uri(_baseUri, "assets/replacements"), hashes, ct);
+        response.EnsureSuccessStatusCode();
+
+        return await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(ct) ?? [];
+    }
+
+    public async Task WatchAssetChangesAsync(Action changed, CancellationToken ct)
+    {
+        if (_keyId is null || _secret is null)
+            return;
+
+        const string path = "assets/changes";
+        var auth = HmacAuth.SignWithNonce("GET", "/" + path, [], _keyId, _secret, Guid.NewGuid().ToString("N"));
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_baseUri, path));
+        request.Headers.Authorization = AuthenticationHeaderValue.Parse(auth);
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        response.EnsureSuccessStatusCode();
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(ct));
+
+        while (!ct.IsCancellationRequested)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(60));
+            var line = await reader.ReadLineAsync(timeout.Token);
+
+            if (line is null)
+                return;
+            if (line == "data: replacements")
+                changed();
+        }
+    }
+
+    public async Task<bool> UpdateRaceAssetLeaseAsync(Guid matchKey, string[]? hashes = null, bool release = false)
+    {
+        if (_keyId is null || _secret is null)
+            return false;
+
+        const string path = "assets/race-lease";
+        var body = JsonSerializer.SerializeToUtf8Bytes(new { matchKey, hashes, release }, JsonSerializerOptions.Web);
+        var auth = HmacAuth.SignWithNonce("POST", "/" + path, body, _keyId, _secret, Guid.NewGuid().ToString("N"));
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, path))
+        {
+            Content = new ByteArrayContent(body)
+        };
+        request.Headers.Authorization = AuthenticationHeaderValue.Parse(auth);
+
+        try
+        {
+            using var response = await _http.SendAsync(request);
+            if (!response.IsSuccessStatusCode)
+                Logging.Warning($"[Archive] Race asset lease for {matchKey} rejected: {(int)response.StatusCode}");
+
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Logging.Warning($"[Archive] Race asset lease for {matchKey} failed: {ex.Message}");
+
+            return false;
+        }
+    }
 
     /// <summary>
     /// Resolves an account token to an account. A token the archive refuses is

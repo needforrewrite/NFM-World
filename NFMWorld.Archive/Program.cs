@@ -43,6 +43,7 @@ if (string.IsNullOrWhiteSpace(options.ValidatorPath)
 builder.Services.AddSingleton(options);
 builder.Services.AddScoped<NFMWorld.Archive.Moderation.ModerationService>();
 builder.Services.AddHostedService<NFMWorld.Archive.Moderation.DeletionSweeper>();
+builder.Services.AddHostedService<RaceAssetLeaseSweeper>();
 builder.Services.AddSingleton(new FileStorage(options.StorageRoot));
 builder.Services.AddSingleton<AssetThumbnails>();
 builder.Services.AddSingleton<TimeTrialStageTitles>();
@@ -56,6 +57,7 @@ builder.Services.AddSingleton<LoginThrottle>();
 builder.Services.AddSingleton<RegistrationLimiter>();
 builder.Services.AddSingleton<NonceCache>();
 builder.Services.AddSingleton<TrustedServerAuth>();
+builder.Services.AddSingleton<ArchiveAssetChanges>();
 builder.Services.AddSingleton<ValidatorRunner>();
 builder.Services.AddSingleton<GameplayKeyIndex>();
 builder.Services.AddHttpClient();
@@ -230,6 +232,8 @@ app.MapDiscordEndpoints();
 app.MapResultEndpoints();
 app.MapTimeTrialEndpoints();
 app.MapAssetEndpoints();
+app.MapArchiveAssetChanges();
+app.MapRaceAssetEndpoints();
 app.MapSavedAssetEndpoints();
 app.MapMethods("/browse/thumbnails/{id:int}/{hash}/{revision:int}.webp", ["GET", "HEAD"], AssetThumbnails.ServeAsync);
 app.MapGet(

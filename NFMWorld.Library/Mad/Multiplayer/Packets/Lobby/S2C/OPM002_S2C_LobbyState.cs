@@ -11,6 +11,7 @@ public partial struct S2C_LobbyState : IPacketServerToClient<S2C_LobbyState>
     [TightPackOrder(0)] public required Guid ClientId { get; set; }
     [TightPackOrder(1)] public required IList<ServerSidePlayerInfo> Players { get; set; }
     [TightPackOrder(2)] public required IList<GameSession> ActiveSessions { get; set; }
+    [TightPackOrder(3)] public IDictionary<string, string>? ArchiveReplacements { get; set; }
 
     [StructLayout(LayoutKind.Sequential)]
     [TightPackable]

@@ -137,12 +137,16 @@ public sealed class AssetEditModel(
         // A non-owner moderator may only take a row down or restore it; an admin may change
         // everything, which is the "full CRUD" the role is meant to have.
 
+        var wasListed = Asset!.IsListed;
+
         if (!IsOwner && !Account!.IsAdmin)
         {
             Asset!.IsTakedown = IsTakedown;
             if (ArchiveCommentsEnabled)
                 Asset.CommentsEnabled = CommentsEnabled;
             await Db.SaveChangesAsync();
+            if (!wasListed)
+                HttpContext.SignalPublishedAsset(Asset);
             await HttpContext.PurgeAssetsAsync([Asset.ContentHash]);
 
             return Redirect($"/asset/{Asset.Id}");
@@ -160,6 +164,8 @@ public sealed class AssetEditModel(
         if (Account!.IsAdmin)
             Asset.IsTakedown = IsTakedown;
         await Db.SaveChangesAsync();
+        if (!wasListed)
+            HttpContext.SignalPublishedAsset(Asset);
         // The download's Content-Disposition carries the name, and the edge holds the old copy.
         await HttpContext.PurgeAssetsAsync([Asset.ContentHash]);
 
@@ -483,6 +489,7 @@ public sealed class AssetEditModel(
             await Db.SaveChangesAsync();
         }
 
+        HttpContext.SignalPublishedAsset(asset);
         await storage.DeleteIfUnreferencedAsync(previousPath, Db, HttpContext.RequestAborted);
 
         if (stalePending is not null)

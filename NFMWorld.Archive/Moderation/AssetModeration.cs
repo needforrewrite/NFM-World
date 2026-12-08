@@ -84,6 +84,7 @@ public static class AssetModeration
             // The old bytes stopped being served; their replays stay on an Old board unless the new content keys the same.
             await TimeTrialInvalidation.RefreshKeysAfterReplacementAsync(db, ct);
             await transaction.CommitAsync(ct);
+            http.SignalPublishedAsset(asset);
             await storage.DeleteIfUnreferencedAsync(previousPath, db, ct);
             db.EnqueueThumbnail(asset.Id);
             await http.PurgeAssetsAsync([previousHash, asset.ContentHash]);
@@ -110,6 +111,7 @@ public static class AssetModeration
         if (status == AssetReviewStatus.Rejected)
             await TimeTrialInvalidation.InvalidateForRemovedAsync(db, contentHash, ct);
         await transaction.CommitAsync(ct);
+        http.SignalPublishedAsset(asset);
         if (asset.IsListed)
             db.EnqueueThumbnail(asset.Id);
         await http.PurgeAssetsAsync([contentHash]);
@@ -131,6 +133,7 @@ public static class AssetModeration
         if (asset is null)
             return false;
 
+        var wasListed = asset.IsListed;
         asset.IsTakedown = isTakedown;
 
         db.ModerationActions.Add(
@@ -155,6 +158,8 @@ public static class AssetModeration
         );
 
         await db.SaveChangesAsync(ct);
+        if (!wasListed)
+            http.SignalPublishedAsset(asset);
 
         // The edge copy does not know the row was hidden: its 200 would outlive the takedown.
         await http.PurgeAssetsAsync([asset.ContentHash]);

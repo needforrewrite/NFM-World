@@ -1,4 +1,6 @@
 ﻿using System.Collections.Concurrent;
+using System.Threading.Channels;
+using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Multiplayer.Archive;
 using NFMWorldLibrary.Radpack;
@@ -26,6 +28,8 @@ public class GameOrchestrator
     private readonly Lock _authenticationLock = new();
 
     private int _moderationPollRunning;
+    private readonly Channel<bool> _archiveRefreshes = Channel.CreateBounded<bool>(1);
+    private readonly CancellationTokenSource _archiveWatch = new();
 
     /// <summary>Matches handed to a game master and not yet reported back, keyed by match key.</summary>
     private readonly ConcurrentDictionary<Guid, PendingMatch> _pendingMatches = new();
@@ -66,7 +70,8 @@ public class GameOrchestrator
         uint SessionId,
         IpAndPort GameAddress,
         Guid SpectatorToken,
-        ResolvedGameMaster GameMaster
+        ResolvedGameMaster GameMaster,
+        bool RetainsArchiveContent
     );
 
     private Thread? _lobbyThread;
@@ -141,6 +146,8 @@ public class GameOrchestrator
         // IsInGame is set when a race starts and was only ever cleared on timeout or failure.
         // The race is over, so nobody can be sent to watch it any more.
         _sessionMatches.TryRemove(pending.SessionId, out _);
+        if (pending.RetainsArchiveContent && _archive is { } archive)
+            _ = archive.UpdateRaceAssetLeaseAsync(matchKey, release: true);
 
         var session = _sessions.Get(pending.SessionId);
 
@@ -198,6 +205,8 @@ public class GameOrchestrator
             // The periodic loop no longer broadcasts unchanged state, so publish the finish now.
             _broadcaster.BroadcastToAll();
         }
+
+        QueueArchiveRefresh();
 
         if (_archive is not { CanReportResults: true })
             return false;
@@ -284,6 +293,13 @@ public class GameOrchestrator
     public void Start()
     {
         _transport.Start();
+
+        if (_archive is { CanReportResults: true } archive)
+        {
+            _ = WatchArchiveChangesAsync(archive, _archiveWatch.Token);
+            _ = ReadArchiveRefreshesAsync(archive, _archiveWatch.Token);
+        }
+
         _lobbyThread = new Thread(LobbyExec) { IsBackground = true };
         _lobbyThread.Start();
     }
@@ -291,6 +307,7 @@ public class GameOrchestrator
     public void Stop()
     {
         _lobbyIsRunning = false;
+        _archiveWatch.Cancel();
         _transport.Stop();
         _gmRegistry.Dispose();
     }
@@ -325,9 +342,114 @@ public class GameOrchestrator
             }
 
             if (pruned || timedOut.Count > 0)
+            {
                 _broadcaster.BroadcastToAll();
+                QueueArchiveRefresh();
+            }
 
             Thread.Sleep(1000);
+        }
+    }
+
+    private void QueueArchiveRefresh()
+    {
+        if (_archive is { CanReportResults: true })
+            _archiveRefreshes.Writer.TryWrite(true);
+    }
+
+    private async Task WatchArchiveChangesAsync(ArchiveClient archive, CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                await archive.WatchAssetChangesAsync(QueueArchiveRefresh, ct);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)
+            {
+                if (!ct.IsCancellationRequested)
+                    Logging.Debug($"[Lobby] Archive update connection closed: {ex.Message}");
+            }
+
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return;
+            }
+        }
+    }
+
+    private async Task ReadArchiveRefreshesAsync(ArchiveClient archive, CancellationToken ct)
+    {
+        try
+        {
+            await foreach (var _ in _archiveRefreshes.Reader.ReadAllAsync(ct))
+            {
+                if (await RefreshArchiveSelectionsAsync(archive, ct))
+                    continue;
+
+                await Task.Delay(TimeSpan.FromSeconds(5), ct);
+                QueueArchiveRefresh();
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+    }
+
+    private async Task<bool> RefreshArchiveSelectionsAsync(ArchiveClient archive, CancellationToken ct)
+    {
+        try
+        {
+            var selections = _sessions.ArchiveSelections();
+            var replacements = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var batch in selections.Chunk(128))
+            {
+                var hashes = batch.Select(identity => identity[RadpackReader.ArchivePrefix.Length..]).ToArray();
+
+                foreach (var (previous, latest) in await archive.FindAssetReplacementsAsync(hashes, ct))
+                {
+                    var oldIdentity = RadpackReader.ArchivePrefix + previous;
+                    var newIdentity = RadpackReader.ArchivePrefix + latest;
+                    if (batch.Contains(oldIdentity, StringComparer.OrdinalIgnoreCase)
+                        && RadpackReader.IsArchiveId(newIdentity)
+                        && !string.Equals(oldIdentity, newIdentity, StringComparison.OrdinalIgnoreCase))
+                        replacements[oldIdentity] = newIdentity;
+                }
+            }
+
+            if (ct.IsCancellationRequested || replacements.Count == 0)
+                return true;
+
+            if (MultiplayerCarLists.All.Count > 0)
+            {
+                try
+                {
+                    using var content = new ArchiveContentClient(archive.BaseUrl);
+                    await MultiplayerCarLists.RefreshAsync(content, ct, force: true);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+                {
+                    Logging.Debug($"[Lobby] Could not refresh Archive car lists: {ex.Message}");
+                }
+            }
+
+            ct.ThrowIfCancellationRequested();
+            var applied = _sessions.ApplyArchiveReplacements(replacements);
+            if (applied.Count > 0)
+                _broadcaster.BroadcastToAll(applied);
+
+            return true;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            Logging.Debug($"[Lobby] Could not check Archive replacements: {ex.Message}");
+
+            return false;
         }
     }
 
@@ -533,6 +655,8 @@ public class GameOrchestrator
                 if (_sessions.SetGameRule(e.ClientIndex, rule.SessionId, rule.Name, rule.Value))
                 {
                     _broadcaster.BroadcastToAll();
+                    if (rule.Name == MultiplayerCarRestriction.RuleName)
+                        QueueArchiveRefresh();
                     _chat.SendSystemToSession(rule.SessionId, "The host changed the game rules. Please ready up again.");
                 }
 
@@ -759,6 +883,8 @@ public class GameOrchestrator
 
         // The periodic loop no longer pushes unchanged state; a car/color change is a change.
         _broadcaster.BroadcastToAll();
+        if (!client.IsInGame && RadpackReader.IsArchiveId(client.Vehicle))
+            QueueArchiveRefresh();
     }
 
     private void HandleCreateSession(uint clientId, C2S_CreateSession create)
@@ -791,6 +917,7 @@ public class GameOrchestrator
             $"{session.CreatorName} has started a session for {session.StageName}!"
         );
         _broadcaster.BroadcastToAll();
+        QueueArchiveRefresh();
     }
 
     private void HandleJoinSession(uint clientId, C2S_JoinSession join)
@@ -954,6 +1081,7 @@ public class GameOrchestrator
             );
             _chat.SendSystemToSession(session.Id, $"{player.Name} left the game.");
             _broadcaster.BroadcastToAll();
+            QueueArchiveRefresh();
         }
     }
 
@@ -1263,18 +1391,7 @@ public class GameOrchestrator
         };
 
         foreach (var participant in preparation.Participants)
-        {
             preparation.Waiting[participant.ClientIndex] = 0;
-            _transport.SendPacketToClient(
-                participant.ClientIndex,
-                new S2C_PrepareContent
-                {
-                    SessionId = session.Id,
-                    PreparationId = preparation.PreparationId,
-                    Content = required
-                }
-            );
-        }
 
         if (preparation.Waiting.IsEmpty || !_preparations.TryAdd(session.Id, preparation))
         {
@@ -1295,6 +1412,76 @@ public class GameOrchestrator
     /// </summary>
     private async Task RunPreparationAsync(PendingPreparation preparation)
     {
+        var archive = _archive is { CanReportResults: true } ? _archive : null;
+        var started = false;
+
+        try
+        {
+            if (archive is not null)
+            {
+                var hashes = preparation.Content.Select(item => item.Id[RadpackReader.ArchivePrefix.Length..]).ToArray();
+
+                if (!await archive.UpdateRaceAssetLeaseAsync(preparation.MatchKey, hashes))
+                {
+                    _preparations.TryRemove(KeyValuePair.Create(preparation.SessionId, preparation));
+                    var reason = preparation.ClientsDone.Task.Exception?.GetBaseException().Message;
+                    FailRaceStart(preparation.SessionId, reason ?? "The Archive could not reserve the selected race content.");
+
+                    return;
+                }
+            }
+
+            started = await PrepareRaceAsync(preparation, archive is not null);
+        }
+        finally
+        {
+            if (archive is not null && !started)
+                await archive.UpdateRaceAssetLeaseAsync(preparation.MatchKey, release: true);
+        }
+
+        if (started && archive is not null)
+            _ = MaintainRaceAssetLeaseAsync(archive, preparation.MatchKey, preparation.SessionId);
+    }
+
+    private async Task MaintainRaceAssetLeaseAsync(ArchiveClient archive, Guid matchKey, uint sessionId)
+    {
+        while (_lobbyIsRunning && _pendingMatches.ContainsKey(matchKey))
+        {
+            await Task.Delay(TimeSpan.FromMinutes(1));
+
+            if (!_lobbyIsRunning || !_pendingMatches.ContainsKey(matchKey))
+                return;
+
+            if (_sessions.Get(sessionId) is not { State: not SessionState.Finished })
+            {
+                await archive.UpdateRaceAssetLeaseAsync(matchKey, release: true);
+
+                return;
+            }
+
+            await archive.UpdateRaceAssetLeaseAsync(matchKey);
+        }
+    }
+
+    private async Task<bool> PrepareRaceAsync(PendingPreparation preparation, bool retainsArchiveContent)
+    {
+        if (preparation.ClientsDone.Task.Exception is { } invalidated)
+        {
+            FailRaceStart(preparation.SessionId, invalidated.GetBaseException().Message);
+
+            return false;
+        }
+
+        foreach (var participant in preparation.Participants)
+        {
+            _transport.SendPacketToClient(participant.ClientIndex, new S2C_PrepareContent
+            {
+                SessionId = preparation.SessionId,
+                PreparationId = preparation.PreparationId,
+                Content = preparation.Content
+            });
+        }
+
         // The game master builds only the stage; cars are the clients' problem.
         var gmTask = _gmClient.PrepareContentAsync(
             preparation.GameMaster,
@@ -1325,7 +1512,7 @@ public class GameOrchestrator
                     : $"The race could not be prepared: {ex.Message}"
             );
 
-            return;
+            return false;
         }
 
         _preparations.TryRemove(preparation.SessionId, out _);
@@ -1336,19 +1523,29 @@ public class GameOrchestrator
         {
             FailRaceStart(preparation.SessionId, "The race could not be started.");
 
-            return;
+            return false;
         }
 
         _gmRegistry.MarkSuccess(preparation.GameMaster);
-        await CreateRaceAsync(session, preparation.Match, preparation.GameMaster, preparation.Participants);
+
+        return await CreateRaceAsync(
+            session,
+            preparation.Match,
+            preparation.GameMaster,
+            preparation.Participants,
+            preparation.MatchKey,
+            retainsArchiveContent
+        );
     }
 
     /// <summary>Hands the frozen roster to a game master and tells every slot where to connect.</summary>
-    private async Task CreateRaceAsync(
+    private async Task<bool> CreateRaceAsync(
         SessionManager.GameSession session,
         MatchGameplayInfo matchInfo,
         ResolvedGameMaster? gm = null,
-        (byte Index, uint ClientIndex)[]? participants = null
+        (byte Index, uint ClientIndex)[]? participants = null,
+        Guid? matchKey = null,
+        bool retainsArchiveContent = false
     )
     {
         try
@@ -1356,7 +1553,7 @@ public class GameOrchestrator
             gm ??= _gmRegistry.SelectGameMaster();
             var createRequest = new Lobby2RaceServer_CreateRace
             {
-                MatchKey = Guid.NewGuid(),
+                MatchKey = matchKey ?? Guid.NewGuid(),
                 MatchGameplayInfo = matchInfo
             };
 
@@ -1374,7 +1571,8 @@ public class GameOrchestrator
                 session.Id,
                 gameAddress,
                 createResponse.SpectatorToken,
-                gm
+                gm,
+                retainsArchiveContent
             );
             _sessionMatches[session.Id] = createRequest.MatchKey;
 
@@ -1414,6 +1612,8 @@ public class GameOrchestrator
             }
 
             _broadcaster.BroadcastToAll();
+
+            return true;
         }
         catch (Exception ex)
         {
@@ -1427,6 +1627,8 @@ public class GameOrchestrator
             );
 
             FailRaceStart(session.Id, $"The race on {session.StageName} could not start.");
+
+            return false;
         }
     }
 
@@ -1443,6 +1645,7 @@ public class GameOrchestrator
             _transport.SendPacketToClients(clients, new S2C_RaceFailedToStart(), false);
 
         _broadcaster.BroadcastToAll();
+        QueueArchiveRefresh();
     }
 
     private void HandleContentReady(uint clientIndex, C2S_ContentReady ready)

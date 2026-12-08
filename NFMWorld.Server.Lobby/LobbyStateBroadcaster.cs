@@ -12,7 +12,7 @@ public class LobbyStateBroadcaster(
 )
 {
     /// <summary>Broadcasts a full lobby state snapshot to every connected client.</summary>
-    public void BroadcastToAll()
+    public void BroadcastToAll(IDictionary<string, string>? archiveReplacements = null)
     {
         foreach (var (clientIndex, player) in players.All)
         {
@@ -20,6 +20,8 @@ public class LobbyStateBroadcaster(
                 continue;
 
             var packet = BuildSnapshot(player.Id);
+            if (!player.IsInGame)
+                packet.ArchiveReplacements = archiveReplacements;
             transport.SendPacketToClient(clientIndex, packet);
         }
     }
