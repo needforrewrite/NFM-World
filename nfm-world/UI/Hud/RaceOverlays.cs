@@ -146,11 +146,21 @@ public sealed class RaceOverlays : Component
             G.FillOval((int)(x + p.X - 3 * scale), (int)(y + p.Y - 3 * scale), (int)(6 * scale), (int)(6 * scale));
         }
 
+        var classic = _classicSkin();
+
         foreach (var marker in _race.Markers)
         {
             if (marker.Wasted)
                 continue;
             var p = ToRadar(marker.X, marker.Z, client.X, client.Z, sin, cos, centerX, centerY, w);
+
+            if (classic)
+            {
+                DrawBlipTriangle(marker, x + p.X, y + p.Y, scale);
+
+                continue;
+            }
+
             if (marker.IsClient)
                 G.SetColor(new Color(90, 195, 255, 255));
             else
@@ -163,6 +173,39 @@ public sealed class RaceOverlays : Component
         G.SetStrokeWidth(MathF.Max(1, scale));
         G.DrawRoundedRect((int)x, (int)y, (int)w, (int)w, corner, corner, corner, corner);
         G.ResetScissor();
+    }
+
+    /// <summary>
+    /// A pointy blip for the classic radar: filled with the car's 1stColor, outlined with its
+    /// 2ndColor, nose pointing along the car's heading in the client's frame.
+    /// </summary>
+    private void DrawBlipTriangle(HudRacerMarker marker, float cx, float cy, float scale)
+    {
+        // RadarMap.ToRadar maps the car's forward (-sin h, cos h) to (sin(c - h), -cos(c - h)).
+        var relative = _race.ClientHeading - marker.Heading;
+        var dirX = MathF.Sin(relative);
+        var dirY = -MathF.Cos(relative);
+        var size = marker.IsClient ? 1.15f : 0.95f;
+        var front = 8f * size * scale;
+        var back = 4f * size * scale;
+        var half = 5f * size * scale;
+
+        Span<int> px = stackalloc int[3];
+        Span<int> py = stackalloc int[3];
+        px[0] = (int)MathF.Round(cx + dirX * front);
+        py[0] = (int)MathF.Round(cy + dirY * front);
+        px[1] = (int)MathF.Round(cx - dirX * back + dirY * half);
+        py[1] = (int)MathF.Round(cy - dirY * back - dirX * half);
+        px[2] = (int)MathF.Round(cx - dirX * back - dirY * half);
+        py[2] = (int)MathF.Round(cy - dirY * back + dirX * half);
+
+        var fill = marker.FirstColor is { } first ? (Color)first : new Color(90, 195, 255);
+        var outline = marker.SecondColor is { } second ? (Color)second : new Color(20, 20, 20);
+        G.SetColor(fill);
+        G.FillPolygon(px, py, 3);
+        G.SetColor(outline);
+        G.SetStrokeWidth(MathF.Max(1.5f, 1.75f * scale));
+        G.DrawPolygon(px, py, 3);
     }
 
     /// <summary>

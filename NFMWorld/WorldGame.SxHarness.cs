@@ -2069,12 +2069,16 @@ public partial class WorldGame
                 ]
             );
 
+        race.ClientHeading = 0.35f;
         race.Markers.Clear();
 
         for (var i = 0; i < race.Racers.Count; i++)
         {
             var racer = race.Racers[i];
             var angle = i * MathF.Tau / race.Racers.Count;
+            var first = racer.IsClient
+                ? new Color3(235, 235, 235)
+                : new Color3((short)(60 + i * 30), (short)(170 - i * 15), (short)(210 - i * 20));
             race.Markers.Add(
                 new HudRacerMarker(
                     racer.Name,
@@ -2083,13 +2087,15 @@ public partial class WorldGame
                     MathF.Cos(angle) * 2500,
                     racer.Position,
                     racer.IsClient,
-                    racer.Wasted
+                    racer.Wasted,
+                    racer.IsClient ? race.ClientHeading : angle,
+                    first,
+                    new Color3(20, 20, 20)
                 )
             );
         }
 
         race.ClientPosition = (0, 0, 0);
-        race.ClientHeading = 0.35f;
         race.TrackCenter = (0, 0);
         race.TargetCheckpoint = (4000, 0);
         race.Checkpoints.Clear();

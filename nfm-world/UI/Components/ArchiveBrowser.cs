@@ -235,7 +235,15 @@ internal sealed class ArchiveBrowser : IDisposable
             Sx.Show(
                 () => _cards.Value.Count > 0,
                 () => _scroll = Sx.View(
-                    style: () => Sx.Styles(flexGrow: 1, minHeight: 0, overflow: Overflow.Scroll, paddingRight: 8),
+                    style: () => Sx.Styles(
+                        // Column: a row scroller stretches its single grid child to the viewport,
+                        // so every wrapped row past the fold falls outside the scroll extent.
+                        flexDirection: FlexDirection.Column,
+                        flexGrow: 1,
+                        minHeight: 0,
+                        overflow: Overflow.Scroll,
+                        paddingRight: 8
+                    ),
                     children: Sx.View(
                         style: () => Sx.Styles(
                             width: 100.Percent(),

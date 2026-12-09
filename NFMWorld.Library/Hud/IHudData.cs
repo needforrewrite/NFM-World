@@ -118,6 +118,9 @@ public readonly record struct HudRacer(
     int LockSlot = 0
 );
 
+/// <param name="Heading">World yaw in radians, the same angle <see cref="IHudData.ClientHeading"/> uses.</param>
+/// <param name="FirstColor">The car's 1stColor as it currently renders, for a filled radar blip.</param>
+/// <param name="SecondColor">The car's 2ndColor as it currently renders, for a radar blip's outline.</param>
 public readonly record struct HudRacerMarker(
     string Name,
     float X,
@@ -125,7 +128,10 @@ public readonly record struct HudRacerMarker(
     float Z,
     int Position,
     bool IsClient,
-    bool Wasted
+    bool Wasted,
+    float Heading = 0,
+    Color3? FirstColor = null,
+    Color3? SecondColor = null
 );
 
 /// <summary>

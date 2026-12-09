@@ -1,4 +1,5 @@
 using NFMWorld.Accounts;
+using NFMWorld.Interp;
 using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Audio;
@@ -491,6 +492,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
                     slot
                 )
             );
+            var bodyColors = CarPaint.BodyColors(car.Rad);
             hud.Markers.Add(
                 new HudRacerMarker(
                     name,
@@ -499,7 +501,10 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
                     (float)car.Position.Z,
                     car.Placement + 1,
                     isViewed,
-                    car.Wasted
+                    car.Wasted,
+                    (float)car.Rotation.Xz.Degrees * MathF.PI / 180f,
+                    bodyColors.First,
+                    bodyColors.Second
                 )
             );
 
@@ -1187,6 +1192,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         if (CurrentStage is null)
             return;
         base.Render(cb, alpha);
+        SyncRadarHeadings(alpha);
 
         if (RaceState == RaceState.WaitingToStart)
         {
@@ -1239,6 +1245,44 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         GamemodeInstance?.Render();
 
         (G3D as ImmediateBatch3D)?.Flush(cb, Camera);
+    }
+
+    /// <summary>
+    /// The HUD is pushed at the end of the tick, while the cars render interpolated towards the
+    /// next one. Sampling the same interpolated rotation here keeps a radar blip's nose on the
+    /// car it belongs to during a fast spin, instead of up to a tick ahead of the drawn body.
+    /// </summary>
+    private void SyncRadarHeadings(float alpha)
+    {
+        if (GamemodeInstance is not BaseClientGamemode gm || CurrentStage is null)
+            return;
+
+        var hud = UiState.Race;
+        var players = OrderedPlayers(gm);
+
+        if (players.Length != hud.Markers.Count)
+            return;
+
+        for (var i = 0; i < players.Length; i++)
+        {
+            if (players[i].Car is { } car)
+                hud.Markers[i] = hud.Markers[i] with { Heading = RenderedHeading(car, alpha) };
+        }
+
+        if ((WatchingPlayers ? SpectateCar() : ClientCar) is { } viewed)
+            hud.ClientHeading = RenderedHeading(viewed, alpha);
+    }
+
+    private float RenderedHeading(BackendCar car, float alpha)
+    {
+        var visual = CurrentStage!.GetCarVisual(car);
+        var euler = Interpolation.InterpolateEuler(
+            (Euler)visual.Rotation,
+            (Euler)visual.PreviousState.Rotation,
+            alpha
+        );
+
+        return euler.Yaw.Radians;
     }
 
     private void ApplyPlayerState(int carIndex, PlayerState state)

@@ -475,6 +475,29 @@ public static class CarPaint
             Load();
     }
 
+    /// <summary>The colours slots 0 and 1 currently render with, without allocating a slot list.</summary>
+    public static (Color3? First, Color3? Second) BodyColors(Rad3d rad)
+    {
+        Color3? first = null;
+        Color3? second = null;
+
+        foreach (var poly in rad.Polys)
+        {
+            if (poly.ColNum == 0 && first is null)
+                first = poly.Color;
+            else if (poly.ColNum == 1 && second is null)
+                second = poly.Color;
+
+            if (first is not null && second is not null)
+                break;
+        }
+
+        first ??= rad.Colors.Count > 0 ? rad.Colors[0] : null;
+        second ??= rad.Colors.Count > 1 ? rad.Colors[1] : first;
+
+        return (first, second);
+    }
+
     private static Color3? LiveColor(Rad3d rad, int slot)
     {
         foreach (var poly in rad.Polys)

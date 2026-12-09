@@ -880,7 +880,13 @@ tbody tr:last-child :is(td, th) {
     gap: var(--pico-spacing);
 }
 
-.asset-actions > a {
+.asset-actions > a,
+.asset-actions > form {
+    margin: 0;
+    width: auto;
+}
+
+.asset-actions > form > button {
     margin: 0;
     width: auto;
 }

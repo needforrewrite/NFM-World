@@ -286,11 +286,107 @@ public class WebPageTests
         StringAssert.Contains(html, "artist");
         StringAssert.Contains(html, "54 KB");
         StringAssert.Contains(html, "<dd>3</dd>");
-        StringAssert.Contains(html, $"/assets/{hash}");
+        Assert.IsFalse(
+            html.Contains($"/assets/{hash}"),
+            "a signed-out visitor should be offered the library save, not a direct download"
+        );
+        StringAssert.Contains(html, "Save Stage");
         StringAssert.Contains(html, $"/asset/{otherId}");
 
         var browse = await client.GetStringAsync("/browse");
         StringAssert.Contains(browse, $"/asset/{id}");
+    }
+
+    /// <summary>The raw file stays with the uploader and staff; a visitor gets the library save instead.</summary>
+    [TestMethod]
+    public async Task AssetPage_DownloadIsForTheUploaderAndStaffOnly()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var owner = Browser(factory);
+        using var visitor = Browser(factory);
+        using var moderator = Browser(factory);
+        await SignUpAsync(owner, "courseowner");
+        await SignUpAsync(visitor, "coursevisitor");
+        await SignUpAsync(moderator, "coursemod");
+
+        var id = await SeedOwnedAsync(factory, "courseowner", "Owned course");
+        string hash;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            db.Users.Single(user => user.UsernameNormalized == "coursemod").Role = UserRole.Moderator;
+            await db.SaveChangesAsync();
+            hash = db.Assets.Single(asset => asset.Id == id).ContentHash;
+        }
+
+        var ownerPage = await owner.GetStringAsync($"/asset/{id}");
+        StringAssert.Contains(ownerPage, $"href=\"/assets/{hash}\"");
+        StringAssert.Contains(ownerPage, "Download Stage");
+        StringAssert.Contains(ownerPage, "Save Stage");
+
+        var visitorPage = await visitor.GetStringAsync($"/asset/{id}");
+        Assert.IsFalse(visitorPage.Contains($"/assets/{hash}"));
+        StringAssert.Contains(visitorPage, "Save Stage");
+
+        var moderatorPage = await moderator.GetStringAsync($"/asset/{id}");
+        StringAssert.Contains(moderatorPage, $"href=\"/assets/{hash}\"");
+        StringAssert.Contains(moderatorPage, "Save Stage");
+    }
+
+    /// <summary>Saving toggles the viewer's library the way the game's SAVE button does.</summary>
+    [TestMethod]
+    public async Task AssetPage_SaveTogglesTheViewersLibrary()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var owner = Browser(factory);
+        using var viewer = Browser(factory);
+        await SignUpAsync(owner, "saveowner");
+        await SignUpAsync(viewer, "saveviewer");
+        var id = await SeedOwnedAsync(factory, "saveowner", "Save me");
+
+        var page = await viewer.GetStringAsync($"/asset/{id}");
+        StringAssert.Contains(page, "Save Stage");
+        StringAssert.Contains(page, "<dd>0 players</dd>");
+
+        var save = await viewer.PostAsync(
+            $"/asset/{id}?handler=Save",
+            new FormUrlEncodedContent(
+                new Dictionary<string, string> { ["__RequestVerificationToken"] = ExtractAntiforgery(page) }
+            )
+        );
+        Assert.AreEqual(HttpStatusCode.Redirect, save.StatusCode);
+        Assert.AreEqual($"/asset/{id}", save.Headers.Location!.ToString());
+
+        var savedPage = await viewer.GetStringAsync($"/asset/{id}");
+        StringAssert.Contains(savedPage, "Unsave");
+        StringAssert.Contains(savedPage, "<dd>1 player</dd>");
+        StringAssert.Contains(savedPage, "Saved. This Stage is now in your library.");
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var viewerId = db.Users.Single(user => user.UsernameNormalized == "saveviewer").Id;
+            Assert.IsTrue(db.SavedAssets.Any(entry => entry.UserId == viewerId && entry.AssetId == id));
+        }
+
+        var unsave = await viewer.PostAsync(
+            $"/asset/{id}?handler=Save",
+            new FormUrlEncodedContent(
+                new Dictionary<string, string> { ["__RequestVerificationToken"] = ExtractAntiforgery(savedPage) }
+            )
+        );
+        Assert.AreEqual(HttpStatusCode.Redirect, unsave.StatusCode);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            Assert.IsFalse(db.SavedAssets.Any(entry => entry.AssetId == id));
+        }
+
+        var removed = await viewer.GetStringAsync($"/asset/{id}");
+        StringAssert.Contains(removed, "Removed from your library.");
+        StringAssert.Contains(removed, "<dd>0 players</dd>");
     }
 
     /// <summary>A page is only rendered for a row the download endpoint would also serve.</summary>

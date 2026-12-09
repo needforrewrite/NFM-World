@@ -104,9 +104,22 @@
         <partial name="_AssetVoting" model="Model" />
     }
 
-    <p class="asset-actions">
-        <a href="/assets/@Model.Asset.ContentHash" role="button" data-spa="off">Download @Model.Asset.Type</a>
-    </p>
+    <div class="asset-actions">
+        @if (Model.CanDownload)
+        {
+            <a href="/assets/@Model.Asset.ContentHash" role="button" data-spa="off">Download @Model.Asset.Type</a>
+        }
+        @if (Model.SupportsSaving)
+        {
+            <form method="post" asp-page="/AssetDetail" asp-route-id="@Model.Asset.Id" asp-page-handler="Save">
+                <button type="submit">@(Model.IsSaved ? "Unsave" : $"Save {Model.Asset.Type}")</button>
+            </form>
+        }
+    </div>
+    @if (Model.SaveMessage is { } saveMessage)
+    {
+        <p role="status">@saveMessage</p>
+    }
 </div>
 
 @if (Model.CanEdit)

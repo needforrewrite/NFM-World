@@ -29,6 +29,17 @@ public sealed class AssetDetailModel(
 
     /// <summary>True for the uploader and for an administrator; the page shows the edit link then.</summary>
     public bool CanEdit { get; private set; }
+
+    /// <summary>
+    /// Direct download stays with the uploader and staff; everyone else saves the upload to their
+    /// library, which is how the game client gets it.
+    /// </summary>
+    public bool CanDownload { get; private set; }
+
+    /// <summary>This kind can live in a player's library, so the save toggle applies.</summary>
+    public bool SupportsSaving { get; private set; }
+
+    public bool IsSaved { get; private set; }
     public bool CanEditThumbnail => Asset is { } asset && StageThumbnailModel.CanEdit(options, Account, asset);
     public StageDetails? Stage { get; private set; }
     public string? ShareThumbnailPath { get; private set; }
@@ -48,6 +59,7 @@ public sealed class AssetDetailModel(
     [BindProperty] public string? CommentBody { get; set; }
     [TempData] public string? RatingMessage { get; set; }
     [TempData] public string? CommentMessage { get; set; }
+    [TempData] public string? SaveMessage { get; set; }
 
     public int? ViewerVote { get; private set; }
     public bool ArchiveCommentsEnabled { get; private set; }
@@ -69,6 +81,14 @@ public sealed class AssetDetailModel(
 
         SaveCount = await Db.SavedAssets.CountAsync(entry => entry.AssetId == id, HttpContext.RequestAborted);
         CanEdit = Account is not null && (Asset.OwnerId == Account.Id || Account.IsModerator);
+        CanDownload = Account is not null && (Asset.OwnerId == Account.Id || Account.IsModerator);
+        SupportsSaving = CanBeSaved(Asset);
+        IsSaved = SupportsSaving
+                  && Account is not null
+                  && await Db.SavedAssets.AnyAsync(
+                      entry => entry.UserId == Account.Id && entry.AssetId == id,
+                      HttpContext.RequestAborted
+                  );
         Preview = AssetPreview.Request(options, Asset.Type, Asset.ContentHash);
         if (Asset.Type == AssetType.Stage)
             Stage = await soundtracks.GetDetailsAsync(Asset, HttpContext.RequestAborted);
@@ -199,6 +219,46 @@ public sealed class AssetDetailModel(
             }
         ).ToArray();
         NextCommentCursor = rows.Count > threadPageSize ? rows[threadPageSize - 1].Id : null;
+    }
+
+    /// <summary>Adds this upload to the viewer's library, or removes it when already saved.</summary>
+    public async Task<IActionResult> OnPostSaveAsync(int id)
+    {
+        if (await ResolveAccountAsync() is null)
+            return RedirectToLogin();
+
+        if (options.ReadOnly)
+        {
+            SaveMessage = "This archive is not accepting changes.";
+
+            return Redirect($"/asset/{id}");
+        }
+
+        var asset = await Db.Assets.Listed().FirstOrDefaultAsync(row => row.Id == id);
+
+        if (asset is null || !CanBeSaved(asset))
+            return NotFound();
+
+        var ct = HttpContext.RequestAborted;
+        var entry = await Db.SavedAssets.FirstOrDefaultAsync(
+            row => row.UserId == Account!.Id && row.AssetId == id,
+            ct
+        );
+
+        if (entry is null)
+        {
+            Db.SavedAssets.Add(new SavedAsset { UserId = Account!.Id, AssetId = id });
+            SaveMessage = $"Saved. This {asset.Type} is now in your library.";
+        }
+        else
+        {
+            Db.SavedAssets.Remove(entry);
+            SaveMessage = "Removed from your library.";
+        }
+
+        await Db.SaveChangesAsync(ct);
+
+        return Redirect($"/asset/{id}");
     }
 
     public async Task<IActionResult> OnPostVoteAsync(int id, int value)
@@ -453,6 +513,11 @@ public sealed class AssetDetailModel(
 
         return Redirect($"/asset/{id}#comments");
     }
+
+    /// <summary>The same kinds the client's save endpoint accepts.</summary>
+    private static bool CanBeSaved(Asset asset)
+        => asset.IsValidated
+           && asset.Type is AssetType.Car or AssetType.Stage or AssetType.StagePiece or AssetType.Wheel or AssetType.Texture;
 
     private static string DescribeForSharing(Asset asset)
     {

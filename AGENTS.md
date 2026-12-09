@@ -995,10 +995,13 @@ In-tree replacement for the Rust `nfmw-archive`. ASP.NET Core minimal APIs plus 
 uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment configuration and the backup drill.
 
 - **Asset pages.** `Pages/AssetDetail.cshtml` is the human-readable page for one upload at `/asset/{id}`
-  (name, kind, description, creator, upload date, size, downloads, SHA-256, download button, and the creator's other
+  (name, kind, description, creator, upload date, size, downloads, SHA-256, action button, and the creator's other
   public uploads). `/browse` and the account page link there; `/assets/{hash}` stays the download endpoint the game
   fetches, so the page renders only rows that endpoint would serve (`IsPublic && !IsTakedown`, otherwise 404). No
-  schema change: it reads the existing `Assets` row.
+  schema change: it reads the existing `Assets` row. The **Download** button is only for the uploader and staff;
+  everyone gets the same **Save/Unsave** toggle the game client has, writing `SavedAssets` through the page's
+  `Save` handler (signed-out visitors are sent to sign in), so the uploader and staff see both actions.
+  `/assets/{hash}` itself stays public because the game fetches content by hash.
 - **Creator filtering.** `/browse` has a Creator field and also reads a leading `@username` in the search box;
   `/assets/search` takes `author=` and the same shorthand, which is how the game's online stage and car search narrows
   to one creator. A profile's **View assets** button links to `/browse?author=<username>`. The match is the folded

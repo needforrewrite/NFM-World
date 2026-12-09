@@ -4,6 +4,7 @@ using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
+using NFMWorld.UI;
 
 namespace NFMWorld.Library.Test;
 
@@ -42,6 +43,40 @@ public class ScrollViewTests
 
     private static BaseMouseDragEvent Drag(Vector2 start, Vector2 position)
         => new(start, position, (byte)MouseButton.Primary, MouseButtons.Primary, false, false, false);
+
+    [TestMethod]
+    public void WrappedGridCanScrollToTheLastCardOnAnArchivePage()
+    {
+        var assets = Enumerable.Range(0, 24).ToArray();
+        var grid = Sx.View(
+            style: () => Sx.Styles(
+                width: 100.Percent(),
+                flexShrink: 0,
+                flexWrap: Wrap.Wrap,
+                alignContent: Align.FlexStart,
+                alignItems: Align.FlexStart,
+                gapRow: 12,
+                gapColumn: 12
+            ),
+            children: Sx.For(() => assets, (_, _) =>
+                Sx.View(style: () => Sx.Styles(width: 210, height: 286, flexShrink: 0)))
+        );
+        var scroll = (Component)Sx.View(
+            style: () => Sx.Styles(
+                width: 900,
+                height: 586,
+                flexDirection: FlexDirection.Column,
+                overflow: Overflow.Scroll,
+                paddingRight: 8
+            ),
+            children: grid
+        );
+        scroll.LayoutAndRender(new Vector2(900, 586));
+
+        Assert.AreEqual(1190f, scroll.ScrollableHeight, 0.01f);
+        scroll.ScrollTop = float.MaxValue;
+        Assert.AreEqual(1190f, scroll.ScrollTop, 0.01f);
+    }
 
     [TestMethod]
     public void ThumbCanBeDraggedOutsideTheTrackAndStopsOnRelease()
