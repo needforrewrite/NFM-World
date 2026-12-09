@@ -10,7 +10,8 @@ public sealed class StageThumbnailModel(
     ArchiveDbContext db,
     ArchiveOptions options,
     FileStorage storage,
-    AssetThumbnails thumbnails
+    AssetThumbnails thumbnails,
+    AssetAnnouncements announcements
 ) : ArchivePageModel(db)
 {
     [BindProperty] public string? Version { get; set; }
@@ -77,6 +78,9 @@ public sealed class StageThumbnailModel(
 
         if (!await thumbnails.SaveCustomStageAsync(Stage, bytes, ct))
             return StatusCode(409, "The stage file is no longer available.");
+
+        // A stage announced before its thumbnail was ready waits for this.
+        await announcements.AnnounceAsync(Stage.Id, ct);
 
         return new NoContentResult();
     }

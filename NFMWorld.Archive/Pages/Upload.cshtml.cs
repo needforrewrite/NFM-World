@@ -142,23 +142,23 @@ public sealed class UploadModel(
         }
 
         var review = await AssetUpload.ReviewStatusForUploadAsync(Db, Account!.Id, HttpContext.RequestAborted);
-        Db.Assets.Add(
-            new Asset
-            {
-                OwnerId = Account!.Id,
-                Type = (AssetType)kind,
-                Name = name,
-                Description = description,
-                ContentHash = stored.Hash,
-                StoragePath = stored.RelativePath,
-                SizeBytes = stored.SizeBytes,
-                IsPublic = true,
-                IsAiGenerated = IsAiGenerated,
-                IsValidated = true,
-                ReviewStatus = review
-            }
-        );
+        var asset = new Asset
+        {
+            OwnerId = Account!.Id,
+            Type = (AssetType)kind,
+            Name = name,
+            Description = description,
+            ContentHash = stored.Hash,
+            StoragePath = stored.RelativePath,
+            SizeBytes = stored.SizeBytes,
+            IsPublic = true,
+            IsAiGenerated = IsAiGenerated,
+            IsValidated = true,
+            ReviewStatus = review
+        };
+        Db.Assets.Add(asset);
         await Db.SaveChangesAsync();
+        await HttpContext.AnnouncePublishedAssetAsync(asset.Id, HttpContext.RequestAborted);
 
         Message = review == AssetReviewStatus.Pending
             ? "Uploaded and awaiting verification. The file will be listed after staff approve it."

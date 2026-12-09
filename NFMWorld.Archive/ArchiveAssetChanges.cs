@@ -69,4 +69,11 @@ internal static class ArchiveAssetChangeSignals
         if (asset.IsListed && asset.Type is AssetType.Car or AssetType.Stage)
             http.RequestServices.GetRequiredService<ArchiveAssetChanges>().Signal();
     }
+
+    /// <summary>
+    /// Posts the upload to the Discord webhook the first time it is publicly listed. A no-op when
+    /// no webhook is configured or the row has already been announced.
+    /// </summary>
+    public static Task AnnouncePublishedAssetAsync(this HttpContext http, int assetId, CancellationToken ct)
+        => http.RequestServices.GetRequiredService<AssetAnnouncements>().AnnounceAsync(assetId, ct);
 }

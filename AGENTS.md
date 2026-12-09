@@ -994,6 +994,21 @@ reference it) but **no NFMWorld code uses it** — treat any MemoryPack referenc
 In-tree replacement for the Rust `nfmw-archive`. ASP.NET Core minimal APIs plus Razor Pages, EF Core on SQLite,
 uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment configuration and the backup drill.
 
+- **New-upload announcements.** `Archive__DiscordWebhookUrl` posts one embed the first time an
+  upload becomes publicly listed (auto-verified at upload, or staff verification later); the
+  embed links `/asset/{id}` using `Archive__PublicSiteUrl` (falling back to `Archive__PublicBaseUrl`).
+  `Asset.AnnouncedAt` is the at-most-once guard and is claimed only after Discord accepts the post,
+  so a failure is retried by the next change to the row. The `20261209110000_AssetAnnouncedAt`
+  migration marks rows that were already listed, so enabling the webhook does not replay the
+  archive, while pending or hidden uploads still announce on their first real listing.
+  Announcements run inline after the database write, like the Cloudflare purge, and never fail it.
+  A message's thumbnail is permanent, so a **stage** waits until its author or an administrator
+  saves a custom image on `/asset/{id}/thumbnail`; `StageThumbnailModel.OnPostSaveAsync` releases
+  the announcement. That editor is a web page, so the save necessarily happens after the upload
+  is listed; the save is the only thing that posts a deferred stage. Cars, stage pieces and wheels
+  announce at listing with the render the thumbnail worker has (or the share icon). Without
+  `Archive__GamePreviewUrl` the stage thumbnail page cannot capture an image, so stages announce
+  at listing too.
 - **Asset pages.** `Pages/AssetDetail.cshtml` is the human-readable page for one upload at `/asset/{id}`
   (name, kind, description, creator, upload date, size, downloads, SHA-256, action button, and the creator's other
   public uploads). `/browse` and the account page link there; `/assets/{hash}` stays the download endpoint the game

@@ -94,6 +94,9 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 .ValueGeneratedOnAdd()
                 .HasColumnType("INTEGER");
 
+                b.Property<DateTimeOffset?>("AnnouncedAt")
+                .HasColumnType("TEXT");
+
                 b.Property<bool>("CommentsEnabled")
                 .HasColumnType("INTEGER");
 

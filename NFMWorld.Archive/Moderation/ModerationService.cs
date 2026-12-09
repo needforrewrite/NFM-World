@@ -197,16 +197,18 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
                 var isTakedown = request.Action == ModerationActionKind.Unlist;
                 // ExecuteUpdate bypasses the tracked rows, so the hashes are read here: the edge
                 // copy of each upload has to go, not just the origin's visibility bit.
-                var assets = await db.Assets.Where(a => a.OwnerId == target.Id)
-                    .Select(a => new { a.Id, a.ContentHash })
-                    .ToListAsync(ct);
+                var assets = await db.Assets.Where(a => a.OwnerId == target.Id).ToListAsync(ct);
                 await db.Assets.Where(a => a.OwnerId == target.Id)
                     .ExecuteUpdateAsync(s => s.SetProperty(a => a.IsTakedown, isTakedown), ct);
 
                 if (!isTakedown)
                 {
                     foreach (var asset in assets)
+                    {
                         db.EnqueueThumbnail(asset.Id);
+                        await http.AnnouncePublishedAssetAsync(asset.Id, ct);
+                    }
+
                     if (assets.Count > 0)
                         http.RequestServices.GetRequiredService<ArchiveAssetChanges>().Signal();
                 }

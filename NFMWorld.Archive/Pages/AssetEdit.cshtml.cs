@@ -147,6 +147,7 @@ public sealed class AssetEditModel(
             await Db.SaveChangesAsync();
             if (!wasListed)
                 HttpContext.SignalPublishedAsset(Asset);
+            await HttpContext.AnnouncePublishedAssetAsync(Asset.Id, HttpContext.RequestAborted);
             await HttpContext.PurgeAssetsAsync([Asset.ContentHash]);
 
             return Redirect($"/asset/{Asset.Id}");
@@ -166,6 +167,7 @@ public sealed class AssetEditModel(
         await Db.SaveChangesAsync();
         if (!wasListed)
             HttpContext.SignalPublishedAsset(Asset);
+        await HttpContext.AnnouncePublishedAssetAsync(Asset.Id, HttpContext.RequestAborted);
         // The download's Content-Disposition carries the name, and the edge holds the old copy.
         await HttpContext.PurgeAssetsAsync([Asset.ContentHash]);
 
@@ -490,6 +492,7 @@ public sealed class AssetEditModel(
         }
 
         HttpContext.SignalPublishedAsset(asset);
+        await HttpContext.AnnouncePublishedAssetAsync(asset.Id, HttpContext.RequestAborted);
         await storage.DeleteIfUnreferencedAsync(previousPath, Db, HttpContext.RequestAborted);
 
         if (stalePending is not null)

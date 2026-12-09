@@ -85,6 +85,7 @@ public static class AssetModeration
             await TimeTrialInvalidation.RefreshKeysAfterReplacementAsync(db, ct);
             await transaction.CommitAsync(ct);
             http.SignalPublishedAsset(asset);
+            await http.AnnouncePublishedAssetAsync(asset.Id, ct);
             await storage.DeleteIfUnreferencedAsync(previousPath, db, ct);
             db.EnqueueThumbnail(asset.Id);
             await http.PurgeAssetsAsync([previousHash, asset.ContentHash]);
@@ -112,6 +113,7 @@ public static class AssetModeration
             await TimeTrialInvalidation.InvalidateForRemovedAsync(db, contentHash, ct);
         await transaction.CommitAsync(ct);
         http.SignalPublishedAsset(asset);
+        await http.AnnouncePublishedAssetAsync(asset.Id, ct);
         if (asset.IsListed)
             db.EnqueueThumbnail(asset.Id);
         await http.PurgeAssetsAsync([contentHash]);
@@ -160,6 +162,7 @@ public static class AssetModeration
         await db.SaveChangesAsync(ct);
         if (!wasListed)
             http.SignalPublishedAsset(asset);
+        await http.AnnouncePublishedAssetAsync(asset.Id, ct);
 
         // The edge copy does not know the row was hidden: its 200 would outlive the takedown.
         await http.PurgeAssetsAsync([asset.ContentHash]);

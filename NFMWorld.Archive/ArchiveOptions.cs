@@ -43,6 +43,19 @@ public sealed class ArchiveOptions
     /// <summary>Origin the Discord OAuth flow returns to; must match the redirect URI registered with Discord.</summary>
     public string DiscordRedirectUri { get; set; } = "";
 
+    /// <summary>
+    /// Discord webhook that receives one message when an upload is first listed. Empty disables
+    /// announcements. The URL is a secret: anyone holding it can post to that channel.
+    /// </summary>
+    public string DiscordWebhookUrl { get; set; } = "";
+
+    /// <summary>
+    /// Origin the website pages are served from, used to build links in outbound announcements.
+    /// Empty falls back to <see cref="PublicBaseUrl"/>; a deployment that serves uploads from a
+    /// different origin must set this.
+    /// </summary>
+    public string PublicSiteUrl { get; set; } = "";
+
     /// <summary>Cookie/session lifetime.</summary>
     public TimeSpan SessionLifetime { get; set; } = TimeSpan.FromDays(28);
 

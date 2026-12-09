@@ -283,6 +283,13 @@ public sealed class Asset
 
     public long UpdatedAtUnixMs { get; set; }
 
+    /// <summary>
+    /// When the upload was posted to the Discord announcement webhook. Null until it first
+    /// becomes publicly listed; also set for rows that predate announcements, so enabling the
+    /// webhook does not replay the whole archive.
+    /// </summary>
+    public DateTimeOffset? AnnouncedAt { get; set; }
+
     public int DownloadCount { get; set; }
 
     /// <summary>Owner/staff switch for the asset's comment thread.</summary>

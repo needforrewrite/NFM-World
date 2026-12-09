@@ -48,6 +48,9 @@ services:
       Archive__DiscordClientId: ${DISCORD_CLIENT_ID:-}
       Archive__DiscordClientSecret: ${DISCORD_CLIENT_SECRET:-}
       Archive__DiscordRedirectUri: ${DISCORD_REDIRECT_URI:-}
+      # Announces each upload the first time it is publicly listed. Optional.
+      Archive__DiscordWebhookUrl: ${DISCORD_ASSET_WEBHOOK_URL:-}
+      Archive__PublicSiteUrl: ${ARCHIVE_SITE_URL:-}
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:?set TURNSTILE_SECRET in .env}
       TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:?set exact archive hostnames in .env}
     ports:

@@ -236,6 +236,7 @@ public static class AssetEndpoints
                 };
                 db.Assets.Add(asset);
                 await db.SaveChangesAsync(ct);
+                await http.AnnouncePublishedAssetAsync(asset.Id, ct);
 
                 asset.Owner = user;
 
@@ -541,6 +542,7 @@ public static class AssetEndpoints
                     await db.SaveChangesAsync(ct);
                     if (!wasListed)
                         http.SignalPublishedAsset(asset);
+                    await http.AnnouncePublishedAssetAsync(asset.Id, ct);
                     // The edge holds the old 200 (and the old download name).
                     await http.PurgeAssetsAsync([asset.ContentHash]);
                 }
@@ -703,6 +705,7 @@ public static class AssetEndpoints
                 var stalePending = AssetUpload.DiscardPendingVersion(db, asset);
                 await db.SaveChangesAsync(ct);
                 http.SignalPublishedAsset(asset);
+                await http.AnnouncePublishedAssetAsync(asset.Id, ct);
 
                 // Saved first, so the delete sees the row's new path and leaves the replacement alone.
                 await storage.DeleteIfUnreferencedAsync(previous, db, ct);

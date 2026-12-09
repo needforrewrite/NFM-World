@@ -26,10 +26,17 @@ Set through the `Archive__*` environment variables (double underscore nests).
 | `Archive__ValidatorPath`                                                  | Path to `NFMWorld.Archive.Validator`; uploads and time-trial validation are refused without it |
 | `Archive__ValidatorWorkingDirectory`                                      | Directory holding the game `data/` tree the validator needs (defaults to the executable's folder) |
 | `Archive__DiscordClientId` / `DiscordClientSecret` / `DiscordRedirectUri` | Discord sign-in                                                                   |
+| `Archive__DiscordWebhookUrl`                                              | Channel webhook that receives one message when an upload is first listed; empty disables it. Treat the URL as a secret |
+| `Archive__PublicSiteUrl`                                                  | Origin the website pages are served from, used for the announcement's link; defaults to `Archive__PublicBaseUrl` |
 | `Archive__ReadOnly`                                                       | Disables registration and uploads                                                 |
 | `Archive__DeletionGracePeriod`                                           | Grace between a deletion request and the sweep, `DD.HH:MM:SS` or days (default 30 days) |
 | `Archive__CloudflareZoneId` / `Archive__CloudflareApiToken`              | Optional edge purge when an asset is hidden, replaced or deleted (see [Cloudflare caching](#cloudflare-caching)) |
 | `Archive__CorsOrigins`                                                    | Comma-separated origins allowed to read `/assets/{hash}` and `/assets/meta/{hash}`; default `*` (the browser's standalone preview page reads them cross-origin) |
+
+A stage's announcement waits until the author or an administrator saves a custom thumbnail on
+`/asset/{id}/thumbnail`, because Discord keeps the embed's image once the message is posted.
+Cars, stage pieces and wheels announce at listing. Without `Archive__GamePreviewUrl` the stage
+thumbnail page has nothing to capture, so stages announce at listing as well.
 
 Relative validator paths are resolved against the content root. In **Development** only, leaving
 `Archive__ValidatorPath` unset makes the archive use `NFMWorld.Archive.Validator` built beside this

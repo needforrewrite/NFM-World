@@ -25,6 +25,10 @@ public class ArchiveAppFactory : WebApplicationFactory<Program>
     public string GamePreviewUrl { get; set; } = "";
     public bool IndexStockAssets { get; set; }
 
+    /// <summary>When set, uploads announce to this webhook through <see cref="DiscordWebhookHandler"/>.</summary>
+    public string DiscordWebhookUrl { get; set; } = "";
+    public HttpMessageHandler? DiscordWebhookHandler { get; set; }
+
     /// <summary>
     /// The real validator executable, so upload tests exercise the process boundary instead of a
     /// mocked success. Located from the environment first, then from the sibling project's output.
@@ -99,6 +103,8 @@ public class ArchiveAppFactory : WebApplicationFactory<Program>
         builder.UseSetting("Archive:StorageRoot", Path.Combine(_root, "storage"));
         builder.UseSetting("Archive:GamePreviewUrl", GamePreviewUrl);
         builder.UseSetting("Archive:IndexStockAssets", IndexStockAssets.ToString());
+        builder.UseSetting("Archive:DiscordWebhookUrl", DiscordWebhookUrl);
+        builder.UseSetting("Archive:PublicSiteUrl", "https://archive.test");
 
         if (ValidatorPath is { } validator)
         {
@@ -109,7 +115,15 @@ public class ArchiveAppFactory : WebApplicationFactory<Program>
         builder.UseSetting("TURNSTILE_SECRET", "test-secret");
         builder.UseSetting("TURNSTILE_HOSTNAMES", "archive.example");
         builder.ConfigureServices(services =>
-            services.AddHttpClient<TurnstileVerifier>().ConfigurePrimaryHttpMessageHandler(() => Siteverify)
+            {
+                services.AddHttpClient<TurnstileVerifier>().ConfigurePrimaryHttpMessageHandler(() => Siteverify);
+
+                if (DiscordWebhookHandler is { } handler)
+                {
+                    services.AddHttpClient(AssetAnnouncements.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => handler);
+                }
+            }
         );
 
         builder.ConfigureAppConfiguration((_, config) =>
