@@ -62,6 +62,11 @@
         <Compile Include="..\nfm-world\Mad\Renderer\InstanceData.cs" Link="Rendering\InstanceData.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\SortKey.cs" Link="Rendering\SortKey.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\Camera\Camera.cs" Link="Rendering\Camera.cs"/>
+        <Compile Include="..\nfm-world\Mad\Renderer\Camera\FollowCamera.cs" Link="Rendering\FollowCamera.cs"/>
+        <Compile Include="..\nfm-world\Mad\Renderer\Camera\PerspectiveCamera.cs" Link="Rendering\PerspectiveCamera.cs"/>
+        <Compile Include="..\nfm-world\Mad\CameraSettings.cs" Link="Rendering\CameraSettings.cs"/>
+        <Compile Include="..\nfm-world\Mad\Interp\Interpolation.cs" Link="Rendering\Interpolation.cs"/>
+        <Using Include="Maxine.Extensions.Mathematics.AngleSingle" Alias="AngleSingle"/>
         <Compile Include="..\nfm-world\Mad\Renderer\Renderable\Mesh\RenderElements\IInstancedRenderElement.cs" Link="Rendering\IInstancedRenderElement.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\Renderable\Mesh\RenderElements\IImmediateRenderElement.cs" Link="Rendering\IImmediateRenderElement.cs"/>
         <Using Include="System.Numerics.Matrix4x4" Alias="Matrix"/>

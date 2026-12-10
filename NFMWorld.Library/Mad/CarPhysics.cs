@@ -3204,6 +3204,7 @@ public partial class CarPhysics
         _stageCollisionTick++;
 
         var isWheelTouchingPiece = new InlineArray4<bool>(); // nwheels
+        var wheelBoosts = new InlineArray4<f64Vector3>();
 
         int touching = 0; //Phy-addons: Fix sliding on floating pieces
         int nWheelsRoadRamp = 0;
@@ -3218,10 +3219,25 @@ public partial class CarPhysics
             if (!isWheelTouchingPiece[k])
             {
                 FrameTrace.AddMessage("start wheel");
+                var collidables = stage.RetrievePointCollidables(wheelx[k], wheelz[k]);
+                var (supportIndex, boostDirection) = FindBoxContacts(collidables, position, velocity);
+                var supportOwner = supportIndex >= 0 ? collidables[supportIndex].Owner : null;
+                var hitBoxSupport = false;
+                var hitBoxWall = false;
+                var countedRamp = false;
 
-                foreach (var collidable in stage.RetrievePointCollidables(wheelx[k], wheelz[k]))
+                for (var candidate = 0; candidate < collidables.Length; candidate++)
                 {
+                    var collidable = collidables[candidate];
+
                     if (collidable.Owner is { IsDestroyed: true })
+                        continue;
+
+                    if (hitBoxWall && candidate != supportIndex)
+                        continue;
+                    if (hitBoxSupport
+                        && (ReferenceEquals(collidable.Owner, supportOwner)
+                            || !collidable.TryGetValue(out ShapeWall _)))
                         continue;
 
                     if (collidable.TryGetValue(out ShapeMesh boxMesh))
@@ -3424,7 +3440,7 @@ public partial class CarPhysics
                     }
                     else if (collidable.TryGetValue(out ShapeRoad boxRoad))
                     {
-                        if (boxRoad.ResolveCollision(position) is { } collision)
+                        if (candidate == supportIndex && boxRoad.ResolveCollision(position) is { } collision)
                         {
                             RecordStageSurfaceImpact(collidable, velocity, Up);
                             touching |= 1 << k;
@@ -3470,8 +3486,7 @@ public partial class CarPhysics
                                 new Vector3((float)wheelx[k], (float)wheely[k], (float)wheelz[k])
                             );
                             isWheelTouchingPiece[k] = true;
-
-                            break;
+                            hitBoxSupport = true;
                         }
                     }
                     else if (collidable.TryGetValue(out ShapeWall boxWall))
@@ -3515,6 +3530,7 @@ public partial class CarPhysics
 
                             Skid = 2;
                             hitVertical = true;
+                            hitBoxWall = true;
                             isWheelTouchingPiece[k] = true;
 
                             if (!collidable.NotWall)
@@ -3522,13 +3538,18 @@ public partial class CarPhysics
                                 control.Wall = 9999;
                             }
 
-                            break;
+                            if (supportIndex < 0 || hitBoxSupport || ReferenceEquals(collidable.Owner, supportOwner))
+                                break;
                         }
                     }
                     else if (collidable.TryGetValue(out ShapeRamp boxRamp))
                     {
+                        if (candidate != supportIndex && (supportIndex >= 0 || countedRamp))
+                            continue;
+
                         if (boxRamp.ResolveCollision(position) is { } collision)
                         {
+                            countedRamp = true;
                             var liftDivider = 1 + (50 - fix64.Abs(boxRamp.TrackersZy)) / (fix64)30;
                             if (liftDivider < 1)
                                 liftDivider = 1;
@@ -3541,16 +3562,16 @@ public partial class CarPhysics
                                 Scy[k] -= collision.zTmp / liftDivider;
                             }
 
-                            isWheelGrounded[k] = true;
-                            // Ramp surface normal in world space.
-                            // In the ramp's zy-rotated local frame the surface is Z=0 and the car
-                            // sits at Z>0, so the surface-up direction is (0,0,-1) in that frame.
-                            // Undo the ZY tilt then the XZ object rotations to reach world space.
-                            wheelContactNormal[k] = new f64Vector3(fix64.Zero, fix64.Zero, (fix64)(-1))
-                                .RotateZy((boxRamp.TrackersZy + 90))
-                                .RotateXz(boxRamp.TrackersXz)
-                                .RotateXz(boxRamp.GameObjectXz);
-                            RecordStageSurfaceImpact(collidable, velocity, wheelContactNormal[k]);
+                            if (collision.SupportsWheel)
+                            {
+                                isWheelGrounded[k] = true;
+                                // Rotate the ramp's local surface normal into world space.
+                                wheelContactNormal[k] = new f64Vector3(fix64.Zero, fix64.Zero, (fix64)(-1))
+                                    .RotateZy((boxRamp.TrackersZy + 90))
+                                    .RotateXz(boxRamp.TrackersXz)
+                                    .RotateXz(boxRamp.GameObjectXz);
+                                RecordStageSurfaceImpact(collidable, velocity, wheelContactNormal[k]);
+                            }
 
                             if (collision.zTmp > -30)
                             {
@@ -3595,15 +3616,35 @@ public partial class CarPhysics
                                 nWheelsOverRamp++;
                             }
 
-                            wheelx[k] = collision.newPosition.X;
-                            wheely[k] = collision.newPosition.Y + wheelGround;
-                            wheelz[k] = collision.newPosition.Z;
-                            isWheelTouchingPiece[k] = true;
-
-                            break;
+                            if (collision.SupportsWheel)
+                            {
+                                wheelx[k] += collision.newPosition.X - position.X;
+                                wheely[k] = collision.newPosition.Y + wheelGround;
+                                wheelz[k] += collision.newPosition.Z - position.Z;
+                                isWheelTouchingPiece[k] = true;
+                                hitBoxSupport = true;
+                            }
                         }
                     }
                 }
+
+                if (!hitVertical && boostDirection != default)
+                    wheelBoosts[k] = GetTrackBoost(velocity, boostDirection, wasMtouch);
+            }
+        }
+
+        if (!hitVertical)
+        {
+            for (var k = 0; k < 4; k++)
+            {
+                var boost = wheelBoosts[k];
+
+                if (boost == default)
+                    continue;
+
+                Scx[k] += boost.X;
+                Scz[k] += boost.Z;
+                Skid = 2;
             }
         }
 
@@ -3634,6 +3675,62 @@ public partial class CarPhysics
         {
             _rampGripTicks = 0;
         }
+    }
+
+    private static (int SupportIndex, f64Vector3 BoostDirection) FindBoxContacts(
+        ReadOnlySpan<CollisionShapeRef> collidables,
+        in f64Vector3 position,
+        in f64Vector3 velocity
+    )
+    {
+        var index = -1;
+        var highestY = fix64.MaxValue;
+        var boostDirection = default(f64Vector3);
+
+        for (var candidate = 0; candidate < collidables.Length; candidate++)
+        {
+            var shape = collidables[candidate];
+
+            if (shape.Owner is { IsDestroyed: true })
+                continue;
+
+            if (shape.TryGetValue(out ShapeWall wall))
+            {
+                if (boostDirection == default)
+                    boostDirection = wall.GetBoostDirection(position, velocity);
+
+                continue;
+            }
+
+            fix64 surfaceY;
+
+            if (shape.TryGetValue(out ShapeRoad road) && road.ResolveCollision(position) is { } roadHit)
+                surfaceY = roadHit.newY;
+            else if (shape.TryGetValue(out ShapeRamp ramp) && ramp.ResolveCollision(position) is { SupportsWheel: true } rampHit)
+                surfaceY = rampHit.newPosition.Y;
+            else
+                continue;
+
+            // Trackers within one piece keep their authored order. Overlapping pieces can offer a higher surface.
+            if (surfaceY < highestY && (index < 0 || !ReferenceEquals(shape.Owner, collidables[index].Owner)))
+            {
+                highestY = surfaceY;
+                index = candidate;
+            }
+        }
+
+        return (index, boostDirection);
+    }
+
+    private f64Vector3 GetTrackBoost(in f64Vector3 velocity, in f64Vector3 direction, bool wasMtouch)
+    {
+        // Spread the original rebound over the physics ticks and cap it at one full rebound from top speed.
+        var rebound = GetReboundMul(wasMtouch);
+        var speedLimit = Stat.Swits[2] * (1 + rebound);
+        var remaining = speedLimit - fix64.Hypot(velocity.X, velocity.Z);
+        var impulse = f64Vector3.Dot(velocity, direction) * rebound * _tickRate;
+
+        return direction * fix64.Clamp(remaining, 0, impulse);
     }
 
     private fix64 GetReboundMul(bool wasMtouch)

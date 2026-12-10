@@ -4,6 +4,9 @@ using NFMWorldLibrary.Util;
 
 namespace NFMWorld.Interp;
 
+using f64Vector3 = FixedMathSharp.Vector3d;
+using fix64 = FixedMathSharp.Fixed64;
+
 public class Interpolation
 {
     public static Vector3 InterpolateCoord(Vector3 current, Vector3 prev, float alpha)

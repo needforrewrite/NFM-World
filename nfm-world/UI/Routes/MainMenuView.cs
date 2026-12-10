@@ -437,7 +437,7 @@ public static class MainMenuView
             new("MODEL EDITOR", "View and edit custom models.", actions.ModelEditor),
             new("STAGE EDITOR", "Design your own stages.", actions.StageEditor),
             new("ARCHIVE", "Browse user generated content.", () => ArchiveBrowser.Open()),
-            new("MY CONTENT", "Manage the models and stages you have published.", actions.MyContent),
+            new("MY CONTENT", "Manage your published content.", actions.MyContent),
             new("CAMPAIGN EDITOR", "Craft custom experiences.", () => actions.Unavailable("campaignEditor"), enabled: false),
             new("BACK", "Return to the previous menu.", PopPage),
         ]

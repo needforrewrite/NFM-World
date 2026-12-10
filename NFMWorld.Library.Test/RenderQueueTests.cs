@@ -256,13 +256,8 @@ namespace NFMWorld.Library.Test
 
 namespace NFMWorld
 {
-    // Only these unused signatures/configuration are replaced; the queue, camera and instance data are real.
+    // The test queue does not use lighting.
     public sealed class Lighting
     {
-    }
-
-    public static class CameraSettings
-    {
-        public const float RenderDistanceSqr = float.MaxValue;
     }
 }

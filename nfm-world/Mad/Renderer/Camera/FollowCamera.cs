@@ -130,7 +130,10 @@ public class FollowCamera
 
         if (CameraSettings.SmoothFov)
         {
-            var targetFov = float.Lerp(CameraSettings.Fov, CameraSettings.Fov * 1.2f, Math.Abs(speed) / topSpeed);
+            var speedRatio = topSpeed > 0f && float.IsFinite(speed)
+                ? MathF.Min(MathF.Abs(speed) / topSpeed, 1f)
+                : 0f;
+            var targetFov = float.Lerp(CameraSettings.Fov, CameraSettings.Fov * 1.2f, speedRatio);
             camera.Fov = float.Lerp(camera.Fov, targetFov, 0.075f);
         }
         else
