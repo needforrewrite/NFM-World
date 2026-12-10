@@ -7,7 +7,10 @@ using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI.Components;
 using NFMWorldLibrary;
+using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.FixedMath;
 using SignalsDotnet;
+using static NFMWorld.UI.Components.EditorControls;
 
 namespace NFMWorld.UI;
 
@@ -18,11 +21,13 @@ public partial class StageEditorPhase
     {
         Parts,
         Stage,
+        StartingGrid,
         Atmosphere,
         Ground,
         Scenery,
         Music,
         Physics,
+        Triggers,
         TestDrive
     }
 
@@ -40,6 +45,7 @@ public partial class StageEditorPhase
 
     private void SelectBottomTab(BottomTab tab)
     {
+        CancelStartingGridDrag();
         _bottomTab = tab;
         Touch();
     }
@@ -82,11 +88,13 @@ public partial class StageEditorPhase
             [
                 BottomTabButton(BottomTab.Parts, "PARTS"),
                 BottomTabButton(BottomTab.Stage, "STAGE"),
+                BottomTabButton(BottomTab.StartingGrid, "STARTING GRID"),
                 BottomTabButton(BottomTab.Atmosphere, "ATMOSPHERE"),
                 BottomTabButton(BottomTab.Ground, "GROUND"),
                 BottomTabButton(BottomTab.Scenery, "SCENERY"),
                 BottomTabButton(BottomTab.Music, "MUSIC"),
                 BottomTabButton(BottomTab.Physics, "PHYSICS"),
+                BottomTabButton(BottomTab.Triggers, "TRIGGERS"),
                 BottomTabButton(BottomTab.TestDrive, "TEST DRIVE")
             ]
         );
@@ -186,11 +194,13 @@ public partial class StageEditorPhase
             children: tab switch
             {
                 BottomTab.Stage => StageSections(document),
+                BottomTab.StartingGrid => StartingGridSections(document),
                 BottomTab.Atmosphere => AtmosphereSections(document),
                 BottomTab.Ground => GroundSections(document),
                 BottomTab.Scenery => ScenerySections(document),
                 BottomTab.Music => MusicSections(document),
                 BottomTab.Physics => PhysicsSections(document),
+                BottomTab.Triggers => TriggerSections(document),
                 BottomTab.TestDrive => TestDriveSections(document),
                 _ => Array.Empty<object?>()
             }
@@ -454,8 +464,69 @@ public partial class StageEditorPhase
                     value => { tab.MountainCoverage = value; StageSceneryChanged(); }
                 )
             )
+        ),
+        PropertySection(
+            "PILES",
+            300,
+            EditorText(
+                style: () => Sx.TextStyles(fontSize: 9, foregroundColor: new Color(255, 255, 255, 120)),
+                text: () => "Procedural piles. Click in the viewport to place one, then edit it in the inspector."
+            ),
+            CompactButton(
+                () => "PILE",
+                () => BeginSpecialPlacement(SpecialPlacementKind.Pile),
+                active: Observe(() => _pendingSpecialPlacement == SpecialPlacementKind.Pile),
+                style: () => Sx.Styles(width: 150, minHeight: 40, justifyContent: Justify.Center)
+            ),
+            EditorText(
+                style: () => Sx.TextStyles(fontSize: 9, foregroundColor: new Color(255, 255, 255, 110)),
+                text: () => $"{tab.ScenePieces.Count(piece => piece.PiecePlacement.Type == PiecePlacementType.Pile)} placed"
+            )
         )
     ];
+
+    private void UpdatePile(StagePieceInstance piece, int? seed = null, int? width = null, int? height = null)
+    {
+        if (ActiveTab is not { Stage: not null } tab)
+            return;
+
+        var placement = piece.PiecePlacement;
+        var nextSeed = seed ?? placement.PileSeed;
+        var nextWidth = Math.Clamp(width ?? placement.PileWidth, 2, 6);
+        var nextHeight = Math.Clamp(height ?? placement.PileHeight, 2, 6);
+
+        if (nextSeed == placement.PileSeed
+            && nextWidth == placement.PileWidth
+            && nextHeight == placement.PileHeight)
+            return;
+
+        var mesh = StagePileBuilder.Build(nextSeed, nextWidth, nextHeight, World.GroundColor, World.GroundPolysColor);
+        var updated = placement with
+        {
+            Object = mesh,
+            PileSeed = nextSeed,
+            PileWidth = nextWidth,
+            PileHeight = nextHeight
+        };
+        var previous = piece.Obj;
+
+        piece.PiecePlacement = updated;
+        piece.ReplaceObject(new StageObject(mesh, updated.Position, updated.Rotation, updated));
+
+        for (var i = 0; i < tab.Stage.Pieces.Count; i++)
+        {
+            if (!ReferenceEquals(tab.Stage.Pieces[i], previous))
+                continue;
+
+            tab.Stage.Pieces[i] = piece.Obj;
+
+            break;
+        }
+
+        tab.HasUnsavedChanges = true;
+        RebuildClientRenderer();
+        Touch();
+    }
 
     private object?[] MusicSections(StageEditorTab tab) =>
     [
@@ -862,6 +933,72 @@ public partial class StageEditorPhase
 
         tab.Physics = change(tab.Physics);
         StagePropertyChanged();
+    }
+
+    // ── Triggers ───────────────────────────────────────────────────────
+
+    private object?[] TriggerSections(StageEditorTab tab) =>
+    [
+        PropertySection(
+            "DEATH ZONES",
+            320,
+            EditorText(
+                style: () => Sx.TextStyles(fontSize: 9, foregroundColor: new Color(255, 255, 255, 120)),
+                text: () =>
+                    "Click in the viewport to place a burning damage zone, then edit it in the inspector."
+            ),
+            CompactButton(
+                () => "DEATH ZONE",
+                () => BeginSpecialPlacement(SpecialPlacementKind.DeathZone),
+                active: Observe(() => _pendingSpecialPlacement == SpecialPlacementKind.DeathZone),
+                style: () => Sx.Styles(width: 150, minHeight: 40, justifyContent: Justify.Center)
+            ),
+            EditorText(
+                style: () => Sx.TextStyles(fontSize: 9, foregroundColor: new Color(255, 255, 255, 110)),
+                text: () => $"{tab.DeathZones.Count} placed"
+            )
+        )
+    ];
+
+    private void BeginSpecialPlacement(SpecialPlacementKind kind)
+    {
+        _pendingPlacementPartIndex = -1;
+        _isSwapMode = false;
+        _hasValidPlacementPos = false;
+        _pendingSpecialPlacement = _pendingSpecialPlacement == kind ? SpecialPlacementKind.None : kind;
+        _pendingPileSeed = Random.Shared.Next(1, 1000);
+        _pendingSpecialPreview = _pendingSpecialPlacement == SpecialPlacementKind.Pile
+            ? StagePileBuilder.Build(_pendingPileSeed, 4, 4, World.GroundColor, World.GroundPolysColor)
+            : null;
+        Touch();
+    }
+
+    private void CancelPlacement()
+    {
+        _pendingPlacementPartIndex = -1;
+        _pendingSpecialPlacement = SpecialPlacementKind.None;
+        _pendingSpecialPreview = null;
+        _hasValidPlacementPos = false;
+        Touch();
+    }
+
+    /// <summary>Writes the edited list into the live stage, so the physics and the fire visual see it.</summary>
+    private void SyncDeathZones()
+    {
+        if (ActiveTab is not { } tab)
+            return;
+
+        if (tab.Stage is not null)
+        {
+            var zones = tab.Stage.StageLoader.DeathZones;
+            zones.Clear();
+
+            foreach (var zone in tab.DeathZones)
+                zones.Add(zone.ToDeathZone());
+        }
+
+        tab.HasUnsavedChanges = true;
+        Touch();
     }
 
     // ── Property pieces ────────────────────────────────────────────────

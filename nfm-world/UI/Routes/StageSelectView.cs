@@ -467,7 +467,7 @@ public static class StageSelectView
             children:
             [
                 Button.Create(
-                    () => "START",
+                    () => state.ConfirmLabel.Value,
                     () => { if (state.ConfirmEnabled.Value && !state.Busy.Value) actions.Confirm(); },
                     variant: ButtonVariant.Primary,
                     size: ButtonSize.Sm,

@@ -35,7 +35,18 @@ public sealed partial class ClassicAi
         // positive upwards: negate it, or the lift is always negative and no bot ever jumps.
         var lift = (-mad.SummedWheelVelocity.Y * (height + 5)) / 40;
 
-        if (lift > (fix64)7 && (Sim() > _driver.StuntCaution / 3))
+        var opening = WastingMode && !_driver.WastingOpened;
+        var forcePowerStunt = WastingMode && (opening || mad.Power < WastingPowerHigh);
+
+        if (forcePowerStunt)
+            _driver.StuntCaution = (fix64)0.9f;
+
+        var minimumLift = WastingMode ? (fix64)2 : (fix64)7;
+        var canStunt = WastingMode
+            ? CanWastingStunt(car, height, lift)
+            : lift > minimumLift && (forcePowerStunt || Sim() > _driver.StuntCaution / 3);
+
+        if (canStunt)
         {
             _driver.TakeoffXy = mad.Pxy;
             _driver.TakeoffZy = mad.Pzy;
@@ -64,6 +75,24 @@ public sealed partial class ClassicAi
         }
     }
 
+    /// <summary>
+    /// Wasting drivers only flip when the launch is high enough and the car starts close to
+    /// level, leaving time to straighten up before the wheels return.
+    /// </summary>
+    private bool CanWastingStunt(BackendCar car, fix64 height, fix64 lift)
+    {
+        if (height < (fix64)250 || lift < (fix64)10)
+            return false;
+
+        var mad = car.CarPhysics;
+
+        if ((fix64)100 * mad.DamagePoints / mad.Stat.Maxmag > (fix64)60)
+            return false;
+
+        return FixedMath.Abs(Normalize(mad.Pxy)) < (fix64)70
+               && FixedMath.Abs(Normalize(-mad.Pzy + (fix64)90)) < (fix64)70;
+    }
+
     /// <summary>Chooses between a flip and a roll for this jump, with the usual sloppiness.</summary>
     private void ChooseFlipsAndRolls(fix64 lift)
     {
@@ -72,6 +101,13 @@ public sealed partial class ClassicAi
             _driver.Flip = -1;
             _driver.FlipAfter = 0;
             _driver.FlipReverses = false;
+
+            if (WastingMode)
+            {
+                _driver.Roll = Sim() > (fix64)0.5f ? 1 : -1;
+                _driver.RollAfter = 0;
+                _driver.RollReverses = false;
+            }
 
             return;
         }
@@ -105,6 +141,12 @@ public sealed partial class ClassicAi
                 if (Sim() > (fix64)0.85f)
                     _driver.FlipReverses = true;
             }
+        }
+
+        if (WastingMode && _driver.Flip == -1 && _driver.Roll == 0)
+        {
+            _driver.Roll = Sim() > (fix64)0.5f ? 1 : -1;
+            _driver.RollAfter = 0;
         }
     }
 

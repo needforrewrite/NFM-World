@@ -16,7 +16,8 @@ public static class MultiplayerContentPolicy
 {
     public const string DefaultCar = "nfmm/radicalone";
 
-    public static IReadOnlyList<string> Gamemodes { get; } = [DefaultGamemodes.PvP, DefaultGamemodes.Rocket];
+    public static IReadOnlyList<string> Gamemodes { get; } =
+        [DefaultGamemodes.PvP, DefaultGamemodes.Deathmatch, DefaultGamemodes.Rocket];
 
     // Only NFMM cars ship locally now; the other collections are published archive content, so a
     // world/elo/football id names nothing a client can load.

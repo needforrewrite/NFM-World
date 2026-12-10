@@ -50,6 +50,7 @@ public partial class CarPhysics
     private readonly Dictionary<int, StageImpact> _stageImpacts = [];
     private readonly Dictionary<int, int> _lastStageImpact = [];
     private int _stageCollisionTick;
+    private int _deathZoneTick;
 
     private int _rampGripTicks;
     private static readonly fix64 _tickRate = Physics.PHYSICS_MULTIPLIER_F64;
@@ -3072,6 +3073,37 @@ public partial class CarPhysics
             DamagePoints += (int)((fix64)stage.Physics.Lava / 100 * Stat.Maxmag / (fix64)21.276596F * _tickRate);
         }
 
+        // deathzone(): stage-authored hazard cylinders. Each zone lands its damage on every
+        // IntervalTicks-th simulation tick while the car is inside it.
+
+        _deathZoneTick++;
+
+        if (!Wasted && DamagePoints < Stat.Maxmag && stage.StageLoader.DeathZones.Count > 0)
+        {
+            foreach (var zone in stage.StageLoader.DeathZones)
+            {
+                if (zone.Damage <= 0 || zone.Radius <= 0)
+                    continue;
+
+                var dx = conto.X - zone.X;
+                var dz = conto.Z - zone.Z;
+
+                if (dx * dx + dz * dz > (fix64)zone.Radius * zone.Radius)
+                    continue;
+                if (conto.Y > zone.Y + 200 || conto.Y < zone.Y - zone.Height)
+                    continue;
+                if (_deathZoneTick % Math.Max(zone.IntervalTicks, 1) != 0)
+                    continue;
+
+                DamagePoints = zone.Damage >= Stat.Maxmag - DamagePoints
+                    ? Stat.Maxmag
+                    : DamagePoints + zone.Damage;
+
+                if (DamagePoints >= Stat.Maxmag)
+                    break;
+            }
+        }
+
         // Converging walls: phy damages a car outside the shrinking stage rectangle by
         // maxmag/800 per original tick, scaled by the stage's track-damage multiplier.
 
@@ -3891,6 +3923,7 @@ public partial class CarPhysics
         _stageImpacts.Clear();
         _lastStageImpact.Clear();
         _stageCollisionTick = 0;
+        _deathZoneTick = 0;
 
         if (DepartureReason.HasValue)
             return;
@@ -4005,11 +4038,26 @@ public partial class CarPhysics
         }*/
     }
 
+    /// <summary>
+    /// Seeds pitch/roll (and the jump detector) from an authored spawn rotation. The physics
+    /// keeps its own tilt, so assigning the car's <c>Rotation</c> alone is flattened by the
+    /// first step. The ground fit then takes over normally.
+    /// </summary>
+    internal void SeedStartPose(f64Euler rotation)
+    {
+        Pxy = rotation.Roll.Degrees;
+        Pzy = rotation.Pitch.Degrees;
+        _dbgPxy = Pxy;
+        _dbgPzy = Pzy;
+        _dbgXz = rotation.Yaw.Degrees;
+    }
+
     public void FinishedFix()
     {
         if (DepartureReason.HasValue)
             return;
         ResetDamageCredit();
+        _deathZoneTick = 0;
         RoofDamage = 0;
         _numRoofDamage = 0;
         DamagePoints = 0;

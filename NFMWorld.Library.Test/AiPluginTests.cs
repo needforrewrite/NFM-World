@@ -112,6 +112,7 @@ public class AiPluginTests
     /// </summary>
     [TestMethod]
     [DataRow("nfmm/pvp")]
+    [DataRow("nfmm/deathmatch")]
     [DataRow("nfmm/timetrial")]
     [DataRow("nfmm/rocket")]
     public void CreateClient_PassesTheSandbox(string id)
@@ -135,6 +136,48 @@ public class AiPluginTests
 
         Assert.AreEqual(id, gamemode.GamemodeId);
         plugin.Unload();
+    }
+
+    [TestMethod]
+    public void BeginDeathmatch_PassesTheSandbox()
+    {
+        NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        var plugin = NFMWorldLibrary.Gamemodes.DotNet.GamemodePlugin.Load(
+            "nfmm/deathmatch",
+            "data/gamemodes/nfmm/deathmatch/gamemode.dll"
+        );
+        Assert.IsNotNull(plugin);
+
+        try
+        {
+            var carName = $"sandbox-test/{Guid.NewGuid():N}";
+            BackendGameSparker.dynamic_models.Add(
+                carName,
+                (0, new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], carName))
+            );
+            var gamemode = plugin.CreateClient(
+                new ClientGamemodeParameters
+                {
+                    Players =
+                    [
+                        new ClientSidePlayerInfo
+                        {
+                            PlayerName = "Human", CarName = carName, Color = default, IsBot = false,
+                            IsClientPlayer = true
+                        }
+                    ]
+                },
+                new StubContext("empty")
+            );
+
+            gamemode.Begin();
+            Assert.IsNotNull(gamemode.GetHudWidgets());
+            gamemode.GameTick();
+        }
+        finally
+        {
+            plugin.Unload();
+        }
     }
 
     [TestMethod]

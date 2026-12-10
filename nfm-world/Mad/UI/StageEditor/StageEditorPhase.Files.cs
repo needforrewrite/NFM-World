@@ -116,7 +116,7 @@ public partial class StageEditorPhase
         writer.WriteLine($"name({ActiveTab.TabName.Replace(',', '|')})");
         writer.WriteLine($"nlaps({ActiveTab.Stage.Nlaps})");
         WriteDescription(writer);
-        WriteStarts(writer);
+        StageCode.WriteStarts(writer, ActiveTab.Starts);
         if (ActiveTab.Pulse is { } pulse)
             writer.WriteLine($"pulsegrnd({Fmt(pulse.A)},{Fmt(pulse.B)},{Fmt(pulse.C)})");
 
@@ -215,6 +215,7 @@ public partial class StageEditorPhase
             writer.WriteLine($"soundtracktempomul({Fmt(ActiveTab.MusicTempoMul)})");
 
         WriteStagePhysics(writer, ActiveTab.Physics);
+        StageCode.WriteDeathZones(writer, ActiveTab.DeathZones.Select(zone => zone.ToDeathZone()));
 
         // Write unknown parameters
 
@@ -1164,6 +1165,10 @@ public partial class StageEditorPhase
             tab.DescriptionLines.AddRange(stageLoader.Description);
             tab.Pulse = stageLoader.Pulse;
             tab.FlameColors = stageLoader.FlameColors;
+            tab.DeathZones.Clear();
+            foreach (var zone in stageLoader.DeathZones)
+                tab.DeathZones.Add(new EditorDeathZone(zone) { Id = tab.GetNextDeathZoneId() });
+            tab.ActiveDeathZoneId = -1;
 
             // Add tab and activate it
             var previousTabIndex = _activeTabIndex;
@@ -1225,10 +1230,11 @@ public partial class StageEditorPhase
                 if (_rendererRequests.Remove(replaced, out var request))
                     request.Cancel();
                 DisposeStageTab(replaced);
-                _undoStack.Clear();
-                _redoStack.Clear();
+                _editorHistories.Remove(replaced);
                 StopMusicPreview(notify: false);
                 _pendingPlacementPartIndex = -1;
+                _pendingSpecialPlacement = SpecialPlacementKind.None;
+                _pendingSpecialPreview = null;
                 _hasValidPlacementPos = false;
                 UpdateCameraPosition();
             }
@@ -1270,6 +1276,7 @@ public partial class StageEditorPhase
         to.TopDownHeight = from.TopDownHeight;
         to.TopDownOrtho = from.TopDownOrtho;
         to.TopDownPanPosition = from.TopDownPanPosition;
+        to.ActiveDeathZoneId = -1;
     }
 
     private static List<string> EmbedImportedParts(StageLoader stage, HashSet<string> stockParts)
@@ -1348,42 +1355,6 @@ public partial class StageEditorPhase
 
         var lines = ActiveTab.DescriptionLines.Select(line => line.Replace("\r", " ").Replace("\n", " "));
         writer.WriteLine($"desc({string.Join("\\n", lines)})");
-    }
-
-    /// <summary>Writes the spawn overrides in file order; later lines override earlier ones.</summary>
-    private void WriteStarts(TextWriter writer)
-    {
-        foreach (var start in ActiveTab!.Starts)
-        {
-            if (start.PlayerCount == 0 && start.Axis == StartAxis.Y && start.Values.Length == 1)
-            {
-                writer.WriteLine($"startheight({Fmt(250f - start.Values[0])})");
-
-                continue;
-            }
-
-            writer.Write(
-                start.Axis switch
-                {
-                    StartAxis.X => "xstart",
-                    StartAxis.Z => "zstart",
-                    StartAxis.Y => "ystart",
-                    StartAxis.Yaw => "xzstart",
-                    StartAxis.Pitch => "xystart",
-                    _ => "zystart"
-                }
-            );
-            writer.Write('(');
-            writer.Write(start.PlayerCount);
-
-            foreach (var value in start.Values)
-            {
-                writer.Write(',');
-                writer.Write(Fmt(value));
-            }
-
-            writer.WriteLine(')');
-        }
     }
 
     private static string Fmt(double value) => value.ToString("R", CultureInfo.InvariantCulture);

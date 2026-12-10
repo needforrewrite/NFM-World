@@ -101,6 +101,9 @@ public partial class StageEditorPhase
 
             if (_showAiPaths)
                 RenderAiPaths(cb, ActiveTab!);
+
+            if (_bottomTab == BottomTab.StartingGrid && ActiveTab is { } startingGridTab)
+                RenderStartingGrid(cb, startingGridTab);
         }
 
         // Render wall meshes separately (editor-only visualization) - BEFORE restoring scissor state
@@ -115,10 +118,22 @@ public partial class StageEditorPhase
         RenderSelectionHighlights(cb, ActiveTab);
         RenderSelectedWallHighlight(cb, ActiveTab);
 
-        if (ActiveTab.ActivePieceId >= 0)
+        if (SelectedDeathZone() is { } selectedZone)
+            RenderDeathZoneOutline(
+                cb,
+                new Vector3(selectedZone.X, selectedZone.Y, selectedZone.Z),
+                selectedZone.Radius,
+                selectedZone.Height,
+                new Color(0.35f, 0.9f, 1f, 1f)
+            );
+
+        if (ActiveTab.ActivePieceId >= 0 || SelectedDeathZone() is not null)
         {
-            var selectedPiece = ActiveTab.ScenePieces.GetValueOrDefault(ActiveTab.ActivePieceId);
-            if (selectedPiece?.Obj != null)
+            var selectedPiece = ActiveTab.ActivePieceId >= 0
+                ? ActiveTab.ScenePieces.GetValueOrDefault(ActiveTab.ActivePieceId)
+                : null;
+
+            if (selectedPiece?.Obj != null || SelectedDeathZone() is not null)
                 Debug.RenderGizmo(
                     cb,
                     GameSparker.GraphicsDevice,
@@ -131,12 +146,84 @@ public partial class StageEditorPhase
         }
 
         // Render placement ghost if in placement mode and mouse is over viewport
-        if (_pendingPlacementPartIndex >= 0 && _hasValidPlacementPos)
-            RenderPlacementPreview(cb);
+        if (_hasValidPlacementPos)
+        {
+            if (_pendingPlacementPartIndex >= 0)
+                RenderPlacementPreview(cb);
+            else if (_pendingSpecialPlacement != SpecialPlacementKind.None)
+                RenderSpecialPlacementPreview(cb);
+        }
 
         // Clear the depth buffer so the UI always draws on top of the 3D scene.
         // Without this, geometry close to the camera writes near-zero depth values and
         // UI pixels (rendered later with DepthRead) fail the depth test at those positions.
         cb.Clear(NFMWorld.Graphics.ClearOptions.Depth, default, 1f, 0);
+    }
+
+    private void RenderSpecialPlacementPreview(NFMWorld.Graphics.ICommandBuffer cb)
+    {
+        var floor = new Vector3((float)_pendingPlacementPos.X, (float)_pendingPlacementPos.Y, (float)_pendingPlacementPos.Z);
+
+        if (_pendingSpecialPlacement == SpecialPlacementKind.Pile && _pendingSpecialPreview is { } rad)
+        {
+            Debug.RenderGhost(
+                cb,
+                GameSparker.GraphicsDevice,
+                rad,
+                Matrix.CreateTranslation(floor),
+                new Color(0.3f, 0.8f, 1f, 0.35f),
+                new Color(0.1f, 0.9f, 1f, 1f),
+                activeCamera
+            );
+
+            return;
+        }
+
+        if (_pendingSpecialPlacement == SpecialPlacementKind.DeathZone)
+            RenderDeathZoneOutline(cb, floor, 600f, 600f, new Color(0.1f, 0.9f, 1f, 1f));
+    }
+
+    private void RenderDeathZoneOutline(
+        NFMWorld.Graphics.ICommandBuffer cb,
+        Vector3 floor,
+        float radius,
+        float height,
+        Color color
+    )
+    {
+        const int segments = 32;
+        var vertices = new List<PositionColorVertex>(segments * 6 + 8 * 2);
+        var bottom = floor.Y;
+        var top = floor.Y - height;
+
+        for (var i = 0; i < segments; i++)
+        {
+            var a0 = i * MathF.Tau / segments;
+            var a1 = (i + 1) * MathF.Tau / segments;
+            var b0 = new Vector3(floor.X + MathF.Cos(a0) * radius, bottom, floor.Z + MathF.Sin(a0) * radius);
+            var b1 = new Vector3(floor.X + MathF.Cos(a1) * radius, bottom, floor.Z + MathF.Sin(a1) * radius);
+            var t0 = new Vector3(b0.X, top, b0.Z);
+            var t1 = new Vector3(b1.X, top, b1.Z);
+
+            vertices.Add(new PositionColorVertex(b0, color));
+            vertices.Add(new PositionColorVertex(b1, color));
+            vertices.Add(new PositionColorVertex(t0, color));
+            vertices.Add(new PositionColorVertex(t1, color));
+
+            if (i % 4 == 0)
+            {
+                vertices.Add(new PositionColorVertex(b0, color));
+                vertices.Add(new PositionColorVertex(t0, color));
+            }
+        }
+
+        Debug.DrawLines(
+            cb,
+            GameSparker.GraphicsDevice,
+            vertices.ToArray(),
+            Matrix.Identity,
+            activeCamera.ViewMatrix,
+            activeCamera.ProjectionMatrix
+        );
     }
 }

@@ -88,6 +88,12 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
             _tickCounter = 0;
             if (_driver.FixCooldown > 0)
                 _driver.FixCooldown--;
+            if (_driver.RampCooldown > 0 && --_driver.RampCooldown == 0)
+                _driver.RampCooldownIndex = -1;
+            if (WastingMode && !_driver.WastingOpened && ++_driver.WastingOpeningTicks > 600)
+                _driver.WastingOpened = true;
+            if (WastingMode && _driver.RampTarget >= 0)
+                _driver.RampTargetAge++;
         }
 
         var path = Path;
@@ -97,10 +103,30 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
 
         var mad = car.CarPhysics;
 
+        if (WastingMode && mad.Power < WastingPowerLow)
+            _driver.AttackTicks = 0;
+
+        if (WastingMode && _driver.RampTarget >= 0)
+        {
+            var reached = RampReached(car, _driver.RampTarget) && _driver.WastingOpened;
+
+            if (_driver.WastingAirborne || reached || _driver.RampTargetAge > 180)
+            {
+                _driver.RampCooldownIndex = _driver.RampTarget;
+                _driver.RampTarget = -1;
+                _driver.RampApproach = -1;
+                _driver.RampTargetAge = 0;
+                _driver.RampCooldown = 120;
+            }
+        }
+
         // The standings are nobody's to own here: PvP never ranks the cars, so the bot does
         // it for the drivers that need it (itself and its rival) without touching the HUD.
         if (_originalTick)
             RankCars();
+
+        if (WastingMode && _driver.AttackTicks == 0 && _originalTick)
+            ChooseWhomToAttack(car);
 
         // A checkpoint crossing ends a repair detour and releases the "drive back to the
         // gate" state. Comparing the node rather than the ordinal keeps it correct across a
@@ -121,6 +147,17 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
             _settled = true;
 
         var ride = _driver.GroundByWheels ? mad.Wtouch : (mad.Mtouch || !_settled);
+
+        if (WastingMode && !_driver.WastingOpened)
+        {
+            if (!ride)
+                _driver.WastingAirborne = true;
+            else if (_driver.WastingAirborne)
+            {
+                _driver.WastingAirborne = false;
+                _driver.WastingOpened = true;
+            }
+        }
 
         TrackPathPoint(car, path);
 
@@ -163,6 +200,7 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
             _driver.AttackTicks = 0;
 
         _driver.TargetsFix = false;
+        _driver.TargetsRamp = false;
 
         var point = _driver.Point;
 
@@ -192,7 +230,7 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
 
             if (_path is null || !ReferenceEquals(_pathStage, stage))
             {
-                _path = new TrackPath(stage);
+                _path = new TrackPath(stage, includeDetachedRamps: WastingMode);
                 _pathStage = stage;
 
                 _driver.PathIndex = -1;
@@ -208,6 +246,14 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
                 _driver.FixCooldown = 0;
                 _driver.FixDirection = 1;
                 _driver.FixLaneActive = false;
+                _driver.RampTarget = -1;
+                _driver.RampApproach = -1;
+                _driver.RampTargetAge = 0;
+                _driver.RampCooldownIndex = -1;
+                _driver.RampCooldown = 0;
+                _driver.WastingOpened = false;
+                _driver.WastingAirborne = false;
+                _driver.WastingOpeningTicks = 0;
             }
 
             return _path;
@@ -346,7 +392,7 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
         // Once set, `Missed` stays set until the gate actually clears, which is what lets
         // the driver start turning before the tracked point catches up again.
 
-        if (path.CheckpointCount > 0 && !_driver.Missed)
+        if (!WastingMode && path.CheckpointCount > 0 && !_driver.Missed)
         {
             var checkpoint = path.CheckpointPath(car.CurrentCheckpoint % path.CheckpointCount);
             var past = path.ForwardDistance(checkpoint, _driver.PathIndex);
@@ -408,6 +454,7 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
         var turnInSquared = (turnIn / (fix64)10) * (turnIn / (fix64)10);
         if (!_driver.Missed
             && !_driver.TargetsFix
+            && !_driver.TargetsRamp
             && path.Typ(point) <= 0
             && path.Count > 1
             && DistanceSquared10(car.Position.X, car.Position.Z, path.X(point), path.Z(point)) < turnInSquared)

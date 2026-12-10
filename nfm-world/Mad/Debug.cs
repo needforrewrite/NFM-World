@@ -557,6 +557,17 @@ public static class Debug
         Color wireColor,
         Camera activeCamera
     )
+        => RenderGhosts(cb, device, rad, [new GhostInstance(world, fillColor, wireColor)], activeCamera);
+
+    public readonly record struct GhostInstance(Matrix World, Color FillColor, Color WireColor);
+
+    public static void RenderGhosts(
+        ICommandBuffer cb,
+        IGraphicsDevice device,
+        Rad3d rad,
+        ReadOnlySpan<GhostInstance> instances,
+        Camera activeCamera
+    )
     {
         var view = activeCamera.ViewMatrix;
         var projection = activeCamera.ProjectionMatrix;
@@ -564,81 +575,68 @@ public static class Debug
         // Semi-transparent fill (both faces so it looks solid from any angle)
         var fillVerts = new List<PositionColorVertex>();
         var fillInds = new List<uint>();
+        var wireVerts = new List<PositionColorVertex>();
 
-        foreach (var poly in rad.Polys)
+        foreach (var instance in instances)
         {
-            if (poly.Points.Length < 3)
-                continue;
-
-            var startIndex = (uint)fillVerts.Count;
-
-            for (int i = 0; i < poly.Points.Length; i++)
+            foreach (var poly in rad.Polys)
             {
-                fillVerts.Add(new PositionColorVertex(poly.Points[i], fillColor));
-            }
+                var startIndex = fillVerts.Count;
+                foreach (var point in poly.Points)
+                    fillVerts.Add(new PositionColorVertex(Vector3.Transform(point, instance.World), instance.FillColor));
 
-            foreach (var idx in poly.Triangles)
-            {
-                fillInds.Add(startIndex + idx);
+                foreach (var idx in poly.Triangles)
+                    fillInds.Add((uint)startIndex + idx);
+
+                if (poly.Points.Length < 2)
+                    continue;
+
+                for (var i = 0; i < poly.Points.Length; i++)
+                {
+                    var next = (i + 1) % poly.Points.Length;
+                    wireVerts.Add(new PositionColorVertex(fillVerts[startIndex + i].Position, instance.WireColor));
+                    wireVerts.Add(new PositionColorVertex(fillVerts[startIndex + next].Position, instance.WireColor));
+                }
             }
         }
 
-        if (fillVerts.Count > 0)
+        if (fillInds.Count > 0)
         {
-            var vertexArr = fillVerts.ToArray();
-            var indexArr = fillInds.ToArray();
+            var vertices = CollectionsMarshal.AsSpan(fillVerts);
+            var indices = CollectionsMarshal.AsSpan(fillInds);
 
-            if (vertexArr.Length > _fillVertexCapacity)
+            if (vertices.Length > _fillVertexCapacity)
             {
                 _fillVertexBuffer?.Dispose();
-                _fillVertexCapacity = (int)(vertexArr.Length * 1.5f) + 16;
+                _fillVertexCapacity = (int)(vertices.Length * 1.5f) + 16;
                 _fillVertexBuffer = device.CreateBuffer(
                     new BufferDesc(BufferKind.Vertex, BufferUsage.Dynamic, _fillVertexCapacity * PositionColorVertex.Stride)
                 );
             }
 
-            cb.UpdateBuffer(_fillVertexBuffer!, MemoryMarshal.AsBytes(vertexArr.AsSpan()));
+            cb.UpdateBuffer(_fillVertexBuffer!, MemoryMarshal.AsBytes(vertices));
 
-            if (indexArr.Length > _fillIndexCapacity)
+            if (indices.Length > _fillIndexCapacity)
             {
                 _fillIndexBuffer?.Dispose();
-                _fillIndexCapacity = (int)(indexArr.Length * 1.5f) + 16;
+                _fillIndexCapacity = (int)(indices.Length * 1.5f) + 16;
                 _fillIndexBuffer = device.CreateBuffer(
                     new BufferDesc(BufferKind.Index, BufferUsage.Dynamic, _fillIndexCapacity * sizeof(uint), IndexFormat.UInt32)
                 );
             }
 
-            cb.UpdateBuffer(_fillIndexBuffer!, MemoryMarshal.AsBytes(indexArr.AsSpan()));
+            cb.UpdateBuffer(_fillIndexBuffer!, MemoryMarshal.AsBytes(indices));
 
             cb.SetPipeline(Effects.DebugGhostFillPipeline);
             cb.SetVertexBuffer(0, _fillVertexBuffer!, PositionColorVertex.Stride);
             cb.SetIndexBuffer(_fillIndexBuffer!);
-            Effects.ParticleParameters.World.SetValue(cb, world);
+            Effects.ParticleParameters.World.SetValue(cb, Matrix.Identity);
             Effects.ParticleParameters.View.SetValue(cb, view);
             Effects.ParticleParameters.Projection.SetValue(cb, projection);
-            cb.DrawIndexed(0, 0, indexArr.Length / 3);
+            cb.DrawIndexed(0, 0, indices.Length / 3);
         }
 
-        // Bright wireframe on top (depth-ignore so it's always visible)
-        var wireVerts = new List<PositionColorVertex>();
-
-        foreach (var poly in rad.Polys)
-        {
-            if (poly.Points.Length < 2)
-                continue;
-
-            for (int i = 0; i < poly.Points.Length; i++)
-            {
-                int next = (i + 1) % poly.Points.Length;
-                wireVerts.Add(new PositionColorVertex(poly.Points[i], wireColor));
-                wireVerts.Add(new PositionColorVertex(poly.Points[next], wireColor));
-            }
-        }
-
-        if (wireVerts.Count > 0)
-        {
-            DrawLines(cb, device, wireVerts.ToArray(), world, view, projection);
-        }
+        DrawLines(cb, device, CollectionsMarshal.AsSpan(wireVerts), Matrix.Identity, view, projection);
     }
 }
 

@@ -19,12 +19,21 @@ public abstract class BaseClientGamemode : IGamemode
     public abstract string GamemodeId { get; }
 
     [PluginVisible] public ClientGamemodeParameters Parameters { get; }
+
+    /// <summary>The gamemode's config, available to bots that need to read its rules.</summary>
+    [PluginVisible]
+    public virtual Dictionary<string, object>? GamemodeConfig => null;
+
     internal IGamemodeContext GamemodeContext { get; }
 
     [PluginVisible] public ObservableUnlimitedArray<ClientSidePlayer> Players { get; }
     [PluginVisible] public BackendStage CurrentStage => GamemodeContext.CurrentStage;
     [PluginVisible] public bool IsMultiplayer => GamemodeContext.IsMultiplayer;
     [PluginVisible] public int NumPlayers => Players.Count;
+
+    /// <summary>False for modes that race without checkpoint gates, such as Deathmatch.</summary>
+    [PluginVisible]
+    public virtual bool CheckpointsEnabled => true;
 
     /// <summary>
     /// Returns the race results if the race has finished, or null otherwise.
@@ -445,7 +454,7 @@ public abstract class BaseClientGamemode : IGamemode
             : 0f;
         HudState.Power = (float)car.CarPhysics.Power / 100f;
 
-        if (car.CurrentCheckpoint != _lastClientCheckpoint)
+        if (CheckpointsEnabled && car.CurrentCheckpoint != _lastClientCheckpoint)
         {
             _lastClientCheckpoint = car.CurrentCheckpoint;
             if (!GamemodeContext.IsSpectating)
@@ -454,7 +463,7 @@ public abstract class BaseClientGamemode : IGamemode
 
         // A stage can declare laps and no checkpoint gates at all (football/stadium does), and
         // there is then nothing to highlight.
-        if (CurrentStage.Nlaps > 0 && CurrentStage.Checkpoints.Count > 0)
+        if (CheckpointsEnabled && CurrentStage.Nlaps > 0 && CurrentStage.Checkpoints.Count > 0)
             GamemodeContext.ClientCallbacks.UpdateCheckpointGlow(
                 car.CurrentCheckpoint,
                 car.CurrentCheckpoint == CurrentStage.Checkpoints.Count - 1 && car.CurrentLap == CurrentStage.Nlaps - 1

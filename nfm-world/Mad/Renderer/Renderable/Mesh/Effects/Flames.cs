@@ -146,8 +146,8 @@ public class Flames : IDisposable, IImmediateRenderElement
 
                 if (_embos >= 16)
                 {
-                    var outerPaletteColor = FlameColor(World.FlameOuter);
-                    var innerPaletteColor = FlameColor(World.FlameInner);
+                    var outerPaletteColor = DeathFlameGeometry.Tint(World.FlameOuter);
+                    var innerPaletteColor = DeathFlameGeometry.Tint(World.FlameInner);
                     var outerX = new InlineArray3<float>();
                     var outerY = new InlineArray3<float>();
                     var outerZ = new InlineArray3<float>();
@@ -273,29 +273,19 @@ public class Flames : IDisposable, IImmediateRenderElement
 
                         var innerColor = innerPaletteColor;
 
-                        // We build the outer flame out of two triangles, so that it doesn't overlap with the inner flame.
-                        // These triangles share a vertex with the inner flame's center triangle.
-                        var triBase = _vertexCount;
-                        var outer0 = new Vector3(outerX[0], outerY[0], outerZ[0]); // anchor left
-                        var outer1 = new Vector3(outerX[1], outerY[1], outerZ[1]); // anchor right
-                        var outer2 = new Vector3(outerX[2], outerY[2], outerZ[2]); // top
-                        var inner0 = new Vector3(innerX[0], innerY[0], innerZ[0]); // anchor left
-                        var inner1 = new Vector3(innerX[1], innerY[1], innerZ[1]); // anchor right
-                        var inner2 = new Vector3(innerX[2], innerY[2], innerZ[2]); // top
-
-                        // cutout of the outer flame
-                        _triangles[triBase + 0] = new PositionColorVertex(outer0, outerColor);
-                        _triangles[triBase + 1] = new PositionColorVertex(outer2, outerColor);
-                        _triangles[triBase + 2] = new PositionColorVertex(inner2, outerColor);
-                        _triangles[triBase + 3] = new PositionColorVertex(outer1, outerColor);
-                        _triangles[triBase + 4] = new PositionColorVertex(outer2, outerColor);
-                        _triangles[triBase + 5] = new PositionColorVertex(inner2, outerColor);
-
-                        // inner flame
-                        _triangles[triBase + 6] = new PositionColorVertex(inner0, innerColor);
-                        _triangles[triBase + 7] = new PositionColorVertex(inner1, innerColor);
-                        _triangles[triBase + 8] = new PositionColorVertex(inner2, innerColor);
-                        _vertexCount += 9;
+                        // Cut-out outer flame plus the bright inner core, shared with death zones.
+                        _vertexCount = DeathFlameGeometry.Write(
+                            _triangles,
+                            _vertexCount,
+                            new Vector3(outerX[0], outerY[0], outerZ[0]),
+                            new Vector3(outerX[1], outerY[1], outerZ[1]),
+                            new Vector3(outerX[2], outerY[2], outerZ[2]),
+                            new Vector3(innerX[0], innerY[0], innerZ[0]),
+                            new Vector3(innerX[1], innerY[1], innerZ[1]),
+                            new Vector3(innerX[2], innerY[2], innerZ[2]),
+                            outerColor,
+                            innerColor
+                        );
                     }
 
                     _dirty = true;
@@ -311,25 +301,6 @@ public class Flames : IDisposable, IImmediateRenderElement
         {
             Smoke?.Reset();
         }
-    }
-
-    /// <summary>
-    /// phy's <c>Medium.getFlameColors</c>: each channel is scaled by its own snap divisor
-    /// (<c>flameSnapDiv</c>, stock 4/3/2) rather than one shared divisor.
-    /// </summary>
-    private static Color FlameColor(Color3 color)
-    {
-        short Channel(int i)
-        {
-            var div = World.FlameSnapDiv[i];
-            if (div <= 0f)
-                div = 1f;
-            var value = (int)(color[i] + color[i] * (World.Snap[i] / (100f * div)));
-
-            return (short)Math.Clamp(value, 0, 255);
-        }
-
-        return (Color)new Color3(Channel(0), Channel(1), Channel(2));
     }
 
     private void BuildWhiteSparks()

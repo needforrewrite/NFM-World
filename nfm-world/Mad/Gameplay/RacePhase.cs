@@ -113,6 +113,9 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
 
     public IGamemode? GamemodeInstance { get; protected set; }
 
+    private bool CheckpointsEnabled => GamemodeInstance is not BaseClientGamemode gamemode
+                                       || gamemode.CheckpointsEnabled;
+
     BackendStage IGamemodeContext.CurrentStage => CurrentStage?.Backend ?? _transferredStage!;
     bool IGamemodeContext.IsMultiplayer => _host is NetworkRaceHost;
     bool IGamemodeContext.IsSpectating => WatchingPlayers;
@@ -482,6 +485,9 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             var slot = player.Info.IsClientPlayer ? 0 : ++lockSlot;
             // The player's name, not the car's: every car in a race can be the same model.
             var name = player.Info.PlayerName;
+            var racerFrags = player.Index < gm.HudState.RacerFrags.Count
+                ? gm.HudState.RacerFrags[player.Index]
+                : -1;
             hud.Racers.Add(
                 new HudRacer(
                     car.Placement + 1,
@@ -489,7 +495,8 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
                     damage,
                     isViewed,
                     car.Wasted,
-                    slot
+                    slot,
+                    racerFrags
                 )
             );
             var bodyColors = CarPaint.BodyColors(car.Rad);
@@ -531,7 +538,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             var checkpoints = CurrentStage.Backend.Checkpoints;
             hud.TrackCenter = checkpoints.Count > 0 ? AverageCheckpoint(checkpoints) : StageCenter();
 
-            if (CurrentStage.Backend.Nlaps > 0 && checkpoints.Count > 0)
+            if (CheckpointsEnabled && CurrentStage.Backend.Nlaps > 0 && checkpoints.Count > 0)
             {
                 var next = checkpoints[Math.Clamp((int)client.CurrentCheckpoint, 0, checkpoints.Count - 1)];
                 hud.TargetCheckpoint = ((float)next.Position.X, (float)next.Position.Z);
@@ -628,7 +635,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             return null;
         if (client.Control.Arrace && targetCar is not null)
             return new Vector3((float)targetCar.Position.X, (float)targetCar.Position.Y, (float)targetCar.Position.Z);
-        if (CurrentStage.Backend.Nlaps == 0)
+        if (!CheckpointsEnabled || CurrentStage.Backend.Nlaps == 0)
             return null;
         var checkpoints = CurrentStage.Backend.Checkpoints;
 
@@ -654,11 +661,11 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         {
             _spectatorFeedbackActive = true;
             _spectatorFeedback.Tick(car, gamemode);
-            if (_spectatorFeedback.PassedCheckpoint)
+            if (CheckpointsEnabled && _spectatorFeedback.PassedCheckpoint)
                 SfxLibrary.checkpoint?.Play();
             if (_spectatorFeedback.PlayPowerUp && CurrentStage.CarSoundsEnabled)
                 SfxLibrary.powerup?.Play();
-            if (_spectatorFeedback.NextCheckpoint is { } checkpoint)
+            if (CheckpointsEnabled && _spectatorFeedback.NextCheckpoint is { } checkpoint)
                 CurrentStage.Renderer.UpdateCheckpointGlow(checkpoint, _spectatorFeedback.FinishCheckpoint);
             else
                 CurrentStage.Renderer.ResetCheckpointGlow();

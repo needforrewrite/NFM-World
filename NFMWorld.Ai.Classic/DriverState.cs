@@ -125,6 +125,31 @@ internal sealed class DriverState
     /// <summary>This tick's target is a fix approach/ramp, not the racing line.</summary>
     public bool TargetsFix;
 
+    /// <summary>This tick's target is a ramp chosen to rebuild power.</summary>
+    public bool TargetsRamp;
+
+    /// <summary>The ramp the bot is driving to while its power is low.</summary>
+    public int RampTarget = -1;
+
+    /// <summary>Path point before the ramp, so it is approached from the drivable side.</summary>
+    public int RampApproach = -1;
+
+    /// <summary>Original ticks spent trying to reach the current ramp.</summary>
+    public int RampTargetAge;
+
+    /// <summary>The opening power run has launched and landed once.</summary>
+    public bool WastingOpened;
+
+    /// <summary>The opening ramp has put the car in the air.</summary>
+    public bool WastingAirborne;
+
+    public int WastingOpeningTicks;
+
+    /// <summary>Ramp just used, ignored until the cooldown expires.</summary>
+    public int RampCooldownIndex = -1;
+
+    public int RampCooldown;
+
     /// <summary>Whether the tracker was inside a fix lane on the previous tick.</summary>
     public bool WasInFixBlock;
 

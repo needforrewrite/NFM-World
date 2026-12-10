@@ -178,7 +178,7 @@ public sealed class RaceAnnouncer
 
     private void CheckCheckpoint(BackendCar client, BaseClientGamemode gamemode)
     {
-        if (client.TotalCheckpoint == _lastTotalCheckpoint)
+        if (!gamemode.CheckpointsEnabled || client.TotalCheckpoint == _lastTotalCheckpoint)
             return;
         _lastTotalCheckpoint = client.TotalCheckpoint;
 
@@ -328,7 +328,7 @@ public sealed class RaceAnnouncer
             _powerLowCooldown = PowerLowCooldownTicks;
         }
 
-        if (gamemode.CurrentStage.Nlaps > 0)
+        if (gamemode.CheckpointsEnabled && gamemode.CurrentStage.Nlaps > 0)
         {
             CheckWrongWay(client, gamemode);
             CheckMissedCheckpoint(client, gamemode);

@@ -41,6 +41,9 @@ public static class UiState
         public bool IsPreview { get; set; }
         public int Wasted { get; set; }
         public int Opponents { get; set; }
+        public int Frags { get; set; } = -1;
+        public int MatchTimeMs { get; set; } = -1;
+        public int RespawnSeconds { get; set; } = -1;
         public float? ArrowAngle { get; set; }
         public string ArrowTarget { get; set; } = "";
         public int? ArrowTargetPlayerIndex { get; set; }
@@ -148,6 +151,9 @@ public static class UiState
                     TotalLaps.Value = hud.TotalLaps;
                     LapTimeMs.Value = hud.LapTime;
                     Position.Value = hud.Position;
+                    Frags = hud.Frags;
+                    MatchTimeMs = hud.MatchTimeMs;
+                    RespawnSeconds = hud.RespawnSeconds;
                     TotalRacers.Value = hud.TotalRacers;
                     CountdownTimer.Value = hud.CountdownTimer;
                     StateText.Value = hud.StateText;

@@ -3,6 +3,7 @@ using Maxine.Extensions;
 using Maxine.Extensions.Collections;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorldLibrary;
+using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Rad;
 using NFMWorld.Sentry;
@@ -101,6 +102,7 @@ public partial class StageEditorPhase
 
         // Rebuild scene so new wall meshes are included in instanced rendering
         RecreateScene();
+        RecreatePolys();
     }
 
     private bool HasPlaceableStageGeometry()
@@ -256,7 +258,9 @@ public partial class StageEditorPhase
         var pieces = ActiveTab.ScenePieces.Where(p => ids.Contains(p.Id)).ToList();
 
         if (pieces.Count == 0)
-            return Vector3.Zero;
+            return SelectedDeathZone() is { } zone
+                ? new Vector3(zone.X, zone.Y, zone.Z)
+                : Vector3.Zero;
 
         return new Vector3(
             (float)pieces.Average(p => (double)p.Position.X),
@@ -508,6 +512,94 @@ public partial class StageEditorPhase
         }
 
         return closestWallId;
+    }
+
+    private int PerformDeathZonePicking(int screenX, int screenY)
+    {
+        if (ActiveTab == null || ActiveTab.DeathZones.Count == 0)
+            return -1;
+
+        var (rayOrigin, rayDirection) = GetPickRay(screenX, screenY);
+        float closestDistance = float.MaxValue;
+        int closestZoneId = -1;
+
+        foreach (var zone in ActiveTab.DeathZones)
+        {
+            if (zone.Radius <= 0 || Math.Abs(rayDirection.Y) < 0.0001f)
+                continue;
+
+            float t = (zone.Y - rayOrigin.Y) / rayDirection.Y;
+
+            if (t <= 0 || t >= closestDistance)
+                continue;
+
+            var hit = rayOrigin + rayDirection * t;
+            var dx = hit.X - zone.X;
+            var dz = hit.Z - zone.Z;
+
+            if (dx * dx + dz * dz > zone.Radius * zone.Radius)
+                continue;
+
+            closestDistance = t;
+            closestZoneId = zone.Id;
+        }
+
+        return closestZoneId;
+    }
+
+    private void PlaceSpecialEntity(SpecialPlacementKind kind, f64Vector3 position)
+    {
+        if (ActiveTab is not { } tab || tab.Stage is null)
+            return;
+
+        if (kind == SpecialPlacementKind.DeathZone)
+        {
+            PushUndoSnapshot();
+            var zone = new EditorDeathZone
+            {
+                Id = tab.GetNextDeathZoneId(),
+                X = (int)position.X,
+                Y = (int)position.Y,
+                Z = (int)position.Z
+            };
+            tab.DeathZones.Add(zone);
+            tab.ActiveDeathZoneId = zone.Id;
+            tab.ActivePieceId = -1;
+            tab.SelectedWallId = -1;
+            tab.SelectedPieceIds.Clear();
+            SyncDeathZones();
+
+            return;
+        }
+
+        if (kind != SpecialPlacementKind.Pile)
+            return;
+
+        PushUndoSnapshot();
+        var seed = _pendingPileSeed;
+        var mesh = StagePileBuilder.Build(seed, 4, 4, World.GroundColor, World.GroundPolysColor);
+        var placement = new PiecePlacement(
+            PiecePlacementType.Pile,
+            mesh,
+            position,
+            f64Euler.Identity,
+            PileSeed: seed,
+            PileWidth: 4,
+            PileHeight: 4
+        );
+        var obj = new StageObject(mesh, position, f64Euler.Identity, placement);
+        var instance = new StagePieceInstance(obj, tab.GetNextPieceId());
+
+        tab.ScenePieces.Add(instance);
+        tab.Stage.Pieces[tab.Stage.StagePartCount] = obj;
+        tab.ActivePieceId = instance.Id;
+        tab.SelectedPieceIds.Clear();
+        tab.SelectedPieceIds.Add(instance.Id);
+        tab.SelectedWallId = -1;
+        tab.ActiveDeathZoneId = -1;
+        tab.HasUnsavedChanges = true;
+        RebuildClientRenderer();
+        Touch();
     }
 
     private void RenderSelectedWallHighlight(NFMWorld.Graphics.ICommandBuffer cb, StageEditorTab tab)

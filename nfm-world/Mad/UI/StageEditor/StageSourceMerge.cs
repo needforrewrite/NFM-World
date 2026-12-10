@@ -166,7 +166,7 @@ internal static class StageSourceMerge
                 or "rain" or "snow"
                 or "aerial" or "soundtrack" or "soundtrackremaster" or "soundtrackfreqmul" or "soundtracktempomul"
                 or "stats" or "gravity" or "grip" or "powerloss" or "dam" or "lava" or "maxhit" or "recoil" or "rage"
-                or "noarrow" or "#editor_ungrouped_order" => directive,
+                or "noarrow" or "deathzone" or "#editor_ungrouped_order" => directive,
             _ => null
         };
     }

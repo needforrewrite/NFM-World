@@ -225,6 +225,18 @@ public partial class BackendCar : BackendGameObject
         Rotation = f64Euler.Identity;
     }
 
+    /// <summary>
+    /// Places the car on a stage start. The physics keeps its own pitch/roll, so the start
+    /// rotation has to seed those too or the first step flattens the car.
+    /// </summary>
+    [PluginVisible]
+    public void PlaceAt(StartTransform start)
+    {
+        Position = new f64Vector3(start.Position.X, start.Position.Y - GroundAt, start.Position.Z);
+        Rotation = start.Rotation;
+        CarPhysics.SeedStartPose(start.Rotation);
+    }
+
     [PluginVisible]
     public void Fix()
     {

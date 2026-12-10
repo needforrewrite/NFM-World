@@ -53,6 +53,15 @@ public partial class StageEditorPhase
 
         _cursorPosition.Value = (x, y);
 
+        if (_startingGridDrag is { } startingGridDrag)
+        {
+            UpdateStartingGridDrag(startingGridDrag, x, y, shiftKey);
+            _mouseX = x;
+            _mouseY = y;
+
+            return;
+        }
+
         // Handle gizmo dragging before anything else
 
         if (_gizmoDragging != GizmoAxis.None && ActiveTab != null)
@@ -213,6 +222,62 @@ public partial class StageEditorPhase
                     ActiveTab.HasUnsavedChanges = true;
                 }
             }
+            else if (_gizmoDeathZoneStart is { } start && SelectedDeathZone() is { } zone)
+            {
+                int dx = x - _gizmoDragStartX;
+                int dy = y - _gizmoDragStartY;
+                var center = new Vector3(_gizmoCentroidX, _gizmoCentroidY, _gizmoCentroidZ);
+                var gizmoMetrics = Debug.ComputeGizmoMetrics(center, activeCamera);
+
+                if (_gizmoDragging == GizmoAxis.X
+                    && Debug.WorldToScreen(center, out var sx0, activeCamera)
+                    && Debug.WorldToScreen(center + new Vector3(gizmoMetrics.ArrowLength, 0, 0), out var sx1, activeCamera))
+                {
+                    var screenArrow = sx1 - sx0;
+                    var screenLen = screenArrow.Length();
+
+                    if (screenLen > 1f)
+                    {
+                        var axisDir = screenArrow / screenLen;
+                        var worldDelta = Vector2.Dot(new Vector2(dx, dy), axisDir)
+                                         * (gizmoMetrics.ArrowLength / screenLen);
+                        zone.X = (int)(start.X + worldDelta);
+                        SyncDeathZones();
+                    }
+                }
+                else if (_gizmoDragging == GizmoAxis.Y
+                         && Debug.WorldToScreen(center, out var sy0, activeCamera)
+                         && Debug.WorldToScreen(center + new Vector3(0, -gizmoMetrics.ArrowLength, 0), out var sy1, activeCamera))
+                {
+                    var screenArrow = sy1 - sy0;
+                    var screenLen = screenArrow.Length();
+
+                    if (screenLen > 1f)
+                    {
+                        var axisDir = screenArrow / screenLen;
+                        var worldDelta = -Vector2.Dot(new Vector2(dx, dy), axisDir)
+                                         * (gizmoMetrics.ArrowLength / screenLen);
+                        zone.Y = (int)(start.Y + worldDelta);
+                        SyncDeathZones();
+                    }
+                }
+                else if (_gizmoDragging == GizmoAxis.Z
+                         && Debug.WorldToScreen(center, out var sz0, activeCamera)
+                         && Debug.WorldToScreen(center + new Vector3(0, 0, gizmoMetrics.ArrowLength), out var sz1, activeCamera))
+                {
+                    var screenArrow = sz1 - sz0;
+                    var screenLen = screenArrow.Length();
+
+                    if (screenLen > 1f)
+                    {
+                        var axisDir = screenArrow / screenLen;
+                        var worldDelta = Vector2.Dot(new Vector2(dx, dy), axisDir)
+                                         * (gizmoMetrics.ArrowLength / screenLen);
+                        zone.Z = (int)(start.Z + worldDelta);
+                        SyncDeathZones();
+                    }
+                }
+            }
 
             _mouseX = x;
             _mouseY = y;
@@ -233,7 +298,7 @@ public partial class StageEditorPhase
 
         // Update placement preview position while hovering over the viewport
 
-        if (_pendingPlacementPartIndex >= 0)
+        if (_pendingPlacementPartIndex >= 0 || _pendingSpecialPlacement != SpecialPlacementKind.None)
         {
             if (CanUseViewport(x, y, imguiWantsMouse))
             {
@@ -250,7 +315,7 @@ public partial class StageEditorPhase
                         gz = MathF.Round(gz / _gridSnapSize) * _gridSnapSize;
                     }
 
-                    if (_snapEnabled && ActiveTab != null)
+                    if (_snapEnabled && ActiveTab != null && _pendingPlacementPartIndex >= 0)
                     {
                         foreach (var piece in ActiveTab.ScenePieces)
                         {
@@ -426,11 +491,20 @@ public partial class StageEditorPhase
             // Left-click
             _isLeftButtonDown = true;
 
+            if (_bottomTab == BottomTab.StartingGrid && ActiveTab is { } startingGridTab)
+            {
+                BeginStartingGridDrag(startingGridTab, x, y);
+
+                return;
+            }
+
             // Check if clicking a gizmo handle first
 
-            if (_gizmoHovered != GizmoAxis.None && ActiveTab != null && ActiveTab.ActivePieceId >= 0)
+            if (_gizmoHovered != GizmoAxis.None && ActiveTab != null)
             {
-                var piece = ActiveTab.ScenePieces.GetValueOrDefault(ActiveTab.ActivePieceId);
+                var piece = ActiveTab.ActivePieceId >= 0
+                    ? ActiveTab.ScenePieces.GetValueOrDefault(ActiveTab.ActivePieceId)
+                    : null;
 
                 if (piece != null)
                 {
@@ -462,8 +536,28 @@ public partial class StageEditorPhase
                         }
                     }
                 }
+                else if (SelectedDeathZone() is { } zone)
+                {
+                    PushUndoSnapshot();
+                    _gizmoDragging = _gizmoHovered;
+                    _gizmoDragStartX = x;
+                    _gizmoDragStartY = y;
+                    _gizmoDeathZoneStart = (zone.X, zone.Y, zone.Z);
+                    var centroid = ComputeSelectionCentroid();
+                    _gizmoCentroidX = centroid.X;
+                    _gizmoCentroidY = centroid.Y;
+                    _gizmoCentroidZ = centroid.Z;
+                    _gizmoDragStartPosX = centroid.X;
+                    _gizmoDragStartPosY = centroid.Y;
+                    _gizmoDragStartPosZ = centroid.Z;
+                    _gizmoDragStartPositions.Clear();
+                    _gizmoDragStartRotations.Clear();
+                }
             }
-            else if (IsMouseInViewport(x, y) && _pendingPlacementPartIndex < 0 && !_isSwapMode)
+            else if (IsMouseInViewport(x, y)
+                     && _pendingPlacementPartIndex < 0
+                     && _pendingSpecialPlacement == SpecialPlacementKind.None
+                     && !_isSwapMode)
             {
                 // Begin potential rect selection
                 _isRectSelecting = true;
@@ -582,22 +676,29 @@ public partial class StageEditorPhase
             {
                 _isRightDragging = false;
             }
-            else if (_pendingPlacementPartIndex >= 0)
+            else if (_pendingPlacementPartIndex >= 0 || _pendingSpecialPlacement != SpecialPlacementKind.None)
             {
                 // Right-click cancels placement mode
-                _pendingPlacementPartIndex = -1;
-                _hasValidPlacementPos = false;
+                CancelPlacement();
             }
         }
         else if (button == MouseButton.Primary && _isLeftButtonDown)
         {
             _isLeftButtonDown = false;
 
+            if (_startingGridDrag is not null)
+            {
+                CompleteStartingGridDrag(x, y, shiftKey);
+
+                return;
+            }
+
             // If we were dragging gizmo, stop and skip ray picking
 
             if (_gizmoDragging != GizmoAxis.None)
             {
                 _gizmoDragging = GizmoAxis.None;
+                _gizmoDeathZoneStart = null;
 
                 return;
             }
@@ -637,6 +738,7 @@ public partial class StageEditorPhase
                         }
 
                         ActiveTab.SelectedWallId = -1;
+                        ActiveTab.ActiveDeathZoneId = -1;
                         ActiveTab.ActivePieceId = lastId >= 0
                             ? lastId
                             : ActiveTab.SelectedPieceIds.Count > 0 ? ActiveTab.SelectedPieceIds.First() : -1;
@@ -653,7 +755,15 @@ public partial class StageEditorPhase
 
             if (CanUseViewport(x, y, imguiWantsMouse))
             {
-                // Placement mode: spawn the part at the hovered ground position
+                // Placement mode: spawn the part or special entity at the hovered ground position
+
+                if (_pendingSpecialPlacement != SpecialPlacementKind.None)
+                {
+                    if (_hasValidPlacementPos && ActiveTab?.Stage != null)
+                        PlaceSpecialEntity(_pendingSpecialPlacement, _pendingPlacementPos);
+
+                    return; // Don't do ray picking while in placement mode
+                }
 
                 if (_pendingPlacementPartIndex >= 0)
                 {
@@ -677,6 +787,8 @@ public partial class StageEditorPhase
                         ActiveTab.ActivePieceId = instance.Id;
                         ActiveTab.SelectedPieceIds.Clear();
                         ActiveTab.SelectedPieceIds.Add(instance.Id);
+                        ActiveTab.SelectedWallId = -1;
+                        ActiveTab.ActiveDeathZoneId = -1;
                         ActiveTab.HasUnsavedChanges = true;
                         RebuildClientRenderer();
                         // Stay in placement mode so the user can keep placing the same part
@@ -705,6 +817,7 @@ public partial class StageEditorPhase
 
                         ActiveTab.ActivePieceId = pickedPieceId;
                         ActiveTab.SelectedWallId = -1;
+                        ActiveTab.ActiveDeathZoneId = -1;
                     }
                     else
                     {
@@ -715,11 +828,25 @@ public partial class StageEditorPhase
                             ActiveTab.SelectedWallId = pickedWallId;
                             ActiveTab.ActivePieceId = -1;
                             ActiveTab.SelectedPieceIds.Clear();
+                            ActiveTab.ActiveDeathZoneId = -1;
                         }
-                        else if (!_isCtrlPressed)
+                        else
                         {
-                            ActiveTab.SelectedPieceIds.Clear();
-                            ActiveTab.ActivePieceId = -1;
+                            var pickedDeathZoneId = PerformDeathZonePicking(x, y);
+
+                            if (pickedDeathZoneId >= 0)
+                            {
+                                ActiveTab.ActiveDeathZoneId = pickedDeathZoneId;
+                                ActiveTab.ActivePieceId = -1;
+                                ActiveTab.SelectedWallId = -1;
+                                ActiveTab.SelectedPieceIds.Clear();
+                            }
+                            else if (!_isCtrlPressed)
+                            {
+                                ActiveTab.SelectedPieceIds.Clear();
+                                ActiveTab.ActivePieceId = -1;
+                                ActiveTab.ActiveDeathZoneId = -1;
+                            }
                         }
                     }
 

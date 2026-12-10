@@ -96,4 +96,12 @@ public static class HudText
 
         return FormattableString.Invariant($"{ms / 60000:00}:{ms / 1000 % 60:00}.{ms % 1000:000}");
     }
+
+    /// <summary>Minutes and seconds only, for a match clock.</summary>
+    public static string FormatClock(int ms)
+    {
+        ms = Math.Max(0, ms);
+
+        return FormattableString.Invariant($"{ms / 60000:00}:{ms / 1000 % 60:00}");
+    }
 }

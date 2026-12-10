@@ -48,6 +48,7 @@ public partial struct MatchGameplayInfo()
 public static class DefaultGamemodes
 {
     public const string PvP = "nfmm/pvp";
+    public const string Deathmatch = "nfmm/deathmatch";
     public const string TimeTrial = "nfmm/timetrial";
     public const string Rocket = "nfmm/rocket";
 }

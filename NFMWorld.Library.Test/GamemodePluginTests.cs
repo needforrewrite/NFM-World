@@ -1,5 +1,6 @@
 using System.Buffers;
 using NFMWorldLibrary.Gamemodes.DotNet;
+using NFMWorldLibrary.Plugins;
 using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.Library.Test;
@@ -52,6 +53,29 @@ public class GamemodePluginTests
     }
 
     [TestMethod]
+    public void Load_DeathmatchPlugin_ReadsAssemblyAttributes()
+    {
+        var plugin = Load("nfmm/deathmatch");
+
+        Assert.IsNotNull(plugin);
+        Assert.AreEqual("nfmm/deathmatch", plugin.Id);
+        Assert.AreEqual("Deathmatch", plugin.Name);
+        Assert.IsTrue(!string.IsNullOrWhiteSpace(plugin.Description));
+        Assert.IsTrue(plugin.HasServerGamemode);
+    }
+
+    [TestMethod]
+    public void DeathmatchPlugin_DeclaresTimeAndRespawnDefaults()
+    {
+        NFMWorldLibrary.TheVFS.VFS.MountDirectory(OutputRoot);
+
+        var fields = GamemodeCatalog.ConfigFields("nfmm/deathmatch");
+
+        Assert.IsTrue(fields.Any(field => field.Name == "minutes" && field.Choices[0].Value == "5"));
+        Assert.IsTrue(fields.Any(field => field.Name == "respawn" && field.Choices[0].Value == "5"));
+    }
+
+    [TestMethod]
     public void Load_RocketPlugin_ReadsAssemblyAttributes()
     {
         var plugin = Load("nfmm/rocket");
@@ -73,16 +97,19 @@ public class GamemodePluginTests
     public void Load_EveryGamemodePlugin_GetsADistinctAssembly()
     {
         var pvp = Load("nfmm/pvp");
+        var deathmatch = Load("nfmm/deathmatch");
         var timeTrial = Load("nfmm/timetrial");
         var rocket = Load("nfmm/rocket");
 
         Assert.IsNotNull(pvp);
+        Assert.IsNotNull(deathmatch);
         Assert.IsNotNull(timeTrial);
         Assert.IsNotNull(rocket);
 
-        var names = new[] { pvp, timeTrial, rocket }.Select(p => p.Assembly.GetName().Name).ToArray();
+        var plugins = new[] { pvp, deathmatch, timeTrial, rocket };
+        var names = plugins.Select(p => p.Assembly.GetName().Name).ToArray();
         Assert.AreEqual(names.Length, names.Distinct(StringComparer.Ordinal).Count());
-        Assert.AreEqual(names.Length, new[] { pvp, timeTrial, rocket }.Select(p => p.Assembly).Distinct().Count());
+        Assert.AreEqual(names.Length, plugins.Select(p => p.Assembly).Distinct().Count());
     }
 
     /// <summary>

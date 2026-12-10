@@ -7,6 +7,7 @@ using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Rad;
+using SignalsDotnet;
 
 namespace NFMWorld.UI;
 
@@ -251,8 +252,22 @@ public class StageEditorTab
 
     public StagePhysics Physics { get; set; } = new();
 
+    /// <summary>Stage <c>deathzone</c> hazards, in file order.</summary>
+    public List<EditorDeathZone> DeathZones { get; set; } = [];
+
+    /// <summary>Selected death zone in the inspector, or -1.</summary>
+    public int ActiveDeathZoneId { get; set; } = -1;
+
+    private int _nextDeathZoneId;
+
+    public int GetNextDeathZoneId() => _nextDeathZoneId++;
+
     /// <summary>Spawn overrides, in file order (later lines win, as phy applies them).</summary>
     public List<StageStart> Starts { get; set; } = [];
+    internal readonly Signal<int> StartingGridSize = new(0);
+    internal readonly Signal<int> StartingGridRevision = new(0);
+    internal readonly Signal<int> SelectedStartSlot = new(-1);
+    internal bool MoveWholeStartingGrid;
 
     /// <summary>The <c>pulsegrnd</c> directive, or null when the ground is static.</summary>
     public GroundPulse? Pulse { get; set; }
@@ -281,6 +296,43 @@ public class StageEditorTab
 
         return maxId + 1;
     }
+}
+
+/// <summary>One death-zone row in the editor. Kept as a class so <c>Sx.For</c> can key its row by identity.</summary>
+public sealed class EditorDeathZone
+{
+    public int Id { get; set; }
+    public int X { get; set; }
+    public int Y { get; set; } = World.Ground;
+    public int Z { get; set; }
+    public int Radius { get; set; } = 600;
+    public int Height { get; set; } = 600;
+    public int Damage { get; set; } = 25;
+    public int IntervalTicks { get; set; } = 30;
+    public bool Fire { get; set; } = true;
+    public int FireParticles { get; set; } = DeathZone.DefaultFireParticles;
+    public Color3? FireColor { get; set; }
+
+    public EditorDeathZone()
+    {
+    }
+
+    public EditorDeathZone(DeathZone zone)
+    {
+        X = zone.X;
+        Y = zone.Y;
+        Z = zone.Z;
+        Radius = zone.Radius;
+        Height = zone.Height;
+        Damage = zone.Damage;
+        IntervalTicks = zone.IntervalTicks;
+        Fire = zone.Fire;
+        FireParticles = zone.FireParticles;
+        FireColor = zone.FireColor;
+    }
+
+    public DeathZone ToDeathZone()
+        => new(X, Y, Z, Radius, Height, Damage, IntervalTicks, Fire, FireParticles, FireColor);
 }
 
 public partial class StageEditorPhase : BasePhase
@@ -336,6 +388,17 @@ public partial class StageEditorPhase : BasePhase
 
     // Placement mode: user selects a part from the library then clicks in the viewport to place it
     private int _pendingPlacementPartIndex = -1; // index into _availableParts; -1 = not in placement mode
+    private SpecialPlacementKind _pendingSpecialPlacement;
+    private Rad3d? _pendingSpecialPreview;
+    private int _pendingPileSeed = 1;
+
+    private enum SpecialPlacementKind
+    {
+        None,
+        DeathZone,
+        Pile
+    }
+
     private f64Vector3 _pendingPlacementPos = f64Vector3.Zero;
     private bool _hasValidPlacementPos = false;
     private float _pendingPlacementYaw = 0f; // degrees, modified by Q/E while in placement mode
@@ -429,6 +492,7 @@ public partial class StageEditorPhase : BasePhase
 
     // Centroid of the selection at drag start (used for rotation pivot and axis projection)
     private float _gizmoCentroidX, _gizmoCentroidY, _gizmoCentroidZ;
+    private (int X, int Y, int Z)? _gizmoDeathZoneStart;
 
     // Start positions of ALL selected pieces at gizmo drag start (id -> position/rotY)
     private Dictionary<int, f64Vector3> _gizmoDragStartPositions = new();
@@ -443,10 +507,18 @@ public partial class StageEditorPhase : BasePhase
 
     private readonly record struct WallSnapshot(int Id, WallDirection Direction, int Count, int Position, int Offset);
 
-    private readonly record struct EditorSnapshot(List<PieceSnapshot> Pieces, List<WallSnapshot> Walls);
+    private readonly record struct DeathZoneSnapshot(int Id, DeathZone Zone);
 
-    private readonly Stack<EditorSnapshot> _undoStack = new();
-    private readonly Stack<EditorSnapshot> _redoStack = new();
+    private abstract record EditorSnapshot;
+
+    private sealed record GeometrySnapshot(
+        List<PieceSnapshot> Pieces,
+        List<WallSnapshot> Walls,
+        List<DeathZoneSnapshot> DeathZones
+    ) : EditorSnapshot;
+
+    private sealed record StartingGridSnapshot(StageStart[] Starts) : EditorSnapshot;
+
     private bool _isCtrlPressed = false;
 
     // Inspector drag state tracking for undo/redo
@@ -650,6 +722,7 @@ public partial class StageEditorPhase : BasePhase
         _publish.CancelSignIn();
         base.Exit();
         _isOpen = false;
+        CancelStartingGridDrag();
         StopMusicPreview(notify: false);
 
         // A test drive pushed the garage/race above us; the documents have to survive that.

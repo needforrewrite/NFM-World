@@ -30,7 +30,15 @@ public sealed record GamemodeHudWidget(
     string Label,
     /// <summary>Current fill, 0..1. Read every frame; the host clamps it.</summary>
     Func<float> Value
-);
+)
+{
+    /// <summary>
+    /// Optional text readout drawn instead of a percentage fill, e.g. "4" or "3:24".
+    /// Read every frame.
+    /// </summary>
+    [PluginVisible]
+    public Func<string>? Readout { get; init; }
+}
 
 /// <summary>The anchor positions the default HUD skins offer a gamemode widget.</summary>
 [PluginVisible]
@@ -91,13 +99,14 @@ public interface IClientCallbacks
                 NFMWorldLibrary.Files.SavedTimeTrial.GetPathName(recording.CarName, recording.StageName),
                 bytes
             );
-        TimeTrialCompleted(new TimeTrialCompletion(
-            recording.StageName,
-            recording.CarName,
-            recording.DemoData.Ticks.Count,
-            recording.Version ?? 0,
-            bytes
-        )
+        TimeTrialCompleted(
+            new TimeTrialCompletion(
+                recording.StageName,
+                recording.CarName,
+                recording.DemoData.Ticks.Count,
+                recording.Version ?? 0,
+                bytes
+            )
         );
     }
 }

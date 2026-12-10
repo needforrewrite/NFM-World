@@ -673,8 +673,8 @@ public partial class TextInput : Component
         _cursorVisible = true;
     }
 
-    /// <summary>Selects all text (triple-click).</summary>
-    private void SelectAll()
+    /// <summary>Selects all text in the field.</summary>
+    public void SelectAll()
     {
         _selectionAnchor = 0;
         _cursorIndex = CurrentText.Length;
