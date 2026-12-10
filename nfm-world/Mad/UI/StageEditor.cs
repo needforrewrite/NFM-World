@@ -391,7 +391,9 @@ public partial class StageEditorPhase : BasePhase
     private int _pendingPlacementPartIndex = -1; // index into _availableParts; -1 = not in placement mode
     private SpecialPlacementKind _pendingSpecialPlacement;
     private Rad3d? _pendingSpecialPreview;
-    private int _pendingPileSeed = 1;
+    private const int DefaultPileSeed = 1;
+    private bool _randomizePileSeed = true;
+    private int _pendingPileSeed = DefaultPileSeed;
 
     private enum SpecialPlacementKind
     {

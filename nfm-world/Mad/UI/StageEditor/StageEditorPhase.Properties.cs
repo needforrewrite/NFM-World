@@ -472,6 +472,16 @@ public partial class StageEditorPhase
                 style: () => Sx.TextStyles(fontSize: 9, foregroundColor: new Color(255, 255, 255, 120)),
                 text: () => "Procedural piles. Click in the viewport to place one, then edit it in the inspector."
             ),
+            PropertyCheckbox(
+                "Randomize seed",
+                () => _randomizePileSeed,
+                () =>
+                {
+                    _randomizePileSeed = !_randomizePileSeed;
+                    UpdateSpecialPlacementPreview();
+                    Touch();
+                }
+            ),
             CompactButton(
                 () => "PILE",
                 () => BeginSpecialPlacement(SpecialPlacementKind.Pile),
@@ -966,11 +976,31 @@ public partial class StageEditorPhase
         _isSwapMode = false;
         _hasValidPlacementPos = false;
         _pendingSpecialPlacement = _pendingSpecialPlacement == kind ? SpecialPlacementKind.None : kind;
-        _pendingPileSeed = Random.Shared.Next(1, 1000);
-        _pendingSpecialPreview = _pendingSpecialPlacement == SpecialPlacementKind.Pile
-            ? StagePileBuilder.Build(_pendingPileSeed, 4, 4, World.GroundColor, World.GroundPolysColor)
-            : null;
+        UpdateSpecialPlacementPreview();
         Touch();
+    }
+
+    private void UpdateSpecialPlacementPreview()
+    {
+        if (_pendingSpecialPlacement != SpecialPlacementKind.Pile)
+        {
+            _pendingSpecialPreview = null;
+
+            return;
+        }
+
+        var seed = DefaultPileSeed;
+
+        if (_randomizePileSeed)
+        {
+            // Skip the current seed when drawing the next one.
+            seed = Random.Shared.Next(1, 999);
+            if (seed >= _pendingPileSeed)
+                seed++;
+        }
+
+        _pendingPileSeed = seed;
+        _pendingSpecialPreview = StagePileBuilder.Build(seed, 4, 4, World.GroundColor, World.GroundPolysColor);
     }
 
     private void CancelPlacement()

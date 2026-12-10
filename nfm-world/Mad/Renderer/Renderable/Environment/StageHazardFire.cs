@@ -16,6 +16,7 @@ internal sealed class StageHazardFire(IGraphicsDevice graphicsDevice, BackendSta
 {
     private const float RebuildRate = 21f;
     private const int MaxDiscSegments = 48;
+    private const float BaseFlameWidth = 140f;
 
     private readonly long _started = Stopwatch.GetTimestamp();
 
@@ -142,7 +143,6 @@ internal sealed class StageHazardFire(IGraphicsDevice graphicsDevice, BackendSta
             (long)zoneIndex * 0x9E3779B9L
             ^ ((long)zone.X << 32)
             ^ (uint)zone.Z
-            ^ ((long)zone.Radius << 16)
         );
 
         for (var i = 0; i < count; i++)
@@ -157,13 +157,14 @@ internal sealed class StageHazardFire(IGraphicsDevice graphicsDevice, BackendSta
 
             var directionAngle = (float)layout.NextDouble() * MathF.Tau;
             var direction = new Vector3(MathF.Cos(directionAngle), 0f, MathF.Sin(directionAngle));
-            var width = (80f + radius * 0.1f) * (0.65f + (float)layout.NextDouble() * 0.7f);
-            var half = direction * (width * 0.5f);
+            var width = BaseFlameWidth * (0.65f + (float)layout.NextDouble() * 0.7f);
+            var span = direction * width;
+            var half = span * 0.5f;
 
             var outer0 = basePoint - half;
             var outer1 = basePoint + half;
-            var deltaX = MathF.Abs(outer1.X - outer0.X);
-            var deltaZ = MathF.Abs(outer1.Z - outer0.Z);
+            var deltaX = MathF.Abs(span.X);
+            var deltaZ = MathF.Abs(span.Z);
 
             // Same per-rebuild jitter as Flames: the two anchors and the midpoint stay fixed.
             var jitterX = (int)(deltaX / 3f * (0.5f - URandom.Single()));
