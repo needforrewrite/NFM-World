@@ -47,9 +47,25 @@ public partial class StageEditorPhase
         if (_stageCode.Value is not null)
         {
             if (key == Key.Escape)
-                HideStageCode();
+            {
+                if (_stageCodeSearch is { IsOpen: true } search)
+                    search.Close();
+                else
+                    HideStageCode();
+            }
+            else if (keys.ControlKey && key is Key.F or Key.H)
+                _stageCodeSearch?.Open(replace: key == Key.H);
+            else if (key == Key.F3 && _stageCodeSearch is { IsOpen: true } activeSearch)
+                activeSearch.Find(backwards: keys.ShiftKey);
             else if (key == Key.S && keys.ControlKey)
                 SaveStageCode(preview: false);
+
+            return;
+        }
+
+        if (key == Key.Escape && _startingGridDrag is not null)
+        {
+            CancelStartingGridDrag();
 
             return;
         }
@@ -139,6 +155,19 @@ public partial class StageEditorPhase
 
         if (key == Key.Delete && ActiveTab != null)
         {
+            if (ActiveTab.ActiveDeathZoneId >= 0 && ActiveTab.SelectedPieceIds.Count == 0)
+            {
+                var zone = ActiveTab.DeathZones.FirstOrDefault(z => z.Id == ActiveTab.ActiveDeathZoneId);
+
+                if (zone is not null)
+                {
+                    PushUndoSnapshot();
+                    ActiveTab.DeathZones.Remove(zone);
+                    ActiveTab.ActiveDeathZoneId = -1;
+                    SyncDeathZones();
+                }
+            }
+
             // Build the set of IDs to delete (multi-selection or single)
             int[] idsToDelete = [.. ActiveTab.SelectedPieceIds];
 
@@ -278,8 +307,7 @@ public partial class StageEditorPhase
         if (key == Key.Escape)
         {
             // Cancel placement mode, swap mode, and rect selection
-            _pendingPlacementPartIndex = -1;
-            _hasValidPlacementPos = false;
+            CancelPlacement();
             _isSwapMode = false;
             _isRectSelecting = false;
         }

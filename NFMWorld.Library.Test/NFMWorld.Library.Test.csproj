@@ -78,6 +78,12 @@
             <PluginDirectory>gamemodes</PluginDirectory>
             <PluginFileName>gamemode</PluginFileName>
         </Plugin>
+        <Plugin Include="Deathmatch">
+            <Project>$(MSBuildThisFileDirectory)..\NFMWorld.Gamemode.Deathmatch\NFMWorld.Gamemode.Deathmatch.csproj</Project>
+            <PluginId>nfmm/deathmatch</PluginId>
+            <PluginDirectory>gamemodes</PluginDirectory>
+            <PluginFileName>gamemode</PluginFileName>
+        </Plugin>
         <Plugin Include="TimeTrial">
             <Project>$(MSBuildThisFileDirectory)..\NFMWorld.Gamemode.TimeTrial\NFMWorld.Gamemode.TimeTrial.csproj</Project>
             <PluginId>nfmm/timetrial</PluginId>

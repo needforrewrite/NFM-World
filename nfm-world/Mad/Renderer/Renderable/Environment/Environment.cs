@@ -45,10 +45,20 @@ public class Environment
         int sx,
         int ncx,
         int sz,
-        int ncz,
-        int stagePartCount // newpolys
+        int ncz
     )
-        => new(GameSparker.GraphicsDevice, BuildPolys(stage, sx, ncx, sz, ncz, stagePartCount, GenerationSettings.Capture()));
+        => new(GameSparker.GraphicsDevice, BuildPolys(stage, sx, ncx, sz, ncz, GenerationSettings.Capture()));
+
+    /// <summary>Stable across processes, unlike <see cref="string.GetHashCode()"/>.</summary>
+    private static uint StableHash(string text)
+    {
+        var hash = 2166136261u;
+
+        foreach (var c in text.ToLowerInvariant())
+            hash = (hash ^ c) * 16777619u;
+
+        return hash;
+    }
 
     public static Rad3dPoly[] BuildPolys(
         BackendStage stage,
@@ -56,7 +66,6 @@ public class Environment
         int ncx,
         int sz,
         int ncz,
-        int stagePartCount,
         GenerationSettings settings
     )
     {
@@ -81,7 +90,11 @@ public class Environment
         {
             var random =
                 new URandom(
-                    (stagePartCount + settings.GroundColor[0] + settings.GroundColor[1] + settings.GroundColor[2]) * 1671
+                    ((long)StableHash(stage.Path)
+                     + settings.GroundColor[0]
+                     + settings.GroundColor[1]
+                     + settings.GroundColor[2])
+                    * 1671
                 );
 
             var i39 = 0;
@@ -94,6 +107,11 @@ public class Environment
 
                 foreach (var tracker in stage.RetrievePointCollidables(cgpx[i41], cgpz[i41]))
                 {
+                    // Piles own a road-shaped top box, but they are scenery, not a road the
+                    // mottling should flow around.
+                    if (tracker.Owner?.OriginalPlacement.Type == PiecePlacementType.Pile)
+                        continue;
+
                     if (tracker.TryGetValue(out ShapeRoad boxRoad))
                     {
                         var x = boxRoad.GameObjectPosition.X + boxRoad.TrackersPosition.X;

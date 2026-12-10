@@ -35,6 +35,7 @@ public partial class TextArea : View
     // Only scroll to the caret when it actually moved; doing it every layout would fight
     // wheel scrolling while the editor is focused.
     private bool _scrollCaretIntoView = true;
+    private bool _revealCaretWhenUnfocused;
     private bool _wasFocused;
     private List<LineInfo>? _lineCache;
 
@@ -85,12 +86,23 @@ public partial class TextArea : View
     public int CursorIndex => _cursor;
     public int? SelectionAnchor => _selectionAnchor;
 
-    public void SetCaret(int index, int? anchor)
+    public void SetCaret(int index, int? anchor, bool revealWhenUnfocused = false)
     {
         _cursor = Math.Clamp(index, 0, _value.Length);
         _selectionAnchor = anchor is { } a ? Math.Clamp(a, 0, _value.Length) : null;
         _scrollCaretIntoView = true;
+        _revealCaretWhenUnfocused = revealWhenUnfocused;
+        _lastEditWasTyping = false;
         ResetBlink();
+    }
+
+    public void ApplyEdit(string text)
+    {
+        if (ReadOnly || _value == text)
+            return;
+
+        PushHistory(typing: false);
+        SetValueFromUser(text);
     }
 
     private TextStyles _textStyles = new()
@@ -985,9 +997,10 @@ public partial class TextArea : View
             _scrollCaretIntoView = true;
         _wasFocused = IsFocused;
 
-        if (IsFocused && _scrollCaretIntoView)
+        if (_scrollCaretIntoView && (IsFocused || _revealCaretWhenUnfocused))
         {
             _scrollCaretIntoView = false;
+            _revealCaretWhenUnfocused = false;
             EnsureCaretVisible();
         }
 

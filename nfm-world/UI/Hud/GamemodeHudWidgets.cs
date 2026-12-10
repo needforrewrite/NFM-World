@@ -1,3 +1,4 @@
+using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI;
@@ -56,6 +57,29 @@ public static class GamemodeHudWidgets
         // The gamemode's accessor reads plain fields, not signals, so the bar's style effect
         // would never re-run on its own. Reading the per-frame revision subscribes it to the
         // one signal the phase bumps every tick.
+        if (widget.Readout is { } readout)
+        {
+            return Sx.View(
+                style: () => Sx.Styles(width: 190, flexShrink: 0, flexDirection: FlexDirection.Column, gapRow: 2),
+                children:
+                [
+                    Sx.Text(
+                        style: () => Sx.TextStyles(fontSize: 10, foregroundColor: Theme.MenuDim),
+                        text: () => widget.Label
+                    ),
+                    Sx.Text(
+                        style: () => Sx.TextStyles(fontSize: 18, fontStyle: FontStyle.Bold),
+                        text: () =>
+                        {
+                            _ = (race as UiState.RaceState)?.PresentationRevision.Value;
+
+                            return readout();
+                        }
+                    )
+                ]
+            );
+        }
+
         var fill = GlassCardUi.StatBar(
             widget.Label,
             () =>

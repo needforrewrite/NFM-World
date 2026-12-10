@@ -36,6 +36,35 @@ public sealed partial class ClassicAi
     {
         var path = Path;
 
+        if (WastingMode)
+        {
+            if (_driver.RampTarget < 0)
+            {
+                _driver.RampTarget = NearestRamp(car, randomize: !_driver.WastingOpened);
+                _driver.RampApproach = _driver.RampTarget >= 0
+                                       && !path.Detached(_driver.RampTarget)
+                                       && path.Count > 1
+                    ? path.Advance(_driver.RampTarget, -1)
+                    : _driver.RampTarget;
+                _driver.RampTargetAge = 0;
+            }
+
+            if (_driver.RampTarget >= 0)
+            {
+                _driver.Fixing = Fix.None;
+                _driver.FixLaneActive = false;
+                _driver.TargetsRamp = true;
+                _driver.RampChoice = Ramps.Take;
+
+                return _driver.RampApproach >= 0 && !RampApproachReached(car, _driver.RampApproach)
+                    ? _driver.RampApproach
+                    : _driver.RampTarget;
+            }
+
+            // No ramp on the stage: there is nothing to power up on, so keep the last point.
+            return _driver.Point;
+        }
+
         // On a fix lane, follow its nodes and take its ramps; skipping the entry/apex is
         // how the car ends up circling the `)po`.
 
@@ -59,7 +88,7 @@ public sealed partial class ClassicAi
                 : path.Step(_driver.PathIndex, _driver.FixDirection);
         }
 
-        if (_driver.Missed)
+        if (_driver.Missed && !WastingMode)
         {
             return path.CheckpointCount > 0
                 ? path.CheckpointPath(car.CurrentCheckpoint % path.CheckpointCount)
@@ -67,7 +96,8 @@ public sealed partial class ClassicAi
         }
 
         point = TakeOrAvoidRamps(car, point);
-        point = ClampToCheckpoint(car, point);
+        if (!WastingMode)
+            point = ClampToCheckpoint(car, point);
 
         return TryShortcut(car, point);
     }
@@ -94,9 +124,9 @@ public sealed partial class ClassicAi
             return point;
 
         var nearest = _driver.PathIndex;
-        var gateLimit = path.CheckpointCount > 0
-            ? path.ForwardDistance(nearest, path.CheckpointPath(car.CurrentCheckpoint % path.CheckpointCount))
-            : int.MaxValue;
+        var gateLimit = WastingMode || path.CheckpointCount == 0
+            ? int.MaxValue
+            : path.ForwardDistance(nearest, path.CheckpointPath(car.CurrentCheckpoint % path.CheckpointCount));
 
         for (var skip = 3; skip >= 2; skip--)
         {
@@ -184,7 +214,8 @@ public sealed partial class ClassicAi
             var next = normal ? path.AdvanceNormal(point, 1) : path.Advance(point, 1);
             // A ramp right before a gate launches the car over the checkpoint box; the
             // driver then has to turn back and can orbit the gate. Stay on the ground.
-            var skipsGate = path.CheckpointCount > 0
+            var skipsGate = !WastingMode
+                            && path.CheckpointCount > 0
                             && path.ForwardDistance(next, path.CheckpointPath(car.CurrentCheckpoint % path.CheckpointCount)) <= 2;
 
             if (path.Typ(next) == TrackPath.Ramp && !skipsGate)
@@ -200,7 +231,7 @@ public sealed partial class ClassicAi
     /// <summary>Detours to a fix hoop when the car is damaged, and pulls in when close.</summary>
     private int HeadForFix(BackendCar car, int point)
     {
-        if (_driver.Fixing == Fix.None)
+        if (_driver.Fixing == Fix.None || _driver.TargetsRamp)
             return point;
 
         var path = Path;
@@ -514,6 +545,14 @@ public sealed partial class ClassicAi
     private void ChooseRamps(BackendCar car)
     {
         var mad = car.CarPhysics;
+
+        if (WastingMode)
+        {
+            _driver.RampChoice = mad.Power < WastingPowerHigh ? Ramps.Take : Ramps.Avoid;
+
+            return;
+        }
+
         _driver.RampChoice = (int)FixedMath.Floor((Sim() * (fix64)4) - (fix64)2);
 
         if (mad.Power == (fix64)98)
@@ -564,6 +603,13 @@ public sealed partial class ClassicAi
 
     private void ChooseStuntCaution(BackendCar car)
     {
+        if (WastingMode)
+        {
+            _driver.StuntCaution = car.CarPhysics.Power < WastingPowerHigh ? (fix64)0.9f : (fix64)0.3f;
+
+            return;
+        }
+
         var caution = (car.CarPhysics.Power - (fix64)38) / (fix64)50 - (Sim() * (fix64)0.5f);
         _driver.StuntCaution = car.CarPhysics.Power < (fix64)60 ? (fix64)(-1) : caution;
     }
@@ -605,11 +651,37 @@ public sealed partial class ClassicAi
         if (_driver.AttackTicks != 0)
             return;
 
+        if (WastingMode)
+        {
+            if (!_driver.WastingOpened || car.CarPhysics.Power < WastingPowerLow)
+                return;
+
+            var candidates = new List<BackendCar>();
+
+            for (var i = 0; i < Players.Count; i++)
+            {
+                if (Players[i].Car is not { } other || ReferenceEquals(other, car))
+                    continue;
+                if (Players[i].IsFake || other.Wasted)
+                    continue;
+
+                candidates.Add(other);
+            }
+
+            if (candidates.Count > 0)
+            {
+                var index = Math.Min(candidates.Count - 1, (int)FixedMath.Floor(Sim() * (fix64)candidates.Count));
+                StartAttack(car, candidates[index]);
+            }
+
+            return;
+        }
+
         for (var i = 0; i < Players.Count; i++)
         {
             if (Players[i].Car is not { } other || ReferenceEquals(other, car))
                 continue;
-            if (other.Wasted)
+            if (Players[i].IsFake || other.Wasted)
                 continue;
 
             ConsiderAttacking(car, other);
@@ -618,9 +690,11 @@ public sealed partial class ClassicAi
 
     private void ConsiderAttacking(BackendCar car, BackendCar other)
     {
-        // Only the player is fair game: the original zeroes the chance for any other car,
-        // and outright for anyone who is not the player, so bots never turn on each other.
+        if (_driver.AttackTicks != 0)
+            return;
 
+        // Only the player is fair game in a normal race: the original zeroes the chance for
+        // any other car. Wasting mode picks its target globally in ChooseWhomToAttack.
         if (!ReferenceEquals(other, RivalCar(car)))
             return;
 
@@ -630,9 +704,9 @@ public sealed partial class ClassicAi
         if (_driver.Missed || NearNextCheckpoint(car))
             return;
 
-        // A damaged car races for the line, it does not pick a fight.
         var mad = car.CarPhysics;
 
+        // A damaged car races for the line, it does not pick a fight.
         if ((fix64)100 * mad.DamagePoints / (fix64)mad.Stat.Maxmag > (fix64)50)
             return;
 
@@ -669,7 +743,7 @@ public sealed partial class ClassicAi
     {
         var path = Path;
 
-        if (path.CheckpointCount == 0 || _driver.PathIndex < 0)
+        if (WastingMode || path.CheckpointCount == 0 || _driver.PathIndex < 0)
             return false;
 
         var checkpoint = path.CheckpointPath(car.CurrentCheckpoint % path.CheckpointCount);
@@ -683,7 +757,9 @@ public sealed partial class ClassicAi
 
     private void StartAttack(BackendCar car, BackendCar other)
     {
-        _driver.AttackTicks = 40 * (Math.Abs(other.TotalCheckpoint - car.TotalCheckpoint) + 1);
+        _driver.AttackTicks = WastingMode
+            ? 120
+            : 40 * (Math.Abs(other.TotalCheckpoint - car.TotalCheckpoint) + 1);
         if (_driver.AttackTicks > 500)
             _driver.AttackTicks = 500;
 

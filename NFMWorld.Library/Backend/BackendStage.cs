@@ -335,13 +335,19 @@ public partial class BackendStage
 
     /// <summary>
     /// Where and facing which way a car starts. The stock grid is the original game's, and a
-    /// stage's <c>xstart</c>/<c>ystart</c>/<c>xzstart</c> lines override it when their count
-    /// matches <paramref name="playerCount"/> (a count of zero is <c>startheight</c>'s "everyone").
+    /// stage's <c>xstart</c>/<c>ystart</c>/<c>xzstart</c> lines override it (a count of zero is
+    /// <c>startheight</c>'s "everyone"). An exact player-count layout wins; otherwise the smallest
+    /// layout larger than the race is used, or the largest layout when every layout is smaller.
+    /// An index past that layout's values keeps the stock grid on that axis.
     /// The y is the stage's spawn plane; a caller subtracts the car's own <c>GroundAt</c>.
     /// </summary>
     [PluginVisible]
     public StartTransform GetStartTransform(int index, int playerCount)
+        => ResolveStartTransform(StageLoader.Starts, index, playerCount);
+
+    public static StartTransform ResolveStartTransform(IReadOnlyList<StageStart> starts, int index, int playerCount)
     {
+        var layoutCount = ResolveStartLayoutCount(starts, playerCount);
         double x = 0, z = 0;
         var column = index % 3;
 
@@ -364,9 +370,9 @@ public partial class BackendStage
         double y = World.Ground;
         double yaw = 0, pitch = 0, roll = 0;
 
-        foreach (var start in StageLoader.Starts)
+        foreach (var start in starts)
         {
-            if (start.PlayerCount != 0 && start.PlayerCount != playerCount)
+            if (start.PlayerCount != 0 && start.PlayerCount != layoutCount)
                 continue;
 
             double value;
@@ -402,6 +408,32 @@ public partial class BackendStage
                 f64AngleSingle.FromDegrees((fix64)roll)
             )
         );
+    }
+
+    private static int ResolveStartLayoutCount(IReadOnlyList<StageStart> starts, int playerCount)
+    {
+        var nextAbove = int.MaxValue;
+        var largest = 0;
+
+        for (var i = 0; i < starts.Count; i++)
+        {
+            var count = starts[i].PlayerCount;
+
+            if (count <= 0)
+                continue;
+
+            if (count == playerCount)
+                return playerCount;
+            if (count > playerCount && count < nextAbove)
+                nextAbove = count;
+            if (count > largest)
+                largest = count;
+        }
+
+        if (nextAbove != int.MaxValue)
+            return nextAbove;
+
+        return largest > 0 ? largest : playerCount;
     }
 }
 

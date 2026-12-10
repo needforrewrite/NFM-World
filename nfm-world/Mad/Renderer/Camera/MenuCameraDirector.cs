@@ -373,8 +373,11 @@ public sealed class MenuCameraDirector
                          + (car.GroundAt - garageRadius * 0.1f) * garageBlend;
         var target = ToVector(car.Position) + new Vector3(0, lookHeight, 0);
 
+        // Keep the shot's angle relative to the car so a rotated spawn still shows a front
+        // three-quarter view instead of the rear.
+        var carYaw = (float)car.Rotation.Yaw.Radians;
         var menuAngle = MathF.PI - 0.65f;
-        var angle = menuAngle + (2.35f + garageAngle - menuAngle) * garageBlend;
+        var angle = carYaw + menuAngle + (2.35f + garageAngle - menuAngle) * garageBlend;
         var garageHeightValue = garageRadius * 0.275f + garageHeight * (garageRadius / 520f);
         var height = 410 + (garageHeightValue - 410) * garageBlend;
         if (garageBlend > 0)

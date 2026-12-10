@@ -73,6 +73,7 @@ public sealed record StageCode(string Text, IReadOnlyDictionary<string, Rad3d> M
         if (stage.musicTempoMul != 1)
             writer.WriteLine($"soundtracktempomul({Number(stage.musicTempoMul)})");
         WritePhysics(writer, stage.Physics);
+        WriteDeathZones(writer, stage.DeathZones);
         foreach (var line in stage.unknownParameters ?? [])
             writer.WriteLine(line);
 
@@ -209,7 +210,7 @@ public sealed record StageCode(string Text, IReadOnlyDictionary<string, Rad3d> M
             WriteColor(writer, directive, enabledColor);
     }
 
-    private static void WriteStarts(TextWriter writer, IEnumerable<StageStart> starts)
+    public static void WriteStarts(TextWriter writer, IEnumerable<StageStart> starts)
     {
         foreach (var start in starts)
         {
@@ -234,6 +235,19 @@ public sealed record StageCode(string Text, IReadOnlyDictionary<string, Rad3d> M
         var slash = path.LastIndexOf('/');
         if (slash > 0 && slash < path.Length - 1)
             writer.WriteLine($"{directive}({path[..slash]},{path[(slash + 1)..]})");
+    }
+
+    public static void WriteDeathZones(TextWriter writer, IEnumerable<DeathZone> zones)
+    {
+        foreach (var zone in zones)
+        {
+            var color = zone.FireColor is { } fire
+                ? $",{fire.R},{fire.G},{fire.B}"
+                : "";
+            writer.WriteLine(
+                $"deathzone({zone.X},{zone.Y},{zone.Z},{zone.Radius},{zone.Height},{zone.Damage},{zone.IntervalTicks},{(zone.Fire ? 1 : 0)},{zone.FireParticles}{color})"
+            );
+        }
     }
 
     private static void WritePhysics(TextWriter writer, StagePhysics physics)

@@ -31,13 +31,14 @@ public partial class ClientStageRenderer : GameObject, IDisposable
     public GroundPolys? clouds;
     public Mountains? mountains;
     private StageWeather? _weather;
+    private StageHazardFire? _hazardFire;
 
     private readonly BackendStage backendStage;
 
     private readonly Dictionary<StageObject, StageObjectGameObject> _cachedObjects = new(StageObjectVisualComparer.Instance);
     private List<GameObject> _mutableChildren = [];
 
-    private (bool drawPolys, int sx, int ncx, int sz, int ncz, int stagePartCount) _polysKey;
+    private (bool drawPolys, int sx, int ncx, int sz, int ncz) _polysKey;
     private (bool drawClouds, int maxl, int maxr, int maxb, int maxt) _cloudsKey;
     private (bool drawMountains, int maxl, int maxr, int maxb, int maxt) _mountainsKey;
 
@@ -90,15 +91,14 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                     stageLoader.maxl,
                     stageLoader.maxr - stageLoader.maxl,
                     stageLoader.maxb,
-                    stageLoader.maxt - stageLoader.maxb,
-                    backendStage.StagePartCount
+                    stageLoader.maxt - stageLoader.maxb
                 );
                 _polysKey = (stageLoader.DrawPolys, stageLoader.maxl, stageLoader.maxr - stageLoader.maxl, stageLoader.maxb,
-                    stageLoader.maxt - stageLoader.maxb, backendStage.StagePartCount);
+                    stageLoader.maxt - stageLoader.maxb);
             }
             else
             {
-                _polysKey = (false, 0, 0, 0, 0, 0);
+                _polysKey = (false, 0, 0, 0, 0);
             }
 
             if (stageLoader.DrawClouds)
@@ -248,7 +248,6 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                             loader.maxr - loader.maxl,
                             loader.maxb,
                             loader.maxt - loader.maxb,
-                            stage.StagePartCount,
                             settings
                         )
                     ) : null;
@@ -352,7 +351,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                 (Color)settings.GroundColor.Snap(settings.Snap)
             );
             renderer._polysKey = loader.DrawPolys ? (true, loader.maxl, loader.maxr - loader.maxl,
-                loader.maxb, loader.maxt - loader.maxb, stage.StagePartCount) : (false, 0, 0, 0, 0, 0);
+                loader.maxb, loader.maxt - loader.maxb) : (false, 0, 0, 0, 0);
             renderer._cloudsKey = loader.DrawClouds ? (true, loader.maxl, loader.maxr, loader.maxb, loader.maxt) : (false, 0, 0,
                 0, 0);
             renderer._mountainsKey = loader.DrawMountains ? (true, loader.maxl, loader.maxr, loader.maxb, loader.maxt) : (false,
@@ -375,18 +374,18 @@ public partial class ClientStageRenderer : GameObject, IDisposable
 
         var stageLoader = backendStage.StageLoader;
 
-        (bool drawPolys, int sx, int ncx, int sz, int ncz, int stagePartCount) polysKey;
+        (bool drawPolys, int sx, int ncx, int sz, int ncz) polysKey;
         (bool drawClouds, int maxl, int maxr, int maxb, int maxt) cloudsKey;
         (bool drawMountains, int maxl, int maxr, int maxb, int maxt) mountainsKey;
 
         if (stageLoader.DrawPolys)
         {
             polysKey = (stageLoader.DrawPolys, stageLoader.maxl, stageLoader.maxr - stageLoader.maxl, stageLoader.maxb,
-                stageLoader.maxt - stageLoader.maxb, backendStage.StagePartCount);
+                stageLoader.maxt - stageLoader.maxb);
         }
         else
         {
-            polysKey = (false, 0, 0, 0, 0, 0);
+            polysKey = (false, 0, 0, 0, 0);
         }
 
         if (stageLoader.DrawClouds)
@@ -414,8 +413,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                 stageLoader.maxl,
                 stageLoader.maxr - stageLoader.maxl,
                 stageLoader.maxb,
-                stageLoader.maxt - stageLoader.maxb,
-                backendStage.StagePartCount
+                stageLoader.maxt - stageLoader.maxb
             ) : null;
             polys?.Dispose();
             polys = nextPolys;
@@ -735,6 +733,12 @@ public partial class ClientStageRenderer : GameObject, IDisposable
 
         var stage = backendStage.StageLoader;
 
+        if (!pass.IsShadow && stage.DeathZones.Count > 0)
+        {
+            _hazardFire ??= new StageHazardFire(GameSparker.GraphicsDevice, backendStage);
+            queue.AddImmediate(SortKey.Create(RenderBucket.StageHazard), _hazardFire);
+        }
+
         if (World.WeatherEffects && !pass.IsShadow && (stage.RainEnabled || stage.SnowColor.HasValue))
         {
             _weather ??= new StageWeather(GameSparker.GraphicsDevice, backendStage);
@@ -807,6 +811,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
         clouds?.Dispose();
         mountains?.Dispose();
         _weather?.Dispose();
+        _hazardFire?.Dispose();
 
         foreach (var mesh in _resolvedMeshes)
             mesh.Dispose();

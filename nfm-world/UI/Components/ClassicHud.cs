@@ -59,13 +59,23 @@ public sealed class ClassicHud(IHudData race) : Component
 
             if (!Race.TimeTrial)
             {
+                var wastedX = left + (Race.TotalLaps > 0 ? 128 : 14) * scale;
                 Text(
                     $"WASTED: {Race.Wasted} / {Race.Opponents}",
-                    left + (Race.TotalLaps > 0 ? 128 : 14) * scale,
+                    wastedX,
                     top + 5 * scale,
                     scale,
                     adventure: true
                 );
+
+                if (Race.Frags >= 0)
+                    Text(
+                        $"FRAGS: {Race.Frags}",
+                        wastedX + 130 * scale,
+                        top + 5 * scale,
+                        scale,
+                        adventure: true
+                    );
             }
 
             if (Race.HasPosition)
@@ -81,6 +91,12 @@ public sealed class ClassicHud(IHudData race) : Component
                     : 0;
                 LapTable(left + 14 * scale, timerY + 46 * scale, top + size.Y - (radarMargin + 8) * scale, scale);
             }
+            else if (Race.MatchTimeMs >= 0)
+            {
+                var timerY = top + (Race.HasPosition ? 49 : 30) * scale;
+                Text("TIME", left + 14 * scale, timerY, scale, adventure: true);
+                Digits(HudText.FormatClock(Race.MatchTimeMs), left + 14 * scale, timerY + 16 * scale, 22 * scale);
+            }
 
             var speedX = left + size.X / 2;
             var speedY = top + size.Y - 55 * scale;
@@ -94,6 +110,17 @@ public sealed class ClassicHud(IHudData race) : Component
                 Meter(_damage, right - 166 * scale, top + 5 * scale, scale, Race.DamageFraction, true);
                 Meter(_power, right - 166 * scale, top + 24 * scale, scale, Race.PowerFraction, false);
             }
+
+            if (Race.RespawnSeconds >= 0)
+                Text(
+                    $"Respawning in... {Race.RespawnSeconds}",
+                    position.X + size.X / 2,
+                    position.Y + size.Y * 0.35f,
+                    scale * 1.5f,
+                    adventure: true,
+                    center: true,
+                    color: new Color(20, 20, 120)
+                );
 
             Arrow(position, size, scale, Race.Paused ? 0 : dt);
 
@@ -141,7 +168,21 @@ public sealed class ClassicHud(IHudData race) : Component
                         opponentScale,
                         color: new Color(20, 20, 120)
                     );
-                    Text(racer.Name, opponentRight - 96 * opponentScale, y, opponentScale);
+                    Text(
+                        racer.Name,
+                        opponentRight - 96 * opponentScale,
+                        y,
+                        opponentScale,
+                        maxWidth: racer.Frags >= 0 ? 70 * opponentScale : null
+                    );
+                    if (racer.Frags >= 0)
+                        Text(
+                            racer.Frags.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                            opponentRight - 16 * opponentScale,
+                            y,
+                            opponentScale,
+                            color: new Color(20, 20, 120)
+                        );
                     var barX = opponentRight - 102 * opponentScale;
                     var barY = y + 15 * opponentScale;
                     G.SetColor(new Color(0, 0, 0));

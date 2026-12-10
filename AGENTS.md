@@ -286,6 +286,18 @@ the affected function against upstream before debugging the tree. Two that were 
 
 Gamemodes are compiled `.NET` plugins — the Lua path is gone. Singleplayer and multiplayer share one code path.
 
+**Deathmatch** (`NFMWorld.Gamemode.Deathmatch`, `nfmm/deathmatch`) is the timed free-for-all: configurable
+minutes/respawn delay, cars respawn on a random clear grid slot after the delay (falling back to the slot farthest
+from live cars when every slot is occupied), and the highest frag count wins at time-up. It does not need a new kill-credit channel: the owning client reports each alive→wasted transition
+with `CarPhysics.LastDamageFrom` (the existing `PlayerState.DamageSource` credit), and the server credits that
+roster slot. Deaths never end the match. `CheckpointsEnabled` is false for Deathmatch and wasting-only PvP, so
+the host suppresses checkpoint glow, sounds, the checkpoint arrow/radar target and lap HUD. Deathmatch exposes
+`HudState.Frags`, `HudState.MatchTimeMs` and per-slot `RacerFrags`; Classic HUD draws FRAGS beside WASTED, a
+minutes:seconds match clock, and each opponent's frag count in the sidebar. Position is ordered by frags.
+Gamemodes with respawns set `HudState.RespawnSeconds` for the local player while dead; Classic HUD draws
+"Respawning in... N" in Adventure text near the centre. PvP sets it only when its respawn rule is active;
+Deathmatch uses its configured delay.
+
 ### Gamemode facilities in the host
 
 - **Every gamemode has a server side.** Completion is tracked server-side, so `GamemodeFactory` always
@@ -365,6 +377,14 @@ coverage is `CarPhysicsArcadeHookTests` and `RocketArcadeBehaviourTests`.
 
 ### Car selection and Time Trial
 
+- The main-menu background car and the quick-select preview sit on `GetStartTransform(0, 1)`: a custom
+  first spawn when the stage has one, otherwise the stock grid's first slot. Both subtract `GroundAt`
+  and copy the spawn rotation, so a stage's start height and roll are honoured. The showcase camera adds
+  the car's yaw to its orbit angle, so a rotated spawn is still framed from a front three-quarter view.
+- **Free play is the local rules surface.** FREE PLAY opens the stage selector, then a rules panel
+  built from `GamemodeCatalog.ConfigFields` (PvP, Deathmatch, Rocket). RACE carries the stage,
+  gamemode and config into the quick car picker and `LocalRaceHost`, so multiplayer gamemodes can be
+  exercised in singleplayer; Rocket Madness is one of those entries, not a separate menu row.
 - Main-menu GARAGE commits with SELECT CAR/Enter; Back cancels. `MenuHistory.Car` is the shared car for
   free play, time trials and lobby identity, persisted through VFS in `data/cfg/menu-history.json`.
   Entering a race remembers only its stage; test drives and dev commands must not overwrite the garage choice.
@@ -556,6 +576,16 @@ from `PhysicsController.GameTick`. Two ship:
   gas-off hold-back, no multi-second aim lag, no corner-cutting skip. It aims every tick, brakes for the corner
   ahead, and is clamped to the gate it still owes.
 - **`el_stupido`** (`NFMWorld.Ai.ElStupido`) — a minimal node follower, used by the main-menu attract drive.
+- **Wasting mode** — a classic bot whose gamemode is Deathmatch, or PvP with `constraint=wasting`, ignores
+  checkpoints and does not follow the stage path. It opens with a stunt off one of the three nearest ramps
+  regardless of power, then attacks a random live opponent. Below 75 power it abandons the chase and drives
+  straight at the ramp whose approach is nearest along the path (not merely closest in a straight line), preferring
+  larger pieces and approaching from the path point before the ramp so it hits the drivable side. Untagged ramp-like
+  stage pieces (Snake Dance's middle off-ramps) are appended as detached ramp candidates, so the middle section is
+  usable. It stunts only with enough launch height/lift,
+  low damage and a near-level takeoff so it can straighten up; otherwise it lands without a flip. A target that
+  cannot be reached is retried instead of circling forever. Above 75 it hunts again. Bots read the rule through `PluginAi.GamemodeId`/`GamemodeConfig`,
+  not a hardcoded race id. Normal PvP/`both` behavior is unchanged.
 
 | Gotcha | Rule |
 |---|---|
@@ -1787,13 +1817,23 @@ Added with the archive/content work; read this before touching content loading, 
   lets the editor and `ClientStage` prepare a stage's referenced parts before parsing, because a
   part is resolved synchronously. A published stage is self-contained either way: `StageLoader.pieces`
   serializes the resolved `Rad3d`s. The model editor publishes CAR or STAGE PART according to the tab's model type.
+- **Starting Grid tab** — `StageEditorPhase.StartingGrid.cs` owns the per-race-size position table,
+  `StartingGridViewport.cs` draws each slot as a 2000-Tornado ghost and reuses the stage gizmo. A click picks a car
+  (or the whole grid with **Move whole grid**), and the gizmo/body drag writes all six
+  `xstart`/`ystart`/`zstart`/`xzstart`/`xystart`/`zystart` lines for that race size through
+  `StageCode.WriteStarts` (materialising any values inherited from a fallback layout); undo/redo keeps one
+  history per stage tab and treats grid moves as their own snapshot.
 - **phy/ds stage-format parity** — the remaining phy-addons directives are parsed by `StageLoader`:
   - **Spawn overrides** — `xstart`/`zstart`/`ystart`/`xzstart`/`xystart`/`zystart`, plus ds-addons'
-    `angle` (yaw), are kept in `Starts` with the player count they were written for; phy applies a
-    line only when that count matches the race, and `startheight` is a wildcard for every car.
-    `BackendStage.GetStartTransform(index, playerCount)` resolves them (later lines win), and PvP,
-    Rocket and the garage spawn through it. Its Y is the spawn *plane*: a caller subtracts the car's
-    `GroundAt` and assigns `Rotation` after construction, the same way `HandleAerialFall` repositions.
+    `angle` (yaw), are kept in `Starts` with the player count they were written for. An exact count
+    wins; with no exact layout the smallest larger one is used, or the largest when every layout is
+    smaller, and a slot past that layout's values keeps the stock grid on that axis. `startheight` is
+    a wildcard for every car. `BackendStage.GetStartTransform(index, playerCount)` resolves them
+    (later lines win), and every gamemode spawns through `BackendCar.PlaceAt(start)`. Its Y is the
+    spawn *plane*: `PlaceAt` subtracts the car's `GroundAt`, assigns `Rotation`, and seeds the
+    physics' own pitch/roll (`Pzy`/`Pxy`) from it. Assigning `Rotation` alone leaves those at zero,
+    so the first physics step flattens an authored tilt; with them seeded, physics runs normally
+    from the authored pose and the ground fit takes over on later ticks.
   - **`pulsegrnd(a,b,c)`** — the ground and ground-polygon colours scale by `a + b·sin(t·c)` once per
     original tick. The meshes are baked, so the factor reaches `Ground`/`GroundPolys` as the `Tint`
     uniform in `Ground.fx`, and `World.GroundColor` is scaled for the `CGround` polys (which read it
@@ -1802,18 +1842,34 @@ Added with the archive/content work; read this before touching content loading, 
   - **`flameColor1/2/3(r,g,b)` + `flameSnapDiv`** — `World.FlameOuter`/`FlameInner`/`FlameEmber` and
     `FlameSnapDiv`; `Flames` scales each channel by its own divisor (stock 4/3/2, not one shared
     value). `flameColor3` tints the pre-fire embers, which phy hardcodes.
+  - **`deathzone(x,y,z,radius,height,damage,interval,fire,particles[,r,g,b])`** — a cylindrical
+    hazard. `Y` is the floor height and `Height` reaches upward from it; `CarPhysics` applies
+    `Damage` every `interval` simulation ticks while a car is inside, and a high enough damage
+    value is lethal. `fire` selects the permanent burning visual, `particles` sets its flame
+    count, and the optional RGB overrides the stage's flame palette for that zone (the inner
+    colour is derived by lightening it). The visual reuses the same `DeathFlameGeometry` triangles
+    and stable anchors as a wasted car, rebuilt at phy's 21 Hz flame rate, plus the soft ground
+    discs. The stage editor's TRIGGERS tab arms mouse placement; the inspector edits position,
+    radius, height, damage, interval, fire, particles and colour, and the zone appears in the
+    hierarchy. `StageCode` writes the directive for both the editor and the code view.
   - **`fset`/`fchk`** — phy's float-compat ordering: the *absolute* height is index 3 and the angle
     index 4, where `set`/`chk` put the angle first and offset the height from the ground plane.
-  - **`pile(seed,w,h,x,z)`** — a procedural tree cluster. `StagePileBuilder` ports phy's seeded blob
+  - **`pile(seed,w,h,x,z)`** — a procedural pile. `StagePileBuilder` ports phy's seeded blob
     into a `Rad3d` (five planes, five sloped collision boxes); `URandom(seed)` is the Java LCG, so
     every peer builds the same shape. Pile placements keep the seed/size so the editor writes
-    `pile(...)` back rather than a `set` for a model that does not exist.
+    `pile(...)` back rather than a `set` for a model that does not exist. The editor's SCENERY tab
+    arms mouse placement with a PILE button; the inspector edits seed/width/height, and the piece
+    is still an ordinary placeable object, so move/delete it through the hierarchy.
   - **`desc()`** — the stage briefing. Both of phy's spellings are read (`desc(index,text)` sets one
     line, `desc(text)` sets all of them, split on the `\n`/`\r` escapes a stage file uses) and the
     five-line limit is kept. `StageSelectPhase` publishes the loaded stage's lines to
     `StageSelectState.DescriptionLines`; `StageSelectView.Preview` floats them over the course in
     `Stage floating description` (no panel, so the stage stays the backdrop) and the phase bobs it.
     The editor writes the briefing back as one `desc(...)` line.
+  - **Ground polys** — `Environment.BuildPolys` seeds the mottled ground from the stage path
+    and ground colours, not the piece count, and ignores pile-owned `ShapeRoad` boxes. Adding
+    pieces or piles therefore no longer reshuffles the ground pattern, and a pile does not push
+    the cells aside. The editor rebuilds with the wall-derived bounds the saved stage will use.
   - **Converging walls** — the PvP `walls` option (off, 1–10 minutes) drives `ClosingWalls`:
     phy's shrink curve, the 60/30/10/0-second announcements and out-of-bounds damage in `CarPhysics`.
     The collision quadtree is built once, so the moving boundaries are appended per query in
@@ -1821,12 +1877,17 @@ Added with the archive/content work; read this before touching content loading, 
     re-reads every tick, which is what makes the visuals follow.
 
 - **Bottom dock tabs** — `StageEditorPhase.Properties.cs`. The dock the parts library lives in is
-  tabbed: PARTS plus STAGE/ATMOSPHERE/GROUND/SCENERY/MUSIC/PHYSICS. The property tabs edit the
-  `StageEditorTab` fields live (no apply button) and `BuildStageText` writes every one of them:
-  `nlaps`, the spawn overrides, `pulsegrnd`, the flame palette, the `soundtrack*` group, `density`,
-  `lightson`/`lightdir`, `aerial`, `mountaincoverage` and the phy-addons physics directives. Anything the tabs do not expose stays in
+  tabbed: PARTS plus STAGE/ATMOSPHERE/GROUND/SCENERY/MUSIC/PHYSICS/TRIGGERS. The property tabs
+  edit the `StageEditorTab` fields live (no apply button) and `BuildStageText` writes every one of
+  them: `nlaps`, the spawn overrides, `pulsegrnd`, the flame palette, `deathzone` hazards, the
+  `soundtrack*` group, `density`, `lightson`/`lightdir`, `aerial`, `mountaincoverage` and the
+  phy-addons physics directives. Anything the tabs do not expose stays in
   `PreservedDirectives` (`_preservedDirectivePrefixes`), so a save never drops it — remove a prefix
-  from that list when a tab starts writing the directive. MUSIC picks a track from a dropdown over
+  from that list when a tab starts writing the directive. SCENERY also owns the procedural PILES
+  placement button; piles stay out of the PARTS library because their mesh is generated, not a
+  shipped part. TRIGGERS owns the DEATH ZONE placement button. Both special entities place with the
+  same mouse flow as a part, select in the viewport/hierarchy, and edit in the inspector rather than
+  the dock. MUSIC picks a track from a dropdown over
   `data/music` (VFS enumeration) and previews through `GameSparker.CurrentMusic`; the preview is
   disposed (and the previous track restored) on tab switch, tab close and phase exit. IMPORT uses
   SDL's native picker (`SdlFileDialog` in `NFMWorld.Platform.SDL3`, which marshals the UTF-8 filter

@@ -15,5 +15,7 @@ public abstract class PluginGamemode(
 {
     [PluginVisible] public Dictionary<string, object>? Config { get; } = config;
 
+    public override Dictionary<string, object>? GamemodeConfig => Config;
+
     public override string GamemodeId { get; } = gamemodeId;
 }

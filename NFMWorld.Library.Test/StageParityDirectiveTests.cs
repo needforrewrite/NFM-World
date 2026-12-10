@@ -3,6 +3,7 @@ using NFMWorld.Sentry;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.FixedMath;
+using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Util;
 using TightPack;
@@ -105,7 +106,7 @@ public class StageParityDirectiveTests
     }
 
     [TestMethod]
-    public void BackendStage_StartTransform_AppliesOnlyTheMatchingCount()
+    public void BackendStage_StartTransform_PrefersTheExactCountThenTheSmallestFittingLayout()
     {
         var stage = new BackendStage(
             "parity-test",
@@ -122,11 +123,118 @@ public class StageParityDirectiveTests
         Assert.AreEqual(200.0, (double)second.Position.X, 0.001);
         Assert.AreEqual(180.0, (double)second.Rotation.Xz.Degrees, 0.001);
 
-        // A four-player line does not describe a two-player race: the stock grid survives.
-        var stock = stage.GetStartTransform(0, 3);
-        Assert.AreEqual(0.0, (double)stock.Position.X, 0.001);
-        Assert.AreEqual(-760.0, (double)stock.Position.Z, 0.001);
-        Assert.AreEqual(0.0, (double)stock.Rotation.Xz.Degrees, 0.001);
+        // A three-player race has no exact line; the smallest larger layout (4) supplies X,
+        // while the axes it does not define stay on the stock grid.
+        var fallback = stage.GetStartTransform(0, 3);
+        Assert.AreEqual(1.0, (double)fallback.Position.X, 0.001);
+        Assert.AreEqual(-760.0, (double)fallback.Position.Z, 0.001);
+        Assert.AreEqual(0.0, (double)fallback.Rotation.Xz.Degrees, 0.001);
+    }
+
+    [TestMethod]
+    public void BackendStage_StartTransform_UsesTheOnlyLayoutForFewerCars()
+    {
+        var stage = new BackendStage(
+            "parity-test",
+            Load(
+                "xstart(6,10,20,30,40,50,60)",
+                "ystart(6,-1400,-1400,-1400,-1400,-1400,-1400)",
+                "zstart(6,-7500,-7500,-7500,-7500,-7500,-7500)",
+                "xzstart(6,45,90,135,180,225,270)"
+            )
+        );
+
+        var first = stage.GetStartTransform(0, 1);
+        Assert.AreEqual(10.0, (double)first.Position.X, 0.001);
+        Assert.AreEqual(-1400.0, (double)first.Position.Y, 0.001);
+        Assert.AreEqual(-7500.0, (double)first.Position.Z, 0.001);
+        Assert.AreEqual(45.0, (double)first.Rotation.Xz.Degrees, 0.001);
+
+        var third = stage.GetStartTransform(2, 3);
+        Assert.AreEqual(30.0, (double)third.Position.X, 0.001);
+        Assert.AreEqual(135.0, (double)third.Rotation.Xz.Degrees, 0.001);
+    }
+
+    [TestMethod]
+    public void BackendStage_StartTransform_UsesTheLargestLayoutAndStockForExtraSlots()
+    {
+        var stage = new BackendStage(
+            "parity-test",
+            Load(
+                "xstart(2,-490,490)",
+                "xstart(8,-490,490,-1190,1190,-2170,2170,-2870,2870)",
+                "ystart(8,-1400,-1400,-1400,-1400,-1400,-1400,-1400,-1400)",
+                "zstart(8,-7500,-7500,-7500,-7500,-7500,-7500,-7500,-7500)",
+                "zystart(8,-47,-47,-47,-47,-47,-47,-47,-47)"
+            )
+        );
+
+        // Exact layouts still win, so a two-player race is unchanged by the eight-player data.
+        var two = stage.GetStartTransform(0, 2);
+        Assert.AreEqual(-490.0, (double)two.Position.X, 0.001);
+        Assert.AreEqual(250.0, (double)two.Position.Y, 0.001);
+
+        // A race larger than every layout uses the largest one where it has values...
+        var eighth = stage.GetStartTransform(7, 16);
+        Assert.AreEqual(2870.0, (double)eighth.Position.X, 0.001);
+        Assert.AreEqual(-1400.0, (double)eighth.Position.Y, 0.001);
+        Assert.AreEqual(-7500.0, (double)eighth.Position.Z, 0.001);
+        Assert.AreEqual(-47.0, (double)eighth.Rotation.Roll.Degrees, 0.001);
+
+        // ...and slots past its values fall back to the stock grid on each axis.
+        var extra = stage.GetStartTransform(8, 16);
+        Assert.AreEqual(350.0, (double)extra.Position.X, 0.001);
+        Assert.AreEqual(250.0, (double)extra.Position.Y, 0.001);
+        Assert.AreEqual(1140.0, (double)extra.Position.Z, 0.001);
+        Assert.AreEqual(0.0, (double)extra.Rotation.Roll.Degrees, 0.001);
+    }
+
+    [TestMethod]
+    [DataRow(9)]
+    [DataRow(MatchGameplayInfo.MaxPlayers)]
+    public void StartingGrid_ExtendedCountSurvivesStageCodeAndPacking(int count)
+    {
+        string Coordinates(int first) => string.Join(',', Enumerable.Range(first, count));
+
+        var loader = Load(
+            "xstart(8,-490,490,-1190,1190,-2170,2170,-2870,2870)",
+            "ystart(8,-1400,-1400,-1400,-1400,-1400,-1400,-1400,-1400)",
+            "zstart(8,-7500,-7500,-7500,-7500,-7500,-7500,-7500,-7500)",
+            "zystart(8,-47,-47,-47,-47,-47,-47,-47,-47)",
+            $"xstart({count},{Coordinates(1000)})",
+            $"ystart({count},{Coordinates(-1400)})",
+            $"zstart({count},{Coordinates(-7500)})",
+            $"xzstart({count},{Coordinates(45)})",
+            $"xystart({count},{Coordinates(10)})",
+            $"zystart({count},{Coordinates(-47)})",
+            $"xstart({MatchGameplayInfo.MaxPlayers + 1},99)"
+        );
+
+        var saved = Load(StageCode.Reconstruct(loader).Text.Split('\n'));
+        var packed = TightPackSerializer.Deserialize<StageLoader>(TightPackSerializer.Serialize(saved));
+        Assert.AreEqual(10, packed.Starts.Count);
+        var stage = new BackendStage("parity-test", packed);
+
+        var legacy = stage.GetStartTransform(7, 8);
+        Assert.AreEqual(2870d, (double)legacy.Position.X, 0.001);
+        Assert.AreEqual(-1400d, (double)legacy.Position.Y, 0.001);
+        Assert.AreEqual(-7500d, (double)legacy.Position.Z, 0.001);
+        Assert.AreEqual(-47d, (double)legacy.Rotation.Roll.Degrees, 0.001);
+
+        var lastIndex = count - 1;
+        var start = stage.GetStartTransform(lastIndex, count);
+        Assert.AreEqual(1000d + lastIndex, (double)start.Position.X, 0.001);
+        Assert.AreEqual(-1400d + lastIndex, (double)start.Position.Y, 0.001);
+        Assert.AreEqual(-7500d + lastIndex, (double)start.Position.Z, 0.001);
+        Assert.AreEqual(45d + lastIndex, (double)start.Rotation.Yaw.Degrees, 0.001);
+        Assert.AreEqual(10d + lastIndex, (double)start.Rotation.Pitch.Degrees, 0.001);
+        Assert.AreEqual(-47d + lastIndex, (double)start.Rotation.Roll.Degrees, 0.001);
+
+        // Seven players has no exact line: the smallest larger layout (8) applies.
+        var seven = stage.GetStartTransform(0, 7);
+        Assert.AreEqual(-490d, (double)seven.Position.X, 0.001);
+        Assert.AreEqual(-1400d, (double)seven.Position.Y, 0.001);
+        Assert.AreEqual(-7500d, (double)seven.Position.Z, 0.001);
     }
 
     [TestMethod]

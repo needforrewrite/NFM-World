@@ -180,6 +180,7 @@ public class PvpGamemode : PluginGamemode
     /// <summary>PvP is a scored race, so the host's standard completion UI applies.</summary>
     public override bool UsesStandardRaceCompletion => true;
     public override bool RespawnsWastedCars => _constraint.Racing && !_constraint.Wasting;
+    public override bool CheckpointsEnabled => _constraint.Racing;
     public override string? ActiveRaceWarning => _state == GamemodeState.InProgress
                                                  && _wallsBegun
                                                  && ClientPlayer?.Car is { HasLeftRace: false } car
@@ -196,8 +197,7 @@ public class PvpGamemode : PluginGamemode
             var start = CurrentStage.GetStartTransform(i, Players.Count);
 
             var car = new BackendCar(player.Info, i, start.Position.X, start.Position.Z);
-            car.Position = new f64Vector3(start.Position.X, start.Position.Y - car.GroundAt, start.Position.Z);
-            car.Rotation = start.Rotation;
+            car.PlaceAt(start);
             player.Car = car;
             if (!_physics.CarCollisionsEnabled && player != ClientPlayer)
                 ClientCallbacks.GetClientCarCallbacks(car).AlphaOverride = 0.5f;
@@ -244,6 +244,7 @@ public class PvpGamemode : PluginGamemode
         HudState.Finished = false;
         HudState.ClientWon = false;
         HudState.ClientLost = false;
+        HudState.RespawnSeconds = -1;
         HudState.TotalLaps = CurrentStage.Nlaps;
         HudState.Lap = CurrentStage.Nlaps > 0 ? 1 : 0;
     }
@@ -410,6 +411,17 @@ public class PvpGamemode : PluginGamemode
 
                 HudState.TotalLaps = CurrentStage.Nlaps;
                 HudState.TotalRacers = Players.Count;
+                HudState.RespawnSeconds = -1;
+
+                if (RespawnsWastedCars
+                    && ClientPlayer is { Car: { Wasted: true } } respawning
+                    && (uint)respawning.Index < (uint)_respawnTicks.Length)
+                {
+                    var required = (int)Math.Ceiling(3 * Physics.TargetTps);
+                    var remaining = required - _respawnTicks[respawning.Index];
+                    if (remaining > 0)
+                        HudState.RespawnSeconds = (int)Math.Ceiling(remaining / (double)Physics.TargetTps);
+                }
 
                 // The first car across the line ends the race for everyone. Waiting for the
                 // client to finish let a bot complete every lap while the race carried on.
@@ -560,6 +572,7 @@ public class PvpGamemode : PluginGamemode
 
         _state = GamemodeState.Finished;
         _survivalFinish = lastCarStanding;
+        HudState.RespawnSeconds = -1;
 
         foreach (var player in Players)
         {

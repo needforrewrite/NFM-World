@@ -105,7 +105,6 @@ public class MainMenuPhase : BaseStageRenderingPhase
                         ModelEditor: GameSparker.StartModelViewer,
                         StageEditor: GameSparker.StartStageEditor,
                         TimeTrials: OnTTClicked,
-                        Rocket: OnRocketClicked,
                         Unavailable: _ => GameSparker.MessageWindow.ShowMessage("Info", "This feature is currently unavailable."),
                         Replays: OpenReplays,
                         Account: _account.Open,
@@ -214,6 +213,18 @@ public class MainMenuPhase : BaseStageRenderingPhase
         CarsInRace.Clear();
         _menuCar = new BackendCar(chosen, 0, 0, 0, true);
         CarsInRace.Add(_menuCar);
+        PlaceMenuCar();
+    }
+
+    /// <summary>
+    /// The menu car sits on the background stage's first spawn, using a custom layout when the
+    /// stage declares one and the stock grid otherwise.
+    /// </summary>
+    private void PlaceMenuCar()
+    {
+        if (_menuCar is not { } car || CurrentStage is null)
+            return;
+        car.PlaceAt(CurrentStage.Backend.GetStartTransform(0, 1));
     }
 
     protected override (string Path, double Tempo, double Frequency)? GetMusicTrack()
@@ -257,6 +268,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
         _cameraDirector.Reset(Camera, CurrentStage.Backend);
         CurrentStage.FadeFromOverride = _cameraDirector.ViewDistance;
         _attractShot = -1;
+        PlaceMenuCar();
 
         if (_menuVisible && _menuCar != null)
         {
@@ -339,7 +351,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
 
         try
         {
-            ssp = new StageSelectPhase();
+            ssp = new StageSelectPhase(freePlay: true);
         }
         catch (DirectoryNotFoundException ex)
         {
@@ -349,11 +361,11 @@ public class MainMenuPhase : BaseStageRenderingPhase
             return;
         }
 
-        ssp.StageSelected += (sender, stageName) =>
+        ssp.FreePlayRequested += (sender, request) =>
         {
-            PhaseSharedState.SelectedStageName = stageName;
+            PhaseSharedState.SelectedStageName = request.StageName;
 
-            OpenQuickCarSelect(ssp, stageName);
+            OpenQuickCarSelect(ssp, request);
         };
 
         GameSparker.PushPhase(ssp, PhaseManager.Groups.Event);
@@ -423,6 +435,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
         _menuCar = commit ? _garage?.CurrentCar : _garageEntryCar;
         if (_menuCar != null && CarsInRace[0] != _menuCar)
             CarsInRace[0] = _menuCar;
+        PlaceMenuCar();
         _garage?.End();
         _garage = null;
         _garageEntryCar = null;
@@ -447,32 +460,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
         }
     }
 
-    private void OnRocketClicked()
-    {
-        StageSelectPhase ssp;
-
-        try
-        {
-            ssp = new StageSelectPhase();
-        }
-        catch (DirectoryNotFoundException ex)
-        {
-            Logging.Error(ex.Message);
-            GameSparker.MessageWindow.ShowMessage("Stages unavailable", ex.Message);
-
-            return;
-        }
-
-        ssp.StageSelected += (sender, stageName) =>
-        {
-            PhaseSharedState.SelectedStageName = stageName;
-            OpenQuickCarSelect(ssp, stageName, rocket: true);
-        };
-
-        GameSparker.PushPhase(ssp, PhaseManager.Groups.Event);
-    }
-
-    private static void OpenQuickCarSelect(StageSelectPhase source, string stageName, bool rocket = false)
+    private static void OpenQuickCarSelect(StageSelectPhase source, FreePlayRequest request)
     {
         if (MenuHistory.Car is not { } car || !BackendCar.IsDrivable(car))
         {
@@ -491,15 +479,18 @@ public class MainMenuPhase : BaseStageRenderingPhase
         picker.CarSelected += (_, _) =>
         {
             var identity = MenuHistory.LastPlayed.Car;
-            var factory = rocket
-                ? GamemodeFactory.Create("nfmm/rocket")
-                : GamemodeFactory.Create("nfmm/pvp", new Dictionary<string, object> { ["constraint"] = "both" });
-            ClientSidePlayerInfo[] players = FreePlayRoster.Create(identity, rocket: rocket);
+            var rocket = request.Gamemode == DefaultGamemodes.Rocket;
+            var factory = GamemodeFactory.Create(request.Gamemode, request.Config);
+            ClientSidePlayerInfo[] players = FreePlayRoster.Create(identity, withOpponents: !rocket, rocket: rocket);
             LocalRaceHost host;
 
             try
             {
-                host = LocalRaceHost.CreateDeferred(stageName, factory, new ClientGamemodeParameters { Players = players });
+                host = LocalRaceHost.CreateDeferred(
+                    request.StageName,
+                    factory,
+                    new ClientGamemodeParameters { Players = players }
+                );
             }
             catch
             {
@@ -508,7 +499,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
                 throw;
             }
 
-            var race = new RacePhase(stageName, factory, players, host, stageSource: picker);
+            var race = new RacePhase(request.StageName, factory, players, host, stageSource: picker);
             race.Exited += (_, _) => GameSparker.PopGroup(PhaseManager.Groups.Event);
             GameSparker.Phases.ReplaceGroup(race, PhaseManager.Groups.Event);
         };
@@ -554,6 +545,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
                 _garageCamera.Tick(seconds);
             _garageBlend = Math.Clamp(_garageBlend + (_garage != null ? seconds : -seconds) / 1.1f, 0, 1);
             _menuCar = _garage?.CurrentCar ?? _menuCar;
+            PlaceMenuCar();
 
             if (_menuCar != null)
             {

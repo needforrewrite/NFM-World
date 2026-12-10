@@ -140,8 +140,7 @@ public class TimeTrialGamemode : PluginGamemode
             var player = Players[i];
             var start = CurrentStage.GetStartTransform(i, Players.Count);
             var car = new BackendCar(player.Info, i, start.Position.X, start.Position.Z);
-            car.Position = new f64Vector3(start.Position.X, start.Position.Y - car.GroundAt, start.Position.Z);
-            car.Rotation = start.Rotation;
+            car.PlaceAt(start);
             player.Car = car;
             if (player != ClientPlayer)
                 ClientCallbacks.GetClientCarCallbacks(car).AlphaOverride = 0.5f;

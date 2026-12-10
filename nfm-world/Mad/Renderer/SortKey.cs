@@ -11,6 +11,8 @@ public enum RenderBucket : byte
 
     StagePieces,
 
+    StageHazard,
+
     Flames,
     Dust,
     Chips,

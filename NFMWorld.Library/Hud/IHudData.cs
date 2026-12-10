@@ -14,6 +14,16 @@ public interface IHudData
     int Position { get; }
     int TotalRacers { get; }
     bool HasPosition => Position > 0 && Position <= TotalRacers;
+
+    /// <summary>The local player's frags, or -1 for gamemodes without a frag score.</summary>
+    int Frags => -1;
+
+    /// <summary>Remaining match time in milliseconds, or -1 when there is no match clock.</summary>
+    int MatchTimeMs => -1;
+
+    /// <summary>Seconds until the local car respawns, or -1 while alive/not waiting.</summary>
+    int RespawnSeconds => -1;
+
     int Countdown { get; }
     string Message { get; }
 
@@ -115,7 +125,8 @@ public readonly record struct HudRacer(
     float Damage,
     bool IsClient,
     bool Wasted,
-    int LockSlot = 0
+    int LockSlot = 0,
+    int Frags = -1
 );
 
 /// <param name="Heading">World yaw in radians, the same angle <see cref="IHudData.ClientHeading"/> uses.</param>

@@ -20,8 +20,10 @@ public partial class SavedTimeTrial
     /// units, so a run recorded in that window may not reproduce. 13 stops scaling the initial
     /// roll/pitch kick of a stunt that touched the ground by the tick rate.
     /// 14 lets each takeoff earn a tabletop without cancelling the previous leg's opposite rotation.
+    /// 15 uses an available start layout when the race count has no exact one, so a stage with only
+    /// a 16-car grid still spawns a one-car race at its first slot instead of the stock grid.
     /// </summary>
-    [PluginVisible] public const int CURRENT_VERSION = 14;
+    [PluginVisible] public const int CURRENT_VERSION = 15;
 
     /// <summary>
     /// The oldest version this build can still read and play from its frames. 7 introduced the

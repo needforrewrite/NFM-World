@@ -24,16 +24,18 @@ internal sealed class TrackPath
     public const int Halfpipe = -4;
     public const int FixRoadEnd = -5;
 
-    private readonly fix64[] _x;
-    private readonly fix64[] _y;
-    private readonly fix64[] _z;
-    private readonly int[] _typ;
+    private fix64[] _x;
+    private fix64[] _y;
+    private fix64[] _z;
+    private int[] _typ;
+    private int[] _radius;
+    private bool[] _detached;
 
     /// <summary>
     /// For points inside a closed `)po` fix road, the index of the closing marker; -1 for
     /// normal lap points. Normal driving skips such a block, repairing follows it.
     /// </summary>
-    private readonly int[] _fixBlockEnd;
+    private int[] _fixBlockEnd;
 
     /// <summary>Path index of each checkpoint, in the order the race crosses them.</summary>
     private readonly int[] _checkpointPath;
@@ -67,6 +69,12 @@ internal sealed class TrackPath
 
     public int Typ(int index) => _typ[index];
 
+    /// <summary>The stage piece's bounding radius, used to prefer substantial ramps.</summary>
+    public int Radius(int index) => _radius[index];
+
+    /// <summary>A ramp piece not linked into the stage's AI path.</summary>
+    public bool Detached(int index) => _detached[index];
+
     /// <summary>True when a path point belongs to a closed `)po` fix road.</summary>
     public bool InFixBlock(int index) => index >= 0 && index < _fixBlockEnd.Length && _fixBlockEnd[index] >= 0;
 
@@ -92,7 +100,7 @@ internal sealed class TrackPath
         return next;
     }
 
-    public TrackPath(BackendStage stage)
+    public TrackPath(BackendStage stage, bool includeDetachedRamps = false)
     {
         var nodes = stage.Nodes;
 
@@ -108,6 +116,8 @@ internal sealed class TrackPath
         _y = new fix64[points.Count];
         _z = new fix64[points.Count];
         _typ = new int[points.Count];
+        _radius = new int[points.Count];
+        _detached = new bool[points.Count];
 
         for (var i = 0; i < points.Count; i++)
         {
@@ -116,6 +126,7 @@ internal sealed class TrackPath
             _y[i] = node.Position.Y;
             _z[i] = node.Position.Z;
             _typ[i] = TypeOf(node.Kind);
+            _radius[i] = node.MaxRadius;
         }
 
         // A `)po` block is a fix road, not part of the lap. It may close with another `)po`
@@ -186,6 +197,8 @@ internal sealed class TrackPath
             var y = new fix64[mainCount];
             var z = new fix64[mainCount];
             var typ = new int[mainCount];
+            var radius = new int[mainCount];
+            var detached = new bool[mainCount];
             var fixEnd = new int[mainCount];
 
             for (var i = 0; i < mainCount; i++)
@@ -194,6 +207,8 @@ internal sealed class TrackPath
                 y[i] = _y[i];
                 z[i] = _z[i];
                 typ[i] = _typ[i];
+                radius[i] = _radius[i];
+                detached[i] = _detached[i];
                 fixEnd[i] = _fixBlockEnd[i];
             }
 
@@ -201,8 +216,13 @@ internal sealed class TrackPath
             _y = y;
             _z = z;
             _typ = typ;
+            _radius = radius;
+            _detached = detached;
             _fixBlockEnd = fixEnd;
         }
+
+        if (includeDetachedRamps)
+            AppendDetachedRamps(stage);
 
         var checkpoints = new List<int>();
 
@@ -296,6 +316,81 @@ internal sealed class TrackPath
 
             FixRoad[h] = road >= 0;
         }
+    }
+
+    /// <summary>
+    /// Some stages place big ramps as plain collision pieces instead of `)pr` nodes. Wasting
+    /// drivers can use those too, so append one point for each tagged Auto ramp-like piece.
+    /// </summary>
+    private void AppendDetachedRamps(BackendStage stage)
+    {
+        var extras = new List<StageObject>();
+
+        for (var i = 0; i < stage.Pieces.Count; i++)
+        {
+            if (stage.Pieces[i] is not StageObject { Kind: AiNodeKind.Auto } piece || !IsRampPiece(piece.FileName))
+                continue;
+
+            extras.Add(piece);
+        }
+
+        if (extras.Count == 0)
+            return;
+
+        var oldCount = _typ.Length;
+        var count = oldCount + extras.Count;
+        var x = new fix64[count];
+        var y = new fix64[count];
+        var z = new fix64[count];
+        var typ = new int[count];
+        var radius = new int[count];
+        var detached = new bool[count];
+        var fixEnd = new int[count];
+
+        for (var i = 0; i < oldCount; i++)
+        {
+            x[i] = _x[i];
+            y[i] = _y[i];
+            z[i] = _z[i];
+            typ[i] = _typ[i];
+            radius[i] = _radius[i];
+            detached[i] = _detached[i];
+            fixEnd[i] = _fixBlockEnd[i];
+        }
+
+        for (var i = 0; i < extras.Count; i++)
+        {
+            var index = oldCount + i;
+            var piece = extras[i];
+            x[index] = piece.Position.X;
+            y[index] = piece.Position.Y;
+            z[index] = piece.Position.Z;
+            typ[index] = Ramp;
+            radius[index] = piece.MaxRadius;
+            detached[index] = true;
+            fixEnd[index] = -1;
+        }
+
+        _x = x;
+        _y = y;
+        _z = z;
+        _typ = typ;
+        _radius = radius;
+        _detached = detached;
+        _fixBlockEnd = fixEnd;
+    }
+
+    private static bool IsRampPiece(string fileName)
+    {
+        var name = fileName.ToLowerInvariant();
+
+        return name.Contains("ramp", StringComparison.Ordinal)
+               || name.Contains("uprise", StringComparison.Ordinal)
+               || name.Contains("uphill", StringComparison.Ordinal)
+               || name.Contains("takeoff", StringComparison.Ordinal)
+               || name.Contains("launchpad", StringComparison.Ordinal)
+               || name.Contains("halfpipe", StringComparison.Ordinal)
+               || name.Contains("bump", StringComparison.Ordinal);
     }
 
     private static int TypeOf(AiNodeKind kind) => kind switch

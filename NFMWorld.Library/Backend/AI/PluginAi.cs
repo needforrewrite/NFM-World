@@ -32,4 +32,12 @@ public abstract class PluginAi(ClientSidePlayer player, string aiId, BaseClientG
     [PluginVisible] public IReadOnlyList<ClientSidePlayer> Players => gamemode.Players;
 
     [PluginVisible] public BackendStage CurrentStage => gamemode.CurrentStage;
+
+    /// <summary>The gamemode this bot was attached to.</summary>
+    [PluginVisible]
+    public string GamemodeId => gamemode.GamemodeId;
+
+    /// <summary>The gamemode's options, for a bot that changes its driving by the rules.</summary>
+    [PluginVisible]
+    public Dictionary<string, object>? GamemodeConfig => gamemode.GamemodeConfig;
 }

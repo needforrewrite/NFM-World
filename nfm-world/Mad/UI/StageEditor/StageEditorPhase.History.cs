@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Maxine.Extensions;
 using Maxine.Extensions.Collections;
 using NFMWorldLibrary.Backend;
@@ -6,38 +7,64 @@ namespace NFMWorld.UI;
 
 public partial class StageEditorPhase
 {
+    private sealed class EditorHistory
+    {
+        public readonly Stack<EditorSnapshot> Undo = new();
+        public readonly Stack<EditorSnapshot> Redo = new();
+    }
+
+    private readonly ConditionalWeakTable<StageEditorTab, EditorHistory> _editorHistories = new();
+
     private static WallSnapshot CreateWallSnapshot(EditorStageWall wall)
         => new(wall.Id, wall.Direction, wall.Count, wall.Position, wall.Offset);
 
-    private EditorSnapshot CaptureEditorSnapshot()
+    private static EditorSnapshot CaptureEditorSnapshot(StageEditorTab tab, bool startingGrid)
     {
-        if (ActiveTab == null)
-            return new EditorSnapshot([], []);
+        if (startingGrid)
+            return new StartingGridSnapshot(tab.Starts.ToArray());
 
-        var pieces = ActiveTab.ScenePieces
+        var pieces = tab.ScenePieces
             .Select(p => new PieceSnapshot(p.PiecePlacement, p.Obj, p.Id))
             .ToList();
 
-        var walls = ActiveTab.StageWalls
+        var walls = tab.StageWalls
             .Select(CreateWallSnapshot)
             .ToList();
 
-        return new EditorSnapshot(pieces, walls);
+        var zones = tab.DeathZones
+            .Select(zone => new DeathZoneSnapshot(zone.Id, zone.ToDeathZone()))
+            .ToList();
+
+        return new GeometrySnapshot(pieces, walls, zones);
     }
 
-    private void PushUndoSnapshot()
+    private void PushUndoSnapshot(bool startingGrid = false)
     {
-        if (ActiveTab == null)
+        if (ActiveTab is not { } tab)
             return;
-        _undoStack.Push(CaptureEditorSnapshot());
-        _redoStack.Clear();
+        var history = _editorHistories.GetValue(tab, static _ => new EditorHistory());
+        history.Undo.Push(CaptureEditorSnapshot(tab, startingGrid));
+        history.Redo.Clear();
     }
 
-    private void ApplySnapshot(EditorSnapshot snapshot)
+    private void ApplySnapshot(EditorSnapshot state)
     {
         if (ActiveTab?.Stage == null)
             return;
 
+        if (state is StartingGridSnapshot grid)
+        {
+            ActiveTab.Starts = grid.Starts.ToList();
+            if (ActiveTab.SelectedStartSlot.Value >= GetStartingGridSize(ActiveTab))
+                ActiveTab.SelectedStartSlot.Value = -1;
+            ActiveTab.StartingGridRevision.Value++;
+            ActiveTab.HasUnsavedChanges = true;
+            Touch();
+
+            return;
+        }
+
+        var snapshot = (GeometrySnapshot)state;
         var currentObjs = new HashSet<StageObject?>(ActiveTab.ScenePieces.Select(p => p.Obj));
         var snapshotObjs = new HashSet<StageObject?>(snapshot.Pieces.Select(p => p.Obj));
         bool needsRebuild = !currentObjs.SetEquals(snapshotObjs);
@@ -93,6 +120,15 @@ public partial class StageEditorPhase
             ActiveTab.StageWalls = rebuiltWalls;
         }
 
+        ActiveTab.DeathZones = snapshot.DeathZones
+            .Select(zone => new EditorDeathZone(zone.Zone) { Id = zone.Id })
+            .ToList();
+
+        if (ActiveTab.DeathZones.All(zone => zone.Id != ActiveTab.ActiveDeathZoneId))
+            ActiveTab.ActiveDeathZoneId = -1;
+
+        SyncDeathZones();
+
         ActiveTab.ActivePieceId = -1;
         ActiveTab.SelectedWallId = -1;
         ActiveTab.SelectedPieceIds.Clear();
@@ -106,18 +142,28 @@ public partial class StageEditorPhase
 
     private void PerformUndo()
     {
-        if (_undoStack.Count == 0 || ActiveTab == null)
+        CancelStartingGridDrag();
+
+        if (ActiveTab is not { } tab
+            || !_editorHistories.TryGetValue(tab, out var history)
+            || !history.Undo
+            .TryPop(out var snapshot))
             return;
-        _redoStack.Push(CaptureEditorSnapshot());
-        ApplySnapshot(_undoStack.Pop());
+        history.Redo.Push(CaptureEditorSnapshot(tab, snapshot is StartingGridSnapshot));
+        ApplySnapshot(snapshot);
     }
 
     private void PerformRedo()
     {
-        if (_redoStack.Count == 0 || ActiveTab == null)
+        CancelStartingGridDrag();
+
+        if (ActiveTab is not { } tab
+            || !_editorHistories.TryGetValue(tab, out var history)
+            || !history.Redo
+            .TryPop(out var snapshot))
             return;
-        _undoStack.Push(CaptureEditorSnapshot());
-        ApplySnapshot(_redoStack.Pop());
+        history.Undo.Push(CaptureEditorSnapshot(tab, snapshot is StartingGridSnapshot));
+        ApplySnapshot(snapshot);
     }
 
     // ── Hierarchy reordering ─────────────────────────────────────────────────

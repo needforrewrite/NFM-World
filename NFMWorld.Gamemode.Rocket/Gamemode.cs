@@ -495,12 +495,7 @@ public sealed class RocketGamemode : PluginGamemode
             {
                 CurrentCheckpoint = 0, CurrentLap = 0
             };
-            player.Car.Position = new f64Vector3(
-                start.Position.X,
-                start.Position.Y - player.Car.GroundAt,
-                start.Position.Z
-            );
-            player.Car.Rotation = start.Rotation;
+            player.Car.PlaceAt(start);
             player.Car.CarPhysics.Stat = player.Car.CarPhysics.Stat with { Airc = 0 };
             player.Car.CarPhysics.Stat = player.Car.CarPhysics.Stat with { Airs = 1 };
             player.Car.CarPhysics.IsHyperglidingEnabled = false;

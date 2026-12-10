@@ -2,6 +2,8 @@ using System.Net.Http;
 using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
+using NFMWorld.Reactor.Sx;
+using NFMWorld.UI;
 using NFMWorld.UI.Components;
 using NFMWorld.UI.Routes;
 using NFMWorldLibrary;
@@ -19,6 +21,10 @@ public class StageSelectPhase : StageSelectionPhase
 {
     public event EventHandler<string>? StageSelected;
 
+    /// <summary>Raised by a free-play selector once a stage and its rules are ready.</summary>
+    public event EventHandler<FreePlayRequest>? FreePlayRequested;
+
+    private readonly FreePlaySetupState? _freePlaySetup;
     private readonly string[] _allStages;
     private readonly IReadOnlyDictionary<string, string> _stageNames;
     private readonly StageSelectState _state = new();
@@ -29,8 +35,14 @@ public class StageSelectPhase : StageSelectionPhase
     private CancellationTokenSource? _onlineCancellation;
     private int _onlineGeneration;
 
-    public StageSelectPhase() : base()
+    public StageSelectPhase(bool freePlay = false) : base()
     {
+        if (freePlay)
+        {
+            _freePlaySetup = new FreePlaySetupState();
+            _state.ConfirmLabel.Value = "NEXT";
+        }
+
         _actions = new StageSelectView.Actions(
             CollectionSelected: SelectCollection,
             StageSelected: SelectStage,
@@ -76,7 +88,23 @@ public class StageSelectPhase : StageSelectionPhase
         RefreshStages(loadPreview: true);
     }
 
-    public override Node? BuildUi() => StageSelectView.Preview(_state, _actions);
+    public override Node? BuildUi()
+    {
+        var preview = StageSelectView.Preview(_state, _actions);
+
+        if (_freePlaySetup is null)
+            return preview;
+
+        return Sx.View(
+            style: () => Sx.Styles(width: 100.Percent(), height: 100.Percent()),
+            children:
+            [
+                preview,
+                FreePlaySetupView.Build(_freePlaySetup, StartFreePlay, CloseFreePlaySetup)
+            ]
+        );
+    }
+
     internal bool ShowingLoadingOverlay => _state.Busy.Value;
 
     protected override void OnStageLoaded()
@@ -102,9 +130,16 @@ public class StageSelectPhase : StageSelectionPhase
         _state.Busy.Value = false;
         _state.ConfirmEnabled.Value = true;
         _state.Status.Value = "";
+
         if (_confirmAfterLoad)
-            StageSelected?.Invoke(this, StageName!);
-        _confirmAfterLoad = false;
+        {
+            _confirmAfterLoad = false;
+
+            if (_freePlaySetup is not null)
+                _freePlaySetup.Open(StageName!, _state.PreviewName.Value);
+            else
+                StageSelected?.Invoke(this, StageName!);
+        }
     }
 
     protected override void OnStageLoadFailed(Exception error)
@@ -299,7 +334,34 @@ public class StageSelectPhase : StageSelectionPhase
             return;
         }
 
+        if (_freePlaySetup is not null)
+        {
+            _freePlaySetup.Open(selected, _state.PreviewName.Value);
+
+            return;
+        }
+
         StageSelected?.Invoke(this, selected);
+    }
+
+    private void StartFreePlay()
+    {
+        if (_freePlaySetup is not { Visible.Value: true } setup)
+            return;
+
+        var request = new FreePlayRequest(
+            setup.StageName.Value,
+            setup.Gamemode.Value,
+            setup.BuildConfig()
+        );
+        setup.Close();
+        FreePlayRequested?.Invoke(this, request);
+    }
+
+    private void CloseFreePlaySetup()
+    {
+        _freePlaySetup?.Close();
+        FocusManager.ClearFocus();
     }
 
     private void RefreshStages(bool loadPreview)
@@ -358,6 +420,16 @@ public class StageSelectPhase : StageSelectionPhase
 
         if (imguiWantsKeyboard)
             return;
+
+        if (_freePlaySetup is { Visible.Value: true })
+        {
+            if (key == Key.Escape)
+                CloseFreePlaySetup();
+            else if (key == Key.Enter && FocusManager.FocusedNode is not TextInput and not TextArea)
+                StartFreePlay();
+
+            return;
+        }
 
         StageSelectView.HandlePreviewKey(_state, _actions, key);
     }

@@ -6,9 +6,9 @@ using NFMWorldLibrary.Util;
 namespace NFMWorldLibrary;
 
 /// <summary>
-/// Builds the procedural tree/pile cluster a phy-addons <c>pile(seed,w,h,x,z)</c> line places.
+/// Builds the procedural pile a phy-addons <c>pile(seed,w,h,x,z)</c> line places.
 /// Ported from <c>ContO(int, int, int, Medium, Trackers, int, int, int)</c>: a seeded blob of four
-/// side planes and one canopy, with the same five collision boxes phy registers for it.
+/// side planes and one top face, with the same five collision boxes phy registers for it.
 /// </summary>
 [PluginVisible]
 public static class StagePileBuilder
@@ -80,7 +80,7 @@ public static class StagePileBuilder
             }
         }
 
-        // Inner ring and canopy heights.
+        // Inner ring and top heights.
         var innerX = new int[8];
         var innerZ = new int[8];
         var innerY = new int[8];
@@ -132,12 +132,12 @@ public static class StagePileBuilder
             polys[side] = MakePoly(points, Shade(groundColor, polysColor, 2.2f + amount - shade));
         }
 
-        var canopy = new Vector3[8];
+        var top = new Vector3[8];
         for (var i = 0; i < 8; i++)
-            canopy[i] = new Vector3(innerX[i], innerY[i], innerZ[i]);
+            top[i] = new Vector3(innerX[i], innerY[i], innerZ[i]);
 
         polys[4] = MakePoly(
-            canopy,
+            top,
             Shade(groundColor, polysColor, 2.15f + (float)(0.02 * random.NextDouble()))
         );
 
@@ -176,7 +176,7 @@ public static class StagePileBuilder
         );
 
     /// <summary>
-    /// The five boxes phy's pile constructor registers: four slanted side walls and one canopy
+    /// The five boxes phy's pile constructor registers: four slanted side walls and one top
     /// slab. Coordinates are local to the piece, as <see cref="Rad3dBoxDef"/> expects.
     /// </summary>
     private static Rad3dBoxDef[] BuildBoxes(

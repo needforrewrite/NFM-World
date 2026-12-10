@@ -24,6 +24,22 @@ public partial class HudStateData
     [PluginVisible]
     public int Position { get; set; }
 
+    /// <summary>Frags for the local player, or -1 when the gamemode has no frag score.</summary>
+    [PluginVisible]
+    public int Frags { get; set; } = -1;
+
+    /// <summary>Frags by player slot, for the opponent sidebar.</summary>
+    [PluginVisible]
+    public List<int> RacerFrags { get; } = [];
+
+    /// <summary>Match clock in milliseconds, or -1 when the gamemode has no match timer.</summary>
+    [PluginVisible]
+    public int MatchTimeMs { get; set; } = -1;
+
+    /// <summary>Seconds until the local player respawns, or -1 when it is alive or not waiting.</summary>
+    [PluginVisible]
+    public int RespawnSeconds { get; set; } = -1;
+
     [PluginVisible] public int TotalRacers { get; set; }
     [PluginVisible] public string? StateText { get; set; }
     [PluginVisible] public string? ResultTitle { get; set; }

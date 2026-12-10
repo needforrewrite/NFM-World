@@ -35,6 +35,7 @@ public static class GamemodeCatalog
     public static string DisplayName(string id) => id switch
     {
         DefaultGamemodes.PvP => "PvP",
+        DefaultGamemodes.Deathmatch => "Deathmatch",
         DefaultGamemodes.TimeTrial => "Time Trial",
         DefaultGamemodes.Rocket => "Rocket Madness",
         _ => id

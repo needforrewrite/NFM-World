@@ -3,6 +3,7 @@ using System.Text;
 using TightPack;
 using NFMWorld.PluginSystem;
 using NFMWorldLibrary.FixedMath;
+using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Util;
@@ -311,6 +312,10 @@ public partial class StageLoader
 
     [TightPackOrder(50), PluginVisible, NoGameplayEffect]
     public Color3? RainColor;
+
+    /// <summary>Burning hazard cylinders (<c>deathzone</c> directives).</summary>
+    [TightPackOrder(51), PluginVisible, AffectsGameplay]
+    public UnlimitedArray<DeathZone> DeathZones = [];
 
     public static readonly Color3 DefaultRainColor = new(178, 204, 232);
     public static readonly Color3 DefaultSnowColor = new(255, 255, 255);
@@ -1078,6 +1083,61 @@ public partial class StageLoader
                 {
                     Physics = Physics with { Lava = Utility.GetFloat("lava(", line, 0) };
                 }
+                else if (line.StartsWith("deathzone("))
+                {
+                    var particlesArg = Utility.GetString("deathzone(", line, 8);
+                    var particles = int.TryParse(
+                        particlesArg,
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out var parsedParticles
+                    )
+                        ? Math.Clamp(parsedParticles, 0, DeathZone.MaxFireParticles)
+                        : DeathZone.DefaultFireParticles;
+
+                    Color3? fireColor = null;
+
+                    if (int.TryParse(
+                        Utility.GetString("deathzone(", line, 9),
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out var fireR
+                    )
+                        && int.TryParse(
+                            Utility.GetString("deathzone(", line, 10),
+                            NumberStyles.Integer,
+                            CultureInfo.InvariantCulture,
+                            out var fireG
+                        )
+                        && int.TryParse(
+                            Utility.GetString("deathzone(", line, 11),
+                            NumberStyles.Integer,
+                            CultureInfo.InvariantCulture,
+                            out var fireB
+                        ))
+                    {
+                        fireColor = new Color3(
+                            (short)Math.Clamp(fireR, 0, 255),
+                            (short)Math.Clamp(fireG, 0, 255),
+                            (short)Math.Clamp(fireB, 0, 255)
+                        );
+                    }
+
+                    DeathZones.Add(
+                        new DeathZone(
+                            Utility.GetInt("deathzone(", line, 0),
+                            Utility.GetInt("deathzone(", line, 1),
+                            Utility.GetInt("deathzone(", line, 2),
+                            Math.Max(Utility.GetInt("deathzone(", line, 3), 0),
+                            Math.Max(Utility.GetInt("deathzone(", line, 4), 0),
+                            Math.Max(Utility.GetInt("deathzone(", line, 5), 0),
+                            Math.Max(Utility.GetInt("deathzone(", line, 6), 1),
+                            Utility.GetInt("deathzone(", line, 7) != 0,
+                            particles,
+                            fireColor
+                        )
+                    );
+                }
                 else if (line.StartsWith("maxhit("))
                 {
                     // The directive is a multiplier on the stock 300 impulse clamp.
@@ -1382,6 +1442,7 @@ public partial class StageLoader
         Starts ??= [];
         WallCentres ??= [];
         Description ??= [];
+        DeathZones ??= [];
     }
 
     /// <summary>
@@ -1455,7 +1516,7 @@ public partial class StageLoader
             return;
         if (!int.TryParse(parts[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var count))
             return;
-        if (count is <= 0 or > 8)
+        if (count is <= 0 or > MatchGameplayInfo.MaxPlayers)
             return;
 
         var values = new List<float>(count);

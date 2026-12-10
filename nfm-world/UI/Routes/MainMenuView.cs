@@ -40,7 +40,6 @@ public static class MainMenuView
         Action ModelEditor,
         Action StageEditor,
         Action TimeTrials,
-        Action Rocket,
         Action<string> Unavailable,
         Action Replays,
         Action Account,
@@ -427,8 +426,7 @@ public static class MainMenuView
                 () => actions.Unavailable("playCommunity"),
                 enabled: false
             ),
-            new("FREE PLAY", "Play freely without any restrictions.", actions.Play),
-            new("ROCKET MADNESS", "Free play with jump, boost and aerial control.", actions.Rocket),
+            new("FREE PLAY", "Play a customizable casual game.", actions.Play),
             new("BACK", "Return to the previous menu.", PopPage),
         ]
     );

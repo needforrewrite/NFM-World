@@ -85,4 +85,20 @@ public class StageSourceMergeTests
         var recoloured = withTexture.Replace("polys(70,80,90)", "polys(10,20,30)", StringComparison.Ordinal);
         Assert.AreEqual(recoloured, StageSourceMerge.Apply(textureLast, withTexture, recoloured));
     }
+
+    [TestMethod]
+    public void NewDeathZoneIsInsertedIntoExistingSource()
+    {
+        const string source = "name(Test)\nset(10,0,0,0)\n";
+        const string baseline = "name(Test)\n#editor_ungrouped\nset(10,0,0,0)\n";
+        const string edited = "name(Test)\ndeathzone(0,250,0,600,600,25,30,1,24)\n#editor_ungrouped\nset(10,0,0,0)\n";
+
+        var saved = StageSourceMerge.Apply(source, baseline, edited);
+
+        Assert.AreEqual("name(Test)\ndeathzone(0,250,0,600,600,25,30,1,24)\nset(10,0,0,0)\n", saved);
+
+        var loaded = StageLoader.FromLines("test", saved.Split('\n'));
+        Assert.AreEqual(1, loaded.DeathZones.Count);
+        Assert.AreEqual(600, loaded.DeathZones[0].Radius);
+    }
 }

@@ -182,13 +182,48 @@ public partial class StageEditorPhase
         var tab = ActiveTab;
         var settings = Environment.GenerationSettings.Capture();
         var enabled = tab.PolysEnabled;
-        var count = tab.ScenePieces.Count;
+        var (sx, ncx, sz, ncz) = PolysBounds(tab);
         _ = RecreateEnvironmentPartAsync(
             tab,
             renderer,
             0,
-            () => enabled ? Environment.BuildPolys(tab.Stage, -10000, 20000, -10000, 20000, count, settings) : null
+            () => enabled ? Environment.BuildPolys(tab.Stage, sx, ncx, sz, ncz, settings) : null
         );
+    }
+
+    /// <summary>The bounds the saved stage will use, including wall edits not yet written back to the loader.</summary>
+    private static (int Sx, int Ncx, int Sz, int Ncz) PolysBounds(StageEditorTab tab)
+    {
+        var loader = tab.Stage!.StageLoader;
+        var maxl = loader.maxl;
+        var maxr = loader.maxr;
+        var maxb = loader.maxb;
+        var maxt = loader.maxt;
+
+        foreach (var wall in tab.StageWalls)
+        {
+            switch (wall.Direction)
+            {
+                case WallDirection.Left:
+                    maxl = wall.Position;
+
+                    break;
+                case WallDirection.Right:
+                    maxr = wall.Position;
+
+                    break;
+                case WallDirection.Bottom:
+                    maxb = wall.Position;
+
+                    break;
+                case WallDirection.Top:
+                    maxt = wall.Position;
+
+                    break;
+            }
+        }
+
+        return (maxl, maxr - maxl, maxb, maxt - maxb);
     }
 
     /// <summary>The sky gradient bakes the sky and fog colours at construction.</summary>
