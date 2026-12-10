@@ -50,6 +50,13 @@ public sealed class ArchiveOptions
     public string DiscordWebhookUrl { get; set; } = "";
 
     /// <summary>
+    /// Discord webhook that receives one message when a new time trial is recorded. Empty disables
+    /// time-trial announcements (asset announcements above are unaffected). Set it to the same URL
+    /// as <see cref="DiscordWebhookUrl"/> to post both kinds to one channel.
+    /// </summary>
+    public string DiscordTimeTrialWebhookUrl { get; set; } = "";
+
+    /// <summary>
     /// Origin the website pages are served from, used to build links in outbound announcements.
     /// Empty falls back to <see cref="PublicBaseUrl"/>; a deployment that serves uploads from a
     /// different origin must set this.

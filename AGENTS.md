@@ -1009,6 +1009,13 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   announce at listing with the render the thumbnail worker has (or the share icon). Without
   `Archive__GamePreviewUrl` the stage thumbnail page cannot capture an image, so stages announce
   at listing too.
+- **Time-trial announcements.** `Archive__DiscordTimeTrialWebhookUrl` (`TimeTrialAnnouncements`) posts one
+  embed when `/tt/upload` records a time: a first entry, or a faster replacement (with an
+  "Improved by" field against the previous ranked time); a slower retry that keeps the existing
+  time announces nothing. A run nobody had beaten is titled as the new board record. The embed
+  links `/leaderboards?stageKey=…&carKey=…`. Empty disables it independently of the upload
+  webhook above; there is no announced-at column, because the call site is the single save in the
+  upload endpoint and a failed post is simply lost, never retried.
 - **Asset pages.** `Pages/AssetDetail.cshtml` is the human-readable page for one upload at `/asset/{id}`
   (name, kind, description, creator, upload date, size, downloads, SHA-256, action button, and the creator's other
   public uploads). `/browse` and the account page link there; `/assets/{hash}` stays the download endpoint the game
@@ -1279,6 +1286,20 @@ palette). One lobby; whether a race is rated is chosen per race, not by a menu p
   other's line back (no echo). The GM derives the chat URL from `LOBBY_RESULTS_URL` (same origin, path `/race-chat`);
   `LOBBY_CHAT_URL` overrides it when the lobby's chat endpoint is elsewhere. Live order uses the same
   derivation at `/race-live`, with `LOBBY_LIVE_URL` as its override.
+- **Discord chat bridge (optional).** `DISCORD_WEBHOOK_URL` relays lobby *room* chat
+  (`SessionId 0` only — match chat has its own race relay) to a Discord channel as webhook posts
+  under each sender's name; `DISCORD_BOT_TOKEN` + `DISCORD_CHANNEL_ID` run a Remora.Discord
+  gateway bot (`Remora.Discord.Gateway` 14.0.0) whose messages in that one channel are broadcast
+  into the room as `[Discord] name` by `ChatManager.BroadcastFromDiscord`. The two directions are
+  independent and both opt-in; neither is configured in the default compose stack.
+  The inbound path bypasses `HandleChatMessage`, so Discord lines can never run `/` moderation
+  commands or be muted/banned — the bridge channel's own moderation is the control. Loop safety
+  is structural: outbound posts arrive back as webhook/bot authors (refused), and
+  `BroadcastFromDiscord` never relays out. Webhook usernames mask "discord" (Discord refuses
+  them) and `allowed_mentions.parse` is empty both ways round. The bot requests only
+  `GuildMessages | MessageContent` intents (assigned, not OR-ed over Remora's default Guilds
+  subscription) — Message Content is the one privileged intent, and it must be enabled in the
+  Discord developer portal. A gateway failure logs and leaves the lobby running.
 - **The create page's stage list has two sources.** It renders `UiState.Lobby.CreateStages`, which
   `LobbyPhase` fills on open (`LobbyStageSelection.ShowLocal`) and filters: LOCAL is the shipped stages a session may
   use, ONLINE is the public archive searched on Enter (`GarageController.ContentClient`, `"Stage"`, eligible rows

@@ -9,6 +9,11 @@
 
     <ItemGroup>
         <ProjectReference Include="..\NFMWorld.Multiplayer.Base\NFMWorld.Multiplayer.Base.csproj"/>
+        <PackageReference Include="Remora.Discord.Gateway" Version="14.0.0" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="NFMWorld.Library.Test" />
     </ItemGroup>
 
 </Project>

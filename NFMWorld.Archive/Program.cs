@@ -78,6 +78,7 @@ builder.Services.AddHttpClient<CloudflareCache>(
 // Asset announcements are optional; the client is only used when a webhook URL is configured.
 builder.Services.AddHttpClient(AssetAnnouncements.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(5));
 builder.Services.AddScoped<AssetAnnouncements>();
+builder.Services.AddScoped<TimeTrialAnnouncements>();
 // Pages carry a form that signs someone in, so the antiforgery token is validated, not just
 // rendered. The JSON endpoints are not covered by it (they are token/bearer based).
 builder.Services.AddRazorPages(options =>

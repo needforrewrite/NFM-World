@@ -50,6 +50,8 @@ services:
       Archive__DiscordRedirectUri: ${DISCORD_REDIRECT_URI:-}
       # Announces each upload the first time it is publicly listed. Optional.
       Archive__DiscordWebhookUrl: ${DISCORD_ASSET_WEBHOOK_URL:-}
+      # Announces each recorded time trial. Optional; point it at the asset webhook to share a channel.
+      Archive__DiscordTimeTrialWebhookUrl: ${DISCORD_TIME_TRIAL_WEBHOOK_URL:-}
       Archive__PublicSiteUrl: ${ARCHIVE_SITE_URL:-}
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:?set TURNSTILE_SECRET in .env}
       TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:?set exact archive hostnames in .env}
@@ -126,6 +128,11 @@ services:
       # everyone plays as a guest and no result is reported.
       ARCHIVE_URL: "http://archive:8080/"
       ARCHIVE_SECRET_KEY: ${ARCHIVE_SECRET:?set ARCHIVE_SECRET in .env}
+      # Optional Discord chat bridge: room chat goes out through the webhook, and messages in
+      # the channel come in through the bot. Unset, the lobby runs without Discord chat.
+      DISCORD_WEBHOOK_URL: ${DISCORD_CHAT_WEBHOOK_URL:-}
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
+      DISCORD_CHANNEL_ID: ${DISCORD_CHANNEL_ID:-}
     ports:
       - "${LOBBY_HTTP_PORT:-7001}:7001"
     # No depends_on: the lobby's game-master registry retries resolution on a timer, and

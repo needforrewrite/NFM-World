@@ -52,7 +52,7 @@ public static class TimeTrialEndpoints
             "/upload",
             async (
                 HttpRequest request, ArchiveDbContext db, ValidatorRunner validator, GameplayKeyIndex keys,
-                FileStorage storage, HttpContext http, CancellationToken ct
+                FileStorage storage, TimeTrialAnnouncements announcements, HttpContext http, CancellationToken ct
             ) =>
             {
                 var user = await http.GetUserAsync(db, ct);
@@ -162,8 +162,16 @@ public static class TimeTrialEndpoints
                     return Results.Ok(new { status = "kept existing faster time", existing.TotalTicks });
                 }
 
+                TimeTrial saved;
+                int? previousTicks = null;
+
                 if (existing is not null)
                 {
+                    // Only a ranked previous time is an improvement baseline; an outdated or
+                    // invalidated row was not on the board.
+                    if (existing.IsValid && existing.ReplayVersion == SavedTimeTrial.CURRENT_VERSION)
+                        previousTicks = existing.TotalTicks;
+
                     var previous = existing.StoragePath;
                     existing.StageHash = stageAsset.ContentHash;
                     existing.CarHash = carAsset.ContentHash;
@@ -174,6 +182,7 @@ public static class TimeTrialEndpoints
                     existing.ReplayVersion = replayVersion.GetInt32();
                     existing.CreatedAt = DateTimeOffset.UtcNow;
                     existing.IsValid = true;
+                    saved = existing;
                     await db.SaveChangesAsync(ct);
 
                     // The swap is saved first, so the delete can see the row's new path and leave
@@ -183,23 +192,45 @@ public static class TimeTrialEndpoints
                 }
                 else
                 {
-                    db.TimeTrials.Add(
-                        new TimeTrial
-                        {
-                            UserId = user.Id,
-                            StageHash = stageAsset.ContentHash,
-                            CarHash = carAsset.ContentHash,
-                            StageKey = stageKey,
-                            CarKey = carKey,
-                            StageName = stageAsset.Name,
-                            CarName = carAsset.Name,
-                            TotalTicks = totalTicks,
-                            StoragePath = relative,
-                            ReplayVersion = replayVersion.GetInt32()
-                        }
-                    );
+                    saved = new TimeTrial
+                    {
+                        UserId = user.Id,
+                        StageHash = stageAsset.ContentHash,
+                        CarHash = carAsset.ContentHash,
+                        StageKey = stageKey,
+                        CarKey = carKey,
+                        StageName = stageAsset.Name,
+                        CarName = carAsset.Name,
+                        TotalTicks = totalTicks,
+                        StoragePath = relative,
+                        ReplayVersion = replayVersion.GetInt32()
+                    };
+                    db.TimeTrials.Add(saved);
                     await db.SaveChangesAsync(ct);
                 }
+
+                var isBoardRecord = !await db.TimeTrials.AnyAsync(
+                    t => t.Id != saved.Id
+                         && t.StageKey == stageKey
+                         && t.CarKey == carKey
+                         && t.IsValid
+                         && t.ReplayVersion == SavedTimeTrial.CURRENT_VERSION
+                         && t.TotalTicks < totalTicks,
+                    ct
+                );
+                await announcements.AnnounceAsync(
+                    new TimeTrialAnnouncement(
+                        user.Username,
+                        stageAsset.Name,
+                        carAsset.Name,
+                        stageKey,
+                        carKey,
+                        totalTicks,
+                        previousTicks,
+                        isBoardRecord
+                    ),
+                    ct
+                );
 
                 return Results.Ok(new { status = "recorded", totalTicks });
             }

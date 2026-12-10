@@ -21,6 +21,7 @@ public class GameOrchestrator
     private readonly PlayerRegistry _players;
     private readonly SessionManager _sessions;
     private readonly ChatManager _chat;
+    private readonly DiscordChatBridge? _discordBridge;
     private readonly LobbyStateBroadcaster _broadcaster;
     private readonly GameMasterRegistry _gmRegistry;
     private readonly GameMasterHttpClient _gmClient;
@@ -265,6 +266,8 @@ public class GameOrchestrator
         _players = new PlayerRegistry();
         _sessions = new SessionManager(transport, _players);
         _chat = new ChatManager(transport, _players);
+        _discordBridge = DiscordChatBridge.FromEnvironment(_chat);
+        _chat.DiscordBridge = _discordBridge;
         _broadcaster = new LobbyStateBroadcaster(transport, _players, _sessions);
 
         _gmRegistry = GameMasterRegistry.FromEnvironment();
@@ -293,6 +296,7 @@ public class GameOrchestrator
     public void Start()
     {
         _transport.Start();
+        _discordBridge?.Start();
 
         if (_archive is { CanReportResults: true } archive)
         {
@@ -309,6 +313,7 @@ public class GameOrchestrator
         _lobbyIsRunning = false;
         _archiveWatch.Cancel();
         _transport.Stop();
+        _discordBridge?.Dispose();
         _gmRegistry.Dispose();
     }
 

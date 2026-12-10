@@ -1,4 +1,5 @@
 using NFMWorldLibrary.Multiplayer.Packets.S2C;
+using NFMWorldLibrary.Util;
 
 namespace NFMWorldLibrary.Multiplayer;
 
@@ -7,6 +8,8 @@ namespace NFMWorldLibrary.Multiplayer;
 /// </summary>
 public class ChatManager(IMultiplayerServerTransport transport, PlayerRegistry players)
 {
+    /// <summary>Optional Discord bridge; room lines are relayed to Discord when one is set.</summary>
+    public DiscordChatBridge? DiscordBridge { get; set; }
     private void Broadcast(S2C_LobbyChatMessage packet) => transport.SendPacketToClients(
         players.All
             .Where(p => p.Value.IsAuthenticated && p.Value.AccountId > 0)
@@ -36,8 +39,29 @@ public class ChatManager(IMultiplayerServerTransport transport, PlayerRegistry p
         };
         Broadcast(line);
 
+        // Only room chat is bridged; match lines already have their own relay into the race.
+        if (sessionId == 0)
+            DiscordBridge?.RelayRoomChat(line.Sender, line.Message);
+
         return line;
     }
+
+    /// <summary>
+    /// Broadcasts one externally-originated line (Discord) into the room. It bypasses the
+    /// command and mute handling in GameOrchestrator by construction: it is only ever called
+    /// by the bridge, and it is never relayed back out.
+    /// </summary>
+    public void BroadcastFromDiscord(Guid senderId, string sender, string message, Color3 color)
+        => Broadcast(
+            new S2C_LobbyChatMessage
+            {
+                SenderId = senderId,
+                Sender = sender,
+                Message = message,
+                SessionId = 0,
+                Color = color
+            }
+        );
 
     /// <summary>
     /// Relays a line tagged with its match, which the client uses to select its transcript.

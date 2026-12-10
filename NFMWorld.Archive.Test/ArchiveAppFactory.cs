@@ -28,6 +28,7 @@ public class ArchiveAppFactory : WebApplicationFactory<Program>
     /// <summary>When set, uploads announce to this webhook through <see cref="DiscordWebhookHandler"/>.</summary>
     public string DiscordWebhookUrl { get; set; } = "";
     public HttpMessageHandler? DiscordWebhookHandler { get; set; }
+    public string DiscordTimeTrialWebhookUrl { get; set; } = "";
 
     /// <summary>
     /// The real validator executable, so upload tests exercise the process boundary instead of a
@@ -104,6 +105,7 @@ public class ArchiveAppFactory : WebApplicationFactory<Program>
         builder.UseSetting("Archive:GamePreviewUrl", GamePreviewUrl);
         builder.UseSetting("Archive:IndexStockAssets", IndexStockAssets.ToString());
         builder.UseSetting("Archive:DiscordWebhookUrl", DiscordWebhookUrl);
+        builder.UseSetting("Archive:DiscordTimeTrialWebhookUrl", DiscordTimeTrialWebhookUrl);
         builder.UseSetting("Archive:PublicSiteUrl", "https://archive.test");
 
         if (ValidatorPath is { } validator)

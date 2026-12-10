@@ -27,6 +27,7 @@ Set through the `Archive__*` environment variables (double underscore nests).
 | `Archive__ValidatorWorkingDirectory`                                      | Directory holding the game `data/` tree the validator needs (defaults to the executable's folder) |
 | `Archive__DiscordClientId` / `DiscordClientSecret` / `DiscordRedirectUri` | Discord sign-in                                                                   |
 | `Archive__DiscordWebhookUrl`                                              | Channel webhook that receives one message when an upload is first listed; empty disables it. Treat the URL as a secret |
+| `Archive__DiscordTimeTrialWebhookUrl`                                     | Channel webhook that receives one message when a new time trial is recorded (a faster replacement counts, a slower retry that keeps the old time does not); empty disables it. Set it to the `Archive__DiscordWebhookUrl` value to post both to one channel |
 | `Archive__PublicSiteUrl`                                                  | Origin the website pages are served from, used for the announcement's link; defaults to `Archive__PublicBaseUrl` |
 | `Archive__ReadOnly`                                                       | Disables registration and uploads                                                 |
 | `Archive__DeletionGracePeriod`                                           | Grace between a deletion request and the sweep, `DD.HH:MM:SS` or days (default 30 days) |
