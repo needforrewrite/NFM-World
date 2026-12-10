@@ -120,7 +120,7 @@ public static class Debug
         }
     }
 
-    private static void AddWireBoxEdges(Span<PositionColorVertex> verts, ref int cursor, Vector3 min, Vector3 max, Color color)
+    internal static void AddWireBoxEdges(Span<PositionColorVertex> verts, ref int cursor, Vector3 min, Vector3 max, Color color)
     {
         var p000 = new Vector3(min.X, min.Y, min.Z);
         var p001 = new Vector3(min.X, min.Y, max.Z);

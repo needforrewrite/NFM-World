@@ -22,7 +22,7 @@ public class FixHoopHelper
     {
         for (var i = 0; i < stage.FixHoops.Count; i++)
 
-            if (IsInRange(stage.FixHoops[i], position, 200))
+            if (IsInRange(stage.FixHoops[i], position, StageTriggerBounds.FixHalfDepth))
                 return i;
 
         return -1;
@@ -38,6 +38,19 @@ public class FixHoopHelper
         var inverseRotation = Matrix.Transpose(Matrix.CreateFromEuler((Euler)hoop.Rotation));
         var local = Vector3.TransformNormal((Vector3)(position - hoop.Position), inverseRotation);
 
-        return fix64.Abs((fix64)local.Z) < depth && UMath.Py(local.X / 100f, 0f, local.Y / 100f, 0f) < 30;
+        if (hoop.OriginalPlacement.CustomTriggerBounds is { } bounds)
+        {
+            var halfSize = bounds.HalfSize;
+            local -= bounds.Offset;
+            // Preserve the extra reach used to validate delayed multiplayer positions.
+            var depthPadding = depth - StageTriggerBounds.FixHalfDepth;
+            var x = local.X / halfSize.X;
+            var y = local.Y / halfSize.Y;
+
+            return MathF.Abs(local.Z) < halfSize.Z + depthPadding && x * x + y * y < 1f;
+        }
+
+        return fix64.Abs((fix64)local.Z) < depth
+               && UMath.Py(local.X / 100f, 0f, local.Y / 100f, 0f) < StageTriggerBounds.FixRadiusSquared;
     }
 }

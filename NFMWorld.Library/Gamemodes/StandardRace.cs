@@ -1,5 +1,6 @@
 using NFMWorld.PluginSystem;
 using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.Collision;
 using NFMWorldLibrary.Multiplayer;
 
 namespace NFMWorldLibrary.Gamemodes;
@@ -69,13 +70,21 @@ public static class StandardRace
         // The client reports the checkpoint it is now heading for, so the crossing that sent
         // this event was the one before it - wrapping back to the last checkpoint on a lap.
         var crossed = claimedCheckpoint == 0 ? checkpointCount - 1 : claimedCheckpoint - 1;
-        var checkpoint = checkpoints[crossed].Position;
+        var checkpoint = checkpoints[crossed];
 
         // A generous radius: this only has to reject a player who is nowhere near the
         // checkpoint they claim, not to police the exact line.
         const float radiusSq = 5000f * 5000f;
-        var dx = (float)position.X - (float)checkpoint.X;
-        var dz = (float)position.Z - (float)checkpoint.Z;
+        var dx = (float)position.X - (float)checkpoint.Position.X;
+        var dz = (float)position.Z - (float)checkpoint.Position.Z;
+
+        if (checkpoint.OriginalPlacement.CustomTriggerBounds is { } bounds)
+        {
+            var local = (position - checkpoint.Position).RotateXz(-checkpoint.Rotation.Xz.Degrees);
+            var halfSize = bounds.HalfSize;
+            dx = MathF.Max(0, MathF.Abs((float)local.X - bounds.OffsetX) - halfSize.X);
+            dz = MathF.Max(0, MathF.Abs((float)local.Z - bounds.OffsetZ) - halfSize.Z);
+        }
 
         return dx * dx + dz * dz <= radiusSq;
     }

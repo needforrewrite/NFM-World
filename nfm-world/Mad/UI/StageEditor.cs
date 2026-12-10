@@ -30,6 +30,7 @@ public class StagePieceInstance
         set
         {
             field = value;
+            Obj.OriginalPlacement = value;
             Obj.Position = value.Position;
             Obj.Rotation = value.Rotation;
             Obj.IsSpecial = value.Type == PiecePlacementType.FixHoop && value.IsSpecial;

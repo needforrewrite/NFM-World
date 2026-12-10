@@ -1075,37 +1075,16 @@ public class PvpServerGamemode(
         byte claimedLap
     )
     {
-        var checkpointCount = CurrentStage.Checkpoints.Count;
-
-        if (checkpointCount == 0)
-            return false;
-
-        var currentTotal = ps.Checkpoint + ps.Lap * checkpointCount;
-        var claimedTotal = claimedCheckpoint + claimedLap * checkpointCount;
-
-        if (claimedTotal != currentTotal + 1)
-            return false;
-
-        if (claimedCheckpoint >= checkpointCount || claimedLap > CurrentStage.Nlaps)
-            return false;
-
-        // Without a relayed position yet there is nothing to corroborate the claim against.
-
-        if (GetPlayerPosition(playerId) is not { } position)
-            return false;
-
-        // The client reports the checkpoint it is now heading for, so the crossing that sent
-        // this event was the one before it - wrapping back to the last checkpoint on a lap.
-        var crossed = claimedCheckpoint == 0 ? checkpointCount - 1 : claimedCheckpoint - 1;
-        var checkpoint = CurrentStage.Checkpoints[crossed].Position;
-
-        // A generous radius: this only has to reject a player who is nowhere near the
-        // checkpoint they claim, not to police the exact line.
-        const float radiusSq = 5000f * 5000f;
-        var dx = (float)position.X - (float)checkpoint.X;
-        var dz = (float)position.Z - (float)checkpoint.Z;
-
-        return dx * dx + dz * dz <= radiusSq;
+        return StandardRace.IsPlausibleCheckpoint(
+            claimedCheckpoint,
+            claimedLap,
+            ps.Checkpoint,
+            ps.Lap,
+            CurrentStage.Checkpoints.Count,
+            CurrentStage.Nlaps,
+            GetPlayerPosition(playerId),
+            CurrentStage.Checkpoints
+        );
     }
 }
 

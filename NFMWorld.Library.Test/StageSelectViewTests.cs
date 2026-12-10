@@ -367,7 +367,7 @@ public class StageSelectViewTests
         var list = Find(root, "Stage select list");
         var start = Find(root, "Stage preview start");
         var labels = Descendants(start).OfType<Text>().SelectMany(text => text.Children.OfType<TextNode>());
-        Assert.IsTrue(labels.Any(node => node.Text == "START"));
+        Assert.IsTrue(labels.Any(node => node.Text == "RACE"));
         Assert.IsTrue(start.LayoutBorderPosition.Y < list.LayoutBorderPosition.Y);
         Assert.IsTrue(list.LayoutBorderSize.X >= Find(root, "Stage row stage1").LayoutBorderSize.X * 5);
         Assert.IsTrue(list.ScrollableWidth > 0);

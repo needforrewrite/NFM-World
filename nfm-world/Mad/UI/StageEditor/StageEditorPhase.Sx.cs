@@ -1807,16 +1807,21 @@ public partial class StageEditorPhase
                                 value: Observe(() => (int)piece.PiecePlacement.Type),
                                 onSelect: index =>
                                 {
+                                    if ((int)piece.PiecePlacement.Type == index)
+                                        return;
+
                                     BeginInspectorEdit();
                                     piece.PiecePlacement = piece.PiecePlacement with
                                     {
-                                        Type = (PiecePlacementType)index
+                                        Type = (PiecePlacementType)index,
+                                        TriggerBounds = null
                                     };
                                     ActiveTab!.HasUnsavedChanges = true;
                                     Touch();
                                 },
                                 width: 210,
                                 compact: true,
+                                name: "Inspector piece type",
                                 compactOptions: true
                             )
                         ]
@@ -1825,6 +1830,10 @@ public partial class StageEditorPhase
                 EditorShow(
                     () => CanEditAiTag(piece),
                     () => AiTagInspector(piece)
+                ),
+                EditorShow(
+                    () => piece.PiecePlacement.HasTrigger,
+                    () => TriggerBoundsInspector(piece)
                 ),
                 RevisionButton(
                     () => ActiveTab?.SelectedPieceIds.Count > 1 ? "DELETE ALL SELECTED" : "DELETE PIECE",

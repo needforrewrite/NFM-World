@@ -54,6 +54,9 @@ public sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotatio
         int yaw = (int)piece.Rotation.Xz.Degrees;
         double height = (double)piece.Position.Y;
         var coordinates = $"{id},{x},{z}";
+        var trigger = piece.CustomTriggerBounds is { } bounds
+            ? FormattableString.Invariant($",{bounds.Width:R},{bounds.Height:R},{bounds.Depth:R},{bounds.OffsetX:R},{bounds.OffsetY:R},{bounds.OffsetZ:R}")
+            : "";
 
         int roll = (int)Math.Round((double)piece.Rotation.Xy.Degrees);
         int pitch = (int)Math.Round((double)piece.Rotation.Zy.Degrees);
@@ -67,7 +70,7 @@ public sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotatio
 
         if (piece.Type == PiecePlacementType.FixHoop)
         {
-            writer.WriteLine($"fix({coordinates},{(int)height},{yaw}){suffix}");
+            writer.WriteLine($"fix({coordinates},{(int)height},{yaw}{trigger}){suffix}");
 
             return;
         }
@@ -78,7 +81,7 @@ public sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotatio
         if (source is { FloatHeight: true } || Math.Abs(height - Math.Round(height)) > 0.0005)
         {
             var absoluteHeight = ((float)height).ToString("R", CultureInfo.InvariantCulture);
-            writer.WriteLine($"f{directive}({coordinates},{absoluteHeight},{yaw}){suffix}");
+            writer.WriteLine($"f{directive}({coordinates},{absoluteHeight},{yaw}{trigger}){suffix}");
 
             return;
         }
@@ -90,16 +93,16 @@ public sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotatio
         if (swapYAndRotation)
         {
             int fileY = isCheckpoint ? -y * yDirection : y;
-            writer.WriteLine($"{directive}({coordinates},{fileY},{yaw}){suffix}");
+            writer.WriteLine($"{directive}({coordinates},{fileY},{yaw}{trigger}){suffix}");
         }
-        else if (y == World.Ground)
+        else if (y == World.Ground && trigger.Length == 0)
         {
             writer.WriteLine($"{directive}({coordinates},{yaw}){suffix}");
         }
         else
         {
             int fileY = (y - (isAir ? 0 : World.Ground)) * yDirection;
-            writer.WriteLine($"{directive}({coordinates},{yaw},{fileY}){suffix}");
+            writer.WriteLine($"{directive}({coordinates},{yaw},{fileY}{trigger}){suffix}");
         }
     }
 

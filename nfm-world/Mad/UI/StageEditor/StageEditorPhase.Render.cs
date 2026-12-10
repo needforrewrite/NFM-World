@@ -102,6 +102,9 @@ public partial class StageEditorPhase
             if (_showAiPaths)
                 RenderAiPaths(cb, ActiveTab!);
 
+            if (SelectedPiece() is { PiecePlacement.HasTrigger: true } triggerPiece)
+                RenderTriggerBounds(cb, triggerPiece.PiecePlacement);
+
             if (_bottomTab == BottomTab.StartingGrid && ActiveTab is { } startingGridTab)
                 RenderStartingGrid(cb, startingGridTab);
         }

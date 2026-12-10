@@ -123,13 +123,16 @@ public class CheckPointHelper
         )
                               / 4;
         f64Vector3 zDir = new f64Vector3(0, 0, 1);
-        f64Vector3 rad = new f64Vector3(
-            700,
-            450,
-            60 + fix64.Abs(f64Vector3.Dot(velocity, zDir.RotateXz(nextCheckpoint.Rotation.Xz.Degrees)))
+        var yaw = nextCheckpoint.Rotation.Xz.Degrees;
+        var bounds = nextCheckpoint.OriginalPlacement.CustomTriggerBounds ?? StageTriggerBounds.CheckpointDefault;
+        var halfSize = (f64Vector3)bounds.HalfSize;
+        var depthPadding = fix64.Abs(f64Vector3.Dot(velocity, zDir.RotateXz(yaw)));
+        var box = new CollisionBox(
+            new f64Vector3(halfSize.X, halfSize.Y, halfSize.Z + depthPadding),
+            (f64Vector3)bounds.Offset,
+            yaw,
+            nextCheckpoint.Position
         );
-        f64Vector3 trackersPosition = new f64Vector3(0, -350, 0);
-        var box = new CollisionBox(rad, trackersPosition, nextCheckpoint.Rotation.Xz.Degrees, nextCheckpoint.Position);
 
         if (box.ResolveCollision(carPos) is not null)
         {

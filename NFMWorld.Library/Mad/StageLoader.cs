@@ -41,6 +41,14 @@ public readonly partial record struct PiecePlacement(
 )
 {
     [TightPackIgnore] public PlacementText? TextSource { get; init; }
+    [TightPackOrder(11), AffectsGameplay] public StageTriggerBounds? TriggerBounds { get; init; }
+
+    public bool HasTrigger => Type is PiecePlacementType.CheckPoint or PiecePlacementType.FixHoop;
+    public StageTriggerBounds? CustomTriggerBounds => HasTrigger && TriggerBounds is { IsValid: true } bounds
+        ? bounds : null;
+
+    public StageTriggerBounds DefaultTriggerBounds => Type == PiecePlacementType.FixHoop
+        ? StageTriggerBounds.FixDefault : StageTriggerBounds.CheckpointDefault;
 }
 
 public readonly record struct PlacementText(
@@ -906,7 +914,11 @@ public partial class StageLoader
                         new f64Euler(rotation, f64AngleSingle.ZeroAngle, f64AngleSingle.ZeroAngle),
                         AiNodeKind.CheckPoint
                     );
-                    obj = obj with { TextSource = ReadPlacementText(obj.Type, chkModel, line, floatCompat) };
+                    obj = obj with
+                    {
+                        TextSource = ReadPlacementText(obj.Type, chkModel, line, floatCompat),
+                        TriggerBounds = ReadTriggerBounds(chkPrefix, line)
+                    };
                     pieces.Add(obj);
 
                     // CheckPoints.X[CheckPoints.N] = Utility.GetInt("chk", astring, 1);
@@ -958,7 +970,11 @@ public partial class StageLoader
                         fix = fix with { IsSpecial = true };
                     }
 
-                    fix = fix with { TextSource = ReadPlacementText(fix.Type, fixModel, line, false) };
+                    fix = fix with
+                    {
+                        TextSource = ReadPlacementText(fix.Type, fixModel, line, false),
+                        TriggerBounds = ReadTriggerBounds("fix", line)
+                    };
                     pieces.Add(fix);
 
                     currentGroup.Pieces.Add(fix);
@@ -1580,6 +1596,30 @@ public partial class StageLoader
         var args = end < 0 ? line.AsSpan() : line.AsSpan(0, end);
 
         return args.Count(',') >= 4;
+    }
+
+    private static StageTriggerBounds? ReadTriggerBounds(string prefix, string line)
+    {
+        var end = line.IndexOf(')');
+
+        if (end <= prefix.Length)
+            return null;
+
+        var args = line.AsSpan(prefix.Length + 1, end - prefix.Length - 1);
+        Span<Range> fields = stackalloc Range[11];
+
+        if (args.Split(fields, ',') != fields.Length)
+            return null;
+
+        Span<float> values = stackalloc float[6];
+
+        for (var i = 0; i < values.Length; i++)
+            if (!float.TryParse(args[fields[5 + i]], NumberStyles.Float, CultureInfo.InvariantCulture, out values[i]))
+                throw new FormatException("Invalid trigger bounds.");
+
+        var bounds = new StageTriggerBounds(values[0], values[1], values[2], values[3], values[4], values[5]);
+
+        return bounds.IsValid ? bounds : throw new FormatException("Invalid trigger bounds.");
     }
 
     private PlacementText ReadPlacementText(PiecePlacementType type, string id, string line, bool floatHeight)
