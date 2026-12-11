@@ -15,8 +15,23 @@ public readonly struct ShapeWall(
     public fix64 GameObjectXz => contoXz;
     public fix64 TrackersXz => trackersXz;
 
-    private static f64Vector3 zDir { get; } = new f64Vector3(0, 0, 1); // We push toward +Z
-    private readonly f64Vector3 pushDir = zDir.RotateXz(trackersXz).RotateXz(contoXz);
+    private readonly f64Vector3 _pushDirection = new f64Vector3(0, 0, 1).RotateXz(trackersXz).RotateXz(contoXz);
+
+    private f64Vector3 ToLocal(in f64Vector3 position) =>
+        ((position - contoPosition).RotateXz(-contoXz) - trackersPosition).RotateXz(-trackersXz);
+
+    internal f64Vector3 GetBoostDirection(in f64Vector3 position, in f64Vector3 velocity)
+    {
+        // NFMM marks boost walls by their radius along the push axis.
+        if (rad.Z != 287 || f64Vector3.Dot(velocity, _pushDirection) <= 0)
+            return default;
+
+        var local = ToLocal(position);
+
+        return fix64.Abs(local.X) < rad.X && fix64.Abs(local.Y) < rad.Y && fix64.Abs(local.Z) < rad.Z
+            ? _pushDirection
+            : default;
+    }
 
     public readonly struct Collision(f64Vector3 positionDelta, f64Vector3 impactComponent)
     {
@@ -28,8 +43,7 @@ public readonly struct ShapeWall(
 
     public Collision? ResolveCollision(in f64Vector3 position, in f64Vector3 velocity)
     {
-        f64Vector3 localPosition = ((position + (contoPosition * -1)).RotateXz(-contoXz)
-                                    + (trackersPosition * -1)).RotateXz(-trackersXz);
+        var localPosition = ToLocal(position);
 
         if (fix64.Abs(localPosition.X) > rad.X || fix64.Abs(localPosition.Y) > rad.Y || fix64.Abs(localPosition.Z) > rad.Z)
         {
@@ -37,11 +51,10 @@ public readonly struct ShapeWall(
             return null;
         }
 
-        if (f64Vector3.Dot(velocity, pushDir) >= 0)
-        {
-            // Moving into the wall?
+        var normalSpeed = f64Vector3.Dot(velocity, _pushDirection);
+
+        if (normalSpeed >= 0)
             return null;
-        }
 
         fix64 penetration = rad.Z - localPosition.Z;
 
@@ -50,8 +63,8 @@ public readonly struct ShapeWall(
             ThrowInvalidOperationException(penetration);
         }
 
-        f64Vector3 positionDelta = pushDir * penetration;
-        f64Vector3 impactComponent = pushDir * (f64Vector3.Dot(pushDir, velocity));
+        f64Vector3 positionDelta = _pushDirection * penetration;
+        f64Vector3 impactComponent = _pushDirection * normalSpeed;
 
         return new Collision(positionDelta, impactComponent);
 

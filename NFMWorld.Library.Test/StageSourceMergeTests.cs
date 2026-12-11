@@ -1,11 +1,64 @@
+using System.Buffers;
+using System.Globalization;
 using NFMWorld.UI;
 using NFMWorldLibrary;
+using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Rad;
+using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.Library.Test;
 
 [TestClass]
 public class StageSourceMergeTests
 {
+    [TestMethod]
+    [DataRow("chk(test/trigger,20,30,45)r // gate", false)]
+    [DataRow("fchk(test/trigger,20,30,-123.25,45) // gate", false)]
+    [DataRow("swapRotY()\nreverseChkY()\nchk(test/trigger,20,30,-123,45) // gate", false)]
+    [DataRow("fix(test/trigger,20,30,-123,45)s // hoop", true)]
+    public void EditedTriggerBoundsSurviveStageSourceAndRadpack(string source, bool special)
+    {
+        var mesh = new Rad3d([], false, "test/trigger");
+        var original = StageLoader.FromLines("test", source.Split('\n'), (_, _) => mesh);
+        Assert.IsNull(original.pieces[0].TriggerBounds);
+        var bounds = new StageTriggerBounds(2500.5f, 600, 400, 100, -500.5f, 150);
+        var placement = original.pieces[0];
+        var saved = StageSourceMerge.Apply(source, Layout(placement), Layout(placement with { TriggerBounds = bounds }));
+        var loaded = StageLoader.FromLines("test", saved.Split('\n'), (_, _) => mesh);
+        Assert.AreEqual(bounds, loaded.pieces[0].TriggerBounds);
+        Assert.AreEqual(placement.Position, loaded.pieces[0].Position);
+        Assert.AreEqual(placement.Rotation, loaded.pieces[0].Rotation);
+        Assert.AreEqual(placement.TextSource!.Value.Suffix, loaded.pieces[0].TextSource!.Value.Suffix);
+        Assert.AreEqual(special, loaded.pieces[0].IsSpecial);
+        Assert.AreNotEqual(GameplayIdentity.Stage(original), GameplayIdentity.Stage(loaded));
+
+        var buffer = new ArrayBufferWriter<byte>();
+        RadpackSerializer.Serialize(new RadpackTrack
+        {
+            Metadata = new RadpackMetadata { Name = "test", CreationDate = default, Type = RadpackType.Track },
+            Stage = loaded
+        }, buffer);
+        var packed = ((RadpackTrack)RadpackSerializer.Deserialize(buffer.WrittenSpan)).Stage;
+        Assert.AreEqual(bounds, packed.pieces[0].TriggerBounds);
+        Assert.AreEqual(GameplayIdentity.Stage(loaded), GameplayIdentity.Stage(packed));
+
+        var (text, models) = StageCode.Reconstruct(packed);
+        var reconstructed = StageLoader.FromLines("test", text.Split('\n'), (name, _) => models.GetValueOrDefault(name));
+        Assert.AreEqual(bounds, reconstructed.pieces[0].TriggerBounds);
+
+        string Layout(PiecePlacement piece)
+        {
+            using var writer = new StringWriter(CultureInfo.InvariantCulture);
+            if (original.SwapYAndRotation)
+                writer.WriteLine("swapRotY()");
+            if (original.ReverseCheckpointY)
+                writer.WriteLine("reverseChkY()");
+            new StagePlacementWriter(writer, original.SwapYAndRotation, original.ReverseCheckpointY).Write(piece);
+
+            return writer.ToString();
+        }
+    }
+
     [TestMethod]
     [DataRow("// name(Example)\r\nnlaps(3)\r\n", "name(Race| Again)\r\n// name(Example)\r\nnlaps(3)\r\n", "Race, Again")]
     [DataRow("ds:?name( ) // comment\nnlaps(3)", "ds:?name(Race| Again) // comment\nnlaps(3)", "Race, Again")]

@@ -139,7 +139,9 @@ public class AiPluginTests
     }
 
     [TestMethod]
-    public void BeginDeathmatch_PassesTheSandbox()
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Deathmatch_UsesStageFixHoops(bool customBounds)
     {
         NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
         var plugin = NFMWorldLibrary.Gamemodes.DotNet.GamemodePlugin.Load(
@@ -147,15 +149,17 @@ public class AiPluginTests
             "data/gamemodes/nfmm/deathmatch/gamemode.dll"
         );
         Assert.IsNotNull(plugin);
+        var carName = $"sandbox-test/{Guid.NewGuid():N}";
+        BaseClientGamemode? gamemode = null;
 
         try
         {
-            var carName = $"sandbox-test/{Guid.NewGuid():N}";
             BackendGameSparker.dynamic_models.Add(
                 carName,
                 (0, new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], carName))
             );
-            var gamemode = plugin.CreateClient(
+            var stage = new BackendStage("deathmatch-fix", new StageLoader());
+            gamemode = plugin.CreateClient(
                 new ClientGamemodeParameters
                 {
                     Players =
@@ -167,15 +171,50 @@ public class AiPluginTests
                         }
                     ]
                 },
-                new StubContext("empty")
+                new StubContext(initialStage: stage)
             );
 
             gamemode.Begin();
-            Assert.IsNotNull(gamemode.GetHudWidgets());
+            var car = gamemode.ClientPlayer?.Car;
+            Assert.IsNotNull(car);
+            var hoop = StageObject.CreateDefaultObject(car.Rad, car.Position, f64Euler.Identity, PiecePlacementType.FixHoop);
+            var offset = new f64Vector3(1000, 0, 0);
+            if (customBounds)
+                hoop.OriginalPlacement = hoop.OriginalPlacement with
+                {
+                    TriggerBounds = StageTriggerBounds.FixDefault with { OffsetX = 1000 }
+                };
+            stage.FixHoops.Add(hoop);
+            car.CarPhysics.DamagePoints = car.Stats.Maxmag / 2;
             gamemode.GameTick();
+            Assert.IsFalse(car.IsFixing, "repair hoops only run during the match");
+
+            var go = plugin.Assembly.GetExportedTypes().Single(t => t.Name == "CountdownGoEvent");
+            gamemode.OnServerEvent(TightPackSerializer.SerializeUntyped(go.BaseType!, Activator.CreateInstance(go)));
+            if (customBounds)
+            {
+                gamemode.GameTick();
+                Assert.IsFalse(car.IsFixing, "the custom opening is offset from the hoop model");
+                car.Position = hoop.Position + offset;
+            }
+
+            gamemode.GameTick();
+            Assert.IsTrue(car.IsFixing);
+            car.Position = hoop.Position - offset;
+            for (var tick = 0; tick < 9 * Physics.OriginalTicksPerNewTick; tick++)
+                gamemode.GameTick();
+            Assert.AreEqual(0, car.CarPhysics.DamagePoints);
+
+            car.CarPhysics.Wasted = true;
+            car.Position = customBounds ? hoop.Position + offset : hoop.Position;
+            gamemode.GameTick();
+            Assert.IsTrue(car.IsFixing, "a connected wasted car can still trigger a repair");
+            Assert.IsTrue(car.Wasted, "the repair takes time to complete");
         }
         finally
         {
+            gamemode?.End();
+            BackendGameSparker.dynamic_models.Remove(carName);
             plugin.Unload();
         }
     }

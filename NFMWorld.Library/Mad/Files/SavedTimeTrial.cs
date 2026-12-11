@@ -22,8 +22,10 @@ public partial class SavedTimeTrial
     /// 14 lets each takeoff earn a tabletop without cancelling the previous leg's opposite rotation.
     /// 15 uses an available start layout when the race count has no exact one, so a stage with only
     /// a 16-car grid still spawns a one-car race at its first slot instead of the stock grid.
+    /// 16 restores NFMM's boost-wall collisions.
+    /// 17 caps boost acceleration and resolves overlapping box contacts.
     /// </summary>
-    [PluginVisible] public const int CURRENT_VERSION = 15;
+    [PluginVisible] public const int CURRENT_VERSION = 17;
 
     /// <summary>
     /// The oldest version this build can still read and play from its frames. 7 introduced the

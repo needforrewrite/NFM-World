@@ -70,10 +70,10 @@ public class LobbyCreateTests
     }
 
     [TestMethod]
-    public void MultiplayerGamemodes_OfferPvpAndRocket()
+    public void MultiplayerGamemodes_OfferPvpDeathmatchAndRocket()
     {
         CollectionAssert.AreEqual(
-            new[] { DefaultGamemodes.PvP, DefaultGamemodes.Rocket },
+            new[] { DefaultGamemodes.PvP, DefaultGamemodes.Deathmatch, DefaultGamemodes.Rocket },
             MultiplayerContentPolicy.Gamemodes.ToArray()
         );
     }

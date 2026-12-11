@@ -28,7 +28,7 @@ public static partial class GameSparker
 
     public static IGraphicsDevice GraphicsDevice = null!;
     public static readonly string version = GetVersionString();
-    public const string ApplicationVersion = "v0.7.77";
+    public const string ApplicationVersion = "v0.7.80";
     public static readonly string ExeVersion = ApplicationVersion
                                                + "."
                                                + (BuildInformation.Read(
@@ -38,6 +38,42 @@ public static partial class GameSparker
                                                   ?? "unknown");
 
     private static AccountManager? _accountManager;
+
+    /// <summary>
+    /// Use remastered music (soundtrackremaster in stage files) where available.
+    /// </summary>
+    public static bool UseRemasteredMusic = false;
+
+    public static MessageWindow MessageWindow = new();
+    public static Action? CheckForDesktopUpdates;
+    public static Action? PumpDesktopUpdates;
+
+    public static Mesh error_mesh = null!;
+
+    public static bool devRenderTrackers = false;
+
+    public static DevConsole devConsole = new();
+
+    public static SettingsMenu SettingsMenu;
+
+    public static Dictionary<Key, bool> DebugKeyStates = new();
+    private static readonly HashSet<Key> PhaseKeys = [];
+    public static MainMenuPhase MainMenuPhase;
+
+    /// <summary>
+    /// Keys held by the web touch overlay, merged into the keyboard snapshot by the host's
+    /// input pump. Same delivery as a physical key, so bindings apply unchanged.
+    /// </summary>
+    public static readonly HashSet<Key> TouchPressedKeys = [];
+
+    /// <summary>
+    /// Set by the host around a d-pad dispatch (<see cref="KeyPressed"/>/<see cref="KeyRepeated"/>).
+    /// Pad navigation falls back to focus movement on screens whose phase leaves arrows to the UI
+    /// (the lobby has no key handling of its own), without changing physical-keyboard behaviour.
+    /// </summary>
+    public static bool PadNavigationDispatch;
+
+    private static readonly KeyboardNavigation PadNavigation = new();
 
     public static AccountManager AccountManager
     {
@@ -180,34 +216,7 @@ public static partial class GameSparker
         }
     }
 
-    /// <summary>
-    /// Use remastered music (soundtrackremaster in stage files) where available.
-    /// </summary>
-    public static bool UseRemasteredMusic = false;
-
-    public static MessageWindow MessageWindow = new();
-    public static Action? CheckForDesktopUpdates;
-    public static Action? PumpDesktopUpdates;
-
-    public static Mesh error_mesh = null!;
-
-    public static bool devRenderTrackers = false;
-
-    public static DevConsole devConsole = new();
-
-    public static SettingsMenu SettingsMenu;
-
     /////////////////////////////////
-
-    public static Dictionary<Key, bool> DebugKeyStates = new();
-    private static readonly HashSet<Key> PhaseKeys = [];
-    public static MainMenuPhase MainMenuPhase;
-
-    /// <summary>
-    /// Keys held by the web touch overlay, merged into the keyboard snapshot by the host's
-    /// input pump. Same delivery as a physical key, so bindings apply unchanged.
-    /// </summary>
-    public static readonly HashSet<Key> TouchPressedKeys = [];
 
     /// <summary>Holds or releases the key bound to a named action (<see cref="SettingsMenu.KeyBindings"/> property name).</summary>
     public static void SetTouchAction(string action, bool down)
@@ -232,15 +241,6 @@ public static partial class GameSparker
 
     /// <summary>Releases every touch-held key (page blur/hide).</summary>
     public static void ClearTouchActions() => TouchPressedKeys.Clear();
-
-    /// <summary>
-    /// Set by the host around a d-pad dispatch (<see cref="KeyPressed"/>/<see cref="KeyRepeated"/>).
-    /// Pad navigation falls back to focus movement on screens whose phase leaves arrows to the UI
-    /// (the lobby has no key handling of its own), without changing physical-keyboard behaviour.
-    /// </summary>
-    public static bool PadNavigationDispatch;
-
-    private static readonly KeyboardNavigation PadNavigation = new();
 
     private static void PadNavigateFallback(Key key, bool imguiWantsKeyboard)
     {

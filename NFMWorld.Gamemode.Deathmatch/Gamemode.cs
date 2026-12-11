@@ -5,6 +5,7 @@ using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.DotNet;
+using NFMWorldLibrary.Helpers;
 using NFMWorldLibrary.Multiplayer;
 using f64Vector3 = FixedMathSharp.Vector3d;
 
@@ -419,6 +420,9 @@ public class DeathmatchGamemode : PluginGamemode
             case DeathmatchState.InProgress:
                 _physics.GameTick();
                 ReportDeaths();
+                foreach (var player in Players)
+                    if (player.Car is { } car)
+                        FixHoopHelper.HandleFixHoops(CurrentStage, car);
                 TickRespawns();
                 _clientTick++;
                 if (_secondsRemaining > 0 && _clientTick % Math.Max(1, (int)Physics.TargetTps) == 0)

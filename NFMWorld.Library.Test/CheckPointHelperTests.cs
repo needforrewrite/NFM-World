@@ -1,5 +1,6 @@
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.Collision;
 using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Helpers;
@@ -15,6 +16,34 @@ namespace NFMWorld.Library.Test;
 public class CheckPointHelperTests
 {
     private static readonly string CarName = $"checkpoint-helper/{Guid.NewGuid():N}";
+
+    [TestMethod]
+    public void RotatedCheckpointUsesEditedBoundsForCrossingAndServerValidation()
+    {
+        var stage = new BackendStage("checkpoint-helper", new StageLoader { nlaps = 4 });
+        var checkpoint = Checkpoint(1000);
+        checkpoint.Rotation = new f64Euler(f64AngleSingle.FromDegrees(45), default, default);
+        checkpoint.OriginalPlacement = checkpoint.OriginalPlacement with
+        {
+            TriggerBounds = new StageTriggerBounds(2600, 300, 240, 6500, -600, 500)
+        };
+        stage.Checkpoints.Add(checkpoint);
+        var car = Player(0, checkpoint.Rad, 0).Car!;
+
+        f64Vector3 InWorld(int x, int y, int z) => checkpoint.Position
+                                                   + new f64Vector3(x, y, z).RotateXz(checkpoint.Rotation.Yaw.Degrees);
+
+        car.Position = InWorld(7801, -600, 500);
+        Assert.IsFalse(CheckPointHelper.HandleCheckPoint(stage, car));
+        car.Position = InWorld(6500, -449, 500);
+        Assert.IsFalse(CheckPointHelper.HandleCheckPoint(stage, car));
+        car.Position = InWorld(6500, -600, 621);
+        Assert.IsFalse(CheckPointHelper.HandleCheckPoint(stage, car));
+        car.Position = InWorld(7700, -600, 610);
+        Assert.IsTrue(CheckPointHelper.HandleCheckPoint(stage, car));
+        Assert.IsTrue(StandardRace.IsPlausibleCheckpoint(0, 1, 0, 0, 1, 4, car.Position, stage.Checkpoints));
+        Assert.IsFalse(StandardRace.IsPlausibleCheckpoint(0, 1, 0, 0, 1, 4, checkpoint.Position, stage.Checkpoints));
+    }
 
     [TestMethod]
     [DataRow(0, 0)]

@@ -598,6 +598,8 @@ public partial class StageEditorPhase
         tab.SelectedWallId = -1;
         tab.ActiveDeathZoneId = -1;
         tab.HasUnsavedChanges = true;
+        if (_randomizePileSeed)
+            UpdateSpecialPlacementPreview();
         RebuildClientRenderer();
         Touch();
     }

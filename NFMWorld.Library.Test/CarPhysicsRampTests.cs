@@ -2,6 +2,7 @@ using FixedMathSharp;
 using NFMWorld.Sentry;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.Collision;
 using NFMWorldLibrary.Rad;
 
 namespace NFMWorld.Library.Test;
@@ -130,5 +131,168 @@ public class CarPhysicsRampTests
     {
         var (entry, min, _) = Jump(carName, "takeoff", 0);
         Assert.IsGreaterThan(entry * 0.95, min, $"entry {entry:0} min {min:0}");
+    }
+
+    [TestMethod]
+    public void Drive_TsideFormationFromTheRamp_AcceleratesInTheAir()
+    {
+        string[] lines =
+        [
+            "set(10,-6104,13554,90)",
+            "fset(23,-3304,13554,246.48935,-90)",
+            "set(26,-5642,13554,90)pr",
+            "set(49,-7176,13408,180)",
+            "set(49,-7622,13430,180)",
+            "set(49,-8128,13430,180)",
+            "set(49,-8460,13408,180)"
+        ];
+        var stage = new BackendStage("tside-test", StageLoader.FromLines("tside-test", lines));
+        var (entry, peak, after, _) = DriveThrough(stage, -1500, 13554, 90, 60);
+
+        Assert.IsGreaterThan(entry * 1.5, after);
+        Assert.IsLessThanOrEqualTo(entry * 2.21, peak);
+    }
+
+    [TestMethod]
+    [DataRow(2997)]
+    [DataRow(4392)]
+    public void Drive_OverTheBoostPanelRoadSurface_Accelerates(int panelZ)
+    {
+        var road = new Rad3dBoxDef(0, 0, new(700, 285, 630), new(0, -35, 0), SurfaceType.Road, 1, false, default);
+        var boost = road with { Zy = -90, Radius = new(700, 100, 287), Translation = default };
+        var panel = new Rad3d(
+            [],
+            CarStats.Default,
+            [],
+            null,
+            [road, boost, boost with { Translation = new(0, 0, 574) }, boost with { Translation = new(0, 0, -574) }],
+            [],
+            false,
+            [],
+            "panel"
+        );
+        string[] lines = ["set(nfmm/road,0,2483,0)", $"set(panel,0,{panelZ},0)"];
+        var stage = new BackendStage(
+            "panel-test",
+            StageLoader.FromLines(
+                "panel-test",
+                lines,
+                (name, _) => name == "panel" ? panel : BackendGameSparker.GetStagePart(name).Rad
+            )
+        );
+        var (entry, peak, after, _) = DriveThrough(stage, 0, panelZ - 1300, 0, 25);
+
+        Assert.IsGreaterThan(entry * 1.5, after);
+        Assert.IsLessThanOrEqualTo(entry * 2.21, peak);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Drive_RampOverRoad_ClimbsRampInEitherPlacementOrder(bool rampFirst)
+    {
+        var road = new Rad3dBoxDef(0, 0, new(700, 300, 1400), new(0, -35, 0), SurfaceType.Road, 1, false, default);
+        var ramp = road with { Zy = -30, Radius = new(700, 500, 700) };
+        var stage = OverlapStage(road, ramp, rampFirst);
+        var (_, _, _, position) = DriveThrough(stage, 0, -1300, 0, 17);
+
+        Assert.IsLessThan(140d, (double)position.Y);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Drive_WallOverRoad_BlocksCarInEitherPlacementOrder(bool wallFirst)
+    {
+        var road = new Rad3dBoxDef(0, 0, new(700, 300, 1400), new(0, -35, 0), SurfaceType.Road, 1, false, default);
+        var wall = road with { Zy = 90, Radius = new(700, 150, 100) };
+        var stage = OverlapStage(road, wall, wallFirst);
+        var (_, _, _, position) = DriveThrough(stage, 0, -1300, 0, 23);
+
+        Assert.IsLessThan(-100d, (double)position.Z);
+    }
+
+    [TestMethod]
+    public void Drive_CitadelRoadOverlap_StillHitsTheRollercoasterSupport()
+    {
+        string[] lines =
+        [
+            "fset(nfmm/road,-7465,6012,-7750,0)",
+            "fset(nfmm/roll5,-7465,5630,-7750,-90)",
+            "fset(nfmm/roll5,-7465,4620,-7750,180)"
+        ];
+        var stage = new BackendStage("citadel-overlap", StageLoader.FromLines("citadel-overlap", lines));
+        var (_, _, _, position) = DriveThrough(stage, -7465, 3440, 0, 40, ground: -7750);
+
+        Assert.IsLessThan(4620d, (double)position.Z);
+    }
+
+    private static BackendStage OverlapStage(Rad3dBoxDef road, Rad3dBoxDef obstacle, bool obstacleFirst)
+    {
+        var roadModel = new Rad3d([], CarStats.Default, [], null, [road], [], false, [], "test-road");
+        var obstacleModel = new Rad3d([], CarStats.Default, [], null, [obstacle], [], false, [], "test-obstacle");
+        string[] lines = ["set(test-road,0,0,0)", "set(test-obstacle,0,0,0)"];
+        if (obstacleFirst)
+            Array.Reverse(lines);
+
+        return new BackendStage(
+            "overlap-test",
+            StageLoader.FromLines(
+                "overlap-test",
+                lines,
+                (name, _) => name == roadModel.FileName ? roadModel : obstacleModel
+            )
+        );
+    }
+
+    [TestMethod]
+    [DataRow(286)]
+    [DataRow(287)]
+    public void ShapeWall_ReboundsOnlyIncomingWheels(int radius)
+    {
+        var wall = new ShapeWall(new(287, 100, radius), 0, default, 0, default);
+
+        Assert.IsNull(wall.ResolveCollision(default, new(0, 0, 300)));
+        Assert.IsNotNull(wall.ResolveCollision(default, new(0, 0, -300)));
+    }
+
+    private static (double Entry, double Peak, double After, Vector3d Position) DriveThrough(
+        BackendStage stage,
+        int x,
+        int z,
+        int yaw,
+        int ticks,
+        int ground = 250
+    )
+    {
+        var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/radicalone.rad"), "radicalone");
+        var car = new BackendCar(rad, 0, x, z, isClientPlayer: false);
+        car.Position = new(x, ground - car.GroundAt, z);
+        ContO conto = car;
+        conto.Xz = (Fixed64)yaw;
+        var physics = car.CarPhysics;
+        var entry = car.Stats.Swits[2];
+        car.Control.Up = true;
+        physics.Speed = entry;
+
+        for (var i = 0; i < 4; i++)
+        {
+            physics.Scx[i] = yaw == 90 ? -entry : 0;
+            physics.Scz[i] = yaw == 0 ? entry : 0;
+        }
+
+        var peak = 0d;
+        var speed = 0d;
+
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            FrameTrace.ClearMessages();
+            car.Drive(stage);
+            var velocity = physics.SummedWheelVelocity;
+            speed = (double)(yaw == 90 ? -velocity.X : velocity.Z) / 4;
+            peak = Math.Max(peak, speed);
+        }
+
+        return ((double)entry, peak, speed, car.Position);
     }
 }

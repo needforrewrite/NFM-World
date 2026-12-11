@@ -13,6 +13,23 @@ namespace NFMWorld.Library.Test;
 public class FixHoopTriggerTests
 {
     [TestMethod]
+    public void EditedHoopUsesRotatedEllipticalBoundsAndServerDepthPadding()
+    {
+        var rotation = Yaw(45);
+        var hoop = CreateHoop(rotation);
+        hoop.OriginalPlacement = hoop.OriginalPlacement with
+        {
+            TriggerBounds = new StageTriggerBounds(1600, 400, 800, OffsetX: 300, OffsetZ: 200)
+        };
+
+        Assert.IsTrue(FixHoopHelper.IsInRange(hoop, OnHoop(rotation, 1000, 590), 200));
+        Assert.IsFalse(FixHoopHelper.IsInRange(hoop, OnHoop(rotation, 1101, 590), 200));
+        Assert.IsFalse(FixHoopHelper.IsInRange(hoop, OnHoop(rotation, 1000, 601), 200));
+        Assert.IsTrue(FixHoopHelper.IsInRange(hoop, OnHoop(rotation, 1000, 601), 1500));
+        Assert.IsFalse(FixHoopHelper.IsInRange(hoop, OnHoop(rotation, 1000, 1901), 1500));
+    }
+
+    [TestMethod]
     public void RotatedHoop_TriggersAcrossItsOwnAperture()
     {
         var rotation = Yaw(45);

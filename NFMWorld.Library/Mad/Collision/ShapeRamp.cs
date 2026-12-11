@@ -19,6 +19,7 @@ public readonly struct ShapeRamp(
     {
         public readonly fix64 zTmp = zTmp;
         public readonly f64Vector3 newPosition = newPosition;
+        internal bool SupportsWheel => zTmp >= 0 && zTmp < 200;
     }
 
     public Collision? ResolveCollision(in f64Vector3 position)

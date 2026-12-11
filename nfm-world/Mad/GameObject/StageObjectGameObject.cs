@@ -26,7 +26,7 @@ public class StageObjectGameObject : MeshedGameObject, IDisposable
                 PolyType.Flat,
                 null,
                 0,
-                [new(-700, -800, 0), new(700, -800, 0), new(700, 100, 0), new(-700, 100, 0)],
+                [new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0)],
                 [0, 1, 2, 0, 2, 3]
             )
         ],
@@ -45,7 +45,9 @@ public class StageObjectGameObject : MeshedGameObject, IDisposable
 
         var modelName = obj.FileName.AsSpan(obj.FileName.LastIndexOf('/') + 1);
 
-        if (obj.Kind == AiNodeKind.CheckPoint && !modelName.Contains("checkpoint", StringComparison.OrdinalIgnoreCase))
+        if (obj.Kind == AiNodeKind.CheckPoint
+            && (obj.OriginalPlacement.CustomTriggerBounds.HasValue
+                || !modelName.Contains("checkpoint", StringComparison.OrdinalIgnoreCase)))
         {
             _checkpointBoundsLease = StageMeshCache.Acquire(CheckpointBoundsModel);
             _checkpointBounds = _checkpointBoundsLease.Value;
@@ -59,13 +61,20 @@ public class StageObjectGameObject : MeshedGameObject, IDisposable
 
         if (!pass.IsShadow && Glow == true && _checkpointBounds is { } bounds)
         {
+            var trigger = _obj.OriginalPlacement.CustomTriggerBounds;
+            var area = trigger ?? StageTriggerBounds.CheckpointDefault;
+            var halfSize = area.HalfSize;
+            var placement = trigger.HasValue
+                ? Matrix.CreateRotationY(-(float)_obj.Rotation.Yaw.Radians) * Matrix.CreateTranslation(MatrixWorld.Translation)
+                : MatrixWorld;
+            var world = Matrix.CreateScale(halfSize.X, halfSize.Y, 1) * Matrix.CreateTranslation(area.Offset) * placement;
             bounds.SubmitRenderables(
                 queue,
                 lighting,
                 false,
-                new BoundingSphere(MatrixWorld.Translation, bounds.MaxRadius),
+                new BoundingSphere(world.Translation, MathF.Sqrt(halfSize.X * halfSize.X + halfSize.Y * halfSize.Y)),
                 RenderBucket.CheckpointBounds,
-                MatrixWorld,
+                world,
                 Layer ?? 0,
                 getsShadowed: false,
                 alphaOverride: 0.25f,
