@@ -20,6 +20,13 @@ public partial struct S2C_RaceStarted() : IPacketServerToClient<S2C_RaceStarted>
         /// </summary>
         [TightPackOrder(1)]
         public required Guid JoinToken { get; set; }
+
+        /// Absolute HTTPS WebRTC signaling URL of the game master running this race.
+        /// A browser client posts its SDP offer here with the join token and receives the
+        /// answer; the data channels then carry the race itself. Null when this game master
+        /// has no WebRTC endpoint configured, in which case clients use the ENet address above.
+        [TightPackOrder(2)]
+        public string? WebRtcUrl { get; set; }
     }
 
     [TightPackOrder(0)] public required MatchGameplayInfo MatchGameplayInfo { get; set; }

@@ -73,8 +73,27 @@ runtime.setModuleImports('audio.js', audio);
 const http = await import('./http.js');
 runtime.setModuleImports('http.js', http);
 
+// The browser race transport: the game's WebRTC peer lives in this module, and the
+// transport's [JSImport]s resolve against it the same way audio and http do.
+const webrtc = await import('./webrtc.js');
+runtime.setModuleImports('webrtc.js', webrtc);
+
 const config = runtime.getConfig();
 const exports = await runtime.getAssemblyExports(config.mainAssemblyName);
+
+// Race packets arrive from the WebRTC peer on the page's own events, outside any game
+// frame; the handlers hand them to the transport the game is currently driving.
+webrtc.setHandlers({
+    onMessage(id, reliable, data) {
+        exports.NFMWorld.Browser.Program.WebRtcMessage(id, reliable, data);
+    },
+    onClosed(id, error) {
+        exports.NFMWorld.Browser.Program.WebRtcClosed(id, error);
+    },
+    onDrain(id) {
+        exports.NFMWorld.Browser.Program.WebRtcDrain(id);
+    },
+});
 
 boot.textContent = 'loading assets…';
 

@@ -1074,6 +1074,22 @@ public class RaceOrchestrator : IDisposable
         Logging.Info($"[GM] Prepared {request.Content.Length} asset(s) for {request.MatchKey}");
     }
 
+    // Non-consuming join-token check for WebRTC signaling (POST /webrtc/offer): the token
+    // stays registered so the race handshake that follows over the data channel
+    // (C2S_RaceLoaded) validates it again through the existing path. Mirrors the token
+    // lookup in HandleRaceLoaded, plus the session still being tracked. The placeholder
+    // spectator token (empty client id, from CreateRace) is valid here too: a browser
+    // spectator signals with the personal token RegisterSpectator issued for it.
+    public bool IsJoinTokenValid(Guid token)
+    {
+        if (token == Guid.Empty)
+            return false;
+        if (!_joinTokens.TryGetValue(token, out var entry))
+            return false;
+
+        return _sessions.ContainsKey(entry.Session.Id);
+    }
+
     public Guid RegisterSpectator(Lobby2RaceServer_RegisterSpectator request)
     {
         if (!_joinTokens.TryGetValue(request.SessionToken, out var entry)

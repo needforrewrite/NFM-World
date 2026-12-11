@@ -1054,7 +1054,8 @@ public class GameOrchestrator
                 JoinInfo = new S2C_RaceStarted.GameJoinInfo
                 {
                     RaceServerIpAddress = pending.GameAddress,
-                    JoinToken = joinToken
+                    JoinToken = joinToken,
+                    WebRtcUrl = pending.GameMaster.WebRtcUrl
                 }
             }
         );
@@ -1609,7 +1610,8 @@ public class GameOrchestrator
                                 JoinInfo = new S2C_RaceStarted.GameJoinInfo
                                 {
                                     RaceServerIpAddress = gameAddress,
-                                    JoinToken = token
+                                    JoinToken = token,
+                                    WebRtcUrl = gm.WebRtcUrl
                                 }
                             }
                     );

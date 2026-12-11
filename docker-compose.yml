@@ -83,6 +83,9 @@ services:
       GM_GAME_PORT: "${GM_GAME_PORT:-7002}"
       GM_HTTP_ENDPOINT: "http://+:7003/"
       GM_HMAC_KEYS: ${GM_HMAC_KEYS:?set GM_HMAC_KEYS in .env}
+      GM_WEBRTC_ENABLED: ${GM_WEBRTC_ENABLED:-false}
+      GM_WEBRTC_ALLOWED_ORIGINS: ${GM_WEBRTC_ALLOWED_ORIGINS:-}
+      GM_WEBRTC_ICE_SERVERS: ${GM_WEBRTC_ICE_SERVERS:-}
       # Where a finished race is reported. The lobby is the only party that knows which
       # account each slot belongs to, so the GM hands it the result and the lobby forwards it
       # to the archive. Unset, races are played but never rated.
@@ -120,6 +123,8 @@ services:
       # Where players reach it. The lobby reaches the GM as `game-master`, which only resolves
       # on this network; players are told (and the lobby resolves for them) the public name.
       GM_PUBLIC_ADDRESS: "game-master=${GM_PUBLIC_HOST:-localhost}:${GM_GAME_PORT:-7002}"
+      # Optional HTTPS signaling URL for this GM, proxied to its /webrtc/offer endpoint.
+      GM_WEBRTC_URLS: "game-master=${GM_WEBRTC_URL:-}"
       # Verifies /race-ended from the game master.
       GM_HMAC_KEYS: ${GM_HMAC_KEYS:?set GM_HMAC_KEYS in .env}
       HMAC_KEY_ID: ${GM_KEY_ID:-primary}

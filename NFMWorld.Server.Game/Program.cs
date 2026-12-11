@@ -28,9 +28,54 @@ var knownKeys = HmacAuth.ParseKnownKeys(keysConfig);
 if (knownKeys.Count == 0)
     Logging.Info("[GameMaster] WARNING: no HMAC keys configured.");
 
+var webrtcOptions = WebRtcOptions.FromEnvironment();
+WebRtcServerTransport? webrtcTransport = null;
+
+if (webrtcOptions.EnabledRequested)
+{
+    if (!webrtcOptions.Enabled)
+    {
+        Logging.Error($"[GameMaster] Refusing to start: {webrtcOptions.DisabledReason}");
+        Environment.Exit(1);
+
+        return;
+    }
+
+    webrtcTransport = WebRtcServerTransport.TryCreate(webrtcOptions, out var webrtcError);
+
+    if (webrtcTransport is null)
+    {
+        Logging.Error($"[GameMaster] Refusing to start with WebRTC enabled but libdatachannel unavailable: {webrtcError}");
+        Environment.Exit(1);
+
+        return;
+    }
+}
+else
+{
+    Logging.Info(webrtcOptions.DisabledReason is { } disabledReason
+        ? $"[GameMaster] WebRTC signaling disabled: {disabledReason}"
+        : "[GameMaster] WebRTC signaling disabled (set GM_WEBRTC_ENABLED=true and GM_WEBRTC_ALLOWED_ORIGINS to enable).");
+}
+
 ENet.Library.Initialize();
-var transport = new ENetMultiplayerServerTransport(gamePort);
+
+var enetTransport = new ENetMultiplayerServerTransport(gamePort);
+IMultiplayerServerTransport transport = new MixedMultiplayerServerTransport(enetTransport, webrtcTransport);
 var orchestrator = new RaceOrchestrator(transport);
+
+if (webrtcTransport is not null)
+{
+    // Mandatory in production: signaling peers are only allocated for tokens this
+    // orchestrator issued. Installed here, before the HTTP listener accepts any offer.
+    webrtcTransport.SetJoinTokenValidator(orchestrator.IsJoinTokenValid);
+    Logging
+        .Info(
+            $"[GameMaster] WebRTC signaling enabled (maxPeers={webrtcOptions.MaxPeers}, perToken={webrtcOptions.MaxPeersPerToken}, origins={(webrtcOptions.AllowAnyOrigin ? "*" : webrtcOptions.AllowedOrigins.Count.ToString())}, iceServers={webrtcOptions.IceServers.Length})."
+        );
+}
+
+var webrtcSignaling = new WebRtcSignalingHandler(webrtcTransport, webrtcOptions, orchestrator.IsJoinTokenValid);
 orchestrator.Start();
 
 // ── HTTP server (System.Net.HttpListener) ───────────────────────────
@@ -96,7 +141,7 @@ try
     while (!cts.IsCancellationRequested)
     {
         var ctx = await http.GetContextAsync().WaitAsync(cts.Token);
-        _ = Task.Run(() => HandleRequestAsync(ctx, orchestrator, knownKeys, contentClient, cts.Token));
+        _ = Task.Run(() => HandleRequestAsync(ctx, orchestrator, knownKeys, contentClient, webrtcSignaling, cts.Token));
     }
 }
 catch (OperationCanceledException)
@@ -106,6 +151,7 @@ catch (OperationCanceledException)
 http.Stop();
 orchestrator.Stop();
 orchestrator.Dispose();
+(transport as IDisposable)?.Dispose();
 ENet.Library.Deinitialize();
 
 return;
@@ -117,6 +163,7 @@ static async Task HandleRequestAsync(
     RaceOrchestrator orchestrator,
     IReadOnlyDictionary<string, byte[]> knownKeys,
     ArchiveContentClient contentClient,
+    WebRtcSignalingHandler webrtcSignaling,
     CancellationToken ct
 )
 {
@@ -138,6 +185,20 @@ static async Task HandleRequestAsync(
 
         return;
     }
+
+    // Browser WebRTC signaling comes before the protocol-version header and HMAC checks
+    // below: a browser fetch carries neither the game build header nor shared keys. The
+    // origin allow-list and the per-race join token in the body gate this endpoint
+    // instead (see WebRtcSignalingHandler); the token is validated against the
+    // orchestrator before any peer is allocated and is never logged.
+
+    if (req.Url!.LocalPath == "/webrtc/offer")
+    {
+        await webrtcSignaling.HandleAsync(ctx, ct);
+
+        return;
+    }
+
 
     // The wire version is part of the request, not the body: a mismatch has to be decided
     // before the body is deserialized with a layout from another revision.

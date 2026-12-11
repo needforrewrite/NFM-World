@@ -5,8 +5,9 @@ using NFMWorldLibrary.Multiplayer;
 namespace NFMWorld.Gameplay;
 
 /// <summary>
-/// Opens the lobby phase. Shared by the menu and the <c>connect</c> command so the browser
-/// guard and transport initialisation exist in one place.
+/// Opens the lobby phase. Shared by the menu and the connect command so transport
+/// initialisation exists in one place, and so the browser build opens the same lobby
+/// over its WebSocket transport as the desktop does.
 /// </summary>
 public static class LobbyConnection
 {
@@ -24,15 +25,6 @@ public static class LobbyConnection
 
     public static bool TryOpen(string host, ushort port, bool insecure, out string error)
     {
-        // The browser has no UDP sockets, so the ENet race transport cannot work there.
-
-        if (OperatingSystem.IsBrowser())
-        {
-            error = "Multiplayer is not available in the browser build.";
-
-            return false;
-        }
-
         if (!GameSparker.AccountManager.LoggedIn)
         {
             if (GameSparker.CurrentPhase is MainMenuPhase menu)
@@ -48,7 +40,10 @@ public static class LobbyConnection
             return false;
         }
 
-        ENetMultiplayer.Init();
+        // ENet is a native UDP transport the browser cannot host; there the race joins the
+        // Game Master over WebRTC instead (see LobbyPhase.StartRaceCore).
+        if (!OperatingSystem.IsBrowser())
+            ENetMultiplayer.Init();
         GameSparker.PushPhase(new LobbyPhase(new WebSocketMultiplayerClientTransport(host, port, insecure)));
         error = "";
 

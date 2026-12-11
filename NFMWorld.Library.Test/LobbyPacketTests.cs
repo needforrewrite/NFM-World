@@ -123,7 +123,8 @@ public class LobbyPacketTests
                     new CompactIpAddress(System.Net.IPAddress.Parse("203.0.113.7").GetAddressBytes()),
                     7777
                 ),
-                JoinToken = Guid.NewGuid()
+                JoinToken = Guid.NewGuid(),
+                WebRtcUrl = "https://gm.example.com/webrtc?race=1"
             }
         };
 
@@ -137,6 +138,35 @@ public class LobbyPacketTests
         // was sent to 0.0.0.0. It has to survive as the actual endpoint.
         Assert.AreEqual("203.0.113.7", ((System.Net.IPAddress)received.JoinInfo.RaceServerIpAddress.Address).ToString());
         Assert.AreEqual(7777, received.JoinInfo.RaceServerIpAddress.Port);
+        Assert.AreEqual("https://gm.example.com/webrtc?race=1", received.JoinInfo.WebRtcUrl);
+    }
+
+    [TestMethod]
+    public void RaceStarted_WithoutWebRtcUrl_RoundTripsAsNull()
+    {
+        var sent = new S2C_RaceStarted
+        {
+            MatchGameplayInfo = new MatchGameplayInfo
+            {
+                StageName = "nfmm/road",
+                Gamemode = DefaultGamemodes.PvP,
+                Parameters = [],
+                Players = new Dictionary<byte, ServerSidePlayerInfo>()
+            },
+            State = SessionState.WaitingToLoad,
+            JoinInfo = new S2C_RaceStarted.GameJoinInfo
+            {
+                RaceServerIpAddress = new IpAndPort(
+                    new CompactIpAddress(System.Net.IPAddress.Parse("203.0.113.7").GetAddressBytes()),
+                    7777
+                ),
+                JoinToken = Guid.NewGuid()
+            }
+        };
+
+        var received = RoundTrip(sent, -6);
+
+        Assert.IsNull(received.JoinInfo.WebRtcUrl);
     }
 
     [TestMethod]

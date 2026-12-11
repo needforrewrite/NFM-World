@@ -58,3 +58,6 @@
 [submodule "SharedMemory"]
 	path = SharedMemory
 	url = https://github.com/justinstenning/SharedMemory
+[submodule "Maxine.DataChannel"]
+	path = Maxine.DataChannel
+	url = https://github.com/uwx/Maxine.DataChannel

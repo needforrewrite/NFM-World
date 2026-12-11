@@ -609,14 +609,34 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
 
     private void StartRaceCore(S2C_RaceStarted raceStarted)
     {
+#if WEB_AUDIO
+        // No UDP sockets in the browser: join the Game Master over WebRTC instead.
+        var webRtcUrl = raceStarted.JoinInfo.WebRtcUrl;
+
+        if (!IsValidWebRtcUrl(webRtcUrl))
+        {
+            Logging.Warning("The race server did not provide a usable browser connection address.");
+            SetStatus("This race cannot be joined from the browser: the server gave no WebRTC address.");
+
+            return;
+        }
+
+#endif
+
         CloseCarPicker();
         _racedThisSession = true;
 
         // A NEW transport to the Game Master for in-game traffic. The lobby transport stays
         // alive, so exiting the race returns to this lobby.
+#if WEB_AUDIO
+        IMultiplayerClientTransport gameTransport =
+            new BrowserWebRtcClientTransport(webRtcUrl!, raceStarted.JoinInfo.JoinToken);
+#else
         var gameAddr = raceStarted.JoinInfo.RaceServerIpAddress;
         var ipString = ((System.Net.IPAddress)gameAddr.Address).ToString();
-        var gameTransport = new ENetMultiplayerClientTransport(ipString, gameAddr.Port);
+        IMultiplayerClientTransport gameTransport =
+            new ENetMultiplayerClientTransport(ipString, gameAddr.Port);
+#endif
 
         var session = raceStarted.MatchGameplayInfo;
         // Slot order, not dictionary enumeration order: the gamemode indexes players by array
@@ -658,6 +678,21 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         };
         GameSparker.PushPhase(phase, PhaseManager.Groups.Event);
     }
+
+#if WEB_AUDIO
+    // The signaling POST carries the join token: absolute HTTPS, or HTTP to loopback only.
+    private static bool IsValidWebRtcUrl(string? url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            return false;
+
+        if (uri.Scheme == Uri.UriSchemeHttps)
+            return true;
+
+        return uri.Scheme == Uri.UriSchemeHttp
+               && LobbyConnection.IsLocal(uri.Host);
+    }
+#endif
 
     // ── State publication ──────────────────────────────────────────
 

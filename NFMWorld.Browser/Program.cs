@@ -449,4 +449,26 @@ public static partial class Program
         if (_game is not null)
             GameSparker.ClearTouchActions();
     }
+
+    // The page's WebRTC peer reports outside any game frame (its events fire between
+    // animation frames), so these only hand the packet, the drop, or the drain signal to
+    // the transport the game is driving; all game-visible state changes happen there.
+
+    [JSExport]
+    public static void WebRtcMessage(int id, bool reliable, byte[] data)
+    {
+        NFMWorld.Gameplay.BrowserWebRtcClientTransport.DispatchMessage(id, reliable, data);
+    }
+
+    [JSExport]
+    public static void WebRtcClosed(int id, string error)
+    {
+        NFMWorld.Gameplay.BrowserWebRtcClientTransport.DispatchClosed(id, error);
+    }
+
+    [JSExport]
+    public static void WebRtcDrain(int id)
+    {
+        NFMWorld.Gameplay.BrowserWebRtcClientTransport.DispatchDrain(id);
+    }
 }

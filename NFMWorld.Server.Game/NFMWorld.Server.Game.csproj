@@ -11,6 +11,7 @@
     <ItemGroup>
         <ProjectReference Include="..\NFMWorld.Multiplayer.Base\NFMWorld.Multiplayer.Base.csproj"/>
         <ProjectReference Include="..\NFMWorld.Server.SharedMemory\NFMWorld.Server.SharedMemory.csproj"/>
+        <ProjectReference Include="..\Maxine.DataChannel\src\Maxine.DataChannel\Maxine.DataChannel.csproj"/>
     </ItemGroup>
 
     <!-- Runs the gamemodes server-side too, so it needs them in its own output. -->
