@@ -203,19 +203,102 @@ public static partial class GameSparker
     private static readonly HashSet<Key> PhaseKeys = [];
     public static MainMenuPhase MainMenuPhase;
 
+    /// <summary>
+    /// Keys held by the web touch overlay, merged into the keyboard snapshot by the host's
+    /// input pump. Same delivery as a physical key, so bindings apply unchanged.
+    /// </summary>
+    public static readonly HashSet<Key> TouchPressedKeys = [];
+
+    /// <summary>Holds or releases the key bound to a named action (<see cref="SettingsMenu.KeyBindings"/> property name).</summary>
+    public static void SetTouchAction(string action, bool down)
+    {
+        var bindings = SettingsMenu.Bindings;
+        var key = bindings.KeyboardBindingFor(action);
+
+        if (key == Key.None)
+        {
+            var pad = bindings.PadBindingFor(action);
+
+            if (pad == GamepadInput.None)
+                return;
+            key = SettingsMenu.KeyBindings.PadVirtualKey(pad);
+        }
+
+        if (down)
+            TouchPressedKeys.Add(key);
+        else
+            TouchPressedKeys.Remove(key);
+    }
+
+    /// <summary>Releases every touch-held key (page blur/hide).</summary>
+    public static void ClearTouchActions() => TouchPressedKeys.Clear();
+
+    /// <summary>
+    /// Set by the host around a d-pad dispatch (<see cref="KeyPressed"/>/<see cref="KeyRepeated"/>).
+    /// Pad navigation falls back to focus movement on screens whose phase leaves arrows to the UI
+    /// (the lobby has no key handling of its own), without changing physical-keyboard behaviour.
+    /// </summary>
+    public static bool PadNavigationDispatch;
+
+    private static readonly KeyboardNavigation PadNavigation = new();
+
+    private static void PadNavigateFallback(Key key, bool imguiWantsKeyboard)
+    {
+        if (!PadNavigationDispatch || imguiWantsKeyboard || MessageWindow.IsOpen)
+            return;
+        if (key is not (Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Space))
+            return;
+
+        var type = CurrentPhase.GetType();
+        var handlesKeys =
+            type.GetMethod(nameof(KeyPressed), [typeof(Key), typeof(bool), typeof(Keys)])?.DeclaringType != typeof(BasePhase)
+            || type.GetMethod(nameof(KeyRepeated), [typeof(Key), typeof(bool), typeof(Keys)])?.DeclaringType
+            != typeof(BasePhase);
+        var freePlayPanel = CurrentPhase is StageSelectPhase { FreePlayPanelOpen: true };
+
+        // Phases that handle keys themselves (main menu, garage, race, stage select) already
+        // acted on this press; focus movement after them only steals focus — in the garage it
+        // lands on the category strip and the next Right changes category instead of car. The
+        // free-play rules panel is the exception: its phase ignores arrows, so focus must move.
+        if (handlesKeys && !freePlayPanel)
+            return;
+
+        // Enter activates through the fallback only where the phase didn't already: a phase with
+        // no key handling (the lobby), or the rules panel with focus on a control other than
+        // RACE (the phase starts the race itself from RACE, or with nothing focused).
+        if (key is Key.Enter or Key.Space
+            && freePlayPanel
+            && (FocusManager.FocusedNode is not Component focusedNode
+                || focusedNode.Name is null or NFMWorld.UI.Routes.FreePlaySetupView.StartButtonName))
+            return;
+
+        if (UiRenderer?.ActiveRoot is { } root)
+            PadNavigation.HandleKey(root, key);
+    }
+
     public static void KeyPressed(Key key, Keys keys, bool imguiWantsKeyboard)
     {
         DebugKeyStates[key] = true;
 
         if (devConsole.IsOpen())
         {
-            if (key == SettingsMenu.Bindings.ToggleDevConsole || key == Key.Escape)
+            if (SettingsMenu.KeyBindings.KeyMatches(
+                key,
+                SettingsMenu.Bindings.ToggleDevConsole,
+                SettingsMenu.Bindings.PadToggleDevConsole
+            )
+                || key == Key.Escape)
                 devConsole.Toggle();
 
             return;
         }
 
-        if (MessageWindow.IsOpen && key == SettingsMenu.Bindings.ToggleDevConsole)
+        if (MessageWindow.IsOpen
+            && SettingsMenu.KeyBindings.KeyMatches(
+                key,
+                SettingsMenu.Bindings.ToggleDevConsole,
+                SettingsMenu.Bindings.PadToggleDevConsole
+            ))
         {
             devConsole.Toggle();
 
@@ -258,7 +341,7 @@ public static partial class GameSparker
         // Global so the toggle works in menus too; a focused text field owns its keys.
         if (!imguiWantsKeyboard
             && FocusManager.FocusedNode is not TextInput
-            && key == bindings.ToggleMusic)
+            && SettingsMenu.KeyBindings.KeyMatches(key, bindings.ToggleMusic, bindings.PadToggleMusic))
             SettingsMenu.ToggleMusicMute();
 
         if (TryOpenDevConsole(key))
@@ -273,12 +356,18 @@ public static partial class GameSparker
 
         PhaseKeys.Add(key);
         CurrentPhase.KeyPressed(key, imguiWantsKeyboard, keys);
+        PadNavigateFallback(key, imguiWantsKeyboard);
     }
 
 #if !NFMW_PREVIEW
     private static bool TryOpenDevConsole(Key key)
     {
-        if (key != SettingsMenu.Bindings.ToggleDevConsole || FocusManager.FocusedNode is TextInput or TextArea)
+        if (!SettingsMenu.KeyBindings.KeyMatches(
+            key,
+            SettingsMenu.Bindings.ToggleDevConsole,
+            SettingsMenu.Bindings.PadToggleDevConsole
+        )
+            || FocusManager.FocusedNode is TextInput or TextArea)
             return false;
 
         devConsole.Toggle();
@@ -334,6 +423,7 @@ public static partial class GameSparker
                 menu.NavigationKeyRepeated(key);
 #endif
             CurrentPhase.KeyRepeated(key, false, keys);
+            PadNavigateFallback(key, imguiWantsKeyboard);
         }
 
         // SDL reports a held key as repeated key events only, so without this a focused

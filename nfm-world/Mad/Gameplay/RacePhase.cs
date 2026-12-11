@@ -1012,14 +1012,19 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         if (IsPaused)
             return;
 
-        if (key != Key.None && key == SettingsMenu.Bindings.ToggleHud)
+        if (key != Key.None
+            && SettingsMenu.KeyBindings.KeyMatches(
+                key,
+                SettingsMenu.Bindings.ToggleHud,
+                SettingsMenu.Bindings.PadToggleHud
+            ))
         {
             _hudVisible.Value = !_hudVisible.Value;
 
             return;
         }
 
-        if (key == SettingsMenu.Bindings.CycleView)
+        if (SettingsMenu.KeyBindings.KeyMatches(key, SettingsMenu.Bindings.CycleView, SettingsMenu.Bindings.PadCycleView))
         {
             _cameraDirector.CycleViewMode();
             _input.SetFreelook(_cameraDirector.CurrentViewMode == RaceCameraDirector.ViewMode.Freelook, ClientCar?.Control);
@@ -1029,13 +1034,17 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
 
         if (WatchingPlayers)
         {
-            if (key == SettingsMenu.Bindings.ToggleArrace)
+            if (SettingsMenu.KeyBindings.KeyMatches(
+                key,
+                SettingsMenu.Bindings.ToggleArrace,
+                SettingsMenu.Bindings.PadToggleArrace
+            ))
                 return;
             var slots = SettingsMenu.Bindings.LockSlots;
 
             for (var slot = 0; slot < slots.Length; slot++)
             {
-                if (key != slots[slot])
+                if (!SettingsMenu.KeyBindings.KeyMatches(key, slots[slot], SettingsMenu.Bindings.PadLockSlots[slot]))
                     continue;
                 var target = SpectateTargetAt(slot);
 
@@ -1092,9 +1101,10 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             return;
         }
 
-        _input.RefreshCamera(GameSparker.Game.IsActive ? keys : default, control);
+        var pad = GameSparker.Game.IsActive ? NFMWorld.Platform.SDL3.SdlWindow.GetGamepadState() : default;
+        _input.RefreshCamera(GameSparker.Game.IsActive ? keys : default, control, pad);
         if (!watchingPlayers)
-            _input.Refresh(in keys, control, car?.CarPhysics.Mtouch == false);
+            _input.Refresh(in keys, control, car?.CarPhysics.Mtouch == false, pad);
     }
 
     public override void KeyReleased(Key key, bool imguiWantsKeyboard, in Keys keys)

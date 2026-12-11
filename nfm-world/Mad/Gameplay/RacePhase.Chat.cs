@@ -37,7 +37,13 @@ public partial class RacePhase
             return false;
         }
 
-        if (key == Key.None || key != SettingsMenu.Bindings.OpenChat || FocusManager.FocusedNode is TextInput or TextArea)
+        if (key == Key.None
+            || !SettingsMenu.KeyBindings.KeyMatches(
+                key,
+                SettingsMenu.Bindings.OpenChat,
+                SettingsMenu.Bindings.PadOpenChat
+            )
+            || FocusManager.FocusedNode is TextInput or TextArea)
             return false;
         _input.Reset(ClientCar?.Control);
         _chat.Open.Value = true;

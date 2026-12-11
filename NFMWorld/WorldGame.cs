@@ -501,6 +501,10 @@ public partial class WorldGame : IDisposable, IGameHost
     internal static double LastAsyncTime;
     internal static int LastTickCount;
     private Keys _oldKeyState;
+    private readonly HashSet<Key> _virtualPrevKeys = [];
+    private readonly Dictionary<Key, (long HeldSince, long LastRepeat)> _virtualHeld = [];
+    private readonly HashSet<Key> _virtualKeys = [];
+    private readonly HashSet<Key> _padNavKeys = [];
     private MouseButtons _oldMouseState;
     private Int2 _oldMousePosition;
     private readonly NFMWorld.Reactor.MouseCursorState _mouseCursor = new();
@@ -1193,11 +1197,56 @@ public partial class WorldGame : IDisposable, IGameHost
         var keys = SdlWindow.GetKeyboardState();
         var imguiWantsKeyboard = ImguiWantsKeyboard;
 
+        // Gamepad and touch deliver through the same key edges as the keyboard: bound pad
+        // inputs resolve to their action's key (or a pad-virtual key when unbound on the
+        // keyboard), plus a fixed menu mapping (d-pad/stick to arrows, A to Enter, B to
+        // Escape) so menus are pad-navigable with any binding set.
+        var virtualKeys = _virtualKeys;
+        virtualKeys.Clear();
+        virtualKeys.UnionWith(GameSparker.TouchPressedKeys);
+        var pad = SdlWindow.GetGamepadState();
+        SettingsMenu.Bindings.CollectPadKeys(pad, virtualKeys);
+        _padNavKeys.Clear();
+
+        // The fixed mapping is menu-only: in an unpaused race South/East are the player's
+        // Handbrake/AerialStrafe bindings, and delivering Enter/Escape there would pause the
+        // race. Where it does fire it replaces that input's bound delivery for the frame, so
+        // South is Enter xor Handbrake's Space, never both on the same press.
+        if (pad.IsConnected && GameSparker.CurrentPhase is not RacePhase { IsPaused: false })
+        {
+            void Fixed(GamepadInput input, Key key)
+            {
+                if (!pad.IsPressed(input))
+                    return;
+                foreach (var boundKey in SettingsMenu.Bindings.KeysForPadInput(input))
+                    virtualKeys.Remove(boundKey);
+                virtualKeys.Add(key);
+                _padNavKeys.Add(key);
+            }
+
+            Fixed(GamepadInput.DPadUp, Key.Up);
+            Fixed(GamepadInput.DPadDown, Key.Down);
+            Fixed(GamepadInput.DPadLeft, Key.Left);
+            Fixed(GamepadInput.DPadRight, Key.Right);
+            Fixed(GamepadInput.South, Key.Enter);
+            Fixed(GamepadInput.East, Key.Escape);
+        }
+
+        // Real keys merge into the snapshot every consumer polls; pad-virtual keys (>= 0x100000)
+        // stay out of the Keys bitfield and travel on the edge events alone.
+        var merged = keys;
+
+        foreach (var virtualKey in virtualKeys)
+        {
+            if ((uint)virtualKey <= 0xFE)
+                merged |= virtualKey;
+        }
+
         foreach (var key in AllKeys)
         {
             if (keys[key] && !_oldKeyState[key])
             {
-                GameSparker.KeyPressed(key, keys, imguiWantsKeyboard);
+                GameSparker.KeyPressed(key, merged, imguiWantsKeyboard);
 
                 if (key == Key.F9 && !GameSparker.devConsole.IsOpen() && !imguiWantsKeyboard)
                 {
@@ -1208,18 +1257,75 @@ public partial class WorldGame : IDisposable, IGameHost
             }
             else if (!keys[key] && _oldKeyState[key])
             {
-                GameSparker.KeyReleased(key, keys, imguiWantsKeyboard);
+                GameSparker.KeyReleased(key, merged, imguiWantsKeyboard);
             }
         }
 
-        // Update saved state.
+        // Update saved state. Physical only: virtual keys are diffed against their own set
+        // below, and folding them in here would read as phantom keyboard releases next frame.
         _oldKeyState = keys;
+
+        var now = Stopwatch.GetTimestamp();
+
+        foreach (var key in virtualKeys)
+        {
+            if (!_virtualPrevKeys.Contains(key))
+            {
+                _virtualHeld[key] = (now, now);
+
+                // The keyboard edge for the same key may have fired just above; deliver once.
+                if (!keys[key])
+                {
+                    GameSparker.PadNavigationDispatch = _padNavKeys.Contains(key);
+
+                    try
+                    {
+                        GameSparker.KeyPressed(key, merged, imguiWantsKeyboard);
+                    }
+                    finally
+                    {
+                        GameSparker.PadNavigationDispatch = false;
+                    }
+                }
+            }
+            else if (key is Key.Up or Key.Down or Key.Left or Key.Right
+                     && _virtualHeld.TryGetValue(key, out var held)
+                     && Stopwatch.GetElapsedTime(held.HeldSince).TotalSeconds >= 0.4
+                     && Stopwatch.GetElapsedTime(held.LastRepeat).TotalSeconds >= 0.12)
+            {
+                // Held pad directions repeat like held SDL keys do, for menu scrolling.
+                _virtualHeld[key] = (held.HeldSince, now);
+                GameSparker.PadNavigationDispatch = _padNavKeys.Contains(key);
+
+                try
+                {
+                    GameSparker.KeyRepeated(key, merged, imguiWantsKeyboard);
+                }
+                finally
+                {
+                    GameSparker.PadNavigationDispatch = false;
+                }
+            }
+        }
+
+        foreach (var key in _virtualPrevKeys)
+        {
+            if (virtualKeys.Contains(key))
+                continue;
+            _virtualHeld.Remove(key);
+
+            if (!keys[key])
+                GameSparker.KeyReleased(key, merged, imguiWantsKeyboard);
+        }
+
+        _virtualPrevKeys.Clear();
+        _virtualPrevKeys.UnionWith(virtualKeys);
 
         // Edge events alone can drop a key that is still held; let the phase re-assert the
         // physical state before the frame's game tick.
         GameSparker.CurrentPhase.KeyHeld(
             imguiWantsKeyboard || GameSparker.MessageWindow.IsOpen || GameSparker.UiRenderer?.ArchiveBrowserOpen == true,
-            keys
+            merged
         );
     }
 

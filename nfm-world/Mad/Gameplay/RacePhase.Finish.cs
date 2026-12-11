@@ -49,7 +49,12 @@ public partial class RacePhase
             return true;
         }
 
-        if (key != Key.Enter && key != SettingsMenu.Bindings.Enter)
+        if (key != Key.Enter
+            && !SettingsMenu.KeyBindings.KeyMatches(
+                key,
+                SettingsMenu.Bindings.Enter,
+                SettingsMenu.Bindings.PadEnter
+            ))
             return false;
         ContinueRaceFinish();
 

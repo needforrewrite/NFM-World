@@ -121,13 +121,19 @@ public static class StageSelectView
     {
         if (FocusManager.FocusedNode is TextInput or TextArea)
         {
-            if (key != Key.Escape)
-                return false;
-            ClearSearch();
-            actions.SearchChanged("");
-            FocusManager.ClearFocus();
+            if (key == Key.Escape)
+            {
+                ClearSearch();
+                actions.SearchChanged("");
+                FocusManager.ClearFocus();
 
-            return true;
+                return true;
+            }
+
+            // Up/Down have no caret job in the single-line search, so they keep navigating the
+            // list instead of being eaten by the field; Left/Right and typing stay with it.
+            if (FocusManager.FocusedNode is TextArea || key is not (Key.Up or Key.Down))
+                return false;
         }
 
         switch (key)

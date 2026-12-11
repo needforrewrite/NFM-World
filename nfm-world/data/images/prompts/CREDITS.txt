@@ -1,0 +1,7 @@
+Controller and touch prompt artwork in this folder is from Xelu's Free
+Controller & Key Prompts by Nicolae (Xelu) Berbece (Those Awesome Guys),
+released under CC0 (public domain). Source: https://thoseawesomeguys.com/prompts/
+
+Xbox Series glyphs (xbox/) are the standard-mapping labels for gamepad
+bindings; touch/ holds the positional arrows, Esc key and gesture prompts
+used by the web touch overlay. Files are renamed copies of the pack's PNGs.

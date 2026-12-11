@@ -102,6 +102,7 @@ public static class SettingsView
         Func<bool> previewActive,
         Func<bool> menuPreviewActive,
         Func<bool> stagePickerActive,
+        Action tickPadCapture,
         Action tickStagePicker,
         Func<UiState.RaceState?> menuHudPreview,
         Func<bool> hudPreviewActive
@@ -125,6 +126,7 @@ public static class SettingsView
         protected override void GameTick()
         {
             base.GameTick();
+            tickPadCapture();
             tickStagePicker();
         }
 
@@ -232,6 +234,43 @@ public static class SettingsView
         var config = new Signal<SettingsSnapshot?>(SettingsMenu.GetCurrentSnapshot());
         var options = new Signal<AvailableOptions?>(SettingsMenu.GetAvailableOptions());
         var capturing = new Signal<string?>(null);
+        var padCaptureBaseline = new HashSet<GamepadInput>();
+
+        void TickPadCapture()
+        {
+            if (capturing.Value is not { } cap || !cap.StartsWith("pad:", StringComparison.Ordinal))
+                return;
+            var state = NFMWorld.Platform.SDL3.SdlWindow.GetGamepadState();
+
+            if (!state.IsConnected)
+                return;
+
+            foreach (var input in GamepadInputExtensions.All)
+            {
+                if (state.IsPressed(input) && !padCaptureBaseline.Contains(input))
+                {
+                    capturing.Value = null;
+                    Set("gamepadBinding", (int)input, cap["pad:".Length..]);
+
+                    return;
+                }
+            }
+        }
+
+        void StartPadCapture(string action)
+        {
+            padCaptureBaseline.Clear();
+            var state = NFMWorld.Platform.SDL3.SdlWindow.GetGamepadState();
+
+            foreach (var input in GamepadInputExtensions.All)
+            {
+                if (state.IsPressed(input))
+                    padCaptureBaseline.Add(input);
+            }
+
+            capturing.Value = "pad:" + action;
+        }
+
         var confirm = new Signal<(string Title, string Message, Action OnConfirm)?>(null);
         var restartRequired = new Signal<bool>(false);
         var cameraPreview = new Signal<bool>(false);
@@ -297,6 +336,15 @@ public static class SettingsView
         {
             if (stagePicker.Value is { } picker)
                 return picker.HandleKey(key);
+
+
+            if (capturing.Value is { } padCapture && padCapture.StartsWith("pad:", StringComparison.Ordinal))
+            {
+                if (key == Key.Escape)
+                    capturing.Value = null;
+
+                return true;
+            }
 
             if (capturing.Value is { } action)
             {
@@ -449,9 +497,10 @@ public static class SettingsView
                             config,
                             capturing,
                             Set,
+                            StartPadCapture,
                             () => ConfirmReset(
                                 "Reset Key Bindings",
-                                "Are you sure you want to reset all keyboard bindings to their defaults?",
+                                "Are you sure you want to reset all keyboard and gamepad bindings to their defaults?",
                                 SettingsMenu.ResetKeyBindingDefaults
                             )
                         ),
@@ -510,6 +559,7 @@ public static class SettingsView
             () => cameraPreview.Value || hudPreview.Value,
             () => menuPreview.Value,
             () => stagePicker.Value is not null,
+            TickPadCapture,
             () => stagePicker.Value?.Tick(),
             () => menuPreviewAvailable && hudPreview.Value ? previewData : null,
             () => hudPreview.Value
@@ -1691,10 +1741,11 @@ public static class SettingsView
         Signal<SettingsSnapshot?> config,
         Signal<string?> capturing,
         Action<string, object?, string?> set,
+        Action<string> startPadCapture,
         Action onReset
     )
         => Content(
-            Section("Key Bindings"),
+            Section("Key & Gamepad Bindings"),
             ResetLink("Reset Key Bindings to Defaults", onReset),
             Divider(),
             Sx.For(
@@ -1706,7 +1757,8 @@ public static class SettingsView
                         () => capturing.Value == binding.Action,
                         () => capturing.Value == binding.Action ? "Press any key..." : KeyCodeToName(binding.KeyCode),
                         () => capturing.Value = binding.Action
-                    )
+                    ),
+                    PadCapturingButton(binding, capturing, startPadCapture)
                 )
             ),
             Sx.Show(
@@ -1718,10 +1770,112 @@ public static class SettingsView
                         horizontalAlignment: TextHorizontalAlignment.Center
                     ),
                     layout: () => Sx.Styles(marginTop: 10),
-                    text: () => "Press any key to bind, or ESC to cancel..."
+                    text: () => capturing.Value?.StartsWith("pad:", StringComparison.Ordinal) == true
+                        ? "Press any gamepad button or stick direction, or ESC to cancel..."
+                        : "Press any key to bind, or ESC to cancel..."
                 )
             )
         );
+
+    private static readonly Dictionary<string, IImage?> PromptImages = [];
+
+    private static IImage? PadPromptImage(int gamepadCode)
+    {
+        var path = (GamepadInput)gamepadCode switch
+        {
+            GamepadInput.South => "data/images/prompts/xbox/a.png",
+            GamepadInput.East => "data/images/prompts/xbox/b.png",
+            GamepadInput.West => "data/images/prompts/xbox/x.png",
+            GamepadInput.North => "data/images/prompts/xbox/y.png",
+            GamepadInput.Back => "data/images/prompts/xbox/view.png",
+            GamepadInput.Start => "data/images/prompts/xbox/menu.png",
+            GamepadInput.LeftStick => "data/images/prompts/xbox/left-stick-click.png",
+            GamepadInput.RightStick => "data/images/prompts/xbox/right-stick-click.png",
+            GamepadInput.LeftShoulder => "data/images/prompts/xbox/lb.png",
+            GamepadInput.RightShoulder => "data/images/prompts/xbox/rb.png",
+            GamepadInput.DPadUp => "data/images/prompts/xbox/dpad-up.png",
+            GamepadInput.DPadDown => "data/images/prompts/xbox/dpad-down.png",
+            GamepadInput.DPadLeft => "data/images/prompts/xbox/dpad-left.png",
+            GamepadInput.DPadRight => "data/images/prompts/xbox/dpad-right.png",
+            GamepadInput.LeftStickLeft or GamepadInput.LeftStickRight or GamepadInput.LeftStickUp or GamepadInput.LeftStickDown => "data/images/prompts/xbox/left-stick.png",
+            GamepadInput.RightStickLeft or GamepadInput.RightStickRight or GamepadInput.RightStickUp or GamepadInput.RightStickDown => "data/images/prompts/xbox/right-stick.png",
+            GamepadInput.LeftTrigger => "data/images/prompts/xbox/lt.png",
+            GamepadInput.RightTrigger => "data/images/prompts/xbox/rt.png",
+            _ => null,
+        };
+
+        if (path is null)
+            return null;
+        if (!PromptImages.TryGetValue(path, out var image))
+            PromptImages[path] = image = HudImages.TryLoad(path);
+
+        return image;
+    }
+
+    private static Node PadCapturingButton(KeyBindingData binding, Signal<string?> capturing, Action<string> startPadCapture)
+    {
+        var focused = new Signal<bool>(false);
+        var captureKey = "pad:" + binding.Action;
+        var image = PadPromptImage(binding.GamepadCode);
+        var hovered = new Signal<bool>(false);
+
+        var node = Sx.View(
+            name: () => $"Settings pad binding {binding.Action}",
+            style: () => Sx.Styles(
+                flexDirection: FlexDirection.Row,
+                alignItems: Align.Center,
+                justifyContent: Justify.Center,
+                gapColumn: 6,
+                minWidth: 150,
+                paddingTop: 8,
+                paddingBottom: 8,
+                paddingLeft: 12,
+                paddingRight: 12,
+                borderRadius: 6,
+                borderTop: 1,
+                borderBottom: 1,
+                borderLeft: 1,
+                borderRight: 1,
+                backgroundColor: capturing.Value == captureKey ? Theme.AccentSoft : hovered.Value ? Theme.SurfaceHover : Theme
+                    .Surface,
+                borderColor: focused.Value ? Blue : Theme.SurfaceBorder
+            ),
+            onmousedown: e =>
+            {
+                e.StopPropagation();
+                startPadCapture(binding.Action);
+            },
+            onmouseenter: _ => hovered.Value = true,
+            onmouseleave: _ => hovered.Value = false,
+            children:
+            [
+                image is null
+                    ? null
+                : new NFMWorld.DriverInterface.UI.Image
+                {
+                    ImageData = image,
+                    Styles = Sx.Styles(width: 24, aspectRatio: 1f, flexShrink: 0)
+                    },
+                Sx.Text(
+                    style: () => Sx.TextStyles(fontSize: 13, foregroundColor: TextBlue),
+                    text: () => capturing.Value == captureKey ? "Press pad..." : binding.GamepadName
+                )
+            ]
+        );
+
+        return KeyboardNavigation.Bind(
+            node,
+            key =>
+            {
+                if (key is not (Key.Enter or Key.Space))
+                    return false;
+                startPadCapture(binding.Action);
+
+                return true;
+            },
+            value => focused.Value = value
+        );
+    }
 
     // ── Primitives ────────────────────────────────────────────────────
 
