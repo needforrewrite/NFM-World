@@ -1,5 +1,4 @@
 ﻿using System.Diagnostics.CodeAnalysis;
-using System.Runtime.InteropServices;
 using NFMWorld.Graphics;
 using NFMWorld.Shaders;
 using NFMWorldLibrary;
@@ -65,83 +64,11 @@ public class Lighting
 
     public Camera? CascadeLightCamera;
 
-    /// <summary>
-    /// Sets the shadow-related uniforms shared by every shader that samples the cascade shadow
-    /// maps, resolving each by name against <paramref name="reflection"/> the same way the
-    /// generated <c>*EffectParameters</c> types do (see <c>Shaders/Parameters.cs</c>'s doc comment).
-    /// </summary>
-    public void SetShadowMapParameters(ICommandBuffer cb, ShaderReflection reflection)
+    // Sets the shadow-related uniforms shared by every shader that samples the cascade shadow
+    // maps, using the slots in parameters, resolved once per shader program at
+    // Effects.Initialize (see ShadowMapParameters below) rather than by name here per draw.
+    internal void SetShadowMapParameters(ICommandBuffer cb, ShadowMapParameters parameters)
     {
-        int SlotOf(string name)
-        {
-            foreach (var uniform in reflection.Uniforms)
-            {
-                if (uniform.Name == name)
-                    return uniform.Offset;
-            }
-
-            return -1;
-        }
-
-        int TextureSlotOf(string name)
-        {
-            foreach (var texture in reflection.Textures)
-            {
-                if (texture.Name == name)
-                    return texture.Slot;
-            }
-
-            return -1;
-        }
-
-        void SetShadowMapTexture(string name, IRenderTarget? shadowMap)
-        {
-            var slot = TextureSlotOf(name);
-
-            if (slot < 0 || shadowMap is null)
-                return;
-            cb.SetShaderResource(slot, shadowMap.ColorTexture, Effects.ShadowMapSampler);
-        }
-
-        void SetMatrix(string name, Matrix m)
-        {
-            var slot = SlotOf(name);
-
-            if (slot < 0)
-                return;
-            Span<float> v =
-            [
-                m.M11, m.M12, m.M13, m.M14,
-                m.M21, m.M22, m.M23, m.M24,
-                m.M31, m.M32, m.M33, m.M34,
-                m.M41, m.M42, m.M43, m.M44,
-            ];
-            cb.SetUniform(slot, MemoryMarshal.AsBytes(v));
-        }
-
-        // SetUniform copies raw bytes straight into the Effect parameter's value storage with no
-        // type conversion, so the span's element type has to match the shader's declared type -
-        // a float parameter written from an int lands a denormal (3 -> 4.2e-45) and reads as 0.
-        void SetFloat(string name, float value)
-        {
-            var slot = SlotOf(name);
-
-            if (slot < 0)
-                return;
-            Span<float> v = [value];
-            cb.SetUniform(slot, MemoryMarshal.AsBytes(v));
-        }
-
-        void SetFloat3(string name, Vector3 value)
-        {
-            var slot = SlotOf(name);
-
-            if (slot < 0)
-                return;
-            Span<float> v = [value.X, value.Y, value.Z];
-            cb.SetUniform(slot, MemoryMarshal.AsBytes(v));
-        }
-
         // LightViewProj is the *sampling* half of shadow mapping: the pixel shader uses it to find the
         // texel a world point occupies in the cascade, while the cascade itself was written using the
         // light camera's View and Projection *separately* (Submesh.Render's shadow branch). That split
@@ -159,42 +86,32 @@ public class Lighting
         // rather than quietly shifting every shadow in the world by a mirror.
         var flipShadowSampleV = GameSparker.GraphicsDevice.HasBottomLeftFramebufferOrigin;
 
-        Matrix ShadowSampleMatrix(Matrix lightViewProjection)
-        {
-            if (!flipShadowSampleV)
-                return lightViewProjection;
-
-            // Column 1, not row 1: the shaders use row-vector math - mul(worldPos, lightViewProj) - so
-            // the y output is the second column. This is the same convention SetUniform's matrix
-            // transpose rests on, seen from the other side.
-            lightViewProjection.M12 = -lightViewProjection.M12;
-            lightViewProjection.M22 = -lightViewProjection.M22;
-            lightViewProjection.M32 = -lightViewProjection.M32;
-            lightViewProjection.M42 = -lightViewProjection.M42;
-
-            return lightViewProjection;
-        }
-
         if (LightCameras.Count > 0)
-        {
-            SetMatrix("LightViewProj0", ShadowSampleMatrix(LightCameras[0].ViewProjectionMatrix));
-        }
-
+            SetShadowMatrix(
+                cb,
+                parameters.LightViewProj0,
+                ShadowSampleMatrix(LightCameras[0].ViewProjectionMatrix, flipShadowSampleV)
+            );
         if (LightCameras.Count > 1)
-        {
-            SetMatrix("LightViewProj1", ShadowSampleMatrix(LightCameras[1].ViewProjectionMatrix));
-        }
-
+            SetShadowMatrix(
+                cb,
+                parameters.LightViewProj1,
+                ShadowSampleMatrix(LightCameras[1].ViewProjectionMatrix, flipShadowSampleV)
+            );
         if (LightCameras.Count > 2)
-        {
-            SetMatrix("LightViewProj2", ShadowSampleMatrix(LightCameras[2].ViewProjectionMatrix));
-        }
+            SetShadowMatrix(
+                cb,
+                parameters.LightViewProj2,
+                ShadowSampleMatrix(LightCameras[2].ViewProjectionMatrix, flipShadowSampleV)
+            );
 
         // NumCascades gates shadow-map *sampling* in Mad.fxh's PS_IsShadowed. It must only be
         // non-zero when the cascade textures are actually bound - a shader sampling an unbound
         // sampler gets D3D11's zero-fill, i.e. "the shadow map is empty, everything is in shadow",
         // halving the brightness of anything inside the light frustum (PS_ApplyShadowing) and
-        // flattening the whole scene. It is declared `float` in Mad.fxh; see SetFloat.
+        // flattening the whole scene. It is declared `float` in Mad.fxh, hence
+        // FloatEffectParameter: SetUniform copies raw bytes straight into the parameter's value
+        // storage with no type conversion, so writing an int would land a denormal and read as 0.
         var usableShadowMaps = 0;
 
         for (var i = 0; i < ShadowMaps.Count && i < TotalCascades; i++)
@@ -205,15 +122,96 @@ public class Lighting
             }
         }
 
-        SetFloat("NumCascades", usableShadowMaps);
+        parameters.NumCascades.SetValue(cb, usableShadowMaps);
 
         if (ShadowMaps.Count > 0)
-            SetShadowMapTexture("ShadowMap0", ShadowMaps[0]);
+            parameters.ShadowMap0.SetValue(cb, ShadowMaps[0]?.ColorTexture, Effects.ShadowMapSampler);
         if (ShadowMaps.Count > 1)
-            SetShadowMapTexture("ShadowMap1", ShadowMaps[1]);
+            parameters.ShadowMap1.SetValue(cb, ShadowMaps[1]?.ColorTexture, Effects.ShadowMapSampler);
         if (ShadowMaps.Count > 2)
-            SetShadowMapTexture("ShadowMap2", ShadowMaps[2]);
+            parameters.ShadowMap2.SetValue(cb, ShadowMaps[2]?.ColorTexture, Effects.ShadowMapSampler);
 
-        SetFloat3("LightDirection", World.LightDirection);
+        parameters.LightDirection.SetValue(cb, World.LightDirection);
+    }
+
+    private static void SetShadowMatrix(ICommandBuffer cb, Float4x4EffectParameter parameter, Matrix matrix)
+    {
+        ReadOnlySpan<float> values =
+        [
+            matrix.M11, matrix.M12, matrix.M13, matrix.M14,
+            matrix.M21, matrix.M22, matrix.M23, matrix.M24,
+            matrix.M31, matrix.M32, matrix.M33, matrix.M34,
+            matrix.M41, matrix.M42, matrix.M43, matrix.M44
+        ];
+        parameter.SetValue(cb, values);
+    }
+
+    private static Matrix ShadowSampleMatrix(Matrix lightViewProjection, bool flipShadowSampleV)
+    {
+        if (!flipShadowSampleV)
+            return lightViewProjection;
+
+        // Column 1, not row 1: the shaders use row-vector math - mul(worldPos, lightViewProj) - so
+        // the y output is the second column. This is the same convention SetUniform's matrix
+        // transpose rests on, seen from the other side.
+        lightViewProjection.M12 = -lightViewProjection.M12;
+        lightViewProjection.M22 = -lightViewProjection.M22;
+        lightViewProjection.M32 = -lightViewProjection.M32;
+        lightViewProjection.M42 = -lightViewProjection.M42;
+
+        return lightViewProjection;
+    }
+}
+
+// Resolves the shadow uniforms and textures one shader program declares, against that
+// program's own reflection - the same slot model as the generated parameter packs (see
+// ShaderParameters.cs in the graphics abstraction). Constructed once per program at
+// Effects.Initialize and reused on every draw; the struct holds only the resolved slot
+// wrappers, never the reflection itself, so no static reference to a reflection is kept
+// and no name is scanned per draw. A slot of -1 means the program does not declare that
+// uniform or texture (or the compiler optimized it out) and every write no-ops on it.
+internal readonly struct ShadowMapParameters
+{
+    internal ShadowMapParameters(ShaderReflection reflection)
+    {
+        LightViewProj0 = new Float4x4EffectParameter(SlotOf(reflection, "LightViewProj0"));
+        LightViewProj1 = new Float4x4EffectParameter(SlotOf(reflection, "LightViewProj1"));
+        LightViewProj2 = new Float4x4EffectParameter(SlotOf(reflection, "LightViewProj2"));
+        NumCascades = new FloatEffectParameter(SlotOf(reflection, "NumCascades"));
+        LightDirection = new Float3EffectParameter(SlotOf(reflection, "LightDirection"));
+        ShadowMap0 = new TextureEffectParameter(TextureSlotOf(reflection, "ShadowMap0"));
+        ShadowMap1 = new TextureEffectParameter(TextureSlotOf(reflection, "ShadowMap1"));
+        ShadowMap2 = new TextureEffectParameter(TextureSlotOf(reflection, "ShadowMap2"));
+    }
+
+    public Float4x4EffectParameter LightViewProj0 { get; }
+    public Float4x4EffectParameter LightViewProj1 { get; }
+    public Float4x4EffectParameter LightViewProj2 { get; }
+    public FloatEffectParameter NumCascades { get; }
+    public Float3EffectParameter LightDirection { get; }
+    public TextureEffectParameter ShadowMap0 { get; }
+    public TextureEffectParameter ShadowMap1 { get; }
+    public TextureEffectParameter ShadowMap2 { get; }
+
+    private static int SlotOf(ShaderReflection reflection, string name)
+    {
+        foreach (var uniform in reflection.Uniforms)
+        {
+            if (uniform.Name == name)
+                return uniform.Offset;
+        }
+
+        return -1;
+    }
+
+    private static int TextureSlotOf(ShaderReflection reflection, string name)
+    {
+        foreach (var texture in reflection.Textures)
+        {
+            if (texture.Name == name)
+                return texture.Slot;
+        }
+
+        return -1;
     }
 }

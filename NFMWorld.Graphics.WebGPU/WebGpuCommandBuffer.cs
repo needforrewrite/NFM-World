@@ -117,7 +117,7 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
             );
         }
 
-        if (IsMatrix4x4At(pipeline, slot))
+        if (pipeline.IsMatrix4x4At(slot))
         {
             var matrix = MemoryMarshal.Read<Matrix4x4>(value);
             var transposed = Matrix4x4.Transpose(matrix);
@@ -127,17 +127,6 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
         }
 
         value.CopyTo(_uniforms.AsSpan(slot));
-    }
-
-    private static bool IsMatrix4x4At(WebGpuPipelineState pipeline, int offset)
-    {
-        foreach (var uniform in pipeline.Reflection.Uniforms)
-        {
-            if (uniform.Offset == offset)
-                return uniform.Type == Shaders.UniformType.Matrix4x4;
-        }
-
-        return false;
     }
 
     public void SetVertexBuffer(int slot, IBuffer buffer, int strideBytes, int offsetBytes = 0)

@@ -190,3 +190,28 @@ the pass. Separate unwrapped 600-frame samples averaged 3.49 ms/frame versus 3.7
 with Scene 2.06 versus 2.34 ms. Bot rosters and motion differed, so the timing is directional
 rather than a controlled speedup. The visual race capture showed the cars and HUD.
 
+### Mesh uniform submission
+
+`MeshMainSubmit` and its nested `ShadowBindings` profiler scopes time main-pass submesh
+submission and shadow binding respectively. They run once per submesh and add measurement
+overhead; scope times are not GPU execution. In one 600-frame seven-car baseline there were
+70 calls/frame: `MeshMainSubmit` 0.642 ms/frame and `ShadowBindings` 0.169 ms/frame with
+18,200 allocated bytes/frame. The scopes overlap and must not be added.
+
+The renderer resolves shadow uniform and texture slots once per shader program alongside
+the generated parameter packs (`Effects`/`ShadowMapParameters`) rather than scanning
+reflection and allocating captured local-function state per draw. It continues reading the
+live camera matrices, shadow maps and cascade count; the GL shadow-sample V flip stays per
+draw. WebGPU pipelines also preclassify reflected matrix offsets once, preserving the first
+reflected entry when offsets alias, rather than scanning every uniform for every write.
+
+In a subsequent instrumented 600-frame seven-car capture on the same adapter/stage,
+`MeshMainSubmit` averaged 0.211 ms/frame over 67.1 calls/frame and allocated zero;
+`ShadowBindings` averaged 0.066 ms/frame and allocated zero. The earlier baseline averaged
+0.642/0.169 ms and allocated 46,200/18,200 bytes respectively (the binding scope is nested).
+Whole-frame means were 2.33 versus 3.62 ms. Bot rosters, camera movement, draw counts and
+host load differed, and 0.1-ms browser clock quantization affects these short scopes, so
+these are directional observations, not a controlled speedup or desktop comparison.
+The WebGPU matrix/independent-draw checks passed; a separate command-recording proof checked
+slot mapping, order, origin flip, cascade counting (including negative) and live shadow maps.
+

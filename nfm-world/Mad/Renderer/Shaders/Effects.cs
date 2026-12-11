@@ -273,6 +273,34 @@ internal static class Effects
         private set;
     }
 
+    // Pre-resolved shadow uniform/texture slots, one set per shader program that samples
+    // the cascade maps (see ShadowMapParameters in Lighting.cs). Pipelines sharing a
+    // module share a program and therefore one set: LineDepthRead shares Line's, and
+    // PolyDepthRead/PolyNoDepth share Poly's Basic program.
+    public static ShadowMapParameters LineShadowMapParameters
+    {
+        get => CheckNotNull(field);
+        private set;
+    }
+
+    public static ShadowMapParameters GroundShadowMapParameters
+    {
+        get => CheckNotNull(field);
+        private set;
+    }
+
+    public static ShadowMapParameters MountainsShadowMapParameters
+    {
+        get => CheckNotNull(field);
+        private set;
+    }
+
+    public static ShadowMapParameters PolyShadowMapParameters
+    {
+        get => CheckNotNull(field);
+        private set;
+    }
+
     /// <summary>
     /// Rasterizer state shared by every pipeline in this file: no culling (NFM's geometry is
     /// two-sided - see the per-pipeline comments in <see cref="Initialize"/>) and scissor testing
@@ -330,20 +358,21 @@ internal static class Effects
         var thumbnail = ThumbnailDownsample.Create();
         ThumbnailModule = Module(graphicsDevice, thumbnail.Vertex, thumbnail.Pixel, thumbnail.Reflection);
         ThumbnailParameters = thumbnail.Bind();
-        ThumbnailPipeline = graphicsDevice.CreatePipeline(new PipelineDesc(
-            VertexShader: ThumbnailModule,
-            PixelShader: ThumbnailModule,
-            VertexLayouts: [new VertexLayoutDesc(
-                [
-                    new VertexAttributeDesc("POSITION", 0, 0, VertexAttributeFormat.Float2),
-                    new VertexAttributeDesc("TEXCOORD", 0, 8, VertexAttributeFormat.Float2)
-                ],
-                StrideInBytes: 16
-            )],
-            BlendState: BlendStateDesc.Opaque,
-            DepthStencilState: DepthStencilStateDesc.None,
-            RasterizerState: ScissorRasterizer
-        )
+        ThumbnailPipeline = graphicsDevice.CreatePipeline(
+            new PipelineDesc(
+                VertexShader: ThumbnailModule,
+                PixelShader: ThumbnailModule,
+                VertexLayouts: [new VertexLayoutDesc(
+                    [
+                        new VertexAttributeDesc("POSITION", 0, 0, VertexAttributeFormat.Float2),
+                        new VertexAttributeDesc("TEXCOORD", 0, 8, VertexAttributeFormat.Float2)
+                    ],
+                    StrideInBytes: 16
+                )],
+                BlendState: BlendStateDesc.Opaque,
+                DepthStencilState: DepthStencilStateDesc.None,
+                RasterizerState: ScissorRasterizer
+            )
         );
 
         // Each bundle is created once and its module is then used for BOTH stages: the GL backend
@@ -355,6 +384,7 @@ internal static class Effects
         var line = LineBasic.Create();
         LineModule = Module(graphicsDevice, line.Vertex, line.Pixel, line.Reflection);
         LineParameters = line.Bind();
+        LineShadowMapParameters = new ShadowMapParameters(line.Reflection);
         LinePipeline = graphicsDevice.CreatePipeline(
             new PipelineDesc(
                 VertexShader: LineModule,
@@ -394,6 +424,7 @@ internal static class Effects
         var ground = GroundFullbright.Create();
         GroundModule = Module(graphicsDevice, ground.Vertex, ground.Pixel, ground.Reflection);
         GroundParameters = ground.Bind();
+        GroundShadowMapParameters = new ShadowMapParameters(ground.Reflection);
         GroundPipeline = graphicsDevice.CreatePipeline(
             new PipelineDesc(
                 VertexShader: GroundModule,
@@ -408,6 +439,7 @@ internal static class Effects
         var mountains = MountainsFullbright.Create();
         MountainsModule = Module(graphicsDevice, mountains.Vertex, mountains.Pixel, mountains.Reflection);
         MountainsParameters = mountains.Bind();
+        MountainsShadowMapParameters = new ShadowMapParameters(mountains.Reflection);
         MountainsPipeline = graphicsDevice.CreatePipeline(
             new PipelineDesc(
                 VertexShader: MountainsModule,
@@ -444,6 +476,7 @@ internal static class Effects
         var polyBasic = PolyBasic.Create();
         PolyModule = Module(graphicsDevice, polyBasic.Vertex, polyBasic.Pixel, polyBasic.Reflection);
         PolyParameters = polyBasic.Bind();
+        PolyShadowMapParameters = new ShadowMapParameters(polyBasic.Reflection);
         var polyShadow = PolyCreateShadowMap.Create();
         PolyShadowModule = Module(graphicsDevice, polyShadow.Vertex, polyShadow.Pixel, polyShadow.Reflection);
         PolyShadowParameters = polyShadow.Bind();

@@ -206,7 +206,7 @@ public class LineMesh : IInstancedRenderElement, IDisposable
             p.IsFullbright.SetValue(cb, true);
         }
 
-        lighting?.SetShadowMapParameters(cb, Effects.LinePipeline.Reflection);
+        lighting?.SetShadowMapParameters(cb, Effects.LineShadowMapParameters);
 
         cb.DrawIndexedInstanced(baseVertex: 0, startIndex: 0, primitiveCount: _lineTriangleCount, instanceCount: instanceCount);
     }

@@ -26,13 +26,15 @@ public enum FrameProfilePhase
     ShadowCollect,
     ShadowFlush,
     MainCollect,
-    MainFlush
+    MainFlush,
+    MeshMainSubmit,
+    ShadowBindings
 }
 
 // Main-thread CPU timings. Nested phases are inclusive and must not be added together.
 public static class FrameProfile
 {
-    private const int PhaseCount = (int)FrameProfilePhase.MainFlush + 1;
+    private const int PhaseCount = (int)FrameProfilePhase.ShadowBindings + 1;
     private static long[,]? _samples;
     private static long[,]? _allocationSamples;
     private static int[,]? _calls;
