@@ -14,6 +14,7 @@ public readonly struct ShapeWall(
     public f64Vector3 TrackersPosition => trackersPosition;
     public fix64 GameObjectXz => contoXz;
     public fix64 TrackersXz => trackersXz;
+    internal fix64 NormalRadius => rad.Z;
 
     private readonly f64Vector3 _pushDirection = new f64Vector3(0, 0, 1).RotateXz(trackersXz).RotateXz(contoXz);
 

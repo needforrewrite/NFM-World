@@ -375,6 +375,56 @@ public class TimeTrialMultiplayerTests
     }
 
     [TestMethod]
+    public void SoloFinish_ShowsTheTimeOfTheRecordedTickCount()
+    {
+        using var race = new ClientRace(localSlot: 0, multiplayer: false);
+        var client = race.Client;
+        var car = client.ClientPlayer!.Car!;
+        var checkpoints = race.Context.CurrentStage.Checkpoints;
+        for (var i = 0; i < GamemodeUtils.CountdownInterval * 3; i++)
+            client.GameTick();
+        Assert.AreEqual(0, client.HudState.LapTime);
+
+        car.Position = checkpoints[0].Position;
+        client.GameTick();
+        for (var i = 1; i < 3396; i++)
+            client.GameTick();
+        Assert.AreEqual(53_904, client.HudState.LapTime);
+
+        car.Position = checkpoints[1].Position;
+        client.GameTick();
+        Assert.AreEqual(53_920, client.HudState.LapTime);
+        CollectionAssert.AreEqual(new[] { 53_920 }, client.HudState.CompletedLapSplits);
+
+        client.GameTick();
+        Assert.AreEqual(53_920, client.HudState.LapTime);
+        StringAssert.Contains(client.HudState.StateText ?? "", "00:53.920");
+        var recording = SavedTimeTrial.Load(race.CarName, race.Context.CurrentStage.Path);
+        Assert.IsNotNull(recording);
+        Assert.AreEqual(3397, recording.TickCount);
+        Assert.AreEqual(53_920L, recording.GetSplit(1));
+    }
+
+    [TestMethod]
+    public void SoloGhostDelta_UsesThePlaybackTickWhenAnExistingReplayHasWallClockSplits()
+    {
+        var recording = Ghost(3);
+        recording.RecordSplit(1_000);
+        using var race = new ClientRace(localSlot: 0, multiplayer: false, ghosts: [recording]);
+        var client = race.Client;
+        for (var i = 0; i < GamemodeUtils.CountdownInterval * 3; i++)
+            client.GameTick();
+
+        var checkpoint = race.Context.CurrentStage.Checkpoints[0];
+        client.Players[1].Car!.Position = checkpoint.Position;
+        client.GameTick();
+        client.ClientPlayer!.Car!.Position = checkpoint.Position;
+        client.GameTick();
+
+        Assert.AreEqual(16, client.HudState.Ghosts[0].DeltaMilliseconds);
+    }
+
+    [TestMethod]
     public void OutdatedLocalBest_IsNotRacedAndIsReplacedByACurrentRun()
     {
         const string stage = "timetrial-test";

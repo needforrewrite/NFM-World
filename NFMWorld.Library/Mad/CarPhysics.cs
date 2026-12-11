@@ -3491,7 +3491,8 @@ public partial class CarPhysics
                     }
                     else if (collidable.TryGetValue(out ShapeWall boxWall))
                     {
-                        if (boxWall.ResolveCollision(position, velocity) is { } collision)
+                        if (boxWall.ResolveCollision(position, velocity) is { } collision
+                            && !stage.IsJoinedHalfpipeEnd(collidable.Owner, boxWall))
                         {
                             RecordStageImpact(collidable, collision.impactComponent, velocity);
 

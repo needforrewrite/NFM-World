@@ -24,6 +24,7 @@ public partial class SavedTimeTrial
     /// a 16-car grid still spawns a one-car race at its first slot instead of the stock grid.
     /// 16 restores NFMM's boost-wall collisions.
     /// 17 caps boost acceleration and resolves overlapping box contacts.
+    /// 18 was supposed to be for when the internal ends of joined halfpipes don't stop your car, but we decided it wouldnt impact replays as much.
     /// </summary>
     [PluginVisible] public const int CURRENT_VERSION = 17;
 

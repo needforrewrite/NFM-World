@@ -227,6 +227,43 @@ public class CarPhysicsRampTests
         Assert.IsLessThan(4620d, (double)position.Z);
     }
 
+    [TestMethod]
+    [DataRow(1000, false, false)]
+    [DataRow(1900, false, false)]
+    [DataRow(1960, false, false)]
+    [DataRow(2000, false, false)]
+    [DataRow(1960, false, true)]
+    [DataRow(1960, true, false)]
+    public void Drive_AlongJoinedHalfpipes_CrossesBothSeams(int spacing, bool rotated, bool reverse)
+    {
+        var lines = Enumerable.Range(0, 3).Select(i => rotated
+            ? $"set(36,0,{i * spacing},90)"
+            : $"set(36,{i * spacing},0,0)");
+        var stage = new BackendStage("halfpipe-row", StageLoader.FromLines("halfpipe-row", lines));
+        var start = reverse ? 2 * spacing + 500 : -500;
+        var (x, z, yaw) = rotated ? (650, start, 0) : (start, -650, reverse ? 90 : -90);
+        var (entry, _, after, position) = DriveThrough(stage, x, z, yaw, 45, ground: 196, speed: 220);
+        var along = (double)(rotated ? position.Z : position.X);
+        var progress = reverse ? 2 * spacing - along : along;
+
+        Assert.IsGreaterThan(1.5 * spacing, progress);
+        Assert.IsGreaterThan(entry * 0.8, after);
+    }
+
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("set(36,-2500,0,0)")]
+    [DataRow("set(36,-1960,160,0)")]
+    [DataRow("fset(36,-1960,0,400,0)")]
+    public void Drive_IntoExposedHalfpipeEnd_StillHitsWall(string nearbyPiece)
+    {
+        string[] lines = ["set(36,0,0,0)", nearbyPiece];
+        var stage = new BackendStage("halfpipe-end", StageLoader.FromLines("halfpipe-end", lines));
+        var (entry, _, after, _) = DriveThrough(stage, -1350, -650, -90, 25, ground: 196, speed: 220);
+
+        Assert.IsLessThan(entry * 0.65, after);
+    }
+
     private static BackendStage OverlapStage(Rad3dBoxDef road, Rad3dBoxDef obstacle, bool obstacleFirst)
     {
         var roadModel = new Rad3d([], CarStats.Default, [], null, [road], [], false, [], "test-road");
@@ -262,7 +299,8 @@ public class CarPhysicsRampTests
         int z,
         int yaw,
         int ticks,
-        int ground = 250
+        int ground = 250,
+        int? speed = null
     )
     {
         var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/radicalone.rad"), "radicalone");
@@ -271,28 +309,30 @@ public class CarPhysicsRampTests
         ContO conto = car;
         conto.Xz = (Fixed64)yaw;
         var physics = car.CarPhysics;
-        var entry = car.Stats.Swits[2];
+        var entry = speed ?? car.Stats.Swits[2];
+        var directionX = yaw == 90 ? -1 : yaw == -90 ? 1 : 0;
+        var directionZ = yaw == 0 ? 1 : 0;
         car.Control.Up = true;
         physics.Speed = entry;
 
         for (var i = 0; i < 4; i++)
         {
-            physics.Scx[i] = yaw == 90 ? -entry : 0;
-            physics.Scz[i] = yaw == 0 ? entry : 0;
+            physics.Scx[i] = directionX * entry;
+            physics.Scz[i] = directionZ * entry;
         }
 
         var peak = 0d;
-        var speed = 0d;
+        var forwardSpeed = 0d;
 
         for (var tick = 0; tick < ticks; tick++)
         {
             FrameTrace.ClearMessages();
             car.Drive(stage);
             var velocity = physics.SummedWheelVelocity;
-            speed = (double)(yaw == 90 ? -velocity.X : velocity.Z) / 4;
-            peak = Math.Max(peak, speed);
+            forwardSpeed = (double)(directionX * velocity.X + directionZ * velocity.Z) / 4;
+            peak = Math.Max(peak, forwardSpeed);
         }
 
-        return ((double)entry, peak, speed, car.Position);
+        return ((double)entry, peak, forwardSpeed, car.Position);
     }
 }
