@@ -70,7 +70,7 @@ public class Mountains : Transform, IRenderable, IImmediateRenderElement, IDispo
         // range and leaves the terrain lit almost everywhere. Pre-migration Mountains set 0.00005 too.
         p.DepthBias.SetValue(cb, 0.00005f);
 
-        lighting?.SetShadowMapParameters(cb, Effects.MountainsPipeline.Reflection);
+        lighting?.SetShadowMapParameters(cb, Effects.MountainsShadowMapParameters);
 
         cb.DrawIndexed(baseVertex: 0, startIndex: 0, primitiveCount: _triangleCount);
     }

@@ -163,6 +163,61 @@ function syncSize() {
 addEventListener('resize', syncSize);
 syncSize();
 
+// Opt-in CPU capture; reading a report never runs extra simulation frames.
+if (query.has('profile')) {
+    const game = exports.NFMWorld.Browser.Program;
+    globalThis.nfmwProfile = Object.freeze({
+        start: (frames = 600) => game.StartFrameProfile(frames),
+        report: () => game.ReadFrameProfile()
+    });
+}
+
+// Touch driving controls: shown on coarse-pointer devices (or ?touch=1), never in a preview.
+// Each button holds its named action for as long as its pointer is down, so several fingers
+// drive at once (steer + gas); the game side merges them into the keyboard snapshot.
+{
+    const touchParam = query.get('touch');
+    const coarse = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+    const overlay = document.getElementById('touch-controls');
+
+    if (!previewHash && overlay && (touchParam === '1' || (touchParam !== '0' && coarse))) {
+        overlay.classList.add('on');
+        overlay.setAttribute('aria-hidden', 'false');
+        const held = new Set();
+        const setAction = (action, down) => exports.NFMWorld.Browser.Program.SetTouchAction(action, down);
+
+        for (const btn of overlay.querySelectorAll('[data-action]')) {
+            const action = btn.dataset.action;
+            const down = e => {
+                e.preventDefault();
+                try { btn.setPointerCapture(e.pointerId); } catch { /* already released */ }
+                held.add(action);
+                btn.classList.add('active');
+                setAction(action, true);
+            };
+            const up = e => {
+                e.preventDefault();
+                held.delete(action);
+                btn.classList.remove('active');
+                setAction(action, false);
+            };
+            btn.addEventListener('pointerdown', down);
+            btn.addEventListener('pointerup', up);
+            btn.addEventListener('pointercancel', up);
+            btn.addEventListener('lostpointercapture', up);
+            btn.addEventListener('contextmenu', e => e.preventDefault());
+        }
+
+        const releaseAll = () => {
+            for (const action of held) setAction(action, false);
+            held.clear();
+            overlay.querySelectorAll('.touch-btn.active').forEach(b => b.classList.remove('active'));
+        };
+        addEventListener('blur', releaseAll);
+        document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+    }
+}
+
 let last = 0;
 let thumbnailHash = thumbnailMode ? previewHash : '';
 let framePending = false;

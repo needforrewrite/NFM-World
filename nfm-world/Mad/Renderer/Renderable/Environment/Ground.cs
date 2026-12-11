@@ -71,7 +71,7 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
         // range and leaves the terrain lit almost everywhere. Pre-migration Ground set 0.00005 too.
         p.DepthBias.SetValue(cb, 0.00005f);
 
-        lighting?.SetShadowMapParameters(cb, Effects.GroundPipeline.Reflection);
+        lighting?.SetShadowMapParameters(cb, Effects.GroundShadowMapParameters);
 
         cb.Draw(startVertex: 0, primitiveCount: _triangleCount);
     }

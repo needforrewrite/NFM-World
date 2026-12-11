@@ -334,7 +334,14 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
             }
         }
 
-        Uniforms = new WebGpuDynamicBuffer(this, "uniform ring", Wg.BufferUsage.Uniform, uniformAlignment, 256 * 1024);
+        Uniforms = new WebGpuDynamicBuffer(
+            this,
+            "uniform ring",
+            Wg.BufferUsage.Uniform,
+            uniformAlignment,
+            256 * 1024,
+            deferWrites: true
+        );
         Staging = new WebGpuDynamicBuffer(this, "staging ring", Wg.BufferUsage.None, 4, 4 * 1024 * 1024);
 
         DummyTexture = new WebGpuTexture(this, 1, 1, TextureFormat.Rgba8, renderTargetable: false, mipMapped: false);
@@ -927,9 +934,9 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
 
     /// <summary>
     /// Writes into a buffer immediately, in queue order. Used for creation-time data and for the
-    /// uniform ring, where the write must precede the submission that reads it; a mid-frame update to
-    /// a buffer that is also drawn from goes through <see cref="WebGpuCommandBuffer.UpdateBuffer"/>'s
-    /// recorded copy instead.
+    /// uniform ring's batched upload at submit, where the writes must precede the submission that
+    /// reads them; a mid-frame update to a buffer that is also drawn from goes through
+    /// <see cref="WebGpuCommandBuffer.UpdateBuffer"/>'s recorded copy instead.
     /// </summary>
     internal void WriteBuffer(WgpuBuffer* buffer, ulong offset, ReadOnlySpan<byte> data)
     {

@@ -2,6 +2,7 @@
 using NFMWorld.Graphics;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Rad;
+using NFMWorldLibrary.Util;
 
 namespace NFMWorld;
 
@@ -101,6 +102,7 @@ public class Submesh : IInstancedRenderElement, IDisposable
             PolyOverlayMode.NoDepth => Effects.PolyNoDepthParameters,
             _ => Effects.PolyParameters,
         };
+        using var mainSubmitProfile = FrameProfile.Measure(FrameProfilePhase.MeshMainSubmit);
 
         p.View.SetValue(cb, camera.ViewMatrix);
         p.Projection.SetValue(cb, camera.ProjectionMatrix);
@@ -153,7 +155,8 @@ public class Submesh : IInstancedRenderElement, IDisposable
         // Every pre-migration consumer of Poly.fx set this same value (see LineMesh/Ground/Mountains).
         p.DepthBias.SetValue(cb, 0.00005f);
 
-        lighting?.SetShadowMapParameters(cb, pipeline.Reflection);
+        using (FrameProfile.Measure(FrameProfilePhase.ShadowBindings))
+            lighting?.SetShadowMapParameters(cb, Effects.PolyShadowMapParameters);
 
         cb.DrawIndexedInstanced(baseVertex: 0, startIndex: 0, primitiveCount: _triangleCount, instanceCount: instanceCount);
     }

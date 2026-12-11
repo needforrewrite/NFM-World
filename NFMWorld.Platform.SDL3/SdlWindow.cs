@@ -45,6 +45,13 @@ public sealed class SdlWindow : IDisposable
     // that want the raw per-event x/y delta (e.g. ImGui) should subscribe to MouseWheel directly.
     private static int _scrollWheelValue;
 
+
+    // First connected gamepad, opened on ADDED (or on the first poll that finds one) and polled
+    // once per PumpEvents; the snapshot is static for the same reason _scrollWheelValue is.
+    private IntPtr _gamepad;
+    private uint _gamepadId;
+    private static GamepadState _gamepadState;
+
     public bool BorderlessDesktop
     {
         get => _borderlessDesktop;
@@ -124,7 +131,7 @@ public sealed class SdlWindow : IDisposable
         SDL.SDL_WindowFlags extraFlags = default
     )
     {
-        if (!SDL.SDL_Init(SDL.SDL_InitFlags.SDL_INIT_VIDEO))
+        if (!SDL.SDL_Init(SDL.SDL_InitFlags.SDL_INIT_VIDEO | SDL.SDL_InitFlags.SDL_INIT_GAMEPAD))
             throw new InvalidOperationException($"SDL_Init failed: {SDL.SDL_GetError()}");
 
         var flags = extraFlags;
@@ -148,7 +155,7 @@ public sealed class SdlWindow : IDisposable
         bool highPixelDensity = true
     )
     {
-        if (!SDL.SDL_Init(SDL.SDL_InitFlags.SDL_INIT_VIDEO))
+        if (!SDL.SDL_Init(SDL.SDL_InitFlags.SDL_INIT_VIDEO | SDL.SDL_InitFlags.SDL_INIT_GAMEPAD))
             throw new InvalidOperationException($"SDL_Init failed: {SDL.SDL_GetError()}");
 
         return CreateCore(title, width, height, resizable, highPixelDensity, (SDL.SDL_WindowFlags)extraFlagsRaw);
@@ -493,6 +500,18 @@ public sealed class SdlWindow : IDisposable
                     MouseWheel?.Invoke(e.wheel.x, e.wheel.y);
 
                     break;
+
+                case (uint)SDL.SDL_EventType.SDL_EVENT_GAMEPAD_ADDED:
+                    if (_gamepad == IntPtr.Zero)
+                        OpenGamepad(e.gdevice.which);
+
+                    break;
+
+                case (uint)SDL.SDL_EventType.SDL_EVENT_GAMEPAD_REMOVED:
+                    if (e.gdevice.which == _gamepadId)
+                        CloseGamepad();
+
+                    break;
             }
         }
 
@@ -500,6 +519,78 @@ public sealed class SdlWindow : IDisposable
         ApplyPendingWindowedSize();
         ApplyPendingBorderless();
         RefreshSize();
+        PollGamepad();
+    }
+
+    /// <summary>The most recent poll of the first connected gamepad; refreshed by <see cref="PumpEvents"/>.</summary>
+    public static GamepadState GetGamepadState() => _gamepadState;
+
+    private void OpenGamepad(uint instanceId)
+    {
+        _gamepad = SDL.SDL_OpenGamepad(instanceId);
+        _gamepadId = _gamepad == IntPtr.Zero ? 0 : SDL.SDL_GetGamepadID(_gamepad);
+    }
+
+    private void CloseGamepad()
+    {
+        if (_gamepad != IntPtr.Zero)
+            SDL.SDL_CloseGamepad(_gamepad);
+        _gamepad = IntPtr.Zero;
+        _gamepadId = 0;
+        _gamepadState = default;
+    }
+
+    private unsafe void PollGamepad()
+    {
+        if (_gamepad == IntPtr.Zero)
+        {
+            var ids = (uint*)SDL.SDL_GetGamepads(out var count);
+
+            try
+            {
+                if (count > 0)
+                    OpenGamepad(ids[0]);
+            }
+            finally
+            {
+                SDL.SDL_free((IntPtr)ids);
+            }
+        }
+
+        if (_gamepad == IntPtr.Zero)
+        {
+            _gamepadState = default;
+
+            return;
+        }
+
+        // SDL button ordinals 0..14 are our GamepadInput 1..15, so bit i is SDL button i;
+        // the touchpad is SDL 20 but our bit 15.
+        var buttons = 0u;
+
+        for (var i = 0; i <= (int)SDL.SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_RIGHT; i++)
+        {
+            if (SDL.SDL_GetGamepadButton(_gamepad, (SDL.SDL_GamepadButton)i))
+                buttons |= 1u << i;
+        }
+
+        if (SDL.SDL_GetGamepadButton(_gamepad, SDL.SDL_GamepadButton.SDL_GAMEPAD_BUTTON_TOUCHPAD))
+            buttons |= 1u << (int)(GamepadInput.Touchpad - 1);
+
+        float Axis(SDL.SDL_GamepadAxis axis) =>
+            Math.Clamp(SDL.SDL_GetGamepadAxis(_gamepad, axis) / 32767f, -1f, 1f);
+
+        _gamepadState = new GamepadState
+        {
+            IsConnected = true,
+            Buttons = buttons,
+            LeftX = Axis(SDL.SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFTX),
+            LeftY = Axis(SDL.SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFTY),
+            RightX = Axis(SDL.SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHTX),
+            RightY = Axis(SDL.SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHTY),
+            LeftTrigger = Math.Max(0f, Axis(SDL.SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFT_TRIGGER)),
+            RightTrigger = Math.Max(0f, Axis(SDL.SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)),
+        };
     }
 
     /// <summary>Polling-style full keyboard state, replacing FNA's Keyboard.GetState().</summary>
@@ -747,6 +838,7 @@ public sealed class SdlWindow : IDisposable
         _disposed = true;
         SetRelativeMouseMode(false);
         CursorVisible = true;
+        CloseGamepad();
 
         if (_metalView != IntPtr.Zero)
         {

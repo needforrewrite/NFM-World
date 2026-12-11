@@ -73,7 +73,7 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
         // range and leaves the terrain lit almost everywhere. Pre-migration GroundPolys set 0.00005 too.
         p.DepthBias.SetValue(cb, 0.00005f);
 
-        lighting?.SetShadowMapParameters(cb, Effects.GroundPipeline.Reflection);
+        lighting?.SetShadowMapParameters(cb, Effects.GroundShadowMapParameters);
 
         cb.DrawIndexed(baseVertex: 0, startIndex: 0, primitiveCount: _triangleCount);
     }

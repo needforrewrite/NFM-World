@@ -158,6 +158,18 @@ public class RenderQueue(IGraphicsDevice graphicsDevice) : IDisposable
 
         foreach (var sortKey in _sortKeys)
         {
+            if (_draws[sortKey].InstancedDraws is not { } groups)
+                continue;
+
+            foreach (var group in groups.Values)
+            {
+                if (group.Instances.Count != 0)
+                    PrepareInstances(cb, group);
+            }
+        }
+
+        foreach (var sortKey in _sortKeys)
+        {
             var draw = _draws[sortKey];
 
             // draw immediates
@@ -181,49 +193,46 @@ public class RenderQueue(IGraphicsDevice graphicsDevice) : IDisposable
                     if (instances.Count == 0)
                         continue;
 
-                    // The hash is the change test, and one pass over the list is all an
-                    // unchanged frame costs. A collision - equal hashes with different
-                    // data - would skip one upload for one frame and then correct itself
-                    // when the data next changes; the full equality scan that ruled it out
-                    // was run on every list every frame, which is the more expensive bug.
-                    var currentHashCode = GetInstanceDataHashCode(CollectionsMarshal.AsSpan(instances));
-                    var requiredBytes = checked(instances.Count * InstanceStrideBytes);
-
-                    if (cachedGroup.VertexBuffer == null
-                        || currentHashCode != cachedGroup.HashCode
-                        || cachedGroup.VertexBuffer.SizeInBytes < requiredBytes)
-                    {
-                        var instanceSpan = CollectionsMarshal.AsSpan(instances);
-                        var instanceBytes = MemoryMarshal.AsBytes(instanceSpan);
-
-                        if (cachedGroup.VertexBuffer == null
-                            || cachedGroup.VertexBuffer.SizeInBytes < requiredBytes)
-                        {
-                            var oldCapacity = (cachedGroup.VertexBuffer?.SizeInBytes ?? 0) / InstanceStrideBytes;
-                            var maxCapacity = int.MaxValue / InstanceStrideBytes;
-                            var capacity = Math.Max(
-                                instances.Count,
-                                Math.Max(4, oldCapacity <= maxCapacity / 2 ? oldCapacity * 2 : maxCapacity)
-                            );
-                            var buffer = graphicsDevice.CreateBuffer(
-                                new BufferDesc(BufferKind.Vertex, BufferUsage.Dynamic, checked(capacity * InstanceStrideBytes)),
-                                instanceBytes
-                            );
-                            cachedGroup.VertexBuffer?.Dispose();
-                            cachedGroup.VertexBuffer = buffer;
-                        }
-                        else
-                        {
-                            cb.UpdateBuffer(cachedGroup.VertexBuffer, instanceBytes);
-                        }
-
-                        cachedGroup.HashCode = currentHashCode;
-                    }
-
-                    renderElement.Render(cb, _camera, _lighting, cachedGroup.VertexBuffer, instances.Count);
+                    renderElement.Render(cb, _camera, _lighting, cachedGroup.VertexBuffer!, instances.Count);
                 }
             }
         }
+    }
+
+    private void PrepareInstances(ICommandBuffer cb, CachedInstancedGroup group)
+    {
+        var instances = group.Instances;
+        var currentHashCode = GetInstanceDataHashCode(CollectionsMarshal.AsSpan(instances));
+        var requiredBytes = checked(instances.Count * InstanceStrideBytes);
+
+        if (group.VertexBuffer != null
+            && currentHashCode == group.HashCode
+            && group.VertexBuffer.SizeInBytes >= requiredBytes)
+            return;
+
+        var instanceBytes = MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(instances));
+
+        if (group.VertexBuffer == null || group.VertexBuffer.SizeInBytes < requiredBytes)
+        {
+            var oldCapacity = (group.VertexBuffer?.SizeInBytes ?? 0) / InstanceStrideBytes;
+            var maxCapacity = int.MaxValue / InstanceStrideBytes;
+            var capacity = Math.Max(
+                instances.Count,
+                Math.Max(4, oldCapacity <= maxCapacity / 2 ? oldCapacity * 2 : maxCapacity)
+            );
+            var buffer = graphicsDevice.CreateBuffer(
+                new BufferDesc(BufferKind.Vertex, BufferUsage.Dynamic, checked(capacity * InstanceStrideBytes)),
+                instanceBytes
+            );
+            group.VertexBuffer?.Dispose();
+            group.VertexBuffer = buffer;
+        }
+        else
+        {
+            cb.UpdateBuffer(group.VertexBuffer, instanceBytes);
+        }
+
+        group.HashCode = currentHashCode;
     }
 
     [MemberNotNull(nameof(_camera))]

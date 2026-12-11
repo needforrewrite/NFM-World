@@ -53,6 +53,7 @@ internal sealed unsafe class WebGpuPipelineState : IPipelineState
 
     private WebGpuPipelineKey? _lastKey;
     private WebGpuPipelineVariant? _lastVariant;
+    private readonly bool[] _matrix4x4ByOffset;
 
     public PipelineDesc Desc { get; }
 
@@ -62,6 +63,16 @@ internal sealed unsafe class WebGpuPipelineState : IPipelineState
     internal int UniformBlockSize { get; }
 
     internal bool HasUniformBlock => UniformBlockSize > 0;
+
+    // Built once in the constructor; the first reflected
+    // entry at an offset wins, and unmatched offsets are false.
+    internal bool IsMatrix4x4At(int offset)
+    {
+        if ((uint)offset >= (uint)_matrix4x4ByOffset.Length)
+            return false;
+
+        return _matrix4x4ByOffset[offset];
+    }
 
     internal WebGpuShaderModule Vertex => _vertex;
     internal WebGpuGraphicsDevice Device => _device;
@@ -79,9 +90,28 @@ internal sealed unsafe class WebGpuPipelineState : IPipelineState
         Desc = desc;
 
         var end = 0;
+        var lastOffset = -1;
+
         foreach (var uniform in Reflection.Uniforms)
+        {
             end = Math.Max(end, uniform.Offset + uniform.SizeInBytes);
+            lastOffset = Math.Max(lastOffset, uniform.Offset);
+        }
+
         UniformBlockSize = (end + 15) & ~15;
+
+        // Cover every reflected offset, even one sitting
+        // at UniformBlockSize from a zero-size entry.
+        var size = Math.Max(UniformBlockSize, lastOffset + 1);
+        _matrix4x4ByOffset = new bool[size];
+
+        // Reverse traversal preserves the first reflected entry at duplicate offsets.
+        for (var i = Reflection.Uniforms.Count - 1; i >= 0; i--)
+        {
+            var uniform = Reflection.Uniforms[i];
+            if ((uint)uniform.Offset < (uint)size)
+                _matrix4x4ByOffset[uniform.Offset] = uniform.Type == UniformType.Matrix4x4;
+        }
 
         if (Reflection.Textures.Count > ResourceSlots || Reflection.Samplers.Count > ResourceSlots)
         {

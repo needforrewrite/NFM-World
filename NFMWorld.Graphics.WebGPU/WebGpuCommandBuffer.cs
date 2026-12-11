@@ -34,8 +34,9 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
 
     /// <summary>
     /// The uniform block's bytes for the draw being assembled. WebGPU has no writable constant
-    /// buffer, so the bytes are kept on the CPU and copied into a fresh region of the uniform ring
-    /// immediately before each draw - which is why a draw is also the point the block is uploaded.
+    /// buffer, so the bytes are kept on the CPU and copied into a fresh region of the uniform
+    /// ring's retained CPU mirror for each draw; the mirror is uploaded to the GPU in one write
+    /// per backing ring buffer at submit - see <see cref="WebGpuDynamicBuffer.FlushWrites"/>.
     /// </summary>
     private byte[] _uniforms = [];
 
@@ -116,7 +117,7 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
             );
         }
 
-        if (IsMatrix4x4At(pipeline, slot))
+        if (pipeline.IsMatrix4x4At(slot))
         {
             var matrix = MemoryMarshal.Read<Matrix4x4>(value);
             var transposed = Matrix4x4.Transpose(matrix);
@@ -126,17 +127,6 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
         }
 
         value.CopyTo(_uniforms.AsSpan(slot));
-    }
-
-    private static bool IsMatrix4x4At(WebGpuPipelineState pipeline, int offset)
-    {
-        foreach (var uniform in pipeline.Reflection.Uniforms)
-        {
-            if (uniform.Offset == offset)
-                return uniform.Type == Shaders.UniformType.Matrix4x4;
-        }
-
-        return false;
     }
 
     public void SetVertexBuffer(int slot, IBuffer buffer, int strideBytes, int offsetBytes = 0)
@@ -349,7 +339,8 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
         }
 
         // The uniform region for this draw. Every draw gets its own: a later draw that writes
-        // different values must not change what an earlier one reads.
+        // different values must not change what an earlier one reads. The bytes land in the
+        // ring's CPU mirror here and reach the GPU in the batched upload at submit.
 
         if (pipeline.HasUniformBlock)
         {
@@ -645,6 +636,11 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
 
         if (commands is not null)
         {
+            // One queue write per uniform-ring backing buffer touched this frame, ahead of the
+            // submission that reads them. Every handle named is still live: the device flushes
+            // deferred releases (including a superseded ring buffer's) only after this submit.
+            _device.Uniforms.FlushWrites();
+
             _device.Api.QueueSubmit(_device.QueueInternal, 1, &commands);
             _device.Api.CommandBufferRelease(commands);
         }
@@ -653,6 +649,8 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
         // backend. Presenting here too acquires the surface twice and wgpu aborts the process.
 
         // The whole frame is done, so the ring's regions are no longer needed by anything recorded.
+        // Reset also drops any mirror this submit never flushed (a null command buffer above), so
+        // nothing from a dead frame can be uploaded by the next one.
         _device.Uniforms.Reset();
         _device.Staging.Reset();
     }

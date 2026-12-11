@@ -215,7 +215,7 @@ public static partial class Program
             // canvas's surface and feeds the input plumbing the game already speaks.
             Step("SDL_Init");
 
-            if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO))
+            if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO | SDL_InitFlags.SDL_INIT_GAMEPAD))
 
                 throw new InvalidOperationException($"SDL_Init failed: {SDL_GetError()}");
 
@@ -384,6 +384,12 @@ public static partial class Program
 
     private static bool _frameFailureLogged;
 
+    [JSExport]
+    public static void StartFrameProfile(int frames) => NFMWorldLibrary.Util.FrameProfile.Start(frames);
+
+    [JSExport]
+    public static string ReadFrameProfile() => NFMWorldLibrary.Util.FrameProfile.Report();
+
     /// <summary>
     /// Tells the game the page is now this size in CSS pixels.
     ///
@@ -423,4 +429,24 @@ public static partial class Program
     /// </summary>
     [JSExport]
     public static void SetWebGpuAvailable(bool available) => _webGpuAvailable = available;
+
+    /// <summary>
+    /// Holds or releases a named action from the page's touch overlay. The overlay names
+    /// <c>SettingsMenu.KeyBindings</c> properties, so the press follows the player's bindings
+    /// for that action, keyboard or gamepad.
+    /// </summary>
+    [JSExport]
+    public static void SetTouchAction(string action, bool down)
+    {
+        if (_game is not null)
+            GameSparker.SetTouchAction(action, down);
+    }
+
+    /// <summary>Releases every touch-held action (page blur or hidden).</summary>
+    [JSExport]
+    public static void ClearTouchActions()
+    {
+        if (_game is not null)
+            GameSparker.ClearTouchActions();
+    }
 }

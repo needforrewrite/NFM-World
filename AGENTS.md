@@ -267,6 +267,42 @@ the affected function against upstream before debugging the tree. Two that were 
 
 ---
 
+## Gamepad & touch input
+
+- **One binding per device** — every keyboard binding in `SettingsMenu.KeyBindings` has a paired
+  `Pad*` property (`GamepadInput`, DriverInterface), persisted as `pad_*` config lines beside the
+  `key_*` ones. An action fires from either device; rebinding one never clears the other. Pad
+  capture in SettingsView clears any other action bound to the same pad input.
+- **Delivery is virtual keys** — `WorldGame.UpdateInput` polls the pad (`SdlWindow.GetGamepadState`,
+  first connected standard gamepad, refreshed in `PumpEvents`) and the web touch set
+  (`GameSparker.TouchPressedKeys`), resolves each pressed input to its action's keyboard key (or a
+  pad-virtual key `KeyBindings.PadVirtualKey` when the action has no keyboard binding), and
+  dispatches ordinary `KeyPressed`/`KeyReleased` edges through `GameSparker`. Held state merges
+  into the `Keys` snapshot passed to `KeyHeld`; pad-virtual keys never enter that bitfield and are
+  matched at binding-check sites via `KeyBindings.KeyMatches`. `RaceInputController` additionally
+  polls the pad state directly (`Refresh`/`RefreshCamera` pad parameter) for held driving inputs
+  whose keyboard binding is `None`. A fixed menu mapping (d-pad to arrows, A/South to Enter,
+  B/East to Escape) layers on top of the bindings so menus are pad-navigable with any binding set,
+  but it is menu-only: suppressed in an unpaused race (South/East are Handbrake/AerialStrafe
+  there, and Enter/Escape would pause), and where it fires it replaces that input's bound
+  delivery for the frame instead of adding to it (South is Enter xor Space, never both).
+  D-pad presses are flagged (`GameSparker.PadNavigationDispatch`, set by `WorldGame` around the
+  dispatch) so `GameSparker` can fall back to `KeyboardNavigation` focus movement — but only on
+  phases that don't handle keys themselves (the lobby) plus the free-play rules panel, whose
+  phase ignores arrows. On key-handling phases (main menu, garage, race, stage select) the
+  fallback must not run: it steals focus (in the garage, onto the category strip, after which
+  Right changes category instead of car). Enter activates through the fallback only where the
+  phase didn't already (no-override phases; in the panel, when focus is not on RACE).
+- **Defaults** — RT accelerate, LT brake, left-stick steering, A handbrake, X/Y aerial bounce/look
+  back, LB/RB look left/right, Start enter, View toggle HUD, L3/R3 car cam/cycle view.
+- **Settings glyphs** — the pad button in each binding row shows the bound input's Xelu prompt
+  (`data/images/prompts/xbox/`, CC0 — see `CREDITS.txt` there) beside its short name.
+- **Web touch controls** — coarse-pointer browsers (or `?touch=1`; `?touch=0` hides) get an HTML
+  overlay (`NFMWorld.Browser/wwwroot/index.html`/`main.js`) whose buttons name actions
+  (`data-action="Accelerate"` etc.) and hold them via `Program.SetTouchAction`, multi-touch safe.
+  The prompt PNGs it loads (`wwwroot/touch/`) are copied at publish from
+  `data/images/prompts/touch/` — one source copy. The preview head has no overlay.
+
 ## Gamemodes (plugins only)
 
 - **Destructible stage pieces** — `BackendStage.Destruction.cs` keeps damage by original piece index;

@@ -13,6 +13,7 @@ namespace NFMWorld.Gameplay;
 public sealed class RaceInputController
 {
     private readonly HashSet<Key> _pressedKeys = new();
+    private GamepadState _lastPad;
 
     private bool _freelook;
     public bool CarCamHeld { get; private set; }
@@ -40,19 +41,26 @@ public sealed class RaceInputController
             var bindings = SettingsMenu.Bindings;
 
             return new FreelookInput(
-                _pressedKeys.Contains(bindings.Accelerate),
-                _pressedKeys.Contains(bindings.Brake),
-                _pressedKeys.Contains(bindings.TurnLeft),
-                _pressedKeys.Contains(bindings.TurnRight),
-                _pressedKeys.Contains(bindings.AerialBounce),
-                _pressedKeys.Contains(bindings.AerialStrafe)
+                Pressed(bindings.Accelerate, bindings.PadAccelerate),
+                Pressed(bindings.Brake, bindings.PadBrake),
+                Pressed(bindings.TurnLeft, bindings.PadTurnLeft),
+                Pressed(bindings.TurnRight, bindings.PadTurnRight),
+                Pressed(bindings.AerialBounce, bindings.PadAerialBounce),
+                Pressed(bindings.AerialStrafe, bindings.PadAerialStrafe)
             );
         }
     }
 
+    /// <summary>An action is held when its key is down, its pad-virtual key was pressed, or its pad input is currently deflected.</summary>
+    private bool Pressed(Key keyboard, GamepadInput pad) =>
+        (keyboard != Key.None && _pressedKeys.Contains(keyboard))
+        || (pad != GamepadInput.None
+            && (_pressedKeys.Contains(SettingsMenu.KeyBindings.PadVirtualKey(pad)) || _lastPad.IsPressed(pad)));
+
     public void Reset(Control? control)
     {
         _pressedKeys.Clear();
+        _lastPad = default;
         CarCamHeld = false;
         CameraLookback = 0;
         UpdateControlState(control);
@@ -63,10 +71,12 @@ public sealed class RaceInputController
         control.Lookback = 0;
     }
 
-    public void RefreshCamera(in Keys keys, Control? control)
+    public void RefreshCamera(in Keys keys, Control? control, GamepadState pad = default)
     {
+        _lastPad = pad;
         var bindings = SettingsMenu.Bindings;
-        var carCamHeld = bindings.CarCam != Key.None && keys[bindings.CarCam];
+        var carCamHeld = (bindings.CarCam != Key.None && keys[bindings.CarCam])
+                         || pad.IsPressed(bindings.PadCarCam);
 
         if (CarCamHeld != carCamHeld)
         {
@@ -74,30 +84,31 @@ public sealed class RaceInputController
             UpdateControlState(control);
         }
 
-        CameraLookback = keys[bindings.LookRight] ? 2
-            : keys[bindings.LookLeft] ? 3
-            : keys[bindings.LookBack] ? -1
+        CameraLookback = keys[bindings.LookRight] || pad.IsPressed(bindings.PadLookRight) ? 2
+            : keys[bindings.LookLeft] || pad.IsPressed(bindings.PadLookLeft) ? 3
+            : keys[bindings.LookBack] || pad.IsPressed(bindings.PadLookBack) ? -1
             : 0;
     }
 
     /// <summary>
     /// Synchronizes movement keys with physical state, including releases missed by event routing.
     /// </summary>
-    public void Refresh(in Keys keys, Control? control, bool airborne)
+    public void Refresh(in Keys keys, Control? control, bool airborne, GamepadState pad = default)
     {
         _airborne = airborne;
+        _lastPad = pad;
 
         if (control is null)
             return;
 
         var bindings = SettingsMenu.Bindings;
-        Hold(bindings.Accelerate, in keys);
-        Hold(bindings.Brake, in keys);
-        Hold(bindings.TurnLeft, in keys);
-        Hold(bindings.TurnRight, in keys);
-        Hold(bindings.AerialBounce, in keys);
-        Hold(bindings.AerialStrafe, in keys);
-        Hold(bindings.Handbrake, in keys);
+        Hold(bindings.Accelerate, bindings.PadAccelerate, in keys, in pad);
+        Hold(bindings.Brake, bindings.PadBrake, in keys, in pad);
+        Hold(bindings.TurnLeft, bindings.PadTurnLeft, in keys, in pad);
+        Hold(bindings.TurnRight, bindings.PadTurnRight, in keys, in pad);
+        Hold(bindings.AerialBounce, bindings.PadAerialBounce, in keys, in pad);
+        Hold(bindings.AerialStrafe, bindings.PadAerialStrafe, in keys, in pad);
+        Hold(bindings.Handbrake, bindings.PadHandbrake, in keys, in pad);
 
         UpdateControlState(control);
     }
@@ -105,13 +116,19 @@ public sealed class RaceInputController
     /// <summary>
     /// Applies both pressed and released states from the same snapshot used for key events.
     /// </summary>
-    private void Hold(Key key, in Keys keys)
+    private void Hold(Key key, GamepadInput pad, in Keys keys, in GamepadState state)
     {
-        if (keys[key])
+        if (key == Key.None)
+            return;
+
+        if (keys[key] || state.IsPressed(pad))
             _pressedKeys.Add(key);
         else
             _pressedKeys.Remove(key);
     }
+
+    private static bool Matches(Key key, Key keyboard, GamepadInput pad) =>
+        SettingsMenu.KeyBindings.KeyMatches(key, keyboard, pad);
 
     /// <summary>Call on key press with the client car's control (may be null).</summary>
     /// <param name="lockTarget">
@@ -127,31 +144,31 @@ public sealed class RaceInputController
         var firstPress = _pressedKeys.Add(key);
         UpdateControlState(control);
 
-        if (firstPress && key == bindings.ToggleSFX)
+        if (firstPress && Matches(key, bindings.ToggleSFX, bindings.PadToggleSFX))
             SettingsMenu.ToggleSfxMute();
 
-        if (firstPress && key == bindings.RadarZoomIn)
+        if (firstPress && Matches(key, bindings.RadarZoomIn, bindings.PadRadarZoomIn))
             RadarZoom.ZoomIn();
 
-        if (firstPress && key == bindings.RadarZoomOut)
+        if (firstPress && Matches(key, bindings.RadarZoomOut, bindings.PadRadarZoomOut))
             RadarZoom.ZoomOut();
 
         if (control is null)
             return;
 
-        if (key == bindings.Enter)
+        if (Matches(key, bindings.Enter, bindings.PadEnter))
             control.Enter = true;
 
-        if (key == bindings.LookBack)
+        if (Matches(key, bindings.LookBack, bindings.PadLookBack))
             control.Lookback = -1;
 
-        if (key == bindings.LookLeft)
+        if (Matches(key, bindings.LookLeft, bindings.PadLookLeft))
             control.Lookback = 3;
 
-        if (key == bindings.LookRight)
+        if (Matches(key, bindings.LookRight, bindings.PadLookRight))
             control.Lookback = 2;
 
-        if (key == bindings.ToggleArrace)
+        if (Matches(key, bindings.ToggleArrace, bindings.PadToggleArrace))
         {
             control.Arrace = canTargetCars && !control.Arrace;
             // Turning the car targeting on by hand starts from the automatic pick, not from
@@ -166,7 +183,7 @@ public sealed class RaceInputController
 
             for (var slot = 0; slot < slots.Length; slot++)
             {
-                if (key != slots[slot])
+                if (!Matches(key, slots[slot], bindings.PadLockSlots[slot]))
                     continue;
                 var target = lockTarget?.Invoke(slot) ?? -1;
 
@@ -180,7 +197,7 @@ public sealed class RaceInputController
             }
         }
 
-        if (key == bindings.ToggleRadar)
+        if (Matches(key, bindings.ToggleRadar, bindings.PadToggleRadar))
             control.Radar = !control.Radar;
     }
 
@@ -201,7 +218,9 @@ public sealed class RaceInputController
             control.Exit = false;
         }
 
-        if (key == bindings.LookBack || key == bindings.LookLeft || key == bindings.LookRight)
+        if (Matches(key, bindings.LookBack, bindings.PadLookBack)
+            || Matches(key, bindings.LookLeft, bindings.PadLookLeft)
+            || Matches(key, bindings.LookRight, bindings.PadLookRight))
             control.Lookback = 0;
     }
 
@@ -212,13 +231,13 @@ public sealed class RaceInputController
 
         var bindings = SettingsMenu.Bindings;
 
-        bool acceleratePressed = _pressedKeys.Contains(bindings.Accelerate);
-        bool brakePressed = _pressedKeys.Contains(bindings.Brake);
-        bool turnLeftPressed = _pressedKeys.Contains(bindings.TurnLeft);
-        bool turnRightPressed = _pressedKeys.Contains(bindings.TurnRight);
-        bool aerialBouncePressed = _airborne && _pressedKeys.Contains(bindings.AerialBounce);
-        bool aerialStrafePressed = _pressedKeys.Contains(bindings.AerialStrafe);
-        bool handbrakePressed = _pressedKeys.Contains(bindings.Handbrake);
+        bool acceleratePressed = Pressed(bindings.Accelerate, bindings.PadAccelerate);
+        bool brakePressed = Pressed(bindings.Brake, bindings.PadBrake);
+        bool turnLeftPressed = Pressed(bindings.TurnLeft, bindings.PadTurnLeft);
+        bool turnRightPressed = Pressed(bindings.TurnRight, bindings.PadTurnRight);
+        bool aerialBouncePressed = _airborne && Pressed(bindings.AerialBounce, bindings.PadAerialBounce);
+        bool aerialStrafePressed = Pressed(bindings.AerialStrafe, bindings.PadAerialStrafe);
+        bool handbrakePressed = Pressed(bindings.Handbrake, bindings.PadHandbrake);
         var driving = !_freelook || CarCamHeld;
 
         // apply Up/Down controls
@@ -228,7 +247,8 @@ public sealed class RaceInputController
         control.Right = driving && (turnRightPressed || aerialStrafePressed);
         control.Handb = handbrakePressed;
         var gamemodeKeys = bindings.GamemodeActionKeys;
+        var gamemodePads = bindings.PadGamemodeActionKeys;
         for (var i = 0; i < gamemodeKeys.Length; i++)
-            control.SetGamemodeAction(i, driving && _pressedKeys.Contains(gamemodeKeys[i]));
+            control.SetGamemodeAction(i, driving && Pressed(gamemodeKeys[i], gamemodePads[i]));
     }
 }

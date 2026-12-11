@@ -9,6 +9,7 @@ using Microsoft.UI.Reactor.Layout;
 using NFMWorld.ClayDom.Events;
 using NFMWorld.PluginSystem;
 using NFMWorldLibrary;
+using NFMWorldLibrary.Util;
 using Color = Maxine.Extensions.Mathematics.Color;
 using RectangleF = Maxine.Extensions.Mathematics.RectangleF;
 
@@ -1268,15 +1269,22 @@ public abstract partial class Component : Node, IAnimationCallback
     public void LayoutAndRender(Vector2 availableSize, Vector2? origin = null)
     {
         NotifyUiScaleChanged();
-        NodeInternal.CalculateLayout(availableSize.X, availableSize.Y);
+        using (FrameProfile.Measure(FrameProfilePhase.Layout))
+            NodeInternal.CalculateLayout(availableSize.X, availableSize.Y);
 
-        if (PostLayout())
+        bool changed;
+        using (FrameProfile.Measure(FrameProfilePhase.PostLayout))
+            changed = PostLayout();
+
+        if (changed)
         {
             // if the layout has changed by PostLayout, relayout
+            using var layoutProfile = FrameProfile.Measure(FrameProfilePhase.Layout);
             NodeInternal.CalculateLayout(availableSize.X, availableSize.Y);
         }
 
-        Render(new RenderContext(origin ?? default));
+        using (FrameProfile.Measure(FrameProfilePhase.UiPaint))
+            Render(new RenderContext(origin ?? default));
     }
 
     /// <summary>

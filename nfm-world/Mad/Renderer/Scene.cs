@@ -1,5 +1,6 @@
 ﻿using NFMWorld.Graphics;
 using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.Util;
 
 namespace NFMWorld;
 
@@ -39,17 +40,16 @@ public class Scene : IDisposable
     /// </summary>
     public void Render(ICommandBuffer cb, float alpha, bool useShadowMapping, bool clearRenderBuffer = true)
     {
-        _renderQueue.Clear();
-        _camera.OnBeforeRender(alpha);
-
-        foreach (var lightCamera in _lightCameras)
+        using (FrameProfile.Measure(FrameProfilePhase.ScenePrepare))
         {
-            lightCamera.OnBeforeRender(alpha);
-        }
+            _renderQueue.Clear();
+            _camera.OnBeforeRender(alpha);
 
-        foreach (var renderable in Objects)
-        {
-            renderable.OnBeforeRender(alpha);
+            foreach (var lightCamera in _lightCameras)
+                lightCamera.OnBeforeRender(alpha);
+
+            foreach (var renderable in Objects)
+                renderable.OnBeforeRender(alpha);
         }
 
         // TODO(Milestone 5 Stage B follow-up): the old code set BlendState.Opaque/
@@ -105,12 +105,14 @@ public class Scene : IDisposable
 
         _renderQueue.Begin(_camera, lighting);
 
-        foreach (var obj in Objects)
+        using (FrameProfile.Measure(pass.IsShadow ? FrameProfilePhase.ShadowCollect : FrameProfilePhase.MainCollect))
         {
-            obj.SubmitDraws(_renderQueue, _camera, lighting, pass);
+            foreach (var obj in Objects)
+                obj.SubmitDraws(_renderQueue, _camera, lighting, pass);
         }
 
-        _renderQueue.Flush(cb);
+        using (FrameProfile.Measure(pass.IsShadow ? FrameProfilePhase.ShadowFlush : FrameProfilePhase.MainFlush))
+            _renderQueue.Flush(cb);
     }
 
     public void OnBeforeUpdate()

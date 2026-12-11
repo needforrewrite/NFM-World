@@ -73,6 +73,8 @@ public sealed class FreePlaySetupState
 /// <summary>Centred rules panel over the stage preview; the party starts when RACE is pressed.</summary>
 public static class FreePlaySetupView
 {
+    public const string BackButtonName = "Free play setup back";
+    public const string StartButtonName = "Free play setup start";
     public static Node Build(FreePlaySetupState state, Action start, Action back)
         => Sx.Show(
             () => state.Visible.Value,
@@ -171,18 +173,18 @@ public static class FreePlaySetupView
                                 ),
                                 children:
                                 [
-                                    Button.Create(
+                                    MenuButton.Create(
                                         () => "BACK",
                                         back,
                                         size: ButtonSize.Sm,
-                                        name: () => "Free play setup back"
+                                        name: () => BackButtonName
                                     ),
-                                    Button.Create(
+                                    MenuButton.Create(
                                         () => "RACE",
                                         start,
                                         variant: ButtonVariant.Primary,
                                         size: ButtonSize.Sm,
-                                        name: () => "Free play setup start"
+                                        name: () => StartButtonName
                                     )
                                 ]
                             )

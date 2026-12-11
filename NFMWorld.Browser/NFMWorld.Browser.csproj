@@ -42,10 +42,9 @@
         <!-- Binaryen -O2 over the composite R2R image after crossgen2, in place, before it is
              fingerprinted and staged. Measured on a 7-car race: the composite shrinks 58.93 MB to
              56.18 MB (-4.7%), and preemption-free tick percentiles drop 4.6-5.8% (min 2.60 to
-             2.45 ms), i.e. it buys what the code-size reduction predicts and nothing more. It
-             cannot move the ~1.2-1.45 ms per-frame floor, which is main-thread UI/layout rather
-             than compiled game code. Costs real publish time (~10 minutes over 144 images), so
-             pass -p:WasmRunWasmOpt=false for a fast local iteration. -->
+             2.45 ms). Direct phase profiling is needed to attribute the remaining
+             frame cost; the earlier UI/layout-floor attribution was not isolated. Pass
+             -p:WasmRunWasmOpt=false for a fast local iteration. -->
         <WasmRunWasmOpt>true</WasmRunWasmOpt>
 
         <!-- The workload's Cache pack, not a directory of our own: emscripten resolves system
@@ -147,6 +146,8 @@
             -Wl,--export=SDL_GL_GetProcAddress -Wl,--export=SDL_GL_LoadLibrary -Wl,--export=SDL_GL_SetAttribute
             -Wl,--export=SDL_GL_SetSwapInterval -Wl,--export=SDL_GL_SwapWindow -Wl,--export=SDL_GetError
             -Wl,--export=SDL_GetFullscreenDisplayModes -Wl,--export=SDL_GetKeyboardState -Wl,--export=SDL_GetMouseState
+            -Wl,--export=SDL_OpenGamepad -Wl,--export=SDL_CloseGamepad -Wl,--export=SDL_GetGamepads
+            -Wl,--export=SDL_GetGamepadID -Wl,--export=SDL_GetGamepadButton -Wl,--export=SDL_GetGamepadAxis
             -Wl,--export=SDL_GetPointerProperty -Wl,--export=SDL_GetPrimaryDisplay -Wl,--export=SDL_GetWindowFlags
             -Wl,--export=SDL_GetWindowProperties -Wl,--export=SDL_Init -Wl,--export=SDL_PollEvent
             -Wl,--export=SDL_Quit -Wl,--export=SDL_SetHint -Wl,--export=SDL_SetWindowBordered
@@ -372,6 +373,17 @@
         <WasmExtraFilesToDeploy Include="wwwroot\data.boot.zip" />
         <WasmExtraFilesToDeploy Include="wwwroot\data.music.zip" />
     </ItemGroup>
+
+    <!-- Touch overlay prompts live with the game data (one copy, also used by the settings
+         glyphs); the page loads them as plain web assets, so copy that subset beside it. -->
+    <ItemGroup>
+        <TouchPrompt Include="..\nfm-world\data\images\prompts\touch\*.png" />
+    </ItemGroup>
+
+    <Target Name="CopyTouchPromptsToPublish" AfterTargets="Publish">
+        <Copy SourceFiles="@(TouchPrompt)"
+              DestinationFolder="$(PublishDir)wwwroot\touch" />
+    </Target>
 
     <Import Project="..\BuildMetadata.targets" />
 </Project>

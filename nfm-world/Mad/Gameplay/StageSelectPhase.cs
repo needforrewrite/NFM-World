@@ -107,6 +107,8 @@ public class StageSelectPhase : StageSelectionPhase
 
     internal bool ShowingLoadingOverlay => _state.Busy.Value;
 
+    internal bool FreePlayPanelOpen => _freePlaySetup is { Visible.Value: true };
+
     protected override void OnStageLoaded()
     {
         base.OnStageLoaded();
@@ -425,7 +427,10 @@ public class StageSelectPhase : StageSelectionPhase
         {
             if (key == Key.Escape)
                 CloseFreePlaySetup();
-            else if (key == Key.Enter && FocusManager.FocusedNode is not TextInput and not TextArea)
+            else if (key == Key.Enter
+                     && FocusManager.FocusedNode is not TextInput and not TextArea
+                     && (FocusManager.FocusedNode is null
+                         || FocusManager.FocusedNode is Component { Name: FreePlaySetupView.StartButtonName }))
                 StartFreePlay();
 
             return;

@@ -79,6 +79,51 @@ public class SettingsMenu()
         public Key GamemodeAction9 { get; set; } = Key.None;
         public Key GamemodeAction10 { get; set; } = Key.None;
 
+        // Gamepad bindings, one per keyboard binding above (Pad<same name>). An action fires
+        // from either device; the keyboard binding stays untouched when a pad binding is set.
+        public GamepadInput PadAccelerate { get; set; } = GamepadInput.RightTrigger;
+        public GamepadInput PadBrake { get; set; } = GamepadInput.LeftTrigger;
+        public GamepadInput PadTurnLeft { get; set; } = GamepadInput.LeftStickLeft;
+        public GamepadInput PadTurnRight { get; set; } = GamepadInput.LeftStickRight;
+        public GamepadInput PadHandbrake { get; set; } = GamepadInput.South;
+        public GamepadInput PadEnter { get; set; } = GamepadInput.Start;
+        public GamepadInput PadAerialBounce { get; set; } = GamepadInput.West;
+        public GamepadInput PadAerialStrafe { get; set; } = GamepadInput.East;
+        public GamepadInput PadLookLeft { get; set; } = GamepadInput.LeftShoulder;
+        public GamepadInput PadLookBack { get; set; } = GamepadInput.North;
+        public GamepadInput PadLookRight { get; set; } = GamepadInput.RightShoulder;
+        public GamepadInput PadToggleMusic { get; set; } = GamepadInput.None;
+        public GamepadInput PadToggleSFX { get; set; } = GamepadInput.None;
+        public GamepadInput PadToggleArrace { get; set; } = GamepadInput.None;
+        public GamepadInput PadToggleRadar { get; set; } = GamepadInput.None;
+        public GamepadInput PadToggleHud { get; set; } = GamepadInput.Back;
+        public GamepadInput PadToggleDevConsole { get; set; } = GamepadInput.None;
+        public GamepadInput PadCycleView { get; set; } = GamepadInput.RightStick;
+        public GamepadInput PadCarCam { get; set; } = GamepadInput.LeftStick;
+        public GamepadInput PadOpenChat { get; set; } = GamepadInput.None;
+        public GamepadInput PadRadarZoomIn { get; set; } = GamepadInput.None;
+        public GamepadInput PadRadarZoomOut { get; set; } = GamepadInput.None;
+        public GamepadInput PadLockSlot1 { get; set; } = GamepadInput.None;
+        public GamepadInput PadLockSlot2 { get; set; } = GamepadInput.None;
+        public GamepadInput PadLockSlot3 { get; set; } = GamepadInput.None;
+        public GamepadInput PadLockSlot4 { get; set; } = GamepadInput.None;
+        public GamepadInput PadLockSlot5 { get; set; } = GamepadInput.None;
+        public GamepadInput PadLockSlot6 { get; set; } = GamepadInput.None;
+        public GamepadInput PadLockSlot7 { get; set; } = GamepadInput.None;
+        public GamepadInput PadLockSlot8 { get; set; } = GamepadInput.None;
+        public GamepadInput PadLockSlot9 { get; set; } = GamepadInput.None;
+        public GamepadInput PadLockSlot10 { get; set; } = GamepadInput.None;
+        public GamepadInput PadGamemodeAction1 { get; set; } = GamepadInput.None;
+        public GamepadInput PadGamemodeAction2 { get; set; } = GamepadInput.None;
+        public GamepadInput PadGamemodeAction3 { get; set; } = GamepadInput.None;
+        public GamepadInput PadGamemodeAction4 { get; set; } = GamepadInput.None;
+        public GamepadInput PadGamemodeAction5 { get; set; } = GamepadInput.None;
+        public GamepadInput PadGamemodeAction6 { get; set; } = GamepadInput.None;
+        public GamepadInput PadGamemodeAction7 { get; set; } = GamepadInput.None;
+        public GamepadInput PadGamemodeAction8 { get; set; } = GamepadInput.None;
+        public GamepadInput PadGamemodeAction9 { get; set; } = GamepadInput.None;
+        public GamepadInput PadGamemodeAction10 { get; set; } = GamepadInput.None;
+
         /// <summary>The ten lock keys, in slot order.</summary>
         public Key[] LockSlots =>
         [
@@ -108,6 +153,139 @@ public class SettingsMenu()
                 case 7: GamemodeAction8 = key; break;
                 case 8: GamemodeAction9 = key; break;
                 case 9: GamemodeAction10 = key; break;
+            }
+        }
+
+        /// <summary>The ten lock slots' gamepad inputs, in slot order.</summary>
+        public GamepadInput[] PadLockSlots =>
+        [
+            PadLockSlot1, PadLockSlot2, PadLockSlot3, PadLockSlot4, PadLockSlot5,
+            PadLockSlot6, PadLockSlot7, PadLockSlot8, PadLockSlot9, PadLockSlot10
+        ];
+
+        /// <summary>The ten generic gamemode actions' gamepad inputs, index 0 is action 1.</summary>
+        public GamepadInput[] PadGamemodeActionKeys =>
+        [
+            PadGamemodeAction1, PadGamemodeAction2, PadGamemodeAction3, PadGamemodeAction4, PadGamemodeAction5,
+            PadGamemodeAction6, PadGamemodeAction7, PadGamemodeAction8, PadGamemodeAction9, PadGamemodeAction10
+        ];
+
+        /// <summary>Sets one gamemode action's gamepad input by zero-based index; out-of-range is ignored.</summary>
+        public void SetGamemodeActionPadKey(int index, GamepadInput input)
+        {
+            switch (index)
+            {
+                case 0: PadGamemodeAction1 = input; break;
+                case 1: PadGamemodeAction2 = input; break;
+                case 2: PadGamemodeAction3 = input; break;
+                case 3: PadGamemodeAction4 = input; break;
+                case 4: PadGamemodeAction5 = input; break;
+                case 5: PadGamemodeAction6 = input; break;
+                case 6: PadGamemodeAction7 = input; break;
+                case 7: PadGamemodeAction8 = input; break;
+                case 8: PadGamemodeAction9 = input; break;
+                case 9: PadGamemodeAction10 = input; break;
+            }
+        }
+
+        /// <summary>Sets one lock slot's gamepad input by zero-based index; out-of-range is ignored.</summary>
+        public void SetLockSlotPadKey(int index, GamepadInput input)
+        {
+            switch (index)
+            {
+                case 0: PadLockSlot1 = input; break;
+                case 1: PadLockSlot2 = input; break;
+                case 2: PadLockSlot3 = input; break;
+                case 3: PadLockSlot4 = input; break;
+                case 4: PadLockSlot5 = input; break;
+                case 5: PadLockSlot6 = input; break;
+                case 6: PadLockSlot7 = input; break;
+                case 7: PadLockSlot8 = input; break;
+                case 8: PadLockSlot9 = input; break;
+                case 9: PadLockSlot10 = input; break;
+            }
+        }
+
+        /// <summary>
+        /// The synthetic key a pad press is delivered as when its action has no keyboard binding.
+        /// Values sit clear of every real <see cref="Key"/> (and of the Keys bitfield, which this
+        /// never enters); pressed-state tracking keeps them in hash sets only.
+        /// </summary>
+        public static Key PadVirtualKey(GamepadInput input) => (Key)(0x100000 + (int)input);
+
+        /// <summary>True when <paramref name="key"/> is the press for an action, from either device.</summary>
+        public static bool KeyMatches(Key key, Key keyboard, GamepadInput pad) =>
+            (keyboard != Key.None && key == keyboard)
+            || (pad != GamepadInput.None && key == PadVirtualKey(pad));
+
+        private static readonly (System.Reflection.PropertyInfo Key, System.Reflection.PropertyInfo Pad)[] BindingPairs =
+            typeof(KeyBindings).GetProperties()
+                .Where(p => p.PropertyType == typeof(Key))
+                .Select(p => (p, typeof(KeyBindings).GetProperty("Pad" + p.Name)))
+                .Where(pair => pair.Item2 is not null)
+                .Select(pair => (pair.Item1, pair.Item2!))
+                .ToArray();
+
+        /// <summary>
+        /// The keys a pad input delivers: each bound action's keyboard key, or its pad-virtual
+        /// key when that action has no keyboard binding. Empty when nothing is bound to it.
+        /// </summary>
+        public IReadOnlyList<Key> KeysForPadInput(GamepadInput pad)
+        {
+            List<Key>? result = null;
+
+            foreach (var (keyProp, padProp) in BindingPairs)
+            {
+                if (padProp.GetValue(this) is not GamepadInput bound || bound != pad)
+                    continue;
+                result ??= [];
+                result.Add(keyProp.GetValue(this) is Key keyboard && keyboard != Key.None
+                    ? keyboard
+                    : PadVirtualKey(pad));
+            }
+
+            return result ?? [];
+        }
+
+        /// <summary>The gamepad input bound to a named action (<c>Pad&lt;name&gt;</c>), or None.</summary>
+        public GamepadInput PadBindingFor(string actionName) =>
+            typeof(KeyBindings).GetProperty("Pad" + actionName)?.GetValue(this) as GamepadInput? ?? GamepadInput.None;
+
+        /// <summary>
+        /// Sets one action's gamepad input by action name, clearing any other action bound to
+        /// the same input (one pad input drives one action, as one key does).
+        /// </summary>
+        public void SetPadBinding(string actionName, GamepadInput input)
+        {
+            foreach (var (_, padProp) in BindingPairs)
+            {
+                if (padProp.Name != "Pad" + actionName
+                    && input != GamepadInput.None
+                    && padProp.GetValue(this) is GamepadInput bound
+                    && bound == input)
+                    padProp.SetValue(this, GamepadInput.None);
+            }
+
+            typeof(KeyBindings).GetProperty("Pad" + actionName)?.SetValue(this, input);
+        }
+
+        /// <summary>The keyboard key bound to a named action, or None.</summary>
+        public Key KeyboardBindingFor(string actionName) =>
+            typeof(KeyBindings).GetProperty(actionName)?.GetValue(this) as Key? ?? Key.None;
+
+        /// <summary>Adds the delivered key for every pad binding currently pressed in <paramref name="state"/>.</summary>
+        public void CollectPadKeys(GamepadState state, HashSet<Key> into)
+        {
+            if (!state.IsConnected)
+                return;
+
+            foreach (var (keyProp, padProp) in BindingPairs)
+            {
+                if (padProp.GetValue(this) is not GamepadInput bound || bound == GamepadInput.None || !state.IsPressed(bound))
+                    continue;
+                into.Add(keyProp.GetValue(this) is Key keyboard && keyboard != Key.None
+                    ? keyboard
+                    : PadVirtualKey(bound));
             }
         }
     }
@@ -788,6 +966,34 @@ public class SettingsMenu()
         sw.WriteLine($"key_console {(int)Bindings.ToggleDevConsole}");
         for (var i = 0; i < 10; i++)
             sw.WriteLine($"key_lockslot{i + 1} {(int)Bindings.LockSlots[i]}");
+        sw.WriteLine();
+        sw.WriteLine("// Gamepad Bindings");
+        sw.WriteLine($"pad_accelerate {(int)Bindings.PadAccelerate}");
+        sw.WriteLine($"pad_ab {(int)Bindings.PadAerialBounce}");
+        sw.WriteLine($"pad_smoothturn {(int)Bindings.PadAerialStrafe}");
+        for (var i = 0; i < Bindings.PadGamemodeActionKeys.Length; i++)
+            sw.WriteLine($"pad_gamemode{i + 1} {(int)Bindings.PadGamemodeActionKeys[i]}");
+        sw.WriteLine($"pad_brake {(int)Bindings.PadBrake}");
+        sw.WriteLine($"pad_turnleft {(int)Bindings.PadTurnLeft}");
+        sw.WriteLine($"pad_turnright {(int)Bindings.PadTurnRight}");
+        sw.WriteLine($"pad_handbrake {(int)Bindings.PadHandbrake}");
+        sw.WriteLine($"pad_enter {(int)Bindings.PadEnter}");
+        sw.WriteLine($"pad_lookback {(int)Bindings.PadLookBack}");
+        sw.WriteLine($"pad_lookleft {(int)Bindings.PadLookLeft}");
+        sw.WriteLine($"pad_lookright {(int)Bindings.PadLookRight}");
+        sw.WriteLine($"pad_togglemusic {(int)Bindings.PadToggleMusic}");
+        sw.WriteLine($"pad_togglesfx {(int)Bindings.PadToggleSFX}");
+        sw.WriteLine($"pad_togglearrace {(int)Bindings.PadToggleArrace}");
+        sw.WriteLine($"pad_toggleradar {(int)Bindings.PadToggleRadar}");
+        sw.WriteLine($"pad_togglehud {(int)Bindings.PadToggleHud}");
+        sw.WriteLine($"pad_cycleview {(int)Bindings.PadCycleView}");
+        sw.WriteLine($"pad_carcam {(int)Bindings.PadCarCam}");
+        sw.WriteLine($"pad_chat {(int)Bindings.PadOpenChat}");
+        sw.WriteLine($"pad_radarzoomin {(int)Bindings.PadRadarZoomIn}");
+        sw.WriteLine($"pad_radarzoomout {(int)Bindings.PadRadarZoomOut}");
+        sw.WriteLine($"pad_console {(int)Bindings.PadToggleDevConsole}");
+        for (var i = 0; i < 10; i++)
+            sw.WriteLine($"pad_lockslot{i + 1} {(int)Bindings.PadLockSlots[i]}");
 
         return sw.ToString();
     }
@@ -1099,6 +1305,49 @@ public class SettingsMenu()
                 case "key_lockslot8": Bindings.LockSlot8 = (Key)int.Parse(value, CultureInfo.InvariantCulture); break;
                 case "key_lockslot9": Bindings.LockSlot9 = (Key)int.Parse(value, CultureInfo.InvariantCulture); break;
                 case "key_lockslot10": Bindings.LockSlot10 = (Key)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_accelerate": Bindings.PadAccelerate = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_ab": Bindings.PadAerialBounce = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_smoothturn": Bindings.PadAerialStrafe = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case string s when s.StartsWith("pad_gamemode", StringComparison.Ordinal)
+                        && int.TryParse(
+                            s["pad_gamemode".Length..],
+                            out var padActionIndex
+                        )
+                        && padActionIndex is >= 1 and <= 10:
+                    Bindings.SetGamemodeActionPadKey(
+                        padActionIndex - 1,
+                        (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture)
+                    );
+
+                    break;
+                case string s2 when s2.StartsWith("pad_lockslot", StringComparison.Ordinal)
+                        && int.TryParse(
+                            s2["pad_lockslot".Length..],
+                            out var padLockIndex
+                        )
+                        && padLockIndex is >= 1 and <= 10:
+                    Bindings.SetLockSlotPadKey(padLockIndex - 1, (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture));
+
+                    break;
+                case "pad_brake": Bindings.PadBrake = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_turnleft": Bindings.PadTurnLeft = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_turnright": Bindings.PadTurnRight = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_handbrake": Bindings.PadHandbrake = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_enter": Bindings.PadEnter = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_lookback": Bindings.PadLookBack = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_lookleft": Bindings.PadLookLeft = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_lookright": Bindings.PadLookRight = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_togglemusic": Bindings.PadToggleMusic = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_togglesfx": Bindings.PadToggleSFX = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_togglearrace": Bindings.PadToggleArrace = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_toggleradar": Bindings.PadToggleRadar = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_togglehud": Bindings.PadToggleHud = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_cycleview": Bindings.PadCycleView = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_carcam": Bindings.PadCarCam = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_chat": Bindings.PadOpenChat = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_radarzoomin": Bindings.PadRadarZoomIn = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_radarzoomout": Bindings.PadRadarZoomOut = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_console": Bindings.PadToggleDevConsole = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
             }
         }
         catch
@@ -1418,7 +1667,9 @@ public class SettingsMenu()
                         string n when n.StartsWith("GamemodeAction") => $"Gamemode Action {n["GamemodeAction".Length..]}",
                         _ => prop.Name
                     },
-                KeyCode = (int)(prop.GetValue(Bindings) as Key? ?? Key.None)
+                KeyCode = (int)(prop.GetValue(Bindings) as Key? ?? Key.None),
+                GamepadCode = (int)Bindings.PadBindingFor(prop.Name),
+                GamepadName = Bindings.PadBindingFor(prop.Name).DisplayName()
             };
         }
 
@@ -1712,6 +1963,13 @@ public class SettingsMenu()
             case "keyBinding":
                 if (action is { } actionName && AsInt(value) is { } keyCode)
                     typeof(KeyBindings).GetProperty(actionName)?.SetValue(Bindings, (Key)keyCode);
+
+                break;
+
+            // Gamepad binding (paired with the keyboard binding above)
+            case "gamepadBinding":
+                if (action is { } padActionName && AsInt(value) is { } padCode)
+                    Bindings.SetPadBinding(padActionName, (GamepadInput)padCode);
 
                 break;
         }

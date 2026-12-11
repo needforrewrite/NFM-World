@@ -73,6 +73,12 @@ public sealed class KeyBindingData
 
     /// <summary>SDL <c>Key</c> enum value.</summary>
     public int KeyCode { get; set; }
+
+    /// <summary><c>GamepadInput</c> enum value bound alongside <see cref="KeyCode"/>.</summary>
+    public int GamepadCode { get; set; }
+
+    /// <summary>Short label for the bound gamepad input (e.g. "RT"), or "None".</summary>
+    public string GamepadName { get; set; } = "None";
 }
 
 /// <summary>Valid choices for each dropdown, for the current platform.</summary>
