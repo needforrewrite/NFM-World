@@ -1061,6 +1061,43 @@ td form {
 }
 .stage-thumbnail-editor canvas.layout-movable:active { cursor: grabbing; }
 
+/* ── Download landing ─────────────────────────────────────────────── */
+
+.download-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    margin-top: 1rem;
+}
+
+.download-card {
+    margin: 0;
+}
+
+.download-card > :last-child {
+    margin-bottom: 0;
+}
+
+.download-card footer a {
+    width: 100%;
+}
+
+.download-hero {
+    margin: 1rem 0 0;
+}
+
+.download-hero iframe {
+    display: block;
+    width: 100%;
+    aspect-ratio: 21 / 9;
+    border: 1px solid var(--archive-line);
+    border-radius: var(--pico-border-radius);
+    background: #101014;
+}
+
+.download-hero figcaption {
+    margin-top: 0.45rem;
+    font-size: 0.875rem;
+}
+
 /* ── Time trials ───────────────────────────────────────────────────── */
 
 .tt-layout {

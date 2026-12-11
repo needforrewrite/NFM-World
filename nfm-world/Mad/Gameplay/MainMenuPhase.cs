@@ -110,7 +110,8 @@ public class MainMenuPhase : BaseStageRenderingPhase
                         Account: _account.Open,
                         Multiplayer: OnMultiplayerClicked,
                         MyContent: OpenMyContent,
-                        CheckForUpdates: GameSparker.CheckForDesktopUpdates
+                        CheckForUpdates: GameSparker.CheckForDesktopUpdates,
+                        DownloadGame: () => GameSparker.AccountManager.OpenDownloadPage()
                     ),
                     logo,
                     GameSparker.ExeVersion

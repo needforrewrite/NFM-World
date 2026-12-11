@@ -1,0 +1,40 @@
+@page
+@model NFMWorld.Archive.Pages.DownloadModel
+@{
+    ViewData["Title"] = "Download";
+}
+
+<h1>Get NFM World</h1>
+<p class="muted">Play on your machine, or right here in the browser. No account needed for either.</p>
+
+@if (Model.HeroPreviewUrl is not null)
+{
+    <figure class="download-hero">
+        <iframe src="@Model.HeroPreviewUrl" title="3D preview of @Model.HeroStageName" allowfullscreen></iframe>
+        <figcaption class="muted">@Model.HeroStageName, live in 3D — drag to orbit, scroll to zoom.</figcaption>
+    </figure>
+}
+
+<div class="grid download-grid">
+    <article class="download-card">
+        <h2>Download the game</h2>
+        <p>The latest stable release for Windows, Linux and macOS, from GitHub Releases.</p>
+        <footer>
+            <a href="@Model.StableUrl" role="button">Download latest release</a>
+        </footer>
+    </article>
+    <article class="download-card">
+        <h2>Latest dev build</h2>
+        <p>Branch builds, published as prereleases as they land. Newer than stable, rougher around the edges.</p>
+        <footer>
+            <a href="@Model.DevBuildsUrl" role="button" class="secondary">Browse dev builds</a>
+        </footer>
+    </article>
+    <article class="download-card">
+        <h2>Play in your browser</h2>
+        <p>The full game on the web — nothing to install, straight into a race.</p>
+        <footer>
+            <a href="@Model.WebUrl" role="button" class="secondary">Play on the web</a>
+        </footer>
+    </article>
+</div>

@@ -45,7 +45,8 @@ public static class MainMenuView
         Action Account,
         Action Multiplayer,
         Action MyContent,
-        Action? CheckForUpdates = null
+        Action? CheckForUpdates = null,
+        Action? DownloadGame = null
     );
 
     private static readonly Signal<IReadOnlyList<MenuPage>> PageStack = new([]);
@@ -275,6 +276,10 @@ public static class MainMenuView
             [
                 panel,
                 AccountChip(actions),
+                Sx.Show(
+                    () => OperatingSystem.IsBrowser() && actions.DownloadGame is not null,
+                    () => DownloadChip(actions.DownloadGame!)
+                ),
                 Sx.Text(
                     style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.MenuTextBlue),
                     layout: () => Sx.Styles(
@@ -313,6 +318,26 @@ public static class MainMenuView
                 actions.Account();
             },
             children: [label]
+        );
+    }
+
+    /// <summary>Web only: the browser build has no installer, so offer the desktop download instead.</summary>
+    private static Node DownloadChip(Action download)
+    {
+        return AccountChipRow(
+            style: () => Sx.Styles(
+                position: Position.Absolute,
+                right: 24,
+                bottom: 20,
+                visibility: SettingsOpen.Value ? Visibility.Hidden : Visibility.Visible
+            ),
+            name: "Main menu download game",
+            onmousedown: e =>
+            {
+                e.StopPropagation();
+                download();
+            },
+            children: [AccountChipLabel(text: () => "DOWNLOAD GAME")]
         );
     }
 

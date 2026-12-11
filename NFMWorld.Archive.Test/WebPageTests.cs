@@ -198,6 +198,41 @@ public class WebPageTests
     }
 
     /// <summary>
+    /// The landing page is public (the web menu's DOWNLOAD GAME chip links here) and carries the
+    /// stable and dev GitHub links plus the web build at the preview head's origin.
+    /// </summary>
+    [TestMethod]
+    public async Task DownloadPage_LinksStableDevAndWebBuilds()
+    {
+        using var factory = new ArchiveAppFactory { GamePreviewUrl = "https://play.example/preview" };
+        var heroHash = new string('b', 64);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            db.StockAssets.Add(new StockAsset
+            {
+                ContentHash = heroHash, GameId = "nfm2/hero-stage", Name = "Hero Stage",
+                Type = AssetType.Stage, StoragePath = "hero-stage.radpack"
+            });
+            await db.SaveChangesAsync();
+        }
+
+        using var client = Browser(factory);
+        var page = await client.GetAsync("/download");
+        var html = await page.Content.ReadAsStringAsync();
+
+        Assert.AreEqual(HttpStatusCode.OK, page.StatusCode, html);
+        StringAssert.Contains(html, "https://github.com/needforrewrite/NFM-World/releases/latest");
+        StringAssert.Contains(html, "https://github.com/needforrewrite/NFM-World/releases\"");
+        StringAssert.Contains(html, "https://play.example/\"");
+        StringAssert.Contains(html, "download-hero");
+        StringAssert.Contains(html, "hash=" + heroHash);
+        StringAssert.Contains(html, "preview=stage");
+        StringAssert.Contains(html, "Hero Stage");
+    }
+
+    /// <summary>
     /// The browse page used to order assets by CreatedAt, which SQLite refuses to sort
     /// (DateTimeOffset is stored as TEXT), so the page failed with a 500 as soon as it loaded.
     /// </summary>

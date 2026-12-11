@@ -1116,6 +1116,15 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   server can see. `frame-ancestors 'none'` and `X-Frame-Options: DENY` stay: they stop others framing the archive, not
   it framing the game. The preview is https, so a local archive serving `http://` fails the game's own asset fetch as
   mixed content — test it over https. Don't build the URL anywhere else — a second copy drifts from the game's parsing.
+- **Download landing.** `/download` (`Pages/Download.cshtml`) is the public get-the-game page: stable
+  (`releases/latest`), dev prereleases (`releases`) and the web build at the preview head's origin
+  (empty `GamePreviewUrl` falls back to `https://play.nfmw.net/`), under a wide 21/9 hero framing the
+  preview head on the first shipped stock stage (`SelectableStock`, ordered by `GameId`). The hero is a
+  plain in-page frame, not the shell's persistent `preview-host` aside, so SPA navigation away destroys
+  it and returning reboots it — accepted there, since the persistent frame would squeeze it into the
+  narrow aside. The web build's main menu links here: a browser-only DOWNLOAD GAME chip
+  (`MainMenuView.DownloadChip`, `OperatingSystem.IsBrowser()`), opening `ArchiveEndpoint.Url + "download"`
+  via `AccountManager.OpenDownloadPage`.
 
   **The frame is booted once per visit, not per page.** It is a whole .NET runtime — ~970 ms of CPU here, of which
   `dotnet.create()` alone is ~737 ms and the shader link ~375 ms — so every navigation that reloads it pays that again
