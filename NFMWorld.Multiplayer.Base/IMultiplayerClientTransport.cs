@@ -8,6 +8,18 @@ public interface IMultiplayerClientTransport
     ClientState State { get; }
     IPacketServerToClient[] GetNewPackets();
     void SendPacketToServer<T>(T packet, bool reliable = true) where T : IPacketClientToServer<T>;
+
+    /// <summary>
+    /// Relays a WebRTC offer through the lobby connection and awaits its answer, correlated by
+    /// request id. Only the lobby transport can do this; a race transport reports it unsupported.
+    /// </summary>
+    Task<S2C_WebRtcAnswer> SendWebRtcOfferAsync(
+        C2S_WebRtcOffer offer,
+        TimeSpan timeout,
+        CancellationToken cancellationToken = default
+    )
+        => Task.FromException<S2C_WebRtcAnswer>(new NotSupportedException("This transport cannot relay WebRTC signaling through a lobby."));
+
     void Stop();
 
     bool HandshakeAccepted => true;

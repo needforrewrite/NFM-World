@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Text;
 using CommunityToolkit.HighPerformance;
 using CommunityToolkit.HighPerformance.Buffers;
 using NFMWorldLibrary.Multiplayer.Packets.C2S;
@@ -24,6 +25,10 @@ public abstract class BaseMultiplayerClientTransport : IMultiplayerClientTranspo
             var isNewConnection = value == ClientState.Connected && _state != ClientState.Connected;
             _state = value;
 
+            // A dropped connection will never answer a signaling offer still in flight;
+            // fail those waiters now instead of leaving them to run out their timeout.
+            if (value != ClientState.Connected)
+                FailPendingWebRtcOffers("The connection dropped while a WebRTC offer was pending.");
             if (isNewConnection)
                 BeginHandshake();
         }
@@ -299,6 +304,16 @@ public abstract class BaseMultiplayerClientTransport : IMultiplayerClientTranspo
             return;
         }
 
+        // Answered here and never queued, like the handshake: during a race the lobby phase
+        // is not ticked, so an answer left in the queue would never resolve the offer that
+        // is waiting on it. HandleWebRtcAnswer drops answers nobody is waiting for.
+        if (packet is S2C_WebRtcAnswer webRtcAnswer)
+        {
+            HandleWebRtcAnswer(webRtcAnswer);
+
+            return;
+        }
+
         if (packet is { } p)
         {
             _receivedPacketQueue.Enqueue(p);
@@ -307,6 +322,115 @@ public abstract class BaseMultiplayerClientTransport : IMultiplayerClientTranspo
         {
             Logging.Info($"Client received a message with unknown opcode {opcode}");
         }
+    }
+
+    /// <summary>The largest SDP either signaling direction may carry, in UTF-8 bytes. The lobby
+    /// socket caps a whole packet at 64 KiB, so this leaves the packet framing room to spare;
+    /// it matches the bound the lobby applies before relaying to the game master.</summary>
+    public const int MaxWebRtcSdpBytes = 48 * 1024;
+
+    /// <summary>
+    /// How many offers may be awaiting an answer at once. A browser race has one in flight;
+    /// the cap only keeps a misbehaving caller from growing this without bound.
+    /// </summary>
+    private const int MaxPendingWebRtcOffers = 4;
+
+    private readonly ConcurrentDictionary<Guid, TaskCompletionSource<S2C_WebRtcAnswer>> _pendingWebRtcOffers = new();
+
+    /// <summary>
+    /// Sends a WebRTC offer to the lobby and resolves with its answer, correlated by
+    /// <see cref="C2S_WebRtcOffer.RequestId"/>. The reply is answered at this receive layer
+    /// (see <see cref="ReceivePacket"/>) rather than queued for the lobby phase, which is not
+    /// ticked while a race is running and would leave the offer hanging. The wait is bounded
+    /// by <paramref name="timeout"/> and <paramref name="cancellationToken"/>, and a dropped
+    /// connection fails every pending offer instead of leaving callers to time out.
+    /// </summary>
+    public async Task<S2C_WebRtcAnswer> SendWebRtcOfferAsync(
+        C2S_WebRtcOffer offer,
+        TimeSpan timeout,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (offer.Sdp is not { Length: > 0 } sdp || Encoding.UTF8.GetByteCount(sdp) > MaxWebRtcSdpBytes)
+            throw new ArgumentException(
+                $"WebRTC offer SDP must be between 1 and {MaxWebRtcSdpBytes} UTF-8 bytes.",
+                nameof(offer)
+            );
+
+        if (offer.RequestId == Guid.Empty)
+            throw new ArgumentException("A WebRTC offer needs a non-empty request id to correlate its answer.", nameof(offer));
+
+        if (timeout <= TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(timeout), "A WebRTC offer needs a positive signaling timeout.");
+
+        if (State != ClientState.Connected || !HandshakeAccepted)
+            throw new InvalidOperationException("Cannot send a WebRTC offer: the lobby connection is not established.");
+
+        if (_pendingWebRtcOffers.Count >= MaxPendingWebRtcOffers)
+            throw new InvalidOperationException("Too many WebRTC offers are already awaiting an answer.");
+
+        var completion = new TaskCompletionSource<S2C_WebRtcAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        if (!_pendingWebRtcOffers.TryAdd(offer.RequestId, completion))
+            throw new InvalidOperationException($"A WebRTC offer with request id {offer.RequestId} is already pending.");
+
+        if (State != ClientState.Connected || !HandshakeAccepted || _reconnectCts.IsCancellationRequested)
+        {
+            _pendingWebRtcOffers.TryRemove(offer.RequestId, out _);
+
+            throw new InvalidOperationException("The lobby connection closed before the WebRTC offer was sent.");
+        }
+
+        try
+        {
+            SendPacketToServer(offer);
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(timeout);
+
+            try
+            {
+                return await completion.Task.WaitAsync(timeoutCts.Token);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException)
+            {
+                throw new TimeoutException($"No WebRTC signaling answer arrived within {timeout.TotalSeconds:0} seconds.");
+            }
+        }
+        finally
+        {
+            _pendingWebRtcOffers.TryRemove(offer.RequestId, out _);
+        }
+    }
+
+    private void HandleWebRtcAnswer(S2C_WebRtcAnswer answer)
+    {
+        if (answer.Sdp is { } answerSdp && Encoding.UTF8.GetByteCount(answerSdp) > MaxWebRtcSdpBytes)
+            answer = new S2C_WebRtcAnswer
+            {
+                RequestId = answer.RequestId,
+                Sdp = null,
+                Error = "The signaling answer exceeded the maximum SDP size."
+            };
+
+        if (_pendingWebRtcOffers.TryRemove(answer.RequestId, out var completion))
+            completion.TrySetResult(answer);
+        else
+            Logging
+                .Debug(
+                    $"Dropped a signaling answer for unknown request {answer.RequestId}; it may have timed out or the connection dropped."
+                );
+    }
+
+    private void FailPendingWebRtcOffers(string reason)
+    {
+        foreach (var (requestId, completion) in _pendingWebRtcOffers)
+            if (_pendingWebRtcOffers.TryRemove(requestId, out _))
+                completion.TrySetException(new InvalidOperationException(reason));
     }
 
     public void SendPacketToServer<T>(T packet, bool reliable = true) where T : IPacketClientToServer<T>
@@ -326,5 +450,6 @@ public abstract class BaseMultiplayerClientTransport : IMultiplayerClientTranspo
         // Not disposed: a pending reconnect may still be reading the token, and a slightly
         // longer-lived cancellation source is not worth the race.
         _reconnectCts.Cancel();
+        FailPendingWebRtcOffers("The transport stopped while a WebRTC offer was pending.");
     }
 }

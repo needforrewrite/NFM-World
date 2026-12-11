@@ -33,23 +33,20 @@ To enable browser racers:
 
 1. Install libdatachannel 0.25.0 on the game master. The game-master Docker image builds it;
    on Windows place `datachannel.dll` beside the executable or set `GM_WEBRTC_NATIVE_PATH`.
-2. Set `GM_WEBRTC_ENABLED=true` and `GM_WEBRTC_ALLOWED_ORIGINS` to the exact browser origin,
-   for example `https://play.nfmw.net`. Optionally set `GM_WEBRTC_ICE_SERVERS` to comma-separated
-   STUN/TURN URIs. The GM refuses startup if WebRTC is enabled but its origin or native setup fails.
-3. Expose the GM's `/webrtc/offer` HTTP endpoint through an HTTPS proxy. On the lobby set
-   `GM_WEBRTC_URLS` to comma-separated `<GM discovery name>=<HTTPS signaling URL>` entries, e.g.
-   `game-master=https://gm.example.com/webrtc/offer`. The URL must point to the selected GM;
-   absent mappings leave that GM unavailable to browsers.
-4. Publish `GM_WEBRTC_PORT` (default UDP 7004) 1:1 through Docker and allow it through the
+2. Set `GM_WEBRTC_ENABLED=true`. Optionally set `GM_WEBRTC_ICE_SERVERS` to comma-separated
+   STUN/TURN URIs. The GM refuses startup if the native library or port configuration is invalid.
+3. Publish `GM_WEBRTC_PORT` (default UDP 7004) 1:1 through Docker and allow it through the
    firewall. The libjuice backend multiplexes all WebRTC peers on that port. Configure STUN to
    discover the public address; Docker-private host candidates alone are not internet-reachable.
    Verify connectivity from outside the host: a NAT that rewrites outbound ports may advertise a
    different STUN port than the one forwarded to the container.
 
-Compose passes `GM_WEBRTC_ENABLED`, `GM_WEBRTC_ALLOWED_ORIGINS`, `GM_WEBRTC_ICE_SERVERS`,
-`GM_WEBRTC_PORT` and `GM_WEBRTC_URL` through to the services. Its GM HTTP endpoint remains private:
-the HTTPS proxy must reach it on the compose network. Join tokens are sent in the signaling POST
-body and verified before allocating a peer; they are also checked again when joining the race.
+The browser sends its SDP offer over its authenticated lobby WebSocket. The lobby forwards it to
+the selected GM through its existing HMAC-signed HTTP connection, and returns the answer over the
+WebSocket. The GM HTTP endpoint remains private and needs no public HTTPS proxy. The race join
+token is checked before allocating a WebRTC peer and again when joining the race.
+
+Compose passes `GM_WEBRTC_ENABLED`, `GM_WEBRTC_ICE_SERVERS`, and `GM_WEBRTC_PORT` to the GM.
 
 ## Service Descriptions
 

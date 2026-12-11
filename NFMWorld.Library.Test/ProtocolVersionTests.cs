@@ -221,6 +221,27 @@ public class ProtocolVersionTests
         Assert.IsFalse(client.IsReconnecting, "the same server would refuse a retry the same way");
     }
 
+    [TestMethod]
+    public async Task Client_WebRtcAnswerCompletesWithoutPollingTheLobbyPhase()
+    {
+        var client = new TestClient();
+        client.Connect();
+        client.Deliver(Frame(new S2C_Handshake { Version = Protocol.Version, Accepted = true }));
+        var requestId = Guid.NewGuid();
+        var pending = client.SendWebRtcOfferAsync(new C2S_WebRtcOffer
+        {
+            RequestId = requestId, SessionId = 1, JoinToken = Guid.NewGuid(), Sdp = "v=0"
+        }, TimeSpan.FromSeconds(2));
+
+        client.Deliver(Frame(new S2C_WebRtcAnswer { RequestId = Guid.NewGuid(), Sdp = "wrong" }));
+        Assert.IsFalse(pending.IsCompleted);
+        client.Deliver(Frame(new S2C_WebRtcAnswer { RequestId = requestId, Sdp = "answer" }));
+        var answer = await pending;
+        Assert.AreEqual("answer", answer.Sdp);
+        Assert.IsEmpty(client.GetNewPackets());
+        client.Stop();
+    }
+
     /// <summary>
     /// A connection index is reused after a disconnect on some transports. The next connection
     /// has said nothing, so it must start over rather than inherit the previous handshake.

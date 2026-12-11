@@ -4,8 +4,10 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
+using System.Text;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Multiplayer;
+using NFMWorldLibrary.Multiplayer.Packets.C2S;
 
 namespace NFMWorld.Gameplay;
 
@@ -19,12 +21,17 @@ public sealed partial class BrowserWebRtcClientTransport : BaseMultiplayerClient
     private const int MaxQueuedBytes = 16 * 1024 * 1024;
     private const int MaxUnreliableQueuedBytes = 1024 * 1024;
 
+    // How long one offer may wait for the lobby to relay it to the game master and back.
+    // Each reconnect attempt sends a fresh offer, so a lost answer bounds one attempt only.
+    private static readonly TimeSpan SignalingTimeout = TimeSpan.FromSeconds(20);
+
     private static int _nextId;
     private static readonly ConcurrentDictionary<int, BrowserWebRtcClientTransport> Active = new();
 
     private readonly int _id;
-    private readonly string _signalingUrl;
-    private readonly string _joinToken;
+    private readonly IMultiplayerClientTransport _lobbyTransport;
+    private readonly Guid _joinToken;
+    private readonly uint _sessionId;
     private readonly Queue<byte[]> _reliableQueue = new();
     private readonly Queue<byte[]> _unreliableQueue = new();
     private readonly object _sendLock = new();
@@ -35,10 +42,11 @@ public sealed partial class BrowserWebRtcClientTransport : BaseMultiplayerClient
     private volatile bool _peerClosed;
     private volatile bool _failSignaled;
 
-    public BrowserWebRtcClientTransport(string signalingUrl, Guid joinToken)
+    public BrowserWebRtcClientTransport(IMultiplayerClientTransport lobbyTransport, Guid joinToken, uint sessionId)
     {
-        _signalingUrl = signalingUrl;
-        _joinToken = joinToken.ToString();
+        _lobbyTransport = lobbyTransport;
+        _joinToken = joinToken;
+        _sessionId = sessionId;
         _id = Interlocked.Increment(ref _nextId);
         Active[_id] = this;
         _ = ConnectInitialAsync();
@@ -65,8 +73,41 @@ public sealed partial class BrowserWebRtcClientTransport : BaseMultiplayerClient
 
         try
         {
+            // The page creates the (non-trickle) offer; the answer is relayed back over the
+            // lobby socket, so no signaling URL is ever exposed to the browser page. A fresh
+            // request id per attempt keeps a late answer from an earlier attempt from being
+            // mistaken for this one.
+            var offerSdp = await CreateOfferNative(_id);
+
+            if (string.IsNullOrEmpty(offerSdp)
+                || Encoding.UTF8.GetByteCount(offerSdp)
+                > BaseMultiplayerClientTransport
+                .MaxWebRtcSdpBytes)
+                throw new InvalidOperationException("The browser produced an unusable WebRTC offer.");
+
+            var answer = await _lobbyTransport.SendWebRtcOfferAsync(
+                new C2S_WebRtcOffer
+                {
+                    RequestId = Guid.NewGuid(),
+                    SessionId = _sessionId,
+                    JoinToken = _joinToken,
+                    Sdp = offerSdp,
+                },
+                SignalingTimeout,
+                ct
+            );
+
+            if (!string.IsNullOrEmpty(answer.Error))
+                throw new InvalidOperationException($"Signaling failed: {answer.Error}");
+
+            if (string.IsNullOrEmpty(answer.Sdp)
+                || Encoding.UTF8.GetByteCount(answer.Sdp)
+                > BaseMultiplayerClientTransport
+                .MaxWebRtcSdpBytes)
+                throw new InvalidOperationException("The signaling answer carried no usable SDP.");
+
             // Resolves once both channels are open; rejects naming the step that failed.
-            await ConnectNative(_id, _signalingUrl, _joinToken);
+            await ApplyAnswerNative(_id, answer.Sdp);
         }
         catch (Exception ex)
         {
@@ -287,8 +328,11 @@ public sealed partial class BrowserWebRtcClientTransport : BaseMultiplayerClient
         }
     }
 
-    [JSImport("connect", Module)]
-    private static partial Task ConnectNative(int id, string signalingUrl, string token);
+    [JSImport("createOffer", Module)]
+    private static partial Task<string> CreateOfferNative(int id);
+
+    [JSImport("applyAnswer", Module)]
+    private static partial Task ApplyAnswerNative(int id, string answerSdp);
 
     [JSImport("sendPacket", Module)]
     private static partial int SendPacketNative(int id, bool reliable, byte[] data);

@@ -6,6 +6,8 @@ using NFMWorld.Gameplay;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Multiplayer.HttpMessages;
+using NFMWorldLibrary.Multiplayer.Packets.C2S;
+using NFMWorldLibrary.Multiplayer.Packets.S2C;
 
 // A race worker is this same program started by the game master for one race.
 if (args is ["--race-worker", var raceChannel])
@@ -63,7 +65,7 @@ else
 {
     Logging.Info(webrtcOptions.DisabledReason is { } disabledReason
         ? $"[GameMaster] WebRTC signaling disabled: {disabledReason}"
-        : "[GameMaster] WebRTC signaling disabled (set GM_WEBRTC_ENABLED=true and GM_WEBRTC_ALLOWED_ORIGINS to enable).");
+        : "[GameMaster] WebRTC signaling disabled (set GM_WEBRTC_ENABLED=true to enable).");
 }
 
 ENet.Library.Initialize();
@@ -79,11 +81,10 @@ if (webrtcTransport is not null)
     webrtcTransport.SetJoinTokenValidator(orchestrator.IsJoinTokenValid);
     Logging
         .Info(
-            $"[GameMaster] WebRTC signaling enabled (maxPeers={webrtcOptions.MaxPeers}, perToken={webrtcOptions.MaxPeersPerToken}, origins={(webrtcOptions.AllowAnyOrigin ? "*" : webrtcOptions.AllowedOrigins.Count.ToString())}, iceServers={webrtcOptions.IceServers.Length})."
+            $"[GameMaster] WebRTC signaling enabled (maxPeers={webrtcOptions.MaxPeers}, perToken={webrtcOptions.MaxPeersPerToken}, iceServers={webrtcOptions.IceServers.Length})."
         );
 }
 
-var webrtcSignaling = new WebRtcSignalingHandler(webrtcTransport, webrtcOptions, orchestrator.IsJoinTokenValid);
 orchestrator.Start();
 
 // ── HTTP server (System.Net.HttpListener) ───────────────────────────
@@ -149,7 +150,7 @@ try
     while (!cts.IsCancellationRequested)
     {
         var ctx = await http.GetContextAsync().WaitAsync(cts.Token);
-        _ = Task.Run(() => HandleRequestAsync(ctx, orchestrator, knownKeys, contentClient, webrtcSignaling, cts.Token));
+        _ = Task.Run(() => HandleRequestAsync(ctx, orchestrator, knownKeys, contentClient, webrtcTransport, cts.Token));
     }
 }
 catch (OperationCanceledException)
@@ -171,7 +172,7 @@ static async Task HandleRequestAsync(
     RaceOrchestrator orchestrator,
     IReadOnlyDictionary<string, byte[]> knownKeys,
     ArchiveContentClient contentClient,
-    WebRtcSignalingHandler webrtcSignaling,
+    WebRtcServerTransport? webrtcTransport,
     CancellationToken ct
 )
 {
@@ -194,20 +195,6 @@ static async Task HandleRequestAsync(
         return;
     }
 
-    // Browser WebRTC signaling comes before the protocol-version header and HMAC checks
-    // below: a browser fetch carries neither the game build header nor shared keys. The
-    // origin allow-list and the per-race join token in the body gate this endpoint
-    // instead (see WebRtcSignalingHandler); the token is validated against the
-    // orchestrator before any peer is allocated and is never logged.
-
-    if (req.Url!.LocalPath == "/webrtc/offer")
-    {
-        await webrtcSignaling.HandleAsync(ctx, ct);
-
-        return;
-    }
-
-
     // The wire version is part of the request, not the body: a mismatch has to be decided
     // before the body is deserialized with a layout from another revision.
 
@@ -225,10 +212,39 @@ static async Task HandleRequestAsync(
         return;
     }
 
-    // Read body
-    using var ms = new MemoryStream();
-    req.InputStream.CopyTo(ms);
-    var bodyArray = ms.ToArray();
+    // Read body. WebRTC offers are bounded here, before HMAC verification, so an oversize
+    // lobby-relayed body is rejected without buffering it whole; other endpoints keep
+    // their existing unbounded read.
+    var isWebRtcOffer = req.Url!.LocalPath == "/webrtc/offer";
+
+    if (isWebRtcOffer && req.ContentLength64 > WebRtcOptions.MaxRequestBytes)
+    {
+        WriteWebRtcAnswer(res, 413, Guid.Empty, null, "request too large");
+
+        return;
+    }
+
+    byte[] bodyArray;
+
+    if (isWebRtcOffer)
+    {
+        var boundedBody = await ReadBoundedAsync(req.InputStream, WebRtcOptions.MaxRequestBytes, ct);
+
+        if (boundedBody is null)
+        {
+            WriteWebRtcAnswer(res, 413, Guid.Empty, null, "request too large");
+
+            return;
+        }
+
+        bodyArray = boundedBody;
+    }
+    else
+    {
+        using var ms = new MemoryStream();
+        req.InputStream.CopyTo(ms);
+        bodyArray = ms.ToArray();
+    }
 
     var authHeader = req.Headers["Authorization"];
     var error = HmacAuth.Verify(req.HttpMethod, req.Url!.LocalPath, bodyArray, authHeader, knownKeys);
@@ -245,7 +261,20 @@ static async Task HandleRequestAsync(
         return;
     }
 
-    if (req.Url!.LocalPath == "/prepare-content")
+    if (isWebRtcOffer)
+    {
+        if (!string.Equals(req.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase))
+        {
+            res.Headers["Allow"] = "POST";
+            res.StatusCode = 405;
+            res.Close();
+        }
+        else
+        {
+            await HandleWebRtcOfferAsync(res, webrtcTransport, bodyArray, ct);
+        }
+    }
+    else if (req.Url!.LocalPath == "/prepare-content")
     {
         try
         {
@@ -333,4 +362,119 @@ static async Task HandleRequestAsync(
         res.StatusCode = 404;
         res.Close();
     }
+}
+
+// Lobby-relayed WebRTC signaling. The lobby has already authenticated the player,
+// checked entitlement to the selected race and token ownership, and signed this
+// request with the shared HMAC key; the transport re-validates the join token
+// against the orchestrator before allocating a peer. Join tokens and SDP bodies
+// are never logged. Offer-level failures are carried in-band in the
+// S2C_WebRtcAnswer Error field (HTTP 200) so the lobby can correlate them with
+// the browser request that originated them; only a body that cannot be
+// deserialized at all is answered with HTTP 400 here.
+static async Task HandleWebRtcOfferAsync(
+    HttpListenerResponse res,
+    WebRtcServerTransport? webrtcTransport,
+    byte[] bodyArray,
+    CancellationToken ct
+)
+{
+    C2S_WebRtcOffer offer;
+
+    try
+    {
+        offer = TightPackSerializer.Deserialize<C2S_WebRtcOffer>(bodyArray);
+    }
+    catch (Exception)
+    {
+        WriteWebRtcAnswer(res, 400, Guid.Empty, null, "invalid request");
+
+        return;
+    }
+
+    if (webrtcTransport is null)
+    {
+        WriteWebRtcAnswer(res, 200, offer.RequestId, null, "webrtc signaling is disabled");
+
+        return;
+    }
+
+    if (offer.JoinToken == Guid.Empty)
+    {
+        WriteWebRtcAnswer(res, 200, offer.RequestId, null, "invalid token");
+
+        return;
+    }
+
+    try
+    {
+        Logging.Info("[GameMaster] WebRTC offer relayed by the lobby.");
+        var result = await webrtcTransport.AcceptOfferAsync(offer.JoinToken, offer.Sdp, ct);
+        (string? Sdp, string? Error) answer = result.Status switch
+        {
+            WebRtcOfferStatus.Success when !string.IsNullOrEmpty(result.AnswerSdp) => (result.AnswerSdp, null),
+            WebRtcOfferStatus.Success => (null, "webrtc unavailable"),
+            WebRtcOfferStatus.InvalidToken => (null, "invalid token"),
+            WebRtcOfferStatus.TooManyPeers => (null, "too many peers"),
+            WebRtcOfferStatus.TokenAlreadyConnected => (null, "token already connected"),
+            WebRtcOfferStatus.InvalidOffer => (null, "invalid offer"),
+            WebRtcOfferStatus.TimedOut => (null, "signaling timed out"),
+            WebRtcOfferStatus.Disabled => (null, "webrtc signaling is disabled"),
+            _ => (null, "webrtc unavailable"),
+        };
+        WriteWebRtcAnswer(res, 200, offer.RequestId, answer.Sdp, answer.Error);
+    }
+    catch (OperationCanceledException)
+    {
+        try
+        {
+            res.Abort();
+        }
+        catch (Exception)
+        {
+        }
+    }
+    catch (Exception ex)
+    {
+        Logging.Error($"[GameMaster] WebRTC offer relay failed: {ex}");
+
+        try
+        {
+            WriteWebRtcAnswer(res, 200, offer.RequestId, null, "webrtc signaling failed");
+        }
+        catch (Exception)
+        {
+        }
+    }
+}
+
+static void WriteWebRtcAnswer(HttpListenerResponse res, int statusCode, Guid requestId, string? sdp, string? error)
+{
+    var bytes = TightPackSerializer.Serialize(new S2C_WebRtcAnswer
+    {
+        RequestId = requestId,
+        Sdp = sdp,
+        Error = error
+    });
+    res.StatusCode = statusCode;
+    res.ContentType = "application/octet-stream";
+    res.ContentLength64 = bytes.Length;
+    res.OutputStream.Write(bytes, 0, bytes.Length);
+    res.Close();
+}
+
+static async Task<byte[]?> ReadBoundedAsync(Stream input, int maxBytes, CancellationToken ct)
+{
+    using var ms = new MemoryStream();
+    var buffer = new byte[8192];
+    int read;
+
+    while ((read = await input.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+    {
+        if (ms.Length + read > maxBytes)
+            return null;
+        ms.Write(buffer, 0, read);
+    }
+
+    return ms.ToArray();
 }

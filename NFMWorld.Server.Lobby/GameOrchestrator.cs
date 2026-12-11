@@ -44,6 +44,20 @@ public class GameOrchestrator
     /// <summary>Content preparation in flight, keyed by session. Only one race per session.</summary>
     private readonly ConcurrentDictionary<uint, PendingPreparation> _preparations = new();
 
+    /// Largest SDP (UTF-8 bytes) the lobby relays either way; the lobby socket carries at most 64 KiB per message.
+    internal const int MaxWebRtcSdpBytes = 48 * 1024;
+
+    /// Simultaneous relayed offers one lobby connection may have in flight.
+    internal const int MaxWebRtcRequestsPerConnection = 4;
+
+    /// Join tokens this lobby issued, keyed by token. An offer is only relayed when the
+    /// authenticated sender's account, the session and this token all agree.
+    private readonly ConcurrentDictionary<Guid, WebRtcJoinGrant> _webRtcGrants = new();
+
+    /// Offers forwarded to a game master and still awaiting its answer, keyed by connection and correlation id.
+    private readonly ConcurrentDictionary<(uint ClientIndex, Guid RequestId), WebRtcRelayRequest> _webRtcRequests = new();
+    private readonly Lock _webRtcRequestLock = new();
+
     private sealed class PendingPreparation
     {
         public required uint SessionId { get; init; }
@@ -74,6 +88,30 @@ public class GameOrchestrator
         ResolvedGameMaster GameMaster,
         bool RetainsArchiveContent
     );
+
+    /// One join token this lobby handed out, and the account it was handed to. The owner is
+    /// rebound when that account reconnects on a new lobby connection; a still-connected
+    /// owner on another connection is never displaced by an offer from a different one.
+    private sealed class WebRtcJoinGrant
+    {
+        public required uint SessionId { get; init; }
+        public required Guid MatchKey { get; init; }
+        public required ResolvedGameMaster GameMaster { get; init; }
+        public required int AccountId { get; init; }
+        public required bool Spectator { get; init; }
+        public required PlayerRegistry.ClientInfo Owner { get; set; }
+    }
+
+    /// One offer in flight to a game master. Cancellation is the disconnect/replacement path:
+    /// a cancelled request's answer is never delivered to the connection that asked for it.
+    private sealed class WebRtcRelayRequest
+    {
+        public required PlayerRegistry.ClientInfo Owner { get; init; }
+        public required uint ClientIndex { get; init; }
+        public required Guid RequestId { get; init; }
+        public required Guid MatchKey { get; init; }
+        public required CancellationTokenSource Cancellation { get; init; }
+    }
 
     private Thread? _lobbyThread;
     private bool _lobbyIsRunning = true;
@@ -147,6 +185,7 @@ public class GameOrchestrator
         // IsInGame is set when a race starts and was only ever cleared on timeout or failure.
         // The race is over, so nobody can be sent to watch it any more.
         _sessionMatches.TryRemove(pending.SessionId, out _);
+        EndWebRtcGrantsForMatch(matchKey);
         if (pending.RetainsArchiveContent && _archive is { } archive)
             _ = archive.UpdateRaceAssetLeaseAsync(matchKey, release: true);
 
@@ -261,6 +300,24 @@ public class GameOrchestrator
     }
 
     public GameOrchestrator(IMultiplayerServerTransport transport, ArchiveClient? archive)
+        : this(
+            transport,
+            archive,
+            GameMasterRegistry.FromEnvironment(),
+            new GameMasterHttpClient(
+                Environment.GetEnvironmentVariable("HMAC_KEY_ID") ?? "primary",
+                Environment.GetEnvironmentVariable("HMAC_SECRET_KEY") ?? ""
+            )
+        )
+    {
+    }
+
+    internal GameOrchestrator(
+        IMultiplayerServerTransport transport,
+        ArchiveClient? archive,
+        GameMasterRegistry gmRegistry,
+        GameMasterHttpClient gmClient
+    )
     {
         _transport = transport;
         _players = new PlayerRegistry();
@@ -269,13 +326,8 @@ public class GameOrchestrator
         _discordBridge = DiscordChatBridge.FromEnvironment(_chat);
         _chat.DiscordBridge = _discordBridge;
         _broadcaster = new LobbyStateBroadcaster(transport, _players, _sessions);
-
-        _gmRegistry = GameMasterRegistry.FromEnvironment();
-        _gmClient = new GameMasterHttpClient(
-            Environment.GetEnvironmentVariable("HMAC_KEY_ID") ?? "primary",
-            Environment.GetEnvironmentVariable("HMAC_SECRET_KEY") ?? ""
-        );
-
+        _gmRegistry = gmRegistry;
+        _gmClient = gmClient;
         _archive = archive;
 
         transport.PacketReceived += TransportOnPacketReceived;
@@ -567,6 +619,10 @@ public class GameOrchestrator
     {
         if (_players.TryRemove(clientIndex, out var client) && client is not null)
         {
+            // A departed connection must never receive an answer that lands after it left,
+            // and its forwarded offers free their game-master calls at once. The join grant
+            // itself survives: the same account may reconnect and offer again.
+            CancelWebRtcRequests(request => ReferenceEquals(request.Owner, client));
             // Leaving a race and returning to the lobby reuses this same connection, so the
             // disconnect only arrives when the client goes for good. Clearing the flag here is
             // what lets a player who quit a race start another one.
@@ -594,9 +650,17 @@ public class GameOrchestrator
         (uint ClientIndex, IPacketClientToServer Packet) e
     )
     {
-        if (e.Packet is not C2S_Authenticate
-            && _players.Get(e.ClientIndex) is not { IsAuthenticated: true, AccountId: > 0 })
+        var authenticated = _players.Get(e.ClientIndex) is { IsAuthenticated: true, AccountId: > 0 };
+
+        if (e.Packet is not C2S_Authenticate && !authenticated)
+        {
+            // An offer is a question with a correlation id; dropping it silently leaves the
+            // browser waiting on an answer that will never come.
+            if (e.Packet is C2S_WebRtcOffer offer)
+                SendWebRtcError(e.ClientIndex, offer.RequestId, "Sign in before joining a race.");
+
             return;
+        }
 
         switch (e.Packet)
         {
@@ -632,6 +696,11 @@ public class GameOrchestrator
 
             case C2S_SpectateSession spectate:
                 _ = HandleSpectateSessionAsync(e.ClientIndex, spectate);
+
+                break;
+
+            case C2S_WebRtcOffer offer:
+                HandleWebRtcOffer(e.ClientIndex, offer);
 
                 break;
 
@@ -1043,6 +1112,14 @@ public class GameOrchestrator
             || !_pendingMatches.ContainsKey(matchKey))
             return;
 
+        // The token is only ever relayed for this account and this session; the browser
+        // offers with nothing but the Sdp, the ids and the token it was handed here.
+        _webRtcGrants[joinToken] = new WebRtcJoinGrant
+        {
+            SessionId = spectate.SessionId, MatchKey = matchKey, GameMaster = pending.GameMaster,
+            AccountId = player.AccountId, Spectator = true, Owner = player
+        };
+
         _transport.SendPacketToClient(
             player.ClientIndex,
             new S2C_RaceStarted
@@ -1054,11 +1131,204 @@ public class GameOrchestrator
                 JoinInfo = new S2C_RaceStarted.GameJoinInfo
                 {
                     RaceServerIpAddress = pending.GameAddress,
-                    JoinToken = joinToken,
-                    WebRtcUrl = pending.GameMaster.WebRtcUrl
+                    JoinToken = joinToken
                 }
             }
         );
+    }
+
+    /// Relays one browser WebRTC offer to the game master that owns the sender's race.
+    /// Every rejection still answers, correlated by RequestId, so the browser never waits.
+    private void HandleWebRtcOffer(uint clientIndex, C2S_WebRtcOffer offer)
+    {
+        var sender = _players.Get(clientIndex);
+
+        if (sender is null || !sender.IsAuthenticated || sender.AccountId <= 0 || sender.Banned)
+        {
+            SendWebRtcError(clientIndex, offer.RequestId, "This session is no longer available.");
+
+            return;
+        }
+
+        if (offer.Sdp is { Length: > 0 } && System.Text.Encoding.UTF8.GetByteCount(offer.Sdp) > MaxWebRtcSdpBytes)
+        {
+            SendWebRtcError(clientIndex, offer.RequestId, "The WebRTC offer is too large.");
+
+            return;
+        }
+
+        if (offer.RequestId == Guid.Empty
+            || offer.JoinToken == Guid.Empty
+            || offer.SessionId == 0
+            || !IsValidOfferSdp(offer.Sdp))
+        {
+            SendWebRtcError(clientIndex, offer.RequestId, "The WebRTC offer is invalid.");
+
+            return;
+        }
+
+        // One generic refusal for every mismatch: the answer must not become an oracle for
+        // which session, token or account a guess got right.
+        if (!_webRtcGrants.TryGetValue(offer.JoinToken, out var grant)
+            || grant.SessionId != offer.SessionId
+            || grant.AccountId != sender.AccountId
+            || !_sessionMatches.TryGetValue(grant.SessionId, out var currentMatch)
+            || currentMatch != grant.MatchKey
+            || !_pendingMatches.ContainsKey(grant.MatchKey))
+        {
+            SendWebRtcError(clientIndex, offer.RequestId, "This session is no longer available.");
+
+            return;
+        }
+
+        if (!ReferenceEquals(grant.Owner, sender))
+        {
+            // Reconnect: the same account on a new connection. A grant whose owner is still
+            // connected elsewhere is not displaced by a second connection.
+            if (ReferenceEquals(_players.Get(grant.Owner.ClientIndex), grant.Owner))
+            {
+                SendWebRtcError(clientIndex, offer.RequestId, "This session is no longer available.");
+
+                return;
+            }
+
+            grant.Owner = sender;
+        }
+
+        var request = new WebRtcRelayRequest
+        {
+            Owner = sender, ClientIndex = clientIndex, RequestId = offer.RequestId,
+            MatchKey = grant.MatchKey, Cancellation = new CancellationTokenSource()
+        };
+
+        var rejected = false;
+
+        lock (_webRtcRequestLock)
+        {
+            var inFlight = _webRtcRequests.Values.Count(active => ReferenceEquals(active.Owner, sender));
+            rejected = inFlight >= MaxWebRtcRequestsPerConnection
+                       || !_webRtcRequests.TryAdd((clientIndex, offer.RequestId), request);
+        }
+
+        if (rejected)
+        {
+            request.Cancellation.Dispose();
+            SendWebRtcError(clientIndex, offer.RequestId, "Too many WebRTC requests in progress.");
+
+            return;
+        }
+
+        _ = ForwardWebRtcOfferAsync(request, grant, offer);
+    }
+
+    private async Task ForwardWebRtcOfferAsync(
+        WebRtcRelayRequest request,
+        WebRtcJoinGrant grant,
+        C2S_WebRtcOffer offer
+    )
+    {
+        S2C_WebRtcAnswer answer;
+
+        try
+        {
+            var gmAnswer = await _gmClient.SendWebRtcOfferAsync(grant.GameMaster, offer, request.Cancellation.Token);
+            answer = SanitizeWebRtcAnswer(request.RequestId, gmAnswer);
+        }
+        catch (OperationCanceledException) when (request.Cancellation.IsCancellationRequested)
+        {
+            // Disconnected, replaced or race ended while the game master was answering.
+            CompleteWebRtcRequest(request);
+
+            return;
+        }
+        catch (Exception ex)
+        {
+            Logging.Error($"[Lobby] WebRTC offer for client {request.ClientIndex} failed", exception: ex);
+            answer = new S2C_WebRtcAnswer { RequestId = request.RequestId, Error = "The signaling request failed." };
+        }
+
+        try
+        {
+            // Only the exact connection that asked, while it is still the registered owner
+            // of its index, may receive the answer. A reused index belongs to someone else.
+            if (ReferenceEquals(_players.Get(request.ClientIndex), request.Owner)
+                && _webRtcRequests.TryGetValue((request.ClientIndex, request.RequestId), out var current)
+                && ReferenceEquals(current, request))
+                _transport.SendPacketToClient(request.ClientIndex, answer);
+        }
+        catch (Exception ex)
+        {
+            Logging.Warning($"[Lobby] WebRTC answer for client {request.ClientIndex} could not be sent: {ex.Message}");
+        }
+        finally
+        {
+            CompleteWebRtcRequest(request);
+        }
+    }
+
+    /// The game master's answer reaches the browser only when it is correlated to the offer
+    /// that asked for it and its SDP fits the same bound the offer was held to.
+    private static S2C_WebRtcAnswer SanitizeWebRtcAnswer(Guid requestId, S2C_WebRtcAnswer gmAnswer)
+    {
+        if (gmAnswer.RequestId != Guid.Empty && gmAnswer.RequestId != requestId)
+            return new S2C_WebRtcAnswer { RequestId = requestId, Error = "The signaling request failed." };
+
+        if (!string.IsNullOrEmpty(gmAnswer.Error))
+        {
+            return System.Text.Encoding.UTF8.GetByteCount(gmAnswer.Error) <= 4096
+                ? new S2C_WebRtcAnswer { RequestId = requestId, Error = gmAnswer.Error }
+                : new S2C_WebRtcAnswer { RequestId = requestId, Error = "The signaling request failed." };
+        }
+
+        if (IsBoundedSdp(gmAnswer.Sdp))
+            return new S2C_WebRtcAnswer { RequestId = requestId, Sdp = gmAnswer.Sdp };
+
+        return new S2C_WebRtcAnswer { RequestId = requestId, Error = "The signaling request failed." };
+    }
+
+    private void SendWebRtcError(uint clientIndex, Guid requestId, string error)
+        => _transport.SendPacketToClient(
+            clientIndex,
+            new S2C_WebRtcAnswer { RequestId = requestId, Error = error }
+        );
+
+    private static bool IsValidOfferSdp(string? sdp) => IsBoundedSdp(sdp) && !string.IsNullOrWhiteSpace(sdp);
+
+    private static bool IsBoundedSdp(string? sdp)
+        => !string.IsNullOrEmpty(sdp) && System.Text.Encoding.UTF8.GetByteCount(sdp) <= MaxWebRtcSdpBytes;
+
+    private void CancelWebRtcRequests(Func<WebRtcRelayRequest, bool> matches)
+    {
+        foreach (var (key, request) in _webRtcRequests.ToArray())
+        {
+            if (!matches(request))
+                continue;
+            if (_webRtcRequests.TryRemove(key, out var removed) && ReferenceEquals(removed, request))
+                request.Cancellation.Cancel();
+        }
+    }
+
+    private void CompleteWebRtcRequest(WebRtcRelayRequest request)
+    {
+        lock (_webRtcRequestLock)
+        {
+            var key = (request.ClientIndex, request.RequestId);
+            if (_webRtcRequests.TryGetValue(key, out var current) && ReferenceEquals(current, request))
+                _webRtcRequests.TryRemove(key, out _);
+        }
+
+        request.Cancellation.Dispose();
+    }
+
+    private void EndWebRtcGrantsForMatch(Guid matchKey)
+    {
+        foreach (var (token, grant) in _webRtcGrants.ToArray())
+        {
+            if (grant.MatchKey == matchKey)
+                _webRtcGrants.TryRemove(KeyValuePair.Create(token, grant));
+        }
+
+        CancelWebRtcRequests(request => request.MatchKey == matchKey);
     }
 
     private void HandleLeaveSession(uint clientId, C2S_LeaveSession leave)
@@ -1077,6 +1347,11 @@ public class GameOrchestrator
         if (session is not null)
         {
             InvalidatePreparation(session.Id, "A player left while the race was preparing.");
+            foreach (var (token, grant) in _webRtcGrants)
+                if (grant.SessionId == session.Id && grant.AccountId == player.AccountId)
+                    _webRtcGrants.TryRemove(KeyValuePair.Create(token, grant));
+            if (_sessionMatches.TryGetValue(session.Id, out var matchKey))
+                CancelWebRtcRequests(request => ReferenceEquals(request.Owner, player) && request.MatchKey == matchKey);
 
             // The client sends this on returning from a race, and it is already back in the
             // lobby: keeping IsInGame would leave it unable to start or watch anything again.
@@ -1600,6 +1875,15 @@ public class GameOrchestrator
             {
                 if (createResponse.PlayerSecretIds.TryGetValue(index, out var token))
                 {
+                    if (_players.Get(clientIndex) is { AccountId: > 0 } owner)
+                    {
+                        _webRtcGrants[token] = new WebRtcJoinGrant
+                        {
+                            SessionId = session.Id, MatchKey = createRequest.MatchKey, GameMaster = gm,
+                            AccountId = owner.AccountId, Spectator = false, Owner = owner
+                        };
+                    }
+
                     _transport.SendPacketToClient(
                         clientIndex,
                         new S2C_RaceStarted
@@ -1610,8 +1894,7 @@ public class GameOrchestrator
                                 JoinInfo = new S2C_RaceStarted.GameJoinInfo
                                 {
                                     RaceServerIpAddress = gameAddress,
-                                    JoinToken = token,
-                                    WebRtcUrl = gm.WebRtcUrl
+                                    JoinToken = token
                                 }
                             }
                     );

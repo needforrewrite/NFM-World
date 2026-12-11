@@ -12,7 +12,7 @@ namespace NFMWorld.Library.Test;
 /// <summary>
 /// Round-trips the packets that carry a gamemode's config.
 ///
-/// These were <c>Dictionary&lt;string, object&gt;</c>, which the wire format cannot serialize at all -
+/// These were <c>Dictionary<string, object></c>, which the wire format cannot serialize at all -
 /// it has no formatter for <c>object</c>, and resolving the value formatter fails even for an
 /// empty dictionary. Creating a session crashed on the client; starting one would have crashed
 /// the same way, because <see cref="MatchGameplayInfo"/> is on that wire too.
@@ -123,8 +123,7 @@ public class LobbyPacketTests
                     new CompactIpAddress(System.Net.IPAddress.Parse("203.0.113.7").GetAddressBytes()),
                     7777
                 ),
-                JoinToken = Guid.NewGuid(),
-                WebRtcUrl = "https://gm.example.com/webrtc?race=1"
+                JoinToken = Guid.NewGuid()
             }
         };
 
@@ -138,12 +137,12 @@ public class LobbyPacketTests
         // was sent to 0.0.0.0. It has to survive as the actual endpoint.
         Assert.AreEqual("203.0.113.7", ((System.Net.IPAddress)received.JoinInfo.RaceServerIpAddress.Address).ToString());
         Assert.AreEqual(7777, received.JoinInfo.RaceServerIpAddress.Port);
-        Assert.AreEqual("https://gm.example.com/webrtc?race=1", received.JoinInfo.WebRtcUrl);
     }
 
     [TestMethod]
-    public void RaceStarted_WithoutWebRtcUrl_RoundTripsAsNull()
+    public void RaceStarted_WithoutOptionalFields_RoundTripsJoinToken()
     {
+        var token = Guid.NewGuid();
         var sent = new S2C_RaceStarted
         {
             MatchGameplayInfo = new MatchGameplayInfo
@@ -160,13 +159,45 @@ public class LobbyPacketTests
                     new CompactIpAddress(System.Net.IPAddress.Parse("203.0.113.7").GetAddressBytes()),
                     7777
                 ),
-                JoinToken = Guid.NewGuid()
+                JoinToken = token
             }
         };
 
         var received = RoundTrip(sent, -6);
 
-        Assert.IsNull(received.JoinInfo.WebRtcUrl);
+        Assert.AreEqual(token, received.JoinInfo.JoinToken);
+        Assert.AreEqual(7777, received.JoinInfo.RaceServerIpAddress.Port);
+    }
+
+    [TestMethod]
+    public void WebRtcOffer_RoundTripsCorrelationSessionTokenAndSdp()
+    {
+        var requestId = Guid.NewGuid();
+        var token = Guid.NewGuid();
+        var sent = new C2S_WebRtcOffer { RequestId = requestId, SessionId = 42, JoinToken = token, Sdp = "v=0 offer" };
+
+        var received = RoundTrip(sent, 20);
+
+        Assert.AreEqual(requestId, received.RequestId);
+        Assert.AreEqual(42u, received.SessionId);
+        Assert.AreEqual(token, received.JoinToken);
+        Assert.AreEqual("v=0 offer", received.Sdp);
+    }
+
+    [TestMethod]
+    public void WebRtcAnswer_RoundTripsSdpAndCorrelatedError()
+    {
+        var requestId = Guid.NewGuid();
+
+        var answered = RoundTrip(new S2C_WebRtcAnswer { RequestId = requestId, Sdp = "v=0 answer" }, -23);
+        Assert.AreEqual(requestId, answered.RequestId);
+        Assert.AreEqual("v=0 answer", answered.Sdp);
+        Assert.IsNull(answered.Error);
+
+        var refused = RoundTrip(new S2C_WebRtcAnswer { RequestId = requestId, Error = "no" }, -23);
+        Assert.AreEqual(requestId, refused.RequestId);
+        Assert.IsNull(refused.Sdp);
+        Assert.AreEqual("no", refused.Error);
     }
 
     [TestMethod]

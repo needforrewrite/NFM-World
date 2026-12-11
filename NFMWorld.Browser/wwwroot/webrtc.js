@@ -1,7 +1,9 @@
 // The browser race connection to a Game Master over WebRTC: this module owns the peer
-// ('reliable' ordered, 'unreliable' unordered maxRetransmits=0), POSTs a complete
-// non-trickle offer with the join token, applies the answer, and resolves once both
-// channels are open. Packets and drops go back through the handlers main.js wired up.
+// ('reliable' ordered, 'unreliable' unordered maxRetransmits=0). createOffer builds a
+// complete non-trickle offer; the managed side relays it to the game master over the lobby
+// socket (never a URL from this page) and hands the answer to applyAnswer, which applies it
+// and resolves once both channels are open. Packets and drops go back through the handlers
+// main.js wired up.
 
 const peers = new Map();
 let handlers = null;
@@ -10,11 +12,19 @@ export function setHandlers(h) {
     handlers = h;
 }
 
-// Every step is bounded, so a stuck gather, signaling call, or channel open rejects.
+// Every step is bounded, so a stuck gather or channel open rejects. The signaling wait
+// itself is bounded on the managed side, where the lobby relay lives.
 const GATHER_TIMEOUT_MS = 10000;
-const SIGNAL_TIMEOUT_MS = 20000;
 const OPEN_TIMEOUT_MS = 20000;
 const MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
+// The lobby socket caps a whole packet at 64 KiB, so SDP is bounded well under that in
+// UTF-8 bytes (not characters), matching the managed transport and the lobby.
+const MAX_SDP_BYTES = 48 * 1024;
+const utf8Encoder = new TextEncoder();
+
+function sdpByteLength(sdp) {
+    return utf8Encoder.encode(sdp).byteLength;
+}
 
 // Reliable sends past the high-water mark stay in the managed queue (resumed on
 // bufferedamountlow); unreliable past its mark is dropped as stale.
@@ -39,7 +49,7 @@ function waitForIceComplete(pc) {
     });
 }
 
-export async function connect(id, signalingUrl, token) {
+export async function createOffer(id) {
     // A reconnect replaces the previous attempt for this id wholesale.
     closePeer(id);
 
@@ -59,10 +69,11 @@ export async function connect(id, signalingUrl, token) {
     // The rejection is consumed by the race below; this only keeps a failure that lands
     // before that race is reached from logging as an unhandled rejection.
     bothOpen.catch(() => {});
+    peer.bothOpen = bothOpen;
     peer.abort = error => openReject(error);
 
-    // One funnel for every way this peer can die. Before the connect call resolves it only
-    // rejects that call; afterwards it also tells the game the connection is gone.
+    // One funnel for every way this peer can die. Before applyAnswer resolves it only
+    // rejects the pending open; afterwards it also tells the game the connection is gone.
     const fail = error => {
         if (peer.closed) return;
         peer.closed = true;
@@ -110,35 +121,12 @@ export async function connect(id, signalingUrl, token) {
         await withTimeout(waitForIceComplete(pc), GATHER_TIMEOUT_MS, 'ICE gathering');
 
         const offer = pc.localDescription?.sdp;
-        if (!offer) throw new Error('WebRTC offer has no SDP');
+        if (!offer || sdpByteLength(offer) > MAX_SDP_BYTES) throw new Error('WebRTC offer has no usable SDP');
+        // The peer may have died (or been replaced) while gathering: never hand back an
+        // offer whose channels will never open.
+        if (peer.closed) throw new Error('WebRTC peer closed while gathering ICE');
 
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), SIGNAL_TIMEOUT_MS);
-        let response;
-        try {
-            response = await fetch(signalingUrl, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ sdp: offer, token }),
-                signal: controller.signal,
-            });
-        } finally {
-            clearTimeout(timer);
-        }
-        if (!response.ok) throw new Error(`signaling failed with HTTP ${response.status}`);
-
-        let answer;
-        try {
-            answer = await response.json();
-        } catch {
-            throw new Error('signaling response was not JSON');
-        }
-        if (typeof answer?.sdp !== 'string' || !answer.sdp) {
-            throw new Error('signaling response has no SDP answer');
-        }
-
-        await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
-        await withTimeout(bothOpen, OPEN_TIMEOUT_MS, 'data channels opening');
+        return offer;
     } catch (e) {
         // Our own step failed rather than the peer dying on its own: clean up the same way
         // fail() does, but never report a disconnect for a connection that never opened.
@@ -147,6 +135,30 @@ export async function connect(id, signalingUrl, token) {
             if (peers.get(id) === peer) peers.delete(id);
             try { pc.close(); } catch { /* already closed */ }
             openReject(e);
+        }
+        throw e;
+    }
+
+}
+
+export async function applyAnswer(id, answerSdp) {
+    const peer = peers.get(id);
+    if (!peer || peer.closed) throw new Error('WebRTC peer is not awaiting an answer');
+    if (typeof answerSdp !== 'string' || !answerSdp || sdpByteLength(answerSdp) > MAX_SDP_BYTES) {
+        throw new Error('signaling answer has no usable SDP');
+    }
+
+    try {
+        await peer.pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
+        await withTimeout(peer.bothOpen, OPEN_TIMEOUT_MS, 'data channels opening');
+    } catch (e) {
+        // Same cleanup as a failed step in createOffer, and likewise never a disconnect
+        // report for a connection that never opened.
+        if (!peer.closed) {
+            peer.closed = true;
+            if (peers.get(id) === peer) peers.delete(id);
+            try { peer.pc.close(); } catch { /* already closed */ }
+            peer.abort?.(e);
         }
         throw e;
     }

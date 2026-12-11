@@ -2,6 +2,8 @@
 using System.Net.Http.Headers;
 using TightPack;
 using NFMWorldLibrary.Multiplayer.HttpMessages;
+using NFMWorldLibrary.Multiplayer.Packets.C2S;
+using NFMWorldLibrary.Multiplayer.Packets.S2C;
 
 namespace NFMWorldLibrary.Multiplayer;
 
@@ -21,6 +23,9 @@ public class GameMasterHttpClient
     /// instead of deserializing the body with a layout it does not share.
     /// </summary>
     private readonly string _protocolVersion = Protocol.Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// Upper bound for one relayed signaling payload; the lobby WebSocket itself carries at most 64 KiB per message.
+    private const int MaxWebRtcPayloadBytes = 64 * 1024;
 
     public GameMasterHttpClient(string keyId, string secretKeyBase64)
     {
@@ -98,6 +103,52 @@ public class GameMasterHttpClient
         throw new InvalidOperationException(
             $"The Game Master uses a different protocol version ({response.ReasonPhrase}); this lobby uses protocol v{Protocol.Version}. Update the server and try again."
         );
+    }
+
+    /// Forwards one browser WebRTC offer to the selected game master and returns its answer.
+    public async Task<S2C_WebRtcAnswer> SendWebRtcOfferAsync(
+        ResolvedGameMaster master,
+        C2S_WebRtcOffer offer,
+        CancellationToken ct = default
+    )
+    {
+        var body = TightPackSerializer.Serialize(offer);
+
+        if (body.Length > MaxWebRtcPayloadBytes)
+            throw new InvalidOperationException("WebRTC offer is too large.");
+        const string path = "/webrtc/offer";
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, new Uri(master.HttpEndpoint, path))
+        {
+            Content = new ByteArrayContent(body)
+        };
+        httpRequest.Headers.Add("Authorization", HmacAuth.Sign("POST", path, body, _keyId, _secretKey));
+        httpRequest.Headers.Add(Protocol.HeaderName, _protocolVersion);
+        httpRequest.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        using var response = await _httpClient.SendAsync(httpRequest, ct);
+        EnsureProtocolAccepted(response);
+        var responseBytes = await ReadBoundedAsync(response.Content, MaxWebRtcPayloadBytes, ct);
+        if (!response.IsSuccessStatusCode
+            && response.StatusCode is not (HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge))
+            response.EnsureSuccessStatusCode();
+
+        return TightPackSerializer.Deserialize<S2C_WebRtcAnswer>(responseBytes);
+    }
+
+    private static async Task<byte[]> ReadBoundedAsync(HttpContent content, int maxBytes, CancellationToken ct)
+    {
+        await using var stream = await content.ReadAsStreamAsync(ct);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[8192];
+        int read;
+
+        while ((read = await stream.ReadAsync(chunk.AsMemory(), ct)) > 0)
+        {
+            if (buffer.Length + read > maxBytes)
+                throw new InvalidOperationException("Game master response is too large.");
+            await buffer.WriteAsync(chunk.AsMemory(0, read), ct);
+        }
+
+        return buffer.ToArray();
     }
 
     public async Task<Guid> RegisterSpectatorAsync(ResolvedGameMaster master, Lobby2RaceServer_RegisterSpectator request)
