@@ -39,9 +39,12 @@ FROM mcr.microsoft.com/dotnet/runtime:11.0
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libssl3t64 libsrtp2-1 \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=native-build /opt/libdatachannel/lib/libdatachannel.so /usr/local/lib/libdatachannel.so
+COPY --from=native-build /opt/libdatachannel/lib/libdatachannel.so* /usr/local/lib/
 COPY --from=native-build /src/libdatachannel/LICENSE /usr/share/doc/libdatachannel/LICENSE
-RUN ldconfig && ! ldd /usr/local/lib/libdatachannel.so | grep -q "not found"
+RUN ldconfig \
+    && ldd /usr/local/lib/libdatachannel.so > /tmp/libdatachannel-deps \
+    && ! grep -q "not found" /tmp/libdatachannel-deps \
+    && rm /tmp/libdatachannel-deps
 WORKDIR /app
 # The gamemode and AI plugins publish into data/gamemodes and data/ais beside the exe; the
 # game master loads them by path, so the whole tree has to come across.
