@@ -319,6 +319,44 @@ public partial class BackendStage
     }
 
     private readonly List<CollisionShapeRef> _tempTrackers = new();
+    private readonly List<CollisionShapeRef> _halfpipeEndTrackers = new();
+
+    internal bool IsJoinedHalfpipeEnd(StageObject? owner, in ShapeWall wall)
+    {
+        // this is dirty as shit BUT IDC FUCKKKKKKKKKKKKKKKKKKKK
+        if (owner?.FileName != "nfmm/halfpipe" || (wall.TrackersXz != 90 && wall.TrackersXz != -90))
+            return false;
+
+        const int alignmentTolerance = 2;
+        var side = wall.TrackersXz == 90 ? -1 : 1;
+        var endReach = fix64.Abs(wall.TrackersPosition.X) + wall.NormalRadius;
+        var yaw = wall.GameObjectXz;
+        var origin = wall.GameObjectPosition;
+        var end = origin + new f64Vector3(side * endReach, 0, 0).RotateXz(yaw);
+
+        // The end can be covered even when the neighboring end box is outside this wheel's query.
+        _halfpipeEndTrackers.Clear();
+        _collisionQuadTree.RetrievePoint(_halfpipeEndTrackers, end.X, end.Z);
+
+        foreach (var shape in _halfpipeEndTrackers)
+        {
+            if (shape.Owner is not { FileName: "nfmm/halfpipe", IsDestroyed: false, IsFixHoopActive: true } neighbor
+                || ReferenceEquals(owner, neighbor)
+                || (neighbor.Rotation.Xz.Degrees - yaw) % 360 != 0)
+                continue;
+
+            var offset = (neighbor.Position - origin).RotateXz(-yaw);
+            var distance = side * offset.X;
+
+            if (distance > alignmentTolerance
+                && distance <= 2 * endReach + alignmentTolerance
+                && fix64.Abs(offset.Y) <= alignmentTolerance
+                && fix64.Abs(offset.Z) <= alignmentTolerance)
+                return true;
+        }
+
+        return false;
+    }
 
     [PluginVisible]
     public ReadOnlySpan<CollisionShapeRef> RetrievePointCollidables(fix64 x, fix64 z)

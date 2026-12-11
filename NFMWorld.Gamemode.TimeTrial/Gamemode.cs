@@ -47,6 +47,7 @@ public class TimeTrialGamemode : PluginGamemode
     {
         public string Name { get; } = name;
         public SavedTimeTrial Replay { get; } = replay;
+        public List<int> SplitTimes { get; } = [];
         public int Index { get; set; }
         public int? FinishTick { get; set; }
     }
@@ -124,7 +125,6 @@ public class TimeTrialGamemode : PluginGamemode
         if (_simulation)
         {
             _state = TimeTrialState.InProgress;
-            _timer.Start();
         }
         else
         {
@@ -212,7 +212,6 @@ public class TimeTrialGamemode : PluginGamemode
 
         HudState.CountdownTimer = 0;
         _state = TimeTrialState.InProgress;
-        _timer.Start();
     }
 
     public override void Forfeit()
@@ -287,22 +286,25 @@ public class TimeTrialGamemode : PluginGamemode
 
         if (ClientPlayer?.Car is { } car)
         {
+            // The finish tick is recorded too, so count it in the displayed time.
+            var tickTime = TicksToMilliseconds(_tick + 1);
             FixHoopHelper.HandleFixHoops(CurrentStage, car);
 
             if (CheckPointHelper.HandleCheckPoint(CurrentStage, car))
             {
-                var elapsed = (long)_timer.Elapsed.TotalMilliseconds;
+                var elapsed = _multiplayer ? (int)_timer.Elapsed.TotalMilliseconds : tickTime;
                 _current?.RecordSplit(elapsed);
                 if (car.CurrentCheckpoint == 0 && car.CurrentLap <= CurrentStage.Nlaps)
-                    HudState.CompletedLapSplits.Add((int)elapsed);
+                    HudState.CompletedLapSplits.Add(elapsed);
             }
 
             car.Drive(CurrentStage);
 
             UpdateHudAndSounds(car);
             HudState.Lap = Math.Min(car.CurrentLap + 1, CurrentStage.Nlaps);
-            HudState.LapTime = car.CurrentLap >= CurrentStage.Nlaps && HudState.CompletedLapSplits.Count > 0
-                ? HudState.CompletedLapSplits[^1] : (int)_timer.Elapsed.TotalMilliseconds;
+            HudState.LapTime = !_multiplayer ? tickTime
+                : car.CurrentLap >= CurrentStage.Nlaps && HudState.CompletedLapSplits.Count > 0
+                    ? HudState.CompletedLapSplits[^1] : (int)_timer.Elapsed.TotalMilliseconds;
 
             _current?.RecordTick(car);
             ApplyGhosts();
@@ -455,7 +457,8 @@ public class TimeTrialGamemode : PluginGamemode
                 ghostCar.Control.Decode(controls);
 
             FixHoopHelper.HandleFixHoops(CurrentStage, ghostCar);
-            CheckPointHelper.HandleCheckPoint(CurrentStage, ghostCar);
+            if (CheckPointHelper.HandleCheckPoint(CurrentStage, ghostCar))
+                ghost.SplitTimes.Add(TicksToMilliseconds(_tick + 1));
             ghostCar.Drive(CurrentStage);
 
             if (ghostCar.CurrentLap >= CurrentStage.Nlaps)
@@ -524,12 +527,10 @@ public class TimeTrialGamemode : PluginGamemode
 
             int? delta = null;
 
-            if (playerSplits > 0
-                && ghostCar.TotalCheckpoint >= playerSplits
-                && ghost.Replay.SplitCount >= playerSplits)
-                delta = (int)(playerSplit - ghost.Replay.GetSplit(playerSplits - 1));
-            else if (_playerFinishTick is { } playerFinish && ghost.FinishTick is { } ghostFinish)
-                delta = (int)((playerFinish - ghostFinish) * 1000.0 / Physics.TargetTps);
+            if (_playerFinishTick is { } playerFinish && ghost.FinishTick is { } ghostFinish)
+                delta = TicksToMilliseconds(playerFinish - ghostFinish);
+            else if (playerSplits > 0 && ghost.SplitTimes.Count >= playerSplits)
+                delta = (int)(playerSplit - ghost.SplitTimes[playerSplits - 1]);
 
             HudState.Ghosts.Add(
                 new HudGhostStanding(
@@ -592,9 +593,11 @@ public class TimeTrialGamemode : PluginGamemode
     private static bool IsCurrentPhysics(SavedTimeTrial recording)
         => (recording.Version ?? 0) == SavedTimeTrial.CURRENT_VERSION;
 
+    private static int TicksToMilliseconds(int ticks) => (int)(ticks * 1000.0 / Physics.TargetTps);
+
     private void RenderFinishedText()
     {
-        var totalMs = (long)_timer.Elapsed.TotalMilliseconds;
+        var totalMs = _multiplayer ? (long)_timer.Elapsed.TotalMilliseconds : HudState.LapTime;
 
         var next = !_multiplayer ? "\nPress R to restart"
             : HudState.Finished ? "" : "\nWaiting for other players...";
