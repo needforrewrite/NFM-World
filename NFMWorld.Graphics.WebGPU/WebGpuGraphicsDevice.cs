@@ -156,6 +156,9 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
     /// <summary>Per-draw uniform blocks, written into per-frame chunks.</summary>
     internal WebGpuDynamicBuffer Uniforms { get; }
 
+    // Only one command buffer records at a time; uniform bytes are copied into the ring per draw.
+    internal byte[] UniformScratch = [];
+
     /// <summary>Copy sources for buffer and texture uploads, which have to be ordered against draws.</summary>
     internal WebGpuDynamicBuffer Staging { get; }
 

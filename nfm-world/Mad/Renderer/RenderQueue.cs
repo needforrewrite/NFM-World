@@ -80,6 +80,21 @@ public class RenderQueue(IGraphicsDevice graphicsDevice) : IDisposable
         }
     }
 
+    internal bool IsVisible(in BoundingSphere sphere)
+    {
+        CheckBegin();
+
+        if (!_camera.Frustum.Intersects(sphere))
+            return false;
+        if (Vector3.DistanceSquared(_camera.Position, sphere.Center)
+            > CameraSettings.RenderDistanceSqr + sphere.Radius * sphere.Radius)
+            return false;
+
+        // Mesh radii are rounded down to whole units.
+        return _lighting?.CascadeLightCamera is not { } cascade
+               || cascade.Frustum.Intersects(new BoundingSphere(sphere.Center, sphere.Radius + 1));
+    }
+
     /// <summary>
     /// Queue an instanced draw. Draws with the same <paramref name="element"/> and
     /// <paramref name="key"/> are batched into a single GPU instanced draw call.
@@ -88,19 +103,8 @@ public class RenderQueue(IGraphicsDevice graphicsDevice) : IDisposable
     {
         CheckBegin();
 
-        if (bsphere is { } bsphereValue)
-        {
-            // Apply frustum culling
-
-            if (!_camera.Frustum.Intersects(bsphereValue))
-                return;
-
-            // Apply distance culling
-
-            if (Vector3.DistanceSquared(_camera.Position, bsphereValue.Center)
-                > CameraSettings.RenderDistanceSqr + (bsphereValue.Radius * bsphereValue.Radius))
-                return;
-        }
+        if (bsphere is { } sphere && !IsVisible(sphere))
+            return;
 
         ref var innerCache = ref CollectionsMarshal.GetValueRefOrAddDefault(_draws, key, out var exists);
 

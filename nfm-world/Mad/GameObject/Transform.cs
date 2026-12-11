@@ -1,4 +1,5 @@
-﻿using NFMWorld.Interp;
+﻿using FixedMathSharp;
+using NFMWorld.Interp;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.FixedMath;
@@ -8,17 +9,24 @@ namespace NFMWorld;
 
 public abstract class Transform : ITransform
 {
-    public readonly record struct TransformState(f64Vector3 Position, f64Euler Rotation);
+    public readonly record struct TransformState(Vector3d Position, f64Euler Rotation);
 
     public TransformState PreviousState { get; private set; }
 
+    private bool _hasLocalMatrix;
+    private TransformState _localState;
+    private Matrix _localMatrix;
+    private Transform? _matrixParent;
+    private ulong _parentMatrixVersion;
+    private ulong _matrixVersion;
+
     public abstract IReadOnlyList<ITransform> ChildTransforms { get; }
 
-    public f64Vector3 Position { get; set; } = f64Vector3.Zero;
+    public Vector3d Position { get; set; } = Vector3d.Zero;
     public f64Euler Rotation { get; set; } = new();
     public Transform? Parent { get; set; }
 
-    public f64Vector3 PositionWithoutInterpolation
+    public Vector3d PositionWithoutInterpolation
     {
         set
         {
@@ -47,16 +55,35 @@ public abstract class Transform : ITransform
 
     public virtual void OnBeforeRender(float alpha)
     {
-        var interpolatedPosition = Interpolation.InterpolateCoord((Vector3)Position, (Vector3)PreviousState.Position, alpha);
-        var interpolatedRotation = Interpolation.InterpolateEuler((Euler)Rotation, (Euler)PreviousState.Rotation, alpha);
+        // Only stationary local poses are independent of render alpha.
+        var stationary = Position == PreviousState.Position && SameRotation(Rotation, PreviousState.Rotation);
+        var localChanged = !stationary
+                           || !_hasLocalMatrix
+                           || Position != _localState.Position
+                           || !SameRotation(Rotation, _localState.Rotation);
 
-        var ownMatrixWorld = Matrix.CreateFromEuler(interpolatedRotation) * Matrix.CreateTranslation(interpolatedPosition);
-
-        if (Parent != null)
+        if (localChanged)
         {
-            ownMatrixWorld = ownMatrixWorld * Parent.MatrixWorld;
+            var interpolatedPosition = Interpolation.InterpolateCoord((Vector3)Position, (Vector3)PreviousState.Position, alpha);
+            var interpolatedRotation = Interpolation.InterpolateEuler((Euler)Rotation, (Euler)PreviousState.Rotation, alpha);
+            _localMatrix = Matrix.CreateFromEuler(interpolatedRotation) * Matrix.CreateTranslation(interpolatedPosition);
+            _localState = new TransformState(Position, Rotation);
+            _hasLocalMatrix = stationary;
         }
 
-        MatrixWorld = ownMatrixWorld;
+        var parentVersion = Parent?._matrixVersion ?? 0;
+
+        if (!localChanged && ReferenceEquals(Parent, _matrixParent) && parentVersion == _parentMatrixVersion)
+            return;
+
+        MatrixWorld = Parent is { } parent ? _localMatrix * parent.MatrixWorld : _localMatrix;
+        _matrixParent = Parent;
+        _parentMatrixVersion = parentVersion;
+        _matrixVersion = unchecked(_matrixVersion + 1);
     }
+
+    private static bool SameRotation(f64Euler left, f64Euler right)
+        => left.Yaw.Degrees == right.Yaw.Degrees
+           && left.Pitch.Degrees == right.Pitch.Degrees
+           && left.Roll.Degrees == right.Roll.Degrees;
 }

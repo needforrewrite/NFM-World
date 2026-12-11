@@ -139,6 +139,30 @@ namespace NFMWorld.Library.Test
             Assert.IsTrue(device.Buffers[0].Disposed);
         }
 
+        [TestMethod]
+        public void ShadowCascadeRejectsOutsideCastersButKeepsIntersectingSpheres()
+        {
+            using var device = new RecordingDevice();
+            using var queue = new RenderQueue(device);
+            var camera = new TestCamera(Matrix.CreateScale(0.001f));
+            var cascade = new TestCamera(Matrix.CreateScale(0.1f));
+            var outside = new RecordingElement();
+            var crossing = new RecordingElement();
+            queue.Begin(camera, new Lighting { CascadeLightCamera = cascade });
+            queue.AddInstanced(outside, new InstanceData(Matrix.Identity), Key, new BoundingSphere(new Vector3(30, 0, 5), 2));
+            queue.AddInstanced(crossing, new InstanceData(Matrix.Identity), Key, new BoundingSphere(new Vector3(12, 0, 5), 3));
+            queue.Flush(device.Commands);
+
+            Assert.HasCount(0, outside.Counts);
+            CollectionAssert.AreEqual(new[] { 1 }, crossing.Counts);
+
+            queue.Clear(beginFrame: false);
+            queue.Begin(camera, new Lighting());
+            queue.AddInstanced(outside, new InstanceData(Matrix.Identity), Key, new BoundingSphere(new Vector3(30, 0, 5), 2));
+            queue.Flush(device.Commands);
+            CollectionAssert.AreEqual(new[] { 1 }, outside.Counts);
+        }
+
         private static void Add(RenderQueue queue, RecordingElement element, int count, int offset)
         {
             for (var i = 0; i < count; i++)
@@ -147,8 +171,15 @@ namespace NFMWorld.Library.Test
 
         private sealed class TestCamera : Camera
         {
-            public TestCamera() => ViewProjectionMatrix = Matrix.Identity;
-            public override void OnBeforeRender(float alpha) => ViewProjectionMatrix = Matrix.Identity;
+            public TestCamera() : this(Matrix.Identity)
+            {
+            }
+
+            public TestCamera(Matrix matrix) => ViewProjectionMatrix = matrix;
+
+            public override void OnBeforeRender(float alpha)
+            {
+            }
         }
 
         private sealed class RecordingElement : IInstancedRenderElement
@@ -256,8 +287,8 @@ namespace NFMWorld.Library.Test
 
 namespace NFMWorld
 {
-    // The test queue does not use lighting.
     public sealed class Lighting
     {
+        public Camera? CascadeLightCamera;
     }
 }

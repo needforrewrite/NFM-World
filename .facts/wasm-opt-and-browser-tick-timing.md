@@ -215,3 +215,63 @@ these are directional observations, not a controlled speedup or desktop comparis
 The WebGPU matrix/independent-draw checks passed; a separate command-recording proof checked
 slot mapping, order, origin flip, cascade counting (including negative) and live shadow maps.
 
+### Large stages: MASSIVE (archive asset 357)
+
+MASSIVE is stage hash `09a857740b75343e88353ff91d0d22d05adb5e84e61fb03efa2e709898e5db91`.
+Its full-head preview exposed costs the small race fixture hid: a moving-camera sample
+spent 5.66 ms/frame in Scene, including 1.16 ms preparing transforms and 1.36 ms collecting
+draws. A separate 240-frame call trace recorded roughly 3,200 indexed draws/frame.
+This preview has no bots or race HUD; it is not the user's 400-native/112-web race benchmark.
+
+For repeatable comparison, the profiling driver selected the existing seeded thumbnail
+camera before boot, but kept the normal continuous frame loop. Only the temporary driver's
+intercepted `main.js` selected that mode; production boot behavior is unchanged. Resolution
+was 1576×808 on the Lovelace WebGPU adapter, with local publishes using
+`WasmRunWasmOpt=false`. Start captures only after stage meshes have appeared.
+
+- `RenderQueue.IsVisible` retains the view-frustum/distance tests and additionally rejects
+  shadow instances outside the active cascade's snapped light frustum. The extra one-unit
+  radius covers mesh radii rounded down to integers. `Mesh.SubmitRenderables` tests once
+  before all submeshes/lines, not once per queued element; children and checkpoint overlays
+  still take their own paths.
+- `Transform` retains stationary local matrices, comparing exact positions and unwrapped
+  angle degrees. Moving poses still interpolate every render. Parent identity and world
+  matrix versions invalidate composed matrices, including moving parents and reparenting.
+- `GameObject` indexes its `IReadOnlyList` children instead of allocating interface
+  enumerators for every stage object in preparation, collection and simulation.
+- WebGPU retains one device-owned CPU uniform scratch array. Its current logical block size,
+  not array capacity, bounds writes and ring uploads. Size changes and new command buffers
+  still zero the active block. Cascade culling exposed frequent Poly/Line pipeline alternation;
+  allocating a new block on each size switch otherwise raised MainFlush to 323 KB/frame.
+
+The fixed-camera baseline captured 574 main mesh submissions/frame, 10.84 ms/frame CPU,
+1.22 ms ScenePrepare, 1.74 ms combined collection, and 2.96 ms ShadowFlush.
+Its loaded 240-frame trace recorded exactly 2,622 indexed draws/frame.
+CPU scopes are inclusive and add profiling overhead; call-trace timing is not frame timing.
+The six queue tests and five transform cases pass, covering cascade boundary intersections,
+main-pass eligibility, interpolation, direct edits, angle wrapping and parent changes.
+
+A separate optional `timestamp-query` probe captured 122 completed frames at about
+0.22 ms/frame summed GPU render-pass time (quantized timestamps; copies and queue waiting
+excluded). These are not CPU trace timestamps or end-to-end frame timings.
+Focused real-GPU checks passed for scratch size changes, logical bounds, zeroing unwritten
+uniforms in the same and next frames, independent draws, transpose, ring growth and abandoned
+command buffers. The unrelated existing PolyBasic full-smoke shader-interface failure was
+not rerun.
+
+Final 600-frame CPU capture: mean 5.81 ms/frame, p95 7.90 ms, ScenePrepare 0.285 ms,
+combined collection 1.00 ms, ShadowFlush 0.138 ms, MainFlush 3.78 ms. Allocation fell from
+119,346 to 1,373 bytes/frame (Scene 104,112 → 288), with the same 574 main mesh
+submissions/frame. The 240-frame call trace fell from 2,622 to 911 indexed draws/frame;
+GPU render-pass time stayed approximately 0.22–0.23 ms. Main-pass submission is now the
+dominant remaining CPU scope. This is roughly 46% less instrumented CPU time in the
+matched preview, not a measured improvement to the user's race FPS.
+
+Final screenshot comparison changed 205 of 1,273,408 pixels; changes greater than eight
+channel values were confined to tiny background details at y=66–136, with none in the
+foreground. Evidence: `scratch/massive-fixed-before.csv`, `massive-final.csv`,
+`massive-fixed-before-loaded-gpu.json`, `massive-final-calls.json`,
+`massive-gpu-before-time-fixed.json`, `massive-gpu-after-time.json`, and the corresponding
+before/final PNGs. The browser publish and focused GPU proof passed. Temporary driver and
+proof sources were removed; capture artifacts remain.
+

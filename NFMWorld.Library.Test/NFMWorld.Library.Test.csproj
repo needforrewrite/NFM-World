@@ -66,6 +66,7 @@
         <Compile Include="..\nfm-world\Mad\Renderer\Camera\PerspectiveCamera.cs" Link="Rendering\PerspectiveCamera.cs"/>
         <Compile Include="..\nfm-world\Mad\CameraSettings.cs" Link="Rendering\CameraSettings.cs"/>
         <Compile Include="..\nfm-world\Mad\Interp\Interpolation.cs" Link="Rendering\Interpolation.cs"/>
+        <Compile Include="..\nfm-world\Mad\GameObject\Transform.cs" Link="Rendering\Transform.cs"/>
         <Using Include="Maxine.Extensions.Mathematics.AngleSingle" Alias="AngleSingle"/>
         <Compile Include="..\nfm-world\Mad\Renderer\Renderable\Mesh\RenderElements\IInstancedRenderElement.cs" Link="Rendering\IInstancedRenderElement.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\Renderable\Mesh\RenderElements\IImmediateRenderElement.cs" Link="Rendering\IImmediateRenderElement.cs"/>

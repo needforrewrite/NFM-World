@@ -762,6 +762,20 @@ internal static unsafe class Program
             )
         );
 
+        var wideReflection = new ShaderReflection
+        {
+            Uniforms = [.. bundle.Reflection.Uniforms, new UniformParam("Padding", 256, 16, UniformType.Vector4)],
+            Textures = bundle.Reflection.Textures,
+            Samplers = bundle.Reflection.Samplers,
+            VertexInputs = bundle.Reflection.VertexInputs,
+            ExpectedVertexLayout = bundle.Reflection.ExpectedVertexLayout
+        };
+        var wideModule = device.CreateShaderModule(bundle.Vertex, bundle.Pixel, wideReflection);
+        using var widePipeline = device.CreatePipeline(
+            pipeline
+                .Desc with { VertexShader = wideModule, PixelShader = wideModule }
+        );
+
         // One quad in the right half of NDC space; the second draw's projection moves it to the
         // left half, so the two draws cover disjoint halves with the same geometry.
         var vertices = new byte[6 * stride];
@@ -779,6 +793,10 @@ internal static unsafe class Program
         ];
 
         using var texture = device.CreateTexture(new TextureDesc(2, 2, TextureFormat.Rgba8), grey);
+        using var green = device.CreateTexture(
+            new TextureDesc(2, 2, TextureFormat.Rgba8),
+            new byte[] { 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255 }
+        );
         using var sampler = device.CreateSampler(new SamplerDesc());
         using var target = device.CreateRenderTarget(new RenderTargetDesc(size, size, TextureFormat.Rgba8));
         using var vertexBuffer = device.CreateBuffer(
@@ -799,11 +817,40 @@ internal static unsafe class Program
         commandBuffer.SetUniform(UniformOffset(pipeline, "Projection"), MemoryMarshal.AsBytes(Identity().AsSpan()));
         commandBuffer.Draw(0, 2);
 
-        commandBuffer.SetUniform(UniformOffset(pipeline, "Projection"), MemoryMarshal.AsBytes(shifted.AsSpan()));
+        commandBuffer.SetPipeline(widePipeline);
+        commandBuffer.SetShaderResource(0, texture, sampler);
+        commandBuffer.SetUniform(UniformOffset(widePipeline, "Projection"), MemoryMarshal.AsBytes(shifted.AsSpan()));
         commandBuffer.Draw(0, 2);
+
+        commandBuffer.SetPipeline(pipeline);
+        var rejectedOutsideBlock = false;
+
+        try
+        {
+            commandBuffer.SetUniform(256, new byte[4]);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            rejectedOutsideBlock = true;
+        }
+
+        Report("UNIFORM", "writes are bounded by the current block, not retained scratch capacity", rejectedOutsideBlock);
+        commandBuffer.SetShaderResource(0, green, sampler);
+        commandBuffer.Draw(0, 2);
+        commandBuffer.SetUniform(UniformOffset(pipeline, "Projection"), MemoryMarshal.AsBytes(Identity().AsSpan()));
 
         commandBuffer.SetRenderTarget(null);
         device.Submit(commandBuffer);
+        device.Poll(true);
+
+        var nextFrame = device.AcquireCommandBuffer();
+        nextFrame.SetRenderTarget(target);
+        nextFrame.SetPipeline(pipeline);
+        nextFrame.SetVertexBuffer(0, vertexBuffer, stride);
+        nextFrame.SetShaderResource(0, green, sampler);
+        nextFrame.Draw(0, 2);
+        nextFrame.SetRenderTarget(null);
+        device.Submit(nextFrame);
         device.Poll(true);
 
         var left = new byte[4];
@@ -813,7 +860,7 @@ internal static unsafe class Program
 
         Report(
             "UNIFORM",
-            $"two draws in one frame, each rewriting the block, each read their own region "
+            $"draws preserve their regions across block-size changes and reset unwritten uniforms "
             + $"(left {left[0]},{left[1]},{left[2]}, right {right[0]},{right[1]},{right[2]} - expected 128s)",
             left[0] == 128 && right[0] == 128
         );

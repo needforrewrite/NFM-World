@@ -39,6 +39,7 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
     /// per backing ring buffer at submit - see <see cref="WebGpuDynamicBuffer.FlushWrites"/>.
     /// </summary>
     private byte[] _uniforms = [];
+    private int _uniformSize;
 
     private readonly VertexStream[] _vertexStreams = new VertexStream[MaxVertexStreams];
     private WebGpuBuffer? _indexBuffer;
@@ -78,8 +79,15 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
         var webGpu = (WebGpuPipelineState)pipeline;
 
         var size = webGpu.UniformBlockSize;
-        if (_uniforms.Length != size)
-            _uniforms = new byte[size];
+
+        if (_uniformSize != size)
+        {
+            if (_device.UniformScratch.Length < size)
+                _device.UniformScratch = new byte[size];
+            _uniforms = _device.UniformScratch;
+            _uniforms.AsSpan(0, size).Clear();
+            _uniformSize = size;
+        }
 
         if (ReferenceEquals(_pipeline, webGpu))
             return;
@@ -108,12 +116,12 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
         if (slot < 0)
             return;
 
-        if (slot + value.Length > _uniforms.Length)
+        if (slot + value.Length > _uniformSize)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(slot),
                 $"Uniform write of {value.Length} byte(s) at offset {slot} does not fit the "
-                + $"{_uniforms.Length}-byte block this pipeline declares."
+                + $"{_uniformSize}-byte block this pipeline declares."
             );
         }
 
@@ -344,8 +352,8 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
 
         if (pipeline.HasUniformBlock)
         {
-            var offset = _device.Uniforms.Allocate(_uniforms.Length);
-            _device.Uniforms.Write(offset, _uniforms);
+            var offset = _device.Uniforms.Allocate(_uniformSize);
+            _device.Uniforms.Write(offset, _uniforms.AsSpan(0, _uniformSize));
 
             var bindGroup = variant.GetBindGroup(_textures, _samplers);
             var dynamicOffset = (uint)offset;

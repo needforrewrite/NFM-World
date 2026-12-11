@@ -14,9 +14,9 @@ public class GameObject : Transform, IRenderable
     /// </summary>
     public virtual void SubmitDraws(RenderQueue queue, Camera camera, Lighting? lighting, RenderPass pass)
     {
-        foreach (var child in Children)
+        for (var i = 0; i < Children.Count; i++)
         {
-            child.SubmitDraws(queue, camera, lighting, pass);
+            Children[i].SubmitDraws(queue, camera, lighting, pass);
         }
     }
 
@@ -24,9 +24,9 @@ public class GameObject : Transform, IRenderable
     {
         base.OnBeforeRender(alpha);
 
-        foreach (var child in Children)
+        for (var i = 0; i < Children.Count; i++)
         {
-            child.OnBeforeRender(alpha);
+            Children[i].OnBeforeRender(alpha);
         }
     }
 
@@ -34,9 +34,9 @@ public class GameObject : Transform, IRenderable
     {
         base.GameTick(stage);
 
-        foreach (var child in Children)
+        for (var i = 0; i < Children.Count; i++)
         {
-            child.GameTick(stage);
+            Children[i].GameTick(stage);
         }
     }
 }

@@ -312,6 +312,9 @@ public class Mesh : IDisposable
         bool glow = false
     )
     {
+        if (!queue.IsVisible(boundingSphere))
+            return;
+
         var instanceData = new InstanceData(matrixWorld, layer, getsShadowed, alphaOverride, isFullbright, glow);
 
         foreach (var submesh in Submeshes)
@@ -326,8 +329,7 @@ public class Mesh : IDisposable
                     SortKey.Create(
                         renderBucket,
                         (ushort)(alphaOverride < 1f || submesh.PolyType == PolyType.Glass && World.TransparentGlass ? 1 : 0)
-                    ),
-                    boundingSphere
+                    )
                 );
             }
         }
@@ -346,8 +348,7 @@ public class Mesh : IDisposable
                     queue.AddInstanced(
                         lineMesh,
                         instanceData,
-                        SortKey.Create(renderBucket, (ushort)(alphaOverride < 1f ? 1 : 0)),
-                        boundingSphere
+                        SortKey.Create(renderBucket, (ushort)(alphaOverride < 1f ? 1 : 0))
                     );
                 }
             }
