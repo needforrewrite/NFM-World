@@ -52,6 +52,7 @@ internal static unsafe class Program
         CheckTexturedDraw(device);
         CheckMidPassTextureRebind(device);
         CheckUniformRingGrowth(device);
+        CheckBatchedUniformRegions(device);
         CheckTranslationUniform(device);
 
         var finalError = device.TakeError();
@@ -371,6 +372,9 @@ internal static unsafe class Program
                 bundle.Reflection.Textures.Count <= WebGpuPipelineState.ResourceSlots
                 && bundle.Reflection.Samplers.Count <= WebGpuPipelineState.ResourceSlots
             );
+            device.Poll(true);
+            var error = device.TakeError();
+            Report("BUNDLE", $"{bundle.Name}: no validation error" + (error is null ? "" : $": {error}"), error is null);
         }
     }
 
@@ -545,13 +549,18 @@ internal static unsafe class Program
     /// A frame that outgrows the uniform ring replaces it mid-pass, which invalidates the variant's
     /// cached bind group while the open pass still names it. This is the busy-frame shape of the
     /// rebind above (256 KiB of per-draw blocks is not a pathological frame), and it checks that the
-    /// draws recorded before the growth still resolve.
+    /// draws recorded before the growth still resolve <em>and still read their own values</em>: the
+    /// uniform bytes only reach the GPU at submit now, one upload per backing buffer, so the draw
+    /// before the growth and the draw after it must each paint their own half - an all-same-quad
+    /// version of this check could not tell a lost pre-growth upload from a later redraw. The
+    /// invisible filler draws are what cross the growth, and the second half abandons a frame that
+    /// grew the ring itself, whose superseded mirror must be dropped rather than uploaded by the
+    /// next frame to a handle abandoning already released.
     /// </summary>
     private static void CheckUniformRingGrowth(WebGpuGraphicsDevice device)
     {
-        const int size = 16;
+        const int size = 64;
         const int stride = 20;
-        const int draws = 5000;
 
         var bundle = ImGuiFullbright.Create();
         var module = device.CreateShaderModule(bundle.Vertex, bundle.Pixel, bundle.Reflection);
@@ -568,23 +577,217 @@ internal static unsafe class Program
             )
         );
 
-        var vertices = new byte[6 * stride];
+        // Two quads, one per half of the target, so the pre- and post-growth draws are readable
+        // independently at the end of the frame.
+        var vertices = new byte[12 * stride];
         WriteVertex(vertices, 0, -1, -1, 0, 1, 255, 255, 255, 255);
-        WriteVertex(vertices, 1, 1, -1, 1, 1, 255, 255, 255, 255);
-        WriteVertex(vertices, 2, 1, 1, 1, 0, 255, 255, 255, 255);
+        WriteVertex(vertices, 1, 0, -1, 1, 1, 255, 255, 255, 255);
+        WriteVertex(vertices, 2, 0, 1, 1, 0, 255, 255, 255, 255);
         WriteVertex(vertices, 3, -1, -1, 0, 1, 255, 255, 255, 255);
-        WriteVertex(vertices, 4, 1, 1, 1, 0, 255, 255, 255, 255);
+        WriteVertex(vertices, 4, 0, 1, 1, 0, 255, 255, 255, 255);
         WriteVertex(vertices, 5, -1, 1, 0, 0, 255, 255, 255, 255);
+        WriteVertex(vertices, 6, 0, -1, 0, 1, 255, 255, 255, 255);
+        WriteVertex(vertices, 7, 1, -1, 1, 1, 255, 255, 255, 255);
+        WriteVertex(vertices, 8, 1, 1, 1, 0, 255, 255, 255, 255);
+        WriteVertex(vertices, 9, 0, -1, 0, 1, 255, 255, 255, 255);
+        WriteVertex(vertices, 10, 1, 1, 1, 0, 255, 255, 255, 255);
+        WriteVertex(vertices, 11, 0, 1, 0, 0, 255, 255, 255, 255);
 
-        byte[] green = [0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255];
+        byte[] magenta = [255, 0, 255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0, 255, 255];
+        byte[] cyan = [0, 255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255];
 
-        using var texture = device.CreateTexture(new TextureDesc(2, 2, TextureFormat.Rgba8), green);
+        using var magentaTexture = device.CreateTexture(new TextureDesc(2, 2, TextureFormat.Rgba8), magenta);
+        using var cyanTexture = device.CreateTexture(new TextureDesc(2, 2, TextureFormat.Rgba8), cyan);
         using var sampler = device.CreateSampler(new SamplerDesc());
         using var target = device.CreateRenderTarget(new RenderTargetDesc(size, size, TextureFormat.Rgba8));
         using var vertexBuffer = device.CreateBuffer(
             new BufferDesc(BufferKind.Vertex, BufferUsage.Immutable, vertices.Length),
             vertices
         );
+
+        var initialGeneration = device.Uniforms.Generation;
+
+        var commandBuffer = device.AcquireCommandBuffer();
+        commandBuffer.SetRenderTarget(target);
+        commandBuffer.Clear(ClearOptions.Color, new ColorRgba(0f, 0f, 0f, 1f));
+        commandBuffer.SetPipeline(pipeline);
+        commandBuffer.SetVertexBuffer(0, vertexBuffer, stride);
+
+        // The only draw that paints the left half in this frame, recorded against the ring as it
+        // is now. If its mirror is not uploaded to this backing buffer at submit - because the
+        // growth below replaced it - the left half comes back black.
+        commandBuffer.SetUniform(UniformOffset(pipeline, "Projection"), MemoryMarshal.AsBytes(Identity().AsSpan()));
+        commandBuffer.SetShaderResource(0, magentaTexture, sampler);
+        commandBuffer.Draw(0, 2);
+
+        var fillerDraws = DrawInvisibleUntilUniformRingGrows(device, commandBuffer, pipeline, initialGeneration);
+        var grew = device.Uniforms.Generation != initialGeneration;
+
+        // The only draws that paint the right half, recorded against the replacement buffer.
+        commandBuffer.SetUniform(UniformOffset(pipeline, "Projection"), MemoryMarshal.AsBytes(Identity().AsSpan()));
+        commandBuffer.SetShaderResource(0, cyanTexture, sampler);
+        commandBuffer.Draw(6, 2);
+        commandBuffer.Draw(6, 2);
+
+        commandBuffer.SetRenderTarget(null);
+        device.Submit(commandBuffer);
+        device.Poll(true);
+
+        var left = new byte[4];
+        var right = new byte[4];
+        device.ReadTexture(target.ColorTexture, size / 4, size / 2, 1, 1, left);
+        device.ReadTexture(target.ColorTexture, size * 3 / 4, size / 2, 1, 1, right);
+
+        Report(
+            "RING",
+            $"{fillerDraws} filler draws grew the ring (generation {initialGeneration} -> "
+            + $"{device.Uniforms.Generation}) and both sides kept their own draw "
+            + $"(left {left[0]},{left[1]},{left[2]}, right {right[0]},{right[1]},{right[2]})",
+            grew
+            && left[0] == 255
+            && left[1] == 0
+            && left[2] == 255
+            && right[0] == 0
+            && right[1] == 255
+            && right[2] == 255
+        );
+
+        var ringError = device.TakeError();
+        Report(
+            "RING",
+            "the device reported no validation error after the ring grew" + (ringError is null ? "" : $": {ringError}"),
+            ringError is null
+        );
+
+        if (!grew)
+            return;
+
+        // A frame that grows the ring and is then abandoned: abandoning flushes the deferred
+        // release of the superseded backing buffer, so the next submit must not upload the dead
+        // frame's mirror to it. The visible draw after the growth leaves the replacement buffer's
+        // mirror pending too, so both generations are exercised.
+        var beforeAbandon = device.Uniforms.Generation;
+        var abandoned = device.AcquireCommandBuffer();
+        abandoned.SetRenderTarget(target);
+        abandoned.Clear(ClearOptions.Color, new ColorRgba(0f, 0f, 0f, 1f));
+        abandoned.SetPipeline(pipeline);
+        abandoned.SetVertexBuffer(0, vertexBuffer, stride);
+        DrawInvisibleUntilUniformRingGrows(device, abandoned, pipeline, beforeAbandon);
+        abandoned.SetUniform(UniformOffset(pipeline, "Projection"), MemoryMarshal.AsBytes(Identity().AsSpan()));
+        abandoned.SetShaderResource(0, magentaTexture, sampler);
+        abandoned.Draw(0, 2);
+        device.AbandonCommandBuffer(abandoned);
+
+        var afterAbandon = device.AcquireCommandBuffer();
+        afterAbandon.SetRenderTarget(target);
+        afterAbandon.Clear(ClearOptions.Color, new ColorRgba(0f, 0f, 0f, 1f));
+        afterAbandon.SetPipeline(pipeline);
+        afterAbandon.SetUniform(UniformOffset(pipeline, "Projection"), MemoryMarshal.AsBytes(Identity().AsSpan()));
+        afterAbandon.SetVertexBuffer(0, vertexBuffer, stride);
+        afterAbandon.SetShaderResource(0, cyanTexture, sampler);
+        afterAbandon.Draw(6, 2);
+        afterAbandon.SetRenderTarget(null);
+        device.Submit(afterAbandon);
+        device.Poll(true);
+
+        device.ReadTexture(target.ColorTexture, size / 4, size / 2, 1, 1, left);
+        device.ReadTexture(target.ColorTexture, size * 3 / 4, size / 2, 1, 1, right);
+
+        var abandonError = device.TakeError();
+        Report(
+            "RING",
+            "the frame after an abandoned growth frame draws cleanly and uploads nothing of the "
+            + $"dead frame (left {left[0]},{left[1]},{left[2]}, right {right[0]},{right[1]},{right[2]}"
+            + (abandonError is null ? ")" : $"; error: {abandonError})"),
+            left[0] == 0
+            && left[1] == 0
+            && left[2] == 0
+            && right[0] == 0
+            && right[1] == 255
+            && right[2] == 255
+            && abandonError is null
+        );
+    }
+
+    /// <summary>
+    /// Records invisible draws - a zero projection collapses the quad to a point - until the
+    /// uniform ring replaces its backing buffer, and returns how many that took. Driving the
+    /// growth off the ring's own generation keeps the caller honest on an adapter whose uniform
+    /// alignment (and therefore draws-per-ring) differs from the machine this was written on.
+    /// </summary>
+    private static int DrawInvisibleUntilUniformRingGrows(
+        WebGpuGraphicsDevice device,
+        ICommandBuffer commandBuffer,
+        IPipelineState pipeline,
+        int generation
+    )
+    {
+        var zeroProjection = new byte[64];
+        var draws = 0;
+
+        while (device.Uniforms.Generation == generation && draws < 200_000)
+        {
+            commandBuffer.SetUniform(UniformOffset(pipeline, "Projection"), zeroProjection);
+            commandBuffer.Draw(6, 2);
+            draws++;
+        }
+
+        return draws;
+    }
+
+    /// <summary>
+    /// Several draws in <em>one</em> frame, each rewriting the whole uniform block, must each read
+    /// the values they were recorded with. The block now reaches the GPU in a single upload at
+    /// submit, so a mirror handed to two draws (or uploaded from the wrong offset) shows up here
+    /// as one half losing its quad, even though the submission itself is perfectly valid - which
+    /// is also why this submits once, after both draws, unlike the translation check below.
+    /// </summary>
+    private static void CheckBatchedUniformRegions(WebGpuGraphicsDevice device)
+    {
+        const int size = 64;
+        const int stride = 20;
+
+        var bundle = ImGuiFullbright.Create();
+        var module = device.CreateShaderModule(bundle.Vertex, bundle.Pixel, bundle.Reflection);
+
+        using var pipeline = device.CreatePipeline(
+            new PipelineDesc(
+                VertexShader: module,
+                PixelShader: module,
+                VertexLayouts: [ImGuiLayout],
+                BlendState: BlendStateDesc.Opaque,
+                DepthStencilState: DepthStencilStateDesc.None,
+                RasterizerState: RasterizerStateDesc.Default with { CullMode = CullMode.None },
+                Topology: PrimitiveTopology.TriangleList
+            )
+        );
+
+        // One quad in the right half of NDC space; the second draw's projection moves it to the
+        // left half, so the two draws cover disjoint halves with the same geometry.
+        var vertices = new byte[6 * stride];
+        WriteVertex(vertices, 0, 0, -1, 0, 1, 255, 255, 255, 255);
+        WriteVertex(vertices, 1, 1, -1, 1, 1, 255, 255, 255, 255);
+        WriteVertex(vertices, 2, 1, 1, 1, 0, 255, 255, 255, 255);
+        WriteVertex(vertices, 3, 0, -1, 0, 1, 255, 255, 255, 255);
+        WriteVertex(vertices, 4, 1, 1, 1, 0, 255, 255, 255, 255);
+        WriteVertex(vertices, 5, 0, 1, 0, 0, 255, 255, 255, 255);
+
+        byte[] grey =
+        [
+            128, 128, 128, 255, 128, 128, 128, 255,
+            128, 128, 128, 255, 128, 128, 128, 255,
+        ];
+
+        using var texture = device.CreateTexture(new TextureDesc(2, 2, TextureFormat.Rgba8), grey);
+        using var sampler = device.CreateSampler(new SamplerDesc());
+        using var target = device.CreateRenderTarget(new RenderTargetDesc(size, size, TextureFormat.Rgba8));
+        using var vertexBuffer = device.CreateBuffer(
+            new BufferDesc(BufferKind.Vertex, BufferUsage.Immutable, vertices.Length),
+            vertices
+        );
+
+        var shifted = Identity();
+        shifted[12] = -1f;
 
         var commandBuffer = device.AcquireCommandBuffer();
         commandBuffer.SetRenderTarget(target);
@@ -593,32 +796,34 @@ internal static unsafe class Program
         commandBuffer.SetVertexBuffer(0, vertexBuffer, stride);
         commandBuffer.SetShaderResource(0, texture, sampler);
 
-        // 5000 draws at the block size the ring aligns to (64 bytes) is ~320 KiB: one ring growth,
-        // and the draws recorded before it still name the old buffer.
+        commandBuffer.SetUniform(UniformOffset(pipeline, "Projection"), MemoryMarshal.AsBytes(Identity().AsSpan()));
+        commandBuffer.Draw(0, 2);
 
-        for (var i = 0; i < draws; i++)
-        {
-            commandBuffer.SetUniform(UniformOffset(pipeline, "Projection"), MemoryMarshal.AsBytes(Identity().AsSpan()));
-            commandBuffer.Draw(0, 2);
-        }
+        commandBuffer.SetUniform(UniformOffset(pipeline, "Projection"), MemoryMarshal.AsBytes(shifted.AsSpan()));
+        commandBuffer.Draw(0, 2);
 
         commandBuffer.SetRenderTarget(null);
         device.Submit(commandBuffer);
+        device.Poll(true);
 
-        var pixel = new byte[4];
-        device.ReadTexture(target.ColorTexture, size / 2, size / 2, 1, 1, pixel);
+        var left = new byte[4];
+        var right = new byte[4];
+        device.ReadTexture(target.ColorTexture, size / 4, size / 2, 1, 1, left);
+        device.ReadTexture(target.ColorTexture, size * 3 / 4, size / 2, 1, 1, right);
+
         Report(
-            "RING",
-            $"{draws} draws across a ring growth leave the last draw's quad intact "
-            + $"(middle {pixel[0]},{pixel[1]},{pixel[2]})",
-            pixel[1] == 255 && pixel[0] == 0
+            "UNIFORM",
+            $"two draws in one frame, each rewriting the block, each read their own region "
+            + $"(left {left[0]},{left[1]},{left[2]}, right {right[0]},{right[1]},{right[2]} - expected 128s)",
+            left[0] == 128 && right[0] == 128
         );
 
-        var ringError = device.TakeError();
+        var batchedError = device.TakeError();
         Report(
-            "RING",
-            "the device reported no validation error after the ring grew" + (ringError is null ? "" : $": {ringError}"),
-            ringError is null
+            "UNIFORM",
+            "the device reported no validation error after the batched draws"
+            + (batchedError is null ? "" : $": {batchedError}"),
+            batchedError is null
         );
     }
 

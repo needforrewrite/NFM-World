@@ -384,6 +384,12 @@ public static partial class Program
 
     private static bool _frameFailureLogged;
 
+    [JSExport]
+    public static void StartFrameProfile(int frames) => NFMWorldLibrary.Util.FrameProfile.Start(frames);
+
+    [JSExport]
+    public static string ReadFrameProfile() => NFMWorldLibrary.Util.FrameProfile.Report();
+
     /// <summary>
     /// Tells the game the page is now this size in CSS pixels.
     ///

@@ -1,5 +1,6 @@
 ﻿using NFMWorld.PluginSystem;
 using NFMWorldLibrary.Gamemodes;
+using NFMWorldLibrary.Util;
 
 namespace NFMWorldLibrary.Backend.Gamemodes;
 
@@ -20,9 +21,12 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
 
             if (player.Car is not { HasLeftRace: true } && player.Bot is { } bot)
             {
+                using var aiProfile = FrameProfile.Measure(FrameProfilePhase.Ai);
                 bot.RunAi();
             }
         }
+
+        using var physicsProfile = FrameProfile.Measure(FrameProfilePhase.Physics);
 
         // Inter-car collision at original tickrate (21.4 TPS)
 

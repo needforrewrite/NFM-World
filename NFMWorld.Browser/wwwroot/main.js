@@ -163,6 +163,15 @@ function syncSize() {
 addEventListener('resize', syncSize);
 syncSize();
 
+// Opt-in CPU capture; reading a report never runs extra simulation frames.
+if (query.has('profile')) {
+    const game = exports.NFMWorld.Browser.Program;
+    globalThis.nfmwProfile = Object.freeze({
+        start: (frames = 600) => game.StartFrameProfile(frames),
+        report: () => game.ReadFrameProfile()
+    });
+}
+
 // Touch driving controls: shown on coarse-pointer devices (or ?touch=1), never in a preview.
 // Each button holds its named action for as long as its pointer is down, so several fingers
 // drive at once (steer + gas); the game side merges them into the keyboard snapshot.
