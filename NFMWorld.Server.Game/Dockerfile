@@ -13,9 +13,8 @@
 #   GM_WEBRTC_ICE_SERVERS=stun:... / turn:user:pass@host (recommended; TURN credentials stay in env, never in code or logs)
 # and an HTTPS proxy terminating TLS in front of GM_HTTP_ENDPOINT, forwarding
 # https://public-host/webrtc/offer to this container's HTTP endpoint; the lobby advertises
-# that public https URL to browsers. ICE/DTLS/SCTP ride ephemeral UDP ports chosen by
-# libdatachannel, so the host must allow inbound UDP to the container (host networking, or
-# a TURN relay, avoids advertising a bridge-network address as a host candidate).
+# that public HTTPS URL to browsers. Publish GM_WEBRTC_PORT (default 7004) over UDP and
+# allow it through the firewall. STUN discovers its public address behind Docker NAT.
 FROM debian:trixie-slim AS native-build
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates cmake g++ git libssl-dev libsrtp2-dev ninja-build \
@@ -56,6 +55,7 @@ ENV GM_HTTP_ENDPOINT="http://+:7003/"
 ENV GM_WEBRTC_ENABLED=false
 ENV GM_WEBRTC_NATIVE_PATH=/usr/local/lib/libdatachannel.so
 EXPOSE 7002/udp
+EXPOSE 7004/udp
 EXPOSE 7003
 # Remounts the cgroup tree writable so the game master can limit each race's worker.
 COPY --from=build /src/NFMWorld.Server.Game/docker-entrypoint.sh /app/docker-entrypoint.sh

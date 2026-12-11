@@ -86,6 +86,7 @@ services:
       GM_WEBRTC_ENABLED: ${GM_WEBRTC_ENABLED:-false}
       GM_WEBRTC_ALLOWED_ORIGINS: ${GM_WEBRTC_ALLOWED_ORIGINS:-}
       GM_WEBRTC_ICE_SERVERS: ${GM_WEBRTC_ICE_SERVERS:-}
+      GM_WEBRTC_PORT: "${GM_WEBRTC_PORT:-7004}"
       # Where a finished race is reported. The lobby is the only party that knows which
       # account each slot belongs to, so the GM hands it the result and the lobby forwards it
       # to the archive. Unset, races are played but never rated.
@@ -99,6 +100,7 @@ services:
     ports:
       # UDP only: players connect here directly, and the lobby tells them this port.
       - "${GM_GAME_PORT:-7002}:${GM_GAME_PORT:-7002}/udp"
+      - "${GM_WEBRTC_PORT:-7004}:${GM_WEBRTC_PORT:-7004}/udp"
     # Each race's gamemode runs in a worker process limited by a cgroup the game master creates.
     # `cgroup: private` gives it a cgroup subtree of its own, SYS_ADMIN lets the entrypoint
     # remount /sys/fs/cgroup read-write, and AppArmor's default profile denies that remount.

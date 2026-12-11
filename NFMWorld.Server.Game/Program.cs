@@ -41,6 +41,14 @@ if (webrtcOptions.EnabledRequested)
         return;
     }
 
+    if (webrtcOptions.Port == gamePort)
+    {
+        Logging.Error("[GameMaster] GM_WEBRTC_PORT must differ from GM_GAME_PORT.");
+        Environment.Exit(1);
+
+        return;
+    }
+
     webrtcTransport = WebRtcServerTransport.TryCreate(webrtcOptions, out var webrtcError);
 
     if (webrtcTransport is null)

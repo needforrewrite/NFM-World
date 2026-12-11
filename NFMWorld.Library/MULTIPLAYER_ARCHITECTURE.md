@@ -40,13 +40,16 @@ To enable browser racers:
    `GM_WEBRTC_URLS` to comma-separated `<GM discovery name>=<HTTPS signaling URL>` entries, e.g.
    `game-master=https://gm.example.com/webrtc/offer`. The URL must point to the selected GM;
    absent mappings leave that GM unavailable to browsers.
-4. Allow the selected ICE UDP ports through the firewall and container network, or configure a
-   reachable TURN relay. Container-private ICE candidates alone are not reachable from the internet.
+4. Publish `GM_WEBRTC_PORT` (default UDP 7004) 1:1 through Docker and allow it through the
+   firewall. The libjuice backend multiplexes all WebRTC peers on that port. Configure STUN to
+   discover the public address; Docker-private host candidates alone are not internet-reachable.
+   Verify connectivity from outside the host: a NAT that rewrites outbound ports may advertise a
+   different STUN port than the one forwarded to the container.
 
-Compose passes `GM_WEBRTC_ENABLED`, `GM_WEBRTC_ALLOWED_ORIGINS`, `GM_WEBRTC_ICE_SERVERS`, and
-`GM_WEBRTC_URL` through to the services. Its GM HTTP endpoint remains private: the HTTPS proxy must
-reach it on the compose network. Join tokens are sent in the signaling POST body and verified before
-allocating a peer; they are also checked again when joining the race.
+Compose passes `GM_WEBRTC_ENABLED`, `GM_WEBRTC_ALLOWED_ORIGINS`, `GM_WEBRTC_ICE_SERVERS`,
+`GM_WEBRTC_PORT` and `GM_WEBRTC_URL` through to the services. Its GM HTTP endpoint remains private:
+the HTTPS proxy must reach it on the compose network. Join tokens are sent in the signaling POST
+body and verified before allocating a peer; they are also checked again when joining the race.
 
 ## Service Descriptions
 

@@ -7,6 +7,7 @@ namespace NFMWorldLibrary.Multiplayer;
 //   GM_WEBRTC_ENABLED=true          required to enable; otherwise signaling stays disabled and ENet is unchanged
 //   GM_WEBRTC_ALLOWED_ORIGINS       comma-separated browser origins, e.g. https://play.example.com (required when enabled; "*" allows any well-formed origin)
 //   GM_WEBRTC_ICE_SERVERS           comma-separated stun:/turn:/turns: URIs passed to libdatachannel (TURN credentials belong here, never in logs)
+//   GM_WEBRTC_PORT                  shared ICE UDP port (default 7004)
 //   GM_WEBRTC_NATIVE_PATH           explicit path to libdatachannel 0.25.0 (datachannel.dll / libdatachannel.so); otherwise the native loader default search is used
 //   GM_WEBRTC_MAX_PEERS             global cap on simultaneous WebRTC peers, pending and connected (default 64, clamped 1..4096)
 //   GM_WEBRTC_MAX_PEERS_PER_TOKEN   simultaneous peers per join token before a pending peer is displaced by a reconnect (default 1, clamped 1..8)
@@ -23,6 +24,7 @@ public sealed class WebRtcOptions
     public string? DisabledReason { get; set; }
     public string? NativePath { get; set; }
     public string[] IceServers { get; set; } = Array.Empty<string>();
+    public ushort Port { get; set; } = 7004;
     public IReadOnlySet<string> AllowedOrigins { get; set; } = new HashSet<string>(StringComparer.Ordinal);
     public bool AllowAnyOrigin { get; set; }
     public int MaxPeers { get; set; } = 64;
@@ -60,6 +62,20 @@ public sealed class WebRtcOptions
         if (!enabled)
             return options;
 
+        var portRaw = Environment.GetEnvironmentVariable("GM_WEBRTC_PORT");
+
+        if (!string.IsNullOrWhiteSpace(portRaw))
+        {
+            if (!ushort.TryParse(portRaw.Trim(), out var port) || port == 0)
+            {
+                options.DisabledReason = "GM_WEBRTC_PORT must be a UDP port from 1 to 65535";
+
+                return options;
+            }
+
+            options.Port = port;
+        }
+
         if (!options.AllowAnyOrigin && options.AllowedOrigins.Count == 0)
         {
             options.Enabled = false;
@@ -84,7 +100,7 @@ public sealed class WebRtcOptions
     }
 
     internal PeerConnectionOptions ToPeerConnectionOptions()
-        => new() { IceServers = IceServers };
+        => new() { IceServers = IceServers, EnableIceUdpMux = true, PortRangeBegin = Port, PortRangeEnd = Port };
 
     private static string? NullIfBlank(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
