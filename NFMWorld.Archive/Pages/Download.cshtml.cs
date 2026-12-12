@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Data;
 
 namespace NFMWorld.Archive.Pages;
@@ -21,27 +20,19 @@ public sealed class DownloadModel(ArchiveDbContext db, ArchiveOptions options) :
         ? preview.GetLeftPart(UriPartial.Authority) + "/"
         : "https://play.nfmw.net/";
 
-    /// <summary>The wide preview above the cards, framed from the preview head; null when unconfigured.</summary>
-    public string? HeroPreviewUrl { get; private set; }
-
-    public string? HeroStageName { get; private set; }
+    /// <summary>
+    /// The wide hero: the full browser build in its menu-attract mode (<c>?attract=1</c>), which
+    /// never advances past the attract shots. Framed inert (see <c>.download-hero iframe</c>).
+    /// Null when no preview host is configured — the CSP <c>frame-src</c> only admits that origin
+    /// then, same gate as the asset previews.
+    /// </summary>
+    public string? HeroUrl => Uri.TryCreate(options.GamePreviewUrl, UriKind.Absolute, out var preview)
+        ? preview.GetLeftPart(UriPartial.Authority) + "/?attract=1"
+        : null;
 
     public async Task<IActionResult> OnGetAsync()
     {
         await ResolveAccountAsync();
-
-        // The first shipped stage, in the preview head the asset pages already frame.
-        var hero = await Db.StockAssets.AsNoTracking()
-            .SelectableStock()
-            .Where(asset => asset.Type == AssetType.Stage)
-            .OrderBy(asset => asset.GameId)
-            .FirstOrDefaultAsync(HttpContext.RequestAborted);
-
-        if (hero is not null)
-        {
-            HeroPreviewUrl = AssetPreview.Url(options, AssetType.Stage, hero.ContentHash);
-            HeroStageName = hero.Name;
-        }
 
         return Page();
     }

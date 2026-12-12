@@ -7,11 +7,11 @@
 <h1>Get NFM World</h1>
 <p class="muted">Play on your machine, or right here in the browser. No account needed for either.</p>
 
-@if (Model.HeroPreviewUrl is not null)
+@if (Model.HeroUrl is not null)
 {
     <figure class="download-hero">
-        <iframe src="@Model.HeroPreviewUrl" title="3D preview of @Model.HeroStageName" allowfullscreen></iframe>
-        <figcaption class="muted">@Model.HeroStageName, live in 3D — drag to orbit, scroll to zoom.</figcaption>
+        <iframe src="@Model.HeroUrl" title="NFM World menu attract screen" allowfullscreen></iframe>
+        <figcaption class="muted">The menu attract screen, running the full game live in your browser.</figcaption>
     </figure>
 }
 

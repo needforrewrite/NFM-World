@@ -56,7 +56,8 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private bool _warnedDeletion;
     private bool _shownEarlyBuildWarning;
 
-    public override bool EnableUiInput => CurrentStage is not null
+    public override bool EnableUiInput => !GameSparker.AttractOnly
+                                          && CurrentStage is not null
                                           && _menuVisible
                                           && (_transitionTime < 0 || (_transitionToMenu && _transitionSwitched));
 
@@ -655,10 +656,11 @@ public class MainMenuPhase : BaseStageRenderingPhase
             );
             var visibility = Smooth(_introVisibility);
             UiState.MainMenu.LogoOpacity.Value = Smooth((_introTime - LogoFadeStart) / LogoFadeDuration) * visibility;
-            UiState.MainMenu.PromptOpacity.Value = Smooth((_introTime - PromptFadeStart) / 0.8f)
-                                                   * visibility
-                                                   * (0.82f
-                                                      + 0.18f * MathF.Cos((_introTime - PromptFadeStart) * MathF.Tau / 1.5f));
+            UiState.MainMenu.PromptOpacity.Value = GameSparker.AttractOnly
+                ? 0
+                : Smooth((_introTime - PromptFadeStart) / 0.8f)
+                  * visibility
+                  * (0.82f + 0.18f * MathF.Cos((_introTime - PromptFadeStart) * MathF.Tau / 1.5f));
         }
 
         CurrentStage!.FadeFromOverride = _menuVisible ? null : _cameraDirector.ViewDistance;
@@ -674,7 +676,8 @@ public class MainMenuPhase : BaseStageRenderingPhase
 
     private void BeginTransition(bool toMenu)
     {
-        if (_transitionTime >= 0)
+        // Attract-only (the landing page hero): every advance path funnels through here.
+        if (GameSparker.AttractOnly || _transitionTime >= 0)
             return;
         UiState.MainMenu.SceneryOnly.Value = false;
         _transitionToMenu = toMenu;
@@ -724,6 +727,9 @@ public class MainMenuPhase : BaseStageRenderingPhase
     public override void KeyPressed(Key key, bool imguiWantsKeyboard, in Keys keys)
     {
         base.KeyPressed(key, imguiWantsKeyboard, keys);
+
+        if (GameSparker.AttractOnly)
+            return;
 
         if (_replays is not null)
         {
@@ -805,6 +811,9 @@ public class MainMenuPhase : BaseStageRenderingPhase
         base.MousePressed(x, y, imguiWantsMouse, button, buttons, ctrlKey, shiftKey, altKey);
         if (_garage != null && EnableUiInput)
             _garageCamera.Press(x, y, imguiWantsMouse, button);
+
+        if (GameSparker.AttractOnly)
+            return;
 
         if (imguiWantsMouse || _menuVisible || _transitionTime >= 0 || _introTime < IntroFadeStart)
             return;

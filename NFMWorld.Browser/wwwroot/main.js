@@ -131,6 +131,9 @@ try {
     exports.NFMWorld.Browser.Program.SetPreview(
         query.get('preview'), previewHash, query.get('archive')
     );
+    // `?attract=1` boots the full game into its menu attract shots and never advances: the archive
+    // landing page frames it as a living hero behind a pointer-events-none iframe.
+    if (query.get('attract') === '1') exports.NFMWorld.Browser.Program.SetAttractMode(true);
     exports.NFMWorld.Browser.Program.Main();
 } catch (e) {
     boot.textContent = `boot failed: ${e}`;

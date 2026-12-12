@@ -1118,11 +1118,19 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   mixed content — test it over https. Don't build the URL anywhere else — a second copy drifts from the game's parsing.
 - **Download landing.** `/download` (`Pages/Download.cshtml`) is the public get-the-game page: stable
   (`releases/latest`), dev prereleases (`releases`) and the web build at the preview head's origin
-  (empty `GamePreviewUrl` falls back to `https://play.nfmw.net/`), under a wide 21/9 hero framing the
-  preview head on the first shipped stock stage (`SelectableStock`, ordered by `GameId`). The hero is a
-  plain in-page frame, not the shell's persistent `preview-host` aside, so SPA navigation away destroys
-  it and returning reboots it — accepted there, since the persistent frame would squeeze it into the
-  narrow aside. The web build's main menu links here: a browser-only DOWNLOAD GAME chip
+  (empty `GamePreviewUrl` falls back to `https://play.nfmw.net/` for the link; the hero needs the
+  configured origin, since CSP `frame-src` only admits it then). The wide 21/9 hero frames the **full
+  game** at that origin with `?attract=1` — the main menu's attract shots, never advancing — behind a
+  `pointer-events: none` iframe. It is a plain in-page frame, not the shell's persistent `preview-host`
+  aside, so SPA navigation away destroys it and returning reboots the full runtime (heavier than the
+  preview head; that is the cost of the real attract screen). Earlier heroes framed the preview head
+  on a stock stage, which 404'd: stock stages are deliberately not served from `/assets/{hash}`
+  (`012fe694`). Attract mode itself: `main.js` reads `?attract=1` and calls
+  `Program.SetAttractMode(true)` before `Main`, setting `GameSparker.AttractOnly`; `MainMenuPhase`
+  then forces `EnableUiInput` off, hides the PRESS ANY BUTTON prompt, and blocks every advance path
+  (`BeginTransition` guard plus early returns in `KeyPressed`/`MousePressed` — the Enter shortcut
+  assigns `_transitionTime` after `BeginTransition`, so the handler guard is load-bearing). A preview
+  `?hash=` request still wins and never enters the menu phase. The web build's main menu links here: a browser-only DOWNLOAD GAME chip
   (`MainMenuView.DownloadChip`, `OperatingSystem.IsBrowser()`), opening `ArchiveEndpoint.Url + "download"`
   via `AccountManager.OpenDownloadPage`.
 

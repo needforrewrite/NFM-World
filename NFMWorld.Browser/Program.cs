@@ -122,6 +122,14 @@ public static partial class Program
     [JSExport]
     public static void SetThumbnailEditorSource(byte[] source) => _thumbnailEditorSource = source;
 
+    /// <summary>
+    /// Boots into the menu's attract shots with no way to advance (the archive landing page's hero).
+    /// Called from the page's <c>?attract=1</c> before <see cref="Main"/>, like <see cref="SetPreview"/>.
+    /// A preview request still wins: it never enters the menu phase at all.
+    /// </summary>
+    [JSExport]
+    public static void SetAttractMode(bool enabled) => GameSparker.AttractOnly = enabled;
+
     [JSExport]
     public static void MoveThumbnailCamera(float forward, float strafe, float rise, float dx, float dy, float elapsed, bool boost)
         => (GameSparker.Phases.Root as NFMWorld.Gameplay.ArchivePreviewPhase)

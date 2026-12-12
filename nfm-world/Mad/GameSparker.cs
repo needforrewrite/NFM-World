@@ -44,6 +44,12 @@ public static partial class GameSparker
     /// </summary>
     public static bool UseRemasteredMusic = false;
 
+    /// <summary>
+    /// Set by the browser head from <c>?attract=1</c> (the archive landing page's hero): the main
+    /// menu stays on its attract shots and never advances, whatever input arrives.
+    /// </summary>
+    public static bool AttractOnly;
+
     public static MessageWindow MessageWindow = new();
     public static Action? CheckForDesktopUpdates;
     public static Action? PumpDesktopUpdates;

@@ -1088,6 +1088,8 @@ td form {
     display: block;
     width: 100%;
     aspect-ratio: 21 / 9;
+    /* Belt and braces with the game's own attract-only guard: no clicks, no focus, no advance. */
+    pointer-events: none;
     border: 1px solid var(--archive-line);
     border-radius: var(--pico-border-radius);
     background: #101014;

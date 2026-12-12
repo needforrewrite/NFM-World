@@ -199,26 +199,15 @@ public class WebPageTests
 
     /// <summary>
     /// The landing page is public (the web menu's DOWNLOAD GAME chip links here) and carries the
-    /// stable and dev GitHub links plus the web build at the preview head's origin.
+    /// stable and dev GitHub links plus the web build at the preview head's origin. Its hero frames
+    /// the full game in attract-only mode, so it needs no asset hash to fetch.
     /// </summary>
     [TestMethod]
     public async Task DownloadPage_LinksStableDevAndWebBuilds()
     {
         using var factory = new ArchiveAppFactory { GamePreviewUrl = "https://play.example/preview" };
-        var heroHash = new string('b', 64);
-
-        using (var scope = factory.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
-            db.StockAssets.Add(new StockAsset
-            {
-                ContentHash = heroHash, GameId = "nfm2/hero-stage", Name = "Hero Stage",
-                Type = AssetType.Stage, StoragePath = "hero-stage.radpack"
-            });
-            await db.SaveChangesAsync();
-        }
-
         using var client = Browser(factory);
+
         var page = await client.GetAsync("/download");
         var html = await page.Content.ReadAsStringAsync();
 
@@ -226,10 +215,10 @@ public class WebPageTests
         StringAssert.Contains(html, "https://github.com/needforrewrite/NFM-World/releases/latest");
         StringAssert.Contains(html, "https://github.com/needforrewrite/NFM-World/releases\"");
         StringAssert.Contains(html, "https://play.example/\"");
+        // The hero is the full game in its attract-only mode, not the asset preview head.
         StringAssert.Contains(html, "download-hero");
-        StringAssert.Contains(html, "hash=" + heroHash);
-        StringAssert.Contains(html, "preview=stage");
-        StringAssert.Contains(html, "Hero Stage");
+        StringAssert.Contains(html, "https://play.example/?attract=1");
+        StringAssert.DoesNotMatch(html, new Regex("hash=[0-9a-f]{64}"));
     }
 
     /// <summary>
