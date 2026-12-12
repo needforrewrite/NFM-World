@@ -81,6 +81,48 @@ runtime.setModuleImports('webrtc.js', webrtc);
 const config = runtime.getConfig();
 const exports = await runtime.getAssemblyExports(config.mainAssemblyName);
 
+// Saves: the game's write root is MEMFS, which dies with the page. IndexedDB is its mirror -
+// preloaded into the write root before boot, and kept current by Program.FlushWrites, which the
+// game calls every 30 frames and this page calls again on pagehide.
+let saveDbPromise = null;
+function saveDb() {
+    if (!saveDbPromise) {
+        saveDbPromise = new Promise((resolve, reject) => {
+            const req = indexedDB.open('nfmw-save-v1', 1);
+            req.onupgradeneeded = () => req.result.createObjectStore('files', { keyPath: 'path' });
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+        });
+    }
+    return saveDbPromise;
+}
+
+async function loadPersistedWrites() {
+    try {
+        const db = await saveDb();
+        return await new Promise((resolve, reject) => {
+            const req = db.transaction('files', 'readonly').objectStore('files').getAll();
+            req.onsuccess = () => resolve(req.result.map((entry) => [entry.path, entry.bytes]));
+            req.onerror = () => reject(req.error);
+        });
+    } catch (e) {
+        console.warn('[nfmw] could not load persisted saves:', e);
+        return [];
+    }
+}
+
+globalThis.__nfmwPersistFile = (path, bytes) => {
+    saveDb().then((db) => {
+        db.transaction('files', 'readwrite').objectStore('files').put({ path, bytes: new Uint8Array(bytes) });
+    }).catch((e) => console.warn('[nfmw] could not persist', path, e));
+};
+
+globalThis.__nfmwDeletePersistedFile = (path) => {
+    saveDb().then((db) => {
+        db.transaction('files', 'readwrite').objectStore('files').delete(path);
+    }).catch((e) => console.warn('[nfmw] could not delete persisted', path, e));
+};
+
 // Race packets arrive from the WebRTC peer on the page's own events, outside any game
 // frame; the handlers hand them to the transport the game is currently driving.
 webrtc.setHandlers({
@@ -108,6 +150,10 @@ if (!assets.ok) {
 // The music archive is read on demand over range requests, so the head only needs its URL.
 const musicUrl = new URL('./data.music.zip', document.baseURI).toString();
 exports.NFMWorld.Browser.Program.MountAssets(new Uint8Array(await assets.arrayBuffer()), musicUrl);
+
+// Previous sessions' saves, back into the write root before anything reads config.
+for (const [path, bytes] of await loadPersistedWrites())
+    exports.NFMWorld.Browser.Program.RestoreWriteFile(path, bytes);
 
 boot.textContent = 'starting…';
 
@@ -244,6 +290,11 @@ let last = 0;
 let thumbnailHash = thumbnailMode ? previewHash : '';
 let framePending = false;
 const capture = thumbnailMode ? (await import('./preview-thumbnail.js')).captureThumbnail : null;
+
+// Last flush on the way out; the periodic one in Tick already landed everything older than ~0.5 s.
+addEventListener('pagehide', () => {
+    try { exports.NFMWorld.Browser.Program.FlushWrites(); } catch { /* the page is going away */ }
+});
 
 function scheduleFrame() {
     if (framePending) return;

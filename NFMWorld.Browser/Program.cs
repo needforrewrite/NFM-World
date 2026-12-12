@@ -44,6 +44,33 @@ public static partial class Program
         MountMusicArchive(musicUrl);
     }
 
+    /// <summary>
+    /// Restores one file the page persisted from a previous session (IndexedDB) into the write
+    /// root. Called from the page after <see cref="MountAssets"/> and before <see cref="Main"/>.
+    /// </summary>
+    [JSExport]
+    public static void RestoreWriteFile(string path, byte[] bytes) => BrowserBoot.RestoreWriteFile(path, bytes);
+
+    /// <summary>
+    /// Pushes write-root changes since the last flush into the page's IndexedDB mirror. Called
+    /// periodically from <see cref="Tick"/> and by the page on <c>pagehide</c>.
+    /// </summary>
+    [JSExport]
+    public static void FlushWrites()
+    {
+        var (written, deleted) = BrowserBoot.DrainWriteDelta();
+        foreach (var (path, bytes) in written)
+            PersistWriteFile(path, bytes);
+        foreach (var path in deleted)
+            DeletePersistedWriteFile(path);
+    }
+
+    [JSImport("globalThis.__nfmwPersistFile")]
+    private static partial void PersistWriteFile(string path, byte[] bytes);
+
+    [JSImport("globalThis.__nfmwDeletePersistedFile")]
+    private static partial void DeletePersistedWriteFile(string path);
+
     private static void MountMusicArchive(string musicUrl)
     {
         // Opened on the first fetch or track listing. The read itself is
@@ -361,6 +388,12 @@ public static partial class Program
             }
 
             _game?.Tick(_clock!);
+
+            if (++_framesSinceFlush >= 30)
+            {
+                _framesSinceFlush = 0;
+                FlushWrites();
+            }
         }
         catch (Exception ex)
         {
@@ -391,6 +424,7 @@ public static partial class Program
     }
 
     private static bool _frameFailureLogged;
+    private static int _framesSinceFlush;
 
     [JSExport]
     public static void StartFrameProfile(int frames) => NFMWorldLibrary.Util.FrameProfile.Start(frames);

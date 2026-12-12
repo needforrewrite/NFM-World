@@ -124,6 +124,19 @@ public class ModelEditorPhase : BasePhase
     private bool _preserveTabsOnExit = false;
     private string[] _userModelNames = [];
 
+    // On browser there is no process filesystem worth the name: model files are VFS paths, so
+    // reads/writes go through the VFS (and its persistent write root) there. Desktop stays on disk.
+    private static string ReadModelText(string path)
+        => OperatingSystem.IsBrowser() ? VFS.ReadAllText(path) : File.ReadAllText(path);
+
+    private static void WriteModelText(string path, string text)
+    {
+        if (OperatingSystem.IsBrowser())
+            VFS.WriteAllBytesAtomic(path, Encoding.UTF8.GetBytes(text));
+        else
+            File.WriteAllText(path, text);
+    }
+
     // Tab management
     private List<ModelEditorTab> _tabs = new();
     private int _activeTabIndex = -1;
@@ -549,7 +562,7 @@ public class ModelEditorPhase : BasePhase
             finally
             {
                 // Keep saving source text even when the preview cannot parse it.
-                File.WriteAllText(tab.ModelPath, text);
+                WriteModelText(tab.ModelPath, text);
                 tab.TextContent = text;
                 tab.SavedText = text;
                 tab.TextEditorDirty = false;
@@ -644,7 +657,7 @@ public class ModelEditorPhase : BasePhase
             radContent = CreateEmptyRadFile();
         }
 
-        File.WriteAllText(filePath, radContent);
+        WriteModelText(filePath, radContent);
 
         // Load the new model
         LoadModel(filePath, openInNewTab);
@@ -696,7 +709,7 @@ public class ModelEditorPhase : BasePhase
                 if (!string.Equals(Path.GetExtension(sourcePath), ".rad", StringComparison.OrdinalIgnoreCase))
                     throw new IOException("Choose a .rad model file.");
 
-                var text = File.ReadAllText(sourcePath);
+                var text = ReadModelText(sourcePath);
 
                 if (string.IsNullOrWhiteSpace(text))
                     throw new IOException("The model file is empty.");
@@ -746,17 +759,24 @@ public class ModelEditorPhase : BasePhase
         if (!openInNewTab && (!ReferenceEquals(target, ActiveTab) || target?.TextContent != targetText))
             throw new InvalidOperationException("The current tab changed while the model was loading.");
 
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temporary = $"{path}.tmp-{Guid.NewGuid():N}";
-
-        try
+        if (OperatingSystem.IsBrowser())
         {
-            File.WriteAllText(temporary, source);
-            File.Move(temporary, path);
+            WriteModelText(path, source);
         }
-        finally
+        else
         {
-            File.Delete(temporary);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var temporary = $"{path}.tmp-{Guid.NewGuid():N}";
+
+            try
+            {
+                File.WriteAllText(temporary, source);
+                File.Move(temporary, path);
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
         }
 
         RefreshUserModels();
@@ -813,7 +833,7 @@ public class ModelEditorPhase : BasePhase
 
         try
         {
-            var radContent = await Task.Run(() => File.ReadAllText(filePath));
+            var radContent = await Task.Run(() => ReadModelText(filePath));
             var parsed = await Task.Run(() =>
                 {
                     try

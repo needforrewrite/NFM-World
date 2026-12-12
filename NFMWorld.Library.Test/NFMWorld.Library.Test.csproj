@@ -70,6 +70,7 @@
         <Using Include="Maxine.Extensions.Mathematics.AngleSingle" Alias="AngleSingle"/>
         <Compile Include="..\nfm-world\Mad\Renderer\Renderable\Mesh\RenderElements\IInstancedRenderElement.cs" Link="Rendering\IInstancedRenderElement.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\Renderable\Mesh\RenderElements\IImmediateRenderElement.cs" Link="Rendering\IImmediateRenderElement.cs"/>
+        <Compile Include="..\nfm-world\Platform\BrowserBoot.cs" Link="BrowserBoot.cs"/>
         <Using Include="System.Numerics.Matrix4x4" Alias="Matrix"/>
         <Using Include="System.Numerics.Vector3" Alias="Vector3"/>
         <Using Include="System.Numerics.Vector4" Alias="Vector4"/>

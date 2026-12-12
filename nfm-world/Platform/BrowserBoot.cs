@@ -6,7 +6,13 @@
 // and friends return MEMFS paths that are empty here - there is no install directory in a page.
 // So on browser the assets come from a zip fetched from the site instead, mounted through the
 // same IVirtualFileSystem seam the game already reads through, and the write destination moves
-// into MEMFS so config and saved time trials still work (in memory; a refresh clears them).
+// into MEMFS so config and saved time trials still work.
+//
+// Writes only live in MEMFS, which dies with the page, so the browser head snapshot-syncs the
+// write root to IndexedDB around the game: it preloads every persisted file into the write root
+// before boot (RestoreWriteFile) and drains changes out of it while playing (DrainWriteDelta),
+// which the head pushes back to the browser. That is what makes a refresh keep settings, account,
+// paint, time trials and the archive cache instead of blackholing them.
 //
 // The caller decides which files are in the archive - see the publish target in
 // NFMWorld.Browser.csproj. Music is deliberately separate: it is ~90% of the data tree and is
@@ -22,10 +28,13 @@ namespace NFMWorld.Platform;
 public static class BrowserBoot
 {
     /// <summary>
-    /// Where writable state goes. MEMFS, so it behaves like a disk for the duration of the page
-    /// and disappears with it; the game's config and time-trial code paths need no changes.
+    /// Where writable state goes. MEMFS, so it behaves like a disk for the duration of the page;
+    /// the browser head mirrors it into IndexedDB so it survives a reload.
     /// </summary>
     private const string WriteRoot = "/tmp/nfmw";
+
+    /// <summary>Files as last synced to IndexedDB: write-root-relative path to (length, mtime ticks).</summary>
+    private static readonly Dictionary<string, (long Length, long MtimeTicks)> Persisted = [];
 
     /// <summary>
     /// Mounts the boot archive's entries into the game's VFS and points writes at MEMFS.
@@ -56,7 +65,97 @@ public static class BrowserBoot
 
     /// <summary>
     /// Whether the state written by <see cref="Mount"/> can be expected to survive a reload.
-    /// False here: MEMFS is per-page. Exposed so a caller can say so rather than promise more.
+    /// True: the head snapshot-syncs the write root to IndexedDB (see file header).
     /// </summary>
-    public static bool IsWritePersistent => false;
+    public static bool IsWritePersistent => true;
+
+    /// <summary>Writes one persisted file back into the write root before the game boots.</summary>
+    public static void RestoreWriteFile(string relativePath, byte[] bytes)
+    {
+        RestoreWriteFile(WriteRoot, Persisted, relativePath, bytes);
+    }
+
+    /// <summary>
+    /// The write-root changes since the last drain: new/changed files with their bytes, and the
+    /// relative paths that vanished. The browser head pushes both into IndexedDB.
+    /// </summary>
+    public static (List<(string Path, byte[] Bytes)> Written, List<string> Deleted) DrainWriteDelta()
+        => DrainWriteDelta(WriteRoot, Persisted);
+
+    internal static void RestoreWriteFile(
+        string root,
+        Dictionary<string, (long Length, long MtimeTicks)> persisted,
+        string relativePath,
+        byte[] bytes
+    )
+    {
+        var full = FullWritePath(root, relativePath);
+
+        if (full is null)
+            return;
+
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllBytes(full, bytes);
+        persisted[Relative(root, full)] = (bytes.LongLength, File.GetLastWriteTimeUtc(full).Ticks);
+    }
+
+    internal static (List<(string Path, byte[] Bytes)> Written, List<string> Deleted) DrainWriteDelta(
+        string root,
+        Dictionary<string, (long Length, long MtimeTicks)> persisted
+    )
+    {
+        var written = new List<(string Path, byte[] Bytes)>();
+        var seen = new HashSet<string>();
+
+        if (Directory.Exists(root))
+        {
+            foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+            {
+                // WriteAllBytesAtomic's temp files are mid-write noise; the rename carries the state.
+                if (Path.GetFileName(file).Contains(".tmp-", StringComparison.Ordinal))
+                    continue;
+
+                var relative = Relative(root, file);
+                seen.Add(relative);
+                var stamp = (new FileInfo(file).Length, File.GetLastWriteTimeUtc(file).Ticks);
+
+                if (persisted.TryGetValue(relative, out var known) && known == stamp)
+                    continue;
+
+                persisted[relative] = stamp;
+                written.Add((relative, File.ReadAllBytes(file)));
+            }
+        }
+
+        var deleted = persisted.Keys.Where(path => !seen.Contains(path)).ToList();
+        foreach (var path in deleted)
+            persisted.Remove(path);
+
+        return (written, deleted);
+    }
+
+    private static string Relative(string root, string fullPath)
+        => Path.GetRelativePath(root, fullPath).Replace('\\', '/');
+
+    /// <summary>The absolute write-root path for a persisted relative path, or null if it escapes.</summary>
+    private static string? FullWritePath(string root, string relativePath)
+    {
+        var normalized = relativePath.Replace('\\', '/').TrimStart('/');
+
+        if (normalized.Length == 0)
+            return null;
+
+        var full = Path.GetFullPath(Path.Combine(root, normalized.Replace('/', Path.DirectorySeparatorChar)));
+        var relative = Path.GetRelativePath(root, full);
+
+        if (Path.IsPathRooted(relative)
+            || relative == ".."
+            || relative.StartsWith(
+                ".." + Path.DirectorySeparatorChar,
+                StringComparison.Ordinal
+            ))
+            return null;
+
+        return full;
+    }
 }

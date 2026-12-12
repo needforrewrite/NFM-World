@@ -163,6 +163,18 @@ Key characteristics:
   dominates a cold boot is the runtime, not the archive: prod sends the R2R composite wasm at ~17.6 MB / ~2.1 s, so
   measure any boot change against `https://play.nfmw.net`, never a local `serve.py` — that server negotiates no
   compression and reports wasm ~112 MB instead of the ~40 MB the deployed site's gzip actually costs.
+- **Browser saves.** The write root (`/tmp/nfmw`, MEMFS) would die with the page, so the browser head
+  snapshot-syncs it to IndexedDB (`nfmw-save-v1`): `main.js` preloads every record into the write root
+  (`Program.RestoreWriteFile` → `BrowserBoot.RestoreWriteFile`) after `MountAssets` and before `Main`,
+  and `Program.FlushWrites` drains `BrowserBoot.DrainWriteDelta` (length+mtime diff over the whole
+  write root, `.tmp-` atomic temps excluded) back into it — every 30 frames from `Tick` and once more
+  on `pagehide`. That covers everything written through the VFS write root: settings, account token,
+  menu history, car colours/wheels, time-trial recordings + submission queue, editor saves and the
+  archive content cache (`cache/archive` under the write root). Direct `System.IO` under the process
+  cwd still blackholes — `ModelEditor` routes its reads/writes through the VFS on browser
+  (`ReadModelText`/`WriteModelText`) for exactly that reason; don't add new direct-IO save sites.
+  `BrowserBootWriteSyncTests` pins the delta logic. Known limit: a write made <0.5 s before a hard
+  kill (no pagehide) can be lost; a normal refresh/close cannot.
 
 ---
 
@@ -1768,7 +1780,8 @@ Added with the archive/content work; read this before touching content loading, 
   Support` or `~/.local/share`), not under the working directory, which varies by launch method and
   may be read-only; the write root is only a fallback when that folder is not writable. Each write
   uses its own temporary name, so a game and a game master under one account can fetch the same
-  asset at once. Browser persistence is the VFS write root (MEMFS), so it is session-only.
+  asset at once. Browser persistence is the VFS write root (`/tmp/nfmw` in MEMFS), snapshot-synced to
+  IndexedDB by the browser head (see **Browser saves** under Boot payload).
 - **Multiplayer policy** — `MultiplayerContentPolicy` accepts shipped car ids and canonical
   `archive/<hash>` only; `user/` and local paths are refused. The lobby applies it to identities and
   session creation, and the game master applies it again before constructing any stage.
