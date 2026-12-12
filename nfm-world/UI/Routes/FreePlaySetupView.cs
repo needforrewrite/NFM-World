@@ -50,7 +50,7 @@ public sealed class FreePlaySetupState
     {
         Gamemode.Value = gamemode;
         var fields = GamemodeCatalog.ConfigFields(gamemode)
-            .Where(field => field.Name != MultiplayerCarRestriction.RuleName)
+            .Where(field => field.Name != MultiplayerCarRestriction.RuleName && field.Name != LagPredictionRule.RuleName)
             .ToArray();
         Fields.Value = fields;
 

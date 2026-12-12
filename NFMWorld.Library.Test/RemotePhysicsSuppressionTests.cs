@@ -1,0 +1,414 @@
+using NFMWorld.Sentry;
+using NFMWorldLibrary;
+using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.Backend.AI;
+using NFMWorldLibrary.Backend.Gamemodes;
+using NFMWorldLibrary.Gamemodes;
+using NFMWorldLibrary.Rad;
+using FixedMathSharp;
+
+namespace NFMWorld.Library.Test;
+
+// Lag-prediction races must not speculatively simulate remote cars: their
+// authoritative state is applied by the host and only the drawn pose is
+// extrapolated, so Drive/AI side effects would fire for a position nobody
+// draws. With suppression off the old full simulation is unchanged.
+[TestClass]
+public class RemotePhysicsSuppressionTests
+{
+    private static readonly Guid LocalId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid OtherId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly string CarName = $"remote-physics/{Guid.NewGuid():N}";
+
+    [ClassInitialize]
+    public static void InitSentry(TestContext _)
+    {
+        try
+        {
+            SentrySdk.Init(options =>
+                {
+                    options.Dsn = "https://public@localhost/1";
+                    options.TracesSampleRate = 0;
+                }
+            );
+        }
+        catch (InvalidOperationException)
+        {
+        }
+
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+    }
+
+    private static ClientSidePlayerInfo Info(
+        string name,
+        bool isBot = false,
+        bool isClient = false,
+        Guid? id = null,
+        Guid? owner = null
+    )
+        => new()
+        {
+            PlayerName = name,
+            CarName = CarName,
+            Color = default,
+            IsBot = isBot,
+            IsClientPlayer = isClient,
+            Id = id ?? Guid.NewGuid(),
+            OwnerId = owner ?? Guid.Empty
+        };
+
+    private static BackendStage CreateStage()
+        => new BackendStage("remote-physics-test", new StageLoader());
+
+    // A car suspended high above the ground: one driven tick must move it
+    // (gravity), an undriven car stays exactly where it was put.
+    private static BackendCar SuspendedCar(int im, bool isClient, int x)
+    {
+        var rad = new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], CarName);
+        var car = new BackendCar(rad, im, 0, 0, isClient);
+        car.Position = new Vector3d(x, World.Ground - car.GroundAt - 20000, 0);
+
+        return car;
+    }
+
+    private static ClientSidePlayer Player(
+        ClientSidePlayerInfo info,
+        int index,
+        BackendCar? car = null,
+        BaseAi? bot = null,
+        bool isFake = false
+    )
+        => new(info, index, isFake) { Car = car, Bot = bot };
+
+    private sealed class CountingBot : BaseAi
+    {
+        public int Runs { get; private set; }
+
+        public override void RunAi() => Runs++;
+    }
+
+    [TestMethod]
+    public void IsLocallySimulated_MatchesTheSendApplyRule()
+    {
+        var local = Player(Info("me", isClient: true, id: LocalId), 0);
+        var remote = Player(Info("them", id: OtherId), 1);
+        var ownedBot = Player(Info("mine", isBot: true, owner: LocalId), 2);
+        var foreignBot = Player(Info("theirs", isBot: true, owner: OtherId), 3);
+        var ownerlessBot = Player(Info("stray", isBot: true), 4);
+        var fake = Player(Info("ball", id: OtherId), 5, isFake: true);
+
+        Assert.IsTrue(PhysicsController.IsLocallySimulated(local, LocalId, spectating: false));
+        Assert.IsFalse(PhysicsController.IsLocallySimulated(remote, LocalId, spectating: false));
+        Assert.IsTrue(PhysicsController.IsLocallySimulated(ownedBot, LocalId, spectating: false));
+        Assert.IsFalse(PhysicsController.IsLocallySimulated(foreignBot, LocalId, spectating: false));
+
+        // An ownerless bot is driven by this build, so it counts as local - unless
+        // spectating, where this client owns nothing and must never claim it.
+        Assert.IsTrue(PhysicsController.IsLocallySimulated(ownerlessBot, LocalId, spectating: false));
+        Assert.IsFalse(PhysicsController.IsLocallySimulated(ownerlessBot, Guid.Empty, spectating: true));
+        Assert.IsFalse(PhysicsController.IsLocallySimulated(ownedBot, Guid.Empty, spectating: true));
+        Assert.IsFalse(PhysicsController.IsLocallySimulated(remote, Guid.Empty, spectating: true));
+
+        // Gamemode-created cars are never relayed, so they simulate locally -
+        // but while spectating every roster car is remote, fake or not, exactly
+        // as the enabled receive path applies authoritative state for all of them.
+        Assert.IsTrue(PhysicsController.IsLocallySimulated(fake, LocalId, spectating: false));
+        Assert.IsFalse(PhysicsController.IsLocallySimulated(fake, Guid.Empty, spectating: true));
+        Assert.IsFalse(PhysicsController.IsLocallySimulated(local, Guid.Empty, spectating: true));
+    }
+
+    [TestMethod]
+    public void IsLocallySimulatedInstance_DerivesSpectatingFromTheRoster()
+    {
+        var stage = CreateStage();
+        var local = Player(Info("me", isClient: true, id: LocalId), 0);
+        var ownerless = Player(Info("stray", isBot: true), 1);
+        var remote = Player(Info("them", id: OtherId), 2);
+
+        // A roster with a client player is not spectating: the ownerless bot
+        // is this build's own, exactly as the sending loop treats it.
+        var racing = new PhysicsController(new[] { local, ownerless, remote }, stage);
+        Assert.IsTrue(racing.IsLocallySimulated(ownerless));
+        Assert.IsFalse(racing.IsLocallySimulated(remote));
+
+        // A roster without one is a spectator's: it owns no bot at all.
+        var spectating = new PhysicsController(new[] { ownerless, remote }, stage);
+        Assert.IsFalse(spectating.IsLocallySimulated(ownerless));
+        Assert.IsFalse(spectating.IsLocallySimulated(remote));
+    }
+
+    private static void Tick(PhysicsController controller, int ticks)
+    {
+        var remaining = ticks;
+
+        while (remaining != 0)
+        {
+            controller.GameTick();
+            remaining--;
+        }
+    }
+
+    [TestMethod]
+    public void GameTick_Suppressed_RemoteCarAndAiStayStill_LocalAndOwnedSimulate()
+    {
+        var stage = CreateStage();
+        var localCar = SuspendedCar(0, true, 0);
+        var remoteCar = SuspendedCar(1, false, 200000);
+        var ownedCar = SuspendedCar(2, false, 400000);
+        var ownedBot = new CountingBot();
+        var foreignBot = new CountingBot();
+        var players = new[]
+        {
+            Player(Info("me", isClient: true, id: LocalId), 0, localCar),
+            Player(Info("them", id: OtherId), 1, remoteCar),
+            Player(Info("mine", isBot: true, owner: LocalId), 2, ownedCar, ownedBot),
+            Player(Info("theirs", isBot: true, owner: OtherId), 3, SuspendedCar(3, false, 600000), foreignBot)
+        };
+        var controller = new PhysicsController(players, stage) { SuppressRemoteSimulation = true };
+
+        var localY = localCar.Position.Y;
+        var remoteY = remoteCar.Position.Y;
+        var ownedY = ownedCar.Position.Y;
+
+        Tick(controller, 10);
+
+        Assert.AreEqual(remoteY, remoteCar.Position.Y, "a remote car must not be driven");
+        Assert.IsTrue(localCar.Position.Y > localY, "the local car still falls under gravity");
+        Assert.IsTrue(ownedCar.Position.Y > ownedY, "an owned bot car still falls under gravity");
+        Assert.AreEqual(0, foreignBot.Runs, "a remote bot must not run its AI");
+        Assert.AreEqual(10, ownedBot.Runs, "an owned bot still runs its AI every tick");
+    }
+
+    [TestMethod]
+    public void GameTick_Unsuppressed_RemoteCarAndAiSimulateAsBefore()
+    {
+        var stage = CreateStage();
+        var remoteCar = SuspendedCar(0, false, 0);
+        var foreignBot = new CountingBot();
+        var players = new[]
+        {
+            Player(Info("me", isClient: true, id: LocalId), 0, SuspendedCar(1, true, 200000)),
+            Player(Info("theirs", isBot: true, owner: OtherId), 1, remoteCar, foreignBot)
+        };
+        var controller = new PhysicsController(players, stage);
+
+        Assert.IsFalse(controller.SuppressRemoteSimulation);
+        var remoteY = remoteCar.Position.Y;
+
+        Tick(controller, 10);
+
+        Assert.IsTrue(remoteCar.Position.Y > remoteY, "without suppression a remote car is driven as before");
+        Assert.AreEqual(10, foreignBot.Runs, "without suppression a remote bot runs its AI as before");
+    }
+
+    [TestMethod]
+    public void GameTick_Suppressed_SpectatorSimulatesNothing()
+    {
+        var stage = CreateStage();
+        var remoteCar = SuspendedCar(0, false, 0);
+        var ownerlessCar = SuspendedCar(1, false, 200000);
+        var strayBot = new CountingBot();
+        var players = new[]
+        {
+            Player(Info("them", id: OtherId), 0, remoteCar),
+            Player(Info("stray", isBot: true), 1, ownerlessCar, strayBot)
+        };
+        var controller = new PhysicsController(players, stage) { SuppressRemoteSimulation = true };
+
+        var remoteY = remoteCar.Position.Y;
+        var ownerlessY = ownerlessCar.Position.Y;
+
+        Tick(controller, 10);
+
+        Assert.AreEqual(remoteY, remoteCar.Position.Y, "a spectator must not drive a remote car");
+        Assert.AreEqual(ownerlessY, ownerlessCar.Position.Y, "a spectator must not claim an ownerless bot");
+        Assert.AreEqual(0, strayBot.Runs, "a spectator must not run a bot AI");
+    }
+
+    private sealed class PhysicsGamemode : BaseClientGamemode
+    {
+        private readonly bool _registerInBegin;
+
+        public PhysicsGamemode(BackendStage stage, bool registerInBegin)
+            : base(
+                new ClientGamemodeParameters
+                {
+                    Players = new[]
+                    {
+                        Info("me", isClient: true, id: LocalId),
+                        Info("mine", isBot: true, owner: LocalId),
+                        Info("them", id: OtherId)
+                    }
+                },
+                new BackendGamemodeContext { CurrentStage = stage, RaceState = RaceState.InProgress }
+            )
+        {
+            _registerInBegin = registerInBegin;
+
+            if (!registerInBegin)
+            {
+                Physics = new PhysicsController(Players, CurrentStage);
+                RegisterPhysicsController(Physics);
+            }
+        }
+
+        public PhysicsController? Physics { get; private set; }
+
+        public override string GamemodeId => "test/remote-physics";
+
+        public override void Begin()
+        {
+            base.Begin();
+
+            if (_registerInBegin)
+            {
+                Physics = new PhysicsController(Players, CurrentStage);
+                RegisterPhysicsController(Physics);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void SuppressRemoteSimulation_SetAfterRegistrationForwardsToController()
+    {
+        var gamemode = new PhysicsGamemode(CreateStage(), registerInBegin: false);
+
+        Assert.IsFalse(gamemode.SuppressRemoteSimulation);
+        Assert.IsFalse(gamemode.Physics!.SuppressRemoteSimulation);
+
+        gamemode.SuppressRemoteSimulation = true;
+        Assert.IsTrue(gamemode.Physics!.SuppressRemoteSimulation);
+
+        gamemode.SuppressRemoteSimulation = false;
+        Assert.IsFalse(gamemode.Physics!.SuppressRemoteSimulation);
+    }
+
+    [TestMethod]
+    public void SuppressRemoteSimulation_SetBeforeBeginAppliesOnRegistration()
+    {
+        var gamemode = new PhysicsGamemode(CreateStage(), registerInBegin: true);
+        gamemode.SuppressRemoteSimulation = true;
+
+        gamemode.Begin();
+
+        Assert.IsTrue(gamemode.Physics!.SuppressRemoteSimulation);
+    }
+
+    [TestMethod]
+    public void GamemodeIsLocallySimulated_UsesTheSameRule()
+    {
+        var gamemode = new PhysicsGamemode(CreateStage(), registerInBegin: false);
+
+        Assert.IsTrue(gamemode.IsLocallySimulated(gamemode.Players[0]));
+        Assert.IsTrue(gamemode.IsLocallySimulated(gamemode.Players[1]));
+        Assert.IsFalse(gamemode.IsLocallySimulated(gamemode.Players[2]));
+    }
+
+    // Real cars, overlapped the way CarPhysicsCollisionTests overlaps them:
+    // the heavy car's rear wheels meet the light car's front wheels. The
+    // heavy car carries the speed, so it dominates whichever direction it
+    // collides in. Collide marks Lastcolido on the other car when the client
+    // car is the subject, and on itself when the other car is the client car,
+    // which makes the direction a collision ran observable after the tick.
+    private static BackendCar RealCar(int im, bool isClient, string name)
+    {
+        var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText($"data/models/nfmm/cars/{name}.rad"), name);
+        var car = new BackendCar(rad, im, 0, 0, isClient);
+        car.CarPhysics.Stat = car.Stats = car.Stats with { OffRoadGrip = Fixed64.One };
+
+        return car;
+    }
+
+    private static (BackendCar Heavy, BackendCar Light) OverlappingPair(bool heavyIsClient)
+    {
+        var heavy = RealCar(0, heavyIsClient, "drmonster");
+        var light = RealCar(1, !heavyIsClient, "2000tornados");
+        ((ContO)light).Z = ((ContO)heavy).Z - 90;
+        heavy.CarPhysics.Speed = 300;
+        heavy.CarPhysics.Scz[0] = 300;
+        heavy.CarPhysics.Scz[1] = 300;
+        heavy.CarPhysics.Scz[2] = 300;
+        heavy.CarPhysics.Scz[3] = 300;
+
+        return (heavy, light);
+    }
+
+    private static (Fixed64[] Scx, Fixed64[] Scy, Fixed64[] Scz, int Damage, int Credit, int Lastcolido) Snapshot(BackendCar car)
+    {
+        var physics = car.CarPhysics;
+
+        return (
+            new[] { physics.Scx[0], physics.Scx[1], physics.Scx[2], physics.Scx[3] },
+            new[] { physics.Scy[0], physics.Scy[1], physics.Scy[2], physics.Scy[3] },
+            new[] { physics.Scz[0], physics.Scz[1], physics.Scz[2], physics.Scz[3] },
+            physics.DamagePoints,
+            physics.LastDamageFrom,
+            physics.Lastcolido);
+    }
+
+    [TestMethod]
+    public void GameTick_Suppressed_RemoteLeftCollisionIsSkipped()
+    {
+        var stage = CreateStage();
+        var (heavy, light) = OverlappingPair(heavyIsClient: false);
+        var before = Snapshot(heavy);
+        var remoteEvents = 0;
+        heavy.DamagedX += (_, _, _) => remoteEvents++;
+        heavy.DamagedY += (_, _, _, _, _, _) => remoteEvents++;
+        heavy.DamagedZ += (_, _, _) => remoteEvents++;
+        heavy.Sparked += (_, _, _, _, _, _, _, _) => remoteEvents++;
+        heavy.CarPhysics.SfxPlayCrash += (_, _) => remoteEvents++;
+        var players = new[]
+        {
+            Player(Info("me", isClient: true, id: LocalId), 1, light),
+            Player(Info("them", id: OtherId), 0, heavy)
+        };
+        var controller = new PhysicsController(players, stage) { SuppressRemoteSimulation = true };
+
+        Tick(controller, 3);
+
+        Assert.AreEqual(0, remoteEvents, "a remote car must fire no damage, spark or crash events");
+        CollectionAssert.AreEqual(before.Scx, Snapshot(heavy).Scx);
+        CollectionAssert.AreEqual(before.Scy, Snapshot(heavy).Scy);
+        CollectionAssert.AreEqual(before.Scz, Snapshot(heavy).Scz);
+        Assert.AreEqual(before.Damage, heavy.CarPhysics.DamagePoints);
+        Assert.AreEqual(before.Credit, heavy.CarPhysics.LastDamageFrom);
+        Assert.AreEqual(0, heavy.CarPhysics.Lastcolido, "a remote left car must not collide");
+        Assert.AreEqual(0, light.CarPhysics.Lastcolido);
+    }
+
+    [TestMethod]
+    public void GameTick_Suppressed_LocalLeftCollisionLeavesRemoteUntouched_LocalStillReacts()
+    {
+        var stage = CreateStage();
+        var (heavy, light) = OverlappingPair(heavyIsClient: true);
+        var before = Snapshot(light);
+        var remoteEvents = 0;
+        light.DamagedX += (_, _, _) => remoteEvents++;
+        light.DamagedY += (_, _, _, _, _, _) => remoteEvents++;
+        light.DamagedZ += (_, _, _) => remoteEvents++;
+        light.Sparked += (_, _, _, _, _, _, _, _) => remoteEvents++;
+        light.CarPhysics.SfxPlayCrash += (_, _) => remoteEvents++;
+        var localReactions = 0;
+        heavy.DamagedX += (_, _, _) => localReactions++;
+        heavy.DamagedY += (_, _, _, _, _, _) => localReactions++;
+        heavy.DamagedZ += (_, _, _) => localReactions++;
+        var players = new[]
+        {
+            Player(Info("me", isClient: true, id: LocalId), 0, heavy),
+            Player(Info("them", id: OtherId), 1, light)
+        };
+        var controller = new PhysicsController(players, stage) { SuppressRemoteSimulation = true };
+
+        Tick(controller, 3);
+
+        Assert.AreEqual(0, remoteEvents, "subject-only resolution must fire no remote damage, spark or crash events");
+        CollectionAssert.AreEqual(before.Scx, Snapshot(light).Scx, "remote wheel velocities must not change");
+        CollectionAssert.AreEqual(before.Scy, Snapshot(light).Scy, "remote wheel velocities must not change");
+        CollectionAssert.AreEqual(before.Scz, Snapshot(light).Scz, "remote wheel velocities must not change");
+        Assert.AreEqual(before.Damage, light.CarPhysics.DamagePoints, "remote damage must not change");
+        Assert.AreEqual(before.Credit, light.CarPhysics.LastDamageFrom, "remote damage credit must not change");
+        Assert.AreEqual(before.Lastcolido, light.CarPhysics.Lastcolido, "remote Lastcolido must not change");
+        Assert.IsTrue(localReactions > 0, "the local car still takes its collision response");
+    }
+}

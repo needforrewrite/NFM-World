@@ -121,6 +121,7 @@ public sealed class RocketGamemode : PluginGamemode
     {
         base.Begin();
         _physics = new PhysicsController(Players, CurrentStage);
+        RegisterPhysicsController(_physics);
         _state = RocketState.Countdown;
         _countdown = 3;
         _countdownInner = GamemodeUtils.CountdownInterval;
@@ -174,6 +175,9 @@ public sealed class RocketGamemode : PluginGamemode
 
                 foreach (var player in Players)
                 {
+                    if (SuppressRemoteSimulation && !IsLocallySimulated(player))
+                        continue;
+
                     ArmArcadeInputs(player);
                 }
 
@@ -185,10 +189,13 @@ public sealed class RocketGamemode : PluginGamemode
                 {
                     if (player.Car is not { } car)
                         continue;
+                    if (SuppressRemoteSimulation && !IsLocallySimulated(player))
+                        continue;
+
                     TidyArcadeInputs(player);
                     FixHoopHelper.HandleFixHoops(CurrentStage, car);
 
-                    if (!IsLocallySimulated(player))
+                    if (!IsSimulatedLocally(player))
                         continue;
                     if (CheckPointHelper.HandleCheckPoint(CurrentStage, car) && player == ClientPlayer)
                         clientCrossed = true;
@@ -223,7 +230,9 @@ public sealed class RocketGamemode : PluginGamemode
                 {
                     var boosting = new bool[Players.Count];
                     for (var i = 0; i < Players.Count; i++)
-                        boosting[i] = _cars[i].Boosting;
+                        boosting[i] = SuppressRemoteSimulation && !IsLocallySimulated(Players[i])
+                            ? Players[i].Car?.Control.GamemodeAction(BoostAction) ?? false
+                            : _cars[i].Boosting;
                     fx.GameTick(boosting);
                 }
 
@@ -403,7 +412,7 @@ public sealed class RocketGamemode : PluginGamemode
     /// </summary>
     public override void Render() => _fx?.Render();
 
-    private bool IsLocallySimulated(ClientSidePlayer player)
+    private bool IsSimulatedLocally(ClientSidePlayer player)
         => player.Info.IsClientPlayer
            || player.Info.IsBot
            && (player.Info.OwnerId == Guid.Empty || player.Info.OwnerId == ClientPlayer?.Info.Id);

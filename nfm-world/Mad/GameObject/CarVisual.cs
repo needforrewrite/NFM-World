@@ -15,6 +15,9 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
     /// The backend car this visual is bound to.
     /// </summary>
     public BackendCar Car { get; }
+    internal TransformState? PresentationOverride { get; set; }
+    internal bool SnapPresentation { get; set; }
+
 
     // Stores "brokenness" phase for damageable meshes. Reallocated when a window gains crack
     // polygons, because that changes the polygon count this is indexed by.
@@ -185,9 +188,19 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         // for interpolation. Then sync the NEW position from the backend car.
         base.GameTick(stage);
 
-        // Sync position/rotation from backend car
-        Position = Car.Position;
-        Rotation = Car.Rotation;
+        var pose = PresentationOverride ?? new TransformState(Car.Position, Car.Rotation);
+
+        if (SnapPresentation)
+        {
+            PositionWithoutInterpolation = pose.Position;
+            RotationWithoutInterpolation = pose.Rotation;
+            SnapPresentation = false;
+        }
+        else
+        {
+            Position = pose.Position;
+            Rotation = pose.Rotation;
+        }
 
         for (var i = 0; i < _wheels.Length; i++)
         {

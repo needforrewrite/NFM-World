@@ -181,6 +181,53 @@ public class LobbyCreateTests
         Assert.IsEmpty(GamemodeCatalog.ConfigProperties("nfmm/does-not-exist"));
     }
 
+    [TestMethod]
+    public void LagPrediction_IsOfferedOffByDefaultForEveryMultiplayerGamemode()
+    {
+        NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+
+        foreach (var gamemode in MultiplayerContentPolicy.Gamemodes)
+        {
+            var fields = GamemodeCatalog.ConfigFields(gamemode);
+            var field = fields.Single(candidate => candidate.Name == LagPredictionRule.RuleName);
+
+            CollectionAssert.AreEqual(
+                new[] { LagPredictionRule.DisabledValue, LagPredictionRule.EnabledValue },
+                field.Choices.Select(choice => choice.Value).ToArray()
+            );
+
+            var rules = GamemodeCatalog.DefaultRules(fields);
+            Assert.AreEqual(LagPredictionRule.DisabledValue, rules[LagPredictionRule.RuleName], gamemode);
+            Assert.IsFalse(LagPredictionRule.IsEnabled(rules), gamemode);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("true", true)]
+    [DataRow("TRUE", true)]
+    [DataRow("false", false)]
+    [DataRow("yes", false)]
+    [DataRow(null, false)]
+    [DataRow("", false)]
+    public void LagPredictionNormalize_OnlyTrueEnables(string? value, bool expected)
+    {
+        Assert.AreEqual(
+            expected ? LagPredictionRule.EnabledValue : LagPredictionRule.DisabledValue,
+            LagPredictionRule.Normalize(value)
+        );
+        Assert.AreEqual(
+            expected,
+            LagPredictionRule.IsEnabled(new Dictionary<string, string> { [LagPredictionRule.RuleName] = value! })
+        );
+    }
+
+    [TestMethod]
+    public void LagPrediction_IsOffWhenAbsent()
+    {
+        Assert.IsFalse(LagPredictionRule.IsEnabled(new Dictionary<string, string>()));
+        Assert.IsFalse(LagPredictionRule.IsEnabled(null));
+    }
+
     /// <summary>
     /// The bot count is transmitted separately from the total field capacity.
     /// </summary>

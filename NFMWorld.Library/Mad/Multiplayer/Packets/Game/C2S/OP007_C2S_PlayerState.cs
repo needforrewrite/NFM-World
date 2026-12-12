@@ -14,4 +14,8 @@ public partial struct C2S_PlayerState : IPacketClientToServer<C2S_PlayerState>
     /// </summary>
     [TightPackOrder(1)]
     public Guid PlayerId { get; set; }
+    [TightPackOrder(2)] public long SenderCaptureMonotonicMs { get; set; }
+    [TightPackOrder(3)] public long SenderCaptureServerTimeMs { get; set; }
+    [TightPackOrder(4)] public ulong SenderStreamGeneration { get; set; }
+    [TightPackOrder(5)] public ulong SenderResetSequence { get; set; }
 }

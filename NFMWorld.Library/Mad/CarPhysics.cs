@@ -501,21 +501,32 @@ public partial class CarPhysics
         private readonly CarPhysics _second;
         private readonly CrashContactContext? _firstPrevious;
         private readonly CrashContactContext? _secondPrevious;
+        private readonly bool _includeSecond;
 
-        public CrashContactScope(CarPhysics first, int point, CarPhysics second, int otherPoint, Vector3 position)
+        public CrashContactScope(
+            CarPhysics first,
+            int point,
+            CarPhysics second,
+            int otherPoint,
+            Vector3 position,
+            bool includeSecond = true
+        )
         {
             _first = first;
             _second = second;
+            _includeSecond = includeSecond;
             _firstPrevious = first._crashContact;
             _secondPrevious = second._crashContact;
             first._crashContact = new(second.Im, otherPoint, position);
-            second._crashContact = new(first.Im, point, position);
+            if (includeSecond)
+                second._crashContact = new(first.Im, point, position);
         }
 
         public void Dispose()
         {
             _first._crashContact = _firstPrevious;
-            _second._crashContact = _secondPrevious;
+            if (_includeSecond)
+                _second._crashContact = _secondPrevious;
         }
     }
 
@@ -597,6 +608,16 @@ public partial class CarPhysics
     private static fix64 StageDamage(BackendStage stage) => (fix64)stage.Physics.Damage;
 
     public void Collide(BackendCar self, CarPhysics othermad, BackendCar other, BackendStage stage)
+        => CollideInternal(self, othermad, other, stage, applyToOther: true);
+
+    // Subject-only collision for lag prediction: the subject car takes its full
+    // collision response, but the other car is read-only - no velocity, damage,
+    // credit, Lastcolido, spark or crash-sound changes - because its
+    // authoritative state is owned by another client.
+    internal void CollideSubjectOnly(BackendCar self, CarPhysics othermad, BackendCar other, BackendStage stage)
+        => CollideInternal(self, othermad, other, stage, applyToOther: false);
+
+    private void CollideInternal(BackendCar self, CarPhysics othermad, BackendCar other, BackendStage stage, bool applyToOther)
     {
         ContO conto = new ContO(self);
         ContO otherconto = new ContO(other);
@@ -716,7 +737,8 @@ public partial class CarPhysics
                                 ((float)wheelx[wheel] + (float)otherwheelx[otherwheel]) * 0.5f,
                                 ((float)wheely[wheel] + (float)otherwheely[otherwheel]) * 0.5f,
                                 ((float)wheelz[wheel] + (float)otherwheelz[otherwheel]) * 0.5f
-                            )
+                            ),
+                            applyToOther
                         );
 
                         if (fix64.Abs(Scx[wheel] * ownStats.Moment) > fix64.Abs(othermad.Scx[otherwheel] * otherStats.Moment))
@@ -745,60 +767,66 @@ public partial class CarPhysics
                                 f131 = -maxHit;
                             }
 
-                            othermad.Scx[otherwheel] += f131;
-
-                            if (IsClientPlayer)
+                            if (applyToOther)
                             {
-                                othermad._collidingWithClientPlayer = true;
-                            }
+                                othermad.Scx[otherwheel] += f131;
 
-                            totalOtherDamage += othermad.Regx(
-                                otherwheel,
-                                f131 * ownStats.Moment,
-                                otherconto,
-                                random,
-                                Im
-                            );
+                                if (IsClientPlayer)
+                                {
+                                    othermad._collidingWithClientPlayer = true;
+                                }
 
-                            if (othermad._collidingWithClientPlayer)
-                            {
-                                othermad._collidingWithClientPlayer = false;
+                                totalOtherDamage += othermad.Regx(
+                                    otherwheel,
+                                    f131 * ownStats.Moment,
+                                    otherconto,
+                                    random,
+                                    Im
+                                );
+
+                                if (othermad._collidingWithClientPlayer)
+                                {
+                                    othermad._collidingWithClientPlayer = false;
+                                }
                             }
 
                             Scx[wheel] -= f130;
                             totalOwnDamage += Regx(wheel, -f130 * ownStats.Moment, conto, random);
                             Scy[wheel] -= liftY;
 
-                            if (IsClientPlayer)
+                            if (applyToOther)
                             {
-                                othermad._collidingWithClientPlayer = true;
-                            }
+                                if (IsClientPlayer)
+                                {
+                                    othermad._collidingWithClientPlayer = true;
+                                }
 
-                            totalOtherDamage += othermad.Regy(
-                                otherwheel,
-                                liftY * 7,
-                                otherconto,
-                                random,
-                                sourceCar: Im
-                            );
-
-                            if (othermad._collidingWithClientPlayer)
-                            {
-                                othermad._collidingWithClientPlayer = false;
-                            }
-
-                            if (random.Next(2) == 0)
-                            {
-                                otherconto.Spark(
-                                    (wheelx[wheel] + otherwheelx[otherwheel]) * fix64.Half,
-                                    (wheely[wheel] + otherwheely[otherwheel]) * fix64.Half,
-                                    (wheelz[wheel] + otherwheelz[otherwheel]) * fix64.Half,
-                                    (othermad.Scx[otherwheel] + Scx[wheel]) * fix64.Quarter,
-                                    (othermad.Scy[otherwheel] + Scy[wheel]) * fix64.Quarter,
-                                    (othermad.Scz[otherwheel] + Scz[wheel]) * fix64.Quarter,
-                                    2,
-                                    (wheelGround + otherWheelGround) / 2
+                                totalOtherDamage += othermad.Regy(
+                                    otherwheel,
+                                    liftY * 7,
+                                    otherconto,
+                                    random,
+                                    sourceCar: Im
                                 );
+
+                                if (othermad._collidingWithClientPlayer)
+                                {
+                                    othermad._collidingWithClientPlayer = false;
+                                }
+
+                                if (random.Next(2) == 0)
+                                {
+                                    otherconto.Spark(
+                                        (wheelx[wheel] + otherwheelx[otherwheel]) * fix64.Half,
+                                        (wheely[wheel] + otherwheely[otherwheel]) * fix64.Half,
+                                        (wheelz[wheel] + otherwheelz[otherwheel]) * fix64.Half,
+                                        (othermad.Scx[otherwheel] + Scx[wheel]) * fix64.Quarter,
+                                        (othermad.Scy[otherwheel] + Scy[wheel]) * fix64.Quarter,
+                                        (othermad.Scz[otherwheel] + Scz[wheel]) * fix64.Quarter,
+                                        2,
+                                        (wheelGround + otherWheelGround) / 2
+                                    );
+                                }
                             }
                         }
 
@@ -828,66 +856,72 @@ public partial class CarPhysics
                                 f133 = -maxHit;
                             }
 
-                            othermad.Scz[otherwheel] += f133;
-
-                            if (IsClientPlayer)
+                            if (applyToOther)
                             {
-                                othermad._collidingWithClientPlayer = true;
-                            }
+                                othermad.Scz[otherwheel] += f133;
 
-                            totalOtherDamage += othermad.Regz(
-                                otherwheel,
-                                f133 * ownStats.Moment,
-                                otherconto,
-                                random,
-                                -1,
-                                null,
-                                Im
-                            );
+                                if (IsClientPlayer)
+                                {
+                                    othermad._collidingWithClientPlayer = true;
+                                }
 
-                            if (othermad._collidingWithClientPlayer)
-                            {
-                                othermad._collidingWithClientPlayer = false;
+                                totalOtherDamage += othermad.Regz(
+                                    otherwheel,
+                                    f133 * ownStats.Moment,
+                                    otherconto,
+                                    random,
+                                    -1,
+                                    null,
+                                    Im
+                                );
+
+                                if (othermad._collidingWithClientPlayer)
+                                {
+                                    othermad._collidingWithClientPlayer = false;
+                                }
                             }
 
                             Scz[wheel] -= f132;
                             totalOwnDamage += Regz(wheel, -f132 * ownStats.Moment, conto, random);
                             Scy[wheel] -= liftY;
 
-                            if (IsClientPlayer)
+                            if (applyToOther)
                             {
-                                othermad._collidingWithClientPlayer = true;
-                            }
+                                if (IsClientPlayer)
+                                {
+                                    othermad._collidingWithClientPlayer = true;
+                                }
 
-                            totalOtherDamage += othermad.Regy(
-                                otherwheel,
-                                liftY * 7,
-                                otherconto,
-                                random,
-                                sourceCar: Im
-                            );
-
-                            if (othermad._collidingWithClientPlayer)
-                            {
-                                othermad._collidingWithClientPlayer = false;
-                            }
-
-                            if (random.Next(2) == 0)
-                            {
-                                otherconto.Spark(
-                                    (wheelx[wheel] + otherwheelx[otherwheel]) * fix64.Half,
-                                    (wheely[wheel] + otherwheely[otherwheel]) * fix64.Half,
-                                    (wheelz[wheel] + otherwheelz[otherwheel]) * fix64.Half,
-                                    (othermad.Scx[otherwheel] + Scx[wheel]) * fix64.Quarter,
-                                    (othermad.Scy[otherwheel] + Scy[wheel]) * fix64.Quarter,
-                                    (othermad.Scz[otherwheel] + Scz[wheel]) * fix64.Quarter,
-                                    2,
-                                    (wheelGround + otherWheelGround) / 2
+                                totalOtherDamage += othermad.Regy(
+                                    otherwheel,
+                                    liftY * 7,
+                                    otherconto,
+                                    random,
+                                    sourceCar: Im
                                 );
+
+                                if (othermad._collidingWithClientPlayer)
+                                {
+                                    othermad._collidingWithClientPlayer = false;
+                                }
+
+                                if (random.Next(2) == 0)
+                                {
+                                    otherconto.Spark(
+                                        (wheelx[wheel] + otherwheelx[otherwheel]) * fix64.Half,
+                                        (wheely[wheel] + otherwheely[otherwheel]) * fix64.Half,
+                                        (wheelz[wheel] + otherwheelz[otherwheel]) * fix64.Half,
+                                        (othermad.Scx[otherwheel] + Scx[wheel]) * fix64.Quarter,
+                                        (othermad.Scy[otherwheel] + Scy[wheel]) * fix64.Quarter,
+                                        (othermad.Scz[otherwheel] + Scz[wheel]) * fix64.Quarter,
+                                        2,
+                                        (wheelGround + otherWheelGround) / 2
+                                    );
+                                }
                             }
                         }
 
-                        if (IsClientPlayer)
+                        if (applyToOther && IsClientPlayer)
                         {
                             othermad.Lastcolido = 70;
                         }
@@ -897,9 +931,10 @@ public partial class CarPhysics
                             Lastcolido = 70;
                         }
 
-                        othermad.Scy[otherwheel] -= ownStats.Lift;
+                        if (applyToOther)
+                            othermad.Scy[otherwheel] -= ownStats.Lift;
 
-                        if (impactMagnitude >= 100 && ownStats.Lift != 0)
+                        if (applyToOther && impactMagnitude >= 100 && ownStats.Lift != 0)
                             othermad.RecordDamageSource(Im);
                     }
                 }

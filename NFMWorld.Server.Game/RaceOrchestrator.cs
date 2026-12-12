@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using TightPack;
 using NFMWorld.Gameplay;
@@ -511,6 +511,10 @@ public class RaceOrchestrator : IDisposable
                 HandleRaceChat(e.ClientIndex, chat);
 
                 break;
+            case C2S_ClockSyncRequest clockSync:
+                HandleClockSyncRequest(e.ClientIndex, clockSync);
+
+                break;
         }
     }
 
@@ -923,6 +927,13 @@ public class RaceOrchestrator : IDisposable
     {
         if (!TryFindSession(clientIndex, out var session, out var clientId))
             return;
+        var gmReceiveMs = MonotonicClock.NowMilliseconds();
+        var senderCaptureServerMs = playerState.SenderCaptureServerTimeMs;
+        if (senderCaptureServerMs != 0
+            && (Math.Sign(senderCaptureServerMs - gmReceiveMs - 1000) == 1
+                || Math.Sign(gmReceiveMs - senderCaptureServerMs - 120000) == 1))
+            senderCaptureServerMs = 0;
+        var senderCaptureMs = MonotonicBounds.Clamp(playerState.SenderCaptureMonotonicMs);
 
         // A peer's state is relayed verbatim to the other clients and fed to the physics
         // angle-normalisation loops, so an absurd angle (or speed) from one client would
@@ -963,14 +974,34 @@ public class RaceOrchestrator : IDisposable
         if (!session.PlayerInfos.Values.Any(p => p.Id == reportedId))
             return;
 
+        var streamGeneration = 0UL;
+
         lock (session.ChatLock)
         {
             if (session.Departures.ContainsKey(reportedId))
                 return;
+
+            if (!session.PlayerStreams.TryGetValue(reportedId, out var stream)
+                || stream.ClientIndex != clientIndex
+                || stream.SenderGeneration != playerState.SenderStreamGeneration)
+            {
+                var generation = ++session.NextPlayerStreamGeneration;
+                if (generation == 0)
+                    generation = ++session.NextPlayerStreamGeneration;
+                stream = new PlayerStreamState
+                {
+                    ClientIndex = clientIndex, SenderGeneration = playerState.SenderStreamGeneration, StreamGeneration = generation
+                };
+                session.PlayerStreams[reportedId] = stream;
+            }
+
+            streamGeneration = stream!.StreamGeneration;
+
             if (!session.WastedTracker.TryUpdate(
                 reportedId,
                 playerState.State.Ticks,
                 frame.TheBitFlags.Wasted,
+                streamGeneration,
                 out var newlyWasted
             ))
                 return;
@@ -999,11 +1030,33 @@ public class RaceOrchestrator : IDisposable
                 {
                     PlayerId = reportedId,
                     State = playerState.State,
-                    CurrentServerTime = DateTimeOffset.UtcNow
+                    CurrentServerTime = DateTimeOffset.UtcNow,
+                    SenderCaptureMonotonicMs = senderCaptureMs,
+                    SenderCaptureServerTimeMs = senderCaptureServerMs,
+                    SenderStreamGeneration = playerState.SenderStreamGeneration,
+                    StreamGeneration = streamGeneration,
+                    ServerRelayMonotonicMs = gmReceiveMs,
+                    SenderResetSequence = playerState.SenderResetSequence
                 },
                 false
             );
         }
+    }
+
+    private void HandleClockSyncRequest(uint clientIndex, C2S_ClockSyncRequest request)
+    {
+        var receiveMs = MonotonicClock.NowMilliseconds();
+        _transport.SendPacketToClient(
+            clientIndex,
+            new S2C_ClockSyncResponse
+            {
+                Sequence = request.Sequence,
+                ClientMonotonicMs = request.ClientMonotonicMs,
+                ServerReceiveMonotonicMs = receiveMs,
+                ServerSendMonotonicMs = MonotonicClock.NowMilliseconds()
+            },
+            false
+        );
     }
 
     private void SendSystemChat(RaceSession session, string message)
@@ -1290,6 +1343,13 @@ public class RaceOrchestrator : IDisposable
         public ClientState State { get; set; }
     }
 
+    private sealed class PlayerStreamState
+    {
+        public uint ClientIndex { get; set; }
+        public ulong SenderGeneration { get; set; }
+        public ulong StreamGeneration { get; set; }
+    }
+
     private class RaceSession
     {
         public BackendStage? Stage { get; set; }
@@ -1317,6 +1377,8 @@ public class RaceOrchestrator : IDisposable
         public Lock ChatLock { get; } = new();
         public Queue<S2C_RaceChat> ChatHistory { get; } = new();
         public RaceWastedTracker WastedTracker { get; } = new();
+        public Dictionary<Guid, PlayerStreamState> PlayerStreams { get; } = [];
+        public ulong NextPlayerStreamGeneration;
         public ConcurrentDictionary<Guid, S2C_PlayerLeft> Departures { get; } = new();
         public long NextChatId;
         public Dictionary<Guid, (Guid PlayerId, string Name, Color3 Color, bool Muted)> Spectators { get; } = [];

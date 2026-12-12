@@ -17,6 +17,7 @@ using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.RaceHost;
 using NFMWorldLibrary.Helpers;
 using NFMWorldLibrary.Multiplayer;
+using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Util;
 using NFMWorldLibrary.Hud;
 using SignalsDotnet;
@@ -57,6 +58,20 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     private bool _initializingRace;
     private uint _ticks;
     private readonly UnlimitedArray<uint> _lastTick = [];
+    private readonly Dictionary<int, RemotePrediction> _remotePredictions = [];
+    private readonly Dictionary<Guid, (BackendCar Car, ulong Revision)> _sentPlacements = [];
+
+    private sealed class RemotePrediction(BackendCar car)
+    {
+        public readonly BackendCar Car = car;
+        public readonly RemotePosePredictor Predictor = new();
+        public ulong Generation;
+        public ulong ResetSequence;
+        public uint LastTick;
+        public long LastTimestampMs;
+        public bool HasTick;
+        public bool Snap;
+    }
 
     private readonly RaceInputController _input = new();
     private readonly RaceCameraDirector _cameraDirector = new();
@@ -223,6 +238,9 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     {
         // Initialize once after loading; overlays keep the same gamemode alive.
         GamemodeInstance = ReloadGamemode();
+        if (GamemodeInstance is BaseClientGamemode { } predictionGamemode
+            && host is NetworkRaceHost { LagPredictionEnabled: true })
+            predictionGamemode.SuppressRemoteSimulation = true;
         GamemodeInstance?.Begin();
 
         // The gamemode's Players array is the single source of truth for cars.
@@ -236,7 +254,10 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         _waitingSince = host is LocalRaceHost ? null : System.Environment.TickCount64;
         host.RaceCanStart += () => RaceState = RaceState.InProgress;
         host.RaceFailedToStart += () => RaceState = RaceState.FailedToStart;
-        host.PlayerStateReceived += ApplyPlayerState;
+        if (host is NetworkRaceHost { LagPredictionEnabled: true } predictionHost)
+            predictionHost.PredictionStateReceived += ApplyPredictedPlayerState;
+        else
+            host.PlayerStateReceived += ApplyPlayerState;
 
         if (host is NetworkRaceHost network)
         {
@@ -500,12 +521,13 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
                 )
             );
             var bodyColors = CarPaint.BodyColors(car.Rad);
+            var markerPosition = HasRemotePrediction(car) ? CurrentStage.GetCarVisual(car).Position : car.Position;
             hud.Markers.Add(
                 new HudRacerMarker(
                     name,
-                    (float)car.Position.X,
-                    (float)car.Position.Y,
-                    (float)car.Position.Z,
+                    (float)markerPosition.X,
+                    (float)markerPosition.Y,
+                    (float)markerPosition.Z,
                     car.Placement + 1,
                     isViewed,
                     car.Wasted,
@@ -531,7 +553,8 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
 
         if (client is not null)
         {
-            hud.ClientPosition = ((float)client.Position.X, (float)client.Position.Y, (float)client.Position.Z);
+            var position = HasRemotePrediction(client) ? CurrentStage.GetCarVisual(client).Position : client.Position;
+            hud.ClientPosition = ((float)position.X, (float)position.Y, (float)position.Z);
             hud.ClientHeading = (float)client.Rotation.Xz.Degrees * MathF.PI / 180f;
             // Centre the minimap on the average checkpoint, so stages whose pieces sit away
             // from the declared bounds still map sensibly. Falls back to the stage bounds.
@@ -633,8 +656,15 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             return null;
         if (CurrentStage.Backend.Physics.NoArrow)
             return null;
+
         if (client.Control.Arrace && targetCar is not null)
-            return new Vector3((float)targetCar.Position.X, (float)targetCar.Position.Y, (float)targetCar.Position.Z);
+        {
+            var position = HasRemotePrediction(targetCar)
+                ? CurrentStage.GetCarVisual(targetCar).Position : targetCar.Position;
+
+            return new Vector3((float)position.X, (float)position.Y, (float)position.Z);
+        }
+
         if (!CheckpointsEnabled || CurrentStage.Backend.Nlaps == 0)
             return null;
         var checkpoints = CurrentStage.Backend.Checkpoints;
@@ -649,8 +679,9 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     private void UpdateWatchedFeedback()
     {
         var car = WatchingPlayers ? SpectateCar() : null;
-        var position = car is null ? Vector3.Zero
-            : new Vector3((float)car.Position.X, (float)car.Position.Y, (float)car.Position.Z);
+        var target = car is not null && HasRemotePrediction(car)
+            ? CurrentStage.GetCarVisual(car).Position : car?.Position;
+        var position = target is { } p ? new Vector3((float)p.X, (float)p.Y, (float)p.Z) : Vector3.Zero;
         var delta = position - _watchedHudPosition;
         _watchedHudSpeed = car is not null && ReferenceEquals(car, _watchedHudCar)
             ? MathF.Sqrt(delta.X * delta.X + delta.Z * delta.Z) : 0;
@@ -1322,6 +1353,65 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             PlayerState.ApplyTo(state, car, CurrentStage.Backend.Checkpoints.Count);
     }
 
+    private void ApplyPredictedPlayerState(int carIndex, PlayerState state, SnapshotReceiveMetadata metadata)
+    {
+        if (GamemodeInstance is not BaseClientGamemode gm || carIndex < 0 || carIndex >= gm.Players.Count)
+            return;
+        var player = gm.Players[carIndex];
+
+        if ((!_spectating && (IsLocallySimulated(player) || player.Info.IsBot && player.Info.OwnerId == Guid.Empty))
+            || player.Car is not { HasLeftRace: false } car)
+            return;
+
+        if (!_remotePredictions.TryGetValue(carIndex, out var remote) || remote.Car != car)
+        {
+            _remotePredictions[carIndex] = remote = new RemotePrediction(car);
+            if (_spectating)
+                remote.Predictor.InterpolationDelay = TimeSpan.FromMilliseconds(100);
+        }
+
+        if (remote.HasTick && metadata.StreamGeneration < remote.Generation)
+            return;
+        var newStream = !remote.HasTick || metadata.StreamGeneration != remote.Generation;
+
+        if (newStream)
+        {
+            remote.Predictor.Reset();
+            remote.Generation = metadata.StreamGeneration;
+            remote.HasTick = false;
+            remote.Snap = true;
+        }
+        else if (!TickSequence.IsAfter(metadata.SenderTick, remote.LastTick))
+            return;
+
+        var reset = !newStream && remote.ResetSequence != metadata.SenderResetSequence;
+        remote.ResetSequence = metadata.SenderResetSequence;
+
+        var timestamp = metadata.SenderMonotonicMs;
+        if (remote.HasTick && timestamp <= remote.LastTimestampMs)
+            timestamp = remote.LastTimestampMs + 1;
+        remote.LastTimestampMs = timestamp;
+        remote.LastTick = metadata.SenderTick;
+        remote.HasTick = true;
+
+        var snapshot = new RemotePoseSnapshot(
+            RemotePose.FromCarFrame(state.CarFrame),
+            TimeSpan.FromMilliseconds(timestamp),
+            TimeSpan.FromMilliseconds(System.Environment.TickCount64),
+            metadata.EstimatedAge ?? TimeSpan.Zero
+        );
+
+        if (newStream || reset || car.CarPhysics.Wasted && !state.CarFrame.TheBitFlags.Wasted)
+        {
+            remote.Predictor.SnapTo(snapshot);
+            remote.Snap = true;
+        }
+        else
+            remote.Predictor.Push(snapshot);
+
+        PlayerState.ApplyTo(state, car, CurrentStage.Backend.Checkpoints.Count);
+    }
+
     /// <summary>True for the client's own car and any bot it fielded.</summary>
     private bool IsLocallySimulated(ClientSidePlayer player)
         => player.Info.IsClientPlayer
@@ -1394,6 +1484,12 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             TickRaceClock();
         }
 
+        if (_host is NetworkRaceHost { LagPredictionEnabled: true })
+        {
+            UpdateRemotePresentation();
+            base.GameTick();
+        }
+
         if (ClientCar is { Wasted: false })
             _deathSpectating = false;
         UpdateWatchedFeedback();
@@ -1412,7 +1508,9 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
                 car,
                 carCamHeld,
                 carCamHeld ? ArrowTarget(car, _carCamOpponent) : null,
-                lookback: watchingPlayers ? _input.CameraLookback : null
+                lookback: watchingPlayers ? _input.CameraLookback : null,
+                presentationTarget: watchingPlayers && HasRemotePrediction(car)
+                    ? CurrentStage.GetCarVisual(car) : null
             );
         }
 
@@ -1422,7 +1520,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             // under its own player id, because the sender alone does not say which car it is.
             var tick = _ticks++;
             if (ClientCar is { } myCar)
-                _host.SendPlayerState(PlayerState.CreateFrom(tick, myCar));
+                SendCarState(tick, myCar);
 
             if (_host is LocalRaceHost local && GamemodeInstance is BaseClientGamemode localGamemode)
                 foreach (var player in localGamemode.Players)
@@ -1445,12 +1543,68 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
 
                     if (player.Info.OwnerId != Guid.Empty && player.Info.OwnerId != _localPlayerId)
                         continue;
-                    _host.SendPlayerState(PlayerState.CreateFrom(tick, botCar), player.Info.Id);
+                    SendCarState(tick, botCar, player.Info.Id);
                 }
             }
         }
 
-        base.GameTick();
+        if (_host is not NetworkRaceHost { LagPredictionEnabled: true })
+            base.GameTick();
+    }
+
+    private void SendCarState(uint tick, BackendCar car, Guid? playerId = null)
+    {
+        if (_host is NetworkRaceHost { LagPredictionEnabled: true } network)
+        {
+            var id = playerId ?? Guid.Empty;
+            if (_sentPlacements.TryGetValue(id, out var previous)
+                && (previous.Car != car || previous.Revision != car.PlacementRevision))
+                network.NotifyStateReset(playerId);
+            _sentPlacements[id] = (car, car.PlacementRevision);
+        }
+
+        _host.SendPlayerState(PlayerState.CreateFrom(tick, car), playerId);
+    }
+
+    private bool HasRemotePrediction(BackendCar car)
+    {
+        foreach (var remote in _remotePredictions.Values)
+            if (remote.Car == car)
+                return true;
+
+        return false;
+    }
+
+    private void UpdateRemotePresentation()
+    {
+        if (CurrentStage is null || _remotePredictions.Count == 0)
+            return;
+
+        var now = TimeSpan.FromMilliseconds(System.Environment.TickCount64);
+
+        foreach (var remote in _remotePredictions.Values)
+        {
+            if (remote.Car.HasLeftRace)
+            {
+                CurrentStage.GetCarVisual(remote.Car).PresentationOverride = null;
+
+                continue;
+            }
+
+            if (!remote.Predictor.TrySample(now, out var pose, out var kind))
+                continue;
+
+            var visual = CurrentStage.GetCarVisual(remote.Car);
+            var position = new FixedMathSharp.Vector3d(pose.X, pose.Y, pose.Z);
+            var rotation = new f64Euler(
+                f64AngleSingle.FromDegrees(pose.Xz),
+                f64AngleSingle.FromDegrees(pose.Pzy),
+                f64AngleSingle.FromDegrees(pose.Pxy)
+            );
+            visual.PresentationOverride = new Transform.TransformState(position, rotation);
+            visual.SnapPresentation = remote.Snap || kind == RemotePoseSampleKind.Snapped;
+            remote.Snap = false;
+        }
     }
 
     void IClientCallbacks.ResetCheckpointGlow()

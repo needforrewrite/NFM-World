@@ -20,11 +20,23 @@ public sealed class NetworkRaceHost : IRaceHost
     private readonly Dictionary<Guid, int> _playerIndexById = [];
     private bool _sentRaceLoaded;
     private bool _reportedVersionRefusal;
+    private readonly ClockOffsetEstimator _clockEstimator = new();
+    private readonly SnapshotReceiveMetadata[] _lastSnapshot;
+    private readonly bool[] _hasSnapshot;
+    private ulong _senderStreamGeneration;
+    private readonly Dictionary<Guid, ulong> _senderResetSequences = [];
+    private uint _syncSequence;
+    private uint _pendingSyncSequence;
+    private long _pendingSyncClientMs;
+    private long _lastSyncRequestMs;
+    private const long ClockSyncIntervalMs = 1000;
 
     public NetworkRaceHost(IMultiplayerClientTransport transport, MatchGameplayInfo session, Guid joinToken)
     {
         _transport = transport;
         _joinToken = joinToken;
+
+        LagPredictionEnabled = LagPredictionRule.IsEnabled(session.Parameters);
 
         // The roster is fixed for the race, so resolve it once. Relay carries the player's id,
         // but the gamemode addresses players by array position - and that array is the roster
@@ -32,6 +44,11 @@ public sealed class NetworkRaceHost : IRaceHost
         var index = 0;
         foreach (var info in session.InSlotOrder())
             _playerIndexById[info.Id] = index++;
+        _lastSnapshot = new SnapshotReceiveMetadata[index];
+        _hasSnapshot = new bool[index];
+        _senderStreamGeneration = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0);
+        if (_senderStreamGeneration == 0)
+            _senderStreamGeneration = 1;
 
         // The Game Master dropped our connection index when the link went away, so it has to be
         // told which player this is again before it can relay anything. Clearing the flag lets
@@ -43,7 +60,22 @@ public sealed class NetworkRaceHost : IRaceHost
     {
         _sentRaceLoaded = false;
         _reportedVersionRefusal = false;
+
+        unchecked
+        {
+            _senderStreamGeneration++;
+        }
+
+        if (_senderStreamGeneration == 0)
+            _senderStreamGeneration = 1;
+        _clockEstimator.Reset();
+        _pendingSyncSequence = 0;
+        _lastSyncRequestMs = 0;
+        for (var i = 0; i != _hasSnapshot.Length; i++)
+            _hasSnapshot[i] = false;
     }
+
+    public bool LagPredictionEnabled { get; }
 
     public bool IsConnected => _transport.State == ClientState.Connected;
 
@@ -56,6 +88,20 @@ public sealed class NetworkRaceHost : IRaceHost
     public event Action? RaceCanStart;
     public event Action? RaceFailedToStart;
     public event Action<int, PlayerState>? PlayerStateReceived;
+    public event PredictionStateReceivedHandler? PredictionStateReceived;
+    public bool HasClockEstimate => _clockEstimator.HasEstimate;
+
+    public bool TryGetLastSnapshotMetadata(int index, out SnapshotReceiveMetadata metadata)
+    {
+        metadata = default;
+
+        if ((uint)index >= (uint)_lastSnapshot.Length)
+            return false;
+        metadata = _lastSnapshot[index];
+
+        return _hasSnapshot[index];
+    }
+
     public event Action<ReadOnlyMemory<byte>>? ServerEventReceived;
     public event Action<ReadOnlyMemory<byte>>? ServerStateReceived;
     public event Action<RaceResults>? GameFinished;
@@ -79,6 +125,25 @@ public sealed class NetworkRaceHost : IRaceHost
             _reportedVersionRefusal = true;
             Logging.Warning($"The Game Master refused this build: {versionError}");
             RaceFailedToStart?.Invoke();
+        }
+
+        if (LagPredictionEnabled && IsConnected && _transport.HandshakeAccepted)
+        {
+            var nowMs = MonotonicClock.NowMilliseconds();
+
+            if (Math.Sign(nowMs - _lastSyncRequestMs - ClockSyncIntervalMs) != -1)
+            {
+                _lastSyncRequestMs = nowMs;
+                _pendingSyncSequence = ++_syncSequence;
+                _pendingSyncClientMs = nowMs;
+                _transport.SendPacketToServer(
+                    new C2S_ClockSyncRequest
+                    {
+                        ClientMonotonicMs = nowMs, Sequence = _pendingSyncSequence
+                    },
+                    false
+                );
+            }
         }
 
         foreach (var packet in _transport.GetNewPackets())
@@ -106,10 +171,43 @@ public sealed class NetworkRaceHost : IRaceHost
 
                     break;
                 case S2C_PlayerState playerState:
+
                     // An id not in this match (version skew, a late join, a replayed or
                     // malicious packet) must not throw in the game loop.
                     if (_playerIndexById.TryGetValue(playerState.PlayerId, out var carIndex))
+                    {
+                        TimeSpan? age = null;
+                        if (playerState.SenderCaptureServerTimeMs != 0
+                            && _clockEstimator.TryEstimateAgeMilliseconds(
+                                MonotonicClock.NowMilliseconds(),
+                                playerState.SenderCaptureServerTimeMs,
+                                out var ageMs
+                            ))
+                            age = TimeSpan.FromMilliseconds(ageMs);
+                        var metadata = new SnapshotReceiveMetadata(
+                            playerState.SenderCaptureMonotonicMs,
+                            age,
+                            playerState.StreamGeneration,
+                            playerState.SenderStreamGeneration,
+                            playerState.State.Ticks,
+                            playerState.ServerRelayMonotonicMs,
+                            playerState.SenderResetSequence
+                        );
+                        _lastSnapshot[carIndex] = metadata;
+                        _hasSnapshot[carIndex] = true;
+                        PredictionStateReceived?.Invoke(carIndex, playerState.State, metadata);
                         PlayerStateReceived?.Invoke(carIndex, playerState.State);
+                    }
+
+                    break;
+                case S2C_ClockSyncResponse clockSync:
+                    if (clockSync.Sequence == _pendingSyncSequence && clockSync.ClientMonotonicMs == _pendingSyncClientMs)
+                        _clockEstimator.AddSample(
+                            clockSync.ClientMonotonicMs,
+                            clockSync.ServerReceiveMonotonicMs,
+                            clockSync.ServerSendMonotonicMs,
+                            MonotonicClock.NowMilliseconds()
+                        );
 
                     break;
                 case S2C_ServerEvent serverEvent:
@@ -157,20 +255,36 @@ public sealed class NetworkRaceHost : IRaceHost
             _transport.SendPacketToServer(new C2S_RaceChat { Message = text }, reliable: true);
     }
 
+    public void NotifyStateReset(Guid? playerId = null)
+    {
+        var id = playerId ?? Guid.Empty;
+        _senderResetSequences.TryGetValue(id, out var sequence);
+        _senderResetSequences[id] = unchecked(sequence + 1);
+    }
+
     public void SendPlayerState(PlayerState state, Guid? playerId = null)
-        => _transport.SendPacketToServer(
+    {
+        var captureMs = MonotonicClock.NowMilliseconds();
+        var captureServerMs = _clockEstimator.HasEstimate ? captureMs + _clockEstimator.OffsetMilliseconds : 0;
+        _transport.SendPacketToServer(
             new C2S_PlayerState
             {
                 State = state,
                 // Null is the sender's own car; a bot the client simulates sends its own id.
-                PlayerId = playerId ?? Guid.Empty
+                PlayerId = playerId ?? Guid.Empty,
+                SenderCaptureMonotonicMs = captureMs,
+                SenderCaptureServerTimeMs = captureServerMs,
+                SenderStreamGeneration = _senderStreamGeneration,
+                SenderResetSequence = _senderResetSequences.GetValueOrDefault(playerId ?? Guid.Empty)
             },
             false
         );
+    }
 
     public void Dispose()
     {
         ChatReceived = null;
+        PredictionStateReceived = null;
         PlayerLeft = null;
         StagePieceStateReceived = null;
         _transport.Reconnected -= OnReconnected;

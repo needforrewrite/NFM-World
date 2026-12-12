@@ -40,6 +40,7 @@ public partial class BackendCar : BackendGameObject
     [PluginVisible] public bool DamagesStageObjects { get; set; } = true;
     [PluginVisible] public bool HasLeftRace => CarPhysics.DepartureReason.HasValue;
     public PlayerDepartureReason? DepartureReason => CarPhysics.DepartureReason;
+    public ulong PlacementRevision { get; private set; }
     internal bool AnnounceDeparture { get; private set; }
 
     public void MarkDeparted(PlayerDepartureReason reason, bool announce = true)
@@ -215,6 +216,15 @@ public partial class BackendCar : BackendGameObject
         transaction.Finish();
     }
 
+    // Lag-prediction collision: this car takes its full response, the other
+    // car is read-only (its authoritative state belongs to another client).
+    internal void CollideSubjectOnly(BackendCar otherCar, BackendStage stage)
+    {
+        var transaction = SentrySdk.StartTransaction("BackendCar.Collide", "car-collide");
+        CarPhysics.CollideSubjectOnly(this, otherCar.CarPhysics, otherCar, stage);
+        transaction.Finish();
+    }
+
     [PluginVisible]
     public void ResetPosition()
     {
@@ -223,6 +233,7 @@ public partial class BackendCar : BackendGameObject
         CarPhysics.Reseto(CarPhysics.Im, this);
         Position = new f64Vector3(fix64.Zero, World.Ground - GroundAt, fix64.Zero);
         Rotation = f64Euler.Identity;
+        PlacementRevision++;
     }
 
     /// <summary>
@@ -235,6 +246,7 @@ public partial class BackendCar : BackendGameObject
         Position = new f64Vector3(start.Position.X, start.Position.Y - GroundAt, start.Position.Z);
         Rotation = start.Rotation;
         CarPhysics.SeedStartPose(start.Rotation);
+        PlacementRevision++;
     }
 
     [PluginVisible]
@@ -257,6 +269,7 @@ public partial class BackendCar : BackendGameObject
         Rotation = new f64Euler(Rotation.Xz, f64AngleSingle.ZeroAngle, f64AngleSingle.ZeroAngle);
         _fixing = false;
         _fixTick = _fixTimer = 0;
+        PlacementRevision++;
         Fixed?.Invoke();
     }
 

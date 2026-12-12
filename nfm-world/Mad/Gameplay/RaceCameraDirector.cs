@@ -1,3 +1,4 @@
+using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 
 namespace NFMWorld.Gameplay;
@@ -44,14 +45,17 @@ public sealed class RaceCameraDirector
         BackendCar car,
         bool carCamHeld = false,
         Vector3? arrowTarget = null,
-        int? lookback = null
+        int? lookback = null,
+        ITransform? presentationTarget = null
     )
     {
+        var targetTransform = presentationTarget ?? car;
+
         if (carCamHeld && arrowTarget is { } target)
         {
             _playerFollowCamera.FollowTarget(
                 camera,
-                car,
+                targetTransform,
                 (float)car.CarPhysics.Cxz,
                 (float)car.CarPhysics.Speed,
                 car.Stats.Swits[2],
@@ -66,7 +70,7 @@ public sealed class RaceCameraDirector
             case ViewMode.Follow:
                 _playerFollowCamera.Follow(
                     camera,
-                    car,
+                    targetTransform,
                     (float)car.CarPhysics.Cxz,
                     lookback ?? car.Control.Lookback,
                     (float)car.CarPhysics.Speed,
@@ -77,7 +81,7 @@ public sealed class RaceCameraDirector
             case ViewMode.FollowStatic:
                 _playerFollowCamera.Follow(
                     camera,
-                    car,
+                    targetTransform,
                     (float)car.CarPhysics.StaticCameraXz,
                     lookback ?? car.Control.Lookback,
                     (float)car.CarPhysics.Speed,
@@ -86,11 +90,11 @@ public sealed class RaceCameraDirector
 
                 break;
             case ViewMode.Around:
-                _playerAroundCamera.Around(camera, car);
+                _playerAroundCamera.Around(camera, targetTransform);
 
                 break;
             case ViewMode.Watch:
-                _watchCamera.Watch(camera, car, (float)car.CarPhysics.Mxz);
+                _watchCamera.Watch(camera, targetTransform, (float)car.CarPhysics.Mxz);
 
                 break;
             case ViewMode.Freelook:

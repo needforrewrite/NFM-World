@@ -89,6 +89,14 @@ public static class GamemodeCatalog
                 MultiplayerCarRestriction.RuleName,
                 "Car restrictions",
                 [.. MultiplayerCarRestriction.Options.Select(option => new GamemodeConfigChoice(option.Label, option.Id))]
+            ),
+            new GamemodeConfigField(
+                LagPredictionRule.RuleName,
+                "Lag prediction",
+                [
+                    new GamemodeConfigChoice("Off", LagPredictionRule.DisabledValue),
+                    new GamemodeConfigChoice("On", LagPredictionRule.EnabledValue)
+                ]
             )];
 }
 

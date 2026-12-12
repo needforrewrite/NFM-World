@@ -113,6 +113,7 @@ public class DeathmatchGamemode : PluginGamemode
     ) : base(parameters, context, gamemodeId, config)
     {
         _physics = new PhysicsController(Players, CurrentStage);
+        RegisterPhysicsController(_physics);
     }
 
     public override bool UsesStandardRaceCompletion => true;
@@ -421,7 +422,8 @@ public class DeathmatchGamemode : PluginGamemode
                 _physics.GameTick();
                 ReportDeaths();
                 foreach (var player in Players)
-                    if (player.Car is { } car)
+                    if (player.Car is { } car
+                        && !(SuppressRemoteSimulation && !IsLocallySimulated(player)))
                         FixHoopHelper.HandleFixHoops(CurrentStage, car);
                 TickRespawns();
                 _clientTick++;

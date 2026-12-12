@@ -273,6 +273,8 @@ public class TimeTrialGamemode : PluginGamemode
         {
             if (player == ClientPlayer || player.IsFake || player.Car is not { } car)
                 continue;
+            if (SuppressRemoteSimulation && !IsLocallySimulated(player))
+                continue;
 
             FixHoopHelper.HandleFixHoops(CurrentStage, car);
             // Ghosts still drive against the stage, but never collide with another car.

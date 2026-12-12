@@ -156,6 +156,9 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
             return null;
 
         parameters[MultiplayerCarRestriction.RuleName] = restriction.Id;
+        parameters[LagPredictionRule.RuleName] = LagPredictionRule.Normalize(
+            parameters.GetValueOrDefault(LagPredictionRule.RuleName)
+        );
 
         lock (_lock)
         {
@@ -448,6 +451,14 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
 
                     session.Bots = session.Bots.ToDictionary(slot => slot.Key, slot => slot.Value with { CarName = botCar });
                 }
+            }
+
+            if (name == LagPredictionRule.RuleName)
+            {
+                value = LagPredictionRule.Normalize(value);
+
+                if (current == value)
+                    return false;
             }
 
             // Lobby snapshots can read the old dictionary while the rule is being updated.

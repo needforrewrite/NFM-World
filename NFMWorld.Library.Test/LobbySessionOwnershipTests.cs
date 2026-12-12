@@ -119,6 +119,45 @@ public class LobbySessionOwnershipTests
     }
 
     [TestMethod]
+    public void LagPrediction_DefaultsOffPreservesOtherParametersAndOnlyTheCreatorCanToggleIt()
+    {
+        var (sessions, players, creator) = Create();
+        var guest = players.GetOrAdd(2, ClientState.Connected);
+        var session = sessions.CreateSession(
+            creator.ClientIndex,
+            "nfmm/road",
+            4,
+            DefaultGamemodes.PvP,
+            new Dictionary<string, string> { ["constraint"] = "both", [LagPredictionRule.RuleName] = "banana" }
+        )!;
+        Assert.IsNotNull(sessions.JoinSession(guest.ClientIndex, session.Id).Joined);
+
+        Assert.AreEqual("false", session.GamemodeParameters[LagPredictionRule.RuleName], "anything but true is off");
+        Assert.AreEqual("both", session.GamemodeParameters["constraint"], "the other chosen rules survive");
+
+        Assert.IsFalse(sessions.SetGameRule(guest.ClientIndex, session.Id, LagPredictionRule.RuleName, "true"));
+        Assert.IsTrue(sessions.SetGameRule(creator.ClientIndex, session.Id, LagPredictionRule.RuleName, "true"));
+        Assert.AreEqual("true", session.GamemodeParameters[LagPredictionRule.RuleName]);
+        Assert.IsTrue(LagPredictionRule.IsEnabled(session.GamemodeParameters));
+        Assert.IsFalse(sessions.SetGameRule(creator.ClientIndex, session.Id, LagPredictionRule.RuleName, "TRUE"));
+    }
+
+    [TestMethod]
+    public void LagPrediction_CreateWithTrue_KeepsItOn()
+    {
+        var (sessions, _, creator) = Create();
+        var session = sessions.CreateSession(
+            creator.ClientIndex,
+            "nfmm/road",
+            4,
+            DefaultGamemodes.Deathmatch,
+            new Dictionary<string, string> { [LagPredictionRule.RuleName] = "true" }
+        )!;
+
+        Assert.AreEqual("true", session.GamemodeParameters[LagPredictionRule.RuleName]);
+    }
+
+    [TestMethod]
     public void RemovedAccountNeedsAValidInviteEvenAfterReconnecting()
     {
         var (sessions, players, creator) = Create();

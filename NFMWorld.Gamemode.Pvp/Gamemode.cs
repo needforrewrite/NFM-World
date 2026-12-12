@@ -175,6 +175,7 @@ public class PvpGamemode : PluginGamemode
     ) : base(clientGamemodeParameters, gamemodeContext, gamemodeId, config)
     {
         _physics = new PhysicsController(Players, CurrentStage);
+        RegisterPhysicsController(_physics);
     }
 
     /// <summary>PvP is a scored race, so the host's standard completion UI applies.</summary>
@@ -304,6 +305,9 @@ public class PvpGamemode : PluginGamemode
     {
         if (_fixLimit < 0)
         {
+            if (SuppressRemoteSimulation && !IsLocallySimulated(player))
+                return;
+
             FixHoopHelper.HandleFixHoops(CurrentStage, car);
 
             return;

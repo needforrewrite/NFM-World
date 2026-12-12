@@ -52,6 +52,43 @@ public abstract class BaseClientGamemode : IGamemode
     [PluginVisible]
     public ClientSidePlayer? ClientPlayer { get; }
 
+    private PhysicsController? _physicsController;
+    private bool _suppressRemoteSimulation;
+
+    // Host-set for lag-prediction races: the registered PhysicsController skips
+    // speculative simulation of remote cars, and gamemode loops that drive or fix
+    // up cars themselves gate on IsLocallySimulated the same way. Setting this before
+    // the gamemode creates its controller (some create it in Begin) is fine; the
+    // value is applied when the controller registers. False keeps full simulation.
+    [PluginVisible]
+    public bool SuppressRemoteSimulation
+    {
+        get => _suppressRemoteSimulation;
+        set
+        {
+            _suppressRemoteSimulation = value;
+            if (_physicsController is { } physics)
+                physics.SuppressRemoteSimulation = value;
+        }
+    }
+
+    // Hands this gamemode's physics controller to the SuppressRemoteSimulation
+    // switch. Call it right after constructing the controller; a gamemode that
+    // replaces its controller registers the replacement the same way.
+    [PluginVisible]
+    protected void RegisterPhysicsController(PhysicsController physics)
+    {
+        _physicsController = physics;
+        physics.SuppressRemoteSimulation = _suppressRemoteSimulation;
+    }
+
+    // Whether this client simulates the player's car itself, by the same rule
+    // as PhysicsController.IsLocallySimulated: own car and owned (including
+    // ownerless) bots are local, no bot is local for a spectator.
+    [PluginVisible]
+    public bool IsLocallySimulated(ClientSidePlayer player)
+        => PhysicsController.IsLocallySimulated(player, ClientPlayer?.Info.Id ?? Guid.Empty, ClientPlayer is null);
+
     private readonly IClientCallbacks _clientCallbacks;
 
     /// <summary>

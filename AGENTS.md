@@ -1444,12 +1444,25 @@ palette). One lobby; whether a race is rated is chosen per race, not by a menu p
 - **Wasted credit.** `CarPhysics.LastDamageFrom` survives subsequent stage damage until two seconds of upright,
   damage-free wheel contact without skidding, or repair/reset. `PlayerState.DamageSource` carries the owner's credited
   roster index plus one (zero means no attacker), outside replay frames. The GM orders owner snapshots and emits one
-  reliable chat announcement per wasted transition through `RaceWastedTracker`. Protocol 11 requires matching clients,
-  lobby and GM.
+  reliable chat announcement per wasted transition through `RaceWastedTracker`. The protocol requires matching
+  clients, lobby and GM.
 - **Spectator feedback.** `SpectatorRaceFeedback` follows the camera's car independently of the local driver's
   announcer, including after death. Target changes seed checkpoint/stunt baselines without playing old events.
   `PlayerState.CompletedStunt` retains the latest awarded combo and sequence after the live counters clear; predicted
   remote physics must not overwrite it. Watched progress owns checkpoint sounds and model glow while spectating.
+- **Optional lag prediction.** Lobby race creation offers Lag prediction, off by default; the
+  reserved `nfmw_lag_prediction` parameter reaches drivers and spectators. When enabled,
+  `RemotePosePredictor` buffers remote snapshots and bounds extrapolation to 100 ms; spectators
+  use a 100 ms interpolation delay. Estimated snapshot age advances the presentation timeline;
+  RTT-based clock estimates cannot distinguish asymmetric upstream and downstream delays.
+  `RacePhase` applies the sampled pose to the car visual, not its gameplay state. The spectator
+  camera, radar and target arrow follow that visual. `PhysicsController` skips remote drives;
+  local-versus-remote collisions apply only the local subject's effects. Locally owned cars and
+  bots retain their normal simulation. An off race keeps the original path.
+  Clock exchanges map each sender and receiver onto the GM's monotonic clock; state packets carry
+  capture time and stream/reset sequences. Reconnect and car placement reset prediction without
+  replaying an old pose. Built-in gamemodes register their `PhysicsController` with
+  `BaseClientGamemode` so the host can disable remote speculative physics.
 - **Departures.** ENet disconnect/timeout reasons reach clients through reliable `S2C_PlayerLeft` notices and race
   chat. Departed racers and their bots stay wasted, including after reconnect; fix hoops, pending repairs, resets
   and late owner state cannot revive them. Attach replays departed state silently alongside chat history.
