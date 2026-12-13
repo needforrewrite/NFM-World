@@ -94,8 +94,8 @@ public static class GamemodeCatalog
                 LagPredictionRule.RuleName,
                 "Lag prediction",
                 [
-                    new GamemodeConfigChoice("Off", LagPredictionRule.DisabledValue),
-                    new GamemodeConfigChoice("On", LagPredictionRule.EnabledValue)
+                    new GamemodeConfigChoice("On", LagPredictionRule.EnabledValue),
+                    new GamemodeConfigChoice("Off", LagPredictionRule.DisabledValue)
                 ]
             )];
 }

@@ -182,7 +182,7 @@ public class LobbyCreateTests
     }
 
     [TestMethod]
-    public void LagPrediction_IsOfferedOffByDefaultForEveryMultiplayerGamemode()
+    public void LagPrediction_IsOfferedOnByDefaultForEveryMultiplayerGamemode()
     {
         NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
 
@@ -192,13 +192,13 @@ public class LobbyCreateTests
             var field = fields.Single(candidate => candidate.Name == LagPredictionRule.RuleName);
 
             CollectionAssert.AreEqual(
-                new[] { LagPredictionRule.DisabledValue, LagPredictionRule.EnabledValue },
+                new[] { LagPredictionRule.EnabledValue, LagPredictionRule.DisabledValue },
                 field.Choices.Select(choice => choice.Value).ToArray()
             );
 
             var rules = GamemodeCatalog.DefaultRules(fields);
-            Assert.AreEqual(LagPredictionRule.DisabledValue, rules[LagPredictionRule.RuleName], gamemode);
-            Assert.IsFalse(LagPredictionRule.IsEnabled(rules), gamemode);
+            Assert.AreEqual(LagPredictionRule.EnabledValue, rules[LagPredictionRule.RuleName], gamemode);
+            Assert.IsTrue(LagPredictionRule.IsEnabled(rules), gamemode);
         }
     }
 
@@ -222,10 +222,10 @@ public class LobbyCreateTests
     }
 
     [TestMethod]
-    public void LagPrediction_IsOffWhenAbsent()
+    public void LagPrediction_IsOnWhenAbsent()
     {
-        Assert.IsFalse(LagPredictionRule.IsEnabled(new Dictionary<string, string>()));
-        Assert.IsFalse(LagPredictionRule.IsEnabled(null));
+        Assert.IsTrue(LagPredictionRule.IsEnabled(new Dictionary<string, string>()));
+        Assert.IsTrue(LagPredictionRule.IsEnabled(null));
     }
 
     /// <summary>

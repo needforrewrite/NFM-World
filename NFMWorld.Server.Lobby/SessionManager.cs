@@ -157,7 +157,7 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
 
         parameters[MultiplayerCarRestriction.RuleName] = restriction.Id;
         parameters[LagPredictionRule.RuleName] = LagPredictionRule.Normalize(
-            parameters.GetValueOrDefault(LagPredictionRule.RuleName)
+            parameters.GetValueOrDefault(LagPredictionRule.RuleName, LagPredictionRule.EnabledValue)
         );
 
         lock (_lock)

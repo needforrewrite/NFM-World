@@ -119,7 +119,7 @@ public class LobbySessionOwnershipTests
     }
 
     [TestMethod]
-    public void LagPrediction_DefaultsOffPreservesOtherParametersAndOnlyTheCreatorCanToggleIt()
+    public void LagPrediction_DefaultsOnPreservesOtherParametersAndOnlyTheCreatorCanToggleIt()
     {
         var (sessions, players, creator) = Create();
         var guest = players.GetOrAdd(2, ClientState.Connected);
@@ -128,14 +128,16 @@ public class LobbySessionOwnershipTests
             "nfmm/road",
             4,
             DefaultGamemodes.PvP,
-            new Dictionary<string, string> { ["constraint"] = "both", [LagPredictionRule.RuleName] = "banana" }
+            new Dictionary<string, string> { ["constraint"] = "both" }
         )!;
         Assert.IsNotNull(sessions.JoinSession(guest.ClientIndex, session.Id).Joined);
 
-        Assert.AreEqual("false", session.GamemodeParameters[LagPredictionRule.RuleName], "anything but true is off");
+        Assert.AreEqual("true", session.GamemodeParameters[LagPredictionRule.RuleName], "absent uses default-on");
         Assert.AreEqual("both", session.GamemodeParameters["constraint"], "the other chosen rules survive");
 
-        Assert.IsFalse(sessions.SetGameRule(guest.ClientIndex, session.Id, LagPredictionRule.RuleName, "true"));
+        Assert.IsFalse(sessions.SetGameRule(guest.ClientIndex, session.Id, LagPredictionRule.RuleName, "false"));
+        Assert.IsTrue(sessions.SetGameRule(creator.ClientIndex, session.Id, LagPredictionRule.RuleName, "false"));
+        Assert.IsFalse(LagPredictionRule.IsEnabled(session.GamemodeParameters));
         Assert.IsTrue(sessions.SetGameRule(creator.ClientIndex, session.Id, LagPredictionRule.RuleName, "true"));
         Assert.AreEqual("true", session.GamemodeParameters[LagPredictionRule.RuleName]);
         Assert.IsTrue(LagPredictionRule.IsEnabled(session.GamemodeParameters));

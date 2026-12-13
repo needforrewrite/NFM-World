@@ -12,10 +12,12 @@ public static class LagPredictionRule
     public const string EnabledValue = "true";
     public const string DisabledValue = "false";
 
-    /// Only the enabled value turns prediction on; an absent key or any other value is off.
+    /// Only the enabled value turns prediction on; an absent key uses the creation default.
     public static bool IsEnabled(IReadOnlyDictionary<string, string>? parameters)
-        => parameters is not null
-           && Normalize(parameters.GetValueOrDefault(RuleName)) == EnabledValue;
+        => parameters is null
+           || !parameters.TryGetValue(RuleName, out var value)
+           || Normalize(value) == EnabledValue;
+
 
     /// The canonical stored value: "true" only for an explicit enable, "false" otherwise.
     public static string Normalize(string? value)
