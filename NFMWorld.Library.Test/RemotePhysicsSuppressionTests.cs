@@ -347,6 +347,34 @@ public class RemotePhysicsSuppressionTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void RemoteImpactUsesVisibleContactNotDelayedPosition(bool visibleContact)
+    {
+        var stage = CreateStage();
+        var (heavy, light) = OverlappingPair(heavyIsClient: false);
+        var contact = heavy.Position;
+        var distant = contact with { Z = contact.Z - 600 };
+        heavy.Position = visibleContact ? distant : contact;
+        var received = heavy.Position;
+        var shown = visibleContact ? contact : distant;
+        heavy.RemoteCollisionPose = new RemotePose(shown.X, shown.Y, shown.Z, default, default, default);
+        var crashes = 0;
+        light.CarPhysics.SfxPlayCrash += (_, _) => crashes++;
+        var players = new[]
+        {
+            Player(Info("me", isClient: true, id: LocalId), 1, light),
+            Player(Info("them", id: OtherId), 0, heavy)
+        };
+
+        Tick(new PhysicsController(players, stage) { SuppressRemoteSimulation = true }, 3);
+
+        Assert.AreEqual(visibleContact, light.CarPhysics.DamagePoints > 0);
+        Assert.AreEqual(visibleContact, crashes > 0);
+        Assert.AreEqual(received, heavy.Position);
+    }
+
+    [TestMethod]
     public void GameTick_Suppressed_RemoteAttackerDamagesOnlyLocalVictim()
     {
         var stage = CreateStage();

@@ -1405,8 +1405,11 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             remote.Predictor.SnapTo(snapshot);
             remote.Snap = true;
         }
-        else
-            remote.Predictor.Push(snapshot);
+        else if (remote.Predictor.Push(snapshot) == RemotePosePushResult.Snapped)
+            remote.Snap = true;
+
+        if (remote.Snap)
+            car.RemoteCollisionPose = null;
 
         PlayerState.ApplyTo(state, car, CurrentStage.Backend.Checkpoints.Count);
     }
@@ -1585,6 +1588,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         {
             if (remote.Car.HasLeftRace)
             {
+                remote.Car.RemoteCollisionPose = null;
                 CurrentStage.GetCarVisual(remote.Car).PresentationOverride = null;
 
                 continue;
@@ -1593,6 +1597,8 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             if (!remote.Predictor.TrySample(now, out var pose, out var kind))
                 continue;
 
+            // The next collision pass runs before Drive, against this tick's end poses.
+            remote.Car.RemoteCollisionPose = pose;
             var visual = CurrentStage.GetCarVisual(remote.Car);
             var position = new FixedMathSharp.Vector3d(pose.X, pose.Y, pose.Z);
             var rotation = new f64Euler(

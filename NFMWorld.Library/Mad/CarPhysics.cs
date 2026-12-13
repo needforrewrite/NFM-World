@@ -624,14 +624,21 @@ public partial class CarPhysics
     {
         ContO conto = new ContO(self);
         ContO otherconto = new ContO(other);
+        static RemotePose ContactPose(BackendCar car, in ContO body, bool local)
+            => !local && car.RemoteCollisionPose is { } predicted
+                ? predicted
+                : new RemotePose(body.X, body.Y, body.Z, body.Xz, body.Xy, body.Zy);
+
+        var left = ContactPose(self, conto, applyToSelf);
+        var right = ContactPose(other, otherconto, applyToOther);
 
         var random = new DeterministicRandom(
-            (ulong)(conto.X.rawValue
-                    ^ otherconto.X.rawValue
-                    ^ conto.Z.rawValue
-                    ^ otherconto.Z.rawValue
-                    ^ conto.Y.rawValue
-                    ^ otherconto.Y.rawValue)
+            (ulong)(left.X.rawValue
+                    ^ right.X.rawValue
+                    ^ left.Z.rawValue
+                    ^ right.Z.rawValue
+                    ^ left.Y.rawValue
+                    ^ right.Y.rawValue)
         );
 
         var wheelx = new InlineArray4<fix64>();
@@ -658,22 +665,22 @@ public partial class CarPhysics
 
         for (var i1 = 0; i1 < 4; i1++)
         {
-            wheelx[i1] = conto.X + conto.Keyx[i1];
-            wheely[i1] = conto.Y + bottomy;
-            wheelz[i1] = conto.Z + conto.Keyz[i1];
-            otherwheelx[i1] = otherconto.X + otherconto.Keyx[i1];
-            otherwheely[i1] = otherconto.Y + bottomy;
-            otherwheelz[i1] = otherconto.Z + otherconto.Keyz[i1];
+            wheelx[i1] = left.X + conto.Keyx[i1];
+            wheely[i1] = left.Y + bottomy;
+            wheelz[i1] = left.Z + conto.Keyz[i1];
+            otherwheelx[i1] = right.X + otherconto.Keyx[i1];
+            otherwheely[i1] = right.Y + bottomy;
+            otherwheelz[i1] = right.Z + otherconto.Keyz[i1];
         }
 
-        UMath.Rot(wheelx, wheely, conto.X, conto.Y, conto.Xy, 4);
-        UMath.Rot(wheely, wheelz, conto.Y, conto.Z, conto.Zy, 4);
-        UMath.Rot(wheelx, wheelz, conto.X, conto.Z, conto.Xz, 4);
-        UMath.Rot(otherwheelx, otherwheely, otherconto.X, otherconto.Y, otherconto.Xy, 4);
-        UMath.Rot(otherwheely, otherwheelz, otherconto.Y, otherconto.Z, otherconto.Zy, 4);
-        UMath.Rot(otherwheelx, otherwheelz, otherconto.X, otherconto.Z, otherconto.Xz, 4);
+        UMath.Rot(wheelx, wheely, left.X, left.Y, left.Pxy, 4);
+        UMath.Rot(wheely, wheelz, left.Y, left.Z, left.Pzy, 4);
+        UMath.Rot(wheelx, wheelz, left.X, left.Z, left.Xz, 4);
+        UMath.Rot(otherwheelx, otherwheely, right.X, right.Y, right.Pxy, 4);
+        UMath.Rot(otherwheely, otherwheelz, right.Y, right.Z, right.Pzy, 4);
+        UMath.Rot(otherwheelx, otherwheelz, right.X, right.Z, right.Xz, 4);
 
-        if (UMath.Rpy(conto.X, otherconto.X, conto.Y, otherconto.Y, conto.Z, otherconto.Z)
+        if (UMath.Rpy(left.X, right.X, left.Y, right.Y, left.Z, right.Z)
             < (conto.MaxR * conto.MaxR + otherconto.MaxR * otherconto.MaxR) * (fix64)1.5f)
         {
             if (!_caught[othermad.Im] && (Speed != 0 || othermad.Speed != 0))
