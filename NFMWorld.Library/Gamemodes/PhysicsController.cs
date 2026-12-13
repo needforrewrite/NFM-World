@@ -15,7 +15,7 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
     // Remote cars supply contact geometry but never take speculative damage or drive locally.
     [PluginVisible] public bool SuppressRemoteSimulation { get; set; }
 
-    public Action<BackendCar, BackendCar, bool>? CollisionReported { get; set; }
+    public Action<BackendCar, BackendCar, bool, bool>? CollisionReported { get; set; }
     public Action? BeforeCollisionPass { get; set; }
     private HashSet<(int, int)>? _reportedPairs;
 
@@ -119,14 +119,15 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
                     leftCar.Collide(rightCar, stage);
                 else if (localLeft || localRight)
                 {
+                    var localCar = localLeft ? leftCar : rightCar;
+                    var damageBefore = localCar.CarPhysics.DamagePoints;
                     var contact = leftCar.CarPhysics.CollideLocalSide(leftCar, rightCar, stage, localLeft);
 
                     if (contact && CollisionReported is { } handler)
                     {
-                        var localCar = localLeft ? leftCar : rightCar;
                         var remoteCar = localLeft ? rightCar : leftCar;
                         if ((_reportedPairs ??= []).Add((localCar.CarPhysics.Im, remoteCar.CarPhysics.Im)))
-                            handler(localCar, remoteCar, localLeft);
+                            handler(localCar, remoteCar, localLeft, localCar.CarPhysics.DamagePoints > damageBefore);
                     }
                 }
             }
@@ -155,7 +156,8 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
         BackendCar? remote,
         in CarFrame localFrame,
         in CarFrame remoteFrame,
-        bool localDominant
+        bool localDominant,
+        bool damageOnly = false
     )
     {
         if (!CarCollisionsEnabled || !SuppressRemoteSimulation || !_inBeforeCollisionPass || _applyingCorrection)
@@ -174,7 +176,8 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
                 localFrame,
                 remoteFrame,
                 localDominant,
-                stage
+                stage,
+                damageOnly
             );
         }
         finally

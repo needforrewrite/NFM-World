@@ -298,6 +298,7 @@ public partial class CarPhysics
     internal const int DamageSamplesPerImpact = DamageSampleGroups * DamageSamplesPerGroup;
 
     private CrashContactContext? _crashContact;
+    private bool _damageOnlyReplay;
 
     // Stats with the stage's physics overrides and the current damage applied, refreshed once
     // per tick. Cleared when the stage changes.
@@ -532,6 +533,8 @@ public partial class CarPhysics
 
     private void EmitCrashSound(int point, float strength, int kind, ContO car, int surface = -1, Vector3? position = null)
     {
+        if (_damageOnlyReplay)
+            return;
         var contact = _crashContact is { } pair
             ? CrashSoundContact.Cars(Im, point, pair.OtherCar, pair.OtherPoint)
             : CrashSoundContact.Obstacle(Im, point, surface);
@@ -612,7 +615,7 @@ public partial class CarPhysics
         CollideInternal(self, othermad, other, stage, applyToOther: true);
     }
 
-    // Only the dominant direction can report a wheel contact.
+    // Only the dominant direction can report an impact.
     internal bool CollideLocalSide(BackendCar self, BackendCar other, BackendStage stage, bool localLeft)
         => CollideInternal(self, other.CarPhysics, other, stage, !localLeft, localLeft);
 
@@ -751,8 +754,6 @@ public partial class CarPhysics
                     )
                         < (impactMagnitude + impactExtraRdius) * (othermad.Stat.Comprad + Stat.Comprad))
                     {
-                        contact = true;
-
                         // Both cars and damage axes report the same contact to the audio queue.
                         using var soundContact = new CrashContactScope(
                             this,
@@ -794,6 +795,11 @@ public partial class CarPhysics
                             }
 
                             otherX[otherwheel] += f131;
+                            contact |= f131 != 0 || f130 != 0 || liftY != 0;
+                            if (!applyToOther)
+                                EmitRemoteImpact(wheel, f131 * ownStats.Moment, othermad.Stat.Dammult, conto);
+                            else if (!applyToSelf)
+                                othermad.EmitRemoteImpact(otherwheel, -f130 * ownStats.Moment, Stat.Dammult, otherconto);
 
                             if (applyToOther)
                             {
@@ -844,7 +850,7 @@ public partial class CarPhysics
                                     othermad._collidingWithClientPlayer = false;
                                 }
 
-                                if (random.Next(2) == 0)
+                                if (random.Next(2) == 0 && !othermad._damageOnlyReplay)
                                 {
                                     otherconto.Spark(
                                         (wheelx[wheel] + otherwheelx[otherwheel]) * fix64.Half,
@@ -887,6 +893,11 @@ public partial class CarPhysics
                             }
 
                             otherZ[otherwheel] += f133;
+                            contact |= f133 != 0 || f132 != 0 || liftY != 0;
+                            if (!applyToOther)
+                                EmitRemoteImpact(wheel, f133 * ownStats.Moment, othermad.Stat.Dammult, conto);
+                            else if (!applyToSelf)
+                                othermad.EmitRemoteImpact(otherwheel, -f132 * ownStats.Moment, Stat.Dammult, otherconto);
 
                             if (applyToOther)
                             {
@@ -939,7 +950,7 @@ public partial class CarPhysics
                                     othermad._collidingWithClientPlayer = false;
                                 }
 
-                                if (random.Next(2) == 0)
+                                if (random.Next(2) == 0 && !othermad._damageOnlyReplay)
                                 {
                                     otherconto.Spark(
                                         (wheelx[wheel] + otherwheelx[otherwheel]) * fix64.Half,
@@ -965,6 +976,7 @@ public partial class CarPhysics
                             Lastcolido = 70;
                         }
 
+                        contact |= ownStats.Lift != 0;
                         if (applyToOther)
                             othermad.Scy[otherwheel] -= ownStats.Lift;
 
@@ -1012,7 +1024,7 @@ public partial class CarPhysics
             }
         }
 
-        public void Restore(in CarFrame frame)
+        public void Restore(in CarFrame frame, bool damageOnly = false)
         {
             var p = car.CarPhysics;
             car.RemoteCollisionPose = _pose;
@@ -1020,6 +1032,15 @@ public partial class CarPhysics
             p._effective = _stats;
             p.Mtouch = _touch;
             p.BadLanding = _landing;
+
+            if (damageOnly)
+            {
+                p.Scx = _x;
+                p.Scy = _y;
+                p.Scz = _z;
+
+                return;
+            }
 
             for (var i = 0; i < 4; i++)
             {
@@ -1036,7 +1057,8 @@ public partial class CarPhysics
         in CarFrame localFrame,
         in CarFrame remoteFrame,
         bool localDominant,
-        BackendStage stage
+        BackendStage stage,
+        bool damageOnly = false
     )
     {
         var localInputs = new CollisionInputs(local);
@@ -1046,6 +1068,7 @@ public partial class CarPhysics
         {
             localInputs.Load(localFrame, stage);
             remoteInputs.Load(remoteFrame, stage);
+            _damageOnlyReplay = damageOnly;
 
             return localDominant
                 ? CollideInternal(local, remote.CarPhysics, remote, stage, false, true, historical: true)
@@ -1053,7 +1076,8 @@ public partial class CarPhysics
         }
         finally
         {
-            localInputs.Restore(localFrame);
+            _damageOnlyReplay = false;
+            localInputs.Restore(localFrame, damageOnly);
             remoteInputs.Restore(remoteFrame);
         }
     }
@@ -3889,6 +3913,21 @@ public partial class CarPhysics
         return reboundMul;
     }
 
+    private static fix64 HorizontalImpact(fix64 force, fix64 multiplier)
+    {
+        var scaled = force * multiplier;
+
+        return scaled > 100 ? scaled - 100 : scaled < -100 ? scaled + 100 : fix64.Zero;
+    }
+
+    // The read-only car skips Regx/Regz. Route its sound through the same wheel-pair contact.
+    private void EmitRemoteImpact(int wheel, fix64 force, fix64 multiplier, ContO local)
+    {
+        var impact = HorizontalImpact(force, multiplier);
+        if (impact != 0)
+            EmitCrashSound(wheel, (int)impact, 0, local);
+    }
+
     private int Regx(int i, fix64 f, ContO conto, DeterministicRandom random, int sourceCar = -1)
     {
         conto.DamageX(i, f);
@@ -3907,22 +3946,10 @@ public partial class CarPhysics
         {
             abool = true;
         }*/
-        f *= Stat.Dammult;
+        f = HorizontalImpact(f, Stat.Dammult);
 
-        if (fix64.Abs(f) > 100)
+        if (f != 0)
         {
-            //Record.Recx(i, f, Im);
-
-            if (f > 100)
-            {
-                f -= 100;
-            }
-
-            if (f < -100)
-            {
-                f += 100;
-            }
-
             Shakedam = (int)((fix64.Abs(f) + Shakedam) * fix64.Half);
             EmitCrashSound(i, (int)f, 0, conto);
 
@@ -4113,22 +4140,10 @@ public partial class CarPhysics
         {
             abool = true;
         }*/
-        f *= Stat.Dammult;
+        f = HorizontalImpact(f, Stat.Dammult);
 
-        if (fix64.Abs(f) > 100)
+        if (f != 0)
         {
-            //Record.Recz(i, f, Im);
-
-            if (f > 100)
-            {
-                f -= 100;
-            }
-
-            if (f < -100)
-            {
-                f += 100;
-            }
-
             Shakedam = (int)((fix64.Abs(f) + Shakedam) * fix64.Half);
 
             EmitCrashSound(i, (int)f, 0, conto, soundSurface, soundPosition);

@@ -144,7 +144,7 @@ public class CollisionReconciliationTests
         Assert.AreEqual(toA.EncounterId, toB.EncounterId);
 
         // Each confirmation consumes that owner's own ledger entry, so it echoes their
-        // sequence, stream/reset view and report time, and carries no usable frames.
+        // sequence, stream/reset view and report time, with the same impact in owner order.
         Assert.AreEqual(1UL, toA.MatchedSequence);
         Assert.AreEqual(TimeAt(10), toA.ServerTimeMs);
         Assert.AreEqual(GenA, toA.Generation);
@@ -152,8 +152,11 @@ public class CollisionReconciliationTests
         Assert.AreEqual(ResetA, toA.Reset);
         Assert.AreEqual(ResetB, toA.OtherReset);
         Assert.IsTrue(toA.LocalDominant);
-        Assert.AreEqual((fix64)0, toA.LocalFrame.CarPosition.X);
-        Assert.AreEqual((fix64)0, toA.OtherFrame.CarPosition.X);
+        Assert.IsTrue(toA.HasImpactFrames && toB.HasImpactFrames);
+        Assert.AreEqual((fix64)80, toA.LocalFrame.CarPosition.X);
+        Assert.AreEqual((fix64)180, toA.OtherFrame.CarPosition.X);
+        Assert.AreEqual(toA.LocalFrame.CarPosition.X, toB.OtherFrame.CarPosition.X);
+        Assert.AreEqual(toA.OtherFrame.CarPosition.X, toB.LocalFrame.CarPosition.X);
 
         Assert.AreEqual(7UL, toB.MatchedSequence);
         Assert.AreEqual(TimeAt(10) + 10, toB.ServerTimeMs);

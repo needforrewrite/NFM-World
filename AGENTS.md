@@ -1460,9 +1460,12 @@ palette). One lobby; whether a race is rated is chosen per race, not by a menu p
   all pairs sample contact depth and resolve impacts on the same 21 Hz pass. Remote contacts use
   the displayed pose and apply impulses and damage only to the local car. A discontinuity clears
   the previous contact pose before physics runs.
-  With prediction enabled, owners report wheel contact once per pair and collision tick. The GM
-  matches reports one-to-one within 48 ms and sends a historical correction only to a missing
-  side. The client deduplicates by encounter ID and local report before applying the historical
+  With prediction enabled, owners report impulses once per pair and collision tick, not mere
+  wheel overlap. The local crash queue includes the remote car's horizontal impact sound even
+  when the local car takes no recoil damage. The GM
+  matches reports one-to-one within 48 ms and returns validated impact frames to both owners.
+  A predicted impulse with zero local damage rechecks damage without repeating the shove;
+  a missed impulse gets the full response. The client deduplicates by encounter ID and local report before applying the historical
   impulse and damage at the next collision pass. Movement is still client-authoritative: these
   checks are not a substitute for server simulation. Clients, lobby and GM must update together.
   Motion uses sender tick intervals, not packet spacing, including batched ticks. Locally owned cars and

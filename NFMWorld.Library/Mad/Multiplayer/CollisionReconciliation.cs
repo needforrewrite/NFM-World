@@ -299,10 +299,20 @@ public sealed class CollisionReconciler
         {
             var paired = _pending[best].Report;
             _pending.RemoveAt(best);
-            var dominant = Dominates(self, self.At(report.Tick).Frame, other, other.History[aligned].Frame);
+            // Anchor to the earlier impact so the later owner's frame cannot include its response.
+            ref var local = ref self.At(report.Tick).Frame;
+            ref var remote = ref other.History[aligned].Frame;
+
+            if (paired.ServerTimeMs < report.ServerTimeMs && Validate(paired, out var earlier))
+            {
+                local = ref self.History[earlier].Frame;
+                remote = ref other.At(paired.Tick).Frame;
+            }
+
+            var dominant = Dominates(self, local, other, remote);
             var id = ++_nextId;
-            results.Add(Confirmation(id, report, dominant));
-            results.Add(Confirmation(id, paired, !dominant));
+            results.Add(Confirmation(id, report, dominant, local, remote));
+            results.Add(Confirmation(id, paired, !dominant, remote, local));
         }
         else if (_pending.Count < MaxPending && waiting < 64)
             _pending.Add(new Pending(report, nowMs));
@@ -337,13 +347,13 @@ public sealed class CollisionReconciler
             ref var remote = ref other.History[aligned].Frame;
             var dominant = Dominates(self, local, other, remote);
             _unpaired.Add(report);
-            results.Add(Confirmation(id, report, dominant));
+            results.Add(Confirmation(id, report, dominant, local, remote));
             results.Add(new S2C_CollisionResolution
             {
                 EncounterId = id, PlayerId = report.OtherId, OtherId = report.PlayerId,
                 Generation = report.OtherGeneration, OtherGeneration = report.Generation,
                 Reset = report.OtherReset, OtherReset = report.Reset, ServerTimeMs = report.ServerTimeMs,
-                LocalFrame = remote, OtherFrame = local, LocalDominant = !dominant
+                LocalFrame = remote, OtherFrame = local, LocalDominant = !dominant, HasImpactFrames = true
             });
         }
 
@@ -357,6 +367,17 @@ public sealed class CollisionReconciler
 
         return Math.Abs(delta) > 0.001 ? delta > 0 : self.Moment > other.Moment;
     }
+
+    private static S2C_CollisionResolution Confirmation(
+        ulong id,
+        in C2S_CollisionReport report,
+        bool dominant,
+        in CarFrame local,
+        in CarFrame remote
+    ) => Confirmation(id, report, dominant) with
+    {
+        LocalFrame = local, OtherFrame = remote, HasImpactFrames = true
+    };
 
     private static S2C_CollisionResolution Confirmation(ulong id, in C2S_CollisionReport report, bool dominant)
         => new()

@@ -20,4 +20,5 @@ public partial struct S2C_CollisionResolution : IPacketServerToClient<S2C_Collis
     [TightPackOrder(9)] public CarFrame LocalFrame;
     [TightPackOrder(10)] public CarFrame OtherFrame;
     [TightPackOrder(11)] public bool LocalDominant;
+    [TightPackOrder(12)] public bool HasImpactFrames;
 }

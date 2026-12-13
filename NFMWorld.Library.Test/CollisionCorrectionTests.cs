@@ -194,7 +194,7 @@ public class CollisionCorrectionTests
         var localDamageBefore = local.CarPhysics.DamagePoints;
 
         var reports = 0;
-        gamemode.CollisionReported = (_, _, _) => reports++;
+        gamemode.CollisionReported = (_, _, _, _) => reports++;
 
         bool? applied = null;
         (Fixed64[] Scx, Fixed64[] Scy, Fixed64[] Scz, int Damage, int Credit, int Lastcolido)? localBeforeApply = null;
@@ -270,7 +270,7 @@ public class CollisionCorrectionTests
         };
         var controller = new PhysicsController(players, stage) { SuppressRemoteSimulation = true };
         var reports = new List<(BackendCar Local, BackendCar Remote, bool LocalDominant)>();
-        controller.CollisionReported = (l, r, dominant) => reports.Add((l, r, dominant));
+        controller.CollisionReported = (l, r, dominant, _) => reports.Add((l, r, dominant));
 
         Tick(controller, 2);
         Assert.AreEqual(0, reports.Count, "no report before the scheduled collision pass");
@@ -287,6 +287,56 @@ public class CollisionCorrectionTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void StationaryVictim_PredictedPushMatchesVictimCrashStrength(bool sideways)
+    {
+        var stage = CreateStage();
+        var (heavy, light) = OverlappingPair(true);
+        var attacker = CarFrame.Create(heavy);
+        var victim = CarFrame.Create(light);
+        // Isolate one pushing wheel: a second wheel could recoil against the first one's push.
+        attacker.WheelVelocities = default;
+        if (sideways)
+            attacker.WheelVelocities.Scx[2] = 300;
+        else
+            attacker.WheelVelocities.Scz[2] = 300;
+        var strongest = 0f;
+        void Observe(object? _, CrashSoundEvent crash) => strongest = Math.Max(strongest, Math.Abs(crash.Strength));
+        heavy.CarPhysics.SfxPlayCrash += Observe;
+        heavy.CarPhysics.ApplyHistoricalCollisionDelta(heavy, light, attacker, victim, true, stage);
+        var predicted = strongest;
+        Assert.AreEqual(0, heavy.CarPhysics.DamagePoints);
+        Assert.AreEqual(0, light.CarPhysics.DamagePoints);
+
+        strongest = 0;
+        var (fullHeavy, fullLight) = OverlappingPair(false);
+        fullLight.CarPhysics.SfxPlayCrash += Observe;
+        fullLight.CarPhysics.ApplyHistoricalCollisionDelta(fullLight, fullHeavy, victim, attacker, false, stage);
+        Assert.IsTrue(fullLight.CarPhysics.DamagePoints > 0);
+        Assert.IsTrue(strongest > 0);
+        Assert.AreEqual(strongest, predicted);
+    }
+
+    [TestMethod]
+    public void OverlapWithoutImpulseDoesNotConsumeAnImpactReport()
+    {
+        var stage = CreateStage();
+        var (heavy, light) = OverlappingPair(false);
+        var mode = new CorrectionGamemode(stage) { SuppressRemoteSimulation = true };
+        AttachPair(mode, heavy, light, false);
+        var reports = 0;
+        mode.CollisionReported = (_, _, _, _) => reports++;
+        Tick(mode.Physics, 2);
+        // Keep the dominant car's speed but match wheel velocities. Dr Monster has no passive lift.
+        heavy.CarPhysics.Scx = light.CarPhysics.Scx = default;
+        heavy.CarPhysics.Scz = light.CarPhysics.Scz = default;
+        mode.Physics.GameTick();
+        Assert.AreEqual(0, reports);
+        Assert.AreEqual(0, light.CarPhysics.DamagePoints);
+    }
+
+    [TestMethod]
     public void GameTick_ProximityWithoutWheelContact_ReportsNothing()
     {
         var stage = CreateStage();
@@ -300,12 +350,81 @@ public class CollisionCorrectionTests
         };
         var controller = new PhysicsController(players, stage) { SuppressRemoteSimulation = true };
         var reports = 0;
-        controller.CollisionReported = (_, _, _) => reports++;
+        controller.CollisionReported = (_, _, _, _) => reports++;
 
         Tick(controller, 3);
 
         Assert.AreEqual(0, reports, "proximity alone must not report a collision");
         Assert.AreEqual(0, light.CarPhysics.DamagePoints);
+    }
+
+    [TestMethod]
+    [DataRow(true, false)]
+    [DataRow(false, false)]
+    [DataRow(true, true)]
+    public void PredictedPush_RecoversOnlyMissingDamage(bool paired, bool alreadyDamaged)
+    {
+        var stage = CreateStage();
+        var (heavy, light) = OverlappingPair(true);
+        var mode = new CorrectionGamemode(stage) { SuppressRemoteSimulation = true };
+        AttachPair(mode, heavy, light, true);
+        var gm = new CollisionReconciler();
+        gm.RegisterPlayer(LocalId, LocalId, (double)heavy.Stats.Moment);
+        gm.RegisterPlayer(OtherId, OtherId, (double)light.Stats.Moment);
+        var attacker = CarFrame.Create(heavy);
+        attacker.WheelVelocities = default;
+        attacker.WheelVelocities.Scz[2] = 300;
+        var opponent = CarFrame.Create(light);
+        var predicted = opponent;
+        for (var i = 0; i < 4; i++)
+            opponent.WheelVelocities.Scz[i] = -250;
+        gm.RecordState(LocalId, 10, 1000, 1, 0, attacker);
+        gm.RecordState(OtherId, 8, 1000, 2, 0, opponent);
+        Tick(mode.Physics, 2);
+        heavy.CarPhysics.DamagePoints = 0;
+        Assert.IsTrue(
+            heavy.CarPhysics.ApplyHistoricalCollisionDelta(
+                heavy,
+                light,
+                attacker,
+                alreadyDamaged ? opponent : predicted,
+                true,
+                stage
+            )
+        );
+        var before = Snapshot(heavy);
+        Assert.AreEqual(alreadyDamaged, before.Damage > 0);
+        var report = new C2S_CollisionReport
+        {
+            PlayerId = LocalId, OtherId = OtherId, Generation = 1, OtherGeneration = 2,
+            Tick = 10, OtherTick = 8, ServerTimeMs = 1000, LocalDominant = true
+        };
+        var ledger = new CollisionLedger();
+        ledger.Record(ref report, before.Damage > 0);
+        gm.Submit(report, LocalId, 1010);
+        var replies = paired ? gm.Submit(new C2S_CollisionReport
+        {
+            PlayerId = OtherId, OtherId = LocalId, Generation = 2, OtherGeneration = 1,
+            Tick = 8, OtherTick = 10, ServerTimeMs = 1000, Sequence = 1
+        }, OtherId, 1020) : gm.Expire(1250);
+        var result = replies.Single(r => r.PlayerId == LocalId);
+        var checkedPass = false;
+        mode.BeforeCollisionPass = () =>
+        {
+            Assert.AreEqual(!alreadyDamaged, ledger.TryApply(mode, heavy, light, result, 1280));
+            var after = Snapshot(heavy);
+            Assert.IsTrue(after.Damage > 0);
+            if (alreadyDamaged)
+                Assert.AreEqual(before.Damage, after.Damage);
+            CollectionAssert.AreEqual(before.Scx, after.Scx);
+            CollectionAssert.AreEqual(before.Scy, after.Scy);
+            CollectionAssert.AreEqual(before.Scz, after.Scz);
+            Assert.IsFalse(ledger.TryApply(mode, heavy, light, result, 1281));
+            Assert.AreEqual(after.Damage, heavy.CarPhysics.DamagePoints);
+            checkedPass = true;
+        };
+        mode.Physics.GameTick();
+        Assert.IsTrue(checkedPass);
     }
 
     [TestMethod]

@@ -11,12 +11,12 @@ public sealed class CollisionLedger
     public const int ToleranceMs = 48;
     public const int MaxAgeMs = 1000;
 
-    private readonly List<C2S_CollisionReport> _local = [];
+    private readonly List<(C2S_CollisionReport Report, bool Damaged)> _local = [];
     private readonly HashSet<ulong> _processed = [];
     private readonly Queue<(ulong Id, long Received)> _expiry = new();
     private ulong _sequence;
 
-    public static void Attach(BaseClientGamemode mode, Action<BackendCar, BackendCar, bool> report, Action drain)
+    public static void Attach(BaseClientGamemode mode, Action<BackendCar, BackendCar, bool, bool> report, Action drain)
     {
         mode.CollisionReported = report;
         mode.BeforeCollisionPass = drain;
@@ -29,20 +29,21 @@ public sealed class CollisionLedger
         in S2C_CollisionResolution resolution,
         long now
     )
-        => ShouldApply(resolution, now)
+        => Claim(resolution, now, out var damageOnly)
            && mode.ApplyCollisionCorrection(
                local,
                remote,
                resolution.LocalFrame,
                resolution.OtherFrame,
-               resolution.LocalDominant
+               resolution.LocalDominant,
+               damageOnly
            );
 
-    public void Record(ref C2S_CollisionReport report)
+    public void Record(ref C2S_CollisionReport report, bool damaged = true)
     {
         report.Sequence = ++_sequence;
         Expire(report.ServerTimeMs);
-        _local.Add(report);
+        _local.Add((report, damaged));
     }
 
     private void Expire(long now)
@@ -51,14 +52,19 @@ public sealed class CollisionLedger
             _processed.Remove(_expiry.Dequeue().Id);
 
         for (var i = _local.Count - 1; i >= 0; --i)
-            if (_local[i].ServerTimeMs < now - MaxAgeMs - ToleranceMs)
+            if (_local[i].Report.ServerTimeMs < now - MaxAgeMs - ToleranceMs)
                 _local.RemoveAt(i);
     }
 
     // Confirmations consume their exact prediction. For a missed or delayed report, consume
     // only the nearest still-unmatched prediction, never a whole window of sustained contact.
-    public bool ShouldApply(in S2C_CollisionResolution resolution, long now)
+    internal bool ShouldApply(in S2C_CollisionResolution resolution, long now)
+        => Claim(resolution, now, out _);
+
+    private bool Claim(in S2C_CollisionResolution resolution, long now, out bool damageOnly)
     {
+        damageOnly = false;
+
         if (resolution.EncounterId == 0
             || resolution.ServerTimeMs < now - MaxAgeMs
             || resolution.ServerTimeMs > now + ToleranceMs)
@@ -75,7 +81,7 @@ public sealed class CollisionLedger
 
         for (var i = 0; i < _local.Count; i++)
         {
-            var hit = _local[i];
+            var hit = _local[i].Report;
 
             if (hit.PlayerId != resolution.PlayerId
                 || hit.OtherId != resolution.OtherId
@@ -103,9 +109,12 @@ public sealed class CollisionLedger
             }
         }
 
-        if (best >= 0)
-            _local.RemoveAt(best);
+        if (best < 0)
+            return resolution.MatchedSequence == 0;
 
-        return best < 0 && resolution.MatchedSequence == 0;
+        damageOnly = !_local[best].Damaged && resolution.HasImpactFrames;
+        _local.RemoveAt(best);
+
+        return damageOnly;
     }
 }

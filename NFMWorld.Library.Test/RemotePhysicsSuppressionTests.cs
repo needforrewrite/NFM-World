@@ -473,6 +473,14 @@ public class RemotePhysicsSuppressionTests
         light.Sparked += (_, _, _, _, _, _, _, _) => remoteEvents++;
         light.CarPhysics.SfxPlayCrash += (_, _) => remoteEvents++;
         var localReactions = 0;
+        var audibleImpacts = 0;
+        heavy.CarPhysics.SfxPlayCrash += (_, crash) =>
+        {
+            if (crash.Contact.Involves(0)
+                && crash.Contact.Involves(1)
+                && Math.Abs(crash.Strength / Physics.PHYSICS_MULTIPLIER) > 25)
+                audibleImpacts++;
+        };
         heavy.DamagedX += (_, _, _) => localReactions++;
         heavy.DamagedY += (_, _, _, _, _, _) => localReactions++;
         heavy.DamagedZ += (_, _, _) => localReactions++;
@@ -493,5 +501,6 @@ public class RemotePhysicsSuppressionTests
         Assert.AreEqual(before.Credit, light.CarPhysics.LastDamageFrom, "remote damage credit must not change");
         Assert.AreEqual(before.Lastcolido, light.CarPhysics.Lastcolido, "remote Lastcolido must not change");
         Assert.IsTrue(localReactions > 0, "the local car still takes its collision response");
+        Assert.IsTrue(audibleImpacts > 0, "pushing a stationary car must sound even when recoil is zero");
     }
 }

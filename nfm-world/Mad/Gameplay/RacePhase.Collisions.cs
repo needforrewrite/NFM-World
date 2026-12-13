@@ -13,7 +13,7 @@ public partial class RacePhase
     private CollisionLedger? _collisionLedger;
     private Queue<(int Local, int Remote, S2C_CollisionResolution Resolution)>? _pendingCollisions;
 
-    private void ReportCollision(BackendCar local, BackendCar other, bool localDominant)
+    private void ReportCollision(BackendCar local, BackendCar other, bool localDominant, bool damaged)
     {
         if (RaceState != RaceState.InProgress
             || _host is not NetworkRaceHost { IsConnected: true } network
@@ -48,7 +48,7 @@ public partial class RacePhase
             Reset = network.ResetSequence(key), OtherReset = remote.ResetSequence,
             LocalDominant = localDominant
         };
-        _collisionLedger!.Record(ref report);
+        _collisionLedger!.Record(ref report, damaged);
         network.SendCollision(report);
     }
 
@@ -57,11 +57,7 @@ public partial class RacePhase
         if (RaceState != RaceState.InProgress || _host is not NetworkRaceHost { HasClockEstimate: true } network)
             return;
 
-        // Retire exact matches before checking nearby unmatched impacts in the same batch.
-        if (resolution.MatchedSequence != 0)
-            _collisionLedger!.ShouldApply(resolution, network.ServerNowMs);
-        else
-            (_pendingCollisions ??= new()).Enqueue((local, remote, resolution));
+        (_pendingCollisions ??= new()).Enqueue((local, remote, resolution));
     }
 
     private void ApplyPendingCollisions()
@@ -73,9 +69,20 @@ public partial class RacePhase
 
         var now = network.ServerNowMs;
 
+        // Claim exact sequences before matching unreported impacts by proximity.
+        var remaining = pending.Count;
+
         while (pending.TryDequeue(out var item))
         {
             ref readonly var result = ref item.Resolution;
+
+            if (remaining-- > 0 && result.MatchedSequence == 0)
+            {
+                pending.Enqueue(item);
+
+                continue;
+            }
+
             var player = gm.Players[item.Local];
             var opponent = gm.Players[item.Remote];
             var key = player.Info.IsBot ? player.Info.Id : Guid.Empty;
