@@ -217,6 +217,26 @@ public class RemotePosePredictorTests
     }
 
     [TestMethod]
+    public void BatchedTicksAndDroppedPacketsKeepSimulationVelocityAcrossWrap()
+    {
+        var predictor = new RemotePosePredictor();
+        var time = TimeSpan.Zero;
+        var arrival = TimeSpan.FromMilliseconds(30);
+        predictor.Push(new RemotePoseSnapshot(Pose(0), time, arrival));
+        time += RemotePoseSnapshot.SimulationInterval(0, uint.MaxValue);
+        Assert.AreEqual(
+            RemotePosePushResult.Accepted,
+            predictor.Push(new RemotePoseSnapshot(Pose(100), time, arrival))
+        );
+        time += RemotePoseSnapshot.SimulationInterval(3, 0);
+        Assert.AreEqual(
+            RemotePosePushResult.Accepted,
+            predictor.Push(new RemotePoseSnapshot(Pose(400), time, arrival + time))
+        );
+        Assert.AreEqual(500d, (double)Sample(predictor, 30 + 5000d / 63).Pose.X, 0.1);
+    }
+
+    [TestMethod]
     public void FullSpeedPerTickMovementDoesNotSnap()
     {
         var predictor = new RemotePosePredictor();

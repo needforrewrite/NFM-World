@@ -1457,7 +1457,8 @@ palette). One lobby; whether a race is rated is chosen per race, not by a menu p
   RTT-based clock estimates cannot distinguish asymmetric upstream and downstream delays.
   `RacePhase` applies the sampled pose to the car visual, not its gameplay state. The spectator
   camera, radar and target arrow follow that visual. `PhysicsController` skips remote drives;
-  local-versus-remote collisions apply only the local subject's effects. Locally owned cars and
+  both collision directions resolve, applying impulses and damage only to locally simulated cars.
+  Motion uses sender tick intervals, not packet spacing, including batched ticks. Locally owned cars and
   bots retain their normal simulation. An off race keeps the original path.
   Clock exchanges map each sender and receiver onto the GM's monotonic clock; state packets carry
   capture time and stream/reset sequences. Reconnect and car placement reset prediction without

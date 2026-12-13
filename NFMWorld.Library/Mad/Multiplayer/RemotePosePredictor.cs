@@ -1,3 +1,5 @@
+using NFMWorldLibrary.Multiplayer;
+
 namespace NFMWorldLibrary;
 
 /// A visual pose in CarFrame field order and units: position X/Y/Z, then rotation
@@ -82,6 +84,10 @@ public readonly struct RemotePoseSnapshot
         LocalReceivedAt = localReceivedAt;
         CaptureAge = captureAge < TimeSpan.Zero ? TimeSpan.Zero : captureAge;
     }
+
+    // Catch-up ticks can share a send timestamp, but each advances one physics step.
+    public static TimeSpan SimulationInterval(uint tick, uint previous)
+        => TimeSpan.FromSeconds(TickSequence.SignedDelta(tick, previous) / (double)Physics.TargetTps);
 
     public static RemotePoseSnapshot FromCarFrame(in CarFrame frame, TimeSpan remoteTimestamp, TimeSpan localReceivedAt)
         => new(RemotePose.FromCarFrame(frame), remoteTimestamp, localReceivedAt);

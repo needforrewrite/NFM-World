@@ -347,7 +347,7 @@ public class RemotePhysicsSuppressionTests
     }
 
     [TestMethod]
-    public void GameTick_Suppressed_RemoteLeftCollisionIsSkipped()
+    public void GameTick_Suppressed_RemoteAttackerDamagesOnlyLocalVictim()
     {
         var stage = CreateStage();
         var (heavy, light) = OverlappingPair(heavyIsClient: false);
@@ -374,7 +374,8 @@ public class RemotePhysicsSuppressionTests
         Assert.AreEqual(before.Damage, heavy.CarPhysics.DamagePoints);
         Assert.AreEqual(before.Credit, heavy.CarPhysics.LastDamageFrom);
         Assert.AreEqual(0, heavy.CarPhysics.Lastcolido, "a remote left car must not collide");
-        Assert.AreEqual(0, light.CarPhysics.Lastcolido);
+        Assert.IsTrue(light.CarPhysics.DamagePoints > 0);
+        Assert.AreEqual(heavy.CarPhysics.Im, light.CarPhysics.LastDamageFrom);
     }
 
     [TestMethod]

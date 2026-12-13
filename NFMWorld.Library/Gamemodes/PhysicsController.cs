@@ -94,21 +94,16 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
 
             foreach (var right in players)
             {
-                // Collide mutates its left car, so a remote left is always
-                // skipped under suppression. A local left against a remote
-                // right resolves subject-only: the local car takes its full
-                // response, the remote car stays authoritative and untouched.
-                if (ReferenceEquals(left, right)
-                    || (suppress && !IsLocallySimulated(left, localPlayerId, spectating)))
+                if (ReferenceEquals(left, right) || left.Car is not { } leftCar || right.Car is not { } rightCar)
                     continue;
 
-                if (left.Car is { } leftCar && right.Car is { } rightCar)
-                {
-                    if (suppress && !IsLocallySimulated(right, localPlayerId, spectating))
-                        leftCar.CollideSubjectOnly(rightCar, stage);
-                    else
-                        leftCar.Collide(rightCar, stage);
-                }
+                // Only the dominant direction resolves a hit, regardless of ownership.
+                var localLeft = !suppress || IsLocallySimulated(left, localPlayerId, spectating);
+                var localRight = !suppress || IsLocallySimulated(right, localPlayerId, spectating);
+                if (localLeft && localRight)
+                    leftCar.Collide(rightCar, stage);
+                else if (localLeft || localRight)
+                    leftCar.CarPhysics.CollideLocalSide(leftCar, rightCar, stage, localLeft);
             }
 
             _newTick = 0;

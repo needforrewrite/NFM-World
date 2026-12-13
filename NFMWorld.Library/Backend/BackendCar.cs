@@ -216,15 +216,6 @@ public partial class BackendCar : BackendGameObject
         transaction.Finish();
     }
 
-    // Lag-prediction collision: this car takes its full response, the other
-    // car is read-only (its authoritative state belongs to another client).
-    internal void CollideSubjectOnly(BackendCar otherCar, BackendStage stage)
-    {
-        var transaction = SentrySdk.StartTransaction("BackendCar.Collide", "car-collide");
-        CarPhysics.CollideSubjectOnly(this, otherCar.CarPhysics, otherCar, stage);
-        transaction.Finish();
-    }
-
     [PluginVisible]
     public void ResetPosition()
     {

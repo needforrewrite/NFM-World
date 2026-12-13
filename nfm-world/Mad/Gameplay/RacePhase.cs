@@ -68,7 +68,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         public ulong Generation;
         public ulong ResetSequence;
         public uint LastTick;
-        public long LastTimestampMs;
+        public TimeSpan SimulationTime;
         public bool HasTick;
         public bool Snap;
     }
@@ -1387,16 +1387,15 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         var reset = !newStream && remote.ResetSequence != metadata.SenderResetSequence;
         remote.ResetSequence = metadata.SenderResetSequence;
 
-        var timestamp = metadata.SenderMonotonicMs;
-        if (remote.HasTick && timestamp <= remote.LastTimestampMs)
-            timestamp = remote.LastTimestampMs + 1;
-        remote.LastTimestampMs = timestamp;
+        remote.SimulationTime = newStream || reset
+            ? TimeSpan.Zero
+            : remote.SimulationTime + RemotePoseSnapshot.SimulationInterval(metadata.SenderTick, remote.LastTick);
         remote.LastTick = metadata.SenderTick;
         remote.HasTick = true;
 
         var snapshot = new RemotePoseSnapshot(
             RemotePose.FromCarFrame(state.CarFrame),
-            TimeSpan.FromMilliseconds(timestamp),
+            remote.SimulationTime,
             TimeSpan.FromMilliseconds(System.Environment.TickCount64),
             metadata.EstimatedAge ?? TimeSpan.Zero
         );

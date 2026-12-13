@@ -610,14 +610,17 @@ public partial class CarPhysics
     public void Collide(BackendCar self, CarPhysics othermad, BackendCar other, BackendStage stage)
         => CollideInternal(self, othermad, other, stage, applyToOther: true);
 
-    // Subject-only collision for lag prediction: the subject car takes its full
-    // collision response, but the other car is read-only - no velocity, damage,
-    // credit, Lastcolido, spark or crash-sound changes - because its
-    // authoritative state is owned by another client.
-    internal void CollideSubjectOnly(BackendCar self, CarPhysics othermad, BackendCar other, BackendStage stage)
-        => CollideInternal(self, othermad, other, stage, applyToOther: false);
+    internal void CollideLocalSide(BackendCar self, BackendCar other, BackendStage stage, bool localLeft)
+        => CollideInternal(self, other.CarPhysics, other, stage, !localLeft, localLeft);
 
-    private void CollideInternal(BackendCar self, CarPhysics othermad, BackendCar other, BackendStage stage, bool applyToOther)
+    private void CollideInternal(
+        BackendCar self,
+        CarPhysics othermad,
+        BackendCar other,
+        BackendStage stage,
+        bool applyToOther,
+        bool applyToSelf = true
+    )
     {
         ContO conto = new ContO(self);
         ContO otherconto = new ContO(other);
@@ -649,8 +652,9 @@ public partial class CarPhysics
         var physics = stage.Physics;
         var recoil = (fix64)physics.Recoil;
         var maxHit = (fix64)physics.MaxHit;
-        var ownStats = _effective;
-        var otherStats = othermad.GetEffective(stage);
+        var ownStats = applyToSelf ? _effective : EffectiveStats.From(Stat, stage.Physics, DamagePoints);
+        var otherStats = applyToOther ? othermad.GetEffective(stage)
+            : EffectiveStats.From(othermad.Stat, stage.Physics, othermad.DamagePoints);
 
         for (var i1 = 0; i1 < 4; i1++)
         {
@@ -702,6 +706,13 @@ public partial class CarPhysics
             // Revlift is the same for every contact this tick; hoist it so both damage
             // branches use one value (mirrors the original's constant Stat.Revlift).
             var liftY = ownStats.Revlift * recoil;
+            // Subsequent wheel contacts see the preceding impulses, even on the read-only side.
+            var remoteX = !applyToSelf ? Scx : !applyToOther ? othermad.Scx : default;
+            var remoteZ = !applyToSelf ? Scz : !applyToOther ? othermad.Scz : default;
+            ref var ownX = ref (applyToSelf ? ref Scx : ref remoteX);
+            ref var ownZ = ref (applyToSelf ? ref Scz : ref remoteZ);
+            ref var otherX = ref (applyToOther ? ref othermad.Scx : ref remoteX);
+            ref var otherZ = ref (applyToOther ? ref othermad.Scz : ref remoteZ);
             // The original applies every vertical collision impulse once per contacting wheel
             // pair (Mad.colide), including the uneven 2-4x kicks from overlapping wheels; the
             // tilt they caused here is prevented in the plane fit below, which only orients
@@ -741,9 +752,9 @@ public partial class CarPhysics
                             applyToOther
                         );
 
-                        if (fix64.Abs(Scx[wheel] * ownStats.Moment) > fix64.Abs(othermad.Scx[otherwheel] * otherStats.Moment))
+                        if (fix64.Abs(ownX[wheel] * ownStats.Moment) > fix64.Abs(otherX[otherwheel] * otherStats.Moment))
                         {
-                            var f130 = othermad.Scx[otherwheel] * ownStats.Revpush * recoil;
+                            var f130 = otherX[otherwheel] * ownStats.Revpush * recoil;
 
                             if (f130 > maxHit)
                             {
@@ -755,7 +766,7 @@ public partial class CarPhysics
                                 f130 = -maxHit;
                             }
 
-                            var f131 = Scx[wheel] * ownStats.Push;
+                            var f131 = ownX[wheel] * ownStats.Push;
 
                             if (f131 > maxHit)
                             {
@@ -767,10 +778,10 @@ public partial class CarPhysics
                                 f131 = -maxHit;
                             }
 
+                            otherX[otherwheel] += f131;
+
                             if (applyToOther)
                             {
-                                othermad.Scx[otherwheel] += f131;
-
                                 if (IsClientPlayer)
                                 {
                                     othermad._collidingWithClientPlayer = true;
@@ -790,9 +801,13 @@ public partial class CarPhysics
                                 }
                             }
 
-                            Scx[wheel] -= f130;
-                            totalOwnDamage += Regx(wheel, -f130 * ownStats.Moment, conto, random);
-                            Scy[wheel] -= liftY;
+                            ownX[wheel] -= f130;
+
+                            if (applyToSelf)
+                            {
+                                totalOwnDamage += Regx(wheel, -f130 * ownStats.Moment, conto, random);
+                                Scy[wheel] -= liftY;
+                            }
 
                             if (applyToOther)
                             {
@@ -830,9 +845,9 @@ public partial class CarPhysics
                             }
                         }
 
-                        if (fix64.Abs(Scz[wheel] * ownStats.Moment) > fix64.Abs(othermad.Scz[otherwheel] * otherStats.Moment))
+                        if (fix64.Abs(ownZ[wheel] * ownStats.Moment) > fix64.Abs(otherZ[otherwheel] * otherStats.Moment))
                         {
-                            var f132 = othermad.Scz[otherwheel] * ownStats.Revpush * recoil;
+                            var f132 = otherZ[otherwheel] * ownStats.Revpush * recoil;
 
                             if (f132 > maxHit)
                             {
@@ -844,7 +859,7 @@ public partial class CarPhysics
                                 f132 = -maxHit;
                             }
 
-                            var f133 = Scz[wheel] * ownStats.Push;
+                            var f133 = ownZ[wheel] * ownStats.Push;
 
                             if (f133 > maxHit)
                             {
@@ -856,10 +871,10 @@ public partial class CarPhysics
                                 f133 = -maxHit;
                             }
 
+                            otherZ[otherwheel] += f133;
+
                             if (applyToOther)
                             {
-                                othermad.Scz[otherwheel] += f133;
-
                                 if (IsClientPlayer)
                                 {
                                     othermad._collidingWithClientPlayer = true;
@@ -881,9 +896,13 @@ public partial class CarPhysics
                                 }
                             }
 
-                            Scz[wheel] -= f132;
-                            totalOwnDamage += Regz(wheel, -f132 * ownStats.Moment, conto, random);
-                            Scy[wheel] -= liftY;
+                            ownZ[wheel] -= f132;
+
+                            if (applyToSelf)
+                            {
+                                totalOwnDamage += Regz(wheel, -f132 * ownStats.Moment, conto, random);
+                                Scy[wheel] -= liftY;
+                            }
 
                             if (applyToOther)
                             {
@@ -926,7 +945,7 @@ public partial class CarPhysics
                             othermad.Lastcolido = 70;
                         }
 
-                        if (othermad.IsClientPlayer)
+                        if (applyToSelf && othermad.IsClientPlayer)
                         {
                             Lastcolido = 70;
                         }
