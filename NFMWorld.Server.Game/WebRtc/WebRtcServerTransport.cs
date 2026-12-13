@@ -44,6 +44,9 @@ public sealed class WebRtcServerTransport : BaseMultiplayerServerTransport, IDis
     private const int MaxQueuedMessages = 64;
     private const int MaxQueuedBytes = 1 * 1024 * 1024;
     private const uint FirstIndex = 1_000_000;
+    private static readonly object NativeLoadGate = new();
+    private static string? _nativePath;
+    private static nint _nativeHandle;
 
     private readonly WebRtcOptions _options;
     private readonly int _maxPeers;
@@ -108,9 +111,35 @@ public sealed class WebRtcServerTransport : BaseMultiplayerServerTransport, IDis
                     return null;
                 }
 
-                // Load once by explicit path and intentionally never free it: the P/Invoke
-                // surface resolves against this library for the life of the process.
-                _ = NativeLibrary.Load(options.NativePath);
+                lock (NativeLoadGate)
+                {
+                    var path = Path.GetFullPath(options.NativePath);
+
+                    if (_nativeHandle != 0 && _nativePath != path)
+                        throw new InvalidOperationException("libdatachannel is already configured with a different native path.");
+
+                    if (_nativeHandle == 0)
+                    {
+                        var handle = NativeLibrary.Load(path);
+
+                        try
+                        {
+                            NativeLibrary.SetDllImportResolver(
+                                typeof(DataChannelRuntime).Assembly,
+                                (name, _, _) => name == "datachannel" ? handle : 0
+                            );
+                        }
+                        catch
+                        {
+                            NativeLibrary.Free(handle);
+
+                            throw;
+                        }
+
+                        _nativePath = path;
+                        _nativeHandle = handle;
+                    }
+                }
             }
 
             DataChannelRuntime.Initialize(RtcLogLevel.Warning, (level, message) =>
