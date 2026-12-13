@@ -1457,8 +1457,14 @@ palette). One lobby; whether a race is rated is chosen per race, not by a menu p
   RTT-based clock estimates cannot distinguish asymmetric upstream and downstream delays.
   `RacePhase` applies the sampled pose to the car visual, not its gameplay state. The spectator
   camera, radar and target arrow follow that visual. `PhysicsController` skips remote drives;
-  both collision directions test the displayed remote pose, applying impulses and damage only to
-  locally simulated cars. A discontinuity clears the previous contact pose before physics runs.
+  all pairs sample contact depth and resolve impacts on the same 21 Hz pass. Remote contacts use
+  the displayed pose and apply impulses and damage only to the local car. A discontinuity clears
+  the previous contact pose before physics runs.
+  With prediction enabled, owners report wheel contact once per pair and collision tick. The GM
+  matches reports one-to-one within 48 ms and sends a historical correction only to a missing
+  side. The client deduplicates by encounter ID and local report before applying the historical
+  impulse and damage at the next collision pass. Movement is still client-authoritative: these
+  checks are not a substitute for server simulation. Clients, lobby and GM must update together.
   Motion uses sender tick intervals, not packet spacing, including batched ticks. Locally owned cars and
   bots retain their normal simulation. An off race keeps the original path.
   Clock exchanges map each sender and receiver onto the GM's monotonic clock; state packets carry

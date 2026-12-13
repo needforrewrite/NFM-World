@@ -608,18 +608,22 @@ public partial class CarPhysics
     private static fix64 StageDamage(BackendStage stage) => (fix64)stage.Physics.Damage;
 
     public void Collide(BackendCar self, CarPhysics othermad, BackendCar other, BackendStage stage)
-        => CollideInternal(self, othermad, other, stage, applyToOther: true);
+    {
+        CollideInternal(self, othermad, other, stage, applyToOther: true);
+    }
 
-    internal void CollideLocalSide(BackendCar self, BackendCar other, BackendStage stage, bool localLeft)
+    // Only the dominant direction can report a wheel contact.
+    internal bool CollideLocalSide(BackendCar self, BackendCar other, BackendStage stage, bool localLeft)
         => CollideInternal(self, other.CarPhysics, other, stage, !localLeft, localLeft);
 
-    private void CollideInternal(
+    private bool CollideInternal(
         BackendCar self,
         CarPhysics othermad,
         BackendCar other,
         BackendStage stage,
         bool applyToOther,
-        bool applyToSelf = true
+        bool applyToSelf = true,
+        bool historical = false
     )
     {
         ContO conto = new ContO(self);
@@ -629,8 +633,8 @@ public partial class CarPhysics
                 ? predicted
                 : new RemotePose(body.X, body.Y, body.Z, body.Xz, body.Xy, body.Zy);
 
-        var left = ContactPose(self, conto, applyToSelf);
-        var right = ContactPose(other, otherconto, applyToOther);
+        var left = ContactPose(self, conto, applyToSelf && !historical);
+        var right = ContactPose(other, otherconto, applyToOther && !historical);
 
         var random = new DeterministicRandom(
             (ulong)(left.X.rawValue
@@ -659,8 +663,8 @@ public partial class CarPhysics
         var physics = stage.Physics;
         var recoil = (fix64)physics.Recoil;
         var maxHit = (fix64)physics.MaxHit;
-        var ownStats = applyToSelf ? _effective : EffectiveStats.From(Stat, stage.Physics, DamagePoints);
-        var otherStats = applyToOther ? othermad.GetEffective(stage)
+        var ownStats = applyToSelf || historical ? _effective : EffectiveStats.From(Stat, stage.Physics, DamagePoints);
+        var otherStats = historical ? othermad._effective : applyToOther ? othermad.GetEffective(stage)
             : EffectiveStats.From(othermad.Stat, stage.Physics, othermad.DamagePoints);
 
         for (var i1 = 0; i1 < 4; i1++)
@@ -680,7 +684,8 @@ public partial class CarPhysics
         UMath.Rot(otherwheely, otherwheelz, right.Y, right.Z, right.Pzy, 4);
         UMath.Rot(otherwheelx, otherwheelz, right.X, right.Z, right.Xz, 4);
 
-        if (UMath.Rpy(left.X, right.X, left.Y, right.Y, left.Z, right.Z)
+        if (!historical
+            && UMath.Rpy(left.X, right.X, left.Y, right.Y, left.Z, right.Z)
             < (conto.MaxR * conto.MaxR + otherconto.MaxR * otherconto.MaxR) * (fix64)1.5f)
         {
             if (!_caught[othermad.Im] && (Speed != 0 || othermad.Speed != 0))
@@ -700,15 +705,16 @@ public partial class CarPhysics
                 _caught[othermad.Im] = true;
             }
         }
-        else if (_caught[othermad.Im])
+        else if (!historical && _caught[othermad.Im])
         {
             _caught[othermad.Im] = false;
         }
 
         var totalOtherDamage = 0;
         var totalOwnDamage = 0;
+        var contact = false;
 
-        if (_dominate[othermad.Im])
+        if (historical || _dominate[othermad.Im])
         {
             // Revlift is the same for every contact this tick; hoist it so both damage
             // branches use one value (mirrors the original's constant Stat.Revlift).
@@ -745,6 +751,8 @@ public partial class CarPhysics
                     )
                         < (impactMagnitude + impactExtraRdius) * (othermad.Stat.Comprad + Stat.Comprad))
                     {
+                        contact = true;
+
                         // Both cars and damage axes report the same contact to the audio queue.
                         using var soundContact = new CrashContactScope(
                             this,
@@ -966,17 +974,88 @@ public partial class CarPhysics
                 }
             }
         }
-        // if (XTGraphics.Multion == 1)
-        // {
-        //     if (othermad.Im == XTGraphics.Im && i != 0)
-        //     {
-        //         XTGraphics.Dcrashes[Im] += i;
-        //     }
-        //     if (Im == XTGraphics.Im && i125 != 0)
-        //     {
-        //         XTGraphics.Dcrashes[othermad.Im] += i125;
-        //     }
-        // }
+
+        return contact;
+    }
+
+    // Substitute only solver inputs. Damage, credit and effects go directly to the live local car.
+    private readonly struct CollisionInputs(BackendCar car)
+    {
+        private readonly SafeInlineArray4<fix64> _x = car.CarPhysics.Scx;
+        private readonly SafeInlineArray4<fix64> _y = car.CarPhysics.Scy;
+        private readonly SafeInlineArray4<fix64> _z = car.CarPhysics.Scz;
+        private readonly bool _touch = car.CarPhysics.Mtouch;
+        private readonly bool _landing = car.CarPhysics.BadLanding;
+        private readonly EffectiveStats _stats = car.CarPhysics._effective;
+        private readonly RemotePose? _pose = car.RemoteCollisionPose;
+        private readonly f64Euler _rotation = car.Rotation;
+
+        public void Load(in CarFrame frame, BackendStage stage)
+        {
+            var p = car.CarPhysics;
+            var pose = RemotePose.FromCarFrame(frame);
+            car.RemoteCollisionPose = pose;
+            car.Rotation = new f64Euler(
+                f64AngleSingle.FromDegrees(pose.Xz),
+                f64AngleSingle.FromDegrees(pose.Pzy),
+                f64AngleSingle.FromDegrees(pose.Pxy)
+            );
+            p._effective = EffectiveStats.From(p.Stat, stage.Physics, frame.Damage);
+            p.Mtouch = frame.TheBitFlags.Mtouch;
+            p.BadLanding = frame.TheBitFlags.BadLanding;
+
+            for (var i = 0; i < 4; i++)
+            {
+                p.Scx[i] = frame.WheelVelocities.Scx[i];
+                p.Scy[i] = frame.WheelVelocities.Scy[i];
+                p.Scz[i] = frame.WheelVelocities.Scz[i];
+            }
+        }
+
+        public void Restore(in CarFrame frame)
+        {
+            var p = car.CarPhysics;
+            car.RemoteCollisionPose = _pose;
+            car.Rotation = _rotation;
+            p._effective = _stats;
+            p.Mtouch = _touch;
+            p.BadLanding = _landing;
+
+            for (var i = 0; i < 4; i++)
+            {
+                p.Scx[i] = _x[i] + (p.Scx[i] - frame.WheelVelocities.Scx[i]);
+                p.Scy[i] = _y[i] + (p.Scy[i] - frame.WheelVelocities.Scy[i]);
+                p.Scz[i] = _z[i] + (p.Scz[i] - frame.WheelVelocities.Scz[i]);
+            }
+        }
+    }
+
+    internal bool ApplyHistoricalCollisionDelta(
+        BackendCar local,
+        BackendCar remote,
+        in CarFrame localFrame,
+        in CarFrame remoteFrame,
+        bool localDominant,
+        BackendStage stage
+    )
+    {
+        var localInputs = new CollisionInputs(local);
+        var remoteInputs = new CollisionInputs(remote);
+
+        try
+        {
+            localInputs.Load(localFrame, stage);
+            remoteInputs.Load(remoteFrame, stage);
+
+            return localDominant
+                ? CollideInternal(local, remote.CarPhysics, remote, stage, false, true, historical: true)
+                : remote.CarPhysics.CollideInternal(remote, this, local, stage, true, false, historical: true);
+        }
+        finally
+        {
+            localInputs.Restore(localFrame);
+            remoteInputs.Restore(remoteFrame);
+        }
     }
 
     private int GetWheelGround(CarPhysics carPhysics, ContO conto, fix64 bottomy)

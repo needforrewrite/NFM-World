@@ -123,6 +123,15 @@ public class RaceOrchestrator : IDisposable
     {
         foreach (var (_, session) in _sessions)
         {
+            if (session.Collisions is { } collisions && session.RaceStarted && !session.ResultsBroadcasted)
+            {
+                List<S2C_CollisionResolution>? expired;
+                lock (session.ChatLock)
+                    expired = collisions.PendingCount == 0 ? null : collisions.Expire(MonotonicClock.NowMilliseconds());
+                if (expired is not null)
+                    SendCollisionResolutions(session, expired);
+            }
+
             if (session.Worker is not { } worker)
             {
                 while (session.PendingImpacts.TryDequeue(out _))
@@ -457,6 +466,7 @@ public class RaceOrchestrator : IDisposable
                         p => p.Id == clientId || (p.IsBot && p.OwnerId == clientId)
                     ))
                     {
+                        session.Collisions?.MarkDeparted(info.Id);
                         var departure =
                             new S2C_PlayerLeft { PlayerId = info.Id, Reason = reason, Announce = info.Id == clientId };
 
@@ -501,6 +511,10 @@ public class RaceOrchestrator : IDisposable
                 break;
             case C2S_PlayerState playerState:
                 HandlePlayerState(e.ClientIndex, playerState);
+
+                break;
+            case C2S_CollisionReport collisionReport:
+                HandleCollisionReport(e.ClientIndex, collisionReport);
 
                 break;
             case C2S_ClientEvent clientEvent:
@@ -681,7 +695,7 @@ public class RaceOrchestrator : IDisposable
                 Standings = [.. standings.Select(standing =>
                     {
                         var hasFrame = session.CarReadings.TryGetValue(standing.PlayerId, out var reading);
-                        var maxDamage = session.CarDamageLimits.GetValueOrDefault(standing.CarName);
+                        var maxDamage = session.CarStats.GetValueOrDefault(standing.CarName).MaxDamage;
 
                         return standing with
                     {
@@ -997,6 +1011,17 @@ public class RaceOrchestrator : IDisposable
 
             streamGeneration = stream!.StreamGeneration;
 
+            if (senderCaptureServerMs >= gmReceiveMs - CollisionLedger.MaxAgeMs
+                && senderCaptureServerMs <= gmReceiveMs + CollisionLedger.ToleranceMs)
+                session.Collisions?.RecordState(
+                    reportedId,
+                    playerState.State.Ticks,
+                    senderCaptureServerMs,
+                    playerState.SenderStreamGeneration,
+                    playerState.SenderResetSequence,
+                    frame
+                );
+
             if (!session.WastedTracker.TryUpdate(
                 reportedId,
                 playerState.State.Ticks,
@@ -1057,6 +1082,50 @@ public class RaceOrchestrator : IDisposable
             },
             false
         );
+    }
+
+    private void HandleCollisionReport(uint clientIndex, C2S_CollisionReport report)
+    {
+        if (!TryFindSession(clientIndex, out var session, out var clientId))
+            return;
+        if (session.Collisions is not { } collisions || !session.RaceStarted || session.ResultsBroadcasted)
+            return;
+
+        List<S2C_CollisionResolution> resolutions;
+
+        lock (session.ChatLock)
+            resolutions = collisions.Submit(report, clientId, MonotonicClock.NowMilliseconds());
+        SendCollisionResolutions(session, resolutions);
+    }
+
+    /// <summary>
+    /// Routes each resolution to the connection that owns its target car: the racer itself, or
+    /// the client simulating its bot. Unroutable targets (departed, reconnecting) are dropped.
+    /// </summary>
+    private void SendCollisionResolutions(RaceSession session, List<S2C_CollisionResolution> resolutions)
+    {
+        foreach (var resolution in resolutions)
+        {
+            var info = session.PlayerInfos.Values.FirstOrDefault(p => p.Id == resolution.PlayerId);
+
+            if (info.Id != resolution.PlayerId)
+                continue;
+            var ownerId = info.IsBot ? info.OwnerId : info.Id;
+            uint? targetIndex = null;
+
+            foreach (var (index, id) in session.Clients)
+            {
+                if (id == ownerId)
+                {
+                    targetIndex = index;
+
+                    break;
+                }
+            }
+
+            if (targetIndex is { } clientIndex)
+                _transport.SendPacketToClient(clientIndex, resolution, reliable: true);
+        }
     }
 
     private void SendSystemChat(RaceSession session, string message)
@@ -1176,18 +1245,18 @@ public class RaceOrchestrator : IDisposable
         }
     }
 
-    private static int ReadMaxDamage(string carName)
+    private static (int MaxDamage, double Moment) ReadCollisionStats(string carName)
     {
         try
         {
             var model = BackendGameSparker.FindLoadedCar(carName)
                         ?? RadpackReader.TryReadModel(carName, RadpackType.Car, out _);
 
-            return model?.Stats.Maxmag ?? 0;
+            return model is null ? default : (model.Stats.Maxmag, (double)model.Stats.Moment);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
         {
-            return 0;
+            return default;
         }
     }
 
@@ -1202,9 +1271,9 @@ public class RaceOrchestrator : IDisposable
 
         EnsureContentPrepared(raceParams.MatchGameplayInfo);
 
-        var damageLimits = raceParams.MatchGameplayInfo.Players.Values.Select(player => player.CarName)
+        var stats = raceParams.MatchGameplayInfo.Players.Values.Select(player => player.CarName)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(name => name, ReadMaxDamage, StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(name => name, ReadCollisionStats, StringComparer.OrdinalIgnoreCase);
 
         var sessionId = Interlocked.Increment(ref _sessionIdCounter);
         var joinTokens = new Dictionary<byte, Guid>();
@@ -1216,9 +1285,10 @@ public class RaceOrchestrator : IDisposable
             // Only a player with a connection loads. A bot never sends C2S_RaceLoaded, so
             // counting it here would leave the race waiting for a player that cannot arrive.
             PlayerCount = raceParams.MatchGameplayInfo.Players.Values.Count(p => !p.IsBot && !p.Banned),
+            Collisions = LagPredictionRule.IsEnabled(raceParams.MatchGameplayInfo.Parameters) ? new() : null,
             Clients = [],
             PlayerInfos = raceParams.MatchGameplayInfo.Players,
-            CarDamageLimits = damageLimits,
+            CarStats = stats,
             Gamemode = raceParams.MatchGameplayInfo.Gamemode,
             // From creation, not from the first load: a race whose players never reach this
             // server at all would otherwise wait on them forever.
@@ -1237,6 +1307,10 @@ public class RaceOrchestrator : IDisposable
             joinTokens[playerIndex] = token;
             _joinTokens.TryAdd(token, (session, playerIndex, playerInfo.Id, false));
         }
+
+        if (session.Collisions is { } collisions)
+            foreach (var info in session.PlayerInfos.Values)
+                collisions.RegisterPlayer(info.Id, info.IsBot ? info.OwnerId : info.Id, stats[info.CarName].Moment);
 
         session.Stage = new BackendStage(raceParams.MatchGameplayInfo.StageName);
 
@@ -1378,6 +1452,7 @@ public class RaceOrchestrator : IDisposable
         public Queue<S2C_RaceChat> ChatHistory { get; } = new();
         public RaceWastedTracker WastedTracker { get; } = new();
         public Dictionary<Guid, PlayerStreamState> PlayerStreams { get; } = [];
+        public CollisionReconciler? Collisions { get; init; }
         public ulong NextPlayerStreamGeneration;
         public ConcurrentDictionary<Guid, S2C_PlayerLeft> Departures { get; } = new();
         public long NextChatId;
@@ -1409,7 +1484,7 @@ public class RaceOrchestrator : IDisposable
         public ConcurrentDictionary<Guid, bool> PlayerWasted { get; set; } = [];
 
         public IDictionary<byte, ServerSidePlayerInfo> PlayerInfos { get; set; } = new Dictionary<byte, ServerSidePlayerInfo>();
-        public Dictionary<string, int> CarDamageLimits { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+        public required Dictionary<string, (int MaxDamage, double Moment)> CarStats { get; init; }
         public Dictionary<Guid, (byte Lap, ushort Checkpoint, byte Power, int Damage)> CarReadings { get; } = [];
 
         /// <summary>Set once every player has loaded and the gamemode has been started.</summary>

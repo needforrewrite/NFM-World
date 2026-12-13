@@ -59,13 +59,15 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     private uint _ticks;
     private readonly UnlimitedArray<uint> _lastTick = [];
     private readonly Dictionary<int, RemotePrediction> _remotePredictions = [];
-    private readonly Dictionary<Guid, (BackendCar Car, ulong Revision)> _sentPlacements = [];
+    private readonly Dictionary<Guid, (BackendCar Car, ulong Revision, uint Tick, long ServerMs,
+        ulong Generation)> _sentPlacements = [];
 
     private sealed class RemotePrediction(BackendCar car)
     {
         public readonly BackendCar Car = car;
         public readonly RemotePosePredictor Predictor = new();
         public ulong Generation;
+        public ulong SenderGeneration;
         public ulong ResetSequence;
         public uint LastTick;
         public TimeSpan SimulationTime;
@@ -254,8 +256,18 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         _waitingSince = host is LocalRaceHost ? null : System.Environment.TickCount64;
         host.RaceCanStart += () => RaceState = RaceState.InProgress;
         host.RaceFailedToStart += () => RaceState = RaceState.FailedToStart;
+
         if (host is NetworkRaceHost { LagPredictionEnabled: true } predictionHost)
+        {
             predictionHost.PredictionStateReceived += ApplyPredictedPlayerState;
+
+            if (!_spectating && GamemodeInstance is BaseClientGamemode racing)
+            {
+                _collisionLedger = new CollisionLedger();
+                CollisionLedger.Attach(racing, ReportCollision, ApplyPendingCollisions);
+                predictionHost.CollisionResolved += ReceiveCollision;
+            }
+        }
         else
             host.PlayerStateReceived += ApplyPlayerState;
 
@@ -977,6 +989,8 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     {
         if (_host is not NetworkRaceHost network)
             return;
+        network.CollisionResolved -= ReceiveCollision;
+        network.PredictionStateReceived -= ApplyPredictedPlayerState;
         network.StagePieceStateReceived -= stage.ApplyPieceState;
         stage.ObjectHit -= SendStageImpact;
     }
@@ -1378,6 +1392,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         {
             remote.Predictor.Reset();
             remote.Generation = metadata.StreamGeneration;
+            remote.SenderGeneration = metadata.SenderStreamGeneration;
             remote.HasTick = false;
             remote.Snap = true;
         }
@@ -1562,7 +1577,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             if (_sentPlacements.TryGetValue(id, out var previous)
                 && (previous.Car != car || previous.Revision != car.PlacementRevision))
                 network.NotifyStateReset(playerId);
-            _sentPlacements[id] = (car, car.PlacementRevision);
+            _sentPlacements[id] = (car, car.PlacementRevision, tick, network.ServerNowMs, network.SenderGeneration);
         }
 
         _host.SendPlayerState(PlayerState.CreateFrom(tick, car), playerId);

@@ -12,18 +12,15 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
 
     [PluginVisible] public bool CarCollisionsEnabled { get; set; } = true;
 
-    // When true, cars this client does not simulate locally are not speculatively
-    // driven: no AI, no BackendCar.Drive, and no collisions with a remote car as
-    // the subject (Collide mutates its left car).
-    // Their authoritative state arrives over the network and is applied by the host,
-    // and lag prediction (when enabled) extrapolates only the drawn pose, so simulating
-    // the underlying cars here would only fire the sounds, damage and fix-ups of a
-    // position nobody is drawing. The local player's own car, bots this client owns and
-    // gamemode-created fake cars simulate locally. A locally simulated car as the
-    // collision subject still resolves against a remote car subject-only, so the
-    // local player keeps their collision feedback while the remote car is untouched.
-    // Hosts enable this only alongside lag prediction; false keeps the full simulation.
+    // Remote cars supply contact geometry but never take speculative damage or drive locally.
     [PluginVisible] public bool SuppressRemoteSimulation { get; set; }
+
+    public Action<BackendCar, BackendCar, bool>? CollisionReported { get; set; }
+    public Action? BeforeCollisionPass { get; set; }
+    private HashSet<(int, int)>? _reportedPairs;
+
+    private bool _applyingCorrection;
+    private bool _inBeforeCollisionPass;
 
     // Whether this client simulates the player's car itself: its own car, a bot it
     // owns (including an ownerless bot, which this build drives itself), or a
@@ -87,9 +84,27 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
 
         using var physicsProfile = FrameProfile.Measure(FrameProfilePhase.Physics);
 
-        // Inter-car collision at original tickrate (21.4 TPS)
+        // Contact depth and dominance must be sampled on the same tick for every pair.
         if (CarCollisionsEnabled && ++_newTick == Physics.OriginalTicksPerNewTick)
         {
+            _newTick = 0;
+
+            if (suppress && !_applyingCorrection && BeforeCollisionPass is { } beforePass)
+            {
+                _inBeforeCollisionPass = true;
+
+                try
+                {
+                    beforePass();
+                }
+                finally
+                {
+                    _inBeforeCollisionPass = false;
+                }
+            }
+
+            _reportedPairs?.Clear();
+
             foreach (var left in players)
 
             foreach (var right in players)
@@ -97,16 +112,24 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
                 if (ReferenceEquals(left, right) || left.Car is not { } leftCar || right.Car is not { } rightCar)
                     continue;
 
-                // Only the dominant direction resolves a hit, regardless of ownership.
                 var localLeft = !suppress || IsLocallySimulated(left, localPlayerId, spectating);
                 var localRight = !suppress || IsLocallySimulated(right, localPlayerId, spectating);
+
                 if (localLeft && localRight)
                     leftCar.Collide(rightCar, stage);
                 else if (localLeft || localRight)
-                    leftCar.CarPhysics.CollideLocalSide(leftCar, rightCar, stage, localLeft);
-            }
+                {
+                    var contact = leftCar.CarPhysics.CollideLocalSide(leftCar, rightCar, stage, localLeft);
 
-            _newTick = 0;
+                    if (contact && CollisionReported is { } handler)
+                    {
+                        var localCar = localLeft ? leftCar : rightCar;
+                        var remoteCar = localLeft ? rightCar : leftCar;
+                        if ((_reportedPairs ??= []).Add((localCar.CarPhysics.Im, remoteCar.CarPhysics.Im)))
+                            handler(localCar, remoteCar, localLeft);
+                    }
+                }
+            }
         }
 
         foreach (var player in players)
@@ -115,6 +138,48 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
                 continue;
 
             player.Car?.Drive(stage);
+        }
+    }
+
+    /// <summary>
+    /// Applies an arbiter correction computed from historical pre-impact
+    /// frames. Only accepted inside <see cref="BeforeCollisionPass"/> on the
+    /// scheduled collision pass, with collisions enabled and suppression on;
+    /// the solver re-runs at the historical frames with the supplied
+    /// dominance and only the local car's deltas are kept (its current
+    /// position and the remote car are preserved exactly). Never emits
+    /// <see cref="CollisionReported"/>.
+    /// </summary>
+    internal bool ApplyCollisionCorrection(
+        BackendCar? local,
+        BackendCar? remote,
+        in CarFrame localFrame,
+        in CarFrame remoteFrame,
+        bool localDominant
+    )
+    {
+        if (!CarCollisionsEnabled || !SuppressRemoteSimulation || !_inBeforeCollisionPass || _applyingCorrection)
+            return false;
+
+        if (local is null || remote is null || ReferenceEquals(local, remote))
+            return false;
+
+        _applyingCorrection = true;
+
+        try
+        {
+            return local.CarPhysics.ApplyHistoricalCollisionDelta(
+                local,
+                remote,
+                localFrame,
+                remoteFrame,
+                localDominant,
+                stage
+            );
+        }
+        finally
+        {
+            _applyingCorrection = false;
         }
     }
 }

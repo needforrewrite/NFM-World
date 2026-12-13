@@ -54,6 +54,8 @@ public abstract class BaseClientGamemode : IGamemode
 
     private PhysicsController? _physicsController;
     private bool _suppressRemoteSimulation;
+    private Action<BackendCar, BackendCar, bool>? _collisionReported;
+    private Action? _beforeCollisionPass;
 
     // Host-set for lag-prediction races: the registered PhysicsController skips
     // speculative simulation of remote cars, and gamemode loops that drive or fix
@@ -80,7 +82,42 @@ public abstract class BaseClientGamemode : IGamemode
     {
         _physicsController = physics;
         physics.SuppressRemoteSimulation = _suppressRemoteSimulation;
+        physics.CollisionReported = _collisionReported;
+        physics.BeforeCollisionPass = _beforeCollisionPass;
     }
+
+    // Host-only hooks. Reconciliation must not be callable from a plugin.
+    internal Action<BackendCar, BackendCar, bool>? CollisionReported
+    {
+        get => _physicsController?.CollisionReported ?? _collisionReported;
+        set
+        {
+            _collisionReported = value;
+            if (_physicsController is { } physics)
+                physics.CollisionReported = value;
+        }
+    }
+
+    internal Action? BeforeCollisionPass
+    {
+        get => _physicsController?.BeforeCollisionPass ?? _beforeCollisionPass;
+        set
+        {
+            _beforeCollisionPass = value;
+            if (_physicsController is { } physics)
+                physics.BeforeCollisionPass = value;
+        }
+    }
+
+    internal bool ApplyCollisionCorrection(
+        BackendCar local,
+        BackendCar remote,
+        in CarFrame localFrame,
+        in CarFrame remoteFrame,
+        bool localDominant
+    )
+        => _physicsController?.ApplyCollisionCorrection(local, remote, localFrame, remoteFrame, localDominant)
+           ?? false;
 
     // Whether this client simulates the player's car itself, by the same rule
     // as PhysicsController.IsLocallySimulated: own car and owned (including

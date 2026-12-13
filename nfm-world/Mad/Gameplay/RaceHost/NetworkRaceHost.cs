@@ -90,6 +90,10 @@ public sealed class NetworkRaceHost : IRaceHost
     public event Action<int, PlayerState>? PlayerStateReceived;
     public event PredictionStateReceivedHandler? PredictionStateReceived;
     public bool HasClockEstimate => _clockEstimator.HasEstimate;
+    internal ulong SenderGeneration => _senderStreamGeneration;
+    internal long ServerNowMs => HasClockEstimate ? MonotonicClock.NowMilliseconds() + _clockEstimator.OffsetMilliseconds : 0;
+    internal ulong ResetSequence(Guid id) => _senderResetSequences.GetValueOrDefault(id);
+    internal event Action<int, int, S2C_CollisionResolution>? CollisionResolved;
 
     public bool TryGetLastSnapshotMetadata(int index, out SnapshotReceiveMetadata metadata)
     {
@@ -200,6 +204,13 @@ public sealed class NetworkRaceHost : IRaceHost
                     }
 
                     break;
+                case S2C_CollisionResolution resolution when LagPredictionEnabled:
+                    if (resolution.Generation == _senderStreamGeneration
+                        && _playerIndexById.TryGetValue(resolution.PlayerId, out var local)
+                        && _playerIndexById.TryGetValue(resolution.OtherId, out var remote))
+                        CollisionResolved?.Invoke(local, remote, resolution);
+
+                    break;
                 case S2C_ClockSyncResponse clockSync:
                     if (clockSync.Sequence == _pendingSyncSequence && clockSync.ClientMonotonicMs == _pendingSyncClientMs)
                         _clockEstimator.AddSample(
@@ -245,6 +256,9 @@ public sealed class NetworkRaceHost : IRaceHost
     public void SendServerEvent(ReadOnlyMemory<byte> payload)
         => _transport.SendPacketToServer(new C2S_ClientEvent { Payload = payload.ToArray() }, reliable: true);
 
+    internal void SendCollision(C2S_CollisionReport report)
+        => _transport.SendPacketToServer(report, reliable: true);
+
     public void SendStageImpact(Guid playerId, StageImpact impact)
         => _transport.SendPacketToServer(new C2S_StageImpact { PlayerId = playerId, Impact = impact }, reliable: true);
 
@@ -285,6 +299,7 @@ public sealed class NetworkRaceHost : IRaceHost
     {
         ChatReceived = null;
         PredictionStateReceived = null;
+        CollisionResolved = null;
         PlayerLeft = null;
         StagePieceStateReceived = null;
         _transport.Reconnected -= OnReconnected;

@@ -375,6 +375,60 @@ public class RemotePhysicsSuppressionTests
     }
 
     [TestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(2)]
+    public void OneTickImpactOnlyRegistersOnScheduledCollisionPass(int leadingTicks)
+    {
+        var stage = CreateStage();
+        var (heavy, light) = OverlappingPair(heavyIsClient: false);
+        var far = new RemotePose(0, 0, 3000, default, default, default);
+        heavy.RemoteCollisionPose = far;
+        var players = new[]
+        {
+            Player(Info("them", id: OtherId), 0, heavy),
+            Player(Info("me", isClient: true, id: LocalId), 1, light)
+        };
+        var controller = new PhysicsController(players, stage) { SuppressRemoteSimulation = true };
+        Tick(controller, leadingTicks);
+        Assert.AreEqual(0, light.CarPhysics.DamagePoints);
+
+        heavy.RemoteCollisionPose = null;
+        controller.GameTick();
+        heavy.RemoteCollisionPose = far;
+        Tick(controller, 2 - leadingTicks);
+        Assert.AreEqual(leadingTicks == 2, light.CarPhysics.DamagePoints > 0);
+        Assert.AreEqual(leadingTicks == 2, light.CarPhysics.LastDamageFrom == heavy.CarPhysics.Im);
+        Assert.AreEqual(0, heavy.CarPhysics.DamagePoints);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void SustainedRemoteContactWaitsForScheduledDepth(bool localAttacker)
+    {
+        var stage = CreateStage();
+        var (heavy, light) = OverlappingPair(localAttacker);
+        var local = localAttacker ? heavy : light;
+        var remote = localAttacker ? light : heavy;
+        var players = new[]
+        {
+            Player(Info("me", isClient: true, id: LocalId), local.CarPhysics.Im, local),
+            Player(Info("them", id: OtherId), remote.CarPhysics.Im, remote)
+        };
+        var controller = new PhysicsController(players, stage) { SuppressRemoteSimulation = true };
+        var contacts = 0;
+        local.DamagedZ += (_, _, _) => contacts++;
+        Tick(controller, 2);
+        Assert.AreEqual(0, contacts);
+        controller.GameTick();
+        Assert.IsTrue(contacts > 0);
+        var first = contacts;
+        Tick(controller, 2);
+        Assert.AreEqual(first, contacts);
+    }
+
+    [TestMethod]
     public void GameTick_Suppressed_RemoteAttackerDamagesOnlyLocalVictim()
     {
         var stage = CreateStage();
