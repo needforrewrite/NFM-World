@@ -46,7 +46,10 @@ class GitHubFixture:
         if command == "create":
             self.records[tag] = record(tag, "--prerelease" in args, True, sha=self.sha)
         elif command == "upload":
-            self.records[tag]["assets"] = [asset(tag, Path(path)) for path in args if path != "--clobber"]
+            for path in (Path(path) for path in args if path != "--clobber"):
+                assets = self.records[tag]["assets"]
+                assets[:] = [item for item in assets if item["name"] != path.name]
+                assets.append(asset(tag, path))
         elif command == "edit":
             self.records[tag].update(draft="--draft=false" not in args, prerelease="--prerelease" in args)
             if "--latest" in args:
@@ -118,7 +121,7 @@ class DesktopReleaseTests(unittest.TestCase):
             self.assertIn(f"[{label}]({asset(args.tag, path)['browser_download_url']})", body["content"])
         files[0].write_bytes(b"different rebuild")
         self.assertFalse(release.publish(args, github, self.state))
-        self.assertEqual(github.commands, ["create", "upload", "edit"])
+        self.assertEqual(github.commands, ["create"] + ["upload"] * 4 + ["edit"])
 
     def test_curated_tag_body_reaches_github_and_discord(self):
         notes = "# Changes\n\n- ❗ **Improved downloads**\n  - Fixed the [menu](https://example.invalid).\n"
@@ -165,7 +168,28 @@ class DesktopReleaseTests(unittest.TestCase):
         github.release = corrupt
         with self.assertRaisesRegex(ValueError, "Uploaded bytes"):
             release.publish(self.args("stable"), github, self.state)
-        self.assertEqual(github.commands, ["create", "upload"])
+        self.assertEqual(github.commands, ["create"] + ["upload"] * 4)
+
+    def test_resume_preserves_verified_assets_and_retries_failed_upload(self):
+        files = self.downloads(release.PLATFORMS)
+        args = self.args("stable")
+        github = GitHubFixture([record("v1.9.0"), record(args.tag, draft=True, files=files[:1], sha=self.sha)])
+        upload = github.release
+        attempted = []
+
+        def fail_once(command, tag, *args):
+            if command == "upload":
+                attempted.append(Path(args[0]).name)
+                if len(attempted) == 1:
+                    raise subprocess.CalledProcessError(1, "gh")
+            upload(command, tag, *args)
+
+        github.release = fail_once
+        with patch.object(release.time, "sleep"):
+            self.assertTrue(release.publish(args, github, self.state))
+        self.assertNotIn(files[0].name, attempted)
+        self.assertEqual(attempted.count(files[1].name), 2)
+        self.assertEqual(len(github.latest()["assets"]), 4)
 
     def test_long_discord_notes_attach_full_list_and_keep_download_links(self):
         files = self.downloads(release.PLATFORMS)

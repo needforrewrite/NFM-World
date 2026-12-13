@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import unicodedata
 import urllib.error
 import urllib.parse
@@ -310,7 +311,25 @@ def publish(args, github, state):
                        "--notes-file", str(notes_path), *(["--prerelease", "--latest=false"] if channel == "dev" else []))
     elif existing["target_commitish"] != sha:
         raise ValueError("Existing draft was not created for the built commit.")
-    github.release("upload", tag, *[str(path.resolve()) for path in available.values()], "--clobber")
+    for name, path in available.items():
+        for attempt in range(3):
+            draft = exact_release(github.releases(), tag)
+            if draft is None or not draft["draft"]:
+                raise ValueError("Expected an unpublished draft during upload.")
+            matches = [asset for asset in draft["assets"] if asset["name"] == name]
+            if len(matches) > 1:
+                raise ValueError(f"Duplicate release asset: {name}")
+            size, sha256 = hashes[name]
+            if matches and matches[0]["state"] == "uploaded" and matches[0]["size"] == size \
+                    and (matches[0].get("digest") or "").lower() == "sha256:" + sha256:
+                break
+            try:
+                github.release("upload", tag, str(path.resolve()), "--clobber")
+                break
+            except subprocess.CalledProcessError:
+                if attempt == 2:
+                    raise
+                time.sleep(2 ** attempt)
     uploaded = exact_release(github.releases(), tag)
     if uploaded is None or not uploaded["draft"]:
         raise ValueError("Expected an unpublished draft after upload.")

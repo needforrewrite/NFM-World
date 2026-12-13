@@ -3,6 +3,30 @@
 Single ASP.NET Core process, SQLite in WAL mode, uploaded files on disk. One node is the
 intended deployment for the expected user count; everything below assumes that.
 
+## Deploying the Compose stack
+
+The **Publish server images** GitHub Actions workflow builds Linux amd64 images for the
+archive, thumbnail browser, game master and lobby on pushes to `master`, and can also be
+started manually. It publishes `ghcr.io/needforrewrite/nfm-world/<service>:sha-<full commit SHA>`;
+master builds also update `latest`. Wait for all four jobs to succeed before deploying:
+individual images may finish at different times. Set each GHCR package to public, or log in
+on the server with a token allowed to read all four packages (`docker login ghcr.io`).
+
+On the server, update the checkout's `docker-compose.yml`, retain its `.env` and volume,
+then select a successful build's full commit SHA in `.env`:
+
+```sh
+SERVER_IMAGE_TAG=sha-<full-commit-sha>
+docker compose pull
+docker compose up -d --no-build
+```
+
+`latest` is the default, but a SHA keeps the four services on the same build and permits
+rollback by selecting an earlier successful SHA. Deploy compatible lobby and game-master
+images together; protocol changes can also require matching clients. `SERVER_IMAGE_BASE`
+overrides the image namespace for forks. Local development can still use
+`docker compose up --build`; it builds and tags those same image names locally.
+
 ## Website styling
 
 The Razor site uses [Blades CSS](https://github.com/anyblades/blades) 3.1.1, vendored under
