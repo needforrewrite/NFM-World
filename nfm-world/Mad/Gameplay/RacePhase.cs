@@ -8,6 +8,7 @@ using NFMWorld.Gameplay.RaceHost;
 using NFMWorld.Reactor;
 using NFMWorld.UI;
 using NFMWorld.UI.Components;
+using NFMWorld.UI.Hud;
 using NFMWorld.UI.Routes;
 using NFMWorld.UI.ViewModels;
 using NFMWorldLibrary;
@@ -543,7 +544,10 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
                     car.Placement + 1,
                     isViewed,
                     car.Wasted,
-                    (float)car.Rotation.Xz.Degrees * MathF.PI / 180f,
+                    RadarMap.Heading(
+                        (float)car.Rotation.Xz.Degrees * MathF.PI / 180f,
+                        (float)car.Rotation.Zy.Degrees * MathF.PI / 180f
+                    ),
                     bodyColors.First,
                     bodyColors.Second
                 )
@@ -567,7 +571,10 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         {
             var position = HasRemotePrediction(client) ? CurrentStage.GetCarVisual(client).Position : client.Position;
             hud.ClientPosition = ((float)position.X, (float)position.Y, (float)position.Z);
-            hud.ClientHeading = (float)client.Rotation.Xz.Degrees * MathF.PI / 180f;
+            hud.ClientHeading = RadarMap.Heading(
+                (float)client.Rotation.Xz.Degrees * MathF.PI / 180f,
+                (float)client.Rotation.Zy.Degrees * MathF.PI / 180f
+            );
             // Centre the minimap on the average checkpoint, so stages whose pieces sit away
             // from the declared bounds still map sensibly. Falls back to the stage bounds.
             var checkpoints = CurrentStage.Backend.Checkpoints;
@@ -1344,7 +1351,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             alpha
         );
 
-        return euler.Yaw.Radians;
+        return RadarMap.Heading(euler.Yaw.Radians, euler.Pitch.Radians);
     }
 
     private void ApplyPlayerState(int carIndex, PlayerState state)

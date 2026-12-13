@@ -13,6 +13,10 @@ public readonly record struct RadarMapPlacement(Vector2 Origin, Vector2 AxisX, V
 /// </summary>
 public static class RadarMap
 {
+    /// <summary>Horizontal nose heading from the car's yaw and pitch, in radians.</summary>
+    public static float Heading(float yaw, float pitch)
+        => MathF.Cos(pitch) < 0f ? yaw + MathF.PI : yaw;
+
     /// <summary>
     /// Places the image. The radar centres on the client car and rotates by its heading, so the
     /// car's forward direction is up.

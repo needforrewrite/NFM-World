@@ -24,6 +24,17 @@ public class RadarMapTests
 
     private static (float Sin, float Cos) Heading(float radians) => (MathF.Sin(radians), MathF.Cos(radians));
 
+    [TestMethod]
+    [DataRow(0f, 0f)]
+    [DataRow(180f, 180f)]
+    [DataRow(360f, 0f)]
+    public void Heading_FollowsHorizontalNose(float pitchDegrees, float expectedOffsetDegrees)
+    {
+        const float yaw = 0.7f;
+        var heading = RadarMap.Heading(yaw, pitchDegrees * MathF.PI / 180f);
+        Assert.AreEqual(yaw + expectedOffsetDegrees * MathF.PI / 180f, heading, 0.0001f);
+    }
+
     private static Vector2 Blip(float worldX, float worldZ, float clientX, float clientZ, float heading)
     {
         var (sin, cos) = Heading(heading);
