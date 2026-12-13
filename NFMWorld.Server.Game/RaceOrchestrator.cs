@@ -1351,7 +1351,8 @@ public class RaceOrchestrator : IDisposable
         return new Lobby2RaceServer_CreateRaceResponse
         {
             PlayerSecretIds = joinTokens,
-            SpectatorToken = spectatorToken
+            SpectatorToken = spectatorToken,
+            StageDisplayName = session.Stage.Name
         };
     }
 

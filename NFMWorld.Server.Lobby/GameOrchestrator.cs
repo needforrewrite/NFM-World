@@ -1857,8 +1857,12 @@ public class GameOrchestrator
             );
             _sessionMatches[session.Id] = createRequest.MatchKey;
 
+            var stageName = createResponse.StageDisplayName;
+            if (string.IsNullOrWhiteSpace(stageName) || stageName == "hogan rewish")
+                stageName = session.StageName[(session.StageName.LastIndexOf('/') + 1)..];
+
             _chat.BroadcastSystem(
-                $"{session.CreatorName} has started the race on {session.StageName}!"
+                $"{session.CreatorName} has started the race on {stageName}!"
             );
             _chat.SendSystemToSession(session.Id, "The race is starting. Good luck!");
 

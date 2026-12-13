@@ -22,4 +22,6 @@ public partial struct Lobby2RaceServer_CreateRaceResponse
     /// </summary>
     [TightPackOrder(1)]
     public Guid SpectatorToken { get; set; }
+
+    [TightPackOrder(2)] public string? StageDisplayName { get; set; }
 }
