@@ -179,7 +179,8 @@ public static class UiState
         public Signal<float> LogoOpacity { get; } = new(0);
         public Signal<bool> SceneryOnly { get; } = new(false);
         public Signal<float> PromptOpacity { get; } = new(0);
-        public Signal<float> BlackOpacity { get; } = new(1);
+        public Signal<float> BackgroundFadeOpacity { get; } = new(1);
+        public Signal<float> MenuTransitionOpacity { get; } = new(0);
         public Signal<string> StageName { get; } = new("");
         public Signal<string> PlayerName { get; } = new("");
         public Signal<bool> IsLoggedIn { get; } = new(false);
