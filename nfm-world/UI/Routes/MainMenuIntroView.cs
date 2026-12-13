@@ -20,7 +20,11 @@ public static class MainMenuIntroView
         var state = UiState.MainMenu;
 
         return Sx.View(
-            style: () => Sx.Styles(width: 100.Percent(), height: 100.Percent()),
+            style: () => Sx.Styles(
+                width: 100.Percent(),
+                height: 100.Percent(),
+                backgroundColor: new Color(0, 0, 0) * state.BackgroundFadeOpacity.Value
+            ),
             children:
             [
                 Sx.Show(
@@ -113,7 +117,7 @@ public static class MainMenuIntroView
                         width: 100.Percent(),
                         height: 100.Percent(),
                         backgroundColor: new Color(0, 0, 0),
-                        opacity: state.BlackOpacity.Value,
+                        opacity: state.MenuTransitionOpacity.Value,
                         pointerEvents: false,
                         zIndex: 100
                     )

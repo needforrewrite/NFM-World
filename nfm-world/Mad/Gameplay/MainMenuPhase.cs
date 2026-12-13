@@ -79,7 +79,8 @@ public class MainMenuPhase : BaseStageRenderingPhase
         UiState.MainMenu.SceneryOnly.Value = false;
         UiState.MainMenu.GarageOpen.Value = false;
         UiState.MainMenu.InputEnabled.Value = false;
-        UiState.MainMenu.BlackOpacity.Value = 1;
+        UiState.MainMenu.BackgroundFadeOpacity.Value = 1;
+        UiState.MainMenu.MenuTransitionOpacity.Value = 0;
         UiState.MainMenu.LogoOpacity.Value = 0;
         UiState.MainMenu.PromptOpacity.Value = 0;
         // Write initial account state if available
@@ -629,7 +630,8 @@ public class MainMenuPhase : BaseStageRenderingPhase
                 MainMenuView.Reset();
             }
 
-            UiState.MainMenu.BlackOpacity.Value = _transitionTime < 0.8f
+            UiState.MainMenu.BackgroundFadeOpacity.Value = 0;
+            UiState.MainMenu.MenuTransitionOpacity.Value = _transitionTime < 0.8f
                 ? Smooth(_transitionTime / 0.8f)
                 : 1 - Smooth((_transitionTime - 0.8f) / 1.2f);
             if (_transitionTime >= TransitionDuration)
@@ -640,7 +642,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
             // The curtain lifts across the whole pre-logo span, so backing out of the menu (which
             // resets the clock to LogoFadeStart) returns with no black left over.
             var blackFade = LogoFadeStart - IntroFadeStart;
-            UiState.MainMenu.BlackOpacity.Value = Math.Max(
+            UiState.MainMenu.BackgroundFadeOpacity.Value = Math.Max(
                 1 - Smooth((_introTime - IntroFadeStart) / blackFade),
                 _cameraDirector.Fade
             );
