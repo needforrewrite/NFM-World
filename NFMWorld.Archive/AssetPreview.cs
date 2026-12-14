@@ -29,8 +29,14 @@ public static class AssetPreview
 
     /// <summary>The preview for an upload, or null when it cannot be previewed.</summary>
     public static PreviewRequest? Request(ArchiveOptions options, AssetType type, string contentHash)
+        => Request(options, Mode(type), contentHash);
+
+    internal static string? ReviewUrl(ArchiveOptions options, AssetType type, string contentHash)
+        => Request(options, type == AssetType.Texture ? "texture" : Mode(type), contentHash)?.Url;
+
+    private static PreviewRequest? Request(ArchiveOptions options, string? mode, string contentHash)
     {
-        if (Mode(type) is not { } mode || string.IsNullOrWhiteSpace(options.GamePreviewUrl))
+        if (mode is null || string.IsNullOrWhiteSpace(options.GamePreviewUrl))
             return null;
 
         var root = options.GamePreviewUrl.TrimEnd('/');

@@ -989,6 +989,37 @@ tbody tr:last-child :is(td, th) {
     background: #101014;
 }
 
+.review-preview-dialog:not([open]) {
+    display: none;
+}
+
+.review-preview-dialog > article {
+    width: min(940px, 94vw);
+    max-width: none;
+    max-height: 92vh;
+}
+
+.review-preview-dialog h2 {
+    margin: 0;
+    flex: 1;
+}
+
+.review-preview-dialog button {
+    width: auto;
+    margin: 0;
+}
+
+.review-preview-dialog p:empty {
+    display: none;
+}
+
+.review-preview-dialog iframe {
+    display: block;
+    width: 100%;
+    height: min(65vh, 550px);
+    border: 0;
+}
+
 .asset-viewer .asset-soundtrack {
     margin-top: var(--pico-spacing);
 }

@@ -330,7 +330,7 @@ public partial class RadParser
             || line.StartsWith("3rdWheelColor(")
             || line.StartsWith("4thWheelColor("))
         {
-            _wheelColors[Color3.FromSpan(BracketParser.GetShorts(line, stackalloc short[3]))] = line[0] - '1';
+            _wheelColors[BracketParser.GetColor(line)] = line[0] - '1';
 
             return;
         }
@@ -348,25 +348,25 @@ public partial class RadParser
 
         else if (line.StartsWith("1stColor("))
         {
-            var color = Color3.FromSpan(BracketParser.GetShorts(line, stackalloc short[3]));
+            var color = BracketParser.GetColor(line);
             _colors[color] = 0;
         }
 
         else if (line.StartsWith("2ndColor("))
         {
-            var color = Color3.FromSpan(BracketParser.GetShorts(line, stackalloc short[3]));
+            var color = BracketParser.GetColor(line);
             _colors[color] = 1;
         }
 
         else if (line.StartsWith("3rdColor("))
         {
-            var color = Color3.FromSpan(BracketParser.GetShorts(line, stackalloc short[3]));
+            var color = BracketParser.GetColor(line);
             _colors[color] = 2;
         }
 
         else if (line.StartsWith("4thColor("))
         {
-            var color = Color3.FromSpan(BracketParser.GetShorts(line, stackalloc short[3]));
+            var color = BracketParser.GetColor(line);
             _colors[color] = 3;
         }
 
@@ -489,12 +489,12 @@ public partial class RadParser
         else if (line.StartsWith("rims("))
         {
             _rimDefinitions++;
-            var numbers = BracketParser.GetNumbers(line, stackalloc int[6]);
+            var numbers = BracketParser.GetColorNumbers(line, stackalloc int[6]);
             _rims = new Rad3dRimsDef(
                 Color: new Color3(
-                    (byte)numbers[0],
-                    (byte)numbers[1],
-                    (byte)numbers[2]
+                    (short)numbers[0],
+                    (short)numbers[1],
+                    (short)numbers[2]
                 ),
                 Size: numbers[3],
                 Depth: numbers[4],
@@ -594,7 +594,7 @@ public partial class RadParser
 
             if (line.StartsWith("c("))
             {
-                var color = Color3.FromSpan(BracketParser.GetShorts(line, stackalloc short[3]));
+                var color = BracketParser.GetColor(line);
                 currentBox = currentBox with { Color = color };
             }
             else if (line.StartsWith("xy("))
@@ -710,7 +710,7 @@ public partial class RadParser
             else if (line.StartsWith("c("))
             {
                 _hasPolyColor = true;
-                var color = Color3.FromSpan(BracketParser.GetShorts(line, stackalloc short[3]));
+                var color = BracketParser.GetColor(line);
                 _currentPoly = _currentPoly with
                 {
                     Color = color,

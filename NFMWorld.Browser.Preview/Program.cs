@@ -26,7 +26,8 @@ public static partial class Program
     private static ArchivePreviewRequest? _next;
     private static bool _frameFailureLogged;
     private static bool _thumbnailMode;
-    private static byte[]? _thumbnailEditorSource;
+    private static byte[]? _previewSource;
+    private static bool _thumbnailEditor;
 
     /// <summary>Mounts the data archive. The page fetched it; a browser has no install directory.</summary>
     [JSExport]
@@ -48,7 +49,11 @@ public static partial class Program
     public static void SetThumbnailMode(bool enabled) => _thumbnailMode = enabled;
 
     [JSExport]
-    public static void SetThumbnailEditorSource(byte[] source) => _thumbnailEditorSource = source;
+    public static void SetPreviewSource(byte[] source, bool thumbnailEditor)
+    {
+        _previewSource = source;
+        _thumbnailEditor = thumbnailEditor;
+    }
 
     [JSExport]
     public static void MoveThumbnailCamera(float forward, float strafe, float rise, float dx, float dy, float elapsed, bool boost)
@@ -126,9 +131,9 @@ public static partial class Program
             GameSparker.Game = _game;
             BackendGameSparker.LoadForPreview(mountContentCache: false);
             _game.Initialize();
-            var source = _thumbnailEditorSource;
-            _thumbnailEditorSource = null;
-            _game.LoadContentPreview(_preview with { ThumbnailEditorSource = source });
+            var source = _previewSource;
+            _previewSource = null;
+            _game.LoadContentPreview(_preview with { Source = source, ThumbnailEditor = _thumbnailEditor });
             _clock = Stopwatch.StartNew();
         }
         catch (Exception ex)

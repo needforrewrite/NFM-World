@@ -13,6 +13,7 @@ using NFMWorldLibrary.Gamemodes.RaceHost;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
+using NFMWorldLibrary.Util;
 using NFMWorld.Sentry;
 using NFMWorld.UI.Routes;
 
@@ -1350,9 +1351,9 @@ public class ModelEditorPhase : BasePhase
         var parts = trimmedLine[prefix.Length..close].Split(',');
 
         if (parts.Length != 3
-            || !short.TryParse(parts[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var r)
-            || !short.TryParse(parts[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var g)
-            || !short.TryParse(parts[2].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var b))
+            || !BracketParser.TryParseColorChannel(parts[0], out var r)
+            || !BracketParser.TryParseColorChannel(parts[1], out var g)
+            || !BracketParser.TryParseColorChannel(parts[2], out var b))
             return false;
 
         color = new Color3(r, g, b);
@@ -1857,9 +1858,9 @@ public class ModelEditorPhase : BasePhase
             return new RimsSpec(120, 120, 120, 20, 30);
 
         var line = lines[index].Trim();
-        var shiny = TryParseIntCall(line, "rims(", 6, out var withShiny) && withShiny[5] != 0;
+        var shiny = TryParseIntCall(line, "rims(", 6, out var withShiny, hasRgb: true) && withShiny[5] != 0;
 
-        return TryParseIntCall(line, "rims(", 5, out var values)
+        return TryParseIntCall(line, "rims(", 5, out var values, hasRgb: true)
             ? new RimsSpec(values[0], values[1], values[2], values[3], values[4], shiny)
             : new RimsSpec(120, 120, 120, 20, 30);
     }
@@ -2154,14 +2155,15 @@ public class ModelEditorPhase : BasePhase
         var lines = tab.TextContent.Split('\n');
         var index = FindRimsLine(lines, wheelIndex, out var firstWheel);
 
-        if (index >= 0 && TryParseIntCall(lines[index].Trim(), "rims(", 5, out var selected))
+        if (index >= 0 && TryParseIntCall(lines[index].Trim(), "rims(", 5, out var selected, hasRgb: true))
         {
             for (var i = 0; i < lines.Length; i++)
             {
                 var line = lines[i];
                 var trimmed = line.TrimStart();
 
-                if (!TryParseIntCall(trimmed, "rims(", 5, out var current) || !current.SequenceEqual(selected))
+                if (!TryParseIntCall(trimmed, "rims(", 5, out var current, hasRgb: true)
+                    || !current.SequenceEqual(selected))
                     continue;
 
                 var suffix = trimmed[(trimmed.IndexOf(')') + 1)..];
@@ -2315,7 +2317,7 @@ public class ModelEditorPhase : BasePhase
 
     private static bool IsBlankLine(string raw) => string.IsNullOrWhiteSpace(raw);
 
-    private static bool TryParseIntCall(string trimmedLine, string prefix, int count, out int[] values)
+    private static bool TryParseIntCall(string trimmedLine, string prefix, int count, out int[] values, bool hasRgb = false)
     {
         values = [];
 
@@ -2336,7 +2338,14 @@ public class ModelEditorPhase : BasePhase
 
         for (var i = 0; i < count; i++)
         {
-            if (!int.TryParse(
+            if (hasRgb && i < 3)
+            {
+                if (!BracketParser.TryParseColorChannel(parts[i], out var channel))
+                    return false;
+
+                values[i] = channel;
+            }
+            else if (!int.TryParse(
                 parts[i].Trim(),
                 NumberStyles.Integer,
                 CultureInfo.InvariantCulture,

@@ -87,7 +87,7 @@ public class PhaseManager
     {
         if (_stack.Count > 0)
         {
-            _stack[^1].Phase.Exit();
+            _stack[^1].Phase.ExitTo(phase);
         }
 
         _stack.Add((phase, group));
@@ -259,7 +259,7 @@ public class PhaseManager
 
     private void ExitPoppedPhase(BasePhase phase, BasePhase destination)
     {
-        if (phase is RacePhase race
+        if (phase is RacePhase { RememberStage: true } race
             && Root is MainMenuPhase menu
             && (destination == menu || destination is LobbyPhase)
             && menu.TryTakeLastPlayedRace(race, enteringMenu: destination == menu))

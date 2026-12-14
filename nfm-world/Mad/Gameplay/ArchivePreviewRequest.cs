@@ -6,7 +6,8 @@ public enum ArchivePreviewMode
     /// <summary>Whatever the radpack's own header kind is: a track orbits, a model spins.</summary>
     Auto,
     Stage,
-    Model
+    Model,
+    Texture
 }
 
 /// <summary>
@@ -19,7 +20,8 @@ public enum ArchivePreviewMode
 /// </remarks>
 public sealed record ArchivePreviewRequest(ArchivePreviewMode Mode, string Hash, string? ArchiveUrl, bool Thumbnail = false)
 {
-    public byte[]? ThumbnailEditorSource { get; init; }
+    public byte[]? Source { get; init; }
+    public bool ThumbnailEditor { get; init; }
 
     /// <summary>Parses <c>?preview=</c>, <c>?hash=</c> and <c>?archive=</c>; null means "no preview".</summary>
     /// <remarks>
@@ -43,6 +45,7 @@ public sealed record ArchivePreviewRequest(ArchivePreviewMode Mode, string Hash,
         {
             "stage" => ArchivePreviewMode.Stage,
             "model" => ArchivePreviewMode.Model,
+            "texture" => ArchivePreviewMode.Texture,
             _ => ArchivePreviewMode.Auto
         };
 }

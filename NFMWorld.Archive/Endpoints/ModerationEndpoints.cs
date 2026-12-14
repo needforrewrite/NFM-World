@@ -19,9 +19,8 @@ public sealed record ModerationEventRequest(
 );
 
 /// <summary>
-/// Staff-only moderation endpoints. The game client never calls these: chat commands arrive
-/// through the lobby's signed <c>/moderation/events</c>, and the Razor pages call
-/// <see cref="ModerationService"/> directly.
+/// Staff-only moderation endpoints. Chat commands arrive through the lobby's signed
+/// <c>/moderation/events</c>.
 /// </summary>
 public static class ModerationEndpoints
 {
@@ -33,6 +32,9 @@ public static class ModerationEndpoints
     public static void MapModerationEndpoints(this WebApplication app)
     {
         var moderation = app.MapGroup("/moderation");
+        var previews = moderation.MapGroup("/asset-previews").RequireCors(CorsPolicies.CrossOrigin);
+        previews.MapGet("", ReviewPreviews.ListAsync);
+        previews.MapGet("/{id:int}/{hash}", ReviewPreviews.ContentAsync);
 
         // The lobby applies a chat command by asking the archive, signed with the trusted key.
         // The actor is still resolved and authorised here, so a compromised lobby cannot exceed
