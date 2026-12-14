@@ -391,15 +391,19 @@ public sealed class WebRtcServerTransport : BaseMultiplayerServerTransport, IDis
     {
         private readonly WebRtcServerTransport _owner;
         private readonly object _gate = new();
-        private readonly Queue<byte[]> _pending = new();
+        private readonly Queue<ReadOnlyMemory<byte>> _pending = new();
         private PeerConnection? _pc;
         private DataChannel? _reliable;
         private DataChannel? _unreliable;
         private bool _reliableOpen;
         private bool _unreliableOpen;
         private bool _connected;
+
+        // Set while the pre-connect queue is being delivered; later messages queue behind it.
+        private bool _draining;
         private int _pendingBytes;
         private int _dead;
+        private int _teardownQueued;
         private int _disconnectFired;
         private int _sendWarned;
         private int _textWarned;
@@ -483,7 +487,7 @@ public sealed class WebRtcServerTransport : BaseMultiplayerServerTransport, IDis
                 if (channel.BufferedAmount >= bufferedLimit)
                 {
                     if (reliable)
-                        Teardown("reliable-send-overflow");
+                        TeardownLater("reliable-send-overflow");
 
                     return;
                 }
@@ -493,13 +497,23 @@ public sealed class WebRtcServerTransport : BaseMultiplayerServerTransport, IDis
             catch (Exception ex)
             {
                 WarnOnce(ref _sendWarned, $"send failed: {ex.Message}");
-                Teardown("send-failed");
+                TeardownLater("send-failed");
 
                 return;
             }
 
             if (!sent && reliable)
-                Teardown("reliable-send-failed");
+                TeardownLater("reliable-send-failed");
+        }
+
+        // Senders can hold game-master locks that this peer's message callback is waiting on,
+        // and native deletion blocks until that callback returns, so a send never tears down inline.
+        private void TeardownLater(string reason)
+        {
+            if (IsDead || Interlocked.Exchange(ref _teardownQueued, 1) != 0)
+                return;
+
+            ThreadPool.QueueUserWorkItem(static state => state.Peer.Teardown(state.Reason), (Peer: this, Reason: reason), false);
         }
 
         internal void Teardown(string reason)
@@ -594,8 +608,12 @@ public sealed class WebRtcServerTransport : BaseMultiplayerServerTransport, IDis
                 else
                     _unreliableOpen = true;
                 becameConnected = _reliableOpen && _unreliableOpen && !_connected;
+
                 if (becameConnected)
+                {
                     _connected = true;
+                    _draining = true;
+                }
             }
 
             if (!becameConnected || IsDead)
@@ -611,14 +629,26 @@ public sealed class WebRtcServerTransport : BaseMultiplayerServerTransport, IDis
 
             _owner.RaiseConnected(Index);
 
-            lock (_gate)
+            // Delivered outside _gate: the handlers take game-master locks whose holders may be
+            // sending to this peer, and Send takes _gate.
+            while (true)
             {
-                while (_pending.Count > 0 && !IsDead)
+                ReadOnlyMemory<byte> next;
+
+                lock (_gate)
                 {
-                    var bytes = _pending.Dequeue();
-                    _pendingBytes -= bytes.Length;
-                    _owner.DeliverPacket(Index, bytes);
+                    if (IsDead || _pending.Count == 0)
+                    {
+                        _draining = false;
+
+                        return;
+                    }
+
+                    next = _pending.Dequeue();
+                    _pendingBytes -= next.Length;
                 }
+
+                _owner.DeliverPacket(Index, next);
             }
         }
 
@@ -645,28 +675,34 @@ public sealed class WebRtcServerTransport : BaseMultiplayerServerTransport, IDis
             }
 
             var overflow = false;
+            var deliver = false;
 
             lock (_gate)
             {
                 if (IsDead)
                     return;
 
-                if (_connected && _pending.Count == 0)
+                if (_connected && !_draining)
                 {
-                    _owner.DeliverPacket(Index, data);
-
-                    return;
+                    deliver = true;
                 }
-
-                if (_pending.Count >= MaxQueuedMessages || _pendingBytes + data.Length > MaxQueuedBytes)
+                else if (_pending.Count >= MaxQueuedMessages || _pendingBytes + data.Length > MaxQueuedBytes)
                 {
                     overflow = true;
                 }
                 else
                 {
-                    _pending.Enqueue(data.ToArray());
+                    // The wrapper copies every message into its own array, so it can be kept as is.
+                    _pending.Enqueue(data);
                     _pendingBytes += data.Length;
                 }
+            }
+
+            if (deliver)
+            {
+                _owner.DeliverPacket(Index, data);
+
+                return;
             }
 
             if (overflow)
