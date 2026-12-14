@@ -4,6 +4,7 @@ using NFMWorld.Accounts;
 using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.DriverInterface.UI;
+using NFMWorld.Gameplay;
 using NFMWorld.Graphics;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
@@ -63,6 +64,7 @@ internal sealed class ArchiveBrowser : IDisposable
     private readonly SemaphoreSlim _thumbnailRequests = new(4);
     private readonly bool _fixedType;
     private readonly Action? _changed;
+    private readonly ArchiveReviewQueue? _review;
     private bool _dirty;
     private bool _mutating;
     private bool _disposed;
@@ -75,20 +77,43 @@ internal sealed class ArchiveBrowser : IDisposable
     public static void Open(AssetKind? type = null, Action? changed = null)
         => GameSparker.UiRenderer?.OpenArchiveBrowser(new ArchiveBrowser(type, changed));
 
-    private ArchiveBrowser(AssetKind? type, Action? changed)
+    internal static void OpenReview(ArchiveReviewLocation? location = null)
+    {
+        if (Account.ActiveAccount?.IsStaff == true)
+            GameSparker.UiRenderer?.OpenArchiveBrowser(new ArchiveBrowser(null, null, new ArchiveReviewQueue(location)));
+        else
+            Open();
+    }
+
+    private ArchiveBrowser(AssetKind? type, Action? changed, ArchiveReviewQueue? review = null)
     {
         _fixedType = type.HasValue;
         if (type is { } kind)
             _type.Value = (int)kind + 1;
         _changed = changed;
+        _review = review;
     }
 
-    public void Start() => _ = LoadAsync(1);
+    public void Start()
+    {
+        if (_review is not null)
+            _review.Start();
+        else
+            _ = LoadAsync(1);
+    }
 
     public void Close()
     {
         if (_mutating)
             return;
+
+        if (_review is not null)
+        {
+            Open();
+
+            return;
+        }
+
         GameSparker.UiRenderer?.CloseArchiveBrowser();
         if (_dirty)
             _changed?.Invoke();
@@ -117,21 +142,39 @@ internal sealed class ArchiveBrowser : IDisposable
                 style: () => Sx.Styles(alignItems: Align.Center, gapColumn: 14, flexShrink: 0),
                 children:
                 [
-                    MenuButton.Create(() => "BACK", Close, size: ButtonSize.Sm),
+                    MenuButton.Create(
+                        () => "BACK",
+                        Close,
+                        size: ButtonSize.Sm,
+                        style: () => Sx.Styles(flexShrink: 0)
+                    ),
                     Sx.Text(
                         style: () => Sx.TextStyles(
                             fontFamily: FontFamily.Adventure,
                             fontSize: 28,
                             foregroundColor: Theme.MenuBlue
                         ),
-                        text: () => "ARCHIVE BROWSER"
+                        text: () => _review is null ? "ARCHIVE BROWSER" : "PENDING VERIFICATION"
+                    ),
+                    Sx.Show(
+                        () => _review is null && !_fixedType && Account.ActiveAccount?.IsStaff == true,
+                        () => MenuButton.Create(
+                            () => "PENDING VERIFICATION",
+                            () =>
+                            {
+                                if (!_mutating)
+                                    OpenReview();
+                            },
+                            size: ButtonSize.Sm
+                        )
                     )
                 ]
             ),
-            Sx.View(
-                style: () => Sx.Styles(gapColumn: 16, flexGrow: 1, minHeight: 0),
-                children: [Filters(), Results()]
-            )
+            _review?.Build()
+                     ?? Sx.View(
+                         style: () => Sx.Styles(gapColumn: 16, flexGrow: 1, minHeight: 0),
+                         children: [Filters(), Results()]
+                     )
         ]
     );
 
@@ -567,6 +610,7 @@ internal sealed class ArchiveBrowser : IDisposable
     public void Dispose()
     {
         _disposed = true;
+        _review?.Dispose();
         _lifetime.Cancel();
         _request?.Dispose();
         _lifetime.Dispose();

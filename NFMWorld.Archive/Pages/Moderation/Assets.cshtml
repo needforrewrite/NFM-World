@@ -1,6 +1,8 @@
 @page "/moderation/assets"
 @model NFMWorld.Archive.Pages.Moderation.AssetsModel
 @using NFMWorld.Archive.Data
+@using NFMWorld.Archive.Moderation
+@inject NFMWorld.Archive.ArchiveOptions PreviewOptions
 @{
     var title = Model.PendingOnly ? "Pending asset verification"
         : Model.RemovedOnly ? "Rejected and taken down"
@@ -96,6 +98,14 @@
                             <div class="muted">Live @asset.ContentHash[..12]… · New @pending.ContentHash[..12]…</div>
                         }
                         <div class="review-actions">
+                            @if (ReviewPreviews.PendingHash(asset) is { } previewHash
+                                && AssetPreview.ReviewUrl(PreviewOptions, asset.Type, previewHash) is { } previewUrl)
+                            {
+                                <button type="button" class="secondary outline"
+                                        data-review-preview="@previewUrl"
+                                        data-review-source="/moderation/asset-previews/@asset.Id/@previewHash"
+                                        data-asset-name="@asset.Name">@(asset.Type == AssetType.Texture ? "Preview" : "Preview in 3D")</button>
+                            }
                             <a asp-page-handler="ReviewFile" asp-route-id="@asset.Id" asp-route-hash="@reviewHash">Download for review</a>
                             @if (pending is not null || asset.ReviewStatus != AssetReviewStatus.Verified)
                             {
@@ -139,4 +149,20 @@
 @if (Model.NextCursor is { } next)
 {
     <p><a asp-page="/Moderation/Assets" asp-all-route-data="@Model.ListRoute(next)">Next page</a></p>
+}
+
+@if (Model.Rows.Any(asset => ReviewPreviews.PendingHash(asset) is { } hash
+    && AssetPreview.ReviewUrl(PreviewOptions, asset.Type, hash) is not null))
+{
+    <dialog class="review-preview-dialog" id="review-preview" aria-labelledby="review-preview-title">
+        <article>
+            <form method="dialog" class="review-actions">
+                <h2 id="review-preview-title"></h2>
+                <button type="submit" class="secondary outline">Close</button>
+            </form>
+            <p role="status"></p>
+            <iframe title="Asset review preview" allowfullscreen></iframe>
+        </article>
+    </dialog>
+    <script src="~/js/review-preview.js" asp-append-version="true" defer></script>
 }

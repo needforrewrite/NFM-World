@@ -11,6 +11,7 @@ const boot = document.getElementById('boot');
 const query = new URLSearchParams(location.search);
 const hash = (query.get('hash') ?? '').toLowerCase();
 const archive = query.get('archive');
+const reviewMode = query.get('review') === '1';
 const thumbnailMode = hash && query.get('thumbnail') === '1' && window.parent !== window;
 const editorMode = hash && query.get('preview') === 'stage' && query.get('thumbnail-editor') === '1'
     && query.has('archive') && window.parent !== window;
@@ -37,7 +38,9 @@ const assetUrl = (assetHash, archiveUrl) =>
 
 // The asset this page was opened for, requested before anything else. The game asks for it again
 // when it is ready (see the fetch bridge below) and takes this request over rather than repeating it.
-const early = archive ? { url: assetUrl(hash, archive), request: fetch(assetUrl(hash, archive)) } : null;
+const early = archive && !reviewMode
+    ? { url: assetUrl(hash, archive), request: fetch(assetUrl(hash, archive)) }
+    : null;
 if (early) early.request.catch(() => {});
 
 // Started before the runtime so its `stage-editor-ready` reaches the archive, which answers with
@@ -54,7 +57,7 @@ const runtimePromise = dotnet.create();
 async function requestDevice() {
     const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) return null;
-    const requiredFeatures = ['float32-filterable'].filter(f => adapter.features.has(f));
+    const requiredFeatures = ['float32-filterable', 'texture-compression-bc'].filter(f => adapter.features.has(f));
     return adapter.requestDevice({ requiredFeatures });
 }
 
@@ -71,6 +74,10 @@ if (!device) {
     fallBack('no WebGPU device');
     throw new Error('no WebGPU device');
 }
+
+const reviewSource = reviewMode
+    ? (await import('./review-preview.js')).receiveReviewPreview(archive, hash)
+    : null;
 
 // SDL's emscripten backend looks for the canvas by this name; emscripten_webgpu_get_device imports
 // the parked device with no future to wait on.
@@ -125,7 +132,11 @@ try {
     if (stageEditor) {
         const source = await stageEditor.source;
         if (!source) throw new Error('The Archive could not provide the stage file.');
-        program.SetThumbnailEditorSource(source);
+        program.SetPreviewSource(source, true);
+    } else if (reviewSource) {
+        const source = await reviewSource;
+        if (!source) throw new Error('Open this review preview from the moderation queue.');
+        program.SetPreviewSource(source, false);
     }
     program.SetPreview(query.get('preview'), hash, archive);
     program.Main();
@@ -142,7 +153,7 @@ boot.remove();
 // Only the parent may ask, and only with a well-formed request: the payload names an asset the src
 // could have named anyway, so a hostile embedder gains nothing it did not already have.
 addEventListener('message', event => {
-    if (editorMode || event.source === window || event.source !== window.parent) return;
+    if (editorMode || reviewMode || event.source === window || event.source !== window.parent) return;
     const data = event.data;
     if (!data || data.type !== 'preview' || typeof data.hash !== 'string') return;
     if (!/^[0-9a-f]{64}$/i.test(data.hash)) return;
@@ -160,7 +171,8 @@ addEventListener('message', event => {
 
 // The parent waits for this before sending anything: a message posted earlier would have arrived
 // before the listener above existed. The editor mode has its own handshake in stage-thumbnail-editor.js.
-if (!editorMode) window.parent.postMessage({ type: thumbnailMode ? 'thumbnail-ready' : 'ready' }, '*');
+if (!editorMode && !reviewMode)
+    window.parent.postMessage({ type: thumbnailMode ? 'thumbnail-ready' : 'ready' }, '*');
 
 // The canvas is laid out by CSS but its backing store is not; SDL's emscripten backend resizes it
 // from the size forwarded here.

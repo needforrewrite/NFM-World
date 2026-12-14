@@ -104,6 +104,8 @@ public abstract class BasePhase : IDisposable
         // Phases on the stack are kept alive; popped phases are queued for deferred disposal.
     }
 
+    internal virtual void ExitTo(BasePhase next) => Exit();
+
     /// <summary>
     /// Invoked when a key is pressed.
     /// </summary>

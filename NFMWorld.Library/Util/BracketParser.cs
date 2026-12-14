@@ -57,6 +57,70 @@ public static class BracketParser
         return n[..i];
     }
 
+    public static Color3 GetColor(ReadOnlySpan<char> line)
+    {
+        var rgb = GetColorNumbers(line, stackalloc int[3]);
+
+        return new Color3((short)rgb[0], (short)rgb[1], (short)rgb[2]);
+    }
+
+    public static Span<int> GetColorNumbers(ReadOnlySpan<char> line, Span<int> numbers)
+    {
+        var arguments = GetLineSlice(line);
+        var i = 0;
+
+        foreach (var range in arguments.Split(','))
+        {
+            if (i >= numbers.Length)
+                break;
+
+            var argument = arguments[range];
+
+            if (i < 3)
+            {
+                if (!TryParseColorChannel(argument, out var channel))
+                    throw new FormatException($"Invalid RGB channel '{argument.ToString()}'.");
+
+                numbers[i] = channel;
+            }
+            else
+            {
+                numbers[i] = int.Parse(argument, CultureInfo.InvariantCulture);
+            }
+
+            i++;
+        }
+
+        return numbers[..i];
+    }
+
+    public static bool TryParseColorChannel(ReadOnlySpan<char> value, out short channel)
+    {
+        var digits = value.Trim();
+        var negative = digits.StartsWith("-");
+        if (negative || digits.StartsWith("+"))
+            digits = digits[1..];
+
+        channel = 0;
+
+        foreach (var digit in digits)
+        {
+            if (digit is < '0' or > '9')
+            {
+                channel = 0;
+
+                return false;
+            }
+
+            channel = (short)Math.Min(channel * 10 + digit - '0', 255);
+        }
+
+        if (negative)
+            channel = 0;
+
+        return !digits.IsEmpty;
+    }
+
     public static string GetString(ReadOnlySpan<char> line)
     {
         return new string(GetLineSlice(line));

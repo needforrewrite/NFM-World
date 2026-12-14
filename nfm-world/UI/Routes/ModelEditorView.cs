@@ -10,6 +10,7 @@ using NFMWorldLibrary;
 using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
+using NFMWorldLibrary.Util;
 using SignalsDotnet;
 using static NFMWorld.UI.Components.EditorPalette;
 using static NFMWorld.UI.Components.EditorControls;
@@ -3347,9 +3348,9 @@ public sealed class ModelEditorView
             ),
             new HsbColorPicker(
                 () => new Color3(
-                    (short)RimChannel(_rimR),
-                    (short)RimChannel(_rimG),
-                    (short)RimChannel(_rimB)
+                    RimChannel(_rimR),
+                    RimChannel(_rimG),
+                    RimChannel(_rimB)
                 ),
                 color =>
                 {
@@ -3385,24 +3386,19 @@ public sealed class ModelEditorView
         ]
     );
 
-    private static double RimChannel(Signal<string> signal)
-        => int.TryParse(signal.Value, out var value) ? Math.Clamp(value, 0, 255) : 0;
+    private static short RimChannel(Signal<string> signal)
+        => BracketParser.TryParseColorChannel(signal.Value, out var value) ? value : (short)0;
 
     private Color RimSwatchColor()
-    {
-        static int Component(Signal<string> signal)
-            => int.TryParse(signal.Value, out var value) ? Math.Clamp(value, 0, 255) : 0;
-
-        return new Color(Component(_rimR), Component(_rimG), Component(_rimB));
-    }
+        => new((byte)RimChannel(_rimR), (byte)RimChannel(_rimG), (byte)RimChannel(_rimB));
 
     private void ApplyRims(bool live = false)
     {
         _rimApplyPending = false;
 
-        if (!int.TryParse(_rimR.Value, out var r)
-            || !int.TryParse(_rimG.Value, out var g)
-            || !int.TryParse(_rimB.Value, out var b)
+        if (!BracketParser.TryParseColorChannel(_rimR.Value, out var r)
+            || !BracketParser.TryParseColorChannel(_rimG.Value, out var g)
+            || !BracketParser.TryParseColorChannel(_rimB.Value, out var b)
             || !int.TryParse(_rimSize.Value, out var size)
             || !int.TryParse(_rimDepth.Value, out var depth))
         {

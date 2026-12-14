@@ -146,7 +146,10 @@ public class UiRenderer : IDisposable
                         children: _phaseRoot
                     ),
 #if !NFMW_PREVIEW
-                    Sx.Show(() => ArchiveBrowserOpen, () => _archiveBrowser.Value!.Build()),
+                    Sx.For(
+                        () => _archiveBrowser.Value is { } browser ? new[] { browser } : [],
+                        (browser, _) => browser.Build()
+                    ),
 #endif
                     GameSparker.MessageWindow.BuildUi(),
                     NFMWorld.UI.Components.LoadingOverlay.Build(

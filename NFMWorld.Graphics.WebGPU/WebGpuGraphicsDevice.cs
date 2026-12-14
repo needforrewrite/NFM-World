@@ -897,6 +897,8 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
     {
         if (desc.Width <= 0 || desc.Height <= 0)
             throw new ArgumentOutOfRangeException(nameof(desc), $"A {desc.Width}x{desc.Height} texture cannot be allocated.");
+        if (desc.Format.IsBlockCompressed() && !TextureCompressionBc)
+            throw new NotSupportedException("BC texture compression is unavailable on this WebGPU device.");
 
         var texture = new WebGpuTexture(this, desc.Width, desc.Height, desc.Format, desc.RenderTargetable, desc.MipMapped);
 

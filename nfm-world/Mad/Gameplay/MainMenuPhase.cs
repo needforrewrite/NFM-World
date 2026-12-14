@@ -168,6 +168,14 @@ public class MainMenuPhase : BaseStageRenderingPhase
         base.Enter();
     }
 
+    internal override void ExitTo(BasePhase next)
+    {
+        if (next is ArchivePreviewPhase)
+            ExitStage(keepMusicPlaying: true);
+        else
+            base.ExitTo(next);
+    }
+
     internal bool TryTakeLastPlayedRace(RacePhase race, bool enteringMenu)
     {
         if (SettingsMenu.MenuStage != MenuPreferences.LastPlayedStage

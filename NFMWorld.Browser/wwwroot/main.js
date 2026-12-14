@@ -7,6 +7,7 @@ const canvas = document.getElementById('canvas');
 const boot = document.getElementById('boot');
 const query = new URLSearchParams(location.search);
 const previewHash = query.get('hash') ?? '';
+const reviewMode = previewHash && query.get('review') === '1';
 const thumbnailMode = previewHash && query.get('thumbnail') === '1' && window.parent !== window;
 const editorMode = previewHash && query.get('preview') === 'stage' && query.get('thumbnail-editor') === '1'
     && query.has('archive') && window.parent !== window;
@@ -18,6 +19,9 @@ const editorMode = previewHash && query.get('preview') === 'stage' && query.get(
 const bootAssets = fetch('./data.boot.zip');
 const stageEditor = editorMode
     ? (await import('./stage-thumbnail-editor.js')).connectStageEditor(canvas, query.get('archive'), previewHash)
+    : null;
+const reviewSource = reviewMode
+    ? (await import('./review-preview.js')).receiveReviewPreview(query.get('archive'), previewHash)
     : null;
 
 boot.textContent = 'loading runtime…';
@@ -34,7 +38,7 @@ if (navigator.gpu) {
     try {
         const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
         if (adapter) {
-            const requiredFeatures = ['float32-filterable'].filter(f => adapter.features.has(f));
+            const requiredFeatures = ['float32-filterable', 'texture-compression-bc'].filter(f => adapter.features.has(f));
             webgpu = await adapter.requestDevice({ requiredFeatures });
         }
     } catch (e) {
@@ -172,7 +176,11 @@ try {
     if (stageEditor) {
         const source = await stageEditor.source;
         if (!source) throw new Error('The Archive could not provide the stage file.');
-        exports.NFMWorld.Browser.Program.SetThumbnailEditorSource(source);
+        exports.NFMWorld.Browser.Program.SetPreviewSource(source, true);
+    } else if (reviewSource) {
+        const source = await reviewSource;
+        if (!source) throw new Error('Open this review preview from the moderation queue.');
+        exports.NFMWorld.Browser.Program.SetPreviewSource(source, false);
     }
     exports.NFMWorld.Browser.Program.SetPreview(
         query.get('preview'), previewHash, query.get('archive')
@@ -195,7 +203,7 @@ boot.remove();
 // and only with a well-formed request - the payload names an asset the src could have named anyway,
 // so a hostile embedder gains nothing it did not already have.
 addEventListener('message', event => {
-    if (stageEditor || event.source === window || event.source !== window.parent) return;
+    if (stageEditor || reviewMode || event.source === window || event.source !== window.parent) return;
     const data = event.data;
     if (!data || data.type !== 'preview' || typeof data.hash !== 'string') return;
     if (!/^[0-9a-f]{64}$/i.test(data.hash)) return;
@@ -213,7 +221,7 @@ addEventListener('message', event => {
 
 // The parent waits for this before sending anything: a message posted earlier would have arrived
 // before the listener above existed.
-if (previewHash && !stageEditor) window.parent.postMessage({
+if (previewHash && !stageEditor && !reviewMode) window.parent.postMessage({
     type: thumbnailMode ? 'thumbnail-ready' : 'ready'
 }, '*');
 

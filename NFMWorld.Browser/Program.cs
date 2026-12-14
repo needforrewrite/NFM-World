@@ -141,13 +141,18 @@ public static partial class Program
     /// </summary>
     private static NFMWorld.Gameplay.ArchivePreviewRequest? _preview;
     private static bool _thumbnailMode;
-    private static byte[]? _thumbnailEditorSource;
+    private static byte[]? _previewSource;
+    private static bool _thumbnailEditor;
 
     [JSExport]
     public static void SetThumbnailMode(bool enabled) => _thumbnailMode = enabled;
 
     [JSExport]
-    public static void SetThumbnailEditorSource(byte[] source) => _thumbnailEditorSource = source;
+    public static void SetPreviewSource(byte[] source, bool thumbnailEditor)
+    {
+        _previewSource = source;
+        _thumbnailEditor = thumbnailEditor;
+    }
 
     /// <summary>
     /// Boots into the menu's attract shots with no way to advance (the archive landing page's hero).
@@ -341,9 +346,9 @@ public static partial class Program
                 _game.LoadContent();
             else
             {
-                var source = _thumbnailEditorSource;
-                _thumbnailEditorSource = null;
-                _game.LoadContentPreview(_preview with { ThumbnailEditorSource = source });
+                var source = _previewSource;
+                _previewSource = null;
+                _game.LoadContentPreview(_preview with { Source = source, ThumbnailEditor = _thumbnailEditor });
             }
 
             Step("booted");

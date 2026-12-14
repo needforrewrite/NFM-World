@@ -47,13 +47,19 @@ public abstract class BaseStageRenderingPhase : BasePhase
     public string? StageName;
 
     // please don't pass null stage names except for stage select
-    protected BaseStageRenderingPhase(string? stageName = null, BaseStageRenderingPhase? stageSource = null)
+    protected BaseStageRenderingPhase(
+        string? stageName = null,
+        BaseStageRenderingPhase? stageSource = null,
+        StageLoader? stageData = null
+    )
     {
         StageName = stageName;
 
         // Re-entering an overlay resumes the same stage and pending loads.
         if (stageSource != null)
             TakeStageFrom(stageSource, takeMusic: stageSource is not StageSelectionPhase);
+        else if (StageName != null && stageData != null)
+            BeginStageLoad(StageName, stageData: stageData);
         else if (StageName != null)
             LoadStage(StageName);
     }

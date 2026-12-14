@@ -35,7 +35,7 @@ public class StageSelectPhase : StageSelectionPhase
     private CancellationTokenSource? _onlineCancellation;
     private int _onlineGeneration;
 
-    public StageSelectPhase(bool freePlay = false) : base()
+    public StageSelectPhase(bool freePlay = false, Action? back = null) : base()
     {
         if (freePlay)
         {
@@ -48,7 +48,7 @@ public class StageSelectPhase : StageSelectionPhase
             StageSelected: SelectStage,
             SearchChanged: OnSearchChanged,
             Confirm: Confirm,
-            Back: GameSparker.ReturnToMainMenu,
+            Back: back ?? GameSparker.ReturnToMainMenu,
             SourceSelected: SetOnlineSource,
             OnlineSearch: query => _ = LoadSavedStagesAsync(query),
             BrowseArchive: () => ArchiveBrowser.Open(

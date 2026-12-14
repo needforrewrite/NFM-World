@@ -50,6 +50,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
 
     public readonly BaseGamemodeFactory Gamemode;
     public readonly IReadOnlyList<ClientSidePlayerInfo> Players;
+    internal bool RememberStage { get; init; } = true;
 
     private readonly IRaceHost _host;
     private bool _raceDisposed;
@@ -957,7 +958,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     {
         base.Enter();
         var player = Players.FirstOrDefault(p => p.IsClientPlayer);
-        if (player != null)
+        if (RememberStage && player != null)
             MenuHistory.Remember(stage: StageName);
     }
 
