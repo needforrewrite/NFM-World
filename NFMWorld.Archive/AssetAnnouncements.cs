@@ -59,7 +59,7 @@ public sealed class AssetAnnouncements(
                     new { name = "Type", value = KindLabel(asset.Type), inline = true },
                     new { name = "Uploaded by", value = asset.Owner?.Username ?? "unknown", inline = true }
                 },
-                ["thumbnail"] = new { url = ThumbnailUrl(asset) },
+                ["image"] = new { url = ImageUrl(asset) },
                 ["footer"] = new { text = "NFM World Archive" },
                 ["timestamp"] = published.ToString("O")
             };
@@ -127,7 +127,9 @@ public sealed class AssetAnnouncements(
         return configured.TrimEnd('/');
     }
 
-    private string ThumbnailUrl(Asset asset)
+    // The same image the asset page serves as its OpenGraph image, sent as the embed's large
+    // image rather than its small thumbnail.
+    private string ImageUrl(Asset asset)
     {
         var site = SiteUrl();
         var thumbnail = thumbnails.Url(asset);
