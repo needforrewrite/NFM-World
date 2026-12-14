@@ -116,12 +116,14 @@ async function loadPersistedWrites() {
 }
 
 globalThis.__nfmwPersistFile = (path, bytes) => {
+    if (thumbnailMode) return;
     saveDb().then((db) => {
         db.transaction('files', 'readwrite').objectStore('files').put({ path, bytes: new Uint8Array(bytes) });
     }).catch((e) => console.warn('[nfmw] could not persist', path, e));
 };
 
 globalThis.__nfmwDeletePersistedFile = (path) => {
+    if (thumbnailMode) return;
     saveDb().then((db) => {
         db.transaction('files', 'readwrite').objectStore('files').delete(path);
     }).catch((e) => console.warn('[nfmw] could not delete persisted', path, e));
@@ -155,9 +157,11 @@ if (!assets.ok) {
 const musicUrl = new URL('./data.music.zip', document.baseURI).toString();
 exports.NFMWorld.Browser.Program.MountAssets(new Uint8Array(await assets.arrayBuffer()), musicUrl);
 
-// Previous sessions' saves, back into the write root before anything reads config.
-for (const [path, bytes] of await loadPersistedWrites())
-    exports.NFMWorld.Browser.Program.RestoreWriteFile(path, bytes);
+// IndexedDB can stall under the thumbnail worker's about:blank parent.
+if (!thumbnailMode) {
+    for (const [path, bytes] of await loadPersistedWrites())
+        exports.NFMWorld.Browser.Program.RestoreWriteFile(path, bytes);
+}
 
 boot.textContent = 'starting…';
 
