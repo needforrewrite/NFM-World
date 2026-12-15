@@ -54,3 +54,25 @@ default `VoiceDevice`); it maps to SDL_AUDIO_DEVICE_DEFAULT_RECORDING = 0xFFFFFF
 0xFFFFFFFF is the default PLAYBACK device — opening it as a capture stream fires the
 callback but delivers zero bytes (verified by probe). Do not "fix" the constant to
 uint.MaxValue.
+
+Provider switch: voice codec now uses uwx/Opus.net (`Opus/` submodule +
+ProjectReference to `Opus/src/Opus/Opus.csproj`, same fallback pattern as Rnnoise
+because the Opus.Net NuGet was not yet published) instead of the third-party `libopus`
+package and the hand-written P/Invoke/resolver, both deleted. Opus.Net's own resolver
+maps `opus` to `__Internal` on wasm; the browser head links
+`Opus/artifacts/native/browser-wasm/native/libopus.a` via NativeFileReference when
+built (needs an Emscripten toolchain; absent locally, so browser currently falls back
+to Concentus). Desktop natives are built by `Opus/scripts/build-native.*` per RID and
+copied flat by the exe head like rnnoise. Swap ProjectReference for the Opus.Net
+PackageReference once published, then the head copy items and browser NativeFileReference
+can be deleted (package targets handle both).
+
+Both codecs are NuGet packages now (submodules removed): `Rnnoise` 0.0.0-ci.7 and
+`OpusCodec` 0.0.0-ci.10 (the Opus.Net id was taken; assembly/namespace stay 'Opus').
+Package `runtimes/{rid}/native` assets load via deps.json probing in dev/test and
+publish normally; their buildTransitive targets add the browser-wasm/wasi-wasm
+NativeFileReference, so the hand-written head copy items (exe Content, browser
+NativeFileReference, test flat copies) were deleted. The exe's single-file exclusion
+still lists rnnoise/opus/libopus filenames - harmless if the assets bundle instead.
+Local nuget-cache-only 0.1.0 folders exist but are NOT published; pins are the ci
+versions above.

@@ -14,7 +14,8 @@
         <PackageReference Include="MSTest.TestAdapter" Version="4.5.3" />
         <PackageReference Include="MSTest.TestFramework" Version="4.5.3" />
         <PackageReference Include="Concentus.Oggfile" Version="1.0.7" />
-        <PackageReference Include="libopus" Version="1.6.1.4" />
+        <PackageReference Include="OpusCodec" Version="0.0.0-ci.10" />
+
     </ItemGroup>
 
     <ItemGroup>

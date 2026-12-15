@@ -93,10 +93,4 @@
          and not the referenced library's output. -->
     <Import Project="..\Plugin.Plugins.targets"/>
     <Import Project="..\BuildMetadata.targets"/>
-    <ItemGroup>
-        <Content Include="..\Rnnoise\artifacts\native\$(RuntimeIdentifier)\native\rnnoise.dll" Link="rnnoise.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="'$(RuntimeIdentifier)' != '' and Exists('..\Rnnoise\artifacts\native\$(RuntimeIdentifier)\native\rnnoise.dll')" />
-        <Content Include="..\Rnnoise\artifacts\native\$(RuntimeIdentifier)\native\librnnoise.dylib" Link="librnnoise.dylib" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="'$(RuntimeIdentifier)' != '' and Exists('..\Rnnoise\artifacts\native\$(RuntimeIdentifier)\native\librnnoise.dylib')" />
-        <Content Include="..\Rnnoise\artifacts\native\$(RuntimeIdentifier)\native\librnnoise.so" Link="librnnoise.so" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="'$(RuntimeIdentifier)' != '' and Exists('..\Rnnoise\artifacts\native\$(RuntimeIdentifier)\native\librnnoise.so')" />
-        <Content Include="..\Rnnoise\artifacts\native\win-x64\native\rnnoise.dll" Link="rnnoise.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="'$(RuntimeIdentifier)' == '' and Exists('..\Rnnoise\artifacts\native\win-x64\native\rnnoise.dll')" />
-    </ItemGroup>
 </Project>
