@@ -213,6 +213,27 @@ does.
 |Menu enabled state|is recomputed every frame while open (`GameTick`), so it tracks typing and selection. A disabled row still swallows the press|
 |Right-click keeps the selection|the caret only moves when nothing is selected, so Cut/Copy act on what the user had, and Paste lands at the click point otherwise|
 
+### Emoji in chat (Twemoji)
+
+Rendered chat lines (lobby room/match chat, race chat, sender names) go through `EmojiText.Build`
+(`nfm-world/UI/Components/EmojiText.cs`): `EmojiSegmenter` splits the string into text runs and emoji
+grapheme clusters (graphemes plus a merge pass for ZWJ, skin tones, keycaps, tags and regional-indicator
+pairs; a bare © stays text, ©️ is emoji). Emoji become inline Twemoji images (1.25em) in a wrapping
+row of word tokens; plain text keeps the single wrapping `Sx.Text` it had before. Word tokens carry their
+space as `marginRight` because the text layout trims a trailing space per element.
+
+|Gotcha|Rule|
+|---|---|
+|Artwork is fetched, not shipped|`EmojiImages` downloads the pinned `@17.0.3` PNGs from jsDelivr at 72x72 (the URL scheme twemoji.js uses) and caches per grapheme in memory; offline or a 404 on both spellings leaves the original text. Attribution for the CC-BY graphics lives in `data/images/emoji/CREDITS.txt`|
+|File names|code points as unpadded lowercase hex joined with '-'; the first candidate drops only a trailing U+FE0F (and a U+FE0F before U+20E3), the second drops every U+FE0F — some assets keep a mid-sequence U+FE0F (`2764-fe0f-200d-1f525`), others do not (`1f441-200d-1f5e8`)|
+|Load completion marshals to the game thread|bytes decode via `G.LoadImage` only after `await LoadingWork.NextFrame`, like the archive thumbnails; the per-grapheme signal then swaps placeholder → image (or → text if missing)|
+|Inputs render emoji too|chat `TextInput`s set `InlineImageSegments` (`EmojiText.AttachToInput`): the framework lays out `InlineImageNode` leaves at a reserved size and swaps the Twemoji in when `EmojiImages.Loaded` fires `RefreshInlineImages`. Caret/selection math in `TextInput` and the scissor-clipped `InputText` already work in laid-out pixels, so image widths (not glyph widths) drive them — see the `InlineSize` branches in `ComplexTextMetrics`/`TextInput`. A `Size == default` segment is plain text|
+|Shortcodes convert on send|`:smile:` and `::tada::` in either chat input become unicode emoji via `EmojiShortcodes.Convert` (gemoji alias table, generated into `EmojiShortcodeData.cs`) in the send paths only — the draft keeps the code while typing, like Discord. Unknown codes and ordinary colons pass through|
+|Custom smilies|the 87 codes from the supplied smilies pack (`data/images/smilies/`, alt text is the code: `:D`, `:shock:`, `xd`, `¬_¬`, ...) segment like emoji in both display and inputs — longest match at word boundaries only, so `a:)b` and `boxd` stay text. `SmilieData.CodeToFile` is the map; a smilie code is exempt from gemoji shortcode conversion or `:cat:` would become the unicode cat. GIFs decode with the hand-written `GifDecoder` (disposal handling, delay 0 = 100ms) into an `IAnimatedImage`; the two draw sites (`Text` inline images, `Image`) resolve `FrameAt(TickCount64)` per frame. Box size keeps the image aspect (height 1.25em)|
+|Premultiplied alpha|the 2D batch blends premultiplied (`AlphaBlend` = ONE, ONE_MINUS_SRC_ALPHA) but stb/GIF decode to straight alpha, so a transparent pixel's RGB adds straight into the framebuffer — twemoji's palette index 0 is green (71,112,76), which showed as a green box. `EmojiImages.Premultiply` runs on every emoji/smilie decode (zeroing RGB at alpha 0). `TextureLoader` has the same mismatch for any PNG whose transparent RGB is not black; fix there only with a visual check of its other callers|
+|Long words in emoji lines|word tokens `flexShrink: 1` with a character-break style overlay, so a token wider than the pane shrinks and wraps inside itself instead of overflowing the row (the harness fixtures carry 68- and 200-char tokens to prove it)|
+|`EmojiSegmenterTests`/`EmojiShortcodeTests`/`GifDecoderTests` pin segmentation, asset naming, conversion and GIF compositing/animation timing; harness views `lobby-room` and `race-chat` show it (emoji arrive a few frames in, so capture late steps; `race-chat` types an emoji into its input)||
+
 ## Fine-Grained Reactive UI (Sx)
 
 SolidJS-style: signals, per-slot effects, **no vnode and no diffing**. Backed by `SignalsDotnet`.

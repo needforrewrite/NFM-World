@@ -249,6 +249,27 @@ public class Text : Component, IRichTextContainer, IReceivesTextInvalidation
             int x = (int)(basePosition.X + (element.Position.X));
             int y = (int)(basePosition.Y + (element.Position.Y) + yOff);
 
+            if (element.InlineSize != default)
+            {
+                // y is the text baseline: the image sits on it, dropping a fifth of
+                // its height below for the descent. A null image is a pending load
+                // reserving its space.
+                if (element.InlineImage is { } inlineImage)
+                {
+                    if (inlineImage is IAnimatedImage animated)
+                        inlineImage = animated.FrameAt(System.Environment.TickCount64);
+                    G.DrawImage(
+                        inlineImage,
+                        x,
+                        (int)(y - element.Size.Y * 0.8f),
+                        (int)element.Size.X,
+                        (int)element.Size.Y
+                    );
+                }
+
+                continue;
+            }
+
             G.SetColor(element.Foreground ?? resolved.ForegroundColor!.Value);
 
             if ((element.Stroke ?? resolved.StrokeColor) is { } stroke)

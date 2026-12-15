@@ -44,6 +44,12 @@
         <Compile Include="..\nfm-world\UI\Hud\RadarPolygonIndex.cs" Link="RadarPolygonIndex.cs"/>
         <Compile Include="..\nfm-world\UI\Hud\RadarPolygons.cs" Link="RadarPolygons.cs"/>
         <Compile Include="..\nfm-world\UI\ViewModels\RaceChatState.cs" Link="RaceChatState.cs"/>
+        <Compile Include="..\nfm-world\UI\Components\EmojiSegmenter.cs" Link="EmojiSegmenter.cs"/>
+        <Compile Include="..\nfm-world\UI\Components\EmojiShortcodes.cs" Link="EmojiShortcodes.cs"/>
+        <Compile Include="..\nfm-world\UI\Components\EmojiShortcodeData.cs" Link="EmojiShortcodeData.cs"/>
+        <Compile Include="..\nfm-world\UI\Components\SmilieData.cs" Link="SmilieData.cs"/>
+        <Compile Include="..\nfm-world\Util\GifDecoder.cs" Link="GifDecoder.cs"/>
+        
         <Compile Include="..\nfm-world\UI\ViewModels\RaceFinishState.cs" Link="RaceFinishState.cs"/>
         <Compile Include="..\nfm-world\Mad\Gameplay\LobbyStageSelection.cs" Link="LobbyStageSelection.cs"/>
         <Compile Include="..\nfm-world\UI\Components\Button.cs" Link="Button.cs"/>

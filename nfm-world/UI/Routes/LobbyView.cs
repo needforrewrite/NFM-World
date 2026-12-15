@@ -2447,42 +2447,47 @@ public static class LobbyView
                 ),
                 Sx.Show(
                     canSend,
-                    () => Sx.View(
+                    () =>
+                    {
+                        var input = Sx.TextInput(
+                            style: () => Sx.Styles(
+                                width: 100.Percent(),
+                                minHeight: 30,
+                                paddingTop: 6,
+                                paddingBottom: 6,
+                                paddingLeft: 8,
+                                paddingRight: 8,
+                                backgroundColor: FieldFill,
+                                borderTop: 1,
+                                borderBottom: 1,
+                                borderLeft: 1,
+                                borderRight: 1,
+                                borderColor: Border,
+                                borderRadius: 6
+                            ),
+                            text: () => ChatInput.Value,
+                            onchange: value => ChatInput.Value = value,
+                            placeholder: () => "Message...",
+                            onsubmit: _ => Send(actions)
+                        );
+                        EmojiText.AttachToInput(input, () => input.TextStyles.Resolved.FontSize ?? 12);
+
+                        return Sx.View(
                         // A row stretches its children by default, which made the button as tall
                         // as the input; centring keeps it beside the field instead.
-                        style: () => Sx.Styles(
-                            flexDirection: FlexDirection.Row,
-                            gapColumn: 6,
-                            flexShrink: 0,
-                            alignItems: Align.Center
-                        ),
-                        children:
+                            style: () => Sx.Styles(
+                                flexDirection: FlexDirection.Row,
+                                gapColumn: 6,
+                                flexShrink: 0,
+                                alignItems: Align.Center
+                            ),
+                            children:
                         [
                             Sx.View(
                                 style: () => Sx.Styles(flexGrow: 1, flexShrink: 1),
                                 children:
                                 [
-                                    Sx.TextInput(
-                                        style: () => Sx.Styles(
-                                            width: 100.Percent(),
-                                            minHeight: 30,
-                                            paddingTop: 6,
-                                            paddingBottom: 6,
-                                            paddingLeft: 8,
-                                            paddingRight: 8,
-                                            backgroundColor: FieldFill,
-                                            borderTop: 1,
-                                            borderBottom: 1,
-                                            borderLeft: 1,
-                                            borderRight: 1,
-                                            borderColor: Border,
-                                            borderRadius: 6
-                                        ),
-                                        text: () => ChatInput.Value,
-                                        onchange: value => ChatInput.Value = value,
-                                        placeholder: () => "Message...",
-                                        onsubmit: _ => Send(actions)
-                                    )
+                                    input
                                 ]
                             ),
                             ActionButton(
@@ -2493,7 +2498,8 @@ public static class LobbyView
                                 name: () => "Lobby chat send"
                             )
                         ]
-                    )
+                        );
+                    }
                 )
             ]
         );
@@ -2509,23 +2515,23 @@ public static class LobbyView
             ),
             children:
             [
-                Sx.Text(
-                    style: () => Sx.WrappingText(
+                EmojiText.Build(
+                    line.Sender,
+                    () => Sx.WrappingText(
                         fontSize: 11,
                         fontStyle: FontStyle.Bold,
                         foregroundColor: line.IsSystem ? Theme.MenuDim : line.Color
                     ),
-                    layout: () => Sx.Styles(width: 100.Percent()),
-                    text: () => line.Sender
+                    () => Sx.Styles(width: 100.Percent())
                 ),
                 // Word-wrap: a long message ran out of the column and off the right edge.
-                Sx.Text(
-                    style: () => Sx.WrappingText(
+                EmojiText.Build(
+                    line.Message,
+                    () => Sx.WrappingText(
                         fontSize: 12,
                         foregroundColor: line.IsSystem ? Theme.MenuDim : TextBlue
                     ),
-                    layout: () => Sx.Styles(width: 100.Percent()),
-                    text: () => line.Message
+                    () => Sx.Styles(width: 100.Percent())
                 )
             ]
         );
@@ -2537,7 +2543,7 @@ public static class LobbyView
         if (message.Trim().Length == 0)
             return;
         ChatInput.Value = "";
-        actions.SendChat(message);
+        actions.SendChat(EmojiShortcodes.Convert(message));
     }
 
     // ── Shared pieces ──────────────────────────────────────────────
