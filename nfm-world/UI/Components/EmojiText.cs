@@ -158,7 +158,7 @@ internal static class EmojiImages
             try
             {
                 var file = SmilieData.CodeToFile[code];
-                var bytes = NFMWorldLibrary.TheVFS.VFS.ReadAllBytes("data/images/smilies/" + file);
+                var bytes = await NFMWorldLibrary.TheVFS.VFS.ReadAllBytesAsync("data/images/smilies/" + file);
                 await LoadingWork.NextFrame;
                 var image = file.EndsWith(".gif", StringComparison.OrdinalIgnoreCase)
                     ? DecodeGif(bytes)

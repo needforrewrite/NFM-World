@@ -1569,6 +1569,16 @@ both Windows (`C:\...`) and Unix (`/...`) absolute override; normalization conve
 **Rules:** always normalize `\` to `/` in game and test code; replicate `Path.Combine`'s absolute-path semantics
 exactly. Never read files with `System.IO` directly — the browser's MEMFS has nothing in it.
 
+**Async:** the game-facing `VirtualFS` (`NFMWorld.PhysicsFS`, `TheVFS.VFS`) has `ReadAllBytesAsync` /
+`ReadAllTextAsync` / `ReadAllLinesAsync` / `WriteAllBytesAtomicAsync` (all with `CancellationToken`) on top of the
+existing `OpenReadAsync`, which is the only path that can serve the network mounts (`FetchFileSystem` refuses the
+synchronous read where it must). Use them from async code (smilie loading, content preparation) instead of blocking
+sync reads on a continuation thread; genuinely synchronous loaders (stage/car parsing on the game thread) keep the
+sync forms. The async methods cannot take `out` parameters, hence tuple results where needed. `ContentCache.PrepareAsync`
+publishes and re-reads prepared assets with async file IO for the same reason. In `Maxine.VFS`, the base
+`ReadAllBytesAsync`/`ReadAllLinesAsync` now go through `OpenReadAsync` (they used to call the sync `OpenRead`, which
+for `HttpFileSystem` is a sync-over-async block).
+
 ---
 
 ## FixedMath / Fixed-Point Math
