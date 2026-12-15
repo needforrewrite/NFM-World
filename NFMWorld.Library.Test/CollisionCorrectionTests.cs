@@ -446,7 +446,7 @@ public class CollisionCorrectionTests
     [DataRow(80, 300, false)]
     [DataRow(181, 5, false)]
     [DataRow(80, 5, true)]
-    public void MatchedImpulse_CorrectsOnlyRecentTranslationOnce(int age, int error, bool repaired)
+    public void MatchedImpulse_CorrectsRecentWheelsOnce(int age, int error, bool repaired)
     {
         var stage = CreateStage();
         var (heavy, light) = OverlappingPair(false);
@@ -456,11 +456,17 @@ public class CollisionCorrectionTests
         var victim = CarFrame.Create(light);
         Tick(mode.Physics, 2);
 
-        var initial = light.CarPhysics.SummedWheelVelocity;
+        var initial = Snapshot(light);
         var damage = light.CarPhysics.DamagePoints;
         Assert.IsTrue(light.CarPhysics.ApplyHistoricalCollisionDelta(light, heavy, victim, attacker, false, stage));
-        var impulse = (light.CarPhysics.SummedWheelVelocity - initial) * Fixed64.Quarter;
-        Assert.AreNotEqual(Fixed64.Zero, impulse.Z);
+        var impulse = new PhysicsController.WheelImpulse();
+
+        for (var i = 0; i < 4; i++)
+        {
+            impulse.X[i] = light.CarPhysics.Scx[i] - initial.Scx[i];
+            impulse.Z[i] = light.CarPhysics.Scz[i] - initial.Scz[i] - error;
+        }
+
         var ledger = new CollisionLedger();
         var report = new C2S_CollisionReport { PlayerId = LocalId, OtherId = OtherId, ServerTimeMs = 1000 };
         ledger.Record(
@@ -468,7 +474,7 @@ public class CollisionCorrectionTests
             new(
                 light.CarPhysics.DamagePoints - damage,
                 light.CarPhysics.RepairRevision,
-                (impulse.X, impulse.Z - error)
+                impulse
             )
         );
         var result = new NFMWorldLibrary.Multiplayer.Packets.S2C.S2C_CollisionResolution
@@ -501,6 +507,107 @@ public class CollisionCorrectionTests
             checkedPass = true;
         };
         mode.Physics.GameTick();
+        Assert.IsTrue(checkedPass);
+    }
+
+    [TestMethod]
+    public void EqualMeanWithWrongWheelDistribution_CorrectsYawWithoutTranslationOrLift()
+    {
+        var stage = CreateStage();
+        var (heavy, light) = OverlappingPair(false);
+        var attacker = CarFrame.Create(heavy);
+        var victim = CarFrame.Create(light);
+        var p = light.CarPhysics;
+        Assert.IsTrue(p.ApplyHistoricalCollisionDelta(light, heavy, victim, attacker, false, stage));
+        var predicted = PhysicsController.WheelImpulse.Since(p, victim.WheelVelocities.Scx, victim.WheelVelocities.Scz);
+        predicted.Z[0] += 10;
+        predicted.Z[1] -= 10;
+        predicted.X[2] -= 4;
+        predicted.X[3] += 4;
+        var damage = p.DamagePoints;
+        SentinelVelocities(light, 10);
+        var before = Snapshot(light);
+        var total = p.SummedWheelVelocity;
+        Assert.IsTrue(
+            p.ApplyHistoricalCollisionDelta(
+                light,
+                heavy,
+                victim,
+                attacker,
+                false,
+                stage,
+                new PhysicsController.PredictedImpact(damage, p.RepairRevision, predicted)
+            )
+        );
+        Assert.AreEqual(before.Scz[0] - 10, p.Scz[0]);
+        Assert.AreEqual(before.Scz[1] + 10, p.Scz[1]);
+        Assert.AreEqual(before.Scx[2] + 4, p.Scx[2]);
+        Assert.AreEqual(before.Scx[3] - 4, p.Scx[3]);
+        Assert.AreEqual(total, p.SummedWheelVelocity);
+        CollectionAssert.AreEqual(before.Scy, Snapshot(light).Scy);
+        Assert.AreEqual(damage, p.DamagePoints);
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(67)]
+    public void PhantomImpact_ReversesPredictedDamageAndWheelImpulse(int existingDamage)
+    {
+        var stage = CreateStage();
+        var (heavy, light) = OverlappingPair(false);
+        var mode = new CorrectionGamemode(stage) { SuppressRemoteSimulation = true };
+        AttachPair(mode, heavy, light, false);
+        var localFrame = CarFrame.Create(light);
+        var remoteFrame = CarFrame.Create(heavy);
+        remoteFrame.CarPosition.Z += 8000;
+
+        var p = light.CarPhysics;
+        p.DamagePoints = existingDamage + 557;
+        p.LastDamageFrom = heavy.CarPhysics.Im;
+        var rejected = new PhysicsController.WheelImpulse();
+
+        for (var i = 0; i < 4; i++)
+        {
+            rejected.X[i] = 10 + i;
+            rejected.Z[i] = 20 + i;
+        }
+
+        var prediction = new PhysicsController.PredictedImpact(
+            557,
+            p.RepairRevision,
+            rejected
+        ) { CreditBefore = existingDamage == 0 ? -1 : heavy.CarPhysics.Im };
+        var checkedPass = false;
+        mode.BeforeCollisionPass = () =>
+        {
+            var before = Snapshot(light);
+            Assert.IsTrue(
+                p.ApplyHistoricalCollisionDelta(
+                    light,
+                    heavy,
+                    localFrame,
+                    remoteFrame,
+                    false,
+                    stage,
+                    prediction
+                )
+            );
+            Assert.AreEqual(existingDamage, p.DamagePoints);
+            Assert.AreEqual(
+                existingDamage == 0 ? -1 : heavy.CarPhysics.Im,
+                p.LastDamageFrom
+            );
+
+            for (var i = 0; i < 4; i++)
+            {
+                Assert.AreEqual(before.Scx[i] - rejected.X[i], p.Scx[i]);
+                Assert.AreEqual(before.Scz[i] - rejected.Z[i], p.Scz[i]);
+            }
+
+            CollectionAssert.AreEqual(before.Scy, Snapshot(light).Scy);
+            checkedPass = true;
+        };
+        Tick(mode.Physics, 3);
         Assert.IsTrue(checkedPass);
     }
 

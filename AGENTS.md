@@ -1488,13 +1488,25 @@ palette). One lobby; whether a race is rated is chosen per race, not by a menu p
   when the local car takes no recoil damage. The GM
   matches reports one-to-one within 48 ms and returns validated impact frames to both owners.
   Matched hits replace just that hit's predicted damage without repeating the shove or effects.
-  Within 180 ms, a correction also adds the difference in mean horizontal wheel impulse, capped
-  to one contact interval's grip. It never rewinds the car or reapplies lift or rotation.
-  Repairs invalidate earlier predictions. A missed impulse gets the full response.
-  `dotnet run --project tools/LagPredictionBenchmark` compares singleplayer, damage-only and
-  impulse correction with identical per-tick delays and losses (`-- --quick` for 79 ms only).
+  Within 180 ms, a correction also adds the horizontal impulse difference at each wheel. The
+  mean gets priority within one contact interval's grip; wheel differences can correct spin
+  without adding a second shove. No rewind or repeated lift. Repairs invalidate earlier
+  predictions. A missed impulse gets the full response. Contact projects each wheel's speed
+  independently when the last two frames show steady acceleration: the struck axle can be
+  slowing while the other accelerates. The predicted car turns from its post-hit wheel speeds
+  until a newer owner frame takes over. While grounded it pulls those wheels toward the
+  owner's rolling speed at grip rate; an airborne or lifted car keeps them. When a confirmed
+  report replays no contact, its predicted damage and horizontal wheel impulses are removed
+  instead of left on the car.
+  `dotnet run --project tools/LagPredictionBenchmark` compares singleplayer, damage-only,
+  mean impulse, per-wheel impulse, wheel speed projection and impact yaw with identical delays
+  and losses (`-- --quick` for 79 ms only). `-- --scenario OffsetRear --seed 23 --trace`
+  writes per-pass wheel pairs (car A:B), signed momenta, heading, velocity and damage to stderr;
+  `-- --every-tick` adds non-pass ticks, and `-- --events` logs collision reports and apply outcomes.
   CSV reports both cars' mean horizontal position and velocity error in the first second after
-  singleplayer contact, victim damage at tick 250, presentation error and lap outcomes.
+  singleplayer contact, victim damage at tick 250, signed damage bias, outstanding local
+  prediction reports/damage and damage excluding them, presentation error and lap outcomes.
+  Summary means distinguish absolute damage error from signed bias and settled damage.
   Delay is end-to-end in 63 Hz ticks; -1 means 3–7 ticks with 2% state loss.
   The client deduplicates by encounter ID and local report before applying the historical
   impulse and damage at the next collision pass. Movement is still client-authoritative: these

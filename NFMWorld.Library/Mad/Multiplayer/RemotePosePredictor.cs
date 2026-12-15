@@ -1,6 +1,7 @@
 using Maxine.Extensions.Collections;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Multiplayer;
+using NFMWorldLibrary.Util;
 
 namespace NFMWorldLibrary;
 
@@ -74,6 +75,7 @@ public readonly struct RemotePoseSnapshot
     public readonly TimeSpan LocalReceivedAt;
     public readonly TimeSpan CaptureAge;
     internal (fix64 X, fix64 Z)? HorizontalVelocity { get; private init; }
+    internal (SafeInlineArray4<fix64> X, SafeInlineArray4<fix64> Z) Wheels { get; private init; }
 
     public RemotePoseSnapshot(
         RemotePose pose,
@@ -114,7 +116,8 @@ public readonly struct RemotePoseSnapshot
 
         return new RemotePoseSnapshot(RemotePose.FromCarFrame(frame), remoteTimestamp, localReceivedAt, captureAge)
         {
-            HorizontalVelocity = (x * scale, z * scale)
+            HorizontalVelocity = (x * scale, z * scale),
+            Wheels = (frame.WheelVelocities.Scx, frame.WheelVelocities.Scz)
         };
     }
 }
@@ -212,7 +215,12 @@ public sealed class RemotePosePredictor
     private long _interpolationDelayTicks;
     private (fix64 X, fix64 Z)? _horizontalVelocity;
     private (fix64 X, fix64 Z) _velocityStep;
+    private (SafeInlineArray4<fix64> X, SafeInlineArray4<fix64> Z) _lastWheels, _previousWheels;
+    private fix64 _wheelInterval;
     private long _horizonTicks;
+
+    internal bool PredictWheelSpeeds { get; init; } = true;
+    internal bool PredictImpactYaw { get; init; } = true;
 
     private static readonly fix64 WheelRate = (fix64)Physics.OriginalTps;
     private static readonly fix64 TickRate = (fix64)Physics.TargetTps;
@@ -251,6 +259,10 @@ public sealed class RemotePosePredictor
         public RemotePose Origin;
         public SafeInlineArray4<fix64> X, Z;
         public f64Vector3 Velocity;
+        public fix64 YawStep;
+        public fix64 TargetX, TargetZ;
+        public fix64 TractionStep;
+        public bool Grounded;
     }
 
     private Impact _impact;
@@ -260,15 +272,32 @@ public sealed class RemotePosePredictor
     {
         if (_hasImpact)
         {
-            x = _impact.X;
-            z = _impact.Z;
+            var elapsed = Math.Clamp(_lastSampleLocalTicks - _impact.At, 0, _horizonTicks);
+            AdvanceImpact(elapsed, out _, out _, out _, out x, out z);
 
             return;
         }
 
-        if (!_hasSampled || _velocityStep == default || ContactLead <= TimeSpan.TicksPerMillisecond)
+        if (!_hasSampled || ContactLead <= TimeSpan.TicksPerMillisecond)
             return;
 
+        // The struck wheel can slow down while the other axle accelerates.
+        // Reject abrupt changes: a second impact isn't continuing acceleration.
+        if (_wheelInterval > 0 && HasSteadyWheelMotion())
+        {
+            var lead = Seconds(ContactLead) * TickRate / _wheelInterval;
+
+            for (var i = 0; i < 4; i++)
+            {
+                x[i] += (_lastWheels.X[i] - _previousWheels.X[i]) * lead;
+                z[i] += (_lastWheels.Z[i] - _previousWheels.Z[i]) * lead;
+            }
+
+            return;
+        }
+
+        if (_velocityStep == default)
+            return;
         var scale = Seconds(ContactLead) * TickRate / WheelRate;
         var dx = _velocityStep.X * scale;
         var dz = _velocityStep.Z * scale;
@@ -280,17 +309,46 @@ public sealed class RemotePosePredictor
         }
     }
 
+    private bool HasSteadyWheelMotion()
+    {
+        var limit = 8 * _wheelInterval;
+
+        for (var i = 0; i < 4; i++)
+        {
+            if (fix64.Abs(_lastWheels.X[i] - _previousWheels.X[i]) > limit
+                || fix64.Abs(_lastWheels.Z[i] - _previousWheels.Z[i]) > limit)
+                return false;
+        }
+
+        return true;
+    }
+
     internal void RecordImpact(
         in SafeInlineArray4<fix64> x,
         in SafeInlineArray4<fix64> z,
         fix64 lift,
-        CarPhysics remote
+        CarPhysics remote,
+        fix64 grip = default
     )
     {
         if (!_hasSampled || Newest().MappedLocalTicks > _lastSampleLocalTicks + TimeSpan.TicksPerMillisecond)
             return;
 
         var vy = _hasImpact ? _impact.Velocity.Y : remote.SummedWheelVelocity.Y * fix64.Quarter;
+        // Retain steering, but replace the spin already present in the incoming wheel speeds.
+        var steering = fix64.Zero;
+
+        if (PredictImpactYaw && _hasImpact)
+            steering = _impact.YawStep - remote.WheelYawStep(ref _impact.X, ref _impact.Z);
+        else if (PredictImpactYaw && _count >= 2)
+        {
+            var last = Newest();
+            var previous = At(_count - 2);
+            var ticks = Seconds(last.RemoteTicks - previous.RemoteTicks) * TickRate;
+            steering = RemotePose.AngleDelta(previous.Pose.Xz, last.Pose.Xz) / ticks
+                       - remote.WheelYawStep(ref remote.Scx, ref remote.Scz);
+        }
+
         _impact.At = _lastSampleLocalTicks;
         _impact.Origin = _lastDisplayed;
         _impact.X = x;
@@ -301,7 +359,89 @@ public sealed class RemotePosePredictor
             CarPhysics.ClampWheelSpeeds(ref _impact.Z),
             _options.MaxSpeed / (fix64)Physics.OriginalTps
         );
+
+        if (PredictImpactYaw)
+        {
+            var limit = _options.MaxAngularSpeedDegreesPerSecond / TickRate;
+            _impact.YawStep = fix64.Clamp(steering + remote.WheelYawStep(ref _impact.X, ref _impact.Z), -limit, limit);
+        }
+
+        var speed = remote.Speed;
+        var cosPzy = UMath.Cos(_impact.Origin.Pzy);
+        var loose = remote.BadLanding || remote.Wasted || remote.Halted;
+        _impact.TargetX = loose ? fix64.Zero : -(speed * UMath.Sin(_impact.Origin.Xz) * cosPzy);
+        _impact.TargetZ = loose ? fix64.Zero : speed * UMath.Cos(_impact.Origin.Xz) * cosPzy;
+        var tractionGrip = grip.CompareTo(default(fix64)) == 1 ? grip : remote.Stat.Grip;
+        if (loose)
+            tractionGrip /= (fix64)5;
+        _impact.TractionStep = tractionGrip * Physics.PHYSICS_MULTIPLIER_F64;
+        _impact.Grounded = remote.Mtouch && lift.CompareTo(default(fix64)) <= 0;
         _hasImpact = true;
+    }
+
+    private static fix64 MeanWheel(ref SafeInlineArray4<fix64> wheels)
+        => (wheels[0] + wheels[1] + wheels[2] + wheels[3]) * fix64.Quarter;
+
+    private static void MoveToward(ref fix64 value, fix64 target, fix64 step)
+    {
+        var delta = target - value;
+        if (fix64.Abs(delta).CompareTo(step) != 1)
+            value = target;
+        else
+            value += delta.CompareTo(default(fix64)) == 1 ? step : -step;
+    }
+
+    private void AdvanceImpact(
+        long elapsedTicks,
+        out fix64 dx,
+        out fix64 dz,
+        out fix64 yaw,
+        out SafeInlineArray4<fix64> wheelsX,
+        out SafeInlineArray4<fix64> wheelsZ
+    )
+    {
+        wheelsX = _impact.X;
+        wheelsZ = _impact.Z;
+        dx = fix64.Zero;
+        dz = fix64.Zero;
+        yaw = fix64.Zero;
+
+        var elapsed = Seconds(elapsedTicks);
+        yaw = _impact.YawStep * (elapsed * TickRate);
+
+        if (!PredictWheelSpeeds)
+        {
+            dx = _impact.Velocity.X * (elapsed * WheelRate);
+            dz = _impact.Velocity.Z * (elapsed * WheelRate);
+
+            return;
+        }
+
+        var remaining = elapsed * TickRate;
+        var movement = Physics.PHYSICS_MULTIPLIER_F64;
+
+        while (remaining.CompareTo(default(fix64)) == 1)
+        {
+            var span = remaining.CompareTo(fix64.One) == 1 ? fix64.One : remaining;
+            var meanX = MeanWheel(ref wheelsX);
+            var meanZ = MeanWheel(ref wheelsZ);
+            dx += meanX * movement * span;
+            dz += meanZ * movement * span;
+
+            if (_impact.Grounded)
+
+                for (var i = 0; i < 4; i++)
+                {
+                    var vx = wheelsX[i];
+                    var vz = wheelsZ[i];
+                    MoveToward(ref vx, _impact.TargetX, _impact.TractionStep * span);
+                    MoveToward(ref vz, _impact.TargetZ, _impact.TractionStep * span);
+                    wheelsX[i] = vx;
+                    wheelsZ[i] = vz;
+                }
+
+            remaining -= span;
+        }
     }
 
     public RemotePosePredictor()
@@ -423,6 +563,7 @@ public sealed class RemotePosePredictor
         _hasImpact = false;
         _horizontalVelocity = null;
         _velocityStep = default;
+        _wheelInterval = default;
         _horizonTicks = _options.MaxExtrapolation.Ticks;
     }
 
@@ -430,6 +571,7 @@ public sealed class RemotePosePredictor
     {
         Reset();
         _horizontalVelocity = snapshot.HorizontalVelocity;
+        _lastWheels = snapshot.Wheels;
         var remoteTicks = snapshot.RemoteTimestamp.Ticks;
         var captureTicks = snapshot.LocalReceivedAt.Ticks - snapshot.CaptureAge.Ticks;
         _clockOffsetTicks = remoteTicks - captureTicks;
@@ -476,6 +618,7 @@ public sealed class RemotePosePredictor
         _horizonTicks = snapshot.HorizontalVelocity.HasValue
             ? max + Math.Min(max, snapshot.CaptureAge.Ticks) : max;
         _velocityStep = default;
+        _wheelInterval = default;
 
         if (_horizontalVelocity is { } old && snapshot.HorizontalVelocity is { } current)
         {
@@ -485,12 +628,20 @@ public sealed class RemotePosePredictor
             {
                 var ax = (current.X - old.X) / steps;
                 var az = (current.Z - old.Z) / steps;
+
                 // A crash is a velocity discontinuity, not continuing acceleration.
                 if (fix64.Abs(ax) <= 8 * WheelRate && fix64.Abs(az) <= 8 * WheelRate)
+                {
                     _velocityStep = (ax, az);
+                    if (PredictWheelSpeeds)
+                        _wheelInterval = steps;
+                }
             }
         }
 
+        if (_wheelInterval > 0)
+            _previousWheels = _lastWheels;
+        _lastWheels = snapshot.Wheels;
         _horizontalVelocity = snapshot.HorizontalVelocity;
         Append(snapshot.Pose, remoteTicks, mappedTicks);
         _lastRemoteTicks = remoteTicks;
@@ -768,12 +919,15 @@ public sealed class RemotePosePredictor
         if (_hasImpact)
         {
             var elapsed = Math.Clamp(nowTicks - _impact.At, 0, _horizonTicks);
-            var offset = _impact.Velocity * (Seconds(elapsed) * (fix64)Physics.OriginalTps);
+            AdvanceImpact(elapsed, out var dx, out var dz, out var yaw, out _, out _);
+            var offsetY = _impact.Velocity.Y * (Seconds(elapsed) * (fix64)Physics.OriginalTps);
             pose = new RemotePose(
-                _impact.Origin.X + offset.X,
-                _impact.Origin.Y + offset.Y,
-                _impact.Origin.Z + offset.Z,
-                pose.Xz,
+                _impact.Origin.X + dx,
+                _impact.Origin.Y + offsetY,
+                _impact.Origin.Z + dz,
+                PredictImpactYaw
+                    ? RemotePose.WrapAngleDegrees(_impact.Origin.Xz + yaw)
+                    : pose.Xz,
                 pose.Pxy,
                 pose.Pzy
             );

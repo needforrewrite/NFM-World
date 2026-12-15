@@ -1,5 +1,6 @@
 ﻿using NFMWorld.PluginSystem;
 using NFMWorldLibrary.Gamemodes;
+using Maxine.Extensions.Collections;
 using NFMWorldLibrary.Util;
 
 namespace NFMWorldLibrary.Backend.Gamemodes;
@@ -15,7 +16,27 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
     // Remote cars supply contact geometry but never take speculative damage or drive locally.
     [PluginVisible] public bool SuppressRemoteSimulation { get; set; }
 
-    public readonly record struct PredictedImpact(int Points, uint RepairRevision, (fix64 X, fix64 Z)? Impulse = null);
+    public struct WheelImpulse
+    {
+        public SafeInlineArray4<fix64> X, Z;
+
+        internal static WheelImpulse Since(CarPhysics car, SafeInlineArray4<fix64> x, SafeInlineArray4<fix64> z)
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                x[i] = car.Scx[i] - x[i];
+                z[i] = car.Scz[i] - z[i];
+            }
+
+            return new WheelImpulse { X = x, Z = z };
+        }
+    }
+
+    public readonly record struct PredictedImpact(int Points, uint RepairRevision, WheelImpulse? Impulse = null)
+    {
+        internal bool TranslationOnly { get; init; }
+        internal int? CreditBefore { get; init; }
+    }
 
     public Action<BackendCar, BackendCar, bool, PredictedImpact>? CollisionReported { get; set; }
     public Action? BeforeCollisionPass { get; set; }
@@ -123,7 +144,9 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
                 {
                     var localCar = localLeft ? leftCar : rightCar;
                     var damageBefore = localCar.CarPhysics.DamagePoints;
-                    var wheelsBefore = localCar.CarPhysics.SummedWheelVelocity;
+                    var creditBefore = localCar.CarPhysics.LastDamageFrom;
+                    var xBefore = localCar.CarPhysics.Scx;
+                    var zBefore = localCar.CarPhysics.Scz;
                     var contact = leftCar.CarPhysics.CollideLocalSide(leftCar, rightCar, stage, localLeft);
 
                     if (contact && CollisionReported is { } handler)
@@ -132,7 +155,6 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
 
                         if ((_reportedPairs ??= []).Add((localCar.CarPhysics.Im, remoteCar.CarPhysics.Im)))
                         {
-                            var impulse = (localCar.CarPhysics.SummedWheelVelocity - wheelsBefore) * fix64.Quarter;
                             handler(
                                 localCar,
                                 remoteCar,
@@ -140,8 +162,11 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
                                 new PredictedImpact(
                                     localCar.CarPhysics.DamagePoints - damageBefore,
                                     localCar.CarPhysics.RepairRevision,
-                                    (impulse.X, impulse.Z)
+                                    WheelImpulse.Since(localCar.CarPhysics, xBefore, zBefore)
                                 )
+                                {
+                                    CreditBefore = creditBefore
+                                }
                             );
                         }
                     }

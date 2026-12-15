@@ -429,6 +429,110 @@ public class RemotePhysicsSuppressionTests
     }
 
     [TestMethod]
+    public void ContactProjectsOppositeAxleAccelerationEvenWhenMeanSpeedIsConstant()
+    {
+        var car = RealCar(0, false, "2000tornados");
+        var p = car.CarPhysics;
+        var step = TimeSpan.FromSeconds(1d / Physics.TargetTps);
+        var predictor = new RemotePosePredictor();
+        for (var i = 0; i < 4; i++)
+            p.Scz[i] = i < 2 ? 40 : 220;
+        predictor.SnapTo(RemotePoseSnapshot.FromCarFrame(CarFrame.Create(car), TimeSpan.Zero, step * 4, step * 4));
+        for (var i = 0; i < 4; i++)
+            p.Scz[i] += i < 2 ? 6 : -6;
+        predictor.Push(RemotePoseSnapshot.FromCarFrame(CarFrame.Create(car), step, step * 5, step * 4));
+        Assert.IsTrue(predictor.TrySampleTick(car, step * 5, out _, out _));
+        var x = p.Scx;
+        var z = p.Scz;
+        predictor.GetContactWheels(ref x, ref z);
+        Assert.AreEqual(70, (double)z[1], 0.001);
+        Assert.AreEqual(190, (double)z[2], 0.001);
+        Assert.AreEqual((Fixed64)214, p.Scz[2]);
+    }
+
+    [TestMethod]
+    [DataRow(100)]
+    [DataRow(-100)]
+    public void RemoteImpactPredictsSingleplayerSpinUntilOwnerResponse(int impulse)
+    {
+        var stage = CreateStage();
+        var car = RealCar(0, false, "2000tornados");
+        car.Position = new Vector3d(0, -1000, 0);
+        var p = car.CarPhysics;
+        var predictor = new RemotePosePredictor();
+        var step = TimeSpan.FromSeconds(1d / Physics.TargetTps);
+        var frame = CarFrame.Create(car);
+        predictor.SnapTo(RemotePoseSnapshot.FromCarFrame(frame, TimeSpan.Zero, step * 4, step * 4));
+        Assert.IsTrue(predictor.TrySampleTick(car, step * 4, out _, out _));
+        var z = p.Scz;
+        z[0] = impulse;
+        z[1] = -impulse;
+        predictor.RecordImpact(p.Scx, z, 0, p);
+        predictor.Push(RemotePoseSnapshot.FromCarFrame(frame, step, step * 5, step * 4));
+        Assert.IsTrue(predictor.TrySampleTick(car, step * 5, out var shown, out _));
+        Assert.AreEqual(Fixed64.Zero, p.Scz[0]);
+        Assert.AreEqual(Fixed64.Zero, car.Rotation.Xz.Degrees);
+        p.Scz = z;
+        car.Drive(stage);
+        Assert.IsTrue(Fixed64.Abs(shown.Xz) > Fixed64.Half);
+        Assert.AreEqual(0, (double)RemotePose.WrapAngleDegrees(shown.Xz - car.Rotation.Xz.Degrees), 0.001);
+
+        predictor.Push(RemotePoseSnapshot.FromCarFrame(frame, step * 5, step * 6, step));
+        Assert.IsTrue(predictor.TrySampleTick(car, step * 6, out var settled, out _));
+        Assert.IsTrue(Fixed64.Abs(settled.Xz) < Fixed64.Abs(shown.Xz));
+        Assert.AreEqual(Fixed64.Zero, predictor.ContactPose(settled).Xz);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void GroundedImpactPredictionDecaysWheelsAndMovesLess(bool grounded)
+    {
+        var car = RealCar(0, false, "2000tornados");
+        var p = car.CarPhysics;
+        p.Mtouch = grounded;
+        p.Speed = 0;
+        var predictor = new RemotePosePredictor();
+        var step = TimeSpan.FromSeconds(1d / Physics.TargetTps);
+        var age = TimeSpan.FromMilliseconds(64);
+        var frame = CarFrame.Create(car);
+        predictor.SnapTo(RemotePoseSnapshot.FromCarFrame(frame, TimeSpan.Zero, age, age));
+        Assert.IsTrue(predictor.TrySampleTick(car, age, out _, out _));
+
+        var x = p.Scx;
+        var z = p.Scz;
+        for (var i = 0; i < 4; i++)
+            z[i] = 100;
+        predictor.RecordImpact(x, z, 0, p, (Fixed64)20);
+        predictor.GetContactWheels(ref x, ref z);
+        Assert.AreEqual(100, (double)z[0], 0.001, "the collision wheels are used first");
+
+        Assert.IsTrue(predictor.TrySampleTick(car, age + step, out var first, out _));
+        var afterX = p.Scx;
+        var afterZ = p.Scz;
+        predictor.GetContactWheels(ref afterX, ref afterZ);
+        if (grounded)
+            Assert.AreEqual(
+                (double)((Fixed64)100 - (Fixed64)20 * Physics.PHYSICS_MULTIPLIER_F64),
+                (double)afterZ[0],
+                0.001
+            );
+        else
+            Assert.AreEqual(100, (double)afterZ[0], 0.001);
+
+        Assert.IsTrue(predictor.TrySampleTick(car, age + step * 2, out var second, out _));
+        var secondMove = (double)(second.Z - first.Z);
+        Assert.IsTrue(secondMove > 0);
+        if (grounded)
+            Assert.IsTrue(
+                secondMove < (double)((Fixed64)100 * Physics.PHYSICS_MULTIPLIER_F64),
+                "traction slows the predicted wheel"
+            );
+        else
+            Assert.AreEqual((double)((Fixed64)100 * Physics.PHYSICS_MULTIPLIER_F64), secondMove, 0.01);
+    }
+
+    [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
     public void RemoteImpactUsesVisibleContactNotDelayedPosition(bool visibleContact)

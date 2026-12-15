@@ -16,6 +16,19 @@ public sealed class CollisionLedger
     private readonly HashSet<ulong> _processed = [];
     private readonly Queue<(ulong Id, long Received)> _expiry = new();
     private ulong _sequence;
+    internal int PendingPredictionCount => _local.Count;
+
+    internal int PendingPredictedDamage
+    {
+        get
+        {
+            var total = 0;
+            foreach (var item in _local)
+                total += item.Impact.Points;
+
+            return total;
+        }
+    }
 
     public static void Attach(BaseClientGamemode mode, Action<BackendCar, BackendCar, bool, PredictedImpact> report, Action drain)
     {
