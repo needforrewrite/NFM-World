@@ -359,10 +359,13 @@ public class CollisionCorrectionTests
     }
 
     [TestMethod]
-    [DataRow(true, false)]
-    [DataRow(false, false)]
-    [DataRow(true, true)]
-    public void PredictedPush_RecoversOnlyMissingDamage(bool paired, bool alreadyDamaged)
+    [DataRow(true, false, 0, false)]
+    [DataRow(false, false, 0, false)]
+    [DataRow(true, true, 0, false)]
+    [DataRow(true, true, 400, false)]
+    [DataRow(true, true, -1, false)]
+    [DataRow(true, true, 400, true)]
+    public void PredictedPush_ReplacesOnlyItsOwnDamage(bool paired, bool alreadyDamaged, int error, bool repair)
     {
         var stage = CreateStage();
         var (heavy, light) = OverlappingPair(true);
@@ -400,7 +403,14 @@ public class CollisionCorrectionTests
             Tick = 10, OtherTick = 8, ServerTimeMs = 1000, LocalDominant = true
         };
         var ledger = new CollisionLedger();
-        ledger.Record(ref report, before.Damage > 0);
+        var predictedPoints = before.Damage + error;
+        ledger.Record(ref report, new(predictedPoints, heavy.CarPhysics.RepairRevision));
+        heavy.CarPhysics.DamagePoints = predictedPoints;
+        if (repair)
+            heavy.CarPhysics.FinishedFix();
+        heavy.CarPhysics.DamagePoints += 67;
+        var dents = 0;
+        heavy.DamagedZ += (_, _, _) => dents++;
         gm.Submit(report, LocalId, 1010);
         var replies = paired ? gm.Submit(new C2S_CollisionReport
         {
@@ -411,11 +421,13 @@ public class CollisionCorrectionTests
         var checkedPass = false;
         mode.BeforeCollisionPass = () =>
         {
-            Assert.AreEqual(!alreadyDamaged, ledger.TryApply(mode, heavy, light, result, 1280));
+            Assert.AreEqual(!repair && (!alreadyDamaged || error != 0), ledger.TryApply(mode, heavy, light, result, 1280));
             var after = Snapshot(heavy);
-            Assert.IsTrue(after.Damage > 0);
+            Assert.AreEqual(0, dents);
             if (alreadyDamaged)
-                Assert.AreEqual(before.Damage, after.Damage);
+                Assert.AreEqual(repair ? 67 : before.Damage + 67, after.Damage);
+            else
+                Assert.IsTrue(after.Damage > 67);
             CollectionAssert.AreEqual(before.Scx, after.Scx);
             CollectionAssert.AreEqual(before.Scy, after.Scy);
             CollectionAssert.AreEqual(before.Scz, after.Scz);

@@ -1433,10 +1433,10 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         remote.LastTick = metadata.SenderTick;
         remote.HasTick = true;
 
-        var snapshot = new RemotePoseSnapshot(
-            RemotePose.FromCarFrame(state.CarFrame),
+        var snapshot = RemotePoseSnapshot.FromCarFrame(
+            state.CarFrame,
             remote.SimulationTime,
-            TimeSpan.FromMilliseconds(System.Environment.TickCount64),
+            TimeSpan.FromMilliseconds(MonotonicClock.NowMilliseconds()),
             metadata.EstimatedAge ?? TimeSpan.Zero
         );
 
@@ -1675,7 +1675,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         if (CurrentStage is null || _remotePredictions.Count == 0)
             return;
 
-        var now = TimeSpan.FromMilliseconds(System.Environment.TickCount64);
+        var now = TimeSpan.FromMilliseconds(MonotonicClock.NowMilliseconds());
 
         foreach (var remote in _remotePredictions.Values)
         {
@@ -1687,11 +1687,9 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
                 continue;
             }
 
-            if (!remote.Predictor.TrySample(now, out var pose, out var kind))
+            if (!remote.Predictor.TrySampleTick(remote.Car, now, out var pose, out var kind))
                 continue;
 
-            // The next collision pass runs before Drive, against this tick's end poses.
-            remote.Car.RemoteCollisionPose = pose;
             var visual = CurrentStage.GetCarVisual(remote.Car);
             var position = new FixedMathSharp.Vector3d(pose.X, pose.Y, pose.Z);
             var rotation = new f64Euler(

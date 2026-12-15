@@ -2,6 +2,7 @@ using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Multiplayer.Packets.C2S;
 using NFMWorldLibrary.Multiplayer.Packets.S2C;
+using PredictedDamage = NFMWorldLibrary.Backend.Gamemodes.PhysicsController.PredictedDamage;
 
 namespace NFMWorldLibrary.Multiplayer;
 
@@ -11,12 +12,12 @@ public sealed class CollisionLedger
     public const int ToleranceMs = 48;
     public const int MaxAgeMs = 1000;
 
-    private readonly List<(C2S_CollisionReport Report, bool Damaged)> _local = [];
+    private readonly List<(C2S_CollisionReport Report, PredictedDamage Damage)> _local = [];
     private readonly HashSet<ulong> _processed = [];
     private readonly Queue<(ulong Id, long Received)> _expiry = new();
     private ulong _sequence;
 
-    public static void Attach(BaseClientGamemode mode, Action<BackendCar, BackendCar, bool, bool> report, Action drain)
+    public static void Attach(BaseClientGamemode mode, Action<BackendCar, BackendCar, bool, PredictedDamage> report, Action drain)
     {
         mode.CollisionReported = report;
         mode.BeforeCollisionPass = drain;
@@ -29,21 +30,22 @@ public sealed class CollisionLedger
         in S2C_CollisionResolution resolution,
         long now
     )
-        => Claim(resolution, now, out var damageOnly)
+        => Claim(resolution, now, out var predicted)
+           && (predicted == null || predicted.Value.RepairRevision == local.CarPhysics.RepairRevision)
            && mode.ApplyCollisionCorrection(
                local,
                remote,
                resolution.LocalFrame,
                resolution.OtherFrame,
                resolution.LocalDominant,
-               damageOnly
+               predicted?.Points
            );
 
-    public void Record(ref C2S_CollisionReport report, bool damaged = true)
+    public void Record(ref C2S_CollisionReport report, PredictedDamage damage = default)
     {
         report.Sequence = ++_sequence;
         Expire(report.ServerTimeMs);
-        _local.Add((report, damaged));
+        _local.Add((report, damage));
     }
 
     private void Expire(long now)
@@ -59,11 +61,11 @@ public sealed class CollisionLedger
     // Confirmations consume their exact prediction. For a missed or delayed report, consume
     // only the nearest still-unmatched prediction, never a whole window of sustained contact.
     internal bool ShouldApply(in S2C_CollisionResolution resolution, long now)
-        => Claim(resolution, now, out _);
+        => Claim(resolution, now, out var predicted) && !predicted.HasValue;
 
-    private bool Claim(in S2C_CollisionResolution resolution, long now, out bool damageOnly)
+    private bool Claim(in S2C_CollisionResolution resolution, long now, out PredictedDamage? predicted)
     {
-        damageOnly = false;
+        predicted = null;
 
         if (resolution.EncounterId == 0
             || resolution.ServerTimeMs < now - MaxAgeMs
@@ -112,9 +114,9 @@ public sealed class CollisionLedger
         if (best < 0)
             return resolution.MatchedSequence == 0;
 
-        damageOnly = !_local[best].Damaged && resolution.HasImpactFrames;
+        predicted = _local[best].Damage;
         _local.RemoveAt(best);
 
-        return damageOnly;
+        return resolution.HasImpactFrames;
     }
 }

@@ -19,6 +19,7 @@ public partial class BackendCar : BackendGameObject
     [PluginVisible] public IReadOnlyList<Rad3dWheelDef> Wheels { get; }
     public IReadOnlyList<Rad3dWheelDef> CollisionWheels { get; }
     public RemotePose? RemoteCollisionPose { get; set; }
+    internal RemotePosePredictor? RemotePrediction { get; set; }
 
     [PluginVisible] public CarPhysics CarPhysics { get; }
     [PluginVisible] public Control Control { get; }

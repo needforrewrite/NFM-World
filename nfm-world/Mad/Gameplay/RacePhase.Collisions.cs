@@ -13,7 +13,7 @@ public partial class RacePhase
     private CollisionLedger? _collisionLedger;
     private Queue<(int Local, int Remote, S2C_CollisionResolution Resolution)>? _pendingCollisions;
 
-    private void ReportCollision(BackendCar local, BackendCar other, bool localDominant, bool damaged)
+    private void ReportCollision(BackendCar local, BackendCar other, bool localDominant, PhysicsController.PredictedDamage damage)
     {
         if (RaceState != RaceState.InProgress
             || _host is not NetworkRaceHost { IsConnected: true } network
@@ -48,7 +48,7 @@ public partial class RacePhase
             Reset = network.ResetSequence(key), OtherReset = remote.ResetSequence,
             LocalDominant = localDominant
         };
-        _collisionLedger!.Record(ref report, damaged);
+        _collisionLedger!.Record(ref report, damage);
         network.SendCollision(report);
     }
 

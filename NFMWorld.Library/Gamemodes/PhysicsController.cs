@@ -15,7 +15,9 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
     // Remote cars supply contact geometry but never take speculative damage or drive locally.
     [PluginVisible] public bool SuppressRemoteSimulation { get; set; }
 
-    public Action<BackendCar, BackendCar, bool, bool>? CollisionReported { get; set; }
+    public readonly record struct PredictedDamage(int Points, uint RepairRevision);
+
+    public Action<BackendCar, BackendCar, bool, PredictedDamage>? CollisionReported { get; set; }
     public Action? BeforeCollisionPass { get; set; }
     private HashSet<(int, int)>? _reportedPairs;
 
@@ -127,7 +129,15 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
                     {
                         var remoteCar = localLeft ? rightCar : leftCar;
                         if ((_reportedPairs ??= []).Add((localCar.CarPhysics.Im, remoteCar.CarPhysics.Im)))
-                            handler(localCar, remoteCar, localLeft, localCar.CarPhysics.DamagePoints > damageBefore);
+                            handler(
+                                localCar,
+                                remoteCar,
+                                localLeft,
+                                new PredictedDamage(
+                                    localCar.CarPhysics.DamagePoints - damageBefore,
+                                    localCar.CarPhysics.RepairRevision
+                                )
+                            );
                     }
                 }
             }
@@ -157,7 +167,7 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
         in CarFrame localFrame,
         in CarFrame remoteFrame,
         bool localDominant,
-        bool damageOnly = false
+        int? predictedDamage = null
     )
     {
         if (!CarCollisionsEnabled || !SuppressRemoteSimulation || !_inBeforeCollisionPass || _applyingCorrection)
@@ -177,7 +187,7 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
                 remoteFrame,
                 localDominant,
                 stage,
-                damageOnly
+                predictedDamage
             );
         }
         finally

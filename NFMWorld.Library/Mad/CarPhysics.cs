@@ -148,7 +148,7 @@ public partial class CarPhysics
 
     internal void RecordDamageSource(int sourceCar)
     {
-        if (Wasted || Cntdest > 0)
+        if (_damageOnlyReplay || Wasted || Cntdest > 0)
             return;
         sourceCar = _crashContact?.OtherCar ?? sourceCar;
 
@@ -299,6 +299,7 @@ public partial class CarPhysics
 
     private CrashContactContext? _crashContact;
     private bool _damageOnlyReplay;
+    internal uint RepairRevision { get; private set; }
 
     // Stats with the stage's physics overrides and the current damage applied, refreshed once
     // per tick. Cleared when the stage changes.
@@ -631,13 +632,19 @@ public partial class CarPhysics
     {
         ContO conto = new ContO(self);
         ContO otherconto = new ContO(other);
-        static RemotePose ContactPose(BackendCar car, in ContO body, bool local)
-            => !local && car.RemoteCollisionPose is { } predicted
-                ? predicted
-                : new RemotePose(body.X, body.Y, body.Z, body.Xz, body.Xy, body.Zy);
 
-        var left = ContactPose(self, conto, applyToSelf && !historical);
-        var right = ContactPose(other, otherconto, applyToOther && !historical);
+        static RemotePose ContactPose(BackendCar car, in ContO body, bool local, bool historical)
+        {
+            if (historical)
+                return car.RemoteCollisionPose!.Value;
+            if (!local && car.RemoteCollisionPose is { } shown)
+                return car.RemotePrediction?.ContactPose(shown) ?? shown;
+
+            return new RemotePose(body.X, body.Y, body.Z, body.Xz, body.Xy, body.Zy);
+        }
+
+        var left = ContactPose(self, conto, applyToSelf, historical);
+        var right = ContactPose(other, otherconto, applyToOther, historical);
 
         var random = new DeterministicRandom(
             (ulong)(left.X.rawValue
@@ -723,8 +730,12 @@ public partial class CarPhysics
             // branches use one value (mirrors the original's constant Stat.Revlift).
             var liftY = ownStats.Revlift * recoil;
             // Subsequent wheel contacts see the preceding impulses, even on the read-only side.
+            var prediction = historical ? null : !applyToSelf ? self.RemotePrediction
+                : !applyToOther ? other.RemotePrediction : null;
             var remoteX = !applyToSelf ? Scx : !applyToOther ? othermad.Scx : default;
             var remoteZ = !applyToSelf ? Scz : !applyToOther ? othermad.Scz : default;
+            prediction?.GetContactWheels(ref remoteX, ref remoteZ);
+            var remoteLift = fix64.Zero;
             ref var ownX = ref (applyToSelf ? ref Scx : ref remoteX);
             ref var ownZ = ref (applyToSelf ? ref Scz : ref remoteZ);
             ref var otherX = ref (applyToOther ? ref othermad.Scx : ref remoteX);
@@ -735,8 +746,8 @@ public partial class CarPhysics
             // from wheels actually on a surface. Do not gate these per wheel: a gate caps the
             // kick at 1x, and the per-tick vertical traction (grip) erases a 1x kick before it
             // lifts, which read as "cars glued to the ground".
-            var a = (Scz[0] - othermad.Scz[0] + Scz[1] - othermad.Scz[1] + Scz[2] - othermad.Scz[2] + Scz[3] - othermad.Scz[3]);
-            var b = (Scx[0] - othermad.Scx[0] + Scx[1] - othermad.Scx[1] + Scx[2] - othermad.Scx[2] + Scx[3] - othermad.Scx[3]);
+            var a = ownZ[0] - otherZ[0] + ownZ[1] - otherZ[1] + ownZ[2] - otherZ[2] + ownZ[3] - otherZ[3];
+            var b = ownX[0] - otherX[0] + ownX[1] - otherX[1] + ownX[2] - otherX[2] + ownX[3] - otherX[3];
             var impactMagnitude = (int)((a * a + b * b) / 16);
             const int impactExtraRdius = 7000;
 
@@ -829,8 +840,13 @@ public partial class CarPhysics
                                 totalOwnDamage += Regx(wheel, -f130 * ownStats.Moment, conto, random);
                                 Scy[wheel] -= liftY;
                             }
+                            else
+                                remoteLift += liftY;
 
-                            if (applyToOther)
+                            // The skipped spark still consumes a draw before the next wheel pair.
+                            if (!applyToOther)
+                                random.Next(2);
+                            else
                             {
                                 if (IsClientPlayer)
                                 {
@@ -929,8 +945,13 @@ public partial class CarPhysics
                                 totalOwnDamage += Regz(wheel, -f132 * ownStats.Moment, conto, random);
                                 Scy[wheel] -= liftY;
                             }
+                            else
+                                remoteLift += liftY;
 
-                            if (applyToOther)
+                            // The skipped spark still consumes a draw before the next wheel pair.
+                            if (!applyToOther)
+                                random.Next(2);
+                            else
                             {
                                 if (IsClientPlayer)
                                 {
@@ -979,12 +1000,17 @@ public partial class CarPhysics
                         contact |= ownStats.Lift != 0;
                         if (applyToOther)
                             othermad.Scy[otherwheel] -= ownStats.Lift;
+                        else
+                            remoteLift += ownStats.Lift;
 
                         if (applyToOther && impactMagnitude >= 100 && ownStats.Lift != 0)
                             othermad.RecordDamageSource(Im);
                     }
                 }
             }
+
+            if (contact && prediction != null)
+                prediction.RecordImpact(remoteX, remoteZ, remoteLift, applyToSelf ? othermad : this);
         }
 
         return contact;
@@ -1058,28 +1084,65 @@ public partial class CarPhysics
         in CarFrame remoteFrame,
         bool localDominant,
         BackendStage stage,
-        bool damageOnly = false
+        int? predictedDamage = null
     )
     {
         var localInputs = new CollisionInputs(local);
         var remoteInputs = new CollisionInputs(remote);
+        var before = DamagePoints;
+        var effects = (RoofDamage, _numRoofDamage, Shakedam, Lastcolido);
+        bool contact;
+        int confirmed;
 
         try
         {
             localInputs.Load(localFrame, stage);
             remoteInputs.Load(remoteFrame, stage);
-            _damageOnlyReplay = damageOnly;
-
-            return localDominant
+            _damageOnlyReplay = predictedDamage.HasValue;
+            contact = localDominant
                 ? CollideInternal(local, remote.CarPhysics, remote, stage, false, true, historical: true)
                 : remote.CarPhysics.CollideInternal(remote, this, local, stage, true, false, historical: true);
+            confirmed = DamagePoints - before;
         }
         finally
         {
             _damageOnlyReplay = false;
-            localInputs.Restore(localFrame, damageOnly);
+            localInputs.Restore(localFrame, predictedDamage.HasValue);
             remoteInputs.Restore(remoteFrame);
+
+            if (predictedDamage.HasValue)
+            {
+                (RoofDamage, _numRoofDamage, Shakedam, Lastcolido) = effects;
+                DamagePoints = before;
+            }
         }
+
+        if (!contact || predictedDamage is not { } predicted)
+            return contact;
+
+        // Replace just this encounter, not intervening damage or the original shove.
+        DamagePoints += confirmed - predicted;
+        if (DamagePoints < Stat.Maxmag && !Wasted)
+            Cntdest = 0;
+        if (predicted == 0 && DamagePoints > before)
+            RecordDamageSource(remote.CarPhysics.Im);
+
+        return DamagePoints != before;
+    }
+
+    internal static fix64 ClampWheelSpeeds(ref SafeInlineArray4<fix64> wheels)
+    {
+        var mean = (wheels[0] + wheels[1] + wheels[2] + wheels[3]) * fix64.Quarter;
+
+        for (var i = 0; i < 4; i++)
+        {
+            if (wheels[i] - mean > 200)
+                wheels[i] = mean + 200;
+            else if (wheels[i] - mean < -200)
+                wheels[i] = mean - 200;
+        }
+
+        return (wheels[0] + wheels[1] + wheels[2] + wheels[3]) * fix64.Quarter;
     }
 
     private int GetWheelGround(CarPhysics carPhysics, ContO conto, fix64 bottomy)
@@ -1866,31 +1929,11 @@ public partial class CarPhysics
         UMath.Rot(wheely, wheelz, conto.Y, conto.Z, Pzy, 4);
         UMath.Rot(wheelx, wheelz, conto.X, conto.Z, conto.Xz, 4);
         var wasMtouch = false;
-        var i26 = ((Scx[0] + Scx[1] + Scx[2] + Scx[3]) * fix64.Quarter);
-        var i27 = ((Scz[0] + Scz[1] + Scz[2] + Scz[3]) * fix64.Quarter);
+        var moveX = ClampWheelSpeeds(ref Scx) * _tickRate;
+        var moveZ = ClampWheelSpeeds(ref Scz) * _tickRate;
 
         for (var wheelid = 0; wheelid < 4; wheelid++)
         {
-            if (Scx[wheelid] - i26 > 200)
-            {
-                Scx[wheelid] = 200 + i26;
-            }
-
-            if (Scx[wheelid] - i26 < -200)
-            {
-                Scx[wheelid] = i26 - 200;
-            }
-
-            if (Scz[wheelid] - i27 > 200)
-            {
-                Scz[wheelid] = 200 + i27;
-            }
-
-            if (Scz[wheelid] - i27 < -200)
-            {
-                Scz[wheelid] = i27 - 200;
-            }
-
             FrameTrace.AddMessage(
                 $"Scx[{wheelid}]: {Scx[wheelid]:0.00}, Scz[{wheelid}]: {Scz[wheelid]:0.00}, Scy[{wheelid}]: {Scy[wheelid]:0.00}"
             );
@@ -1899,8 +1942,8 @@ public partial class CarPhysics
         for (var i29 = 0; i29 < 4; i29++)
         {
             wheely[i29] += Scy[i29] * _tickRate;
-            wheelx[i29] += (Scx[0] + Scx[1] + Scx[2] + Scx[3]) * fix64.Quarter * _tickRate;
-            wheelz[i29] += (Scz[0] + Scz[1] + Scz[2] + Scz[3]) * fix64.Quarter * _tickRate;
+            wheelx[i29] += moveX;
+            wheelz[i29] += moveZ;
         } //
 
         SurfaceType? trackSurface = null;
@@ -3930,7 +3973,8 @@ public partial class CarPhysics
 
     private int Regx(int i, fix64 f, ContO conto, DeterministicRandom random, int sourceCar = -1)
     {
-        conto.DamageX(i, f);
+        if (!_damageOnlyReplay)
+            conto.DamageX(i, f);
 
         var i110 = 0;
         var abool = true;
@@ -3986,7 +4030,8 @@ public partial class CarPhysics
         int sourceCar = -1
     )
     {
-        conto.DamageY(i, f, Mtouch, _numRoofDamage, RoofDamage);
+        if (!_damageOnlyReplay)
+            conto.DamageY(i, f, Mtouch, _numRoofDamage, RoofDamage);
         var i97 = 0;
         var abool = true;
         /*if (XTGraphics.Multion == 1 && XTGraphics.Im != Im)
@@ -4125,7 +4170,8 @@ public partial class CarPhysics
         int sourceCar = -1
     )
     {
-        conto.DamageZ(i, f);
+        if (!_damageOnlyReplay)
+            conto.DamageZ(i, f);
         var i114 = 0;
         var abool = true;
         /*if (XTGraphics.Multion == 1 && XTGraphics.Im != Im)
@@ -4260,6 +4306,7 @@ public partial class CarPhysics
         //CheckPoints.Dested[Im] = 0;
         RoofDamage = 0;
         _numRoofDamage = 0;
+        RepairRevision++;
         DamagePoints = 0;
         Cntdest = 0;
         Wasted = false;
@@ -4313,6 +4360,7 @@ public partial class CarPhysics
         _deathZoneTick = 0;
         RoofDamage = 0;
         _numRoofDamage = 0;
+        RepairRevision++;
         DamagePoints = 0;
         Cntdest = 0;
         Wasted = false;

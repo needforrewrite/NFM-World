@@ -1473,24 +1473,29 @@ palette). One lobby; whether a race is rated is chosen per race, not by a menu p
   remote physics must not overwrite it. Watched progress owns checkpoint sounds and model glow while spectating.
 - **Optional lag prediction.** Lobby race creation offers Lag prediction, off by default; the
   reserved `nfmw_lag_prediction` parameter reaches drivers and spectators. When enabled,
-  `RemotePosePredictor` buffers remote snapshots and bounds extrapolation to 100 ms; spectators
+  `RemotePosePredictor` buffers remote snapshots. Wheel-based prediction allows up to 100 ms of
+  transit plus 100 ms of jitter before holding the last predicted position; spectators
   use a 100 ms interpolation delay. Estimated snapshot age advances the presentation timeline;
   RTT-based clock estimates cannot distinguish asymmetric upstream and downstream delays.
   `RacePhase` applies the sampled pose to the car visual, not its gameplay state. The spectator
   camera, radar and target arrow follow that visual. `PhysicsController` skips remote drives;
-  all pairs sample contact depth and resolve impacts on the same 21 Hz pass. Remote contacts use
-  the displayed pose and apply impulses and damage only to the local car. A discontinuity clears
+  all pairs sample contact depth and resolve impacts on the same 21 Hz pass. Contact projects
+  remote positions and wheels to the pre-drive tick without the visual easing offset. Only the
+  local car takes the impulse and damage. A discontinuity clears
   the previous contact pose before physics runs.
   With prediction enabled, owners report impulses once per pair and collision tick, not mere
   wheel overlap. The local crash queue includes the remote car's horizontal impact sound even
   when the local car takes no recoil damage. The GM
   matches reports one-to-one within 48 ms and returns validated impact frames to both owners.
-  A predicted impulse with zero local damage rechecks damage without repeating the shove;
-  a missed impulse gets the full response. The client deduplicates by encounter ID and local report before applying the historical
+  Matched hits replace just that hit's predicted damage without repeating the shove or effects;
+  repairs invalidate earlier predictions. A missed impulse gets the full response. The client deduplicates by encounter ID and local report before applying the historical
   impulse and damage at the next collision pass. Movement is still client-authoritative: these
   checks are not a substitute for server simulation. Clients, lobby and GM must update together.
-  Motion uses sender tick intervals, not packet spacing, including batched ticks. Locally owned cars and
-  bots retain their normal simulation. An off race keeps the original path.
+  Sample once per physics tick, including catch-up ticks. Project X/Z from the owner's mean wheel
+  velocity and ease out prediction errors, not the car's steady motion. After contact the remote
+  wheels and displayed pose carry the solver's response until a post-impact capture replaces it;
+  never write speculative impulses to the owner's gameplay state. Local cars and bots retain their
+  normal simulation. An off race keeps the original path.
   Clock exchanges map each sender and receiver onto the GM's monotonic clock; state packets carry
   capture time and stream/reset sequences. Reconnect and car placement reset prediction without
   replaying an old pose. Built-in gamemodes register their `PhysicsController` with

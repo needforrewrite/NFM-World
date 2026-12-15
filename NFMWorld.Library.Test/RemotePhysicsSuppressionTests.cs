@@ -347,6 +347,88 @@ public class RemotePhysicsSuppressionTests
     }
 
     [TestMethod]
+    public void BatchedRenderFramesStillAdvanceOneContactPosePerPhysicsTick()
+    {
+        var car = SuspendedCar(0, false, 0);
+        var predictor = new RemotePosePredictor();
+        var step = TimeSpan.FromSeconds(1d / Physics.TargetTps);
+        predictor.Push(new RemotePoseSnapshot(default, TimeSpan.Zero, TimeSpan.Zero));
+        predictor.Push(new RemotePoseSnapshot(new RemotePose(100, 0, 0, 0, 0, 0), step, step));
+        var last = 0d;
+
+        foreach (var wallTick in new[] { 1, 3, 3, 5, 5, 6 })
+        {
+            Assert.IsTrue(predictor.TrySampleTick(car, step * wallTick, out var shown, out _));
+            Assert.AreEqual(100, (double)shown.X - last, 4, $"wall tick {wallTick}");
+            Assert.AreEqual(shown, car.RemoteCollisionPose!.Value);
+            last = (double)shown.X;
+        }
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void PredictedContactCarriesBothSidesOfTheSingleplayerImpulseUntilOwnerResponds(bool localAttacker)
+    {
+        var stage = CreateStage();
+        var (heavy, light) = OverlappingPair(localAttacker);
+        var (fullHeavy, fullLight) = OverlappingPair(localAttacker);
+
+        foreach (var car in new[] { heavy, light, fullHeavy, fullLight })
+        {
+            car.Drive(stage);
+            car.Position = new Vector3d(0, -1000, car.CarPhysics.Im == 0 ? 0 : -90);
+            var speed = car.CarPhysics.Im == 0 ? 300 : -100;
+            car.CarPhysics.Speed = speed;
+            for (var i = 0; i < 4; ++i)
+                car.CarPhysics.Scz[i] = speed;
+        }
+
+        var local = localAttacker ? heavy : light;
+        var remote = localAttacker ? light : heavy;
+        var fullLocal = localAttacker ? fullHeavy : fullLight;
+        var fullRemote = localAttacker ? fullLight : fullHeavy;
+        var predictor = new RemotePosePredictor();
+        var age = TimeSpan.FromMilliseconds(64);
+        var step = TimeSpan.FromSeconds(1d / Physics.TargetTps);
+        var before = CarFrame.Create(remote);
+        predictor.SnapTo(RemotePoseSnapshot.FromCarFrame(before, TimeSpan.Zero, age, age));
+        Assert.IsTrue(predictor.TrySampleTick(remote, age, out var start, out _));
+
+        fullHeavy.Collide(fullLight, stage);
+        Assert.IsTrue(heavy.CarPhysics.CollideLocalSide(heavy, light, stage, localAttacker));
+        CollectionAssert.AreEqual(Snapshot(fullLocal).Scz, Snapshot(local).Scz);
+        CollectionAssert.AreEqual(Snapshot(fullLocal).Scy, Snapshot(local).Scy);
+        Assert.AreEqual(fullLocal.CarPhysics.DamagePoints, local.CarPhysics.DamagePoints);
+        Assert.AreEqual(before.CarPosition.Z, remote.Position.Z);
+        Assert.AreEqual(before.Damage, remote.CarPhysics.DamagePoints);
+        Assert.AreNotEqual(remote.CarPhysics.SummedWheelVelocity.Z, fullRemote.CarPhysics.SummedWheelVelocity.Z);
+
+        // A packet still in flight at impact cannot describe the other owner's reaction.
+        predictor.Push(RemotePoseSnapshot.FromCarFrame(before, step, age + step, age));
+        Assert.IsTrue(predictor.TrySampleTick(remote, age + step, out var after, out _));
+        fullRemote.Drive(stage);
+        Assert.AreEqual(
+            (double)fullRemote.Position.Z,
+            (double)after.Z,
+            1,
+            $"contact at {start.Z}, wheels after Drive {fullRemote.CarPhysics.Scz}"
+        );
+        Assert.AreEqual(before.WheelVelocities.Scz[0], remote.CarPhysics.Scz[0]);
+
+        var stopped = before;
+        stopped.CarPosition.Z = after.Z;
+        stopped.WheelVelocities = default;
+        predictor.Push(RemotePoseSnapshot.FromCarFrame(stopped, age + step, age + step * 2, step));
+        Assert.IsTrue(predictor.TrySampleTick(remote, age + step * 2, out var settled, out _));
+        Assert.AreEqual((double)after.Z, (double)settled.Z, 0.01, "owner's post-hit wheels take over");
+
+        predictor.SnapTo(new RemotePoseSnapshot(default, TimeSpan.Zero, age + step * 3));
+        Assert.IsTrue(predictor.TrySampleTick(remote, age + step * 3, out var reset, out _));
+        Assert.AreEqual(Fixed64.Zero, reset.Z);
+    }
+
+    [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
     public void RemoteImpactUsesVisibleContactNotDelayedPosition(bool visibleContact)
