@@ -1487,8 +1487,16 @@ palette). One lobby; whether a race is rated is chosen per race, not by a menu p
   wheel overlap. The local crash queue includes the remote car's horizontal impact sound even
   when the local car takes no recoil damage. The GM
   matches reports one-to-one within 48 ms and returns validated impact frames to both owners.
-  Matched hits replace just that hit's predicted damage without repeating the shove or effects;
-  repairs invalidate earlier predictions. A missed impulse gets the full response. The client deduplicates by encounter ID and local report before applying the historical
+  Matched hits replace just that hit's predicted damage without repeating the shove or effects.
+  Within 180 ms, a correction also adds the difference in mean horizontal wheel impulse, capped
+  to one contact interval's grip. It never rewinds the car or reapplies lift or rotation.
+  Repairs invalidate earlier predictions. A missed impulse gets the full response.
+  `dotnet run --project tools/LagPredictionBenchmark` compares singleplayer, damage-only and
+  impulse correction with identical per-tick delays and losses (`-- --quick` for 79 ms only).
+  CSV reports both cars' mean horizontal position and velocity error in the first second after
+  singleplayer contact, victim damage at tick 250, presentation error and lap outcomes.
+  Delay is end-to-end in 63 Hz ticks; -1 means 3–7 ticks with 2% state loss.
+  The client deduplicates by encounter ID and local report before applying the historical
   impulse and damage at the next collision pass. Movement is still client-authoritative: these
   checks are not a substitute for server simulation. Clients, lobby and GM must update together.
   Sample once per physics tick, including catch-up ticks. Project X/Z from the owner's mean wheel

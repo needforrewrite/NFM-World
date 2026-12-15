@@ -440,6 +440,71 @@ public class CollisionCorrectionTests
     }
 
     [TestMethod]
+    [DataRow(80, 5, false)]
+    [DataRow(80, -7, false)]
+    [DataRow(80, 0, false)]
+    [DataRow(80, 300, false)]
+    [DataRow(181, 5, false)]
+    [DataRow(80, 5, true)]
+    public void MatchedImpulse_CorrectsOnlyRecentTranslationOnce(int age, int error, bool repaired)
+    {
+        var stage = CreateStage();
+        var (heavy, light) = OverlappingPair(false);
+        var mode = new CorrectionGamemode(stage) { SuppressRemoteSimulation = true };
+        AttachPair(mode, heavy, light, false);
+        var attacker = CarFrame.Create(heavy);
+        var victim = CarFrame.Create(light);
+        Tick(mode.Physics, 2);
+
+        var initial = light.CarPhysics.SummedWheelVelocity;
+        var damage = light.CarPhysics.DamagePoints;
+        Assert.IsTrue(light.CarPhysics.ApplyHistoricalCollisionDelta(light, heavy, victim, attacker, false, stage));
+        var impulse = (light.CarPhysics.SummedWheelVelocity - initial) * Fixed64.Quarter;
+        Assert.AreNotEqual(Fixed64.Zero, impulse.Z);
+        var ledger = new CollisionLedger();
+        var report = new C2S_CollisionReport { PlayerId = LocalId, OtherId = OtherId, ServerTimeMs = 1000 };
+        ledger.Record(
+            ref report,
+            new(
+                light.CarPhysics.DamagePoints - damage,
+                light.CarPhysics.RepairRevision,
+                (impulse.X, impulse.Z - error)
+            )
+        );
+        var result = new NFMWorldLibrary.Multiplayer.Packets.S2C.S2C_CollisionResolution
+        {
+            EncounterId = 1, PlayerId = LocalId, OtherId = OtherId, ServerTimeMs = 1000,
+            MatchedSequence = report.Sequence, HasImpactFrames = true, LocalFrame = victim, OtherFrame = attacker
+        };
+        if (repaired)
+            light.CarPhysics.FinishedFix();
+        ((ContO)light).Z += 8000;
+        SentinelVelocities(light, 25);
+        var before = Snapshot(light);
+        var remote = Snapshot(heavy);
+        var expected = repaired || age > CollisionReconciler.BufferMs ? Fixed64.Zero
+            : Fixed64.Clamp(error, -light.Stats.Grip, light.Stats.Grip);
+        var checkedPass = false;
+        mode.BeforeCollisionPass = () =>
+        {
+            var position = light.Position;
+            Assert.AreEqual(expected != Fixed64.Zero, ledger.TryApply(mode, light, heavy, result, 1000 + age));
+            Assert.IsFalse(ledger.TryApply(mode, light, heavy, result, 1001 + age));
+            Assert.AreEqual(position, light.Position);
+            var after = Snapshot(light);
+            Assert.AreEqual(before.Damage, after.Damage);
+            CollectionAssert.AreEqual(before.Scx, after.Scx);
+            CollectionAssert.AreEqual(before.Scy, after.Scy);
+            CollectionAssert.AreEqual(remote.Scz, Snapshot(heavy).Scz);
+            for (var i = 0; i < 4; i++)
+                Assert.AreEqual((double)expected, (double)(after.Scz[i] - before.Scz[i]), 0.0001);
+            checkedPass = true;
+        };
+        mode.Physics.GameTick();
+        Assert.IsTrue(checkedPass);
+    }
+
+    [TestMethod]
     public void MissingOwnerReplaysHistoricalImpactOnceDespiteDuplicateDelivery()
     {
         var stage = CreateStage();

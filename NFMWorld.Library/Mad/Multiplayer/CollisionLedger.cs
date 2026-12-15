@@ -2,7 +2,7 @@ using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Multiplayer.Packets.C2S;
 using NFMWorldLibrary.Multiplayer.Packets.S2C;
-using PredictedDamage = NFMWorldLibrary.Backend.Gamemodes.PhysicsController.PredictedDamage;
+using PredictedImpact = NFMWorldLibrary.Backend.Gamemodes.PhysicsController.PredictedImpact;
 
 namespace NFMWorldLibrary.Multiplayer;
 
@@ -12,12 +12,12 @@ public sealed class CollisionLedger
     public const int ToleranceMs = 48;
     public const int MaxAgeMs = 1000;
 
-    private readonly List<(C2S_CollisionReport Report, PredictedDamage Damage)> _local = [];
+    private readonly List<(C2S_CollisionReport Report, PredictedImpact Impact)> _local = [];
     private readonly HashSet<ulong> _processed = [];
     private readonly Queue<(ulong Id, long Received)> _expiry = new();
     private ulong _sequence;
 
-    public static void Attach(BaseClientGamemode mode, Action<BackendCar, BackendCar, bool, PredictedDamage> report, Action drain)
+    public static void Attach(BaseClientGamemode mode, Action<BackendCar, BackendCar, bool, PredictedImpact> report, Action drain)
     {
         mode.CollisionReported = report;
         mode.BeforeCollisionPass = drain;
@@ -38,14 +38,14 @@ public sealed class CollisionLedger
                resolution.LocalFrame,
                resolution.OtherFrame,
                resolution.LocalDominant,
-               predicted?.Points
+               predicted
            );
 
-    public void Record(ref C2S_CollisionReport report, PredictedDamage damage = default)
+    public void Record(ref C2S_CollisionReport report, PredictedImpact impact = default)
     {
         report.Sequence = ++_sequence;
         Expire(report.ServerTimeMs);
-        _local.Add((report, damage));
+        _local.Add((report, impact));
     }
 
     private void Expire(long now)
@@ -63,7 +63,7 @@ public sealed class CollisionLedger
     internal bool ShouldApply(in S2C_CollisionResolution resolution, long now)
         => Claim(resolution, now, out var predicted) && !predicted.HasValue;
 
-    private bool Claim(in S2C_CollisionResolution resolution, long now, out PredictedDamage? predicted)
+    private bool Claim(in S2C_CollisionResolution resolution, long now, out PredictedImpact? predicted)
     {
         predicted = null;
 
@@ -114,7 +114,11 @@ public sealed class CollisionLedger
         if (best < 0)
             return resolution.MatchedSequence == 0;
 
-        predicted = _local[best].Damage;
+        var hitPrediction = _local[best];
+        // An expired, one-sided report is too late to correct motion.
+        predicted = now - hitPrediction.Report.ServerTimeMs > CollisionReconciler.BufferMs
+            ? hitPrediction.Impact with { Impulse = null }
+            : hitPrediction.Impact;
         _local.RemoveAt(best);
 
         return resolution.HasImpactFrames;

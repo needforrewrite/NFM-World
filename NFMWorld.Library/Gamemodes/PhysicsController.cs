@@ -15,9 +15,9 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
     // Remote cars supply contact geometry but never take speculative damage or drive locally.
     [PluginVisible] public bool SuppressRemoteSimulation { get; set; }
 
-    public readonly record struct PredictedDamage(int Points, uint RepairRevision);
+    public readonly record struct PredictedImpact(int Points, uint RepairRevision, (fix64 X, fix64 Z)? Impulse = null);
 
-    public Action<BackendCar, BackendCar, bool, PredictedDamage>? CollisionReported { get; set; }
+    public Action<BackendCar, BackendCar, bool, PredictedImpact>? CollisionReported { get; set; }
     public Action? BeforeCollisionPass { get; set; }
     private HashSet<(int, int)>? _reportedPairs;
 
@@ -123,21 +123,27 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
                 {
                     var localCar = localLeft ? leftCar : rightCar;
                     var damageBefore = localCar.CarPhysics.DamagePoints;
+                    var wheelsBefore = localCar.CarPhysics.SummedWheelVelocity;
                     var contact = leftCar.CarPhysics.CollideLocalSide(leftCar, rightCar, stage, localLeft);
 
                     if (contact && CollisionReported is { } handler)
                     {
                         var remoteCar = localLeft ? rightCar : leftCar;
+
                         if ((_reportedPairs ??= []).Add((localCar.CarPhysics.Im, remoteCar.CarPhysics.Im)))
+                        {
+                            var impulse = (localCar.CarPhysics.SummedWheelVelocity - wheelsBefore) * fix64.Quarter;
                             handler(
                                 localCar,
                                 remoteCar,
                                 localLeft,
-                                new PredictedDamage(
+                                new PredictedImpact(
                                     localCar.CarPhysics.DamagePoints - damageBefore,
-                                    localCar.CarPhysics.RepairRevision
+                                    localCar.CarPhysics.RepairRevision,
+                                    (impulse.X, impulse.Z)
                                 )
                             );
+                        }
                     }
                 }
             }
@@ -167,7 +173,7 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
         in CarFrame localFrame,
         in CarFrame remoteFrame,
         bool localDominant,
-        int? predictedDamage = null
+        PredictedImpact? prediction = null
     )
     {
         if (!CarCollisionsEnabled || !SuppressRemoteSimulation || !_inBeforeCollisionPass || _applyingCorrection)
@@ -187,7 +193,7 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
                 remoteFrame,
                 localDominant,
                 stage,
-                predictedDamage
+                prediction
             );
         }
         finally
