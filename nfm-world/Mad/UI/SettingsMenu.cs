@@ -6,6 +6,7 @@ using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Graphics.OpenGL;
 using NFMWorld.Platform.SDL3;
 using NFMWorld.UI.Settings;
+using NFMWorld.Audio.Voice;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Util;
 using NFMWorld.Sentry;
@@ -48,6 +49,7 @@ public class SettingsMenu()
         public Key CycleView { get; set; } = Key.V;
         public Key CarCam { get; set; } = Key.W;
         public Key OpenChat { get; set; } = Key.Y;
+        public Key PushToTalk { get; set; } = Key.B;
         public Key RadarZoomIn { get; set; } = Key.Oemplus;
         public Key RadarZoomOut { get; set; } = Key.OemMinus;
 
@@ -101,6 +103,7 @@ public class SettingsMenu()
         public GamepadInput PadCycleView { get; set; } = GamepadInput.RightStick;
         public GamepadInput PadCarCam { get; set; } = GamepadInput.LeftStick;
         public GamepadInput PadOpenChat { get; set; } = GamepadInput.None;
+        public GamepadInput PadPushToTalk { get; set; } = GamepadInput.None;
         public GamepadInput PadRadarZoomIn { get; set; } = GamepadInput.None;
         public GamepadInput PadRadarZoomOut { get; set; } = GamepadInput.None;
         public GamepadInput PadLockSlot1 { get; set; } = GamepadInput.None;
@@ -391,6 +394,67 @@ public class SettingsMenu()
     private static bool _musicMuted;
     private static bool _effectsMuted;
     private static bool _remasteredMusic = false;
+
+    public static bool VoiceEnabled { get; private set; } = true;
+    public static VoiceActivationMode VoiceMode { get; private set; } = VoiceActivationMode.PushToTalk;
+    public static string VoiceDevice { get; private set; } = "Default microphone";
+    public static float VoiceGain { get; private set; } = 1.0f;
+    public static float VoiceVolume { get; private set; } = 1.0f;
+    public static bool VoiceDenoise { get; private set; } = true;
+    public static float VoiceVadThreshold { get; private set; } = 0.03f;
+    public static HashSet<int> MutedVoiceAccounts { get; } = [];
+    public static HashSet<Guid> MutedVoiceGuests { get; } = [];
+    public static Func<string[]>? VoiceCaptureDevices;
+
+    private static string[]? _voiceDevicesCache;
+    private static long _voiceDevicesCacheMs;
+
+    /// <summary>
+    /// Recording devices right now: the live race capture when one exists, otherwise a
+    /// transient capture used only for enumeration (the provider is only wired while a
+    /// race VoiceService lives, so menu settings must not depend on it). Cached for a
+    /// second because dropdown label slots re-read it.
+    /// </summary>
+    public static string[] GetVoiceDevices()
+    {
+        var now = System.Environment.TickCount64;
+
+        if (_voiceDevicesCache is { } cached && now - _voiceDevicesCacheMs < 1000)
+            return cached;
+        string[] devices;
+        var fromProvider = VoiceCaptureDevices?.Invoke();
+
+        if (fromProvider is { Length: > 0 })
+        {
+            devices = fromProvider;
+        }
+        else
+        {
+            var capture = VoiceCaptureFactory.Create();
+
+            try
+            {
+                devices = capture.Devices();
+            }
+            finally
+            {
+                (capture as IDisposable)?.Dispose();
+            }
+        }
+
+        if (devices.Length == 0)
+            devices = ["Default microphone"];
+        _voiceDevicesCache = devices;
+        _voiceDevicesCacheMs = now;
+
+        return devices;
+    }
+
+    static SettingsMenu()
+    {
+        NFMWorld.UI.Components.VoiceMuteHook.IsMuted = NFMWorld.Audio.Voice.VoiceService.IsMutedByMe;
+        NFMWorld.UI.Components.VoiceMuteHook.Toggle = NFMWorld.Audio.Voice.VoiceService.ToggleMuteStatic;
+    }
 
     // Game settings — Camera (static)
     private static float _fov = CameraPreset.NFMW.Fov;
@@ -912,6 +976,14 @@ public class SettingsMenu()
         sw.WriteLine($"audio_music {_musicVolume.ToString("F2", CultureInfo.InvariantCulture)}");
         sw.WriteLine($"audio_effects {_effectsVolume.ToString("F2", CultureInfo.InvariantCulture)}");
         sw.WriteLine($"audio_remaster {(_remasteredMusic ? 1 : 0)}");
+        sw.WriteLine($"voice_enabled {(VoiceEnabled ? 1 : 0)}");
+        sw.WriteLine($"voice_mode {(int)VoiceMode}");
+        sw.WriteLine($"voice_device {VoiceDevice}");
+        sw.WriteLine($"voice_gain {VoiceGain.ToString("R", CultureInfo.InvariantCulture)}");
+        sw.WriteLine($"voice_volume {VoiceVolume.ToString("R", CultureInfo.InvariantCulture)}");
+        sw.WriteLine($"voice_denoise {(VoiceDenoise ? 1 : 0)}");
+        sw.WriteLine($"voice_vad {VoiceVadThreshold.ToString("R", CultureInfo.InvariantCulture)}");
+        sw.WriteLine($"voice_muted_accounts {string.Join(",", MutedVoiceAccounts.OrderBy(id => id))}");
         sw.WriteLine();
         sw.WriteLine("// Camera Settings");
         sw.WriteLine($"camera_fov {_fov.ToString("R", CultureInfo.InvariantCulture)}");
@@ -961,6 +1033,7 @@ public class SettingsMenu()
         sw.WriteLine($"key_cycleview {(int)Bindings.CycleView}");
         sw.WriteLine($"key_carcam {(int)Bindings.CarCam}");
         sw.WriteLine($"key_chat {(int)Bindings.OpenChat}");
+        sw.WriteLine($"key_ptt {(int)Bindings.PushToTalk}");
         sw.WriteLine($"key_radarzoomin {(int)Bindings.RadarZoomIn}");
         sw.WriteLine($"key_radarzoomout {(int)Bindings.RadarZoomOut}");
         sw.WriteLine($"key_console {(int)Bindings.ToggleDevConsole}");
@@ -989,6 +1062,7 @@ public class SettingsMenu()
         sw.WriteLine($"pad_cycleview {(int)Bindings.PadCycleView}");
         sw.WriteLine($"pad_carcam {(int)Bindings.PadCarCam}");
         sw.WriteLine($"pad_chat {(int)Bindings.PadOpenChat}");
+        sw.WriteLine($"pad_ptt {(int)Bindings.PadPushToTalk}");
         sw.WriteLine($"pad_radarzoomin {(int)Bindings.PadRadarZoomIn}");
         sw.WriteLine($"pad_radarzoomout {(int)Bindings.PadRadarZoomOut}");
         sw.WriteLine($"pad_console {(int)Bindings.PadToggleDevConsole}");
@@ -1018,6 +1092,14 @@ public class SettingsMenu()
         MenuMusic = MenuPreferences.StageSoundtrack;
         EarlyBuildWarningDismissed = false;
         ArchiveBrowserWarningDismissed = false;
+        VoiceEnabled = true;
+        VoiceMode = VoiceActivationMode.PushToTalk;
+        VoiceDevice = "Default microphone";
+        VoiceGain = 1.0f;
+        VoiceVolume = 1.0f;
+        VoiceDenoise = true;
+        VoiceVadThreshold = 0.03f;
+        MutedVoiceAccounts.Clear();
         InitializeCameraConfig(configString);
         using var sr = new StringReader(configString);
         string? line;
@@ -1134,6 +1216,45 @@ public class SettingsMenu()
 
                     break;
 
+                case "voice_enabled":
+                    VoiceEnabled = int.Parse(value) != 0;
+
+                    break;
+                case "voice_mode":
+                    if (Enum.IsDefined(typeof(VoiceActivationMode), int.Parse(value)))
+                        VoiceMode = (VoiceActivationMode)int.Parse(value);
+
+                    break;
+                case "voice_device":
+                    VoiceDevice = value;
+
+                    break;
+                case "voice_gain":
+                    VoiceGain = Math.Clamp(float.Parse(value, CultureInfo.InvariantCulture), 0.25f, 4.0f);
+
+                    break;
+                case "voice_volume":
+                    VoiceVolume = Math.Clamp(float.Parse(value, CultureInfo.InvariantCulture), 0f, 1.0f);
+
+                    break;
+                case "voice_denoise":
+                    VoiceDenoise = int.Parse(value) != 0;
+
+                    break;
+                case "voice_vad":
+                    VoiceVadThreshold = Math.Clamp(float.Parse(value, CultureInfo.InvariantCulture), 0.005f, 0.3f);
+
+                    break;
+                case "voice_muted_accounts":
+                    MutedVoiceAccounts.Clear();
+
+                    foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        if (int.TryParse(part, out var mutedId))
+                            MutedVoiceAccounts.Add(mutedId);
+                    }
+
+                    break;
                 case "hud_skin":
                     HudSkin = HudSkinId.Normalize(value);
 
@@ -1295,6 +1416,10 @@ public class SettingsMenu()
                     Bindings.OpenChat = (Key)int.Parse(value, CultureInfo.InvariantCulture);
 
                     break;
+                case "key_ptt":
+                    Bindings.PushToTalk = (Key)int.Parse(value, CultureInfo.InvariantCulture);
+
+                    break;
                 case "key_lockslot1": Bindings.LockSlot1 = (Key)int.Parse(value, CultureInfo.InvariantCulture); break;
                 case "key_lockslot2": Bindings.LockSlot2 = (Key)int.Parse(value, CultureInfo.InvariantCulture); break;
                 case "key_lockslot3": Bindings.LockSlot3 = (Key)int.Parse(value, CultureInfo.InvariantCulture); break;
@@ -1345,6 +1470,7 @@ public class SettingsMenu()
                 case "pad_cycleview": Bindings.PadCycleView = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
                 case "pad_carcam": Bindings.PadCarCam = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
                 case "pad_chat": Bindings.PadOpenChat = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
+                case "pad_ptt": Bindings.PadPushToTalk = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
                 case "pad_radarzoomin": Bindings.PadRadarZoomIn = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
                 case "pad_radarzoomout": Bindings.PadRadarZoomOut = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
                 case "pad_console": Bindings.PadToggleDevConsole = (GamepadInput)int.Parse(value, CultureInfo.InvariantCulture); break;
@@ -1660,6 +1786,7 @@ public class SettingsMenu()
                     : prop.Name switch
                     {
                         nameof(KeyBindings.OpenChat) => "Open Chat",
+                        nameof(KeyBindings.PushToTalk) => "Push to Talk",
                         nameof(KeyBindings.RadarZoomIn) => "Radar Zoom In",
                         nameof(KeyBindings.RadarZoomOut) => "Radar Zoom Out",
                         nameof(KeyBindings.ToggleHud) => "Toggle HUD",
@@ -1698,6 +1825,13 @@ public class SettingsMenu()
             EffectsVolume = _effectsVolume,
             MuteAll = _muteAll,
             RemasteredMusic = _remasteredMusic,
+            VoiceEnabled = VoiceEnabled,
+            VoiceMode = (int)VoiceMode,
+            VoiceDevice = VoiceDevice,
+            VoiceGain = VoiceGain,
+            VoiceVolume = VoiceVolume,
+            VoiceDenoise = VoiceDenoise,
+            VoiceVadThreshold = VoiceVadThreshold,
             Fov = _fov,
             FollowY = _followY,
             FollowZ = _followZ,
@@ -1750,6 +1884,8 @@ public class SettingsMenu()
             RenderDistanceNames = RenderDistanceNames,
             MenuStages = MenuPreferences.GetStages(TheVFS.VFS),
             MenuTracks = MenuPreferences.GetMusic(TheVFS.VFS)
+,
+            VoiceDevices = GetVoiceDevices()
         };
     }
 
@@ -1873,6 +2009,42 @@ public class SettingsMenu()
             case "remasteredMusic":
                 if (value is bool remasteredMusic)
                     _remasteredMusic = remasteredMusic;
+
+                break;
+
+            case "voiceEnabled":
+                if (value is bool voiceEnabled)
+                    VoiceEnabled = voiceEnabled;
+
+                break;
+            case "voiceMode":
+                if (AsInt(value) is { } voiceModeInt && Enum.IsDefined(typeof(VoiceActivationMode), voiceModeInt))
+                    VoiceMode = (VoiceActivationMode)voiceModeInt;
+
+                break;
+            case "voiceDevice":
+                if (value is string voiceDevice)
+                    VoiceDevice = voiceDevice;
+
+                break;
+            case "voiceGain":
+                if (AsFloat(value) is { } voiceGain)
+                    VoiceGain = Math.Clamp(voiceGain, 0.25f, 4.0f);
+
+                break;
+            case "voiceVolume":
+                if (AsFloat(value) is { } voiceVolume)
+                    VoiceVolume = Math.Clamp(voiceVolume, 0f, 1.0f);
+
+                break;
+            case "voiceDenoise":
+                if (value is bool voiceDenoise)
+                    VoiceDenoise = voiceDenoise;
+
+                break;
+            case "voiceVadThreshold":
+                if (AsFloat(value) is { } voiceVad)
+                    VoiceVadThreshold = Math.Clamp(voiceVad, 0.005f, 0.3f);
 
                 break;
 

@@ -68,7 +68,7 @@
             <!-- Loaded by name from the output folder, not from libs/. -->
             <ResolvedFileToPublish Update="@(ResolvedFileToPublish)"
                                    ExcludeFromSingleFile="true"
-                                   Condition="'%(Filename)' == 'libEGL' or '%(Filename)' == 'libGLESv2' or '%(Filename)' == 'vulkan-1' or '%(Filename)' == 'steam_api64' or '%(Filename)' == 'wgpu_native' or '%(Filename)' == 'libwgpu_native'" />
+                                   Condition="'%(Filename)' == 'libEGL' or '%(Filename)' == 'libGLESv2' or '%(Filename)' == 'vulkan-1' or '%(Filename)' == 'steam_api64' or '%(Filename)' == 'wgpu_native' or '%(Filename)' == 'libwgpu_native' or '%(Filename)' == 'rnnoise' or '%(Filename)' == 'opus' or '%(Filename)' == 'libopus' or '%(Filename)' == 'librnnoise'" />
             <!-- The bundler keeps only the entry app's runtimeconfig and drops every other one, which
                  the SDK's own pre-computation cannot predict: it warns NETSDK1236 for each referenced
                  Exe (HoleyDiver, the crash reporter). They mean nothing to a referenced Exe, and
@@ -93,4 +93,10 @@
          and not the referenced library's output. -->
     <Import Project="..\Plugin.Plugins.targets"/>
     <Import Project="..\BuildMetadata.targets"/>
+    <ItemGroup>
+        <Content Include="..\Rnnoise\artifacts\native\$(RuntimeIdentifier)\native\rnnoise.dll" Link="rnnoise.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="'$(RuntimeIdentifier)' != '' and Exists('..\Rnnoise\artifacts\native\$(RuntimeIdentifier)\native\rnnoise.dll')" />
+        <Content Include="..\Rnnoise\artifacts\native\$(RuntimeIdentifier)\native\librnnoise.dylib" Link="librnnoise.dylib" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="'$(RuntimeIdentifier)' != '' and Exists('..\Rnnoise\artifacts\native\$(RuntimeIdentifier)\native\librnnoise.dylib')" />
+        <Content Include="..\Rnnoise\artifacts\native\$(RuntimeIdentifier)\native\librnnoise.so" Link="librnnoise.so" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="'$(RuntimeIdentifier)' != '' and Exists('..\Rnnoise\artifacts\native\$(RuntimeIdentifier)\native\librnnoise.so')" />
+        <Content Include="..\Rnnoise\artifacts\native\win-x64\native\rnnoise.dll" Link="rnnoise.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="'$(RuntimeIdentifier)' == '' and Exists('..\Rnnoise\artifacts\native\win-x64\native\rnnoise.dll')" />
+    </ItemGroup>
 </Project>

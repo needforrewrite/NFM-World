@@ -61,3 +61,6 @@
 [submodule "Maxine.DataChannel"]
 	path = Maxine.DataChannel
 	url = https://github.com/uwx/Maxine.DataChannel
+[submodule "Rnnoise"]
+	path = Rnnoise
+	url = https://github.com/uwx/Rnnoise.net

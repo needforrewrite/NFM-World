@@ -287,3 +287,66 @@ export function stopAll() {
         if (node && !node.looping) stopSource(id);
     }
 }
+
+// Streaming voice playback: one persistent panner/gain per speaker id, short scheduled buffers.
+const voices = new Map();
+
+function voiceNodes(id) {
+    let v = voices.get(id);
+    if (!v) {
+        const c = context();
+        if (!c) return null;
+        const panner = c.createPanner();
+        panner.panningModel = 'HRTF';
+        panner.rolloffFactor = 0;
+        const gain = c.createGain();
+        gain.connect(panner);
+        panner.connect(c.destination);
+        v = { panner, gain, nextTime: 0 };
+        voices.set(id, v);
+    }
+    return v;
+}
+
+export function startVoiceFrame(id, pcmInt16Le, delaySeconds) {
+    const v = voiceNodes(id);
+    const c = context();
+    if (!v || !c) return;
+    const samples = new Int16Array(pcmInt16Le.buffer, pcmInt16Le.byteOffset, pcmInt16Le.byteLength / 2);
+    const buffer = c.createBuffer(1, samples.length, 48000);
+    buffer.copyToChannel(samples, 0);
+    const source = c.createBufferSource();
+    source.buffer = buffer;
+    source.connect(v.gain);
+    const now = c.currentTime + (delaySeconds || 0);
+    if (v.nextTime < now) v.nextTime = now;
+    source.start(v.nextTime);
+    v.nextTime += samples.length / 48000;
+    source.onended = () => { try { source.disconnect(); } catch { } };
+}
+
+export function setVoicePosition(id, x, y, z, gain) {
+    const v = voiceNodes(id);
+    if (!v) return;
+    if (v.panner.positionX) {
+        v.panner.positionX.value = x;
+        v.panner.positionY.value = y;
+        v.panner.positionZ.value = z;
+    } else {
+        v.panner.setPosition(x, y, z);
+    }
+    v.gain.gain.value = gain;
+}
+
+export function setVoiceGain(id, gain) {
+    const v = voiceNodes(id);
+    if (v) v.gain.gain.value = gain;
+}
+
+export function stopVoice(id) {
+    const v = voices.get(id);
+    if (!v) return;
+    voices.delete(id);
+    try { v.gain.disconnect(); } catch { }
+    try { v.panner.disconnect(); } catch { }
+}

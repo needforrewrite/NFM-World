@@ -4,6 +4,7 @@ using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI.Components;
 using NFMWorld.UI.Hud;
+using NFMWorld.Audio.Voice;
 using NFMWorld.UI.ViewModels;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Plugins;
@@ -192,7 +193,16 @@ public static class LobbyView
                                 if (InvitableGame(id) is { } game)
                                     actions.InviteGamePlayer(game.Id, id);
                             }
-                        )
+                        ),
+                        () =>
+                        {
+                            var player = lobby.Players.Value.FirstOrDefault(p => p.Id == contextPlayer.Value);
+                            if (player is not null)
+                                VoiceService.ToggleMuteStatic(player.Id, player.AccountId);
+                            contextPlayer.Value = null;
+                        },
+                        () => lobby.Players.Value.FirstOrDefault(p => p.Id == contextPlayer.Value) is { } mutedPlayer
+                              && VoiceService.IsMutedByMe(mutedPlayer.Id, mutedPlayer.AccountId)
                     )
                 ),
                 Sx.Show(
@@ -207,6 +217,9 @@ public static class LobbyView
                     {
                         var target = kickTarget.Value.GetValueOrDefault();
 
+                        var kickPlayer = lobby.Players.Value.FirstOrDefault(p => p.Id == target.PlayerId);
+                        var kickMuted = kickPlayer is not null && VoiceService.IsMutedByMe(kickPlayer.Id, kickPlayer.AccountId);
+
                         return LobbyPlayerMenu.Build(
                             kickPosition.Value,
                             () => kickTarget.Value = null,
@@ -214,6 +227,12 @@ public static class LobbyView
                             {
                                 kickTarget.Value = null;
                                 actions.KickGamePlayer(target.SessionId, target.PlayerId);
+                            }),
+                            (kickMuted ? "Unmute voice" : "Mute voice", () =>
+                            {
+                                kickTarget.Value = null;
+                                if (kickPlayer is not null)
+                                    VoiceService.ToggleMuteStatic(kickPlayer.Id, kickPlayer.AccountId);
                             })
                         );
                     }

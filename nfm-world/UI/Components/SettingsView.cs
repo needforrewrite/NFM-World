@@ -5,6 +5,8 @@ using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI.Settings;
 using NFMWorld.UI.Hud;
+using NFMWorld.Audio.Voice;
+using System.Numerics;
 using NFMWorld.UI.ViewModels;
 using NFMWorldLibrary.Hud;
 using SignalsDotnet;
@@ -505,7 +507,7 @@ public static class SettingsView
                             )
                         ),
                         [Tab.Video] = () => VideoTab(config, options, Set),
-                        [Tab.Audio] = () => AudioTab(config, Set),
+                        [Tab.Audio] = () => AudioTab(config, options, Set),
                         [Tab.Game] = () => GameTab(
                             config,
                             options,
@@ -712,6 +714,33 @@ public static class SettingsView
                 ]
             )
         );
+    }
+
+    /// <summary>Zero-size component whose render heartbeat keeps the mic-test loopback alive only while this tab is mounted.</summary>
+    private sealed class MicTestPump : Component
+    {
+        private readonly Signal<bool> _running;
+
+        public MicTestPump(Signal<bool> running)
+        {
+            _running = running;
+            Styles = Sx.Styles(width: 0, height: 0, flexShrink: 0, pointerEvents: false);
+        }
+
+        protected override void RenderContent(Vector2 position, Vector2 size)
+        {
+            if (!MicLoopback.IsRunning)
+            {
+                if (_running.Value)
+                    _running.Value = false;
+
+                return;
+            }
+
+            MicLoopback.Heartbeat();
+            if (!_running.Value)
+                _running.Value = true;
+        }
     }
 
     private static Node SettingsButton(
@@ -1008,8 +1037,15 @@ public static class SettingsView
             )
         );
 
-    private static Node AudioTab(Signal<SettingsSnapshot?> config, Action<string, object?, string?> set)
-        => Content(
+    private static Node AudioTab(
+        Signal<SettingsSnapshot?> config,
+        Signal<AvailableOptions?> options,
+        Action<string, object?, string?> set
+    )
+    {
+        var micTest = new Signal<bool>(false);
+
+        return Content(
             Section("Volume"),
             Row(
                 "Mute All",
@@ -1041,7 +1077,93 @@ public static class SettingsView
                     () => set("remasteredMusic", !(config.Value?.RemasteredMusic ?? false), null)
                 )
             )
+,
+            Divider(),
+            Section("Voice"),
+            Row(
+                "Enable Voice",
+                Controls.Checkbox(
+                    () => config.Value?.VoiceEnabled ?? true,
+                    () => set("voiceEnabled", !(config.Value?.VoiceEnabled ?? true), null)
+                )
+            ),
+            Row(
+                "Activation Mode",
+                Controls.Dropdown(
+                    () => new[] { "Push to Talk", "Voice Activity", "Open Mic" },
+                    () => config.Value?.VoiceMode ?? 0,
+                    v => set("voiceMode", v, null)
+                )
+            ),
+            Row(
+                "Input Device",
+                Controls.Dropdown(
+                    () => SettingsMenu.GetVoiceDevices(),
+                    () =>
+                    {
+                        var devices = SettingsMenu.GetVoiceDevices();
+                        var index = devices.ToList().IndexOf(config.Value?.VoiceDevice ?? "Default microphone");
+
+                        return index >= 0 ? index : 0;
+                    },
+                    v =>
+                    {
+                        var devices = SettingsMenu.GetVoiceDevices();
+                        if (v >= 0 && v < devices.Length)
+                            set("voiceDevice", devices[v], null);
+                    }
+                )
+            ),
+            Row(
+                "Microphone Gain",
+                Controls.Slider(() => config.Value?.VoiceGain ?? 1, v => set("voiceGain", (float)v, null), 0.25, 4, 0.01),
+                Value(() => string.Format("{0:0}%", (config.Value?.VoiceGain ?? 1) * 100))
+            ),
+            Row(
+                "Voice Volume",
+                Controls.Slider(() => config.Value?.VoiceVolume ?? 1, v => set("voiceVolume", (float)v, null), 0, 1, 0.01),
+                Value(() => string.Format("{0:0}%", (config.Value?.VoiceVolume ?? 1) * 100))
+            ),
+            Row(
+                "Noise Suppression",
+                Controls.Checkbox(
+                    () => config.Value?.VoiceDenoise ?? true,
+                    () => set("voiceDenoise", !(config.Value?.VoiceDenoise ?? true), null)
+                )
+            ),
+            Row(
+                "Voice Activity Threshold",
+                Controls.Slider(
+                    () => config.Value?.VoiceVadThreshold ?? 0.03f,
+                    v => set("voiceVadThreshold", (float)v, null),
+                    0.005,
+                    0.3,
+                    0.005
+                ),
+                Value(() => string.Format("{0:0.000}", config.Value?.VoiceVadThreshold ?? 0.03f))
+            ),
+            Row(
+                "Microphone Test",
+                SettingsButton(
+                    "Start Microphone Test",
+                    () =>
+                    {
+                        if (MicLoopback.IsRunning)
+                            MicLoopback.Stop();
+                        else
+                            MicLoopback.Start();
+                        micTest.Value = MicLoopback.IsRunning;
+                    },
+                    isActive: () => micTest.Value,
+                    feedbackLabel: () => micTest.Value ? "Stop Microphone Test" : "Start Microphone Test"
+                )
+            ),
+            Description(() => micTest.Value
+                ? "Listening... speak into your microphone — you will hear yourself through the selected output, noise suppression included. Use headphones to avoid feedback."
+                : "Hear your own microphone processed the way other players hear it (gain and noise suppression included)."),
+            new MicTestPump(micTest)
         );
+    }
 
     private static Node GameTab(
         Signal<SettingsSnapshot?> config,

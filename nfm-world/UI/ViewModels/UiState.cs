@@ -311,7 +311,8 @@ public static class UiState
         Color Color,
         bool IsSelf,
         IReadOnlyList<Color>? CarColors = null,
-        NFMWorldLibrary.Multiplayer.UserRole Role = NFMWorldLibrary.Multiplayer.UserRole.User);
+        NFMWorldLibrary.Multiplayer.UserRole Role = NFMWorldLibrary.Multiplayer.UserRole.User,
+        int AccountId = 0);
 
     public sealed record LobbySession(
         uint Id,

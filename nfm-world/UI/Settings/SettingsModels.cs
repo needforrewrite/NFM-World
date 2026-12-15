@@ -34,6 +34,13 @@ public sealed class SettingsSnapshot
     public float EffectsVolume { get; set; }
     public bool MuteAll { get; set; }
     public bool RemasteredMusic { get; set; }
+    public bool VoiceEnabled { get; set; } = true;
+    public int VoiceMode { get; set; }
+    public string VoiceDevice { get; set; } = "Default microphone";
+    public float VoiceGain { get; set; } = 1.0f;
+    public float VoiceVolume { get; set; } = 1.0f;
+    public bool VoiceDenoise { get; set; } = true;
+    public float VoiceVadThreshold { get; set; } = 0.03f;
 
     // Game (Camera)
     public bool LockMouseInGame { get; set; } = true;
@@ -94,4 +101,5 @@ public sealed class AvailableOptions
     public IReadOnlyList<string> ShadowCascadeLevels { get; set; } = [];
     public IReadOnlyList<string> ShadowResolutions { get; set; } = [];
     public IReadOnlyList<string> RenderDistanceNames { get; set; } = [];
+    public IReadOnlyList<string> VoiceDevices { get; set; } = [];
 }

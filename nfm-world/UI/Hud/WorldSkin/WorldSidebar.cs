@@ -3,6 +3,7 @@ using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using NFMWorldLibrary.Hud;
+using NFMWorld.Audio.Voice;
 
 namespace NFMWorld.UI.Hud.WorldSkin;
 
@@ -21,6 +22,13 @@ internal static class WorldSidebar
         fontSize: 13,
         fontStyle: FontStyle.Bold,
         foregroundColor: Theme.MenuDim
+    );
+
+
+    private static readonly TextStyles Speaking = Sx.TextStyles(
+        fontSize: 13,
+        fontStyle: FontStyle.Bold,
+        foregroundColor: Theme.Success
     );
 
     private static readonly TextStyles Chip = Sx.TextStyles(
@@ -46,6 +54,11 @@ internal static class WorldSidebar
         {
             var index = i;
             rows[i] = Sx.View(
+                onmousedown: _ =>
+                {
+                    if (At(index) is { IsClient: false } pressed)
+                        VoiceService.ToggleMuteRequested?.Invoke(pressed.PlayerId, pressed.AccountId);
+                },
                 style: () => At(index) is { } r
                     ? Sx.Styles(
                         alignItems: Align.Center,
@@ -62,7 +75,7 @@ internal static class WorldSidebar
                 children:
                 [
                     Sx.Text(
-                        style: () => At(index) is { IsClient: true } ? Body : Dim,
+                        style: () => At(index) is { Speaking: true } ? Speaking : At(index) is { IsClient: true } ? Body : Dim,
                         layout: () => Sx.Styles(width: 18, flexShrink: 0),
                         text: () => At(index) is { } r ? $"{r.Position}" : ""
                     ),
@@ -89,6 +102,11 @@ internal static class WorldSidebar
                                 backgroundColor: Theme.Danger
                             )
                         )
+                    ),
+                    Sx.Text(
+                        style: () => Chip,
+                        layout: () => Sx.Styles(width: 14, flexShrink: 0),
+                        text: () => At(index) is { } gr ? gr.ServerMuted ? "!" : gr.VoiceMutedByMe ? "x" : "" : ""
                     ),
                     Sx.Text(
                         style: () => Chip,

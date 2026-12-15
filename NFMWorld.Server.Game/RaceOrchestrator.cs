@@ -525,6 +525,10 @@ public class RaceOrchestrator : IDisposable
                 HandleRaceChat(e.ClientIndex, chat);
 
                 break;
+            case C2S_VoiceFrame voiceFrame:
+                HandleVoiceFrame(e.ClientIndex, voiceFrame);
+
+                break;
             case C2S_ClockSyncRequest clockSync:
                 HandleClockSyncRequest(e.ClientIndex, clockSync);
 
@@ -620,7 +624,166 @@ public class RaceOrchestrator : IDisposable
         }
     }
 
-    /// <summary>
+
+    private const double VoiceMaximumDistanceSquared = 18000.0 * 18000.0;
+
+    private void HandleVoiceFrame(uint clientIndex, C2S_VoiceFrame frame)
+    {
+        if (frame.Opus.Length == 0 || frame.Opus.Length > 512)
+            return;
+        if (!TryFindSession(clientIndex, out var session, out var clientId))
+            return;
+        if (session.Departures.ContainsKey(clientId))
+            return;
+        var senderId = clientId;
+        uint[] recipients;
+
+        lock (session.ChatLock)
+        {
+            var spectator = session.Spectators.TryGetValue(clientId, out var identity);
+            ServerSidePlayerInfo player = default;
+            var foundPlayer = false;
+
+            foreach (var info in session.PlayerInfos.Values)
+            {
+                if (info.Id == clientId)
+                {
+                    player = info;
+                    foundPlayer = true;
+
+                    break;
+                }
+            }
+
+            if (spectator)
+            {
+                if (identity.Muted)
+                    return;
+                senderId = identity.PlayerId;
+            }
+            else if (!foundPlayer || player.Banned || player.Muted)
+                return;
+
+            var now = Environment.TickCount64;
+
+            if (!session.VoiceState.TryGetValue(senderId, out var state))
+            {
+                state = new VoiceSenderState();
+                session.VoiceState[senderId] = state;
+            }
+
+            if (state.HasSequence && Math.Sign((short)(frame.Sequence - state.Sequence)) != 1)
+                return;
+
+            if (now - state.WindowStartMs >= 1000)
+            {
+                state.WindowStartMs = now;
+                state.WindowCount = 0;
+            }
+
+            if (++state.WindowCount > 100)
+                return;
+            state.Sequence = frame.Sequence;
+            state.HasSequence = true;
+            var hasSpeakerPos = session.PlayerPositions.TryGetValue(senderId, out var speakerPos);
+            var list = new System.Collections.ArrayList();
+
+            foreach (var entry in session.Clients)
+            {
+                if (entry.Key == clientIndex)
+                    continue;
+
+                if (hasSpeakerPos
+                    && session.PlayerPositions.TryGetValue(entry.Value, out var recipientPos))
+                {
+                    var dx = (double)(speakerPos.X - recipientPos.X);
+                    var dy = (double)(speakerPos.Y - recipientPos.Y);
+                    var dz = (double)(speakerPos.Z - recipientPos.Z);
+
+                    if (dx * dx + dy * dy + dz * dz > VoiceMaximumDistanceSquared)
+                        continue;
+                }
+
+                list.Add(entry.Key);
+            }
+
+            recipients = (uint[])list.ToArray(typeof(uint));
+        }
+
+        if (recipients.Length > 0)
+            _transport.SendPacketToClients(
+                recipients,
+                new S2C_VoiceFrame
+                {
+                    SpeakerId = senderId, Sequence = frame.Sequence, Opus = frame.Opus
+                },
+                reliable: false
+            );
+    }
+
+    public void HandleVoiceMuteChange(Guid matchKey, Guid playerId, bool muted)
+    {
+        var session = _sessions.Values.FirstOrDefault(s => s.MatchKey == matchKey);
+
+        if (session is null)
+            return;
+        string? name = null;
+        uint[] recipients;
+
+        lock (session.ChatLock)
+        {
+            var found = false;
+
+            foreach (var (slot, info) in session.PlayerInfos)
+            {
+                if (info.Id != playerId)
+                    continue;
+                var copy = info;
+                copy.Muted = muted;
+                session.PlayerInfos[slot] = copy;
+                name = info.PlayerName;
+                found = true;
+
+                break;
+            }
+
+            if (!found)
+            {
+                foreach (var entry in session.Spectators)
+                {
+                    if (entry.Value.PlayerId != playerId)
+                        continue;
+                    var identity = entry.Value;
+                    identity.Muted = muted;
+                    session.Spectators[entry.Key] = identity;
+                    name = identity.Name;
+                    found = true;
+
+                    break;
+                }
+            }
+
+            if (!found)
+                return;
+            var list = new System.Collections.ArrayList();
+
+            foreach (var (index, id) in session.Clients)
+            {
+                var isTarget = id == playerId
+                               || session.Spectators.TryGetValue(id, out var identity) && identity.PlayerId == playerId;
+                if (isTarget)
+                    list.Add(index);
+            }
+
+            recipients = (uint[])list.ToArray(typeof(uint));
+        }
+
+        if (recipients.Length > 0)
+            _transport.SendPacketToClients(recipients, new S2C_VoiceServerMute { Muted = muted }, reliable: true);
+        lock (session.ChatLock)
+            SendSystemChat(session, muted ? $"{name}'s voice is muted." : $"{name}'s voice is unmuted.");
+    }
+
     /// One match-lobby line arrives from the lobby. Racers see it, and it joins the race's
     /// history, but it is not reported back - the lobby already typed it.
     /// </summary>
@@ -889,6 +1052,12 @@ public class RaceOrchestrator : IDisposable
                 history.Announce = false;
                 _transport.SendPacketToClient(clientIndex, history, reliable: true);
             }
+
+            var attachMuted = entry.Spectator
+                ? session.Spectators.TryGetValue(entry.ClientId, out var sp) && sp.Muted
+                : session.PlayerInfos.Values.Any(p => p.Id == entry.ClientId && p.Muted);
+            if (attachMuted)
+                _transport.SendPacketToClient(clientIndex, new S2C_VoiceServerMute { Muted = true }, reliable: true);
 
             AttachLoadedClient(session, clientIndex, entry.ClientId, entry.Spectator);
         }
@@ -1425,6 +1594,14 @@ public class RaceOrchestrator : IDisposable
         public ulong StreamGeneration { get; set; }
     }
 
+    private sealed class VoiceSenderState
+    {
+        public ushort Sequence;
+        public bool HasSequence;
+        public long WindowStartMs;
+        public int WindowCount;
+    }
+
     private class RaceSession
     {
         public BackendStage? Stage { get; set; }
@@ -1449,6 +1626,7 @@ public class RaceOrchestrator : IDisposable
         public int LoadedCount { get; set; }
         public ConcurrentDictionary<uint, Guid> Clients { get; set; } = [];
         public ConcurrentDictionary<Guid, long> LastChat { get; } = [];
+        public ConcurrentDictionary<Guid, VoiceSenderState> VoiceState { get; } = [];
         public Lock ChatLock { get; } = new();
         public Queue<S2C_RaceChat> ChatHistory { get; } = new();
         public RaceWastedTracker WastedTracker { get; } = new();

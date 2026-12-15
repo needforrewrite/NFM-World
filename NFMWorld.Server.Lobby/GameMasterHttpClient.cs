@@ -191,6 +191,22 @@ public class GameMasterHttpClient
         response.EnsureSuccessStatusCode();
     }
 
+    public async Task PostVoiceMuteAsync(ResolvedGameMaster master, Lobby2RaceServer_VoiceMute mute)
+    {
+        var body = TightPackSerializer.Serialize(mute);
+        const string path = "/voice-mute";
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, new Uri(master.HttpEndpoint, path))
+        {
+            Content = new ByteArrayContent(body)
+        };
+        httpRequest.Headers.Add("Authorization", HmacAuth.Sign("POST", path, body, _keyId, _secretKey));
+        httpRequest.Headers.Add(Protocol.HeaderName, _protocolVersion);
+        httpRequest.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        using var response = await _httpClient.SendAsync(httpRequest);
+        EnsureProtocolAccepted(response);
+        response.EnsureSuccessStatusCode();
+    }
+
     public async Task NotifyRaceEndedAsync(
         ResolvedGameMaster master,
         RaceServer2Lobby_RaceResults results

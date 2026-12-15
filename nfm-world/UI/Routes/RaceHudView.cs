@@ -65,6 +65,7 @@ public static class RaceHudView
                                 () => race.StageSnap.Value
                             ),
                             new RaceMessages(race),
+                            new VoiceIndicator(race),
                             Sx.Show(
                                 () =>
                                 {

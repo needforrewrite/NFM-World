@@ -518,4 +518,16 @@ public static partial class Program
     {
         NFMWorld.Gameplay.BrowserWebRtcClientTransport.DispatchDrain(id);
     }
+
+    [JSExport]
+    public static void VoiceCaptureFrame(float[] samples)
+    {
+        NFMWorld.Audio.Voice.BrowserVoiceCapture.EnqueueFloats(samples);
+    }
+
+    [JSExport]
+    public static void VoiceCaptureDevices(string[] devices)
+    {
+        NFMWorld.Audio.Voice.BrowserVoiceCapture.SetDevices(devices);
+    }
 }

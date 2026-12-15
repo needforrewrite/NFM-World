@@ -13,6 +13,8 @@
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
         <PackageReference Include="MSTest.TestAdapter" Version="4.5.3" />
         <PackageReference Include="MSTest.TestFramework" Version="4.5.3" />
+        <PackageReference Include="Concentus.Oggfile" Version="1.0.7" />
+        <PackageReference Include="libopus" Version="1.6.1.4" />
     </ItemGroup>
 
     <ItemGroup>
@@ -36,6 +38,9 @@
         <Compile Include="..\nfm-world\Mad\UI\StageEditor\StageSourceMerge.cs" Link="StageSourceMerge.cs"/>
         <Compile Include="..\nfm-world\Content\LoadingWork.cs" Link="LoadingWork.cs"/>
         <Compile Include="..\nfm-world\Audio\MusicLoudness.cs" Link="MusicLoudness.cs"/>
+        <Compile Include="..\nfm-world\Audio\Voice\VoiceGate.cs" Link="VoiceGate.cs"/>
+        <Compile Include="..\nfm-world\Audio\Voice\VoiceJitterBuffer.cs" Link="VoiceJitterBuffer.cs"/>
+        <Compile Include="..\nfm-world\Audio\Voice\VoiceCodec.cs" Link="VoiceCodec.cs"/>
         <Compile Include="..\nfm-world\UI\Routes\AccountView.cs" Link="AccountView.cs"/>
         <Compile Include="..\nfm-world\UI\Routes\ReplayBrowserView.cs" Link="ReplayBrowserView.cs"/>
         <Compile Include="..\nfm-world\UI\Routes\StageSelectView.cs" Link="StageSelectView.cs"/>

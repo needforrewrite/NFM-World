@@ -548,12 +548,16 @@ public class GameOrchestrator
                         var changed = account.ModerationRevision != player.ModerationRevision;
                         player.ModerationRevision = account.ModerationRevision;
                         player.KickedUntil = account.KickedUntil;
+                        var wasMuted = player.Muted;
                         player.Muted = account.Muted;
                         player.MutedUntil = account.MutedUntil;
                         player.Banned = account.Banned;
                         player.BannedUntil = account.BannedUntil;
                         player.BanReason = account.BanReason;
                         player.MuteReason = account.MuteReason;
+
+                        if (wasMuted != player.Muted)
+                            PushVoiceMuteToRace(player);
 
                         if (!changed)
                             continue;
@@ -1407,6 +1411,57 @@ public class GameOrchestrator
     }
 
     /// <summary>
+    private void PushVoiceMuteToRace(PlayerRegistry.ClientInfo player)
+    {
+        Guid? matchKey = null;
+        PendingMatch? pending = null;
+
+        if (player.InSession is { } inSession
+            && _sessionMatches.TryGetValue(inSession.SessionIndex, out var key)
+            && _pendingMatches.TryGetValue(key, out var found))
+        {
+            matchKey = key;
+            pending = found;
+        }
+        else
+        {
+            foreach (var entry in _pendingMatches)
+            {
+                if (entry.Value.Info.Players.Values.Any(p => p.Id == player.Id))
+                {
+                    matchKey = entry.Key;
+                    pending = entry.Value;
+
+                    break;
+                }
+            }
+        }
+
+        if (matchKey is not { } mk || pending is null)
+            return;
+        var muted = player.Muted;
+        var playerId = player.Id;
+        var master = pending.GameMaster;
+        _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await _gmClient.PostVoiceMuteAsync(
+                        master,
+                        new Lobby2RaceServer_VoiceMute
+                        {
+                            MatchKey = mk, PlayerId = playerId, Muted = muted
+                        }
+                    );
+                }
+                catch (Exception ex)
+                {
+                    Logging.Warning($"[Lobby] Could not push voice mute to the race: {ex.Message}");
+                }
+            }
+        );
+    }
+
     /// Sends a match-lobby line into the running race, so racers see it. Only a game whose race
     /// is live has a pending match; before that the line already lives in the lobby transcript.
     /// </summary>
@@ -1536,12 +1591,14 @@ public class GameOrchestrator
             case ModerationActionKind.Mute:
             case ModerationActionKind.TempMute:
                 target.Muted = true;
+                PushVoiceMuteToRace(target);
                 _chat.PurgeLines(target.Id);
 
                 break;
 
             case ModerationActionKind.Unmute:
                 target.Muted = false;
+                PushVoiceMuteToRace(target);
 
                 break;
 

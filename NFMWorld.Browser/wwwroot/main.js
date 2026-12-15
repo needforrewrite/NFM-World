@@ -24,7 +24,7 @@ const reviewSource = reviewMode
     ? (await import('./review-preview.js')).receiveReviewPreview(query.get('archive'), previewHash)
     : null;
 
-boot.textContent = 'loading runtime…';
+ boot.textContent = 'loading runtime…';
 
 // The WebGPU device is requested here, before the game boots, because a request answers through a
 // promise and the game's boot is synchronous: it can await nothing. The device is parked on the
@@ -81,6 +81,9 @@ runtime.setModuleImports('http.js', http);
 // transport's [JSImport]s resolve against it the same way audio and http do.
 const webrtc = await import('./webrtc.js');
 runtime.setModuleImports('webrtc.js', webrtc);
+
+const voice = await import('./voice.js');
+runtime.setModuleImports('voice.js', voice);
 
 const config = runtime.getConfig();
 const exports = await runtime.getAssemblyExports(config.mainAssemblyName);
@@ -142,6 +145,16 @@ webrtc.setHandlers({
         exports.NFMWorld.Browser.Program.WebRtcDrain(id);
     },
 });
+
+voice.setHandlers({
+    onFrame(samples) {
+        exports.NFMWorld.Browser.Program.VoiceCaptureFrame(samples);
+    },
+    onDevices(devices) {
+        exports.NFMWorld.Browser.Program.VoiceCaptureDevices(devices);
+    },
+});
+
 
 boot.textContent = 'loading assets…';
 

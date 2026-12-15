@@ -40,6 +40,10 @@ public partial class ClientSidePlayerInfo
     [PluginVisible]
     public Guid OwnerId { get; init; }
 
+    public int AccountId { get; init; }
+
+    public bool Muted { get; init; }
+
     public ClientSidePlayerInfo()
     {
     }

@@ -387,4 +387,7 @@
     </Target>
 
     <Import Project="..\BuildMetadata.targets" />
+    <ItemGroup>
+        <NativeFileReference Include="..\Rnnoise\artifacts\native\browser-wasm\native\librnnoise.a" Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and Exists('..\Rnnoise\artifacts\native\browser-wasm\native\librnnoise.a')" />
+    </ItemGroup>
 </Project>
