@@ -1919,7 +1919,12 @@ Added with the archive/content work; read this before touching content loading, 
   Frames are snapshots, not resumable checkpoints. Both views are overlays — the browser is a
   centred panel, the viewer a top-centre band — so neither hides the scene behind it. A frame
   carries `CameraAngles` (`Cxz`/`StaticXz`) so the replay's follow and follow-static cameras point
-  where they did while recording; `ApplyToCar` writes them to `CarPhysics`. `CarFrame` is a
+  where they did while recording; `ApplyToCar` writes them to `CarPhysics`. Wheel angles are
+  not recorded: `TurningWheelAngle`/`WheelAngle` are only written by physics, so `ApplyToCar`
+  re-advances them one tick from the frame's control/speed — the same step `Drive` runs
+  (`CarPhysics.AdvanceWheelAngles`), guarded so a frame-fed car that also gets `Drive`
+  (prediction off) does not advance twice. Deriving them at apply time keeps every playable
+  recording (7..17) turning its wheels. `CarFrame` is a
   fixed-layout unmanaged snapshot, so adding a field changes both the recording and the
   `PlayerState` wire layout: bump `SavedTimeTrial.CURRENT_VERSION` **and**
   `OLDEST_PLAYABLE_VERSION`. A physics-only change bumps just `CURRENT_VERSION`: older recordings

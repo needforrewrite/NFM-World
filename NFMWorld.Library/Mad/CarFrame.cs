@@ -296,5 +296,9 @@ public partial struct CarFrame
         car.CarPhysics.Txz = XzReadings.Txz;
         car.CarPhysics.Cxz = CameraAngles.Cxz;
         car.CarPhysics.StaticCameraXz = CameraAngles.StaticXz;
+
+        // Wheel steering/spin are not recorded: re-advance them one tick from this frame's
+        // control and speed, the same step Drive runs for locally simulated cars.
+        car.CarPhysics.AdvanceWheelAnglesFromFrame(car);
     }
 }

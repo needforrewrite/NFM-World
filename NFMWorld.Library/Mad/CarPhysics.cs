@@ -280,6 +280,10 @@ public partial class CarPhysics
     internal CompletedStunt LatestStunt;
     internal bool UsesRemoteStuntFeedback;
 
+    // Set when a frame first drives this car's wheel angles (see AdvanceWheelAnglesFromFrame):
+    // Drive must not advance them a second time in the same tick.
+    internal bool WheelAnglesFromFrames;
+
     [PluginVisible] public fix64 Txz;
 
     [PluginVisible] public fix64 UpComponent;
@@ -1354,6 +1358,85 @@ public partial class CarPhysics
             Scy[wi] = (fix64)(-1) * Scy[wi] * (rebound - fix64.One);
     }
 
+    // One tick of wheel steering and spin. Drive runs it for locally simulated cars;
+    // AdvanceWheelAnglesFromFrame runs it for frame-fed cars (remote racers, replay playback),
+    // whose Drive may not run at all.
+    private void AdvanceWheelAngles(ContO conto, Control control)
+    {
+        var spin20 = 20 * Speed / (154 * Stat.Simag);
+
+        if (spin20 > 20)
+        {
+            spin20 = 20;
+        }
+
+        conto.Wzy -= (spin20 * _tickRate); // maxine: remove int cast. i dont think it belongs here
+
+        if (control.Right)
+        {
+            conto.WheelXz -= ((fix64)Stat.Turn * _tickRate);
+
+            if (-Stat.TurnRadius > conto.WheelXz)
+            {
+                conto.WheelXz = -Stat.TurnRadius;
+            }
+        }
+
+        if (control.Left)
+        {
+            conto.WheelXz += ((fix64)Stat.Turn * _tickRate);
+
+            if (conto.WheelXz > Stat.TurnRadius)
+            {
+                conto.WheelXz = Stat.TurnRadius;
+            }
+        } //
+
+        if (conto.WheelXz != 0 && !control.Left && !control.Right)
+        {
+            if (10 > fix64.Abs(Speed))
+            {
+                if (fix64.Abs(conto.WheelXz) == 1)
+                {
+                    conto.WheelXz = 0;
+                }
+
+                if (conto.WheelXz > 0)
+                {
+                    conto.WheelXz--; // tick rate for this stuff?
+                }
+
+                if (0 > conto.WheelXz)
+                {
+                    conto.WheelXz++;
+                }
+            }
+            else
+            {
+                if (Stat.Turn * 2 > fix64.Abs(conto.WheelXz))
+                {
+                    conto.WheelXz = 0;
+                }
+
+                if (conto.WheelXz > 0)
+                {
+                    conto.WheelXz -= ((fix64)Stat.Turn * 2 * _tickRate);
+                }
+
+                if (0 > conto.WheelXz)
+                {
+                    conto.WheelXz += ((fix64)Stat.Turn * 2 * _tickRate);
+                }
+            }
+        } //
+    }
+
+    internal void AdvanceWheelAnglesFromFrame(BackendCar car)
+    {
+        WheelAnglesFromFrames = true;
+        AdvanceWheelAngles(new ContO(car), car.Control);
+    }
+
     public void Drive(Control control, BackendCar car, BackendStage stage)
     {
         if (DepartureReason.HasValue)
@@ -1886,82 +1969,8 @@ public partial class CarPhysics
             }
         }
 
-        var f20 = 20 * Speed / (154 * Stat.Simag);
-
-        if (f20 > 20)
-        {
-            f20 = 20;
-        }
-
-        conto.Wzy -= (f20 * _tickRate); // maxine: remove int cast. i dont think it belongs here
-
-        // commented out in phys physics
-        //        if (conto.Wzy < -30)
-        //        {
-        //            conto.Wzy += 30;
-        //        }
-        //        if (conto.Wzy > 30)
-        //        {
-        //            conto.Wzy -= 30;
-        //        }
-
-        if (control.Right)
-        {
-            conto.WheelXz -= ((fix64)Stat.Turn * _tickRate);
-
-            if (conto.WheelXz < -Stat.TurnRadius)
-            {
-                conto.WheelXz = -Stat.TurnRadius;
-            }
-        }
-
-        if (control.Left)
-        {
-            conto.WheelXz += ((fix64)Stat.Turn * _tickRate);
-
-            if (conto.WheelXz > Stat.TurnRadius)
-            {
-                conto.WheelXz = Stat.TurnRadius;
-            }
-        } //
-
-        if (conto.WheelXz != 0 && !control.Left && !control.Right)
-        {
-            if (fix64.Abs(Speed) < 10)
-            {
-                if (fix64.Abs(conto.WheelXz) == 1)
-                {
-                    conto.WheelXz = 0;
-                }
-
-                if (conto.WheelXz > 0)
-                {
-                    conto.WheelXz--; // tick rate for this stuff?
-                }
-
-                if (conto.WheelXz < 0)
-                {
-                    conto.WheelXz++;
-                }
-            }
-            else
-            {
-                if (fix64.Abs(conto.WheelXz) < Stat.Turn * 2)
-                {
-                    conto.WheelXz = 0;
-                }
-
-                if (conto.WheelXz > 0)
-                {
-                    conto.WheelXz -= ((fix64)Stat.Turn * 2 * _tickRate);
-                }
-
-                if (conto.WheelXz < 0)
-                {
-                    conto.WheelXz += ((fix64)Stat.Turn * 2 * _tickRate);
-                }
-            }
-        } //
+        if (!WheelAnglesFromFrames)
+            AdvanceWheelAngles(conto, control);
 
         var i21 = Speed != 0 ? (int)(3600 / (Speed * Speed)) : int.MaxValue;
 
