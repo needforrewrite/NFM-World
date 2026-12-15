@@ -45,10 +45,35 @@ public class VoiceChatTests
         Assert.IsTrue(jitter.TryPop(1120, out var p4));
         CollectionAssert.AreEqual(new byte[] { 4 }, p4.Opus);
 
-        // A replayed old sequence is dropped, never played twice.
+        // A replayed old sequence arriving into an empty buffer resyncs to it
+        // (played once) instead of being dropped forever.
         jitter.Push(2, [2], 1130);
-        Assert.IsTrue(jitter.TryPop(1140, out var p5));
-        Assert.IsTrue(p5.IsPlc);
+        Assert.IsFalse(jitter.TryPop(1140, out _));
+        Assert.IsTrue(jitter.TryPop(1190, out var p5));
+        CollectionAssert.AreEqual(new byte[] { 2 }, p5.Opus);
+    }
+
+    [TestMethod]
+    public void JitterBuffer_SilenceStallsPlayhead_ResumeStillAligns()
+    {
+        var jitter = new VoiceJitterBuffer();
+        jitter.Push(1, [1], 1000);
+        jitter.Push(2, [2], 1000);
+        jitter.Push(3, [3], 1000);
+        Assert.IsTrue(jitter.TryPop(1060, out _));
+        Assert.IsTrue(jitter.TryPop(1080, out _));
+        Assert.IsTrue(jitter.TryPop(1100, out _));
+
+        // Silence: with nothing buffered the playhead stalls instead of PLC-advancing
+        // past the sequence the sender will send when it resumes.
+        Assert.IsFalse(jitter.TryPop(1120, out _));
+        Assert.IsFalse(jitter.TryPop(2000, out _));
+
+        // Sender resumes much later at its next sequence: late against the stalled
+        // playhead, so it resyncs and plays.
+        jitter.Push(4, [4], 2000);
+        Assert.IsTrue(jitter.TryPop(2060, out var p4));
+        CollectionAssert.AreEqual(new byte[] { 4 }, p4.Opus);
     }
 
     [TestMethod]

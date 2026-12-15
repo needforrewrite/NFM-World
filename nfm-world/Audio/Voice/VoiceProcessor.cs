@@ -20,6 +20,9 @@ public sealed class VoiceProcessor : IDisposable
     private Denoiser? _denoiser;
     private bool _denoiseUnavailable;
     private ushort _sequence;
+    private readonly short[] _preRollFrame = new short[FrameSamples];
+    private ushort _preRollSequence;
+    private bool _hasPreRoll;
     private volatile bool _running;
     private volatile bool _pushToTalkHeld;
     private volatile bool _forceOpen;
@@ -99,11 +102,17 @@ public sealed class VoiceProcessor : IDisposable
                 continue;
             }
 
+            // Sequence space is capture time, not transmitted frames: it advances for
+            // every captured frame even while the gate is closed, so the receiver's
+            // PLC-advanced playhead stays aligned with what we send after a pause.
+            var sequence = _sequence++;
+
             if (!_forceOpen && (!SettingsMenu.VoiceEnabled || _serverMuted))
             {
                 _gate.HangoverFrames = 0;
                 _gate.TailFrames = 0;
                 _gate.HasPreRoll = false;
+                _hasPreRoll = false;
 
                 continue;
             }
@@ -126,10 +135,17 @@ public sealed class VoiceProcessor : IDisposable
                 SettingsMenu.VoiceVadThreshold,
                 frame
             );
-            if (toEncode == 2 && _gate.PreRoll is { } preRoll)
-                EncodeAndEnqueue(preRoll);
+            if (toEncode == 2 && _hasPreRoll)
+                EncodeAndEnqueue(_preRollFrame, _preRollSequence);
             if (toEncode >= 1)
-                EncodeAndEnqueue(frame);
+                EncodeAndEnqueue(frame, sequence);
+
+            if (toEncode == 0)
+            {
+                Array.Copy(frame, _preRollFrame, FrameSamples);
+                _preRollSequence = sequence;
+                _hasPreRoll = true;
+            }
         }
     }
 
@@ -165,13 +181,13 @@ public sealed class VoiceProcessor : IDisposable
         }
     }
 
-    private void EncodeAndEnqueue(short[] pcm)
+    private void EncodeAndEnqueue(short[] pcm, ushort sequence)
     {
         Span<byte> buffer = stackalloc byte[512];
         var length = _encoder!.Encode(pcm.AsSpan(0, FrameSamples), FrameSamples, buffer, 512);
 
         if (length <= 0)
             return;
-        _outgoing.Enqueue((_sequence++, buffer[..length].ToArray()));
+        _outgoing.Enqueue((sequence, buffer[..length].ToArray()));
     }
 }

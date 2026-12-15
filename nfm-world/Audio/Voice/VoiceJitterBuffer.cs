@@ -29,7 +29,24 @@ public sealed class VoiceJitterBuffer
         var ahead = (short)(seq - _nextSeq);
 
         if (ahead < 0)
+        {
+            // Behind the playhead with an empty buffer: the sender resumed behind our
+            // PLC-advanced expectation (or restarted). Resync to it rather than dropping
+            // every following frame forever - both sides advance at the same rate, so
+            // the gap would never close on its own.
+            if (_frames.Count == 0)
+            {
+                _nextSeq = seq;
+                _nextPlayMs = nowMs + 60;
+                _firstArrivalMs = nowMs;
+                _primed = false;
+                _missingStreak = 0;
+                _frames[seq] = opus;
+            }
+
             return;
+        }
+
         if (_frames.ContainsKey(seq))
             return;
         var expectedMs = _nextPlayMs + ahead * FrameMs;
@@ -81,6 +98,12 @@ public sealed class VoiceJitterBuffer
 
             return true;
         }
+
+        // Nothing buffered ahead: stall instead of advancing the playhead into the
+        // void with PLC. Advancing here is what desyncs the sequence space when the
+        // sender pauses (its sequence only counts transmitted frames).
+        if (_frames.Count == 0)
+            return false;
 
         _missingStreak++;
 

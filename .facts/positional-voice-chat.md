@@ -76,3 +76,11 @@ NativeFileReference, test flat copies) were deleted. The exe's single-file exclu
 still lists rnnoise/opus/libopus filenames - harmless if the assets bundle instead.
 Local nuget-cache-only 0.1.0 folders exist but are NOT published; pins are the ci
 versions above.
+
+Sequence numbers are capture-time, not transmitted-frame counts: the sender increments
+per captured frame even while the gate is closed, and the receiver jitter buffer stalls
+its playhead (no PLC advance) when nothing is buffered, resyncing if a frame arrives
+behind the playhead into an empty buffer. Counting only transmitted frames on the
+sender while the receiver PLC-advanced during silence desynced the sequence spaces
+permanently (both advance at frame rate, gap never closes) - voice died after the
+first PTT/VAD pause.
