@@ -2508,30 +2508,43 @@ public static class LobbyView
     private static Node ChatLineRow(UiState.LobbyChatLine line)
         => Sx.View(
             style: () => Sx.Styles(
-                flexDirection: FlexDirection.Column,
+                flexDirection: FlexDirection.Row,
                 flexShrink: 0,
+                alignItems: Align.FlexStart,
+                gapColumn: 5,
                 paddingTop: 2,
                 paddingBottom: 2
             ),
             children:
             [
+                // Inline with the message: stacking the sender above it spent a second
+                // row on every line, which is what made the transcript feel cramped.
                 EmojiText.Build(
-                    line.Sender,
+                    line.Sender + ":",
+                    // Top-aligned and never shrunk: a sender squeezed by a long message
+                    // wrapped onto two lines and painted centred against the message,
+                    // instead of sitting on its first line.
                     () => Sx.WrappingText(
-                        fontSize: 11,
+                        fontSize: 12,
                         fontStyle: FontStyle.Bold,
                         foregroundColor: line.IsSystem ? Theme.MenuDim : line.Color
-                    ),
-                    () => Sx.Styles(width: 100.Percent())
+                    )
+                        .Over(Sx.TextStyles(verticalAlignment: TextVerticalAlignment.Top)),
+                    () => Sx.Styles(
+                        flexShrink: 0,
+                        alignSelf: Align.FlexStart,
+                        maxWidth: 45.Percent()
+                    )
                 ),
-                // Word-wrap: a long message ran out of the column and off the right edge.
+                // Word-wrap inside the remaining width: a long message ran out of the
+                // column and off the right edge when it had the row to itself.
                 EmojiText.Build(
                     line.Message,
                     () => Sx.WrappingText(
                         fontSize: 12,
                         foregroundColor: line.IsSystem ? Theme.MenuDim : TextBlue
                     ),
-                    () => Sx.Styles(width: 100.Percent())
+                    () => Sx.Styles(flexGrow: 1, flexShrink: 1, minWidth: 0)
                 )
             ]
         );
