@@ -24,42 +24,6 @@ namespace NFMWorld.UI.Components;
 /// </remarks>
 public static class SettingsView
 {
-    private static class Controls
-    {
-        public static Node Dropdown(
-            Func<IReadOnlyList<string>> options,
-            Func<int> value,
-            Action<int> onSelect,
-            string unselectedLabel = "",
-            float width = 220,
-            string? name = null
-        )
-            => global::NFMWorld.UI.Components.Controls.Dropdown(
-                options,
-                value,
-                onSelect,
-                unselectedLabel,
-                width,
-                compact: true,
-                name
-            );
-
-        public static Node Slider(
-            Func<double> value,
-            Action<double> onValue,
-            double min,
-            double max,
-            double step
-        )
-            => global::NFMWorld.UI.Components.Controls.Slider(value, onValue, min, max, step, compact: true);
-
-        public static Node Checkbox(Func<bool> value, Action onToggle, Func<string?>? label = null)
-            => global::NFMWorld.UI.Components.Controls.Checkbox(value, onToggle, label);
-
-        public static Node TextField(Func<string> value, Action<string> onChange, Func<string?>? placeholder = null)
-            => global::NFMWorld.UI.Components.Controls.TextField(value, onChange, placeholder);
-    }
-
     private sealed class FeedbackView : View
     {
         public Signal<bool> Pressed { get; } = new(false);
@@ -80,7 +44,7 @@ public static class SettingsView
             _releasedAt = System.Diagnostics.Stopwatch.GetTimestamp();
         }
 
-        protected override void OnMouseReleased(NFMWorld.ClayDom.Events.MouseEvent @event)
+        protected override void OnMouseReleased(ClayDom.Events.MouseEvent @event)
         {
             base.OnMouseReleased(@event);
             Release();
@@ -242,7 +206,7 @@ public static class SettingsView
         {
             if (capturing.Value is not { } cap || !cap.StartsWith("pad:", StringComparison.Ordinal))
                 return;
-            var state = NFMWorld.Platform.SDL3.SdlWindow.GetGamepadState();
+            var state = Platform.SDL3.SdlWindow.GetGamepadState();
 
             if (!state.IsConnected)
                 return;
@@ -262,7 +226,7 @@ public static class SettingsView
         void StartPadCapture(string action)
         {
             padCaptureBaseline.Clear();
-            var state = NFMWorld.Platform.SDL3.SdlWindow.GetGamepadState();
+            var state = Platform.SDL3.SdlWindow.GetGamepadState();
 
             foreach (var input in GamepadInputExtensions.All)
             {
@@ -633,7 +597,7 @@ public static class SettingsView
                     [
                         menuPreviewAvailable
                             ? Sx.Switch(
-                                Sx.Computed(() => config.Value?.HudSkin ?? NFMWorldLibrary.Hud.HudSkinId.Default),
+                                Sx.Computed(() => config.Value?.HudSkin ?? HudSkinId.Default),
                                 HudSkinRegistry.Branches(previewData),
                                 () => HudSkinRegistry.BuildDefault(previewData)
                             )
@@ -881,14 +845,61 @@ public static class SettingsView
         Signal<AvailableOptions?> options,
         Action<string, object?, string?> set
     )
-        => Content(
+    {
+        Func<int> value = () => config.Value?.SelectedRenderer ?? 0;
+
+        Action<int> onSelect = v => set("selectedRenderer", v, null);
+
+        Func<int> value2 = () => config.Value?.SelectedDisplayMode ?? 0;
+
+        Action<int> onSelect2 = v => set("selectedDisplayMode", v, null);
+
+        Func<int> value3 = () => config.Value?.Antialias ?? 0;
+
+        Action<int> onSelect3 = v => set("antialias", v, null);
+
+        Func<int> value4 = () => config.Value?.ShadowCascadeLevel ?? 0;
+
+        Action<int> onSelect4 = v => set("shadowCascadeLevel", v, null);
+
+        Func<int> value5 = () => config.Value?.ShadowResolution ?? 0;
+
+        Action<int> onSelect5 = v => set("shadowResolution", v, null);
+
+        Func<int> value6 = () => config.Value?.RenderDistance ?? 0;
+
+        Action<int> onSelect6 = v => set("renderDistance", v, null);
+
+        Func<int> value7 = () => config.Value?.DistantOutlineBehavior ?? 0;
+
+        Action<int> onSelect7 = v => set("distantOutlineBehavior", v, null);
+
+        Action<double> onValue = v => set("fpsLimit", (int)v == 62 ? 0 : (int)v, null);
+
+        Action<double> onValue1 = v => set("lineWidth", (float)v, null);
+
+        Action onToggle = () => set("vsync", !(config.Value?.Vsync ?? false), null);
+
+        Action onToggle1 = () => set("weatherEffects", !(config.Value?.WeatherEffects ?? true), null);
+
+        Action onToggle2 = () => set("lowLatency", !(config.Value?.LowLatency ?? false), null);
+
+        Action onToggle3 = () => set("transparentGlass", !(config.Value?.TransparentGlass ?? true), null);
+
+        Action onToggle4 = () => set("pixelOutlines", !(config.Value?.PixelOutlines ?? false), null);
+
+        return Content(
             Section("Display"),
             Row(
                 "Renderer",
                 Controls.Dropdown(
                     () => options.Value?.Renderers ?? [],
-                    () => config.Value?.SelectedRenderer ?? 0,
-                    v => set("selectedRenderer", v, null)
+                    value,
+                    onSelect,
+                    "",
+                    220,
+                    compact: true,
+                    null
                 )
             ),
             Row(
@@ -919,34 +930,43 @@ public static class SettingsView
                             text: () => $"{config.Value!.BorderlessResolution} (Native)"
                         )
                     ),
-                    () => Controls.Dropdown(
-                        () => SettingsMenu.Resolutions,
-                        () => config.Value?.SelectedResolution ?? 0,
-                        v => set("selectedResolution", v, null)
-                    )
+                    () =>
+                    {
+                        Func<int> value1 = () => config.Value?.SelectedResolution ?? 0;
+
+                        Action<int> onSelect1 = v => set("selectedResolution", v, null);
+
+                        return Controls.Dropdown(
+                            () => SettingsMenu.Resolutions,
+                            value1,
+                            onSelect1,
+                            "",
+                            220,
+                            compact: true,
+                            null
+                        );
+                    }
                 )
             ),
             Row(
                 "Display Mode",
                 Controls.Dropdown(
                     () => options.Value?.DisplayModes ?? [],
-                    () => config.Value?.SelectedDisplayMode ?? 0,
-                    v => set("selectedDisplayMode", v, null)
+                    value2,
+                    onSelect2,
+                    "",
+                    220,
+                    compact: true,
+                    null
                 )
             ),
             Row(
                 "VSync",
-                Controls.Checkbox(() => config.Value?.Vsync ?? false, () => set("vsync", !(config.Value?.Vsync ?? false), null))
+                Controls.Checkbox(() => config.Value?.Vsync ?? false, onToggle, null)
             ),
             Row(
                 "FPS Limit",
-                Controls.Slider(
-                    () => config.Value?.FpsLimit ?? 0,
-                    v => set("fpsLimit", (int)v == 62 ? 0 : (int)v, null),
-                    62,
-                    240,
-                    1
-                ),
+                Controls.Slider(() => config.Value?.FpsLimit ?? 0, onValue, 62, 240, 1, compact: true),
                 Value(() => (config.Value?.FpsLimit ?? 0) == 0 ? "Unlimited" : $"{config.Value!.FpsLimit} FPS")
             ),
             Divider(),
@@ -955,8 +975,12 @@ public static class SettingsView
                 "Antialiasing",
                 Controls.Dropdown(
                     () => options.Value?.AntialiasModes ?? [],
-                    () => config.Value?.Antialias ?? 0,
-                    v => set("antialias", v, null)
+                    value3,
+                    onSelect3,
+                    "",
+                    220,
+                    compact: true,
+                    null
                 )
             ),
             Sx.Show(
@@ -972,70 +996,75 @@ public static class SettingsView
                 "Shadow Distance",
                 Controls.Dropdown(
                     () => options.Value?.ShadowCascadeLevels ?? [],
-                    () => config.Value?.ShadowCascadeLevel ?? 0,
-                    v => set("shadowCascadeLevel", v, null)
+                    value4,
+                    onSelect4,
+                    "",
+                    220,
+                    compact: true,
+                    null
                 )
             ),
             Row(
                 "Shadow Resolution",
                 Controls.Dropdown(
                     () => options.Value?.ShadowResolutions ?? [],
-                    () => config.Value?.ShadowResolution ?? 0,
-                    v => set("shadowResolution", v, null)
+                    value5,
+                    onSelect5,
+                    "",
+                    220,
+                    compact: true,
+                    null
                 )
             ),
             Row(
                 "Render Distance",
                 Controls.Dropdown(
                     () => options.Value?.RenderDistanceNames ?? [],
-                    () => config.Value?.RenderDistance ?? 0,
-                    v => set("renderDistance", v, null)
+                    value6,
+                    onSelect6,
+                    "",
+                    220,
+                    compact: true,
+                    null
                 )
             ),
             Row(
                 "Weather Effects",
-                Controls.Checkbox(
-                    () => config.Value?.WeatherEffects ?? true,
-                    () => set("weatherEffects", !(config.Value?.WeatherEffects ?? true), null)
-                )
+                Controls.Checkbox(() => config.Value?.WeatherEffects ?? true, onToggle1, null)
             ),
             Divider(),
             Section("Advanced"),
             Row(
                 "Low Latency",
-                Controls.Checkbox(
-                    () => config.Value?.LowLatency ?? false,
-                    () => set("lowLatency", !(config.Value?.LowLatency ?? false), null)
-                )
+                Controls.Checkbox(() => config.Value?.LowLatency ?? false, onToggle2, null)
             ),
             Row(
                 "Outline Width",
-                Controls.Slider(() => config.Value?.LineWidth ?? 1, v => set("lineWidth", (float)v, null), 0.5, 4, 0.1),
+                Controls.Slider(() => config.Value?.LineWidth ?? 1, onValue1, 0.5, 4, 0.1, compact: true),
                 Value(() => $"{config.Value?.LineWidth ?? 0:F1}")
             ),
             Row(
                 "Transparent Glass",
-                Controls.Checkbox(
-                    () => config.Value?.TransparentGlass ?? true,
-                    () => set("transparentGlass", !(config.Value?.TransparentGlass ?? true), null)
-                )
+                Controls.Checkbox(() => config.Value?.TransparentGlass ?? true, onToggle3, null)
             ),
             Row(
                 "Pixel Outlines",
-                Controls.Checkbox(
-                    () => config.Value?.PixelOutlines ?? false,
-                    () => set("pixelOutlines", !(config.Value?.PixelOutlines ?? false), null)
-                )
+                Controls.Checkbox(() => config.Value?.PixelOutlines ?? false, onToggle4, null)
             ),
             Row(
                 "Distant Outlines",
                 Controls.Dropdown(
-                    () => DistantOutlineBehaviours,
-                    () => config.Value?.DistantOutlineBehavior ?? 0,
-                    v => set("distantOutlineBehavior", v, null)
+                    (Func<IReadOnlyList<string>>)(() => DistantOutlineBehaviours),
+                    value7,
+                    onSelect7,
+                    "",
+                    220,
+                    compact: true,
+                    null
                 )
             )
         );
+    }
 
     private static Node AudioTab(
         Signal<SettingsSnapshot?> config,
@@ -1045,100 +1074,125 @@ public static class SettingsView
     {
         var micTest = new Signal<bool>(false);
 
+        Func<int> value = () => config.Value?.VoiceMode ?? 0;
+
+        Action<int> onSelect = v => set("voiceMode", v, null);
+
+        Func<int> value1 = () =>
+        {
+            var devices = SettingsMenu.GetVoiceDevices();
+            var index = devices.ToList().IndexOf(config.Value?.VoiceDevice ?? "Default microphone");
+
+            return index >= 0 ? index : 0;
+        };
+
+        Action<int> onSelect1 = v =>
+        {
+            var devices = SettingsMenu.GetVoiceDevices();
+            if (v >= 0 && v < devices.Length)
+                set("voiceDevice", devices[v], null);
+        };
+
+        Action<double> onValue = v => set("masterVolume", (float)v, null);
+
+        Action<double> onValue1 = v => set("musicVolume", (float)v, null);
+
+        Action<double> onValue2 = v => set("effectsVolume", (float)v, null);
+
+        Action<double> onValue3 = v => set("voiceGain", (float)v, null);
+
+        Action<double> onValue4 = v => set("voiceVolume", (float)v, null);
+
+        Action<double> onValue5 = v => set("voiceVadThreshold", (float)v, null);
+
+        Action onToggle = () => set("muteAll", !(config.Value?.MuteAll ?? false), null);
+
+        Action onToggle1 = () => set("remasteredMusic", !(config.Value?.RemasteredMusic ?? false), null);
+
+        Action onToggle2 = () => set("voiceEnabled", !(config.Value?.VoiceEnabled ?? true), null);
+
+        Action onToggle3 = () => set("voiceDenoise", !(config.Value?.VoiceDenoise ?? true), null);
+
         return Content(
             Section("Volume"),
             Row(
                 "Mute All",
-                Controls.Checkbox(
-                    () => config.Value?.MuteAll ?? false,
-                    () => set("muteAll", !(config.Value?.MuteAll ?? false), null)
-                )
+                Controls.Checkbox(() => config.Value?.MuteAll ?? false, onToggle, null)
             ),
             Row(
                 "Master Volume",
-                Controls.Slider(() => config.Value?.MasterVolume ?? 0, v => set("masterVolume", (float)v, null), 0, 1, 0.01),
+                Controls.Slider(() => config.Value?.MasterVolume ?? 0, onValue, 0, 1, 0.01, compact: true),
                 Value(() => $"{Math.Floor((config.Value?.MasterVolume ?? 0) * 100 + 0.5)}%")
             ),
             Row(
                 "Music Volume",
-                Controls.Slider(() => config.Value?.MusicVolume ?? 0, v => set("musicVolume", (float)v, null), 0, 1, 0.01),
+                Controls.Slider(() => config.Value?.MusicVolume ?? 0, onValue1, 0, 1, 0.01, compact: true),
                 Value(() => $"{Math.Floor((config.Value?.MusicVolume ?? 0) * 100 + 0.5)}%")
             ),
             Row(
                 "Effects Volume",
-                Controls.Slider(() => config.Value?.EffectsVolume ?? 0, v => set("effectsVolume", (float)v, null), 0, 1, 0.01),
+                Controls.Slider((Func<double>)(() => config.Value?.EffectsVolume ?? 0), onValue2, 0, 1, 0.01, compact: true),
                 Value(() => $"{Math.Floor((config.Value?.EffectsVolume ?? 0) * 100 + 0.5)}%")
             ),
             Divider(),
             Row(
                 "Remastered Music",
-                Controls.Checkbox(
-                    () => config.Value?.RemasteredMusic ?? false,
-                    () => set("remasteredMusic", !(config.Value?.RemasteredMusic ?? false), null)
-                )
+                Controls.Checkbox(() => config.Value?.RemasteredMusic ?? false, onToggle1, null)
             )
 ,
             Divider(),
             Section("Voice"),
             Row(
                 "Enable Voice",
-                Controls.Checkbox(
-                    () => config.Value?.VoiceEnabled ?? true,
-                    () => set("voiceEnabled", !(config.Value?.VoiceEnabled ?? true), null)
-                )
+                Controls.Checkbox(() => config.Value?.VoiceEnabled ?? true, onToggle2, null)
             ),
             Row(
                 "Activation Mode",
                 Controls.Dropdown(
-                    () => new[] { "Push to Talk", "Voice Activity", "Open Mic" },
-                    () => config.Value?.VoiceMode ?? 0,
-                    v => set("voiceMode", v, null)
+                    (Func<IReadOnlyList<string>>)(() => new[] { "Push to Talk", "Voice Activity", "Open Mic" }),
+                    value,
+                    onSelect,
+                    "",
+                    220,
+                    compact: true,
+                    null
                 )
             ),
             Row(
                 "Input Device",
                 Controls.Dropdown(
-                    () => SettingsMenu.GetVoiceDevices(),
-                    () =>
-                    {
-                        var devices = SettingsMenu.GetVoiceDevices();
-                        var index = devices.ToList().IndexOf(config.Value?.VoiceDevice ?? "Default microphone");
-
-                        return index >= 0 ? index : 0;
-                    },
-                    v =>
-                    {
-                        var devices = SettingsMenu.GetVoiceDevices();
-                        if (v >= 0 && v < devices.Length)
-                            set("voiceDevice", devices[v], null);
-                    }
+                    (Func<IReadOnlyList<string>>)(() => SettingsMenu.GetVoiceDevices()),
+                    value1,
+                    onSelect1,
+                    "",
+                    220,
+                    compact: true,
+                    null
                 )
             ),
             Row(
                 "Microphone Gain",
-                Controls.Slider(() => config.Value?.VoiceGain ?? 1, v => set("voiceGain", (float)v, null), 0.25, 4, 0.01),
+                Controls.Slider((Func<double>)(() => config.Value?.VoiceGain ?? 1), onValue3, 0.25, 4, 0.01, compact: true),
                 Value(() => string.Format("{0:0}%", (config.Value?.VoiceGain ?? 1) * 100))
             ),
             Row(
                 "Voice Volume",
-                Controls.Slider(() => config.Value?.VoiceVolume ?? 1, v => set("voiceVolume", (float)v, null), 0, 1, 0.01),
+                Controls.Slider((Func<double>)(() => config.Value?.VoiceVolume ?? 1), onValue4, 0, 1, 0.01, compact: true),
                 Value(() => string.Format("{0:0}%", (config.Value?.VoiceVolume ?? 1) * 100))
             ),
             Row(
                 "Noise Suppression",
-                Controls.Checkbox(
-                    () => config.Value?.VoiceDenoise ?? true,
-                    () => set("voiceDenoise", !(config.Value?.VoiceDenoise ?? true), null)
-                )
+                Controls.Checkbox(() => config.Value?.VoiceDenoise ?? true, onToggle3, null)
             ),
             Row(
                 "Voice Activity Threshold",
                 Controls.Slider(
-                    () => config.Value?.VoiceVadThreshold ?? 0.03f,
-                    v => set("voiceVadThreshold", (float)v, null),
+                    (Func<double>)(() => config.Value?.VoiceVadThreshold ?? 0.03f),
+                    onValue5,
                     0.005,
                     0.3,
-                    0.005
+                    0.005,
+                    compact: true
                 ),
                 Value(() => string.Format("{0:0.000}", config.Value?.VoiceVadThreshold ?? 0.03f))
             ),
@@ -1176,14 +1230,24 @@ public static class SettingsView
         Action onResetCamera,
         Func<Node> menuSettings
     )
-        => Content(
+    {
+        Action onToggle = () => set("lockMouseInGame", !(config.Value?.LockMouseInGame ?? true), null);
+
+        Action onToggle1 = () => set("hudClassicMeters", !(config.Value?.HudClassicMeters ?? true), null);
+
+        Action onToggle2 = () => set("hudOpponents", !(config.Value?.HudOpponents ?? true), null);
+
+        Action onToggle3 = () => set("hudRadar", !(config.Value?.HudRadar ?? true), null);
+
+        Action onToggle4 = () => set("hudNameTags", !(config.Value?.HudNameTags ?? true), null);
+
+        Action onToggle5 = () => set("hudFlash", !(config.Value?.HudFlash ?? true), null);
+
+        return Content(
             Section("Mouse"),
             Row(
                 "Lock mouse during games",
-                Controls.Checkbox(
-                    () => config.Value?.LockMouseInGame ?? true,
-                    () => set("lockMouseInGame", !(config.Value?.LockMouseInGame ?? true), null)
-                )
+                Controls.Checkbox(() => config.Value?.LockMouseInGame ?? true, onToggle, null)
             ),
             Description(() => "Turn off to keep the pointer visible and unlocked."),
             Divider(),
@@ -1200,38 +1264,23 @@ public static class SettingsView
             ),
             Row(
                 "Speedometer/Chronometer",
-                Controls.Checkbox(
-                    () => config.Value?.HudClassicMeters ?? true,
-                    () => set("hudClassicMeters", !(config.Value?.HudClassicMeters ?? true), null)
-                )
+                Controls.Checkbox(() => config.Value?.HudClassicMeters ?? true, onToggle1, null)
             ),
             Row(
                 "Opponent Panel",
-                Controls.Checkbox(
-                    () => config.Value?.HudOpponents ?? true,
-                    () => set("hudOpponents", !(config.Value?.HudOpponents ?? true), null)
-                )
+                Controls.Checkbox(() => config.Value?.HudOpponents ?? true, onToggle2, null)
             ),
             Row(
                 "Minimap",
-                Controls.Checkbox(
-                    () => config.Value?.HudRadar ?? true,
-                    () => set("hudRadar", !(config.Value?.HudRadar ?? true), null)
-                )
+                Controls.Checkbox(() => config.Value?.HudRadar ?? true, onToggle3, null)
             ),
             Row(
                 "Player Name Tags",
-                Controls.Checkbox(
-                    () => config.Value?.HudNameTags ?? true,
-                    () => set("hudNameTags", !(config.Value?.HudNameTags ?? true), null)
-                )
+                Controls.Checkbox(() => config.Value?.HudNameTags ?? true, onToggle4, null)
             ),
             Row(
                 "Flashing Effects",
-                Controls.Checkbox(
-                    () => config.Value?.HudFlash ?? true,
-                    () => set("hudFlash", !(config.Value?.HudFlash ?? true), null)
-                )
+                Controls.Checkbox(() => config.Value?.HudFlash ?? true, onToggle5, null)
             ),
             Description(() => "Turns off blinking race messages and warning flashes."),
             Divider(),
@@ -1255,21 +1304,32 @@ public static class SettingsView
             Divider(),
             menuSettings()
         );
+    }
 
     private static Node HudSkinDropdown(
         Signal<SettingsSnapshot?> config,
         Signal<AvailableOptions?> options,
         Action<string, object?, string?> set
-    ) => Controls.Dropdown(
-        () => options.Value?.HudSkins.Select(skin => skin.Name).ToArray() ?? [],
-        () => options.Value?.HudSkins.ToList().FindIndex(skin => skin.Id == config.Value?.HudSkin) ?? -1,
-        index =>
+    )
+    {
+        Func<int> value = () => options.Value?.HudSkins.ToList().FindIndex(skin => skin.Id == config.Value?.HudSkin) ?? -1;
+
+        Action<int> onSelect = index =>
         {
             if (options.Value?.HudSkins is { } skins && index >= 0 && index < skins.Count)
                 set("hudSkin", skins[index].Id, null);
-        },
-        "Saved skin unavailable (using Classic)"
-    );
+        };
+
+        return Controls.Dropdown(
+            () => options.Value?.HudSkins.Select(skin => skin.Name).ToArray() ?? [],
+            value,
+            onSelect,
+            "Saved skin unavailable (using Classic)",
+            220,
+            compact: true,
+            null
+        );
+    }
 
     private static Node HudPreviewPanel(
         Signal<SettingsSnapshot?> config,
@@ -1353,7 +1413,7 @@ public static class SettingsView
                     Value(() => $"{Math.Round(value() * 100)}%")
                 ]
             ),
-            Controls.Slider(value, set, min, max, step)
+            Controls.Slider(value, set, min, max, step, compact: true)
         ]
     );
 
@@ -1487,7 +1547,7 @@ public static class SettingsView
 
     private static Node MenuStageButton(Signal<SettingsSnapshot?> config, Action chooseStage)
     {
-        var names = MenuPreferences.GetStageNames(NFMWorldLibrary.TheVFS.VFS);
+        var names = MenuPreferences.GetStageNames(VFS);
 
         return Button.Create(
             label: () =>
@@ -1516,18 +1576,29 @@ public static class SettingsView
         string defaultLabel,
         string defaultValue,
         Action<string> select
-    ) => Controls.Dropdown(
-        () => new[] { defaultLabel }.Concat(choices()).ToArray(),
-        () => selected() == defaultValue ? 0 : Math.Max(0, Array.IndexOf(choices().ToArray(), selected()) + 1),
-        index =>
+    )
+    {
+        Func<int> value = () => selected() == defaultValue ? 0 : Math.Max(0, Array.IndexOf(choices().ToArray(), selected()) + 1);
+
+        Action<int> onSelect = index =>
         {
             var items = choices();
             if (index == 0)
                 select(defaultValue);
             else if (index > 0 && index <= items.Count)
                 select(items[index - 1]);
-        }
-    );
+        };
+
+        return Controls.Dropdown(
+            () => new[] { defaultLabel }.Concat(choices()).ToArray(),
+            value,
+            onSelect,
+            "",
+            220,
+            compact: true,
+            null
+        );
+    }
 
     private static Node CameraPreviewPanel(
         Signal<SettingsSnapshot?> config,
@@ -1536,7 +1607,12 @@ public static class SettingsView
         Action manage,
         Action back
     )
-        => Sx.View(
+    {
+        Action onToggle = () => set("smoothFov", !(config.Value?.SmoothFov ?? false), null);
+
+        Func<string?>? label = () => "Smooth FOV";
+
+        return Sx.View(
             style: () => Sx.Styles(
                 position: Position.Absolute,
                 left: "3%",
@@ -1589,11 +1665,7 @@ public static class SettingsView
                             [
                                 Sx.View(style: () => Sx.Styles(width: 220), children: CameraPresetDropdown(config, refresh)),
                                 SettingsButton("Manage Presets", manage),
-                                Controls.Checkbox(
-                                    () => config.Value?.SmoothFov ?? false,
-                                    () => set("smoothFov", !(config.Value?.SmoothFov ?? false), null),
-                                    () => "Smooth FOV"
-                                ),
+                                Controls.Checkbox(() => config.Value?.SmoothFov ?? false, onToggle, label),
                                 SettingsButton("Back to Settings", back)
                             ]
                         )
@@ -1602,14 +1674,15 @@ public static class SettingsView
                 CameraControls(config, set)
             ]
         );
+    }
 
-    private static Node CameraPresetDropdown(Signal<SettingsSnapshot?> config, Action refresh) => Controls.Dropdown(
-        () => (config.Value?.ModifiedCameraPreset is not null ? new[] { "Modified" } : Array.Empty<string>())
-            .Concat(config.Value?.CameraPresets.Select(p => p.Name) ?? []).ToArray(),
-        () => config.Value is { } current
+    private static Node CameraPresetDropdown(Signal<SettingsSnapshot?> config, Action refresh)
+    {
+        Func<int> value = () => config.Value is { } current
             ? current.ModifiedCameraPreset is not null ? current.SelectedCameraPreset + 1 : current.SelectedCameraPreset
-            : -1,
-        index =>
+            : -1;
+
+        Action<int> onSelect = index =>
         {
             var presets = config.Value?.CameraPresets;
 
@@ -1630,9 +1703,19 @@ public static class SettingsView
                 return;
             SettingsMenu.SelectCameraPreset(presets[index].Name);
             refresh();
-        },
-        unselectedLabel: "Modified"
-    );
+        };
+
+        return Controls.Dropdown(
+            () => (config.Value?.ModifiedCameraPreset is not null ? new[] { "Modified" } : Array.Empty<string>())
+                .Concat(config.Value?.CameraPresets.Select(p => p.Name) ?? []).ToArray(),
+            value,
+            onSelect,
+            "Modified",
+            220,
+            compact: true,
+            null
+        );
+    }
 
     private static Node CameraPresetEditor(Signal<SettingsSnapshot?> config, Action refresh, Action close)
     {
@@ -1659,6 +1742,24 @@ public static class SettingsView
                 message.Value = ex.Message;
             }
         }
+
+        Func<int> value1 = () => Math.Max(
+            0,
+            Array.FindIndex(config.Value?.CameraPresets.Skip(2).ToArray() ?? [], p => p.Name == target.Value) + 1
+        );
+
+        Action<int> onSelect = index =>
+        {
+            var presets = config.Value?.CameraPresets.Skip(2).ToArray() ?? [];
+            target.Value = index > 0 && index <= presets.Length ? presets[index - 1].Name : null;
+            name.Value = target.Value ?? "";
+            message.Value = "";
+            deleting.Value = false;
+        };
+
+        Action<string> onChange = value => name.Value = value;
+
+        Func<string?>? placeholder = () => "Preset name";
 
         return Sx.View(
             style: () => Sx.Styles(
@@ -1700,20 +1801,14 @@ public static class SettingsView
                     Controls.Dropdown(
                         () => new[] { "New preset" }.Concat(config.Value?.CameraPresets.Skip(2).Select(p => p.Name) ?? [])
                             .ToArray(),
-                        () => Math.Max(
-                            0,
-                            Array.FindIndex(config.Value?.CameraPresets.Skip(2).ToArray() ?? [], p => p.Name == target.Value) + 1
-                        ),
-                        index =>
-                        {
-                            var presets = config.Value?.CameraPresets.Skip(2).ToArray() ?? [];
-                            target.Value = index > 0 && index <= presets.Length ? presets[index - 1].Name : null;
-                            name.Value = target.Value ?? "";
-                            message.Value = "";
-                            deleting.Value = false;
-                        }
+                        value1,
+                        onSelect,
+                        "",
+                        220,
+                        compact: true,
+                        null
                     ),
-                    Controls.TextField(() => name.Value, value => name.Value = value, () => "Preset name"),
+                    Controls.TextField(() => name.Value, onChange, placeholder),
                     Sx.Text(
                         style: () => Sx.TextStyles(fontSize: 12, foregroundColor: TextBlue),
                         text: ()
@@ -1779,7 +1874,14 @@ public static class SettingsView
     }
 
     private static Node CameraControls(Signal<SettingsSnapshot?> config, Action<string, object?, string?> set)
-        => Sx.View(
+    {
+        Action<double> onValue = v => set("fov", (float)v, null);
+
+        Action<double> onValue1 = v => set("followY", (int)v, null);
+
+        Action<double> onValue2 = v => set("followZ", (int)v, null);
+
+        return Sx.View(
             style: () => Sx.Styles(
                 flexDirection: FlexDirection.Row,
                 flexWrap: Wrap.Wrap,
@@ -1792,10 +1894,11 @@ public static class SettingsView
                     "Field of View",
                     Controls.Slider(
                         () => config.Value?.Fov ?? 60,
-                        v => set("fov", (float)v, null),
+                        onValue,
                         CameraPreset.MinFov,
                         CameraPreset.MaxFov,
-                        0.5
+                        0.5,
+                        compact: true
                     ),
                     CameraValue(() => $"{config.Value?.Fov ?? 0:F1}°")
                 ),
@@ -1803,26 +1906,29 @@ public static class SettingsView
                     "Follow Y Offset",
                     Controls.Slider(
                         () => config.Value?.FollowY ?? 0,
-                        v => set("followY", (int)v, null),
+                        onValue1,
                         CameraPreset.MinFollowY,
                         CameraPreset.MaxFollowY,
-                        1
+                        1,
+                        compact: true
                     ),
                     CameraValue(() => $"{config.Value?.FollowY ?? 0}")
                 ),
                 CameraRow(
                     "Follow Z Offset",
                     Controls.Slider(
-                        () => config.Value?.FollowZ ?? 0,
-                        v => set("followZ", (int)v, null),
+                        (Func<double>)(() => config.Value?.FollowZ ?? 0),
+                        onValue2,
                         CameraPreset.MinFollowZ,
                         CameraPreset.MaxFollowZ,
-                        1
+                        1,
+                        compact: true
                     ),
                     CameraValue(() => $"{config.Value?.FollowZ ?? 0}")
                 )
             ]
         );
+    }
 
     private static Node CameraValue(Func<string> text) => Sx.Text(
         style: () => Sx.TextStyles(
