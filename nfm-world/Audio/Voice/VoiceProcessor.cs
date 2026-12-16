@@ -16,6 +16,8 @@ public sealed class VoiceProcessor : IDisposable
     private readonly ConcurrentQueue<(ushort Sequence, byte[] Opus)> _outgoing = new();
     private readonly float[] _floatFrame = new float[FrameSamples];
     private Thread? _thread;
+    private bool _started;
+    private readonly short[] _inlineFrame = new short[FrameSamples];
     private VoiceOpusEncoder? _encoder;
     private Denoiser? _denoiser;
     private bool _denoiseUnavailable;
@@ -58,26 +60,49 @@ public sealed class VoiceProcessor : IDisposable
 
     public static float Rms(ReadOnlySpan<short> frame) => VoiceGate.RmsSamples(frame);
 
+    // Wasm has no threads (Thread.Start throws PlatformNotSupportedException); there capture
+    // arrives via JS on the main thread, so frames are processed inline from Pump/TryDequeue.
+    private static bool UseThread => !OperatingSystem.IsBrowser();
+
     public void Start()
     {
-        if (_thread is not null)
+        if (_started)
             return;
+        _started = true;
         _encoder = CreateEncoder();
         CaptureStarted = _capture.Start(SettingsMenu.VoiceDevice);
         if (!CaptureStarted)
             NFMWorldLibrary.Logging.Warning("[Voice] Microphone capture did not start; voice transmit disabled");
         _running = true;
-        _thread = new Thread(Run) { Name = "VoiceProcessor", IsBackground = true };
-        _thread.Start();
+
+        if (UseThread)
+        {
+            _thread = new Thread(Run) { Name = "VoiceProcessor", IsBackground = true };
+            _thread.Start();
+        }
     }
 
-    public bool TryDequeue(out (ushort Sequence, byte[] Opus) frame) => _outgoing.TryDequeue(out frame);
+    public void Pump()
+    {
+        if (UseThread || !_running)
+            return;
+        while (_capture.TryReadFrame(_inlineFrame))
+            ProcessFrame(_inlineFrame);
+    }
+
+    public bool TryDequeue(out (ushort Sequence, byte[] Opus) frame)
+    {
+        Pump();
+
+        return _outgoing.TryDequeue(out frame);
+    }
 
     public string[] CaptureDevices() => _capture.Devices();
 
     public void Dispose()
     {
         _running = false;
+        _started = false;
         _thread?.Join(500);
         _thread = null;
         _denoiser?.Dispose();
@@ -102,50 +127,61 @@ public sealed class VoiceProcessor : IDisposable
                 continue;
             }
 
-            // Sequence space is capture time, not transmitted frames: it advances for
-            // every captured frame even while the gate is closed, so the receiver's
-            // PLC-advanced playhead stays aligned with what we send after a pause.
-            var sequence = _sequence++;
+            ProcessFrame(frame);
+        }
+    }
 
-            if (!_forceOpen && (!SettingsMenu.VoiceEnabled || _serverMuted))
-            {
-                _gate.HangoverFrames = 0;
-                _gate.TailFrames = 0;
-                _gate.HasPreRoll = false;
-                _hasPreRoll = false;
+    private void ProcessFrame(short[] frame)
+    {
+        // Sequence space is capture time, not transmitted frames: it advances for
+        // every captured frame even while the gate is closed, so the receiver's
+        // PLC-advanced playhead stays aligned with what we send after a pause.
+        var sequence = _sequence++;
 
-                continue;
-            }
+        if (!_forceOpen && (!SettingsMenu.VoiceEnabled || _serverMuted))
+        {
+            _gate.HangoverFrames = 0;
+            _gate.TailFrames = 0;
+            _gate.HasPreRoll = false;
+            _hasPreRoll = false;
 
-            var gain = SettingsMenu.VoiceGain;
+            return;
+        }
 
-            if (Math.Abs(gain - 1f) > 0.001f)
-            {
-                for (var i = 0; i < frame.Length; i++)
-                    frame[i] = (short)Math.Clamp(frame[i] * gain, short.MinValue, short.MaxValue);
-            }
+        var gain = SettingsMenu.VoiceGain;
 
-            if (SettingsMenu.VoiceDenoise && !_denoiseUnavailable)
-                Denoise(frame);
-            var rms = Rms(frame);
-            var toEncode = _forceOpen ? 1 : _gate.Decide(
-                SettingsMenu.VoiceMode,
-                _pushToTalkHeld,
-                rms,
-                SettingsMenu.VoiceVadThreshold,
-                frame
-            );
-            if (toEncode == 2 && _hasPreRoll)
-                EncodeAndEnqueue(_preRollFrame, _preRollSequence);
-            if (toEncode >= 1)
-                EncodeAndEnqueue(frame, sequence);
+        if (Math.Abs(gain - 1f) > 0.001f)
+        {
+            for (var i = 0; i < frame.Length; i++)
+                frame[i] = (short)Math.Clamp(frame[i] * gain, short.MinValue, short.MaxValue);
+        }
 
-            if (toEncode == 0)
-            {
-                Array.Copy(frame, _preRollFrame, FrameSamples);
-                _preRollSequence = sequence;
-                _hasPreRoll = true;
-            }
+        var denoise = SettingsMenu.VoiceDenoise
+                      && !_denoiseUnavailable
+                      && (_forceOpen
+                          || SettingsMenu.VoiceMode != VoiceActivationMode.PushToTalk
+                          || _pushToTalkHeld
+                          || _gate.TailFrames > 0);
+        if (denoise)
+            Denoise(frame);
+        var rms = Rms(frame);
+        var toEncode = _forceOpen ? 1 : _gate.Decide(
+            SettingsMenu.VoiceMode,
+            _pushToTalkHeld,
+            rms,
+            SettingsMenu.VoiceVadThreshold,
+            frame
+        );
+        if (toEncode == 2 && _hasPreRoll)
+            EncodeAndEnqueue(_preRollFrame, _preRollSequence);
+        if (toEncode >= 1)
+            EncodeAndEnqueue(frame, sequence);
+
+        if (toEncode == 0)
+        {
+            Array.Copy(frame, _preRollFrame, FrameSamples);
+            _preRollSequence = sequence;
+            _hasPreRoll = true;
         }
     }
 
