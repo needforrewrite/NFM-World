@@ -14,6 +14,7 @@ using NFMWorld.UI;
 using NFMWorld.Util;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Files;
 using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
@@ -190,6 +191,100 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
 
         try
         {
+            if (_request.Mode == ArchivePreviewMode.TimeTrial)
+            {
+                const string ttTitle = "Could not preview the time trial";
+
+                if (!(_request.ReplayId > 0))
+                {
+                    await FailAsync(ttTitle, "That is not a replay id.");
+
+                    return;
+                }
+
+                try
+                {
+                    operation.Report("Downloading the replay…");
+                    byte[] ttBytes;
+                    if (source is not null)
+                        ttBytes = source;
+                    else if (download is not null)
+                        ttBytes = await download(_cancellation.Token);
+#if NFMW_PREVIEW
+                    else
+                        ttBytes = await Downloader($"tt/replay/{_request.ReplayId}", _request.ArchiveUrl, _cancellation.Token);
+#else
+                    else
+                    {
+                        using var replayClient = new ArchiveReplayClient(_request.ArchiveUrl ?? ArchiveEndpoint.Url);
+                        ttBytes = await replayClient.DownloadAsync(
+                            _request.ReplayId,
+                            RadpackLimits.MaxTimeTrialBytes,
+                            _cancellation.Token
+                        );
+                    }
+#endif
+
+                    if (ttBytes.Length > RadpackLimits.MaxTimeTrialBytes)
+                        throw new InvalidDataException($"Replay is larger than {RadpackLimits.MaxTimeTrialBytes} bytes.");
+
+                    await LoadingWork.NextFrame;
+
+                    if (_cancellation.IsCancellationRequested)
+                        return;
+
+                    SavedTimeTrial replay;
+
+                    try
+                    {
+                        replay = SavedTimeTrial.Load(ttBytes)
+                                 ?? throw new InvalidDataException("The download is not a readable recording.");
+                    }
+                    catch (Exception ex) when (ex is not InvalidDataException and not OperationCanceledException)
+                    {
+                        throw new InvalidDataException("The download is not a readable recording.", ex);
+                    }
+
+                    if (!SavedTimeTrial.IsPlayable(replay.Version ?? 0))
+                        throw new InvalidDataException(
+                            $"This recording was made by another game version (v{replay.Version ?? 0}) and cannot be played here."
+                        );
+
+                    if (replay.TickCount == 0)
+                        throw new InvalidDataException("This recording has no frames.");
+
+                    if (_cancellation.IsCancellationRequested)
+                        return;
+
+                    // The viewer is the root here:
+                    // it has no phase to pop back to, so BACK restarts it.
+                    Action? back = null;
+                    back = () => GameSparker.Phases.SetRoot(new ReplayViewerPhase(replay, back));
+                    GameSparker.Phases.SetRoot(new ReplayViewerPhase(replay, back));
+                }
+                catch (OperationCanceledException) when (_cancellation.IsCancellationRequested)
+                {
+                }
+
+#if NFMW_PREVIEW
+                catch (Exception ex) when(ex is TaskCanceledException or InvalidDataException
+                                               or IOException or UnauthorizedAccessException)
+#else
+                catch (Exception ex) when(ex is HttpRequestException or TaskCanceledException or InvalidDataException
+                                               or IOException or UnauthorizedAccessException)
+#endif
+                {
+                    await FailAsync(ttTitle, DescribeFailure(ex));
+                }
+
+                catch (Exception ex)
+                {
+                    await FailAsync(ttTitle, $"{ex.GetType().Name}: {ex.Message}");
+                }
+
+                return;
+            }
+
             if (!ContentHashes.TryResolve(_request.Hash, out var hash))
             {
                 await FailAsync("Could not preview the asset", "That is not a content hash.");
@@ -209,7 +304,7 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
                     _request.Thumbnail
                 ));
 #else
-            : await Downloader(hash, _request.ArchiveUrl, _cancellation.Token));
+            : await Downloader($"assets/{hash}", _request.ArchiveUrl, _cancellation.Token));
 #endif
 
 #if !NFMW_PREVIEW
@@ -302,7 +397,8 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
                 return;
             BuildModel(model.Rad);
         }
-        catch (OperationCanceledException) when (_cancellation.IsCancellationRequested)
+
+        catch (OperationCanceledException) when(_cancellation.IsCancellationRequested)
         {
             // Our own token: the phase is going away, so there is nobody to tell.
         }

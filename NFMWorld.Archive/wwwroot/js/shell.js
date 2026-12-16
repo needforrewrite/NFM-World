@@ -22,21 +22,27 @@ let gameOrigin = frame ? new URL(frame.src).origin : null;
 // The asset the frame is showing, so a repeat visit only has to un-hide it. Only what has actually
 // been handed over counts: a request made before the runtime answered `ready` is still pending, and
 // treating it as shown would strand the frame on the previous asset.
-let shownHash = readHash(frame);
+let shownKey = readKey(frame);
 
 // The frame answers `ready` once its runtime is up, which is when a message starts being delivered.
 // Anything sent earlier would be dropped, so the last request waits here.
 let ready = false;
 let pending = null;
 
-function readHash(node) {
+function keyOf(params) {
+    const replay = params.get('replay') ?? '';
+    const mode = (params.get('preview') ?? '').toLowerCase();
+    return (mode === 'timetrial' || mode === 'replay') && replay ? `timetrial:${replay}` : params.get('hash') ?? '';
+}
+
+function readKey(node) {
     if (!node) return '';
     const src = node.getAttribute('src');
-    return src ? new URL(src, document.baseURI).searchParams.get('hash') ?? '' : '';
+    return src ? keyOf(new URL(src, document.baseURI).searchParams) : '';
 }
 
 function deliver(request) {
-    shownHash = request.hash;
+    shownKey = request.key;
     pending = null;
     frame?.contentWindow?.postMessage(request, gameOrigin);
 }
@@ -46,7 +52,7 @@ function show(request) {
     if (!frame) return;
 
     frame.title = request.title || frame.title;
-    if (request.hash === shownHash && !pending) return;
+    if (request.key === shownKey && !pending) return;
 
     if (ready) deliver(request);
     else pending = request;
@@ -62,7 +68,7 @@ function create(request) {
     frame.title = request.title;
     frame.setAttribute('allowfullscreen', '');
     gameOrigin = new URL(request.url, document.baseURI).origin;
-    shownHash = request.hash;
+    shownKey = request.key;
     ready = false;
     pending = null;
     host.insertBefore(frame, supplement);
@@ -92,9 +98,11 @@ function adopt(nextHost) {
     const request = {
         type: 'preview',
         hash: query.get('hash') ?? '',
+        replay: query.get('replay') ?? '',
         mode: query.get('preview') ?? '',
         archive: query.get('archive') ?? '',
-        title: source.getAttribute('title') ?? ''
+        title: source.getAttribute('title') ?? '',
+        key: keyOf(query)
     };
 
     if (frame) show(request);
@@ -134,6 +142,8 @@ document.addEventListener('mouseover', event => {
         const request = {
             type: 'preview', url: url.href,
             hash: url.searchParams.get('hash') ?? '',
+            replay: url.searchParams.get('replay') ?? '',
+            key: keyOf(url.searchParams),
             mode: url.searchParams.get('preview') ?? '',
             archive: url.searchParams.get('archive') ?? '',
             title: `3D preview of ${art.closest('.browse-card')?.querySelector('.browse-name')?.textContent ?? 'asset'}`

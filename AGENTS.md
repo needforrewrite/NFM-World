@@ -139,7 +139,7 @@ Key characteristics:
   with the same query), no menus/ImGui/dev console/audio/plugins/HTTP client, one font, and shader bundles
   that carry only the browser's WGSL. Build it with `-p:NfmwBrowser=true -p:NfmwPreview=true`; `NfmwPreview`
   defines `NFMW_PREVIEW` in the game project (compile-time cuts at the roots that named the cut subsystems) and
-  switches the shader compiler to its browser-only flavour. Clean publish is ~6.9 MB gzip of `_framework` plus
+  switches the shader compiler to its browser-only flavour. `?preview=timetrial&replay=<id>&archive=<url>` downloads `/tt/replay/{id}` and plays it in `ReplayViewerPhase` as the root phase (BACK restarts it, there is no phase to pop to); the full head takes the same query. Clean publish is ~6.9 MB gzip of `_framework` plus
   a 1 MB data zip, against ~31 MB gzip for the full build's composite and native module alone. The page starts
   the runtime, the WebGPU device, the data zip **and the radpack fetch** together; `PreviewFetch` hands the
   game the response the page already has. It also answers the archive's `thumbnail=1` capture and

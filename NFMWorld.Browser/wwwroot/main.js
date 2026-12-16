@@ -11,6 +11,8 @@ const reviewMode = previewHash && query.get('review') === '1';
 const thumbnailMode = previewHash && query.get('thumbnail') === '1' && window.parent !== window;
 const editorMode = previewHash && query.get('preview') === 'stage' && query.get('thumbnail-editor') === '1'
     && query.has('archive') && window.parent !== window;
+const replayMode = ['timetrial', 'replay'].includes((query.get('preview') ?? '').toLowerCase())
+    && /^[1-9]\d*$/.test(query.get('replay') ?? '');
 
 // Started before the runtime rather than after it: the archive is ~15 MB and the runtime's
 // hundreds of wasm modules take longer, so fetching it here makes the download overlap the
@@ -200,7 +202,7 @@ try {
         exports.NFMWorld.Browser.Program.SetPreviewSource(source, false);
     }
     exports.NFMWorld.Browser.Program.SetPreview(
-        query.get('preview'), previewHash, query.get('archive')
+        query.get('preview'), previewHash, query.get('archive'), query.get('replay')
     );
     // `?attract=1` boots the full game into its menu attract shots and never advances: the archive
     // landing page frames it as a living hero behind a pointer-events-none iframe.
@@ -222,23 +224,26 @@ boot.remove();
 addEventListener('message', event => {
     if (stageEditor || reviewMode || event.source === window || event.source !== window.parent) return;
     const data = event.data;
-    if (!data || data.type !== 'preview' || typeof data.hash !== 'string') return;
-    if (!/^[0-9a-f]{64}$/i.test(data.hash)) return;
+    if (!data || data.type !== 'preview') return;
+    const replay = typeof data.replay === 'string' && /^[1-9]\d*$/.test(data.replay) ? data.replay : null;
+    const swapHash = typeof data.hash === 'string' && /^[0-9a-f]{64}$/i.test(data.hash) ? data.hash : '';
+    if (!replay && !swapHash) return;
 
     exports.NFMWorld.Browser.Program.SetPreviewAsset(
         typeof data.mode === 'string' ? data.mode : null,
-        data.hash,
-        typeof data.archive === 'string' ? data.archive : null
+        swapHash,
+        typeof data.archive === 'string' ? data.archive : null,
+        replay
     );
     if (thumbnailMode) {
-        thumbnailHash = data.hash;
+        thumbnailHash = swapHash;
         scheduleFrame();
     }
 });
 
 // The parent waits for this before sending anything: a message posted earlier would have arrived
 // before the listener above existed.
-if (previewHash && !stageEditor && !reviewMode) window.parent.postMessage({
+if ((previewHash || replayMode) && !stageEditor && !reviewMode) window.parent.postMessage({
     type: thumbnailMode ? 'thumbnail-ready' : 'ready'
 }, '*');
 
@@ -273,7 +278,7 @@ if (query.has('profile')) {
     const coarse = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
     const overlay = document.getElementById('touch-controls');
 
-    if (!previewHash && overlay && (touchParam === '1' || (touchParam !== '0' && coarse))) {
+    if (!previewHash && !replayMode && overlay && (touchParam === '1' || (touchParam !== '0' && coarse))) {
         overlay.classList.add('on');
         overlay.setAttribute('aria-hidden', 'false');
         const held = new Set();

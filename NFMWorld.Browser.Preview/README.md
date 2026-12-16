@@ -14,7 +14,7 @@ Both properties are required and global: `NfmwBrowser` picks the browser ImGui p
 `NfmwPreview` defines `NFMW_PREVIEW` in the game project and selects the browser-only shader flavour.
 Add `-p:WasmRunWasmOpt=false` for fast local iteration. Output: `bin/Release/net12.0/publish/wwwroot`.
 
-It takes the same query as the full page (`?hash=&preview=&archive=`), answers the same `postMessage`
+It takes the same query as the full page (`?hash=&preview=&archive=`), plus `?preview=timetrial&replay=<id>` for a time-trial recording, which downloads `/tt/replay/{id}` and plays it back in `ReplayViewerPhase`, answers the same `postMessage`
 protocol (`{type:'preview'}` in, `{type:'ready'}` out) and keeps the runtime alive across swaps. It
 also implements the archive's thumbnail modes, which the full head owns and this one borrows the two
 scripts for: `&thumbnail=1` answers `thumbnail-ready` and one `thumbnail` per frame request, and

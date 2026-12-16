@@ -17,7 +17,7 @@ public static class AssetPreview
     /// One upload as the shell needs it: the frame URL for a cold load, and the parts the running
     /// frame is told to switch to when the page navigates without reloading.
     /// </summary>
-    public sealed record PreviewRequest(string Url, string Hash, string Mode, string ArchiveUrl);
+    public sealed record PreviewRequest(string Url, string Hash, string Mode, string ArchiveUrl, string Replay = "");
 
     /// <summary>The <c>preview=</c> value for a stored kind, or null when it has no 3D view.</summary>
     public static string? Mode(AssetType type) => type switch
@@ -54,6 +54,27 @@ public static class AssetPreview
     /// <summary>Where an upload opens in the browser build, or null when it cannot be previewed.</summary>
     public static string? Url(ArchiveOptions options, AssetType type, string contentHash)
         => Request(options, type, contentHash)?.Url;
+
+    public static bool CanPreviewTimeTrials(ArchiveOptions options)
+        => !string.IsNullOrWhiteSpace(options.GamePreviewUrl);
+
+    public static PreviewRequest? TimeTrialRequest(ArchiveOptions options, int replayId)
+    {
+        if (!(replayId > 0) || string.IsNullOrWhiteSpace(options.GamePreviewUrl))
+            return null;
+
+        var root = options.GamePreviewUrl.TrimEnd('/');
+        var archive = options.PublicBaseUrl;
+
+        return new PreviewRequest(
+            $"{root}/index.html?preview=timetrial&replay={replayId}"
+            + $"&archive={Uri.EscapeDataString(archive)}",
+            "",
+            "timetrial",
+            archive,
+            replayId.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        );
+    }
 
     /// <summary>
     /// The scheme and host the preview is served from, for the page's <c>frame-src</c>. Null when no

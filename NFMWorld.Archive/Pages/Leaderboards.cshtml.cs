@@ -14,7 +14,8 @@ public sealed class LeaderboardsModel(
     TimeTrialStageTitles stageTitles,
     GameplayKeyIndex keyIndex,
     FileStorage storage,
-    IMemoryCache cache
+    IMemoryCache cache,
+    ArchiveOptions options
 )
     : ArchivePageModel(db)
 {
@@ -29,6 +30,11 @@ public sealed class LeaderboardsModel(
     [BindProperty(SupportsGet = true)] public string? CarKey { get; set; }
     [BindProperty(SupportsGet = true)] public string? Board { get; set; }
     [BindProperty(SupportsGet = true)] public string? Query { get; set; }
+    [BindProperty(SupportsGet = true)] public int? Replay { get; set; }
+
+    public bool CanPreview => AssetPreview.CanPreviewTimeTrials(options);
+
+    public bool CanWatch(TimeTrial entry) => CanPreview && SavedTimeTrial.IsPlayable(entry.ReplayVersion);
 
     public IReadOnlyList<StageGroup> Stages { get; private set; } = [];
     public IReadOnlyList<CarBoard> CarCategories { get; private set; } = [];
@@ -296,6 +302,13 @@ public sealed class LeaderboardsModel(
             if (PersonalBest is null && Entries.Count == BoardLimit && RankedDrivers > BoardLimit)
                 PersonalBest = await ranked.FirstOrDefaultAsync(entry => entry.UserId == account.Id, ct);
         }
+
+        if (Replay is { } replayId
+            && Entries.Concat(OutdatedEntries).Any(entry => entry.Id == replayId
+                                                            && SavedTimeTrial.IsPlayable(entry.ReplayVersion)
+            )
+            && AssetPreview.TimeTrialRequest(options, replayId) is { } preview)
+            ViewData["Preview"] = preview;
 
         return Page();
     }

@@ -16,9 +16,9 @@ public static partial class PreviewFetch
     private static readonly ConcurrentDictionary<int, TaskCompletionSource<byte[]>> Pending = new();
     private static int _nextId;
 
-    /// <summary>Asks the page to fetch <c>{archive}/assets/{hash}</c>; answered through <see cref="Complete"/>.</summary>
+    /// <summary>Asks the page to fetch <c>{archive}/{path}</c>; answered through <see cref="Complete"/>.</summary>
     [JSImport("start", "fetch.js")]
-    private static partial void Start(int id, string hash, string archive);
+    private static partial void Start(int id, string path, string archive);
 
     /// <summary>Called by the page when request <paramref name="id"/> finishes. A null body is a failure.</summary>
     [JSExport]
@@ -35,10 +35,10 @@ public static partial class PreviewFetch
     }
 
     /// <summary>
-    /// The bytes of <paramref name="hash"/>, from <paramref name="archiveUrl"/> or the archive this
+    /// The bytes at <paramref name="path"/>, from <paramref name="archiveUrl"/> or the archive this
     /// build was baked against.
     /// </summary>
-    public static Task<byte[]> DownloadAsync(string hash, string? archiveUrl, CancellationToken cancellation)
+    public static Task<byte[]> DownloadAsync(string path, string? archiveUrl, CancellationToken cancellation)
     {
         var id = Interlocked.Increment(ref _nextId);
         var request = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -51,7 +51,7 @@ public static partial class PreviewFetch
             }
         );
 
-        Start(id, hash, archiveUrl ?? NFMWorld.Gameplay.ArchiveEndpoint.Url);
+        Start(id, path, archiveUrl ?? NFMWorld.Gameplay.ArchiveEndpoint.Url);
 
         return request.Task;
     }

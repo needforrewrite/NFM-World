@@ -7,7 +7,8 @@ public enum ArchivePreviewMode
     Auto,
     Stage,
     Model,
-    Texture
+    Texture,
+    TimeTrial
 }
 
 /// <summary>
@@ -22,19 +23,34 @@ public sealed record ArchivePreviewRequest(ArchivePreviewMode Mode, string Hash,
 {
     public byte[]? Source { get; init; }
     public bool ThumbnailEditor { get; init; }
+    public int ReplayId { get; init; }
 
     /// <summary>Parses <c>?preview=</c>, <c>?hash=</c> and <c>?archive=</c>; null means "no preview".</summary>
     /// <remarks>
     /// Lenient about the values: an unknown mode is <see cref="ArchivePreviewMode.Auto"/> and a
     /// hash that is not a SHA-256 is reported by the phase, where the page can see the message.
     /// </remarks>
-    public static ArchivePreviewRequest? Parse(string? mode, string? hash, string? archiveUrl)
+    public static ArchivePreviewRequest? Parse(string? mode, string? hash, string? archiveUrl, string? replayId = null)
     {
+        var parsedMode = ParseMode(mode);
+
+        if (parsedMode == ArchivePreviewMode.TimeTrial)
+        {
+            return new ArchivePreviewRequest(
+                parsedMode,
+                hash?.Trim() ?? "",
+                string.IsNullOrWhiteSpace(archiveUrl) ? null : archiveUrl.Trim()
+            )
+            {
+                ReplayId = int.TryParse(replayId?.Trim(), out var id) && id > 0 ? id : 0
+            };
+        }
+
         if (string.IsNullOrWhiteSpace(hash))
             return null;
 
         return new ArchivePreviewRequest(
-            ParseMode(mode),
+            parsedMode,
             hash.Trim(),
             string.IsNullOrWhiteSpace(archiveUrl) ? null : archiveUrl.Trim()
         );
@@ -46,6 +62,7 @@ public sealed record ArchivePreviewRequest(ArchivePreviewMode Mode, string Hash,
             "stage" => ArchivePreviewMode.Stage,
             "model" => ArchivePreviewMode.Model,
             "texture" => ArchivePreviewMode.Texture,
+            "timetrial" or "replay" => ArchivePreviewMode.TimeTrial,
             _ => ArchivePreviewMode.Auto
         };
 }
