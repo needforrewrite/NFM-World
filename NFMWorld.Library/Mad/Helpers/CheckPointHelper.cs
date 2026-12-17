@@ -104,6 +104,22 @@ public class CheckPointHelper
         }
     }
 
+    internal static CollisionBox CheckpointBox(StageObject checkpoint, f64Vector3 velocity)
+    {
+        f64Vector3 zDir = new f64Vector3(0, 0, 1);
+        var yaw = checkpoint.Rotation.Xz.Degrees;
+        var bounds = checkpoint.OriginalPlacement.CustomTriggerBounds ?? StageTriggerBounds.CheckpointDefault;
+        var halfSize = (f64Vector3)bounds.HalfSize;
+        var depthPadding = fix64.Abs(f64Vector3.Dot(velocity, zDir.RotateXz(yaw)));
+
+        return new CollisionBox(
+            new f64Vector3(halfSize.X, halfSize.Y, halfSize.Z + depthPadding),
+            (f64Vector3)bounds.Offset,
+            yaw,
+            checkpoint.Position
+        );
+    }
+
     [PluginVisible]
     public static bool HandleCheckPoint(
         BackendStage currentStage,
@@ -122,17 +138,7 @@ public class CheckPointHelper
             mad.Scz[0] + mad.Scz[1] + mad.Scz[2] + mad.Scz[3]
         )
                               / 4;
-        f64Vector3 zDir = new f64Vector3(0, 0, 1);
-        var yaw = nextCheckpoint.Rotation.Xz.Degrees;
-        var bounds = nextCheckpoint.OriginalPlacement.CustomTriggerBounds ?? StageTriggerBounds.CheckpointDefault;
-        var halfSize = (f64Vector3)bounds.HalfSize;
-        var depthPadding = fix64.Abs(f64Vector3.Dot(velocity, zDir.RotateXz(yaw)));
-        var box = new CollisionBox(
-            new f64Vector3(halfSize.X, halfSize.Y, halfSize.Z + depthPadding),
-            (f64Vector3)bounds.Offset,
-            yaw,
-            nextCheckpoint.Position
-        );
+        var box = CheckpointBox(nextCheckpoint, velocity);
 
         if (box.ResolveCollision(carPos) is not null)
         {

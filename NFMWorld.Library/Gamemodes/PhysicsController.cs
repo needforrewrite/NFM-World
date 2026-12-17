@@ -1,6 +1,7 @@
 ﻿using NFMWorld.PluginSystem;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Util;
+using NFMWorldLibrary.Navigation;
 
 namespace NFMWorldLibrary.Backend.Gamemodes;
 
@@ -66,6 +67,25 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
     [PluginVisible]
     public void GameTick()
     {
+        if (stage.NavigationCreated)
+        {
+            stage.Navigation.PollHoopChanges();
+            if (!stage.Navigation.PrepareStarted)
+                stage.Navigation.Prepare();
+            stage.Navigation.AdvanceWork(stage.Navigation.PreparationComplete ? 32 : 96);
+            stage.Navigation.AdvanceLaunchScan(4);
+
+            foreach (var p in players)
+            {
+                if (p.Info.IsBot && p.Car is { } botCar && !NavigationProbe.IsMeasured(botCar))
+                {
+                    NavigationProbe.ProfileFor(botCar);
+
+                    break;
+                }
+            }
+        }
+
         var suppress = SuppressRemoteSimulation;
         var (localPlayerId, spectating) = suppress ? LocalIdentity() : (Guid.Empty, false);
 

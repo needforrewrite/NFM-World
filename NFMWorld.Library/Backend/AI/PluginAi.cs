@@ -2,12 +2,13 @@ using NFMWorld.PluginSystem;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
+using NFMWorldLibrary.Navigation;
 
 namespace NFMWorldLibrary.Backend.AI;
 
 /// <summary>
 /// Base class for an AI loaded from a compiled plugin assembly
-/// (<c>data/ais/&lt;id&gt;/ai.dll</c>).
+/// (<c>data/ais/<id>/ai.dll</c>).
 /// </summary>
 /// <remarks>
 /// Mirrors <c>PluginGamemode</c>: the assembly is discovered by folder and loaded
@@ -36,6 +37,13 @@ public abstract class PluginAi(ClientSidePlayer player, string aiId, BaseClientG
     /// <summary>The gamemode this bot was attached to.</summary>
     [PluginVisible]
     public string GamemodeId => gamemode.GamemodeId;
+
+    [PluginVisible]
+    public NavigationDriver CreateNavigationDriver() => new(CurrentStage, Player);
+
+    /// <summary>Called by the host during countdown to warm searches/profiles. Returns true when warm.</summary>
+    [PluginVisible]
+    public virtual bool WarmUp() => true;
 
     /// <summary>The gamemode's options, for a bot that changes its driving by the rules.</summary>
     [PluginVisible]

@@ -57,6 +57,8 @@ public static partial class GameSparker
     public static Mesh error_mesh = null!;
 
     public static bool devRenderTrackers = false;
+    public static int AiNavSelection = -1;
+
 
     public static DevConsole devConsole = new();
 

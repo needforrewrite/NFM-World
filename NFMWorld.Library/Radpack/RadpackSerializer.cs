@@ -2,6 +2,7 @@
 using TightPack;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Util;
+using NFMWorldLibrary.Navigation;
 
 namespace NFMWorldLibrary.Radpack;
 
@@ -85,6 +86,10 @@ public static class RadpackSerializer
         RadpackTypes.ValidatePayload(result);
         if (result is RadpackTrackWithMusic track)
             track.Stage.EmbeddedMusic = track.Music;
+        if (result is RadpackTrack plainTrack && plainTrack.NavigationCache is { } navCache)
+            plainTrack.Stage.NavigationCache = navCache;
+        if (result is RadpackTrackWithMusic musicTrack && musicTrack.NavigationCache is { } navCache2)
+            musicTrack.Stage.NavigationCache = navCache2;
 
         return result;
     }
@@ -169,29 +174,14 @@ public abstract class RadpackStage : RadpackAsset
 [TightPackable(GenerateType.VersionTolerant)]
 public partial class RadpackTrack : RadpackStage
 {
+    [TightPackOrder(2)] public NavCacheData? NavigationCache { get; set; }
 }
 
 [TightPackable(GenerateType.VersionTolerant)]
 public partial class RadpackTrackWithMusic : RadpackStage
 {
     [TightPackOrder(2)] public required Dictionary<string, byte[]> Music;
-}
-
-[TightPackable(GenerateType.VersionTolerant)]
-public partial class RadpackRad3d : RadpackAsset
-{
-    [TightPackOrder(1)] public required Rad3d Rad;
-}
-
-[TightPackable(GenerateType.VersionTolerant)]
-public partial class RadpackTexture : RadpackAsset
-{
-    // Was [BrotliFormatter], which is a native call and throws on the browser. Plain bytes instead:
-    // an image is already compressed, so the outer deflate stream carries it at almost its own size
-    // and the per-field layer was buying little over the format's own compression.
-    [TightPackOrder(1)] public required byte[] RawData;
-
-    [TightPackOrder(2)] public RadTextureFormat TextureFormat;
+    [TightPackOrder(3)] public NavCacheData? NavigationCache { get; set; }
 }
 
 public enum LuaScriptKind : byte
@@ -209,6 +199,23 @@ public partial class RadpackLua : RadpackAsset
     /// The files, with path separator replaced with .
     /// </summary>
     [TightPackOrder(2)] public required Dictionary<string, string> Files;
+}
+
+[TightPackable(GenerateType.VersionTolerant)]
+public partial class RadpackRad3d : RadpackAsset
+{
+    [TightPackOrder(1)] public required Rad3d Rad;
+}
+
+[TightPackable(GenerateType.VersionTolerant)]
+public partial class RadpackTexture : RadpackAsset
+{
+    // Was [BrotliFormatter], which is a native call and throws on the browser. Plain bytes instead:
+    // an image is already compressed, so the outer deflate stream carries it at almost its own size
+    // and the per-field layer was buying little over the format's own compression.
+    [TightPackOrder(1)] public required byte[] RawData;
+
+    [TightPackOrder(2)] public RadTextureFormat TextureFormat;
 }
 
 /// <summary>

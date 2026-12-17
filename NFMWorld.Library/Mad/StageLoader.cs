@@ -6,6 +6,7 @@ using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
+using NFMWorldLibrary.Navigation;
 using NFMWorldLibrary.Util;
 using NFMWorld.Sentry;
 
@@ -183,6 +184,7 @@ public partial class StageLoader
     public string remasteredMusicPath = "";
 
     [TightPackIgnore] public IReadOnlyDictionary<string, byte[]>? EmbeddedMusic { get; set; }
+    [TightPackIgnore] public NavCacheData? NavigationCache { get; set; }
 
     // soundtrackfreqmul(mul)
     [TightPackOrder(4), PluginVisible, NoGameplayEffect]

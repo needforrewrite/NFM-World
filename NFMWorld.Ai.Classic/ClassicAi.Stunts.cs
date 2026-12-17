@@ -36,12 +36,12 @@ public sealed partial class ClassicAi
         var lift = (-mad.SummedWheelVelocity.Y * (height + 5)) / 40;
 
         var opening = WastingMode && !_driver.WastingOpened;
-        var forcePowerStunt = WastingMode && (opening || mad.Power < WastingPowerHigh);
+        var forcePowerStunt = (WastingMode && (opening || mad.Power < WastingPowerHigh)) || _driver.ForceStunt;
 
         if (forcePowerStunt)
             _driver.StuntCaution = (fix64)0.9f;
 
-        var minimumLift = WastingMode ? (fix64)2 : (fix64)7;
+        var minimumLift = _driver.ForceStunt ? (fix64)(-100000) : WastingMode ? (fix64)2 : (fix64)7;
         var canStunt = WastingMode
             ? CanWastingStunt(car, height, lift)
             : lift > minimumLift && (forcePowerStunt || Sim() > _driver.StuntCaution / 3);
@@ -96,6 +96,18 @@ public sealed partial class ClassicAi
     /// <summary>Chooses between a flip and a roll for this jump, with the usual sloppiness.</summary>
     private void ChooseFlipsAndRolls(fix64 lift)
     {
+        if (_driver.ForceStunt)
+        {
+            _driver.Flip = -1;
+            _driver.FlipAfter = 0;
+            _driver.FlipReverses = false;
+            _driver.Roll = 0;
+            _driver.RollAfter = 0;
+            _driver.RollReverses = false;
+
+            return;
+        }
+
         if (lift < (fix64)16)
         {
             _driver.Flip = -1;
@@ -178,17 +190,24 @@ public sealed partial class ClassicAi
 
         if (_driver.Flip != 0 && _driver.AirTicks > _driver.FlipAfter)
         {
-            if (_driver.FlipReverses && FixedMath.Abs(mad.Pzy - _driver.TakeoffZy) > (fix64)180)
+            if (_driver.ForceStunt && FixedMath.Abs(mad.Pzy - _driver.TakeoffZy) > (fix64)325)
             {
-                _driver.Flip = -_driver.Flip;
-                _driver.FlipReverses = false;
+                _driver.Flip = 0;
             }
-
-            control.Handb = true;
-            if (_driver.Flip == -1)
-                control.Down = true;
             else
-                control.Up = true;
+            {
+                if (_driver.FlipReverses && FixedMath.Abs(mad.Pzy - _driver.TakeoffZy) > (fix64)180)
+                {
+                    _driver.Flip = -_driver.Flip;
+                    _driver.FlipReverses = false;
+                }
+
+                control.Handb = true;
+                if (_driver.Flip == -1)
+                    control.Down = true;
+                else
+                    control.Up = true;
+            }
         }
 
         // Scy points down, so unlike the original's wheelSpeedY a fall is positive here.

@@ -67,7 +67,7 @@ public static class ArchivePublisher
                         ?? RadpackLimits.MaxCompressedBytes;
             var music = StockCatalog.ReadStageMusic(stage);
             var original = music.ToDictionary(pair => pair.Key, pair => new StageMusic(pair.Key, pair.Value));
-            var bytes = StockCatalog.PackageStage(publication.Name, stage, original);
+            var bytes = StockCatalog.PackageStage(publication.Name, stage, original, includeNavigationCache: true);
 
             if (bytes.Length <= limit)
                 return await UploadAsync(bytes, AssetKind.Stage, publication);
@@ -104,7 +104,7 @@ public static class ArchivePublisher
                     }
                 }
 
-                bytes = StockCatalog.PackageStage(publication.Name, stage, converted);
+                bytes = StockCatalog.PackageStage(publication.Name, stage, converted, includeNavigationCache: true);
 
                 if (bytes.Length <= limit)
                     return await UploadAsync(bytes, AssetKind.Stage, publication);
@@ -153,7 +153,7 @@ public static class ArchivePublisher
 
         try
         {
-            var bytes = StockCatalog.PackageStage(name, stage, includeMusic: true);
+            var bytes = StockCatalog.PackageStage(name, stage, includeMusic: true, includeNavigationCache: true);
             VFS.WriteAllBytesAtomic(path, bytes);
         }
         catch (Exception ex)

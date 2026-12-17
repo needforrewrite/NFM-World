@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI navigation without waypoint tags — NFM World</title>
+<style>
+:root{--ink:#15293e;--blue:#125eb9;--green:#00775e;--red:#b14425;--line:#cbd6df;--paper:#f1f6fa}
+*{box-sizing:border-box}body{margin:auto;max-width:860px;padding:clamp(18px,5vw,56px);font:17px/1.6 system-ui,sans-serif;color:var(--ink);overflow-wrap:anywhere}
+header{border-top:6px solid var(--blue);padding-top:18px}small,figcaption,nav{font:600 13px/1.6 ui-monospace,monospace;letter-spacing:.04em}small,a{color:var(--blue)}nav{display:flex;flex-wrap:wrap;gap:8px 22px;margin:26px 0}a{text-underline-offset:4px}h1,h2,h3{line-height:1.13;letter-spacing:-.035em;text-wrap:balance}h1{font-size:clamp(36px,6vw,60px);margin:24px 0 16px}header p{font-size:1.18em}h2{font-size:1.75em;margin:0 0 20px}h3{margin:26px 0 8px}section{border-top:1px solid var(--line);padding:32px 0 20px}p{margin:0 0 16px}li{margin-bottom:10px}ol,ul{padding-left:1.4em}li::marker{font-weight:bold;color:var(--blue)}figure{background:var(--paper);margin:24px 0;padding:16px;border-radius:10px}svg{display:block;width:100%;font:600 16px system-ui;fill:var(--ink)}figcaption{margin-top:12px;letter-spacing:0}code{font-size:.92em}table{border-collapse:collapse;width:100%;font-size:.93em}td,th{text-align:left;vertical-align:top;padding:10px 8px;border-bottom:1px solid var(--line)}th{color:var(--blue)}td:first-child{width:30%;font-weight:600}footer{font-size:.85em;border-top:1px solid var(--line);padding-top:20px}
+@media(max-width:520px){body{font-size:16px}figure{padding:9px}svg{font-size:19px}td,th{padding:8px 4px}}
+@media print{body{max-width:none;padding:0;font-size:11pt}nav,footer a{display:none}figure,tr,li{break-inside:avoid}h2,h3{break-after:avoid}section{padding:14pt 0}figure{print-color-adjust:exact}}
+</style>
+</head>
+<body id="top">
+<header><small>NFM WORLD &nbsp; / &nbsp; ENGINE DESIGN PROPOSAL</small>
+<h1>AI navigation without waypoint tags</h1>
+<p>Stage authors place checkpoints in race order. Bots work out how to get between them, whether to take a ramp, and how to get back after a fall.</p>
+<nav aria-label="Contents"><a href="#map">01 Map</a><a href="#route">02 Route</a><a href="#drive">03 Driving</a><a href="#jump">04 Jumps</a><a href="#combat">05 Wasting</a><a href="#plan">06 Delivery</a></nav></header>
+<main>
+<section id="map"><h2>01 · Build the map from collision geometry</h2>
+<p>Today, <code>TrackPath</code> reads an ordered list of stage nodes. Moving a road in the editor can leave its AI point in the wrong place in that list. Adding <code>SequenceStart</code> and <code>SequenceEnd</code> would still leave authors maintaining a second description of the course.</p>
+<p><strong>Start with a layered heightfield:</strong> a grid where each horizontal location can hold several drivable surfaces. Group connected surfaces into regions for long routes. Keep the detailed samples for checking wheel support, clearance and landing space.</p>
+<figure><svg viewBox="0 0 600 205" role="img" aria-label="Side view of a ramp joining a bridge. Ground beneath the bridge is a separate route.">
+<path d="M16 166H584 M80 166L224 66H540V80H230L105 166" fill="none" stroke="#9bafbf" stroke-width="6"/>
+<path d="M18 160H78L222 60H540" fill="none" stroke="var(--green)" stroke-width="5"/>
+<path d="M230 160H584" stroke="var(--blue)" stroke-width="5" stroke-dasharray="10 5"/>
+<path d="M365 84V153m-6-62 6-7 6 7m-12 55 6 7 6-7" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="240" y="40">Bridge deck</text><text x="382" y="126">Clearance</text><text x="250" y="194">Ground route</text><text x="34" y="98">Ramp</text>
+</svg><figcaption>Same X/Z, different surfaces. A car under the bridge cannot turn onto the deck.</figcaption></figure>
+<p>Use the transformed boxes, meshes and hulls that <code>BackendStage.AddToQuadTree</code> indexes. The quadtree finds candidate shapes; the builder still needs the actual collision rules to distinguish a supporting face from a wall. A custom piece should work by shape, regardless of filename.</p>
+<ul><li>Record height, normal, grip, headroom, distance to walls and ledges, and the supporting object. Include the stage ground plane.</li><li>Connect neighbours only when the car fits throughout the move. Check between samples so thin walls and narrow gaps cannot disappear. Refine near edges and seams.</li><li>Keep connections directional. A safe descent does not imply a climb. Leave gaps disconnected until a jump has been validated.</li></ul>
+<p><a href="https://github.com/ikpil/DotRecast">DotRecast</a> is a C# option for building polygon corridors. Prototype the layered grid first: it retains the surface detail needed to test run-ups and landings. Use sparse tiles and coarse regions over open ground to control memory.</p></section>
+<section id="route"><h2>02 · Choose a route through the gate</h2>
+<p>Use A* over regions to find candidate routes. Aim for any valid crossing of the next checkpoint, using the race’s actual crossing rules. Look one gate further ahead so a fast entry does not leave the car facing the wrong way at the exit.</p>
+<figure><svg viewBox="0 0 600 228" role="img" aria-label="A long road bends around a barrier. A shorter route crosses open ground below it, with a second detour to a ramp.">
+<path d="M40 143C170 143 100 38 230 38H370C500 38 430 143 560 143" fill="none" stroke="#d5e0e9" stroke-width="46"/>
+<g fill="none" stroke-width="4"><path d="M40 143C170 143 100 38 230 38H370C500 38 430 143 560 143" stroke="var(--blue)" stroke-dasharray="10 6"/><path d="M40 143H560" stroke="var(--green)"/><path d="M40 143Q300 278 560 143" stroke="var(--red)" stroke-dasharray="3 5"/><path d="M40 108V178M560 108V178" stroke="currentColor" stroke-width="8"/></g>
+<rect x="218" y="74" width="164" height="46" rx="4" fill="#c7d4df"/><g text-anchor="middle"><text x="300" y="104">Barrier</text><text x="300" y="29">Road</text><text x="300" y="168">Open ground</text><text x="300" y="201">Ramp detour</text><text x="40" y="96">A</text><text x="560" y="96">B</text></g></svg><figcaption>Compare arrival times at the same goal. A road is an option, not an instruction.</figcaption></figure>
+<p>Estimate driving time including braking and cornering, then add the expected cost of failure: probability of a miss multiplied by recovery time. Reject impossible moves outright. Compare power and repair detours by predicting the rest of the route with the resulting car state. This avoids rewarding repeated loops over the same ramp.</p>
+<p>For a tight turn or a dead end, search locally with heading as part of the state (Hybrid A*). Try feasible steering arcs and reverse moves instead of assuming the car can turn in place.</p></section>
+<section id="drive"><h2>03 · Turn the route into a racing line</h2>
+<ol><li><strong>Find the usable width.</strong> Reserve room for the car on both sides of the route. Increase the margin near drops when the car is sliding toward the edge.</li><li><strong>Smooth the line.</strong> Move points sideways within the corridor to reduce sharp turns. Recheck the swept car footprint and gate crossings after smoothing.</li><li><strong>Plan speed.</strong> Measure turning, sliding, braking and acceleration in the game for each vehicle profile. Work backwards from corners to find braking points, then forwards to limit acceleration. Compare predicted times, not just curvature.</li><li><strong>Choose controls.</strong> Predict short runs with throttle, coasting, braking, steering and handbrake. Reject runs that leave the surface unexpectedly or hit a wall. Among the rest, favour progress and a stable exit. Apply the first input and repeat.</li></ol>
+<h3>When a car falls</h3>
+<p>Predict the first reachable landing using velocity and nearby surfaces. Stop trying to steer toward a deck that is already out of reach. Align for contact, then identify the actual supporting surface from wheel contacts and replan to the checkpoint still owed.</p>
+<p>Search backwards from that checkpoint to identify which regions can reach it. If the only way up starts near the grid, route back there. If there is no return path, use a reset only when the mode permits it. Otherwise report the goal as unreachable rather than circling below it.</p></section>
+<section id="jump"><h2>04 · Add jumps as one-way connections</h2>
+<p>Find rising surfaces that end in a lip with clear space ahead. Trace backwards for usable run-up, even when the approach spans multiple pieces. Sample headings and speeds across the lip, then use a cheap flight estimate to discard unlikely landings.</p>
+<figure><svg viewBox="0 0 600 235" role="img" aria-label="Three trajectories from one ramp. The slow car falls short, the middle car lands on the platform and the fast car overshoots.">
+<path d="M10 190H95L195 112V190Z M326 120H477V137H326Z" fill="#c7d4df" stroke="#859bad" stroke-width="2"/>
+<g stroke-width="4" fill="none"><path d="M195 112Q253 66 312 210M195 112Q385 -36 580 189" stroke="var(--red)" stroke-dasharray="7 6"/><path d="M14 186H94L195 112Q297 32 399 120H452" stroke="var(--green)"/></g>
+<circle cx="399" cy="120" r="6" fill="var(--green)"/><text x="20" y="161">Run-up</text><text x="201" y="183">Too slow</text><text x="434" y="42">Too fast</text><text x="340" y="164">Landing zone</text><text x="277" y="32" fill="var(--green)">Feasible</text></svg><figcaption>A successful link needs a range of usable launch speeds and enough room to drive away.</figcaption></figure>
+<p>Validate candidates with isolated runs of the game physics, including stage gravity, car handling and current power. Vary entry speed and alignment slightly. Reject a jump that only works at one exact input, clips an obstruction or slides off after touchdown.</p>
+<p>Store takeoff position, heading and speed tolerances, required run-up, flight time, landing pose and failure rate. Before committing, check that the car can still meet those conditions. If not, brake early and set up another approach.</p>
+<p><strong>Crossing a gap and performing a stunt are separate decisions.</strong> Only flip when there is time to recover. Start with single jumps to broad platforms; arbitrary parkour chains are outside the initial goal.</p></section>
+<section id="combat"><h2>05 · Lead opponents in wasting mode</h2>
+<p><code>ClassicAi.Tactics.cs</code> already leads a target along its heading. Replace that estimate with a comparison of arrival times. A car sliding sideways can be travelling somewhere quite different from where its nose points.</p>
+<p>Project the opponent’s motion at several future times using measured velocity. For each position, ask whether the bot can reach the same surface by then. Pick the earliest feasible meeting point, accounting for walls, turns and landing time. If an opponent is on a bridge, the road underneath is not an interception.</p>
+<p>Use the same predictions defensively. If two car footprints will overlap at the same time and height, compare braking and steering alternatives. Reject a dodge that trades a minor collision for a fall.</p></section>
+<section id="plan"><h2>06 · Implementation and evaluation</h2>
+<p>Put shared geometry, route queries and jump validation in <code>NFMWorld.Library/Navigation/</code>. Keep goals, risk tolerance and control choices in <code>NFMWorld.Ai.Classic/</code>. Expose read-only queries to plugins. Existing <code>)p</code>, <code>)pr</code> and <code>)pt</code> tags can remain optional hints; no new sequence tags are required.</p>
+<table><thead><tr><th>Milestone</th><th>Acceptance check</th></tr></thead><tbody>
+<tr><td>1 · Surfaces</td><td>Display separate routes over and under a bridge. Rename a custom ramp without changing its connections.</td></tr>
+<tr><td>2 · Ground routes</td><td>Remove AI tags while preserving checkpoint order. Complete a ground course with a barrier and a raised road.</td></tr>
+<tr><td>3 · Racing line</td><td>Compare corner entry, exit speed and missed gates against the original driver on the same cars and seeds.</td></tr>
+<tr><td>4 · Recovery</td><td>Force a fall beside a bridge. Find the entry ramp from below; distinguish a sealed pit from a recoverable fall.</td></tr>
+<tr><td>5 · Ramp choice</td><td>Compare the same detour at low and full power. Record why the driver took or skipped it.</td></tr>
+<tr><td>6 · Easy jumps</td><td>Land on a broad platform and continue driving. Reject approaches that are too slow, too fast or misaligned.</td></tr>
+<tr><td>7 · Wasting</td><td>Intercept a sliding opponent, reject a target on an inaccessible layer and dodge without leaving the road.</td></tr>
+</tbody></table>
+<h3>Runtime budget</h3>
+<p>Build the map once per stage and share it across bots. Process tiles incrementally in the browser. Invalidate affected surfaces and links when pieces break; check moving walls and death zones against the current route. Keep bot decisions on the owning client.</p>
+<p>Initial scheduling targets, not benchmarks: update controls at 63 Hz, compare steering options at 7–15 Hz and refresh intercepts at 5–10 Hz. Replan on goal changes, blocked routes or unexpected landings. Measure build time, memory and worst-frame cost before increasing search depth.</p>
+<h3>First experiment</h3>
+<p>Build one untagged course with a wall, a bridge and a return ramp. Draw the selected surface, route, target speed and rejected moves. Run fixed-seed headless races and record completion rate, missed gates, falls, recovery time and lap times. Prove the bot can get back onto the bridge before teaching it to jump off one.</p></section>
+</main><footer>Source anchors: <code>BackendStage.cs:258–318</code> · <code>TrackPath.cs:103, 325–383</code> · <code>ClassicAi.Tactics.cs:433–451</code> &nbsp; <a href="#top">Back to top</a></footer>
+</body></html>
