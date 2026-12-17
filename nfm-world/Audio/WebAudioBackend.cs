@@ -32,7 +32,7 @@ public static partial class WebAudioBackend
     internal static double GetBufferDuration(int buffer) => 0;
     internal static double GetSourcePlaybackPosition(int source) => 0;
     internal static int StartBuffer(int buffer, double volume, double rate, bool loop) => 0;
-    internal static int StartBufferAt(int buffer, double volume, double rate, bool loop, double offset) => 0;
+    internal static int StartBufferAt(int buffer, double volume, double rate, bool loop, double offset, double loopStart) => 0;
 
     internal static void StopSource(int source)
     {
@@ -216,7 +216,7 @@ public static partial class WebAudioBackend
     /// <summary>Starts <paramref name="buffer"/> after <paramref name="offset"/> seconds, so a
     /// looping track can be started at the point it should already be at.</summary>
     [JSImport("startBufferAt", Module)]
-    internal static partial int StartBufferAt(int buffer, double volume, double rate, bool loop, double offset);
+    internal static partial int StartBufferAt(int buffer, double volume, double rate, bool loop, double offset, double loopStart);
 
     [JSImport("stopSource", Module)]
     internal static partial void StopSource(int source);
@@ -449,6 +449,7 @@ public sealed class WebAudioMusic : ISeekableMusic
 {
     private readonly int _buffer;
     private readonly float _normalizationGain = 1f;
+    private readonly double _loopStartSeconds;
 
     private int _source;
     private float _volume = IRadicalMusic.CurrentVolume;
@@ -518,13 +519,14 @@ public sealed class WebAudioMusic : ISeekableMusic
 
         var buffer = WebAudioBackend.CreateBuffer(decoded.PcmData.AsSpan(0, decoded.PcmData.Count), decoded.SampleRate, channels);
 
-        return new WebAudioMusic(buffer, tempomul, loudness.GetGain());
+        return new WebAudioMusic(buffer, tempomul, loudness.GetGain(), (double)decoded.LoopStartFrame / decoded.SampleRate);
     }
 
-    private WebAudioMusic(int buffer, double tempomul, float normalizationGain)
+    private WebAudioMusic(int buffer, double tempomul, float normalizationGain, double loopStartSeconds = 0)
     {
         _buffer = buffer;
         _normalizationGain = normalizationGain;
+        _loopStartSeconds = loopStartSeconds;
         _rate = tempomul;
         DurationSeconds = WebAudioBackend.GetBufferDuration(buffer);
     }
@@ -604,7 +606,8 @@ public sealed class WebAudioMusic : ISeekableMusic
             _volume * _normalizationGain,
             _rate,
             loop: true,
-            offset: _offsetSeconds
+            offset: _offsetSeconds,
+            loopStart: _loopStartSeconds
         );
 
     private void StopSource()

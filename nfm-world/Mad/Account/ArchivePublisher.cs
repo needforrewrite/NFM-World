@@ -89,6 +89,14 @@ public static class ArchivePublisher
                         using var source = new MemoryStream(data, writable: false);
                         using var decoded = AudioDecoder.DecodeTrack(source, Path.GetExtension(path));
 #endif
+
+                        if (decoded.LoopStartFrame > 0)
+                        {
+                            converted[path] = original[path];
+
+                            continue;
+                        }
+
                         var encoded = OpusTrackEncoder.Encode(decoded, bitrate);
                         var outputPath = path + ".opus";
                         while (music.ContainsKey(outputPath) || converted.Values.Any(item => item.Path == outputPath))

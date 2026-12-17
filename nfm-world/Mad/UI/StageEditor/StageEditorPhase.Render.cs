@@ -140,7 +140,7 @@ public partial class StageEditorPhase
                 Debug.RenderGizmo(
                     cb,
                     GameSparker.GraphicsDevice,
-                    ComputeSelectionCentroid(),
+                    (Vector3)ComputeSelectionCentroid(),
                     activeCamera,
                     ref _gizmoHovered,
                     ref _gizmoDragging,

@@ -35,7 +35,9 @@ public partial class StageEditorPhase
             .Select(zone => new DeathZoneSnapshot(zone.Id, zone.ToDeathZone()))
             .ToList();
 
-        return new GeometrySnapshot(pieces, walls, zones);
+        var groups = tab.HierarchyGroups.Select(group => new GroupSnapshot(group)).ToArray();
+
+        return new GeometrySnapshot(pieces, walls, zones, groups, tab.UngroupedOrderIndex);
     }
 
     private void PushUndoSnapshot(bool startingGrid = false)
@@ -106,11 +108,16 @@ public partial class StageEditorPhase
         ActiveTab.ScenePieces.Clear();
         ActiveTab.ScenePieces.AddRange(newPieces);
 
-        // Undo can remove pieces outside DeleteSelection; drop ids that no longer exist, or a
-        // later piece that reuses the id would appear inside the old group.
-        var liveIds = new HashSet<int>(ActiveTab.ScenePieces.Select(p => p.Id));
-        foreach (var group in ActiveTab.HierarchyGroups)
-            group.PieceIds.RemoveAll(id => !liveIds.Contains(id));
+        var groups = snapshot.Groups.Select(group => new HierarchyGroup
+        {
+            Id = group.Id,
+            Name = group.Name,
+            PieceIds = group.PieceIds.ToList(),
+            IsExpanded = ActiveTab.HierarchyGroups.GetValueOrDefault(group.Id)?.IsExpanded ?? group.IsExpanded
+        }).ToArray();
+        ActiveTab.HierarchyGroups.Clear();
+        ActiveTab.HierarchyGroups.AddRange(groups);
+        ActiveTab.UngroupedOrderIndex = snapshot.UngroupedOrderIndex;
 
         if (wallsChanged)
         {

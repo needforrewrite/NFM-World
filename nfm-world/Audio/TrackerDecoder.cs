@@ -18,12 +18,6 @@ public static unsafe class TrackerDecoder
     private const int DefaultSampleRate = 44100;
 
     /// <summary>
-    /// Default repeat count: -1 means loop forever (we render the full song once
-    /// and let the source voice's <c>FAudioBuffer.LoopCount</c> handle looping).
-    /// </summary>
-    private const int RenderRepeatCount = 0; // play once, no internal loop
-
-    /// <summary>
     /// Decode a tracker module from raw file data. Returns 16-bit stereo PCM
     /// rendered at 44100 Hz.
     /// </summary>
@@ -65,12 +59,18 @@ public static unsafe class TrackerDecoder
                 }
             }
 
-            // Set repeat count: play once (looping is handled by the source voice's buffer)
-            _ = NativeMethods.module_set_repeat_count(mod, RenderRepeatCount);
+            // End the PCM at the first loop boundary before libopenmpt adds a fade.
+            _ = NativeMethods.module_set_repeat_count(mod, 0);
+            fixed (byte* key = "play.at_end"u8, value = "stop"u8)
+                _ = NativeMethods.module_ctl_set_text(mod, (sbyte*)key, (sbyte*)value);
 
-            // Get total duration to allocate buffer
+            var restartSeconds = GetRestartTime(mod);
             var durationSeconds = NativeMethods.module_get_duration_seconds(mod);
-            var totalFrames = (int)(durationSeconds * DefaultSampleRate) + DefaultSampleRate; // +1s buffer
+            var frameBudget = durationSeconds * DefaultSampleRate + DefaultSampleRate; // allowance for duration estimation
+
+            if (!double.IsFinite(frameBudget) || frameBudget <= 0 || frameBudget > int.MaxValue / (sizeof(short) * 2))
+                throw new InvalidDataException("Tracker module duration is out of range.");
+            var totalFrames = (int)frameBudget;
             var totalFloatSamples = totalFrames * 2; // stereo interleaved
 
             // Render to float buffer first (higher quality internal processing)
@@ -117,7 +117,10 @@ public static unsafe class TrackerDecoder
                     pcmData[i * 2 + 1] = (byte)((int16Sample >> 8) & 0xFF);
                 }
 
-                return new DecodeResult(pcmData, DefaultSampleRate, AudioChannels.Stereo, true);
+                var restartFrame = Math.Round(restartSeconds * DefaultSampleRate);
+                var loopStartFrame = restartFrame > 0 && restartFrame < (double)totalFramesRead ? (uint)restartFrame : 0;
+
+                return new DecodeResult(pcmData, DefaultSampleRate, AudioChannels.Stereo, true, loopStartFrame);
             }
             catch
             {
@@ -133,6 +136,19 @@ public static unsafe class TrackerDecoder
                 NativeMethods.module_destroy(mod);
             }
         }
+    }
+
+    private static double GetRestartTime(Module* mod)
+    {
+        var subsong = NativeMethods.module_get_selected_subsong(mod);
+
+        if (subsong < 0)
+            return 0;
+
+        var order = NativeMethods.module_get_restart_order(mod, subsong);
+        var row = NativeMethods.module_get_restart_row(mod, subsong);
+
+        return order >= 0 && row >= 0 ? NativeMethods.module_get_time_at_position(mod, order, row) : 0;
     }
 
     /// <summary>

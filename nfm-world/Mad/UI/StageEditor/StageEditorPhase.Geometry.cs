@@ -110,7 +110,7 @@ public partial class StageEditorPhase
         return ActiveTab != null && ActiveTab.ScenePieces.Any(p => !p.PiecePlacement.IsWall);
     }
 
-    private void AutoGenerateStageBordersFromGeometry()
+    private void AutoGenerateStageBordersFromGeometry(bool selectWall = true)
     {
         if (ActiveTab == null)
             return;
@@ -188,11 +188,14 @@ public partial class StageEditorPhase
         rebuiltWalls.Add(topWall);
         ActiveTab.StageWalls = rebuiltWalls;
 
-        // Select the right wall by default (convention from original code)
-        ActiveTab.SelectedWallId = rightWall.Id;
-        ActiveTab.ActivePieceId = -1;
-        ActiveTab.ActivePieceId = -1;
-        ActiveTab.SelectedPieceIds.Clear();
+        ActiveTab.SelectedWallId = selectWall ? rightWall.Id : -1;
+
+        if (selectWall)
+        {
+            ActiveTab.ActivePieceId = -1;
+            ActiveTab.SelectedPieceIds.Clear();
+        }
+
         ActiveTab.HasUnsavedChanges = true;
 
         RebuildAllWalls();
@@ -250,22 +253,25 @@ public partial class StageEditorPhase
         Debug.RenderGhost(cb, GameSparker.GraphicsDevice, part, worldMatrix, fillColor, wireColor, activeCamera);
     }
 
-    private Vector3 ComputeSelectionCentroid()
+    private f64Vector3 ComputeSelectionCentroid()
     {
         if (ActiveTab == null)
-            return Vector3.Zero;
+            return f64Vector3.Zero;
         var ids = ActiveTab.SelectedPieceIds;
         var pieces = ActiveTab.ScenePieces.Where(p => ids.Contains(p.Id)).ToList();
 
         if (pieces.Count == 0)
             return SelectedDeathZone() is { } zone
-                ? new Vector3(zone.X, zone.Y, zone.Z)
-                : Vector3.Zero;
+                ? new f64Vector3(zone.X, zone.Y, zone.Z)
+                : f64Vector3.Zero;
 
-        return new Vector3(
-            (float)pieces.Average(p => (double)p.Position.X),
-            (float)pieces.Average(p => (double)p.Position.Y),
-            (float)pieces.Average(p => (double)p.Position.Z)
+        if (pieces.Count == 1)
+            return pieces[0].Position;
+
+        return new f64Vector3(
+            (fix64)pieces.Average(p => (double)p.Position.X),
+            (fix64)pieces.Average(p => (double)p.Position.Y),
+            (fix64)pieces.Average(p => (double)p.Position.Z)
         );
     }
 

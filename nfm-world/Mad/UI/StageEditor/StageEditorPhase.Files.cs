@@ -978,7 +978,7 @@ public partial class StageEditorPhase
 
             Logging.Info($"Removed {removedCount} wall pieces from stage");
 
-            tab.StageRenderer = await ClientStageRenderer.CreateAsync(tab.Stage, token);
+            tab.StageRenderer = await ClientStageRenderer.CreateAsync(tab.Stage, token, resolveSurfaceOverlaps: false);
             await LoadingWork.NextFrame;
             token.ThrowIfCancellationRequested();
 

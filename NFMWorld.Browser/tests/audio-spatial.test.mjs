@@ -150,6 +150,30 @@ test('a looping preview tracks seek offsets, rate changes and resume', () => {
     audio.releaseBuffer(track);
 });
 
+test('a tracker intro plays once and the preview wraps to the authored loop', () => {
+    const track = audio.createBuffer(new Uint8Array(20 * 8000 * 2), 8000, 1);
+    const preview = audio.startBufferAt(track, 0.8, 1, true, 0, 8);
+    const node = context.sources.at(-1);
+    assert.equal(node.startOffset, 0);
+    assert.equal(node.loopStart, 8);
+
+    context.currentTime += 4;
+    assert.equal(audio.sourcePlaybackPosition(preview), 4);
+    context.currentTime += 16;
+    assert.equal(audio.sourcePlaybackPosition(preview), 8);
+    context.currentTime += 13;
+    audio.setSourceRate(preview, 2);
+    assert.equal(audio.sourcePlaybackPosition(preview), 9);
+
+    const offset = audio.sourcePlaybackPosition(preview);
+    audio.stopSource(preview);
+    const resumed = audio.startBufferAt(track, 0.8, 2, true, offset, 8);
+    context.currentTime += 6;
+    assert.equal(audio.sourcePlaybackPosition(resumed), 9);
+    audio.stopSource(resumed);
+    audio.releaseBuffer(track);
+});
+
 test('finished one-shots release their panner and leave other playback alone', () => {
     const effect = audio.startBuffer(buffer, 0.5, 1, false);
     audio.setSourcePosition(effect, 1, 2, 3);
