@@ -335,6 +335,121 @@ public class RemotePosePredictorTests
     }
 
     [TestMethod]
+    public void SmallPositionAndWrapCorrectionsEaseInWithoutSlowingSteadyTravel()
+    {
+        var predictor = new RemotePosePredictor();
+        predictor.Push(Snap(Pose(0, 179), 0, 0));
+        predictor.Push(Snap(Pose(96, 179), 16, 16));
+        AssertNear(480, Sample(predictor, 80).Pose.X, "steady motion");
+
+        predictor.Push(Snap(Pose(212, -177), 32, 32));
+        predictor.Push(Snap(Pose(308, -177), 48, 48));
+        var adjusted = Sample(predictor, 96).Pose;
+        Assert.IsTrue(adjusted.X > 576 && adjusted.X < 586, $"first step {adjusted.X}");
+        var yawStep = RemotePose.WrapAngleDegrees(adjusted.Xz - 179);
+        Assert.IsTrue(yawStep > 0 && yawStep < 2, $"first turn {yawStep}");
+
+        for (var t = 112; t <= 320; t += 16)
+        {
+            predictor.Push(
+                new RemotePoseSnapshot(
+                    Pose((t - 48) * 6 + 20, -177),
+                    TimeSpan.FromMilliseconds(t - 48),
+                    TimeSpan.FromMilliseconds(t),
+                    TimeSpan.FromMilliseconds(48)
+                )
+            );
+            adjusted = Sample(predictor, t).Pose;
+        }
+
+        Assert.AreEqual(1940, (double)adjusted.X, 0.5);
+        Assert.AreEqual(-177, (double)adjusted.Xz, 0.1);
+    }
+
+    [TestMethod]
+    public void LateStreamTracksFullSpeedAtTheHorizonThenHoldsDuringLoss()
+    {
+        var predictor = new RemotePosePredictor();
+
+        for (var i = 0; i < 32; i++)
+        {
+            var capture = TimeSpan.FromMilliseconds(i * 16);
+            var age = TimeSpan.FromMilliseconds(160);
+            predictor.Push(new RemotePoseSnapshot(Pose(i * 112), capture, capture + age, age));
+
+            if (i == 0)
+                continue;
+
+            var point = Sample(predictor, i * 16 + 160);
+            Assert.AreEqual(RemotePoseSampleKind.ExtrapolationCapped, point.Kind);
+            Assert.AreEqual(i * 112 + 700, (double)point.Pose.X, 0.01, $"step {i}");
+        }
+
+        Assert.AreEqual(31 * 112 + 700, (double)Sample(predictor, 900).Pose.X, 0.01);
+    }
+
+    [TestMethod]
+    public void LiveWheelsKeepMovingAcrossHorizonButStopDuringOutage()
+    {
+        var predictor = new RemotePosePredictor();
+        var frame = new CarFrame();
+        for (var i = 0; i < 4; i++)
+            frame.WheelVelocities.Scx[i] = 250;
+
+        var age = TimeSpan.FromMilliseconds(95);
+        predictor.Push(RemotePoseSnapshot.FromCarFrame(frame, TimeSpan.Zero, age, age));
+        frame.CarPosition.X = (fix64)85.6;
+        var dt = TimeSpan.FromMilliseconds(16);
+        predictor.Push(RemotePoseSnapshot.FromCarFrame(frame, dt, dt + age, age));
+
+        var before = Sample(predictor, 111);
+        var after = Sample(predictor, 127);
+        AssertNear(85.6, after.Pose.X - before.Pose.X, "one full step despite a missing snapshot");
+        var capped = Sample(predictor, 225);
+        Assert.AreEqual(RemotePoseSampleKind.ExtrapolationCapped, capped.Kind);
+        Assert.AreEqual(capped.Pose.X, Sample(predictor, 500).Pose.X);
+    }
+
+    [TestMethod]
+    public void ContactUsesTheLatestAlignedWheelsWithoutWaitingForVisualCorrection()
+    {
+        var predictor = new RemotePosePredictor();
+        var frame = new CarFrame();
+        var step = TimeSpan.FromSeconds(1d / Physics.TargetTps);
+        var age = step * 5;
+        predictor.Push(RemotePoseSnapshot.FromCarFrame(frame, TimeSpan.Zero, age, age));
+        predictor.Push(RemotePoseSnapshot.FromCarFrame(frame, step, age + step, age));
+        Assert.IsTrue(predictor.TrySample(age + step, out _, out _));
+
+        for (var i = 0; i < 4; i++)
+            frame.WheelVelocities.Scz[i] = 4;
+        predictor.Push(RemotePoseSnapshot.FromCarFrame(frame, step * 2, age + step * 2, age));
+        Assert.IsTrue(predictor.TrySample(age + step * 2, out var shown, out _));
+        var contact = predictor.ContactPose(shown);
+        AssertNear(60 * Physics.PHYSICS_MULTIPLIER, contact.Z, "integrated wheels over five ticks");
+        Assert.IsTrue(shown.Z > 0 && shown.Z < contact.Z);
+    }
+
+    [TestMethod]
+    public void BrakingFrameDoesNotProjectPreImpactTravelIntoTheNextCar()
+    {
+        var predictor = new RemotePosePredictor();
+        var frame = new CarFrame();
+        var age = TimeSpan.FromMilliseconds(80);
+        predictor.Push(RemotePoseSnapshot.FromCarFrame(frame, TimeSpan.Zero, age, age));
+        frame.CarPosition.Z = 100;
+        var dt = TimeSpan.FromMilliseconds(16);
+        predictor.Push(RemotePoseSnapshot.FromCarFrame(frame, dt, dt + age, age));
+        AssertNear(100, Sample(predictor, 96).Pose.Z, "stopped wheels");
+
+        for (var i = 0; i < 4; i++)
+            frame.WheelVelocities.Scz[i] = -100;
+        predictor.Push(RemotePoseSnapshot.FromCarFrame(frame, dt * 2, dt * 2 + age, age));
+        var next = Sample(predictor, 112).Pose;
+        Assert.IsTrue(next.Z < 100 && next.Z > -72, $"bounded rebound {next.Z}");
+    }
+
+    [TestMethod]
     public void ExtrapolationVelocityIsClamped()
     {
         var options = RemotePosePredictorOptions.Default;

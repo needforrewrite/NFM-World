@@ -72,7 +72,9 @@
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Collections.Pooled" Version="2.0.0-preview.27"/>
+        <PackageReference Include="Rnnoise" Version="0.0.0-ci.7" />
         <PackageReference Include="Concentus.Oggfile" Version="1.0.7"/>
+        <PackageReference Include="OpusCodec" Version="0.0.0-ci.10" />
         <!-- The browser head builds against a HexaGen DllImport-flavour build of the same API
              instead: the package resolves every entry point through a function pointer, and wasm
              cannot produce one. Same assembly name, so no source here changes. -->

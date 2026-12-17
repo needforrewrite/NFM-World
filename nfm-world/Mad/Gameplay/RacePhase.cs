@@ -3,6 +3,7 @@ using NFMWorld.Interp;
 using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Audio;
+using NFMWorld.Audio.Voice;
 using NFMWorld.Sfx;
 using NFMWorld.Gameplay.RaceHost;
 using NFMWorld.Reactor;
@@ -53,6 +54,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     internal bool RememberStage { get; init; } = true;
 
     private readonly IRaceHost _host;
+    private VoiceService? _voiceService;
     private bool _raceDisposed;
 
     // Gamemode teardown can still query the stage after the menu takes the scene.
@@ -158,6 +160,10 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         {
             network.ChatReceived += ReceiveChat;
             network.PlayerLeft += ReceivePlayerLeft;
+            network.VoiceReceived += ReceiveVoiceFrame;
+            network.VoiceServerMuteReceived += ReceiveVoiceServerMute;
+            _voiceService = new VoiceService(VoiceSpeakerPosition, VoiceAccountId) { LocalPlayerId = _localPlayerId };
+            VoiceService.ToggleMuteRequested = _voiceService.ToggleMute;
         }
 
         try
@@ -531,7 +537,13 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
                     isViewed,
                     car.Wasted,
                     slot,
-                    racerFrags
+                    racerFrags,
+                    PlayerId: player.Info.Id,
+                    AccountId: player.Info.AccountId,
+                    Speaking: _voiceService?.IsSpeaking(player.Info.Id) ?? false,
+                    VoiceMutedByMe: VoiceService.IsMutedByMe(player.Info.Id, player.Info.AccountId),
+                    ServerMuted: player.Info.Muted
+                    || (player.Info.IsClientPlayer && _voiceService?.ServerMuted == true)
                 )
             );
             var bodyColors = CarPaint.BodyColors(car.Rad);
@@ -1014,11 +1026,16 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             {
                 network.ChatReceived -= ReceiveChat;
                 network.PlayerLeft -= ReceivePlayerLeft;
+                network.VoiceReceived -= ReceiveVoiceFrame;
+                network.VoiceServerMuteReceived -= ReceiveVoiceServerMute;
                 if (CurrentStage is { } stage)
                     DetachStageEvents(stage.Backend);
             }
 
             _chat.Clear();
+            VoiceService.ToggleMuteRequested = null;
+            _voiceService?.Dispose();
+            _voiceService = null;
             _host.Dispose();
 
             CurrentStage?.SetPlayers(null); // tears down visuals holding the gamemode's cars
@@ -1416,10 +1433,10 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         remote.LastTick = metadata.SenderTick;
         remote.HasTick = true;
 
-        var snapshot = new RemotePoseSnapshot(
-            RemotePose.FromCarFrame(state.CarFrame),
+        var snapshot = RemotePoseSnapshot.FromCarFrame(
+            state.CarFrame,
             remote.SimulationTime,
-            TimeSpan.FromMilliseconds(System.Environment.TickCount64),
+            TimeSpan.FromMilliseconds(MonotonicClock.NowMilliseconds()),
             metadata.EstimatedAge ?? TimeSpan.Zero
         );
 
@@ -1573,6 +1590,21 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             }
         }
 
+        if (_voiceService is not null && _host is NetworkRaceHost voiceHost)
+        {
+            while (_voiceService.Processor.TryDequeue(out var voiceFrame))
+            {
+                voiceHost.SendVoiceFrame(voiceFrame.Sequence, voiceFrame.Opus);
+                _voiceService.NoteSent();
+            }
+
+            _voiceService.Processor.PushToTalkHeld = !IsPaused
+                                                     && !_chat.Open.Value
+                                                     && FocusManager.FocusedNode is not TextInput and not TextArea
+                                                     && _input.PushToTalkHeld;
+            _voiceService.Pump();
+        }
+
         if (_host is not NetworkRaceHost { LagPredictionEnabled: true })
             base.GameTick();
     }
@@ -1591,6 +1623,44 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         _host.SendPlayerState(PlayerState.CreateFrom(tick, car), playerId);
     }
 
+    private void ReceiveVoiceFrame(NFMWorldLibrary.Multiplayer.Packets.S2C.S2C_VoiceFrame frame)
+        => _voiceService?.OnVoiceFrame(frame);
+
+    private void ReceiveVoiceServerMute(bool muted)
+    {
+        _voiceService?.SetServerMuted(muted);
+        if (muted)
+            Logging.Warning("[Voice] A moderator has muted your microphone for this race.");
+    }
+
+    private Vector3? VoiceSpeakerPosition(Guid playerId)
+    {
+        if (GamemodeInstance is not BaseClientGamemode gm)
+            return null;
+
+        foreach (var player in gm.Players)
+        {
+            if (player.Info.Id == playerId && player.Car is { } car)
+                return new Vector3((float)car.Position.X, (float)car.Position.Y, (float)car.Position.Z);
+        }
+
+        return null;
+    }
+
+    private int VoiceAccountId(Guid playerId)
+    {
+        if (GamemodeInstance is BaseClientGamemode gm)
+        {
+            foreach (var player in gm.Players)
+            {
+                if (player.Info.Id == playerId)
+                    return player.Info.AccountId;
+            }
+        }
+
+        return 0;
+    }
+
     private bool HasRemotePrediction(BackendCar car)
     {
         foreach (var remote in _remotePredictions.Values)
@@ -1605,7 +1675,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         if (CurrentStage is null || _remotePredictions.Count == 0)
             return;
 
-        var now = TimeSpan.FromMilliseconds(System.Environment.TickCount64);
+        var now = TimeSpan.FromMilliseconds(MonotonicClock.NowMilliseconds());
 
         foreach (var remote in _remotePredictions.Values)
         {
@@ -1617,11 +1687,9 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
                 continue;
             }
 
-            if (!remote.Predictor.TrySample(now, out var pose, out var kind))
+            if (!remote.Predictor.TrySampleTick(remote.Car, now, out var pose, out var kind))
                 continue;
 
-            // The next collision pass runs before Drive, against this tick's end poses.
-            remote.Car.RemoteCollisionPose = pose;
             var visual = CurrentStage.GetCarVisual(remote.Car);
             var position = new FixedMathSharp.Vector3d(pose.X, pose.Y, pose.Z);
             var rotation = new f64Euler(

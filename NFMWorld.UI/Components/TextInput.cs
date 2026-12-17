@@ -14,6 +14,10 @@ namespace NFMWorld.Reactor;
 /// layout and measurement, plus a cursor overlay child rendered on top for
 /// the blinking cursor and selection highlight.
 /// </summary>
+/// One run of a text input's displayed text: plain text (Size default), or an inline
+/// image standing in for Text (Image null reserves Size for a pending load).
+public readonly record struct InlineImageSegment(string Text, IImage? Image, Vector2 Size);
+
 [PluginVisible]
 public partial class TextInput : Component
 {
@@ -130,6 +134,11 @@ public partial class TextInput : Component
     }
 
     /// <summary>What the inner text should display: the placeholder, the masked value, or the text.</summary>
+    /// Splits the displayed text into plain runs and inline images (emoji). Null (the
+    /// default) draws plain text only. Called on the game thread whenever the text
+    /// changes; Sizes are unscaled style units and Text must partition the input.
+    public Func<string, IReadOnlyList<InlineImageSegment>> InlineImageSegments { get; set; }
+
     private string DisplayText()
     {
         if (string.IsNullOrEmpty(Text))
@@ -270,8 +279,64 @@ public partial class TextInput : Component
         else
         {
             _text.TextStyles = _text.TextStyles with { ForegroundColor = TextStyles.Resolved.ForegroundColor };
-            _text.TextContent = DisplayText();
+            BuildDisplayText();
         }
+    }
+
+    private void BuildDisplayText()
+    {
+        var display = DisplayText();
+
+        if (InlineImageSegments is null || MaskCharacter is not null || display.Length == 0)
+        {
+            _text.TextContent = display;
+
+            return;
+        }
+
+        IReadOnlyList<InlineImageSegment> segments;
+
+        try
+        {
+            segments = InlineImageSegments(display);
+        }
+        catch (Exception)
+        {
+            _text.TextContent = display;
+
+            return;
+        }
+
+        if (!segments.Any(s => s.Size != default))
+        {
+            _text.TextContent = display;
+
+            return;
+        }
+
+        while (_text.Children.Count > 0)
+            _text.RemoveAt(0);
+
+        foreach (var segment in segments)
+        {
+            if (segment.Size == default)
+            {
+                if (segment.Text.Length > 0)
+                    _text.AddChild(new TextNode { Text = segment.Text });
+            }
+            else
+            {
+                _text.AddChild(new InlineImageNode { Text = segment.Text, Image = segment.Image, Size = segment.Size });
+            }
+        }
+    }
+
+    /// Rebuilds the inline-image segments without touching text, caret or selection;
+    /// call when an image a segment was waiting on has loaded.
+    public void RefreshInlineImages()
+    {
+        if (InlineImageSegments is not null && !string.IsNullOrEmpty(Text))
+            BuildDisplayText();
     }
 
     // ── Selection helpers ──────────────────────────────────────────
@@ -353,6 +418,9 @@ public partial class TextInput : Component
             if (charsBefore <= 0)
                 return elem.Position.X;
 
+            if (elem.InlineSize != default)
+                return elem.Position.X + elem.Size.X * Math.Min(charsBefore, elemLen) / Math.Max(1, elemLen);
+
             var fontMetrics = G.GetFontMetrics(elem.Font);
             var measured = fontMetrics.MeasureText(elem.Text.AsSpan(..charsBefore));
 
@@ -364,6 +432,9 @@ public partial class TextInput : Component
         if (container.Elements.Count > 0)
         {
             var last = container.Elements[^1];
+
+            if (last.InlineSize != default)
+                return last.Position.X + last.Size.X;
             var fontMetrics = G.GetFontMetrics(last.Font);
             var measured = fontMetrics.MeasureText(last.Text);
 
@@ -389,7 +460,7 @@ public partial class TextInput : Component
         {
             var elemStartX = elem.Position.X;
             var fontMetrics = G.GetFontMetrics(elem.Font);
-            var elemWidth = fontMetrics.MeasureText(elem.Text).X;
+            var elemWidth = elem.InlineSize != default ? elem.Size.X : fontMetrics.MeasureText(elem.Text).X;
 
             if (cursorX < elemStartX)
                 return accumIdx;
@@ -403,7 +474,9 @@ public partial class TextInput : Component
 
                 for (var i = 0; i <= elem.Text.Length; i++)
                 {
-                    var charX = fontMetrics.MeasureText(elem.Text.AsSpan(..i)).X;
+                    var charX = elem.InlineSize != default
+                    ? elem.Size.X * i / Math.Max(1, elem.Text.Length)
+                    : fontMetrics.MeasureText(elem.Text.AsSpan(..i)).X;
                     var dist = Math.Abs(charX - relX);
 
                     if (dist < bestDist)

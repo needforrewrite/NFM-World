@@ -10,6 +10,7 @@ using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI;
 using NFMWorld.UI.Hud;
+using NFMWorld.UI.Components;
 using NFMWorld.UI.Routes;
 using NFMWorld.UI.ViewModels;
 using NFMWorld.Util;
@@ -74,6 +75,7 @@ public partial class WorldGame
             "stage-select-compact" => new FixturePhase(StageSelectCompactFixture),
             "lobby-create" => new FixturePhase(LobbyCreateFixture),
             "lobby-room" => new FixturePhase(LobbyRoomFixture),
+            "race-chat" => new FixturePhase(RaceChatFixture),
             "lobby-match" => new FixturePhase(() => LobbyMatchFixture()),
             "lobby-match-live" => new FixturePhase(() => LobbyMatchFixture(2)),
             "lobby-match-finished" => new FixturePhase(() => LobbyMatchFixture(3)),
@@ -942,6 +944,23 @@ public partial class WorldGame
     /// A created game's match lobby: slots, status, game details and the game chat, including a
     /// line forwarded out of the race.
     /// </summary>
+    private static Node RaceChatFixture()
+    {
+        var chat = new RaceChatState();
+        chat.Open.Value = true;
+        chat.Receive("tiki", "gg, that was close", new Color(0, 128, 255));
+        chat.Receive("DR Monstaa", "watch the flag \U0001F3F3\uFE0F\u200D\U0001F308", new Color(120, 220, 130));
+        chat.Receive(
+            "tiki",
+            "supercalifragilisticexpialidocioussupercalifragilisticexpialidocious \U0001F600",
+            new Color(0, 128, 255)
+        );
+        chat.Receive("maxine", "nice one \U0001F600\U0001F525 :shock: :D", new Color(255, 170, 50));
+        chat.Receive("tiki", ":bounce: :lol: xd \u00AC_\u00AC", new Color(0, 128, 255));
+
+        return RaceChatView.Build(chat, () => false, _ => { }, () => { });
+    }
+
     private static Node LobbyMatchFixture(uint? sessionId = null)
     {
         var lobby = SeedLobbyRoom();
@@ -1180,16 +1199,42 @@ public partial class WorldGame
         List<UiState.LobbyChatLine> chat =
         [
             new UiState.LobbyChatLine(1, 0, Guid.Empty, "<System>", "tiki has joined the room.", default, true),
-            new UiState.LobbyChatLine(2, 0, maxine, "maxine", "anyone up for gun run?", new Color(255, 170, 50), false),
+            new UiState.LobbyChatLine(
+                2,
+                0,
+                maxine,
+                "maxine",
+                "anyone up for gun run? \U0001F3C1\U0001F600",
+                new Color(255, 170, 50),
+                false
+            ),
             new UiState.LobbyChatLine(3, 1, self, "tiki", "made one, 2 slots free", new Color(0, 128, 255), false),
             new UiState.LobbyChatLine(4, 1, maxine, "maxine", "joining", new Color(255, 170, 50), false),
-            new UiState.LobbyChatLine(5, 2, dr, "DR Monstaa", "that wall is closing fast", new Color(120, 220, 130), false)
+            new UiState.LobbyChatLine(
+                5,
+                2,
+                dr,
+                "DR Monstaa",
+                "that wall is closing fast \U0001F525",
+                new Color(120, 220, 130),
+                false
+            )
         ];
 
         // Enough room lines that a chat pane which grows with its content would squeeze the
         // games list; the room capture should show a scrolling transcript instead.
         for (var i = 0; i < 30; i++)
-            chat.Add(new UiState.LobbyChatLine(100 + i, 0, self, "tiki", $"room message {i + 1}", new Color(0, 128, 255), false));
+            chat.Add(
+                new UiState.LobbyChatLine(
+                    100 + i,
+                    0,
+                    self,
+                    "tiki",
+                    i == 29 ? $"room message {i + 1} \U0001F600\U0001F3C1 {new string('x', 200)}" : $"room message {i + 1}",
+                    new Color(0, 128, 255),
+                    false
+                )
+            );
 
         lobby.Chat.Value = chat;
 

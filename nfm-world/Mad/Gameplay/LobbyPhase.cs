@@ -642,7 +642,9 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                     // is driven here and the camera rides a watched one instead.
                     IsClientPlayer = !raceStarted.Spectator && c.Id == _player.Id,
                     Id = c.Id,
-                    OwnerId = c.OwnerId
+                    OwnerId = c.OwnerId,
+                    AccountId = c.AccountId,
+                    Muted = c.Muted
                 }
             )
             .ToArray();
@@ -679,7 +681,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                     ToColor(p.Color),
                     p.Id == _player.Id,
                     PlayerColors(p),
-                    p.Role
+                    p.Role,
+                    p.AccountId
                 )
             )
             .ToArray();

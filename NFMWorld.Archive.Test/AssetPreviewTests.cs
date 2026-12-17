@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using NFMWorld.Archive.Data;
+using NFMWorldLibrary.Files;
 
 namespace NFMWorld.Archive.Test;
 
@@ -355,5 +356,57 @@ public class AssetPreviewTests
             AssetPreview.FrameOrigin(new ArchiveOptions { GamePreviewUrl = "play.example" })
         );
         Assert.IsNull(AssetPreview.FrameOrigin(new ArchiveOptions()));
+    }
+
+    [TestMethod]
+    public void TimeTrialRequest_UrlNamesTheReplayOnTheGameOrigin()
+    {
+        var options = new ArchiveOptions
+        {
+            GamePreviewUrl = GameHost + "/",
+            PublicBaseUrl = "https://assets.example"
+        };
+
+        var request = AssetPreview.TimeTrialRequest(options, 42);
+
+        Assert.IsNotNull(request);
+        Assert.AreEqual(
+            $"{GameHost}/index.html?preview=timetrial&replay=42&archive=https%3A%2F%2Fassets.example",
+            request.Url
+        );
+        Assert.AreEqual("", request.Hash);
+        Assert.AreEqual("42", request.Replay);
+        Assert.IsNull(AssetPreview.TimeTrialRequest(options, 0));
+        Assert.IsNull(AssetPreview.TimeTrialRequest(new ArchiveOptions(), 42));
+    }
+
+    [TestMethod]
+    public async Task LeaderboardPage_WatchLinkFramesTheReplayPreview()
+    {
+        using var factory = new ArchiveAppFactory { GamePreviewUrl = GameHost };
+        using var client = factory.CreateClient();
+
+        int replayId;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            db.TimeTrials.Add(new TimeTrial
+            {
+                User = new User { Username = "driver", UsernameNormalized = "driver" },
+                StageHash = Hash('1'), CarHash = Hash('2'), StageKey = Hash('a'), CarKey = Hash('b'),
+                StageName = "nfmm/road", CarName = "nfmm/radicalone",
+                StoragePath = "test/watch", TotalTicks = 2000, ReplayVersion = SavedTimeTrial.CURRENT_VERSION
+            });
+            await db.SaveChangesAsync();
+            replayId = db.TimeTrials.Single().Id;
+        }
+
+        var board = await client.GetStringAsync($"/leaderboards?stageKey={Hash('a')}&carKey={Hash('b')}");
+        StringAssert.Contains(board, ">Watch</a>");
+        StringAssert.Contains(board, $"&amp;replay={replayId}");
+
+        var framed = await client.GetStringAsync($"/leaderboards?stageKey={Hash('a')}&carKey={Hash('b')}&replay={replayId}");
+        StringAssert.Contains(framed, $"preview=timetrial&amp;replay={replayId}&amp;archive=");
     }
 }

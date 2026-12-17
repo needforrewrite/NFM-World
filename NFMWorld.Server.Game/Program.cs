@@ -357,6 +357,22 @@ static async Task HandleRequestAsync(
             res.Close();
         }
     }
+    else if (req.Url!.LocalPath == "/voice-mute")
+    {
+        try
+        {
+            var mute = TightPackSerializer.Deserialize<Lobby2RaceServer_VoiceMute>(bodyArray);
+            orchestrator.HandleVoiceMuteChange(mute.MatchKey, mute.PlayerId, mute.Muted);
+            res.StatusCode = 204;
+            res.Close();
+        }
+        catch (Exception ex)
+        {
+            Logging.Info($"[GameMaster] Voice mute relay failed: {ex.Message}");
+            res.StatusCode = 410;
+            res.Close();
+        }
+    }
     else
     {
         res.StatusCode = 404;

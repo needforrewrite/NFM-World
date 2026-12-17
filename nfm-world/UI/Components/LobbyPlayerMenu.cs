@@ -7,6 +7,13 @@ using SignalsDotnet;
 
 namespace NFMWorld.UI.Components;
 
+/// <summary>Voice mute operations, wired by the game (SettingsMenu) so this menu stays UI-only.</summary>
+public static class VoiceMuteHook
+{
+    public static Func<Guid, int, bool> IsMuted = (_, _) => false;
+    public static Action<Guid, int> Toggle = (_, _) => { };
+}
+
 internal static class LobbyPlayerMenu
 {
     public static Node Build(
@@ -15,16 +22,41 @@ internal static class LobbyPlayerMenu
         Action copyColors,
         Action close,
         Func<bool> canInvite,
-        Action invite
+        Action invite,
+        Action? toggleVoiceMute = null,
+        Func<bool>? voiceMuted = null
     ) => BuildMenu(
         position,
         close,
         [
             Item("Copy car", copyCar),
             Item("Copy colors", copyColors),
+            Sx.Show(
+                () => toggleVoiceMute is not null,
+                () => Item(
+                    voiceMuted is { } muted && muted() ? "Unmute voice" : "Mute voice",
+                    () =>
+                    {
+                        toggleVoiceMute?.Invoke();
+                        close();
+                    }
+                )
+            ),
             Sx.Show(canInvite, () => Item("Invite to Game", invite))
         ]
     );
+
+    public static Node VoiceMuteItem(Guid playerId, int accountId, Action close)
+        => Item(
+            IsMuted(playerId, accountId) ? "Unmute voice" : "Mute voice",
+            () =>
+            {
+                VoiceMuteHook.Toggle(playerId, accountId);
+                close();
+            }
+        );
+
+    private static bool IsMuted(Guid playerId, int accountId) => VoiceMuteHook.IsMuted(playerId, accountId);
 
     public static Node Build(Vector2 position, Action close, params (string Label, Action Press)[] items)
         => BuildMenu(position, close, items.Select(item => Item(item.Label, item.Press)).ToArray());

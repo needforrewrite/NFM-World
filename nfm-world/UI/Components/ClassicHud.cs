@@ -4,6 +4,9 @@ using NFMWorld.Reactor;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Hud;
 using NFMWorld.UI.Hud;
+using NFMWorld.Audio.Voice;
+using NFMWorld.ClayDom.Events;
+using NFMWorld.Reactor;
 
 namespace NFMWorld.UI.Components;
 
@@ -20,6 +23,10 @@ public sealed class ClassicHud(IHudData race) : Component
     private float _arrowSwitchTimeRemaining;
     private bool _hadArrow;
     private int? _arrowTargetPlayerIndex;
+    private float _oppRightRel;
+    private float _oppTopRel;
+    private float _oppScale;
+    private float _oppBottomRel;
 
     private IHudData Race => race;
 
@@ -134,6 +141,10 @@ public sealed class ClassicHud(IHudData race) : Component
             else if ((Race.IsPreview || SettingsMenu.HudOpponents) && !Race.TimeTrial && Race.Racers.Count > 1)
             {
                 var y = opponentTop;
+                _oppRightRel = opponentRight - position.X;
+                _oppTopRel = opponentTop - position.Y;
+                _oppScale = opponentScale;
+                _oppBottomRel = opponentBottom - position.Y;
 
                 foreach (var racer in Race.Racers)
                 {
@@ -173,8 +184,13 @@ public sealed class ClassicHud(IHudData race) : Component
                         opponentRight - 96 * opponentScale,
                         y,
                         opponentScale,
+                        color: racer.Speaking ? new Color(30, 160, 60) : null,
                         maxWidth: racer.Frags >= 0 ? 70 * opponentScale : null
                     );
+                    if (racer.ServerMuted)
+                        Text("!", opponentRight - 24 * opponentScale, y, opponentScale, color: new Color(200, 40, 40));
+                    else if (racer.VoiceMutedByMe)
+                        Text("x", opponentRight - 24 * opponentScale, y, opponentScale, color: new Color(200, 40, 40));
                     if (racer.Frags >= 0)
                         Text(
                             racer.Frags.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -208,6 +224,40 @@ public sealed class ClassicHud(IHudData race) : Component
         finally
         {
             G.RestoreState();
+        }
+    }
+
+    protected override void OnMousePressed(MouseEvent @event)
+    {
+        base.OnMousePressed(@event);
+
+        if (Race.TimeTrial || Race.Racers.Count <= 1 || _oppScale <= 0)
+            return;
+        var rel = @event.RelativePosition;
+
+        if (rel.X < _oppRightRel - 136 * _oppScale || rel.X > _oppRightRel)
+            return;
+        if (rel.Y < _oppTopRel || rel.Y > _oppBottomRel)
+            return;
+        var y = _oppTopRel;
+
+        foreach (var racer in Race.Racers)
+        {
+            if (racer.Wasted)
+                continue;
+
+            if (y + 29 * _oppScale > _oppBottomRel)
+                break;
+
+            if (rel.Y >= y && rel.Y < y + 29 * _oppScale)
+            {
+                if (!racer.IsClient)
+                    VoiceService.ToggleMuteRequested?.Invoke(racer.PlayerId, racer.AccountId);
+
+                return;
+            }
+
+            y += 29 * _oppScale;
         }
     }
 

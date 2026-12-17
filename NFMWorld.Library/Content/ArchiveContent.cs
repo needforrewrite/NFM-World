@@ -715,7 +715,7 @@ public static class ContentCache
         if (radpackKind is null)
             return ContentPrepareResult.Failure($"{AssetKinds.Name((byte)kind)} is not downloadable content.");
 
-        if (ReadPrepared(normalized, radpackKind.Value, out _))
+        if ((await ReadPreparedAsync(normalized, radpackKind.Value, ct)).Ok)
             return ContentPrepareResult.Success;
 
         var gate = Gates[byte.Parse(
@@ -728,7 +728,7 @@ public static class ContentCache
 
         try
         {
-            if (ReadPrepared(normalized, radpackKind.Value, out _))
+            if ((await ReadPreparedAsync(normalized, radpackKind.Value, ct)).Ok)
                 return ContentPrepareResult.Success;
 
             byte[] bytes;
@@ -747,7 +747,7 @@ public static class ContentCache
 
             try
             {
-                Publish(normalized, bytes);
+                await PublishAsync(normalized, bytes, ct);
             }
             catch (IOException ex)
             {
@@ -832,27 +832,32 @@ public static class ContentCache
     /// damaged on disk, is deleted so it is fetched and republished rather than handed to a
     /// loader that would report the whole asset as corrupt.
     /// </summary>
-    private static bool ReadPrepared(string normalizedHash, RadpackType kind, out string? error)
+    private static async Task<(bool Ok, string? Error)> ReadPreparedAsync(
+        string normalizedHash,
+        RadpackType kind,
+        CancellationToken ct
+    )
     {
-        error = null;
         var path = PathFor(normalizedHash);
 
         if (!File.Exists(path))
-            return false;
+            return (false, null);
 
         byte[] bytes;
 
         try
         {
-            bytes = File.ReadAllBytes(path);
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
+            bytes = new byte[stream.Length];
+            await stream.ReadExactlyAsync(bytes, ct);
         }
         catch (IOException)
         {
-            return false;
+            return (false, null);
         }
 
-        if (TryDecode(bytes, normalizedHash, kind, out error))
-            return true;
+        if (TryDecode(bytes, normalizedHash, kind, out var error))
+            return (true, error);
 
         try
         {
@@ -862,14 +867,14 @@ public static class ContentCache
         {
         }
 
-        return false;
+        return (false, error);
     }
 
     /// <summary>
     /// Writes through a temporary file in the cache directory and renames over the final name, so
     /// a reader never observes a partially written asset.
     /// </summary>
-    private static void Publish(string normalizedHash, byte[] bytes)
+    private static async Task PublishAsync(string normalizedHash, byte[] bytes, CancellationToken ct)
     {
         var destination = PathFor(normalizedHash);
 
@@ -879,7 +884,18 @@ public static class ContentCache
 
         try
         {
-            File.WriteAllBytes(temporary, bytes);
+            await using (var stream = new FileStream(
+                temporary,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                81920,
+                useAsync: true
+            ))
+            {
+                await stream.WriteAsync(bytes, ct);
+            }
+
             File.Move(temporary, destination, overwrite: true);
         }
         catch

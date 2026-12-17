@@ -39,6 +39,12 @@ public class AssetAnnouncementTests
         Assert.AreEqual($"https://archive.test/asset/{asset.Id}", embed.GetProperty("url").GetString());
         Assert.AreEqual("Stage", embed.GetProperty("fields")[0].GetProperty("value").GetString());
         Assert.AreEqual("artist", embed.GetProperty("fields")[1].GetProperty("value").GetString());
+        // No stored thumbnail, so the large image is the share icon the asset page uses for OpenGraph.
+        Assert.AreEqual(
+            "https://archive.test/branding/share-icon.png",
+            embed.GetProperty("image").GetProperty("url").GetString()
+        );
+        Assert.IsFalse(embed.TryGetProperty("thumbnail", out _));
 
         var saved = await fixture.ReadAsync(asset.Id);
         Assert.IsNotNull(saved.AnnouncedAt);
@@ -112,6 +118,15 @@ public class AssetAnnouncementTests
 
         Assert.HasCount(1, handler.Bodies);
         Assert.IsNotNull((await fixture.ReadAsync(asset.Id)).AnnouncedAt);
+
+        using var payload = JsonDocument.Parse(handler.Bodies.Single());
+        var embed = payload.RootElement.GetProperty("embeds")[0];
+        var thumbnails = new AssetThumbnails(new FileStorage(fixture.StorageRoot));
+        Assert.AreEqual(
+            "https://archive.test" + thumbnails.Url(asset),
+            embed.GetProperty("image").GetProperty("url").GetString()
+        );
+        Assert.IsFalse(embed.TryGetProperty("thumbnail", out _));
     }
 
     [TestMethod]
@@ -194,7 +209,7 @@ public class AssetAnnouncementTests
         using var payload = JsonDocument.Parse(await handler.FirstBody.Task.WaitAsync(TimeSpan.FromSeconds(10)));
         Assert.AreEqual(
             $"https://archive.test/browse/thumbnails/{asset.Id}/{asset.ContentHash}/1.webp",
-            payload.RootElement.GetProperty("embeds")[0].GetProperty("thumbnail").GetProperty("url").GetString()
+            payload.RootElement.GetProperty("embeds")[0].GetProperty("image").GetProperty("url").GetString()
         );
     }
 

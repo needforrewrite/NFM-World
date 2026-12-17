@@ -16,9 +16,9 @@ Three things read those bytes:
 - `PlayerState.CarFrame` — the `S2C_PlayerState` multiplayer packet.
 - `TimeTrialSimulator` / `NFMWorld.Archive.Validator`, which replay a recording tick by tick.
 
-`SavedTimeTrial.CURRENT_VERSION` gates compatibility. It is **7** since the MemoryPack →
-TightPack migration: the wire format changed wholesale, so a recording written by a MemoryPack
-build is refused rather than misparsed.
+`SavedTimeTrial.CURRENT_VERSION` gates compatibility. It is **17**, and 7..17 share one
+layout (physics-only bumps stay playable-but-outdated): 7 was the MemoryPack → TightPack
+migration, so a MemoryPack recording is refused rather than misparsed.
 
 - `ReplayBrowserPhase.IsCompatible` refuses a mismatched recording on click, not only in the list
   label.
@@ -29,6 +29,12 @@ build is refused rather than misparsed.
 The camera fields exist because the follow camera is driven from `CarPhysics.Cxz`
 (`RaceCameraDirector.Update`), which only physics writes; a replay has no physics, so without the
 recorded value every replay camera pointed due north. `ApplyToCar` writes them back.
+Wheel angles are deliberately not in the frame: only physics writes
+`TurningWheelAngle`/`WheelAngle`, so `ApplyToCar` re-advances them one tick from the frame's
+control/speed via the same extracted step `Drive` runs (`AdvanceWheelAngles`), guarded by
+`WheelAnglesFromFrames` so a frame-fed car that also gets `Drive` (prediction off) does not
+advance twice. Recording them was tried first and reverted: it changed the layout and
+orphaned every existing recording, while deriving them keeps 7..17 playable, wheels included.
 
 Verify with `NFMWorld/UiHarness/replay-camera.json` (`view: replay-camera`), which applies recorded
 headings through the real `RaceCameraDirector` and prints the resulting camera position.

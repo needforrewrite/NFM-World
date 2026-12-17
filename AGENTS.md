@@ -139,7 +139,7 @@ Key characteristics:
   with the same query), no menus/ImGui/dev console/audio/plugins/HTTP client, one font, and shader bundles
   that carry only the browser's WGSL. Build it with `-p:NfmwBrowser=true -p:NfmwPreview=true`; `NfmwPreview`
   defines `NFMW_PREVIEW` in the game project (compile-time cuts at the roots that named the cut subsystems) and
-  switches the shader compiler to its browser-only flavour. Clean publish is ~6.9 MB gzip of `_framework` plus
+  switches the shader compiler to its browser-only flavour. `?preview=timetrial&replay=<id>&archive=<url>` downloads `/tt/replay/{id}` and plays it in `ReplayViewerPhase` as the root phase (BACK restarts it, there is no phase to pop to); the full head takes the same query. Clean publish is ~6.9 MB gzip of `_framework` plus
   a 1 MB data zip, against ~31 MB gzip for the full build's composite and native module alone. The page starts
   the runtime, the WebGPU device, the data zip **and the radpack fetch** together; `PreviewFetch` hands the
   game the response the page already has. It also answers the archive's `thumbnail=1` capture and
@@ -212,6 +212,27 @@ does.
 |Menu is viewport-anchored|`TextArea` is a scroll container, and an absolutely positioned child of one both slides with the content and adds its height to the scroll extent. The menu sets `Component.IgnoresScrollOffset`, which makes paint use the unscrolled origin and drops it from `UpdateScrollExtent`. **The off-screen cull in `PaintChildren` must use that same origin** — testing against the scrolled one culls the popup as soon as the container scrolls, and every layout assertion still passes while nothing paints (`IgnoresScrollOffset_PopupStaysPaintedAfterScrolling` covers it)|
 |Menu enabled state|is recomputed every frame while open (`GameTick`), so it tracks typing and selection. A disabled row still swallows the press|
 |Right-click keeps the selection|the caret only moves when nothing is selected, so Cut/Copy act on what the user had, and Paste lands at the click point otherwise|
+
+### Emoji in chat (Twemoji)
+
+Rendered chat lines (lobby room/match chat, race chat, sender names) go through `EmojiText.Build`
+(`nfm-world/UI/Components/EmojiText.cs`): `EmojiSegmenter` splits the string into text runs and emoji
+grapheme clusters (graphemes plus a merge pass for ZWJ, skin tones, keycaps, tags and regional-indicator
+pairs; a bare © stays text, ©️ is emoji). Emoji become inline Twemoji images (1.25em) in a wrapping
+row of word tokens; plain text keeps the single wrapping `Sx.Text` it had before. Word tokens carry their
+space as `marginRight` because the text layout trims a trailing space per element.
+
+|Gotcha|Rule|
+|---|---|
+|Artwork is fetched, not shipped|`EmojiImages` downloads the pinned `@17.0.3` PNGs from jsDelivr at 72x72 (the URL scheme twemoji.js uses) and caches per grapheme in memory; offline or a 404 on both spellings leaves the original text. Attribution for the CC-BY graphics lives in `data/images/emoji/CREDITS.txt`|
+|File names|code points as unpadded lowercase hex joined with '-'; the first candidate drops only a trailing U+FE0F (and a U+FE0F before U+20E3), the second drops every U+FE0F — some assets keep a mid-sequence U+FE0F (`2764-fe0f-200d-1f525`), others do not (`1f441-200d-1f5e8`)|
+|Load completion marshals to the game thread|bytes decode via `G.LoadImage` only after `await LoadingWork.NextFrame`, like the archive thumbnails; the per-grapheme signal then swaps placeholder → image (or → text if missing)|
+|Inputs render emoji too|chat `TextInput`s set `InlineImageSegments` (`EmojiText.AttachToInput`): the framework lays out `InlineImageNode` leaves at a reserved size and swaps the Twemoji in when `EmojiImages.Loaded` fires `RefreshInlineImages`. Caret/selection math in `TextInput` and the scissor-clipped `InputText` already work in laid-out pixels, so image widths (not glyph widths) drive them — see the `InlineSize` branches in `ComplexTextMetrics`/`TextInput`. A `Size == default` segment is plain text|
+|Shortcodes convert on send|`:smile:` and `::tada::` in either chat input become unicode emoji via `EmojiShortcodes.Convert` (gemoji alias table, generated into `EmojiShortcodeData.cs`) in the send paths only — the draft keeps the code while typing, like Discord. Unknown codes and ordinary colons pass through|
+|Custom smilies|the 87 codes from the supplied smilies pack (`data/images/smilies/`, alt text is the code: `:D`, `:shock:`, `xd`, `¬_¬`, ...) segment like emoji in both display and inputs — longest match at word boundaries only, so `a:)b` and `boxd` stay text. `SmilieData.CodeToFile` is the map; a smilie code is exempt from gemoji shortcode conversion or `:cat:` would become the unicode cat. GIFs decode with the hand-written `GifDecoder` (disposal handling, delay 0 = 100ms) into an `IAnimatedImage`; the two draw sites (`Text` inline images, `Image`) resolve `FrameAt(TickCount64)` per frame. Box size keeps the image aspect (height 1.25em)|
+|Premultiplied alpha|the 2D batch blends premultiplied (`AlphaBlend` = ONE, ONE_MINUS_SRC_ALPHA) but stb/GIF decode to straight alpha, so a transparent pixel's RGB adds straight into the framebuffer — twemoji's palette index 0 is green (71,112,76), which showed as a green box. `EmojiImages.Premultiply` runs on every emoji/smilie decode (zeroing RGB at alpha 0). `TextureLoader` has the same mismatch for any PNG whose transparent RGB is not black; fix there only with a visual check of its other callers|
+|Long words in emoji lines|word tokens `flexShrink: 1` with a character-break style overlay, so a token wider than the pane shrinks and wraps inside itself instead of overflowing the row (the harness fixtures carry 68- and 200-char tokens to prove it)|
+|`EmojiSegmenterTests`/`EmojiShortcodeTests`/`GifDecoderTests` pin segmentation, asset naming, conversion and GIF compositing/animation timing; harness views `lobby-room` and `race-chat` show it (emoji arrive a few frames in, so capture late steps; `race-chat` types an emoji into its input)||
 
 ## Fine-Grained Reactive UI (Sx)
 
@@ -1453,24 +1474,49 @@ palette). One lobby; whether a race is rated is chosen per race, not by a menu p
   remote physics must not overwrite it. Watched progress owns checkpoint sounds and model glow while spectating.
 - **Optional lag prediction.** Lobby race creation offers Lag prediction, off by default; the
   reserved `nfmw_lag_prediction` parameter reaches drivers and spectators. When enabled,
-  `RemotePosePredictor` buffers remote snapshots and bounds extrapolation to 100 ms; spectators
+  `RemotePosePredictor` buffers remote snapshots. Wheel-based prediction allows up to 100 ms of
+  transit plus 100 ms of jitter before holding the last predicted position; spectators
   use a 100 ms interpolation delay. Estimated snapshot age advances the presentation timeline;
   RTT-based clock estimates cannot distinguish asymmetric upstream and downstream delays.
   `RacePhase` applies the sampled pose to the car visual, not its gameplay state. The spectator
   camera, radar and target arrow follow that visual. `PhysicsController` skips remote drives;
-  all pairs sample contact depth and resolve impacts on the same 21 Hz pass. Remote contacts use
-  the displayed pose and apply impulses and damage only to the local car. A discontinuity clears
+  all pairs sample contact depth and resolve impacts on the same 21 Hz pass. Contact projects
+  remote positions and wheels to the pre-drive tick without the visual easing offset. Only the
+  local car takes the impulse and damage. A discontinuity clears
   the previous contact pose before physics runs.
   With prediction enabled, owners report impulses once per pair and collision tick, not mere
   wheel overlap. The local crash queue includes the remote car's horizontal impact sound even
   when the local car takes no recoil damage. The GM
   matches reports one-to-one within 48 ms and returns validated impact frames to both owners.
-  A predicted impulse with zero local damage rechecks damage without repeating the shove;
-  a missed impulse gets the full response. The client deduplicates by encounter ID and local report before applying the historical
+  Matched hits replace just that hit's predicted damage without repeating the shove or effects.
+  Within 180 ms, a correction also adds the horizontal impulse difference at each wheel. The
+  mean gets priority within one contact interval's grip; wheel differences can correct spin
+  without adding a second shove. No rewind or repeated lift. Repairs invalidate earlier
+  predictions. A missed impulse gets the full response. Contact projects each wheel's speed
+  independently when the last two frames show steady acceleration: the struck axle can be
+  slowing while the other accelerates. The predicted car turns from its post-hit wheel speeds
+  until a newer owner frame takes over. While grounded it pulls those wheels toward the
+  owner's rolling speed at grip rate; an airborne or lifted car keeps them. When a confirmed
+  report replays no contact, its predicted damage and horizontal wheel impulses are removed
+  instead of left on the car.
+  `dotnet run --project tools/LagPredictionBenchmark` compares singleplayer, damage-only,
+  mean impulse, per-wheel impulse, wheel speed projection and impact yaw with identical delays
+  and losses (`-- --quick` for 79 ms only). `-- --scenario OffsetRear --seed 23 --trace`
+  writes per-pass wheel pairs (car A:B), signed momenta, heading, velocity and damage to stderr;
+  `-- --every-tick` adds non-pass ticks, and `-- --events` logs collision reports and apply outcomes.
+  CSV reports both cars' mean horizontal position and velocity error in the first second after
+  singleplayer contact, victim damage at tick 250, signed damage bias, outstanding local
+  prediction reports/damage and damage excluding them, presentation error and lap outcomes.
+  Summary means distinguish absolute damage error from signed bias and settled damage.
+  Delay is end-to-end in 63 Hz ticks; -1 means 3–7 ticks with 2% state loss.
+  The client deduplicates by encounter ID and local report before applying the historical
   impulse and damage at the next collision pass. Movement is still client-authoritative: these
   checks are not a substitute for server simulation. Clients, lobby and GM must update together.
-  Motion uses sender tick intervals, not packet spacing, including batched ticks. Locally owned cars and
-  bots retain their normal simulation. An off race keeps the original path.
+  Sample once per physics tick, including catch-up ticks. Project X/Z from the owner's mean wheel
+  velocity and ease out prediction errors, not the car's steady motion. After contact the remote
+  wheels and displayed pose carry the solver's response until a post-impact capture replaces it;
+  never write speculative impulses to the owner's gameplay state. Local cars and bots retain their
+  normal simulation. An off race keeps the original path.
   Clock exchanges map each sender and receiver onto the GM's monotonic clock; state packets carry
   capture time and stream/reset sequences. Reconnect and car placement reset prediction without
   replaying an old pose. Built-in gamemodes register their `PhysicsController` with
@@ -1548,6 +1594,16 @@ both Windows (`C:\...`) and Unix (`/...`) absolute override; normalization conve
 
 **Rules:** always normalize `\` to `/` in game and test code; replicate `Path.Combine`'s absolute-path semantics
 exactly. Never read files with `System.IO` directly — the browser's MEMFS has nothing in it.
+
+**Async:** the game-facing `VirtualFS` (`NFMWorld.PhysicsFS`, `TheVFS.VFS`) has `ReadAllBytesAsync` /
+`ReadAllTextAsync` / `ReadAllLinesAsync` / `WriteAllBytesAtomicAsync` (all with `CancellationToken`) on top of the
+existing `OpenReadAsync`, which is the only path that can serve the network mounts (`FetchFileSystem` refuses the
+synchronous read where it must). Use them from async code (smilie loading, content preparation) instead of blocking
+sync reads on a continuation thread; genuinely synchronous loaders (stage/car parsing on the game thread) keep the
+sync forms. The async methods cannot take `out` parameters, hence tuple results where needed. `ContentCache.PrepareAsync`
+publishes and re-reads prepared assets with async file IO for the same reason. In `Maxine.VFS`, the base
+`ReadAllBytesAsync`/`ReadAllLinesAsync` now go through `OpenReadAsync` (they used to call the sync `OpenRead`, which
+for `HttpFileSystem` is a sync-over-async block).
 
 ---
 
@@ -1864,7 +1920,12 @@ Added with the archive/content work; read this before touching content loading, 
   Frames are snapshots, not resumable checkpoints. Both views are overlays — the browser is a
   centred panel, the viewer a top-centre band — so neither hides the scene behind it. A frame
   carries `CameraAngles` (`Cxz`/`StaticXz`) so the replay's follow and follow-static cameras point
-  where they did while recording; `ApplyToCar` writes them to `CarPhysics`. `CarFrame` is a
+  where they did while recording; `ApplyToCar` writes them to `CarPhysics`. Wheel angles are
+  not recorded: `TurningWheelAngle`/`WheelAngle` are only written by physics, so `ApplyToCar`
+  re-advances them one tick from the frame's control/speed — the same step `Drive` runs
+  (`CarPhysics.AdvanceWheelAngles`), guarded so a frame-fed car that also gets `Drive`
+  (prediction off) does not advance twice. Deriving them at apply time keeps every playable
+  recording (7..17) turning its wheels. `CarFrame` is a
   fixed-layout unmanaged snapshot, so adding a field changes both the recording and the
   `PlayerState` wire layout: bump `SavedTimeTrial.CURRENT_VERSION` **and**
   `OLDEST_PLAYABLE_VERSION`. A physics-only change bumps just `CURRENT_VERSION`: older recordings

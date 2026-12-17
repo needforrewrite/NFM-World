@@ -69,7 +69,7 @@ public sealed class AssetAnnouncements(
                     new { name = "Type", value = KindLabel(asset.Type), inline = true },
                     new { name = "Uploaded by", value = asset.Owner?.Username ?? "unknown", inline = true }
                 },
-                ["thumbnail"] = new { url = site + (thumbnail ?? "/branding/share-icon.png") },
+                ["image"] = new { url = site + (thumbnail ?? "/branding/share-icon.png") },
                 ["footer"] = new { text = "NFM World Archive" },
                 ["timestamp"] = published.ToString("O")
             };

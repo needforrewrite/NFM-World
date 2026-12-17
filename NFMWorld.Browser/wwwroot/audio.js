@@ -21,6 +21,12 @@ function context() {
     return ctx;
 }
 
+// Fade lengths. The out-fade matches the desktop backend's 100 ms voice fade
+// (FaudioEngine.FadeMilliseconds), measured against clicks there; the in-fade only has to cover
+// the first sample's step, and a longer one would soften percussive attacks.
+const FADE_IN_SECONDS = 0.01;
+const FADE_OUT_SECONDS = 0.1;
+
 const buffers = new Map();
 const sources = new Map();
 let nextId = 1;
@@ -121,10 +127,16 @@ export function startBufferAt(buffer, volume, rate, loop, offset) {
     node.playbackOffset = loop ? offset : 0;
     node.playbackTime = c.currentTime;
     // The gain goes up with the source rather than on the first setSourceVolume: a track would
-    // otherwise play its first moment at full volume whatever it was started with.
+    // otherwise play its first moment at full volume whatever it was started with. It ramps up
+    // from silence for the same reason - a first sample (or seek offset) mid-waveform otherwise
+    // steps straight to that value and clicks.
     node.userVolume = Math.max(0, volume);
     node.connect(c.destination);
-    gainOf(node).gain.value = node.userVolume;
+    const gain = gainOf(node).gain;
+    const now = c.currentTime;
+    gain.cancelScheduledValues?.(now);
+    gain.setValueAtTime?.(0, now);
+    gain.linearRampToValueAtTime?.(node.userVolume, now + FADE_IN_SECONDS);
 
     const id = nextId++;
     node.onended = () => {
@@ -140,8 +152,12 @@ export function stopSource(id) {
     const node = sources.get(id);
     if (!node) return;
     sources.delete(id);
-    try { node.stop(); } catch { /* already ended */ }
-    disconnectSource(node);
+    // Fade out before stopping: cutting a source at an arbitrary sample value clicks, and
+    // disconnecting here would cut the fade itself off, so the node stays connected until
+    // onended fires at the end of the ramp.
+    rampGain(node, 0, FADE_OUT_SECONDS);
+    try { node.stop(node.context.currentTime + FADE_OUT_SECONDS); }
+    catch { disconnectSource(node); }
 }
 
 function disconnectSource(node) {
@@ -161,6 +177,17 @@ function gainOf(node) {
         node.gain = g;
     }
     return node.gain;
+}
+
+// Ramps a source's gain to a target instead of stepping it: a step in gain at a non-zero sample
+// value is exactly the click a hard start/stop makes. Any ramp already scheduled is cancelled
+// first so it cannot override this one afterwards.
+function rampGain(node, target, seconds) {
+    const param = gainOf(node).gain;
+    const now = node.context.currentTime;
+    param.cancelScheduledValues?.(now);
+    param.setValueAtTime?.(param.value, now);
+    param.linearRampToValueAtTime?.(target, now + seconds);
 }
 
 export function setSourcePosition(id, x, y, z) {
@@ -214,8 +241,10 @@ export function setSourceVolume(id, volume) {
     if (!node) return;
     node.userVolume = Math.max(0, volume);
     // A paused source stays silent whatever its volume is set to; the value is remembered for
-    // when it resumes.
-    gainOf(node).gain.value = node.paused ? 0 : node.userVolume;
+    // when it resumes. Cancelling first stops a start/pause ramp overriding this afterwards.
+    const param = gainOf(node).gain;
+    param.cancelScheduledValues?.(node.context.currentTime);
+    param.value = node.paused ? 0 : node.userVolume;
 }
 
 export function setSourceRate(id, rate) {
@@ -237,12 +266,13 @@ export function sourcePlaybackPosition(id) {
     return node ? playbackPositionAt(node, node.context.currentTime) : 0;
 }
 
-// Paused sound effects stay muted while their buffers advance.
+// Paused sound effects stay muted while their buffers advance. Ramped like a start/stop, since
+// muting or unmuting at a non-zero sample clicks the same way.
 export function setSourcePaused(id, paused) {
     const node = sources.get(id);
     if (!node) return;
     node.paused = !!paused;
-    gainOf(node).gain.value = node.paused ? 0 : (node.userVolume ?? 1);
+    rampGain(node, node.paused ? 0 : (node.userVolume ?? 1), FADE_IN_SECONDS);
 }
 
 export function releaseBuffer(id) {
@@ -256,4 +286,67 @@ export function stopAll() {
         const node = sources.get(id);
         if (node && !node.looping) stopSource(id);
     }
+}
+
+// Streaming voice playback: one persistent panner/gain per speaker id, short scheduled buffers.
+const voices = new Map();
+
+function voiceNodes(id) {
+    let v = voices.get(id);
+    if (!v) {
+        const c = context();
+        if (!c) return null;
+        const panner = c.createPanner();
+        panner.panningModel = 'HRTF';
+        panner.rolloffFactor = 0;
+        const gain = c.createGain();
+        gain.connect(panner);
+        panner.connect(c.destination);
+        v = { panner, gain, nextTime: 0 };
+        voices.set(id, v);
+    }
+    return v;
+}
+
+export function startVoiceFrame(id, pcmInt16Le, delaySeconds) {
+    const v = voiceNodes(id);
+    const c = context();
+    if (!v || !c) return;
+    const samples = new Int16Array(pcmInt16Le.buffer, pcmInt16Le.byteOffset, pcmInt16Le.byteLength / 2);
+    const buffer = c.createBuffer(1, samples.length, 48000);
+    buffer.copyToChannel(samples, 0);
+    const source = c.createBufferSource();
+    source.buffer = buffer;
+    source.connect(v.gain);
+    const now = c.currentTime + (delaySeconds || 0);
+    if (v.nextTime < now) v.nextTime = now;
+    source.start(v.nextTime);
+    v.nextTime += samples.length / 48000;
+    source.onended = () => { try { source.disconnect(); } catch { } };
+}
+
+export function setVoicePosition(id, x, y, z, gain) {
+    const v = voiceNodes(id);
+    if (!v) return;
+    if (v.panner.positionX) {
+        v.panner.positionX.value = x;
+        v.panner.positionY.value = y;
+        v.panner.positionZ.value = z;
+    } else {
+        v.panner.setPosition(x, y, z);
+    }
+    v.gain.gain.value = gain;
+}
+
+export function setVoiceGain(id, gain) {
+    const v = voiceNodes(id);
+    if (v) v.gain.gain.value = gain;
+}
+
+export function stopVoice(id) {
+    const v = voices.get(id);
+    if (!v) return;
+    voices.delete(id);
+    try { v.gain.disconnect(); } catch { }
+    try { v.panner.disconnect(); } catch { }
 }

@@ -4,6 +4,7 @@ using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI.Components;
 using NFMWorld.UI.Hud;
+using NFMWorld.Audio.Voice;
 using NFMWorld.UI.ViewModels;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Plugins;
@@ -192,7 +193,16 @@ public static class LobbyView
                                 if (InvitableGame(id) is { } game)
                                     actions.InviteGamePlayer(game.Id, id);
                             }
-                        )
+                        ),
+                        () =>
+                        {
+                            var player = lobby.Players.Value.FirstOrDefault(p => p.Id == contextPlayer.Value);
+                            if (player is not null)
+                                VoiceService.ToggleMuteStatic(player.Id, player.AccountId);
+                            contextPlayer.Value = null;
+                        },
+                        () => lobby.Players.Value.FirstOrDefault(p => p.Id == contextPlayer.Value) is { } mutedPlayer
+                              && VoiceService.IsMutedByMe(mutedPlayer.Id, mutedPlayer.AccountId)
                     )
                 ),
                 Sx.Show(
@@ -207,6 +217,9 @@ public static class LobbyView
                     {
                         var target = kickTarget.Value.GetValueOrDefault();
 
+                        var kickPlayer = lobby.Players.Value.FirstOrDefault(p => p.Id == target.PlayerId);
+                        var kickMuted = kickPlayer is not null && VoiceService.IsMutedByMe(kickPlayer.Id, kickPlayer.AccountId);
+
                         return LobbyPlayerMenu.Build(
                             kickPosition.Value,
                             () => kickTarget.Value = null,
@@ -214,6 +227,12 @@ public static class LobbyView
                             {
                                 kickTarget.Value = null;
                                 actions.KickGamePlayer(target.SessionId, target.PlayerId);
+                            }),
+                            (kickMuted ? "Unmute voice" : "Mute voice", () =>
+                            {
+                                kickTarget.Value = null;
+                                if (kickPlayer is not null)
+                                    VoiceService.ToggleMuteStatic(kickPlayer.Id, kickPlayer.AccountId);
                             })
                         );
                     }
@@ -2447,42 +2466,47 @@ public static class LobbyView
                 ),
                 Sx.Show(
                     canSend,
-                    () => Sx.View(
+                    () =>
+                    {
+                        var input = Sx.TextInput(
+                            style: () => Sx.Styles(
+                                width: 100.Percent(),
+                                minHeight: 30,
+                                paddingTop: 6,
+                                paddingBottom: 6,
+                                paddingLeft: 8,
+                                paddingRight: 8,
+                                backgroundColor: FieldFill,
+                                borderTop: 1,
+                                borderBottom: 1,
+                                borderLeft: 1,
+                                borderRight: 1,
+                                borderColor: Border,
+                                borderRadius: 6
+                            ),
+                            text: () => ChatInput.Value,
+                            onchange: value => ChatInput.Value = value,
+                            placeholder: () => "Message...",
+                            onsubmit: _ => Send(actions)
+                        );
+                        EmojiText.AttachToInput(input, () => input.TextStyles.Resolved.FontSize ?? 12);
+
+                        return Sx.View(
                         // A row stretches its children by default, which made the button as tall
                         // as the input; centring keeps it beside the field instead.
-                        style: () => Sx.Styles(
-                            flexDirection: FlexDirection.Row,
-                            gapColumn: 6,
-                            flexShrink: 0,
-                            alignItems: Align.Center
-                        ),
-                        children:
+                            style: () => Sx.Styles(
+                                flexDirection: FlexDirection.Row,
+                                gapColumn: 6,
+                                flexShrink: 0,
+                                alignItems: Align.Center
+                            ),
+                            children:
                         [
                             Sx.View(
                                 style: () => Sx.Styles(flexGrow: 1, flexShrink: 1),
                                 children:
                                 [
-                                    Sx.TextInput(
-                                        style: () => Sx.Styles(
-                                            width: 100.Percent(),
-                                            minHeight: 30,
-                                            paddingTop: 6,
-                                            paddingBottom: 6,
-                                            paddingLeft: 8,
-                                            paddingRight: 8,
-                                            backgroundColor: FieldFill,
-                                            borderTop: 1,
-                                            borderBottom: 1,
-                                            borderLeft: 1,
-                                            borderRight: 1,
-                                            borderColor: Border,
-                                            borderRadius: 6
-                                        ),
-                                        text: () => ChatInput.Value,
-                                        onchange: value => ChatInput.Value = value,
-                                        placeholder: () => "Message...",
-                                        onsubmit: _ => Send(actions)
-                                    )
+                                    input
                                 ]
                             ),
                             ActionButton(
@@ -2493,7 +2517,8 @@ public static class LobbyView
                                 name: () => "Lobby chat send"
                             )
                         ]
-                    )
+                        );
+                    }
                 )
             ]
         );
@@ -2502,30 +2527,43 @@ public static class LobbyView
     private static Node ChatLineRow(UiState.LobbyChatLine line)
         => Sx.View(
             style: () => Sx.Styles(
-                flexDirection: FlexDirection.Column,
+                flexDirection: FlexDirection.Row,
                 flexShrink: 0,
+                alignItems: Align.FlexStart,
+                gapColumn: 5,
                 paddingTop: 2,
                 paddingBottom: 2
             ),
             children:
             [
-                Sx.Text(
-                    style: () => Sx.WrappingText(
-                        fontSize: 11,
+                // Inline with the message: stacking the sender above it spent a second
+                // row on every line, which is what made the transcript feel cramped.
+                EmojiText.Build(
+                    line.Sender + ":",
+                    // Top-aligned and never shrunk: a sender squeezed by a long message
+                    // wrapped onto two lines and painted centred against the message,
+                    // instead of sitting on its first line.
+                    () => Sx.WrappingText(
+                        fontSize: 12,
                         fontStyle: FontStyle.Bold,
                         foregroundColor: line.IsSystem ? Theme.MenuDim : line.Color
-                    ),
-                    layout: () => Sx.Styles(width: 100.Percent()),
-                    text: () => line.Sender
+                    )
+                        .Over(Sx.TextStyles(verticalAlignment: TextVerticalAlignment.Top)),
+                    () => Sx.Styles(
+                        flexShrink: 0,
+                        alignSelf: Align.FlexStart,
+                        maxWidth: 45.Percent()
+                    )
                 ),
-                // Word-wrap: a long message ran out of the column and off the right edge.
-                Sx.Text(
-                    style: () => Sx.WrappingText(
+                // Word-wrap inside the remaining width: a long message ran out of the
+                // column and off the right edge when it had the row to itself.
+                EmojiText.Build(
+                    line.Message,
+                    () => Sx.WrappingText(
                         fontSize: 12,
                         foregroundColor: line.IsSystem ? Theme.MenuDim : TextBlue
                     ),
-                    layout: () => Sx.Styles(width: 100.Percent()),
-                    text: () => line.Message
+                    () => Sx.Styles(flexGrow: 1, flexShrink: 1, minWidth: 0)
                 )
             ]
         );
@@ -2537,7 +2575,7 @@ public static class LobbyView
         if (message.Trim().Length == 0)
             return;
         ChatInput.Value = "";
-        actions.SendChat(message);
+        actions.SendChat(EmojiShortcodes.Convert(message));
     }
 
     // ── Shared pieces ──────────────────────────────────────────────

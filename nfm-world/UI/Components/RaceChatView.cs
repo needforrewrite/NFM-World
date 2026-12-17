@@ -140,8 +140,9 @@ internal static class RaceChatView
                 paddingRight: ChatOutlinePadding(),
                 opacity: opacity?.Invoke() ?? 1f
             ),
-            children: Sx.Text(
-                style: () => Sx.TextStyles(
+            children: EmojiText.Build(
+                line.IsGame ? $"(GAME) {line.Message}" : $"{line.Sender}: {line.Message}",
+                () => Sx.TextStyles(
                     fontSize: 13 * SettingsMenu.HudScale,
                     foregroundColor: line.IsGame ? new Color(255, 230, 80) : Color.White,
                     strokeColor: new Color(0, 0, 0),
@@ -149,8 +150,7 @@ internal static class RaceChatView
                     breakType: BreakType.Character,
                     overflowBehavior: OverflowBehavior.ContinueVertically
                 ),
-                layout: () => Sx.Styles(width: 100.Percent(), flexShrink: 0),
-                text: () => line.IsGame ? $"(GAME) {line.Message}" : $"{line.Sender}: {line.Message}"
+                () => Sx.Styles(width: 100.Percent(), flexShrink: 0)
             )
         );
 
@@ -190,13 +190,14 @@ internal static class RaceChatView
                     input!.SetText(text);
             },
             placeholder: () => "Say...  (Enter to send, Esc to close)",
-            onsubmit: send
+            onsubmit: text => send(EmojiShortcodes.Convert(text))
         );
         input.Name = "Race chat input";
         input.TextStyles = Sx.TextStyles(
             fontSize: 12 * SettingsMenu.HudScale,
             foregroundColor: new Color(235, 250, 255)
         ).Resolved;
+        EmojiText.AttachToInput(input, () => input.TextStyles.Resolved.FontSize ?? 12);
         FocusManager.FocusedNode = input;
 
         return input;

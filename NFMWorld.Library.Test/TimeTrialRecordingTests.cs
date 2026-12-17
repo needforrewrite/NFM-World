@@ -81,6 +81,35 @@ public class TimeTrialRecordingTests
         Assert.AreEqual(car.CarPhysics.StaticCameraXz, restored.CarPhysics.StaticCameraXz);
     }
 
+    [TestMethod]
+    public void ApplyingFramesAdvancesWheelSteeringAndSpin()
+    {
+        var source = new BackendCar(TestCar(), 0, 0, 0, false);
+        source.Control.Left = true;
+        source.CarPhysics.Speed = (Fixed64)100;
+
+        var frame = CarFrame.Create(source);
+
+        // No physics runs for a replayed or remote car, so applying the frame has to advance
+        // the wheels itself: a held left saturates steering at the turn radius, and forward
+        // speed spins the turning and plain wheel angles together.
+        var restored = new BackendCar(TestCar(), 0, 0, 0, false);
+        for (var i = 0; 100 > i; i++)
+            frame.ApplyToCar(restored);
+
+        Assert.AreEqual((Fixed64)restored.Stats.TurnRadius, restored.TurningWheelAngle.Xz.Degrees);
+        Assert.AreEqual(restored.TurningWheelAngle.Zy.Degrees, restored.WheelAngle.Zy.Degrees);
+        Assert.IsTrue((Fixed64)0 > restored.WheelAngle.Zy.Degrees);
+
+        // Releasing the wheel centres the steering again.
+        source.Control.Left = false;
+        var centred = CarFrame.Create(source);
+        for (var i = 0; 100 > i; i++)
+            centred.ApplyToCar(restored);
+
+        Assert.AreEqual((Fixed64)0, restored.TurningWheelAngle.Xz.Degrees);
+    }
+
     private static Rad3d TestCar()
         => new([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], "test/car");
 

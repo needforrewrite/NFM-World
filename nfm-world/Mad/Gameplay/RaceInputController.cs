@@ -17,6 +17,7 @@ public sealed class RaceInputController
 
     private bool _freelook;
     public bool CarCamHeld { get; private set; }
+    public bool PushToTalkHeld { get; private set; }
     public int CameraLookback { get; private set; }
 
     /// <summary>
@@ -62,6 +63,7 @@ public sealed class RaceInputController
         _pressedKeys.Clear();
         _lastPad = default;
         CarCamHeld = false;
+        PushToTalkHeld = false;
         CameraLookback = 0;
         UpdateControlState(control);
 
@@ -109,6 +111,8 @@ public sealed class RaceInputController
         Hold(bindings.AerialBounce, bindings.PadAerialBounce, in keys, in pad);
         Hold(bindings.AerialStrafe, bindings.PadAerialStrafe, in keys, in pad);
         Hold(bindings.Handbrake, bindings.PadHandbrake, in keys, in pad);
+        PushToTalkHeld = Pressed(bindings.PushToTalk, bindings.PadPushToTalk)
+                         || (bindings.PushToTalk != Key.None && keys[bindings.PushToTalk]);
 
         UpdateControlState(control);
     }

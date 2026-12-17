@@ -1,0 +1,21 @@
+{
+  "width": 1280,
+  "height": 720,
+  "scale": 1,
+  "output": "../../.git/sx-race-chat-captures",
+  "view": "race-chat",
+  "steps": [
+    { "action": "hover", "target": "Race chat input" },
+    { "action": "text", "value": "hi \ud83d\ude00 :D :bounce: ok" },
+    { "action": "capture", "capture": "race-chat-early" },
+    { "action": "hover", "target": "Race chat input" },
+    { "action": "capture", "capture": "race-chat-2" },
+    { "action": "hover", "target": "Race chat input" },
+    { "action": "capture", "capture": "race-chat-3" },
+    { "action": "hover", "target": "Race chat input" },
+    { "action": "capture", "capture": "race-chat-4" },
+    { "action": "hover", "target": "Race chat input" },
+    { "action": "capture", "capture": "race-chat" },
+    { "action": "assert-visible", "target": "Race chat input" }
+  ]
+}

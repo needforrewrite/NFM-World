@@ -1,3 +1,6 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+
 namespace NFMWorld.PhysicsFS;
 
 public class VirtualFS
@@ -349,6 +352,89 @@ public class VirtualFS
         while (!reader.EndOfStream)
         {
             yield return reader.ReadLine()!;
+        }
+    }
+
+    // ── Async ─────────────────────────────────────────────────
+
+    public async Task<byte[]> ReadAllBytesAsync(string path, CancellationToken cancellationToken = default)
+    {
+        await using var stream = await OpenReadAsync(path).ConfigureAwait(false);
+
+        if (stream.CanSeek)
+        {
+            var bytes = new byte[stream.Length - stream.Position];
+            await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+
+            return bytes;
+        }
+
+        var ms = new MemoryStream();
+        await stream.CopyToAsync(ms, cancellationToken).ConfigureAwait(false);
+
+        return ms.ToArray();
+    }
+
+    public async Task<string> ReadAllTextAsync(
+        string path,
+        Encoding? encoding = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        await using var stream = await OpenReadAsync(path).ConfigureAwait(false);
+        using var reader = new StreamReader(stream, encoding ?? Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+
+        return await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async IAsyncEnumerable<string> ReadAllLinesAsync(
+        string path,
+        Encoding? encoding = null,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default
+    )
+    {
+        await using var stream = await OpenReadAsync(path).ConfigureAwait(false);
+        using var reader = new StreamReader(stream, encoding ?? Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+
+        while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
+            yield return line;
+    }
+
+    public async Task WriteAllBytesAtomicAsync(
+        string path,
+        ReadOnlyMemory<byte> bytes,
+        bool overwrite = true,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var fullPath = ResolveWritePath(path);
+        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+        var temporary = fullPath + ".tmp-" + Guid.NewGuid().ToString("N");
+
+        try
+        {
+            await using (var stream = new FileStream(
+                temporary,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                81920,
+                useAsync: true
+            ))
+            {
+                await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
+            }
+
+            // Rename/replace are metadata operations with no async form.
+            if (overwrite && File.Exists(fullPath))
+                File.Replace(temporary, fullPath, destinationBackupFileName: null);
+            else
+                File.Move(temporary, fullPath);
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+                File.Delete(temporary);
         }
     }
 }

@@ -126,7 +126,12 @@ public readonly record struct HudRacer(
     bool IsClient,
     bool Wasted,
     int LockSlot = 0,
-    int Frags = -1
+    int Frags = -1,
+    Guid PlayerId = default,
+    int AccountId = 0,
+    bool Speaking = false,
+    bool VoiceMutedByMe = false,
+    bool ServerMuted = false
 );
 
 /// <param name="Heading">World yaw in radians, the same angle <see cref="IHudData.ClientHeading"/> uses.</param>

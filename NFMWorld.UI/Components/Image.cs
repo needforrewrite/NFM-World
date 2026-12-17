@@ -50,9 +50,13 @@ public partial class Image : Component
     [ClientOnly]
     protected override void RenderContent(Vector2 position, Vector2 size)
     {
-        if (ImageData != null)
+        var image = ImageData is IAnimatedImage animated
+            ? animated.FrameAt(System.Environment.TickCount64)
+            : ImageData;
+
+        if (image != null)
         {
-            G.DrawImage(ImageData, (int)position.X, (int)position.Y, (int)size.X, (int)size.Y);
+            G.DrawImage(image, (int)position.X, (int)position.Y, (int)size.X, (int)size.Y);
         }
     }
 }
