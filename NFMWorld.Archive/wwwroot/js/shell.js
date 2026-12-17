@@ -306,9 +306,109 @@ async function submitRating(form, value) {
     }
 }
 
+async function moveListMember(form, fields) {
+    const body = form.closest('[data-list-reorder]');
+    if (body.hasAttribute('aria-busy')) return;
+
+    const status = form.parentElement.querySelector('[data-list-order-status]');
+    body.querySelectorAll('[data-list-order-status]').forEach(output => output.textContent = '');
+    body.setAttribute('aria-busy', 'true');
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST', headers: { Accept: 'application/json' }, body: fields, redirect: 'error'
+        });
+        if (!response.ok) throw new Error('List reorder failed');
+        const ids = await response.json();
+        if (!body.isConnected) return;
+
+        const rows = new Map(Array.from(body.rows, row => [Number(row.dataset.listEntry), row]));
+        if (ids.length !== rows.size || ids.some(id => !rows.has(id))) {
+            status.textContent = 'List membership changed. Reload to see the current order.';
+            return;
+        }
+
+        const focused = document.activeElement;
+        const top = window.scrollY;
+        let next = body.firstElementChild;
+        ids.forEach((id, index) => {
+            const row = rows.get(id);
+            if (row === next) next = next.nextElementSibling;
+            else body.insertBefore(row, next);
+            row.querySelector('[data-list-position]').textContent = index + 1;
+        });
+        if (body.contains(focused) && document.activeElement !== focused) focused.focus({ preventScroll: true });
+        if (window.scrollY !== top) window.scrollTo({ top, behavior: 'instant' });
+    } catch {
+        status.textContent = 'Could not confirm the new order. Reload to check the saved order.';
+    } finally {
+        body.removeAttribute('aria-busy');
+    }
+}
+
+let draggedListMember = null;
+let listDropTarget = null;
+
+function clearListDropTarget() {
+    listDropTarget?.removeAttribute('data-list-drop');
+    listDropTarget = null;
+}
+
+document.addEventListener('dragstart', event => {
+    const row = event.target.closest?.('[data-list-grip]')?.closest('[data-list-entry]');
+    if (!row) return;
+    if (row.parentElement.hasAttribute('aria-busy')) {
+        event.preventDefault();
+        return;
+    }
+
+    draggedListMember = row;
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', row.dataset.listEntry);
+    const bounds = row.getBoundingClientRect();
+    event.dataTransfer.setDragImage(row, event.clientX - bounds.left, event.clientY - bounds.top);
+    row.classList.add('is-dragging');
+});
+
+document.addEventListener('dragover', event => {
+    if (!draggedListMember) return;
+    const row = event.target.closest?.('[data-list-entry]');
+    if (row !== listDropTarget) clearListDropTarget();
+    if (!row || row === draggedListMember || row.parentElement !== draggedListMember.parentElement) return;
+
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    const bounds = row.getBoundingClientRect();
+    row.dataset.listDrop = event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after';
+    listDropTarget = row;
+});
+
+document.addEventListener('drop', event => {
+    if (!draggedListMember || !listDropTarget?.contains(event.target)) return;
+
+    event.preventDefault();
+    const form = draggedListMember.querySelector('[data-list-move]');
+    const fields = new FormData(form);
+    fields.set('anchorId', listDropTarget.dataset.listEntry);
+    fields.set('after', String(listDropTarget.dataset.listDrop === 'after'));
+    clearListDropTarget();
+    moveListMember(form, fields);
+});
+
+document.addEventListener('dragend', () => {
+    draggedListMember?.classList.remove('is-dragging');
+    draggedListMember = null;
+    clearListDropTarget();
+});
+
 document.addEventListener('submit', event => {
     const form = event.target;
     if (event.defaultPrevented || !(form instanceof HTMLFormElement)) return;
+
+    if (form.matches('[data-list-move]')) {
+        event.preventDefault();
+        moveListMember(form, new FormData(form, event.submitter));
+        return;
+    }
 
     if (form.matches('[data-asset-rating]') && event.submitter?.name === 'value') {
         event.preventDefault();

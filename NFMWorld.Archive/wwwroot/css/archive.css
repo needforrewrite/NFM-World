@@ -626,6 +626,19 @@ tbody tr:last-child :is(td, th) {
     vertical-align: top;
 }
 
+.list-drag-handle {
+    display: inline-block;
+    padding-inline: 0.4rem;
+    cursor: grab;
+    user-select: none;
+}
+
+.list-drag-handle:active { cursor: grabbing; }
+.list-members tr.is-dragging { opacity: 0.5; }
+.list-members tr[data-list-drop="before"] > td { box-shadow: inset 0 2px var(--pico-primary); }
+.list-members tr[data-list-drop="after"] > td { box-shadow: inset 0 -2px var(--pico-primary); }
+.list-order-status:not(:empty) { display: block; }
+
 .list-stage-settings {
     inline-size: max-content;
     max-inline-size: 19rem;
