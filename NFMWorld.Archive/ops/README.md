@@ -60,8 +60,9 @@ Set through the `Archive__*` environment variables (double underscore nests).
 
 A stage's announcement waits until the author or an administrator saves a custom thumbnail on
 `/asset/{id}/thumbnail`, because Discord keeps the embed's image once the message is posted.
-Cars, stage pieces and wheels announce at listing. Without `Archive__GamePreviewUrl` the stage
-thumbnail page has nothing to capture, so stages announce at listing as well.
+Cars, stage pieces and wheels announce once the thumbnail worker has saved an image. If automatic
+thumbnail generation is disabled, they announce at listing using the share icon when no image is
+available. Without `Archive__GamePreviewUrl`, stages also announce at listing.
 
 Relative validator paths are resolved against the content root. In **Development** only, leaving
 `Archive__ValidatorPath` unset makes the archive use `NFMWorld.Archive.Validator` built beside this

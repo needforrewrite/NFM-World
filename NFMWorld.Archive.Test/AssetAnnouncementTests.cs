@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -114,14 +115,40 @@ public class AssetAnnouncementTests
     }
 
     [TestMethod]
-    public async Task AnnounceAsync_NonStageWithoutThumbnail_PostsImmediately()
+    [DataRow(AssetType.Car)]
+    [DataRow(AssetType.StagePiece)]
+    [DataRow(AssetType.Wheel)]
+    public async Task AnnounceAsync_WithThumbnailWorker_DefersModelAnnouncement(AssetType type)
     {
         await using var fixture = await Fixture.CreateAsync();
         fixture.Options.GamePreviewUrl = "https://play.test/preview";
+        fixture.Options.ThumbnailBrowserEndpoint = "http://127.0.0.1:9222";
+        var asset = await fixture.SeedAssetAsync(AssetReviewStatus.Verified, isPublic: true, type: type);
+        var handler = new RecordingHandler(HttpStatusCode.NoContent);
+
+        await fixture.AnnounceAsync(handler, asset.Id);
+
+        Assert.IsEmpty(handler.Bodies);
+        Assert.IsNull((await fixture.ReadAsync(asset.Id)).AnnouncedAt);
+    }
+
+    [TestMethod]
+    [DataRow(AssetType.Car, false)]
+    [DataRow(AssetType.Texture, true)]
+    public async Task AnnounceAsync_WithoutGeneratedThumbnailsForTheKind_PostsImmediately(
+        AssetType type,
+        bool configureBrowser
+    )
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        fixture.Options.GamePreviewUrl = "https://play.test/preview";
+        if (configureBrowser)
+            fixture.Options.ThumbnailBrowserPath = "chromium";
+
         var asset = await fixture.SeedAssetAsync(
             AssetReviewStatus.Verified,
             isPublic: true,
-            type: AssetType.Car
+            type: type
         );
         var handler = new RecordingHandler(HttpStatusCode.NoContent);
 
@@ -129,6 +156,46 @@ public class AssetAnnouncementTests
 
         Assert.HasCount(1, handler.Bodies);
         Assert.IsNotNull((await fixture.ReadAsync(asset.Id)).AnnouncedAt);
+    }
+
+    [TestMethod]
+    public async Task ThumbnailWorker_AnnouncesStagePieceWithStoredThumbnailWhenApproved()
+    {
+        var handler = new RecordingHandler(HttpStatusCode.NoContent);
+        using var factory = new ArchiveAppFactory
+        {
+            GamePreviewUrl = "https://play.test/preview",
+            DiscordWebhookUrl = "https://discord.test/webhook",
+            DiscordWebhookHandler = handler
+        };
+        using var app = factory.WithWebHostBuilder(builder => builder.UseSetting("Archive:ThumbnailBrowserPath", "unused"));
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+        var stored = await storage.PutAsync(new byte[] { 1, 2, 3 }, CancellationToken.None);
+        var asset = new Asset
+        {
+            Type = AssetType.StagePiece,
+            Name = "Giant Spike Pillar",
+            ContentHash = stored.Hash,
+            StoragePath = stored.RelativePath,
+            SizeBytes = stored.Size,
+            IsPublic = true,
+            IsValidated = true,
+            ReviewStatus = AssetReviewStatus.Pending
+        };
+        db.Assets.Add(asset);
+        await db.SaveChangesAsync();
+        await File.WriteAllBytesAsync(Path.Combine(storage.Root, stored.RelativePath + ".thumb-1.webp"), [1, 2, 3]);
+
+        asset.ReviewStatus = AssetReviewStatus.Verified;
+        await db.SaveChangesAsync();
+
+        using var payload = JsonDocument.Parse(await handler.FirstBody.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.AreEqual(
+            $"https://archive.test/browse/thumbnails/{asset.Id}/{asset.ContentHash}/1.webp",
+            payload.RootElement.GetProperty("embeds")[0].GetProperty("thumbnail").GetProperty("url").GetString()
+        );
     }
 
     [TestMethod]
@@ -310,6 +377,7 @@ public class AssetAnnouncementTests
 
     private sealed class RecordingHandler(HttpStatusCode status) : HttpMessageHandler
     {
+        public TaskCompletionSource<string> FirstBody { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public List<string> Bodies { get; } = [];
         public List<Uri> Requests { get; } = [];
 
@@ -319,7 +387,9 @@ public class AssetAnnouncementTests
         )
         {
             Requests.Add(request.RequestUri!);
-            Bodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+            var body = await request.Content!.ReadAsStringAsync(cancellationToken);
+            Bodies.Add(body);
+            FirstBody.TrySetResult(body);
 
             return new HttpResponseMessage(status);
         }

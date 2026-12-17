@@ -1075,16 +1075,17 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
 - **New-upload announcements.** `Archive__DiscordWebhookUrl` posts one embed the first time an
   upload becomes publicly listed (auto-verified at upload, or staff verification later); the
   embed links `/asset/{id}` using `Archive__PublicSiteUrl` (falling back to `Archive__PublicBaseUrl`).
-  `Asset.AnnouncedAt` is the at-most-once guard and is claimed only after Discord accepts the post,
-  so a failure is retried by the next change to the row. The `20261209110000_AssetAnnouncedAt`
+  `Asset.AnnouncedAt` is set after Discord accepts the post. Failed posts remain eligible for a retry
+  on the next change to the row or thumbnail worker pass. The `20261209110000_AssetAnnouncedAt`
   migration marks rows that were already listed, so enabling the webhook does not replay the
   archive, while pending or hidden uploads still announce on their first real listing.
-  Announcements run inline after the database write, like the Cloudflare purge, and never fail it.
+  Inline announcements run after the database write and never fail it.
   A message's thumbnail is permanent, so a **stage** waits until its author or an administrator
   saves a custom image on `/asset/{id}/thumbnail`; `StageThumbnailModel.OnPostSaveAsync` releases
   the announcement. That editor is a web page, so the save necessarily happens after the upload
-  is listed; the save is the only thing that posts a deferred stage. Cars, stage pieces and wheels
-  announce at listing with the render the thumbnail worker has (or the share icon). Without
+  is listed; the save is the only thing that posts a deferred stage. The thumbnail worker announces
+  cars, stage pieces and wheels once an image is stored. If thumbnail generation is disabled, they
+  announce at listing using the share icon when no image is available. Without
   `Archive__GamePreviewUrl` the stage thumbnail page cannot capture an image, so stages announce
   at listing too.
 - **Time-trial announcements.** `Archive__DiscordTimeTrialWebhookUrl` (`TimeTrialAnnouncements`) posts one

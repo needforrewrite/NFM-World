@@ -16,11 +16,7 @@ public sealed class ThumbnailWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (string.IsNullOrWhiteSpace(options.GamePreviewUrl)
-            || string.IsNullOrWhiteSpace(options.ThumbnailBrowserPath)
-            && string.IsNullOrWhiteSpace(
-                options.ThumbnailBrowserEndpoint
-            ))
+        if (!options.ThumbnailGenerationEnabled)
             return;
 
         var nextBackfill = DateTimeOffset.MinValue;
@@ -101,7 +97,11 @@ public sealed class ThumbnailWorker(
                 && (asset.Type != AssetType.Stage
                     || revision >= AssetThumbnails.StageRevision
                     || DateTimeOffset.UtcNow < _nextStageUpgrade))
+            {
+                await AnnounceModelAsync(asset, ct);
+
                 return;
+            }
 
             var preview = AssetPreview.Request(options, asset.Type, asset.ContentHash);
 
@@ -137,10 +137,23 @@ public sealed class ThumbnailWorker(
             return false;
 
         await thumbnails.SaveAsync(asset, image, stageRevision, ct);
+        await AnnounceModelAsync(asset, ct);
         if (asset.Type == AssetType.Stage && stageRevision < AssetThumbnails.StageRevision)
             _nextStageUpgrade = DateTimeOffset.UtcNow.AddMinutes(10);
 
         return true;
+    }
+
+    private async Task AnnounceModelAsync(Asset asset, CancellationToken ct)
+    {
+        if (asset.Type == AssetType.Stage
+            || asset.AnnouncedAt is not null
+            || string.IsNullOrWhiteSpace(options.DiscordWebhookUrl))
+            return;
+
+        using var scope = scopes.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<AssetAnnouncements>()
+            .AnnounceGeneratedThumbnailAsync(asset.Id, ct);
     }
 
     private async Task<List<Asset>> ReadBatchAsync(int after, CancellationToken ct)
