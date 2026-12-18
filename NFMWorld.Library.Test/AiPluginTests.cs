@@ -1662,21 +1662,34 @@ public partial class AiPluginTests
     private sealed class DrivingGamemode : BaseClientGamemode
     {
         private readonly PhysicsController _physics;
+        private readonly string _gamemodeId;
+        private readonly Dictionary<string, object>? _config;
 
-        public DrivingGamemode(BackendStage stage, string carName, int bots = 1) : base(
+        public DrivingGamemode(
+            BackendStage stage,
+            string carName,
+            int bots = 1,
+            string[]? botCars = null,
+            string gamemodeId = "test/drive",
+            Dictionary<string, object>? config = null
+        ) : base(
             new ClientGamemodeParameters
             {
-                Players = BuildPlayers(carName, bots)
+                Players = BuildPlayers(carName, bots, botCars)
             },
             new StubContext(initialStage: stage)
         )
         {
             _physics = new PhysicsController(Players, CurrentStage);
+            _gamemodeId = gamemodeId;
+            _config = config;
         }
 
-        public override string GamemodeId => "test/drive";
+        public override string GamemodeId => _gamemodeId;
 
-        private static ClientSidePlayerInfo[] BuildPlayers(string carName, int bots)
+        public override Dictionary<string, object>? GamemodeConfig => _config;
+
+        private static ClientSidePlayerInfo[] BuildPlayers(string carName, int bots, string[]? botCars)
         {
             var players = new List<ClientSidePlayerInfo>
             {
@@ -1688,7 +1701,11 @@ public partial class AiPluginTests
                 players.Add(
                     new ClientSidePlayerInfo
                     {
-                        PlayerName = $"Classic{i + 1}", CarName = carName, Color = default, IsBot = true, IsClientPlayer = false
+                        PlayerName = $"Classic{i + 1}",
+                        CarName = botCars is not null && i < botCars.Length ? botCars[i] : carName,
+                        Color = default,
+                        IsBot = true,
+                        IsClientPlayer = false
                     }
                 );
             }

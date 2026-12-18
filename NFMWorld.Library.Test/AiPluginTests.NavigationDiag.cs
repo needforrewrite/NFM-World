@@ -2,6 +2,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
+using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Helpers;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.FixedMath;
@@ -56,6 +57,554 @@ public partial class AiPluginTests
     [DoNotParallelize]
     public void NavigationDiag_EvilClownPreNet()
         => RunEvilClownCourse(targetTotal: 7, requireLap: false, maxTicks: 120000);
+
+    [TestMethod, DoNotParallelize]
+    public void NavigationFreePlay_EvilClownMixedRace()
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        CarPhysicsRampTests.Init(null!);
+        string[] models = ["koolkat", "radicalone", "2000tornados", "audir8", "formula7", "king", "leadoxide"];
+        var prefix = $"sandbox-test/race-{Guid.NewGuid():N}/";
+        var plugin = NFMWorldLibrary.Gamemodes.DotNet.GamemodePlugin.Load("nfmm/pvp", "data/gamemodes/nfmm/pvp/gamemode.dll");
+        Assert.IsNotNull(plugin);
+        BaseClientGamemode? game = null;
+
+        try
+        {
+            var roster = new ClientSidePlayerInfo[models.Length];
+
+            for (var i = 0; i < roster.Length; i++)
+            {
+                var model = models[i];
+                var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText($"data/models/nfmm/cars/{model}.rad"), "nfmm/" + model);
+                BackendGameSparker.dynamic_models.Add(prefix + model, (0, rad));
+                roster[i] = new ClientSidePlayerInfo
+                {
+                    Id = Guid.NewGuid(), PlayerName = model, CarName = prefix + model,
+                    IsClientPlayer = i == 0, IsBot = i != 0, Color = default
+                };
+            }
+
+            var stage = MakeEvilClownStage();
+            Assert.AreEqual(24, stage.Nlaps * stage.Checkpoints.Count);
+            game = plugin.CreateClient(
+                new ClientGamemodeParameters { Players = roster },
+                new StubContext(initialStage: stage),
+                new Dictionary<string, object> { ["constraint"] = "both" }
+            );
+            game.Begin();
+            var stunts = new int[models.Length];
+            var stopped = new int[models.Length];
+            var longest = new int[models.Length];
+            var moving = new bool[models.Length];
+            var slow = new int[models.Length];
+            var driving = new int[models.Length];
+            var kills = new int[models.Length];
+            var wasMasked = new bool[models.Length];
+            var crossings = new List<int>[models.Length];
+
+            for (var i = 1; i < models.Length; i++)
+            {
+                var slot = i;
+                crossings[i] = [];
+                Assert.IsNotNull(game.Players[i].Bot);
+                game.Players[i].Car!.CarPhysics.PowerUp += (_, power) =>
+                {
+                    if (power > 0)
+                        stunts[slot]++;
+                };
+            }
+
+            var go = plugin.Assembly.GetExportedTypes().Single(t => t.Name == "CountdownGoEvent");
+            game.OnServerEvent(TightPack.TightPackSerializer.SerializeUntyped(go.BaseType!, Activator.CreateInstance(go)));
+            var winner = -1;
+            var tick = 0;
+
+            while (winner < 0 && tick < 360000)
+            {
+                game.GameTick();
+                FrameTrace.ClearMessages();
+                tick++;
+
+                if (game.Players.Count(p => p.Car is { Wasted: false }) <= 1)
+                    break;
+
+                for (var i = 1; i < models.Length; i++)
+                {
+                    var car = game.Players[i].Car!;
+
+                    if (car.TotalCheckpoint != crossings[i].Count)
+                    {
+                        Assert.AreEqual(crossings[i].Count + 1, (int)car.TotalCheckpoint, models[i]);
+                        crossings[i].Add(tick);
+                        if (winner < 0 && car.CurrentLap >= stage.Nlaps)
+                            winner = i;
+                    }
+
+                    if (car.Wasted && !wasMasked[i])
+                    {
+                        wasMasked[i] = true;
+                        var from = car.CarPhysics.LastDamageFrom;
+                        for (var j = 0; j < models.Length; j++)
+                            if (game.Players[j].Car is { } killer && killer.CarPhysics.Im == from && j != i)
+                                kills[j]++;
+                    }
+
+                    if (!car.Wasted && moving[i] && car.CarPhysics.Mtouch)
+                    {
+                        driving[i]++;
+                        if (fix64.Abs(car.CarPhysics.Speed) < 60)
+                            slow[i]++;
+                    }
+
+                    moving[i] |= car.CarPhysics.Speed > 50;
+                    stopped[i] = moving[i] && !car.Wasted && fix64.Abs(car.CarPhysics.Speed) < 5 ? stopped[i] + 1 : 0;
+                    longest[i] = Math.Max(longest[i], stopped[i]);
+                }
+            }
+
+            Console.WriteLine($"Race ticks={tick}, tps={Physics.TargetTps}, winner={(winner < 0 ? "none" : models[winner])}");
+
+            for (var i = 1; i < models.Length; i++)
+            {
+                var car = game.Players[i].Car!;
+                Console.WriteLine(
+                    $"{models[i]}: gates={car.TotalCheckpoint}, laps={car.CurrentLap}, stunts={stunts[i]}, "
+                    + $"slow%={(driving[i] == 0 ? 0 : 100 * slow[i] / driving[i])}, kills={kills[i]}, longest stop={longest[i]}, power={(double)car.CarPhysics.Power:F1}, wasted={car.Wasted}, ticks=[{string.Join(",", crossings[i])}]"
+                );
+            }
+
+            Console.WriteLine($"alive={game.Players.Count(p => p.Car is { Wasted: false })}");
+            Assert.IsTrue(
+                winner > 0 || game.Players.Count(p => p.Car is { Wasted: false }) <= 1,
+                "The race neither finished nor ended with one car standing."
+            );
+            Assert.IsTrue(kills.Sum() > 0, "No waster killed anyone in a mixed race.");
+
+            if (winner < 0)
+                return;
+            Assert.IsTrue(
+                crossings.Skip(1).Count(c => c.Count >= stage.Checkpoints.Count) >= 2,
+                "Only one car could clear both airchecks."
+            );
+            Assert.AreEqual(24, crossings[winner].Count);
+            Assert.IsTrue(game.Players[winner].Car!.CarPhysics.Halted, "PvP did not end the race.");
+        }
+        finally
+        {
+            foreach (var model in models)
+                BackendGameSparker.dynamic_models.Remove(prefix + model);
+
+            try
+            {
+                game?.End();
+            }
+            finally
+            {
+                plugin.Unload();
+            }
+        }
+    }
+
+    [TestMethod, DoNotParallelize, TestCategory("Slow")]
+    public void NavigationFreePlay_EvilClownRacersClearAirchecksOnFirstLaunch()
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        CarPhysicsRampTests.Init(null!);
+        string[] models = ["koolkat", "radicalone", "2000tornados", "audir8", "formula7", "maxrevenge", "leadoxide"];
+        var prefix = $"sandbox-test/first-{Guid.NewGuid():N}/";
+        var plugin = NFMWorldLibrary.Gamemodes.DotNet.GamemodePlugin.Load("nfmm/pvp", "data/gamemodes/nfmm/pvp/gamemode.dll");
+        Assert.IsNotNull(plugin);
+        BaseClientGamemode? game = null;
+
+        try
+        {
+            var roster = new ClientSidePlayerInfo[models.Length];
+
+            for (var i = 0; i < roster.Length; i++)
+            {
+                var rad = RadParser.ParseRad(
+                    TheVFS.VFS.ReadAllText($"data/models/nfmm/cars/{models[i]}.rad"),
+                    "nfmm/" + models[i]
+                );
+                BackendGameSparker.dynamic_models.Add(prefix + models[i], (0, rad));
+                roster[i] = new ClientSidePlayerInfo
+                {
+                    Id = Guid.NewGuid(), PlayerName = models[i], CarName = prefix + models[i],
+                    IsClientPlayer = i == 0, IsBot = i != 0, Color = default
+                };
+            }
+
+            var stage = MakeEvilClownStage();
+            game = plugin.CreateClient(
+                new ClientGamemodeParameters { Players = roster },
+                new StubContext(initialStage: stage),
+                new Dictionary<string, object> { ["constraint"] = "racing" }
+            );
+            game.Begin();
+            var go = plugin.Assembly.GetExportedTypes().Single(t => t.Name == "CountdownGoEvent");
+            game.OnServerEvent(TightPack.TightPackSerializer.SerializeUntyped(go.BaseType!, Activator.CreateInstance(go)));
+            // Gate crossings 6 and 7 in file order (idx 5 and idx 6) are the two airchecks; a launch counts as an
+            // attempt when the bot leaves the ground while its next gate is one of them.
+            var elevated = Enumerable.Range(0, stage.Checkpoints.Count)
+                .Where(g => Math.Abs((double)stage.Checkpoints[g].Position.Y - (double)World.Ground) > 1200).ToArray();
+            // Per car and aircheck: the cleaner measure is "how many separate times did it fly with that gate next
+            // before crossing it". A flight is separate when it lands on the ground for at least half a second.
+            var flights = new Dictionary<(int Car, int Gate, int Lap), int>();
+            var airTicks = new int[models.Length];
+            var groundTicks = new int[models.Length];
+            var inFlight = new bool[models.Length];
+            var lastTotal = new int[models.Length];
+            var tickLimit = 24000;
+            NavigationProbe.EntrySweep = Environment.GetEnvironmentVariable("NFMW_NO_SWEEP") != "1";
+
+            for (var tick = 0; tick < tickLimit; tick++)
+            {
+                game.GameTick();
+                FrameTrace.ClearMessages();
+
+                for (var i = 1; i < models.Length; i++)
+                {
+                    var car = game.Players[i].Car!;
+                    var next = car.CurrentCheckpoint;
+                    var onGround = car.CarPhysics.Mtouch || car.CarPhysics.Wtouch;
+                    groundTicks[i] = onGround ? groundTicks[i] + 1 : 0;
+                    airTicks[i] = onGround ? 0 : airTicks[i] + 1;
+                    var planned = stage.Navigation.Snapshots.TryGetValue(i, out var ps) && ps.JumpSpeedMax > 0;
+
+                    if (!inFlight[i]
+                        && airTicks[i] >= 20
+                        && planned
+                        && Array.IndexOf(elevated, next) >= 0
+                        && car.CarPhysics.Speed > 100
+                        && car.Position.Y < -700)
+                    {
+                        inFlight[i] = true;
+                        var key = (i, next, car.CurrentLap);
+                        flights[key] = flights.GetValueOrDefault(key) + 1;
+                    }
+
+                    if (inFlight[i] && groundTicks[i] >= 30)
+                        inFlight[i] = false;
+                    lastTotal[i] = (int)car.TotalCheckpoint;
+                }
+            }
+
+            var firstTry = flights.Values.Count(v => v == 1);
+            var gateRuns = flights.Count;
+
+            for (var i = 1; i < models.Length; i++)
+            {
+                var car = game.Players[i].Car!;
+                var line = string.Join(
+                    ", ",
+                    flights.Where(p => p.Key.Car == i).OrderBy(p => p.Key.Lap).ThenBy(p => p.Key.Gate)
+                        .Select(p => $"L{p.Key.Lap}g{p.Key.Gate}x{p.Value}")
+                );
+                Console.WriteLine($"FIRST {models[i]}: gates={car.TotalCheckpoint}, {line}");
+            }
+
+            Console.WriteLine($"FIRST firstTry={firstTry}/{gateRuns}");
+            Assert.IsTrue(gateRuns > 0, "No bot attempted an aircheck.");
+            // Measured: ~50% without the entry sweep, ~60% with it, over ~20 launches; the bar is deliberately modest.
+            Assert.IsTrue(firstTry * 100 >= gateRuns * 55, $"Too many airchecks needed several tries: {firstTry}/{gateRuns}.");
+        }
+        finally
+        {
+            foreach (var model in models)
+                BackendGameSparker.dynamic_models.Remove(prefix + model);
+
+            try
+            {
+                game?.End();
+            }
+            finally
+            {
+                plugin.Unload();
+            }
+        }
+    }
+
+    [TestMethod, DoNotParallelize]
+    public void NavigationWasting_KingOptsIntoWastingInMixedRace()
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        CarPhysicsRampTests.Init(null!);
+        string[] models = ["radicalone", "king", "audir8", "koolkat"];
+        var prefix = $"sandbox-test/kingw-{Guid.NewGuid():N}/";
+        var plugin = NFMWorldLibrary.Gamemodes.DotNet.GamemodePlugin.Load("nfmm/pvp", "data/gamemodes/nfmm/pvp/gamemode.dll");
+        Assert.IsNotNull(plugin);
+        BaseClientGamemode? game = null;
+
+        try
+        {
+            var roster = new ClientSidePlayerInfo[models.Length];
+
+            for (var i = 0; i < roster.Length; i++)
+            {
+                var rad = RadParser.ParseRad(
+                    TheVFS.VFS.ReadAllText($"data/models/nfmm/cars/{models[i]}.rad"),
+                    "nfmm/" + models[i]
+                );
+                BackendGameSparker.dynamic_models.Add(prefix + models[i], (0, rad));
+                roster[i] = new ClientSidePlayerInfo
+                {
+                    Id = Guid.NewGuid(), PlayerName = models[i], CarName = prefix + models[i],
+                    IsClientPlayer = i == 0, IsBot = i != 0, Color = default
+                };
+            }
+
+            var stage = MakeEvilClownStage();
+            game = plugin.CreateClient(
+                new ClientGamemodeParameters { Players = roster },
+                new StubContext(initialStage: stage),
+                new Dictionary<string, object> { ["constraint"] = "both" }
+            );
+            game.Begin();
+            var go = plugin.Assembly.GetExportedTypes().Single(t => t.Name == "CountdownGoEvent");
+            game.OnServerEvent(TightPack.TightPackSerializer.SerializeUntyped(go.BaseType!, Activator.CreateInstance(go)));
+            var intercepting = false;
+            var lastTarget = "";
+
+            for (var tick = 0; tick < 1500; tick++)
+            {
+                game.GameTick();
+                FrameTrace.ClearMessages();
+
+                if (stage.Navigation.Snapshots.TryGetValue(1, out var s))
+                {
+                    lastTarget = s.Target ?? "";
+                    intercepting |= lastTarget.StartsWith("intercept") || lastTarget.Contains("launch");
+                }
+            }
+
+            Console.WriteLine($"KING target={lastTarget}");
+            Assert.IsTrue(intercepting, "King raced instead of wasting.");
+            foreach (var other in new[] { 2, 3 })
+                Assert.IsFalse(
+                    stage.Navigation.Snapshots.TryGetValue(other, out var o)
+                    && (o.Target ?? "").StartsWith("intercept"),
+                    "A fast racer opted into wasting."
+                );
+        }
+        finally
+        {
+            foreach (var model in models)
+                BackendGameSparker.dynamic_models.Remove(prefix + model);
+
+            try
+            {
+                game?.End();
+            }
+            finally
+            {
+                plugin.Unload();
+            }
+        }
+    }
+
+    [TestMethod, DoNotParallelize]
+    public void NavigationWasting_MasheenWastesOpponent()
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        CarPhysicsRampTests.Init(null!);
+        string[] models = ["radicalone", "masheen", "audir8"];
+        var prefix = $"sandbox-test/waste-{Guid.NewGuid():N}/";
+        var plugin = NFMWorldLibrary.Gamemodes.DotNet.GamemodePlugin.Load("nfmm/pvp", "data/gamemodes/nfmm/pvp/gamemode.dll");
+        Assert.IsNotNull(plugin);
+        BaseClientGamemode? game = null;
+
+        try
+        {
+            var roster = new ClientSidePlayerInfo[models.Length];
+
+            for (var i = 0; i < roster.Length; i++)
+            {
+                var rad = RadParser.ParseRad(
+                    TheVFS.VFS.ReadAllText($"data/models/nfmm/cars/{models[i]}.rad"),
+                    "nfmm/" + models[i]
+                );
+                BackendGameSparker.dynamic_models.Add(prefix + models[i], (0, rad));
+                roster[i] = new ClientSidePlayerInfo
+                {
+                    Id = Guid.NewGuid(), PlayerName = models[i], CarName = prefix + models[i],
+                    IsClientPlayer = i == 0, IsBot = i != 0, Color = default
+                };
+            }
+
+            var stage = MakeEvilClownStage();
+            game = plugin.CreateClient(
+                new ClientGamemodeParameters { Players = roster },
+                new StubContext(initialStage: stage),
+                new Dictionary<string, object> { ["constraint"] = "wasting" }
+            );
+            game.Begin();
+            var go = plugin.Assembly.GetExportedTypes().Single(t => t.Name == "CountdownGoEvent");
+            game.OnServerEvent(TightPack.TightPackSerializer.SerializeUntyped(go.BaseType!, Activator.CreateInstance(go)));
+            var wasted = game.Players[2].Car!;
+            var waster = game.Players[1].Car!;
+            var start = (X: (double)waster.Position.X, Z: (double)waster.Position.Z);
+            var movedTicks = 0;
+            var closest = double.MaxValue;
+            var peakDamage = 0;
+            var idle = 0;
+            var longestIdle = 0;
+            var hits = 0;
+            var lastDamage = 0;
+            var human = game.Players[0].Car!;
+
+            for (var tick = 0; tick < 12000 && !wasted.Wasted && !human.Wasted; tick++)
+            {
+                game.GameTick();
+                FrameTrace.ClearMessages();
+                var d = Math.Sqrt(
+                    Math.Pow((double)(waster.Position.X - wasted.Position.X), 2)
+                    + Math.Pow((double)(waster.Position.Z - wasted.Position.Z), 2)
+                );
+                if (Math.Abs((double)waster.CarPhysics.Speed) > 20)
+                    movedTicks++;
+                idle = tick > 250 && Math.Abs((double)waster.CarPhysics.Speed) < 5 ? idle + 1 : 0;
+                longestIdle = Math.Max(longestIdle, idle);
+                closest = Math.Min(closest, d);
+                var damage = game.Players[0].Car!.CarPhysics.DamagePoints + wasted.CarPhysics.DamagePoints;
+                if (damage > lastDamage + 100)
+                    hits++;
+                lastDamage = damage;
+                peakDamage = Math.Max(peakDamage, damage);
+            }
+
+            var movedDistance = Math.Sqrt(
+                Math.Pow((double)waster.Position.X - start.X, 2) + Math.Pow((double)waster.Position.Z - start.Z, 2)
+            );
+            Console
+                .WriteLine(
+                    $"WASTE moved={movedDistance:0}, activeTicks={movedTicks}, idle={longestIdle}, hits={hits}, closest={closest:0}, damage={peakDamage}, wasted={wasted.Wasted}"
+                );
+            Assert.IsTrue(movedTicks > 300 && movedDistance > 1000, "Masheen did not drive.");
+            Assert.IsTrue(longestIdle < 126, "Masheen sat idle while hunting.");
+            Assert.IsTrue(hits >= 3 || wasted.Wasted || human.Wasted, "Masheen did not repeatedly hit an opponent.");
+        }
+        finally
+        {
+            foreach (var model in models)
+                BackendGameSparker.dynamic_models.Remove(prefix + model);
+
+            try
+            {
+                game?.End();
+            }
+            finally
+            {
+                plugin.Unload();
+            }
+        }
+    }
+
+    [TestMethod, DoNotParallelize]
+    public void NavigationFreePlay_MixedGridTakesRampAndContinuesToGate()
+    {
+        CarPhysicsRampTests.Init(null!);
+        string[] models = ["koolkat", "radicalone", "2000tornados", "audir8", "formula7", "maxrevenge", "leadoxide"];
+        var prefix = $"sandbox-test/freeplay-{Guid.NewGuid():N}/";
+        var names = models.Select(model => prefix + model).ToArray();
+        var plugin = Load("classic")!;
+        DrivingGamemode? game = null;
+
+        try
+        {
+            for (var i = 0; i < names.Length; i++)
+            {
+                var rad = RadParser.ParseRad(
+                    TheVFS.VFS.ReadAllText($"data/models/nfmm/cars/{models[i]}.rad"),
+                    "nfmm/" + models[i]
+                );
+                BackendGameSparker.dynamic_models.Add(names[i], (0, rad));
+            }
+
+            var lines = new List<string>();
+            for (var z = 0; z <= 56000; z += 5600)
+                lines.Add($"set(nfmm/road,0,{z},0)p");
+            lines.Add("set(nfmm/takeoff,0,30000,0)pr");
+            lines.Add("chk(42,0,52000,0)");
+            lines.Add("chk(42,0,65000,0)");
+            lines.AddRange(["maxl(3,-20000,0)", "maxr(3,20000,0)", "maxb(3,-20000,0)", "maxt(3,70000,0)"]);
+            var stage = new BackendStage("mixed-grid", StageLoader.FromLines("mixed-grid", lines));
+            game = new DrivingGamemode(
+                stage,
+                names[0],
+                names.Length - 1,
+                names[1..],
+                "nfmm/pvp",
+                new()
+                {
+                    ["constraint"] = "both"
+                }
+            );
+            game.Begin();
+            var airborne = new bool[names.Length];
+            var peak = new double[names.Length];
+            var awarded = new bool[names.Length];
+            var passed = new bool[names.Length];
+            var finished = 0;
+
+            for (var i = 0; i < names.Length; i++)
+            {
+                var slot = i;
+                var car = game.Players[i].Car!;
+                car.PlaceAt(stage.GetStartTransform(i, names.Length));
+                car.CarPhysics.PowerUp += (_, power) =>
+                {
+                    if (airborne[slot] && power > 0)
+                        awarded[slot] = true;
+                };
+            }
+
+            for (var tick = 0; tick < 2400 && finished < names.Length - 1; tick++)
+            {
+                game.GameTick();
+                FrameTrace.ClearMessages();
+
+                for (var i = 1; i < names.Length; i++)
+                {
+                    var car = game.Players[i].Car!;
+
+                    if (car.TotalCheckpoint > 0)
+                        continue;
+                    if (car.Position.Z < 26000)
+                        peak[i] = Math.Max(peak[i], (double)car.CarPhysics.Speed / NavigationProbe.AvailableTopSpeed(car));
+                    if (car.Position.Z > 30000 && car.Position.Y < -500)
+                        airborne[i] = true;
+                    if (car.Position.Z > 36000)
+                        passed[i] = true;
+                    if (passed[i])
+                        Assert.IsTrue(car.Position.Z > 30000, $"{models[i]} returned to the ramp before clearing the gate");
+                    CheckPointHelper.HandleCheckPoint(stage, car);
+                    if (car.TotalCheckpoint > 0)
+                        finished++;
+                }
+            }
+
+            var progress = string.Join(
+                ", ",
+                Enumerable.Range(1, names.Length - 1)
+                    .Select(
+                        i => $"{models[i]}: peak={peak[i]:P0}, flew={airborne[i]}, stunt={awarded[i]}, gates={game.Players[i].Car!.TotalCheckpoint}"
+                    )
+            );
+            Console.WriteLine(progress);
+            Assert.IsTrue(peak.Count(speed => speed >= 0.9) >= 4, progress);
+            Assert.IsTrue(airborne.Any(flew => flew), progress);
+            Assert.IsTrue(awarded.Count(scored => scored) * 2 >= airborne.Count(flew => flew), progress);
+            Assert.AreEqual(names.Length - 1, finished, progress);
+        }
+        finally
+        {
+            foreach (var name in names)
+                BackendGameSparker.dynamic_models.Remove(name);
+            game?.End();
+            plugin.Unload();
+        }
+    }
 
     private void RunEvilClownCourse(
         int targetTotal,

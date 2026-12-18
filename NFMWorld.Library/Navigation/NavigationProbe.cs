@@ -13,6 +13,7 @@ internal sealed class AirLinkResult
     public List<(float X, float Y, float Z)> Arc = [];
     public bool HasApproach;
     public bool Boost;
+    public bool SustainBoost;
     public int FirstTouchdownOwner = -1;
     public int WrongOwnerTouchdown = -1;
     public float LeadX, LeadY, LeadZ;
@@ -164,6 +165,9 @@ internal static class NavigationProbe
             public double Speed;
             public string Name = "";
             public bool Boost;
+            public bool SustainBoost;
+            public double Cap;
+            public bool Sweep;
         }
 
         public readonly List<string> Trace = [];
@@ -190,6 +194,9 @@ internal static class NavigationProbe
         private double _crestSpeed = -1;
         private int _idx;
         private bool _boostTrialsAdded;
+        private bool _sweepQueued;
+        private readonly Queue<double> _sweepCaps = new();
+        private Trial? _sweepSource;
         private List<(float X, float Y, float Z)> _arc = [];
 
         public bool Done { get; private set; }
@@ -282,8 +289,18 @@ internal static class NavigationProbe
                     );
             }
 
+            var failedSweep = _trialIndex >= 0 && _trialIndex < _trials.Count && _trials[_trialIndex].Sweep;
             _car = null;
             _arc = [];
+
+            if (failedSweep)
+            {
+                // The slower entry no longer lands: the window already found stands.
+                Done = true;
+
+                return;
+            }
+
             _trialIndex++;
 
             if (_trialIndex >= _trials.Count && !_boostTrialsAdded && _landing.Point.Y < _lip.Y)
@@ -291,17 +308,18 @@ internal static class NavigationProbe
                 _boostTrialsAdded = true;
                 var boostTrials = new List<Trial>();
 
-                foreach (var src in _trials)
+                // Reaching deck height early doesn't guarantee clearing its leading edge.
+                for (var pass = 0; pass < 2; pass++)
                 {
-                    if (src.Boost)
-                        continue;
-                    var bt = new Trial
+                    foreach (var src in _trials)
                     {
-                        TanX = src.TanX, TanZ = src.TanZ, Speed = src.Speed, Name = src.Name + "boost", Boost = true
-                    };
-                    bt.Pts.AddRange(src.Pts);
-                    bt.Want.AddRange(src.Want);
-                    boostTrials.Add(bt);
+                        boostTrials.Add(new Trial
+                        {
+                            TanX = src.TanX, TanZ = src.TanZ, Speed = src.Speed,
+                            Name = src.Name + (pass == 0 ? "boost" : "sustain"),
+                            Boost = true, SustainBoost = pass == 1, Pts = src.Pts, Want = src.Want
+                        });
+                    }
                 }
 
                 _trials.AddRange(boostTrials);
@@ -660,6 +678,8 @@ internal static class NavigationProbe
                 want = _top;
             }
 
+            if (trial.Cap > 0)
+                want = Math.Min(want, trial.Cap);
             var ctl = TrackSample(car, (fix64)tgtX, (fix64)tgtZ, want, flying);
             var up = ctl.Up;
             var down = ctl.Down;
@@ -683,7 +703,7 @@ internal static class NavigationProbe
                 else if (offB < -3)
                     car.CarPhysics.TurnYaw((fix64)3);
                 var supportY = (double)car.Position.Y + (double)car.GroundAt;
-                var needHeight = !_touchdownChecked && supportY > (double)_landing.Point.Y + 25;
+                var needHeight = !_touchdownChecked && (trial.SustainBoost || supportY > (double)_landing.Point.Y + 25);
                 up = needHeight;
                 down = needHeight;
                 left = false;
@@ -879,11 +899,23 @@ internal static class NavigationProbe
                     $"SUCCEED {trial.Name} landOwner={_landing.LandingOwnerIndex} pos={(double)_car!.Position.X:0},{(double)_car.Position.Y:0},{(double)_car.Position.Z:0} crest={_crestSpeed:0}"
                 );
             var crest = _crestSpeed;
+
+            if (trial.Sweep)
+            {
+                // A slower entry still landed: widen the validated window downwards and try a slower one.
+                Result.Lo = Math.Min(Result.Lo, crest * 0.97);
+                Trace.Add($"SWEEP ok cap={trial.Cap:0} crest={crest:0} lo={Result.Lo:0}");
+                NextSweep();
+
+                return;
+            }
+
             Result.Success = true;
             Result.Lo = crest * 0.97;
             Result.Hi = crest * 1.03;
             Result.Stunt = false;
             Result.Boost = trial.Boost;
+            Result.SustainBoost = trial.SustainBoost;
             Result.Arc = _arc;
             Result.HasApproach = true;
             Result.LeadX = (float)trial.Pts[0].X;
@@ -901,9 +933,44 @@ internal static class NavigationProbe
                 Result.PathSpeed.Add((float)trial.Want[Math.Min(i, trial.Want.Count - 1)]);
             }
 
+            if (!trial.Boost && !_sweepQueued && EntrySweep)
+            {
+                _sweepQueued = true;
+                _sweepSource = trial;
+                foreach (var frac in new[] { 0.9, 0.8, 0.7 })
+                    _sweepCaps.Enqueue(crest * frac);
+                NextSweep();
+
+                return;
+            }
+
             Done = true;
         }
+
+        private void NextSweep()
+        {
+            _car = null;
+            _arc = [];
+
+            if (_sweepSource is null || _sweepCaps.Count == 0)
+            {
+                Done = true;
+
+                return;
+            }
+
+            var src = _sweepSource;
+            _trials.Add(new Trial
+            {
+                TanX = src.TanX, TanZ = src.TanZ, Speed = src.Speed, Name = src.Name + "sweep",
+                Pts = src.Pts, Want = src.Want, Cap = _sweepCaps.Dequeue(), Sweep = true
+            });
+            _trialIndex = _trials.Count - 1;
+        }
     }
+
+    /// <summary>Probe slower entries after the first success to widen the validated window downwards.</summary>
+    internal static bool EntrySweep = true;
 
     private static readonly Dictionary<string, NavProfile> ProfileCache = new();
 

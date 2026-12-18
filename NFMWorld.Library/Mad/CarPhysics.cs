@@ -1779,7 +1779,8 @@ public partial class CarPhysics
             }
         } //
 
-        var i21 = Speed != 0 ? (int)(3600 / (Speed * Speed)) : int.MaxValue;
+        var speedSquared = Speed * Speed;
+        var i21 = speedSquared != 0 ? (int)(3600 / speedSquared) : int.MaxValue;
 
         if (i21 < 5)
         {

@@ -623,8 +623,27 @@ from `PhysicsController.GameTick`. Two ship:
   `PluginAi.CreateNavigationDriver()`). The stage map is built lazily from real collision shapes (100-unit
   cells, per-layer supports, wall-blocked cells); A* routes to the owed gate, a measured profile
   (`NavigationProbe`) sets braking/turn speeds, and validated airborne links cover gaps between decks.
+  For airchecks, filter both cached and new launches against the owed gate's lane. A car that loses
+  height before reaching the deck can hold lift until touchdown if the probe validates that flight.
 - **`el_stupido`** (`NFMWorld.Ai.ElStupido`) — a minimal node follower, used by the main-menu attract drive.
 
+- **Aircheck entry window** — `VJumpSession` used to publish `Lo`/`Hi` as the crest speed of the first successful
+  full-throttle trial ±3%, so a car even 8% under it (low power, short run-up) was treated as unvalidated and
+  often missed. After the first non-boost success it now re-runs the same lane with the throttle capped at 90/80/70%
+  of that crest speed and lowers `Lo` to the slowest entry that still lands (`NavigationProbe.EntrySweep`; the
+  snapshot carries `JumpSpeedMin`/`JumpSpeedMax`). Measured on the Evil Clown racers-only race over 24000 ticks:
+  first-try aircheck launches ~50% without it, ~60% with it, so it is a modest gain at the cost of three extra probe runs per
+  candidate. Aborting a lane that is below `Lo` near the lip made things worse (6/17) and was not kept.
+  `NavigationFreePlay_EvilClownRacersClearAirchecksOnFirstLaunch` (category `Slow`) measures it; count only planned
+  launches at deck height, because bumps and recharge hops otherwise inflate the miss count several times over.
+- **Opt-in wasters** — in PvP `constraint=both`, a car opts into wasting when its top speed is under 72% of the
+  best opponent's, its acceleration under 62%, or it has `airc <= 10` and is under 90% of the best top speed
+  (King, Masheen), since it cannot land stunt-gated gates. Opt-in wasters hunt the **leader** (lowest
+  `Placement`); pure wasting modes hunt the nearest live car. `ChooseWhomToAttack` runs for every effective
+  waster and drops the target as soon as it is wasted. The intercept drive must slow down when the target is
+  inside its turning circle (`inCircle`), or a fast car orbits it at full lock forever. A racing-only test grid
+  must not contain such cars: `NavigationFreePlay_MixedGridTakesRampAndContinuesToGate` uses `maxrevenge` for that.
+  `NavigationWasting_MasheenWastesOpponent` and `NavigationWasting_KingOptsIntoWastingInMixedRace` pin it.
 - **Wasting mode** — a classic bot whose gamemode is Deathmatch, or PvP with `constraint=wasting`, ignores
   checkpoints. Classic keeps the opening-ramp preference and the 75-power threshold: below 75 (or before the
   opening stunt) it seeks a power route (a geometry-detected launch lip validated by probe flight), then

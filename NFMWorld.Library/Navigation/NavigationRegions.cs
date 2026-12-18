@@ -143,7 +143,7 @@ internal sealed class NavigationRegions
                             continue;
                         var nn = nodes[ni];
 
-                        if (Math.Abs((double)(nn.Y - nd.Y)) > 150)
+                        if (Math.Abs((double)(nn.Y - nd.Y)) > 300)
                             continue;
                         if (nn.Owner != nd.Owner
                             && !_map.StepClear(
@@ -227,7 +227,7 @@ internal sealed class NavigationRegions
                             continue;
                         if (!t2.NodeComp.TryGetValue((cbx, cbz, y.OwnerIndex, (int)(y.Y / 50)), out var compB))
                             continue;
-                        if (Math.Abs((double)(y.Y - x.Y)) > 150)
+                        if (Math.Abs((double)(y.Y - x.Y)) > 300)
                             continue;
                         if (y.OwnerIndex != x.OwnerIndex
                             && !_map.StepClear(

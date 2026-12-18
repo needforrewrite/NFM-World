@@ -96,28 +96,32 @@ public sealed partial class ClassicAi
         if (_driver.AttackTicks != 0)
             return;
 
-        if (WastingMode)
+        if (EffectiveWasting)
         {
-            if (!_driver.WastingOpened || car.CarPhysics.Power < WastingPowerLow)
-                return;
-
-            var candidates = new List<BackendCar>();
+            BackendCar? nearest = null;
+            var nearestDistance = fix64.MaxValue;
 
             for (var i = 0; i < Players.Count; i++)
             {
                 if (Players[i].Car is not { } other || ReferenceEquals(other, car))
                     continue;
-                if (Players[i].IsFake || other.Wasted)
+                if (Players[i].IsFake || other.Wasted || other.HasLeftRace)
                     continue;
 
-                candidates.Add(other);
+                // Mixed races: hunt the leader, who is the car racing for the win.
+                var distance = WastingMode
+                    ? DistanceSquared10(car.Position.X, car.Position.Z, other.Position.X, other.Position.Z)
+                    : (fix64)other.Placement * (fix64)1_000_000_000;
+
+                if (distance < nearestDistance)
+                {
+                    nearest = other;
+                    nearestDistance = distance;
+                }
             }
 
-            if (candidates.Count > 0)
-            {
-                var index = Math.Min(candidates.Count - 1, (int)FixedMath.Floor(Sim() * (fix64)candidates.Count));
-                StartAttack(car, candidates[index]);
-            }
+            if (nearest is not null)
+                StartAttack(car, nearest);
 
             return;
         }
@@ -188,10 +192,21 @@ public sealed partial class ClassicAi
     // the baseline is the whole rule.
     private static readonly fix64 PowerNeededToAttack = (fix64)60;
 
+    private bool AttackTargetGone()
+    {
+        for (var i = 0; i < Players.Count; i++)
+        {
+            if (Players[i].Car is { } pc && pc.CarPhysics.Im == _driver.AttackedCar && !ReferenceEquals(Players[i], Player))
+                return pc.Wasted || pc.HasLeftRace;
+        }
+
+        return true;
+    }
+
     private void StartAttack(BackendCar car, BackendCar other)
     {
-        _driver.AttackTicks = WastingMode
-            ? 120
+        _driver.AttackTicks = EffectiveWasting
+            ? 240
             : 40 * (Math.Abs(other.TotalCheckpoint - car.TotalCheckpoint) + 1);
         if (_driver.AttackTicks > 500)
             _driver.AttackTicks = 500;

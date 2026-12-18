@@ -27,6 +27,8 @@ public sealed class NavigationSnapshotData
     public (float X, float Y, float Z) JumpLip;
     public float SpeedFraction;
     public long Revision;
+    public float JumpSpeedMin;
+    public float JumpSpeedMax;
     public int LaunchOwner = -1;
     public int ExpectedLandingOwner = -1;
     public int SearchStarts;
@@ -302,7 +304,7 @@ public sealed class StageNavigation
                 continue;
             var d = fix64.Abs(s.Y - nearY);
 
-            if (d < best)
+            if (d < best || (d == best && s.OwnerIndex >= 0 && support.OwnerIndex < 0))
             {
                 best = d;
                 support = s;
@@ -506,7 +508,26 @@ public sealed class StageNavigation
         }
 
         MarkBlocked(result, collidables, x, z);
+        RemoveShadowedGround(result);
         result.Sort(static (a, b) => a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.OwnerIndex.CompareTo(b.OwnerIndex));
+    }
+
+    private static void RemoveShadowedGround(List<NavSupport> result)
+    {
+        for (var i = result.Count - 1; i >= 0; i--)
+        {
+            if (result[i].OwnerIndex >= 0)
+                continue;
+
+            for (var j = 0; j < result.Count; j++)
+            {
+                if (j == i || result[j].OwnerIndex < 0 || fix64.Abs(result[j].Y - result[i].Y) > 25)
+                    continue;
+                result.RemoveAt(i);
+
+                break;
+            }
+        }
     }
 
     private static void AddSupport(List<NavSupport> list, NavSupport s)
@@ -938,6 +959,7 @@ public sealed class StageNavigation
                 var list = new List<NavSupport>(cell.Supports.Count);
                 foreach (var s in cell.Supports)
                     list.Add(new NavSupport(s.Y, s.OwnerIndex, s.Grip, s.Blocked, s.HazardPerSec));
+                RemoveShadowedGround(list);
                 _cells[CellKey(cell.Cx, cell.Cz)] = list;
             }
 

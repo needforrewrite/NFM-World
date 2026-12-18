@@ -607,7 +607,7 @@ public partial class AiPluginTests
                     traj.Add($"{tick}:{(double)car.Position.X:0},{(double)car.Position.Y:0},{(double)car.Position.Z:0}");
             }
         );
-        Assert.IsTrue(result.AirTicks > 20, $"bot never left the ground: {result.FailureHint}");
+        Assert.IsTrue(result.AirTicks > 20, $"bot never left the ground: {result.FailureHint}; path {string.Join(" ", traj)}");
         Assert.IsTrue(
             result.BotTotalCheckpoint >= 1,
             $"bot did not cross deck gate (maxZ {maxZ:0} sawDeck {sawDeck} traj {string.Join(" ", traj)}): {result.FailureHint}"
@@ -1337,6 +1337,11 @@ public partial class AiPluginTests
         var settledTicks = 0;
         var settledOk = false;
         var gateChanged = false;
+        var rampTicks = 0;
+        var brakingTicks = 0;
+        var stoppedTicks = 0;
+        var longestStop = 0;
+        var moving = false;
         var result = RunCourse(
             () => stageRef = MakeEvilClownStage(),
             carName,
@@ -1410,12 +1415,35 @@ public partial class AiPluginTests
                 if (hasLip && committed && snap!.ExpectedLandingOwner >= 0)
                     expectedOwner = snap.ExpectedLandingOwner;
                 var groundedNow = car.CarPhysics.Mtouch || car.CarPhysics.Wtouch || car.CarPhysics.OnGroundPlane;
-                if (committed && wasGrounded && !groundedNow)
-                    events.Add($"t{tick} takeoff {pos}");
+
+                if (!gateChanged)
+                {
+                    moving |= car.CarPhysics.Speed > 50;
+                    stoppedTicks = moving && fix64.Abs(car.CarPhysics.Speed) < 5 ? stoppedTicks + 1 : 0;
+                    longestStop = Math.Max(longestStop, stoppedTicks);
+
+                    if (hasLip
+                        && snap!.Status == NavigationStatus.ApproachingJump
+                        && stageRef.Navigation.TryGetSupportNear(
+                            car.Position.X,
+                            car.Position.Z,
+                            car.Position.Y + car.GroundAt,
+                            out var surface
+                        )
+                        && surface.OwnerIndex == snap.LaunchOwner)
+                    {
+                        rampTicks++;
+                        if (ctl.Down || ctl.Handb)
+                            brakingTicks++;
+                    }
+
+                    if (committed && wasGrounded && !groundedNow)
+                        events.Add($"t{tick} takeoff {pos}");
+                }
 
                 if (committed && groundedNow && expectedOwner >= 0)
                 {
-                    var sy = car.Position.Y + car.GroundAt * 2;
+                    var sy = car.Position.Y + car.GroundAt;
                     var owner = stageRef!.Navigation.TryGetSupportNear(car.Position.X, car.Position.Z, sy, out var sup) ? sup
                         .OwnerIndex : -99;
                     if (owner == expectedOwner)
@@ -1446,9 +1474,13 @@ public partial class AiPluginTests
                 havePrev = true;
             }
         );
+        var run = $"ramp ticks={rampTicks}, braking={brakingTicks}, longest stop={longestStop}; {string.Join(" | ", events)}";
+        Console.WriteLine(run);
+        Assert.IsTrue(rampTicks > 0 && brakingTicks == 0, run);
+        Assert.IsTrue(longestStop < 63, run);
         Assert.IsTrue(
-            gateChanged || settledOk,
-            $"first attempt neither gained the gate nor settled on the expected support; events [{string.Join(" | ", events)}] last63 [{string.Join(",", controls)}] hint {result.FailureHint}"
+            gateChanged,
+            $"missed aircheck; events [{string.Join(" | ", events)}] last63 [{string.Join(",", controls)}] hint {result.FailureHint}"
         );
     }
 

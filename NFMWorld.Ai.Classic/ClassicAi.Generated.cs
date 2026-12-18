@@ -102,33 +102,31 @@ public sealed partial class ClassicAi
             if (EffectiveWasting)
                 _driver.WastingOpened = true;
 
-            if (airDecision.Status == NavigationStatus.Airborne)
+            if (airDecision.AirBoost)
             {
-                if (airDecision.AllowStunt)
-                    FlyStunts(car);
-                else if (airDecision.AirBoost)
-                {
-                    control.Up = airDecision.Up;
-                    control.Down = airDecision.Down;
-                    control.Handb = airDecision.Handb;
-                    if (airDecision.Left)
-                        car.CarPhysics.TurnYaw((fix64)(-3));
-                    else if (airDecision.Right)
-                        car.CarPhysics.TurnYaw((fix64)3);
-                }
-                else
-                {
-                    control.Up = true;
-                    if (airDecision.Left)
-                        car.CarPhysics.TurnYaw((fix64)(-3));
-                    else if (airDecision.Right)
-                        car.CarPhysics.TurnYaw((fix64)3);
-                }
+                control.Up = airDecision.Up;
+                control.Down = airDecision.Down;
+                control.Handb = airDecision.Handb;
             }
             else
             {
-                FlyStunts(car);
+                if (airDecision.Status != NavigationStatus.Airborne || airDecision.AllowStunt)
+                {
+                    if (_driver.ForceStunt && _driver.StuntPhase == StuntPhase.None)
+                        _driver.StuntPhase = StuntPhase.Takeoff;
+                    FlyStunts(car);
+
+                    if (_driver.StuntPhase != StuntPhase.None)
+                        return;
+                }
+
+                control.Up = true;
             }
+
+            if (airDecision.Left)
+                mad.TurnYaw((fix64)(-3));
+            else if (airDecision.Right)
+                mad.TurnYaw((fix64)3);
 
             return;
         }
@@ -139,6 +137,8 @@ public sealed partial class ClassicAi
 
         if (_originalTick)
             RankCars();
+        if (EffectiveWasting && _driver.AttackTicks > 0 && AttackTargetGone())
+            _driver.AttackTicks = 0;
         if (EffectiveWasting && _driver.AttackTicks == 0 && _originalTick)
             ChooseWhomToAttack(car);
 
@@ -236,7 +236,10 @@ public sealed partial class ClassicAi
         if (bestTop <= 0)
             return false;
 
-        return ownTop < bestTop * 0.72 || (bestAccel > 0 && ownAccel < bestAccel * 0.62);
+        // Too little air control to land the stunt-gated gates; the slower the car, the less it can race.
+        var cannotStunt = car.Stats.Airc <= 10 && ownTop < bestTop * 0.9;
+
+        return ownTop < bestTop * 0.72 || (bestAccel > 0 && ownAccel < bestAccel * 0.62) || cannotStunt;
     }
 
     private static double TopSpeedOf(CarStats stats)

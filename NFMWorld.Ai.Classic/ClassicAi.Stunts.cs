@@ -41,10 +41,9 @@ public sealed partial class ClassicAi
         if (forcePowerStunt)
             _driver.StuntCaution = (fix64)0.9f;
 
-        var minimumLift = _driver.ForceStunt ? (fix64)(-100000) : WastingMode ? (fix64)2 : (fix64)7;
         var canStunt = WastingMode
             ? CanWastingStunt(car, height, lift)
-            : lift > minimumLift && (forcePowerStunt || Sim() > _driver.StuntCaution / 3);
+            : lift > 7 && height >= 250;
 
         if (canStunt)
         {
@@ -96,9 +95,9 @@ public sealed partial class ClassicAi
     /// <summary>Chooses between a flip and a roll for this jump, with the usual sloppiness.</summary>
     private void ChooseFlipsAndRolls(fix64 lift)
     {
-        if (_driver.ForceStunt)
+        if (_driver.ForceStunt || !WastingMode)
         {
-            _driver.Flip = -1;
+            _driver.Flip = WastingMode ? -1 : 1;
             _driver.FlipAfter = 0;
             _driver.FlipReverses = false;
             _driver.Roll = 0;
@@ -190,7 +189,7 @@ public sealed partial class ClassicAi
 
         if (_driver.Flip != 0 && _driver.AirTicks > _driver.FlipAfter)
         {
-            if (_driver.ForceStunt && FixedMath.Abs(mad.Pzy - _driver.TakeoffZy) > (fix64)325)
+            if ((_driver.ForceStunt || !WastingMode) && FixedMath.Abs(mad.Pzy - _driver.TakeoffZy) > (fix64)325)
             {
                 _driver.Flip = 0;
             }
