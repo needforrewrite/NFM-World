@@ -1001,15 +1001,6 @@ public partial class AiPluginTests
         var nav = stage.Navigation;
         nav.GetSupports(0, 0);
         nav.GetSupports(0, 100);
-        var gateMesh = new Rad3d([], CarStats.Default, [], null, [], [], false, [], "test/navcache-gate");
-        var gate = StageObject.CreateDefaultObject(
-            gateMesh,
-            new f64Vector3(0, 250, 20000),
-            f64Euler.Identity,
-            PiecePlacementType.CheckPoint,
-            AiNodeKind.CheckPoint
-        );
-        stage.Checkpoints[stage.Checkpoints.Count] = gate;
         var builtBefore = nav.CellsBuilt;
         Assert.IsTrue(builtBefore >= 2, "supports were not built");
         nav.Prepare();
@@ -1028,6 +1019,43 @@ public partial class AiPluginTests
         var stage2 = new BackendStage("navcache-test2", loaded);
         Assert.IsTrue(stage2.Navigation.CellsBuilt >= 2, "imported cache did not restore cells");
         Assert.IsTrue(stage2.Navigation.HasCell(0, 0), "imported cache missing probed cell");
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public void Navigation1_Cache_CarriesGateRoutesAndRejectsMovedNodes()
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        CarPhysicsRampTests.Init(null!);
+        const string id = "nfm2/10_ghosts";
+        StageLoader Load() => StageLoader.FromLines(id, TheVFS.VFS.ReadAllText($"data/stages/{id}.txt").Split('\n'));
+
+        var bytes = NFMWorldLibrary.Content.StockCatalog.PackageStage(id, Load(), includeNavigationCache: true);
+        var loaded = ((NFMWorldLibrary.Radpack.RadpackTrack)NFMWorldLibrary.Radpack.RadpackSerializer.Deserialize(
+            bytes,
+            int.MaxValue,
+            int.MaxValue
+        )).Stage;
+        var cache = loaded.NavigationCache;
+        Assert.IsNotNull(cache);
+        Assert.AreEqual(4, cache.GateRoutes.Count, "every gate's route is packaged");
+
+        var fresh = new BackendStage(id, Load()).Navigation;
+        fresh.WarmUpBlocking();
+        var imported = new BackendStage(id, loaded).Navigation;
+        Assert.IsNotNull(imported.GateRoutes, "routes come from the cache, before any warm-up");
+        for (var g = 0; g < 4; g++)
+            CollectionAssert.AreEqual(fresh.GateRoutes![g], imported.GateRoutes[g], $"gate {g} route differs from a fresh build");
+
+        var moved = Load();
+        moved.NavigationCache = cache;
+        var stage = new BackendStage(id, moved);
+        var node = stage.Nodes[5];
+        node.Position = node.Position with { X = node.Position.X + 400 };
+        Assert.IsNull(
+            new NFMWorldLibrary.Navigation.StageNavigation(stage).GateRoutes,
+            "a moved node must not import stale routes"
+        );
     }
 
     [TestMethod]

@@ -14,6 +14,10 @@ public sealed partial class ClassicAi
     private bool _wasRepairIntent;
     private bool _wastingOptIn;
 
+    // Cars that cannot flip cannot gain power from ramps; they hunt continuously instead of
+    // looping on launch ramps that never pay off.
+    private static bool CanPowerCycle(BackendCar car) => car.Stats.Airs >= (fix64)0.5;
+
     private bool EffectiveWasting => WastingMode || _wastingOptIn;
     private bool _warmed;
 
@@ -25,7 +29,7 @@ public sealed partial class ClassicAi
             return false;
         _navDriver ??= CreateNavigationDriver();
         _navDriverStage = CurrentStage;
-        var intent = new NavigationIntent(EffectiveWasting, -1, 0, EffectiveWasting, true);
+        var intent = new NavigationIntent(EffectiveWasting, -1, 0, EffectiveWasting, true, WastingMode);
 
         for (var i = 0; i < 8; i++)
         {
@@ -64,9 +68,11 @@ public sealed partial class ClassicAi
             _tickCounter = 0;
             if (_driver.FixCooldown > 0)
                 _driver.FixCooldown--;
-            if (_driver.AttackTicks > 0)
-                _driver.AttackTicks--;
             _wastingOptIn = ComputeWastingOptIn(car);
+            // A wasting hunt can follow a route across the map for longer than the original
+            // 240-original-tick window; keep the chosen target until it is wasted or leaves.
+            if (_driver.AttackTicks > 0 && !EffectiveWasting)
+                _driver.AttackTicks--;
             if (EffectiveWasting && !_driver.WastingOpened && ++_driver.WastingOpeningTicks > 600)
                 _driver.WastingOpened = true;
         }
@@ -137,14 +143,17 @@ public sealed partial class ClassicAi
 
         if (_originalTick)
             RankCars();
-        if (EffectiveWasting && _driver.AttackTicks > 0 && AttackTargetGone())
-            _driver.AttackTicks = 0;
-        if (EffectiveWasting && _driver.AttackTicks == 0 && _originalTick)
+
+        if (EffectiveWasting && _originalTick)
+        {
+            if (_driver.AttackTicks > 0 && AttackTargetGone())
+                _driver.AttackTicks = 0;
+            ChooseWhomToAttack(car);
+        }
+        else if (_driver.AttackTicks == 0 && _originalTick)
             ChooseWhomToAttack(car);
 
         var intent = BuildIntent(car, ride: true);
-        if (intent.RepairPriority > 0)
-            _driver.AttackTicks = 0;
         var decision = _navDriver.Step(Players, intent);
         _lastDecision = decision;
 
@@ -168,7 +177,7 @@ public sealed partial class ClassicAi
         var repair = 0;
         var maxmag = mad.Stat.Maxmag;
 
-        if (maxmag > 0 && ride && _driver.FixCooldown == 0)
+        if (maxmag > 0 && ride && _driver.FixCooldown == 0 && HasActiveFixHoop())
         {
             var damage = (fix64)100 * mad.DamagePoints / (fix64)maxmag;
             var gateFirst = _lastDecision.NearGate || _lastDecision.MissedGate;
@@ -187,7 +196,7 @@ public sealed partial class ClassicAi
 
         var attackSlot = -1;
 
-        if (ride && repair == 0 && _driver.AttackTicks > 0)
+        if (ride && _driver.AttackTicks > 0)
         {
             for (var i = 0; i < Players.Count; i++)
             {
@@ -202,9 +211,25 @@ public sealed partial class ClassicAi
             }
         }
 
-        var seekPower = EffectiveWasting && (mad.Power < WastingPowerLow || !_driver.WastingOpened);
+        var seekPower = EffectiveWasting
+                        && CanPowerCycle(car)
+                        && (!_driver.WastingOpened || mad.Power < WastingPowerLow);
+        var allowStunt = car.Stats.Airs >= (fix64)0.5;
 
-        return new NavigationIntent(EffectiveWasting, attackSlot, repair, seekPower, true);
+        return new NavigationIntent(EffectiveWasting, attackSlot, repair, seekPower, allowStunt, EffectiveWasting);
+    }
+
+    private bool HasActiveFixHoop()
+    {
+        var hoops = CurrentStage.FixHoops;
+
+        for (var i = 0; i < hoops.Count; i++)
+        {
+            if (hoops[i].IsFixHoopActive)
+                return true;
+        }
+
+        return false;
     }
 
     private bool ComputeWastingOptIn(BackendCar car)
@@ -236,8 +261,8 @@ public sealed partial class ClassicAi
         if (bestTop <= 0)
             return false;
 
-        // Too little air control to land the stunt-gated gates; the slower the car, the less it can race.
-        var cannotStunt = car.Stats.Airc <= 10 && ownTop < bestTop * 0.9;
+        // Too little air control to land the stunt-gated gates at all.
+        var cannotStunt = car.Stats.Airc <= 10;
 
         return ownTop < bestTop * 0.72 || (bestAccel > 0 && ownAccel < bestAccel * 0.62) || cannotStunt;
     }

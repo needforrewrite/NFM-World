@@ -35,15 +35,19 @@ public sealed partial class ClassicAi
         // positive upwards: negate it, or the lift is always negative and no bot ever jumps.
         var lift = (-mad.SummedWheelVelocity.Y * (height + 5)) / 40;
 
-        var opening = WastingMode && !_driver.WastingOpened;
-        var forcePowerStunt = (WastingMode && (opening || mad.Power < WastingPowerHigh)) || _driver.ForceStunt;
+        var opening = EffectiveWasting && !_driver.WastingOpened;
+        var forcePowerStunt = (EffectiveWasting && (opening || mad.Power < WastingPowerHigh)) || _driver.ForceStunt;
 
         if (forcePowerStunt)
             _driver.StuntCaution = (fix64)0.9f;
 
-        var canStunt = WastingMode
-            ? CanWastingStunt(car, height, lift)
-            : lift > 7 && height >= 250;
+        // Flipping needs enough air control to rotate and straighten out; low-airs cars land
+        // on their roofs, so they stay wheels-down.
+        var canAirStunt = car.Stats.Airs >= (fix64)0.5;
+        var canStunt = canAirStunt
+                       && (EffectiveWasting
+                           ? CanWastingStunt(car, height, lift)
+                           : lift > 7 && height >= 250);
 
         if (canStunt)
         {
@@ -95,9 +99,9 @@ public sealed partial class ClassicAi
     /// <summary>Chooses between a flip and a roll for this jump, with the usual sloppiness.</summary>
     private void ChooseFlipsAndRolls(fix64 lift)
     {
-        if (_driver.ForceStunt || !WastingMode)
+        if (_driver.ForceStunt || !EffectiveWasting)
         {
-            _driver.Flip = WastingMode ? -1 : 1;
+            _driver.Flip = EffectiveWasting ? -1 : 1;
             _driver.FlipAfter = 0;
             _driver.FlipReverses = false;
             _driver.Roll = 0;
@@ -113,7 +117,7 @@ public sealed partial class ClassicAi
             _driver.FlipAfter = 0;
             _driver.FlipReverses = false;
 
-            if (WastingMode)
+            if (EffectiveWasting)
             {
                 _driver.Roll = Sim() > (fix64)0.5f ? 1 : -1;
                 _driver.RollAfter = 0;
@@ -154,7 +158,7 @@ public sealed partial class ClassicAi
             }
         }
 
-        if (WastingMode && _driver.Flip == -1 && _driver.Roll == 0)
+        if (EffectiveWasting && _driver.Flip == -1 && _driver.Roll == 0)
         {
             _driver.Roll = Sim() > (fix64)0.5f ? 1 : -1;
             _driver.RollAfter = 0;
@@ -189,7 +193,7 @@ public sealed partial class ClassicAi
 
         if (_driver.Flip != 0 && _driver.AirTicks > _driver.FlipAfter)
         {
-            if ((_driver.ForceStunt || !WastingMode) && FixedMath.Abs(mad.Pzy - _driver.TakeoffZy) > (fix64)325)
+            if ((_driver.ForceStunt || !EffectiveWasting) && FixedMath.Abs(mad.Pzy - _driver.TakeoffZy) > (fix64)325)
             {
                 _driver.Flip = 0;
             }

@@ -637,29 +637,67 @@ from `PhysicsController.GameTick`. Two ship:
   `NavigationFreePlay_EvilClownRacersClearAirchecksOnFirstLaunch` (category `Slow`) measures it; count only planned
   launches at deck height, because bumps and recharge hops otherwise inflate the miss count several times over.
 - **Opt-in wasters** — in PvP `constraint=both`, a car opts into wasting when its top speed is under 72% of the
-  best opponent's, its acceleration under 62%, or it has `airc <= 10` and is under 90% of the best top speed
-  (King, Masheen), since it cannot land stunt-gated gates. Opt-in wasters hunt the **leader** (lowest
-  `Placement`); pure wasting modes hunt the nearest live car. `ChooseWhomToAttack` runs for every effective
-  waster and drops the target as soon as it is wasted. The intercept drive must slow down when the target is
-  inside its turning circle (`inCircle`), or a fast car orbits it at full lock forever. A racing-only test grid
-  must not contain such cars: `NavigationFreePlay_MixedGridTakesRampAndContinuesToGate` uses `maxrevenge` for that.
-  `NavigationWasting_MasheenWastesOpponent` and `NavigationWasting_KingOptsIntoWastingInMixedRace` pin it.
+  best opponent's, its acceleration under 62%, or it has `airc <= 10` (King, Masheen), since it cannot land
+  stunt-gated gates. Every waster (opt-in and pure) hunts a live opponent immediately: a target ahead of the nose
+  is preferred, a clearly closer target is taken over every original tick (65% score hysteresis), and the target
+  persists until wasted/left (the 240-original-tick expiry is **not** decremented). Choosing a target no longer
+  waits on `WastingOpened`/power, so a waster does not spend the race opening or looping ramps while opponents pass
+  it; power ramps only remain as the no-target patrol fallback (blocked for 180 ticks when the run-up has no
+  ground route, so the car keeps driving instead of stopping). Cars with `Airs < 0.5` (Masheen) cannot flip, so
+  they skip stunts and air-boost handbrakes entirely (`ClassicAi.Stunts` gates flips on `Airs >= 0.5`, and
+  `NavigationDriver` only enters air boost when `AllowStunt` is true).
+  The lead point is target velocity × min(halving-time, 45 ticks), capped at half the gap and projected onto a
+  support near the target's layer. Within 14000 units, if every cell along the line has its nearest support
+  unblocked (`InterceptLineClear` probes cached supports), the driver pursues directly (`InterceptPursuit`). A
+  target moving above 35% of the waster's top speed gets the handbrake chase. A slower one is rammed against the
+  turning circle: a constant-lock arc reaches bearing θ at distance d only if R ≤ d / (2 sin θ), with R from
+  the car's measured `NavProfile`. If R fits it steers at full throttle; if only a slower R fits it brakes to
+  that speed; if none fits it drives straight out. A parked target behind the car gets a run-up first (long
+  enough to return at ~85% of top speed), and a waster pinned against its target at walking pace reverses out
+  to reopen the gap. Steering straight at a parked car from inside the circle orbits it forever, which is what
+  `NavigationWasting_MasheenRamsStationaryTarget` guards (sweep, impact speed). Otherwise A* routes to the lead; lead
+  updates do not abort an in-progress intercept search, finished routes replan every 24 ticks or 1500 units, and
+  a failed intercept route marks `Unreachable` for 120 ticks while still using direct pursuit — never the old
+  240-tick gate-patrol cooldown or a brake stop. Wasters patrol ground checkpoints only when no live target
+  exists. Repair needs an active fix hoop (`HasActiveFixHoop`) and no longer suppresses the attack target:
+  a reachable hoop goal outranks the intercept, otherwise the waster keeps hunting. `MasheenInBothConstraint`
+  uses an all-moving all-bot roster under `constraint=both` and asserts credited rams, stable target and zero
+  stunts; `NavigationWasting_MasheenWastesOpponent` uses `constraint=wasting`;
+  `NavigationWasting_KingInBothConstraint` (all-moving roster) pins King's hits/idle/target stability;
+  `NavigationWasting_MasheenInBothConstraint` does the same for Masheen; `NavigationWasting_KingOptsIntoWastingInMixedRace`
+  pins the opt-in check. A racing-only test grid must not contain wasters:
+  `NavigationFreePlay_MixedGridTakesRampAndContinuesToGate` uses `maxrevenge` for that.
+- **Planner budgets** — every grid search caches supports/heuristic/clearance per search and runs in
+  deterministic slices (120 expansions / 16 new cells / 1200 work moving; 600 / 64 / 10000 stationary; intercept
+  40 / 4 / 400 moving, 120 / 10 / 2000 stationary), so tick cost is independent of map size and wall-clock speed.
+  The intercept slice is deliberately tight; the racer slice had been cut to 48/5/600, which starved route planning
+  on stock stages (gate waits of 500+ ticks) and was restored after the stock benchmark. Failed searches wait until
+  `_retryTick` (600 ticks; 120 for intercept) instead of re-initialising every tick; the next-route preplan was
+  removed because it clobbered the live search state; a goal change keeps the previous route on screen while the
+  new one is planned, so growing search work never brakes the car.   A gate-to-gate change drops the old route so the next checkpoint is planned fresh; a
+  `no ground route` failure retries after 30 ticks so a car cannot sit without a plan after a
+  checkpoint. Expansion caps are
+  `clamp(distanceCells × 40, 5000, 60000)` (intercept 40000); `TryPlanSlice` drops work above those limits and
+  reports `Unreachable` rather than spinning.
+  `NavigationFreePlay_EvilClownRacersClearAirchecksOnFirstLaunch` is tagged `Slow` (about 60 s) and uses a loose
+  35% first-try bar; the sample is 14-20 launches and swings a lot.
+- **Stock benchmark** — `NavigationBenchmarkTests.StockAndComplexStages_Benchmark` (`Benchmark` category, about
+  30 s) runs PvP `racing` (two-car) and PvP `wasting` (three all-bot cars: radicalone, king, masheen) over 11
+  stock nfm1/nfm2 stages plus `mp/evil_clown`, with `NFMW_BENCH_STAGES` / `NFMW_BENCH_MODES` /
+  `NFMW_BENCH_TICKS` / `NFMW_BENCH_TRACE` overrides. Pre-rewrite Classic (`1b3de761`) at 12000 ticks finishes
+  9/11 stock races (4.1k–10.7k ticks) but only clears 2 Evil Clown gates; current finishes 5/11 stock
+  (nfm1/1 6189 vs 5515, nfm1/4 6935 vs 5128, nfm2/1 4554 vs 4066, nfm2/6 5371 vs 6555; slower on nfm1/2,
+  nfm1/8, nfm2/3, nfm2/10) and clears 11 gates / 1 lap of Evil Clown. Current wasting resolves every stock
+  stage in 1.0k–3.3k ticks (21–99 credited hits) against old 1.2k–12k+; it therefore beats old on Evil Clown and
+  wasting, while stock racing still needs planner work (route direction/U-turns are the remaining gap).
 - **Wasting mode** — a classic bot whose gamemode is Deathmatch, or PvP with `constraint=wasting`, ignores
-  checkpoints. Classic keeps the opening-ramp preference and the 75-power threshold: below 75 (or before the
-  opening stunt) it seeks a power route (a geometry-detected launch lip validated by probe flight), then
-  attacks. Interception is velocity-based: the driver projects the target at 9-tick intervals through 126
-  ticks and routes to the earliest feasible overlap, releasing disconnected targets for 63 ticks. On
-  unplanned airtime it still stunts only with enough launch height/lift, low damage and a near-level takeoff;
-  committed validated jumps follow the validated action (throttle in air, straighten otherwise). Bots read
-  the rule through `PluginAi.GamemodeId`/`GamemodeConfig`, not a hardcoded race id. Normal PvP/`both`
-  behavior is unchanged.
-  In PvP `constraint=both`, a bot whose car is far off the field pace (top speed or acceleration under
-  ~70% of the best opponent's) opts into wasting itself. When stage walls are closing, racing is over:
-  the driver ignores gates and intercepts the nearest opponent (power ramps and fix hoops still apply).
+  checkpoints. Bots read the rule through `PluginAi.GamemodeId`/`GamemodeConfig`, not a hardcoded race id.
+  Normal racer PvP/`both` behavior is unchanged outside the opt-in waster list above.
+  When stage walls are closing, racing is over: the driver ignores gates and intercepts the nearest opponent.
 
 | Gotcha | Rule |
 |---|---|
-| Generated navigation | Classic no longer follows ordered path nodes: `StageNavigation` (lazy, per stage) probes real supports per 100-unit cell (roads, ramps via dense `ShapeRamp` probing, mesh ground faces; walls mark cells blocked; the ground plane is the fallback layer). `NavigationDriver` A*/pure-pursuit routes to `Checkpoints[CurrentCheckpoint]` only - author tags are tie-break hints at most, never support. Debug live with `r_ainav off|all|<slot>` (RacePhase overlay). The gate corridor is pre-built during countdown (`StageNavigation.Prepare`, drained by `PhysicsController`, profiles warmed there too); editor publishes embed the computed map as optional `NavCacheData` on the radpack track payload (VersionTolerant trailing field, excluded from gameplay keys via `[TightPackIgnore]` on the loader), imported on stage load. |
+| Generated navigation | Classic no longer follows ordered path nodes: `StageNavigation` (lazy, per stage) probes real supports per 100-unit cell (roads, ramps via dense `ShapeRamp` probing, mesh ground faces; walls mark cells blocked; the ground plane is the fallback layer). `NavigationDriver` A*/pure-pursuit routes to `Checkpoints[CurrentCheckpoint]` only - author tags are tie-break hints at most, never support. Debug live with `r_ainav off|all|<slot>` (RacePhase overlay).   Gate-to-gate ground routes are precomputed once at stage load (`StageNavigation.WarmUpBlocking`/`AdvanceWork`), per gate, from the authored `Nodes` walk refined **segment by segment** (`RefineNodeWalk`): each node-to-node step gets its own corridor A*, then a corridor-free detour search (100k expansions) when it is not a ramp step and its checkpoint is not raised above the start. Only a step no ground search can link stays a straight line, recorded in `GateRouteGaps`; one jump never costs the rest of the gate. Stock nodes sit at ground height even on decks, so the search starts at the height the route arrived at (any height after a straight jump step), may drop off an edge (up to 3000), and only checkpoint nodes constrain the goal height. A `FixRoadStart` with no `FixRoadEnd` before the gate is skipped alone (Ghosts' trailing one used to swallow the start straight), and a single-lap stage walks gate 0 from the first node rather than the unused last-gate wrap. `GateRoutes_CoverEveryGate_StraightOnlyAcrossJumps` requires a route for every gate of the benchmark stages and fails on any straight step the line itself could drive on the ground. A car crossing a checkpoint starts following the cached route immediately instead of waiting on a fresh A* search. `TryUseCachedGateRoute` joins at the point ahead of the closest segment, never behind the furthest point that car already reached on that gate's route (a hairpin's two legs are close enough that a nearest-segment rejoin drove Arrested's cars round the turn for 3000+ ticks), and only at a point within 600 of the car's height (a car landing short of Evil Clown's deck gate otherwise rejected the whole route). Stages with no usable authored circuit keep runtime A*; runtime A* also remains for off-route recovery, moving waster intercepts and car-specific jump approaches. The gate corridor is pre-built during countdown (`StageNavigation.Prepare`, drained by `PhysicsController`, profiles warmed there too); editor publishes embed the computed map as optional `NavCacheData` on the radpack track payload (VersionTolerant trailing field, excluded from gameplay keys via `[TightPackIgnore]` on the loader), imported on stage load. The cache carries the gate routes and their straight gaps too (`NavCacheData.GateRoutes`, one per checkpoint; `ExportCache` builds them first if missing), so a packaged stage skips the load-time build. `StageNavigation.CacheKey` hashes every piece, AI node and checkpoint (position, rotation, kind, model) plus `Nlaps`, prefixed by `CacheFormat`: bump `CacheFormat` whenever the support probe or the gate-route build changes, or published stages keep importing routes built by the old code. `Navigation1_Cache_CarriesGateRoutesAndRejectsMovedNodes` pins both. |
 | Standings | `PvpGamemode` (client) calls `CheckPointHelper.CalculatePositions` once per tick, after the checkpoint crossings, so `Placement` drives the HUD's position column. It runs only when there is more than one player. `ClassicAi.RankCars` recomputes the same permutation for its own use and is deliberately separate, so a bot never owns the race's order |
 | Tickrate | both AI plugins run at the client's 63 tps. `ClassicAi` gates only its bookkeeping counters on `Physics.OriginalTicksPerNewTick` (the original's `tick.fraction >= tick.scale`); `ElStupido` does not gate at all. Anything that must line up with the original's 21.4 Hz has to go through that gate, not a bare tick count |
 | Racing line | Corridor LOS smoothing (swept-safe, headroom-checked so a shortcut cannot pass through an overhead deck) plus a measured profile (accel/brake/turn radius on a flat probe stage, cached per car) sets braking before curvature; pure-pursuit lookahead is speed-scaled and segment progress is monotonic. |

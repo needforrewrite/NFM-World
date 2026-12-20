@@ -93,13 +93,14 @@ public sealed partial class ClassicAi
 
     private void ChooseWhomToAttack(BackendCar car)
     {
-        if (_driver.AttackTicks != 0)
-            return;
-
         if (EffectiveWasting)
         {
-            BackendCar? nearest = null;
-            var nearestDistance = fix64.MaxValue;
+            BackendCar? best = null;
+            var bestScore = double.MaxValue;
+            BackendCar? current = null;
+            var currentScore = double.MaxValue;
+            var nose = car.CarPhysics.NoseDirection;
+            var nl = Math.Sqrt((double)(nose.X * nose.X + nose.Z * nose.Z));
 
             for (var i = 0; i < Players.Count; i++)
             {
@@ -108,23 +109,38 @@ public sealed partial class ClassicAi
                 if (Players[i].IsFake || other.Wasted || other.HasLeftRace)
                     continue;
 
-                // Mixed races: hunt the leader, who is the car racing for the win.
-                var distance = WastingMode
-                    ? DistanceSquared10(car.Position.X, car.Position.Z, other.Position.X, other.Position.Z)
-                    : (fix64)other.Placement * (fix64)1_000_000_000;
+                var dx = (double)(other.Position.X - car.Position.X);
+                var dz = (double)(other.Position.Z - car.Position.Z);
+                var dist = Math.Sqrt(dx * dx + dz * dz);
+                var ahead = 0.0;
+                if (nl > 1e-6 && dist > 1e-6)
+                    ahead = ((double)nose.X * dx + (double)nose.Z * dz) / (nl * dist);
+                // Close cars beside us are rammable; only a far car behind gets deprioritized.
+                var bias = ahead >= 0.35 ? 0.85 : ahead >= -0.2 ? 1.0 : 1.6;
+                var score = dist * bias;
 
-                if (distance < nearestDistance)
+                if (score < bestScore)
                 {
-                    nearest = other;
-                    nearestDistance = distance;
+                    best = other;
+                    bestScore = score;
+                }
+
+                if (_driver.AttackTicks > 0 && other.CarPhysics.Im == _driver.AttackedCar)
+                {
+                    current = other;
+                    currentScore = score;
                 }
             }
 
-            if (nearest is not null)
-                StartAttack(car, nearest);
+            // Keep the chosen target unless another car became clearly easier to ram.
+            if (best is not null && (current is null || bestScore < currentScore * 0.65))
+                StartAttack(car, best);
 
             return;
         }
+
+        if (_driver.AttackTicks != 0)
+            return;
 
         for (var i = 0; i < Players.Count; i++)
         {

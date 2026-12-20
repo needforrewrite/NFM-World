@@ -20,7 +20,8 @@ public readonly record struct NavigationIntent(
     int AttackSlot,
     int RepairPriority,
     bool SeekPower,
-    bool AllowStunt
+    bool AllowStunt,
+    bool Patrol = false
 );
 
 [PluginVisible(Visible.IncludingAllMembersOfType)]

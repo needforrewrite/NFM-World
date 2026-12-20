@@ -50,6 +50,17 @@ public sealed class StageNavigation
     internal NavigationRegions Regions => _regions ??= new NavigationRegions(this);
     public bool PrepareStarted { get; private set; }
     public bool PreparationComplete => !PrepareStarted || _pending.Count == 0;
+    internal List<(fix64 X, fix64 Y, fix64 Z)>[]? GateRoutes { get; private set; }
+
+    /// <summary>Per gate, the authored segments kept as straight lines because the ground search could not link them (jumps).</summary>
+    internal List<GateRouteGap>[]? GateRouteGaps { get; private set; }
+
+    internal readonly record struct GateRouteGap(AiNodeKind From, AiNodeKind To, fix64 Ax, fix64 Az, fix64 Bx, fix64 Bz)
+    {
+        public double Length => RouteDist(Ax, Az, Bx, Bz);
+    }
+
+    private bool _gateRoutesBuilding;
     public static bool IsMeasured(BackendCar car) => NavigationProbe.IsMeasured(car);
 
     public static void WarmProfile(BackendCar car) => NavigationProbe.ProfileFor(car);
@@ -270,6 +281,8 @@ public sealed class StageNavigation
         _pendingSet.Clear();
         _regions?.Clear();
         AirCache.Clear();
+        GateRoutes = null;
+        GateRouteGaps = null;
         Revision++;
     }
 
@@ -706,6 +719,9 @@ public sealed class StageNavigation
             GetSupports(cell.Cx, cell.Cz);
             built++;
         }
+
+        if (PrepareStarted && PreparationComplete && GateRoutes is null && !_gateRoutesBuilding)
+            BuildGateRoutes();
     }
 
     internal List<NavigationDriver.LaunchCandidate> ComputeLaunchCandidates()
@@ -911,10 +927,61 @@ public sealed class StageNavigation
         return false;
     }
 
-    private string CacheKey() => $"{MinX},{MaxX},{MinZ},{MaxZ},{_stage.Pieces.Count}";
+    // Bump when the support probe or gate-route build changes what a cache would contain.
+    private const int CacheFormat = 2;
+
+    // Covers everything the map and the gate routes are derived from: piece placements, AI nodes, checkpoints and laps.
+    private string CacheKey()
+    {
+        var h = 14695981039346656037UL;
+
+        void Mix(long v)
+        {
+            for (var b = 0; b < 8; b++)
+            {
+                h ^= (byte)(v >> (b * 8));
+                h *= 1099511628211UL;
+            }
+        }
+
+        void MixFix(fix64 v) => Mix(BitConverter.DoubleToInt64Bits((double)v));
+
+        void MixObject(BackendGameObject o)
+        {
+            MixFix(o.Position.X);
+            MixFix(o.Position.Y);
+            MixFix(o.Position.Z);
+            MixFix(o.Rotation.Yaw.Degrees);
+            MixFix(o.Rotation.Pitch.Degrees);
+            MixFix(o.Rotation.Roll.Degrees);
+
+            if (o is StageObject so)
+            {
+                Mix((int)so.Kind);
+                foreach (var c in so.FileName ?? "")
+                    Mix(c);
+            }
+        }
+
+        foreach (var p in _stage.Pieces)
+            MixObject(p);
+        Mix(-1);
+        foreach (var n in _stage.Nodes)
+            MixObject(n);
+        Mix(-2);
+        foreach (var c in _stage.Checkpoints)
+            MixObject(c);
+        Mix(_stage.Nlaps);
+
+        return $"{CacheFormat}|{MinX},{MaxX},{MinZ},{MaxZ}|{_stage.Pieces.Count},{_stage.Nodes.Count},{_stage.Checkpoints.Count}|{h:x16}";
+    }
 
     public NavCacheData? ExportCache()
     {
+        // The route search probes cells of its own, so it runs before the cells are copied.
+        if (GateRoutes is null && PreparationComplete)
+            BuildGateRoutes();
+
         if (_cells.Count > 250000)
             return null;
         var data = new NavCacheData { Key = CacheKey() };
@@ -930,6 +997,24 @@ public sealed class StageNavigation
                     }
                 );
             data.Cells.Add(cell);
+        }
+
+        if (GateRoutes is not null && GateRouteGaps is not null)
+        {
+            for (var g = 0; g < GateRoutes.Length; g++)
+            {
+                var entry = new NavCacheGateRoute();
+                foreach (var p in GateRoutes[g])
+                    entry.Points.Add(new NavCachePoint { X = p.X, Y = p.Y, Z = p.Z });
+                foreach (var gap in GateRouteGaps[g])
+                    entry.Gaps.Add(
+                        new NavCacheGap
+                        {
+                            From = (int)gap.From, To = (int)gap.To, Ax = gap.Ax, Az = gap.Az, Bx = gap.Bx, Bz = gap.Bz
+                        }
+                    );
+                data.GateRoutes.Add(entry);
+            }
         }
 
         if (LaunchCandidates is not null)
@@ -964,6 +1049,14 @@ public sealed class StageNavigation
             }
 
             Interlocked.Add(ref _cellsBuilt, data.Cells.Count);
+
+            if (data.GateRoutes.Count > 0 && data.GateRoutes.Count == _stage.Checkpoints.Count)
+            {
+                GateRoutes = data.GateRoutes.ConvertAll(r => r.Points.ConvertAll(p => (p.X, p.Y, p.Z))).ToArray();
+                GateRouteGaps = data.GateRoutes.ConvertAll(
+                    r => r.Gaps.ConvertAll(x => new GateRouteGap((AiNodeKind)x.From, (AiNodeKind)x.To, x.Ax, x.Az, x.Bx, x.Bz))
+                ).ToArray();
+            }
 
             if (data.Launches.Count > 0)
             {
@@ -1025,6 +1118,474 @@ public sealed class StageNavigation
         var guard = 0;
         while (!PreparationComplete && guard++ < 200000)
             AdvanceWork(int.MaxValue);
+        if (GateRoutes is null && !_gateRoutesBuilding)
+            BuildGateRoutes();
         ComputeLaunchCandidates();
+    }
+
+    private void BuildGateRoutes()
+    {
+        _gateRoutesBuilding = true;
+
+        try
+        {
+            var gates = _stage.Checkpoints;
+            var nodes = _stage.Nodes;
+            var nodeWalks = TryBuildNodeGateRoutes();
+            var routes = new List<(fix64 X, fix64 Y, fix64 Z)>[gates.Count];
+            var gaps = new List<GateRouteGap>[gates.Count];
+
+            for (var g = 0; g < gates.Count; g++)
+            {
+                routes[g] = [];
+                gaps[g] = [];
+            }
+
+            if (nodeWalks is not null)
+            {
+                for (var g = 0; g < gates.Count; g++)
+                {
+                    if (nodeWalks[g] is { } walk)
+                    {
+                        routes[g] = RefineNodeWalk(nodes, walk, gaps[g]);
+
+                        continue;
+                    }
+
+                    var prev = gates[(g - 1 + gates.Count) % gates.Count];
+                    var goal = gates[g];
+                    routes[g] = FindGateRoute(
+                        prev.Position.X,
+                        prev.Position.Z,
+                        prev.Position.Y,
+                        goal.Position.X,
+                        goal.Position.Z,
+                        goal.Position.Y,
+                        null
+                    );
+                }
+            }
+
+            GateRouteGaps = gaps;
+            GateRoutes = routes;
+        }
+        finally
+        {
+            _gateRoutesBuilding = false;
+        }
+    }
+
+    // Each authored segment is searched on its own, so a jump only costs its own straight line.
+    private List<(fix64 X, fix64 Y, fix64 Z)> RefineNodeWalk(
+        UnlimitedArray<StageObject> nodes,
+        List<int> walk,
+        List<GateRouteGap> gaps
+    )
+    {
+        var route = new List<(fix64 X, fix64 Y, fix64 Z)>();
+        var afterGap = true;
+
+        for (var i = 1; i < walk.Count; i++)
+        {
+            var a = nodes[walk[i - 1]];
+            var b = nodes[walk[i]];
+            var pa = (a.Position.X, a.Position.Y, a.Position.Z);
+            var pb = (b.Position.X, b.Position.Y, b.Position.Z);
+
+            if (RouteDist(pa.X, pa.Z, pb.X, pb.Z) <= CellSize * 3)
+                continue;
+            // Stock nodes sit at ground height even on decks, so heights come from the route itself;
+            // after a jump (or at the start) any height in the start cell may be the one the car lands on.
+            var startY = route.Count > 0 ? route[^1].Y : pa.Y;
+            // Checkpoints carry their real height; a long authored step is searched without the corridor.
+            var goalY = b.Kind == AiNodeKind.CheckPoint ? pb.Y : (fix64?)null;
+            var corridor = RouteDist(pa.X, pa.Z, pb.X, pb.Z) > MaxNodeStep ? null : BuildRouteCorridor([pa, pb]);
+            var seg = FindGateRoute(pa.X, pa.Z, startY, pb.X, pb.Z, goalY, corridor, afterGap);
+            // A detour can leave the authored corridor. Ramps, and gates raised above the start, are jumps and stay straight.
+            if (seg.Count < 2
+                && corridor is not null
+                && !IsJumpNode(a.Kind)
+                && !IsJumpNode(b.Kind)
+                && (goalY is not { } raised || (double)(startY - raised) <= 300))
+                seg = FindGateRoute(pa.X, pa.Z, startY, pb.X, pb.Z, goalY, null, afterGap, DetourExpansions);
+            afterGap = seg.Count < 2;
+
+            if (seg.Count < 2)
+            {
+                gaps.Add(new GateRouteGap(a.Kind, b.Kind, pa.X, pa.Z, pb.X, pb.Z));
+                seg = [pa, pb];
+            }
+
+            var skip = route.Count > 0 && RouteDist(route[^1].X, route[^1].Z, seg[0].X, seg[0].Z) < CellSize ? 1 : 0;
+            for (var k = skip; k < seg.Count; k++)
+                route.Add(seg[k]);
+        }
+
+        return route;
+    }
+
+    private static bool IsJumpNode(AiNodeKind kind) => kind is AiNodeKind.Ramp or AiNodeKind.Halfpipe or AiNodeKind.FixRamp;
+
+    private static HashSet<long> BuildRouteCorridor(List<(fix64 X, fix64 Y, fix64 Z)> route)
+    {
+        var cells = new HashSet<long>();
+
+        for (var i = 1; i < route.Count; i++)
+        {
+            var a = route[i - 1];
+            var b = route[i];
+            var dist = RouteDist(a.X, a.Z, b.X, b.Z);
+            var steps = Math.Max(1, (int)Math.Ceiling(dist / CellSize));
+
+            for (var s = 0; s <= steps; s++)
+            {
+                var t = (double)s / steps;
+                var cx = CellOf(a.X + (fix64)((double)(b.X - a.X) * t));
+                var cz = CellOf(a.Z + (fix64)((double)(b.Z - a.Z) * t));
+                for (var dx = -3; dx <= 3; dx++)
+                for (var dz = -3; dz <= 3; dz++)
+                    cells.Add(CellKey(cx + dx, cz + dz));
+            }
+        }
+
+        return cells;
+    }
+
+    private List<int> ?[]? TryBuildNodeGateRoutes()
+    {
+        var gates = _stage.Checkpoints;
+        var nodes = _stage.Nodes;
+
+        if (gates.Count == 0 || nodes.Count == 0)
+            return null;
+        var cpIdx = new List<int>();
+        for (var i = 0; i < nodes.Count; i++)
+            if (nodes[i].Kind == AiNodeKind.CheckPoint)
+                cpIdx.Add(i);
+
+        if (cpIdx.Count != gates.Count)
+            return null;
+
+        for (var k = 0; k < cpIdx.Count; k++)
+        {
+            var n = nodes[cpIdx[k]];
+
+            if (RouteDist(n.Position.X, n.Position.Z, gates[k].Position.X, gates[k].Position.Z) > 200)
+                return null;
+        }
+
+        var routes = new List<int> ?[gates.Count];
+
+        for (var k = 0; k < cpIdx.Count; k++)
+        {
+            // A single lap never drives from the last gate back to the first; gate 0 is reached from the grid.
+            var from = k == 0 && _stage.Nlaps <= 1 ? 0 : cpIdx[(k - 1 + cpIdx.Count) % cpIdx.Count];
+            routes[k] = from == cpIdx[k] ? null : NodeWalk(nodes, from, cpIdx[k]);
+        }
+
+        return routes;
+    }
+
+    private static List<int>? NodeWalk(UnlimitedArray<StageObject> nodes, int start, int end)
+    {
+        {
+            var route = new List<int> { start };
+            var i = start;
+            var walked = 0;
+
+            while (i != end && walked <= nodes.Count)
+            {
+                i = (i + 1) % nodes.Count;
+                walked++;
+
+                if (i == end)
+                    break;
+                var n = nodes[i];
+
+                if (n.Kind == AiNodeKind.FixHoop)
+                    continue;
+
+                if (n.Kind == AiNodeKind.FixRoadStart)
+                {
+                    // Skip the repair branch up to its FixRoadEnd; a start with no end before the gate is just dropped.
+                    var j = (i + 1) % nodes.Count;
+                    var skipped = 0;
+                    while (j != end
+                           && j != start
+                           && skipped++ <= nodes.Count
+                           && nodes[j].Kind is not (AiNodeKind
+                               .FixRoadEnd or AiNodeKind.FixRoadStart))
+                        j = (j + 1) % nodes.Count;
+                    if (nodes[j].Kind == AiNodeKind.FixRoadEnd)
+                        i = j;
+
+                    continue;
+                }
+
+                route.Add(i);
+            }
+
+            route.Add(end);
+
+            return route.Count < 2 ? null : route;
+        }
+    }
+
+    private readonly record struct RouteKey(int Cx, int Cz, int Yq);
+
+    // Authored steps longer than this are not followed as a corridor.
+    private const double MaxNodeStep = 30000;
+
+    // Search budget for leaving a segment's corridor around an obstacle.
+    private const int DetourExpansions = 100000;
+
+    private static double RouteDist(fix64 ax, fix64 az, fix64 bx, fix64 bz)
+    {
+        var dx = (double)(ax - bx);
+        var dz = (double)(az - bz);
+
+        return Math.Sqrt(dx * dx + dz * dz);
+    }
+
+    private List<(fix64 X, fix64 Y, fix64 Z)> FindGateRoute(
+        fix64 sx,
+        fix64 sz,
+        fix64 sy,
+        fix64 gx,
+        fix64 gz,
+        fix64? gy,
+        HashSet<long>? corridor,
+        bool anyStartHeight = false,
+        int maxExpansions = 250000
+    )
+    {
+        var result = new List<(fix64 X, fix64 Y, fix64 Z)>();
+        var scx = CellOf(sx);
+        var scz = CellOf(sz);
+        var gcx = CellOf(gx);
+        var gcz = CellOf(gz);
+        var supCache = new Dictionary<long, List<NavSupport>>();
+
+        List<NavSupport> Supports(int cx, int cz)
+        {
+            var key = CellKey(cx, cz);
+
+            if (!supCache.TryGetValue(key, out var list))
+            {
+                list = GetSupports(cx, cz);
+                supCache[key] = list;
+            }
+
+            return list;
+        }
+
+        NavSupport? PickSupport(int cx, int cz, fix64 y, fix64 tol)
+        {
+            NavSupport? best = null;
+            NavSupport? owned = null;
+            var bestD = fix64.MaxValue;
+            var ownedD = fix64.MaxValue;
+
+            foreach (var s in Supports(cx, cz))
+            {
+                if (s.Blocked)
+                    continue;
+                var d = fix64.Abs(s.Y - y);
+
+                if (d > tol)
+                    continue;
+
+                if (s.OwnerIndex >= 0 && d < ownedD)
+                {
+                    owned = s;
+                    ownedD = d;
+                }
+
+                if (d < bestD)
+                {
+                    best = s;
+                    bestD = d;
+                }
+            }
+
+            return owned ?? best;
+        }
+
+        var startSup = PickSupport(scx, scz, sy, 700);
+        // A node on a wall edge or a deck lip: first try further along the segment, then the nearest usable support around it.
+        var segLen = RouteDist(sx, sz, gx, gz);
+
+        for (var along = 100.0; startSup is null && along <= Math.Min(800.0, segLen / 2); along += 100.0)
+        {
+            var t = along / segLen;
+            var acx = CellOf(sx + (fix64)((double)(gx - sx) * t));
+            var acz = CellOf(sz + (fix64)((double)(gz - sz) * t));
+            startSup = PickSupport(acx, acz, sy, 700);
+            if (startSup is not null)
+                (scx, scz) = (acx, acz);
+        }
+
+        for (var r = 1; startSup is null && r <= 3; r++)
+        {
+            var bestD = double.MaxValue;
+            var (bcx, bcz) = (scx, scz);
+
+            for (var dx = -r; dx <= r; dx++)
+
+            for (var dz = -r; dz <= r; dz++)
+            {
+                if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r)
+                    continue;
+
+                foreach (var s in Supports(scx + dx, scz + dz))
+                {
+                    if (s.Blocked)
+                        continue;
+                    var d = Math.Abs((double)(s.Y - sy));
+
+                    if (d < bestD)
+                    {
+                        bestD = d;
+                        startSup = s;
+                        (bcx, bcz) = (scx + dx, scz + dz);
+                    }
+                }
+            }
+
+            (scx, scz) = (bcx, bcz);
+        }
+
+        if (startSup is null)
+            return result;
+        bool NearY(int cx, int cz, fix64 y, fix64 tol) => PickSupport(cx, cz, y, tol) is not null;
+        var gs = new Dictionary<RouteKey, double>();
+        var came = new Dictionary<RouteKey, RouteKey>();
+        var open = new PriorityQueue<RouteKey, double>();
+        // Without a corridor most of the way may be off-road ground (21x cost); a road-scaled heuristic floods the budget.
+        var hWeight = corridor is null ? 21.0 : 1.8;
+        double H(int cx, int cz) => RouteDist(CellCenter(cx), CellCenter(cz), gx, gz) * hWeight;
+
+        void Seed(NavSupport s)
+        {
+            var key = new RouteKey(scx, scz, (int)(s.Y / 50));
+            if (gs.TryAdd(key, 0))
+                open.Enqueue(key, H(scx, scz));
+        }
+
+        Seed(startSup.Value);
+        if (anyStartHeight)
+            foreach (var s in Supports(scx, scz))
+                if (!s.Blocked)
+                    Seed(s);
+        RouteKey? found = null;
+        var expansions = 0;
+        const double goalTol = 500;
+
+        while (open.Count > 0 && expansions < maxExpansions)
+        {
+            if (!open.TryDequeue(out var cur, out var curP) || !gs.TryGetValue(cur, out var curG))
+                continue;
+            if (curP > curG + H(cur.Cx, cur.Cz) + 0.01)
+                continue;
+            expansions++;
+            var curX = CellCenter(cur.Cx);
+            var curZ = CellCenter(cur.Cz);
+            var curY = cur.Yq * 50;
+
+            if (RouteDist(curX, curZ, gx, gz) <= goalTol && (gy is not { } goalY || Math.Abs((double)(curY - goalY)) <= 700))
+            {
+                found = cur;
+
+                break;
+            }
+
+            var curOwner = -999;
+
+            foreach (var cs in Supports(cur.Cx, cur.Cz))
+
+                if (!cs.Blocked && (int)(cs.Y / 50) == cur.Yq)
+                {
+                    curOwner = cs.OwnerIndex;
+
+                    break;
+                }
+
+            for (var dx = -1; dx <= 1; dx++)
+
+            for (var dz = -1; dz <= 1; dz++)
+            {
+                if (dx == 0 && dz == 0)
+                    continue;
+                var ncx = cur.Cx + dx;
+                var ncz = cur.Cz + dz;
+
+                if (corridor is not null && !corridor.Contains(CellKey(ncx, ncz)))
+                    continue;
+                if (dx != 0 && dz != 0 && (!NearY(cur.Cx + dx, cur.Cz, curY, 420) || !NearY(cur.Cx, cur.Cz + dz, curY, 420)))
+                    continue;
+
+                foreach (var ns in Supports(ncx, ncz))
+                {
+                    if (ns.Blocked)
+                        continue;
+                    // Y grows downward: driving off an edge onto lower ground is always possible.
+                    var drop = (double)(ns.Y - curY) > 300 && (double)(ns.Y - curY) <= 3000;
+
+                    if (!drop && fix64.Abs(ns.Y - curY) > 300)
+                        continue;
+                    if (!drop
+                        && ns.OwnerIndex != curOwner
+                        && !StepClear(curX, curZ, curY, CellCenter(ncx), CellCenter(ncz), ns.Y))
+                        continue;
+                    var nKey = new RouteKey(ncx, ncz, (int)(ns.Y / 50));
+                    var stepLen = dx != 0 && dz != 0 ? 141.4 : 100.0;
+                    var slope = (double)fix64.Abs(ns.Y - curY);
+                    var slopeCost = slope > 250 ? 1.0 + (slope / 250.0) * (slope / 250.0) * 0.6 : 1.0 + slope / 2000.0;
+                    var ng = curG + stepLen * (1.0 + ns.HazardPerSec / 100.0) * slopeCost / Math.Max((double)ns.Grip, 0.05);
+                    if (ns.OwnerIndex < 0)
+                        ng += stepLen * 20.0;
+                    if (drop)
+                        ng += stepLen * 30.0;
+
+                    if (gs.TryGetValue(nKey, out var old) && old <= ng)
+                        continue;
+                    gs[nKey] = ng;
+                    came[nKey] = cur;
+                    open.Enqueue(nKey, ng + H(ncx, ncz));
+                }
+            }
+        }
+
+        if (found is null)
+            return result;
+        var path = new List<RouteKey>();
+        var node = found.Value;
+        path.Add(node);
+
+        while (came.TryGetValue(node, out var prev))
+        {
+            node = prev;
+            path.Add(node);
+        }
+
+        path.Reverse();
+
+        for (var i = 0; i < path.Count; i++)
+        {
+            if (i > 0 && i < path.Count - 1)
+            {
+                var a = path[i - 1];
+                var b = path[i];
+                var c = path[i + 1];
+
+                if (b.Cx - a.Cx == c.Cx - b.Cx && b.Cz - a.Cz == c.Cz - b.Cz && b.Yq - a.Yq == c.Yq - b.Yq)
+                    continue;
+            }
+
+            var n = path[i];
+            result.Add((CellCenter(n.Cx), n.Yq * 50, CellCenter(n.Cz)));
+        }
+
+        return result;
     }
 }
