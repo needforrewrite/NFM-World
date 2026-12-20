@@ -947,6 +947,25 @@ public sealed class NavigationDriver
 
         var goalChanged = ChooseGoal(players, intent, car);
 
+        if (_goalKind == GoalKind.Gate && !intent.Wasting && grounded && !_recoverActive)
+        {
+            if (_climbGate != _goalIndex || _climbRevision != Nav.Revision)
+                FindClimb();
+
+            if (_climbLength > 0)
+            {
+                var x = (double)(_goalX - car.Position.X);
+                var z = (double)(_goalZ - car.Position.Z);
+                var along = x * _climbX + z * _climbZ;
+
+                if (along > 0
+                    && along < _climbLength + 1500
+                    && Math.Abs(x * _climbZ - z * _climbX) < 2500
+                    && (along > _climbFoot - 1500 || World.Ground - ApproxPosSpaceY(car) > 200))
+                    return LaneDrive(car, _goalX, _goalZ, _climbX, _climbZ, 145, NavigationStatus.Driving, _gateMissed, false);
+            }
+        }
+
         if (car.CurrentCheckpoint != _buildingGate || car.TotalCheckpoint != _buildingTotal)
         {
             _buildingGate = car.CurrentCheckpoint;
@@ -1759,6 +1778,47 @@ public sealed class NavigationDriver
         _status = status;
 
         return new NavigationDecision(sp < desired, brake, left, right, handb, status, false, false, gateMissed, hasPower);
+    }
+
+    private int _climbGate = -1;
+    private long _climbRevision = -1;
+    private double _climbX, _climbZ, _climbLength, _climbFoot;
+
+    // Trace backwards from the deck so a road underneath cannot steal the approach.
+    private void FindClimb()
+    {
+        _climbGate = _goalIndex;
+        _climbRevision = Nav.Revision;
+        _climbLength = 0;
+
+        if (World.Ground - _goalY < 1200 || _stage.Checkpoints.Count < 2)
+            return;
+        var prev = _stage.Checkpoints[(_goalIndex + _stage.Checkpoints.Count - 1) % _stage.Checkpoints.Count].Position;
+        var length = DistXZ(prev.X, prev.Z, _goalX, _goalZ);
+
+        if (length is < 3000 or > 60000 || fix64.Abs(prev.Y - World.Ground) > 400)
+            return;
+        _climbX = (double)(_goalX - prev.X) / length;
+        _climbZ = (double)(_goalZ - prev.Z) / length;
+        var y = _goalY;
+
+        for (var d = 0; d < length; d += StageNavigation.CellSize)
+        {
+            if (!Nav.TryGetSupportNear(_goalX - (fix64)(_climbX * d), _goalZ - (fix64)(_climbZ * d), y, out var s)
+                || fix64.Abs(s.Y - y) > (d == 0 ? 500 : 150)
+                || s.HazardPerSec > 0
+                || s.Bumpy)
+                return;
+            y = s.Y;
+
+            if (fix64.Abs(y - World.Ground) < 100)
+            {
+                _climbFoot = d;
+                _climbLength = length;
+
+                return;
+            }
+        }
     }
 
     private NavigationDecision LaneDrive(

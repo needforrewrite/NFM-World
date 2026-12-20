@@ -16,7 +16,7 @@ public class NavigationBenchmarkTests
     [
         "nfm1/1_introductory", "nfm1/2_contrary", "nfm1/4_grapefruit", "nfm1/8_radical",
         "nfm2/1_introductory", "nfm2/2_letthedream", "nfm2/3_arrested", "nfm2/6_stretch",
-        "nfm2/10_ghosts", "nfm2/14_gunrun", "nfm2/16_4dv", "mp/evil_clown"
+        "nfm2/10_ghosts", "nfm2/14_gunrun", "nfm2/16_4dv", "mp/evil_clown", "mp/fair_ground"
     ];
 
     private static readonly string[] RacingCars = ["radicalone"];
@@ -170,7 +170,7 @@ public class NavigationBenchmarkTests
 
             foreach (var mode in modes)
             {
-                var longRace = mode == "racing" && stageId == "nfm2/16_4dv";
+                var longRace = mode == "racing" && stageId is "nfm2/16_4dv" or "mp/fair_ground";
                 var result = RunBenchmark(
                     plugin,
                     stageId,

@@ -709,6 +709,9 @@ from `PhysicsController.GameTick`. Two ship:
   gate 6 steered for a lane pointing away from gate 7 and hit the north wall at full speed. Corner braking
   also skipped every corner on a route to an elevated gate; now only the climb is exempt. The car then
   turns onto the straight.
+- **Elevated roads** — Classic traces the road backwards from a high checkpoint to distinguish a
+  continuous climb from a jump. It lines up before the slope and holds a steady speed on the climb.
+  Fair Ground's four laps get the same 36,000-tick benchmark limit as 4DV.
 - **Aircheck preparation** — PvP starts simulating launch lanes during the countdown, sharing a
   256-step budget across bot models. Unfinished work continues at 32 steps per race tick. All
   lanes get a full-power trial before lower power bands. Results live in the stage's `AirCache`,
