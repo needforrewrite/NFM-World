@@ -46,9 +46,10 @@ public sealed partial class ClassicAi
         var canAirStunt = car.Stats.Airs >= (fix64)0.5;
         var raceRule = _driver.ForceStunt || !EffectiveWasting;
         var airTicks = PredictAirTicks(mad.SummedWheelVelocity.Y);
-        // Power caps at 98, so a stunt at full power earns nothing and only risks the landing. Navigation forces a
-        // stunt on most racer jumps, so this applies to forced ones too.
-        var worthIt = mad.Power < (fix64)95;
+        // Overflowing 98 stops the drain for ~300 ticks (~600 past +150), so a stunt at full power still pays
+        // on a lap with an aircheck, which needs the speed; elsewhere it only risks the landing.
+        // A jump the probe validated to a gate is flown without one, as the probe flew it.
+        var worthIt = !_navDriver.FlyingValidatedJump && (mad.Power < (fix64)95 || _navDriver.LapHasAircheck);
         var kind = !worthIt ? StuntKind.None : raceRule ? PickStunt(airTicks) : StuntKind.Flip;
         var canStunt = canAirStunt
                        && kind != StuntKind.None

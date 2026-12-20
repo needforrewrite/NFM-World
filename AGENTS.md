@@ -649,7 +649,10 @@ from `PhysicsController.GameTick`. Two ship:
   does not straighten pitch against a flip coasting home (`FlipCoastsHome`). Airtime is predicted as
   `11 + 0.235 * -SummedWheelVelocity.Y` ticks: a flip needs 95 (finishes 95%+ from 90), a tabletop 60 (roll to ~175
   — the peak is `rolled + rate^2/(8*Airs)` while pressing back — then back to level; pays 30), and shorter jumps get no
-  stunt. No stunt above 95 power: it earns nothing, and navigation forces one on most racer jumps. A finished
+  stunt. A stunt that overflows 98 sets `_xtpower`, which stops the drain for 100 original ticks (~300 at
+  63 tps; 200 past +150), so on a lap with an aircheck (`NavigationDriver.LapHasAircheck`) Classic stunts
+  at any power; elsewhere it still skips stunts at 95+. A jump the probe validated to a gate
+  (`FlyingValidatedJump`) is flown without one, as the probe flew it. A finished
   tabletop skips roll straightening, which otherwise rolls on to the next upright at 360. Racing capsizes fell from
   579 to 193 (41% → 17%) over four lineups for about the same power; gates and finishes were 478/27 against 491/31, mixed
   per stage. Holding up+down (AB: no pitch, Down lifts by Airc a tick) through a tabletop extended air by ~20 ticks and
@@ -683,12 +686,27 @@ from `PhysicsController.GameTick`. Two ship:
   (101 vs 119 gates) did worse. Single races swing that much on their own; treat it as a lean, not a proof.
 - **Low power at airchecks** — the remaining Evil Clown misses are power, not air control. Top speed
   scales with `0.5 + power/196`, so Lead Oxide needs ~75 power to reach its 252 entry, and Formula 7
-  only ever validates the reverse ramp. Power drains ~0.035 a tick; the run-up gap jump pays a
+  only ever validates the reverse ramp. Power drains `P^3 / powerloss * stage powerloss` a tick on the
+  ground (none in the air or under `_xtpower`), so it falls fastest near full; the run-up gap jump pays a
   tabletop only to Airs 1.2+ cars (a 60-tick roll out and back cannot reach 135 at Airs 0.9–1.0).
-  Below that power the probe fails each 5-power bucket in turn (~430 ticks per probe) and recharge
+  Keeping power topped up on aircheck laps, plus releasing lift once above an owed air gate, raised the
+  eight-lineup Evil Clown race total from 122 to 142 gates (Lead Oxide + Max Revenge + Formula 7:
+  9 → 15; two Formula 7s: 9 → 23), the six-car aircheck test from 101 to 105, and Max Revenge + Audi
+  finished in 16040 against 19273. Stunting at full power everywhere cost the stock benchmark Radical
+  (DNF) and ~2700 ticks each on Gunrun and 4DV, hence the aircheck-lap limit; with it the stock times are
+  unchanged except Let the Dream (9982 against 9304). Below the power a jump needs, the probe fails each
+  5-power bucket in turn (~430 ticks per probe) and recharge
   picks short hops it cannot reach speed for. Tried and dropped: treating a failure at higher power as
   final (stranded Radical One at the first aircheck), skipping tabletops by Airs (cleared 44/70 in
-  the sweep against 57/70), and recharging off the failed ramp (never triggered).
+  the sweep against 57/70), recharging off the failed ramp (never triggered), aiming 30% into the
+  window (neutral), and making the approach race the cached gate route instead of a staging point or
+  launch hold while the probe runs (95 gates against 144). Those detours are real — after gate 6 the
+  hold point sends cars around the straight's gap at 145 — but following the cached route led into
+  new stalls at the turn onto the straight.
+- **Lift above an air gate** — boosted flights hold AB while an air gate is owed, but only while the car
+  is below the gate (`belowAirGate`). A Radical One whose angles had flipped after a capsize recovery
+  (`Pxy`≈180) left the reverse ramp at a validated 169 and, held in lift, passed 1300 over the gate and off
+  the deck, every lap, until its power ran out.
 - **Gate pace** — on flat approaches, bends under 90 degrees within one cell of the straight line
   do not trigger braking. Boosted run-ups respect the validated entry speed, and a new checkpoint
   clears the previous jump's cooldown. A crawling driver can recover after two slow 60-tick samples.

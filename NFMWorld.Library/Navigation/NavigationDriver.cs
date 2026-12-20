@@ -216,6 +216,27 @@ public sealed class NavigationDriver
         Nav.Snapshots.Remove(_slot);
     }
 
+    /// <summary>
+    /// The lap has a checkpoint hanging well above the ground, so speed (and the power behind it) decides
+    /// whether the car makes it. Power drains as its cube, so it has to be kept topped up the whole lap.
+    /// </summary>
+    [PluginVisible]
+    public bool LapHasAircheck
+    {
+        get
+        {
+            foreach (var gate in _stage.Checkpoints)
+                if (World.Ground - gate.Position.Y > 1200)
+                    return true;
+
+            return false;
+        }
+    }
+
+    /// <summary>The car is flying, or about to fly, a jump the probe validated to reach a gate.</summary>
+    [PluginVisible]
+    public bool FlyingValidatedJump => _jumpActive && _jumpValidated;
+
     [PluginVisible]
     public NavigationDecision Step(IReadOnlyList<ClientSidePlayer> players, NavigationIntent intent)
     {
@@ -468,9 +489,16 @@ public sealed class NavigationDriver
                                && _goalKind == GoalKind.Gate
                                && _goalY >= World.Ground - 100
                                && _jumpLanding.Y >= _jumpLip.Y;
+            // Y grows downward. Lift only while below the owed gate: held above it, Down carried a car
+            // that left Evil Clown's reverse ramp at a validated speed 1300 over the gate and off the deck.
+            var belowAirGate = airGate is not null && car.Position.Y > airGate.Position.Y - 300;
             var boostOn = airBoost
                           && !_jumpTouched
-                          && (airGate is not null || _jumpSustainBoost || ApproxPosSpaceY(car) > _jumpLanding.Y + 25);
+                          && (belowAirGate
+                              || (airGate is null && _jumpSustainBoost)
+                              || ApproxPosSpaceY(car)
+                              > _jumpLanding.Y
+                              + 25);
             var upAir = airBoost ? boostOn : _jumpActive;
             var handbAir = boostOn && intent.AllowStunt && mad.StuntState != 2;
 
