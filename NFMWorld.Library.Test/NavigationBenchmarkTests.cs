@@ -342,6 +342,19 @@ public class NavigationBenchmarkTests
         {
             started = game;
             game.Begin();
+
+            if (racing && stage.Checkpoints.Any(g => World.Ground - g.Position.Y > 1200))
+            {
+                stage.Navigation.WarmUpBlocking();
+                for (var remaining = 3 * NFMWorldLibrary.Gamemodes.DotNet.GamemodeUtils.CountdownInterval; remaining
+                     > 0; remaining--)
+                    game.GameTick();
+                Console
+                    .WriteLine(
+                        $"PREP {stageId} validated={stage.Navigation.AirCache.Values.Count(v => v.Success)} probes={stage.Navigation.AirCache.Count}"
+                    );
+            }
+
             var go = plugin.Assembly.GetExportedTypes().Single(t => t.Name == "CountdownGoEvent");
             game.OnServerEvent(TightPackSerializer.SerializeUntyped(go.BaseType!, Activator.CreateInstance(go)));
             var bots = new List<BackendCar>();

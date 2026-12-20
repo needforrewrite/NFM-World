@@ -1372,6 +1372,7 @@ public sealed class NavigationDriver
     private bool _launchHoldActive;
     private fix64 _launchHoldX, _launchHoldZ;
     private bool _joinPlanActive;
+    private bool _joinViaGateRoute;
     private int _joinPlanGate = -1, _joinPlanCkpt = -1;
     private (fix64 X, fix64 Y, fix64 Z) _joinPlanLip;
     private LaunchCandidate _joinPlanLand;
@@ -1901,6 +1902,35 @@ public sealed class NavigationDriver
         return true;
     }
 
+    private static double RoutePosition(List<(fix64 X, fix64 Y, fix64 Z)> route, fix64 x, fix64 z)
+    {
+        for (var i = 1; i < route.Count; i++)
+        {
+            var a = route[i - 1];
+            var sx = (double)(route[i].X - a.X);
+            var sz = (double)(route[i].Z - a.Z);
+            var len2 = sx * sx + sz * sz;
+            var t = len2 <= 0 ? 0 : Math.Clamp(((double)(x - a.X) * sx + (double)(z - a.Z) * sz) / len2, 0, 1);
+            var px = (double)a.X + sx * t - (double)x;
+            var pz = (double)a.Z + sz * t - (double)z;
+
+            if (px * px + pz * pz < 800 * 800)
+                return i - 1 + t;
+        }
+
+        return -1;
+    }
+
+    private bool RouteFollowsLaunch(AirLinkResult approach, LaunchCandidate lane)
+    {
+        if (_goalKind != GoalKind.Gate || Nav.GateRoutes is not { } routes || (uint)_goalIndex >= routes.Length)
+            return false;
+        var route = routes[_goalIndex];
+        var lead = RoutePosition(route, (fix64)approach.LeadX, (fix64)approach.LeadZ);
+
+        return lead >= 0 && RoutePosition(route, lane.Lip.X, lane.Lip.Z) > lead;
+    }
+
     private bool TryLaunchApproach(BackendCar car, NavigationIntent intent, out NavigationDecision decision)
     {
         decision = default;
@@ -1936,6 +1966,7 @@ public sealed class NavigationDriver
         {
             var livePower = (double)car.CarPhysics.Power;
             var bestGateD = double.MaxValue;
+            var onRoute = false;
             var candList = Nav.ComputeLaunchCandidates();
 
             foreach (var candLand in candList)
@@ -1946,7 +1977,7 @@ public sealed class NavigationDriver
                     continue;
                 var gateD = DistXZ(candLand.Point.X, candLand.Point.Z, _goalX, _goalZ);
 
-                if (gateD >= bestGateD)
+                if (onRoute && gateD >= bestGateD)
                     continue;
                 var dl = Math.Sqrt((double)candLand.DX * (double)candLand.DX + (double)candLand.DZ * (double)candLand.DZ);
 
@@ -1962,6 +1993,13 @@ public sealed class NavigationDriver
                     || !cj.HasApproach
                     || cj.Path.Count < 2)
                     continue;
+                // A slightly closer landing isn't worth driving past the gate and doubling back.
+                var aligned = RouteFollowsLaunch(cj, candLand)
+                              && (double)(candLip.X - car.Position.X) * dirX + (double)(candLip.Z - car.Position.Z) * dirZ > 0;
+
+                if (aligned == onRoute ? gateD >= bestGateD : !aligned)
+                    continue;
+                onRoute = aligned;
                 bestGateD = gateD;
                 bestLip = candLip;
                 bestLand = candLand;
@@ -2159,6 +2197,8 @@ public sealed class NavigationDriver
 
         if (bestRes is null)
             return false;
+        if (!frozen)
+            _joinViaGateRoute = RouteFollowsLaunch(bestRes, bestLand);
         _joinPlanActive = true;
         _joinPlanRes = bestRes;
         _joinPlanLip = bestLip;
@@ -2271,6 +2311,10 @@ public sealed class NavigationDriver
                                && remaining > 0
                                && latReady < Math.Min(remaining, joinCatch)
                                && hdgErr < 90;
+
+            // Follow the road across intervening gaps until the validated run-up starts.
+            if (_joinViaGateRoute && alongReady < -preDist)
+                return false;
 
             if (!enteringLane && (dPre > 3000 || alongReady > 6000))
             {
@@ -3588,16 +3632,25 @@ public sealed class NavigationDriver
         if (_goalKind != GoalKind.Gate)
             return true;
 
-        // A successful landing on another road does not make it an approach to this gate.
-        var bounds = _stage.Checkpoints[_goalIndex].OriginalPlacement.CustomTriggerBounds ?? StageTriggerBounds.CheckpointDefault;
-        var dx = (double)(_goalX - ramp.Lip.X);
-        var dz = (double)(_goalZ - ramp.Lip.Z);
+        return ServesGate(_stage, ramp, _goalIndex);
+    }
+
+    // A successful landing on another road does not make it an approach to this gate.
+    internal static bool ServesGate(BackendStage stage, LaunchCandidate ramp, int gateIndex)
+    {
+        var gate = stage.Checkpoints[gateIndex];
+
+        if (fix64.Abs(ramp.Point.Y - gate.Position.Y) > 2000)
+            return false;
+        var bounds = gate.OriginalPlacement.CustomTriggerBounds ?? StageTriggerBounds.CheckpointDefault;
+        var dx = (double)(gate.Position.X - ramp.Lip.X);
+        var dz = (double)(gate.Position.Z - ramp.Lip.Z);
         var along = dx * (double)ramp.DX + dz * (double)ramp.DZ;
         var lateral = dx * (double)ramp.DZ - dz * (double)ramp.DX;
 
         return along > 0
                && Math.Abs(lateral) <= bounds.Width * 0.5
-               && (ramp.Point.Y < ramp.Lip.Y || ramp.Point.Y <= _goalY + (fix64)bounds.HalfSize.Y);
+               && (ramp.Point.Y < ramp.Lip.Y || ramp.Point.Y <= gate.Position.Y + (fix64)bounds.HalfSize.Y);
     }
 
     private List<((fix64 X, fix64 Y, fix64 Z) Lip, LaunchCandidate Landing)> FindLaunchCandidates(
@@ -4042,7 +4095,9 @@ public sealed class NavigationDriver
 
     private bool TryUseCachedGateRoute(BackendCar car, NavigationIntent intent)
     {
-        if (_goalKind != GoalKind.Gate || _planToLip || intent.Wasting || _recoverActive || _jumpActive)
+        if (_goalKind != GoalKind.Gate || intent.Wasting || _recoverActive || _jumpActive)
+            return false;
+        if (_planToLip && (!_joinPlanActive || !_joinViaGateRoute || _joinPlanLip != _jumpLip))
             return false;
         var routes = Nav.GateRoutes;
 

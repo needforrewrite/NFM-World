@@ -345,6 +345,8 @@ public class PvpGamemode : PluginGamemode
         switch (_state)
         {
             case GamemodeState.Countdown:
+                if (_constraint.Racing)
+                    _physics.PrepareAirchecks();
                 _inner--;
                 HudState.CountdownTimer = _countdown;
 

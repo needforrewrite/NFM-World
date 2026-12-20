@@ -708,11 +708,13 @@ from `PhysicsController.GameTick`. Two ship:
   crossed, so the lane is flipped to face the gate from the car; without that, cars leaving Evil Clown's
   gate 6 steered for a lane pointing away from gate 7 and hit the north wall at full speed. Corner braking
   also skipped every corner on a route to an elevated gate; now only the climb is exempt. The car then
-  turns onto the straight. Racing the cached route to the second aircheck ramp still loses: over sixteen
-  Evil Clown lineups it scored 244 gates against 307. Cars reach the ramp while the probe is still
-  validating (it restarts for each 5-power bucket as power drains), orbit the launch hold point, and cars
-  that arrive under the power the jump needs have nothing to do but recharge. Not kept. The lane fix alone
-  scored 295 against 307 with finishers ~2700 ticks faster in total, which is within these races' spread.
+  turns onto the straight.
+- **Aircheck preparation** — PvP starts simulating launch lanes during the countdown, sharing a
+  256-step budget across bot models. Unfinished work continues at 32 steps per race tick. All
+  lanes get a full-power trial before lower power bands. Results live in the stage's `AirCache`,
+  not the radpack: launch speeds and trajectories depend on the cars in the roster. Classic follows
+  the cached gate route when it passes the validated run-up and lip in that order; otherwise it stages
+  for the approach as before.
 - **Lift above an air gate** — boosted flights hold AB while an air gate is owed, but only while the car
   is below the gate (`belowAirGate`). A Radical One whose angles had flipped after a capsize recovery
   (`Pxy`≈180) left the reverse ramp at a validated 169 and, held in lift, passed 1300 over the gate and off
