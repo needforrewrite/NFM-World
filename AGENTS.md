@@ -666,6 +666,14 @@ from `PhysicsController.GameTick`. Two ship:
 - **Road loops** — cached routes can cut a long out-and-back between nearby roads over clear,
   flat ground without skipping a ramp or checkpoint (cache format 5). The 4DV racing benchmark
   allows 36,000 ticks for its two laps; `NFMW_BENCH_TICKS` still overrides the limit.
+- **Launch steering** — the wheel moves 2 degrees a press, and on a ramp face every swing back scrubs
+  ~25 speed. The old launch steering chased errors of 0.25 degrees, alternating left/right each tick,
+  so centred cars took Evil Clown's second aircheck at 85–150 instead of the probe's validated 200+.
+  A car on the launch ramp within its radius of the lane does not steer at all (`OnLaunchRamp`); the
+  flat run-up keeps its fine corrections, which cost nothing there and hold the lane. Takeoffs rose to
+  190–253; in the six-car aircheck test first tries went 14/18 → 22/26, attempts per second-aircheck
+  run 2.8 → 1.5, and gates in 24000 ticks 71 → 119. The remaining misses clip the net 5000 past that
+  ramp: its top bar is ~2300 up and AB peaks low-Airc cars at ~2400–2600.
 - **Gate pace** — on flat approaches, bends under 90 degrees within one cell of the straight line
   do not trigger braking. Boosted run-ups respect the validated top entry speed, and a new checkpoint
   clears the previous jump's cooldown. A crawling driver can recover after two slow 60-tick samples.

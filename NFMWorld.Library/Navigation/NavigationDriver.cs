@@ -1753,17 +1753,36 @@ public sealed class NavigationDriver
         var aim = Math.Atan2(aimZ - (double)car.Position.Z, aimX - (double)car.Position.X) * 180 / Math.PI - 90;
         var off = AngleDiff(HeadingDeg(car), aim);
         var maxWheel = Math.Max(1.0, (double)car.Stats.TurnRadius);
-        var wantWheel = Math.Clamp(off * 0.9, -maxWheel, maxWheel);
-        var wheel = (double)car.TurningWheelAngle.Xz.Degrees;
-        var steerDelta = wantWheel - wheel;
-        var left = steerDelta > 0.25;
-        var right = steerDelta < -0.25;
+        var steerDelta = Math.Clamp(off * 0.9, -maxWheel, maxWheel) - (double)car.TurningWheelAngle.Xz.Degrees;
+        var onRamp = OnLaunchRamp(car);
+        var left = !onRamp && steerDelta > 0.25;
+        var right = !onRamp && steerDelta < -0.25;
         var handb = Math.Abs(off) > 55 && sp > 12;
         var brake = sp > targetSpeed * 1.12 && sp > 2;
         _targetSpeedNow = targetSpeed;
         _status = status;
 
         return new NavigationDecision(sp < targetSpeed, brake, left, right, handb, status, false, false, gateMissed, hasPower);
+    }
+
+    // Steering on a ramp face scrubs ~25 speed each time the wheel moves back, so a lined-up car leaves it alone.
+    private bool OnLaunchRamp(BackendCar car)
+    {
+        if (!_jumpActive || !_planToLip)
+            return false;
+        var dl = Math.Sqrt(
+            (double)_jumpCandidate.DX * (double)_jumpCandidate.DX + (double)_jumpCandidate.DZ * (double)_jumpCandidate.DZ
+        );
+
+        if (dl < 1e-6)
+            return false;
+        var lateral = ((double)(car.Position.X - _jumpLip.X) * (double)_jumpCandidate.DZ
+                       - (double)(car.Position.Z - _jumpLip.Z) * (double)_jumpCandidate.DX)
+                      / dl;
+
+        return Math.Abs(lateral) < (double)car.MaxRadius
+               && Nav.TryGetSupportNear(car.Position.X, car.Position.Z, ApproxPosSpaceY(car), out var support)
+               && support.OwnerIndex == _jumpCandidate.OwnerIndex;
     }
 
     private NavigationDecision? StopAtPoint(
@@ -2387,12 +2406,12 @@ public sealed class NavigationDriver
 
         if (!flying && alongNow < 0)
         {
-            var aim = AimDegTo(car, tgt.X, tgt.Z);
-            var wheel = (double)car.TurningWheelAngle.Xz.Degrees;
-            var correction = AngleDiff(HeadingDeg(car), aim);
+            var correction = AngleDiff(HeadingDeg(car), AimDegTo(car, tgt.X, tgt.Z));
             var desiredWheel = Math.Clamp(correction, -(double)car.Stats.TurnRadius, (double)car.Stats.TurnRadius);
-            ctl.Left = desiredWheel - wheel > 0.25;
-            ctl.Right = desiredWheel - wheel < -0.25;
+            var wheel = (double)car.TurningWheelAngle.Xz.Degrees;
+            var onRamp = OnLaunchRamp(car);
+            ctl.Left = !onRamp && desiredWheel - wheel > 0.25;
+            ctl.Right = !onRamp && desiredWheel - wheel < -0.25;
         }
 
         _targetSpeedNow = want;
