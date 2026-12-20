@@ -13,6 +13,8 @@ public sealed partial class ClassicAi
     private static readonly fix64 WastingPowerHigh = (fix64)90;
 
     private bool? _wasting;
+    private bool? _racingOnly;
+    private bool RacingOnly => _racingOnly ??= GamemodeId == "nfmm/pvp" && !RaceConstraint.From(GamemodeConfig).Wasting;
 
     /// <summary>Deathmatch, or PvP explicitly configured as a wasting-only race.</summary>
     private bool WastingMode

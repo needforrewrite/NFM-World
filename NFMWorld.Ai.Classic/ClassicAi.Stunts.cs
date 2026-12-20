@@ -44,15 +44,25 @@ public sealed partial class ClassicAi
         // Flipping needs enough air control to rotate and straighten out; low-airs cars land
         // on their roofs, so they stay wheels-down.
         var canAirStunt = car.Stats.Airs >= (fix64)0.5;
+        var raceRule = _driver.ForceStunt || !EffectiveWasting;
+        var airTicks = PredictAirTicks(mad.SummedWheelVelocity.Y);
+        // Power caps at 98, so a stunt at full power earns nothing and only risks the landing. Navigation forces a
+        // stunt on most racer jumps, so this applies to forced ones too.
+        var worthIt = mad.Power < (fix64)95;
+        var kind = !worthIt ? StuntKind.None : raceRule ? PickStunt(airTicks) : StuntKind.Flip;
         var canStunt = canAirStunt
-                       && (EffectiveWasting
-                           ? CanWastingStunt(car, height, lift)
-                           : lift > 7 && height >= 250);
+                       && kind != StuntKind.None
+                       && (!EffectiveWasting || CanWastingStunt(car, height, lift));
 
         if (canStunt)
         {
             _driver.TakeoffXy = mad.Pxy;
             _driver.TakeoffZy = mad.Pzy;
+            _driver.TakeoffTotalZy = mad.TotalStuntZy;
+            _driver.TakeoffTotalXy = mad.TotalStuntXy;
+            _driver.Tabletop = false;
+            _driver.TabletopBack = false;
+            _driver.TabletopDone = false;
             _driver.AirTicks = 0;
             _driver.Flip = 0;
             _driver.Roll = 0;
@@ -62,7 +72,12 @@ public sealed partial class ClassicAi
             // The engine only enters a stunt (`StuntState` 1 -> 2) on a handbrake press
             // while airborne, and the direction keys do nothing until it has.
             car.Control.Handb = true;
-            ChooseFlipsAndRolls(lift);
+            ChooseFlipsAndRolls(lift, kind);
+            // TotalStuntZy measures rotation since launch, not pitch relative to level ground.
+            var launchPitch = Normalize(mad.Pzy) * _driver.Flip;
+            // On long flights the released pitch component decays past zero, unwinding part of the flip.
+            var unwind = FixedMath.Clamp((fix64)(airTicks - FlipAirTicks) * fix64.Half, fix64.Zero, (fix64)40);
+            _driver.FlipTarget = (fix64)360 + launchPitch + unwind;
         }
         else
         {
@@ -96,17 +111,51 @@ public sealed partial class ClassicAi
                && FixedMath.Abs(Normalize(-mad.Pzy + (fix64)90)) < (fix64)70;
     }
 
+    private enum StuntKind
+    {
+        None,
+        Tabletop,
+        Flip,
+    }
+
+    // Measured over the stock benchmark: a front flip finishes 95%+ of the time with 90+ ticks (63 tps) in the air,
+    // a tabletop 77%+ from a predicted 60, and airtime is ~11 + 0.235 * upward wheel speed at takeoff.
+    private const double FlipAirTicks = 95;
+    private const double TabletopAirTicks = 60;
+
+    private static double PredictAirTicks(fix64 summedWheelVelocityY) => 11 + 0.235 * -(double)summedWheelVelocityY;
+
+    /// <summary>
+    /// The stunt this much airtime allows. A flip that cannot finish lands on its roof, so a shorter jump gets a
+    /// tabletop instead (roll to ~180 and back; the engine pays 30 power for it), and one too short even for that
+    /// gets no stunt.
+    /// </summary>
+    private static StuntKind PickStunt(double airTicks)
+        => airTicks >= FlipAirTicks ? StuntKind.Flip
+            : airTicks >= TabletopAirTicks ? StuntKind.Tabletop
+            : StuntKind.None;
+
     /// <summary>Chooses between a flip and a roll for this jump, with the usual sloppiness.</summary>
-    private void ChooseFlipsAndRolls(fix64 lift)
+    private void ChooseFlipsAndRolls(fix64 lift, StuntKind kind)
     {
         if (_driver.ForceStunt || !EffectiveWasting)
         {
-            _driver.Flip = EffectiveWasting ? -1 : 1;
             _driver.FlipAfter = 0;
             _driver.FlipReverses = false;
             _driver.Roll = 0;
             _driver.RollAfter = 0;
             _driver.RollReverses = false;
+
+            if (kind == StuntKind.Flip)
+            {
+                _driver.Flip = EffectiveWasting ? -1 : 1;
+            }
+            else
+            {
+                _driver.Flip = 0;
+                _driver.Tabletop = true;
+                _driver.Roll = Sim() > (fix64)0.5f ? 1 : -1;
+            }
 
             return;
         }
@@ -176,7 +225,9 @@ public sealed partial class ClassicAi
         // drops StuntState back to 0 and the direction keys stop doing anything.
         control.Handb = true;
 
-        if (_driver.Roll != 0 && _driver.AirTicks > _driver.RollAfter)
+        if (_driver.Tabletop)
+            TabletopStep(car);
+        else if (_driver.Roll != 0 && _driver.AirTicks > _driver.RollAfter)
         {
             if (_driver.RollReverses && FixedMath.Abs(mad.Pxy - _driver.TakeoffXy) > (fix64)180)
             {
@@ -193,9 +244,17 @@ public sealed partial class ClassicAi
 
         if (_driver.Flip != 0 && _driver.AirTicks > _driver.FlipAfter)
         {
-            if ((_driver.ForceStunt || !EffectiveWasting) && FixedMath.Abs(mad.Pzy - _driver.TakeoffZy) > (fix64)325)
+            // Releasing the key does not stop a flip: the pitch rate decays by Airs/2 a tick, so the car keeps
+            // turning about rate^2/Airs. Let go once that coast completes the turn, or it rolls into a second flip.
+            var turned = FixedMath.Abs(mad.TotalStuntZy - _driver.TakeoffTotalZy);
+            var rate = FixedMath.Abs(mad.UpComponent - mad.DownComponent);
+            var coast = rate * rate / FixedMath.Max(car.Stats.Airs, (fix64)0.1f);
+
+            if ((_driver.ForceStunt || !EffectiveWasting) && turned + coast >= _driver.FlipTarget)
             {
                 _driver.Flip = 0;
+                control.Up = false;
+                control.Down = false;
             }
             else
             {
@@ -262,10 +321,80 @@ public sealed partial class ClassicAi
             _driver.LandingStep = 3;
         }
 
-        if (_driver.StraightenPitch)
+        if (_driver.StraightenPitch && !FlipCoastsHome(car))
             StraightenPitch(car);
-        if (_driver.StraightenRoll)
+        // A finished tabletop is level already; "straightening" it rolls on towards the next upright at 360.
+        if (_driver.Tabletop)
+            TabletopStep(car);
+        else if (_driver.StraightenRoll && !_driver.TabletopDone)
             StraightenRoll(car);
+    }
+
+    /// <summary>
+    /// Runs the tabletop: roll in <c>Roll</c>'s direction until the peak reaches ~175, then roll back until the
+    /// predicted end is level. Roll decays by 2*Airs a tick once released, so the car keeps turning
+    /// rate^2/(4*Airs) after the key comes up.
+    /// </summary>
+    private void TabletopStep(BackendCar car)
+    {
+        var mad = car.CarPhysics;
+        var control = car.Control;
+        control.Handb = true;
+        control.Up = false;
+        control.Down = false;
+
+        var dir = (fix64)_driver.Roll;
+        var airs = FixedMath.Max(car.Stats.Airs, (fix64)0.1f);
+        var rolled = (mad.TotalStuntXy - _driver.TakeoffTotalXy) * dir;
+        var rate = (mad.RightComponent - mad.LeftComponent) * dir;
+
+        if (!_driver.TabletopBack)
+        {
+            // Pressing the other way stops the roll twice as fast as letting go (one side decays while the other
+            // builds), so the peak is rolled + rate^2/(8*Airs). The engine counts the tabletop past 135.
+            if (rolled + rate * FixedMath.Abs(rate) / ((fix64)8 * airs) < (fix64)175)
+            {
+                Press(control, _driver.Roll);
+
+                return;
+            }
+
+            _driver.TabletopBack = true;
+        }
+
+        if (rolled + rate * FixedMath.Abs(rate) / ((fix64)4 * airs) <= (fix64)5)
+        {
+            _driver.Tabletop = false;
+            _driver.TabletopDone = true;
+            _driver.Roll = 0;
+            control.Left = false;
+            control.Right = false;
+
+            return;
+        }
+
+        Press(control, -_driver.Roll);
+
+        // Keys persist between ticks: holding both sides cancels the roll and the car keeps its momentum.
+        static void Press(Control c, int side)
+        {
+            c.Right = side > 0;
+            c.Left = side < 0;
+        }
+    }
+
+    /// <summary>
+    /// A flip released to coast through its last part of the turn ends level by itself; pressing against it to
+    /// "straighten" stops it short and lands it on its roof.
+    /// </summary>
+    private bool FlipCoastsHome(BackendCar car)
+    {
+        var mad = car.CarPhysics;
+        var turned = FixedMath.Abs(mad.TotalStuntZy - _driver.TakeoffTotalZy);
+        var rate = FixedMath.Abs(mad.UpComponent - mad.DownComponent);
+        var total = turned + rate * rate / FixedMath.Max(car.Stats.Airs, (fix64)0.1f);
+
+        return turned > (fix64)90 && FixedMath.Abs(total - _driver.FlipTarget) <= (fix64)55;
     }
 
     /// <summary>Levels the car out on the pitch axis before the wheels come down.</summary>

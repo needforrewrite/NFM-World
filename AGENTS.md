@@ -636,6 +636,42 @@ from `PhysicsController.GameTick`. Two ship:
   candidate. Aborting a lane that is below `Lo` near the lip made things worse (6/17) and was not kept.
   `NavigationFreePlay_EvilClownRacersClearAirchecksOnFirstLaunch` (category `Slow`) measures it; count only planned
   launches at deck height, because bumps and recharge hops otherwise inflate the miss count several times over.
+- **Air gates** — a checkpoint on the flight line more than 300 above the landing deck or 1200 above ground
+  (`NavigationProbe.VJumpSession.FindAirGate`: ahead of the lip, within 5000 past the landing, 1500 lateral), must be
+  flown through: a probe trial that only lands on the deck is rejected, and both the probe and the live driver
+  (`NavigationDriver.PendingAirGate`) aim boosted flight at the gate and hold the boost until it is crossed. Evil
+  Clown's gate 5 hangs above its deck; gate 7 needs the ground-relative check even when the landing is elevated.
+- **Stunt choice** (`ClassicAi.Stunts`) — measured with `NFMW_BENCH_STUNTS=1` (a stunt ends at any contact or capsize;
+  `Mtouch` alone misses roof landings): racer front flips capsized 41%, almost all either short of 300° (not enough
+  air) or rolled on into a second flip, because releasing Up does not stop a flip — the pitch rate decays by Airs/2 a
+  tick, so the car coasts `rate^2/Airs` more. The flip targets level ground, accounting for launch pitch and up to
+  40 degrees of unwind on long flights. The landing
+  does not straighten pitch against a flip coasting home (`FlipCoastsHome`). Airtime is predicted as
+  `11 + 0.235 * -SummedWheelVelocity.Y` ticks: a flip needs 95 (finishes 95%+ from 90), a tabletop 60 (roll to ~175
+  — the peak is `rolled + rate^2/(8*Airs)` while pressing back — then back to level; pays 30), and shorter jumps get no
+  stunt. No stunt above 95 power: it earns nothing, and navigation forces one on most racer jumps. A finished
+  tabletop skips roll straightening, which otherwise rolls on to the next upright at 360. Racing capsizes fell from
+  579 to 193 (41% → 17%) over four lineups for about the same power; gates and finishes were 478/27 against 491/31, mixed
+  per stage. Holding up+down (AB: no pitch, Down lifts by Airc a tick) through a tabletop extended air by ~20 ticks and
+  made short tabletops finish 83–87% instead of 6–47%, but lowered race results in every form tried (always, short
+  jumps only, low power only), so it is not used. Classic's air branch clears stale keys outside its own stunts, and a
+  stunt in progress is finished even if navigation stops allowing one.
+- **Cached rejoins** — when reconnecting to the same gate, try later route points from the gate back
+  toward the car's projection. A shortcut needs clear ground across the car's width and must not skip
+  a change of height. Below 75 power the shortcut radius is 3500 rather than 8000.
+- **Bump surfaces** — `Bump` and `BumpySides` road boxes cost more to cross but remain traversable.
+  The gate search widens its corridor at bumps to reach smooth lanes; smoothing, runoff and rejoin
+  checks avoid cutting back across them. A road node on a bump targets a smooth shoulder when
+  available, and the next segment starts where the previous one ended (navigation cache format 4).
+- **Gate pace** — on flat approaches, bends under 90 degrees within one cell of the straight line
+  do not trigger braking. Boosted run-ups respect the validated top entry speed, and a new checkpoint
+  clears the previous jump's cooldown. A crawling driver can recover after two slow 60-tick samples.
+- **Wide corners** — at 75+ power a racer looks further through checkpoint exits and can carry full
+  speed through flat bends up to 105 degrees with 2500 units of clear runoff. The driver caches runoff
+  checks until the navigation revision changes. Wide exits can rejoin the cached gate route from up to
+  8000 units away over clear ground, including dirt. Low-power cars keep the normal ramp approach.
+- **Racing-only PvP** skips opportunistic attacks as well as dedicated wasters. Otherwise a racer can
+  abandon the gate for an intercept even when wasting cannot win the race.
 - **Opt-in wasters** — in PvP `constraint=both`, a car opts into wasting when its top speed is under 72% of the
   best opponent's, its acceleration under 62%, or it has `airc <= 10` (King, Masheen), since it cannot land
   stunt-gated gates. Every waster (opt-in and pure) hunts a live opponent immediately: a target ahead of the nose

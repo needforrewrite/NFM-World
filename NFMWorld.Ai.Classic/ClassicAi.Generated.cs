@@ -102,6 +102,17 @@ public sealed partial class ClassicAi
 
         if (!ride)
         {
+            // Controls persist between ticks: a steering key held at takeoff would roll the car for the whole
+            // flight once handbrake enters a stunt. The stunt code manages its own keys.
+            if (_driver.StuntPhase is not (StuntPhase.Flipping or StuntPhase.Landing))
+            {
+                control.Up = false;
+                control.Down = false;
+                control.Left = false;
+                control.Right = false;
+                control.Handb = false;
+            }
+
             var airDecision = _navDriver.Step(Players, BuildIntent(car, ride: false));
             _lastDecision = airDecision;
             _driver.ForceStunt = airDecision.ForcePowerStunt;
@@ -116,7 +127,10 @@ public sealed partial class ClassicAi
             }
             else
             {
-                if (airDecision.Status != NavigationStatus.Airborne || airDecision.AllowStunt)
+                // A flip or tabletop dropped halfway lands on its roof, so one already under way is always finished.
+                if (airDecision.Status != NavigationStatus.Airborne
+                    || airDecision.AllowStunt
+                    || _driver.StuntPhase is StuntPhase.Flipping or StuntPhase.Landing)
                 {
                     if (_driver.ForceStunt && _driver.StuntPhase == StuntPhase.None)
                         _driver.StuntPhase = StuntPhase.Takeoff;
@@ -150,7 +164,7 @@ public sealed partial class ClassicAi
                 _driver.AttackTicks = 0;
             ChooseWhomToAttack(car);
         }
-        else if (_driver.AttackTicks == 0 && _originalTick)
+        else if (_driver.AttackTicks == 0 && _originalTick && !RacingOnly)
             ChooseWhomToAttack(car);
 
         var intent = BuildIntent(car, ride: true);
@@ -238,7 +252,7 @@ public sealed partial class ClassicAi
             return true;
         if (GamemodeId != "nfmm/pvp")
             return false;
-        if (!RaceConstraint.From(GamemodeConfig).Wasting)
+        if (RacingOnly)
             return false;
         var ownTop = TopSpeedOf(car.Stats);
 

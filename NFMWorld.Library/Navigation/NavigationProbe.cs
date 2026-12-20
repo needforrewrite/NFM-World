@@ -187,6 +187,10 @@ internal static class NavigationProbe
         private bool _wasGrounded = true;
         private int _airTicks, _landedTicks, _ticksSinceAir, _wrongTicks;
         private bool _touchdownChecked;
+
+        // A checkpoint hanging over the flight line must be flown through, not just landed past.
+        private readonly StageObject? _airGate;
+        private bool _gateCrossed;
         private bool _tookOff;
         private int _takeoffOwner = -99;
         private int _lastGroundOwner = -99;
@@ -239,12 +243,43 @@ internal static class NavigationProbe
 
             _dirX = (double)landing.DX / dl;
             _dirZ = (double)landing.DZ / dl;
+            _airGate = FindAirGate(stage, lip, landing, _dirX, _dirZ);
 
             if (TryGetCachedJump(stage, _key, out var cached))
             {
                 Result = cached;
                 Done = true;
             }
+        }
+
+        /// <summary>
+        /// An elevated checkpoint on the flight line must be crossed even if the landing is at gate height.
+        /// </summary>
+        internal static StageObject? FindAirGate(
+            BackendStage stage,
+            (fix64 X, fix64 Y, fix64 Z) lip,
+            NavigationDriver.LaunchCandidate landing,
+            double dirX,
+            double dirZ
+        )
+        {
+            var landAlong = (double)(landing.Point.X - lip.X) * dirX + (double)(landing.Point.Z - lip.Z) * dirZ;
+
+            foreach (var gate in stage.Checkpoints)
+            {
+                var gx = (double)(gate.Position.X - lip.X);
+                var gz = (double)(gate.Position.Z - lip.Z);
+                var along = gx * dirX + gz * dirZ;
+                var lateral = Math.Abs(gx * dirZ - gz * dirX);
+
+                if (along > 0
+                    && along < landAlong + 5000
+                    && lateral < 1500
+                    && (landing.Point.Y - gate.Position.Y > 300 || World.Ground - gate.Position.Y > 1200))
+                    return gate;
+            }
+
+            return null;
         }
 
         public void Advance(int maxTicks)
@@ -587,6 +622,7 @@ internal static class NavigationProbe
             _ticksSinceAir = 0;
             _wrongTicks = 0;
             _touchdownChecked = false;
+            _gateCrossed = false;
             _tookOff = false;
             _takeoffOwner = -99;
             _lastGroundOwner = -99;
@@ -665,10 +701,13 @@ internal static class NavigationProbe
             var want = trial.Want[Math.Min(_idx + 1, trial.Want.Count - 1)];
             var flying = !groundedNow && _tick > 2;
 
+            // With an air gate still ahead the flight aims through it rather than at the deck.
+            var gateAhead = _airGate is not null && !_gateCrossed;
+
             if (flying && trial.Boost)
             {
-                tgtX = (double)_landing.Point.X;
-                tgtZ = (double)_landing.Point.Z;
+                tgtX = (double)(gateAhead ? _airGate!.Position.X : _landing.Point.X);
+                tgtZ = (double)(gateAhead ? _airGate!.Position.Z : _landing.Point.Z);
                 want = _top;
             }
             else if (flying || alongNow > -150)
@@ -689,7 +728,7 @@ internal static class NavigationProbe
 
             if (flying && trial.Boost)
             {
-                var aimDeg = Math.Atan2((double)(_landing.Point.Z - car.Position.Z), (double)(_landing.Point.X - car.Position.X))
+                var aimDeg = Math.Atan2(tgtZ - (double)car.Position.Z, tgtX - (double)car.Position.X)
                              * 180
                              / Math.PI
                              - 90;
@@ -703,7 +742,12 @@ internal static class NavigationProbe
                 else if (offB < -3)
                     car.CarPhysics.TurnYaw((fix64)3);
                 var supportY = (double)car.Position.Y + (double)car.GroundAt;
-                var needHeight = !_touchdownChecked && (trial.SustainBoost || supportY > (double)_landing.Point.Y + 25);
+                var needHeight = !_touchdownChecked
+                                 && (gateAhead
+                                     || trial.SustainBoost
+                                     || supportY
+                                     > (double)_landing.Point.Y
+                                     + 25);
                 up = needHeight;
                 down = needHeight;
                 left = false;
@@ -717,6 +761,18 @@ internal static class NavigationProbe
             car.Control.Right = right;
             car.Control.Handb = handb;
             car.Drive(_stage);
+
+            if (_airGate is not null && !_gateCrossed)
+            {
+                var v = new f64Vector3(
+                    mad.Scx[0] + mad.Scx[1] + mad.Scx[2] + mad.Scx[3],
+                    mad.Scy[0] + mad.Scy[1] + mad.Scy[2] + mad.Scy[3],
+                    mad.Scz[0] + mad.Scz[1] + mad.Scz[2] + mad.Scz[3]
+                )
+                        / 4;
+                _gateCrossed = Helpers.CheckPointHelper.CheckpointBox(_airGate, v).ResolveCollision(car.Position) is not null;
+            }
+
             var moved = Math.Abs((double)(car.Position.X - _prevX)) + Math.Abs((double)(car.Position.Z - _prevZ));
             _prevX = car.Position.X;
             _prevZ = car.Position.Z;
@@ -883,6 +939,14 @@ internal static class NavigationProbe
 
         private void SucceedTrial(Trial trial)
         {
+            if (_airGate is not null && !_gateCrossed)
+            {
+                Trace.Add($"REJECT {trial.Name} landed without passing the air gate crest={_crestSpeed:0}");
+                NextTrial();
+
+                return;
+            }
+
             if (!_tookOff || _takeoffOwner != _landing.OwnerIndex || _crestSpeed < 0)
             {
                 Trace

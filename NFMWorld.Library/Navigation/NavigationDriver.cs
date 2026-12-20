@@ -328,7 +328,7 @@ public sealed class NavigationDriver
         else
             _lipStallTicks = 0;
 
-        if (_lipStallTicks > 300)
+        if (_lipStallTicks > 60)
         {
             _lipStallTicks = 0;
             _stageRunUpMul = Math.Min(_stageRunUpMul * 1.5, 4);
@@ -386,6 +386,8 @@ public sealed class NavigationDriver
             var airLeft = false;
             var airRight = false;
 
+            var airGate = _jumpActive ? PendingAirGate(car) : null;
+
             if (_jumpActive)
             {
                 var aimX = _jumpLanding.X;
@@ -428,6 +430,12 @@ public sealed class NavigationDriver
                     }
                 }
 
+                if (airGate is not null)
+                {
+                    aimX = airGate.Position.X;
+                    aimZ = airGate.Position.Z;
+                }
+
                 var off = AngleDiff(HeadingDeg(car), AimDegTo(car, aimX, aimZ));
                 airLeft = off > 3;
                 airRight = off < -3;
@@ -459,7 +467,7 @@ public sealed class NavigationDriver
                                && _jumpLanding.Y >= _jumpLip.Y;
             var boostOn = airBoost
                           && !_jumpTouched
-                          && (_jumpSustainBoost || ApproxPosSpaceY(car) > _jumpLanding.Y + 25);
+                          && (airGate is not null || _jumpSustainBoost || ApproxPosSpaceY(car) > _jumpLanding.Y + 25);
             var upAir = airBoost ? boostOn : _jumpActive;
             var handbAir = boostOn && intent.AllowStunt && mad.StuntState != 2;
 
@@ -553,10 +561,7 @@ public sealed class NavigationDriver
 
         if (((_hasRoute && _status == NavigationStatus.Driving)
              || (_status == NavigationStatus.ApproachingJump && !_jumpActive && Math.Abs((double)mad.Speed) < 50)
-             || (_unreachable
-                 && _unreachSince >= 0
-                 && _tick - _unreachSince
-                 > 1800)
+             || (_unreachable && _unreachSince >= 0 && _tick - _unreachSince > (intent.Wasting ? 1800 : 120))
              || (_status
                  == NavigationStatus
                  .Building
@@ -1955,6 +1960,7 @@ public sealed class NavigationDriver
                             targetLand = candLand;
                             targetLip = candLip;
                             targetCached = true;
+                            targetProbePower = livePower;
 
                             continue;
                         }
@@ -2374,6 +2380,9 @@ public sealed class NavigationDriver
             want = MaxSpeed(car);
         }
 
+        if (!flying && _jumpValidated && _jumpBoost && alongNow < 0)
+            want = Math.Min(want, _jumpSpeedMax);
+
         var ctl = NavigationProbe.TrackSample(car, tgt.X, tgt.Z, want, flying);
 
         if (!flying && alongNow < 0)
@@ -2683,6 +2692,7 @@ public sealed class NavigationDriver
         if (car.TotalCheckpoint != _lastTotalCheckpoint)
         {
             _lastTotalCheckpoint = car.TotalCheckpoint;
+            _jumpCooldown = 0;
             _gateMissed = false;
             _gateMinDist = double.MaxValue;
         }
@@ -3448,7 +3458,9 @@ public sealed class NavigationDriver
             _slow2Tick = _tick;
         }
 
-        return _stuckCount >= 4 || _slowCount >= 3 || _slow2Count >= 2;
+        var crawling = _status == NavigationStatus.Driving && fix64.Abs(car.CarPhysics.Speed) < 30;
+
+        return _stuckCount >= 4 || _slowCount >= (crawling ? 2 : 3) || _slow2Count >= 2;
     }
 
     private bool ReverseSafe(BackendCar car)
@@ -3957,6 +3969,27 @@ public sealed class NavigationDriver
         return TryPlanSlice(car, intent);
     }
 
+    /// <summary>The air checkpoint this jump was validated through, while the car still owes it.</summary>
+    private StageObject? PendingAirGate(BackendCar car)
+    {
+        var dx = (double)_jumpCandidate.DX;
+        var dz = (double)_jumpCandidate.DZ;
+        var len = Math.Sqrt(dx * dx + dz * dz);
+
+        if (len < 1e-6)
+            return null;
+        var gate = NavigationProbe.VJumpSession.FindAirGate(_stage, _jumpLip, _jumpCandidate, dx / len, dz / len);
+
+        return gate is not null
+               && car.CurrentCheckpoint < _stage.Checkpoints.Count
+               && ReferenceEquals(
+                   _stage.Checkpoints[car.CurrentCheckpoint],
+                   gate
+               )
+            ? gate
+            : null;
+    }
+
     private bool TryUseCachedGateRoute(BackendCar car, NavigationIntent intent)
     {
         if (_goalKind != GoalKind.Gate || _planToLip || intent.Wasting || _recoverActive || _jumpActive)
@@ -3969,13 +4002,11 @@ public sealed class NavigationDriver
 
         if (cached.Count < 2 || _stage.Checkpoints.Count == 0)
             return false;
-        // Join at the point ahead of the car's projection onto the closest segment; joining at the
-        // nearest point turns the car back whenever it has already passed it, and every replan
-        // re-joins, which drives it in circles. Rejoins only look forward of the furthest point
-        // already reached: the two legs of a hairpin are close enough to swap otherwise.
+        // The projection is the fallback when no further point has a safe connector.
         var minIndex = 0;
+        var rejoining = _cachedGate == _goalIndex && _cachedGateTotal == _goalTotalCheckpoint;
 
-        if (_cachedGate == _goalIndex && _cachedGateTotal == _goalTotalCheckpoint)
+        if (rejoining)
         {
             // _route[k >= 1] is cached[_cachedBase + k - 1] while the route is still the joined one.
             var stillJoined = _hasRoute && _route.Count == cached.Count - _cachedBase + 1 && _route[^1] == cached[^1];
@@ -4014,8 +4045,61 @@ public sealed class NavigationDriver
             }
         }
 
-        if (best > 3500 || nearest >= cached.Count - 1)
+        if (best > 8000)
             return false;
+        var connected = false;
+
+        if (rejoining
+            && !_gateMissed
+            && fix64.Abs(_goalY - World.Ground) <= 100
+            && fix64.Abs(curSup.Y - World.Ground) <= 100)
+        {
+            // Search in remaining-route order, without bypassing a change of layer.
+            var last = cached.Count - 1;
+
+            for (var i = nearest; i <= last; i++)
+            {
+                if (fix64.Abs(cached[i].Y - curSup.Y) > 100)
+                {
+                    last = i - 1;
+
+                    break;
+                }
+            }
+
+            var radius = car.CarPhysics.Power < 75 ? 3500 : 8000;
+            var attempts = 0;
+
+            for (var i = last; i > nearest && attempts < 8; i--)
+            {
+                var point = cached[i];
+                var dx = (double)point.X - px;
+                var dz = (double)point.Z - pz;
+
+                if (dx * dx + dz * dz > radius * radius)
+                    continue;
+                attempts++;
+
+                if (!ClearRunoff(car.Position.X, car.Position.Z, point.X, point.Z, curSup.Y, car.MaxRadius))
+                    continue;
+                nearest = i;
+                connected = true;
+
+                break;
+            }
+        }
+
+        if (!connected && (best > 3500 || nearest == cached.Count - 1))
+        {
+            var join = cached[nearest];
+
+            if (_gateMissed
+                || fix64.Abs(join.Y - curSup.Y) > 100
+                || fix64.Abs(_goalY - World.Ground) > 100
+                || !ClearRunoff(car.Position.X, car.Position.Z, join.X, join.Z, curSup.Y, car.MaxRadius))
+                return false;
+        }
+
         _route = [(car.Position.X, curSup.Y, car.Position.Z)];
         for (var i = nearest; i < cached.Count; i++)
             _route.Add(cached[i]);
@@ -4384,7 +4468,7 @@ public sealed class NavigationDriver
                                                                                                                  + slopeDelta
                                                                                                                  / 2000.0;
                     var ng = curG
-                             + stepLen * (1.0 + ns.HazardPerSec / 100.0) * slopeCost * ClearanceCost(ncx, ncz, ns.Y)
+                             + stepLen * ns.TravelCost * slopeCost * ClearanceCost(ncx, ncz, ns.Y)
                              / Math
                         .Max((double)ns.Grip, 0.05);
                     if (ns.OwnerIndex < 0)
@@ -4609,7 +4693,7 @@ public sealed class NavigationDriver
                         continue;
                     var nKey = new NodeKey(ncx, ncz, (int)(ns.Y / 50));
                     var stepLen = (dx != 0 && dz != 0) ? 141.4 : 100.0;
-                    var hazardCost = 1.0 + ns.HazardPerSec / 100.0;
+                    var hazardCost = ns.TravelCost;
                     var slopeDelta = (double)fix64.Abs(ns.Y - curY);
                     var slopeCost = slopeDelta > 250 ? 1.0 + (slopeDelta / 250.0) * (slopeDelta / 250.0) * 0.6 : 1.0
                                                                                                                  + slopeDelta
@@ -4958,7 +5042,8 @@ public sealed class NavigationDriver
         BackendCar car,
         bool probeUncached = false,
         bool requireOwned = false,
-        double clearance = 0
+        double clearance = 0,
+        bool avoidBumps = false
     )
     {
         var dx = (double)(b.X - a.X);
@@ -4990,7 +5075,7 @@ public sealed class NavigationDriver
 
             foreach (var sup in supports)
             {
-                if (sup.Blocked)
+                if (sup.Blocked || (avoidBumps && sup.Bumpy))
                     continue;
 
                 if (fix64.Abs(sup.Y - y) <= 600 && (!requireOwned || sup.OwnerIndex >= 0))
@@ -5060,11 +5145,78 @@ public sealed class NavigationDriver
                 continue;
 
             foreach (var sup in supports)
-                if (!sup.Blocked && sup.HazardPerSec > 0 && fix64.Abs(sup.Y - y) <= 600)
+                if (!sup.Blocked && (sup.Bumpy || sup.HazardPerSec > 0) && fix64.Abs(sup.Y - y) <= 600)
                     return true;
         }
 
         return false;
+    }
+
+    private bool ClearRunoff(fix64 x, fix64 z, fix64 endX, fix64 endZ, fix64 y, double width)
+    {
+        if (fix64.Abs(y - World.Ground) > 100)
+            return false;
+        var dx = (double)(endX - x);
+        var dz = (double)(endZ - z);
+        var length = Math.Sqrt(dx * dx + dz * dz);
+
+        if (length < 1 || length > 10000)
+            return false;
+
+        var steps = (int)Math.Ceiling(length / 100);
+
+        for (var i = 0; i <= steps; i++)
+        {
+            var t = (double)i / steps;
+
+            for (var side = -1; side <= 1; side++)
+            {
+                var sx = x + (fix64)(dx * t - side * width * dz / length);
+                var sz = z + (fix64)(dz * t + side * width * dx / length);
+
+                if (Nav.HasWallBounds && (sx < Nav.WallMinX || sx > Nav.WallMaxX || sz < Nav.WallMinZ || sz > Nav.WallMaxZ))
+                    return false;
+                var clear = false;
+
+                foreach (var support in Nav.GetSupports(StageNavigation.CellOf(sx), StageNavigation.CellOf(sz)))
+                {
+                    if (support.Blocked || support.Bumpy || support.HazardPerSec > 0 || fix64.Abs(support.Y - y) > 100)
+                        continue;
+                    clear = true;
+
+                    break;
+                }
+
+                if (!clear)
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
+    private readonly Dictionary<(fix64 X, fix64 Z, fix64 Dx, fix64 Dz, fix64 Y), bool> _openCorners = new();
+    private long _cornerRevision = -1;
+
+    private bool HasRunoff(fix64 x, fix64 y, fix64 z, double dx, double dz, double length, BackendCar car)
+    {
+        if (_cornerRevision != Nav.Revision)
+        {
+            _openCorners.Clear();
+            _cornerRevision = Nav.Revision;
+        }
+
+        var key = (x, z, Dx: (fix64)(dx * 2500 / length), Dz: (fix64)(dz * 2500 / length), y);
+
+        if (!_openCorners.TryGetValue(key, out var clear))
+        {
+            clear = ClearRunoff(x, z, x + key.Dx, z + key.Dz, y, car.MaxRadius);
+            if (_openCorners.Count >= 512)
+                _openCorners.Clear();
+            _openCorners[key] = clear;
+        }
+
+        return clear;
     }
 
     private NavigationDecision FollowRoute(IReadOnlyList<ClientSidePlayer> players, BackendCar car, NavigationIntent intent)
@@ -5092,7 +5244,21 @@ public sealed class NavigationDriver
                 break;
         }
 
+        var canRunWide = _goalKind == GoalKind.Gate
+                         && !_gateMissed
+                         && !_jumpActive
+                         && !intent.Wasting
+                         && mad.Power >= 75
+                         && fix64.Abs(_goalY - World.Ground) <= 100;
         var look = Math.Clamp(absSpeed * 10, 400, 3500);
+
+        if (canRunWide && car.TotalCheckpoint > 0 && _stage.Checkpoints.Count > 0)
+        {
+            var previous = _stage.Checkpoints[(_goalIndex + _stage.Checkpoints.Count - 1) % _stage.Checkpoints.Count].Position;
+            if (DistXZ(car.Position.X, car.Position.Z, previous.X, previous.Z) < 9000)
+                look = Math.Clamp(absSpeed * 18, 400, 5500);
+        }
+
         var tx = _route[_route.Count - 1].X;
         var tz = _route[_route.Count - 1].Z;
 
@@ -5273,8 +5439,10 @@ public sealed class NavigationDriver
             && !SegmentClear(
                 (car.Position.X, ApproxPosSpaceY(car), car.Position.Z),
                 (tx, ApproxPosSpaceY(car), tz),
-                car
-            ))
+                car,
+                avoidBumps: true
+            )
+            && !(look > 3500 && ClearRunoff(car.Position.X, car.Position.Z, tx, tz, ApproxPosSpaceY(car), car.MaxRadius)))
         {
             var np = _route[Math.Min(_progressSeg + 1, _route.Count - 1)];
             tx = np.X;
@@ -5509,12 +5677,28 @@ public sealed class NavigationDriver
 
                 if (cross > 1e-6 && l1 > 1e-6 && l2 > 1e-6)
                 {
+                    // A grid step inside the car's width is not a corner to brake for.
+                    if (turn < 90
+                        && cross <= StageNavigation.CellSize * l3
+                        && _goalKind == GoalKind.Gate
+                        && !_gateMissed
+                        && fix64.Abs(_goalY - World.Ground) <= 100
+                        && fix64.Abs(c.Y - b.Y) <= 100
+                        && fix64.Abs(a.Y - b.Y) <= 100)
+                        continue;
                     var radius = l1 * l2 * l3 / (2 * cross);
                     var latLimit = Math.Max(profR.LatAccelDisp, 0.05);
                     var vCurve = Math.Sqrt(latLimit * radius) / dispR;
                     cornerSpeed = Math.Clamp(vCurve, top * 0.22, top);
                     if (turn >= 90)
                         cornerSpeed = Math.Min(cornerSpeed, top * 0.6);
+                    if (cornerSpeed < desired
+                        && turn <= 105
+                        && canRunWide
+                        && fix64.Abs(c.Y - b.Y) <= 100
+                        && fix64.Abs(a.Y - b.Y) <= 100
+                        && HasRunoff(b.X, b.Y, b.Z, abx, abz, l1, car))
+                        cornerSpeed = top;
                 }
             }
 
@@ -5704,6 +5888,8 @@ public sealed class NavigationDriver
         snap.JumpLip = _jumpActive ? ((float)_jumpLip.X, (float)_jumpLip.Y, (float)_jumpLip.Z) : default;
         snap.JumpSpeedMin = _jumpActive ? (float)_jumpSpeedMin : 0;
         snap.JumpSpeedMax = _jumpActive ? (float)_jumpSpeedMax : 0;
+        snap.JumpBoost = _jumpActive && _jumpBoost;
+        snap.JumpSustainBoost = _jumpActive && _jumpSustainBoost;
         snap.LaunchOwner = _jumpActive ? _jumpCandidate.OwnerIndex : -1;
         snap.ExpectedLandingOwner = _jumpActive ? _jumpCandidate.LandingOwnerIndex : -1;
         snap.SearchStarts = _searchStarts;

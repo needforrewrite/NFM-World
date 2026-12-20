@@ -7,7 +7,11 @@ using TightPack;
 
 namespace NFMWorldLibrary.Navigation;
 
-public readonly record struct NavSupport(fix64 Y, int OwnerIndex, fix64 Grip, bool Blocked, double HazardPerSec);
+public readonly record struct NavSupport(fix64 Y, int OwnerIndex, fix64 Grip, bool Blocked, double HazardPerSec)
+{
+    internal bool Bumpy { get; init; }
+    internal double TravelCost => (Bumpy ? 6.0 : 1.0) + HazardPerSec / 100.0;
+}
 
 public sealed class NavigationSnapshotData
 {
@@ -29,6 +33,8 @@ public sealed class NavigationSnapshotData
     public long Revision;
     public float JumpSpeedMin;
     public float JumpSpeedMax;
+    public bool JumpBoost;
+    public bool JumpSustainBoost;
     public int LaunchOwner = -1;
     public int ExpectedLandingOwner = -1;
     public int SearchStarts;
@@ -408,6 +414,7 @@ public sealed class StageNavigation
         collidables.Clear();
         _stage.RetrieveStaticCollidables(collidables, x, z);
         var grip = fix64.One;
+        var bumpy = false;
         result.Add(new NavSupport((fix64)World.Ground, -1, (fix64)0.55f, false, HazardAt(x, z, (fix64)World.Ground)));
 
         foreach (var c in collidables)
@@ -426,6 +433,8 @@ public sealed class StageNavigation
 
                 if (fix64.Abs(local.X) <= road.Radius.X && fix64.Abs(local.Z) <= road.Radius.Z)
                 {
+                    // CarPhysics uses the last matching road box in XZ, regardless of support height.
+                    bumpy = c.SurfaceType is SurfaceType.Bump or SurfaceType.BumpySides;
                     var surfY = (road.TrackersPosition.RotateXz(road.GameObjectXz) + road.GameObjectPosition).Y;
                     AddSupport(
                         result,
@@ -522,6 +531,9 @@ public sealed class StageNavigation
 
         MarkBlocked(result, collidables, x, z);
         RemoveShadowedGround(result);
+        if (bumpy)
+            for (var i = 0; i < result.Count; i++)
+                result[i] = result[i] with { Bumpy = true };
         result.Sort(static (a, b) => a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.OwnerIndex.CompareTo(b.OwnerIndex));
     }
 
@@ -928,7 +940,7 @@ public sealed class StageNavigation
     }
 
     // Bump when the support probe or gate-route build changes what a cache would contain.
-    private const int CacheFormat = 2;
+    private const int CacheFormat = 4;
 
     // Covers everything the map and the gate routes are derived from: piece placements, AI nodes, checkpoints and laps.
     private string CacheKey()
@@ -958,6 +970,8 @@ public sealed class StageNavigation
             if (o is StageObject so)
             {
                 Mix((int)so.Kind);
+                foreach (var box in so.Rad.Boxes)
+                    Mix((int)box.SurfaceType);
                 foreach (var c in so.FileName ?? "")
                     Mix(c);
             }
@@ -993,7 +1007,8 @@ public sealed class StageNavigation
                 cell.Supports.Add(
                     new NavCacheSupport
                     {
-                        Y = s.Y, OwnerIndex = s.OwnerIndex, Grip = s.Grip, Blocked = s.Blocked, HazardPerSec = s.HazardPerSec
+                        Y = s.Y, OwnerIndex = s.OwnerIndex, Grip = s.Grip, Blocked = s.Blocked,
+                        HazardPerSec = s.HazardPerSec, Bumpy = s.Bumpy
                     }
                 );
             data.Cells.Add(cell);
@@ -1043,7 +1058,7 @@ public sealed class StageNavigation
             {
                 var list = new List<NavSupport>(cell.Supports.Count);
                 foreach (var s in cell.Supports)
-                    list.Add(new NavSupport(s.Y, s.OwnerIndex, s.Grip, s.Blocked, s.HazardPerSec));
+                    list.Add(new NavSupport(s.Y, s.OwnerIndex, s.Grip, s.Blocked, s.HazardPerSec) { Bumpy = s.Bumpy });
                 RemoveShadowedGround(list);
                 _cells[CellKey(cell.Cx, cell.Cz)] = list;
             }
@@ -1191,6 +1206,10 @@ public sealed class StageNavigation
             var b = nodes[walk[i]];
             var pa = (a.Position.X, a.Position.Y, a.Position.Z);
             var pb = (b.Position.X, b.Position.Y, b.Position.Z);
+            if (i > 1 && route.Count > 0 && a.Kind == AiNodeKind.Road && IsBumpy(pa.X, pa.Z))
+                pa = route[^1];
+            if (i + 1 < walk.Count && b.Kind == AiNodeKind.Road && IsBumpy(pb.X, pb.Z))
+                pb = ShoulderTarget(pa, pb);
 
             if (RouteDist(pa.X, pa.Z, pb.X, pb.Z) <= CellSize * 3)
                 continue;
@@ -1224,9 +1243,38 @@ public sealed class StageNavigation
         return route;
     }
 
+    private bool IsBumpy(fix64 x, fix64 z) => GetSupports(CellOf(x), CellOf(z)) is [ { Bumpy: true }, ..];
+
+    private (fix64 X, fix64 Y, fix64 Z) ShoulderTarget(
+        (fix64 X, fix64 Y, fix64 Z) from,
+        (fix64 X, fix64 Y, fix64 Z) node
+    )
+    {
+        var length = RouteDist(from.X, from.Z, node.X, node.Z);
+
+        if (length < CellSize)
+            return node;
+        var dx = (double)(node.Z - from.Z) / length;
+        var dz = (double)(from.X - node.X) / length;
+
+        for (var offset = CellSize; offset <= 1400; offset += CellSize)
+
+        for (var side = -1; side <= 1; side += 2)
+        {
+            var x = node.X + (fix64)(side * dx * offset);
+            var z = node.Z + (fix64)(side * dz * offset);
+
+            foreach (var s in GetSupports(CellOf(x), CellOf(z)))
+                if (!s.Bumpy && !s.Blocked && s.OwnerIndex >= 0 && s.HazardPerSec == 0 && fix64.Abs(s.Y - node.Y) <= 100)
+                    return (x, s.Y, z);
+        }
+
+        return node;
+    }
+
     private static bool IsJumpNode(AiNodeKind kind) => kind is AiNodeKind.Ramp or AiNodeKind.Halfpipe or AiNodeKind.FixRamp;
 
-    private static HashSet<long> BuildRouteCorridor(List<(fix64 X, fix64 Y, fix64 Z)> route)
+    private HashSet<long> BuildRouteCorridor(List<(fix64 X, fix64 Y, fix64 Z)> route)
     {
         var cells = new HashSet<long>();
 
@@ -1242,8 +1290,9 @@ public sealed class StageNavigation
                 var t = (double)s / steps;
                 var cx = CellOf(a.X + (fix64)((double)(b.X - a.X) * t));
                 var cz = CellOf(a.Z + (fix64)((double)(b.Z - a.Z) * t));
-                for (var dx = -3; dx <= 3; dx++)
-                for (var dz = -3; dz <= 3; dz++)
+                var radius = GetSupports(cx, cz) is [ { Bumpy: true }, ..] ? 14 : 3;
+                for (var dx = -radius; dx <= radius; dx++)
+                for (var dz = -radius; dz <= radius; dz++)
                     cells.Add(CellKey(cx + dx, cz + dz));
             }
         }
@@ -1541,7 +1590,7 @@ public sealed class StageNavigation
                     var stepLen = dx != 0 && dz != 0 ? 141.4 : 100.0;
                     var slope = (double)fix64.Abs(ns.Y - curY);
                     var slopeCost = slope > 250 ? 1.0 + (slope / 250.0) * (slope / 250.0) * 0.6 : 1.0 + slope / 2000.0;
-                    var ng = curG + stepLen * (1.0 + ns.HazardPerSec / 100.0) * slopeCost / Math.Max((double)ns.Grip, 0.05);
+                    var ng = curG + stepLen * ns.TravelCost * slopeCost / Math.Max((double)ns.Grip, 0.05);
                     if (ns.OwnerIndex < 0)
                         ng += stepLen * 20.0;
                     if (drop)

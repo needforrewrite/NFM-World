@@ -1023,6 +1023,90 @@ public partial class AiPluginTests
 
     [TestMethod]
     [DoNotParallelize]
+    public void Navigation_Rejoin_AimsPastNearbyNodesTowardGate()
+    {
+        CarPhysicsRampTests.Init(null!);
+        var stage = new BackendStage(
+            "rejoin",
+            StageLoader.FromLines(
+                "rejoin",
+                [
+                    "set(nfmm/road,0,0,0)p", "set(nfmm/road,0,5600,0)p", "set(nfmm/road,0,11200,0)p",
+                    "chk(42,0,13600,0)", "chk(42,0,19000,0)",
+                    "maxl(3,-10000,0)", "maxr(3,10000,0)", "maxb(3,-10000,0)", "maxt(3,22000,0)"
+                ]
+            )
+        );
+        stage.Navigation.WarmUpBlocking();
+        var checkedJoin = false;
+        RunCourse(
+            () => stage,
+            $"sandbox-test/rejoin-{Guid.NewGuid():N}",
+            1,
+            100,
+            true,
+            onTick: (tick, game) =>
+            {
+                if (tick == 30)
+                    game.Players[1].Car!.Position = new f64Vector3(2500, 219, 7000);
+
+                if (tick != 32)
+                    return;
+                var route = stage.Navigation.Snapshots[1].Route;
+                Assert.IsTrue(route.Length >= 2 && route[1].Z > 12500, string.Join(", ", route));
+                checkedJoin = true;
+            }
+        );
+        Assert.IsTrue(checkedJoin);
+    }
+
+    [TestMethod, DoNotParallelize]
+    [DataRow("bumproad", 0, "")]
+    [DataRow("bumproad", 0, "p")]
+    [DataRow("bsideoff", 1190, "")]
+    public void Navigation_GateRoute_PrefersSmoothLane(string piece, int offset, string marker)
+    {
+        CarPhysicsRampTests.Init(null!);
+        var stage = new BackendStage(
+            "bumps",
+            StageLoader.FromLines(
+                "bumps",
+                [
+                    "chk(42,0,-4500,0)",
+                    $"set(nfmm/{piece},{offset},0,0){marker}",
+                    "chk(42,0,4500,0)",
+                    "maxl(3,-10000,0)", "maxr(3,10000,0)", "maxb(3,-10000,0)", "maxt(3,10000,0)"
+                ]
+            )
+        );
+        var nav = stage.Navigation;
+        nav.WarmUpBlocking();
+        Assert.IsTrue(nav.ProbeSupportsAt(0, 0).Any(s => s.Bumpy && !s.Blocked));
+        var cache = nav.ExportCache();
+        Assert.IsNotNull(cache);
+        stage.StageLoader.NavigationCache = TightPackSerializer.Deserialize<NavCacheData>(TightPackSerializer.Serialize(cache));
+        var imported = new StageNavigation(stage);
+        Assert.IsTrue(imported.TryGetCachedSupports(0, 0)?.Any(s => s.Bumpy && !s.Blocked) == true);
+        var route = imported.GateRoutes![1];
+        Assert.IsTrue(route.Count >= 2);
+
+        for (var i = 1; i < route.Count; i++)
+        {
+            var a = route[i - 1];
+            var b = route[i];
+
+            if (a.Z > 0 || b.Z <= 0)
+                continue;
+            var x = a.X - a.Z * (b.X - a.X) / (b.Z - a.Z);
+            Assert.IsTrue(nav.ProbeSupportsAt(x, 0).Any(s => !s.Bumpy && !s.Blocked), $"Crossed bump at {x}");
+
+            return;
+        }
+
+        Assert.Fail("Route did not cross the piece.");
+    }
+
+    [TestMethod, DoNotParallelize]
     public void Navigation1_Cache_CarriesGateRoutesAndRejectsMovedNodes()
     {
         TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);

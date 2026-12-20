@@ -57,6 +57,7 @@ public partial class NavCacheSupport
     [TightPackOrder(2)] public fix64 Grip { get; set; }
     [TightPackOrder(3)] public bool Blocked { get; set; }
     [TightPackOrder(4)] public double HazardPerSec { get; set; }
+    [TightPackOrder(5)] public bool Bumpy { get; set; }
 }
 
 [TightPackable(GenerateType.VersionTolerant), TightPackAllowSerialize]

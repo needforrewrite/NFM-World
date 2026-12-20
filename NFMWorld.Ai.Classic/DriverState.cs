@@ -49,6 +49,14 @@ internal sealed class DriverState
     public bool FlipReverses;
     public bool RollReverses;
     public int FlipAfter;
+    public fix64 TakeoffTotalZy;
+    public fix64 FlipTarget;
+    public fix64 TakeoffTotalXy;
+
+    // Tabletop: roll Roll's way to ~180, then back to level.
+    public bool Tabletop;
+    public bool TabletopBack;
+    public bool TabletopDone;
     public int RollAfter;
     public bool PressedUp;
     public bool PressedDown;

@@ -407,6 +407,36 @@ public class NavigationBenchmarkTests
             var trace = Environment.GetEnvironmentVariable("NFMW_BENCH_TRACE") == "1";
             var stallTrace = Environment.GetEnvironmentVariable("NFMW_BENCH_STALLS") == "1";
             var stallRun = new int[game.Players.Count];
+            var launchTrace = Environment.GetEnvironmentVariable("NFMW_BENCH_LAUNCHES") == "1";
+            var wasAirborne = new bool[game.Players.Count];
+            var pendingLaunch = new (int Tick, int Gate, string Text)?[game.Players.Count];
+            var landing = new string?[game.Players.Count];
+            var stuntTrace = Environment.GetEnvironmentVariable("NFMW_BENCH_STUNTS") == "1";
+            var inStunt = new bool[game.Players.Count];
+            var stuntLift = new double[game.Players.Count];
+            var stuntHeight = new double[game.Players.Count];
+            var stuntStart = new int[game.Players.Count];
+            var stuntVy = new double[game.Players.Count];
+            var stuntKeys = new string[game.Players.Count];
+            var stuntWatch = new (int Tick, string Kind, bool Bad, double Power0, bool Capsized)?[game.Players.Count];
+            int stuntsDone = 0, stuntsBad = 0;
+            double stuntPower = 0;
+            // The engine pays a stunt ~40 ticks after touchdown (Mtouch settles first), so count its own events.
+            double awardedPower = 0;
+            var awards = 0;
+            double powerSum = 0;
+            long powerSamples = 0;
+
+            foreach (var pl in game.Players)
+            {
+                if (pl.Info.IsBot && pl.Car is { } pc)
+                    pc.CarPhysics.PowerUp += (_, amount) =>
+                    {
+                        awardedPower += amount;
+                        awards++;
+                    };
+            }
+
             var maxStall = 0;
             var stalls = 0;
             var tick = 0;
@@ -486,6 +516,108 @@ public class NavigationBenchmarkTests
                     }
                     else
                         stallRun[i] = 0;
+                }
+
+                for (var i = 0; i < game.Players.Count; i++)
+                {
+                    if (game.Players[i].Car is not { } stc || !game.Players[i].Info.IsBot)
+                        continue;
+                    var sm = stc.CarPhysics;
+                    powerSum += (double)sm.Power;
+                    powerSamples++;
+
+                    if (!inStunt[i] && sm.StuntState == 2)
+                    {
+                        inStunt[i] = true;
+                        stuntHeight[i] = (double)(World.Ground - stc.Position.Y);
+                        stuntLift[i] = -(double)sm.SummedWheelVelocity.Y * (stuntHeight[i] + 5) / 40;
+                        stuntStart[i] = tick;
+                        stuntVy[i] = (double)sm.SummedWheelVelocity.Y;
+                        stuntKeys[i] = "";
+                    }
+                    else if (inStunt[i] && tick - stuntStart[i] is 5 or 20 or 40)
+                    {
+                        var k = stc.Control;
+                        stuntKeys[i] +=
+                            $"[{tick - stuntStart[i]}:{(k.Up ? "U" : "")}{(k.Down ? "D" : "")}{(k.Left ? "L" : "")}{(k.Right ? "R" : "")}{(k.Handb ? "H" : "")} xy={(double)sm.TotalStuntXy:0} st={(stage.Navigation.Snapshots.TryGetValue(i, out var ks) ? ks.Status.ToString() : "?")}]";
+                    }
+
+                    if (inStunt[i] && (sm.Mtouch || sm.Wtouch || sm.CapsizedCounter > 0 || stc.Wasted))
+                    {
+                        inStunt[i] = false;
+                        var xy = Math.Abs((double)sm.TotalStuntXy);
+                        var zy = Math.Abs((double)sm.TotalStuntZy);
+                        var kind = zy > 135 ? (xy > 135 ? "mixed" : "flip")
+                            : xy > 135 ? "roll"
+                            : sm.RightTabletop ? "tabletop"
+                            : "none";
+                        stuntWatch[i] = (tick, kind, sm.BadLanding, (double)sm.Power, false);
+                        if (stuntTrace)
+                            Console
+                                .WriteLine(
+                                    $"STUNT stage={stageId} t={tick} car={players[i].CarName} kind={kind} xy={(double)sm.TotalStuntXy:0} zy={(double)sm.TotalStuntZy:0} lift={stuntLift[i]:0} height={stuntHeight[i]:0} air={tick - stuntStart[i]} vy={stuntVy[i]:0} airs={(double)stc.Stats.Airs:0.0} bad={sm.BadLanding} pow={(double)sm.Power:0} keys={stuntKeys[i]}"
+                                );
+                    }
+
+                    if (stuntWatch[i] is { } sw)
+                    {
+                        if (sm.CapsizedCounter > 0 || sm.BadLanding || stc.Wasted)
+                            stuntWatch[i] = sw with { Capsized = true };
+
+                        if (tick - sw.Tick >= 30)
+                        {
+                            var w = stuntWatch[i]!.Value;
+                            var gained = Math.Max(0, (double)sm.Power - w.Power0);
+
+                            if (w.Kind != "none")
+                            {
+                                stuntsDone++;
+                                stuntPower += gained;
+                                if (w.Capsized)
+                                    stuntsBad++;
+                            }
+
+                            if (stuntTrace)
+                                Console
+                                    .WriteLine(
+                                        $"STUNTEND stage={stageId} car={players[i].CarName} kind={w.Kind} capsized={w.Capsized} power+={gained:0}"
+                                    );
+                            stuntWatch[i] = null;
+                        }
+                    }
+                }
+
+                if (launchTrace)
+                {
+                    for (var i = 0; i < game.Players.Count; i++)
+                    {
+                        if (game.Players[i].Car is not { } lc || !game.Players[i].Info.IsBot)
+                            continue;
+                        stage.Navigation.Snapshots.TryGetValue(i, out var ls);
+                        var airborne = ls?.Status == NFMWorldLibrary.Navigation.NavigationStatus.Airborne;
+                        if (!airborne && wasAirborne[i] && pendingLaunch[i] is not null && landing[i] is null)
+                            landing[i] =
+                            $" land=({(double)lc.Position.X:0},{(double)lc.Position.Y:0},{(double)lc.Position.Z:0}) after={tick - pendingLaunch[i]!.Value.Tick}";
+
+                        if (airborne && !wasAirborne[i])
+                        {
+                            landing[i] = null;
+                            pendingLaunch[i] = (tick, lc.CurrentCheckpoint,
+                                $"LAUNCH stage={stageId} t={tick} slot={i} car={players[i].CarName} gate={lc.CurrentCheckpoint} sp={(double)lc.CarPhysics.Speed:0} "
+                                                + $"pow={(double)lc.CarPhysics.Power:0} lo={ls!.JumpSpeedMin:0} hi={ls.JumpSpeedMax:0} pos=({(double)lc.Position.X:0},{(double)lc.Position.Z:0}) "
+                                                + $"vel=({(double)lc.CarPhysics.SummedWheelVelocity.X:0},{(double)lc.CarPhysics.SummedWheelVelocity.Y:0},{(double)lc.CarPhysics.SummedWheelVelocity.Z:0}) "
+                                                + $"boost={(ls.JumpBoost ? ls.JumpSustainBoost ? "sustain" : "yes" : "no")} active={ls.JumpSpeedMax > 0}");
+                        }
+
+                        wasAirborne[i] = airborne;
+
+                        if (pendingLaunch[i] is { } pl && (lc.CurrentCheckpoint != pl.Gate || tick - pl.Tick >= 300))
+                        {
+                            Console.WriteLine($"{pl.Text} cleared={lc.CurrentCheckpoint != pl.Gate}{landing[i]}");
+                            pendingLaunch[i] = null;
+                            landing[i] = null;
+                        }
+                    }
                 }
 
                 if (trace && racing && tick % 250 == 0 && bots.Count > 0)
@@ -684,6 +816,12 @@ public class NavigationBenchmarkTests
                 $"aimedHits={aimedHits}",
                 $"noRouteTicks={noRouteTicks}",
                 $"maxNoRouteRun={maxNoRouteRun}",
+                $"stunts={stuntsDone}",
+                $"badStunts={stuntsBad}",
+                $"stuntPower={stuntPower:0}",
+                $"awards={awards}",
+                $"awardedPower={awardedPower:0}",
+                $"meanPower={(powerSamples > 0 ? powerSum / powerSamples : 0):0.0}",
                 $"stalls={stalls}",
                 $"maxStall={maxStall}",
                 $"contacts={contacts}",
