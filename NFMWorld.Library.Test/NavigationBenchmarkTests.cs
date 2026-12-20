@@ -133,9 +133,7 @@ public class NavigationBenchmarkTests
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
         )
                     ?? ["racing", "wasting"];
-        var tickLimit = int.TryParse(Environment.GetEnvironmentVariable("NFMW_BENCH_TICKS"), out var configured)
-            ? configured
-            : 12000;
+        var overrideTicks = int.TryParse(Environment.GetEnvironmentVariable("NFMW_BENCH_TICKS"), out var configured);
         var lineup = Environment.GetEnvironmentVariable("NFMW_BENCH_LINEUP")?.Split(
             ',',
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
@@ -172,6 +170,7 @@ public class NavigationBenchmarkTests
 
             foreach (var mode in modes)
             {
+                var longRace = mode == "racing" && stageId == "nfm2/16_4dv";
                 var result = RunBenchmark(
                     plugin,
                     stageId,
@@ -180,10 +179,12 @@ public class NavigationBenchmarkTests
                     lineup is not null && mode == "racing",
                     allBots || mode == "wasting",
                     carNames,
-                    tickLimit
+                    overrideTicks ? configured : longRace ? 36000 : 12000
                 );
                 results.Add(result);
                 Console.WriteLine(result.Line);
+                if (longRace && !overrideTicks && lineup is null && !allBots)
+                    Assert.IsTrue(result.Finished, result.Line);
             }
 
             if (Environment.GetEnvironmentVariable("NFMW_BENCH_STAGES") is null

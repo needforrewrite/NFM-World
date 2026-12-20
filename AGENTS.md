@@ -662,7 +662,10 @@ from `PhysicsController.GameTick`. Two ship:
 - **Bump surfaces** — `Bump` and `BumpySides` road boxes cost more to cross but remain traversable.
   The gate search widens its corridor at bumps to reach smooth lanes; smoothing, runoff and rejoin
   checks avoid cutting back across them. A road node on a bump targets a smooth shoulder when
-  available, and the next segment starts where the previous one ended (navigation cache format 4).
+  available, and the next segment starts where the previous one ended.
+- **Road loops** — cached routes can cut a long out-and-back between nearby roads over clear,
+  flat ground without skipping a ramp or checkpoint (cache format 5). The 4DV racing benchmark
+  allows 36,000 ticks for its two laps; `NFMW_BENCH_TICKS` still overrides the limit.
 - **Gate pace** — on flat approaches, bends under 90 degrees within one cell of the straight line
   do not trigger braking. Boosted run-ups respect the validated top entry speed, and a new checkpoint
   clears the previous jump's cooldown. A crawling driver can recover after two slow 60-tick samples.

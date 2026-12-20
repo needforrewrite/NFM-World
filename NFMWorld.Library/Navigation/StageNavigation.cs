@@ -940,7 +940,7 @@ public sealed class StageNavigation
     }
 
     // Bump when the support probe or gate-route build changes what a cache would contain.
-    private const int CacheFormat = 4;
+    private const int CacheFormat = 5;
 
     // Covers everything the map and the gate routes are derived from: piece placements, AI nodes, checkpoints and laps.
     private string CacheKey()
@@ -1203,6 +1203,8 @@ public sealed class StageNavigation
         for (var i = 1; i < walk.Count; i++)
         {
             var a = nodes[walk[i - 1]];
+            if (!afterGap && a.Kind == AiNodeKind.Road && fix64.Abs(route[^1].Y - World.Ground) <= 100)
+                i = SkipRoadLoop(nodes, walk, i);
             var b = nodes[walk[i]];
             var pa = (a.Position.X, a.Position.Y, a.Position.Z);
             var pb = (b.Position.X, b.Position.Y, b.Position.Z);
@@ -1241,6 +1243,67 @@ public sealed class StageNavigation
         }
 
         return route;
+    }
+
+    // Nearby parallel roads can be separated by a long out-and-back between gates.
+    private int SkipRoadLoop(UnlimitedArray<StageObject> nodes, List<int> walk, int next)
+    {
+        var start = nodes[walk[next - 1]].Position;
+        var distance = 0.0;
+        var best = next;
+
+        for (var j = next; j < walk.Count - 1 && j < next + 24; j++)
+        {
+            var node = nodes[walk[j]];
+
+            if (IsJumpNode(node.Kind) || node.Kind == AiNodeKind.CheckPoint)
+                break;
+            var prev = nodes[walk[j - 1]].Position;
+            var end = node.Position;
+            distance += RouteDist(prev.X, prev.Z, end.X, end.Z);
+
+            if (node.Kind != AiNodeKind.Road || distance < MaxNodeStep)
+                continue;
+            var direct = RouteDist(start.X, start.Z, end.X, end.Z);
+
+            if (direct is < 500 or > 8000 || direct * 4 > distance)
+                continue;
+            if (FlatCrossing(start.X, start.Z, end.X, end.Z, direct))
+                best = j;
+        }
+
+        return best;
+    }
+
+    private bool FlatCrossing(fix64 x, fix64 z, fix64 endX, fix64 endZ, double length)
+    {
+        var dx = (double)(endX - x);
+        var dz = (double)(endZ - z);
+        var steps = (int)Math.Ceiling(length / CellSize);
+
+        for (var i = 0; i <= steps; i++)
+
+        for (var side = -3; side <= 3; side++)
+        {
+            var sx = x + (fix64)(dx * i / steps - side * CellSize * dz / length);
+            var sz = z + (fix64)(dz * i / steps + side * CellSize * dx / length);
+            var clear = false;
+
+            foreach (var s in GetSupports(CellOf(sx), CellOf(sz)))
+            {
+                if (fix64.Abs(s.Y - World.Ground) > 100)
+                    continue;
+
+                if (s.Blocked || s.Bumpy || s.HazardPerSec > 0)
+                    return false;
+                clear = true;
+            }
+
+            if (!clear)
+                return false;
+        }
+
+        return true;
     }
 
     private bool IsBumpy(fix64 x, fix64 z) => GetSupports(CellOf(x), CellOf(z)) is [ { Bumpy: true }, ..];
