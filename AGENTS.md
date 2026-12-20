@@ -703,6 +703,16 @@ from `PhysicsController.GameTick`. Two ship:
   launch hold while the probe runs (95 gates against 144). Those detours are real — after gate 6 the
   hold point sends cars around the straight's gap at 145 — but following the cached route led into
   new stalls at the turn onto the straight.
+- **Elevated-gate lanes** — with an elevated goal gate the driver steers for the gate's lane from any
+  distance, and takes the lane's direction from the gate's yaw. The yaw does not say which way the gate is
+  crossed, so the lane is flipped to face the gate from the car; without that, cars leaving Evil Clown's
+  gate 6 steered for a lane pointing away from gate 7 and hit the north wall at full speed. Corner braking
+  also skipped every corner on a route to an elevated gate; now only the climb is exempt. The car then
+  turns onto the straight. Racing the cached route to the second aircheck ramp still loses: over sixteen
+  Evil Clown lineups it scored 244 gates against 307. Cars reach the ramp while the probe is still
+  validating (it restarts for each 5-power bucket as power drains), orbit the launch hold point, and cars
+  that arrive under the power the jump needs have nothing to do but recharge. Not kept. The lane fix alone
+  scored 295 against 307 with finishers ~2700 ticks faster in total, which is within these races' spread.
 - **Lift above an air gate** — boosted flights hold AB while an air gate is owed, but only while the car
   is below the gate (`belowAirGate`). A Radical One whose angles had flipped after a capsize recovery
   (`Pxy`≈180) left the reverse ramp at a validated 169 and, held in lift, passed 1300 over the gate and off

@@ -5406,6 +5406,14 @@ public sealed class NavigationDriver
                 var gyawL = (double)_stage.Checkpoints[_goalIndex].Rotation.Xz.Degrees * Math.PI / 180;
                 fxL = -Math.Sin(gyawL);
                 fzL = Math.Cos(gyawL);
+
+                // A gate's yaw does not say which way it is crossed. Facing the lane the wrong way, cars leaving
+                // Evil Clown's gate 6 steered for a lane pointing away from gate 7 and drove into the north wall.
+                if (fxL * (double)(_goalX - car.Position.X) + fzL * (double)(_goalZ - car.Position.Z) < 0)
+                {
+                    fxL = -fxL;
+                    fzL = -fzL;
+                }
             }
 
             var onJumpRamp = laneIsJump
@@ -5708,7 +5716,11 @@ public sealed class NavigationDriver
 
             if (_planToLip && _jumpActive)
                 break;
-            if (_goalKind == GoalKind.Gate && Math.Abs((double)_goalY - (double)World.Ground) > 1200)
+
+            // A route to an elevated gate still brakes for its ground corners; only the climb is exempt.
+            if (_goalKind == GoalKind.Gate
+                && Math.Abs((double)_goalY - (double)World.Ground) > 1200
+                && fix64.Abs(b.Y - World.Ground) > 100)
                 break;
             var cornerSpeed = top;
 
