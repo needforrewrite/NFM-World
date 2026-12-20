@@ -672,10 +672,25 @@ from `PhysicsController.GameTick`. Two ship:
   A car on the launch ramp within its radius of the lane does not steer at all (`OnLaunchRamp`); the
   flat run-up keeps its fine corrections, which cost nothing there and hold the lane. Takeoffs rose to
   190–253; in the six-car aircheck test first tries went 14/18 → 22/26, attempts per second-aircheck
-  run 2.8 → 1.5, and gates in 24000 ticks 71 → 119. The remaining misses clip the net 5000 past that
-  ramp: its top bar is ~2300 up and AB peaks low-Airc cars at ~2400–2600.
+  run 2.8 → 1.5, and gates in 24000 ticks 71 → 119.
+- **Entry speed** — a validated jump's upper speed edge is where the flight starts to clip overhead
+  geometry (Evil Clown's net, ~5000 past the second aircheck ramp, stopped an Audi at 275 against a
+  273 window top at ~2950 up). Run-ups aim 70% into the window (`JumpEntrySpeed`). In an isolated
+  single-car sweep that cut 25–30 ticks off lead oxide, Audi and Max Revenge clears with none lost.
+  In 24000-tick Evil Clown races the low-Airc lineups (Formula 7 + Lead Oxide; Lead Oxide + Max
+  Revenge + Formula 7) got past the second aircheck (13 and 9 gates against 7 and 7) and the 7-car
+  lineup finished 2600 ticks sooner, while the 4-car lineup (19 vs 23) and the six-car aircheck test
+  (101 vs 119 gates) did worse. Single races swing that much on their own; treat it as a lean, not a proof.
+- **Low power at airchecks** — the remaining Evil Clown misses are power, not air control. Top speed
+  scales with `0.5 + power/196`, so Lead Oxide needs ~75 power to reach its 252 entry, and Formula 7
+  only ever validates the reverse ramp. Power drains ~0.035 a tick; the run-up gap jump pays a
+  tabletop only to Airs 1.2+ cars (a 60-tick roll out and back cannot reach 135 at Airs 0.9–1.0).
+  Below that power the probe fails each 5-power bucket in turn (~430 ticks per probe) and recharge
+  picks short hops it cannot reach speed for. Tried and dropped: treating a failure at higher power as
+  final (stranded Radical One at the first aircheck), skipping tabletops by Airs (cleared 44/70 in
+  the sweep against 57/70), and recharging off the failed ramp (never triggered).
 - **Gate pace** — on flat approaches, bends under 90 degrees within one cell of the straight line
-  do not trigger braking. Boosted run-ups respect the validated top entry speed, and a new checkpoint
+  do not trigger braking. Boosted run-ups respect the validated entry speed, and a new checkpoint
   clears the previous jump's cooldown. A crawling driver can recover after two slow 60-tick samples.
 - **Wide corners** — at 75+ power a racer looks further through checkpoint exits and can carry full
   speed through flat bends up to 105 degrees with 2500 units of clear runoff. The driver caches runoff

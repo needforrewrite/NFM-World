@@ -109,6 +109,9 @@ public sealed class NavigationDriver
     private int _groundedTicks;
     private double _jumpSpeedMax;
     private double _jumpSpeedMin;
+
+    // The window's upper edge is where a flight first clips overhead geometry, so aim inside it.
+    private double JumpEntrySpeed => _jumpSpeedMin + (_jumpSpeedMax - _jumpSpeedMin) * 0.7;
     private int _jumpCooldown;
     private int _retryTick;
     private bool _planToLip;
@@ -2400,7 +2403,7 @@ public sealed class NavigationDriver
         }
 
         if (!flying && _jumpValidated && _jumpBoost && alongNow < 0)
-            want = Math.Min(want, _jumpSpeedMax);
+            want = Math.Min(want, JumpEntrySpeed);
 
         var ctl = NavigationProbe.TrackSample(car, tgt.X, tgt.Z, want, flying);
 
@@ -5784,7 +5787,7 @@ public sealed class NavigationDriver
 
         if (_planToLip && _jumpActive)
         {
-            desired = _jumpValidated ? _jumpSpeedMax : top;
+            desired = _jumpValidated ? JumpEntrySpeed : top;
         }
 
         _targetSpeedNow = desired;

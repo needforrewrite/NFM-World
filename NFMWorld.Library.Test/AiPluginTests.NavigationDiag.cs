@@ -259,6 +259,10 @@ public partial class AiPluginTests
             var inFlight = new bool[models.Length];
             var lastTotal = new int[models.Length];
             var tickLimit = 24000;
+            var traceFlights = Environment.GetEnvironmentVariable("NFMW_BENCH_LAUNCHES") == "1";
+            var flightPeak = new double[models.Length];
+            var flightAb = new int[models.Length];
+            var flightTakeoff = new string[models.Length];
             NavigationProbe.EntrySweep = Environment.GetEnvironmentVariable("NFMW_NO_SWEEP") != "1";
 
             for (var tick = 0; tick < tickLimit; tick++)
@@ -274,6 +278,33 @@ public partial class AiPluginTests
                     groundTicks[i] = onGround ? groundTicks[i] + 1 : 0;
                     airTicks[i] = onGround ? 0 : airTicks[i] + 1;
                     var planned = stage.Navigation.Snapshots.TryGetValue(i, out var ps) && ps.JumpSpeedMax > 0;
+
+                    // NFMW_BENCH_LAUNCHES=1: one line per aircheck flight, for comparing takeoff speed with the window.
+                    if (traceFlights && Array.IndexOf(elevated, next) >= 0)
+                    {
+                        if (airTicks[i] == 1)
+                        {
+                            flightPeak[i] = 0;
+                            flightAb[i] = 0;
+                            flightTakeoff[i] =
+                                $"t={tick} x={(int)car.Position.X} z={(int)car.Position.Z} sp={(int)car.CarPhysics.Speed} pow={(int)car.CarPhysics.Power} lo={ps?.JumpSpeedMin:0} hi={ps?.JumpSpeedMax:0}";
+                        }
+
+                        if (!onGround)
+                        {
+                            flightPeak[i] = Math.Max(flightPeak[i], (double)(World.Ground - car.Position.Y));
+                            if (car.Control.Up && car.Control.Down)
+                                flightAb[i]++;
+                        }
+                        else if (groundTicks[i] == 1 && airTicks[i] == 0 && flightTakeoff[i] is not null && flightPeak[i] > 600)
+                        {
+                            Console
+                                .WriteLine(
+                                    $"FLIGHT {models[i]} g={next} {flightTakeoff[i]} peak={(int)flightPeak[i]} ab={flightAb[i]} land x={(int)car.Position.X} y={(int)car.Position.Y} z={(int)car.Position.Z} pow={(int)car.CarPhysics.Power} total={car.TotalCheckpoint}"
+                                );
+                            flightTakeoff[i] = null!;
+                        }
+                    }
 
                     if (!inFlight[i]
                         && airTicks[i] >= 20
