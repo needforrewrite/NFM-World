@@ -735,8 +735,14 @@ from `PhysicsController.GameTick`. Two ship:
   the next ramp (Evil Clown 15 → 12 gates). The benchmark's `gateMisses` counts first passes over the owed
   gate's plane outside its trigger box. Five cars solo over 33 stages: 473 → 230 misses. Judge steering
   changes on several cars; one car's finish time swings by thousands of ticks. Whole-route splines and a
-  global steering cap were tried and dropped: neither beat the baseline consistently. Space Walk gate 5
-  still traps cars that miss it behind its walls.
+  global steering cap were tried and dropped: neither beat the baseline consistently.
+- **Barriers** (`NavigationDriver.BarrierBetween`) — `tside` rows wall off long roads (Space Walk). A car
+  beside one must not rejoin the cached route or aim at the gate through it, and the gate search only counts a
+  cell as arrived with no barrier between it and a ground-level gate. The way round can be far longer than the
+  straight line, so each failed gate search doubles the next one's budget (up to 16x) until the gate is
+  crossed. Sixteen cars solo on Space Walk: 194 → 274 of 336 gates, 413 → 94 stalls. Still open: cars leave
+  gate 2 wide and land outside the barrier, and beside gate 3 the search offers jump pads a slow car cannot
+  clear (dropping lips after three tries, or stopping while searching, did not help).
 - **Racing-only PvP** skips opportunistic attacks as well as dedicated wasters. Otherwise a racer can
   abandon the gate for an intercept even when wasting cannot win the race.
 - **Opt-in wasters** — in PvP `constraint=both`, a car opts into wasting when its top speed is under 72% of the

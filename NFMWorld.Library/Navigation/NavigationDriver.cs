@@ -2898,6 +2898,7 @@ public sealed class NavigationDriver
         if (car.TotalCheckpoint != _lastTotalCheckpoint)
         {
             _lastTotalCheckpoint = car.TotalCheckpoint;
+            _searchGrowth = 1;
             _jumpCooldown = 0;
             _gateMissed = false;
             _gateMinDist = double.MaxValue;
@@ -3231,6 +3232,9 @@ public sealed class NavigationDriver
     }
 
     private Func<NodeKey, bool>? _sGoalTest;
+
+    // Straight-line distance says little about the way round a barrier, so each failed gate search doubles the next.
+    private int _searchGrowth = 1;
     private string _sKey = "";
     private int _sExpansions;
     private fix64 _sStartX;
@@ -4205,6 +4209,35 @@ public sealed class NavigationDriver
             : null;
     }
 
+    private bool BarrierBetween(fix64 x, fix64 z, fix64 endX, fix64 endZ, fix64 y)
+    {
+        var dx = (double)(endX - x);
+        var dz = (double)(endZ - z);
+        var steps = Math.Max(1, (int)(Math.Sqrt(dx * dx + dz * dz) / (StageNavigation.CellSize / 2)));
+
+        for (var i = 1; i < steps; i++)
+        {
+            var blocked = false;
+            var open = false;
+
+            foreach (var support in Nav.GetSupports(
+                StageNavigation.CellOf(x + (fix64)(dx * i / steps)),
+                StageNavigation.CellOf(z + (fix64)(dz * i / steps))
+            ))
+            {
+                if (fix64.Abs(support.Y - y) > 300)
+                    continue;
+                blocked |= support.Blocked;
+                open |= !support.Blocked;
+            }
+
+            if (blocked && !open)
+                return true;
+        }
+
+        return false;
+    }
+
     private bool TryUseCachedGateRoute(BackendCar car, NavigationIntent intent)
     {
         if (_goalKind != GoalKind.Gate || intent.Wasting || _recoverActive || _jumpActive)
@@ -4316,6 +4349,12 @@ public sealed class NavigationDriver
                 || !ClearRunoff(car.Position.X, car.Position.Z, join.X, join.Z, curSup.Y, car.MaxRadius))
                 return false;
         }
+
+        // Beside the road, the nearest point can be on the far side of a barrier; the search knows the way round.
+        if (!connected
+            && curSup.OwnerIndex < 0
+            && BarrierBetween(car.Position.X, car.Position.Z, cached[nearest].X, cached[nearest].Z, curSup.Y))
+            return false;
 
         _route = [(car.Position.X, curSup.Y, car.Position.Z)];
         for (var i = nearest; i < cached.Count; i++)
@@ -4524,7 +4563,11 @@ public sealed class NavigationDriver
                 var along = ddx * gdx + ddz * gdz;
                 var lat = Math.Abs(ddx * -gdz + ddz * gdx);
 
-                return along >= -200 && along <= 1800 && lat <= 2800 && Math.Abs((double)(ny - liveGy)) <= 900;
+                return along >= -200
+                       && along <= 1800
+                       && lat <= 2800
+                       && Math.Abs((double)(ny - liveGy)) <= 900
+                       && (airGate || !BarrierBetween(nx, nz, liveGx, liveGz, ny));
             }
 
             var ddx2 = (double)(nx - liveGx);
@@ -4807,8 +4850,12 @@ public sealed class NavigationDriver
                         DistXZ(car.Position.X, car.Position.Z, _goalX, _goalZ) / StageNavigation.CellSize * 40.0,
                         5000,
                         60000
-                    )))
+                    )
+                      * _searchGrowth))
             {
+                if (_goalKind == GoalKind.Gate && !_preplanMode)
+                    _searchGrowth = Math.Min(_searchGrowth * 2, 16);
+
                 if (_goalKind == GoalKind.Intercept)
                 {
                     _sFinished = true;
@@ -5859,7 +5906,10 @@ public sealed class NavigationDriver
         var avoidUrgent = false;
 
         if ((_goalKind == GoalKind.Gate || _goalKind == GoalKind.Hoop)
-            && DistXZ(car.Position.X, car.Position.Z, _goalX, _goalZ) < 4000)
+            && DistXZ(car.Position.X, car.Position.Z, _goalX, _goalZ) < 4000
+            && !(Nav.TryGetSupportNear(car.Position.X, car.Position.Z, ApproxPosSpaceY(car), out var under)
+                 && under.OwnerIndex < 0
+                 && BarrierBetween(car.Position.X, car.Position.Z, _goalX, _goalZ, under.Y)))
         {
             tx = _goalX;
             tz = _goalZ;
