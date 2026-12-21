@@ -29,6 +29,13 @@ public static class UsernamePolicy
             return false;
         }
 
+        if (Normalize(username).Contains('@'))
+        {
+            error = "Username cannot contain '@'.";
+
+            return false;
+        }
+
         foreach (var c in username)
         {
             if (char.IsControl(c))
