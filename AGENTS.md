@@ -740,9 +740,16 @@ from `PhysicsController.GameTick`. Two ship:
   beside one must not rejoin the cached route or aim at the gate through it, and the gate search only counts a
   cell as arrived with no barrier between it and a ground-level gate. The way round can be far longer than the
   straight line, so each failed gate search doubles the next one's budget (up to 16x) until the gate is
-  crossed. Sixteen cars solo on Space Walk: 194 → 274 of 336 gates, 413 → 94 stalls. Still open: cars leave
-  gate 2 wide and land outside the barrier, and beside gate 3 the search offers jump pads a slow car cannot
-  clear (dropping lips after three tries, or stopping while searching, did not help).
+  crossed. Sixteen cars solo on Space Walk: 194 → 274 of 336 gates, 413 → 94 stalls. Still open: beside gate 3
+  the search offers jump pads a slow car cannot clear (dropping lips after three tries, or stopping while
+  searching, did not help), and every car loses 8000+ ticks on the jump over the barriers to gate 5.
+- **Walled exits** (`NavigationDriver.ExitSpeed`) — cars cut corners and cross a gate still owing part of the
+  turn. Where the next leg starts straight between barriers, the gate is taken slowly enough for the rest of
+  the turn to fit. Posts, bent exits, gaps under a car's width and exits with a ramp in the first 10000 units
+  (Fair Ground gate 2 needs the run-up) are ignored.
+- **Benchmark noise** — the gate search depends on which grid cells are cached, so any extra `GetSupports`
+  call reshuffles every stage (Evil Clown moved 295 → 241 gates with no change in behaviour). Measure with
+  `ProbeSupportsAt`, and check that stages a change cannot reach stay identical.
 - **Racing-only PvP** skips opportunistic attacks as well as dedicated wasters. Otherwise a racer can
   abandon the gate for an intercept even when wasting cannot win the race.
 - **Opt-in wasters** — in PvP `constraint=both`, a car opts into wasting when its top speed is under 72% of the

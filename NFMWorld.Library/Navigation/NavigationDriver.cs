@@ -5548,6 +5548,154 @@ public sealed class NavigationDriver
         return Math.Sqrt(grip * radius) / Math.Max(profile.DispPerStat, 0.001);
     }
 
+    private const double ExitLength = 6000;
+    private readonly Dictionary<int, (double X, double Z, double Left, double Right)?> _exits = [];
+    private long _exitRevision = -1;
+
+    // Direction of the road leaving a gate, and the room to a barrier on either side of its first stretch.
+    private (double X, double Z, double Left, double Right)? ExitOf(int gate)
+    {
+        if (_exitRevision != Nav.Revision)
+        {
+            _exits.Clear();
+            _exitRevision = Nav.Revision;
+        }
+
+        if (Nav.GateRoutes is not { Length: > 1 } routes)
+            return null;
+        if (!_exits.TryGetValue(gate, out var exit))
+            _exits[gate] = exit = MeasureExit(routes[(gate + 1) % routes.Length]);
+
+        return exit;
+    }
+
+    private (double X, double Z, double Left, double Right)? MeasureExit(List<(fix64 X, fix64 Y, fix64 Z)> route)
+    {
+        var points = new List<(double X, double Z)>();
+        var walked = 0.0;
+
+        for (var i = 1; i < route.Count && walked < ExitLength; i++)
+        {
+            if (fix64.Abs(route[i].Y - World.Ground) > 100)
+                return null;
+            var length = DistXZ(route[i - 1].X, route[i - 1].Z, route[i].X, route[i].Z);
+
+            for (var s = 0.0; s < length && walked + s < ExitLength; s += 300)
+                points.Add(((double)route[i - 1].X + (double)(route[i].X - route[i - 1].X) * s / length,
+                    (double)route[i - 1].Z + (double)(route[i].Z - route[i - 1].Z) * s / length));
+            walked += length;
+        }
+
+        if (points.Count < 8)
+            return null;
+        var from = points[points.Count / 4];
+        double dx = points[^1].X - from.X, dz = points[^1].Z - from.Z;
+        var len = Math.Sqrt(dx * dx + dz * dz);
+
+        if (len < 1000)
+            return null;
+        dx /= len;
+        dz /= len;
+
+        // Only a straight road has one direction to turn onto.
+        for (var i = points.Count / 4; i < points.Count; i++)
+            if (Math.Abs((points[i].X - from.X) * dz - (points[i].Z - from.Z) * dx) > 500)
+                return null;
+
+        // A ramp ahead needs the speed more than the turn needs the room.
+        for (var ahead = 0.0; ahead < 10000; ahead += StageNavigation.CellSize)
+            foreach (var support in Nav.ProbeSupportsAt((fix64)(points[0].X + dx * ahead), (fix64)(points[0].Z + dz * ahead)))
+                if (World.Ground - support.Y > 200)
+                    return null;
+
+        return (dx, dz, Room(1), Room(-1));
+
+        // Posts beside the road do not count, only a barrier along a good part of it.
+        double Room(int sign)
+        {
+            var room = double.MaxValue;
+            var walls = 0;
+
+            foreach (var (x, z) in points)
+            {
+                for (var side = 200; side <= 1600; side += StageNavigation.CellSize)
+                {
+                    if (!Walled(x - dz * side * sign, z + dx * side * sign))
+                        continue;
+                    room = Math.Min(room, side);
+                    walls++;
+
+                    break;
+                }
+            }
+
+            return walls * 4 >= points.Count ? room : double.MaxValue;
+        }
+
+        // Probes directly: the searches depend on which cells are cached, so measuring must not add any.
+        bool Walled(double x, double z)
+        {
+            var walled = false;
+
+            foreach (var support in Nav.ProbeSupportsAt((fix64)x, (fix64)z))
+            {
+                if (fix64.Abs(support.Y - World.Ground) > 300)
+                    continue;
+
+                if (!support.Blocked)
+                    return false;
+                walled = true;
+            }
+
+            return walled;
+        }
+    }
+
+    // The speed at which the turn left over after a gate still fits before the barrier on its outside.
+    private double ExitSpeed(BackendCar car, NavProfile profile, int gate, bool crossed)
+    {
+        var position = _stage.Checkpoints[gate].Position;
+        double toX = (double)(position.X - car.Position.X), toZ = (double)(position.Z - car.Position.Z);
+        var distance = Math.Sqrt(toX * toX + toZ * toZ);
+
+        if (distance > ExitLength
+            || distance < 1
+            || fix64.Abs(position.Y - World.Ground) > 100
+            || fix64.Abs(ApproxPosSpaceY(car) - World.Ground) > 100
+            || ExitOf(gate) is not { } exit)
+            return double.MaxValue;
+        double ax = toX / distance, az = toZ / distance;
+
+        if (crossed)
+        {
+            var course = (CourseDeg(car) + 90) * Math.PI / 180;
+            ax = Math.Cos(course);
+            az = Math.Sin(course);
+        }
+
+        var across = exit.X * az - exit.Z * ax;
+        var room = across > 0 ? exit.Left : exit.Right;
+
+        // Closer than a car's width, the route is hugging something rather than running down a walled road.
+        if (room > 1600 || room < 2 * (double)car.MaxRadius)
+            return double.MaxValue;
+        if (crossed)
+            room -= (exit.X * -toZ - exit.Z * -toX) * Math.Sign(across);
+        room = Math.Max(room - (double)car.MaxRadius, 100);
+        var along = Math.Clamp(ax * exit.X + az * exit.Z, -1, 1);
+        var disp = Math.Max(profile.DispPerStat, 0.001);
+        var grip = Math.Max(profile.LatAccelDisp, 0.05) * ArcGrip;
+        // Sideways travel is v * lag * sin + v^2 / grip * (1 - cos); solve for v.
+        var linear = Math.Abs(across) * car.Stats.TurnRadius
+                     / (2 * Math.Max((double)car.Stats.Turn * (double)Physics.PHYSICS_MULTIPLIER_F64, 0.1));
+        var square = Math.Max((1 - along) / grip, 1e-9);
+        var fits = (Math.Sqrt(linear * linear + 4 * square * room) - linear) / (2 * square) / disp;
+
+        return crossed
+            ? fits
+            : Math.Sqrt(fits * fits + 2 * Math.Max(profile.BrakeDecelStatPerTick, 0.001) / disp * distance);
+    }
+
     private void AimThroughGate(BackendCar car, double look, ref fix64 tx, ref fix64 tz)
     {
         if (Nav.GateRoutes is not { Length: > 1 } routes
@@ -5921,7 +6069,14 @@ public sealed class NavigationDriver
             && !_jumpActive
             && !_recoverActive
             && !intent.Wasting)
-            avoidCap = Math.Max(ArcIntoGate(car, profA, ref tx, ref tz), MaxSpeed(car) * 0.3);
+        {
+            var count = _stage.Checkpoints.Count;
+            avoidCap = ArcIntoGate(car, profA, ref tx, ref tz);
+            avoidCap = Math.Min(avoidCap, ExitSpeed(car, profA, _goalIndex, false));
+            if (car.TotalCheckpoint > 0)
+                avoidCap = Math.Min(avoidCap, ExitSpeed(car, profA, (_goalIndex + count - 1) % count, true));
+            avoidCap = Math.Max(avoidCap, MaxSpeed(car) * 0.3);
+        }
 
         var ourVx = fwdAx * speed * dispA;
         var ourVz = fwdAz * speed * dispA;
