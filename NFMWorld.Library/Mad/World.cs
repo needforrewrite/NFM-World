@@ -14,7 +14,9 @@ public static partial class World
     [PluginVisible] public static bool HasPolys;
     [PluginVisible] public static bool HasClouds;
     [PluginVisible] public static bool HasTexture;
-    [PluginVisible] public static float FogDensity = 6;
+
+    // OpenNFMM's fogd (density(n) encodes it as 2n + 1); default 7 matches opennfmm's Medium.fogd.
+    [PluginVisible] public static float FogDensity = 7;
 
     [PluginVisible] public static Vector3 LightDirection = new Vector3(0, 1, 0);
     [PluginVisible] public static int FadeFrom;
@@ -95,7 +97,7 @@ public static partial class World
         DrawStars = false;
         DrawPolys = true;
         MountainSeed = URandom.Int(0, 100000);
-        FogDensity = 0.857f;
+        FogDensity = 7;
         LightDirection = new Vector3(0, 1, 0);
         Snap = new Color3(20, 20, 20);
         Fog = new Color3(150, 150, 150);

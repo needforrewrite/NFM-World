@@ -199,7 +199,8 @@ internal sealed class StageWeather(IGraphicsDevice graphicsDevice, BackendStage 
                 continue;
 
             var distance = MathF.Sqrt(distanceSquared);
-            var fogVisibility = float.Exp2(MathF.Max(distance / fogDistance - 0.5f, 0f) * fogLogDensity);
+            var fogSteps = Math.Clamp((distance - fogDistance * 0.5f) / (fogDistance * 0.5f), 0f, 16f);
+            var fogVisibility = float.Exp2(fogSteps * fogLogDensity);
             var fogAlpha = MathF.Sqrt(fogVisibility);
             var particleTint = Vector3.Lerp(fogColor, tint, fogVisibility);
 
