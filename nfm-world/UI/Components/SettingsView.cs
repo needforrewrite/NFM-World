@@ -1975,6 +1975,7 @@ public static class SettingsView
         => Content(
             Section("Key & Gamepad Bindings"),
             ResetLink("Reset Key Bindings to Defaults", onReset),
+            Description(() => "Right-click a key or gamepad button to unbind it."),
             Divider(),
             Sx.For(
                 each: () => config.Value?.KeyBindings ?? [],
@@ -1982,11 +1983,26 @@ public static class SettingsView
                     binding.DisplayName.Length > 0 ? binding.DisplayName : binding.Action,
                     $"Settings binding {binding.Action}",
                     CapturingButton(
+                        $"Settings key binding {binding.Action}",
                         () => capturing.Value == binding.Action,
                         () => capturing.Value == binding.Action ? "Press any key..." : KeyCodeToName(binding.KeyCode),
-                        () => capturing.Value = binding.Action
+                        () => capturing.Value = binding.Action,
+                        () =>
+                        {
+                            capturing.Value = null;
+                            set("keyBinding", (int)Key.None, binding.Action);
+                        }
                     ),
-                    PadCapturingButton(binding, capturing, startPadCapture)
+                    PadCapturingButton(
+                        binding,
+                        capturing,
+                        startPadCapture,
+                        () =>
+                        {
+                            capturing.Value = null;
+                            set("gamepadBinding", (int)GamepadInput.None, binding.Action);
+                        }
+                    )
                 )
             ),
             Sx.Show(
@@ -2040,7 +2056,12 @@ public static class SettingsView
         return image;
     }
 
-    private static Node PadCapturingButton(KeyBindingData binding, Signal<string?> capturing, Action<string> startPadCapture)
+    private static Node PadCapturingButton(
+        KeyBindingData binding,
+        Signal<string?> capturing,
+        Action<string> startPadCapture,
+        Action onClear
+    )
     {
         var focused = new Signal<bool>(false);
         var captureKey = "pad:" + binding.Action;
@@ -2071,7 +2092,10 @@ public static class SettingsView
             onmousedown: e =>
             {
                 e.StopPropagation();
-                startPadCapture(binding.Action);
+                if (e.Button == MouseButton.Secondary)
+                    onClear();
+                else
+                    startPadCapture(binding.Action);
             },
             onmouseenter: _ => hovered.Value = true,
             onmouseleave: _ => hovered.Value = false,
@@ -2253,11 +2277,12 @@ public static class SettingsView
         );
     }
 
-    private static Node CapturingButton(Func<bool> capturing, Func<string> label, Action onPress)
+    private static Node CapturingButton(string name, Func<bool> capturing, Func<string> label, Action onPress, Action onClear)
     {
         var focused = new Signal<bool>(false);
         var node = Button.Create(
             label: label,
+            name: () => name,
             onPress: onPress,
             active: capturing,
             style: () => Sx.Styles(
@@ -2266,6 +2291,19 @@ public static class SettingsView
                 borderColor: focused.Value ? Blue : Theme.SurfaceBorder
             )
         );
+        var press = node.MousePressed;
+        node.MousePressed = e =>
+        {
+            if (e.Button == MouseButton.Secondary)
+            {
+                e.StopPropagation();
+                onClear();
+
+                return;
+            }
+
+            press?.Invoke(e);
+        };
 
         return KeyboardNavigation.Bind(
             node,
