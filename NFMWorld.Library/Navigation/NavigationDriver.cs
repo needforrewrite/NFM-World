@@ -5449,7 +5449,16 @@ public sealed class NavigationDriver
         if (distance < 300 || distance > Math.Min(look, 1800) || fix64.Abs(ApproxPosSpaceY(car) - World.Ground) > 100)
             return;
 
-        var exit = routes[(_goalIndex + 1) % routes.Length];
+        var next = (_goalIndex + 1) % routes.Length;
+        var destination = _stage.Checkpoints[next].Position;
+        // A switchback's first bend doesn't describe the direction out of the turn.
+        var nextX = (double)(destination.X - _goalX);
+        var nextZ = (double)(destination.Z - _goalZ);
+        var dot = nextX * (double)(_goalX - x) + nextZ * (double)(_goalZ - z);
+
+        if (dot < -0.8 * distance * Math.Sqrt(nextX * nextX + nextZ * nextZ))
+            return;
+        var exit = routes[next];
 
         foreach (var point in exit)
         {
@@ -5738,7 +5747,7 @@ public sealed class NavigationDriver
                          && !intent.Wasting
                          && AimThroughRamp(car, look, ref tx, ref tz);
 
-        // Skip a bend only when the direct line saves a car length and needs no sharp turn.
+        // Small cuts sacrifice the exit heading for little distance saved.
         var directGate = false;
 
         if (canRunWide
@@ -5760,6 +5769,7 @@ public sealed class NavigationDriver
                              - distance;
 
                 if (detour > 2 * car.MaxRadius
+                    && detour > distance * 0.2
                     && ClearRunoff(car.Position.X, car.Position.Z, _goalX, _goalZ, _goalY, car.MaxRadius))
                 {
                     tx = _goalX;
