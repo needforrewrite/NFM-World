@@ -26,6 +26,11 @@ public sealed class ArchiveOptions
     /// <summary>Loopback DevTools HTTP endpoint for a separate thumbnail browser.</summary>
     public string? ThumbnailBrowserEndpoint { get; set; }
 
+    internal bool ThumbnailGenerationEnabled => !string.IsNullOrWhiteSpace(GamePreviewUrl)
+                                                && (!string.IsNullOrWhiteSpace(ThumbnailBrowserPath)
+                                                    || !string
+                                                    .IsNullOrWhiteSpace(ThumbnailBrowserEndpoint));
+
     /// <summary>FFmpeg executable used to render stage soundtrack previews.</summary>
     public string SoundtrackFfmpegPath { get; set; } = "ffmpeg";
 

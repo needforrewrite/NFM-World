@@ -487,19 +487,9 @@ public partial class StageEditorPhase : BasePhase
     private GizmoAxis _gizmoDragging = GizmoAxis.None;
     private int _gizmoDragStartX;
     private int _gizmoDragStartY;
-    private float _gizmoDragStartPosX;
-    private float _gizmoDragStartPosY;
-    private float _gizmoDragStartPosZ;
-
-    private float _gizmoDragStartRotY;
-
-    // Centroid of the selection at drag start (used for rotation pivot and axis projection)
-    private float _gizmoCentroidX, _gizmoCentroidY, _gizmoCentroidZ;
+    private f64Vector3 _gizmoPivot;
     private (int X, int Y, int Z)? _gizmoDeathZoneStart;
-
-    // Start positions of ALL selected pieces at gizmo drag start (id -> position/rotY)
-    private Dictionary<int, f64Vector3> _gizmoDragStartPositions = new();
-    private Dictionary<int, float> _gizmoDragStartRotations = new();
+    private readonly Dictionary<int, (f64Vector3 Position, f64Euler Rotation)> _gizmoDragStarts = new();
     private const float WALL_SEGMENT_SPACING = 4800f;
     private const float WALL_SEGMENT_HALF_LENGTH = WALL_SEGMENT_SPACING * 0.5f;
     private const float WALL_SEGMENT_HALF_WIDTH = 450f;
@@ -507,6 +497,15 @@ public partial class StageEditorPhase : BasePhase
 
     // Undo / Redo
     private readonly record struct PieceSnapshot(PiecePlacement Piece, StageObject Obj, int Id);
+
+    private readonly record struct GroupSnapshot(int Id, string Name, int[] PieceIds, bool IsExpanded)
+    {
+        public GroupSnapshot(HierarchyGroup group)
+            : this(group.Id, group.Name, group.PieceIds.ToArray(), group.IsExpanded)
+        {
+        }
+    }
+
 
     private readonly record struct WallSnapshot(int Id, WallDirection Direction, int Count, int Position, int Offset);
 
@@ -517,7 +516,9 @@ public partial class StageEditorPhase : BasePhase
     private sealed record GeometrySnapshot(
         List<PieceSnapshot> Pieces,
         List<WallSnapshot> Walls,
-        List<DeathZoneSnapshot> DeathZones
+        List<DeathZoneSnapshot> DeathZones,
+        GroupSnapshot[] Groups,
+        int UngroupedOrderIndex
     ) : EditorSnapshot;
 
     private sealed record StartingGridSnapshot(StageStart[] Starts) : EditorSnapshot;
@@ -548,12 +549,8 @@ public partial class StageEditorPhase : BasePhase
         "amodel("
     ];
 
-    private readonly record struct ClipboardPiece(
-        PiecePlacement Placement,
-        f64Vector3 RelativePosition
-    );
-
-    private List<ClipboardPiece> _clipboard = new();
+    private (int Id, PiecePlacement Placement)[] _clipboardPieces = [];
+    private GroupSnapshot[] _clipboardGroups = [];
 
     public StageEditorPhase(NFMWorld.Graphics.IGraphicsDevice graphicsDevice)
     {
@@ -641,8 +638,14 @@ public partial class StageEditorPhase : BasePhase
         }
     }
 
-    private static void DisposeStageTab(StageEditorTab tab)
+    private void DisposeStageTab(StageEditorTab tab)
     {
+        foreach (var part in Enum.GetValues<EnvironmentPart>())
+        {
+            if (_environmentRequests.Remove((tab, part), out var request))
+                request.Cancel();
+        }
+
         foreach (var wall in tab.WallMeshes)
             wall.Mesh.Dispose();
 

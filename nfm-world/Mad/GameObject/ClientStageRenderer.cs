@@ -182,9 +182,12 @@ public partial class ClientStageRenderer : GameObject, IDisposable
         ground = new Ground(GameSparker.GraphicsDevice);
     }
 
-    private ClientStageRenderer(BackendStage stage, bool deferred)
+    private readonly bool _resolveSurfaceOverlaps = true;
+
+    private ClientStageRenderer(BackendStage stage, bool resolveSurfaceOverlaps)
     {
         backendStage = stage;
+        _resolveSurfaceOverlaps = resolveSurfaceOverlaps;
         InitializeDestructionRendering();
         Children = _mutableChildren;
     }
@@ -217,12 +220,13 @@ public partial class ClientStageRenderer : GameObject, IDisposable
     internal static async Task<ClientStageRenderer> CreateAsync(
         BackendStage stage,
         CancellationToken token,
-        bool generateEnvironment = true
+        bool generateEnvironment = true,
+        bool resolveSurfaceOverlaps = true
     )
     {
         await LoadingWork.NextFrame;
         token.ThrowIfCancellationRequested();
-        var renderer = new ClientStageRenderer(stage, deferred: true);
+        var renderer = new ClientStageRenderer(stage, resolveSurfaceOverlaps);
         renderer._pendingOwnership = ContentCacheMaintenance.TrackPending(renderer);
 
         try
@@ -253,15 +257,8 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                     ) : null;
                     token.ThrowIfCancellationRequested();
                     var clouds = generateEnvironment && loader.DrawClouds
-                    ? EnvironmentMeshData.Prepare(
-                        Environment.BuildClouds(
-                            loader.maxl,
-                            loader.maxr,
-                            loader.maxb,
-                            loader.maxt,
-                            settings
-                        )
-                    ) : null;
+                    ? Environment.BuildClouds(loader.maxl, loader.maxr, loader.maxb, loader.maxt, settings, token)
+                    : null;
                     token.ThrowIfCancellationRequested();
                     var mountains = generateEnvironment && loader.DrawMountains
                     ? EnvironmentMeshData.Prepare(
@@ -273,7 +270,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                             settings
                         )
                     ) : null;
-                    var resolver = new CoplanarSurfaceResolver();
+                    var resolver = resolveSurfaceOverlaps ? new CoplanarSurfaceResolver() : null;
                     var pieces = new List<(StageObject Object, Mesh.Prepared? Replacement)>();
                     var meshes = new Dictionary<Rad3d, Mesh.Prepared>(Rad3d.VisualEqualityComparer.Instance);
 
@@ -283,7 +280,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                         var rad = entry.Object.Rad;
                         if (!cachedModels.Contains(rad) && !meshes.ContainsKey(rad))
                             meshes.Add(rad, Mesh.Prepare(rad));
-                        var polygons = entry.Object.Durability > 0 ? entry.Polys
+                        var polygons = resolver is null || entry.Object.Durability > 0 ? entry.Polys
                             : StageSurfaceOverlaps.Resolve(resolver, pieces.Count, entry.Polys, entry.World);
                         var replacement = ReferenceEquals(polygons, entry.Polys) ? null
                         : Mesh.Prepare(new Rad3d(polygons, rad.CastsShadow, rad.FileName));
@@ -301,7 +298,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                 renderer.polys = new GroundPolys(GameSparker.GraphicsDevice, polys);
             await LoadingWork.NextFrame;
             token.ThrowIfCancellationRequested();
-            if (prepared.clouds is { } clouds)
+            if (prepared.clouds is { Indices.Length: > 0 } clouds)
                 renderer.clouds = new GroundPolys(GameSparker.GraphicsDevice, clouds, applyFog: false);
             await LoadingWork.NextFrame;
             token.ThrowIfCancellationRequested();
@@ -505,7 +502,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
             _cachedObjects.Remove(obj);
         }
 
-        if (geometryChanged || objsToRemove.Count > 0)
+        if (_resolveSurfaceOverlaps && (geometryChanged || objsToRemove.Count > 0))
             ResolveSurfaceOverlaps();
         var neededModels = new HashSet<Rad3d>(_cachedObjects.Keys.Select(obj => obj.Rad), Rad3d.VisualEqualityComparer.Instance);
 

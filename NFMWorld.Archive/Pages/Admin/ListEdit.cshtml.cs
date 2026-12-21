@@ -188,15 +188,19 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
         return RedirectToPage(new { publicId, query = Query, source = Source });
     }
 
-    /// <summary>Moves a member one place up or down; the list order is what bots and pools pick from.</summary>
-    public async Task<IActionResult> OnPostMoveAsync(string publicId, int entryId, int delta)
+    public async Task<IActionResult> OnPostMoveAsync(string publicId, int entryId, int delta, int? anchorId, bool after)
     {
         if (await GuardAsync() is { } refusal)
             return refusal;
 
+        if (!ModelState.IsValid)
+            return BadRequest();
+
+        var ct = HttpContext.RequestAborted;
+        await using var transaction = await Db.Database.BeginTransactionAsync(ct);
         var list = await Db.AssetLists.FirstOrDefaultAsync(
             candidate => candidate.PublicId == publicId,
-            HttpContext.RequestAborted
+            ct
         );
 
         if (list is null)
@@ -206,23 +210,44 @@ public sealed class AdminListEditModel(ArchiveDbContext db) : ArchivePageModel(d
             .Where(entry => entry.ListId == list.Id)
             .OrderBy(entry => entry.Position)
             .ThenBy(entry => entry.Id)
-            .ToListAsync(HttpContext.RequestAborted);
+            .ToListAsync(ct);
 
         var index = entries.FindIndex(entry => entry.Id == entryId);
+
+        if (index < 0)
+            return NotFound();
+
         var target = index + Math.Sign(delta);
 
-        if (index >= 0 && target >= 0 && target < entries.Count)
+        if (anchorId is { } anchor)
         {
-            (entries[index], entries[target]) = (entries[target], entries[index]);
+            var anchorIndex = entries.FindIndex(entry => entry.Id == anchor);
+
+            if (anchorIndex < 0)
+                return NotFound();
+
+            target = anchorIndex == index ? index : anchorIndex + (after ? 1 : 0) - (index < anchorIndex ? 1 : 0);
+        }
+
+        if (target != index && target >= 0 && target < entries.Count)
+        {
+            var entry = entries[index];
+            entries.RemoveAt(index);
+            entries.Insert(target, entry);
 
             for (var position = 0; position < entries.Count; position++)
                 entries[position].Position = position;
 
             list.UpdatedAt = DateTimeOffset.UtcNow;
-            await Db.SaveChangesAsync(HttpContext.RequestAborted);
+            await Db.SaveChangesAsync(ct);
         }
 
-        return RedirectToPage(new { publicId });
+        await transaction.CommitAsync(ct);
+
+        if (Request.GetTypedHeaders().Accept.Any(value => value.MediaType == "application/json"))
+            return new JsonResult(entries.Select(entry => entry.Id).ToArray());
+
+        return RedirectToPage(new { publicId, query = Query, source = Source });
     }
 
     public async Task<IActionResult> OnPostDeleteAsync(string publicId)

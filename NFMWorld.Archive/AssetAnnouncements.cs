@@ -8,7 +8,7 @@ namespace NFMWorld.Archive;
 /// <summary>
 /// Posts one Discord webhook message the first time an upload becomes publicly listed.
 /// Announcements are optional, and a failed post never fails the action that listed the asset:
-/// the row stays unannounced and the next change to it retries.
+/// the row stays eligible for a retry.
 /// </summary>
 public sealed class AssetAnnouncements(
     ArchiveDbContext db,
@@ -23,7 +23,13 @@ public sealed class AssetAnnouncements(
     private const int DescriptionLimit = 300;
     private const int BrandColor = 0x5865F2;
 
-    public async Task AnnounceAsync(int assetId, CancellationToken ct)
+    public Task AnnounceAsync(int assetId, CancellationToken ct)
+        => AnnounceAsync(assetId, fromThumbnailWorker: false, ct);
+
+    internal Task AnnounceGeneratedThumbnailAsync(int assetId, CancellationToken ct)
+        => AnnounceAsync(assetId, fromThumbnailWorker: true, ct);
+
+    private async Task AnnounceAsync(int assetId, bool fromThumbnailWorker, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(options.DiscordWebhookUrl))
             return;
@@ -40,11 +46,15 @@ public sealed class AssetAnnouncements(
             if (asset is null || asset.AnnouncedAt is not null || !asset.IsListed)
                 return;
 
-            // Only a stage has a custom thumbnail, and the embed's image is fixed once the message
-            // is posted. Wait for that image; saving one on the stage's asset page calls back
-            // here. Other kinds post at listing with whatever thumbnail the worker has. The editor
-            // is a web page, so in practice the save happens after the upload is listed.
-            if (WaitingForCustomThumbnail(asset))
+            // The thumbnail worker owns announcements for models to avoid racing the listing request.
+            var usesThumbnailWorker = options.ThumbnailGenerationEnabled && AssetPreview.Mode(asset.Type) == "model";
+
+            if (usesThumbnailWorker != fromThumbnailWorker || WaitingForCustomThumbnail(asset))
+                return;
+
+            var thumbnail = thumbnails.Url(asset);
+
+            if (fromThumbnailWorker && thumbnail is null)
                 return;
 
             var site = SiteUrl();
@@ -59,7 +69,7 @@ public sealed class AssetAnnouncements(
                     new { name = "Type", value = KindLabel(asset.Type), inline = true },
                     new { name = "Uploaded by", value = asset.Owner?.Username ?? "unknown", inline = true }
                 },
-                ["image"] = new { url = ImageUrl(asset) },
+                ["image"] = new { url = site + (thumbnail ?? "/branding/share-icon.png") },
                 ["footer"] = new { text = "NFM World Archive" },
                 ["timestamp"] = published.ToString("O")
             };
@@ -125,16 +135,6 @@ public sealed class AssetAnnouncements(
             : options.PublicSiteUrl;
 
         return configured.TrimEnd('/');
-    }
-
-    // The same image the asset page serves as its OpenGraph image, sent as the embed's large
-    // image rather than its small thumbnail.
-    private string ImageUrl(Asset asset)
-    {
-        var site = SiteUrl();
-        var thumbnail = thumbnails.Url(asset);
-
-        return thumbnail is null ? $"{site}/branding/share-icon.png" : site + thumbnail;
     }
 
     private static string? Snippet(string? description)

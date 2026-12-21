@@ -58,12 +58,12 @@ else
                     <th scope="col"></th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody data-list-reorder>
                 @{ var index = 0; }
                 @foreach (var member in Model.Members)
                 {
-                    <tr>
-                        <td>@(++index)</td>
+                    <tr data-list-entry="@member.EntryId">
+                        <td data-list-position>@(++index)</td>
                         <td>
                             @if (member.AssetId is { } assetId)
                             {
@@ -118,20 +118,20 @@ else
                             </td>
                         }
                         <td class="list-actions">
-                            <form method="post" asp-page-handler="Move">
+                            <span class="list-drag-handle" data-list-grip draggable="true" title="Drag to reorder" aria-hidden="true">⠿</span>
+                            <form method="post" asp-page-handler="Move" asp-route-query="@Model.Query"
+                                  asp-route-source="@Model.Source" data-list-move>
                                 <input type="hidden" name="entryId" value="@member.EntryId" />
-                                <input type="hidden" name="delta" value="-1" />
-                                <button type="submit" class="secondary outline" title="Move up">↑</button>
-                            </form>
-                            <form method="post" asp-page-handler="Move">
-                                <input type="hidden" name="entryId" value="@member.EntryId" />
-                                <input type="hidden" name="delta" value="1" />
-                                <button type="submit" class="secondary outline" title="Move down">↓</button>
+                                <button type="submit" name="delta" value="-1" class="secondary outline"
+                                        title="Move up" aria-label="Move @member.Name up">↑</button>
+                                <button type="submit" name="delta" value="1" class="secondary outline"
+                                        title="Move down" aria-label="Move @member.Name down">↓</button>
                             </form>
                             <form method="post" asp-page-handler="Remove">
                                 <input type="hidden" name="entryId" value="@member.EntryId" />
                                 <button type="submit" class="secondary outline">Remove</button>
                             </form>
+                            <small class="list-order-status" role="status" data-list-order-status></small>
                         </td>
                     </tr>
                 }

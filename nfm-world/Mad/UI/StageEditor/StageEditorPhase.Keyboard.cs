@@ -1,6 +1,5 @@
 using Maxine.Extensions;
 using NFMWorld.DriverInterface;
-using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 
 namespace NFMWorld.UI;
@@ -211,86 +210,52 @@ public partial class StageEditorPhase
                 SaveStage();
         }
 
-        if (key == Key.C && _isCtrlPressed && ActiveTab != null)
+        if (key == Key.C && keys.ControlKey && ActiveTab is { } sourceTab && sourceTab.SelectedPieceIds.Count > 0)
         {
-            // Copy all selected pieces (or primary if no multi-selection)
-            var ids = ActiveTab.SelectedPieceIds;
-
-            if (ids.Count > 0)
-            {
-                var pieces = ActiveTab.ScenePieces.Where(p => ids.Contains(p.Id)).ToList();
-                // Compute centroid so paste is relative
-                var centroid = new f64Vector3(
-                    (fix64)(pieces.Average(p => (double)p.Position.X)),
-                    (fix64)(pieces.Average(p => (double)p.Position.Y)),
-                    (fix64)(pieces.Average(p => (double)p.Position.Z))
-                );
-                _clipboard = pieces.Select(p => new ClipboardPiece(
-                        p.PiecePlacement,
-                        p.Position - centroid
-                    )
-                ).ToList();
-            }
+            _clipboardPieces = sourceTab.ScenePieces
+                .Where(piece => sourceTab.SelectedPieceIds.Contains(piece.Id))
+                .Select(piece => (piece.Id, piece.PiecePlacement))
+                .ToArray();
+            var copiedIds = _clipboardPieces.Select(piece => piece.Id).ToHashSet();
+            _clipboardGroups = sourceTab.HierarchyGroups
+                .Where(group => group.PieceIds.Count > 0 && group.PieceIds.All(copiedIds.Contains))
+                .Select(group => new GroupSnapshot(group))
+                .ToArray();
         }
 
-        if (key == Key.V && _isCtrlPressed && ActiveTab?.Stage != null && _clipboard.Count > 0)
+        if (key == Key.V && keys.ControlKey && ActiveTab is { Stage: { } stage } targetTab && _clipboardPieces.Length > 0)
         {
             PushUndoSnapshot();
-            ActiveTab.SelectedPieceIds.Clear();
-            // Clear the copied pieces' own footprint. A small nudge (one grid cell) leaves the
-            // copies inside the originals, where the coplanar-surface resolver hides them.
-            var clearance = _clipboard.Max(piece => piece.Placement.Object.MaxRadius) * 2f + 100f;
-            float pasteOffsetXZ = _gridSnapEnabled && _gridSnapSize > 0f
-                ? MathF.Max(_gridSnapSize, clearance)
-                : MathF.Max(200f, clearance);
-            var primaryPiece = ActiveTab.ScenePieces.GetValueOrDefault(ActiveTab.ActivePieceId);
-            f64Vector3 pasteOrigin;
+            targetTab.SelectedPieceIds.Clear();
+            targetTab.SelectedWallId = -1;
+            targetTab.ActiveDeathZoneId = -1;
+            var pastedIds = new Dictionary<int, int>(_clipboardPieces.Length);
+            var nextId = targetTab.GetNextPieceId();
 
-            if (primaryPiece != null)
+            foreach (var (sourceId, copiedPlacement) in _clipboardPieces)
             {
-                float ox = (float)primaryPiece.Position.X + pasteOffsetXZ;
-                float oz = (float)primaryPiece.Position.Z + pasteOffsetXZ;
+                var placement = copiedPlacement with { IsWall = false, WallSide = null };
+                var mesh = new StageObject(placement.Object, placement.Position, placement.Rotation, placement);
+                var instance = new StagePieceInstance(mesh, nextId++);
+                stage.Pieces.Add(mesh);
+                targetTab.ScenePieces.Add(instance);
+                targetTab.SelectedPieceIds.Add(instance.Id);
+                targetTab.ActivePieceId = instance.Id;
+                pastedIds.Add(sourceId, instance.Id);
+            }
 
-                if (_gridSnapEnabled && _gridSnapSize > 0f)
+            foreach (var group in _clipboardGroups)
+            {
+                targetTab.HierarchyGroups.Add(new HierarchyGroup
                 {
-                    ox = MathF.Round(ox / _gridSnapSize) * _gridSnapSize;
-                    oz = MathF.Round(oz / _gridSnapSize) * _gridSnapSize;
-                }
-
-                pasteOrigin = new f64Vector3((fix64)ox, primaryPiece.Position.Y, (fix64)oz);
-            }
-            else
-            {
-                pasteOrigin = f64Vector3.Zero;
+                    Id = targetTab.GetNextGroupId(),
+                    Name = group.Name,
+                    PieceIds = group.PieceIds.Select(id => pastedIds[id]).ToList(),
+                    IsExpanded = group.IsExpanded
+                });
             }
 
-            int lastId = -1;
-
-            foreach (var clip in _clipboard)
-            {
-                float wx = (float)pasteOrigin.X + (float)clip.RelativePosition.X;
-                float wy = (float)pasteOrigin.Y + (float)clip.RelativePosition.Y;
-                float wz = (float)pasteOrigin.Z + (float)clip.RelativePosition.Z;
-
-                if (_gridSnapEnabled && _gridSnapSize > 0f)
-                {
-                    wx = MathF.Round(wx / _gridSnapSize) * _gridSnapSize;
-                    wz = MathF.Round(wz / _gridSnapSize) * _gridSnapSize;
-                }
-
-                var worldPos = new f64Vector3((fix64)wx, (fix64)wy, (fix64)wz);
-                var placement = clip.Placement with { Position = worldPos, IsWall = false, WallSide = null };
-                var mesh = new StageObject(placement.Object, worldPos, placement.Rotation, placement);
-                ActiveTab.Stage.Pieces[ActiveTab.Stage.StagePartCount] = mesh;
-                var instance = new StagePieceInstance(mesh, ActiveTab.GetNextPieceId());
-                ActiveTab.ScenePieces.Add(instance);
-                ActiveTab.SelectedPieceIds.Add(instance.Id);
-                lastId = instance.Id;
-            }
-
-            if (lastId >= 0)
-                ActiveTab.ActivePieceId = lastId;
-            ActiveTab.HasUnsavedChanges = true;
+            targetTab.HasUnsavedChanges = true;
             RebuildClientRenderer();
         }
 

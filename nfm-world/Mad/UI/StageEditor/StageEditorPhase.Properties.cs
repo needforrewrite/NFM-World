@@ -426,22 +426,32 @@ public partial class StageEditorPhase
             PropertyCheckbox(
                 "Clouds",
                 () => tab.CloudsEnabled,
-                () => { tab.CloudsEnabled = !tab.CloudsEnabled; StageSceneryChanged(); }
+                () => { tab.CloudsEnabled = !tab.CloudsEnabled; StageSceneryChanged(EnvironmentPart.Clouds); }
             ),
-            ColorField("Cloud", () => tab.CloudsColor, color => { tab.CloudsColor = color; StageSceneryChanged(); }),
+            ColorField(
+                "Cloud",
+                () => tab.CloudsColor,
+                color => { tab.CloudsColor = color; StageSceneryChanged(EnvironmentPart.Clouds); }
+            ),
             PropertyRow(
                 "Param",
-                PropertyIntField(() => tab.CloudsParam4, value => { tab.CloudsParam4 = value; StageSceneryChanged(); })
+                PropertyIntField(
+                    () => tab.CloudsParam4,
+                    value => { tab.CloudsParam4 = value; StageSceneryChanged(EnvironmentPart.Clouds); }
+                )
             ),
             PropertyRow(
                 "Height",
-                PropertyIntField(() => tab.CloudsHeight, value => { tab.CloudsHeight = value; StageSceneryChanged(); })
+                PropertyIntField(
+                    () => tab.CloudsHeight,
+                    value => { tab.CloudsHeight = value; StageSceneryChanged(EnvironmentPart.Clouds); }
+                )
             ),
             PropertyRow(
                 "Coverage",
                 PropertyNumberField(
                     () => tab.CloudCoverage,
-                    value => { tab.CloudCoverage = value; StageSceneryChanged(); }
+                    value => { tab.CloudCoverage = value; StageSceneryChanged(EnvironmentPart.Clouds); }
                 )
             )
         ),
@@ -451,17 +461,20 @@ public partial class StageEditorPhase
             PropertyCheckbox(
                 "Mountains",
                 () => tab.MountainsEnabled,
-                () => { tab.MountainsEnabled = !tab.MountainsEnabled; StageSceneryChanged(); }
+                () => { tab.MountainsEnabled = !tab.MountainsEnabled; StageSceneryChanged(EnvironmentPart.Mountains); }
             ),
             PropertyRow(
                 "Seed",
-                PropertyIntField(() => tab.MountainsSeed, value => { tab.MountainsSeed = value; StageSceneryChanged(); })
+                PropertyIntField(
+                    () => tab.MountainsSeed,
+                    value => { tab.MountainsSeed = value; StageSceneryChanged(EnvironmentPart.Mountains); }
+                )
             ),
             PropertyRow(
                 "Coverage",
                 PropertyNumberField(
                     () => tab.MountainCoverage ?? 1f,
-                    value => { tab.MountainCoverage = value; StageSceneryChanged(); }
+                    value => { tab.MountainCoverage = value; StageSceneryChanged(EnvironmentPart.Mountains); }
                 )
             )
         ),
@@ -1332,7 +1345,7 @@ public partial class StageEditorPhase
         ApplyTabWorldValuesToWorld();
         RecreateSky();
         if (tab.CloudsEnabled)
-            RecreateScenery();
+            RecreateScenery(EnvironmentPart.Clouds);
         Touch();
     }
 
@@ -1369,13 +1382,13 @@ public partial class StageEditorPhase
     }
 
     /// <summary>Clouds/mountains: cheaper than <see cref="StageEnvironmentChanged"/>.</summary>
-    private void StageSceneryChanged()
+    private void StageSceneryChanged(EnvironmentPart part)
     {
         if (ActiveTab is { } tab)
             tab.HasUnsavedChanges = true;
 
         ApplyTabWorldValuesToWorld();
-        RecreateScenery();
+        RecreateScenery(part);
         Touch();
     }
 }
