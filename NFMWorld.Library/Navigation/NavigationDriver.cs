@@ -1424,6 +1424,58 @@ public sealed class NavigationDriver
 
     private int _rechargeTicks, _rechargeAirTicks, _rechargeCheckpoint;
 
+    private int _wallExitUntil, _wallExitGate, _slowSince;
+    private fix64 _wallExitX, _wallExitZ;
+
+    private void SteerPastWall(BackendCar car, ref fix64 tx, ref fix64 tz)
+    {
+        var x = car.Position.X;
+        var z = car.Position.Z;
+
+        if (_tick < _wallExitUntil && _wallExitGate == car.TotalCheckpoint)
+        {
+            if (DistXZ(x, z, _wallExitX, _wallExitZ) > 500)
+            {
+                tx = _wallExitX;
+                tz = _wallExitZ;
+
+                return;
+            }
+
+            _wallExitUntil = 0;
+        }
+
+        var y = ApproxPosSpaceY(car);
+
+        if (_tick - _slowSince < 60 || fix64.Abs(y - World.Ground) > 100)
+            return;
+        var length = DistXZ(x, z, _goalX, _goalZ);
+
+        if (length < 1500)
+            return;
+
+        var dx = (double)(_goalX - x) / length;
+        var dz = (double)(_goalZ - z) / length;
+        bool Blocked(double side) => Nav.IsLaunchRampWall(x + (fix64)(dz * side), y, z - (fix64)(dx * side));
+
+        // A wheel pinned against a ramp side cannot turn through it to the centreline.
+        var left = Blocked(-250);
+
+        if (left == Blocked(250))
+            return;
+        var offset = left ? 1000 : -1000;
+        var ax = x + (fix64)(dx * 2500 + dz * offset);
+        var az = z + (fix64)(dz * 2500 - dx * offset);
+
+        if (SegmentClear((x, y, z), (ax, y, az), car, probeUncached: true))
+        {
+            tx = _wallExitX = ax;
+            tz = _wallExitZ = az;
+            _wallExitGate = car.TotalCheckpoint;
+            _wallExitUntil = _tick + 100;
+        }
+    }
+
     // The ground route often bends around a ramp's side walls. Join its centreline
     // before that bend, without changing the race goal to a point behind the car.
     private bool AimThroughRamp(BackendCar car, double look, ref fix64 tx, ref fix64 tz)
@@ -5793,6 +5845,15 @@ public sealed class NavigationDriver
             tx += (fix64)(rightAx * capShift);
             tz += (fix64)(rightAz * capShift);
         }
+
+        if (absSpeed >= 30)
+            _slowSince = _tick;
+        if (_goalKind == GoalKind.Gate
+            && !_jumpActive
+            && !_recoverActive
+            && !intent.Wasting
+            && (_tick < _wallExitUntil || _tick - _slowSince >= 60))
+            SteerPastWall(car, ref tx, ref tz);
 
         var off = AngleDiff(HeadingDeg(car), AimDegTo(car, tx, tz));
         var deadL = _jumpActive && _jumpAirborne ? 1 : 2;

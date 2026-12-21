@@ -677,6 +677,34 @@ public sealed class StageNavigation
         }
     }
 
+    internal bool IsLaunchRampWall(fix64 x, fix64 y, fix64 z)
+    {
+        _probeScratch.Clear();
+        _stage.RetrieveStaticCollidables(_probeScratch, x, z);
+        var point = new f64Vector3(x, y, z);
+
+        foreach (var shape in _probeScratch)
+        {
+            if (shape.Owner is not { IsDestroyed: false } piece || !shape.TryGetValue(out ShapeWall wall))
+                continue;
+
+            foreach (var direction in BlockDirs)
+            {
+                if (wall.ResolveCollision(point, direction) is null)
+                    continue;
+
+                // Cross-slopes belong to banked road edges, not launch ramps.
+                foreach (var box in piece.Boxes)
+                    if (box.Zy != 0 && fix64.Abs(box.Zy) < 90)
+                        return true;
+
+                break;
+            }
+        }
+
+        return false;
+    }
+
     public bool IsBlockedAt(fix64 x, fix64 y, fix64 z)
     {
         var collidables = _probeScratch;
