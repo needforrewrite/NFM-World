@@ -390,6 +390,10 @@ public sealed class NavigationDriver
             _airborneTicks++;
         else
             _airborneTicks = 0;
+        _stepX = (double)(car.Position.X - _stepFrom.X);
+        _stepY = (double)(car.Position.Y - _stepFrom.Y);
+        _stepZ = (double)(car.Position.Z - _stepFrom.Z);
+        _stepFrom = car.Position;
         if (_jumpCooldown > 0)
             _jumpCooldown--;
 
@@ -481,6 +485,21 @@ public sealed class NavigationDriver
                 airLeft = offAir > 3;
                 airRight = offAir < -3;
             }
+
+            if (!_jumpActive && FallsShortOfBarrier(car, intent) is { } lift)
+                return new NavigationDecision(
+                    lift,
+                    lift,
+                    airLeft,
+                    airRight,
+                    lift && mad.StuntState != 2,
+                    _status,
+                    false,
+                    false,
+                    _gateMissed,
+                    HasPowerRoute(car, intent),
+                    AirBoost: true
+                );
 
             var airBoost = _jumpActive && _jumpBoost && intent.AllowStunt;
             var ordinaryJump = _jumpActive
@@ -1927,6 +1946,132 @@ public sealed class NavigationDriver
         return Math.Abs(lateral) < (double)car.MaxRadius
                && Nav.TryGetSupportNear(car.Position.X, car.Position.Z, ApproxPosSpaceY(car), out var support)
                && support.OwnerIndex == _jumpCandidate.OwnerIndex;
+    }
+
+    private f64Vector3 _stepFrom;
+    private double _stepX, _stepY, _stepZ;
+    private bool _overBarrier, _bouncing;
+    private double _barrierX, _barrierZ, _barrierDx, _barrierDz, _barrierTop;
+
+    // Fall per tick squared in free flight.
+    private const double Gravity = 0.8;
+
+    // Null when the flight needs no help; otherwise whether to hold aerial bounce on this tick.
+    private bool? FallsShortOfBarrier(BackendCar car, NavigationIntent intent)
+    {
+        if (_airborneTicks == 1)
+        {
+            _bouncing = false;
+            _overBarrier = _goalKind == GoalKind.Gate
+                           && intent.AllowStunt
+                           && !intent.Wasting
+                           && !_recoverActive
+                           && FindBarrierAhead(car);
+        }
+
+        if (!_overBarrier)
+            return null;
+        var left = (_barrierX - (double)car.Position.X) * _barrierDx + (_barrierZ - (double)car.Position.Z) * _barrierDz;
+        var height = _barrierTop - (double)car.Position.Y;
+        var speed = _stepX * _barrierDx + _stepZ * _barrierDz;
+        var fall = _stepY * _stepY + 2 * Gravity * height;
+        var reach = fall <= 0 ? 0 : speed * (-_stepY + Math.Sqrt(fall)) / Gravity;
+        var lift = left > 0 && reach < left;
+        _bouncing |= lift;
+
+        return _bouncing ? lift : null;
+    }
+
+    // The far side of the last barrier under the flight, if the route carries on beyond it.
+    private bool FindBarrierAhead(BackendCar car)
+    {
+        var speed = Math.Sqrt(_stepX * _stepX + _stepZ * _stepZ);
+
+        if (speed < 10 || _stepY > -10)
+            return false;
+        _barrierDx = _stepX / speed;
+        _barrierDz = _stepZ / speed;
+        double px = (double)car.Position.X, pz = (double)car.Position.Z;
+        var far = 0.0;
+        // Barrier walls stand far higher than they look, so their height is probed. Y grows downward.
+        _barrierTop = (double)World.Ground;
+
+        for (var d = 500.0; d < 10000; d += StageNavigation.CellSize / 2)
+        {
+            var blocked = false;
+            var open = false;
+
+            foreach (var support in Nav.ProbeSupportsAt((fix64)(px + _barrierDx * d), (fix64)(pz + _barrierDz * d)))
+            {
+                if (fix64.Abs(support.Y - World.Ground) > 100)
+                    continue;
+                blocked |= support.Blocked;
+                open |= !support.Blocked;
+            }
+
+            if (!blocked || open)
+                continue;
+            far = d;
+            while (_barrierTop > -3000
+                   && Nav.IsBlockedAt((fix64)(px + _barrierDx * d), (fix64)_barrierTop, (fix64)(pz + _barrierDz * d)))
+                _barrierTop -= 100;
+        }
+
+        _barrierTop -= 100;
+
+        if (far <= 0)
+            return false;
+
+        for (var i = _progressSeg; i < _route.Count; i++)
+        {
+            double rx = (double)_route[i].X - px, rz = (double)_route[i].Z - pz;
+            var ahead = rx * _barrierDx + rz * _barrierDz;
+
+            if (Math.Abs(rx * _barrierDz - rz * _barrierDx) > 1000 + Math.Max(ahead, 0) * 0.2)
+                return false;
+
+            if (ahead <= far)
+                continue;
+            _barrierX = px + _barrierDx * (far + 300);
+            _barrierZ = pz + _barrierDz * (far + 300);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    // Any ramp the route runs over: true while the car's present line still leaves over the lip.
+    private bool LeavesOverLip(BackendCar car)
+    {
+        if (Nav.LaunchCandidates is not { } ramps
+            || Nav.LaunchRevision != Nav.Revision
+            || !Nav.TryGetSupportNear(car.Position.X, car.Position.Z, ApproxPosSpaceY(car), out var support)
+            || support.OwnerIndex < 0
+            || World.Ground - support.Y < 50)
+            return false;
+        var course = (CourseDeg(car) + 90) * Math.PI / 180;
+        double cx = Math.Cos(course), cz = Math.Sin(course);
+
+        foreach (var ramp in ramps)
+        {
+            if (ramp.OwnerIndex != support.OwnerIndex)
+                continue;
+            double dx = (double)ramp.DX, dz = (double)ramp.DZ;
+            var facing = cx * dx + cz * dz;
+            var rx = (double)(ramp.Lip.X - car.Position.X);
+            var rz = (double)(ramp.Lip.Z - car.Position.Z);
+            var ahead = rx * dx + rz * dz;
+
+            if (facing < 0.995 || ahead <= 0)
+                continue;
+            var atLip = rx * dz - rz * dx - (cx * dz - cz * dx) / facing * ahead;
+
+            if (Math.Abs(atLip) < 400)
+                return true;
+        }
+
+        return false;
     }
 
     private NavigationDecision? StopAtPoint(
@@ -6238,6 +6383,9 @@ public sealed class NavigationDriver
         var wheelR = (double)car.TurningWheelAngle.Xz.Degrees;
         var left = wantWheelR > 0.01 && wheelR <= wantWheelR;
         var right = wantWheelR < -0.01 && wheelR >= wantWheelR;
+        // Each flick of the wheel on a ramp face scrubs speed; a takeoff loses two thirds of it by the lip.
+        if (!intent.Wasting && !_recoverActive && (left || right) && LeavesOverLip(car))
+            left = right = false;
         var top = MaxSpeed(car);
         var desired = top;
         var profR = NavigationProbe.ProfileFor(car);

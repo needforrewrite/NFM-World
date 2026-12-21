@@ -742,7 +742,16 @@ from `PhysicsController.GameTick`. Two ship:
   straight line, so each failed gate search doubles the next one's budget (up to 16x) until the gate is
   crossed. Sixteen cars solo on Space Walk: 194 → 274 of 336 gates, 413 → 94 stalls. Still open: beside gate 3
   the search offers jump pads a slow car cannot clear (dropping lips after three tries, or stopping while
-  searching, did not help), and every car loses 8000+ ticks on the jump over the barriers to gate 5.
+  searching, did not help).
+- **Ramp steering** (`NavigationDriver.LeavesOverLip`) — any steering on a ramp face scrubs speed: tapping the
+  wheel up a `takeoff` left 61 of 229 at the lip, while being 300 units off centre or 4 degrees off line cost
+  nothing. A car whose line leaves over the lip within about 6 degrees does not steer. Sixteen cars over 33
+  stages: 495 → 506 of 528 finishes.
+- **Jumps over barriers** (`FallsShortOfBarrier`) — on takeoff towards a barrier the route crosses, the car
+  works out from its real speed whether it clears the far side (gravity 0.8 a tick squared, constant forward
+  speed), and holds aerial bounce instead of a stunt only until it does. Barrier walls stand about 1000 high,
+  far above what is drawn, so the height is probed. This gets cars over at 50 power; stunting for power on
+  such laps, as on aircheck laps, did not help.
 - **Walled exits** (`NavigationDriver.ExitSpeed`) — cars cut corners and cross a gate still owing part of the
   turn. Where the next leg starts straight between barriers, the gate is taken slowly enough for the rest of
   the turn to fit. Posts, bent exits, gaps under a car's width and exits with a ramp in the first 10000 units

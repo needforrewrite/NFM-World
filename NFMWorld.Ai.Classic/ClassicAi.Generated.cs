@@ -124,6 +124,8 @@ public sealed partial class ClassicAi
                 control.Up = airDecision.Up;
                 control.Down = airDecision.Down;
                 control.Handb = airDecision.Handb;
+                control.Left = false;
+                control.Right = false;
             }
             else
             {
