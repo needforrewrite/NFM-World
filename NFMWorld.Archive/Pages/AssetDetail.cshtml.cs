@@ -3,6 +3,8 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Data;
+using NFMWorld.Archive.Moderation;
+using NFMWorldLibrary.Multiplayer;
 
 namespace NFMWorld.Archive.Pages;
 
@@ -40,6 +42,9 @@ public sealed class AssetDetailModel(
     public bool SupportsSaving { get; private set; }
 
     public bool IsSaved { get; private set; }
+
+    /// <summary>Who verified the current file, shown only to moderators and administrators.</summary>
+    public string? VerifiedBy { get; private set; }
     public bool CanEditThumbnail => Asset is { } asset && StageThumbnailModel.CanEdit(options, Account, asset);
     public StageDetails? Stage { get; private set; }
     public string? ShareThumbnailPath { get; private set; }
@@ -82,6 +87,8 @@ public sealed class AssetDetailModel(
         SaveCount = await Db.SavedAssets.CountAsync(entry => entry.AssetId == id, HttpContext.RequestAborted);
         CanEdit = Account is not null && (Asset.OwnerId == Account.Id || Account.IsModerator);
         CanDownload = Account is not null && (Asset.OwnerId == Account.Id || Account.IsModerator);
+        if (Account?.IsModerator == true && Asset.ReviewStatus == AssetReviewStatus.Verified)
+            VerifiedBy = await ResolveVerifiedByAsync(Asset, HttpContext.RequestAborted);
         SupportsSaving = CanBeSaved(Asset);
         IsSaved = SupportsSaving
                   && Account is not null
@@ -139,6 +146,27 @@ public sealed class AssetDetailModel(
             await LoadCommentsAsync(id);
 
         return Page();
+    }
+
+    private async Task<string> ResolveVerifiedByAsync(Asset asset, CancellationToken ct)
+    {
+        var hash = asset.ContentHash;
+        var normal = AssetModeration.VerificationReason(asset.Id, hash, pendingReplacement: false);
+        var pending = AssetModeration.VerificationReason(asset.Id, hash, pendingReplacement: true);
+        var actor = await Db.ModerationActions.AsNoTracking()
+            .Where(action => action.Action == ModerationActionKind.VerifyAsset
+                             && (action.Reason == normal || action.Reason == pending)
+            )
+            .OrderByDescending(action => action.Id)
+            .Select(action => action.ActorName)
+            .FirstOrDefaultAsync(ct);
+
+        if (!string.IsNullOrWhiteSpace(actor))
+            return actor;
+
+        return asset.Owner is { IsVerifiedUploader: true, DeletedAt: null }
+            ? "Automatic (verified uploader)"
+            : "Not recorded";
     }
 
     private async Task LoadCommentsAsync(int assetId)

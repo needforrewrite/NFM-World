@@ -12,6 +12,11 @@ namespace NFMWorld.Archive.Moderation;
 /// </summary>
 public static class AssetModeration
 {
+    internal static string VerificationReason(int assetId, string contentHash, bool pendingReplacement)
+        => pendingReplacement
+            ? $"Asset #{assetId} pending replacement ({contentHash})"
+            : $"Asset #{assetId} ({contentHash})";
+
     public static async Task<bool> ReviewAsync(
         ArchiveDbContext db,
         int assetId,
@@ -52,7 +57,7 @@ public static class AssetModeration
                     Action = status == AssetReviewStatus.Verified
                         ? ModerationActionKind.VerifyAsset
                         : ModerationActionKind.RejectAsset,
-                    Reason = $"Asset #{asset.Id} pending replacement ({contentHash})"
+                    Reason = VerificationReason(asset.Id, contentHash, pendingReplacement: true)
                 }
             );
 
@@ -106,7 +111,7 @@ public static class AssetModeration
             TargetUserId = asset.OwnerId,
             TargetName = asset.Name,
             Action = status == AssetReviewStatus.Verified ? ModerationActionKind.VerifyAsset : ModerationActionKind.RejectAsset,
-            Reason = $"Asset #{asset.Id} ({contentHash})"
+            Reason = VerificationReason(asset.Id, contentHash, pendingReplacement: false)
         });
         await db.SaveChangesAsync(ct);
         if (status == AssetReviewStatus.Rejected)
