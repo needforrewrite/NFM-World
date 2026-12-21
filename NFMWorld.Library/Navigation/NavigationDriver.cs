@@ -5436,6 +5436,71 @@ public sealed class NavigationDriver
         return clear;
     }
 
+    // The measured lateral grip includes the wheel's wind-up, which the arc accounts for separately.
+    private const double ArcGrip = 1.5;
+    private const double ArcStart = 1.3;
+    private const double ArcRange = 9000;
+
+    // The circle from the car's course into the gate. Starts the turn once that circle nears the tightest one the
+    // car can hold at this speed, leaves the centre of the opening only as far as it must, and returns the speed
+    // at which the circle still fits.
+    private double ArcIntoGate(BackendCar car, NavProfile profile, ref fix64 tx, ref fix64 tz)
+    {
+        var speed = Math.Abs((double)car.CarPhysics.Speed);
+        var distance = DistXZ(car.Position.X, car.Position.Z, _goalX, _goalZ);
+
+        if (speed < 60
+            || distance > ArcRange
+            || fix64.Abs(_goalY - World.Ground) > 100
+            || fix64.Abs(ApproxPosSpaceY(car) - World.Ground) > 100)
+            return double.MaxValue;
+
+        for (var i = _progressSeg; i < _route.Count; i++)
+            if (fix64.Abs(_route[i].Y - World.Ground) > 100)
+                return double.MaxValue;
+
+        var velocity = speed * Math.Max(profile.DispPerStat, 0.001);
+        var course = (CourseDeg(car) + 90) * Math.PI / 180;
+        double cx = Math.Cos(course), cz = Math.Sin(course);
+        // The wheel takes a few ticks to reach full lock; the arc starts where it gets there.
+        var lag = velocity * car.Stats.TurnRadius
+                  / (2 * Math.Max((double)car.Stats.Turn * (double)Physics.PHYSICS_MULTIPLIER_F64, 0.1));
+        var px = (double)car.Position.X + cx * lag;
+        var pz = (double)car.Position.Z + cz * lag;
+
+        var gate = _stage.Checkpoints[_goalIndex];
+        var bounds = gate.OriginalPlacement.CustomTriggerBounds ?? StageTriggerBounds.CheckpointDefault;
+        var yaw = (double)gate.Rotation.Xz.Degrees * Math.PI / 180;
+        var reach = Math.Max(0, bounds.Width * 0.5 - (double)car.MaxRadius);
+        var grip = Math.Max(profile.LatAccelDisp, 0.05) * ArcGrip;
+        var tightest = velocity * velocity / grip;
+        double radius = 0, aimX = 0, aimZ = 0;
+
+        for (var i = 0; i < 7 && radius < tightest; i++)
+        {
+            var offset = (i + 1) / 2 * (i % 2 == 0 ? 1 : -1) * reach / 3;
+            var gx = (double)_goalX + Math.Cos(yaw) * offset;
+            var gz = (double)_goalZ + Math.Sin(yaw) * offset;
+            double dx = gx - px, dz = gz - pz;
+            // d / (2 sin) = d^2 / (2 |cross|) for a unit course vector.
+            var r = (dx * dx + dz * dz) / Math.Max(2 * Math.Abs(cx * dz - cz * dx), 1);
+
+            if (r <= radius)
+                continue;
+            radius = r;
+            aimX = gx;
+            aimZ = gz;
+        }
+
+        if (radius > ArcStart * tightest
+            || !ClearRunoff(car.Position.X, car.Position.Z, (fix64)aimX, (fix64)aimZ, World.Ground, car.MaxRadius))
+            return double.MaxValue;
+        tx = (fix64)aimX;
+        tz = (fix64)aimZ;
+
+        return Math.Sqrt(grip * radius) / Math.Max(profile.DispPerStat, 0.001);
+    }
+
     private void AimThroughGate(BackendCar car, double look, ref fix64 tx, ref fix64 tz)
     {
         if (Nav.GateRoutes is not { Length: > 1 } routes
@@ -5799,6 +5864,14 @@ public sealed class NavigationDriver
             tx = _goalX;
             tz = _goalZ;
         }
+
+        if (_goalKind == GoalKind.Gate
+            && !takingRamp
+            && !laneTargeted
+            && !_jumpActive
+            && !_recoverActive
+            && !intent.Wasting)
+            avoidCap = Math.Max(ArcIntoGate(car, profA, ref tx, ref tz), MaxSpeed(car) * 0.3);
 
         var ourVx = fwdAx * speed * dispA;
         var ourVz = fwdAz * speed * dispA;

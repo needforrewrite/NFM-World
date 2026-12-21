@@ -728,6 +728,15 @@ from `PhysicsController.GameTick`. Two ship:
   speed through flat bends up to 105 degrees with 2500 units of clear runoff. The driver caches runoff
   checks until the navigation revision changes. Wide exits can rejoin the cached gate route from up to
   8000 units away over clear ground, including dirt. Low-power cars keep the normal ramp approach.
+- **Gate arcs** (`NavigationDriver.ArcIntoGate`) — on clear flat ground the last turn into a gate is the
+  circle tangent to the car's course that reaches the opening, radius `d / (2 sin θ)`. The turn starts when
+  that nears the tightest circle the car holds at its speed, and the car brakes only if no circle fits. It
+  aims off the gate's centre only as far as it must: always taking the widest circle left cars off line for
+  the next ramp (Evil Clown 15 → 12 gates). The benchmark's `gateMisses` counts first passes over the owed
+  gate's plane outside its trigger box. Five cars solo over 33 stages: 473 → 230 misses. Judge steering
+  changes on several cars; one car's finish time swings by thousands of ticks. Whole-route splines and a
+  global steering cap were tried and dropped: neither beat the baseline consistently. Space Walk gate 5
+  still traps cars that miss it behind its walls.
 - **Racing-only PvP** skips opportunistic attacks as well as dedicated wasters. Otherwise a racer can
   abandon the gate for an intercept even when wasting cannot win the race.
 - **Opt-in wasters** — in PvP `constraint=both`, a car opts into wasting when its top speed is under 72% of the

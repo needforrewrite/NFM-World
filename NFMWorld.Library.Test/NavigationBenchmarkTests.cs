@@ -460,6 +460,12 @@ public class NavigationBenchmarkTests
                     wasWasted[0] = false;
             }
 
+            // First passes over the owed gate's plane that went by outside its trigger box.
+            var missedGate = new int[game.Players.Count];
+            Array.Fill(missedGate, -1);
+            var gateMisses = 0;
+            var missLog = new List<string>();
+
             for (; tick < tickLimit; tick++)
             {
                 for (var i = 0; i < game.Players.Count; i++)
@@ -767,6 +773,26 @@ public class NavigationBenchmarkTests
                         if (game.Players[i].Car is not { } car || !game.Players[i].Info.IsBot)
                             continue;
 
+                        if (car.TotalCheckpoint == lastGate[i] && missedGate[i] != lastGate[i])
+                        {
+                            var gate = stage.Checkpoints[car.CurrentCheckpoint];
+                            var bounds = gate.OriginalPlacement.CustomTriggerBounds ?? StageTriggerBounds.CheckpointDefault;
+                            var yaw = (double)gate.Rotation.Xz.Degrees * Math.PI / 180;
+                            double nx = -Math.Sin(yaw), nz = Math.Cos(yaw);
+                            double gx = (double)gate.Position.X, gz = (double)gate.Position.Z;
+                            double cx = (double)car.Position.X - gx, cz = (double)car.Position.Z - gz;
+                            var before = (prevPosX[i] - gx) * nx + (prevPosZ[i] - gz) * nz;
+                            var after = cx * nx + cz * nz;
+                            var lateral = Math.Abs(cx * nz - cz * nx);
+
+                            if (before * after < 0 && lateral < 4000)
+                            {
+                                missedGate[i] = lastGate[i];
+                                gateMisses++;
+                                missLog.Add($"{lastGate[i]}:{lateral - bounds.Width * 0.5:0}");
+                            }
+                        }
+
                         if (car.TotalCheckpoint > lastGate[i])
                         {
                             if (lastGate[i] == 0 && gateTicks.Count == 0)
@@ -827,6 +853,8 @@ public class NavigationBenchmarkTests
                 $"aimedHits={aimedHits}",
                 $"noRouteTicks={noRouteTicks}",
                 $"maxNoRouteRun={maxNoRouteRun}",
+                $"gateMisses={gateMisses}",
+                $"missedBy={string.Join(',', missLog)}",
                 $"stunts={stuntsDone}",
                 $"badStunts={stuntsBad}",
                 $"stuntPower={stuntPower:0}",
