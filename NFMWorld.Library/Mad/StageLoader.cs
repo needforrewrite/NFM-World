@@ -183,9 +183,6 @@ public partial class StageLoader
     [TightPackOrder(3), PluginVisible, NoGameplayEffect]
     public string remasteredMusicPath = "";
 
-    [TightPackIgnore] public IReadOnlyDictionary<string, byte[]>? EmbeddedMusic { get; set; }
-    [TightPackIgnore] public NavCacheData? NavigationCache { get; set; }
-
     // soundtrackfreqmul(mul)
     [TightPackOrder(4), PluginVisible, NoGameplayEffect]
     public double musicFreqMul = 1.0d;
@@ -327,6 +324,11 @@ public partial class StageLoader
     [TightPackOrder(51), PluginVisible, AffectsGameplay]
     public UnlimitedArray<DeathZone> DeathZones = [];
 
+    [TightPackOrder(52), PluginVisible, NoGameplayEffect]
+    public NavCacheData? NavigationCache { get; set; }
+
+    [TightPackOrder(53), NoGameplayEffect] public IReadOnlyDictionary<string, byte[]>? EmbeddedMusic { get; set; }
+
     public static readonly Color3 DefaultRainColor = new(178, 204, 232);
     public static readonly Color3 DefaultSnowColor = new(255, 255, 255);
 
@@ -356,6 +358,8 @@ public partial class StageLoader
 
         return copy;
     }
+
+    internal StageLoader CopyForPackaging() => (StageLoader)MemberwiseClone();
 
     /// <summary>
     /// The <c>archive/&lt;sha256&gt;</c> models a stage's placement lines refer to. A piece is

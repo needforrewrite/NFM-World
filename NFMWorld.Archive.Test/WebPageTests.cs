@@ -720,12 +720,12 @@ public class WebPageTests
             Assert.AreEqual(pendingHash, db.AssetPendingVersions.Single().ContentHash);
             Assert.IsTrue(db.TimeTrials.Single().IsValid, "a replacement leaves the old board as an Old board");
             var bytes = await owner.GetByteArrayAsync($"/assets/{asset.ContentHash}");
-            var updated = (RadpackTrackWithMusic)RadpackSerializer.Deserialize(bytes);
+            var updated = (RadpackStage)RadpackSerializer.Deserialize(bytes);
             Assert.AreEqual((ushort)5, updated.Stage.nlaps);
             Assert.AreEqual(0.75f, updated.Stage.Physics.Lava);
             Assert.AreEqual("custom/road", updated.Stage.pieces.Single().Object.FileName);
             Assert.AreEqual(300, (int)updated.Stage.pieces.Single().Position.X);
-            CollectionAssert.AreEqual(music, updated.Music[track]);
+            CollectionAssert.AreEqual(music, updated.Stage.EmbeddedMusic?[track]);
         }
 
         using var stale = await Submit(admin, editor, updatedCode);

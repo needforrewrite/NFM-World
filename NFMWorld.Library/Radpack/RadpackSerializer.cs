@@ -84,12 +84,8 @@ public static class RadpackSerializer
         // and one payload type (Rad3d) is shared by cars, stage pieces and wheels.
         result.Metadata.Type = declared;
         RadpackTypes.ValidatePayload(result);
-        if (result is RadpackTrackWithMusic track)
-            track.Stage.EmbeddedMusic = track.Music;
-        if (result is RadpackTrack plainTrack && plainTrack.NavigationCache is { } navCache)
-            plainTrack.Stage.NavigationCache = navCache;
-        if (result is RadpackTrackWithMusic musicTrack && musicTrack.NavigationCache is { } navCache2)
-            musicTrack.Stage.NavigationCache = navCache2;
+        if (result is RadpackStage { LegacyMusic: not null } track)
+            track.Stage.EmbeddedMusic = track.LegacyMusic;
 
         return result;
     }
@@ -144,13 +140,13 @@ public static class RadpackTypes
 }
 
 [TightPackable]
-[TightPackUnion(0, typeof(RadpackTrack))]
+[TightPackUnion(0, typeof(RadpackStage))]
 [TightPackUnion(1, typeof(RadpackRad3d))]
 [TightPackUnion(2, typeof(RadpackTexture))]
 [TightPackUnion(3, typeof(RadpackLua))]
 // Appended: older payload tags keep their numbers so existing packages stay readable.
 [TightPackUnion(4, typeof(RadpackGamemode))]
-[TightPackUnion(5, typeof(RadpackTrackWithMusic))]
+[TightPackUnion(5, typeof(RadpackStage))]
 public abstract partial class RadpackAsset
 {
     [TightPackOrder(0)] public required RadpackMetadata Metadata { get; set; }
@@ -166,22 +162,13 @@ public partial class RadpackMetadata
     [TightPackIgnore] public RadpackType Type { get; set; }
 }
 
-public abstract class RadpackStage : RadpackAsset
+[TightPackable(GenerateType.VersionTolerant)]
+public partial class RadpackStage : RadpackAsset
 {
     [TightPackOrder(1)] public required StageLoader Stage;
-}
 
-[TightPackable(GenerateType.VersionTolerant)]
-public partial class RadpackTrack : RadpackStage
-{
-    [TightPackOrder(2)] public NavCacheData? NavigationCache { get; set; }
-}
-
-[TightPackable(GenerateType.VersionTolerant)]
-public partial class RadpackTrackWithMusic : RadpackStage
-{
-    [TightPackOrder(2)] public required Dictionary<string, byte[]> Music;
-    [TightPackOrder(3)] public NavCacheData? NavigationCache { get; set; }
+    // no longer used, but kept for compatibility with older radpacks that still have it
+    [TightPackOrder(2)] public Dictionary<string, byte[]>? LegacyMusic;
 }
 
 public enum LuaScriptKind : byte

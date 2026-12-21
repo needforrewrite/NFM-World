@@ -1014,7 +1014,7 @@ public partial class AiPluginTests
             includeNavigationCache: true
         );
         var asset = NFMWorldLibrary.Radpack.RadpackSerializer.Deserialize(bytes, int.MaxValue, int.MaxValue);
-        var loaded = ((NFMWorldLibrary.Radpack.RadpackTrack)asset).Stage;
+        var loaded = ((NFMWorldLibrary.Radpack.RadpackStage)asset).Stage;
         Assert.IsNotNull(loaded.NavigationCache, "packaged stage did not carry a navigation cache");
         var stage2 = new BackendStage("navcache-test2", loaded);
         Assert.IsTrue(stage2.Navigation.CellsBuilt >= 2, "imported cache did not restore cells");
@@ -1167,7 +1167,7 @@ public partial class AiPluginTests
         StageLoader Load() => StageLoader.FromLines(id, TheVFS.VFS.ReadAllText($"data/stages/{id}.txt").Split('\n'));
 
         var bytes = NFMWorldLibrary.Content.StockCatalog.PackageStage(id, Load(), includeNavigationCache: true);
-        var loaded = ((NFMWorldLibrary.Radpack.RadpackTrack)NFMWorldLibrary.Radpack.RadpackSerializer.Deserialize(
+        var loaded = ((NFMWorldLibrary.Radpack.RadpackStage)NFMWorldLibrary.Radpack.RadpackSerializer.Deserialize(
             bytes,
             int.MaxValue,
             int.MaxValue

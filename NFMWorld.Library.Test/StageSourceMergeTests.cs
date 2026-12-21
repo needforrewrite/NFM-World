@@ -33,12 +33,12 @@ public class StageSourceMergeTests
         Assert.AreNotEqual(GameplayIdentity.Stage(original), GameplayIdentity.Stage(loaded));
 
         var buffer = new ArrayBufferWriter<byte>();
-        RadpackSerializer.Serialize(new RadpackTrack
+        RadpackSerializer.Serialize(new RadpackStage
         {
             Metadata = new RadpackMetadata { Name = "test", CreationDate = default, Type = RadpackType.Track },
             Stage = loaded
         }, buffer);
-        var packed = ((RadpackTrack)RadpackSerializer.Deserialize(buffer.WrittenSpan)).Stage;
+        var packed = ((RadpackStage)RadpackSerializer.Deserialize(buffer.WrittenSpan)).Stage;
         Assert.AreEqual(bounds, packed.pieces[0].TriggerBounds);
         Assert.AreEqual(GameplayIdentity.Stage(loaded), GameplayIdentity.Stage(packed));
 

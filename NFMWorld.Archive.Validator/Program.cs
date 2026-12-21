@@ -313,13 +313,8 @@ public static class Program
             return Fail("Stage physics values must be finite numbers.");
 
         var buffer = new ArrayBufferWriter<byte>();
-        RadpackStage package = original is RadpackTrackWithMusic withMusic
-                               && withMusic.Music.TryGetValue(stage.musicPath, out var track)
-            ? new RadpackTrackWithMusic
-            {
-                Metadata = original.Metadata, Stage = stage, Music = new() { [stage.musicPath] = track }
-            }
-            : new RadpackTrack { Metadata = original.Metadata, Stage = stage };
+        stage.EmbeddedMusic = original.Stage.EmbeddedMusic;
+        RadpackStage package = new RadpackStage() { Metadata = original.Metadata, Stage = stage };
         RadpackSerializer.Serialize(package, buffer);
 
         if (buffer.WrittenCount > RadpackLimits.MaxCompressedBytes)

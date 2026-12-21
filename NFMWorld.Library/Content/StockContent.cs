@@ -142,7 +142,7 @@ public static class StockCatalog
     {
         // Round-trip the canonical stage so changing serialized paths never alters the live loader.
         var canonical = PackageStage(id, stage);
-        var copy = ((RadpackTrack)RadpackSerializer.Deserialize(canonical, int.MaxValue, int.MaxValue)).Stage;
+        var copy = ((RadpackStage)RadpackSerializer.Deserialize(canonical, int.MaxValue, int.MaxValue)).Stage;
         var packagedMusic = new Dictionary<string, byte[]>(StringComparer.Ordinal);
 
         foreach (var path in new[] { stage.musicPath, stage.remasteredMusicPath }.Where(path => !string.IsNullOrEmpty(path))
@@ -218,44 +218,32 @@ public static class StockCatalog
     )
     {
         var metadata = new RadpackMetadata { Name = id, CreationDate = DateTimeOffset.UnixEpoch, Type = RadpackType.Track };
-        RadpackStage package = music.Count == 0
-            ? new RadpackTrack { Metadata = metadata, Stage = stage }
-            : new RadpackTrackWithMusic { Metadata = metadata, Stage = stage, Music = music };
+        var copy = stage.CopyForPackaging();
+        copy.EmbeddedMusic = music.Count == 0 ? null : music;
+        var cache = includeNavigationCache ? stage.NavigationCache : null;
+        copy.NavigationCache = null;
 
-        if (includeNavigationCache)
+        if (includeNavigationCache && cache is null)
         {
-            var cache = stage.NavigationCache;
-
-            if (cache is null)
+            try
             {
-                try
-                {
-                    var tmp = new BackendStage(id, stage);
-                    var nav = tmp.Navigation;
-                    nav.WarmUpBlocking();
-                    cache = nav.ExportCache();
+                var tmp = new BackendStage(id, copy);
+                var nav = tmp.Navigation;
+                nav.WarmUpBlocking();
+                cache = nav.ExportCache();
 
-                    if (cache is not null)
-                    {
-                        cache.Airchecks = Navigation.AircheckBank.Bake(tmp);
-                        stage.NavigationCache = cache;
-                    }
-                }
-                catch
-                {
-                    cache = null;
-                }
+                if (cache is not null)
+                    cache.Airchecks = Navigation.AircheckBank.Bake(tmp);
             }
-
-            if (cache is not null)
+            catch
             {
-                switch (package)
-                {
-                    case RadpackTrack track: track.NavigationCache = cache; break;
-                    case RadpackTrackWithMusic musicTrack: musicTrack.NavigationCache = cache; break;
-                }
+                cache = null;
             }
         }
+
+        copy.NavigationCache = cache;
+
+        var package = new RadpackStage { Metadata = metadata, Stage = copy };
 
         var writer = new ArrayBufferWriter<byte>();
         RadpackSerializer.Serialize(package, writer);
@@ -368,7 +356,7 @@ public static class StockCatalog
 
                 var writer = new ArrayBufferWriter<byte>();
                 RadpackSerializer.Serialize(
-                    new RadpackTrack
+                    new RadpackStage
                     {
                         Metadata = new RadpackMetadata
                         {
