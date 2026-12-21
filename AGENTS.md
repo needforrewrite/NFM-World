@@ -712,12 +712,11 @@ from `PhysicsController.GameTick`. Two ship:
 - **Elevated roads** — Classic traces the road backwards from a high checkpoint to distinguish a
   continuous climb from a jump. It lines up before the slope and holds a steady speed on the climb.
   Fair Ground's four laps get the same 36,000-tick benchmark limit as 4DV.
-- **Aircheck preparation** — PvP starts simulating launch lanes during the countdown, sharing a
-  256-step budget across bot models. Unfinished work continues at 32 steps per race tick. All
-  lanes get a full-power trial before lower power bands. Results live in the stage's `AirCache`,
-  not the radpack: launch speeds and trajectories depend on the cars in the roster. Classic follows
-  the cached gate route when it passes the validated run-up and lip in that order; otherwise it stages
-  for the approach as before.
+- **Aircheck preparation** — PvP prepares the local bot roster after spawning, before countdown.
+  Editor radpacks include stock-car launch results (successes and failures, power 60–95 in steps of five).
+  Missing results, including custom cars and older stages, are simulated at load and saved under
+  `cache/airchecks` in the VFS write root. `AircheckBank` keys on stage and model gameplay identities
+  and replay physics version. Bump its format version when changing probe semantics.
 - **Lift above an air gate** — boosted flights hold AB while an air gate is owed, but only while the car
   is below the gate (`belowAirGate`). A Radical One whose angles had flipped after a capsize recovery
   (`Pxy`≈180) left the reverse ramp at a validated 169 and, held in lift, passed 1300 over the gate and off

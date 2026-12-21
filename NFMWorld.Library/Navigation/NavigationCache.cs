@@ -13,6 +13,8 @@ public partial class NavCacheData
     /// <summary>One entry per checkpoint, in checkpoint order; empty in caches written before gate routes were stored.</summary>
     [TightPackOrder(3)]
     public List<NavCacheGateRoute> GateRoutes { get; set; } = [];
+
+    [TightPackInclude, TightPackOrder(4)] internal List<AircheckBank>? Airchecks { get; set; }
 }
 
 [TightPackable(GenerateType.VersionTolerant)]

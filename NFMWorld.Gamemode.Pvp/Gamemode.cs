@@ -230,6 +230,8 @@ public class PvpGamemode : PluginGamemode
         Array.Fill(_hoopContacts, -1);
         _respawnTicks = new int[Players.Count];
         SetupCars();
+        if (_constraint.Racing)
+            _physics.PrepareAirchecks();
         _state = GamemodeState.Countdown;
         _countdown = 3;
         _inner = GamemodeUtils.CountdownInterval;
@@ -345,8 +347,6 @@ public class PvpGamemode : PluginGamemode
         switch (_state)
         {
             case GamemodeState.Countdown:
-                if (_constraint.Racing)
-                    _physics.PrepareAirchecks();
                 _inner--;
                 HudState.CountdownTimer = _countdown;
 

@@ -5,7 +5,8 @@ using NFMWorldLibrary.FixedMath;
 
 namespace NFMWorldLibrary.Navigation;
 
-internal sealed class AirLinkResult
+[TightPack.TightPackable]
+internal sealed partial class AirLinkResult
 {
     public bool Success;
     public double Lo, Hi;
@@ -33,13 +34,13 @@ internal static class NavigationProbe
         double? powerOverride = null
     )
     {
-        var top = Math.Abs((double)template.Stats.Swits[2]);
-        if (top <= 0)
-            top = 2500;
-        static string F(fix64 v) => ((double)v).ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        var model = stage.Navigation.AirModelKey(template.Rad);
         var power = powerOverride ?? ProbePower(template);
 
-        return $"air:{StageNavigation.CellOf(lip.X)},{StageNavigation.CellOf(lip.Z)}:{landing.OwnerIndex}:{top:0}:{template.Stats.Maxmag / 4}:{power:0}:{landing.LandingOwnerIndex}:{F(landing.Point.X)},{F(landing.Point.Y)},{F(landing.Point.Z)}:{F(landing.DX)},{F(landing.DZ)}";
+        return string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"air:{model}:{lip.X.rawValue},{lip.Y.rawValue},{lip.Z.rawValue}:{landing.OwnerIndex}:{power:0}:{landing.LandingOwnerIndex}:{landing.Point.X.rawValue},{landing.Point.Y.rawValue},{landing.Point.Z.rawValue}:{landing.DX.rawValue},{landing.DZ.rawValue}"
+        );
     }
 
     private static double ProbePower(BackendCar car)

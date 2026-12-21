@@ -64,72 +64,11 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
         return (Guid.Empty, true);
     }
 
-    private Queue<(BackendCar Car, NavigationDriver.LaunchCandidate Lane, int Power)>? _launches;
-    private NavigationProbe.VJumpSession? _probe;
-    private long _launchRevision = -1;
-
     [PluginVisible]
     public void PrepareAirchecks()
     {
-        if (!stage.NavigationCreated || !stage.Navigation.AdvanceLaunchScan(32))
-            return;
-
-        var nav = stage.Navigation;
-
-        if (_launchRevision != nav.Revision)
-        {
-            _launchRevision = nav.Revision;
-            _probe = null;
-            _launches = new();
-            var models = new HashSet<Rad.Rad3d>(ReferenceEqualityComparer.Instance);
-
-            for (var g = 0; g < stage.Checkpoints.Count; g++)
-            {
-                var gate = stage.Checkpoints[g].Position;
-
-                if (World.Ground - gate.Y <= 1200)
-                    continue;
-
-                foreach (var lane in nav.ComputeLaunchCandidates())
-                {
-                    if (!NavigationDriver.ServesGate(stage, lane, g))
-                        continue;
-                    var along = (double)(gate.X - lane.Lip.X) * (double)lane.DX
-                                + (double)(gate.Z - lane.Lip.Z) * (double)lane.DZ;
-
-                    if (along > 12000)
-                        continue;
-                    models.Clear();
-                    foreach (var p in players)
-                        if (p.Bot is not null && p.Car is { } car && models.Add(car.Rad))
-                            _launches.Enqueue((car, lane, 95));
-                }
-            }
-        }
-
-        // One budget for the roster. Try every lane at full power before the lower bands.
-        AdvanceAirchecks(256);
-    }
-
-    private void AdvanceAirchecks(int budget)
-    {
-        if (_launches is null || _launchRevision != stage.Navigation.Revision)
-            return;
-
-        while (budget > 0 && _launches.TryPeek(out var job))
-        {
-            var (car, lane, power) = job;
-            _probe ??= new NavigationProbe.VJumpSession(stage, car, lane.Lip, lane, power);
-            _probe.Advance(32);
-            budget -= 32;
-
-            if (!_probe.Done)
-                continue;
-            _launches.Dequeue();
-            if (power > 60)
-                _launches.Enqueue((car, lane, power - 5));
-            _probe = null;
-        }
+        if (players.Any(p => p.Bot is not null && p.Car is not null))
+            AircheckBank.Prepare(stage, players.Where(p => p.Bot is not null).Select(p => p.Car).OfType<BackendCar>());
     }
 
     [PluginVisible]
@@ -142,8 +81,6 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
                 stage.Navigation.Prepare();
             stage.Navigation.AdvanceWork(stage.Navigation.PreparationComplete ? 32 : 96);
             stage.Navigation.AdvanceLaunchScan(4);
-            if (_launches is { Count: > 0 })
-                AdvanceAirchecks(32);
 
             foreach (var p in players)
             {

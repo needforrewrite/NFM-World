@@ -52,6 +52,17 @@ public sealed class StageNavigation
     private readonly ConcurrentDictionary<long, byte> _pendingSet = new();
     public readonly Dictionary<int, NavigationSnapshotData> Snapshots = new();
     internal readonly Dictionary<string, AirLinkResult> AirCache = new();
+    private readonly Dictionary<Rad.Rad3d, string> _airModels = new(ReferenceEqualityComparer.Instance);
+    internal List<AircheckBank>? BakedAirchecks { get; private set; }
+
+    internal string AirModelKey(Rad.Rad3d model)
+    {
+        if (!_airModels.TryGetValue(model, out var key))
+            _airModels.Add(model, key = Content.GameplayIdentity.Model(model));
+
+        return key;
+    }
+
     private NavigationRegions? _regions;
     internal NavigationRegions Regions => _regions ??= new NavigationRegions(this);
     public bool PrepareStarted { get; private set; }
@@ -287,6 +298,7 @@ public sealed class StageNavigation
         _pendingSet.Clear();
         _regions?.Clear();
         AirCache.Clear();
+        BakedAirchecks = null;
         GateRoutes = null;
         GateRouteGaps = null;
         Revision++;
@@ -305,6 +317,8 @@ public sealed class StageNavigation
         }
 
         _regions?.InvalidateAround(x, z);
+        AirCache.Clear();
+        BakedAirchecks = null;
         Revision++;
     }
 
@@ -1114,6 +1128,7 @@ public sealed class StageNavigation
                     )
                 );
                 LaunchRevision = Revision;
+                BakedAirchecks = data.Airchecks;
             }
 
             return true;

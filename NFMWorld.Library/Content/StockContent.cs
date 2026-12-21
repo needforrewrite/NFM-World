@@ -232,12 +232,14 @@ public static class StockCatalog
                 {
                     var tmp = new BackendStage(id, stage);
                     var nav = tmp.Navigation;
-                    nav.Prepare();
-                    while (!nav.PreparationComplete)
-                        nav.AdvanceWork(8192);
+                    nav.WarmUpBlocking();
                     cache = nav.ExportCache();
+
                     if (cache is not null)
+                    {
+                        cache.Airchecks = Navigation.AircheckBank.Bake(tmp);
                         stage.NavigationCache = cache;
+                    }
                 }
                 catch
                 {

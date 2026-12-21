@@ -346,9 +346,6 @@ public class NavigationBenchmarkTests
             if (racing && stage.Checkpoints.Any(g => World.Ground - g.Position.Y > 1200))
             {
                 stage.Navigation.WarmUpBlocking();
-                for (var remaining = 3 * NFMWorldLibrary.Gamemodes.DotNet.GamemodeUtils.CountdownInterval; remaining
-                     > 0; remaining--)
-                    game.GameTick();
                 Console
                     .WriteLine(
                         $"PREP {stageId} validated={stage.Navigation.AirCache.Values.Count(v => v.Success)} probes={stage.Navigation.AirCache.Count}"

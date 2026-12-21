@@ -1107,6 +1107,58 @@ public partial class AiPluginTests
     }
 
     [TestMethod, DoNotParallelize]
+    public void Navigation_Airchecks_PrepareBeforeCountdownAndReusePowerBands()
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        CarPhysicsRampTests.Init(null!);
+        const string id = "mp/evil_clown";
+        var loader = StageLoader.FromLines(id, TheVFS.VFS.ReadAllText($"data/stages/{id}.txt").Split('\n'));
+        var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/radicalone.rad"), "nfmm/radicalone");
+        var car = new BackendCar(rad, 0, 0, 0, false);
+        var storage = new NFMWorld.PhysicsFS.VirtualFS();
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        storage.MountWriteDestination(root);
+
+        try
+        {
+            var stage = new BackendStage(id, loader);
+            AircheckBank.Prepare(stage, [car, car], storage);
+            var results = stage.Navigation.AirCache;
+            Assert.IsTrue(results.Values.Any(r => r.Success && r.Hi >= r.Lo && r.Lo > 0));
+            Assert.IsTrue(results.Values.Any(r => !r.Success));
+            Assert.AreEqual(0, results.Count % 8);
+            var path = storage.EnumerateFiles("cache/airchecks").Single();
+            var bank = TightPackSerializer.Deserialize<AircheckBank>(storage.ReadAllBytes(path))!;
+            var cache = stage.Navigation.ExportCache()!;
+            cache.Airchecks = [bank];
+            loader.NavigationCache = TightPackSerializer.Deserialize<NavCacheData>(TightPackSerializer.Serialize(cache));
+            var imported = new BackendStage(id, loader);
+            AircheckBank.Prepare(imported, [car], new NFMWorld.PhysicsFS.VirtualFS());
+            var baked = imported.Navigation.BakedAirchecks!.Single();
+
+            foreach (var (key, result) in results)
+            {
+                var loaded = imported.Navigation.AirCache[key];
+                Assert.AreSame(baked.Results[key], loaded);
+                Assert.AreEqual(result.Success, loaded.Success);
+                Assert.AreEqual(result.Lo, loaded.Lo);
+                Assert.AreEqual(result.Hi, loaded.Hi);
+                CollectionAssert.AreEqual(result.Path, loaded.Path);
+                CollectionAssert.AreEqual(result.Arc, loaded.Arc);
+            }
+
+            loader.NavigationCache = null;
+            var fresh = new BackendStage(id, loader);
+            AircheckBank.Prepare(fresh, [car], storage);
+            CollectionAssert.AreEquivalent(results.Keys.ToArray(), fresh.Navigation.AirCache.Keys.ToArray());
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [TestMethod, DoNotParallelize]
     public void Navigation1_Cache_CarriesGateRoutesAndRejectsMovedNodes()
     {
         TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
