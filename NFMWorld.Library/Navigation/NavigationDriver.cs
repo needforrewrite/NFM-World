@@ -5436,6 +5436,60 @@ public sealed class NavigationDriver
         return clear;
     }
 
+    private void AimThroughGate(BackendCar car, double look, ref fix64 tx, ref fix64 tz)
+    {
+        if (Nav.GateRoutes is not { Length: > 1 } routes
+            || _stage.Checkpoints[_goalIndex].OriginalPlacement.CustomTriggerBounds
+            != null)
+            return;
+        var x = car.Position.X;
+        var z = car.Position.Z;
+        var distance = DistXZ(x, z, _goalX, _goalZ);
+
+        if (distance < 300 || distance > Math.Min(look, 1800) || fix64.Abs(ApproxPosSpaceY(car) - World.Ground) > 100)
+            return;
+
+        var exit = routes[(_goalIndex + 1) % routes.Length];
+
+        foreach (var point in exit)
+        {
+            if (fix64.Abs(point.Y - World.Ground) > 100)
+                return;
+            var length = DistXZ(_goalX, _goalZ, point.X, point.Z);
+
+            if (length < 2000)
+                continue;
+            var dx = (double)(point.X - _goalX) / length;
+            var dz = (double)(point.Z - _goalZ) / length;
+            var forward = dx * (double)(_goalX - x) + dz * (double)(_goalZ - z);
+
+            if (forward < 0 || forward > distance * 0.7)
+                return;
+
+            // Lead the turn inside the opening, not all the way to the next road.
+            var lead = Math.Min(400, look - distance);
+            var ax = _goalX + (fix64)(dx * lead);
+            var az = _goalZ + (fix64)(dz * lead);
+
+            if (HasRunoff(_goalX, _goalY, _goalZ, dx, dz, 1, car)
+                && ClearRunoff(
+                    _goalX,
+                    _goalZ,
+                    _goalX + (fix64)((double)(_goalX - x) * 2500 / distance),
+                    _goalZ + (fix64)((double)(_goalZ - z) * 2500 / distance),
+                    _goalY,
+                    car.MaxRadius
+                )
+                && ClearRunoff(x, z, ax, az, World.Ground, car.MaxRadius))
+            {
+                tx = ax;
+                tz = az;
+            }
+
+            return;
+        }
+    }
+
     private NavigationDecision FollowRoute(IReadOnlyList<ClientSidePlayer> players, BackendCar car, NavigationIntent intent)
     {
         if (_route.Count == 0)
@@ -5534,6 +5588,9 @@ public sealed class NavigationDriver
             tx = _goalX;
             tz = _goalZ;
         }
+
+        if (canRunWide && _progressSeg >= _route.Count - 2)
+            AimThroughGate(car, look, ref tx, ref tz);
 
         var laneMisaligned = false;
         var laneTargeted = false;
@@ -5680,6 +5737,37 @@ public sealed class NavigationDriver
                          && _goalKind == GoalKind.Gate
                          && !intent.Wasting
                          && AimThroughRamp(car, look, ref tx, ref tz);
+
+        // Skip a bend only when the direct line saves a car length and needs no sharp turn.
+        var directGate = false;
+
+        if (canRunWide
+            && !takingRamp
+            && !laneTargeted
+            && _progressSeg < _route.Count - 2
+            && absSpeed > 100
+            && fix64.Abs(ApproxPosSpaceY(car) - World.Ground) <= 100)
+        {
+            var distance = DistXZ(car.Position.X, car.Position.Z, _goalX, _goalZ);
+
+            if (distance > look
+                && distance < 6500
+                && Math.Abs(AngleDiff(CourseDeg(car), AimDegTo(car, _goalX, _goalZ))) < 30)
+            {
+                var via = _route[_progressSeg + 1];
+                var detour = DistXZ(car.Position.X, car.Position.Z, via.X, via.Z)
+                             + DistXZ(via.X, via.Z, _goalX, _goalZ)
+                             - distance;
+
+                if (detour > 2 * car.MaxRadius
+                    && ClearRunoff(car.Position.X, car.Position.Z, _goalX, _goalZ, _goalY, car.MaxRadius))
+                {
+                    tx = _goalX;
+                    tz = _goalZ;
+                    directGate = true;
+                }
+            }
+        }
 
         var avoidCap = double.MaxValue;
         var hdgRadA = HeadingDeg(car) * Math.PI / 180;
@@ -5872,7 +5960,7 @@ public sealed class NavigationDriver
         var startVertex = Math.Min(_progressSeg, _route.Count - 2) + 1;
         var distAhead = 0.0;
 
-        for (var i = startVertex; !takingRamp && i < _route.Count - 1; i++)
+        for (var i = startVertex; !takingRamp && !directGate && i < _route.Count - 1; i++)
         {
             var a = _route[i - 1];
             var b = _route[i];
