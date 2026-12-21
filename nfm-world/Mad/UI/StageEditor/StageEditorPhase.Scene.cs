@@ -151,7 +151,7 @@ public partial class StageEditorPhase
             World.MountainSeed = ActiveTab.MountainsSeed;
         World.MountainCoverage = ActiveTab.MountainCoverage ?? 1f;
         // density(n) encodes as 2n+1; with no directive the stage keeps ResetValues' default.
-        World.FogDensity = ActiveTab.FogDensity is { } fogDensity ? fogDensity * 2 + 1 : 0.857f;
+        World.FogDensity = ActiveTab.FogDensity is { } fogDensity ? fogDensity * 2 + 1 : 7f;
         World.LightsOn = ActiveTab.LightsOn;
         World.DrawStars = ActiveTab.StarsEnabled;
         World.LightDirection = ActiveTab.LightDirection;

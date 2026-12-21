@@ -135,6 +135,8 @@ void VS_ApplyPolygonDiffuse(
 // pow(density, t) is exactly exp2(t * log2(density)), so folding the (uniform) log2 into the
 // constant leaves the result unchanged while replacing a per-pixel log2 + exp2 pair with a
 // single exp2.
+// OpenNFMM thresholds are FadeFrom, then every FadeFrom/2, capped at 16 steps; this is the
+// continuous equivalent (n = 2*d/FadeFrom - 1, clamped to [0, 16]).
 void VS_ApplyFog(
     inout float3 color,
     in float ViewLength,
@@ -143,8 +145,8 @@ void VS_ApplyFog(
     in float FogLogDensity
 )
 {
-
-	float f = exp2(max((ViewLength - FogDistance / 2.0) / FogDistance, 0.0) * FogLogDensity);
+	float steps = clamp((ViewLength - FogDistance * 0.5) / (FogDistance * 0.5), 0.0, 16.0);
+	float f = exp2(steps * FogLogDensity);
 
 	color = color * float3(f, f, f) + FogColor * float3(1.0 - f, 1.0 - f, 1.0 - f);
 }
