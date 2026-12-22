@@ -107,6 +107,8 @@ public sealed class NavigationDriver
     private (fix64 X, fix64 Y, fix64 Z) _jumpLip, _jumpLanding;
     private bool _jumpActive, _jumpAirborne, _jumpStunt, _jumpBoost, _jumpTouched;
     private bool _jumpSustainBoost;
+    private bool _jumpAltitudeHold;
+    private double _jumpAltitude;
     private int _groundedTicks;
     private double _jumpSpeedMax;
     private double _jumpSpeedMin;
@@ -500,6 +502,26 @@ public sealed class NavigationDriver
                     HasPowerRoute(car, intent),
                     AirBoost: true
                 );
+
+            if (_jumpActive && _jumpAltitudeHold)
+            {
+                var altOn = (double)car.Position.Y + (double)mad.SummedWheelVelocity.Y * 0.1 > _jumpAltitude;
+                var entering = mad.StuntState != 2;
+
+                return new NavigationDecision(
+                    entering || altOn,
+                    entering || altOn,
+                    false,
+                    false,
+                    entering,
+                    _status,
+                    false,
+                    false,
+                    _gateMissed,
+                    HasPowerRoute(car, intent),
+                    AirBoost: true
+                );
+            }
 
             var airBoost = _jumpActive && _jumpBoost && intent.AllowStunt;
             var ordinaryJump = _jumpActive
@@ -987,6 +1009,8 @@ public sealed class NavigationDriver
                     _jumpValidated = true;
                     _jumpBoost = doneSession.Result.Boost;
                     _jumpSustainBoost = doneSession.Result.SustainBoost;
+                    _jumpAltitudeHold = doneSession.Result.Altitude != 0;
+                    _jumpAltitude = doneSession.Result.Altitude;
                     _arcScratch.Clear();
                     foreach (var p in doneSession.Result.Arc)
                         _arcScratch.Add(p);
@@ -2758,6 +2782,8 @@ public sealed class NavigationDriver
             _jumpStunt = bestRes.Stunt;
             _jumpBoost = bestRes.Boost;
             _jumpSustainBoost = bestRes.SustainBoost;
+            _jumpAltitudeHold = bestRes.Altitude != 0;
+            _jumpAltitude = bestRes.Altitude;
             _groundedTicks = 0;
             _jumpTouched = false;
             _arcScratch.Clear();
@@ -3444,6 +3470,8 @@ public sealed class NavigationDriver
             _jumpStunt = cachedJump.Stunt;
             _jumpBoost = cachedJump.Boost;
             _jumpSustainBoost = cachedJump.SustainBoost;
+            _jumpAltitudeHold = cachedJump.Altitude != 0;
+            _jumpAltitude = cachedJump.Altitude;
             _jumpLip = lip;
             _jumpLanding = landing.Point;
             _jumpLandingOwner = landing.LandingOwnerIndex;
@@ -4181,6 +4209,8 @@ public sealed class NavigationDriver
         _jumpStunt = cachedA.Stunt;
         _jumpBoost = cachedA.Boost;
         _jumpSustainBoost = cachedA.SustainBoost;
+        _jumpAltitudeHold = cachedA.Altitude != 0;
+        _jumpAltitude = cachedA.Altitude;
         _jumpSpeedMax = cachedA.Hi;
         _jumpSpeedMin = cachedA.Lo;
         _jumpValidated = true;

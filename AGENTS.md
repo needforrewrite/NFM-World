@@ -644,6 +644,11 @@ from `PhysicsController.GameTick`. Two ship:
   A gate whose support is the landing ramp (`OnLandingSurface`: unblocked support at the gate owned by the landing
   piece within 450 of the gate height) is skipped by `FindAirGate` and becomes `_rollGate`: the probe waits after
   touchdown for the car to roll through it, and fails the trial if it passes 800 past the gate without crossing.
+- **Altitude hold** — when power/air checks on a raised landing fail, low-air-control cars (`Airc < 50`) try
+  three more trials holding a deck-relative altitude (landing minus 300/400/500) with handbrake-entered air
+  control and vertical-velocity damping; a trial succeeds once it has touched the landing and crossed the gate.
+  The live driver mirrors the same altitude target. `AircheckBank` cache keys are `v2-` so older failed results
+  are not reused.
 - **Stunt choice** (`ClassicAi.Stunts`) — measured with `NFMW_BENCH_STUNTS=1` (a stunt ends at any contact or capsize;
   `Mtouch` alone misses roof landings): racer front flips capsized 41%, almost all either short of 300° (not enough
   air) or rolled on into a second flip, because releasing Up does not stop a flip — the pitch rate decays by Airs/2 a

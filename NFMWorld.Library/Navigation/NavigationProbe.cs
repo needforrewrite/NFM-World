@@ -23,6 +23,7 @@ internal sealed partial class AirLinkResult
     [TightPackOrder(11)] public float ArcSpeed;
     [TightPackOrder(12)] public List<(float X, float Y, float Z)> Path = [];
     [TightPackOrder(13)] public List<float> PathSpeed = [];
+    [TightPackOrder(14)] public double Altitude;
 }
 
 internal static class NavigationProbe
@@ -168,6 +169,8 @@ internal static class NavigationProbe
             public string Name = "";
             public bool Boost;
             public bool SustainBoost;
+            public bool AltitudeHold;
+            public double Altitude;
             public double Cap;
             public bool Sweep;
         }
@@ -201,8 +204,10 @@ internal static class NavigationProbe
         private int _lastGroundOwner = -99;
         private fix64 _prevX, _prevZ;
         private double _crestSpeed = -1;
+        private double _takeoffCrest = -1;
         private int _idx;
         private bool _boostTrialsAdded;
+        private bool _altitudeTrialsAdded;
         private bool _sweepQueued;
         private readonly Queue<double> _sweepCaps = new();
         private Trial? _sweepSource;
@@ -402,6 +407,29 @@ internal static class NavigationProbe
                 }
 
                 _trials.AddRange(boostTrials);
+            }
+
+            if (_trialIndex >= _trials.Count
+                && !_altitudeTrialsAdded
+                && _landing.Point.Y < _lip.Y
+                && (double)_template.Stats.Airc < 50)
+            {
+                _altitudeTrialsAdded = true;
+                var source = _trials[0];
+
+                foreach (var offset in new[] { -300.0, -400.0, -500.0 })
+                {
+                    _trials.Add(
+                        new Trial
+                        {
+                            TanX = source.TanX, TanZ = source.TanZ, Speed = source.Speed,
+                            Name = source.Name + $"alt{offset:0}",
+                            Boost = true, AltitudeHold = true,
+                            Altitude = (double)_landing.Point.Y + offset,
+                            Pts = source.Pts, Want = source.Want
+                        }
+                    );
+                }
             }
 
             if (_trialIndex >= _trials.Count)
@@ -672,6 +700,7 @@ internal static class NavigationProbe
             _lastGroundOwner = -99;
             Result.FirstTouchdownOwner = -1;
             _crestSpeed = -1;
+            _takeoffCrest = -1;
             _idx = 0;
             _prevX = car.Position.X;
             _prevZ = car.Position.Z;
@@ -772,31 +801,55 @@ internal static class NavigationProbe
 
             if (flying && trial.Boost)
             {
-                var aimDeg = Math.Atan2(tgtZ - (double)car.Position.Z, tgtX - (double)car.Position.X)
-                             * 180
-                             / Math.PI
-                             - 90;
-                var offB = aimDeg - NavigationDriver.HeadingDeg(car);
-                while (offB <= -180)
-                    offB += 360;
-                while (offB > 180)
-                    offB -= 360;
-                if (offB > 3)
-                    car.CarPhysics.TurnYaw((fix64)(-3));
-                else if (offB < -3)
-                    car.CarPhysics.TurnYaw((fix64)3);
-                var supportY = (double)car.Position.Y + (double)car.GroundAt;
-                var needHeight = !_touchdownChecked
-                                 && (gateAhead
-                                     || trial.SustainBoost
-                                     || supportY
-                                     > (double)_landing.Point.Y
-                                     + 25);
-                up = needHeight;
-                down = needHeight;
-                left = false;
-                right = false;
-                handb = needHeight && mad.StuntState != 2;
+                if (trial.AltitudeHold)
+                {
+                    if (_gateCrossed || _touchdownChecked)
+                    {
+                        up = false;
+                        down = false;
+                        left = false;
+                        right = false;
+                        handb = false;
+                    }
+                    else
+                    {
+                        var altOn = (double)car.Position.Y + (double)mad.SummedWheelVelocity.Y * 0.1 > trial.Altitude;
+                        var entering = mad.StuntState != 2;
+                        up = entering || altOn;
+                        down = entering || altOn;
+                        left = false;
+                        right = false;
+                        handb = entering;
+                    }
+                }
+                else
+                {
+                    var aimDeg = Math.Atan2(tgtZ - (double)car.Position.Z, tgtX - (double)car.Position.X)
+                                 * 180
+                                 / Math.PI
+                                 - 90;
+                    var offB = aimDeg - NavigationDriver.HeadingDeg(car);
+                    while (offB <= -180)
+                        offB += 360;
+                    while (offB > 180)
+                        offB -= 360;
+                    if (offB > 3)
+                        car.CarPhysics.TurnYaw((fix64)(-3));
+                    else if (offB < -3)
+                        car.CarPhysics.TurnYaw((fix64)3);
+                    var supportY = (double)car.Position.Y + (double)car.GroundAt;
+                    var needHeight = !_touchdownChecked
+                                     && (gateAhead
+                                         || trial.SustainBoost
+                                         || supportY
+                                         > (double)_landing.Point.Y
+                                         + 25);
+                    up = needHeight;
+                    down = needHeight;
+                    left = false;
+                    right = false;
+                    handb = needHeight && mad.StuntState != 2;
+                }
             }
 
             car.Control.Up = up;
@@ -817,6 +870,13 @@ internal static class NavigationProbe
                 )
                         / 4;
                 _gateCrossed = Helpers.CheckPointHelper.CheckpointBox(pendingGate, v).ResolveCollision(car.Position) is not null;
+            }
+
+            if (trial.AltitudeHold && _gateCrossed && _touchdownChecked)
+            {
+                SucceedTrial(trial);
+
+                return;
             }
 
             var moved = Math.Abs((double)(car.Position.X - _prevX)) + Math.Abs((double)(car.Position.Z - _prevZ));
@@ -850,6 +910,7 @@ internal static class NavigationProbe
                 if (_airTicks == 0)
                 {
                     _airTicks = 1;
+                    _takeoffCrest = (double)mad.Speed;
                     Trace
                         .Add(
                             $"{trial.Name} tko t{_tick} pos={(double)car.Position.X:0},{(double)car.Position.Y:0},{(double)car.Position.Z:0} sp={(double)mad.Speed:0} idx{_idx} lipOwner={_landing.OwnerIndex} groundOwner={_takeoffOwner}"
@@ -1019,11 +1080,11 @@ internal static class NavigationProbe
                 return;
             }
 
+            var crest = trial.AltitudeHold ? _takeoffCrest : _crestSpeed;
             Trace
                 .Add(
-                    $"SUCCEED {trial.Name} landOwner={_landing.LandingOwnerIndex} pos={(double)_car!.Position.X:0},{(double)_car.Position.Y:0},{(double)_car.Position.Z:0} crest={_crestSpeed:0}"
+                    $"SUCCEED {trial.Name} landOwner={_landing.LandingOwnerIndex} pos={(double)_car!.Position.X:0},{(double)_car.Position.Y:0},{(double)_car.Position.Z:0} crest={crest:0}"
                 );
-            var crest = _crestSpeed;
 
             if (trial.Sweep)
             {
@@ -1041,6 +1102,7 @@ internal static class NavigationProbe
             Result.Stunt = false;
             Result.Boost = trial.Boost;
             Result.SustainBoost = trial.SustainBoost;
+            Result.Altitude = trial.Altitude;
             Result.Arc = _arc;
             Result.HasApproach = true;
             Result.LeadX = (float)trial.Pts[0].X;

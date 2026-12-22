@@ -70,7 +70,7 @@ internal sealed partial class AircheckBank
     }
 
     private static string Identity(string stage, string model)
-        => $"v1-{SavedTimeTrial.CURRENT_VERSION}-{stage}-{model}";
+        => $"v2-{SavedTimeTrial.CURRENT_VERSION}-{stage}-{model}";
 
     internal static void Prepare(BackendStage stage, IEnumerable<BackendCar> cars, VirtualFS? storage = null)
     {
