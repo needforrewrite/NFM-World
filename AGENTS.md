@@ -641,12 +641,18 @@ from `PhysicsController.GameTick`. Two ship:
   flown through: a probe trial that only lands on the deck is rejected, and both the probe and the live driver
   (`NavigationDriver.PendingAirGate`) aim boosted flight at the gate and hold the boost until it is crossed. Evil
   Clown's gate 5 hangs above its deck; gate 7 needs the ground-relative check even when the landing is elevated.
+  A gate whose support is the landing ramp (`OnLandingSurface`: unblocked support at the gate owned by the landing
+  piece within 450 of the gate height) is skipped by `FindAirGate` and becomes `_rollGate`: the probe waits after
+  touchdown for the car to roll through it, and fails the trial if it passes 800 past the gate without crossing.
 - **Stunt choice** (`ClassicAi.Stunts`) — measured with `NFMW_BENCH_STUNTS=1` (a stunt ends at any contact or capsize;
   `Mtouch` alone misses roof landings): racer front flips capsized 41%, almost all either short of 300° (not enough
   air) or rolled on into a second flip, because releasing Up does not stop a flip — the pitch rate decays by Airs/2 a
   tick, so the car coasts `rate^2/Airs` more. The flip targets level ground, accounting for launch pitch and up to
   40 degrees of unwind on long flights. The landing
-  does not straighten pitch against a flip coasting home (`FlipCoastsHome`). Airtime is predicted as
+  does not straighten pitch against a flip coasting home (`FlipCoastsHome`). Low-airs racers (`Airs > 0` below 0.5)
+  take only a long-jump tabletop (required airtime `60 × 0.5 / Airs`, 100 ticks for Masheen): roll toward 135°,
+  abort the outbound roll on `Landing`, then reverse and stop on the coasting prediction (`rolled + rate·|rate|/(4·Airs) ≤ 10`).
+  Airtime is predicted as
   `11 + 0.235 * -SummedWheelVelocity.Y` ticks: a flip needs 95 (finishes 95%+ from 90), a tabletop 60 (roll to ~175
   — the peak is `rolled + rate^2/(8*Airs)` while pressing back — then back to level; pays 30), and shorter jumps get no
   stunt. A stunt that overflows 98 sets `_xtpower`, which stops the drain for 100 original ticks (~300 at
@@ -661,7 +667,8 @@ from `PhysicsController.GameTick`. Two ship:
   stunt in progress is finished even if navigation stops allowing one.
 - **Cached rejoins** — when reconnecting to the same gate, try later route points from the gate back
   toward the car's projection. A shortcut needs clear ground across the car's width and must not skip
-  a change of height. Below 75 power the shortcut radius is 3500 rather than 8000.
+  a change of height. Below 75 power the shortcut radius is 3500 rather than 8000, except medium/high
+  air-control cars (`Airs >= 0.5`) on non-elevated stages and low-airs cars on elevated stages, which keep 8000.
 - **Bump surfaces** — `Bump` and `BumpySides` road boxes cost more to cross but remain traversable.
   The gate search widens its corridor at bumps to reach smooth lanes; smoothing, runoff and rejoin
   checks avoid cutting back across them. A road node on a bump targets a smooth shoulder when
@@ -673,7 +680,9 @@ from `PhysicsController.GameTick`. Two ship:
   least 1200 units behind the approach along the run-up, stopping at the first blocked cell
   (`RechargeLineUpPoint`), and `LaneDrive` only takes over within 55 degrees of the ramp heading: aiming at
   the approach point from the side handbraked the car into a spin and both cut power gain. On Evil Clown this
-  raised gates 303 to 320 of 384, finishes 11 to 12 and cut stalls from 68 to 18 across 16 cars.
+  raised gates 303 to 320 of 384, finishes 11 to 12 and cut stalls from 68 to 18 across 16 cars. A ramp whose
+  recharge ends with under 45 air ticks and under 90 power is blacklisted for 2400 ticks and skipped by the
+  launch search.
 - **Climbs and walls** — a gate at the top of a drivable road (`_climbLength > 0`) is never approached by
   a jump, and a car that falls off goes back to where the road leaves the ground (`ReturnsToClimb`).
   Driving up to it has no route, so stuck detection checks `_climbing` as well. A car outside the stage
@@ -749,10 +758,12 @@ from `PhysicsController.GameTick`. Two ship:
 - **Gate pace** — on flat approaches, bends under 90 degrees within one cell of the straight line
   do not trigger braking. Boosted run-ups respect the validated entry speed, and a new checkpoint
   clears the previous jump's cooldown. A crawling driver can recover after two slow 60-tick samples.
-- **Wide corners** — at 75+ power a racer looks further through checkpoint exits and can carry full
-  speed through flat bends up to 105 degrees with 2500 units of clear runoff. The driver caches runoff
-  checks until the navigation revision changes. Wide exits can rejoin the cached gate route from up to
-  8000 units away over clear ground, including dirt. Low-power cars keep the normal ramp approach.
+- **Wide corners** — at 75+ power a racer looks further through checkpoint exits, carries full speed through
+  flat bends up to 105 degrees with 2500 units of clear runoff, cuts gate corners and rejoins cached routes up
+  to 8000 units ahead. Below 75 power the full wide handling goes to low-airs cars on elevated-checkpoint
+  stages (`LapHasAircheck`), very low-grip cars (`Grip < 19`) anywhere, and `Airs >= 0.5` cars that are not on
+  an elevated stage only via the 8000-unit rejoin; higher-grip cars on elevated stages get only the extended
+  checkpoint look-ahead (`Grip <= 22`). The driver caches runoff checks until the navigation revision changes.
 - **Gate arcs** (`NavigationDriver.ArcIntoGate`) — on clear flat ground the last turn into a gate is the
   circle tangent to the car's course that reaches the opening, radius `d / (2 sin θ)`. The turn starts when
   that nears the tightest circle the car holds at its speed, and the car brakes only if no circle fits. It
@@ -794,8 +805,9 @@ from `PhysicsController.GameTick`. Two ship:
   waits on `WastingOpened`/power, so a waster does not spend the race opening or looping ramps while opponents pass
   it; power ramps only remain as the no-target patrol fallback (blocked for 180 ticks when the run-up has no
   ground route, so the car keeps driving instead of stopping). Cars with `Airs < 0.5` (Masheen) cannot flip, so
-  they skip stunts and air-boost handbrakes entirely (`ClassicAi.Stunts` gates flips on `Airs >= 0.5`, and
-  `NavigationDriver` only enters air boost when `AllowStunt` is true).
+  they skip flips and air-boost handbrakes entirely (`ClassicAi.Stunts` gates flips on `Airs >= 0.5`, and
+  `NavigationDriver` only enters air boost when `AllowStunt` is true); outside wasting they still use the
+  long-jump tabletop described above.
   The lead point is target velocity × min(halving-time, 45 ticks), capped at half the gap and projected onto a
   support near the target's layer. Within 14000 units, if every cell along the line has its nearest support
   unblocked (`InterceptLineClear` probes cached supports), the driver pursues directly (`InterceptPursuit`). A
@@ -848,7 +860,7 @@ from `PhysicsController.GameTick`. Two ship:
 
 | Gotcha | Rule |
 |---|---|
-| Generated navigation | Classic no longer follows ordered path nodes: `StageNavigation` (lazy, per stage) probes real supports per 100-unit cell (roads, ramps via dense `ShapeRamp` probing, mesh ground faces; walls mark cells blocked; the ground plane is the fallback layer). `NavigationDriver` A*/pure-pursuit routes to `Checkpoints[CurrentCheckpoint]` only - author tags are tie-break hints at most, never support. Debug live with `r_ainav off|all|<slot>` (RacePhase overlay).   Gate-to-gate ground routes are precomputed once at stage load (`StageNavigation.WarmUpBlocking`/`AdvanceWork`), per gate, from the authored `Nodes` walk refined **segment by segment** (`RefineNodeWalk`): each node-to-node step gets its own corridor A*, then a corridor-free detour search (100k expansions) when it is not a ramp step and its checkpoint is not raised above the start. Only a step no ground search can link stays a straight line, recorded in `GateRouteGaps`; one jump never costs the rest of the gate. Stock nodes sit at ground height even on decks, so the search starts at the height the route arrived at (any height after a straight jump step), may drop off an edge (up to 3000), and only checkpoint nodes constrain the goal height. A `FixRoadStart` with no `FixRoadEnd` before the gate is skipped alone (Ghosts' trailing one used to swallow the start straight), and a single-lap stage walks gate 0 from the first node rather than the unused last-gate wrap. `GateRoutes_CoverEveryGate_StraightOnlyAcrossJumps` requires a route for every gate of the benchmark stages and fails on any straight step the line itself could drive on the ground. A car crossing a checkpoint starts following the cached route immediately instead of waiting on a fresh A* search. `TryUseCachedGateRoute` joins at the point ahead of the closest segment, never behind the furthest point that car already reached on that gate's route (a hairpin's two legs are close enough that a nearest-segment rejoin drove Arrested's cars round the turn for 3000+ ticks), and only at a point within 600 of the car's height (a car landing short of Evil Clown's deck gate otherwise rejected the whole route). Stages with no usable authored circuit keep runtime A*; runtime A* also remains for off-route recovery, moving waster intercepts and car-specific jump approaches. The gate corridor is pre-built during countdown (`StageNavigation.Prepare`, drained by `PhysicsController`, profiles warmed there too); editor publishes embed the computed map as optional `NavCacheData` on the radpack track payload (VersionTolerant trailing field, excluded from gameplay keys via `[TightPackIgnore]` on the loader), imported on stage load. The cache carries the gate routes and their straight gaps too (`NavCacheData.GateRoutes`, one per checkpoint; `ExportCache` builds them first if missing), so a packaged stage skips the load-time build. `StageNavigation.CacheKey` hashes every piece, AI node and checkpoint (position, rotation, kind, model) plus `Nlaps`, prefixed by `CacheFormat`: bump `CacheFormat` whenever the support probe or the gate-route build changes, or published stages keep importing routes built by the old code. `Navigation1_Cache_CarriesGateRoutesAndRejectsMovedNodes` pins both. |
+| Generated navigation | Classic no longer follows ordered path nodes: `StageNavigation` (lazy, per stage) probes real supports per 100-unit cell (roads, ramps via dense `ShapeRamp` probing, mesh ground faces; walls mark cells blocked; the ground plane is the fallback layer). `NavigationDriver` A*/pure-pursuit routes to `Checkpoints[CurrentCheckpoint]` only - author tags are tie-break hints at most, never support. Debug live with `r_ainav off|all|<slot>` (RacePhase overlay).   Gate-to-gate ground routes are precomputed once at stage load (`StageNavigation.WarmUpBlocking`/`AdvanceWork`), per gate, from the authored `Nodes` walk refined **segment by segment** (`RefineNodeWalk`): each node-to-node step gets its own corridor A*, then a corridor-free detour search (100k expansions) when it is not a ramp step and its checkpoint is not raised above the start. Only a step no ground search can link stays a straight line, recorded in `GateRouteGaps`; one jump never costs the rest of the gate. Stock nodes sit at ground height even on decks, so the search starts at the height the route arrived at (any height after a straight jump step), may drop off an edge (up to 3000), and only checkpoint nodes constrain the goal height. A `FixRoadStart` with no `FixRoadEnd` before the gate is skipped alone (Ghosts' trailing one used to swallow the start straight), and a single-lap stage walks gate 0 from the first node rather than the unused last-gate wrap.   `GateRoutes_CoverEveryGate_StraightOnlyAcrossJumps` requires a route for every gate of the benchmark stages and fails on any straight step the line itself could drive on the ground. A `Ramp` node immediately after a checkpoint that backtracks toward the previous node is pruned from the walk. A car crossing a checkpoint starts following the cached route immediately instead of waiting on a fresh A* search. `TryUseCachedGateRoute` joins at the point ahead of the closest segment, never behind the furthest point that car already reached on that gate's route (a hairpin's two legs are close enough that a nearest-segment rejoin drove Arrested's cars round the turn for 3000+ ticks), and only at a point within 600 of the car's height (a car landing short of Evil Clown's deck gate otherwise rejected the whole route). Stages with no usable authored circuit keep runtime A*; runtime A* also remains for off-route recovery, moving waster intercepts and car-specific jump approaches. The gate corridor is pre-built during countdown (`StageNavigation.Prepare`, drained by `PhysicsController`, profiles warmed there too); editor publishes embed the computed map as optional `NavCacheData` on the radpack track payload (VersionTolerant trailing field, excluded from gameplay keys via `[TightPackIgnore]` on the loader), imported on stage load. The cache carries the gate routes and their straight gaps too (`NavCacheData.GateRoutes`, one per checkpoint; `ExportCache` builds them first if missing), so a packaged stage skips the load-time build. `StageNavigation.CacheKey` hashes every piece, AI node and checkpoint (position, rotation, kind, model) plus `Nlaps`, prefixed by `CacheFormat`: bump `CacheFormat` whenever the support probe or the gate-route build changes, or published stages keep importing routes built by the old code. `Navigation1_Cache_CarriesGateRoutesAndRejectsMovedNodes` pins both. |
 | Standings | `PvpGamemode` (client) calls `CheckPointHelper.CalculatePositions` once per tick, after the checkpoint crossings, so `Placement` drives the HUD's position column. It runs only when there is more than one player. `ClassicAi.RankCars` recomputes the same permutation for its own use and is deliberately separate, so a bot never owns the race's order |
 | Tickrate | both AI plugins run at the client's 63 tps. `ClassicAi` gates only its bookkeeping counters on `Physics.OriginalTicksPerNewTick` (the original's `tick.fraction >= tick.scale`); `ElStupido` does not gate at all. Anything that must line up with the original's 21.4 Hz has to go through that gate, not a bare tick count |
 | Racing line | Corridor LOS smoothing (swept-safe, headroom-checked so a shortcut cannot pass through an overhead deck) plus a measured profile (accel/brake/turn radius on a flat probe stage, cached per car) sets braking before curvature; pure-pursuit lookahead is speed-scaled and segment progress is monotonic. |

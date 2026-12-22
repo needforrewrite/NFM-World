@@ -43,14 +43,18 @@ public sealed partial class ClassicAi
 
         // Flipping needs enough air control to rotate and straighten out; low-airs cars land
         // on their roofs, so they stay wheels-down.
-        var canAirStunt = car.Stats.Airs >= (fix64)0.5;
+        var canAirStunt = car.Stats.Airs >= (fix64)0.5 || (!EffectiveWasting && car.Stats.Airs > 0);
         var raceRule = _driver.ForceStunt || !EffectiveWasting;
         var airTicks = PredictAirTicks(mad.SummedWheelVelocity.Y);
         // Overflowing 98 stops the drain for ~300 ticks (~600 past +150), so a stunt at full power still pays
         // on a lap with an aircheck, which needs the speed; elsewhere it only risks the landing.
         // A jump the probe validated to a gate is flown without one, as the probe flew it.
+        var lowAirs = !EffectiveWasting && car.Stats.Airs < (fix64)0.5 && car.Stats.Airs > 0;
+        var tabletopNeed = Math.Max(TabletopAirTicks, TabletopAirTicks * 0.5 / Math.Max((double)car.Stats.Airs, 0.1));
         var worthIt = !_navDriver.FlyingValidatedJump && (mad.Power < (fix64)95 || _navDriver.LapHasAircheck);
-        var kind = !worthIt ? StuntKind.None : raceRule ? PickStunt(airTicks) : StuntKind.Flip;
+        var kind = !worthIt ? StuntKind.None
+            : lowAirs ? airTicks >= tabletopNeed ? StuntKind.Tabletop : StuntKind.None
+            : raceRule ? PickStunt(airTicks) : StuntKind.Flip;
         var canStunt = canAirStunt
                        && kind != StuntKind.None
                        && (!EffectiveWasting || CanWastingStunt(car, height, lift));
@@ -348,6 +352,41 @@ public sealed partial class ClassicAi
         var airs = FixedMath.Max(car.Stats.Airs, (fix64)0.1f);
         var rolled = (mad.TotalStuntXy - _driver.TakeoffTotalXy) * dir;
         var rate = (mad.RightComponent - mad.LeftComponent) * dir;
+
+        if (airs < (fix64)0.5)
+        {
+            // Low air control barely reaches the tabletop's 135-degree threshold; rolling by the
+            // measured angle instead of the normal prediction stops the return short.
+            if (_driver.StuntPhase == StuntPhase.Landing && !_driver.TabletopBack)
+                _driver.TabletopBack = true;
+
+            if (!_driver.TabletopBack)
+            {
+                if (rolled < (fix64)135)
+                {
+                    Press(control, _driver.Roll);
+
+                    return;
+                }
+
+                _driver.TabletopBack = true;
+            }
+
+            if (rolled + rate * FixedMath.Abs(rate) / ((fix64)4 * airs) <= (fix64)10)
+            {
+                _driver.Tabletop = false;
+                _driver.TabletopDone = true;
+                _driver.Roll = 0;
+                control.Left = false;
+                control.Right = false;
+
+                return;
+            }
+
+            Press(control, -_driver.Roll);
+
+            return;
+        }
 
         if (!_driver.TabletopBack)
         {

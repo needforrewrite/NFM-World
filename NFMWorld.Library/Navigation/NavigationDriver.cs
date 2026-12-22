@@ -13,6 +13,7 @@ namespace NFMWorldLibrary.Navigation;
 public sealed class NavigationDriver
 {
     private readonly BackendStage _stage;
+    private readonly bool _lapHasAircheck;
     private readonly ClientSidePlayer _player;
     private StageNavigation Nav => _stage.Navigation;
 
@@ -184,6 +185,16 @@ public sealed class NavigationDriver
     {
         _stage = stage;
         _player = player;
+
+        foreach (var gate in stage.Checkpoints)
+        {
+            if (World.Ground - gate.Position.Y > 1200)
+            {
+                _lapHasAircheck = true;
+
+                break;
+            }
+        }
     }
 
     public void ClearState()
@@ -221,17 +232,7 @@ public sealed class NavigationDriver
     /// whether the car makes it. Power drains as its cube, so it has to be kept topped up the whole lap.
     /// </summary>
     [PluginVisible]
-    public bool LapHasAircheck
-    {
-        get
-        {
-            foreach (var gate in _stage.Checkpoints)
-                if (World.Ground - gate.Position.Y > 1200)
-                    return true;
-
-            return false;
-        }
-    }
+    public bool LapHasAircheck => _lapHasAircheck;
 
     /// <summary>The car is flying, or about to fly, a jump the probe validated to reach a gate.</summary>
     [PluginVisible]
@@ -570,6 +571,27 @@ public sealed class NavigationDriver
                 || _rechargeArrived && pastLip > car.MaxRadius
                 || ++_rechargeTicks > (_rechargeArrived ? 900 : 2400))
             {
+                if (car.TotalCheckpoint == _rechargeCheckpoint && mad.Power < 90 && _rechargeAirTicks < 45)
+                {
+                    var bad = false;
+
+                    for (var i = 0; i < _badRechargeRamps.Count; i++)
+                    {
+                        var b = _badRechargeRamps[i];
+
+                        if (fix64.Abs(b.X - _wasteLipX) < 500 && fix64.Abs(b.Z - _wasteLipZ) < 500)
+                        {
+                            _badRechargeRamps[i] = (b.X, b.Z, _tick + 2400);
+                            bad = true;
+
+                            break;
+                        }
+                    }
+
+                    if (!bad)
+                        _badRechargeRamps.Add((_wasteLipX, _wasteLipZ, _tick + 2400));
+                }
+
                 _rechargeActive = _wasteRampActive = false;
                 _hasRoute = false;
                 _sFinished = true;
@@ -1630,6 +1652,7 @@ public sealed class NavigationDriver
     }
 
     private fix64 _wasteApproachX, _wasteApproachZ, _wasteLipX, _wasteLipZ;
+    private readonly List<(fix64 X, fix64 Z, int Until)> _badRechargeRamps = [];
     private double _wasteDirX, _wasteDirZ, _wasteApproachLen;
     private bool _leadCapActive;
     private fix64 _leadCapX, _leadCapZ;
@@ -1755,6 +1778,22 @@ public sealed class NavigationDriver
 
         foreach (var (candLip, candLand) in FindLaunchCandidates(car, maxDist, !requireBehind))
         {
+            var badRamp = false;
+
+            for (var i = 0; i < _badRechargeRamps.Count; i++)
+            {
+                var b = _badRechargeRamps[i];
+
+                if (b.Until > _tick && fix64.Abs(b.X - candLip.X) < 500 && fix64.Abs(b.Z - candLip.Z) < 500)
+                {
+                    badRamp = true;
+
+                    break;
+                }
+            }
+
+            if (badRamp)
+                continue;
             if (hasExclude
                 && fix64.Abs(candLip.X - excludeLipX) < 500
                 && fix64.Abs(candLip.Z - excludeLipZ) < 500)
@@ -4563,7 +4602,10 @@ public sealed class NavigationDriver
                 }
             }
 
-            var radius = car.CarPhysics.Power < 75 ? 3500 : 8000;
+            var wideRejoin = !LapHasAircheck
+                ? car.Stats.Airs >= (fix64)0.5
+                : car.Stats.Airs < (fix64)0.5;
+            var radius = car.CarPhysics.Power < 75 && !wideRejoin ? 3500 : 8000;
             var attempts = 0;
 
             for (var i = last; i > nearest && attempts < 8; i--)
@@ -6079,15 +6121,19 @@ public sealed class NavigationDriver
                 break;
         }
 
-        var canRunWide = _goalKind == GoalKind.Gate
-                         && !_gateMissed
-                         && !_jumpActive
-                         && !intent.Wasting
-                         && mad.Power >= 75
-                         && fix64.Abs(_goalY - World.Ground) <= 100;
+        var baseWide = _goalKind == GoalKind.Gate
+                       && !_gateMissed
+                       && !_jumpActive
+                       && !intent.Wasting
+                       && fix64.Abs(_goalY - World.Ground) <= 100;
+        var canRunWide = baseWide
+                         && (mad.Power >= 75
+                             || LapHasAircheck && car.Stats.Airs < (fix64)0.5
+                             || car.Stats.Grip < (fix64)19);
+        var wideLook = canRunWide || baseWide && LapHasAircheck && car.Stats.Grip <= (fix64)22;
         var look = Math.Clamp(absSpeed * 10, 400, 3500);
 
-        if (canRunWide && car.TotalCheckpoint > 0 && _stage.Checkpoints.Count > 0)
+        if (wideLook && car.TotalCheckpoint > 0 && _goalIndex >= 0 && _goalIndex < _stage.Checkpoints.Count)
         {
             var previous = _stage.Checkpoints[(_goalIndex + _stage.Checkpoints.Count - 1) % _stage.Checkpoints.Count].Position;
             if (DistXZ(car.Position.X, car.Position.Z, previous.X, previous.Z) < 9000)

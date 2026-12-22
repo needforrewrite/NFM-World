@@ -1558,6 +1558,25 @@ public sealed class StageNavigation
 
             route.Add(end);
 
+            // A ramp node listed after its checkpoint can sit behind it against the next node and
+            // make the route double back across the checkpoint.
+            while (route.Count > 3
+                   && nodes[route[0]].Kind == AiNodeKind.CheckPoint
+                   && nodes[route[1]].Kind == AiNodeKind.Ramp)
+            {
+                var a = nodes[route[0]].Position;
+                var b = nodes[route[1]].Position;
+                var c = nodes[route[2]].Position;
+                var abx = (double)(b.X - a.X);
+                var abz = (double)(b.Z - a.Z);
+                var acx = (double)(c.X - a.X);
+                var acz = (double)(c.Z - a.Z);
+
+                if (abx * acx + abz * acz >= 0)
+                    break;
+                route.RemoveAt(1);
+            }
+
             return route.Count < 2 ? null : route;
         }
     }

@@ -192,6 +192,9 @@ internal static class NavigationProbe
 
         // A checkpoint hanging over the flight line must be flown through, not just landed past.
         private readonly StageObject? _airGate;
+
+        // A checkpoint on the landing ramp is crossed by rolling up it after touchdown.
+        private readonly StageObject? _rollGate;
         private bool _gateCrossed;
         private bool _tookOff;
         private int _takeoffOwner = -99;
@@ -246,6 +249,7 @@ internal static class NavigationProbe
             _dirX = (double)landing.DX / dl;
             _dirZ = (double)landing.DZ / dl;
             _airGate = FindAirGate(stage, lip, landing, _dirX, _dirZ);
+            _rollGate = _airGate is null ? FindRollGate(stage, lip, landing, _dirX, _dirZ) : null;
 
             if (TryGetCachedJump(stage, _key, out var cached))
             {
@@ -258,6 +262,36 @@ internal static class NavigationProbe
         /// An elevated checkpoint on the flight line must be crossed even if the landing is at gate height.
         /// </summary>
         internal static StageObject? FindAirGate(
+            BackendStage stage,
+            (fix64 X, fix64 Y, fix64 Z) lip,
+            NavigationDriver.LaunchCandidate landing,
+            double dirX,
+            double dirZ
+        )
+        {
+            foreach (var gate in LineGates(stage, lip, landing, dirX, dirZ))
+                if (!OnLandingSurface(stage, landing, gate))
+                    return gate;
+
+            return null;
+        }
+
+        private static StageObject? FindRollGate(
+            BackendStage stage,
+            (fix64 X, fix64 Y, fix64 Z) lip,
+            NavigationDriver.LaunchCandidate landing,
+            double dirX,
+            double dirZ
+        )
+        {
+            foreach (var gate in LineGates(stage, lip, landing, dirX, dirZ))
+                if (OnLandingSurface(stage, landing, gate))
+                    return gate;
+
+            return null;
+        }
+
+        private static IEnumerable<StageObject> LineGates(
             BackendStage stage,
             (fix64 X, fix64 Y, fix64 Z) lip,
             NavigationDriver.LaunchCandidate landing,
@@ -278,11 +312,19 @@ internal static class NavigationProbe
                     && along < landAlong + 5000
                     && lateral < 1500
                     && (landing.Point.Y - gate.Position.Y > 300 || World.Ground - gate.Position.Y > 1200))
-                    return gate;
+                    yield return gate;
             }
-
-            return null;
         }
+
+        private static bool OnLandingSurface(
+            BackendStage stage,
+            NavigationDriver.LaunchCandidate landing,
+            StageObject gate
+        )
+            => stage.Navigation.TryGetSupportNear(gate.Position.X, gate.Position.Z, gate.Position.Y, out var support)
+               && !support.Blocked
+               && support.OwnerIndex == landing.LandingOwnerIndex
+               && fix64.Abs(support.Y - gate.Position.Y) <= 450;
 
         public void Advance(int maxTicks)
         {
@@ -764,7 +806,9 @@ internal static class NavigationProbe
             car.Control.Handb = handb;
             car.Drive(_stage);
 
-            if (_airGate is not null && !_gateCrossed)
+            var pendingGate = _airGate ?? _rollGate;
+
+            if (pendingGate is not null && !_gateCrossed)
             {
                 var v = new f64Vector3(
                     mad.Scx[0] + mad.Scx[1] + mad.Scx[2] + mad.Scx[3],
@@ -772,7 +816,7 @@ internal static class NavigationProbe
                     mad.Scz[0] + mad.Scz[1] + mad.Scz[2] + mad.Scz[3]
                 )
                         / 4;
-                _gateCrossed = Helpers.CheckPointHelper.CheckpointBox(_airGate, v).ResolveCollision(car.Position) is not null;
+                _gateCrossed = Helpers.CheckPointHelper.CheckpointBox(pendingGate, v).ResolveCollision(car.Position) is not null;
             }
 
             var moved = Math.Abs((double)(car.Position.X - _prevX)) + Math.Abs((double)(car.Position.Z - _prevZ));
@@ -920,9 +964,24 @@ internal static class NavigationProbe
 
                 if (_landedTicks >= 12)
                 {
-                    SucceedTrial(trial);
+                    if (_rollGate is not null && !_gateCrossed)
+                    {
+                        var gateAlong = (double)(_rollGate.Position.X - _lip.X) * _dirX
+                                        + (double)(_rollGate.Position.Z - _lip.Z) * _dirZ;
 
-                    return;
+                        if (alongT > gateAlong + 800)
+                        {
+                            NextTrial();
+
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        SucceedTrial(trial);
+
+                        return;
+                    }
                 }
 
                 if (beyondLanding && !_touchdownChecked || _wrongTicks >= 12 || _ticksSinceAir > 150)
@@ -941,7 +1000,7 @@ internal static class NavigationProbe
 
         private void SucceedTrial(Trial trial)
         {
-            if (_airGate is not null && !_gateCrossed)
+            if ((_airGate ?? _rollGate) is not null && !_gateCrossed)
             {
                 Trace.Add($"REJECT {trial.Name} landed without passing the air gate crest={_crestSpeed:0}");
                 NextTrial();
