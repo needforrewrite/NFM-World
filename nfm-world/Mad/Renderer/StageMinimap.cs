@@ -19,7 +19,7 @@ public static class StageMinimap
             if (!includeWalls && piece.OriginalPlacement.IsWall)
                 continue;
 
-            var world = Matrix.CreateFromEuler((Euler)piece.Rotation)
+            var world = piece.LocalTransform
                         * Matrix.CreateTranslation((Vector3)piece.Position);
 
             foreach (var poly in piece.Rad.Polys)

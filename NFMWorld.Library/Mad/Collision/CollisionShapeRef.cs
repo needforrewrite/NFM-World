@@ -1,5 +1,6 @@
 ﻿using System.Runtime.CompilerServices;
 using NFMWorldLibrary.Rad;
+using NFMWorldLibrary.FixedMath;
 
 namespace NFMWorldLibrary.Collision;
 
@@ -204,7 +205,9 @@ public readonly struct CollisionShapeRef : IQuadObject
         fix64 gameObjectRotXz,
         Rad3dBoxDef box,
         fix64 radius,
-        int index
+        int index,
+        f64Euler rotation = default,
+        float scale = 1
     )
     {
         Index = index;
@@ -216,9 +219,48 @@ public readonly struct CollisionShapeRef : IQuadObject
         DustColor = box.Color;
         TractionMultiplier = box.TractionMultiplier ?? fix64.One;
 
-        var rad = box.Radius;
+        var factor = (fix64)scale;
+        var rad = scale == 1 ? box.Radius : box.Radius * factor;
         var radFlipped = new f64Vector3(rad.Z, rad.Y, rad.X);
-        var trackersPosition = box.Translation;
+        var trackersPosition = scale == 1 ? box.Translation : box.Translation * factor;
+
+        if (rotation.Pitch.Degrees != 0
+            || rotation.Roll.Degrees != 0
+            || (scale != 1 && (box.Zy is 90 or -90 || box.Xy is 90 or -90)))
+        {
+            var surface = new PlacedSurface(box, gameObjectPosition, rotation, factor);
+            var up = -surface.Normal.Y;
+
+            if (up > (fix64)0.3f)
+            {
+                var slope = fix64.Acos(fix64.Min(up, 1)) * fix64.RadToDeg;
+                Box = new CollisionShapeUnion(
+                    new ShapeRamp(
+                        rad,
+                        slope,
+                        0,
+                        trackersPosition,
+                        gameObjectRotXz,
+                        gameObjectPosition
+                    ) { Surface = surface }
+                );
+            }
+            else
+                Box = new CollisionShapeUnion(
+                    new ShapeWall(
+                        rad,
+                        0,
+                        trackersPosition,
+                        gameObjectRotXz,
+                        gameObjectPosition
+                    ) { Surface = surface }
+                );
+
+            var reach = rad.X + rad.Y + rad.Z;
+            Bounds = new f64Bounds(surface.Center.X - reach, surface.Center.Z - reach, reach * 2, reach * 2);
+
+            return;
+        }
 
         if (box is { Xy: 0, Zy: 0 })
         {
@@ -266,7 +308,7 @@ public readonly struct CollisionShapeRef : IQuadObject
         // Compute world-space center of this box for tight quadtree bounds
         var worldBoxPos = trackersPosition.RotateXz(gameObjectRotXz) + gameObjectPosition;
         // Conservative AABB extent: max of all radius components covers any local rotation (Xy/Zy)
-        var extent = fix64.Max(rad.X, fix64.Max(rad.Y, rad.Z));
+        var extent = scale == 1 ? fix64.Max(rad.X, fix64.Max(rad.Y, rad.Z)) : rad.X + rad.Z;
         Bounds = new f64Bounds(
             worldBoxPos.X - extent,
             worldBoxPos.Z - extent,

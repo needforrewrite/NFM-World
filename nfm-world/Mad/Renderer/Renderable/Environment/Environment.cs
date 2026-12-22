@@ -227,8 +227,7 @@ public class Environment
             {
                 int px = (int)(ogpx[i, j] * pvr[i, j] + cgpx[i]);
                 int pz = (int)(ogpz[i, j] * pvr[i, j] + cgpz[i]);
-                int py = 250;
-                points.Add(new Vector3(px, py, pz));
+                points.Add(new Vector3(px, settings.Ground, pz));
             }
 
             var poly = new Rad3dPoly(
@@ -260,8 +259,7 @@ public class Environment
             {
                 int px = ogpx[i, j] + cgpx[i];
                 int pz = ogpz[i, j] + cgpz[i];
-                int py = 250;
-                points.Add(new Vector3(px, py, pz));
+                points.Add(new Vector3(px, settings.Ground, pz));
             }
 
             var poly = new Rad3dPoly(

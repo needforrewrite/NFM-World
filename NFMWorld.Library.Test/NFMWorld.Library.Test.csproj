@@ -38,6 +38,8 @@
         <Compile Include="..\nfm-world\Mad\Gameplay\MenuHistory.cs" Link="MenuHistory.cs"/>
         <Compile Include="..\nfm-world\Mad\Gameplay\ArchivePreviewRequest.cs" Link="ArchivePreviewRequest.cs"/>
         <Compile Include="..\nfm-world\Mad\UI\StageEditor\StageSourceMerge.cs" Link="StageSourceMerge.cs"/>
+        <Compile Include="..\nfm-world\Mad\UI\StageEditor\PieceGizmo.cs" Link="PieceGizmo.cs"/>
+        <Compile Include="..\nfm-world\Mad\UI\StageEditor\PlacementRay.cs" Link="PlacementRay.cs"/>
         <Compile Include="..\nfm-world\Content\LoadingWork.cs" Link="LoadingWork.cs"/>
         <Compile Include="..\nfm-world\Audio\MusicLoudness.cs" Link="MusicLoudness.cs"/>
         <Compile Include="..\nfm-world\Audio\Voice\VoiceGate.cs" Link="VoiceGate.cs"/>

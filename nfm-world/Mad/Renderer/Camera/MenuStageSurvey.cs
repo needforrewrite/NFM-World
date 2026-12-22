@@ -43,7 +43,7 @@ internal sealed class MenuStageSurvey
                 localBounds.Add(piece.Rad, local);
             }
 
-            var rotation = Matrix.CreateFromEuler((Euler)piece.Rotation);
+            var rotation = piece.LocalTransform;
             var position = (Vector3)piece.Position;
             var low = new Vector3(float.MaxValue);
             var high = new Vector3(float.MinValue);

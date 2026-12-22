@@ -2081,7 +2081,14 @@ public partial class CarPhysics
 
         foreach (var collidable in stage.RetrievePointCollidables(conto.X, conto.Z))
         {
-            if (collidable.TryGetValue(out ShapeRoad boxRoad))
+            if (collidable.TryGetValue(out ShapeRamp placedRamp)
+                && placedRamp.Surface is { } surface
+                && surface.Contains(new f64Vector3(conto.X, conto.Y, conto.Z)))
+            {
+                trackSurface = collidable.SurfaceType;
+                surfaceTracMul = collidable.TractionMultiplier;
+            }
+            else if (collidable.TryGetValue(out ShapeRoad boxRoad))
             {
                 // bumps don't have rady defined so it is 0
                 // the collision check that was here only checks x and z and allows y to be anything
@@ -3819,7 +3826,7 @@ public partial class CarPhysics
                     else if (collidable.TryGetValue(out ShapeWall boxWall))
                     {
                         if (boxWall.ResolveCollision(position, velocity) is { } collision
-                            && !stage.IsJoinedHalfpipeEnd(collidable.Owner, boxWall))
+                            && (boxWall.Surface != null || !stage.IsJoinedHalfpipeEnd(collidable.Owner, boxWall)))
                         {
                             RecordStageImpact(collidable, collision.impactComponent, velocity);
 
@@ -3894,7 +3901,8 @@ public partial class CarPhysics
                             {
                                 isWheelGrounded[k] = true;
                                 // Rotate the ramp's local surface normal into world space.
-                                wheelContactNormal[k] = new f64Vector3(fix64.Zero, fix64.Zero, (fix64)(-1))
+                                wheelContactNormal[k] = boxRamp.Surface?.Normal
+                                                        ?? new f64Vector3(fix64.Zero, fix64.Zero, (fix64)(-1))
                                     .RotateZy((boxRamp.TrackersZy + 90))
                                     .RotateXz(boxRamp.TrackersXz)
                                     .RotateXz(boxRamp.GameObjectXz);

@@ -25,9 +25,8 @@ internal sealed class WeatherCollision(BackendStage stage, Vector3 direction)
 
             if (!_pieces.TryGetValue(piece, out var cached)
                 || cached.Position != piece.Position
-                || cached.Rotation
-                != piece
-                .Rotation)
+                || cached.Rotation != piece.Rotation
+                || cached.Scale != piece.Scale)
                 cached = BuildPiece(piece);
             _current.Add(cached);
         }
@@ -117,7 +116,7 @@ internal sealed class WeatherCollision(BackendStage stage, Vector3 direction)
 
     private Piece BuildPiece(StageObject piece)
     {
-        var world = Matrix.CreateFromEuler((Euler)piece.Rotation) * Matrix.CreateTranslation((Vector3)piece.Position);
+        var world = piece.LocalTransform * Matrix.CreateTranslation((Vector3)piece.Position);
         var surfaces = new List<Surface>();
         var min = new Vector3(float.MaxValue);
         var max = new Vector3(float.MinValue);
@@ -156,13 +155,14 @@ internal sealed class WeatherCollision(BackendStage stage, Vector3 direction)
             (fix64)max.Z - (fix64)min.Z
         );
 
-        return new Piece(piece, piece.Position, piece.Rotation, bounds, min.Y, surfaces.ToArray());
+        return new Piece(piece, piece.Position, piece.Rotation, piece.Scale, bounds, min.Y, surfaces.ToArray());
     }
 
     private sealed record Piece(
         StageObject Object,
         f64Vector3 Position,
         f64Euler Rotation,
+        float Scale,
         f64Bounds Bounds,
         float Top,
         Surface[] Surfaces)

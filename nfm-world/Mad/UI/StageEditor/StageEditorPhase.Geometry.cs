@@ -133,7 +133,7 @@ public partial class StageEditorPhase
             float px = (float)piece.Position.X;
             float pz = (float)piece.Position.Z;
             // maxR from Models.partMap in Java  ≡  Rad.MaxRadius in C#
-            float radius = piece.Rad.MaxRadius > 0 ? piece.Rad.MaxRadius : 0f;
+            float radius = piece.Obj.MaxRadius;
             minX = MathF.Min(minX, px - radius);
             maxX = MathF.Max(maxX, px + radius);
             minZ = MathF.Min(minZ, pz - radius);
@@ -239,7 +239,7 @@ public partial class StageEditorPhase
 
         var pos = new Vector3(
             (float)_pendingPlacementPos.X,
-            (float)_pendingPlacementPos.Y + _pendingPlacementYOff,
+            (float)_pendingPlacementPos.Y,
             (float)_pendingPlacementPos.Z
         );
         float yawRad = -_pendingPlacementYaw * (float)Math.PI / 180f; // negate to match engine convention
@@ -364,113 +364,43 @@ public partial class StageEditorPhase
         }
     }
 
-    /// <summary>
-    /// Computes the intersection of the mouse ray with the horizontal ground plane (Y = 250)
-    /// in world space. Returns false if the ray doesn't hit the plane (parallel or behind camera).
-    /// </summary>
-    private bool TryGetGroundPositionAtMouse(int screenX, int screenY, out Vector3 result)
+    private void UpdatePlacementPosition(int x, int y)
     {
-        result = default;
+        var (origin, direction) = GetPickRay(x, y);
+        var ray = new PlacementRay(origin, direction);
+        var placingPart = _pendingPlacementPartIndex >= 0 && _pendingPlacementPartIndex < _availableParts.Count;
 
-        var (rayOrigin, rayDirection) = GetPickRay(screenX, screenY);
+        if (_snapEnabled && placingPart && ActiveTab is { } tab)
+        {
+            foreach (var piece in tab.ScenePieces)
+                if (PieceGizmo.SupportsTransform(piece.PiecePlacement))
+                    ray.Hit(piece.Rad, (Vector3)piece.Position, piece.Obj.LocalTransform);
 
-        const float groundY = 250f;
+            var yaw = Matrix.CreateRotationY(-_pendingPlacementYaw * MathF.PI / 180f);
+            var pending = _availableParts[_pendingPlacementPartIndex];
+            foreach (var piece in tab.ScenePieces)
+                if (PieceGizmo.SupportsTransform(piece.PiecePlacement)
+                    && (piece.Rad.Atp.Length > 0 || piece.Rad.AtLines is { Count: > 0 }))
+                    ray.Attach(piece.Rad, (Vector3)piece.Position, piece.Obj.LocalTransform, pending, yaw);
+        }
 
-        if (Math.Abs(rayDirection.Y) < 0.0001f)
-            return false;
-        float t = (groundY - rayOrigin.Y) / rayDirection.Y;
-
-        if (t <= 0)
-            return false;
-
-        result = rayOrigin + rayDirection * t;
-
-        return true;
+        _hasValidPlacementPos = ray.Resolve(
+            _gridSnapEnabled ? _gridSnapSize : 0,
+            placingPart ? _pendingPlacementYOff : 0,
+            out var position
+        );
+        if (_hasValidPlacementPos)
+            _pendingPlacementPos = f64Vector3.FromDouble(position.X, position.Y, position.Z);
     }
 
     private int PerformRayPicking(int screenX, int screenY)
     {
-        if (ActiveTab.ScenePieces.Count == 0)
-            return -1;
-
-        var (rayOrigin, rayDirection) = GetPickRay(screenX, screenY);
-
-        // Find closest intersected piece using proper ray-triangle intersection
-        float closestDistance = float.MaxValue;
+        var (origin, direction) = GetPickRay(screenX, screenY);
+        var ray = new PlacementRay(origin, direction);
         int closestPieceId = -1;
-
         foreach (var piece in ActiveTab.ScenePieces)
-        {
-            if (piece.Obj == null)
-                continue;
-
-            var mesh = piece.Obj;
-
-            // Create rotation matrix matching the game engine's order
-            // Rotation is stored as (Pitch, Yaw, Roll) in degrees
-            // Negate yaw to match game engine's coordinate system  
-            var yaw = -piece.Rotation.Yaw.Radians;
-            var pitch = piece.Rotation.Pitch.Radians;
-            var roll = piece.Rotation.Roll.Radians;
-
-            // Create individual rotation matrices and combine them
-            var rotationMatrix =
-                Matrix.CreateRotationY((float)yaw) * Matrix.CreateRotationX((float)pitch) * Matrix.CreateRotationZ((float)roll);
-
-            // Test each polygon
-
-            foreach (var poly in mesh.Rad.Polys)
-            {
-                if (poly.Points.Length < 3)
-                    continue;
-
-                // Transform all vertices to world space
-                var worldVerts = new Vector3[poly.Points.Length];
-
-                for (int i = 0; i < poly.Points.Length; i++)
-                {
-                    var localVert = new Vector3(
-                        poly.Points[i].X,
-                        poly.Points[i].Y,
-                        poly.Points[i].Z
-                    );
-
-                    // Apply rotation then translation
-                    var rotated = Vector3.Transform(localVert, rotationMatrix);
-                    worldVerts[i] = new Vector3(
-                        rotated.X + (float)piece.Position.X,
-                        rotated.Y + (float)piece.Position.Y,
-                        rotated.Z + (float)piece.Position.Z
-                    );
-                }
-
-                for (var i = 0; i < poly.Triangles.Length; i += 3)
-                {
-                    var v0 = worldVerts[poly.Triangles[i]];
-                    var v1 = worldVerts[poly.Triangles[i + 1]];
-                    var v2 = worldVerts[poly.Triangles[i + 2]];
-
-                    // Try both winding orders
-
-                    if (RayIntersectsTriangle(rayOrigin, rayDirection, v0, v1, v2, out float dist))
-                    {
-                        if (dist < closestDistance)
-                        {
-                            closestDistance = dist;
-                            closestPieceId = piece.Id;
-                        }
-                    }
-                    else if (RayIntersectsTriangle(rayOrigin, rayDirection, v0, v2, v1, out dist))
-                    {
-                        if (dist < closestDistance)
-                        {
-                            closestDistance = dist;
-                            closestPieceId = piece.Id;
-                        }
-                    }
-                }
-            }
-        }
+            if (ray.Hit(piece.Rad, (Vector3)piece.Position, piece.Obj.LocalTransform))
+                closestPieceId = piece.Id;
 
         return closestPieceId;
     }
@@ -651,67 +581,6 @@ public partial class StageEditorPhase
         // Was a raw BasicEffect + DrawUserPrimitives with DepthStencilState.None; Debug draws the
         // same wire boxes as thick lines through the shared debug line pipeline (depth off).
         Debug.RenderWireBoxes(cb, GameSparker.GraphicsDevice, CollectionsMarshal.AsSpan(boxes), color, activeCamera);
-    }
-
-    private bool RayIntersectsTriangle(
-        Vector3 rayOrigin,
-        Vector3 rayDirection,
-        Vector3 v0,
-        Vector3 v1,
-        Vector3 v2,
-        out float distance
-    )
-    {
-        const float EPSILON = 0.001f; // Increased for better tolerance
-        distance = 0;
-
-        var edge1 = v1 - v0;
-        var edge2 = v2 - v0;
-
-        // Check for degenerate triangle
-        var edgeLen1 = edge1.Length();
-        var edgeLen2 = edge2.Length();
-
-        if (edgeLen1 < EPSILON || edgeLen2 < EPSILON)
-            return false;
-
-        var h = Vector3.Cross(rayDirection, edge2);
-        var a = Vector3.Dot(edge1, h);
-
-        // More lenient parallel check
-
-        if (Math.Abs(a) < EPSILON)
-            return false;
-
-        var f = 1.0f / a;
-        var s = rayOrigin - v0;
-        var u = f * Vector3.Dot(s, h);
-
-        // More lenient bounds checking
-
-        if (u < -EPSILON || u > 1.0f + EPSILON)
-            return false;
-
-        var q = Vector3.Cross(s, edge1);
-        var v = f * Vector3.Dot(rayDirection, q);
-
-        // More lenient bounds checking
-
-        if (v < -EPSILON || u + v > 1.0f + EPSILON)
-            return false;
-
-        var t = f * Vector3.Dot(edge2, q);
-
-        // Accept slightly negative distances for near-miss cases
-
-        if (t > -EPSILON)
-        {
-            distance = Math.Max(t, 0); // Clamp to non-negative
-
-            return true;
-        }
-
-        return false;
     }
 
     private bool RayIntersectsBox(Vector3 rayOrigin, Vector3 rayDirection, Vector3 boxMin, Vector3 boxMax, out float distance)

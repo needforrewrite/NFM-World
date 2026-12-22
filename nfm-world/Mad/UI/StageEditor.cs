@@ -489,7 +489,7 @@ public partial class StageEditorPhase : BasePhase
     private int _gizmoDragStartY;
     private f64Vector3 _gizmoPivot;
     private (int X, int Y, int Z)? _gizmoDeathZoneStart;
-    private readonly Dictionary<int, (f64Vector3 Position, f64Euler Rotation)> _gizmoDragStarts = new();
+    private readonly Dictionary<int, PiecePlacement> _gizmoDragStarts = new();
     private const float WALL_SEGMENT_SPACING = 4800f;
     private const float WALL_SEGMENT_HALF_LENGTH = WALL_SEGMENT_SPACING * 0.5f;
     private const float WALL_SEGMENT_HALF_WIDTH = 450f;

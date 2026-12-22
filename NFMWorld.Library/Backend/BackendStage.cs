@@ -270,6 +270,13 @@ public partial class BackendStage
             xz = transform.Rotation.Xz.Degrees;
         }
 
+        var placement = mesh as StageObject;
+        var scale = placement?.Scale ?? 1;
+        var rotation = placement?.OriginalPlacement is { Type: PiecePlacementType.CollisionObject, LegacyModel: false }
+            ? placement.Rotation : f64Euler.Identity;
+        bool transformVertices = scale != 1 || rotation.Pitch.Degrees != 0 || rotation.Roll.Degrees != 0;
+        f64Vector3 TransformVertex(f64Vector3 vertex) => PlacedSurface.Tilt(vertex * (fix64)scale, rotation);
+
         foreach (var box in mesh.Boxes)
         {
             _collisionQuadTree.Insert(
@@ -280,13 +287,17 @@ public partial class BackendStage
                     gameObjectRotXz: xz,
                     box: box,
                     radius: 0, // bounds are now computed from world-space box position inside the constructor
-                    index: _quadTreeInsertionIndex++
+                    index: _quadTreeInsertionIndex++,
+                    rotation: rotation,
+                    scale: scale
                 ) { Owner = mesh as StageObject }
             );
         }
 
         if (mesh.CollisionMesh is { } colMesh)
         {
+            if (transformVertices)
+                colMesh = new Rad3dCollisionMesh(colMesh.Vertices.Select(TransformVertex).ToArray(), colMesh.Indices);
             var maxR = mesh.MaxRadius;
             _collisionQuadTree.Insert(
                 new CollisionShapeRef(
@@ -303,6 +314,8 @@ public partial class BackendStage
 
         if (mesh.CollisionHull is { } colHull)
         {
+            if (transformVertices)
+                colHull = new Rad3dCollisionHull(colHull.Vertices.Select(TransformVertex).ToArray(), colHull.Indices);
             var maxR = mesh.MaxRadius;
             _collisionQuadTree.Insert(
                 new CollisionShapeRef(
@@ -534,7 +547,9 @@ public partial class StageObject(Rad3d rad) : BackendGameObject, IAiNode, IColli
 
     [PluginVisible] IReadOnlyList<Rad3dBoxDef> ICollidable.Boxes => Boxes;
 
-    [PluginVisible] public int MaxRadius { get; } = rad.MaxRadius;
+    public float Scale => OriginalPlacement.Scale;
+    public Matrix LocalTransform => Matrix.CreateScale(Scale) * Matrix.CreateFromEuler((Euler)Rotation);
+    [PluginVisible] public int MaxRadius => (int)Math.Ceiling(Rad.MaxRadius * (double)Scale);
 
     [PluginVisible] public string FileName => Rad.FileName;
 

@@ -1,10 +1,28 @@
 ﻿using Maxine.Extensions;
 using NFMWorldLibrary;
+using NFMWorldLibrary.FixedMath;
 
 namespace NFMWorld.UI;
 
 public partial class StageEditorPhase
 {
+    private static f64Euler? PieceGizmoFrame(StageEditorTab tab)
+    {
+        if (tab.SelectedPieceIds.Count == 0)
+            return null;
+        var frame = f64Euler.Identity;
+
+        foreach (var id in tab.SelectedPieceIds)
+        {
+            if (tab.ScenePieces.GetValueOrDefault(id) is not { } piece || !PieceGizmo.SupportsTransform(piece.PiecePlacement))
+                return null;
+            if (tab.SelectedPieceIds.Count == 1)
+                frame = piece.Rotation;
+        }
+
+        return frame;
+    }
+
     public override void Render(NFMWorld.Graphics.ICommandBuffer cb, float alpha)
     {
         if (!_isOpen || ActiveTab?.Stage is null)
@@ -144,9 +162,12 @@ public partial class StageEditorPhase
                     activeCamera,
                     ref _gizmoHovered,
                     ref _gizmoDragging,
-                    new Vector2(_mouseX, _mouseY)
+                    new Vector2(_mouseX, _mouseY),
+                    selectedPiece is null ? null : PieceGizmoFrame(ActiveTab)
                 );
         }
+        else
+            _gizmoHovered = GizmoAxis.None;
 
         // Render placement ghost if in placement mode and mouse is over viewport
         if (_hasValidPlacementPos)

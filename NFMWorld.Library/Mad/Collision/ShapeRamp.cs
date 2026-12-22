@@ -14,6 +14,7 @@ public readonly struct ShapeRamp(
     public fix64 GameObjectXz => contoXz;
     public fix64 TrackersXz => trackersXz;
     public fix64 TrackersZy => trackersZy;
+    internal PlacedSurface? Surface { get; init; }
 
     public readonly struct Collision(fix64 zTmp, f64Vector3 newPosition)
     {
@@ -24,6 +25,15 @@ public readonly struct ShapeRamp(
 
     public Collision? ResolveCollision(in f64Vector3 position)
     {
+        if (Surface is { } surface)
+        {
+            if (!surface.Contains(position))
+                return null;
+            var depth = surface.Penetration(position);
+
+            return new Collision(depth, depth > 0 && depth < 200 ? position + surface.Normal * depth : position);
+        }
+
         fix64 zyPlus90 = trackersZy + 90;
         f64Vector3 localPosition =
             ((position + (contoPosition * -1)).RotateXz(-contoXz) + (trackersPosition * -1)).RotateXz(-trackersXz);

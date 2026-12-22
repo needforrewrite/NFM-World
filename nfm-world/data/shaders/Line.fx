@@ -79,6 +79,7 @@ struct VertexShaderOutput
     float ViewLength : TEXCOORD5;     // length of the view-space position for fog calculations
     float Lit : TEXCOORD6;            // 1 = apply diffuse/snap, 0 = fullbright/glow
     float Diffuse : TEXCOORD7;        // pre-computed in VS, consumed in PS
+    float GroundDistance : TEXCOORD8;
 };
 
 void CalculateDistantOutline(
@@ -154,6 +155,7 @@ VertexShaderOutput MainVS(
 
     // Decode Side: abs > 1.5 means endpoint B, sign gives offset direction
     bool isEndpointB = abs(input.Side) > 1.5;
+    output.GroundDistance = VS_GroundDistance(isEndpointB ? input.PositionB : input.PositionA, world, parameters2);
     float3 position = isEndpointB ? positionB : positionA;
     float sideSign = sign(input.Side);
 
@@ -273,6 +275,7 @@ float PixelOutlineCoverage(float4 linePixels, float width, float2 fragPos)
 
 float4 MainPS(VertexShaderOutput input) : SV_TARGET
 {
+    clip(input.GroundDistance);
     float keep = PixelOutlineCoverage(input.LinePixels, input.PixelWidth, input.Position.xy);
     clip(lerp(1.0, keep - 0.5, PixelOutlineMask));
 

@@ -58,14 +58,23 @@ public sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotatio
             ? FormattableString.Invariant($",{bounds.Width:R},{bounds.Height:R},{bounds.Depth:R},{bounds.OffsetX:R},{bounds.OffsetY:R},{bounds.OffsetZ:R}")
             : "";
 
-        int roll = (int)Math.Round((double)piece.Rotation.Xy.Degrees);
-        int pitch = (int)Math.Round((double)piece.Rotation.Zy.Degrees);
-
-        if (piece.Type == PiecePlacementType.CollisionObject && piece.NodeKind is null && (roll != 0 || pitch != 0))
+        if (piece.Type == PiecePlacementType.CollisionObject)
         {
-            writer.WriteLine($"model({id},{x},{World.Ground - (int)Math.Round(height)},{z},{roll},{yaw},{pitch})");
+            float roll = (float)piece.Rotation.Xy.Degrees;
+            float pitch = (float)piece.Rotation.Zy.Degrees;
 
-            return;
+            if (piece.LegacyModel && piece.NodeKind is null && piece.Scale == 1)
+            {
+                writer
+                    .WriteLine(
+                        $"model({id},{x},{World.Ground - (int)Math.Round(height)},{z},{(int)roll},{yaw},{(int)pitch}){suffix}"
+                    );
+
+                return;
+            }
+
+            if (pitch != 0 || roll != 0 || piece.Scale != 1)
+                trigger = FormattableString.Invariant($",{pitch:R},{roll:R},{piece.Scale:R}");
         }
 
         if (piece.Type == PiecePlacementType.FixHoop)

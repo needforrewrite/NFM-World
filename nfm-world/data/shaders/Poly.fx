@@ -54,6 +54,7 @@ struct VertexShaderOutput
     float ViewLength : TEXCOORD5;     // length of the view-space position for fog calculations
     float Lit : TEXCOORD6;            // 1 = apply diffuse/snap, 0 = fullbright
     float Diffuse : TEXCOORD7;        // pre-computed in VS, consumed in PS
+    float GroundDistance : TEXCOORD8;
     nointerpolation float2 Shiny : TEXCOORD9; // x: strength, y: brightness
 };
 
@@ -74,6 +75,7 @@ VertexShaderOutput MainVS(
 	VertexShaderOutput output = (VertexShaderOutput)0;
 
     float3 position = input.Position;
+    output.GroundDistance = VS_GroundDistance(position, world, parameters2);
 
     VS_DecalOffset(position, input.Normal, input.DecalOffset);
 
@@ -125,6 +127,7 @@ VertexShaderOutput MainVS(
 
 float4 MainPS(VertexShaderOutput input) : SV_TARGET
 {
+    clip(input.GroundDistance);
     // Paint colour shipped from the vertex shader (c(r,g,b) for a normal poly). The lit
     // `color` below may be darkened by the diffuse/shadow pass; the shine tints from this.
     float3 paint = input.Color.rgb;

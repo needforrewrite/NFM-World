@@ -16,6 +16,8 @@ public abstract class Transform : ITransform
     private bool _hasLocalMatrix;
     private TransformState _localState;
     private Matrix _localMatrix;
+    private float _localScale = 1;
+    protected virtual float UniformScale => 1;
     private Transform? _matrixParent;
     private ulong _parentMatrixVersion;
     private ulong _matrixVersion;
@@ -58,6 +60,7 @@ public abstract class Transform : ITransform
         // Only stationary local poses are independent of render alpha.
         var stationary = Position == PreviousState.Position && SameRotation(Rotation, PreviousState.Rotation);
         var localChanged = !stationary
+                           || _localScale != UniformScale
                            || !_hasLocalMatrix
                            || Position != _localState.Position
                            || !SameRotation(Rotation, _localState.Rotation);
@@ -67,6 +70,9 @@ public abstract class Transform : ITransform
             var interpolatedPosition = Interpolation.InterpolateCoord((Vector3)Position, (Vector3)PreviousState.Position, alpha);
             var interpolatedRotation = Interpolation.InterpolateEuler((Euler)Rotation, (Euler)PreviousState.Rotation, alpha);
             _localMatrix = Matrix.CreateFromEuler(interpolatedRotation) * Matrix.CreateTranslation(interpolatedPosition);
+            _localScale = UniformScale;
+            if (_localScale != 1)
+                _localMatrix = Matrix.CreateScale(_localScale) * _localMatrix;
             _localState = new TransformState(Position, Rotation);
             _hasLocalMatrix = stationary;
         }

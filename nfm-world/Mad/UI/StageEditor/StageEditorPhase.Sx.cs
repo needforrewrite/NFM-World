@@ -1777,14 +1777,33 @@ public partial class StageEditorPhase
                             170
                         )
                     ),
-                    text: () => piece.PiecePlacement.Type == PiecePlacementType.Pile
-                        ? "Procedural pile"
-                        : ShortName(piece.Name, piece.Rad.Stats.Name)
+                    text: () =>
+                    {
+                        _ = _uiRevision.Value;
+                        var name = piece.PiecePlacement.Type == PiecePlacementType.Pile
+                            ? "Procedural pile" : ShortName(piece.Name, piece.Rad.Stats.Name);
+                        var count = ActiveTab?.SelectedPieceIds.Count ?? 0;
+
+                        return count > 1 ? $"{count} selected · {name}" : name;
+                    }
                 ),
-                NumberField("X", () => (float)piece.Position.X, value => SetPieceX(piece, value)),
-                NumberField("Y", () => (float)piece.Position.Y - 250, value => SetPieceY(piece, value), "(0 = ground)"),
-                NumberField("Z", () => (float)piece.Position.Z, value => SetPieceZ(piece, value)),
-                NumberField("Yaw", () => (float)piece.Rotation.Yaw.Degrees, value => SetPieceYaw(piece, value)),
+                TransformField(piece, "X", GizmoAxis.X, () => (float)piece.Position.X),
+                TransformField(piece, "Y", GizmoAxis.Y, () => (float)piece.Position.Y - 250, "(0 = ground)"),
+                TransformField(piece, "Z", GizmoAxis.Z, () => (float)piece.Position.Z),
+                TransformField(piece, "Yaw", GizmoAxis.RotY, () => (float)piece.Rotation.Yaw.Degrees),
+                EditorShow(
+                    () => ActiveTab is { } tab && PieceGizmoFrame(tab).HasValue,
+                    () => Sx.View(
+                        style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 4, flexShrink: 0),
+                        children:
+                        [
+                            TransformField(piece, "Pitch", GizmoAxis.RotX, () => (float)piece.Rotation.Pitch.Degrees),
+                            TransformField(piece, "Roll", GizmoAxis.RotZ, () => (float)piece.Rotation.Roll.Degrees),
+                            TransformField(piece, "Scale", GizmoAxis.Scale, () => piece.PiecePlacement.Scale),
+                            ActionButton("SNAP TO NEAREST", SnapSelection)
+                        ]
+                    )
+                ),
                 EditorShow(
                     () => piece.PiecePlacement.Type == PiecePlacementType.Pile,
                     () => PileInspectorFields(piece)
@@ -1807,17 +1826,10 @@ public partial class StageEditorPhase
                                 value: Observe(() => (int)piece.PiecePlacement.Type),
                                 onSelect: index =>
                                 {
-                                    if ((int)piece.PiecePlacement.Type == index)
-                                        return;
-
-                                    BeginInspectorEdit();
-                                    piece.PiecePlacement = piece.PiecePlacement with
-                                    {
-                                        Type = (PiecePlacementType)index,
-                                        TriggerBounds = null
-                                    };
-                                    ActiveTab!.HasUnsavedChanges = true;
-                                    Touch();
+                                    EditPieceProperties(piece, current =>
+                                        current.Type == PiecePlacementType.Pile || (int)current.Type == index
+                                            ? current
+                                            : current with { Type = (PiecePlacementType)index, TriggerBounds = null });
                                 },
                                 width: 210,
                                 compact: true,
@@ -2025,7 +2037,13 @@ public partial class StageEditorPhase
         );
     }
 
-    private Node NumberField(string label, Func<float> value, Action<float> set, string? hint = null)
+    private Node NumberField(
+        string label,
+        Func<float> value,
+        Action<float> set,
+        string? hint = null,
+        Action? endEdit = null
+    )
     {
         // Holds the text while the field is edited; null means "mirror the model", which is what
         // makes a gizmo drag show its new position without reselecting the piece.
@@ -2051,6 +2069,9 @@ public partial class StageEditorPhase
             style: () => Sx.Styles(flexGrow: 1, width: 0)
         );
 
+        if (endEdit != null)
+            input.Unfocused += endEdit;
+
         return FieldRow(
             () => label,
             coordinate ? 22 : 60,
@@ -2075,32 +2096,86 @@ public partial class StageEditorPhase
         _lastInspectorEditAt = now;
     }
 
-    private void SetPieceX(StagePieceInstance piece, float x)
+    private IEnumerable<StagePieceInstance> InspectedPieces(StagePieceInstance primary)
     {
-        BeginInspectorEdit();
-        piece.Position = new f64Vector3((fix64)x, piece.Position.Y, piece.Position.Z);
-        ActiveTab!.HasUnsavedChanges = true;
+        if (ActiveTab is not { } tab || !ReferenceEquals(SelectedPiece(), primary))
+            yield break;
+
+        yield return primary;
+
+        foreach (var id in tab.SelectedPieceIds)
+            if (id != primary.Id && tab.ScenePieces.GetValueOrDefault(id) is { } piece)
+                yield return piece;
     }
 
-    private void SetPieceY(StagePieceInstance piece, float y)
+    private Node TransformField(
+        StagePieceInstance primary,
+        string label,
+        GizmoAxis axis,
+        Func<float> read,
+        string? hint = null
+    )
     {
-        BeginInspectorEdit();
-        piece.Position = new f64Vector3(piece.Position.X, (fix64)(y + 250), piece.Position.Z);
-        ActiveTab!.HasUnsavedChanges = true;
+        (StagePieceInstance Piece, PiecePlacement Start)[]? starts = null;
+        var pivot = f64Vector3.Zero;
+
+        void Apply(float value)
+        {
+            if (ActiveTab is not { } tab
+                || !ReferenceEquals(SelectedPiece(), primary)
+                || (axis == GizmoAxis.Scale && value <= 0))
+                return;
+
+            if (starts == null
+                || starts.Length != Math.Max(1, tab.SelectedPieceIds.Count)
+                || starts.Any(entry => entry.Piece != primary && !tab.SelectedPieceIds.Contains(entry.Piece.Id)))
+            {
+                starts = InspectedPieces(primary).Select(p => (p, p.PiecePlacement)).ToArray();
+                pivot = starts.Length == 1 ? primary.Position : ComputeSelectionCentroid();
+                PushUndoSnapshot();
+            }
+
+            var reference = starts[0].Start;
+            foreach (var (piece, start) in starts)
+                piece.PiecePlacement = PieceGizmo.EditField(start, reference, pivot, axis, value);
+            tab.HasUnsavedChanges = true;
+        }
+
+        return NumberField(label, read, Apply, hint, () => starts = null);
     }
 
-    private void SetPieceZ(StagePieceInstance piece, float z)
+    private void EditPieceProperties(
+        StagePieceInstance primary,
+        Func<PiecePlacement, PiecePlacement> edit,
+        bool typing = false
+    )
     {
-        BeginInspectorEdit();
-        piece.Position = new f64Vector3(piece.Position.X, piece.Position.Y, (fix64)z);
-        ActiveTab!.HasUnsavedChanges = true;
-    }
+        bool changed = false;
 
-    private void SetPieceYaw(StagePieceInstance piece, float yaw)
-    {
-        BeginInspectorEdit();
-        piece.Rotation = new f64Euler(f64AngleSingle.FromDegrees((fix64)yaw), piece.Rotation.Pitch, piece.Rotation.Roll);
-        ActiveTab!.HasUnsavedChanges = true;
+        foreach (var piece in InspectedPieces(primary))
+        {
+            var next = edit(piece.PiecePlacement);
+
+            if (next == piece.PiecePlacement)
+                continue;
+
+            if (!changed)
+            {
+                if (typing)
+                    BeginInspectorEdit();
+                else
+                    PushUndoSnapshot();
+                changed = true;
+            }
+
+            piece.PiecePlacement = next;
+        }
+
+        if (changed)
+        {
+            ActiveTab!.HasUnsavedChanges = true;
+            Touch();
+        }
     }
 
     private void SetDeathZoneX(EditorDeathZone zone, float x)

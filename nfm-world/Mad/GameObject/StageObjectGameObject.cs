@@ -10,6 +10,7 @@ namespace NFMWorld;
 public class StageObjectGameObject : MeshedGameObject, IDisposable
 {
     private readonly StageObject _obj;
+    protected override float UniformScale => _obj.Scale;
     private readonly CollisionDebugMesh? _collisionDebug;
     private readonly Mesh? _checkpointBounds;
     private readonly ResourceLease<Mesh>? _checkpointBoundsLease;

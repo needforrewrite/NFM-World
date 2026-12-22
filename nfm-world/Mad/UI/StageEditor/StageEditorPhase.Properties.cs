@@ -513,6 +513,20 @@ public partial class StageEditorPhase
         if (ActiveTab is not { Stage: not null } tab)
             return;
 
+        bool changed = false;
+        foreach (var target in InspectedPieces(piece))
+            if (target.PiecePlacement.Type == PiecePlacementType.Pile)
+                changed |= UpdatePileObject(tab, target, seed, width, height);
+
+        if (!changed)
+            return;
+        tab.HasUnsavedChanges = true;
+        RebuildClientRenderer();
+        Touch();
+    }
+
+    private static bool UpdatePileObject(StageEditorTab tab, StagePieceInstance piece, int? seed, int? width, int? height)
+    {
         var placement = piece.PiecePlacement;
         var nextSeed = seed ?? placement.PileSeed;
         var nextWidth = Math.Clamp(width ?? placement.PileWidth, 2, 6);
@@ -521,7 +535,7 @@ public partial class StageEditorPhase
         if (nextSeed == placement.PileSeed
             && nextWidth == placement.PileWidth
             && nextHeight == placement.PileHeight)
-            return;
+            return false;
 
         var mesh = StagePileBuilder.Build(nextSeed, nextWidth, nextHeight, World.GroundColor, World.GroundPolysColor);
         var updated = placement with
@@ -536,7 +550,7 @@ public partial class StageEditorPhase
         piece.PiecePlacement = updated;
         piece.ReplaceObject(new StageObject(mesh, updated.Position, updated.Rotation, updated));
 
-        for (var i = 0; i < tab.Stage.Pieces.Count; i++)
+        for (var i = 0; i < tab.Stage!.Pieces.Count; i++)
         {
             if (!ReferenceEquals(tab.Stage.Pieces[i], previous))
                 continue;
@@ -546,9 +560,7 @@ public partial class StageEditorPhase
             break;
         }
 
-        tab.HasUnsavedChanges = true;
-        RebuildClientRenderer();
-        Touch();
+        return true;
     }
 
     private object?[] MusicSections(StageEditorTab tab) =>

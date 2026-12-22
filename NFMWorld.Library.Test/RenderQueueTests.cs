@@ -10,6 +10,58 @@ namespace NFMWorld.Library.Test
         private static readonly SortKey Key = SortKey.Create(RenderBucket.StagePieces);
 
         [TestMethod]
+        public void StageGroundClipsTiltedInstancesAndKeepsCoplanarRoads()
+        {
+            using var device = new RecordingDevice();
+            using var queue = new RenderQueue(device);
+            var faces = new RecordingElement();
+            var outlines = new RecordingElement();
+            var car = new RecordingElement();
+            queue.Begin(new TestCamera(), null);
+            var pose = Matrix.CreateRotationX(MathF.PI / 6) * Matrix.CreateTranslation(0, 250, 0);
+            var instance = new InstanceData(pose, layer: 7);
+            queue.AddInstanced(faces, instance, Key);
+            queue.AddInstanced(outlines, instance, SortKey.Create(RenderBucket.StagePieces, 1));
+            queue.AddInstanced(car, instance, SortKey.Create(RenderBucket.Cars));
+            queue.GroundHeight = 250;
+            queue.Flush(device.Commands);
+
+            var plane = faces.LastData[0].AdditionalData2;
+            Assert.AreEqual(7f, plane.X);
+            Assert.AreEqual(plane, outlines.LastData[0].AdditionalData2);
+            Assert.AreEqual(instance, car.LastData[0]);
+            float Distance(float z) => plane.Y + plane.Z * Vector3.Transform(new Vector3(0, 0, z), pose).Y;
+            Assert.IsTrue(Distance(-100) < 0);
+            Assert.IsTrue(Distance(0) >= 0);
+            Assert.IsTrue(Distance(100) > 0);
+
+            queue.Clear(beginFrame: false);
+            queue.AddInstanced(faces, instance, Key);
+            queue.Flush(device.Commands);
+            Assert.AreEqual(instance, faces.LastData[0]);
+        }
+
+        [TestMethod]
+        public void GroundHeightChangesInvalidateCachedStageInstances()
+        {
+            using var device = new RecordingDevice();
+            using var queue = new RenderQueue(device);
+            var element = new RecordingElement();
+            queue.Begin(new TestCamera(), null);
+
+            foreach (var height in new[] { 250, -500, 0 })
+            {
+                queue.Clear();
+                queue.GroundHeight = height;
+                Add(queue, element, 1, 0);
+                queue.Flush(device.Commands);
+                var plane = element.LastData[0].AdditionalData2;
+                Assert.IsTrue(plane.Y + plane.Z * height >= 0);
+                Assert.IsTrue(plane.Y + plane.Z * (height + 1) < 0);
+            }
+        }
+
+        [TestMethod]
         public void MainOnlyAndShadowOnlyGroupsSurviveMultiplePasses()
         {
             using var device = new RecordingDevice();

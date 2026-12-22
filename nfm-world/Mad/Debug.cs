@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using NFMWorld.Graphics;
 using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Rad;
 
 namespace NFMWorld;
@@ -181,11 +182,7 @@ public static class Debug
 
         foreach (var piece in pieces)
         {
-            var yaw = -piece.Rotation.Yaw.Radians;
-            var pitch = piece.Rotation.Pitch.Radians;
-            var roll = piece.Rotation.Roll.Radians;
-            var rotationMatrix =
-                Matrix.CreateRotationY((float)yaw) * Matrix.CreateRotationX((float)pitch) * Matrix.CreateRotationZ((float)roll);
+            var rotationMatrix = piece.LocalTransform;
 
             var position = new Vector3(
                 (float)piece.Position.X,
@@ -275,6 +272,34 @@ public static class Debug
         return lines;
     }
 
+    private static IEnumerable<(GizmoAxis Axis, Vector3 A, Vector3 B)> RingSegments(
+        Vector3 pivot,
+        float radius,
+        f64Euler? frame
+    )
+    {
+        const int steps = 48;
+
+        foreach (var axis in RotationAxes)
+        {
+            if (!frame.HasValue && axis != GizmoAxis.RotY)
+                continue;
+            var basis = PieceGizmo.RingFrame(axis, frame.GetValueOrDefault());
+            var size = radius * (axis == GizmoAxis.RotX ? 0.84f : axis == GizmoAxis.RotZ ? 1.16f : 1f);
+            var previous = pivot + PieceGizmo.RingPoint(axis, basis, 0) * size;
+
+            for (int i = 1; i <= steps; i++)
+            {
+                var next = pivot + PieceGizmo.RingPoint(axis, basis, MathF.Tau * i / steps) * size;
+
+                yield return (axis, previous, next);
+                previous = next;
+            }
+        }
+    }
+
+    private static readonly GizmoAxis[] RotationAxes = [GizmoAxis.RotY, GizmoAxis.RotX, GizmoAxis.RotZ];
+
     public static void RenderGizmo(
         ICommandBuffer cb,
         IGraphicsDevice device,
@@ -282,11 +307,13 @@ public static class Debug
         Camera activeCamera,
         ref GizmoAxis gizmoHovered,
         ref GizmoAxis gizmoDragging,
-        Vector2 mousePos
+        Vector2 mousePos,
+        f64Euler? pieceFrame = null
     )
     {
         var piecePos = gizmoPos;
         var gizmoMetrics = ComputeGizmoMetrics(piecePos, activeCamera);
+        UpdateGizmoHover(piecePos, gizmoMetrics, ref gizmoDragging, ref gizmoHovered, activeCamera, mousePos, pieceFrame);
         var xEnd = piecePos + new Vector3(gizmoMetrics.ArrowLength, 0, 0);
         // Y arrow points up in world space (negative Y in FNA because Y is flipped)
         var yEnd = piecePos + new Vector3(0, -gizmoMetrics.ArrowLength, 0);
@@ -341,28 +368,19 @@ public static class Debug
             new(zEnd, colZ)
         ];
 
-        // Rotation ring (circle of line segments at piece Y level)
-        const int ringSegs = 32;
-
-        for (int i = 0; i < ringSegs; i++)
+        foreach (var (axis, a, b) in RingSegments(piecePos, gizmoMetrics.RotRadius, pieceFrame))
         {
-            float a0 = i / (float)ringSegs * (2f * MathF.PI);
-            float a1 = (i + 1) / (float)ringSegs * (2f * MathF.PI);
-            verts.Add(
-                new PositionColorVertex(
-                    piecePos + new Vector3(MathF.Cos(a0) * gizmoMetrics.RotRadius, 0, MathF.Sin(a0) * gizmoMetrics.RotRadius),
-                    colRot
-                )
-            );
-            verts.Add(
-                new PositionColorVertex(
-                    piecePos + new Vector3(MathF.Cos(a1) * gizmoMetrics.RotRadius, 0, MathF.Sin(a1) * gizmoMetrics.RotRadius),
-                    colRot
-                )
-            );
+            var color = axis switch
+            {
+                GizmoAxis.RotX => new Color(1f, 0.25f, 0.18f, 1f),
+                GizmoAxis.RotZ => new Color(0.2f, 0.55f, 1f, 1f),
+                _ => colRot
+            };
+            if (axis == gizmoHovered || axis == gizmoDragging)
+                color = new Color(1f, 1f, 1f, 1f);
+            verts.Add(new(a, color));
+            verts.Add(new(b, color));
         }
-
-        var arr = verts.ToArray();
 
         // Compute camera-relative perpendicular offsets so lines appear ~5px wide at any distance.
         // Camera right/up come from the columns of the view matrix (orthonormal rotation part).
@@ -375,6 +393,23 @@ public static class Debug
         float s = pixelSize * 2f; // 2 px each side = ~5px total visual width
         var camRight = new Vector3(activeCamera.ViewMatrix.M11, activeCamera.ViewMatrix.M21, activeCamera.ViewMatrix.M31);
         var camUp = new Vector3(activeCamera.ViewMatrix.M12, activeCamera.ViewMatrix.M22, activeCamera.ViewMatrix.M32);
+
+        if (pieceFrame.HasValue)
+        {
+            var color = gizmoHovered == GizmoAxis.Scale || gizmoDragging == GizmoAxis.Scale
+                ? new Color(1f, 1f, 1f, 1f) : new Color(1f, 0.35f, 1f, 1f);
+            var right = camRight * (10 * pixelSize);
+            var up = camUp * (10 * pixelSize);
+            Vector3[] corners = [piecePos + right, piecePos + up, piecePos - right, piecePos - up];
+
+            for (int i = 0; i < 4; i++)
+            {
+                verts.Add(new(corners[i], color));
+                verts.Add(new(corners[(i + 1) % 4], color));
+            }
+        }
+
+        var arr = verts.ToArray();
         var thickOffsets = new[]
         {
             Vector3.Zero,
@@ -389,9 +424,6 @@ public static class Debug
                 : arr.Select(v => new PositionColorVertex(v.Position + offset, v.Color)).ToArray();
             DrawLines(cb, device, offsetArr, Matrix.Identity, activeCamera.ViewMatrix, activeCamera.ProjectionMatrix);
         }
-
-        // Update hover state based on screen-space distances
-        UpdateGizmoHover(piecePos, gizmoMetrics, ref gizmoDragging, ref gizmoHovered, activeCamera, mousePos);
     }
 
     public static void UpdateGizmoHover(
@@ -400,7 +432,8 @@ public static class Debug
         ref GizmoAxis gizmoDragging,
         ref GizmoAxis gizmoHovered,
         Camera activeCamera,
-        Vector2 mousePos
+        Vector2 mousePos,
+        f64Euler? pieceFrame = null
     )
     {
         if (gizmoDragging != GizmoAxis.None)
@@ -408,6 +441,15 @@ public static class Debug
 
         float closestDist = 20f; // hover threshold in pixels
         gizmoHovered = GizmoAxis.None;
+
+        if (pieceFrame.HasValue
+            && WorldToScreen(piecePos, out var center, activeCamera)
+            && Vector2.DistanceSquared(mousePos, center) <= 144)
+        {
+            gizmoHovered = GizmoAxis.Scale;
+
+            return;
+        }
 
         // Check X arrow
 
@@ -451,25 +493,16 @@ public static class Debug
             }
         }
 
-        // Check rotation ring (test each segment)
-        const int ringSegs = 32;
-
-        for (int i = 0; i < ringSegs; i++)
+        foreach (var (axis, a, b) in RingSegments(piecePos, gizmoMetrics.RotRadius, pieceFrame))
         {
-            float a0 = i / (float)ringSegs * (2f * MathF.PI);
-            float a1 = (i + 1) / (float)ringSegs * (2f * MathF.PI);
-            var p0 = piecePos + new Vector3(MathF.Cos(a0) * gizmoMetrics.RotRadius, 0, MathF.Sin(a0) * gizmoMetrics.RotRadius);
-            var p1 = piecePos + new Vector3(MathF.Cos(a1) * gizmoMetrics.RotRadius, 0, MathF.Sin(a1) * gizmoMetrics.RotRadius);
+            if (!WorldToScreen(a, out ss0, activeCamera) || !WorldToScreen(b, out ss1, activeCamera))
+                continue;
+            float d = DistanceToSegment(mousePos, ss0, ss1);
 
-            if (WorldToScreen(p0, out ss0, activeCamera) && WorldToScreen(p1, out ss1, activeCamera))
+            if (d < closestDist)
             {
-                float d = DistanceToSegment(mousePos, ss0, ss1);
-
-                if (d < closestDist)
-                {
-                    closestDist = d;
-                    gizmoHovered = GizmoAxis.RotY;
-                }
+                closestDist = d;
+                gizmoHovered = axis;
             }
         }
     }
@@ -638,15 +671,6 @@ public static class Debug
 
         DrawLines(cb, device, CollectionsMarshal.AsSpan(wireVerts), Matrix.Identity, view, projection);
     }
-}
-
-public enum GizmoAxis
-{
-    None,
-    X,
-    Y,
-    Z,
-    RotY
 }
 
 public readonly record struct GizmoMetrics(float ArrowLength, float ArrowThickness, float RotRadius);

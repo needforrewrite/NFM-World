@@ -235,7 +235,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
             renderer._environmentSeed = settings.MountainSeed;
             var loader = stage.StageLoader;
             var objects = stage.Pieces.OfType<StageObject>().Select(obj => (Object: obj, Polys: obj.Rad.Polys,
-                World: Matrix.CreateFromEuler((Euler)obj.Rotation) * Matrix.CreateTranslation((Vector3)obj.Position))).ToArray();
+                World: obj.LocalTransform * Matrix.CreateTranslation((Vector3)obj.Position))).ToArray();
             foreach (var entry in objects)
                 if (!renderer._sharedMeshes.ContainsKey(entry.Object.Rad)
                     && StageMeshCache.TryAcquire(entry.Object.Rad, out var lease))
@@ -525,7 +525,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
             for (var i = 0; i < entries.Length; i++)
             {
                 var (obj, visual) = entries[i];
-                var world = Matrix.CreateFromEuler((Euler)obj.Rotation) * Matrix.CreateTranslation((Vector3)obj.Position);
+                var world = obj.LocalTransform * Matrix.CreateTranslation((Vector3)obj.Position);
                 var polygons = obj.Durability > 0 ? obj.Rad.Polys
                     : StageSurfaceOverlaps.Resolve(resolver, i, obj.Rad.Polys, world);
                 var mesh = GetStageMesh(obj.Rad);

@@ -71,7 +71,14 @@ public struct InstanceData(
             glow ? 1.0f : 0.0f
         ); // x: GetsShadowed (1.0 or 0.0), y: AlphaOverride, z: IsFullbright (1.0 or 0.0), w: Glow (1.0 or 0.0)
 
-    public Vector4 AdditionalData2 = new(layer, 0, 0, 0); // x: Layer
+    public Vector4 AdditionalData2 = new(layer, 0, 0, 0); // x: layer, yz: ground plane constant and Y coefficient
+
+    internal void SetGroundPlane(float height)
+    {
+        // Y increases downwards. Leave a small tolerance for rotated coplanar faces.
+        AdditionalData2.Y = height + 0.01f;
+        AdditionalData2.Z = -1;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public readonly bool Equals(InstanceData other) =>

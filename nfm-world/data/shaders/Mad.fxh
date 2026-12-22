@@ -39,6 +39,12 @@ float Random(float input)
     return frac(sin(input * 12.9898) * 43758.5453);
 }
 
+float VS_GroundDistance(float3 position, float4x4 world, float4 parameters2)
+{
+    // Measure the authored surface before decal and outline offsets.
+    return parameters2.y + parameters2.z * mul(float4(position, 1), world).y;
+}
+
 void VS_DecalOffset(
     inout float3 position,
     in float3 normal,

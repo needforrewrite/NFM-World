@@ -15,6 +15,7 @@ public readonly struct ShapeWall(
     public fix64 GameObjectXz => contoXz;
     public fix64 TrackersXz => trackersXz;
     internal fix64 NormalRadius => rad.Z;
+    internal PlacedSurface? Surface { get; init; }
 
     private readonly f64Vector3 _pushDirection = new f64Vector3(0, 0, 1).RotateXz(trackersXz).RotateXz(contoXz);
 
@@ -24,6 +25,9 @@ public readonly struct ShapeWall(
     internal f64Vector3 GetBoostDirection(in f64Vector3 position, in f64Vector3 velocity)
     {
         // NFMM marks boost walls by their radius along the push axis.
+        if (Surface is { } surface)
+            return surface.Boost && surface.Contains(position) && f64Vector3.Dot(velocity, surface.Normal) > 0
+                ? surface.Normal : default;
         if (rad.Z != 287 || f64Vector3.Dot(velocity, _pushDirection) <= 0)
             return default;
 
@@ -44,6 +48,17 @@ public readonly struct ShapeWall(
 
     public Collision? ResolveCollision(in f64Vector3 position, in f64Vector3 velocity)
     {
+        if (Surface is { } surface)
+        {
+            var speed = f64Vector3.Dot(velocity, surface.Normal);
+            var depth = surface.Penetration(position);
+
+            if (speed >= 0 || depth < 0 || !surface.Contains(position))
+                return null;
+
+            return new Collision(surface.Normal * depth, surface.Normal * speed);
+        }
+
         var localPosition = ToLocal(position);
 
         if (fix64.Abs(localPosition.X) > rad.X || fix64.Abs(localPosition.Y) > rad.Y || fix64.Abs(localPosition.Z) > rad.Z)

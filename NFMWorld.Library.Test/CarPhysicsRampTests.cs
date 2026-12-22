@@ -112,6 +112,34 @@ public class CarPhysicsRampTests
     }
 
     [TestMethod]
+    public void Drive_ClimbsPitchedStockRoad()
+    {
+        var stage = new BackendStage(
+            "slope",
+            StageLoader.FromLines(
+                "slope",
+                [
+                    "set(nfmm/road,0,0,0)",
+                    "set(nfmm/road,0,5505,0,725,15)",
+                    "maxl(3,-20000,0)", "maxr(3,20000,0)", "maxb(3,-20000,0)", "maxt(3,20000,0)"
+                ]
+            )
+        );
+        var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/2000tornados.rad"), "2000tornados");
+        var car = new BackendCar(rad, 0, 0, 0, isClientPlayer: false);
+        ContO body = car;
+        car.Control.Up = true;
+
+        for (int tick = 0; tick < 1500 && body.Z < 6000; tick++)
+        {
+            FrameTrace.ClearMessages();
+            car.Drive(stage);
+        }
+
+        Assert.IsTrue(body.Z >= 6000 && body.Y < -500, $"z={body.Z}, y={body.Y}");
+    }
+
+    [TestMethod]
     [DataRow("radicalone", 1.0)]
     [DataRow("radicalone", 4.0)]
     [DataRow("2000tornados", 2.0)]

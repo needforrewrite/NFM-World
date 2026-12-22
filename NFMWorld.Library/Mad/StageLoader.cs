@@ -42,6 +42,9 @@ public readonly partial record struct PiecePlacement(
 {
     [TightPackIgnore] public PlacementText? TextSource { get; init; }
     [TightPackOrder(11), AffectsGameplay] public StageTriggerBounds? TriggerBounds { get; init; }
+    [TightPackOrder(12), AffectsGameplay] public float? UniformScale { get; init; }
+    [TightPackOrder(13), AffectsGameplay] public bool LegacyModel { get; init; }
+    public float Scale => UniformScale is > 0 and <= float.MaxValue ? UniformScale.Value : 1f;
 
     public bool HasTrigger => Type is PiecePlacementType.CheckPoint or PiecePlacementType.FixHoop;
     public StageTriggerBounds? CustomTriggerBounds => HasTrigger && TriggerBounds is { IsValid: true } bounds
@@ -772,6 +775,7 @@ public partial class StageLoader
                     }
 
                     var rotPlace = absoluteY ? 4 : 3;
+                    var (pitch, roll, scale) = ReadPieceTransform(line);
 
                     var obj = new PiecePlacement(
                         PiecePlacementType.CollisionObject,
@@ -783,10 +787,10 @@ public partial class StageLoader
                         ),
                         new f64Euler(
                             f64AngleSingle.FromDegrees(Utility.GetInt(setPrefix, line, rotPlace)),
-                            f64AngleSingle.ZeroAngle,
-                            f64AngleSingle.ZeroAngle
+                            f64AngleSingle.FromDegrees((fix64)pitch),
+                            f64AngleSingle.FromDegrees((fix64)roll)
                         )
-                    );
+                    ) { UniformScale = scale };
 
                     if (line.Contains(")p")) //AI tags
                     {
@@ -1201,7 +1205,9 @@ public partial class StageLoader
                 {
                     // phy-addons free-placed model: model(label,x,y,z,xy,xz,zy)
 
-                    if (!TryGetPieceToPlace(Utility.GetString("model", line, 0), out var model))
+                    var modelId = Utility.GetString("model", line, 0);
+
+                    if (!TryGetPieceToPlace(modelId, out var model))
                         continue;
 
                     var obj = new PiecePlacement(
@@ -1217,7 +1223,11 @@ public partial class StageLoader
                             f64AngleSingle.FromDegrees(Utility.GetInt("model", line, 6)),
                             f64AngleSingle.FromDegrees(Utility.GetInt("model", line, 4))
                         )
-                    );
+                    )
+                    {
+                        LegacyModel = true,
+                        TextSource = ReadPlacementText(PiecePlacementType.CollisionObject, modelId, line, false)
+                    };
                     pieces.Add(obj);
                     currentGroup.Pieces.Add(obj);
                 }
@@ -1588,6 +1598,30 @@ public partial class StageLoader
             // A stage's embedded model is untrusted input; it must not take the stage down.
             Logging.Error($"Could not parse embedded stage model '{label}': {ex.Message}");
         }
+    }
+
+    private static (float Pitch, float Roll, float? Scale) ReadPieceTransform(string line)
+    {
+        int end = line.IndexOf(')');
+
+        if (end < 0)
+            return default;
+
+        var args = line.AsSpan(0, end);
+        Span<Range> fields = stackalloc Range[9];
+        int count = args.Split(fields, ',');
+
+        if (count is < 6 or > 8)
+            return default;
+
+        static float Number(ReadOnlySpan<char> field) =>
+            float.TryParse(field, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            && float.IsFinite(value) ? value : 0;
+
+        float scale = count == 8 ? Number(args[fields[7]]) : 1;
+
+        return (Number(args[fields[5]]) % 360, count >= 7 ? Number(args[fields[6]]) % 360 : 0,
+            scale > 0 && scale != 1 ? scale : null);
     }
 
     private static bool HasPlacementHeight(string line)

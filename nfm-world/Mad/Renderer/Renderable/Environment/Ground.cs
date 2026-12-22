@@ -9,6 +9,7 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
     private readonly IGraphicsDevice _graphicsDevice;
     private readonly IBuffer _vertexBuffer;
     private readonly int _triangleCount;
+    private readonly int _groundHeight;
 
     public override IReadOnlyList<ITransform> ChildTransforms => [];
 
@@ -21,6 +22,7 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
     {
         // Generate a quad on World.Ground extending infinitely in X and Z
         _graphicsDevice = graphicsDevice;
+        _groundHeight = groundHeight;
         const int size = 1_000_000;
         Span<PositionColorVertex> data =
         [
@@ -50,6 +52,7 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
         if (pass.IsShadow)
             return;
 
+        queue.GroundHeight = _groundHeight;
         queue.AddImmediate(SortKey.Create(RenderBucket.Ground), this);
     }
 
