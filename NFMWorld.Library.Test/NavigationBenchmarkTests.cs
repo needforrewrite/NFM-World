@@ -796,7 +796,10 @@ public class NavigationBenchmarkTests
                                 : double.NaN;
                             var sameDeck = Math.Abs(crossY - gateCenterY) <= bounds.Height * 0.5;
 
-                            if (before * after < 0 && sameDeck && lateral < corridor)
+                            if (before * after < 0
+                                && sameDeck
+                                && lateral > bounds.Width * 0.5
+                                && lateral < corridor)
                             {
                                 missedGate[i] = lastGate[i];
                                 gateMisses++;
