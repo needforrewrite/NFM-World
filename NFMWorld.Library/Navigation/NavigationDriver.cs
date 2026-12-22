@@ -5923,6 +5923,37 @@ public sealed class NavigationDriver
             || !hairpin
             && !ClearRunoff(car.Position.X, car.Position.Z, (fix64)aimX, (fix64)aimZ, World.Ground, car.MaxRadius))
             return double.MaxValue;
+        var gateNx = -Math.Sin(yaw);
+        var gateNz = Math.Cos(yaw);
+        var carRelX = (double)car.Position.X - (double)_goalX;
+        var carRelZ = (double)car.Position.Z - (double)_goalZ;
+        var toward = carRelX * gateNx + carRelZ * gateNz;
+        var approachDot = toward >= 0 ? -(cx * gateNx + cz * gateNz) : cx * gateNx + cz * gateNz;
+
+        if (approachDot > 0.92
+            && car.CarPhysics.Power >= (fix64)75
+            && (double)car.Stats.Swits[2] >= 295
+            && ClearRunoff(car.Position.X, car.Position.Z, _goalX, _goalZ, World.Ground, car.MaxRadius)
+            && SegmentClear(
+                (car.Position.X, ApproxPosSpaceY(car), car.Position.Z),
+                (_goalX, _goalY, _goalZ),
+                car
+            ))
+        {
+            double cdx = (double)_goalX - px, cdz = (double)_goalZ - pz;
+            var centerRadius = (cdx * cdx + cdz * cdz) / Math.Max(2 * Math.Abs(cx * cdz - cz * cdx), 1);
+
+            if (centerRadius > 0)
+            {
+                tx = _goalX;
+                tz = _goalZ;
+
+                return centerRadius <= ArcStart * tightest
+                    ? Math.Sqrt(grip * centerRadius) / Math.Max(profile.DispPerStat, 0.001)
+                    : double.MaxValue;
+            }
+        }
+
         tx = (fix64)aimX;
         tz = (fix64)aimZ;
 

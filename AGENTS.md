@@ -778,8 +778,10 @@ from `PhysicsController.GameTick`. Two ship:
   circle tangent to the car's course that reaches the opening, radius `d / (2 sin θ)`. The turn starts when
   that nears the tightest circle the car holds at its speed, and the car brakes only if no circle fits. It
   aims off the gate's centre only as far as it must: always taking the widest circle left cars off line for
-  the next ramp (Evil Clown 15 → 12 gates). The benchmark's `gateMisses` counts first passes over the owed
-  gate's plane outside the opening (`width/2 < lateral < max(1.5 × width, 1800)`) and at the trigger's vertical
+  the next ramp (Evil Clown 15 → 12 gates). For powered cars with top speed ≥ 295 on a near-straight
+  approach (`approachDot > 0.92`) with a clear line, the arc targets the gate centre and caps to the
+  centre-circle radius instead of choosing an off-centre opening. The benchmark's `gateMisses` counts first
+  passes over the owed gate's plane outside the opening (`width/2 < lateral < max(1.5 × width, 1800)`) and at the trigger's vertical
   extent (interpolated crossing height within `gate.Y + OffsetY ± Height/2`). Plane crossings inside the opening,
   on another deck or far from the gate are not misses. Judge steering
   changes on several cars; one car's finish time swings by thousands of ticks. Whole-route splines and a
