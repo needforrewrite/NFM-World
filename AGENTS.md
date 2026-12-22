@@ -669,7 +669,11 @@ from `PhysicsController.GameTick`. Two ship:
 - **Recharging** — a racer short of power for a jump drives to a stunt ramp, up it, and re-plans after the
   hop. The attempt ends early only once the car has reached the run-up (`_rechargeArrived`): a far ramp
   facing the car already counts as "past the lip". `_wasteRampActive` must stay set while recharging, or
-  the car circles the start of the run-up and never takes the ramp.
+  the car circles the start of the run-up and never takes the ramp. The recharge goal is a line-up point at
+  least 1200 units behind the approach along the run-up, stopping at the first blocked cell
+  (`RechargeLineUpPoint`), and `LaneDrive` only takes over within 55 degrees of the ramp heading: aiming at
+  the approach point from the side handbraked the car into a spin and both cut power gain. On Evil Clown this
+  raised gates 303 to 320 of 384, finishes 11 to 12 and cut stalls from 68 to 18 across 16 cars.
 - **Climbs and walls** — a gate at the top of a drivable road (`_climbLength > 0`) is never approached by
   a jump, and a car that falls off goes back to where the road leaves the ground (`ReturnsToClimb`).
   Driving up to it has no route, so stuck detection checks `_climbing` as well. A car outside the stage

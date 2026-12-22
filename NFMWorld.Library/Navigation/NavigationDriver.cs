@@ -406,9 +406,7 @@ public sealed class NavigationDriver
                 var rcz = (double)(car.Position.Z - _wasteLipZ);
 
                 if (_rechargeArrived && rcx * _wasteDirX + rcz * _wasteDirZ > -100)
-                {
                     _rechargeAirTicks++;
-                }
             }
 
             _status = _jumpActive ? NavigationStatus.Airborne : NavigationStatus.Driving;
@@ -1104,8 +1102,10 @@ public sealed class NavigationDriver
             var latW = Math.Abs(rwx * -_wasteDirZ + rwz * _wasteDirX);
             var dAppW = DistXZ(car.Position.X, car.Position.Z, _wasteApproachX, _wasteApproachZ);
             var nearApp = dAppW < 3000 || (alongW > -(_wasteApproachLen + 2500) && alongW < 2000 && latW < 1800);
+            var rampHdg = Math.Atan2(_wasteDirZ, _wasteDirX) * 180 / Math.PI - 90;
+            var aligned = Math.Abs(AngleDiff(HeadingDeg(car), rampHdg)) < 55;
 
-            if (nearApp && alongW < 2000 && latW < 3000)
+            if (nearApp && alongW < 2000 && latW < 3000 && aligned)
             {
                 var targetSpeedW = MaxSpeed(car);
                 var launchDrive = LaneDrive(
@@ -1590,6 +1590,43 @@ public sealed class NavigationDriver
         }
 
         return selected;
+    }
+
+    // The approach point is the start of the run-up; a point further back gives the route a direction to arrive from.
+    private (fix64 X, fix64 Z) RechargeLineUpPoint(BackendCar car)
+    {
+        var want = Math.Max(1200.0, (double)car.MaxRadius * 2.0);
+        var nearY = Nav.TryGetSupportNear(_wasteApproachX, _wasteApproachZ, World.Ground, out var appSupport)
+            ? appSupport.Y
+            : World.Ground;
+        fix64 bestX = _wasteApproachX, bestZ = _wasteApproachZ;
+
+        for (var d = 50.0; d <= want; d += 50.0)
+        {
+            var x = _wasteApproachX - (fix64)(_wasteDirX * d);
+            var z = _wasteApproachZ - (fix64)(_wasteDirZ * d);
+
+            if (x < Nav.MinX || x > Nav.MaxX || z < Nav.MinZ || z > Nav.MaxZ)
+                break;
+            var ok = false;
+
+            foreach (var s in Nav.ProbeSupportsAt(x, z))
+            {
+                if (!s.Blocked && fix64.Abs(s.Y - nearY) <= 300)
+                {
+                    ok = true;
+
+                    break;
+                }
+            }
+
+            if (!ok)
+                break;
+            bestX = x;
+            bestZ = z;
+        }
+
+        return (bestX, bestZ);
     }
 
     private fix64 _wasteApproachX, _wasteApproachZ, _wasteLipX, _wasteLipZ;
@@ -3001,8 +3038,7 @@ public sealed class NavigationDriver
         {
             kind = GoalKind.Point;
             index = -2;
-            gx = _wasteApproachX;
-            gz = _wasteApproachZ;
+            (gx, gz) = RechargeLineUpPoint(car);
             gy = ApproxPosSpaceY(car);
             target = "recharge";
 
