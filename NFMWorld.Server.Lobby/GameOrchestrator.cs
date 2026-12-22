@@ -1969,8 +1969,9 @@ public class GameOrchestrator
         catch (Exception ex)
         {
             // One dead GM must not keep being selected: enough failures take it out of
-            // rotation until a refresh and a successful race bring it back.
-            if (gm is not null)
+            // rotation until a refresh and a successful race bring it back. A content refusal
+            // says nothing about the GM's health.
+            if (gm is not null && ex is not RaceRequestRefusedException)
                 _gmRegistry.MarkFailure(gm);
 
             _chat.BroadcastSystem(

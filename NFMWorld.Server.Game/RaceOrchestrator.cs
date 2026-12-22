@@ -1436,7 +1436,7 @@ public class RaceOrchestrator : IDisposable
         // path a player chose.
 
         if (MultiplayerContentPolicy.ValidateMatch(raceParams.MatchGameplayInfo) is { } refusal)
-            throw new InvalidOperationException(refusal);
+            throw new RaceRequestRefusedException(refusal);
 
         EnsureContentPrepared(raceParams.MatchGameplayInfo);
 
@@ -1534,12 +1534,12 @@ public class RaceOrchestrator : IDisposable
     private static void EnsureContentPrepared(MatchGameplayInfo info)
     {
         if (RadpackReader.IsArchiveId(info.StageName) && !ContentCache.IsPrepared(info.StageName))
-            throw new InvalidOperationException($"Stage '{info.StageName}' has not been prepared.");
+            throw new RaceRequestRefusedException($"Stage '{info.StageName}' has not been prepared.");
 
         if (!RadpackReader.IsArchiveId(info.StageName)
             && !VFS.FileExists($"data/stages/{info.StageName}.txt")
             && !VFS.FileExists($"data/stages/{info.StageName}.radpack"))
-            throw new InvalidOperationException($"Stage '{info.StageName}' is not installed on this server.");
+            throw new RaceRequestRefusedException($"Stage '{info.StageName}' is not installed on this server.");
     }
 
     // ── Helpers ──────────────────────────────────────────────────────

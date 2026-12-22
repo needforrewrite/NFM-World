@@ -332,6 +332,15 @@ static async Task HandleRequestAsync(
             res.OutputStream.Write(responseBytes);
             res.Close();
         }
+        catch (RaceRequestRefusedException ex)
+        {
+            Logging.Info($"[GameMaster] CreateRace refused: {ex.Message}");
+            var errBytes = Encoding.UTF8.GetBytes(ex.Message);
+            res.StatusCode = 400;
+            res.ContentLength64 = errBytes.Length;
+            res.OutputStream.Write(errBytes);
+            res.Close();
+        }
         catch (Exception ex)
         {
             Logging.Info($"[GameMaster] CreateRace failed: {ex}");

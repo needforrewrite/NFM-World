@@ -41,12 +41,23 @@ public class MultiplayerContentPolicyTests
         => Assert.AreEqual(MultiplayerContentPolicy.DefaultCar, MultiplayerContentPolicy.CoerceCar("user/mine"));
 
     [TestMethod]
-    public void Stages_RejectTheUserFolder()
-    {
-        Assert.IsTrue(MultiplayerContentPolicy.IsAcceptedStage("nfm2/1_introductory"));
-        Assert.IsFalse(MultiplayerContentPolicy.IsAcceptedStage("user/my_stage"));
-        Assert.IsTrue(MultiplayerContentPolicy.IsAcceptedStage("archive/" + new string('b', 64)));
-    }
+    [DataRow("nfm2/1_introductory")]
+    [DataRow("mp/rocket_arena")]
+    public void ShippedStages_AreAccepted(string id)
+        => Assert.IsTrue(MultiplayerContentPolicy.IsAcceptedStage(id));
+
+    [TestMethod]
+    [DataRow("user/my_stage")]
+    [DataRow("elo/Zero Margin")]
+    [DataRow("elo/Overtake 7")]
+    [DataRow("ai_test")]
+    [DataRow("custom/nested/track")]
+    public void LocalCustomStages_AreRefused(string id)
+        => Assert.IsFalse(MultiplayerContentPolicy.IsAcceptedStage(id));
+
+    [TestMethod]
+    public void ArchiveStage_IsAccepted()
+        => Assert.IsTrue(MultiplayerContentPolicy.IsAcceptedStage("archive/" + new string('b', 64)));
 
     [TestMethod]
     public void ValidateMatch_RefusesACustomCarAnywhereInTheRoster()
@@ -60,6 +71,19 @@ public class MultiplayerContentPolicyTests
                 [0] = Player("nfmm/radicalone"),
                 [1] = Player("user/mine")
             }
+        };
+
+        Assert.IsNotNull(MultiplayerContentPolicy.ValidateMatch(info));
+    }
+
+    [TestMethod]
+    public void ValidateMatch_RefusesALocalStage()
+    {
+        var info = new MatchGameplayInfo
+        {
+            StageName = "elo/Zero Margin",
+            Gamemode = DefaultGamemodes.PvP,
+            Players = new Dictionary<byte, ServerSidePlayerInfo> { [0] = Player("nfmm/radicalone") }
         };
 
         Assert.IsNotNull(MultiplayerContentPolicy.ValidateMatch(info));

@@ -84,6 +84,16 @@ public class GameMasterHttpClient
 
         using var response = await _httpClient.SendAsync(httpRequest);
         EnsureProtocolAccepted(response);
+
+        if (response.StatusCode == HttpStatusCode.BadRequest)
+        {
+            var refusal = await response.Content.ReadAsStringAsync();
+
+            throw new RaceRequestRefusedException(
+                string.IsNullOrWhiteSpace(refusal) ? "The game master refused the race request." : refusal
+            );
+        }
+
         response.EnsureSuccessStatusCode();
 
         var responseBytes = await response.Content.ReadAsByteArrayAsync();

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
+using System.Text;
 using TightPack;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Multiplayer.Archive;
@@ -98,6 +99,8 @@ public class LobbyWebRtcSignalTests
         public bool WrongCorrelation { get; set; }
         public bool LastOfferWasSigned { get; private set; }
         public TaskCompletionSource? OfferGate { get; set; }
+        public HttpStatusCode CreateRaceStatus { get; set; } = HttpStatusCode.OK;
+        public string CreateRaceError { get; set; } = "";
 
         public StubGameMaster()
         {
@@ -140,6 +143,18 @@ public class LobbyWebRtcSignalTests
 
                 if (path == "/create-race")
                 {
+                    if (CreateRaceStatus != HttpStatusCode.OK)
+                    {
+                        var error = Encoding.UTF8.GetBytes(CreateRaceError);
+                        context.Response.StatusCode = (int)CreateRaceStatus;
+                        context.Response.ContentType = "text/plain";
+                        context.Response.ContentLength64 = error.Length;
+                        await context.Response.OutputStream.WriteAsync(error);
+                        context.Response.Close();
+
+                        return;
+                    }
+
                     var request = TightPackSerializer.Deserialize<Lobby2RaceServer_CreateRace>(body);
                     var tokens = request.MatchGameplayInfo.Players.Keys
                         .ToDictionary(slot => slot, _ => Guid.NewGuid());
@@ -267,7 +282,7 @@ public class LobbyWebRtcSignalTests
             await ConnectAndAuthenticateAsync(1, "token-1");
             Transport.Receive(1, new C2S_CreateSession
             {
-                StageName = "nfmm/road", MaxPlayers = 4, GameMode = DefaultGamemodes.PvP,
+                StageName = "nfm2/1_introductory", MaxPlayers = 4, GameMode = DefaultGamemodes.PvP,
                 GameModeParameters = []
             });
 
@@ -283,6 +298,51 @@ public class LobbyWebRtcSignalTests
 
             return (session.Id, started.JoinInfo.JoinToken);
         }
+    }
+
+    [TestMethod]
+    public async Task RefusedRaceCreation_DoesNotTakeTheOnlyGameMasterOutOfRotation()
+    {
+        using var rig = new Rig();
+        rig.GameMaster.CreateRaceStatus = HttpStatusCode.BadRequest;
+        rig.GameMaster.CreateRaceError = "Stage 'elo/Zero Margin' is not available online.";
+
+        await rig.ConnectAndAuthenticateAsync(1, "token-1");
+        rig.Transport.Receive(1, new C2S_CreateSession
+        {
+            StageName = "nfm2/1_introductory", MaxPlayers = 4, GameMode = DefaultGamemodes.PvP,
+            GameModeParameters = []
+        });
+        var state = await rig.WaitForPacketAsync<S2C_LobbyState>(1, packet => packet.ActiveSessions.Count > 0);
+        var session = state.ActiveSessions[0];
+
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            var revision = state.ActiveSessions.Single(active => active.Id == session.Id).ReadyRevision;
+            rig.Transport.Sent.Clear();
+            rig.Transport.Receive(1, new C2S_LobbyPlayerReadyState
+            {
+                SessionId = session.Id, IsReady = true, ReadyRevision = revision
+            });
+            rig.Transport.Receive(1, new C2S_LobbyStartRace { SessionId = session.Id });
+
+            await rig.WaitForPacketAsync<S2C_RaceFailedToStart>(1, _ => true);
+            state = await rig.WaitForPacketAsync<S2C_LobbyState>(
+                1,
+                packet => packet.ActiveSessions.Any(active => active.Id == session.Id && active.ReadyRevision > revision)
+            );
+        }
+
+        rig.GameMaster.CreateRaceStatus = HttpStatusCode.OK;
+        var retryRevision = state.ActiveSessions.Single(active => active.Id == session.Id).ReadyRevision;
+        rig.Transport.Sent.Clear();
+        rig.Transport.Receive(1, new C2S_LobbyPlayerReadyState
+        {
+            SessionId = session.Id, IsReady = true, ReadyRevision = retryRevision
+        });
+        rig.Transport.Receive(1, new C2S_LobbyStartRace { SessionId = session.Id });
+
+        await rig.WaitForPacketAsync<S2C_RaceStarted>(1, packet => !packet.Spectator);
     }
 
     private static C2S_WebRtcOffer Offer(Guid requestId, uint sessionId, Guid token, string sdp = "v=0 offer")
