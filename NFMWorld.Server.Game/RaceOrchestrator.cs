@@ -141,6 +141,8 @@ public class RaceOrchestrator : IDisposable
                 while (session.PendingAttach.TryDequeue(out var finishedClient))
                     SendAttach(session, null, finishedClient);
 
+                RetireSessionIfEmpty(session);
+
                 continue;
             }
 
@@ -259,8 +261,8 @@ public class RaceOrchestrator : IDisposable
 
                 ReportToLobby(session, results, CaptureLiveState(session, item.Standings));
 
-                // The race is over, so the worker is done. Sessions are not removed here, so
-                // player state keeps relaying as before - nothing is on the receiving end of it.
+                // The race is over, so the worker is done. Keep the session while clients are
+                // still attached, then release it once the last one leaves.
                 session.Worker?.Terminate();
                 session.Worker = null;
 
@@ -269,6 +271,8 @@ public class RaceOrchestrator : IDisposable
                 session.AttachesInFlight.Clear();
                 foreach (var clientIndex in waiting)
                     SendAttach(session, null, clientIndex);
+
+                RetireSessionIfEmpty(session);
 
                 break;
         }
@@ -352,6 +356,7 @@ public class RaceOrchestrator : IDisposable
         session.Worker?.Terminate();
         session.Worker = null;
         session.AttachesInFlight.Clear();
+        RetireSessionIfEmpty(session);
     }
 
     /// <summary>
@@ -485,6 +490,7 @@ public class RaceOrchestrator : IDisposable
             }
 
             Logging.Info($"[GM] {(isRacer ? "Client" : "Spectator")} {clientId} left the race");
+            RetireSessionIfEmpty(session);
 
             return;
         }
@@ -1043,6 +1049,9 @@ public class RaceOrchestrator : IDisposable
 
         lock (session.ChatLock)
         {
+            if (session.Retired)
+                return;
+
             foreach (var message in session.ChatHistory)
                 _transport.SendPacketToClient(clientIndex, message, reliable: true);
 
@@ -1394,6 +1403,9 @@ public class RaceOrchestrator : IDisposable
 
         lock (session.ChatLock)
         {
+            if (session.Retired)
+                throw new InvalidOperationException("The race is no longer available to watch.");
+
             var identity = (request.PlayerId, request.Name, request.Color, request.Muted);
 
             if (session.SpectatorTokens.TryGetValue(request.PlayerId, out var existing)
@@ -1544,6 +1556,33 @@ public class RaceOrchestrator : IDisposable
 
     // ── Helpers ──────────────────────────────────────────────────────
 
+    /// <summary>
+    /// Drops a finished or abandoned race once every client has left. The session holds the whole
+    /// stage and collision world, so keeping it for the process lifetime leaks per race.
+    /// </summary>
+    private void RetireSessionIfEmpty(RaceSession session)
+    {
+        if (!session.ResultsBroadcasted || !session.Clients.IsEmpty)
+            return;
+
+        lock (session.ChatLock)
+        {
+            if (session.Retired || !session.ResultsBroadcasted || !session.Clients.IsEmpty)
+                return;
+
+            session.Retired = true;
+            _sessions.TryRemove(session.Id, out _);
+
+            foreach (var token in _joinTokens)
+            {
+                if (ReferenceEquals(token.Value.Session, session))
+                    _joinTokens.TryRemove(token.Key, out _);
+            }
+        }
+
+        Logging.Info($"[GM] Race {session.MatchKey} released");
+    }
+
     private bool TryFindSession(uint clientIndex, [NotNullWhen(true)] out RaceSession? session, out Guid clientId)
     {
         foreach (var (_, s) in _sessions)
@@ -1673,6 +1712,9 @@ public class RaceOrchestrator : IDisposable
         public long LastLiveReport { get; set; }
 
         public bool ResultsBroadcasted { get; set; }
+
+        /// <summary>Set once the finished session has been removed from the live tables.</summary>
+        public bool Retired { get; set; }
 
         /// <summary>Kept so a client that reconnects after the finish still gets the results.</summary>
         public RaceResults LastResults { get; set; } = default!;
