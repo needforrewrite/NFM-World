@@ -771,9 +771,9 @@ from `PhysicsController.GameTick`. Two ship:
 - **Wide corners** — at 75+ power a racer looks further through checkpoint exits, carries full speed through
   flat bends up to 105 degrees with 2500 units of clear runoff, cuts gate corners and rejoins cached routes up
   to 8000 units ahead. Below 75 power the full wide corner handling goes to low-airs cars on raised-checkpoint
-  stages (`LapHasAircheck`) and very low-grip cars (`Grip < 19`) anywhere; higher-grip cars on raised stages get
-  only the extended checkpoint look-ahead (`Grip <= 22`). The driver caches runoff checks until the navigation
-  revision changes.
+  stages (`LapHasAircheck`), very low-grip cars (`Grip < 19`) anywhere, and cars with `Grip <= 20` and top speed
+  `<= 285` on non-raised stages; higher-grip cars on raised stages get only the extended checkpoint look-ahead
+  (`Grip <= 22`). The driver caches runoff checks until the navigation revision changes.
 - **Gate arcs** (`NavigationDriver.ArcIntoGate`) — on clear flat ground the last turn into a gate is the
   circle tangent to the car's course that reaches the opening, radius `d / (2 sin θ)`. The turn starts when
   that nears the tightest circle the car holds at its speed, and the car brakes only if no circle fits. It

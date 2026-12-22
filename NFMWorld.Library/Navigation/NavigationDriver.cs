@@ -6173,7 +6173,10 @@ public sealed class NavigationDriver
         var canRunWide = baseWide
                          && (mad.Power >= 75
                              || LapHasAircheck && car.Stats.Airs < (fix64)0.5
-                             || car.Stats.Grip < (fix64)19);
+                             || car.Stats.Grip < (fix64)19
+                             || !LapHasAircheck
+                             && car.Stats.Grip <= (fix64)20
+                             && Math.Abs((double)car.Stats.Swits[2]) <= 285);
         var wideCorner = canRunWide;
         var wideLook = canRunWide || baseWide && LapHasAircheck && car.Stats.Grip <= (fix64)22;
         var look = Math.Clamp(absSpeed * 10, 400, 3500);
