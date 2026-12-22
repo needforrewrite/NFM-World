@@ -9,6 +9,7 @@ using NFMWorldLibrary.Helpers;
 using NFMWorldLibrary.Navigation;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Navigation;
+using NFMWorldLibrary.Files;
 using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Navigation;
 using NFMWorldLibrary.Gamemodes;
@@ -1128,6 +1129,10 @@ public partial class AiPluginTests
             Assert.IsTrue(results.Values.Any(r => !r.Success));
             Assert.AreEqual(0, results.Count % 8);
             var path = storage.EnumerateFiles("cache/airchecks").Single();
+            Assert.IsTrue(
+                Path.GetFileName(path).StartsWith($"{AircheckBank.ProbeVersion}-{SavedTimeTrial.CURRENT_VERSION}-"),
+                $"Unexpected aircheck cache name: {path}"
+            );
             var bank = TightPackSerializer.Deserialize<AircheckBank>(storage.ReadAllBytes(path))!;
             var cache = stage.Navigation.ExportCache()!;
             cache.Airchecks = [bank];

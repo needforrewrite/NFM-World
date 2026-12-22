@@ -647,8 +647,10 @@ from `PhysicsController.GameTick`. Two ship:
 - **Altitude hold** — when power/air checks on a raised landing fail, low-air-control cars (`Airc < 50`) try
   three more trials holding a deck-relative altitude (landing minus 300/400/500) with handbrake-entered air
   control and vertical-velocity damping; a trial succeeds once it has touched the landing and crossed the gate.
-  The live driver mirrors the same altitude target. `AircheckBank` cache keys are `v2-` so older failed results
-  are not reused.
+  The trials are limited to flights with a gate (`_airGate`/`_rollGate`) or stages with a raised checkpoint
+  (`World.Ground - gate.Y > 1200`) so ordinary gap jumps are not converted into slow altitude holds. The live
+  driver mirrors the same altitude target. `AircheckBank` cache keys carry `AircheckBank.ProbeVersion` beside the
+  replay physics version; bump `ProbeVersion` when probe physics or the trial set changes.
 - **Stunt choice** (`ClassicAi.Stunts`) — measured with `NFMW_BENCH_STUNTS=1` (a stunt ends at any contact or capsize;
   `Mtouch` alone misses roof landings): racer front flips capsized 41%, almost all either short of 300° (not enough
   air) or rolled on into a second flip, because releasing Up does not stop a flip — the pitch rate decays by Airs/2 a
@@ -672,8 +674,11 @@ from `PhysicsController.GameTick`. Two ship:
   stunt in progress is finished even if navigation stops allowing one.
 - **Cached rejoins** — when reconnecting to the same gate, try later route points from the gate back
   toward the car's projection. A shortcut needs clear ground across the car's width and must not skip
-  a change of height. Below 75 power the shortcut radius is 3500 rather than 8000, except medium/high
-  air-control cars (`Airs >= 0.5`) on non-elevated stages and low-airs cars on elevated stages, which keep 8000.
+  a change of height. Below 75 power the shortcut radius is 3500 rather than 8000, except low-airs cars
+  (`Airs < 0.5`) on raised-checkpoint stages and low-grip cars (`Grip <= 20`, top speed <= 285) on other
+  stages, which keep 8000. A power-limited wide rejoin also rejects a shortcut longer than 3500 that points
+  strongly backward from the car's nose (`align < -0.3`) in the first half of the route, which otherwise sends
+  cars into a loop before the gate.
 - **Bump surfaces** — `Bump` and `BumpySides` road boxes cost more to cross but remain traversable.
   The gate search widens its corridor at bumps to reach smooth lanes; smoothing, runoff and rejoin
   checks avoid cutting back across them. A road node on a bump targets a smooth shoulder when
@@ -753,9 +758,9 @@ from `PhysicsController.GameTick`. Two ship:
   Fair Ground's four laps get the same 36,000-tick benchmark limit as 4DV.
 - **Aircheck preparation** — PvP prepares the local bot roster after spawning, before countdown.
   Editor radpacks include stock-car launch results (successes and failures, power 60–95 in steps of five).
-  Missing results, including custom cars and older stages, are simulated at load and saved under
-  `cache/airchecks` in the VFS write root. `AircheckBank` keys on stage and model gameplay identities
-  and replay physics version. Bump its format version when changing probe semantics.
+   Missing results, including custom cars and older stages, are simulated at load and saved under
+  `cache/airchecks` in the VFS write root. `AircheckBank` keys on stage and model gameplay identities,
+  replay physics version and the explicit `AircheckBank.ProbeVersion`; bump `ProbeVersion` when probe semantics change.
 - **Lift above an air gate** — boosted flights hold AB while an air gate is owed, but only while the car
   is below the gate (`belowAirGate`). A Radical One whose angles had flipped after a capsize recovery
   (`Pxy`≈180) left the reverse ramp at a validated 169 and, held in lift, passed 1300 over the gate and off
@@ -765,10 +770,10 @@ from `PhysicsController.GameTick`. Two ship:
   clears the previous jump's cooldown. A crawling driver can recover after two slow 60-tick samples.
 - **Wide corners** — at 75+ power a racer looks further through checkpoint exits, carries full speed through
   flat bends up to 105 degrees with 2500 units of clear runoff, cuts gate corners and rejoins cached routes up
-  to 8000 units ahead. Below 75 power the full wide handling goes to low-airs cars on elevated-checkpoint
-  stages (`LapHasAircheck`), very low-grip cars (`Grip < 19`) anywhere, and `Airs >= 0.5` cars that are not on
-  an elevated stage only via the 8000-unit rejoin; higher-grip cars on elevated stages get only the extended
-  checkpoint look-ahead (`Grip <= 22`). The driver caches runoff checks until the navigation revision changes.
+  to 8000 units ahead. Below 75 power the full wide corner handling goes to low-airs cars on raised-checkpoint
+  stages (`LapHasAircheck`) and very low-grip cars (`Grip < 19`) anywhere; higher-grip cars on raised stages get
+  only the extended checkpoint look-ahead (`Grip <= 22`). The driver caches runoff checks until the navigation
+  revision changes.
 - **Gate arcs** (`NavigationDriver.ArcIntoGate`) — on clear flat ground the last turn into a gate is the
   circle tangent to the car's course that reaches the opening, radius `d / (2 sin θ)`. The turn starts when
   that nears the tightest circle the car holds at its speed, and the car brakes only if no circle fits. It

@@ -10,6 +10,9 @@ namespace NFMWorldLibrary.Navigation;
 [TightPackable]
 internal sealed partial class AircheckBank
 {
+    // Bump whenever probe physics or the trial set changes what a passing jump means.
+    internal const string ProbeVersion = "v2";
+
     public string Key = "";
     public Dictionary<string, AirLinkResult> Results = new();
 
@@ -70,7 +73,7 @@ internal sealed partial class AircheckBank
     }
 
     private static string Identity(string stage, string model)
-        => $"v2-{SavedTimeTrial.CURRENT_VERSION}-{stage}-{model}";
+        => $"{ProbeVersion}-{SavedTimeTrial.CURRENT_VERSION}-{stage}-{model}";
 
     internal static void Prepare(BackendStage stage, IEnumerable<BackendCar> cars, VirtualFS? storage = null)
     {

@@ -195,6 +195,7 @@ internal static class NavigationProbe
 
         // A checkpoint hanging over the flight line must be flown through, not just landed past.
         private readonly StageObject? _airGate;
+        private readonly bool _elevatedGate;
 
         // A checkpoint on the landing ramp is crossed by rolling up it after touchdown.
         private readonly StageObject? _rollGate;
@@ -255,6 +256,16 @@ internal static class NavigationProbe
             _dirZ = (double)landing.DZ / dl;
             _airGate = FindAirGate(stage, lip, landing, _dirX, _dirZ);
             _rollGate = _airGate is null ? FindRollGate(stage, lip, landing, _dirX, _dirZ) : null;
+
+            foreach (var gate in stage.Checkpoints)
+            {
+                if (World.Ground - gate.Position.Y > 1200)
+                {
+                    _elevatedGate = true;
+
+                    break;
+                }
+            }
 
             if (TryGetCachedJump(stage, _key, out var cached))
             {
@@ -411,6 +422,7 @@ internal static class NavigationProbe
 
             if (_trialIndex >= _trials.Count
                 && !_altitudeTrialsAdded
+                && (_elevatedGate || (_airGate ?? _rollGate) is not null)
                 && _landing.Point.Y < _lip.Y
                 && (double)_template.Stats.Airc < 50)
             {

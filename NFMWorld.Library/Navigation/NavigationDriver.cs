@@ -4632,9 +4632,9 @@ public sealed class NavigationDriver
                 }
             }
 
-            var wideRejoin = !LapHasAircheck
-                ? car.Stats.Airs >= (fix64)0.5
-                : car.Stats.Airs < (fix64)0.5;
+            var wideRejoin = LapHasAircheck
+                ? car.Stats.Airs < (fix64)0.5
+                : car.Stats.Grip <= (fix64)20 && Math.Abs((double)car.Stats.Swits[2]) <= 285;
             var radius = car.CarPhysics.Power < 75 && !wideRejoin ? 3500 : 8000;
             var attempts = 0;
 
@@ -4647,6 +4647,18 @@ public sealed class NavigationDriver
                 if (dx * dx + dz * dz > radius * radius)
                     continue;
                 attempts++;
+                var nose = car.CarPhysics.NoseDirection;
+                var noseLen = Math.Sqrt((double)nose.X * (double)nose.X + (double)nose.Z * (double)nose.Z);
+                var align = noseLen > 0.01
+                    ? (dx * (double)nose.X + dz * (double)nose.Z) / (Math.Sqrt(dx * dx + dz * dz) * noseLen)
+                    : 1;
+
+                if (car.CarPhysics.Power < 75
+                    && wideRejoin
+                    && dx * dx + dz * dz > 3500.0 * 3500.0
+                    && align < -0.3
+                    && nearest * 2 < last)
+                    continue;
 
                 if (!ClearRunoff(car.Position.X, car.Position.Z, point.X, point.Z, curSup.Y, car.MaxRadius))
                     continue;
@@ -6160,6 +6172,7 @@ public sealed class NavigationDriver
                          && (mad.Power >= 75
                              || LapHasAircheck && car.Stats.Airs < (fix64)0.5
                              || car.Stats.Grip < (fix64)19);
+        var wideCorner = canRunWide;
         var wideLook = canRunWide || baseWide && LapHasAircheck && car.Stats.Grip <= (fix64)22;
         var look = Math.Clamp(absSpeed * 10, 400, 3500);
 
@@ -6696,7 +6709,7 @@ public sealed class NavigationDriver
                             cornerSpeed = Math.Min(cornerSpeed, top * 0.6);
                         if (cornerSpeed < desired
                             && turn <= 105
-                            && canRunWide
+                            && wideCorner
                             && fix64.Abs(c.Y - b.Y) <= 100
                             && fix64.Abs(a.Y - b.Y) <= 100
                             && HasRunoff(b.X, b.Y, b.Z, abx, abz, l1, car))

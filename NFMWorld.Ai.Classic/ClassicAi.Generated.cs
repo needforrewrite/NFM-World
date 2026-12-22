@@ -132,9 +132,6 @@ public sealed partial class ClassicAi
                 // A flip or tabletop dropped halfway lands on its roof, so one already under way is always finished.
                 if (airDecision.Status != NavigationStatus.Airborne
                     || airDecision.AllowStunt
-                    || (!EffectiveWasting
-                        && car.Stats.Airs > 0
-                        && _driver.StuntPhase == StuntPhase.Takeoff)
                     || _driver.StuntPhase is StuntPhase.Flipping or StuntPhase.Landing)
                 {
                     if (_driver.ForceStunt && _driver.StuntPhase == StuntPhase.None)
