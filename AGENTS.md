@@ -676,8 +676,11 @@ from `PhysicsController.GameTick`. Two ship:
   walls steers for the inside and holds one turn direction only while that is behind it. A non-wasting
   bot on a stage with no checkpoints stays parked.
 - **Road loops** — cached routes can cut a long out-and-back between nearby roads over clear,
-  flat ground without skipping a checkpoint (cache format 6). A ramp inside the loop is skipped too when
-  the far end has only ground above it. The 4DV racing benchmark
+  flat ground without skipping a checkpoint (cache format 7). A cut starts after a corner piece, never
+  across it. A ramp inside the loop is skipped only when the loop is over 60,000 units (a ramp recharges
+  the car, which is worth a short detour) and the far end has only ground above it. The cut test probes
+  without filling the cell cache: cached cells change how far later searches get per tick, which reshuffles
+  results on stages that have no cut at all. The 4DV racing benchmark
   allows 36,000 ticks for its two laps; `NFMW_BENCH_TICKS` still overrides the limit.
 - **Launch steering** — the wheel moves 2 degrees a press, and on a ramp face every swing back scrubs
   ~25 speed. The old launch steering chased errors of 0.25 degrees, alternating left/right each tick,
@@ -803,7 +806,8 @@ from `PhysicsController.GameTick`. Two ship:
   pins the opt-in check. A racing-only test grid must not contain wasters:
   `NavigationFreePlay_MixedGridTakesRampAndContinuesToGate` uses `maxrevenge` for that.
 - **Planner budgets** — every grid search caches supports/heuristic/clearance per search and runs in
-  deterministic slices (120 expansions / 16 new cells / 1200 work moving; 600 / 64 / 10000 stationary; intercept
+  deterministic slices (120 expansions / 16 new cells / 1200 work moving; 600 / 64 / 10000 stationary, or for a
+  car with no route once a search passes 1200 expansions or has been retried with a larger limit; intercept
   40 / 4 / 400 moving, 120 / 10 / 2000 stationary), so tick cost is independent of map size and wall-clock speed.
   The intercept slice is deliberately tight; the racer slice had been cut to 48/5/600, which starved route planning
   on stock stages (gate waits of 500+ ticks) and was restored after the stock benchmark. Failed searches wait until

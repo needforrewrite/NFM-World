@@ -5010,7 +5010,9 @@ public sealed class NavigationDriver
         var open = _sOpen!;
         var came = _sCame!;
         var gScore = _sG!;
-        var stationary = Math.Abs((double)car.CarPhysics.Speed) < 50;
+        // A car lost behind a wall may need tens of thousands of cells; at the moving pace it drives off meanwhile.
+        var stationary = Math.Abs((double)car.CarPhysics.Speed) < 50
+                         || !_hasRoute && (_searchGrowth > 1 || _sExpansions > 1200);
         var interceptGoal = _goalKind == GoalKind.Intercept;
         var expLimit = stationary ? 600 : 120;
         var cellLimit = stationary ? 64 : 16;

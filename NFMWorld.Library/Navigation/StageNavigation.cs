@@ -982,7 +982,7 @@ public sealed class StageNavigation
     }
 
     // Bump when the support probe or gate-route build changes what a cache would contain.
-    private const int CacheFormat = 6;
+    private const int CacheFormat = 7;
 
     // Covers everything the map and the gate routes are derived from: piece placements, AI nodes, checkpoints and laps.
     private string CacheKey()
@@ -1246,7 +1246,11 @@ public sealed class StageNavigation
         for (var i = 1; i < walk.Count; i++)
         {
             var a = nodes[walk[i - 1]];
-            if (!afterGap && a.Kind == AiNodeKind.Road && fix64.Abs(route[^1].Y - World.Ground) <= 100)
+            // A corner is part of the way on, so a loop is cut from the corner rather than across it.
+            if (!afterGap
+                && a.Kind is AiNodeKind.Road or AiNodeKind.Turn
+                && nodes[walk[i]].Kind != AiNodeKind.Turn
+                && fix64.Abs(route[^1].Y - World.Ground) <= 100)
                 i = SkipRoadLoop(nodes, walk, i);
             var b = nodes[walk[i]];
             var pa = (a.Position.X, a.Position.Y, a.Position.Z);
@@ -1314,8 +1318,9 @@ public sealed class StageNavigation
             if (direct is < 500 or > 8000 || direct * 4 > distance)
                 continue;
 
-            // Nodes under a deck sit at ground height, and past a ramp the road may be up there.
-            if (jumped && !OnlyGroundAt(end.X, end.Z))
+            // A ramp recharges the car, which outweighs a short detour. Past one, the road may also be on a deck,
+            // and nodes under a deck sit at ground height.
+            if (jumped && (distance < 60000 || !OnlyGroundAt(end.X, end.Z)))
                 continue;
             if (FlatCrossing(start.X, start.Z, end.X, end.Z, direct))
                 best = j;
@@ -1326,7 +1331,7 @@ public sealed class StageNavigation
 
     private bool OnlyGroundAt(fix64 x, fix64 z)
     {
-        foreach (var s in GetSupports(CellOf(x), CellOf(z)))
+        foreach (var s in ProbeSupportsAt(CellCenter(CellOf(x)), CellCenter(CellOf(z))))
             if (fix64.Abs(s.Y - World.Ground) > 100)
                 return false;
 
@@ -1347,7 +1352,8 @@ public sealed class StageNavigation
             var sz = z + (fix64)(dz * i / steps + side * CellSize * dx / length);
             var clear = false;
 
-            foreach (var s in GetSupports(CellOf(sx), CellOf(sz)))
+            // Building cells here would change how much of the budget later route searches have left.
+            foreach (var s in ProbeSupportsAt(CellCenter(CellOf(sx)), CellCenter(CellOf(sz))))
             {
                 if (fix64.Abs(s.Y - World.Ground) > 100)
                     continue;
