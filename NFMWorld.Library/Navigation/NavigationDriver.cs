@@ -4326,6 +4326,17 @@ public sealed class NavigationDriver
         return LipBonus(cx, cz, Math.Sqrt(dx * dx + dz * dz) * _heurW);
     }
 
+    private bool TightPassage((fix64 X, fix64 Y, fix64 Z) point)
+    {
+        var off = StageNavigation.CellSize;
+
+        foreach (var (dx, dz) in new[] { (off, 0), (-off, 0), (0, off), (0, -off) })
+            if (Nav.IsSliderBlockAt(point.X + dx, point.Y, point.Z + dz))
+                return true;
+
+        return false;
+    }
+
     private bool CornerBlocked(int cx, int cz, int dx, int dz, fix64 curY)
         => !CellNearY(cx + dx, cz, curY) || !CellNearY(cx, cz + dz, curY);
 
@@ -6586,7 +6597,7 @@ public sealed class NavigationDriver
 
                 if (cross > 1e-6 && l1 > 1e-6 && l2 > 1e-6)
                 {
-                    // A grid step inside the car's width is not a corner to brake for.
+                    // A grid step inside the car's width is not a corner to brake for, unless obstacles are right beside it.
                     if (turn < 90
                         && cross <= StageNavigation.CellSize * l3
                         && _goalKind == GoalKind.Gate
@@ -6594,20 +6605,27 @@ public sealed class NavigationDriver
                         && fix64.Abs(_goalY - World.Ground) <= 100
                         && fix64.Abs(c.Y - b.Y) <= 100
                         && fix64.Abs(a.Y - b.Y) <= 100)
-                        continue;
-                    var radius = l1 * l2 * l3 / (2 * cross);
-                    var latLimit = Math.Max(profR.LatAccelDisp, 0.05);
-                    var vCurve = Math.Sqrt(latLimit * radius) / dispR;
-                    cornerSpeed = Math.Clamp(vCurve, top * 0.22, top);
-                    if (turn >= 90)
-                        cornerSpeed = Math.Min(cornerSpeed, top * 0.6);
-                    if (cornerSpeed < desired
-                        && turn <= 105
-                        && canRunWide
-                        && fix64.Abs(c.Y - b.Y) <= 100
-                        && fix64.Abs(a.Y - b.Y) <= 100
-                        && HasRunoff(b.X, b.Y, b.Z, abx, abz, l1, car))
-                        cornerSpeed = top;
+                    {
+                        if (!TightPassage(b))
+                            continue;
+                        cornerSpeed = top * 0.6;
+                    }
+                    else
+                    {
+                        var radius = l1 * l2 * l3 / (2 * cross);
+                        var latLimit = Math.Max(profR.LatAccelDisp, 0.05);
+                        var vCurve = Math.Sqrt(latLimit * radius) / dispR;
+                        cornerSpeed = Math.Clamp(vCurve, top * 0.22, top);
+                        if (turn >= 90)
+                            cornerSpeed = Math.Min(cornerSpeed, top * 0.6);
+                        if (cornerSpeed < desired
+                            && turn <= 105
+                            && canRunWide
+                            && fix64.Abs(c.Y - b.Y) <= 100
+                            && fix64.Abs(a.Y - b.Y) <= 100
+                            && HasRunoff(b.X, b.Y, b.Z, abx, abz, l1, car))
+                            cornerSpeed = top;
+                    }
                 }
             }
 

@@ -773,6 +773,18 @@ public sealed class StageNavigation
         return probe[0].Blocked;
     }
 
+    public bool IsSliderBlockAt(fix64 x, fix64 y, fix64 z)
+    {
+        if (!IsBlockedAt(x, y, z))
+            return false;
+
+        foreach (var c in _probeScratch)
+            if (c.Owner is StageObject so && so.FileName.EndsWith("/slider", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+        return false;
+    }
+
     private readonly Dictionary<int, bool> _hoopStates = new();
 
     public void PollHoopChanges()
