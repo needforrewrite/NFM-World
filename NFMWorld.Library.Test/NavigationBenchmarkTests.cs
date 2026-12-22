@@ -401,6 +401,7 @@ public class NavigationBenchmarkTests
             var prevNoseX = new double[game.Players.Count];
             var prevNoseZ = new double[game.Players.Count];
             var prevPosX = new double[game.Players.Count];
+            var prevPosY = new double[game.Players.Count];
             var prevPosZ = new double[game.Players.Count];
 
             for (var i = 0; i < game.Players.Count; i++)
@@ -411,6 +412,7 @@ public class NavigationBenchmarkTests
                     prevNoseX[i] = (double)n.X;
                     prevNoseZ[i] = (double)n.Z;
                     prevPosX[i] = (double)c.Position.X;
+                    prevPosY[i] = (double)c.Position.Y;
                     prevPosZ[i] = (double)c.Position.Z;
                 }
             }
@@ -460,7 +462,9 @@ public class NavigationBenchmarkTests
                     wasWasted[0] = false;
             }
 
-            // First passes over the owed gate's plane that went by outside its trigger box.
+            // First passes over the owed gate's plane near its aperture and deck height that went by
+            // outside the trigger box. Crossings far from the gate are the track intersecting the
+            // gate's extended plane, not a missed checkpoint.
             var missedGate = new int[game.Players.Count];
             Array.Fill(missedGate, -1);
             var gateMisses = 0;
@@ -476,6 +480,7 @@ public class NavigationBenchmarkTests
                         prevNoseX[i] = (double)n.X;
                         prevNoseZ[i] = (double)n.Z;
                         prevPosX[i] = (double)c.Position.X;
+                        prevPosY[i] = (double)c.Position.Y;
                         prevPosZ[i] = (double)c.Position.Z;
                     }
                 }
@@ -784,8 +789,14 @@ public class NavigationBenchmarkTests
                             var before = (prevPosX[i] - gx) * nx + (prevPosZ[i] - gz) * nz;
                             var after = cx * nx + cz * nz;
                             var lateral = Math.Abs(cx * nz - cz * nx);
+                            var corridor = Math.Max(bounds.Width * 1.5, 1800.0);
+                            var gateCenterY = (double)gate.Position.Y + bounds.OffsetY;
+                            var crossY = before * after < 0 && before != after
+                                ? prevPosY[i] + before / (before - after) * ((double)car.Position.Y - prevPosY[i])
+                                : double.NaN;
+                            var sameDeck = Math.Abs(crossY - gateCenterY) <= bounds.Height * 0.5;
 
-                            if (before * after < 0 && lateral < 4000)
+                            if (before * after < 0 && sameDeck && lateral < corridor)
                             {
                                 missedGate[i] = lastGate[i];
                                 gateMisses++;

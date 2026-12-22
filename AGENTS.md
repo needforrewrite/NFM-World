@@ -779,7 +779,9 @@ from `PhysicsController.GameTick`. Two ship:
   that nears the tightest circle the car holds at its speed, and the car brakes only if no circle fits. It
   aims off the gate's centre only as far as it must: always taking the widest circle left cars off line for
   the next ramp (Evil Clown 15 → 12 gates). The benchmark's `gateMisses` counts first passes over the owed
-  gate's plane outside its trigger box. Five cars solo over 33 stages: 473 → 230 misses. Judge steering
+  gate's plane near its opening (`lateral < max(1.5 × width, 1800)`) and at the trigger's vertical extent
+  (interpolated crossing height within `gate.Y + OffsetY ± Height/2`), outside the trigger box. Plane
+  crossings on another deck or far from the gate are track-plane intersections, not misses. Judge steering
   changes on several cars; one car's finish time swings by thousands of ticks. Whole-route splines and a
   global steering cap were tried and dropped: neither beat the baseline consistently.
 - **Barriers** (`NavigationDriver.BarrierBetween`) — `tside` rows wall off long roads (Space Walk). A car
