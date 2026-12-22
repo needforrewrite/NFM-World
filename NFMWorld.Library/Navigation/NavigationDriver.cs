@@ -4908,7 +4908,15 @@ public sealed class NavigationDriver
                 {
                     if (ns.Blocked)
                         continue;
-                    if (fix64.Abs(ns.Y - curY) > 300)
+                    if (fix64.Abs(ns.Y - curY) > 300
+                        || Nav.ClimbsFace(
+                            StageNavigation.CellCenter(cur.Cx),
+                            StageNavigation.CellCenter(cur.Cz),
+                            curY,
+                            StageNavigation.CellCenter(ncx),
+                            StageNavigation.CellCenter(ncz),
+                            ns.Y
+                        ))
                         continue;
                     if (ns.OwnerIndex != curOwner
                         && !Nav.StepClear(
@@ -5154,7 +5162,15 @@ public sealed class NavigationDriver
                 {
                     if (ns.Blocked)
                         continue;
-                    if (fix64.Abs(ns.Y - curY) > 300)
+                    if (fix64.Abs(ns.Y - curY) > 300
+                        || Nav.ClimbsFace(
+                            StageNavigation.CellCenter(cur.Cx),
+                            StageNavigation.CellCenter(cur.Cz),
+                            curY,
+                            StageNavigation.CellCenter(ncx),
+                            StageNavigation.CellCenter(ncz),
+                            ns.Y
+                        ))
                         continue;
                     var nKey = new NodeKey(ncx, ncz, (int)(ns.Y / 50));
                     var stepLen = (dx != 0 && dz != 0) ? 141.4 : 100.0;
@@ -5537,6 +5553,7 @@ public sealed class NavigationDriver
         var steps = Math.Max(1, (int)(len / 100));
         var sideX = len > 1e-6 ? -dz / len : 0;
         var sideZ = len > 1e-6 ? dx / len : 0;
+        var (lastX, level, lastZ) = a;
 
         for (var s = 1; s < steps; s++)
         {
@@ -5556,22 +5573,25 @@ public sealed class NavigationDriver
             }
 
             var ok = false;
+            var nearest = level;
 
             foreach (var sup in supports)
             {
                 if (sup.Blocked || (avoidBumps && sup.Bumpy))
                     continue;
 
-                if (fix64.Abs(sup.Y - y) <= 600 && (!requireOwned || sup.OwnerIndex >= 0))
+                if (fix64.Abs(sup.Y - y) <= 600
+                    && (!requireOwned || sup.OwnerIndex >= 0)
+                    && (!ok || fix64.Abs(sup.Y - level) < fix64.Abs(nearest - level)))
                 {
                     ok = true;
-
-                    break;
+                    nearest = sup.Y;
                 }
             }
 
-            if (!ok)
+            if (!ok || Nav.ClimbsFace(lastX, lastZ, level, x, z, nearest))
                 return false;
+            (lastX, level, lastZ) = (x, nearest, z);
 
             if (clearance > 0.5 && len > 1e-6)
             {

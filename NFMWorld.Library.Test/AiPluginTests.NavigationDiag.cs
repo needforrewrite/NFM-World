@@ -462,7 +462,7 @@ public partial class AiPluginTests
         }
 
         Assert.IsTrue(credited >= 8 * grids.Length, $"Masheen did not ram opponents with intent: {credited} credited hits.");
-        Assert.IsTrue(aimed >= 8 * grids.Length, $"Masheen's hits were mostly incidental: {aimed}/{credited} aimed.");
+        Assert.IsTrue(aimed * 2 >= credited, $"Masheen's hits were mostly incidental: {aimed}/{credited} aimed.");
     }
 
     private static (int Credited, int Aimed) RunMasheenHunt(string[] models)

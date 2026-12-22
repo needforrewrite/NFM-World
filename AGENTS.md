@@ -680,8 +680,11 @@ from `PhysicsController.GameTick`. Two ship:
   the wall. Within 2500 units of a gate more than 60 degrees off course, `ArcIntoGate` skips aim points beside
   a wall instead of dropping its speed cap, or cars orbit the lane end at full throttle. Applying either rule
   more widely (earlier bends, 9000 units) cost several finishes. Moving route bends away from walls did not help.
+- **Ramp sides** — cells are 100 units wide, so the side of a banked ramp looks like a step of 125-300 between
+  neighbours, the same as a steep slope. `StageNavigation.ClimbsFace` samples such a climb every 25 units and
+  rejects it when no heights in between connect the two; both searches and route smoothing use it.
 - **Road loops** — cached routes can cut a long out-and-back between nearby roads over clear,
-  flat ground without skipping a checkpoint (cache format 7). A cut starts after a corner piece, never
+  flat ground without skipping a checkpoint (cache format 8). A cut starts after a corner piece, never
   across it. A ramp inside the loop is skipped only when the loop is over 60,000 units (a ramp recharges
   the car, which is worth a short detour) and the far end has only ground above it. The cut test probes
   without filling the cell cache: cached cells change how far later searches get per tick, which reshuffles

@@ -279,6 +279,49 @@ public sealed class StageNavigation
         return ok;
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(long, long, int, int), bool> _faceCache = new();
+    private long _faceCacheRevision = -1;
+
+    // Neighbouring cells can differ in height because of a slope or because of the side of a ramp. Only a slope has
+    // heights in between. Y grows downward; going down is always possible.
+    public bool ClimbsFace(fix64 x1, fix64 z1, fix64 y1, fix64 x2, fix64 z2, fix64 y2)
+    {
+        if (y1 - y2 <= 125)
+            return false;
+
+        if (_faceCacheRevision != Revision)
+        {
+            _faceCache.Clear();
+            _faceCacheRevision = Revision;
+        }
+
+        var key = (((long)(int)(x1 / 25) << 32) | (uint)(int)(z1 / 25), ((long)(int)(x2 / 25) << 32) | (uint)(int)(z2 / 25),
+            (int)(y1 / 50), (int)(y2 / 50));
+
+        if (_faceCache.TryGetValue(key, out var face))
+            return face;
+        var savedWork = WorkUnits;
+        var steps = Math.Max(4, (int)Math.Ceiling(RouteDist(x1, z1, x2, z2) / 25));
+        var y = y1;
+
+        for (var i = 1; i < steps; i++)
+        {
+            var highest = fix64.MaxValue;
+
+            foreach (var s in ProbeSupportsAt(x1 + (x2 - x1) * i / steps, z1 + (z2 - z1) * i / steps))
+                if (y - s.Y <= 100 && s.Y < highest)
+                    highest = s.Y;
+            if (highest < fix64.MaxValue)
+                y = highest;
+        }
+
+        face = y - y2 > 100;
+        _faceCache[key] = face;
+        WorkUnits = savedWork;
+
+        return face;
+    }
+
     public int OwnerIndexOf(StageObject? owner)
     {
         if (owner is null)
@@ -982,7 +1025,7 @@ public sealed class StageNavigation
     }
 
     // Bump when the support probe or gate-route build changes what a cache would contain.
-    private const int CacheFormat = 7;
+    private const int CacheFormat = 8;
 
     // Covers everything the map and the gate routes are derived from: piece placements, AI nodes, checkpoints and laps.
     private string CacheKey()
@@ -1708,6 +1751,8 @@ public sealed class StageNavigation
                     var drop = (double)(ns.Y - curY) > 300 && (double)(ns.Y - curY) <= 3000;
 
                     if (!drop && fix64.Abs(ns.Y - curY) > 300)
+                        continue;
+                    if (ClimbsFace(curX, curZ, curY, CellCenter(ncx), CellCenter(ncz), ns.Y))
                         continue;
                     if (!drop
                         && ns.OwnerIndex != curOwner
