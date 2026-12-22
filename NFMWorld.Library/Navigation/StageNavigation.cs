@@ -982,7 +982,7 @@ public sealed class StageNavigation
     }
 
     // Bump when the support probe or gate-route build changes what a cache would contain.
-    private const int CacheFormat = 5;
+    private const int CacheFormat = 6;
 
     // Covers everything the map and the gate routes are derived from: piece placements, AI nodes, checkpoints and laps.
     private string CacheKey()
@@ -1294,13 +1294,15 @@ public sealed class StageNavigation
         var start = nodes[walk[next - 1]].Position;
         var distance = 0.0;
         var best = next;
+        var jumped = false;
 
         for (var j = next; j < walk.Count - 1 && j < next + 24; j++)
         {
             var node = nodes[walk[j]];
 
-            if (IsJumpNode(node.Kind) || node.Kind == AiNodeKind.CheckPoint)
+            if (node.Kind == AiNodeKind.CheckPoint)
                 break;
+            jumped |= IsJumpNode(node.Kind);
             var prev = nodes[walk[j - 1]].Position;
             var end = node.Position;
             distance += RouteDist(prev.X, prev.Z, end.X, end.Z);
@@ -1311,11 +1313,24 @@ public sealed class StageNavigation
 
             if (direct is < 500 or > 8000 || direct * 4 > distance)
                 continue;
+
+            // Nodes under a deck sit at ground height, and past a ramp the road may be up there.
+            if (jumped && !OnlyGroundAt(end.X, end.Z))
+                continue;
             if (FlatCrossing(start.X, start.Z, end.X, end.Z, direct))
                 best = j;
         }
 
         return best;
+    }
+
+    private bool OnlyGroundAt(fix64 x, fix64 z)
+    {
+        foreach (var s in GetSupports(CellOf(x), CellOf(z)))
+            if (fix64.Abs(s.Y - World.Ground) > 100)
+                return false;
+
+        return true;
     }
 
     private bool FlatCrossing(fix64 x, fix64 z, fix64 endX, fix64 endZ, double length)

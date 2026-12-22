@@ -666,8 +666,18 @@ from `PhysicsController.GameTick`. Two ship:
   The gate search widens its corridor at bumps to reach smooth lanes; smoothing, runoff and rejoin
   checks avoid cutting back across them. A road node on a bump targets a smooth shoulder when
   available, and the next segment starts where the previous one ended.
+- **Recharging** — a racer short of power for a jump drives to a stunt ramp, up it, and re-plans after the
+  hop. The attempt ends early only once the car has reached the run-up (`_rechargeArrived`): a far ramp
+  facing the car already counts as "past the lip". `_wasteRampActive` must stay set while recharging, or
+  the car circles the start of the run-up and never takes the ramp.
+- **Climbs and walls** — a gate at the top of a drivable road (`_climbLength > 0`) is never approached by
+  a jump, and a car that falls off goes back to where the road leaves the ground (`ReturnsToClimb`).
+  Driving up to it has no route, so stuck detection checks `_climbing` as well. A car outside the stage
+  walls steers for the inside and holds one turn direction only while that is behind it. A non-wasting
+  bot on a stage with no checkpoints stays parked.
 - **Road loops** — cached routes can cut a long out-and-back between nearby roads over clear,
-  flat ground without skipping a ramp or checkpoint (cache format 5). The 4DV racing benchmark
+  flat ground without skipping a checkpoint (cache format 6). A ramp inside the loop is skipped too when
+  the far end has only ground above it. The 4DV racing benchmark
   allows 36,000 ticks for its two laps; `NFMW_BENCH_TICKS` still overrides the limit.
 - **Launch steering** — the wheel moves 2 degrees a press, and on a ramp face every swing back scrubs
   ~25 speed. The old launch steering chased errors of 0.25 degrees, alternating left/right each tick,

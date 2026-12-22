@@ -376,6 +376,7 @@ public sealed class NavigationDriver
     }
 
     private int _airborneTicks;
+    private bool _climbing;
 
     private NavigationDecision StepGround(
         IReadOnlyList<ClientSidePlayer> players,
@@ -404,7 +405,7 @@ public sealed class NavigationDriver
                 var rcx = (double)(car.Position.X - _wasteLipX);
                 var rcz = (double)(car.Position.Z - _wasteLipZ);
 
-                if (rcx * _wasteDirX + rcz * _wasteDirZ > -100)
+                if (_rechargeArrived && rcx * _wasteDirX + rcz * _wasteDirZ > -100)
                 {
                     _rechargeAirTicks++;
                 }
@@ -556,11 +557,20 @@ public sealed class NavigationDriver
             var pastLip = (double)(car.Position.X - _wasteLipX) * _wasteDirX
                           + (double)(car.Position.Z - _wasteLipZ) * _wasteDirZ;
 
+            // A ramp facing the car counts as crossed from the start; wait until the run-up begins.
+            if (!_rechargeArrived
+                && pastLip < 0
+                && DistXZ(car.Position.X, car.Position.Z, _wasteApproachX, _wasteApproachZ) < 2000)
+            {
+                _rechargeArrived = true;
+                _rechargeTicks = 0;
+            }
+
             if (car.TotalCheckpoint != _rechargeCheckpoint
-                || mad.Power >= 75
+                || mad.Power >= 90
                 || _rechargeAirTicks >= 8
-                || pastLip > car.MaxRadius
-                || ++_rechargeTicks > 900)
+                || _rechargeArrived && pastLip > car.MaxRadius
+                || ++_rechargeTicks > (_rechargeArrived ? 900 : 2400))
             {
                 _rechargeActive = _wasteRampActive = false;
                 _hasRoute = false;
@@ -609,9 +619,15 @@ public sealed class NavigationDriver
             );
         }
 
-        if (((_hasRoute && _status == NavigationStatus.Driving)
+        var climbing = _climbing;
+        _climbing = false;
+
+        if ((((_hasRoute || climbing) && _status == NavigationStatus.Driving)
              || (_status == NavigationStatus.ApproachingJump && !_jumpActive && Math.Abs((double)mad.Speed) < 50)
-             || (_unreachable && _unreachSince >= 0 && _tick - _unreachSince > (intent.Wasting ? 1800 : 120))
+             || (_unreachable
+                 && _unreachSince >= 0
+                 && (intent.Wasting || _stage.Checkpoints.Count > 0)
+                 && _tick - _unreachSince > (intent.Wasting ? 1800 : 120))
              || (_status
                  == NavigationStatus
                  .Building
@@ -899,19 +915,21 @@ public sealed class NavigationDriver
             var tzO = Math.Clamp((double)car.Position.Z, (double)Nav.MinZ + 3000, (double)Nav.MaxZ - 3000);
             var offO = AngleDiff(HeadingDeg(car), AimDegTo(car, (fix64)txO, (fix64)tzO));
 
-            if (!_contLatched)
+            // Keep turning one way only while the way back is behind the car.
+            if (!_contLatched || Math.Abs(offO) < 90)
             {
                 _contLatched = true;
                 _contLeft = offO > 0;
             }
 
+            var turn = Math.Abs(offO) > 5;
             _status = NavigationStatus.Recovering;
 
             return new NavigationDecision(
                 true,
                 false,
-                _contLeft,
-                !_contLeft,
+                turn && _contLeft,
+                turn && !_contLeft,
                 false,
                 NavigationStatus.Recovering,
                 false,
@@ -981,7 +999,11 @@ public sealed class NavigationDriver
                     && along < _climbLength + 1500
                     && Math.Abs(x * _climbZ - z * _climbX) < 2500
                     && (along > _climbFoot - 1500 || World.Ground - ApproxPosSpaceY(car) > 200))
+                {
+                    _climbing = true;
+
                     return LaneDrive(car, _goalX, _goalZ, _climbX, _climbZ, 145, NavigationStatus.Driving, _gateMissed, false);
+                }
             }
         }
 
@@ -1442,6 +1464,7 @@ public sealed class NavigationDriver
     }
 
     private int _rechargeTicks, _rechargeAirTicks, _rechargeCheckpoint;
+    private bool _rechargeArrived;
 
     private int _wallExitUntil, _wallExitGate, _slowSince;
     private fix64 _wallExitX, _wallExitZ;
@@ -1620,6 +1643,7 @@ public sealed class NavigationDriver
         _rechargeCheckpoint = car.TotalCheckpoint;
         _rechargeTicks = 0;
         _rechargeAirTicks = 0;
+        _rechargeArrived = false;
 
         if (!wasActive || fix64.Abs(oldAx - appX) > 1500 || fix64.Abs(oldAz - appZ) > 1500)
         {
@@ -2193,7 +2217,12 @@ public sealed class NavigationDriver
         decision = default;
         _leadCapActive = false;
 
-        if (_jumpCooldown > 0)
+        // A gate at the top of a road is driven up to; from the ground beside it, no jump reaches it.
+        if (_jumpCooldown > 0
+            || _goalKind == GoalKind.Gate
+            && _climbGate == _goalIndex
+            && _climbRevision == Nav.Revision
+            && _climbLength > 0)
             return false;
         LaunchCandidate bestLand = default;
         (fix64 X, fix64 Y, fix64 Z) bestLip = default;
@@ -2962,7 +2991,7 @@ public sealed class NavigationDriver
                 return SetGoal(kind, index, gx, gz, gy, car, target);
             }
         }
-        else if (_wasteRampActive)
+        else if (_wasteRampActive && !_rechargeActive)
         {
             _wasteRampActive = false;
             _wasteRampTicks = 0;
@@ -3049,7 +3078,32 @@ public sealed class NavigationDriver
             _gateMinDist = double.MaxValue;
         }
 
+        if (!intent.Wasting && ReturnsToClimb(car, gateIdx, gate.Position, out var startX, out var startZ))
+            return SetGoal(GoalKind.Point, -6, startX, startZ, ApproxPosSpaceY(car), car, "climb start");
+
         return SetGoal(kind, index, gx, gz, gy, car, target);
+    }
+
+    private bool _returning;
+
+    // A car that fell off the road up to a high gate has to go back to where that road leaves the ground.
+    private bool ReturnsToClimb(BackendCar car, int gateIndex, f64Vector3 gate, out fix64 startX, out fix64 startZ)
+    {
+        startX = startZ = default;
+
+        if (_climbGate != gateIndex || _climbRevision != Nav.Revision || _climbLength <= _climbFoot)
+            return _returning = false;
+        var back = Math.Min(_climbFoot + 3000, _climbLength);
+        startX = gate.X - (fix64)(_climbX * back);
+        startZ = gate.Z - (fix64)(_climbZ * back);
+        var along = (double)(gate.X - car.Position.X) * _climbX + (double)(gate.Z - car.Position.Z) * _climbZ;
+
+        if (_returning)
+            return _returning = DistXZ(car.Position.X, car.Position.Z, startX, startZ) > 2000;
+
+        return _returning = car.CarPhysics.Grounded
+                            && World.Ground - ApproxPosSpaceY(car) < 100
+                            && along < _climbFoot - 1500;
     }
 
     private bool SetGoal(GoalKind kind, int index, fix64 gx, fix64 gz, fix64 gy, BackendCar car, string target)
