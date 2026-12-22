@@ -677,8 +677,8 @@ from `PhysicsController.GameTick`. Two ship:
   a change of height. Below 75 power the shortcut radius is 3500 rather than 8000, except low-airs cars
   (`Airs < 0.5`) on raised-checkpoint stages and low-grip cars (`Grip <= 20`, top speed <= 285) on other
   stages, which keep 8000. A power-limited wide rejoin also rejects a shortcut longer than 3500 that points
-  strongly backward from the car's nose (`align < -0.3`) in the first half of the route, which otherwise sends
-  cars into a loop before the gate.
+  strongly backward from the car's nose (`align < -0.3`) in the first half of the route, or anywhere on the
+  route for grip-19-and-up cars, which otherwise sends cars into a loop before the gate.
 - **Bump surfaces** — `Bump` and `BumpySides` road boxes cost more to cross but remain traversable.
   The gate search widens its corridor at bumps to reach smooth lanes; smoothing, runoff and rejoin
   checks avoid cutting back across them. A road node on a bump targets a smooth shoulder when

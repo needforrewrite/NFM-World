@@ -4653,11 +4653,13 @@ public sealed class NavigationDriver
                     ? (dx * (double)nose.X + dz * (double)nose.Z) / (Math.Sqrt(dx * dx + dz * dz) * noseLen)
                     : 1;
 
+                var straightDist = Math.Sqrt(dx * dx + dz * dz);
+
                 if (car.CarPhysics.Power < 75
                     && wideRejoin
-                    && dx * dx + dz * dz > 3500.0 * 3500.0
+                    && straightDist > 3500.0
                     && align < -0.3
-                    && nearest * 2 < last)
+                    && (nearest * 2 < last || car.Stats.Grip >= (fix64)19))
                     continue;
 
                 if (!ClearRunoff(car.Position.X, car.Position.Z, point.X, point.Z, curSup.Y, car.MaxRadius))
