@@ -675,6 +675,11 @@ from `PhysicsController.GameTick`. Two ship:
   Driving up to it has no route, so stuck detection checks `_climbing` as well. A car outside the stage
   walls steers for the inside and holds one turn direction only while that is behind it. A non-wasting
   bot on a stage with no checkpoints stays parked.
+- **Wall ends before a gate** — on the last leg the driver steers for the bend first while a wall still
+  stands between the car and the gate (`BendStillAhead`); aiming at the gate pressed the car into the end of
+  the wall. Within 2500 units of a gate more than 60 degrees off course, `ArcIntoGate` skips aim points beside
+  a wall instead of dropping its speed cap, or cars orbit the lane end at full throttle. Applying either rule
+  more widely (earlier bends, 9000 units) cost several finishes. Moving route bends away from walls did not help.
 - **Road loops** — cached routes can cut a long out-and-back between nearby roads over clear,
   flat ground without skipping a checkpoint (cache format 7). A cut starts after a corner piece, never
   across it. A ramp inside the loop is skipped only when the loop is over 60,000 units (a ramp recharges

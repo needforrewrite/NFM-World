@@ -5315,6 +5315,25 @@ public sealed class NavigationDriver
         return true;
     }
 
+    // Progress can reach the last segment before the car has rounded the bend it starts at, with a wall in between.
+    private bool BendStillAhead(BackendCar car, (fix64 X, fix64 Y, fix64 Z) next)
+    {
+        if (_goalKind != GoalKind.Gate || _jumpActive || _progressSeg <= 0 || _progressSeg != _route.Count - 2)
+            return false;
+        var y = ApproxPosSpaceY(car);
+        var bend = _route[_progressSeg];
+
+        // A moving car already past the bend loses more by turning back for it.
+        if (fix64.Abs(car.CarPhysics.Speed) > 60
+            && Math.Abs(AngleDiff(CourseDeg(car), AimDegTo(car, bend.X, bend.Z))) > 90)
+            return false;
+
+        return fix64.Abs(bend.Y - y) <= 300
+               && DistXZ(car.Position.X, car.Position.Z, bend.X, bend.Z) is > 150 and < 3000
+               && BarrierBetween(car.Position.X, car.Position.Z, next.X, next.Z, y)
+               && !BarrierBetween(car.Position.X, car.Position.Z, bend.X, bend.Z, y);
+    }
+
     private bool TryAirStep(
         NodeKey cur,
         fix64 curY,
@@ -5723,6 +5742,10 @@ public sealed class NavigationDriver
         var grip = Math.Max(profile.LatAccelDisp, 0.05) * ArcGrip;
         var tightest = velocity * velocity / grip;
         double radius = 0, aimX = 0, aimZ = 0;
+        // Past a wall end the gate is off to the side, and any opening that is in reach has to do.
+        var hairpin = distance < 2500
+                      && _progressSeg >= _route.Count - 2
+                      && cx * (double)(_goalX - car.Position.X) + cz * (double)(_goalZ - car.Position.Z) < distance * 0.5;
 
         for (var i = 0; i < 7 && radius < tightest; i++)
         {
@@ -5733,15 +5756,19 @@ public sealed class NavigationDriver
             // d / (2 sin) = d^2 / (2 |cross|) for a unit course vector.
             var r = (dx * dx + dz * dz) / Math.Max(2 * Math.Abs(cx * dz - cz * dx), 1);
 
-            if (r <= radius)
+            if (r <= radius
+                || hairpin
+                && !ClearRunoff(car.Position.X, car.Position.Z, (fix64)gx, (fix64)gz, World.Ground, car.MaxRadius))
                 continue;
             radius = r;
             aimX = gx;
             aimZ = gz;
         }
 
-        if (radius > ArcStart * tightest
-            || !ClearRunoff(car.Position.X, car.Position.Z, (fix64)aimX, (fix64)aimZ, World.Ground, car.MaxRadius))
+        if (radius <= 0
+            || radius > ArcStart * tightest
+            || !hairpin
+            && !ClearRunoff(car.Position.X, car.Position.Z, (fix64)aimX, (fix64)aimZ, World.Ground, car.MaxRadius))
             return double.MaxValue;
         tx = (fix64)aimX;
         tz = (fix64)aimZ;
@@ -6186,6 +6213,7 @@ public sealed class NavigationDriver
         }
 
         _smoothBudget = 2000;
+        var rounding = false;
 
         if (!laneTargeted
             && !SegmentClear(
@@ -6197,11 +6225,15 @@ public sealed class NavigationDriver
             && !(look > 3500 && ClearRunoff(car.Position.X, car.Position.Z, tx, tz, ApproxPosSpaceY(car), car.MaxRadius)))
         {
             var np = _route[Math.Min(_progressSeg + 1, _route.Count - 1)];
+            rounding = BendStillAhead(car, np);
+            if (rounding)
+                np = _route[_progressSeg];
             tx = np.X;
             tz = np.Z;
         }
 
         var takingRamp = !laneTargeted
+                         && !rounding
                          && !_jumpActive
                          && !_recoverActive
                          && _goalKind == GoalKind.Gate
@@ -6213,6 +6245,7 @@ public sealed class NavigationDriver
 
         if (canRunWide
             && !takingRamp
+            && !rounding
             && !laneTargeted
             && _progressSeg < _route.Count - 2
             && absSpeed > 100
@@ -6255,6 +6288,7 @@ public sealed class NavigationDriver
         var avoidUrgent = false;
 
         if ((_goalKind == GoalKind.Gate || _goalKind == GoalKind.Hoop)
+            && !rounding
             && DistXZ(car.Position.X, car.Position.Z, _goalX, _goalZ) < 4000
             && !(Nav.TryGetSupportNear(car.Position.X, car.Position.Z, ApproxPosSpaceY(car), out var under)
                  && under.OwnerIndex < 0
@@ -6266,6 +6300,7 @@ public sealed class NavigationDriver
 
         if (_goalKind == GoalKind.Gate
             && !takingRamp
+            && !rounding
             && !laneTargeted
             && !_jumpActive
             && !_recoverActive
