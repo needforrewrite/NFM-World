@@ -4,6 +4,7 @@ using NFMWorldLibrary.Multiplayer.Packets.C2S;
 using NFMWorldLibrary.Multiplayer.Packets.S2C;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Multiplayer;
+using NFMWorldLibrary.Plugins;
 using NFMWorldLibrary.Util;
 
 namespace NFMWorldLibrary.Multiplayer;
@@ -40,7 +41,11 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
                 ClosesAtUnixMs = session.ClosesAtUnixMs,
                 RequiresInvite = session.RemovedAccounts.ContainsKey(accountId),
                 ReadyPlayers = [.. session.ReadyPlayers],
-                ReadyRevision = session.ReadyRevision
+                ReadyRevision = session.ReadyRevision,
+                GamemodeName = session.GamemodeInfo.Name,
+                MinPlayers = (byte)session.GamemodeInfo.MinPlayers,
+                Teams = (byte)session.GamemodeInfo.Teams,
+                SlotTeams = new Dictionary<byte, byte>(session.SlotTeams)
             })];
         }
     }
@@ -129,13 +134,15 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
     /// <param name="bots">
     /// Bots that reserve lobby slots alongside the creator.
     /// </param>
+    /// <param name="gamemodeInfo">Required for an archive gamemode, whose attributes the caller downloaded.</param>
     public GameSession? CreateSession(
         uint creatorclientIndex,
         string stageName,
         byte maxPlayers,
         string gamemode,
         Dictionary<string, string>? gamemodeParameters = null,
-        int bots = 0
+        int bots = 0,
+        GamemodeInfo? gamemodeInfo = null
     )
     {
         var creator = players.Get(creatorclientIndex);
@@ -143,14 +150,22 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         if (creator is null || !MultiplayerContentPolicy.IsAcceptedGamemode(gamemode))
             return null;
 
+        if (gamemodeInfo is null)
+        {
+            if (MultiplayerContentPolicy.IsCanonicalArchiveId(gamemode))
+                return null;
+
+            gamemodeInfo = GamemodeCatalog.StockInfo(gamemode);
+        }
+
         var parameters = gamemodeParameters is null ? new Dictionary<string, string>() : new(gamemodeParameters);
         var restriction = MultiplayerCarRestriction.Find(parameters.GetValueOrDefault(MultiplayerCarRestriction.RuleName));
 
         if (restriction is null)
             return null;
 
-        maxPlayers = (byte)Math.Clamp((int)maxPlayers, 2, MatchGameplayInfo.MaxPlayers);
-        var botCount = Math.Clamp(bots, 0, maxPlayers - 1);
+        maxPlayers = (byte)Math.Clamp((int)maxPlayers, Math.Max(2, gamemodeInfo.MinPlayers), MatchGameplayInfo.MaxPlayers);
+        var botCount = Math.Clamp(bots, 0, maxPlayers - gamemodeInfo.MinPlayers);
         var botCar = botCount > 0 ? restriction.PickBotCar() : MultiplayerContentPolicy.DefaultCar;
 
         if (botCar is null)
@@ -176,11 +191,15 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
                 StageName = stageName,
                 MaxPlayers = maxPlayers,
                 Gamemode = gamemode,
+                GamemodeInfo = gamemodeInfo,
                 GamemodeParameters = parameters,
                 Players = new ConcurrentDictionary<byte, Guid> { [0] = creator.Id },
                 BotCount = botCount,
                 Bots = SessionBots.Place([0], botCount, creator.Id, maxPlayers, botCar)
             };
+
+            foreach (var (slot, _) in session.AllSlots().ToArray())
+                AssignTeam(session, slot);
 
             creator.InSession = (0, session.Id);
 
@@ -242,6 +261,7 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
                 playerIndex++;
 
             target.Players[playerIndex] = player.Id;
+            AssignTeam(target, playerIndex);
             player.InSession = (playerIndex, target.Id);
             target.Invites.Remove(player.AccountId);
             target.RemovedAccounts.TryRemove(player.AccountId, out _);
@@ -298,6 +318,7 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         {
             session.Players.TryRemove(KeyValuePair.Create(current.PlayerIndex, player.Id));
             session.ReadyPlayers.Remove(player.Id);
+            session.SlotTeams.Remove(current.PlayerIndex);
             player.InSession = null;
         }
 
@@ -395,6 +416,7 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
             bots.Remove(bot.Key);
             session.Bots = bots;
             session.BotCount = bots.Count;
+            session.SlotTeams.Remove(bot.Key);
 
             return true;
         }
@@ -421,6 +443,50 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
             session.Invites[player.AccountId] = invite;
 
             return (invite.Id, session.CreatorName, invite.ExpiresAtUnixMs);
+        }
+    }
+
+    /// <summary>Puts a new slot on the smallest team. The caller holds <see cref="_lock"/>.</summary>
+    private static void AssignTeam(GameSession session, byte slot)
+    {
+        if (session.GamemodeInfo.Teams > 0)
+            session.SlotTeams[slot] = Enumerable.Range(1, session.GamemodeInfo.Teams)
+                .Select(team => (byte)team)
+                .MinBy(team => session.SlotTeams.Values.Count(other => other == team));
+    }
+
+    /// <summary>Players pick their own team; the host picks for the bots.</summary>
+    public bool SetTeam(uint clientIndex, uint sessionId, Guid playerId, byte team)
+    {
+        lock (_lock)
+        {
+            if (players.Get(clientIndex) is not { Banned: false } player
+                || player.InSession is not { } membership
+                || membership.SessionIndex != sessionId
+                || !_sessions.TryGetValue(sessionId, out var session)
+                || session.State != SessionState.NotStarted
+                || team < 1
+                || team > session.GamemodeInfo.Teams)
+                return false;
+
+            var slot = membership.PlayerIndex;
+
+            if (playerId != player.Id)
+            {
+                var bot = session.Bots.FirstOrDefault(entry => entry.Value.Id == playerId);
+
+                if (session.CreatorId != player.Id || playerId == Guid.Empty || bot.Value.Id != playerId)
+                    return false;
+
+                slot = bot.Key;
+            }
+
+            if (session.SlotTeams.GetValueOrDefault(slot) == team)
+                return false;
+
+            session.SlotTeams[slot] = team;
+
+            return true;
         }
     }
 
@@ -477,6 +543,7 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         lock (_lock)
         {
             if (OpenGameOwnedBy(clientIndex, sessionId) is not { } session
+                || session.Players.Count < session.GamemodeInfo.MinPlayers
                 || !session.Players.Values.All(session.ReadyPlayers.Contains))
                 return false;
 
@@ -710,7 +777,11 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
 
         public SessionState State { get; set; } = SessionState.NotStarted;
         public string Gamemode { get; set; } = DefaultGamemodes.PvP;
+        public required GamemodeInfo GamemodeInfo { get; init; }
         public Dictionary<string, string> GamemodeParameters { get; set; } = [];
+
+        /// <summary>Team by slot, humans and bots; empty in a gamemode without teams.</summary>
+        internal Dictionary<byte, byte> SlotTeams { get; } = [];
 
         /// <summary>Every occupied slot, humans and bots, in slot order.</summary>
         public IEnumerable<(byte Slot, Guid Id)> AllSlots()

@@ -30,7 +30,7 @@ public sealed class FreePlaySetupState
     public Signal<string> StageLabel { get; } = new("");
     public Signal<string> Gamemode { get; } = new(DefaultGamemodes.PvP);
     public Signal<IReadOnlyList<string>> Gamemodes { get; } =
-        new(MultiplayerContentPolicy.Gamemodes);
+        new([]);
 
     public Signal<IReadOnlyList<GamemodeConfigField>> Fields { get; } = new([]);
     public Signal<IReadOnlyDictionary<string, string>> Rules { get; } = new(new Dictionary<string, string>());
@@ -40,6 +40,8 @@ public sealed class FreePlaySetupState
     {
         StageName.Value = stageName;
         StageLabel.Value = stageLabel;
+        // Gamemodes that need other people are for the lobby.
+        Gamemodes.Value = [.. MultiplayerContentPolicy.Gamemodes.Where(id => GamemodeCatalog.SingleplayerRefusal(id) is null)];
         Visible.Value = true;
         SelectGamemode(DefaultGamemodes.PvP);
     }
@@ -48,6 +50,8 @@ public sealed class FreePlaySetupState
 
     public void SelectGamemode(string gamemode)
     {
+        if (!Gamemodes.Value.Contains(gamemode))
+            Gamemodes.Value = [.. Gamemodes.Value, gamemode];
         Gamemode.Value = gamemode;
         var fields = GamemodeCatalog.ConfigFields(gamemode)
             .Where(field => field.Name != MultiplayerCarRestriction.RuleName && field.Name != LagPredictionRule.RuleName)
@@ -75,7 +79,7 @@ public static class FreePlaySetupView
 {
     public const string BackButtonName = "Free play setup back";
     public const string StartButtonName = "Free play setup start";
-    public static Node Build(FreePlaySetupState state, Action start, Action back)
+    public static Node Build(FreePlaySetupState state, Action start, Action back, Action browse)
         => Sx.Show(
             () => state.Visible.Value,
             () => Sx.View(
@@ -142,6 +146,18 @@ public static class FreePlaySetupView
                                     index => state.SelectGamemode(state.Gamemodes.Value[index]),
                                     width: 320,
                                     name: "Free play gamemode"
+                                )
+                            ),
+                            Row(
+                                "",
+                                Sx.View(
+                                    style: () => Sx.Styles(flexDirection: FlexDirection.Row),
+                                    children: MenuButton.Create(
+                                        () => "MORE GAMEMODES",
+                                        browse,
+                                        size: ButtonSize.Sm,
+                                        name: () => "Free play more gamemodes"
+                                    )
                                 )
                             ),
                             Sx.For(

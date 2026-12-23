@@ -1567,6 +1567,9 @@ public class RaceOrchestrator : IDisposable
         if (RadpackReader.IsArchiveId(info.StageName) && !ContentCache.IsPrepared(info.StageName))
             throw new RaceRequestRefusedException($"Stage '{info.StageName}' has not been prepared.");
 
+        if (RadpackReader.IsArchiveId(info.Gamemode) && !ContentCache.IsPrepared(info.Gamemode))
+            throw new RaceRequestRefusedException($"Gamemode '{info.Gamemode}' has not been prepared.");
+
         if (!RadpackReader.IsArchiveId(info.StageName)
             && !VFS.FileExists($"data/stages/{info.StageName}.txt")
             && !VFS.FileExists($"data/stages/{info.StageName}.radpack"))

@@ -62,6 +62,17 @@ public partial struct S2C_LobbyState : IPacketServerToClient<S2C_LobbyState>
         [TightPackOrder(13)] public Guid[] ReadyPlayers { get; set; } = [];
         [TightPackOrder(14)] public uint ReadyRevision { get; set; }
 
+        /// <summary>The gamemode's own name, so a client can show an archive one it has not downloaded.</summary>
+        [TightPackOrder(15)]
+        public string GamemodeName { get; set; } = "";
+
+        [TightPackOrder(16)] public byte MinPlayers { get; set; } = 1;
+        [TightPackOrder(17)] public byte Teams { get; set; }
+
+        /// <summary>Team by slot, humans and bots; empty without teams.</summary>
+        [TightPackOrder(18)]
+        public IDictionary<byte, byte> SlotTeams { get; set; } = new Dictionary<byte, byte>();
+
         [TightPackIgnore] public int PlayerCount => Players.Count + Bots.Count;
 
         public GameSession()

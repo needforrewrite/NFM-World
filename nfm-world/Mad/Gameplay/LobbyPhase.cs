@@ -125,7 +125,9 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         ChangeCar: OpenCarPicker,
         CopyCar: id => CopyPlayerCar(id, colorsOnly: false),
         CopyColors: id => CopyPlayerCar(id, colorsOnly: true),
-        PreviewStage: OpenStagePreview
+        PreviewStage: OpenStagePreview,
+        SetTeam: OnSetTeam,
+        BrowseGamemodes: OnBrowseGamemodes
     );
 
     public override Node BuildUi() => BuildLobbyUi();
@@ -467,6 +469,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             _carsActive = false;
             CloseCarPicker();
             CloseStagePreview();
+            _gamemodePicker.Close();
             GameSparker.UiRenderer?.Notifications.Clear(this);
             _carCancellation.Cancel();
             _carCancellation.Dispose();
@@ -659,7 +662,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                     Id = c.Id,
                     OwnerId = c.OwnerId,
                     AccountId = c.AccountId,
-                    Muted = c.Muted
+                    Muted = c.Muted,
+                    Team = c.Team
                 }
             )
             .ToArray();
@@ -803,6 +807,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         bool isCreator
     )
     {
+        RequestGamemode(session);
+
         return new UiState.LobbySession(
             session.Id,
             session.CreatorName,
@@ -813,14 +819,16 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             isMember,
             isCreator,
             session.Gamemode,
-            GamemodeCatalog.DisplayName(session.Gamemode),
+            session.GamemodeName.Length > 0 ? session.GamemodeName : GamemodeCatalog.DisplayName(session.Gamemode),
             SessionSettings(session),
             SessionSlots(session, humans),
             LiveStandingsFor(session),
             FinalStandingsFor(session),
             session.ClosesAtUnixMs,
             session.RequiresInvite,
-            session.ReadyRevision
+            session.ReadyRevision,
+            session.MinPlayers,
+            session.Teams
         );
     }
 
@@ -922,6 +930,9 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         return settings;
     }
 
+    private static int TeamOf(S2C_LobbyState.GameSession session, byte slot)
+        => session.SlotTeams.TryGetValue(slot, out var team) ? team : 0;
+
     private IReadOnlyList<UiState.LobbySessionSlot> SessionSlots(
         S2C_LobbyState.GameSession session,
         IReadOnlyDictionary<Guid, ServerSidePlayerInfo> humans
@@ -962,7 +973,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                         IsEmpty: false,
                         IsSelf: playerId == _player.Id,
                         PlayerId: playerId,
-                        IsReady: session.ReadyPlayers.Contains(playerId)
+                        IsReady: session.ReadyPlayers.Contains(playerId),
+                        Team: TeamOf(session, slot)
                     )
                 );
 
@@ -981,7 +993,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                         IsBot: true,
                         IsEmpty: false,
                         IsSelf: false,
-                        PlayerId: bot.Id
+                        PlayerId: bot.Id,
+                        Team: TeamOf(session, slot)
                     )
                 );
 
@@ -1100,6 +1113,10 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         Lobby.ViewedSessionId.Value = id;
         Lobby.Page.Value = UiState.LobbyPage.Match;
         ApplyLiveState(id);
+
+        foreach (var session in _activeSessions)
+            if (session.Id == id)
+                RequestGamemode(session);
     }
 
     /// <summary>
@@ -1255,7 +1272,9 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             }
         );
         _awaitingCreatedSession = true;
-        _createdSessionDeadline = System.Environment.TickCount64 + 10_000;
+        _createdSessionDeadline = System.Environment.TickCount64
+                                  // The lobby downloads an Archive gamemode first.
+                                  + (RadpackReader.IsArchiveId(Lobby.SelectedGamemode.Value) ? 45_000 : 10_000);
         SetStatus("Creating game...");
         CancelStageSearch();
         Lobby.CreateStages.Busy.Value = false;
@@ -1533,6 +1552,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         if (!MultiplayerContentPolicy.IsAcceptedGamemode(id))
             return;
         Lobby.SelectedGamemode.Value = id;
+        Lobby.MaxPlayers.Value = Math.Max(Lobby.MaxPlayers.Value, GamemodeCatalog.Info(id)?.MinPlayers ?? 1);
 
         // Read the plugin's schema once, here, and publish a copy: the view must never load it.
         IReadOnlyList<GamemodeConfigField> fields;

@@ -334,14 +334,17 @@ public static class UiState
         IReadOnlyList<LobbyStanding> FinalStandings,
         long ClosesAtUnixMs,
         bool RequiresInvite = false,
-        uint ReadyRevision = 0
+        uint ReadyRevision = 0,
+        int MinPlayers = 1,
+        int Teams = 0
     )
     {
         public int EmptySlots => Math.Max(0, MaxPlayers - PlayerCount);
         public bool CanManage => IsCreator && IsMember && State == SessionState.NotStarted;
         public bool IsSelfReady => Slots.Any(slot => slot.IsSelf && slot.IsReady);
         public int UnreadyPlayers => Slots.Count(slot => !slot.IsEmpty && !slot.IsBot && !slot.IsReady);
-        public bool CanStart => CanManage && UnreadyPlayers == 0;
+        public int MissingPlayers => Math.Max(0, MinPlayers - Slots.Count(slot => !slot.IsEmpty && !slot.IsBot));
+        public bool CanStart => CanManage && UnreadyPlayers == 0 && MissingPlayers == 0;
     }
 
     /// <summary>One row of the match lobby's live or final order.</summary>
@@ -379,7 +382,8 @@ public static class UiState
         bool IsEmpty,
         bool IsSelf,
         Guid PlayerId = default,
-        bool IsReady = false
+        bool IsReady = false,
+        int Team = 0
     );
 
     /// <summary>

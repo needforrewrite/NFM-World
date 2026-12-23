@@ -4,6 +4,7 @@ using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Cosmetics;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Multiplayer.Archive;
+using NFMWorldLibrary.Plugins;
 using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Util;
 using NFMWorldLibrary.Multiplayer.HttpMessages;
@@ -276,6 +277,10 @@ public class GameOrchestrator
         // to rate, and posting it would record a played match that was never played.
 
         if (results.Standings.Length == 0)
+            return false;
+
+        // A community gamemode decides its own result, so it must not earn ratings, items or achievements.
+        if (MultiplayerContentPolicy.IsCanonicalArchiveId(pending.Info.Gamemode))
             return false;
 
         var players = new List<ResultPlayer>();
@@ -777,7 +782,7 @@ public class GameOrchestrator
                 break;
 
             case C2S_CreateSession create:
-                HandleCreateSession(e.ClientIndex, create);
+                _ = HandleCreateSessionAsync(e.ClientIndex, create);
 
                 break;
 
@@ -835,6 +840,13 @@ public class GameOrchestrator
                         QueueArchiveRefresh();
                     _chat.SendSystemToSession(rule.SessionId, "The host changed the game rules. Please ready up again.");
                 }
+
+                break;
+
+            case C2S_SetTeam setTeam:
+
+                if (_sessions.SetTeam(e.ClientIndex, setTeam.SessionId, setTeam.PlayerId, setTeam.Team))
+                    _broadcaster.BroadcastToAll();
 
                 break;
 
@@ -1064,7 +1076,36 @@ public class GameOrchestrator
             QueueArchiveRefresh();
     }
 
-    private void HandleCreateSession(uint clientId, C2S_CreateSession create)
+    /// <summary>An archive gamemode's attributes, read without running it. Null means it was refused.</summary>
+    private async Task<GamemodeInfo?> ReadArchiveGamemodeAsync(uint clientId, string gamemode)
+    {
+        if (_archive is null)
+        {
+            SendGameLobbyNotice(clientId, "This server cannot use Archive gamemodes.");
+
+            return null;
+        }
+
+        try
+        {
+            using var content = new ArchiveContentClient(_archive.BaseUrl);
+
+            return await GamemodeCatalog.DownloadInfoAsync(content, gamemode, CancellationToken.None);
+        }
+        catch (InvalidDataException ex)
+        {
+            SendGameLobbyNotice(clientId, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            Logging.Warning($"[Lobby] Could not read gamemode {gamemode}: {ex.Message}");
+            SendGameLobbyNotice(clientId, "The gamemode could not be downloaded from the Archive.");
+        }
+
+        return null;
+    }
+
+    private async Task HandleCreateSessionAsync(uint clientId, C2S_CreateSession create)
     {
         var player = _players.Get(clientId);
 
@@ -1078,13 +1119,28 @@ public class GameOrchestrator
             return;
         }
 
+        GamemodeInfo? gamemode = null;
+
+        if (MultiplayerContentPolicy.IsCanonicalArchiveId(create.GameMode))
+        {
+            gamemode = await ReadArchiveGamemodeAsync(clientId, create.GameMode);
+
+            // The connection may have gone, or started something else, during the download.
+            if (gamemode is null
+                || !ReferenceEquals(_players.Get(clientId), player)
+                || player.Banned
+                || player.IsInGame)
+                return;
+        }
+
         var session = _sessions.CreateSession(
             clientId,
             create.StageName,
             (byte)Math.Clamp(create.MaxPlayers, 2, MatchGameplayInfo.MaxPlayers),
             create.GameMode,
             create.GameModeParameters,
-            Math.Clamp(create.Bots, 0, MatchGameplayInfo.MaxPlayers - 1)
+            Math.Clamp(create.Bots, 0, MatchGameplayInfo.MaxPlayers - 1),
+            gamemode
         );
 
         if (session is null)
@@ -1759,14 +1815,15 @@ public class GameOrchestrator
                 Cosmetics = p.Cosmetics,
                 AccountId = p.AccountId,
                 Banned = p.Banned,
-                Muted = p.Muted
+                Muted = p.Muted,
+                Team = session.SlotTeams.GetValueOrDefault(index)
             };
         }
 
         // Bots occupy real slots in the match, so they are in the roster the clients build -
         // but they have no connection, so they get no join token and are sent nothing.
         foreach (var (index, bot) in session.Bots)
-            playerInfos[index] = bot;
+            playerInfos[index] = bot with { Team = session.SlotTeams.GetValueOrDefault(index) };
 
         var matchInfo = new MatchGameplayInfo
         {
@@ -1934,13 +1991,14 @@ public class GameOrchestrator
             });
         }
 
-        // The game master builds only the stage; cars are the clients' problem.
+        // The game master builds only the stage and the gamemode; cars are the clients' problem.
         var gmTask = _gmClient.PrepareContentAsync(
             preparation.GameMaster,
             new Lobby2RaceServer_PrepareContent
             {
                 MatchKey = preparation.MatchKey,
-                Content = preparation.Content.Where(item => item.Kind == (byte)AssetKind.Stage).ToArray()
+                Content = preparation.Content
+                    .Where(item => item.Kind is (byte)AssetKind.Stage or (byte)AssetKind.Gamemode).ToArray()
             }
         );
 

@@ -16,8 +16,8 @@ using SignalsDotnet;
 
 namespace NFMWorld.UI.Components;
 
-/// <summary>Picks a stage, car, AI or gamemode for a campaign, installed or from the Archive.</summary>
-internal sealed class CampaignContentPicker
+/// <summary>Picks a stage, car, AI or gamemode, installed or from the Archive.</summary>
+internal sealed class ContentPicker
 {
     private sealed record Choice(string Id, string Label, string Detail);
 
@@ -27,6 +27,7 @@ internal sealed class CampaignContentPicker
     private readonly Signal<IReadOnlyList<Choice>> _choices = new([]);
     private readonly Signal<string> _status = new("");
     private Action<string, string>? _picked;
+    private Func<string, string?>? _refuse;
     private int _generation;
     private bool _busy;
 
@@ -35,9 +36,19 @@ internal sealed class CampaignContentPicker
     /// <summary>True while the list offers this car, so its picture is worth rendering.</summary>
     public bool ShowsCar(string id) => _kind.Value == AssetKind.Car && _choices.Value.Any(choice => choice.Id == id);
 
-    public void Open(AssetKind kind, Action<string, string> picked, bool archive = false)
+    /// <param name="refuse">
+    /// Why an id cannot be used, or null when it can. Refused installed content is not listed; archive content is
+    /// only known once it is downloaded, so its reason is shown.
+    /// </param>
+    public void Open(
+        AssetKind kind,
+        Action<string, string> picked,
+        bool archive = false,
+        Func<string, string?>? refuse = null
+    )
     {
         _picked = picked;
+        _refuse = refuse;
         _query.Value = "";
         _busy = false;
         _kind.Value = kind;
@@ -126,7 +137,7 @@ internal sealed class CampaignContentPicker
             style: () => Sx.Styles(width: 520)
         ),
         name: () => "Content picker",
-        style: () => Sx.Styles(zIndex: 40)
+        style: () => Sx.Styles(zIndex: 1100)
     );
 
     private Choice[] Visible()
@@ -188,7 +199,7 @@ internal sealed class CampaignContentPicker
         if (archive)
             _ = SearchAsync(kind);
         else
-            _choices.Value = Installed(kind);
+            _choices.Value = [.. Installed(kind).Where(choice => _refuse?.Invoke(choice.Id) is null)];
     }
 
     private static Choice[] Installed(AssetKind kind) => kind switch
@@ -272,6 +283,13 @@ internal sealed class CampaignContentPicker
             if (!result.Ok)
             {
                 _status.Value = result.Error ?? "Could not download the asset.";
+
+                return;
+            }
+
+            if (_refuse?.Invoke(choice.Id) is { } reason)
+            {
+                _status.Value = reason;
 
                 return;
             }

@@ -81,22 +81,30 @@ public static class MultiplayerContentPolicy
 
     public static bool IsAcceptedStage(string? id) => IsCanonicalArchiveId(id) || IsStockStage(id);
 
-    public static bool IsAcceptedGamemode(string? id) => id is not null && Gamemodes.Contains(id, StringComparer.Ordinal);
+    public static bool IsAcceptedGamemode(string? id) => IsCanonicalArchiveId(id)
+                                                         || id is not null
+                                                         && Gamemodes.Contains(
+                                                             id,
+                                                             StringComparer.Ordinal
+                                                         );
 
     /// <summary>Keeps a usable car when a client sends one that cannot be raced.</summary>
     public static string CoerceCar(string? id) => IsAcceptedCar(id) ? Normalize(id!) : DefaultCar;
 
     /// <summary>
     /// The canonical archive assets every participant has to hold before the race can load: the
-    /// stage and each distinct car. Shipped ids need no preparation; they are already on disk.
+    /// stage, the gamemode and each distinct car. Shipped ids need no preparation; they are already on disk.
     /// </summary>
     public static PreparedContent[] RequiredArchiveContent(MatchGameplayInfo info)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var required = new List<PreparedContent>(info.Players.Count + 1);
+        var required = new List<PreparedContent>(info.Players.Count + 2);
 
         if (IsCanonicalArchiveId(info.StageName) && seen.Add(info.StageName))
             required.Add(new PreparedContent { Id = info.StageName, Kind = (byte)AssetKind.Stage });
+
+        if (IsCanonicalArchiveId(info.Gamemode) && seen.Add(info.Gamemode))
+            required.Add(new PreparedContent { Id = info.Gamemode, Kind = (byte)AssetKind.Gamemode });
 
         foreach (var player in info.Players.Values)
         {

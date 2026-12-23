@@ -36,6 +36,7 @@ public partial class LobbyPhase
     private Node BuildLobbyUi() => Sx.View(
         style: () => Sx.Styles(position: Position.Absolute, left: 0, top: 0, right: 0, bottom: 0),
         children: [UI.Routes.LobbyView.Build(Actions, BuildStagePreview()),
+            _gamemodePicker.Build(),
             Sx.Show(
                 () => _showCarPicker.Value,
                 () => Sx.View(
@@ -57,6 +58,8 @@ public partial class LobbyPhase
     {
         if (!imguiWantsKeyboard && key == Key.Escape && _stagePreview.Value is not null)
             CloseStagePreview();
+        else if (!imguiWantsKeyboard && key == Key.Escape && _gamemodePicker.IsOpen)
+            _gamemodePicker.Close();
         else
             _carPicker?.KeyPressed(key, imguiWantsKeyboard, keys);
     }

@@ -71,4 +71,8 @@ public partial struct ServerSidePlayerInfo
     /// <summary>Staff level for roster display; <see cref="UserRole.User"/> for everyone else.</summary>
     [TightPackOrder(11), PluginVisible]
     public UserRole Role { get; set; }
+
+    /// <summary>1 up to the gamemode's <c>Teams</c>, or 0 in a gamemode without teams.</summary>
+    [TightPackOrder(13), PluginVisible]
+    public byte Team { get; set; }
 }

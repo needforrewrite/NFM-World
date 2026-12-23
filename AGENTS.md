@@ -390,6 +390,18 @@ Deathmatch uses its configured delay.
   (+1 checkpoint exactly, corroborated against the relayed position), `BuildStandings` (winner, then running
   cars by position, then DNFs newest-death first) and `RaceProgress.TrackWasted`. PvP's server gamemode and the
   Rocket one both sit on these; keep new gamemodes on them rather than re-deriving the rules.
+- **Minimum players and teams** — `[assembly: Gamemode(MinPlayers = …, Teams = …)]`, read by `GamemodeInfo.Read`
+  from assembly metadata without loading the plugin, so the lobby server can do it for an untrusted upload.
+  `MinPlayers` counts people, not bots; above one the mode is refused in singleplayer
+  (`GamemodeCatalog.SingleplayerRefusal`) and the lobby will not start short of it. With `Teams` (2–4) the lobby
+  puts each new slot on the smallest team (`SessionManager.SlotTeams`), players change theirs with `C2S_SetTeam` and
+  the host moves bots; the gamemode reads `Team` (1-based) on both player infos. `LocalRaceHost` deals the
+  singleplayer roster round. A shipped mode that declares either must also be told to `GamemodeCatalog.StockInfo`,
+  because the lobby has no plugin files; `GamemodeTeamsTests` fails otherwise.
+- **Archive gamemodes** — an `archive/<sha256>` id works in free play, campaigns and the lobby (`ContentPicker`).
+  The lobby downloads it to read its attributes, and the race preparation sends it to every member and the game
+  master, where it runs in the race worker. The lobby reports no result to the archive for one, since a community
+  mode decides its own winner: no rating, drops or achievements.
 - **Generic car inputs** — `Control.GamemodeActions` holds ten held booleans (`GamemodeAction(0..9)` /
   `SetGamemodeAction`), written each tick by `RaceInputController` from the "Gamemode Action 1..10" bindings
   and relayed through `CarFrame.TheBitFlags` bits 17–26 (indexed `TheBitFlags[i]`), so remote cars press what
@@ -501,7 +513,7 @@ coverage is `CarPhysicsArcadeHookTests` and `RocketArcadeBehaviourTests`.
   per instance before the first rewrite, so changing or resetting an override restores them. The preview's
   `CarVisual` copied its polys at construction, so a live paint change copies the colours into that mesh and rebuilds
   it. Overrides persist in `data/cfg/car-colors.json`.
-- The lobby offers PvP and Rocket League through `MultiplayerContentPolicy.Gamemodes`; config controls follow the
+- The lobby offers the shipped modes in `MultiplayerContentPolicy.Gamemodes` plus any archive gamemode; config controls follow the
   selected mode. **Time Trial is deliberately absent**: it is singleplayer-only and competes through archive leaders,
   not a hosted race. The `nfmm/timetrial` server gamemode exists only for the archive validator's simulation.
   Real remote racers in PvP remain roster players, not `IsFake` replay ghosts; they are drawn translucent and driven

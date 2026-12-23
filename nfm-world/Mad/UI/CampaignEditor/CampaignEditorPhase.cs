@@ -26,7 +26,7 @@ public sealed partial class CampaignEditorPhase : BasePhase
         Ai
     }
 
-    private readonly CampaignContentPicker _picker = new();
+    private readonly ContentPicker _picker = new();
     private readonly ArchivePublishDialog _publishDialog = new();
 
     // Bumped when the form has to be rebuilt; typing does not rebuild it.

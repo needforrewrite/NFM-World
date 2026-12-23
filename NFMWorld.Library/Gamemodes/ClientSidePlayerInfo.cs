@@ -47,6 +47,10 @@ public partial class ClientSidePlayerInfo
     /// <summary>Overrides the AI the gamemode would attach to this bot.</summary>
     public AiSpec? Ai { get; init; }
 
+    /// <summary>1 up to the gamemode's <c>Teams</c>, or 0 in a gamemode without teams.</summary>
+    [PluginVisible]
+    public int Team { get; set; }
+
     public int AccountId { get; init; }
 
     public bool Muted { get; init; }

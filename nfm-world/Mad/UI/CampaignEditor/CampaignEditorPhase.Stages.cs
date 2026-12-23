@@ -484,7 +484,11 @@ public sealed partial class CampaignEditorPhase
                     Value(Shorten(GamemodeCatalog.DisplayName(stage.Gamemode))),
                     Command(
                         "CHANGE",
-                        () => _picker.Open(AssetKind.Gamemode, (id, _) => ChangeGamemode(id)),
+                        () => _picker.Open(
+                            AssetKind.Gamemode,
+                            (id, _) => ChangeGamemode(id),
+                            refuse: GamemodeCatalog.SingleplayerRefusal
+                        ),
                         "Campaign change gamemode"
                     )
                 ),

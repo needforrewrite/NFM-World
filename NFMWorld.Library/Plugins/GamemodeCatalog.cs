@@ -1,5 +1,8 @@
-﻿using NFMWorldLibrary.Gamemodes.DotNet;
+﻿using System.Collections.Concurrent;
+using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Gamemodes.DotNet;
 using NFMWorldLibrary.Multiplayer;
+using NFMWorldLibrary.Radpack;
 
 namespace NFMWorldLibrary.Plugins;
 
@@ -38,8 +41,80 @@ public static class GamemodeCatalog
         DefaultGamemodes.Deathmatch => "Deathmatch",
         DefaultGamemodes.TimeTrial => "Time Trial",
         DefaultGamemodes.Rocket => "Rocket Madness",
+        _ when RadpackReader.IsArchiveId(id) => Info(id)?.Name ?? "Archive gamemode",
         _ => id
     };
+
+    // Shipped and archive gamemodes do not change while the game runs; a local one may be rebuilt.
+    private static readonly ConcurrentDictionary<string, GamemodeInfo> KnownInfo = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Name, minimum players and teams of a shipped gamemode, for a server that has no plugin files.
+    /// </summary>
+    public static GamemodeInfo StockInfo(string id) => new(DisplayName(id));
+
+    /// <summary>What an installed or already downloaded gamemode declares; null when it is neither.</summary>
+    public static GamemodeInfo? Info(string id)
+    {
+        if (KnownInfo.TryGetValue(id, out var known))
+            return known;
+
+        var archive = RadpackReader.IsArchiveId(id);
+        var path = PluginPaths.For("gamemodes", id, "gamemode.dll");
+        var package = PluginPaths.PackageFor("gamemodes", id, "gamemode.radpack");
+        byte[]? assembly = null;
+
+        try
+        {
+            if (!archive && VFS.FileExists(path))
+                assembly = VFS.ReadAllBytes(path);
+            else if (archive ? ContentCache.IsPrepared(id) : VFS.FileExists(package))
+                assembly = (RadpackReader.Read(package, RadpackType.GamemodePackage) as RadpackGamemode)?.Assembly;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException)
+        {
+            Logging.Warning($"Could not read gamemode {id}: {ex.Message}");
+        }
+
+        var info = assembly is null ? null : GamemodeInfo.Read(assembly);
+        if (info is not null && MultiplayerContentPolicy.IsAcceptedGamemode(id))
+            KnownInfo[id] = info;
+
+        return info;
+    }
+
+    /// <summary>Why a gamemode cannot be played alone, or null when it can.</summary>
+    public static string? SingleplayerRefusal(string id)
+        => Info(id) is { MinPlayers: > 1 } info
+            ? $"{info.Name} needs at least {info.MinPlayers} players, so it can only be played online."
+            : null;
+
+    /// <summary>
+    /// Reads an archive gamemode's attributes without installing it. Throws
+    /// <see cref="InvalidDataException"/> with a reason the player can read.
+    /// </summary>
+    public static async Task<GamemodeInfo> DownloadInfoAsync(ArchiveContentClient client, string id, CancellationToken ct)
+    {
+        if (KnownInfo.TryGetValue(id, out var known))
+            return known;
+
+        var hash = id[RadpackReader.ArchivePrefix.Length..];
+
+        if (await client.MetadataAsync(hash, ct) is not { Eligible: true })
+            throw new InvalidDataException("That gamemode is not publicly available on the Archive.");
+
+        var bytes = await client.DownloadAsync(hash, RadpackLimits.MaxCompressedBytes, ct);
+        var package = RadpackReader.Read(
+            bytes,
+            id,
+            RadpackType.GamemodePackage,
+            RadpackLimits.MaxCompressedBytes,
+            RadpackLimits.MaxDecompressedBytes
+        ) as RadpackGamemode;
+        var info = package is null ? null : GamemodeInfo.Read(package.Assembly);
+
+        return KnownInfo[id] = info ?? throw new InvalidDataException("That upload is not a gamemode.");
+    }
 
     /// <summary>
     /// Loads <paramref name="gamemodeId"/> to read its config schema. Returns an empty list if

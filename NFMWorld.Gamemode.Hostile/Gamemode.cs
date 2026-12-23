@@ -9,7 +9,12 @@ using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.DotNet;
 
-[assembly: Gamemode(Name = "Hostile", Description = "Attempts everything the sandbox should stop.")]
+[assembly: Gamemode(
+    Name = "Hostile",
+    Description = "Attempts everything the sandbox should stop.",
+    MinPlayers = 3,
+    Teams = 9
+)]
 
 namespace NFMWorld.Gamemode.Hostile;
 

@@ -81,6 +81,7 @@ public partial class WorldGame
             "lobby-room" => new FixturePhase(LobbyRoomFixture),
             "race-chat" => new FixturePhase(RaceChatFixture),
             "lobby-match" => new FixturePhase(() => LobbyMatchFixture()),
+            "lobby-match-teams" => new FixturePhase(() => LobbyMatchFixture(teams: 4)),
             "lobby-match-live" => new FixturePhase(() => LobbyMatchFixture(2)),
             "lobby-match-finished" => new FixturePhase(() => LobbyMatchFixture(3)),
             "main-menu" => new FixturePhase(() => MainMenuFixture(
@@ -1168,7 +1169,9 @@ public partial class WorldGame
                 ChangeCar: () => { },
                 CopyCar: _ => { },
                 CopyColors: _ => { },
-                PreviewStage: _ => { }
+                PreviewStage: _ => { },
+                SetTeam: (_, _, _) => { },
+                BrowseGamemodes: () => { }
             )
         );
     }
@@ -1206,9 +1209,27 @@ public partial class WorldGame
         return RaceChatView.Build(chat, () => false, _ => { }, () => { });
     }
 
-    private static Node LobbyMatchFixture(uint? sessionId = null)
+    private static Node LobbyMatchFixture(uint? sessionId = null, int teams = 0)
     {
         var lobby = SeedLobbyRoom();
+        if (teams > 0)
+            lobby.Sessions.Value =
+            [
+                .. lobby.Sessions.Value.Select(session => session with
+                {
+                    GamemodeLabel = "Team Fixture",
+                    Teams = teams,
+                    MinPlayers = 3,
+                    Slots =
+                    [
+                        .. session.Slots.Select(slot => slot.IsEmpty ? slot : slot with
+                        {
+                            Team = slot.Slot % teams + 1,
+                            PlayerId = slot.PlayerId == Guid.Empty ? Guid.NewGuid() : slot.PlayerId
+                        })
+                    ]
+                })
+            ];
         var session = sessionId is { } id
             ? lobby.Sessions.Value.First(candidate => candidate.Id == id)
             : lobby.Sessions.Value[0];
@@ -1588,7 +1609,17 @@ public partial class WorldGame
             ChangeCar: () => { },
             CopyCar: _ => { },
             CopyColors: _ => { },
-            PreviewStage: _ => { }
+            PreviewStage: _ => { },
+            SetTeam: (id, playerId, team) => lobby.Sessions.Value =
+            [
+                .. lobby.Sessions.Value.Select(session => session.Id == id
+                    ? session with
+                    {
+                        Slots = [.. session.Slots.Select(slot => slot.PlayerId == playerId ? slot with { Team = team } : slot)]
+                    }
+                    : session)
+            ],
+            BrowseGamemodes: () => { }
         );
 
     /// <summary>

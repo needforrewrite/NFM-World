@@ -27,6 +27,9 @@ public abstract class BaseGamemodeFactory
 
     public abstract bool HasServerGamemode { get; }
 
+    /// <summary>How many teams the gamemode divides its players into, or zero.</summary>
+    public virtual int Teams => 0;
+
     /// <summary>
     /// The config this factory was created with, or null if it was created without one.
     /// </summary>
