@@ -107,13 +107,15 @@ public class CosmeticInventoryTests
     private static async Task<InventoryResponse> InventoryAsync(Player player)
         => (await player.Client.GetFromJsonAsync("/inventory", InventoryJsonContext.Default.InventoryResponse))!;
 
-    /// <summary>Leaves one item in the drop pool and returns its id.</summary>
+    /// <summary>Leaves one item to be had from a race and returns its id.</summary>
     private static Task<int> OnlyDropAsync(ArchiveAppFactory factory) => WithDb(
         factory,
         async db =>
         {
             var id = await db.CosmeticItems.Where(i => i.SeedKey == "coat:flake").Select(i => i.Id).SingleAsync();
-            await db.CosmeticItems.Where(i => i.Source == CosmeticSource.Drop && i.Id != id)
+            await db.CosmeticItems.Where(
+                i => (i.Source == CosmeticSource.Drop || i.Source == CosmeticSource.Achievement) && i.Id != id
+            )
             .ExecuteUpdateAsync(s => s.SetProperty(i => i.Enabled, false));
 
             return id;
@@ -192,20 +194,22 @@ public class CosmeticInventoryTests
         var bob = await RegisterAsync(factory, "bobby");
 
         await ReportAsync(factory, "a", alice.Id, bob.Id, eligible: false, winnerKills: 49);
-        Assert.IsEmpty((await InventoryAsync(alice)).Items);
+        Assert.DoesNotContain("Cold Fire", (await InventoryAsync(alice)).Items.Select(i => i.Name));
 
         await ReportAsync(factory, "b", alice.Id, bob.Id, eligible: false, winnerKills: 1);
         var inventory = await InventoryAsync(alice);
-        var item = inventory.Items.Single();
-        Assert.AreEqual("Cold Fire", item.Name);
-        Assert.AreEqual(new OwnedItemInfo(item.Id, "Achievement (Cars wasted: 50)", true), inventory.Owned!.Single());
+        var item = inventory.Items.Single(i => i.Name == "Cold Fire");
+        Assert.AreEqual(
+            new OwnedItemInfo(item.Id, "Scrapper (Cars wasted: 50)", true),
+            inventory.Owned!.Single(owned => owned.Id == item.Id)
+        );
 
         // Another account cannot clear it.
         foreach (var (player, stillNew) in new[] { (bob, true), (alice, false) })
         {
             var seen = await player.Client.PostAsJsonAsync("/inventory/seen", new SeenItemsRequest([item.Id]));
             Assert.AreEqual(HttpStatusCode.NoContent, seen.StatusCode);
-            Assert.AreEqual(stillNew, (await InventoryAsync(alice)).Owned!.Single().New);
+            Assert.AreEqual(stillNew, (await InventoryAsync(alice)).Owned!.Single(owned => owned.Id == item.Id).New);
         }
     }
 
@@ -226,8 +230,8 @@ public class CosmeticInventoryTests
         Assert.IsTrue(mine["Cold Fire"].Owned);
         Assert.AreEqual(50, mine["Cold Fire"].Progress);
         Assert.AreEqual(60, mine["Toxic Fire"].Progress);
-        Assert.AreEqual(250, mine["Toxic Fire"].Threshold);
-        Assert.AreEqual("Cars wasted: 250", mine["Toxic Fire"].Goal);
+        Assert.AreEqual(500, mine["Toxic Fire"].Threshold);
+        Assert.AreEqual("Cars wasted: 500", mine["Toxic Fire"].Goal);
         Assert.IsFalse(mine["Toxic Fire"].Owned);
         Assert.AreEqual(0, (await Read(bob))["Toxic Fire"].Progress);
 

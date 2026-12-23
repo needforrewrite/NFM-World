@@ -193,6 +193,20 @@ public static class MatchRewards
             }
         }
 
+        // A mode without a constraint, such as Rocket, counts as neither.
+        var wonByRacing = won && constraint is { Racing: true } && !wastedWin;
+        if (wonByRacing)
+            await Add("won_racing");
+        if (wastedWin)
+            await Add("won_wasting");
+
+        foreach (var (feat, count) in player.Feats ?? [])
+            if (Enum.TryParse<RaceFeat>(feat, out var known) && known.ToString() == feat)
+                await Add("feat:" + feat, Math.Clamp(count, 0, MaxCount));
+
+        foreach (var goal in RaceGoals.Earned(match, player, wonByRacing, wastedWin))
+            await Add(RaceGoals.Prefix + goal);
+
         // No teams yet, so "outnumbered" is one against three or more.
         if (wastedWin && match.Players.Length >= 4)
             await Add("outnumbered_waster_wins");
@@ -244,7 +258,7 @@ public static class MatchRewards
         );
     }
 
-    private static async Task GrantAchievementsAsync(ArchiveDbContext db, int userId, CancellationToken ct)
+    internal static async Task GrantAchievementsAsync(ArchiveDbContext db, int userId, CancellationToken ct)
     {
         var earned = await db.CosmeticItems
             .Where(i => i.Enabled

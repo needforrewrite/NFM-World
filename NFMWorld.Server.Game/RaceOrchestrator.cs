@@ -1218,6 +1218,13 @@ public class RaceOrchestrator : IDisposable
                 // A new stream generation reports an already wasted car as newly wasted.
                 if (newlyWasted && !session.PlayerWasted.GetValueOrDefault(reportedId))
                     session.Stats.Wasted(session.PlayerInfos, reportedId, playerState.State.DamageSource);
+                session.Stats.Observe(
+                    session.PlayerInfos,
+                    reportedId,
+                    playerState.State,
+                    session.MaxDamageOf(reportedId),
+                    session.IsOutside(pos.X, pos.Z)
+                );
             }
 
             session.PlayerPositions[reportedId] = new f64Vector3(pos.X, pos.Y, pos.Z);
@@ -1719,6 +1726,31 @@ public class RaceOrchestrator : IDisposable
         public IDictionary<byte, ServerSidePlayerInfo> PlayerInfos { get; set; } = new Dictionary<byte, ServerSidePlayerInfo>();
         public required Dictionary<string, (int MaxDamage, double Moment)> CarStats { get; init; }
         public Dictionary<Guid, (byte Lap, ushort Checkpoint, byte Power, int Damage)> CarReadings { get; } = [];
+
+        private readonly Dictionary<Guid, int> _maxDamage = [];
+
+        public int MaxDamageOf(Guid player)
+        {
+            if (!_maxDamage.TryGetValue(player, out var max))
+            {
+                var car = PlayerInfos.Values.FirstOrDefault(info => info.Id == player).CarName;
+                _maxDamage[player] = max = car is null ? 0 : CarStats.GetValueOrDefault(car).MaxDamage;
+            }
+
+            return max;
+        }
+
+        /// <summary>Well past the boundary walls; false on a stage without them.</summary>
+        public bool IsOutside(fix64 x, fix64 z)
+        {
+            const int margin = 1000;
+
+            return Stage is { StageLoader.walls.Count: > 0 } stage
+                   && (x < stage.Sx - margin
+                       || x > stage.Sx + stage.Ncx + margin
+                       || z < stage.Sz - margin
+                       || z > stage.Sz + stage.Ncz + margin);
+        }
 
         /// <summary>Set once every player has loaded and the gamemode has been started.</summary>
         public bool RaceStarted { get; set; }

@@ -304,6 +304,12 @@ public class GameOrchestrator
                 .Where(victim => victim > 0 && victim != accountId)
                 .ToArray();
 
+            string[] CarsOf(Guid[]? ids) =>
+            [
+                .. (ids ?? []).Select(id => pending.Info.Players.Values.FirstOrDefault(p => p.Id == id).CarName)
+                .OfType<string>()
+            ];
+
             players.Add(
                 new ResultPlayer(
                     accountId > 0 ? accountId : null,
@@ -314,7 +320,10 @@ public class GameOrchestrator
                     Kills: standing.Kills,
                     Deaths: standing.Deaths,
                     Checkpoints: standing.Checkpoints,
-                    Killed: killed
+                    Killed: killed,
+                    KilledCars: CarsOf(standing.Killed),
+                    HitByCars: CarsOf(standing.HitBy),
+                    Feats: standing.Feats?.ToDictionary(feat => feat.Feat.ToString(), feat => feat.Count)
                 )
             );
         }
@@ -330,7 +339,8 @@ public class GameOrchestrator
                 DropEligible: gameMasterKeyId is not null
                 && DropKeyIds.Contains(gameMasterKeyId)
                 && results.RaceDuration > TimeSpan.Zero,
-                Constraint: pending.Info.Parameters.GetValueOrDefault("constraint")
+                Constraint: pending.Info.Parameters.GetValueOrDefault("constraint"),
+                StockLaps: pending.Info.Parameters.GetValueOrDefault("laps") is null or "stage"
             ),
             ct
         );

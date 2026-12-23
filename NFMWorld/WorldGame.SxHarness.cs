@@ -613,9 +613,17 @@ public partial class WorldGame
                     _garage,
                     new AchievementEntry[]
                     {
-                        new(items[8], "Cars wasted: 50", 50, 50, true),
-                        new(items[9], "Cars wasted: 250", 96, 250, false),
-                        new(items[10], "Checkpoints passed: 500", 410, 500, false)
+                        new(items[8], "Scrapper", "Cars wasted: 50", 50, 50, true),
+                        new(items[9], "Demolisher", "Cars wasted: 250", 96, 250, false),
+                        new(items[10], "Regular Commute", "Checkpoints passed: 500", 410, 500, false),
+                        new(
+                            items[0],
+                            "12 Can't Pull Me Over",
+                            "Win Twisted Revenge by racing without being hit by a Sword of Justice in the race",
+                            0,
+                            1,
+                            false
+                        )
                     }
                 );
             _garage.Enter();

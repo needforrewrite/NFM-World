@@ -49,6 +49,17 @@ public static class CampaignEndpoints
 
             await CampaignRewards.CompleteAsync(db, user.Id, request.Campaign, ct);
             await MatchRewards.AddStatAsync(db, user.Id, runKey, 1, ct);
+
+            (string Goal, bool Met)[] goals =
+            [
+                ("starters", request.StartersOnly), ("pacifist", request.Pacifist),
+                ("nimi", request.OnlyCar == "nfmm/nimi")
+            ];
+            foreach (var (goal, met) in goals)
+                if (met)
+                    await MatchRewards.AddStatAsync(db, user.Id, $"{RaceGoals.Prefix}{request.Campaign}_{goal}", 1, ct);
+
+            await MatchRewards.GrantAchievementsAsync(db, user.Id, ct);
             await MatchRewards.AddStatAsync(db, user.Id, cooldownKey, now - last, ct);
 
             return Results.Ok();

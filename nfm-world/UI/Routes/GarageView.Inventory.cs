@@ -151,7 +151,7 @@ public static partial class GarageView
                             InventoryNote(
                                 () => state.InventoryTab.Value == GarageInventoryTab.Shop ? ""
                                     : state.InventoryTab.Value == GarageInventoryTab.Achievements
-                                        ? "Online races against other players count towards achievements."
+                                        ? "Online races against other players count towards achievements, and so do the NFM campaigns."
                                     : (Tiles().Length == 0 ? "Nothing here yet. " : "")
                                       + "Items drop from online races, and come from achievements, events, the shop "
                                       + "and supporting the game.",
@@ -165,7 +165,7 @@ public static partial class GarageView
                     name: () => "Garage inventory selected",
                     style: () => Sx.Styles(
                         width: 100.Percent(),
-                        height: 36,
+                        height: state.InventoryTab.Value == GarageInventoryTab.Achievements ? 66 : 36,
                         flexShrink: 0,
                         marginTop: 8,
                         flexDirection: FlexDirection.Column,
@@ -187,10 +187,13 @@ public static partial class GarageView
                             text: () => Shown()?.Label ?? ""
                         ),
                         Sx.Text(
-                            style: () => Sx.TextStyles(fontSize: 11, foregroundColor: MenuDim),
+                            style: () => Sx.WrappingText(fontSize: 11, foregroundColor: MenuDim),
+                            layout: () => Sx.Styles(width: 100.Percent(), flexShrink: 0),
                             text: () => Shown() is { } tile
-                                ? Describe(tile.Item!)
-                                  + (tile.Hint.Length > 0 ? "  ·  " + tile.Hint : "")
+                                ? state.InventoryTab.Value == GarageInventoryTab.Achievements
+                                    ? $"{tile.Hint}\nReward: {tile.Item!.Name}, {Describe(tile.Item).ToLowerInvariant()}"
+                                    : Describe(tile.Item!)
+                                      + (tile.Hint.Length > 0 ? "  ·  " + tile.Hint : "")
                                 : ""
                         )
                     ]

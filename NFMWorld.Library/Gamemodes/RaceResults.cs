@@ -51,4 +51,10 @@ public readonly partial struct RaceStanding
     /// <summary>Player ids of the cars this player wasted, once per kill.</summary>
     [TightPackOrder(6)]
     public Guid[]? Killed { get; init; }
+
+    [TightPackOrder(7)] public RaceFeatCount[]? Feats { get; init; }
+
+    /// <summary>Player ids of the cars that damaged this player.</summary>
+    [TightPackOrder(8)]
+    public Guid[]? HitBy { get; init; }
 }

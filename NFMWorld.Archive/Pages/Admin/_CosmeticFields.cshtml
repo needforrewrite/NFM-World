@@ -84,6 +84,7 @@
     </div>
 
     <div class="form-fields">
+        <label data-source="Achievement">Achievement name<input name="Form.AchievementName" maxlength="80" value="@Model.AchievementName" /></label>
         <label data-source="Achievement">Achievement stat
             <select name="Form.AchievementStat">
                 @foreach (var group in options.Stats.GroupBy(s => s.Group))

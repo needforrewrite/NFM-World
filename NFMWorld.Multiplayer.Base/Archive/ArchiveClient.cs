@@ -40,7 +40,10 @@ public sealed record ResultPlayer(
     int Kills = 0,
     int Deaths = 0,
     int Checkpoints = 0,
-    int[]? Killed = null
+    int[]? Killed = null,
+    string[]? KilledCars = null,
+    string[]? HitByCars = null,
+    Dictionary<string, int>? Feats = null
 );
 
 public sealed record MatchReport(
@@ -51,7 +54,8 @@ public sealed record MatchReport(
     long DurationTicks,
     IReadOnlyList<ResultPlayer> Players,
     bool DropEligible = false,
-    string? Constraint = null
+    string? Constraint = null,
+    bool StockLaps = true
 );
 
 /// <summary>

@@ -126,6 +126,9 @@ public class RocketCompletionTests
         {
             StartRacing(server);
 
+            for (var i = 0; i < GamemodeUtils.ServerTps * 5; i++)
+                server.GameTick();
+
             // Alice completes both laps; Bob never moves. The event carries the checkpoint
             // being headed for next (wrapping to 0 on lap completion) plus the lap finished.
             ReportCrossing(factory, server, context, Alice, crossed: 0, checkpointCount: 2, lap: 0);
@@ -135,6 +138,7 @@ public class RocketCompletionTests
             var snapshot = server.GetStateSnapshot();
             Assert.IsTrue(snapshot is { IsFinished: true }, "the race must end when the winner crosses the line");
             var standings = snapshot!.Value.Results!.Value.Standings;
+            Assert.AreEqual(5, snapshot.Value.Results.Value.RaceDuration.TotalSeconds, 0.5);
             Assert.AreEqual(Alice, standings[0].PlayerId, "the finisher is first");
             Assert.AreEqual(Bob, standings[1].PlayerId, "the still-running car sorts behind the finisher");
         }

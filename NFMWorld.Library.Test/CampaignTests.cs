@@ -257,18 +257,41 @@ public class CampaignTests
     }
 
     [TestMethod]
+    public void RunFeats_DescribeFirstWinsOnly_AndSkipRunsBegunBeforeTracking()
+    {
+        var c = Read("nfm1");
+        var progress = new CampaignProgress();
+        progress.RecordWin(c, c.Stages[0].Stage, "nfmm/nimi", 0);
+        progress.RecordWin(c, c.Stages[0].Stage, "nfmm/king", 3);
+        Assert.AreEqual(new CampaignRunFeats(true, true, "nfmm/nimi"), progress.RunFeats(c));
+
+        progress.RecordWin(c, c.Stages[1].Stage, "nfmm/king", 2);
+        Assert.AreEqual(new CampaignRunFeats(false, false, null), progress.RunFeats(c));
+
+        progress.NewRun(c.Id);
+        Assert.IsNull(progress.RunFeats(c));
+        progress.RecordWin(c, c.Stages[0].Stage, "nfmm/formula7", 0);
+        Assert.AreEqual(new CampaignRunFeats(true, true, "nfmm/formula7"), progress.RunFeats(c));
+
+        // A save from before tracking has wins but no cars.
+        var old = new CampaignProgress { Campaigns = { [c.Id] = new CampaignSave { Won = [c.Stages[0].Stage] } } };
+        old.RecordWin(c, c.Stages[1].Stage, "nfmm/nimi", 0);
+        Assert.IsNull(old.RunFeats(c));
+    }
+
+    [TestMethod]
     public void Progress_WinsUnlockAndCompleteOnce()
     {
         var c = Read("nfm1");
         var progress = new CampaignProgress();
 
-        progress.RecordWin(c, c.Stages[0].Stage);
-        var win = progress.RecordWin(c, c.Stages[1].Stage);
+        progress.RecordWin(c, c.Stages[0].Stage, c.StartingCars[0], 0);
+        var win = progress.RecordWin(c, c.Stages[1].Stage, c.StartingCars[0], 0);
         CollectionAssert.AreEqual(new[] { c.Stages[2].Stage }, win.Stages);
         CollectionAssert.AreEqual(new[] { "nfmm/maxrevenge" }, win.Cars);
 
-        Assert.IsTrue(progress.RecordWin(c, c.Stages[^1].Stage).CompletedRun);
-        Assert.IsFalse(progress.RecordWin(c, c.Stages[^1].Stage).CompletedRun);
+        Assert.IsTrue(progress.RecordWin(c, c.Stages[^1].Stage, c.StartingCars[0], 0).CompletedRun);
+        Assert.IsFalse(progress.RecordWin(c, c.Stages[^1].Stage, c.StartingCars[0], 0).CompletedRun);
 
         progress.NewRun(c.Id);
         CollectionAssert.AreEquivalent(c.StartingStages.ToArray(), progress.UnlockedStages(c).ToArray());

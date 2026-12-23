@@ -22,6 +22,7 @@ public sealed class CosmeticForm
     public ItemRarity Rarity { get; set; }
     public CosmeticSource Source { get; set; } = CosmeticSource.Drop;
     public string? AchievementStat { get; set; }
+    public string? AchievementName { get; set; }
     public long AchievementThreshold { get; set; }
     public string? CampaignKey { get; set; }
 
@@ -56,6 +57,7 @@ public sealed class CosmeticForm
             Rarity = item.Rarity,
             Source = item.Source,
             AchievementStat = item.AchievementStat,
+            AchievementName = item.AchievementName,
             AchievementThreshold = item.AchievementThreshold,
             CampaignKey = item.CampaignKey,
             EventStart = Time(item.EventStartsAtUnixMs),
@@ -147,6 +149,8 @@ public sealed class CosmeticForm
         if (Source == CosmeticSource.Achievement
             && (string.IsNullOrWhiteSpace(AchievementStat) || AchievementThreshold <= 0))
             return "An achievement needs a stat and a positive threshold.";
+        if (AchievementName is { Length: > 80 })
+            return "An achievement name can have up to 80 characters.";
         if (Source == CosmeticSource.Campaign && string.IsNullOrWhiteSpace(CampaignKey))
             return "A campaign item needs a campaign key.";
         if (Source == CosmeticSource.Event && (EventStart is null || EventEnd is null || EventEnd <= EventStart))
@@ -160,6 +164,8 @@ public sealed class CosmeticForm
         item.Rarity = Rarity;
         item.Source = Source;
         item.AchievementStat = Source == CosmeticSource.Achievement ? AchievementStat!.Trim() : null;
+        item.AchievementName = Source == CosmeticSource.Achievement && AchievementName?.Trim() is { Length: > 0 } title
+            ? title : null;
         item.AchievementThreshold = Source == CosmeticSource.Achievement ? AchievementThreshold : 0;
         item.CampaignKey = Source == CosmeticSource.Campaign ? CampaignKey!.Trim() : null;
         item.EventStartsAtUnixMs = Source == CosmeticSource.Event ? Unix(EventStart!.Value) : null;

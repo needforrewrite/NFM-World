@@ -9,10 +9,22 @@ public sealed class CampaignSave
     public string? Car { get; set; }
     public Guid RunId { get; set; } = Guid.NewGuid();
     public bool RunCompleted { get; set; }
+
+    /// <summary>False for a run begun before cars and kills were recorded, which can earn no run feats.</summary>
+    public bool Tracked { get; set; }
+
+    /// <summary>Cars that won this run's stages, first wins only.</summary>
+    public HashSet<string> CarsUsed { get; set; } = [];
+
+    /// <summary>Opponents wasted in those races.</summary>
+    public int Kills { get; set; }
 }
 
+/// <summary>How a completed run was driven.</summary>
+public sealed record CampaignRunFeats(bool StartersOnly, bool Pacifist, string? OnlyCar);
+
 /// <summary>A completed run not yet accepted by the archive.</summary>
-public sealed record PendingReport(string Campaign, Guid RunId, string Account);
+public sealed record PendingReport(string Campaign, Guid RunId, string Account, CampaignRunFeats? Feats = null);
 
 public sealed record CampaignWin(string[] Stages, string[] Cars, bool CompletedRun);
 
@@ -81,12 +93,20 @@ public sealed class CampaignProgress
             ? car
             : campaign.StartingCars[0];
 
-    public CampaignWin RecordWin(CampaignDefinition campaign, string stageId)
+    public CampaignWin RecordWin(CampaignDefinition campaign, string stageId, string car, int kills)
     {
         var save = For(campaign.Id);
+        if (save.Won.Count == 0)
+            save.Tracked = true;
         var stagesBefore = UnlockedStages(campaign);
         var carsBefore = UnlockedCars(campaign);
-        save.Won.Add(stageId);
+
+        // Going back to a stage already won does not change how the run was driven.
+        if (save.Won.Add(stageId))
+        {
+            save.CarsUsed.Add(car);
+            save.Kills += kills;
+        }
 
         var completed = stageId == campaign.Stages[^1].Stage && !save.RunCompleted;
         save.RunCompleted |= completed;
@@ -98,10 +118,26 @@ public sealed class CampaignProgress
         );
     }
 
+    /// <summary>Null when the run predates tracking.</summary>
+    public CampaignRunFeats? RunFeats(CampaignDefinition campaign)
+    {
+        var save = For(campaign.Id);
+
+        return !save.Tracked || save.CarsUsed.Count == 0
+            ? null
+            : new CampaignRunFeats(
+                save.CarsUsed.All(campaign.StartingCars.Contains),
+                save.Kills == 0,
+                save.CarsUsed.Count == 1 ? save.CarsUsed.First() : null
+            );
+    }
+
     public void NewRun(string campaign)
     {
         var save = For(campaign);
         save.Won.Clear();
+        save.CarsUsed.Clear();
+        save.Kills = 0;
         save.RunId = Guid.NewGuid();
         save.RunCompleted = false;
     }

@@ -370,6 +370,11 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
 
     private bool _clientWonRaised;
 
+    /// <summary>Opponents the local player wasted this run. Local races only.</summary>
+    public int ClientKills => _kills.Kills;
+
+    private readonly KillCounter _kills = new();
+
     /// <summary>
     /// Whether gameplay is paused and the pause menu is visible.
     /// </summary>
@@ -950,6 +955,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         if (_host is not LocalRaceHost localHost)
             return;
         localHost.Restart();
+        _kills.Reset();
         RaceResults = null;
         _finish.Reset();
         RaceState = RaceState.InProgress;
@@ -1542,6 +1548,8 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         {
             GamemodeInstance?.GameTick();
             TickRaceClock();
+            if (_host is LocalRaceHost && GamemodeInstance is BaseClientGamemode local && ClientCar is { } own)
+                _kills.Tick(local.Players, own);
         }
 
         if (_host is NetworkRaceHost { LagPredictionEnabled: true })

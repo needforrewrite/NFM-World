@@ -769,6 +769,12 @@ ghosts. Every value from a file or the network goes through `CarCosmetics.Normal
   announces the difference from its cached inventory (`InventoryRewards.Between`), so any refresh can announce.
   `CosmeticInventory.CheckAfterRaceAsync` refreshes twice after an online race, because the lobby reports it
   meanwhile. `GET /inventory/achievements` is the tab's progress; `AchievementStats` words the stat keys.
+- **Achievements** — the list is `CosmeticCatalog` (name, stat, threshold, reward item); every one counts a `UserStats`
+  key, and only races with two signed-in humans add any, apart from campaign runs. `RaceStatsTracker.Observe` finds
+  `RaceFeat`s from relayed car states on the game master, the lobby forwards them by name, and the archive stores
+  known ones as `feat:<name>`. Conditions on a whole race (car, stage, time) are `RaceGoals`, stored as `goal:<key>`;
+  word a new one in `AchievementStats.Goals`. Campaign run feats (`CampaignSave.CarsUsed`/`Kills`) are the client's
+  own claim, like the completion itself. A gamemode must report a real `RaceDuration`: zero blocks drops and times.
 - **Inventory clicks** — `GarageController.ClickTile`: one click selects, a double-click wears or takes off, and Enter
   toggles. Pairs are matched by tile id because tiles are rebuilt between clicks. Finishes are per paint slot, so a
   tile stays ticked while any slot wears it and names those slots; activating it changes only the edited slot.

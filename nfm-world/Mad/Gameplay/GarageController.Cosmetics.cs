@@ -399,6 +399,13 @@ internal sealed partial class GarageController
             }
         }
 
+        if (state.InventoryTab.Value == GarageInventoryTab.Achievements)
+        {
+            state.SectionControls.Value = _tiles.ToArray();
+
+            return;
+        }
+
         // Best first; what everybody has and what this car cannot wear go last.
         var tiles = _tiles.OrderBy(tile => tile.Unusable)
             .ThenBy(tile => tile.Item!.Id == 0)
@@ -1323,9 +1330,9 @@ internal sealed partial class GarageController
         foreach (var entry in _achievements)
             _tiles.Add(new GarageControl
             {
-                Kind = GarageControlKind.Tile, Id = "Achievement " + entry.Item.Id, Label = entry.Item.Name,
+                Kind = GarageControlKind.Tile, Id = "Achievement " + entry.Item.Id, Label = entry.Name,
                 Item = entry.Item, Selected = entry.Owned, New = CosmeticInventory.IsNew(entry.Item.Id),
-                Value = entry.Owned ? "EARNED" : $"{entry.Progress} / {entry.Threshold}",
+                Value = entry.Owned ? "EARNED" : entry.Threshold == 1 ? "" : $"{entry.Progress} / {entry.Threshold}",
                 Progress = entry.Owned ? 1 : (float)entry.Progress / Math.Max(1, entry.Threshold),
                 Hint = entry.Goal
             });

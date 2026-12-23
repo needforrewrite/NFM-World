@@ -863,7 +863,7 @@ public class PvpServerGamemode(
     public void CompleteRace()
     {
         FinishRace(
-            TimeSpan.Zero,
+            TimeSpan.FromSeconds(_serverTick / TicksPerSecond),
             [
                 .. _perPlayer
                 .OrderBy(kv => StandingOrder(kv.Key, kv.Value))

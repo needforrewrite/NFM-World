@@ -445,10 +445,13 @@ public class PvpFinishTests
             var expected = new[] { leading, secondChaser, firstChaser, parked, departed };
             CollectionAssert.AreEqual(expected, server.GetLiveState()!.Value.Standings.Select(row => row.PlayerId).ToArray());
 
+            for (var i = 0; i < GamemodeUtils.ServerTps * 5; i++)
+                server.GameTick();
             context.PlayerPositions[leading] = context.CurrentStage.Checkpoints[1].Position;
             server.OnClientEvent(leading, SerializeEvent(factory, "CheckpointEvent", (ushort)0, (byte)1, 0, 0).Span);
 
             var results = server.GetStateSnapshot()?.Results ?? throw new AssertFailedException("The race did not finish.");
+            Assert.AreEqual(5, results.RaceDuration.TotalSeconds, 0.5);
             CollectionAssert.AreEqual(expected, results.Standings.Select(row => row.PlayerId).ToArray());
             CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 4 }, results.Standings.Select(row => row.FinishPosition).ToArray());
             Assert.IsNull(results.Standings[^1].FinishTime);

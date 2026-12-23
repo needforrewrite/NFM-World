@@ -33,6 +33,9 @@ public sealed class CosmeticDefinition
     public ItemRarity Rarity { get; set; }
     public CosmeticSource Source { get; set; }
     public string? AchievementStat { get; set; }
+
+    /// <summary>What the achievement is called, apart from the item it gives.</summary>
+    public string? AchievementName { get; set; }
     public long AchievementThreshold { get; set; }
     public string? CampaignKey { get; set; }
     public long? EventStartsAtUnixMs { get; set; }

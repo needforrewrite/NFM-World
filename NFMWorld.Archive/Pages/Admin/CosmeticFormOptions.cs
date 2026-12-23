@@ -48,7 +48,9 @@ public sealed record CosmeticFormOptions(
         );
         values.AddRange(BundledSkins());
 
-        var stats = AchievementStats.Totals.Select(t => new FormOption("Totals", t.Key, t.Label)).ToList();
+        var stats = AchievementStats.Totals.Select(t => new FormOption("Totals", t.Key, t.Label))
+            .Concat(AchievementStats.Goals.Select(g => new FormOption("Once", g.Key, g.Label)))
+            .ToList();
         var keys = await db.UserStats.AsNoTracking()
             .Where(s => s.Key.StartsWith("wastes:car:")
                         || s.Key.StartsWith("checkpoints:car:")

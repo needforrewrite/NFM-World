@@ -102,7 +102,10 @@ public static class CosmeticInventory
     private static string From(InventoryEntry entry) => entry.Source switch
     {
         CosmeticSource.Achievement =>
-            $"Achievement ({AchievementStats.Goal(entry.Item.AchievementStat, entry.Item.AchievementThreshold)})",
+            $"{entry.Item.AchievementName ?? "Achievement"} ({AchievementStats.Goal(
+                entry.Item.AchievementStat,
+                entry.Item.AchievementThreshold
+            )})",
         CosmeticSource.Campaign => "Campaign reward",
         CosmeticSource.Donator => "Supporter item",
         CosmeticSource.Event => "Event drop",
@@ -130,6 +133,7 @@ public static class CosmeticInventory
             [
                 .. rows.Select(row => new AchievementEntry(
                         row.Item.ToItem(),
+                        row.Item.AchievementName ?? row.Item.Name,
                         AchievementStats.Goal(row.Item.AchievementStat, row.Item.AchievementThreshold),
                         Math.Min(row.Progress, row.Item.AchievementThreshold),
                         row.Item.AchievementThreshold,

@@ -18,7 +18,13 @@ public sealed record AssetUpdateRequest(
 );
 
 /// <summary>Body of <c>POST /campaign/complete</c>.</summary>
-public sealed record CampaignCompleteRequest(string Campaign, Guid RunId);
+public sealed record CampaignCompleteRequest(
+    string Campaign,
+    Guid RunId,
+    bool StartersOnly = false,
+    bool Pacifist = false,
+    string? OnlyCar = null
+);
 
 /// <summary>An account as <c>/auth/me</c> and the login reply describe it.</summary>
 public sealed record AccountResponse(

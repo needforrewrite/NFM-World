@@ -460,7 +460,7 @@ public sealed class CampaignPhase : StageSelectionPhase
             race.Exited += (_, _) => GameSparker.PopGroup(PhaseManager.Groups.Event);
 
             if (!practice && !_testDrive)
-                race.ClientWon += () => RecordWin(stage.Stage);
+                race.ClientWon += () => RecordWin(stage.Stage, car, race.ClientKills);
 
             GameSparker.PushPhase(race, PhaseManager.Groups.Event);
         }
@@ -496,12 +496,19 @@ public sealed class CampaignPhase : StageSelectionPhase
         return null;
     }
 
-    private void RecordWin(string stageId)
+    private void RecordWin(string stageId, string car, int kills)
     {
-        var win = _progress.RecordWin(_campaign, stageId);
+        var win = _progress.RecordWin(_campaign, stageId, car, kills);
 
         if (win.CompletedRun && _campaign.Bundled && GameSparker.AccountManager.ActiveAccount is { } account)
-            _progress.Pending.Add(new PendingReport(_campaign.Id, _progress.For(_campaign.Id).RunId, account.Username));
+            _progress.Pending.Add(
+                new PendingReport(
+                    _campaign.Id,
+                    _progress.For(_campaign.Id).RunId,
+                    account.Username,
+                    _progress.RunFeats(_campaign)
+                )
+            );
 
         Save();
 
@@ -552,7 +559,7 @@ public sealed class CampaignPhase : StageSelectionPhase
             foreach (var report in _progress.Pending.Where(report => report.Account == username).ToArray())
             {
                 if (manager.ActiveAccount?.Username != username
-                    || !await manager.ReportCampaignAsync(report.Campaign, report.RunId, CancellationToken.None))
+                    || !await manager.ReportCampaignAsync(report.Campaign, report.RunId, report.Feats, CancellationToken.None))
                     return;
 
                 await LoadingWork.NextFrame;

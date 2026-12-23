@@ -61,7 +61,14 @@ public sealed record OwnedItemInfo(int Id, string From, bool New);
 /// <summary>Body of <c>POST /inventory/seen</c>.</summary>
 public sealed record SeenItemsRequest(int[] Ids);
 
-public sealed record AchievementEntry(CosmeticItem Item, string Goal, long Progress, long Threshold, bool Owned);
+public sealed record AchievementEntry(
+    CosmeticItem Item,
+    string Name,
+    string Goal,
+    long Progress,
+    long Threshold,
+    bool Owned
+);
 
 /// <summary><c>GET /inventory/achievements</c>.</summary>
 public sealed record AchievementsResponse(AchievementEntry[] Entries);
