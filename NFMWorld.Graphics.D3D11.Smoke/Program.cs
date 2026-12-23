@@ -1575,7 +1575,7 @@ internal static unsafe class Program
     );
 
     /// <summary>Bytes per Poly vertex - Mesh.VertexPositionNormalColorCentroid: three float3s, packed byte4 colour, float.</summary>
-    private const int PolyStride = 44;
+    private const int PolyStride = 56;
 
     private static VertexLayoutDesc PolyLayout => new(
         Attributes:
@@ -1585,6 +1585,8 @@ internal static unsafe class Program
             new VertexAttributeDesc("POSITION", 1, 24, VertexAttributeFormat.Float3),
             new VertexAttributeDesc("COLOR", 0, 36, VertexAttributeFormat.Byte4Normalized),
             new VertexAttributeDesc("TEXCOORD", 0, 40, VertexAttributeFormat.Float1),
+            new VertexAttributeDesc("TEXCOORD", 1, 44, VertexAttributeFormat.Float2),
+            new VertexAttributeDesc("TEXCOORD", 2, 52, VertexAttributeFormat.Float1),
         ],
         StrideInBytes: PolyStride
     );
