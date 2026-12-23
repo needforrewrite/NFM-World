@@ -671,6 +671,19 @@ from `PhysicsController.GameTick`. Two ship:
 
 ---
 
+### Plugin SDK and templates
+
+- `templates/gamemode` and `templates/ai` are submodules of the GitHub template repos
+  `needforrewrite/NFM-World-{Gamemode,AI}-Template`. A change to the plugin API must keep them building.
+- `NFMWorld.PluginSdk` packs reference assemblies of everything built from this repo, the TightPack generator and the
+  deploy target. `.github/workflows/plugin-sdk.yml` publishes it with nuget.org trusted publishing: a prerelease per
+  `master` push, a stable version per `v*` tag. It needs the `NUGET_USER` repository variable.
+- Check a template against local changes: `dotnet pack NFMWorld.PluginSdk -c Release -p:PackageVersion=0.0.1-local
+  -o artifacts`, then `dotnet build templates/<kind> -p:NfmWorldSdkVersion=0.0.1-local
+  -p:RestoreAdditionalProjectSources=<repo>/artifacts`.
+- Console commands `gamemode <id>` and `ai <id>` (`DevPluginCommands`) race a locally built plugin and reload it on
+  each run.
+
 ### AI parameters and archive AIs
 
 - A plugin declares settings with `[assembly: AiParameter(name)]` and reads `PluginAi.Parameters`. A roster entry

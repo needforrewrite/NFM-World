@@ -1,0 +1,25 @@
+<Project>
+
+    <!-- Copies the built plugin into a game install: data/<gamemodes|ais>/<PluginId>/<gamemode|ai>.dll.
+         NfmWorldDir comes from Local.props or the NFMWORLD_DIR environment variable. -->
+
+    <PropertyGroup>
+        <NfmWorldDir Condition="'$(NfmWorldDir)' == ''">$(NFMWORLD_DIR)</NfmWorldDir>
+        <_NfmwKindDirectory Condition="'$(PluginKind)' == 'gamemode'">gamemodes</_NfmwKindDirectory>
+        <_NfmwKindDirectory Condition="'$(PluginKind)' == 'ai'">ais</_NfmwKindDirectory>
+    </PropertyGroup>
+
+    <Target Name="DeployNfmWorldPlugin" AfterTargets="Build" Condition="'$(NfmWorldDir)' != ''">
+        <Error Condition="'$(_NfmwKindDirectory)' == '' Or '$(PluginId)' == ''"
+               Text="Set PluginKind (gamemode or ai) and PluginId in the project file."/>
+        <Error Condition="!Exists('$(NfmWorldDir)')" Text="NfmWorldDir '$(NfmWorldDir)' does not exist."/>
+        <PropertyGroup>
+            <_NfmwDestination>$(NfmWorldDir)/data/$(_NfmwKindDirectory)/$(PluginId)</_NfmwDestination>
+        </PropertyGroup>
+        <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(_NfmwDestination)/$(PluginKind).dll"/>
+        <Copy SourceFiles="$(TargetDir)$(TargetName).pdb" DestinationFiles="$(_NfmwDestination)/$(PluginKind).pdb"
+              Condition="Exists('$(TargetDir)$(TargetName).pdb')"/>
+        <Message Importance="high" Text="Deployed to $(_NfmwDestination)"/>
+    </Target>
+
+</Project>

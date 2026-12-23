@@ -61,3 +61,11 @@
 [submodule "Maxine.DataChannel"]
 	path = Maxine.DataChannel
 	url = https://github.com/uwx/Maxine.DataChannel
+[submodule "templates/gamemode"]
+	path = templates/gamemode
+	url = https://github.com/needforrewrite/NFM-World-Gamemode-Template
+	branch = master
+[submodule "templates/ai"]
+	path = templates/ai
+	url = https://github.com/needforrewrite/NFM-World-AI-Template
+	branch = master

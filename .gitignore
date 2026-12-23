@@ -82,3 +82,6 @@ gamemode.deps.json
 /tools/release_gui.py
 /tools/test_release_gui.py
 /.facts/car-stats-extractor.md
+
+# Local plugin SDK packages
+artifacts/

@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- The NuGet package gamemode and AI templates compile against: reference assemblies only,
+         since a plugin binds to the running game's copies. Its version must track the game's. -->
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <PackageId>NFMWorld.PluginSdk</PackageId>
+        <Authors>needforrewrite</Authors>
+        <Description>Reference assemblies, source generator and deploy targets for NFM World gamemode and AI plugins.</Description>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
+        <RepositoryUrl>https://github.com/needforrewrite/NFM-World</RepositoryUrl>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <IncludeBuildOutput>false</IncludeBuildOutput>
+        <IncludeSymbols>false</IncludeSymbols>
+        <!-- ref/ without lib/ is deliberate. -->
+        <NoWarn>$(NoWarn);NU5128;NU5131</NoWarn>
+        <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddSdkAssemblies</TargetsForTfmSpecificContentInPackage>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\NFMWorld.Library\NFMWorld.Library.csproj" PrivateAssets="all"/>
+        <ProjectReference Include="..\TightPack\src\TightPack.Generator\TightPack.Generator.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="SdkAnalyzer"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Include="README.md" Pack="true" PackagePath="\"/>
+        <None Include="build\*" Pack="true" PackagePath="build\"/>
+    </ItemGroup>
+
+    <Target Name="AddSdkAssemblies" DependsOnTargets="ResolveReferences">
+        <ItemGroup>
+            <!-- Everything built from this repo; package and framework references are left out. -->
+            <_SdkReference Include="@(ReferencePath)" Condition="'%(ReferencePath.ReferenceSourceTarget)' == 'ProjectReference'"/>
+            <TfmSpecificPackageFile Include="@(_SdkReference->'%(ReferenceAssembly)')" PackagePath="ref/$(TargetFramework)"/>
+            <TfmSpecificPackageFile Include="@(SdkAnalyzer)" PackagePath="analyzers/dotnet/cs"/>
+        </ItemGroup>
+    </Target>
+
+</Project>
