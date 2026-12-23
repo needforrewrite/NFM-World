@@ -1,7 +1,11 @@
+using System.Globalization;
+using NFMWorld.DriverInterface;
+using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.UI;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI.Components;
+using NFMWorldLibrary;
 using NFMWorldLibrary.Campaigns;
 using NFMWorldLibrary.Plugins;
 using NFMWorldLibrary.Radpack;
@@ -187,7 +191,8 @@ public sealed partial class CampaignEditorPhase
         Func<Dictionary<string, string>> read,
         Action<Dictionary<string, string>, bool> write,
         string scope,
-        Dictionary<string, string>? inherited
+        Dictionary<string, string>? inherited,
+        string[] campSpots
     )
     {
         var values = read();
@@ -211,6 +216,30 @@ public sealed partial class CampaignEditorPhase
                             changed.Value = value.Length > 0;
                             write(value.Length == 0 ? Without(read(), key) : With(read(), key, value), rebuild);
                         }
+
+                        if (parameter.CampSpots)
+                            return ParameterCell(
+                                Readable(key),
+                                parameter.Description,
+                                () => changed.Value,
+                                CampSpotChips(campSpots, current, value => Set(value, true), $"Campaign parameter {scope} {key}"),
+                                210
+                            );
+
+                        if (parameter is { Values.Length: 0, Range: { } range })
+                            return ParameterCell(
+                                Readable(key),
+                                parameter.Description,
+                                () => changed.Value,
+                                NumberSlider(
+                                    current,
+                                    inherited?.GetValueOrDefault(key),
+                                    range,
+                                    value => Set(value, false),
+                                    $"Campaign parameter {scope} {key}"
+                                ),
+                                210
+                            );
 
                         return ParameterCell(
                             Readable(key),
@@ -250,9 +279,109 @@ public sealed partial class CampaignEditorPhase
         Action<Dictionary<string, string>, bool> write,
         string scope,
         Dictionary<string, string>? inherited = null
-    ) => ParameterForm(ai, Parameters(ai), read, write, scope, inherited);
+    ) => ParameterForm(ai, Parameters(ai), read, write, scope, inherited, CampSpotIds());
 
-    private static Node ParameterCell(string name, string description, Func<bool> changed, Node field) => Sx.View(
+    /// <summary>The selected stage's camp spot ids, read again on each rebuild in case the stage was edited.</summary>
+    private string[] CampSpotIds()
+    {
+        if (SelectedStage is not { } stage
+            || !Parameters(stage.Drivers.Id).Concat(
+                stage.Drivers.CarIds.Values.SelectMany(Parameters)
+            ).Any(parameter => parameter.CampSpots))
+            return [];
+
+        try
+        {
+            return CampSpot.IdsOn(stage.Stage);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException)
+        {
+            return [];
+        }
+    }
+
+    private static Node CampSpotChips(string[] offered, string current, Action<string> set, string name)
+    {
+        var chosen = current.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        // An id the stage no longer has stays visible so it can be removed.
+        var ids = offered.Union(chosen).ToArray();
+
+        if (ids.Length == 0)
+            return Paragraph("None on this stage. Place them in the stage editor under TRIGGERS.");
+
+        return Sx.View(
+            style: () => Sx.Styles(flexDirection: FlexDirection.Row, flexWrap: Wrap.Wrap, gapColumn: 5, gapRow: 5),
+            children: ids.Select(id => Chip(
+                    offered.Contains(id) ? id : id + " (missing)",
+                    chosen.Contains(id),
+                    on => set(string.Join(',', on ? chosen.Append(id) : chosen.Where(other => other != id))),
+                    $"{name} {id}"
+                )
+            )
+        );
+    }
+
+    /// <summary>
+    /// A slider that rests on the inherited or default number, dimmed, until it is moved. A value typed into
+    /// the file outside the range is kept and shown until then.
+    /// </summary>
+    private static Node NumberSlider(string initial, string? inherited, AiParameterRange range, Action<string> set, string name)
+    {
+        var text = new Signal<string>(initial);
+        var rest = Parse(inherited) ?? range.Default;
+
+        void Change(string value)
+        {
+            if (value == text.Value)
+                return;
+            text.Value = value;
+            set(value);
+        }
+
+        return Sx.View(
+            name: () => name,
+            style: () => Sx.Styles(width: 100.Percent(), height: 34, alignItems: Align.Center, gapColumn: 4),
+            children:
+            [
+                Controls.Slider(
+                    () => Parse(text.Value) ?? rest ?? range.Min,
+                    value => Change(AiParameterRange.Format(value)),
+                    range.Min,
+                    range.Max,
+                    range.Increment,
+                    compact: true
+                ),
+                Sx.Text(
+                    style: () => Sx.TextStyles(
+                        fontSize: 12,
+                        horizontalAlignment: TextHorizontalAlignment.Right,
+                        foregroundColor: text.Value.Length > 0 ? Theme.TextPrimary : Dim
+                    ),
+                    layout: () => Sx.Styles(width: 46, flexShrink: 0),
+                    text: () => text.Value.Length > 0 ? text.Value
+                        : rest is { } value ? AiParameterRange.Format(value) : "Default"
+                ),
+                Sx.View(
+                    style: () => Sx.Styles(width: 24, flexShrink: 0),
+                    children: Sx.Show(() => text.Value.Length > 0, () => Icon("×", () => Change(""), name + " reset"))
+                )
+            ]
+        );
+
+        static double? Parse(string? value)
+            => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number)
+                ? number
+                : null;
+    }
+
+    private static Node ParameterCell(
+        string name,
+        string description,
+        Func<bool> changed,
+        Node field,
+        float fieldWidth = 140
+    ) => Sx.View(
         style: () => (changed()
             ? Box(new Color(38, 68, 126, 130), Theme.MenuBlue, 7)
             : Box(new Color(22, 42, 80, 70), new Color(128, 170, 255, 25), 7)).Over(
@@ -281,7 +410,7 @@ public sealed partial class CampaignEditorPhase
                 children: [Paragraph(name, 13, Theme.TextPrimary), Paragraph(description)]
             ),
             Sx.View(
-                style: () => Sx.Styles(width: 140, flexShrink: 0, flexDirection: FlexDirection.Column),
+                style: () => Sx.Styles(width: fieldWidth, flexShrink: 0, flexDirection: FlexDirection.Column),
                 children: field
             )
         ]

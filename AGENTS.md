@@ -701,7 +701,10 @@ from `PhysicsController.GameTick`. Two ship:
 
 ### AI parameters and archive AIs
 
-- A plugin declares settings with `[assembly: AiParameter(name)]` and reads `PluginAi.Parameters`. A roster entry
+- A plugin declares settings with `[assembly: AiParameter(name)]` and reads `PluginAi.Parameters`. `Values` (an array)
+  makes a dropdown in the campaign editor; `Min` and `Max` make a slider with `Increment` steps resting at `Default`.
+  `CampSpots = true` lists the stage's camp spot ids to choose from.
+  Ranges only shape the editor: a file may hold any value, so the AI still parses defensively. A roster entry
   picks the AI and settings with `ClientSidePlayerInfo.Ai` (`AiSpec`); `AttachBot` honours it over the gamemode's id.
 - `ClassicSettings` holds the original `Control.java` stage/car flags; defaults are the free-play driver. Stage
   node-index route rewrites were not ported.
@@ -2116,6 +2119,10 @@ Added with the archive/content work; read this before touching content loading, 
     discs. The stage editor's TRIGGERS tab arms mouse placement; the inspector edits position,
     radius, height, damage, interval, fire, particles and colour, and the zone appears in the
     hierarchy. `StageCode` writes the directive for both the editor and the code view.
+  - **`campspot(id,checkpoint,x,z,areaX,areaZ,areaRadius)`** — ours, not phy's: where an AI told to use `id` (its
+    `camp` setting) waits once the player has crossed `checkpoint` gates in total, until the player enters the area.
+    Spots sharing an id are one driver's tour, in file order. TRIGGERS places it with two clicks (spot, then area) and
+    both ends have a gizmo (`StageEditorPhase.CampSpots.cs`). It is `[NoGameplayEffect]` because time trials have no AI.
   - **`fset`/`fchk`** — phy's float-compat ordering: the *absolute* height is index 3 and the angle
     index 4, where `set`/`chk` put the angle first and offset the height from the ground plane.
   - **`pile(seed,w,h,x,z)`** — a procedural pile. `StagePileBuilder` ports phy's seeded blob
@@ -2143,7 +2150,7 @@ Added with the archive/content work; read this before touching content loading, 
 - **Bottom dock tabs** — `StageEditorPhase.Properties.cs`. The dock the parts library lives in is
   tabbed: PARTS plus STAGE/ATMOSPHERE/GROUND/SCENERY/MUSIC/PHYSICS/TRIGGERS. The property tabs
   edit the `StageEditorTab` fields live (no apply button) and `BuildStageText` writes every one of
-  them: `nlaps`, the spawn overrides, `pulsegrnd`, the flame palette, `deathzone` hazards, the
+  them: `nlaps`, the spawn overrides, `pulsegrnd`, the flame palette, `deathzone` hazards, `campspot`s, the
   `soundtrack*` group, `density`, `lightson`/`lightdir`, `aerial`, `mountaincoverage` and the
   phy-addons physics directives. Anything the tabs do not expose stays in
   `PreservedDirectives` (`_preservedDirectivePrefixes`), so a save never drops it — remove a prefix

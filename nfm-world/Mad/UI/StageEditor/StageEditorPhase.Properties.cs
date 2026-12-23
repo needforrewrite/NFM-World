@@ -1374,7 +1374,7 @@ public partial class StageEditorPhase
     [
         PropertySection(
             "DEATH ZONES",
-            320,
+            380,
             EditorText(
                 style: () => Sx.TextStyles(fontSize: 9, foregroundColor: new Color(255, 255, 255, 120)),
                 text: () =>
@@ -1389,6 +1389,24 @@ public partial class StageEditorPhase
             EditorText(
                 style: () => Sx.TextStyles(fontSize: 9, foregroundColor: new Color(255, 255, 255, 110)),
                 text: () => $"{tab.DeathZones.Count} placed"
+            )
+        ),
+        PropertySection(
+            "AI CAMP SPOTS",
+            360,
+            EditorText(
+                style: () => Sx.TextStyles(fontSize: 9, foregroundColor: new Color(255, 255, 255, 120)),
+                text: () => "Click where an opponent waits, then the area that springs it."
+            ),
+            CompactButton(
+                () => "CAMP SPOT",
+                () => BeginSpecialPlacement(SpecialPlacementKind.CampSpot),
+                active: Observe(() => _pendingSpecialPlacement is SpecialPlacementKind.CampSpot or SpecialPlacementKind.CampArea),
+                style: () => Sx.Styles(width: 150, minHeight: 40, justifyContent: Justify.Center)
+            ),
+            EditorText(
+                style: () => Sx.TextStyles(fontSize: 9, foregroundColor: new Color(255, 255, 255, 110)),
+                text: () => $"{tab.CampSpots.Count} placed"
             )
         )
     ];
@@ -1436,7 +1454,7 @@ public partial class StageEditorPhase
     }
 
     /// <summary>Writes the edited list into the live stage, so the physics and the fire visual see it.</summary>
-    private void SyncDeathZones()
+    private void SyncTriggers()
     {
         if (ActiveTab is not { } tab)
             return;
@@ -1448,6 +1466,12 @@ public partial class StageEditorPhase
 
             foreach (var zone in tab.DeathZones)
                 zones.Add(zone.ToDeathZone());
+
+            var camps = tab.Stage.StageLoader.CampSpots;
+            camps.Clear();
+
+            foreach (var camp in tab.CampSpots)
+                camps.Add(camp.Spot);
         }
 
         tab.HasUnsavedChanges = true;

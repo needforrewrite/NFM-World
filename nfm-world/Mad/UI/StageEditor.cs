@@ -264,8 +264,34 @@ public class StageEditorTab
     /// <summary>Stage <c>deathzone</c> hazards, in file order.</summary>
     public List<EditorDeathZone> DeathZones { get; set; } = [];
 
-    /// <summary>Selected death zone in the inspector, or -1.</summary>
-    public int ActiveDeathZoneId { get; set; } = -1;
+    /// <summary>Selected death zone in the inspector, or -1. Any change also deselects the camp spot.</summary>
+    public int ActiveDeathZoneId
+    {
+        get;
+        set
+        {
+            field = value;
+            ActiveCampSpot = null;
+        }
+    } = -1;
+
+    /// <summary>AI <c>campspot</c>s, in file order.</summary>
+    public List<EditorCampSpot> CampSpots { get; set; } = [];
+
+    public EditorCampSpot? ActiveCampSpot { get; private set; }
+
+    /// <summary>The gizmo moves the selected spot's trigger area instead of the spot itself.</summary>
+    public bool CampAreaSelected { get; private set; }
+
+    public void SelectCampSpot(EditorCampSpot spot, bool area = false)
+    {
+        ActiveDeathZoneId = -1;
+        ActivePieceId = -1;
+        SelectedWallId = -1;
+        SelectedPieceIds.Clear();
+        ActiveCampSpot = spot;
+        CampAreaSelected = area;
+    }
 
     private int _nextDeathZoneId;
 
@@ -344,6 +370,12 @@ public sealed class EditorDeathZone
         => new(X, Y, Z, Radius, Height, Damage, IntervalTicks, Fire, FireParticles, FireColor);
 }
 
+/// <summary>One <c>campspot</c>, edited in place.</summary>
+public sealed class EditorCampSpot(CampSpot spot)
+{
+    public CampSpot Spot { get; set; } = spot;
+}
+
 public partial class StageEditorPhase : BasePhase
 {
     private bool _editorDisposed;
@@ -407,6 +439,8 @@ public partial class StageEditorPhase : BasePhase
     {
         None,
         DeathZone,
+        CampSpot,
+        CampArea,
         Pile
     }
 
@@ -496,7 +530,7 @@ public partial class StageEditorPhase : BasePhase
     private int _gizmoDragStartX;
     private int _gizmoDragStartY;
     private f64Vector3 _gizmoPivot;
-    private (int X, int Y, int Z)? _gizmoDeathZoneStart;
+    private (int X, int Y, int Z)? _gizmoTriggerStart;
     private readonly Dictionary<int, PiecePlacement> _gizmoDragStarts = new();
     private const float WALL_SEGMENT_SPACING = 4800f;
     private const float WALL_SEGMENT_HALF_LENGTH = WALL_SEGMENT_SPACING * 0.5f;
@@ -525,6 +559,7 @@ public partial class StageEditorPhase : BasePhase
         List<PieceSnapshot> Pieces,
         List<WallSnapshot> Walls,
         List<DeathZoneSnapshot> DeathZones,
+        CampSpot[] CampSpots,
         GroupSnapshot[] Groups,
         int UngroupedOrderIndex
     ) : EditorSnapshot;

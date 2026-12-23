@@ -170,4 +170,27 @@ public class StageSourceMergeTests
         Assert.AreEqual(1, loaded.DeathZones.Count);
         Assert.AreEqual(600, loaded.DeathZones[0].Radius);
     }
+
+    [TestMethod]
+    public void CampSpots_ParseWriteAndMerge()
+    {
+        const string source = "name(Test)\nset(10,0,0,0)\n";
+        const string baseline = "name(Test)\n#editor_ungrouped\nset(10,0,0,0)\n";
+        const string line = "campspot(boss,4,-12700,14000,-31000,1050,10488)";
+        var saved = StageSourceMerge.Apply(source, baseline, baseline.Replace("#editor", line + "\n#editor"));
+        var loaded = StageLoader.FromLines("test", saved.Split('\n'));
+
+        Assert.AreEqual(new CampSpot("boss", 4, -12700, 14000, -31000, 1050, 10488), loaded.CampSpots.Single());
+        using var written = new StringWriter();
+        StageCode.WriteCampSpots(written, loaded.CampSpots);
+        Assert.AreEqual(line, written.ToString().Trim());
+    }
+
+    [TestMethod]
+    [DataRow("campspot(boss,4,1,2,3,4)")]
+    [DataRow("campspot(,4,1,2,3,4,5)")]
+    [DataRow("campspot(boss,x,1,2,3,4,5)")]
+    [DataRow("campspot(boss,4,1,2,3,4,5")]
+    public void MalformedCampSpots_AreIgnored(string line)
+        => Assert.AreEqual(0, StageLoader.FromLines("test", [line]).CampSpots.Count);
 }

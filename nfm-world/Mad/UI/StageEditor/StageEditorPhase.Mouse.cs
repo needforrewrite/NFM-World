@@ -242,7 +242,7 @@ public partial class StageEditorPhase
                 else
                     MoveGizmoSelection(ActiveTab, mouseDelta, shiftKey);
             }
-            else if (_gizmoDeathZoneStart is { } start && SelectedDeathZone() is { } zone)
+            else if (_gizmoTriggerStart is { } start)
             {
                 int dx = x - _gizmoDragStartX;
                 int dy = y - _gizmoDragStartY;
@@ -261,8 +261,7 @@ public partial class StageEditorPhase
                         var axisDir = screenArrow / screenLen;
                         var worldDelta = Vector2.Dot(new Vector2(dx, dy), axisDir)
                                          * (gizmoMetrics.ArrowLength / screenLen);
-                        zone.X = (int)(start.X + worldDelta);
-                        SyncDeathZones();
+                        MoveSelectedTrigger(start with { X = (int)(start.X + worldDelta) });
                     }
                 }
                 else if (_gizmoDragging == GizmoAxis.Y
@@ -277,8 +276,7 @@ public partial class StageEditorPhase
                         var axisDir = screenArrow / screenLen;
                         var worldDelta = -Vector2.Dot(new Vector2(dx, dy), axisDir)
                                          * (gizmoMetrics.ArrowLength / screenLen);
-                        zone.Y = (int)(start.Y + worldDelta);
-                        SyncDeathZones();
+                        MoveSelectedTrigger(start with { Y = (int)(start.Y + worldDelta) });
                     }
                 }
                 else if (_gizmoDragging == GizmoAxis.Z
@@ -293,8 +291,7 @@ public partial class StageEditorPhase
                         var axisDir = screenArrow / screenLen;
                         var worldDelta = Vector2.Dot(new Vector2(dx, dy), axisDir)
                                          * (gizmoMetrics.ArrowLength / screenLen);
-                        zone.Z = (int)(start.Z + worldDelta);
-                        SyncDeathZones();
+                        MoveSelectedTrigger(start with { Z = (int)(start.Z + worldDelta) });
                     }
                 }
             }
@@ -486,13 +483,13 @@ public partial class StageEditorPhase
                             _gizmoDragStarts.Add(selId, selected.PiecePlacement);
                     }
                 }
-                else if (SelectedDeathZone() is { } zone)
+                else if (SelectedTriggerPosition() is { } at)
                 {
                     PushUndoSnapshot();
                     _gizmoDragging = _gizmoHovered;
                     _gizmoDragStartX = x;
                     _gizmoDragStartY = y;
-                    _gizmoDeathZoneStart = (zone.X, zone.Y, zone.Z);
+                    _gizmoTriggerStart = at;
                     _gizmoPivot = ComputeSelectionCentroid();
                     _gizmoDragStarts.Clear();
                 }
@@ -662,7 +659,7 @@ public partial class StageEditorPhase
                 _gizmoDragging = GizmoAxis.None;
                 _dragSnapPoints = null;
                 _gizmoDragStarts.Clear();
-                _gizmoDeathZoneStart = null;
+                _gizmoTriggerStart = null;
 
                 return;
             }
@@ -764,6 +761,14 @@ public partial class StageEditorPhase
 
                 if (ActiveTab?.Stage != null)
                 {
+                    // Camp markers stand on road pieces, so they are tried first.
+                    if (!_isCtrlPressed && !_isSwapMode && PickCampSpot(ActiveTab, x, y))
+                    {
+                        Touch();
+
+                        return;
+                    }
+
                     var pickedPieceId = PerformRayPicking(x, y);
 
                     if (pickedPieceId >= 0)

@@ -20,6 +20,8 @@
     { "action": "assert-no-horizontal-scroll", "target": "Campaign form" },
     { "action": "click", "target": "Campaign parameter stage ramps", "capture": "ai-dropdown" },
     { "action": "click", "target": "Approach", "capture": "ai-changed" },
+    { "action": "click", "target": "Campaign parameter stage rubberBand", "capture": "ai-slider" },
+    { "action": "click", "target": "Campaign parameter stage rubberBand reset" },
     { "action": "scroll", "target": "Campaign form", "delta": -4000 },
     { "action": "click", "target": "Campaign override car 2", "capture": "ai-override" },
     { "action": "click", "target": "Campaign tab STAGES" },

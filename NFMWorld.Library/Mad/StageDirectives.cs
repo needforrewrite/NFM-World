@@ -1,4 +1,6 @@
-﻿using TightPack;
+﻿using System.Globalization;
+using TightPack;
+using NFMWorldLibrary.Radpack;
 using NFMWorld.PluginSystem;
 using NFMWorldLibrary.FixedMath;
 
@@ -62,6 +64,80 @@ public readonly partial record struct DeathZone(
 {
     public const int DefaultFireParticles = 24;
     public const int MaxFireParticles = 128;
+}
+
+/// <summary>
+/// <c>campspot(id,checkpoint,x,z,areaX,areaZ,areaRadius)</c>: where a computer driver told to use
+/// <c>Id</c> waits once the player has crossed <c>Checkpoint</c> gates (every lap counts), until the
+/// player enters the area. Spots may share an id; a driver takes them in file order.
+/// </summary>
+[TightPackable(GenerateType.VersionTolerant), PluginVisible]
+public readonly partial record struct CampSpot(
+    [property: TightPackOrder(0), PluginVisible] string Id,
+    [property: TightPackOrder(1), PluginVisible] int Checkpoint,
+    [property: TightPackOrder(2), PluginVisible] int X,
+    [property: TightPackOrder(3), PluginVisible] int Z,
+    [property: TightPackOrder(4), PluginVisible] int AreaX,
+    [property: TightPackOrder(5), PluginVisible] int AreaZ,
+    [property: TightPackOrder(6), PluginVisible] int AreaRadius
+)
+{
+    public const string Directive = "campspot(";
+
+    /// <summary>Keeps an id readable in a stage line and in a campaign's list of ids.</summary>
+    public static string CleanId(string id)
+        => string.Concat(id.Where(c => char.IsLetterOrDigit(c) || c is '_' or '-'));
+
+    public static bool TryParse(string line, out CampSpot spot)
+    {
+        spot = default;
+        var end = line.IndexOf(')');
+
+        if (!line.StartsWith(Directive, StringComparison.Ordinal) || end < 0)
+            return false;
+
+        var args = line[Directive.Length..end].Split(',', StringSplitOptions.TrimEntries);
+        var id = CleanId(args[0]);
+
+        if (args.Length != 7 || id.Length == 0)
+            return false;
+
+        Span<int> numbers = stackalloc int[6];
+
+        for (var i = 0; i < numbers.Length; i++)
+        {
+            if (!int.TryParse(args[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out numbers[i]))
+                return false;
+        }
+
+        spot = new CampSpot(
+            id,
+            Math.Max(numbers[0], 0),
+            numbers[1],
+            numbers[2],
+            numbers[3],
+            numbers[4],
+            Math.Max(numbers[5], 0)
+        );
+
+        return true;
+    }
+
+    /// <summary>The distinct ids a stage offers, without building the stage. Empty when it cannot be read.</summary>
+    public static string[] IdsOn(string stage)
+    {
+        var path = $"data/stages/{stage}.txt";
+        IEnumerable<CampSpot> spots = [];
+
+        if (!RadpackReader.IsArchiveId(stage) && TheVFS.VFS.FileExists(path))
+            spots = TheVFS.VFS.ReadAllLines(path)
+                .Select(line => TryParse(line.Trim(), out var spot) ? spot : default)
+                .Where(spot => spot.Id is not null);
+        else if (RadpackReader.TryReadTrack(stage, out _) is { } track)
+            spots = track.CampSpots;
+
+        return spots.Select(spot => spot.Id).Distinct().ToArray();
+    }
 }
 
 /// <summary>

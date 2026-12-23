@@ -25,6 +25,21 @@ public class AiParameterAttribute(string name) : Attribute
     public string Name { get; } = name;
     public string Description { get; set; } = "";
 
-    /// <summary>The accepted values separated by '|', or empty for free input.</summary>
-    public string Values { get; set; } = "";
+    /// <summary>The accepted values, or empty for free input.</summary>
+    public string[] Values { get; set; } = [];
+
+    /// <summary>The value is a comma-separated list of ids of the stage's camp spots.</summary>
+    public bool CampSpots { get; set; }
+
+    /// <summary>Smallest useful number. With <see cref="Max"/>, the campaign editor shows a slider.</summary>
+    public double Min { get; set; } = double.NaN;
+
+    /// <summary>Largest useful number.</summary>
+    public double Max { get; set; } = double.NaN;
+
+    /// <summary>Slider step. A whole number keeps the setting an integer.</summary>
+    public double Increment { get; set; } = 1;
+
+    /// <summary>What the AI uses when the setting is absent; the slider rests there. Optional.</summary>
+    public double Default { get; set; } = double.NaN;
 }

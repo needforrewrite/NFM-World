@@ -144,8 +144,10 @@ public partial class StageEditorPhase
         RenderSelectionHighlights(cb, ActiveTab);
         RenderSelectedWallHighlight(cb, ActiveTab);
 
+        RenderCampSpots(cb, ActiveTab);
+
         if (SelectedDeathZone() is { } selectedZone)
-            RenderDeathZoneOutline(
+            RenderCylinderOutline(
                 cb,
                 new Vector3(selectedZone.X, selectedZone.Y, selectedZone.Z),
                 selectedZone.Radius,
@@ -153,13 +155,13 @@ public partial class StageEditorPhase
                 new Color(0.35f, 0.9f, 1f, 1f)
             );
 
-        if (!TerrainEditing && (ActiveTab.ActivePieceId >= 0 || SelectedDeathZone() is not null))
+        if (!TerrainEditing && (ActiveTab.ActivePieceId >= 0 || SelectedTriggerPosition() is not null))
         {
             var selectedPiece = ActiveTab.ActivePieceId >= 0
                 ? ActiveTab.ScenePieces.GetValueOrDefault(ActiveTab.ActivePieceId)
                 : null;
 
-            if (selectedPiece?.Obj != null || SelectedDeathZone() is not null)
+            if (selectedPiece?.Obj != null || SelectedTriggerPosition() is not null)
                 Debug.RenderGizmo(
                     cb,
                     GameSparker.GraphicsDevice,
@@ -209,10 +211,14 @@ public partial class StageEditorPhase
         }
 
         if (_pendingSpecialPlacement == SpecialPlacementKind.DeathZone)
-            RenderDeathZoneOutline(cb, floor, 600f, 600f, new Color(0.1f, 0.9f, 1f, 1f));
+            RenderCylinderOutline(cb, floor, 600f, 600f, new Color(0.1f, 0.9f, 1f, 1f));
+        else if (_pendingSpecialPlacement == SpecialPlacementKind.CampSpot)
+            RenderCylinderOutline(cb, floor, CampMarkerRadius, CampMarkerHeight, CampColor);
+        else if (_pendingSpecialPlacement == SpecialPlacementKind.CampArea && ActiveTab?.ActiveCampSpot is { Spot: var camp })
+            RenderCampArea(cb, camp with { AreaX = (int)floor.X, AreaZ = (int)floor.Z }, CampSelectedColor);
     }
 
-    private void RenderDeathZoneOutline(
+    private void RenderCylinderOutline(
         NFMWorld.Graphics.ICommandBuffer cb,
         Vector3 floor,
         float radius,

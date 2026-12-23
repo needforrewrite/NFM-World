@@ -78,7 +78,7 @@ public class AiPluginTests
             var parameters = new Dictionary<string, string>
             {
                 ["reverseStart"] = "1000", ["rubberBand"] = "1.5", ["aimLag"] = "4", ["roadFollow"] = "0.5",
-                ["hunt"] = "behind", ["camp"] = "99,0,0,0,0,10", ["ramps"] = "approach", ["stunts"] = "flips"
+                ["hunt"] = "behind", ["camp"] = "nowhere", ["ramps"] = "approach", ["stunts"] = "flips"
             };
             gamemode = new DrivingGamemode(new StraightStage(), carName, ai: new AiSpec("classic", parameters));
             gamemode.Begin();
@@ -111,7 +111,7 @@ public class AiPluginTests
     [TestMethod]
     public void Classic_Camp_WaitsAtTheSpot()
     {
-        var camp = new Dictionary<string, string> { ["camp"] = "0,6000,0,30000,30000,100" };
+        var camp = new Dictionary<string, string> { ["camp"] = "other, ambush" };
         var earlier = DriveLoop(camp, 900);
         var later = DriveLoop(camp, 1200);
 
@@ -135,7 +135,10 @@ public class AiPluginTests
 
         try
         {
-            gamemode = new DrivingGamemode(new LoopStage(), carName, ai: new AiSpec("classic", parameters));
+            var stage = new LoopStage();
+            stage.StageLoader.CampSpots.Add(new CampSpot("unused", 0, 12000, 12000, 30000, 30000, 100));
+            stage.StageLoader.CampSpots.Add(new CampSpot("ambush", 0, 6000, 0, 30000, 30000, 100));
+            gamemode = new DrivingGamemode(stage, carName, ai: new AiSpec("classic", parameters));
             gamemode.Begin();
 
             for (var i = 0; i < ticks; i++)
@@ -158,7 +161,7 @@ public class AiPluginTests
 
         try
         {
-            var declared = plugin.Parameters.ToDictionary(p => p.Name, p => p.Values);
+            var declared = plugin.Parameters.ToDictionary(p => p.Name);
 
             foreach (var id in new[] { "nfm1", "nfm2" })
             {
@@ -168,8 +171,21 @@ public class AiPluginTests
                 foreach (var car in campaign.Roster)
                 foreach (var (key, value) in stage.Drivers.For(car).Parameters)
                 {
-                    Assert.IsTrue(declared.TryGetValue(key, out var values), $"{stage.Stage}: unknown {key}");
-                    Assert.IsTrue(values.Length == 0 || values.Split('|').Contains(value), $"{stage.Stage}: {key}={value}");
+                    Assert.IsTrue(declared.TryGetValue(key, out var parameter), $"{stage.Stage}: unknown {key}");
+                    Assert.IsTrue(
+                        parameter.Values.Length == 0 || parameter.Values.Contains(value),
+                        $"{stage.Stage}: {key}={value}"
+                    );
+
+                    if (parameter.CampSpots)
+                        CollectionAssert.IsSubsetOf(value.Split(','), CampSpot.IdsOn(stage.Stage), $"{stage.Stage}: {key}={value}");
+
+                    // A value off the end of its slider could not be set again in the editor.
+                    if (AiParameterRange.From(parameter) is { } range)
+                    {
+                        var number = double.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+                        Assert.IsTrue(number >= range.Min && number <= range.Max, $"{stage.Stage}: {key}={value}");
+                    }
                 }
             }
         }
@@ -178,6 +194,34 @@ public class AiPluginTests
             plugin.Unload();
         }
     }
+
+    [TestMethod]
+    public void Catalog_ReadsChoicesAndRanges()
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        var declared = AiCatalog.Parameters("classic").ToDictionary(p => p.Name);
+
+        CollectionAssert.AreEqual(new[] { "off", "behind", "always" }, declared["hunt"].Values);
+        Assert.IsNull(declared["hunt"].Range);
+        Assert.AreEqual(new AiParameterRange(0, 1, 0.05, 0.7), declared["attackMaxChance"].Range);
+        Assert.IsNull(declared["roadFollow"].Range!.Default);
+        Assert.IsTrue(declared["camp"].CampSpots);
+    }
+
+    [TestMethod]
+    [DataRow(0, double.NaN, 1)]
+    [DataRow(double.NaN, 5, 1)]
+    [DataRow(5, 5, 1)]
+    [DataRow(0, 5, 0)]
+    public void Range_NeedsBothEndsAndAStep(double min, double max, double increment)
+        => Assert.IsNull(AiParameterRange.From(new AiParameterAttribute("x") { Min = min, Max = max, Increment = increment }));
+
+    [TestMethod]
+    [DataRow(0.05 * 6, "0.3")]
+    [DataRow(-0.05 * 3, "-0.15")]
+    [DataRow(12000, "12000")]
+    public void Range_FormatsWithoutBinaryNoise(double value, string expected)
+        => Assert.AreEqual(expected, AiParameterRange.Format(value));
 
     [TestMethod]
     public void Load_MissingAssembly_ReturnsNull()

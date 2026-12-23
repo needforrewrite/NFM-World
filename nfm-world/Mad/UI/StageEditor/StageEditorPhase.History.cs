@@ -51,7 +51,14 @@ public partial class StageEditorPhase
 
         var groups = tab.HierarchyGroups.Select(group => new GroupSnapshot(group)).ToArray();
 
-        return new GeometrySnapshot(pieces, walls, zones, groups, tab.UngroupedOrderIndex);
+        return new GeometrySnapshot(
+            pieces,
+            walls,
+            zones,
+            tab.CampSpots.Select(camp => camp.Spot).ToArray(),
+            groups,
+            tab.UngroupedOrderIndex
+        );
     }
 
     private void PushUndoSnapshot(bool startingGrid = false)
@@ -204,14 +211,20 @@ public partial class StageEditorPhase
             .Select(zone => new EditorDeathZone(zone.Zone) { Id = zone.Id })
             .ToList();
 
+        var activeCamp = ActiveTab.ActiveCampSpot is { } camp ? ActiveTab.CampSpots.IndexOf(camp) : -1;
+
         if (ActiveTab.DeathZones.All(zone => zone.Id != ActiveTab.ActiveDeathZoneId))
             ActiveTab.ActiveDeathZoneId = -1;
 
-        SyncDeathZones();
+        ActiveTab.CampSpots = snapshot.CampSpots.Select(spot => new EditorCampSpot(spot)).ToList();
+        SyncTriggers();
 
         ActiveTab.ActivePieceId = -1;
         ActiveTab.SelectedWallId = -1;
         ActiveTab.SelectedPieceIds.Clear();
+
+        if (activeCamp >= 0 && activeCamp < ActiveTab.CampSpots.Count)
+            ActiveTab.SelectCampSpot(ActiveTab.CampSpots[activeCamp], ActiveTab.CampAreaSelected);
         ActiveTab.HasUnsavedChanges = true;
 
         if (needsRebuild)

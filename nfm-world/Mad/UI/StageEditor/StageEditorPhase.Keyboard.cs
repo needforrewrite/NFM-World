@@ -166,6 +166,9 @@ public partial class StageEditorPhase
 
         if (key == Key.Delete && ActiveTab != null)
         {
+            if (ActiveTab is { ActiveCampSpot: { } camp, SelectedPieceIds.Count: 0 })
+                DeleteCampSpot(camp);
+
             if (ActiveTab.ActiveDeathZoneId >= 0 && ActiveTab.SelectedPieceIds.Count == 0)
             {
                 var zone = ActiveTab.DeathZones.FirstOrDefault(z => z.Id == ActiveTab.ActiveDeathZoneId);
@@ -175,7 +178,7 @@ public partial class StageEditorPhase
                     PushUndoSnapshot();
                     ActiveTab.DeathZones.Remove(zone);
                     ActiveTab.ActiveDeathZoneId = -1;
-                    SyncDeathZones();
+                    SyncTriggers();
                 }
             }
 

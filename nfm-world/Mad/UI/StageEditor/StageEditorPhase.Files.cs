@@ -217,6 +217,7 @@ public partial class StageEditorPhase
 
         WriteStagePhysics(writer, ActiveTab.Physics);
         StageCode.WriteDeathZones(writer, ActiveTab.DeathZones.Select(zone => zone.ToDeathZone()));
+        StageCode.WriteCampSpots(writer, ActiveTab.CampSpots.Select(camp => camp.Spot));
 
         // Write unknown parameters
 
@@ -1169,6 +1170,7 @@ public partial class StageEditorPhase
             tab.DeathZones.Clear();
             foreach (var zone in stageLoader.DeathZones)
                 tab.DeathZones.Add(new EditorDeathZone(zone) { Id = tab.GetNextDeathZoneId() });
+            tab.CampSpots = stageLoader.CampSpots.Select(spot => new EditorCampSpot(spot)).ToList();
             tab.ActiveDeathZoneId = -1;
 
             // Add tab and activate it

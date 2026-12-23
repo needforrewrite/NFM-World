@@ -263,8 +263,8 @@ public partial class StageEditorPhase
         var pieces = ActiveTab.ScenePieces.Where(p => ids.Contains(p.Id)).ToList();
 
         if (pieces.Count == 0)
-            return SelectedDeathZone() is { } zone
-                ? new f64Vector3(zone.X, zone.Y, zone.Z)
+            return SelectedTriggerPosition() is { } at
+                ? new f64Vector3(at.X, at.Y, at.Z)
                 : f64Vector3.Zero;
 
         if (pieces.Count == 1)
@@ -515,7 +515,14 @@ public partial class StageEditorPhase
             tab.ActivePieceId = -1;
             tab.SelectedWallId = -1;
             tab.SelectedPieceIds.Clear();
-            SyncDeathZones();
+            SyncTriggers();
+
+            return;
+        }
+
+        if (kind is SpecialPlacementKind.CampSpot or SpecialPlacementKind.CampArea)
+        {
+            PlaceCampSpot(tab, kind, (int)position.X, (int)position.Z);
 
             return;
         }

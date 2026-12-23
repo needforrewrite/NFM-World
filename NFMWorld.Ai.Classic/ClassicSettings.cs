@@ -37,9 +37,6 @@ internal enum Hunt
     Always
 }
 
-/// <summary>Wait at (X, Z) once the player has crossed <see cref="Checkpoint"/> gates.</summary>
-internal sealed record CampSpot(int Checkpoint, fix64 X, fix64 Z, fix64 ReleaseX, fix64 ReleaseZ, fix64 ReleaseRadius);
-
 /// <summary>
 /// The bot's parameters. The defaults are the generic free-play driver; campaigns set the
 /// values the original game keyed on stage number and car.
@@ -77,7 +74,7 @@ internal sealed class ClassicSettings
     public readonly int HuntGap;
     public readonly fix64 HuntMinPower;
     public readonly int AvoidPlayerLead;
-    public readonly CampSpot[] Camp;
+    public readonly string[] Camp;
 
     public ClassicSettings(Dictionary<string, string> values)
     {
@@ -139,7 +136,7 @@ internal sealed class ClassicSettings
         HuntGap = Int(values, "huntGap", 3);
         HuntMinPower = Number(values, "huntMinPower") ?? (fix64)50;
         AvoidPlayerLead = Int(values, "avoidPlayerLead", 0);
-        Camp = CampSpots(Text(values, "camp"));
+        Camp = Text(values, "camp")?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
     }
 
     private static string? Text(Dictionary<string, string> values, string key)
@@ -162,37 +159,4 @@ internal sealed class ClassicSettings
         => float.TryParse(Text(values, key), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
             ? (fix64)value
             : null;
-
-    /// <summary><c>checkpoint,x,z,releaseX,releaseZ,releaseRadius</c> groups separated by ';'.</summary>
-    private static CampSpot[] CampSpots(string? value)
-    {
-        if (value is null)
-            return [];
-
-        var spots = new List<CampSpot>();
-
-        foreach (var group in value.Split(';'))
-        {
-            var parts = group.Split(',');
-            var numbers = new int[6];
-            var valid = parts.Length == 6;
-
-            for (var i = 0; valid && i < 6; i++)
-                valid = int.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out numbers[i]);
-
-            if (valid)
-                spots.Add(
-                    new CampSpot(
-                        numbers[0],
-                        (fix64)numbers[1],
-                        (fix64)numbers[2],
-                        (fix64)numbers[3],
-                        (fix64)numbers[4],
-                        (fix64)numbers[5]
-                    )
-                );
-        }
-
-        return spots.ToArray();
-    }
 }

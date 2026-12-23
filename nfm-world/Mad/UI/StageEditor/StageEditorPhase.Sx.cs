@@ -644,6 +644,7 @@ public partial class StageEditorPhase
         Wall,
         TriggerHeader,
         DeathZone,
+        CampSpot,
         Group,
         Ungrouped,
         Piece
@@ -656,7 +657,8 @@ public partial class StageEditorPhase
         int WallId,
         int GroupId,
         int GroupIndex,
-        int DeathZoneId
+        int DeathZoneId,
+        EditorCampSpot? Camp = null
     );
 
     private IReadOnlyList<HierarchyRowVm> HierarchyRows()
@@ -677,12 +679,12 @@ public partial class StageEditorPhase
                 );
         }
 
-        if (tab.DeathZones.Count > 0)
+        if (tab.DeathZones.Count + tab.CampSpots.Count > 0)
         {
             rows.Add(
                 new HierarchyRowVm(
                     HierarchyRowKind.TriggerHeader,
-                    $"TRIGGERS ({tab.DeathZones.Count})",
+                    $"TRIGGERS ({tab.DeathZones.Count + tab.CampSpots.Count})",
                     -1,
                     -1,
                     -1,
@@ -697,6 +699,14 @@ public partial class StageEditorPhase
 
                 if (Matches(label, query) || Matches("Death Zone", query))
                     rows.Add(new HierarchyRowVm(HierarchyRowKind.DeathZone, label, -1, -1, -1, -1, zone.Id));
+            }
+
+            foreach (var camp in tab.CampSpots)
+            {
+                var label = $"Camp Spot {camp.Spot.Id} (gate {camp.Spot.Checkpoint})";
+
+                if (Matches(label, query))
+                    rows.Add(new HierarchyRowVm(HierarchyRowKind.CampSpot, label, -1, -1, -1, -1, -1, camp));
             }
         }
 
@@ -773,7 +783,7 @@ public partial class StageEditorPhase
         _ = _uiRevision.Value;
 
         return ActiveTab is { } tab
-               && (tab.ScenePieces.Count > 0 || tab.StageWalls.Count > 0 || tab.DeathZones.Count > 0);
+               && (tab.ScenePieces.Count > 0 || tab.StageWalls.Count > 0 || tab.DeathZones.Count > 0 || tab.CampSpots.Count > 0);
     }
 
     private Node HierarchyRow(HierarchyRowVm row)
@@ -918,6 +928,7 @@ public partial class StageEditorPhase
             HierarchyRowKind.Wall => tab.SelectedWallId == row.WallId,
             HierarchyRowKind.Piece => tab.SelectedPieceIds.Contains(row.PieceId),
             HierarchyRowKind.DeathZone => tab.ActiveDeathZoneId == row.DeathZoneId,
+            HierarchyRowKind.CampSpot => ReferenceEquals(tab.ActiveCampSpot, row.Camp),
             _ => false
         };
     }
@@ -988,6 +999,10 @@ public partial class StageEditorPhase
                 tab.ActivePieceId = -1;
                 tab.SelectedWallId = -1;
                 tab.SelectedPieceIds.Clear();
+
+                break;
+            case HierarchyRowKind.CampSpot:
+                tab.SelectCampSpot(row.Camp!);
 
                 break;
         }
@@ -1212,6 +1227,10 @@ public partial class StageEditorPhase
                 rows.Add(new MenuRowVm("DELETE DEATH ZONE", "deletezone", -1, row.DeathZoneId));
 
                 break;
+            case HierarchyRowKind.CampSpot:
+                rows.Add(new MenuRowVm("DELETE CAMP SPOT", "deletecamp", -1, tab.CampSpots.IndexOf(row.Camp!)));
+
+                break;
         }
 
         return rows;
@@ -1285,12 +1304,17 @@ public partial class StageEditorPhase
                 tab.HasUnsavedChanges = true;
 
                 break;
+            case "deletecamp":
+                if (row.GroupId >= 0 && row.GroupId < tab.CampSpots.Count)
+                    DeleteCampSpot(tab.CampSpots[row.GroupId]);
+
+                break;
             case "deletezone":
                 PushUndoSnapshot();
                 tab.DeathZones.RemoveAll(zone => zone.Id == row.GroupId);
                 if (tab.ActiveDeathZoneId == row.GroupId)
                     tab.ActiveDeathZoneId = -1;
-                SyncDeathZones();
+                SyncTriggers();
 
                 break;
         }
@@ -1685,6 +1709,10 @@ public partial class StageEditorPhase
             ? $"  ·  Placing {ShortName(_availableParts[_pendingPlacementPartIndex].FileName, _availableParts[_pendingPlacementPartIndex].Stats.Name)}  [Q/E] rotate  [LMB] place  [Esc] cancel"
             : _pendingSpecialPlacement == SpecialPlacementKind.DeathZone
                 ? "  ·  Placing Death Zone  [LMB] place  [Esc] cancel"
+                : _pendingSpecialPlacement == SpecialPlacementKind.CampSpot
+                ? "  ·  Placing Camp Spot: where the opponent waits  [LMB] place  [Esc] cancel"
+                : _pendingSpecialPlacement == SpecialPlacementKind.CampArea
+                ? "  ·  Placing Camp Spot: area the player springs it from  [LMB] place  [Esc] keep here"
                 : _pendingSpecialPlacement == SpecialPlacementKind.Pile
                     ? "  ·  Placing Pile  [LMB] place  [Esc] cancel"
                     : "";
@@ -1738,11 +1766,13 @@ public partial class StageEditorPhase
                     children: Sx.For(
                         each: () => SelectedPiece() is { } piece ? new object[] { piece }
                             : SelectedDeathZone() is { } zone ? new object[] { zone }
+                            : SelectedCampSpot() is { } camp ? new object[] { camp }
                             : SelectedWall() is { } wall ? new object[] { wall } : [],
                         row: (selected, _) => selected switch
                         {
                             StagePieceInstance => PieceInspector(),
                             EditorDeathZone => DeathZoneInspector(),
+                            EditorCampSpot camp => CampSpotInspector(camp),
                             _ => WallInspector()
                         }
                     )
@@ -1913,7 +1943,7 @@ public partial class StageEditorPhase
                     {
                         BeginInspectorEdit();
                         zone.Fire = !zone.Fire;
-                        SyncDeathZones();
+                        SyncTriggers();
                     },
                     () => "Burning fire"
                 ),
@@ -1925,7 +1955,7 @@ public partial class StageEditorPhase
                     {
                         BeginInspectorEdit();
                         zone.FireColor = color;
-                        SyncDeathZones();
+                        SyncTriggers();
                     }
                 ),
                 ActionButton(
@@ -1934,7 +1964,7 @@ public partial class StageEditorPhase
                     {
                         BeginInspectorEdit();
                         zone.FireColor = null;
-                        SyncDeathZones();
+                        SyncTriggers();
                     }
                 ),
                 ActionButton(
@@ -1944,7 +1974,7 @@ public partial class StageEditorPhase
                         PushUndoSnapshot();
                         ActiveTab!.DeathZones.Remove(zone);
                         ActiveTab.ActiveDeathZoneId = -1;
-                        SyncDeathZones();
+                        SyncTriggers();
                     }
                 )
             ]
@@ -2210,56 +2240,56 @@ public partial class StageEditorPhase
     {
         BeginInspectorEdit();
         zone.X = (int)x;
-        SyncDeathZones();
+        SyncTriggers();
     }
 
     private void SetDeathZoneY(EditorDeathZone zone, float y)
     {
         BeginInspectorEdit();
         zone.Y = (int)(y + 250);
-        SyncDeathZones();
+        SyncTriggers();
     }
 
     private void SetDeathZoneZ(EditorDeathZone zone, float z)
     {
         BeginInspectorEdit();
         zone.Z = (int)z;
-        SyncDeathZones();
+        SyncTriggers();
     }
 
     private void SetDeathZoneRadius(EditorDeathZone zone, float radius)
     {
         BeginInspectorEdit();
         zone.Radius = Math.Max((int)radius, 0);
-        SyncDeathZones();
+        SyncTriggers();
     }
 
     private void SetDeathZoneHeight(EditorDeathZone zone, float height)
     {
         BeginInspectorEdit();
         zone.Height = Math.Max((int)height, 0);
-        SyncDeathZones();
+        SyncTriggers();
     }
 
     private void SetDeathZoneDamage(EditorDeathZone zone, float damage)
     {
         BeginInspectorEdit();
         zone.Damage = Math.Max((int)damage, 0);
-        SyncDeathZones();
+        SyncTriggers();
     }
 
     private void SetDeathZoneInterval(EditorDeathZone zone, float interval)
     {
         BeginInspectorEdit();
         zone.IntervalTicks = Math.Max((int)interval, 1);
-        SyncDeathZones();
+        SyncTriggers();
     }
 
     private void SetDeathZoneParticles(EditorDeathZone zone, float particles)
     {
         BeginInspectorEdit();
         zone.FireParticles = Math.Clamp((int)particles, 0, DeathZone.MaxFireParticles);
-        SyncDeathZones();
+        SyncTriggers();
     }
 
     private void DeleteSelection()

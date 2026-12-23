@@ -349,7 +349,7 @@ public static class Controls
             var local = (e.Position.X - row.LayoutPaddingPosition.X - (thumbWidth / 2)) / width;
             var upper = Math.Max(min, max());
             var raw = min + (Math.Clamp(local, 0, 1) * (upper - min));
-            var stepped = Math.Round(raw / step) * step;
+            var stepped = min + (Math.Round((raw - min) / step) * step);
             onValue(Math.Clamp(stepped, min, upper));
         }
 

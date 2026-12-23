@@ -328,6 +328,10 @@ public partial class StageLoader
     [TightPackOrder(51), PluginVisible, AffectsGameplay]
     public UnlimitedArray<DeathZone> DeathZones = [];
 
+    /// <summary>Where computer drivers may wait (<c>campspot</c>). Time trials have none, so no board depends on it.</summary>
+    [TightPackOrder(65), PluginVisible, NoGameplayEffect]
+    public UnlimitedArray<CampSpot> CampSpots = [];
+
     [TightPackOrder(52), AffectsGameplay] public bool FlatIsland;
 
     [TightPackOrder(57), AffectsGameplay] public bool Beach;
@@ -1447,6 +1451,11 @@ public partial class StageLoader
                 {
                     Physics = Physics with { Lava = Utility.GetFloat("lava(", line, 0) };
                 }
+                else if (line.StartsWith(CampSpot.Directive))
+                {
+                    if (CampSpot.TryParse(line, out var campSpot))
+                        CampSpots.Add(campSpot);
+                }
                 else if (line.StartsWith("deathzone("))
                 {
                     var particlesArg = Utility.GetString("deathzone(", line, 8);
@@ -1871,6 +1880,7 @@ public partial class StageLoader
         WallCentres ??= [];
         Description ??= [];
         DeathZones ??= [];
+        CampSpots ??= [];
     }
 
     /// <summary>

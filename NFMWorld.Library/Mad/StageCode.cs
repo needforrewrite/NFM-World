@@ -75,6 +75,7 @@ public sealed record StageCode(string Text, IReadOnlyDictionary<string, Rad3d> M
             writer.WriteLine($"soundtracktempomul({Number(stage.musicTempoMul)})");
         WritePhysics(writer, stage.Physics);
         WriteDeathZones(writer, stage.DeathZones);
+        WriteCampSpots(writer, stage.CampSpots);
         foreach (var line in stage.unknownParameters ?? [])
             writer.WriteLine(line);
 
@@ -249,6 +250,14 @@ public sealed record StageCode(string Text, IReadOnlyDictionary<string, Rad3d> M
                 $"deathzone({zone.X},{zone.Y},{zone.Z},{zone.Radius},{zone.Height},{zone.Damage},{zone.IntervalTicks},{(zone.Fire ? 1 : 0)},{zone.FireParticles}{color})"
             );
         }
+    }
+
+    public static void WriteCampSpots(TextWriter writer, IEnumerable<CampSpot> spots)
+    {
+        foreach (var spot in spots)
+            writer.WriteLine(
+                $"{CampSpot.Directive}{spot.Id},{spot.Checkpoint},{spot.X},{spot.Z},{spot.AreaX},{spot.AreaZ},{spot.AreaRadius})"
+            );
     }
 
     private static void WritePhysics(TextWriter writer, StagePhysics physics)
