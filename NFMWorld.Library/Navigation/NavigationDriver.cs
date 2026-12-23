@@ -182,6 +182,8 @@ public sealed class NavigationDriver
     private long _snapRouteRevision = -1;
     private int _snapSupportTick = -1000;
     private NavProfile? _profile;
+    private long _upriseRevision = -1;
+    private readonly List<(double X, double Z)> _uprisePoints = [];
 
     internal NavigationDriver(BackendStage stage, ClientSidePlayer player)
     {
@@ -464,6 +466,18 @@ public sealed class NavigationDriver
                 {
                     aimX = airGate.Position.X;
                     aimZ = airGate.Position.Z;
+                }
+                else if (laneNow && _planToLip && !_jumpBoost)
+                {
+                    var jdx = (double)_jumpCandidate.DX;
+                    var jdz = (double)_jumpCandidate.DZ;
+                    var jlen = Math.Sqrt(jdx * jdx + jdz * jdz);
+
+                    if (jlen > 1e-6)
+                    {
+                        aimX = car.Position.X + (fix64)(jdx / jlen * 5000);
+                        aimZ = car.Position.Z + (fix64)(jdz / jlen * 5000);
+                    }
                 }
 
                 var off = AngleDiff(HeadingDeg(car), AimDegTo(car, aimX, aimZ));
@@ -1564,6 +1578,56 @@ public sealed class NavigationDriver
         }
     }
 
+    private double UpriseGateCap(BackendCar car)
+    {
+        if (_goalKind != GoalKind.Gate || _goalY < World.Ground - 100)
+            return double.MaxValue;
+
+        if (_upriseRevision != Nav.Revision)
+        {
+            _upriseRevision = Nav.Revision;
+            _uprisePoints.Clear();
+
+            foreach (var p in _stage.Pieces)
+            {
+                if (p is StageObject so
+                    && so.Kind == AiNodeKind.Ramp
+                    && so.Rad.FileName.Contains("sofframp", StringComparison.OrdinalIgnoreCase))
+                    _uprisePoints.Add(((double)so.Position.X, (double)so.Position.Z));
+            }
+        }
+
+        if (_uprisePoints.Count == 0)
+            return double.MaxValue;
+
+        var dx = (double)(_goalX - car.Position.X);
+        var dz = (double)(_goalZ - car.Position.Z);
+        var len = Math.Sqrt(dx * dx + dz * dz);
+
+        if (len < 200 || len > 8000)
+            return double.MaxValue;
+
+        var ux = dx / len;
+        var uz = dz / len;
+        var cap = double.MaxValue;
+
+        foreach (var (px, pz) in _uprisePoints)
+        {
+            var rx = px - (double)car.Position.X;
+            var rz = pz - (double)car.Position.Z;
+            var along = rx * ux + rz * uz;
+            var lateral = Math.Abs(rx * uz - rz * ux);
+
+            if (along > 0
+                && along < len
+                && lateral < 1000
+                && len - along < 4500)
+                cap = Math.Min(cap, MaxSpeed(car) * 0.65);
+        }
+
+        return cap;
+    }
+
     // The ground route often bends around a ramp's side walls. Join its centreline
     // before that bend, without changing the race goal to a point behind the car.
     private bool AimThroughRamp(BackendCar car, double look, ref fix64 tx, ref fix64 tz)
@@ -2598,40 +2662,59 @@ public sealed class NavigationDriver
         var topAt80 = swTop * (0.5 + 80.0 / 196.0);
         var nearLaunchRamp = DistXZ(car.Position.X, car.Position.Z, bestLip.X, bestLip.Z) < 12000;
 
+
         if ((double)car.CarPhysics.Power < 74.5
             && topAt80 > bestRes.Lo * 1.02
             && Math.Max(topNow, (double)car.CarPhysics.Speed) < bestRes.Lo)
         {
-            var veryLowPower = (double)car.CarPhysics.Power < 55.0 && nearLaunchRamp;
-            var charged = veryLowPower
-                ? ActivateRecharge(
-                    car,
-                    requireBehind: false,
-                    maxDist: 60000,
-                    hasExclude: true,
-                    excludeLipX: bestLip.X,
-                    excludeLipZ: bestLip.Z
-                )
-                : StageRechargeFor(car, bestLip, bestLand)
-                  || ActivateRecharge(car, requireBehind: false, maxDist: 30000);
-            if (!charged)
-                charged = StageRechargeFor(car, bestLip, bestLand);
-
-            if (charged)
+            if (NavigationProbe.TryGetCachedJump(
+                _stage,
+                car,
+                bestLip,
+                bestLand,
+                (double)car.CarPhysics.Power,
+                out var lowerRes,
+                out _
+            )
+                && lowerRes.Success
+                && lowerRes.Lo <= Math.Max(topNow, (double)car.CarPhysics.Speed))
             {
-                _joinPlanActive = false;
-                _status = NavigationStatus.Building;
-                _statusTarget = "recharge for launch";
-                decision = BrakeDecision(car, intent);
-                _goalKind = GoalKind.Point;
-                _goalIndex = -2;
-                _goalX = _wasteApproachX;
-                _goalZ = _wasteApproachZ;
-                _goalY = ApproxPosSpaceY(car);
-                _stagingActive = true;
-                _unreachable = false;
+                bestRes = lowerRes;
+            }
+            else
+            {
+                var veryLowPower = (double)car.CarPhysics.Power < 55.0 && nearLaunchRamp;
+                var charged = veryLowPower
+                    ? ActivateRecharge(
+                        car,
+                        requireBehind: false,
+                        maxDist: 60000,
+                        hasExclude: true,
+                        excludeLipX: bestLip.X,
+                        excludeLipZ: bestLip.Z
+                    )
+                    : StageRechargeFor(car, bestLip, bestLand)
+                      || ActivateRecharge(car, requireBehind: false, maxDist: 30000);
 
-                return true;
+                if (!charged)
+                    charged = StageRechargeFor(car, bestLip, bestLand);
+
+                if (charged)
+                {
+                    _joinPlanActive = false;
+                    _status = NavigationStatus.Building;
+                    _statusTarget = "recharge for launch";
+                    decision = BrakeDecision(car, intent);
+                    _goalKind = GoalKind.Point;
+                    _goalIndex = -2;
+                    _goalX = _wasteApproachX;
+                    _goalZ = _wasteApproachZ;
+                    _goalY = ApproxPosSpaceY(car);
+                    _stagingActive = true;
+                    _unreachable = false;
+
+                    return true;
+                }
             }
         }
 
@@ -2780,7 +2863,13 @@ public sealed class NavigationDriver
             _jumpSpeedMax = bestRes.Hi;
             _jumpSpeedMin = bestRes.Lo;
             _jumpStunt = bestRes.Stunt;
-            _jumpBoost = bestRes.Boost;
+            _jumpBoost = bestRes.Boost
+                         && !IsFarRollGate(
+                             bestLand.LandingOwnerIndex,
+                             bestLand.Point.X,
+                             bestLand.Point.Z,
+                             car
+                         );
             _jumpSustainBoost = bestRes.SustainBoost;
             _jumpAltitudeHold = bestRes.Altitude != 0;
             _jumpAltitude = bestRes.Altitude;
@@ -2818,12 +2907,63 @@ public sealed class NavigationDriver
         return false;
     }
 
+    private bool IsFarRollGate(int landingOwner, fix64 landingX, fix64 landingZ, BackendCar car)
+        => (double)car.Stats.Grip > 22
+           && _goalKind == GoalKind.Gate
+           && fix64.Abs(_goalY - World.Ground) > 1200
+           && Nav.TryGetSupportNear(_goalX, _goalZ, _goalY, out var gateSupport)
+           && gateSupport.OwnerIndex == landingOwner
+           && DistXZ(landingX, landingZ, _goalX, _goalZ) > 2000;
+
     private NavigationDecision FollowLaunchPath(BackendCar car, NavigationIntent intent)
     {
         var mad = car.CarPhysics;
+
+        if (_jumpValidated && !_jumpAirborne && MaxSpeed(car) < _jumpSpeedMin)
+        {
+            if (NavigationProbe.TryGetCachedJump(
+                _stage,
+                car,
+                _jumpLip,
+                _jumpCandidate,
+                (double)mad.Power,
+                out var fit,
+                out _
+            )
+                && fit.Success)
+            {
+                _jumpSpeedMax = fit.Hi;
+                _jumpSpeedMin = fit.Lo;
+                _jumpStunt = fit.Stunt;
+                _jumpBoost = fit.Boost
+                             && !IsFarRollGate(
+                                 _jumpCandidate.LandingOwnerIndex,
+                                 _jumpLanding.X,
+                                 _jumpLanding.Z,
+                                 car
+                             );
+                _jumpSustainBoost = fit.SustainBoost;
+                _jumpAltitudeHold = fit.Altitude != 0;
+                _jumpAltitude = fit.Altitude;
+            }
+            else
+            {
+                _launchPathActive = _entryActive = _jumpActive = _planToLip = _jumpBoost = false;
+                _jumpValidated = false;
+                _jumpCooldown = 0;
+                _hasRoute = false;
+                _unreachable = false;
+
+                return BrakeDecision(car, intent);
+            }
+        }
+
         var sp = Math.Abs((double)mad.Speed);
         var profL = NavigationProbe.ProfileFor(car);
-        var look = Math.Clamp(sp * profL.DispPerStat * 25.0, (double)car.MaxRadius * 2.0, (double)car.MaxRadius * 8.0);
+        var elevated = _goalKind == GoalKind.Gate && _goalY < World.Ground - 1200;
+        var look = elevated
+            ? Math.Clamp(sp * profL.DispPerStat * 50.0, 2000.0, 5000.0)
+            : Math.Clamp(sp * profL.DispPerStat * 25.0, (double)car.MaxRadius * 2.0, (double)car.MaxRadius * 8.0);
 
         while (_launchPathIdx < _launchPath.Count - 1)
         {
@@ -3440,7 +3580,13 @@ public sealed class NavigationDriver
 
             var dLandGoal = DistXZ(candLanding.Point.X, candLanding.Point.Z, _chosenX, _chosenZ);
 
-            if (dLandGoal >= dLipGoal || dLipGoal >= DistXZ(car.Position.X, car.Position.Z, _chosenX, _chosenZ))
+            var trivialHop = dLipGoal - dLandGoal < 1000
+                             && DistXZ(candLip.X, candLip.Z, candLanding.Point.X, candLanding.Point.Z) < 1200
+                             && Math.Abs((double)(candLanding.Point.Y - candLip.Y)) < 100;
+
+            if (dLandGoal >= dLipGoal
+                || trivialHop
+                || dLipGoal >= DistXZ(car.Position.X, car.Position.Z, _chosenX, _chosenZ))
                 continue;
             if (_chosenKind == GoalKind.Gate
                 && (double)_chosenY < (double)World.Ground - 1200
@@ -5878,7 +6024,6 @@ public sealed class NavigationDriver
         for (var i = _progressSeg; i < _route.Count; i++)
             if (fix64.Abs(_route[i].Y - World.Ground) > 100)
                 return double.MaxValue;
-
         var velocity = speed * Math.Max(profile.DispPerStat, 0.001);
         var course = (CourseDeg(car) + 90) * Math.PI / 180;
         double cx = Math.Cos(course), cz = Math.Sin(course);
@@ -6764,6 +6909,11 @@ public sealed class NavigationDriver
 
         if (avoidCap < desired)
             desired = Math.Max(0, avoidCap);
+        if (_goalKind == GoalKind.Gate
+            && !intent.Wasting
+            && UpriseGateCap(car) is var upCap
+            && upCap < desired)
+            desired = upCap;
         if (Math.Abs(off) > 150)
             desired = Math.Min(desired, top * 0.7);
         if (laneMisaligned
@@ -6772,34 +6922,102 @@ public sealed class NavigationDriver
                  && Math.Abs((double)_goalY - (double)World.Ground)
                  > 1200))
             desired = Math.Min(desired, top * 0.5);
+        var capStyle = speed > 60
+                       && (double)car.Stats.Grip <= 23
+                       && (Math.Abs((double)car.CarPhysics.Pxy) > 20
+                           && Math.Abs((double)car.CarPhysics.Pzy) < 90
+                           && off < -25
+                           && off > -120
+                           || off > 0
+                           && off < 25
+                           && Math.Abs((double)car.CarPhysics.Pzy) >= 90
+                           && (double)car.Stats.Grip > 18
+                           && (double)car.Stats.Grip < 20);
+
+        if (_goalKind == GoalKind.Gate
+            && capStyle
+            && !intent.Wasting
+            && fix64.Abs(_goalY - World.Ground) <= 100
+            && (mad.Mtouch || mad.Wtouch)
+            && DistXZ(tx, tz, _goalX, _goalZ) < 600
+            && DistXZ(car.Position.X, car.Position.Z, _goalX, _goalZ) < 4000
+            && _goalIndex >= 0
+            && _goalIndex < _stage.Checkpoints.Count)
+        {
+            var gate = _stage.Checkpoints[_goalIndex];
+            var bounds = gate.OriginalPlacement.CustomTriggerBounds ?? StageTriggerBounds.CheckpointDefault;
+            var gyaw = (double)gate.Rotation.Xz.Degrees * Math.PI / 180;
+            var gnx = -Math.Sin(gyaw);
+            var gnz = Math.Cos(gyaw);
+            var gtx = Math.Cos(gyaw);
+            var gtz = Math.Sin(gyaw);
+            var relX = (double)(car.Position.X - gate.Position.X);
+            var relZ = (double)(car.Position.Z - gate.Position.Z);
+            var plane = relX * gnx + relZ * gnz;
+            var course = (CourseDeg(car) + 90) * Math.PI / 180;
+            var cx = Math.Cos(course);
+            var cz = Math.Sin(course);
+            var approach = cx * gnx + cz * gnz;
+
+            if (Math.Abs(approach) > 0.05 && plane * approach < 0)
+            {
+                var along = -plane / approach;
+
+                if (along > 700 && along < 4500)
+                {
+                    var predLat = Math.Abs((relX + cx * along) * gtx + (relZ + cz * along) * gtz);
+
+                    if (predLat > bounds.Width * 0.5 + 150)
+                        desired = Math.Min(
+                            desired,
+                            top * Math.Clamp(1.0 - (Math.Abs(off) - 8) / 70.0, 0.45, 1.0)
+                        );
+                }
+            }
+        }
 
         if (_planToLip && _jumpActive && absSpeed > 0)
         {
             var dLipNow = DistXZ(car.Position.X, car.Position.Z, _jumpLip.X, _jumpLip.Z);
+            var jdx = (double)(_jumpLanding.X - _jumpLip.X);
+            var jdz = (double)(_jumpLanding.Z - _jumpLip.Z);
+            var jl = Math.Sqrt(jdx * jdx + jdz * jdz);
 
-            if (dLipNow < 1200 && dLipNow > 300)
+            if (jl > 1)
             {
-                var jdx = (double)(_jumpLanding.X - _jumpLip.X);
-                var jdz = (double)(_jumpLanding.Z - _jumpLip.Z);
-                var jl = Math.Sqrt(jdx * jdx + jdz * jdz);
+                var jdxn = jdx / jl;
+                var jdzn = jdz / jl;
+                var relX = (double)(car.Position.X - _jumpLip.X);
+                var relZ = (double)(car.Position.Z - _jumpLip.Z);
+                var alongLip = relX * jdxn + relZ * jdzn;
+                var latLip = Math.Abs(relX * -jdzn + relZ * jdxn);
+                var missed = false;
 
-                if (jl > 1)
+                if (dLipNow < 1200 && dLipNow > 300)
                 {
-                    var jdxn = jdx / jl;
-                    var jdzn = jdz / jl;
                     var aimNow = Math.Atan2(jdzn, jdxn) * 180 / Math.PI - 90;
-                    var latNow = Math.Abs(
-                        ((double)(car.Position.X - _jumpLip.X)) * -jdzn + ((double)(car.Position.Z - _jumpLip.Z)) * jdxn
-                    );
+                    missed = Math.Abs(AngleDiff(HeadingDeg(car), aimNow)) > 20 || latLip > 700;
+                }
 
-                    if (Math.Abs(AngleDiff(HeadingDeg(car), aimNow)) > 20 || latNow > 700)
-                    {
-                        _jumpActive = false;
-                        _planToLip = false;
-                        _hasRoute = false;
-                        _jumpBoost = false;
-                        _jumpCooldown = 378;
-                    }
+                var onRampSupport = Nav.TryGetSupportNear(
+                    car.Position.X,
+                    car.Position.Z,
+                    ApproxPosSpaceY(car),
+                    out var lipSup
+                )
+                                    && lipSup.OwnerIndex == _jumpCandidate.OwnerIndex;
+                var missedLip = !_jumpAirborne
+                                && mad.Mtouch
+                                && alongLip > Math.Max(250.0, (double)car.MaxRadius * 1.5)
+                                && !onRampSupport;
+
+                if (missed || missedLip)
+                {
+                    _jumpActive = false;
+                    _planToLip = false;
+                    _hasRoute = false;
+                    _jumpBoost = false;
+                    _jumpCooldown = 378;
                 }
             }
         }

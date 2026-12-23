@@ -462,7 +462,7 @@ public class NavigationBenchmarkTests
                     wasWasted[0] = false;
             }
 
-            // A missed checkpoint is an owed gate the car got close to at its mouth and then
+            // A missed checkpoint is an owed gate approached on the ground at its mouth and then
             // left beyond 8 km without registering, matching the game's checkpoint-missed rule.
             var checkpointArmed = new bool[game.Players.Count];
             var lastMissedCheckpoint = new int[game.Players.Count];
@@ -795,7 +795,9 @@ public class NavigationBenchmarkTests
                                 ? vertical <= bounds.Height * 0.5 + 1000
                                 : lateral <= halfWidth + 700 && vertical <= bounds.Height * 0.5 + 300;
 
-                            if (distanceSq < 4000.0 * 4000.0 && inMouth)
+                            if (car.CarPhysics.Mtouch
+                                && distanceSq < 4000.0 * 4000.0
+                                && inMouth)
                                 checkpointArmed[i] = true;
 
                             if (checkpointArmed[i]
