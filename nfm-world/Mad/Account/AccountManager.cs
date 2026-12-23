@@ -98,6 +98,8 @@ public sealed partial class AccountManager : IDisposable
 
     public RequestResult OpenDownloadPage() => OpenBrowserPage(new Uri(_baseUri, "download"));
 
+    public RequestResult OpenUploadPage() => OpenBrowserPage(new Uri(_baseUri, "upload"));
+
     private RequestResult OpenBrowserPage(Uri url)
     {
         try

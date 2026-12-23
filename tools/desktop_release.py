@@ -29,7 +29,7 @@ PLATFORMS = {"win-x64": "Windows x64", "linux-x64": "Linux x64",
 CORE = {"win-x64", "linux-x64"}
 MANIFEST = "nfmworld-install.json"
 MAX_ARCHIVE = 2 << 30
-MUTABLE = ("data/cfg", "data/music/custom", "mods")
+MUTABLE = ("data/cfg", "data/music/custom", "data/campaigns/user", "mods")
 LEGACY = re.compile(r"release-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}")
 
 

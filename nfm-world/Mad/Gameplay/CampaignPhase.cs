@@ -14,16 +14,19 @@ using NFMWorldLibrary.Files;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.RaceHost;
 using NFMWorldLibrary.Multiplayer;
+using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Util;
 using SignalsDotnet;
 
 namespace NFMWorld.Gameplay;
 
-/// <summary>A bundled singleplayer campaign: pick an unlocked stage, then race or practice it.</summary>
+/// <summary>A singleplayer campaign: pick an unlocked stage, then race or practice it.</summary>
 public sealed class CampaignPhase : StageSelectionPhase
 {
     private readonly CampaignDefinition _campaign;
     private readonly CampaignProgress _progress;
+    private readonly bool _testDrive;
+    private readonly Task<string?> _cars;
     private readonly CampaignState _state = new();
     private readonly CampaignView.Actions _actions;
     private readonly Signal<bool> _showCarPicker = new(false);
@@ -33,14 +36,50 @@ public sealed class CampaignPhase : StageSelectionPhase
     private bool _reporting;
     private bool _disposed;
 
-    public CampaignPhase(string campaignId)
+    /// <param name="testDrive">Everything is unlocked and nothing is saved, for the editor.</param>
+    public CampaignPhase(CampaignDefinition campaign, CampaignProgress progress, bool testDrive = false)
     {
-        _campaign = CampaignDefinition.Load(campaignId);
-        _progress = CampaignProgress.Load();
+        _testDrive = testDrive;
+        _campaign = testDrive
+            ? campaign with
+            {
+                StartingCars = campaign.Roster,
+                StartingStages = campaign.Stages.Select(stage => stage.Stage).ToArray()
+            }
+            : campaign;
+        _progress = progress;
         _actions = new CampaignView.Actions(SelectStage, Run);
         _state.Title.Value = _campaign.Name;
         Publish();
-        SelectStage(_progress.Frontier(_campaign).Stage);
+        SelectStage(testDrive ? _campaign.Stages[0].Stage : _progress.Frontier(_campaign).Stage);
+        _cars = PrepareCarsAsync();
+    }
+
+    /// <summary>Downloads the roster's archive cars so their names and pictures resolve.</summary>
+    private async Task<string?> PrepareCarsAsync()
+    {
+        var cars = _campaign.Roster.Where(RadpackReader.IsArchiveId).ToArray();
+
+        if (cars.Length == 0)
+            return null;
+
+        var error = await PrepareContentAsync(cars.Select(id => (id, AssetKind.Car)));
+        await LoadingWork.NextFrame;
+
+        if (!_disposed)
+        {
+            Publish();
+            _state.Unlocks.Value = string.Join(", ", SelectedStage.UnlocksCars.Select(CarName));
+            _state.Status.Value = error ?? "";
+        }
+
+        return error;
+    }
+
+    private void Save()
+    {
+        if (!_testDrive)
+            _progress.Save();
     }
 
     public override Node BuildUi() => Sx.View(
@@ -170,7 +209,7 @@ public sealed class CampaignPhase : StageSelectionPhase
         _state.Stages.Value = _campaign.Stages.Select((stage, i) => new CampaignStageRow(
                 stage.Stage,
                 i + 1,
-                MenuPreferences.GetStageName(VFS, $"data/stages/{stage.Stage}.txt") ?? stage.Stage,
+                stage.Title ?? MenuPreferences.GetStageName(VFS, $"data/stages/{stage.Stage}.txt") ?? stage.Stage,
                 unlocked.Contains(stage.Stage),
                 won.Contains(stage.Stage)
             )
@@ -237,7 +276,7 @@ public sealed class CampaignPhase : StageSelectionPhase
 
                 break;
             case CampaignAction.ChangeCar:
-                OpenCarPicker();
+                _ = OpenCarPickerAsync();
 
                 break;
             case CampaignAction.NewRun:
@@ -257,17 +296,29 @@ public sealed class CampaignPhase : StageSelectionPhase
                     return;
 
                 _progress.NewRun(_campaign.Id);
-                _progress.Save();
+                Save();
                 Publish();
                 _state.Selected.Value = "";
                 SelectStage(_progress.Frontier(_campaign).Stage);
             }
         );
 
-    private void OpenCarPicker()
+    private async Task OpenCarPickerAsync()
     {
-        if (_carPicker is not null)
+        _state.Working.Value = true;
+        var error = await _cars;
+        await LoadingWork.NextFrame;
+        _state.Working.Value = false;
+
+        if (_disposed || _carPicker is not null)
             return;
+
+        if (error is not null)
+        {
+            _state.Status.Value = error;
+
+            return;
+        }
 
         FocusManager.ClearFocus();
         var id = _progress.Car(_campaign);
@@ -283,7 +334,10 @@ public sealed class CampaignPhase : StageSelectionPhase
             current,
             quickSelect: true,
             confirmLabel: "Select car",
-            carFilter: unlocked.Contains
+            carFilter: unlocked.Contains,
+            pool: unlocked.Any(RadpackReader.IsArchiveId)
+                ? [.. _campaign.Roster.Where(unlocked.Contains).Select(car => BackendGameSparker.GetCar(car).Rad).OfType<Rad3d>()]
+                : null
         );
         _carPicker.CarSelected += (_, selected) =>
         {
@@ -292,7 +346,7 @@ public sealed class CampaignPhase : StageSelectionPhase
             if (unlocked.Contains(selected.FileName))
             {
                 _progress.For(_campaign.Id).Car = selected.FileName;
-                _progress.Save();
+                Save();
                 _state.CarName.Value = CarName(selected.FileName);
             }
 
@@ -329,6 +383,18 @@ public sealed class CampaignPhase : StageSelectionPhase
             var stage = SelectedStage;
             var car = _progress.Car(_campaign);
 
+            List<(string, AssetKind)> content = [(stage.Stage, AssetKind.Stage)];
+
+            if (!practice)
+                content.Add((stage.Gamemode, AssetKind.Gamemode));
+
+            if (await _cars is { } missingCar)
+            {
+                _state.Status.Value = missingCar;
+
+                return;
+            }
+
             await WheelPrefetch.PrepareAsync([CarCosmeticsStore.Get(car)]);
             await LoadingWork.NextFrame;
 
@@ -339,25 +405,28 @@ public sealed class CampaignPhase : StageSelectionPhase
 
             if (!practice)
             {
-                var lineup = CampaignLineup.Create(_campaign, stage, _progress.Frontier(_campaign), car, System.Random.Shared);
+                var frontier = _testDrive ? stage : _progress.Frontier(_campaign);
+                var lineup = CampaignLineup.Create(_campaign, stage, frontier, car, System.Random.Shared);
                 players =
                 [
                     .. players,
                     .. lineup.Select(entry => FreePlayRoster.Bot(entry.Car, entry.Name, stage.Drivers.For(entry.Car)))
                 ];
 
-                if (await PrepareAisAsync(players) is { } error)
-                {
-                    _state.Status.Value = error;
-
-                    return;
-                }
-
-                await LoadingWork.NextFrame;
-
-                if (_disposed)
-                    return;
+                content.AddRange(players.Where(player => player.Ai is not null).Select(player => (player.Ai!.Id, AssetKind.Ai)));
             }
+
+            if (await PrepareContentAsync(content) is { } error)
+            {
+                _state.Status.Value = error;
+
+                return;
+            }
+
+            await LoadingWork.NextFrame;
+
+            if (_disposed)
+                return;
 
             var factory = practice
                 ? GamemodeFactory.Create(
@@ -390,7 +459,7 @@ public sealed class CampaignPhase : StageSelectionPhase
             var race = new RacePhase(stage.Stage, factory, players, host);
             race.Exited += (_, _) => GameSparker.PopGroup(PhaseManager.Groups.Event);
 
-            if (!practice)
+            if (!practice && !_testDrive)
                 race.ClientWon += () => RecordWin(stage.Stage);
 
             GameSparker.PushPhase(race, PhaseManager.Groups.Event);
@@ -406,25 +475,22 @@ public sealed class CampaignPhase : StageSelectionPhase
         }
     }
 
-    /// <summary>Downloads any archive AI the lineup uses. Returns the reason when one is unavailable.</summary>
-    private static async Task<string?> PrepareAisAsync(ClientSidePlayerInfo[] players)
+    /// <summary>Downloads the archive assets among <paramref name="content"/>. Returns the reason when one is unavailable.</summary>
+    private static async Task<string?> PrepareContentAsync(IEnumerable<(string Id, AssetKind Kind)> content)
     {
-        var ids = players.Select(player => player.Ai?.Id)
-            .Where(id => id is not null && RadpackReader.IsArchiveId(id))
-            .Distinct()
-            .ToArray();
+        var assets = content.Where(asset => RadpackReader.IsArchiveId(asset.Id)).Distinct().ToArray();
 
-        if (ids.Length == 0)
+        if (assets.Length == 0)
             return null;
 
         using var client = new ArchiveContentClient(ArchiveEndpoint.Url);
 
-        foreach (var id in ids)
+        foreach (var (id, kind) in assets)
         {
-            var result = await ContentCache.PrepareAsync(client, id!, AssetKind.Ai, CancellationToken.None);
+            var result = await ContentCache.PrepareAsync(client, id, kind, CancellationToken.None);
 
             if (!result.Ok)
-                return "Could not download the opponents' AI: " + result.Error;
+                return $"Could not download a campaign {kind.ToString().ToLowerInvariant()}: {result.Error}";
         }
 
         return null;
@@ -434,10 +500,10 @@ public sealed class CampaignPhase : StageSelectionPhase
     {
         var win = _progress.RecordWin(_campaign, stageId);
 
-        if (win.CompletedRun && GameSparker.AccountManager.ActiveAccount is { } account)
+        if (win.CompletedRun && _campaign.Bundled && GameSparker.AccountManager.ActiveAccount is { } account)
             _progress.Pending.Add(new PendingReport(_campaign.Id, _progress.For(_campaign.Id).RunId, account.Username));
 
-        _progress.Save();
+        Save();
 
         if (win.CompletedRun || win.Stages.Length > 0 || win.Cars.Length > 0)
             _pendingWin = win;
@@ -457,7 +523,7 @@ public sealed class CampaignPhase : StageSelectionPhase
         {
             lines.Add($"{_campaign.Name} complete!");
 
-            if (GameSparker.AccountManager.ActiveAccount is null)
+            if (_campaign.Bundled && GameSparker.AccountManager.ActiveAccount is null)
                 lines.Add("Sign in to earn campaign rewards.");
         }
 
@@ -476,7 +542,7 @@ public sealed class CampaignPhase : StageSelectionPhase
     {
         var manager = GameSparker.AccountManager;
 
-        if (_reporting || manager.ActiveAccount is not { Username: var username })
+        if (_testDrive || _reporting || manager.ActiveAccount is not { Username: var username })
             return;
 
         _reporting = true;

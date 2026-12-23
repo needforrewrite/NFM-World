@@ -545,7 +545,8 @@ public sealed class AssetDetailModel(
     /// <summary>The same kinds the client's save endpoint accepts.</summary>
     private static bool CanBeSaved(Asset asset)
         => asset.IsValidated
-           && asset.Type is AssetType.Car or AssetType.Stage or AssetType.StagePiece or AssetType.Wheel or AssetType.Texture;
+           && asset.Type is AssetType.Car or AssetType.Stage or AssetType.StagePiece or AssetType.Wheel or AssetType
+            .Texture or AssetType.Campaign;
 
     private static string DescribeForSharing(Asset asset)
     {

@@ -1,4 +1,5 @@
 using NFMWorld.PhysicsFS;
+using NFMWorldLibrary.Campaigns;
 using NFMWorldLibrary.Rad;
 
 namespace NFMWorldLibrary.Radpack;
@@ -134,6 +135,31 @@ public static class RadpackReader
             return Read(path, RadpackType.Track) is RadpackStage track
                 ? track.Stage
                 : throw new InvalidDataException($"'{path}' is not a track.");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+
+            return null;
+        }
+    }
+
+    /// <summary>Loads a published campaign, refusing one that cannot be played.</summary>
+    public static CampaignDefinition? TryReadCampaign(string reference, out string? error)
+    {
+        try
+        {
+            if (Read(reference, RadpackType.Campaign) is not RadpackCampaign package)
+                throw new InvalidDataException($"'{reference}' is not a campaign.");
+
+            var campaign = CampaignDefinition.Parse(reference, package.Text);
+
+            if (campaign.Bundled)
+                throw new InvalidDataException("The campaign has no id.");
+
+            error = CampaignValidator.Validate(campaign).FirstOrDefault();
+
+            return error is null ? campaign : null;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {

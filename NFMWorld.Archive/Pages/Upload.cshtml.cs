@@ -1,8 +1,8 @@
-using System.Buffers;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Data;
 using NFMWorld.Archive.Validation;
+using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.Archive.Pages;
@@ -27,7 +27,7 @@ public sealed class UploadModel(
 
     /// <summary>The kinds the publish form offers. Replays are not published here.</summary>
     public IReadOnlyList<string> PublishableTypes { get; } =
-        ["Car", "Stage", "StagePiece", "Wheel", "Texture", "Ai"];
+        ["Car", "Stage", "StagePiece", "Wheel", "Texture", "Ai", "Gamemode", "Campaign"];
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -88,10 +88,10 @@ public sealed class UploadModel(
         }
 
         var fileName = File.FileName;
-        var packAi = kind == AssetKinds.Ai
-                     && string.Equals(Path.GetExtension(fileName), ".dll", StringComparison.OrdinalIgnoreCase);
+        var packPlugin = kind is AssetKinds.Ai or AssetKinds.Gamemode
+                         && string.Equals(Path.GetExtension(fileName), ".dll", StringComparison.OrdinalIgnoreCase);
 
-        if (packAi)
+        if (packPlugin)
             fileName = Path.ChangeExtension(fileName, ".radpack");
 
         if (AssetUpload.CheckClaim(kind, fileName) is { } claimError)
@@ -101,8 +101,8 @@ public sealed class UploadModel(
             return Page();
         }
 
-        await using var source = packAi
-            ? await PackAiAsync(File, name, description, HttpContext.RequestAborted)
+        await using var source = packPlugin
+            ? await PackPluginAsync(File, (AssetKind)kind, name, description, HttpContext.RequestAborted)
             : File.OpenReadStream();
         var stored = await AssetUpload.StoreAndValidateAsync(
             storage,
@@ -177,27 +177,17 @@ public sealed class UploadModel(
         return Page();
     }
 
-    /// <summary>Wraps a built AI assembly; the fixed date keeps one assembly at one content hash.</summary>
-    private static async Task<Stream> PackAiAsync(IFormFile file, string name, string? description, CancellationToken ct)
+    private static async Task<Stream> PackPluginAsync(
+        IFormFile file,
+        AssetKind kind,
+        string name,
+        string? description,
+        CancellationToken ct
+    )
     {
         using var assembly = new MemoryStream();
         await file.CopyToAsync(assembly, ct);
-        var package = new ArrayBufferWriter<byte>();
-        RadpackSerializer.Serialize(
-            new RadpackAiPlugin
-            {
-                Metadata = new RadpackMetadata
-                {
-                    Name = name,
-                    Description = description,
-                    CreationDate = DateTimeOffset.UnixEpoch,
-                    Type = RadpackType.AiPackage
-                },
-                Assembly = assembly.ToArray()
-            },
-            package
-        );
 
-        return new MemoryStream(package.WrittenSpan.ToArray(), writable: false);
+        return new MemoryStream(PluginPackage.Serialize(kind, name, description, assembly.ToArray()), writable: false);
     }
 }

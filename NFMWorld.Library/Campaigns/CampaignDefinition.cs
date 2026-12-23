@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using NFMWorldLibrary.Gamemodes;
-using NFMWorldLibrary.Util;
 
 namespace NFMWorldLibrary.Campaigns;
 
@@ -53,9 +52,12 @@ public sealed record CampaignStage(
     IReadOnlyList<string> UnlocksCars,
     CampaignAi Ai,
     CampaignDrivers Drivers
-);
+)
+{
+    public string? Title { get; init; }
+}
 
-/// <summary>A bundled campaign, read from <c>data/campaigns/{id}.txt</c>.</summary>
+/// <summary>A campaign file. Custom ones carry an <c>id()</c> directive and may be incomplete drafts.</summary>
 public sealed record CampaignDefinition(
     string Id,
     string Name,
@@ -66,6 +68,40 @@ public sealed record CampaignDefinition(
     IReadOnlyList<CampaignStage> Stages
 )
 {
+    public const string CustomPrefix = "custom:";
+    public const string UserDirectory = "data/campaigns/user";
+
+    public string Description { get; init; } = "";
+    public bool Bundled { get; init; } = true;
+
+    /// <summary>Names of the player's campaign files, without extension.</summary>
+    public static IReadOnlyList<string> LocalFiles()
+    {
+        try
+        {
+            return
+            [
+                .. TheVFS.VFS.EnumerateFiles(UserDirectory, "*.txt")
+                .Select(path => Path.GetFileNameWithoutExtension(path))
+                .Order(StringComparer.OrdinalIgnoreCase)
+            ];
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return [];
+        }
+    }
+
+    public static CampaignDefinition LoadLocal(string fileName)
+    {
+        var path = $"{UserDirectory}/{fileName}.txt";
+
+        if (!TheVFS.VFS.FileExists(path))
+            throw new InvalidDataException($"Campaign file {path} is missing.");
+
+        return Parse(fileName, Encoding.UTF8.GetString(TheVFS.VFS.ReadAllBytes(path)));
+    }
+
     public static CampaignDefinition Load(string id)
     {
         var path = $"data/campaigns/{id}.txt";
@@ -82,6 +118,9 @@ public sealed record CampaignDefinition(
         var stages = new List<CampaignStage>();
         StageBuilder? stage = null;
         var lineNumber = 0;
+        string? name = null;
+        var description = "";
+        Guid? custom = null;
 
         InvalidDataException Error(string message) => new($"{id}.txt line {lineNumber}: {message}");
 
@@ -99,7 +138,32 @@ public sealed record CampaignDefinition(
                 throw Error($"expected directive(...), got '{line}'.");
 
             var directive = line[..open];
-            var args = BracketParser.GetStrings(line).ToArray();
+            var value = line[(open + 1)..^1].Trim();
+
+            // Free text keeps its commas and parentheses.
+            switch (directive)
+            {
+                case "name" when stage is null:
+                    name = value;
+
+                    continue;
+                case "description" when stage is null:
+                    description = value;
+
+                    continue;
+                case "stagename" when stage is not null:
+                    stage.Title = value.Length > 0 ? value : null;
+
+                    continue;
+                case "id" when stage is null:
+                    custom = Guid.TryParseExact(value, "N", out var guid)
+                        ? guid
+                        : throw Error($"bad id '{value}'.");
+
+                    continue;
+            }
+
+            var args = value.Split(',');
 
             for (var i = 0; i < args.Length; i++)
                 args[i] = args[i].Trim();
@@ -109,13 +173,13 @@ public sealed record CampaignDefinition(
 
             switch (directive)
             {
-                case "name" or "roster" or "aiexclude" or "startcars" or "startstages" when stage is null:
+                case "roster" or "aiexclude" or "startcars" or "startstages" when stage is null:
                     header[directive] = args;
 
                     break;
                 case "stage":
                     if (stage is not null)
-                        stages.Add(stage.Build(Error));
+                        stages.Add(stage.Build(Error, custom is not null));
                     stage = new StageBuilder(args[0]);
 
                     break;
@@ -142,30 +206,135 @@ public sealed record CampaignDefinition(
         }
 
         if (stage is not null)
-            stages.Add(stage.Build(Error));
+            stages.Add(stage.Build(Error, custom is not null));
+
+        // Drafts may be incomplete; CampaignValidator reports what is missing.
+        var draft = custom is not null;
 
         string[] Required(string key)
-            => header.TryGetValue(key, out var value) ? value : throw Error($"missing {key}.");
+            => header.TryGetValue(key, out var found) ? found
+                : draft ? []
+                : throw Error($"missing {key}.");
 
-        var name = string.Join(",", Required("name"));
+        if (!draft && string.IsNullOrEmpty(name))
+            throw Error("missing name.");
+
         var roster = Required("roster");
 
-        if (stages.Count == 0)
+        if (stages.Count == 0 && !draft)
             throw Error("no stages.");
 
         return new CampaignDefinition(
-            id,
-            name,
+            custom is { } own ? CustomPrefix + own.ToString("N") : id,
+            name ?? "",
             roster,
             header.GetValueOrDefault("aiexclude", []),
             Required("startcars"),
             Required("startstages"),
             stages
-        );
+        )
+        {
+            Description = description,
+            Bundled = !draft
+        };
+    }
+
+    public string Serialize()
+    {
+        var text = new StringBuilder();
+
+        void Line(string directive, params IEnumerable<string> args)
+            => text.Append(directive).Append('(').AppendJoin(',', args).Append(")\n");
+
+        void List(string directive, IReadOnlyList<string> args)
+        {
+            if (args.Count > 0)
+                Line(directive, args);
+        }
+
+        static string Flat(string value) => value.ReplaceLineEndings(" ");
+        static string Number(float value) => value.ToString(CultureInfo.InvariantCulture);
+
+        if (!Bundled)
+            Line("id", Id[CustomPrefix.Length..]);
+
+        Line("name", Flat(Name));
+
+        if (Description.Length > 0)
+            Line("description", Flat(Description));
+
+        List("roster", Roster);
+        List("aiexclude", AiExcluded);
+        List("startcars", StartingCars);
+        List("startstages", StartingStages);
+
+        foreach (var stage in Stages)
+        {
+            var ai = stage.Ai;
+            var drivers = stage.Drivers;
+
+            text.Append('\n');
+            Line("stage", stage.Stage);
+
+            if (stage.Title is { Length: > 0 } title)
+                Line("stagename", Flat(title));
+
+            Line("gamemode", stage.Gamemode);
+
+            foreach (var (key, value) in stage.Config)
+            {
+                if (value.Length > 0)
+                    Line("rule", key, value);
+            }
+
+            List("unlockstages", stage.UnlocksStages);
+            List("unlockcars", stage.UnlocksCars);
+            Line("opponents", ai.Opponents.ToString(CultureInfo.InvariantCulture));
+
+            if (!string.IsNullOrEmpty(ai.Boss))
+            {
+                if (string.IsNullOrEmpty(ai.BossName))
+                    Line("boss", ai.Boss);
+                else
+                    Line("boss", ai.Boss, Flat(ai.BossName));
+            }
+
+            List("guarantee", ai.Guaranteed);
+
+            if (ai.Weakest.Length > 0 && ai.Strongest.Length > 0)
+                Line("pool", ai.Weakest, ai.Strongest);
+
+            Line("weighting", Number(ai.Level), Number(ai.DrawDivisor), Number(ai.CullDivisor), Number(ai.MaxCull));
+
+            if (drivers.Id != CampaignDrivers.DefaultId)
+                Line("ai", drivers.Id);
+
+            foreach (var (key, value) in drivers.Parameters)
+            {
+                if (value.Length > 0)
+                    Line("aiparam", key, value);
+            }
+
+            foreach (var (car, id) in drivers.CarIds)
+                Line("carai", car, id);
+
+            foreach (var (car, parameters) in drivers.CarParameters)
+            {
+                foreach (var (key, value) in parameters)
+                {
+                    if (value.Length > 0)
+                        Line("carparam", car, key, value);
+                }
+            }
+        }
+
+        return text.ToString();
     }
 
     private sealed class StageBuilder(string id)
     {
+        public string? Title;
+
         private readonly Dictionary<string, string> _config = new(StringComparer.Ordinal);
         private string? _gamemode;
         private string[] _unlocksStages = [];
@@ -249,14 +418,18 @@ public sealed record CampaignDefinition(
         private static string Rest(string[] args, int from)
             => args.Length > from ? string.Join(",", args[from..]) : throw new FormatException();
 
-        public CampaignStage Build(Func<string, InvalidDataException> error)
+        public CampaignStage Build(Func<string, InvalidDataException> error, bool draft)
         {
-            if (_gamemode is null || _opponents is not { } opponents || _pool is not { } pool || _weighting is not { } w)
+            if (!draft && (_gamemode is null || _opponents is null || _pool is null || _weighting is null))
                 throw error($"stage {id} needs gamemode, opponents, pool and weighting.");
+
+            var opponents = _opponents ?? 0;
+            var pool = _pool ?? ("", "");
+            var w = _weighting ?? [1, 10, 10, 0.8f];
 
             return new CampaignStage(
                 id,
-                _gamemode,
+                _gamemode ?? "nfmm/pvp",
                 _config,
                 _unlocksStages,
                 _unlocksCars,
@@ -273,7 +446,10 @@ public sealed record CampaignDefinition(
                     w[3]
                 ),
                 new CampaignDrivers(_ai, _aiParameters, _carAis, _carParameters)
-            );
+            )
+            {
+                Title = Title
+            };
         }
     }
 }

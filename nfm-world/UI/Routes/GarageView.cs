@@ -854,7 +854,7 @@ public static partial class GarageView
     /// card holds a placeholder until its bake lands; the per-car signal keeps that swap local
     /// to the one card instead of rebuilding the grid.
     /// </summary>
-    private static Node CarThumbnail(string id, Func<string, bool>? requestOnline = null)
+    internal static Node CarThumbnail(string id, Func<string, bool>? requestOnline = null)
     {
         var ready = CarThumbnails.ReadySignal(id);
 

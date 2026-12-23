@@ -336,6 +336,21 @@ the affected function against upstream before debugging the tree. Two that were 
   The prompt PNGs it loads (`wwwroot/touch/`) are copied at publish from
   `data/images/prompts/touch/` — one source copy. The preview head has no overlay.
 
+## Campaigns
+
+`data/campaigns/{id}.txt` are the bundled ones (`CampaignDefinition.Load`); the player's are
+`data/campaigns/user/*.txt` and Archive ones are `RadpackCampaign` packages holding the same text. A file with `id(guid)`
+is custom: it may be an incomplete draft, its progress is keyed `custom:<guid>` and it earns no rewards.
+`CampaignValidator` decides what is playable; `References` lists what is not shipped, and a published campaign may only
+reference listed `archive/<sha256>` assets (checked by the Archive against the validator's output).
+
+- `CampaignDefinition.Serialize` is the only writer. A new directive needs the parser, the writer and the editor.
+- `name`, `description` and `stagename` take the raw text between the outer parentheses; ids cannot contain commas.
+- UI: `CampaignPhase` (play; `testDrive` unlocks everything and saves nothing), `CommunityCampaignsPhase`,
+  `CampaignEditorPhase` (`Mad/UI/CampaignEditor/`, harness views `campaign-editor` and `community`).
+- AI and gamemode plugins are published on the website only; `PluginPackage` wraps a `.dll`. An `archive/<hash>`
+  plugin id is its own package path. Multiplayer does not accept community gamemodes.
+
 ## Gamemodes (plugins only)
 
 - **Destructible stage pieces** — `BackendStage.Destruction.cs` keeps damage by original piece index;

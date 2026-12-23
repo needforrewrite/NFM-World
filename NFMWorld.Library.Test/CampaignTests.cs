@@ -1,5 +1,8 @@
 using NFMWorldLibrary;
 using NFMWorldLibrary.Campaigns;
+using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Multiplayer;
+using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.Library.Test;
 
@@ -124,6 +127,133 @@ public class CampaignTests
         Assert.AreEqual("always", stage.Drivers.For("b").Parameters["hunt"]);
         Assert.AreEqual("el_stupido", stage.Drivers.For("c").Id);
         Assert.IsEmpty(stage.Drivers.For("c").Parameters);
+    }
+
+    [TestMethod]
+    [DataRow("nfm1")]
+    [DataRow("nfm2")]
+    public void Serialize_RoundTrips(string id)
+    {
+        var text = Read(id).Serialize();
+
+        Assert.AreEqual(text, CampaignDefinition.Parse(id, text).Serialize());
+    }
+
+    private static CampaignDefinition Custom(Func<CampaignDefinition, CampaignDefinition>? change = null)
+    {
+        var campaign = Read("nfm1") with { Id = CampaignDefinition.CustomPrefix + new string('a', 32), Bundled = false };
+
+        return change?.Invoke(campaign) ?? campaign;
+    }
+
+    [TestMethod]
+    public void Serialize_KeepsFreeTextAndCustomId()
+    {
+        var source = Custom(c => c with
+        {
+            Name = "A (b), c",
+            Description = "One, two (three)",
+            Stages = [c.Stages[0] with { Title = "Home (1), again" }, .. c.Stages.Skip(1)]
+        });
+
+        var read = CampaignDefinition.Parse("file", source.Serialize());
+
+        Assert.AreEqual(source.Id, read.Id);
+        Assert.IsFalse(read.Bundled);
+        Assert.AreEqual(source.Name, read.Name);
+        Assert.AreEqual(source.Description, read.Description);
+        Assert.AreEqual(source.Stages[0].Title, read.Stages[0].Title);
+    }
+
+    [TestMethod]
+    public void Serialize_EmptyDraft_LoadsAgainAndIsInvalid()
+    {
+        var empty = new CampaignDefinition(CampaignDefinition.CustomPrefix + new string('b', 32), "", [], [], [], [], [])
+        {
+            Bundled = false
+        };
+
+        var read = CampaignDefinition.Parse("file", empty.Serialize());
+
+        Assert.IsEmpty(read.Stages);
+        Assert.IsNotEmpty(CampaignValidator.Validate(read));
+    }
+
+    [TestMethod]
+    public void Validate_ReportsBrokenStages()
+    {
+        var bundled = Read("nfm1");
+        Assert.IsEmpty(CampaignValidator.Validate(bundled));
+        Assert.IsEmpty(CampaignValidator.Validate(Read("nfm2")));
+
+        var first = bundled.Stages[0];
+        var broken = Custom(c => c with
+        {
+            Stages =
+            [
+                first with
+                {
+                    Gamemode = "nfmm/rocket",
+                    UnlocksStages = [],
+                    Ai = first.Ai with { Weakest = first.Ai.Strongest, Strongest = first.Ai.Weakest }
+                },
+                c.Stages[1] with { UnlocksStages = [] }
+            ]
+        });
+
+        var errors = string.Join("\n", CampaignValidator.Validate(broken));
+
+        StringAssert.Contains(errors, "Stage 1: Rocket takes no opponents.");
+        StringAssert.Contains(errors, "Stage 1: the weakest pool car");
+        StringAssert.Contains(errors, "Stage 2 can never be unlocked.");
+    }
+
+    [TestMethod]
+    public void Lineup_ShortRoster_OnlyRosterCars()
+    {
+        var c = Read("nfm1");
+        var roster = c.Roster.Take(8).ToArray();
+        var stage = c.Stages[0] with
+        {
+            Ai = c.Stages[0].Ai with { Boss = roster[^1], Weakest = roster[0], Strongest = roster[^1] }
+        };
+        var small = c with { Roster = roster, AiExcluded = [], Stages = [stage] };
+
+        for (var seed = 0; seed < 200; seed++)
+        {
+            var cars = Lineup(small, 1, roster[0], seed).Select(e => e.Car).ToArray();
+
+            Assert.HasCount(4, cars.Distinct().ToArray());
+            Assert.IsTrue(cars.All(roster.Contains));
+        }
+    }
+
+    [TestMethod]
+    public void Package_RoundTripsTheText()
+    {
+        var campaign = Custom();
+        var bytes = CampaignPackage.Serialize(campaign, campaign.Name, null);
+
+        var package = (RadpackCampaign)RadpackSerializer.Deserialize(bytes);
+
+        Assert.AreEqual(campaign.Serialize(), package.Text);
+        Assert.AreEqual(RadpackType.Campaign, package.Metadata.Type);
+    }
+
+    [TestMethod]
+    public void Gamemode_LoadsFromAPublishedPackage()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "nfmw-content-cache-tests");
+        ContentCache.MountAt(root);
+        var assembly = File.ReadAllBytes(Path.Combine(Data, "gamemodes", "nfmm", "pvp", "gamemode.dll"));
+        var bytes = PluginPackage.Serialize(AssetKind.Gamemode, "pvp", null, assembly);
+        var hash = ContentHashes.Of(bytes);
+        File.WriteAllBytes(Path.Combine(root, hash), bytes);
+
+        var factory = GamemodeFactory.Create(RadpackReader.ArchivePrefix + hash);
+
+        Assert.IsNotNull(factory);
+        factory.End();
     }
 
     [TestMethod]

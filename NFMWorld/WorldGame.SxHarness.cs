@@ -94,6 +94,8 @@ public partial class WorldGame
             "my-content" => new FixturePhase(MyContentFixture),
             "replay-viewer" => new FixturePhase(ReplayViewerFixture),
             "replay-camera" => new FixturePhase(ReplayCameraFixture),
+            "campaign-editor" => CampaignEditorFixture(),
+            "community" => new FixturePhase(CommunityFixture),
             "race-hud" => new FixturePhase(() => RaceHudFixture(config)),
             _ => throw new InvalidOperationException($"Unknown harness view: {viewName}")
         };
@@ -467,8 +469,13 @@ public partial class WorldGame
                     var textName = step.GetProperty("target").GetString()!;
                     var expectedText = step.GetProperty("value").GetString()!;
                     WaitUntil(() => Nodes(ui.ActiveRoot!).FirstOrDefault(node => node.Name == textName) is { } textNode
-                                    && string.Concat(textNode.VisualChildren.OfType<TextNode>().Select(node => node.Text))
-                        .Contains(expectedText, StringComparison.Ordinal)
+                    break;
+                case "frames":
+                        // Lets work spread over frames, such as baked car pictures, finish.
+                        for (var frame = step.GetProperty("value").GetInt32(); frame > 0; frame--)
+                        Render();
+                        &&string.Concat(textNode.VisualChildren.OfType<TextNode>().Select(node => node.Text))
+                            .Contains(expectedText, StringComparison.Ordinal)
                     );
 
                     break;
@@ -650,6 +657,8 @@ public partial class WorldGame
         var user = new[] { Car("My Custom Car", "User"), Car("Prototype", "User") };
         var saved = new List<CarStatsViewModel>
         {
+            Community: static () => { },
+            CampaignEditor: static () => { },
             Car("Sunset Racer", GarageView.SavedCategory, "archive/" + new string('a', 64)) with { Author = "maxine" },
             Car("Night Runner", GarageView.SavedCategory, "archive/" + new string('b', 64)) with { Author = "uwx" },
             Car("Rally Boss", GarageView.SavedCategory, "archive/" + new string('c', 64)) with { Author = "maxine" },
@@ -2013,6 +2022,45 @@ public partial class WorldGame
             Enumerable.Range(1, 12).Select(i => new ReplayBrowserEntry(
                     $"archive:{50 - i}",
                     $"nfmm/stage{i % 6 + 1}",
+                    private static CampaignEditorPhase CampaignEditorFixture()
+        {
+            // Loading content installs the headless backend; put the drawing one back.
+            var backend = NFMWorld.DriverInterface.DriverInterface.IBackend.Backend;
+            NFMWorldLibrary.BackendGameSparker.Load();
+            NFMWorld.DriverInterface.DriverInterface.IBackend.Backend = backend;
+            var phase = new CampaignEditorPhase();
+            typeof(CampaignEditorPhase)
+                        .GetMethod("OpenCopy", System.Reflection.BindingFlags.Instance
+                                   | System.Reflection.BindingFlags.NonPublic)!
+                        .Invoke(phase, ["nfm1"]);
+
+            return phase;
+        }
+
+                    private static Node CommunityFixture()
+        {
+            var state = new CommunityState();
+            state.Rows.Value =
+        [
+            .. Enumerable.Range(1, 12).Select(i => new CommunityCampaignRow(
+                    "row" + i,
+                    "Campaign " + i,
+                    $"{i} stage(s)  ·  campaign_{i}.txt"
+                )
+            )
+        ];
+
+            return CommunityCampaignsView.Build(
+                state,
+                new CommunityCampaignsView.Actions(
+                    Back: static () => { },
+                    SelectTab: tab => state.Tab.Value = tab,
+                    Search: static () => { },
+                    LoadMore: static () => { },
+                    Play: row => state.Status.Value = "Playing " + row.Name
+                )
+            );
+        }
                     "nfmm/radicalone",
                     $"{1 + i / 60}:{i % 60:00}.{i * 13 % 1000:000}",
                     $"driver{i}  ·  replay #{50 - i}",

@@ -1,6 +1,7 @@
 ﻿using System.Text.Json;
 using System.Buffers;
 using NFMWorldLibrary;
+using NFMWorldLibrary.Campaigns;
 using NFMWorldLibrary.Files;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Rad;
@@ -396,6 +397,24 @@ public static class Program
         if (asset is RadpackRad3d model && ValidateModel(model.Rad, claimedKind) is { } invalid)
             return Fail(invalid);
 
+        CampaignReference[] references = [];
+
+        if (asset is RadpackCampaign package)
+        {
+            var campaign = CampaignDefinition.Parse("campaign", package.Text);
+
+            if (campaign.Bundled)
+                return Fail("The campaign has no id.");
+
+            if (CampaignValidator.Validate(campaign) is [var problem, ..])
+                return Fail(problem);
+
+            references = CampaignValidator.References(campaign).ToArray();
+
+            if (references.FirstOrDefault(r => !CampaignValidator.IsPublishableReference(r)) is { } local)
+                return Fail($"{local.Kind} '{local.Id}' must be published to the Archive first.");
+        }
+
         Console.WriteLine(
             JsonSerializer.Serialize(
                 new
@@ -403,7 +422,10 @@ public static class Program
                     ok = true,
                     type = asset.Metadata.Type.ToString(),
                     kind = assetType is { } known ? AssetKinds.Name(known) : null,
-                    name = asset.Metadata.Name
+                    name = asset.Metadata.Name,
+                    references = references.Select(
+                        r => new { kind = (byte)r.Kind, hash = r.Id[RadpackReader.ArchivePrefix.Length..].ToLowerInvariant() }
+                    )
                 }
             )
         );

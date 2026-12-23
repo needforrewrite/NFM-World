@@ -44,9 +44,11 @@ public static class CampaignLineup
             for (var i = 0; i < roster.Count; i++)
             {
                 var eligible = !used[i] && i >= weakest && i <= strongest && !campaign.AiExcluded.Contains(roster[i]);
-                var cull = Math.Min(ai.MaxCull, (15 - i) / 15f * ai.Level / ai.CullDivisor);
+                // Position on the original 16-car ladder.
+                var j = roster.Count > 1 ? i * 15f / (roster.Count - 1) : 15f;
+                var cull = Math.Min(ai.MaxCull, (15 - j) / 15f * ai.Level / ai.CullDivisor);
                 weights[i] = eligible
-                    ? (Math.Clamp(reach - i, 0, 1) + Math.Clamp(reach - i - 16, 0, 1)) * (1 - cull)
+                    ? (Math.Clamp(reach - j, 0, 1) + Math.Clamp(reach - j - 16, 0, 1)) * (1 - cull)
                     : 0;
                 total += weights[i];
             }

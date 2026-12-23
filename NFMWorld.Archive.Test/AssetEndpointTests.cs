@@ -889,7 +889,7 @@ public class AssetEndpointTests
         using var factory = new ArchiveAppFactory();
         using var client = await SignedInClient(factory);
 
-        var response = await UploadAsync(client, [1, 2, 3], "mode.radpack", "mode", "Gamemode");
+        var response = await UploadAsync(client, [1, 2, 3], "mode.radpack", "mode", "Replay");
 
         Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -909,7 +909,7 @@ public class AssetEndpointTests
         Assert.IsFalse(AssetKinds.IsUploadExtensionAllowed(AssetKinds.Texture, ".rad"));
         Assert.IsTrue(AssetKinds.IsUploadExtensionAllowed(AssetKinds.Car, ".rad"));
         Assert.IsTrue(AssetKinds.IsUploadExtensionAllowed(AssetKinds.Stage, ".radpack"));
-        Assert.IsFalse(AssetKinds.IsUploadExtensionAllowed(AssetKinds.Gamemode, ".radpack"));
+        Assert.IsFalse(AssetKinds.IsUploadExtensionAllowed(AssetKinds.Replay, ".radpack"));
     }
 
     [TestMethod]
@@ -933,7 +933,7 @@ public class AssetEndpointTests
         Assert.AreEqual(RadpackType.Track, AssetKinds.ToRadpackType(AssetKinds.Stage));
         Assert.AreEqual(AssetKinds.Stage, AssetKinds.FromRadpackType(RadpackType.Track));
         Assert.AreEqual(RadpackType.TrackPiece, AssetKinds.ToRadpackType(AssetKinds.StagePiece));
-        Assert.IsNull(AssetKinds.ToRadpackType(AssetKinds.Gamemode));
+        Assert.AreEqual(AssetKinds.Gamemode, AssetKinds.FromRadpackType(RadpackType.GamemodePackage));
         Assert.IsFalse(AssetKinds.IsPublishable(AssetKinds.Replay));
     }
 }

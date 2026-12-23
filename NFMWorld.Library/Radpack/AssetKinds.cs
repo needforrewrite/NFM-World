@@ -10,7 +10,8 @@ public enum AssetKind : byte
     Texture = 4,
     Replay = 5,
     Gamemode = 6,
-    Ai = 7
+    Ai = 7,
+    Campaign = 8
 }
 
 /// <summary>
@@ -31,6 +32,7 @@ public static class AssetKinds
     public const byte Replay = 5;
     public const byte Gamemode = 6;
     public const byte Ai = 7;
+    public const byte Campaign = 8;
 
     public static RadpackType? ToRadpackType(AssetKind kind) => ToRadpackType((byte)kind);
 
@@ -45,7 +47,9 @@ public static class AssetKinds
             StagePiece => RadpackType.TrackPiece,
             Wheel => RadpackType.Wheel,
             Texture => RadpackType.Texture,
+            Gamemode => RadpackType.GamemodePackage,
             Ai => RadpackType.AiPackage,
+            Campaign => RadpackType.Campaign,
             _ => null
         };
 
@@ -58,11 +62,13 @@ public static class AssetKinds
             RadpackType.TrackPiece => StagePiece,
             RadpackType.Wheel => Wheel,
             RadpackType.Texture => Texture,
+            RadpackType.GamemodePackage => Gamemode,
             RadpackType.AiPackage => Ai,
+            RadpackType.Campaign => Campaign,
             _ => null
         };
 
-    /// <summary>Whether the kind has a radpack form. AI code only ever runs inside the plugin sandbox.</summary>
+    /// <summary>Whether the kind has a radpack form. Plugin code only ever runs inside the plugin sandbox.</summary>
     public static bool IsDataAsset(byte assetType) => ToRadpackType(assetType) is not null;
 
     /// <summary>Whether the kind may be published at all.</summary>
@@ -98,6 +104,7 @@ public static class AssetKinds
             Replay => "Replay",
             Gamemode => "Gamemode",
             Ai => "Ai",
+            Campaign => "Campaign",
             _ => assetType.ToString()
         };
 
@@ -118,6 +125,7 @@ public static class AssetKinds
             case "replay": assetType = Replay; return true;
             case "gamemode": assetType = Gamemode; return true;
             case "ai": assetType = Ai; return true;
+            case "campaign": assetType = Campaign; return true;
             default: return false;
         }
     }

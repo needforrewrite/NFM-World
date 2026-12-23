@@ -25,7 +25,20 @@ internal static class ArchiveBrowser
 #else
 internal sealed class ArchiveBrowser : IDisposable
 {
-    private static readonly string[] Types = ["All types", "Cars", "Stages", "Stage pieces", "Wheels", "Textures"];
+    private static readonly (string Label, AssetKind? Kind)[] Kinds =
+    [
+        ("All types", null),
+        ("Cars", AssetKind.Car),
+        ("Stages", AssetKind.Stage),
+        ("Stage pieces", AssetKind.StagePiece),
+        ("Wheels", AssetKind.Wheel),
+        ("Textures", AssetKind.Texture),
+        ("Gamemodes", AssetKind.Gamemode),
+        ("AI", AssetKind.Ai),
+        ("Campaigns", AssetKind.Campaign)
+    ];
+
+    private static readonly string[] Types = [.. Kinds.Select(kind => kind.Label)];
     private static readonly string[] Sorts = ["Most Recent", "Recently Updated", "Most Popular", "Top Rated All Time",
         "Most Votes"];
 
@@ -88,8 +101,8 @@ internal sealed class ArchiveBrowser : IDisposable
     private ArchiveBrowser(AssetKind? type, Action? changed, ArchiveReviewQueue? review = null)
     {
         _fixedType = type.HasValue;
-        if (type is { } kind)
-            _type.Value = (int)kind + 1;
+        if (type is not null)
+            _type.Value = Math.Max(0, Array.FindIndex(Kinds, kind => kind.Kind == type));
         _changed = changed;
         _review = review;
     }
@@ -359,7 +372,7 @@ internal sealed class ArchiveBrowser : IDisposable
                     children:
                     [
                         Sx.Show(
-                            () => entry.Asset.Eligible && entry.Asset.Type is "Car" or "Stage" or "StagePiece",
+                            () => entry.Asset.Eligible && entry.Asset.Type is "Car" or "Stage" or "StagePiece" or "Campaign",
                             () => BrowserButton(
                                 () => card.Saved.Value ? "UNSAVE" : "SAVE",
                                 () => _ = ToggleSavedAsync(card),
@@ -368,7 +381,8 @@ internal sealed class ArchiveBrowser : IDisposable
                             )
                         ),
                         Sx.Show(
-                            () => entry.Asset.Type is "Car" or "Stage" or "StagePiece" or "Wheel",
+                            () => entry.Asset
+                                .Type is "Car" or "Stage" or "StagePiece" or "Wheel" or "Gamemode" or "Ai" or "Campaign",
                             () => BrowserButton(
                                 () => "VIEW ONLINE",
                                 () => ViewOnline(entry),
@@ -498,7 +512,7 @@ internal sealed class ArchiveBrowser : IDisposable
         {
             var result = await Account.BrowseAssetsAsync(
                 _submittedQuery,
-                type == 0 ? null : AssetKinds.Name((byte)(type - 1)),
+                Kinds[type].Kind is { } kind ? AssetKinds.Name((byte)kind) : null,
                 SortKeys[_sort.Value],
                 TimeKeys[_time.Value],
                 page,

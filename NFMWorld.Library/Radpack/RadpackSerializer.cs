@@ -109,6 +109,7 @@ public static class RadpackTypes
             RadpackLua => declared == RadpackType.LuaScript,
             RadpackGamemode => declared == RadpackType.GamemodePackage,
             RadpackAiPlugin => declared == RadpackType.AiPackage,
+            RadpackCampaign => declared == RadpackType.Campaign,
             _ => false
         };
 
@@ -122,6 +123,8 @@ public static class RadpackTypes
             throw new InvalidDataException("The gamemode package does not contain a .NET assembly");
         if (asset is RadpackAiPlugin { Assembly: var ai } && !IsManagedAssembly(ai))
             throw new InvalidDataException("The AI package does not contain a .NET assembly");
+        if (asset is RadpackCampaign { Text.Length: > RadpackCampaign.MaxTextLength })
+            throw new InvalidDataException("The campaign is too large");
     }
 
     /// <summary>Checks the DOS/PE signature without loading or executing anything.</summary>
@@ -150,6 +153,7 @@ public static class RadpackTypes
 [TightPackUnion(4, typeof(RadpackGamemode))]
 [TightPackUnion(5, typeof(RadpackTrackWithMusic))]
 [TightPackUnion(6, typeof(RadpackAiPlugin))]
+[TightPackUnion(7, typeof(RadpackCampaign))]
 public abstract partial class RadpackAsset
 {
     [TightPackOrder(0)] public required RadpackMetadata Metadata { get; set; }
@@ -230,6 +234,15 @@ public partial class RadpackGamemode : RadpackAsset
 public partial class RadpackAiPlugin : RadpackAsset
 {
     [TightPackOrder(1)] public required byte[] Assembly;
+}
+
+/// <summary>A campaign file. It names its cars, stages and plugins rather than carrying them.</summary>
+[TightPackable(GenerateType.VersionTolerant)]
+public partial class RadpackCampaign : RadpackAsset
+{
+    public const int MaxTextLength = 256 * 1024;
+
+    [TightPackOrder(1)] public required string Text;
 }
 
 public enum RadTextureFormat : byte

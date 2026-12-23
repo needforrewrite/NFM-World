@@ -62,6 +62,7 @@ internal sealed partial class GarageController
     private readonly MultiplayerCarRestriction? _carRestriction;
     private readonly Func<string, bool>? _carFilter;
     private bool _painting;
+    private readonly IReadOnlyList<Rad3d>? _pool;
     private long _lastPaintChange;
     private readonly Dictionary<string, Rad3d> _changedCarThumbnails = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Id, bool Original), Rad3d> _changedWheelThumbnails = new();
@@ -78,7 +79,8 @@ internal sealed partial class GarageController
         string confirmLabel = "Race",
         Func<string, string?>? getSelectionError = null,
         MultiplayerCarRestriction? carRestriction = null,
-        Func<string, bool>? carFilter = null
+        Func<string, bool>? carFilter = null,
+        IReadOnlyList<Rad3d>? pool = null
     )
     {
         _sceneCars = sceneCars;
@@ -89,6 +91,8 @@ internal sealed partial class GarageController
         _getSelectionError = getSelectionError;
         _carRestriction = carRestriction;
         _carFilter = carFilter;
+
+        _pool = pool;
 
         if (currentCar == null)
             return;
@@ -708,6 +712,19 @@ internal sealed partial class GarageController
             _selectionReady = _backendCar is not null && AllowsCar(identity);
 
         if (category is GarageView.SavedCategory or GarageView.PoolCategory)
+
+            if (category == GarageView.PoolCategory && _pool is not null)
+            {
+                UiState.Garage.OnlineSource.Value = false;
+                UiState.Garage.OnlineStatus.Value = "";
+                UiState.Garage.Collections.Value = [new CarCollectionViewModel(category, DrivableViews(_pool, category))];
+
+                foreach (var car in _pool.Where(IsBrowsableCar))
+                    CarThumbnails.Request(car.FileName, car);
+
+                return;
+            }
+
         {
             UiState.Garage.OnlineSource.Value = category == GarageView.PoolCategory;
             UiState.Garage.Collections.Value = [];
@@ -783,7 +800,11 @@ internal sealed partial class GarageController
     private IReadOnlyList<string> CategoryIds()
     {
         if (_carRestriction?.ListPublicId is not null)
-            return [GarageView.PoolCategory];
+            if (_pool is not null)
+                return [GarageView.PoolCategory];
+
+        return [GarageView.PoolCategory];
+
         if (_carRestriction is { AllowsArchiveCars: true })
             return [GarageView.SavedCategory];
         if (_carRestriction?.Collection is { } collection)

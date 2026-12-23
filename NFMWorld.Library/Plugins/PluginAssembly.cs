@@ -17,9 +17,12 @@ internal static class PluginPaths
     public static string For(string kind, string id, string fileName)
         => $"data/{kind}/{id}/{fileName}";
 
-    /// <summary>Package form of a gamemode's assembly, used when no loose DLL is installed.</summary>
+    /// <summary>
+    /// Package form of a plugin, used when no loose DLL is installed. An <c>archive/&lt;sha256&gt;</c>
+    /// id is its own package, served by the content cache.
+    /// </summary>
     public static string PackageFor(string kind, string id, string fileName)
-        => $"data/{kind}/{id}/{fileName}";
+        => RadpackReader.IsArchiveId(id) ? id : $"data/{kind}/{id}/{fileName}";
 }
 
 /// <summary>

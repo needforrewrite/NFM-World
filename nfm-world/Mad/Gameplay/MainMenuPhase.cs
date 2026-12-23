@@ -7,6 +7,7 @@ using NFMWorld.UI;
 using NFMWorld.UI.Components;
 using NFMWorld.UI.Routes;
 using NFMWorld.UI.ViewModels;
+using NFMWorldLibrary.Campaigns;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Radpack;
@@ -113,6 +114,8 @@ public class MainMenuPhase : BaseStageRenderingPhase
                         Multiplayer: OnMultiplayerClicked,
                         MyContent: OpenMyContent,
                         Campaign: OpenCampaign,
+                        Community: () => GameSparker.PushPhase(new CommunityCampaignsPhase()),
+                        CampaignEditor: GameSparker.StartCampaignEditor,
                         CheckForUpdates: GameSparker.CheckForDesktopUpdates,
                         DownloadGame: () => GameSparker.AccountManager.OpenDownloadPage()
                     ),
@@ -458,7 +461,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
     {
         try
         {
-            GameSparker.PushPhase(new CampaignPhase(id));
+            GameSparker.PushPhase(new CampaignPhase(CampaignDefinition.Load(id), CampaignProgress.Load()));
         }
         catch (Exception ex)
         {

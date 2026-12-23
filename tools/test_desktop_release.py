@@ -274,7 +274,7 @@ class DesktopReleaseTests(unittest.TestCase):
         root = self.root / "game"
         names = ["NFMWorld.exe", "NFMWorld.CrashReporter.exe", "NFMWorld.Updater.exe", "data/images/logo.svg",
                  "wgpu_native.dll"]
-        for name in names + ["mods/settings.txt", "data/cfg/config.cfg", "data/music/custom/user.ogg"]:
+        for name in names + ["mods/settings.txt", "data/cfg/config.cfg", "data/music/custom/user.ogg", "data/campaigns/user/mine.txt"]:
             path = root / name
             path.parent.mkdir(exist_ok=True, parents=True)
             path.write_bytes(name.encode())

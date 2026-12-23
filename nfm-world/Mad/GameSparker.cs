@@ -526,6 +526,11 @@ public static partial class GameSparker
         PushPhase(new StageEditorPhase(GraphicsDevice));
     }
 
+    public static void StartCampaignEditor()
+    {
+        PushPhase(new CampaignEditorPhase());
+    }
+
     public static void ReturnToMainMenu()
     {
         PopPhase();
