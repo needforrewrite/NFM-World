@@ -2018,6 +2018,9 @@ public partial class WorldGame : IDisposable, IGameHost
             return;
         var firstFrame = true;
 
+        // Set after loading, which is better served by the default mode.
+        System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
+
         // Manual game loop replacing XNA's Game.Run() - timing algorithm ported from FNA's own
         // Game.Tick() (see AdvanceElapsedTime/UpdateEstimatedSleepPrecision above) so a fixed-cap
         // target (e.g. 63fps) holds precisely instead of drifting.
