@@ -168,7 +168,6 @@ jobs:
           NFMW_RUN_ID: ${{ inputs.release_run }}
         run: |
           python anticheat/tools/guard_build.py client --rid browser-wasm --out guard-web
-          rm -rf "$RUNNER_TEMP/nfmw-llvm"
 
       - name: Publish
         shell: bash
