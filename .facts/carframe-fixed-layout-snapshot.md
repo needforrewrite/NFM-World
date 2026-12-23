@@ -1,4 +1,4 @@
-# CarFrame is a fixed-layout snapshot: adding a field breaks every stored recording
+# CarFrame is a sequential snapshot; legacy layouts are migrated on load
 
 `CarFrame` (`NFMWorld.Library/Mad/CarFrame.cs`) is `[TightPackable]` with a sequential `Pack = 1`
 layout. TightPack writes it **member by member, not as a memory image**. `LayoutProver` accepts
@@ -6,8 +6,9 @@ layout. TightPack writes it **member by member, not as a memory image**. `Layout
 struct does not reach the structs nested inside it: `CarFrame` holds padded tuples — `(byte Lap,
 ushort CheckpointInlap)` has one padding byte, and the tuples mixing `sbyte`/`fix64` members are
 padded too — so the whole image still has holes and the proof is refused. The padding bytes never
-reach the wire. The field list and its order are still the format — there is no tolerance for a
-layout change in either direction.
+reach the wire. CarFrame's field list and order are the format; changing it needs a migration
+(`TimeTrialFormatMigration` for recordings) and a `Protocol.Version` bump for multiplayer.
+`BitFlags` is separate: it is `GenerateType.VersionTolerant` and only stores `Values`.
 
 Three things read those bytes:
 
@@ -16,9 +17,15 @@ Three things read those bytes:
 - `PlayerState.CarFrame` — the `S2C_PlayerState` multiplayer packet.
 - `TimeTrialSimulator` / `NFMWorld.Archive.Validator`, which replay a recording tick by tick.
 
-`SavedTimeTrial.CURRENT_VERSION` gates compatibility. It is **17**, and 7..17 share one
-layout (physics-only bumps stay playable-but-outdated): 7 was the MemoryPack → TightPack
-migration, so a MemoryPack recording is refused rather than misparsed.
+`SavedTimeTrial.CURRENT_VERSION` gates physics compatibility. It is **17**, and 7..17 share one
+recorded trajectory (physics-only bumps stay playable-but-outdated): 7 was the MemoryPack →
+TightPack migration, so a MemoryPack recording is refused rather than misparsed. Serialization
+layout changes are migrated on load instead: `TimeTrialFormatMigration` converts the old
+13-member `CarFrame` (18- or 19-member sequential `BitFlags`) to the current 15-member frame
+with the tolerant `Values`-only `BitFlags` and zeroed wheel angles; local files are rewritten in
+the current format after a successful load. `CarFrame.BitFlags` is now
+`GenerateType.VersionTolerant`, so adding bit flags does not change the schema. `CarFrame` itself
+still changes the multiplayer `PlayerState` wire layout — bump `Protocol.Version` (now 34).
 
 - `ReplayBrowserPhase.IsCompatible` refuses a mismatched recording on click, not only in the list
   label.
@@ -29,12 +36,8 @@ migration, so a MemoryPack recording is refused rather than misparsed.
 The camera fields exist because the follow camera is driven from `CarPhysics.Cxz`
 (`RaceCameraDirector.Update`), which only physics writes; a replay has no physics, so without the
 recorded value every replay camera pointed due north. `ApplyToCar` writes them back.
-Wheel angles are deliberately not in the frame: only physics writes
-`TurningWheelAngle`/`WheelAngle`, so `ApplyToCar` re-advances them one tick from the frame's
-control/speed via the same extracted step `Drive` runs (`AdvanceWheelAngles`), guarded by
-`WheelAnglesFromFrames` so a frame-fed car that also gets `Drive` (prediction off) does not
-advance twice. Recording them was tried first and reverted: it changed the layout and
-orphaned every existing recording, while deriving them keeps 7..17 playable, wheels included.
+`WheelAngle`/`TurningWheelAngle` are recorded beside them; old migrated frames have zero angles
+until recorded again, since the old layout had nowhere to carry them.
 
 Verify with `NFMWorld/UiHarness/replay-camera.json` (`view: replay-camera`), which applies recorded
 headings through the real `RaceCameraDirector` and prints the resulting camera position.

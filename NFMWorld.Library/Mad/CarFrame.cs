@@ -14,160 +14,127 @@ namespace NFMWorldLibrary;
 [PluginVisible]
 public partial struct CarFrame
 {
-    /// <summary>
-    /// Serialized by hand: v0.7.90 added <see cref="Drowned"/> without a version bump, so recordings
-    /// with 18 and with 19 members both exist. Every flag is a bit of <see cref="Values"/>; the
-    /// booleans written after it are redundant and skipped when reading.
-    /// </summary>
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    [TightPackable(GenerateType.VersionTolerant)]
+    [TightPackAllowSerialize]
     [PluginVisible]
-    public struct BitFlags : ITightPackable<BitFlags>
+    public partial struct BitFlags
     {
-        private const int DrownedBit = 27;
-        private const byte MemberCount = 19;
-
         public Nibble<uint> Values;
 
-        static void ITightPackable<BitFlags>.Serialize<TBufferWriter>(
-            ref TightPackWriter<TBufferWriter> writer,
-            in BitFlags value
-        )
-        {
-            writer.WriteObjectHeader(MemberCount);
-            writer.WriteUInt32(value.Values.Value);
-            for (var i = 0; i < GamemodeActionBit; i++)
-                writer.WriteBoolean(value.Values[i]);
-            writer.WriteBoolean(value.Drowned);
-        }
-
-        static void ITightPackable<BitFlags>.Deserialize(ref TightPackReader reader, ref BitFlags value)
-        {
-            value = default;
-
-            if (!reader.TryReadObjectHeader(out var members))
-                return;
-
-            if (members is not (MemberCount or MemberCount - 1))
-                TightPackSerializationException.ThrowInvalidMemberCount(typeof(BitFlags), MemberCount, members);
-
-            value.Values = new Nibble<uint>(reader.ReadUInt32());
-            for (var i = 1; i < members; i++)
-                reader.ReadBoolean();
-        }
-
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Right
         {
             readonly get => Values[0];
             set => Values[0] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Left
         {
             readonly get => Values[1];
             set => Values[1] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Up
         {
             readonly get => Values[2];
             set => Values[2] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Down
         {
             readonly get => Values[3];
             set => Values[3] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Handb
         {
             readonly get => Values[4];
             set => Values[4] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Mtouch
         {
             readonly get => Values[5];
             set => Values[5] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Wtouch
         {
             readonly get => Values[6];
             set => Values[6] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Gtouch
         {
             readonly get => Values[7];
             set => Values[7] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Pu
         {
             readonly get => Values[8];
             set => Values[8] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Pd
         {
             readonly get => Values[9];
             set => Values[9] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Pl
         {
             readonly get => Values[10];
             set => Values[10] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Pr
         {
             readonly get => Values[11];
             set => Values[11] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Pushed
         {
             readonly get => Values[12];
             set => Values[12] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Newcar
         {
             readonly get => Values[13];
             set => Values[13] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool BadLanding
         {
             readonly get => Values[14];
             set => Values[14] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Wasted
         {
             readonly get => Values[15];
             set => Values[15] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Surfer
         {
             readonly get => Values[16];
@@ -175,11 +142,11 @@ public partial struct CarFrame
         }
 
         /// <summary>True when the car was wasted by staying submerged past the water grace period. Bit 27.</summary>
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Drowned
         {
-            readonly get => Values[DrownedBit];
-            set => Values[DrownedBit] = value;
+            readonly get => Values[27];
+            set => Values[27] = value;
         }
 
         /// <summary>
@@ -212,6 +179,9 @@ public partial struct CarFrame
 
     /// <summary>Camera headings, so a replay can drive the follow and static cameras.</summary>
     [PluginVisible] public (fix64 Cxz, fix64 StaticXz) CameraAngles;
+
+    [PluginVisible] public f64Euler WheelAngle;
+    [PluginVisible] public f64Euler TurningWheelAngle;
 
     [PluginVisible]
     public static CarFrame Create(BackendCar car)
@@ -270,6 +240,8 @@ public partial struct CarFrame
         entry.XzReadings.Txz = car.CarPhysics.Txz;
         entry.CameraAngles.Cxz = car.CarPhysics.Cxz;
         entry.CameraAngles.StaticXz = car.CarPhysics.StaticCameraXz;
+        entry.WheelAngle = car.WheelAngle;
+        entry.TurningWheelAngle = car.TurningWheelAngle;
 
         return entry;
     }
@@ -339,9 +311,7 @@ public partial struct CarFrame
         car.CarPhysics.Txz = XzReadings.Txz;
         car.CarPhysics.Cxz = CameraAngles.Cxz;
         car.CarPhysics.StaticCameraXz = CameraAngles.StaticXz;
-
-        // Wheel steering/spin are not recorded: re-advance them one tick from this frame's
-        // control and speed, the same step Drive runs for locally simulated cars.
-        car.CarPhysics.AdvanceWheelAnglesFromFrame(car);
+        car.WheelAngle = WheelAngle;
+        car.TurningWheelAngle = TurningWheelAngle;
     }
 }

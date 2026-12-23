@@ -27,6 +27,8 @@ public partial class SavedTimeTrial
     /// 17 caps boost acceleration and resolves overlapping box contacts.
     /// 18 adds the ranked run a recording belongs to and the seed its stats were varied with. Physics
     /// without a seed is the same as in 17.
+    /// Serialization-only layout changes (BitFlags tolerance, CarFrame wheel angles) are migrated on load
+    /// by TimeTrialFormatMigration rather than bumping this.
     /// </summary>
     [PluginVisible] public const int CURRENT_VERSION = 18;
 
@@ -153,8 +155,22 @@ public partial class SavedTimeTrial
                 using var sequence = stream.AsPooledReadOnlySequence();
                 // A recording is untrusted input too: cap what it can expand to before parsing.
                 var data = Deflate.Decompress(sequence.Sequence, RadpackLimits.MaxDecompressedBytes);
+                var converted = TimeTrialFormatMigration.ConvertIfNeeded(data);
+                var result = Parse(converted ?? data);
 
-                return Parse(data);
+                if (converted is not null)
+                {
+                    try
+                    {
+                        VFS.WriteAllBytesAtomic(fileName, Deflate.Compress(converted));
+                    }
+                    catch (Exception ex)
+                    {
+                        Logging.Info($"Failed to rewrite migrated time trial {fileName}: {ex.Message}");
+                    }
+                }
+
+                return result;
             }
             else
             {
@@ -185,7 +201,9 @@ public partial class SavedTimeTrial
             plain = opened;
         }
 
-        return Parse(Deflate.Decompress(plain, RadpackLimits.MaxDecompressedBytes));
+        var body = Deflate.Decompress(plain, RadpackLimits.MaxDecompressedBytes);
+
+        return Parse(TimeTrialFormatMigration.ConvertIfNeeded(body) ?? body);
     }
 
     public const string SealedError = "This recording can only be opened by an official build.";

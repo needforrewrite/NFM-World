@@ -111,7 +111,6 @@ internal static class TightPackRegistration
         TightPackFormatterProvider.Register(Int3Formatter.Default);
         TightPackFormatterProvider.Register(F64EulerFormatter.Default);
         TightPackFormatterProvider.Register(NibbleFormatter<uint>.Default);
-        TightPackFormatterProvider.Register(new TightPackableFormatter<CarFrame.BitFlags>());
         TightPackFormatterProvider.Register(new TightPack.Formatters.InlineArray4Formatter<fix64>());
     }
 }

@@ -28,7 +28,7 @@ public static partial class GameSparker
 
     public static IGraphicsDevice GraphicsDevice = null!;
     public static readonly string version = GetVersionString();
-    public const string ApplicationVersion = "v0.7.90"; // PLEASE DON'T FORGET TO BUMP THIS OR FIND A WAY TO AUTOMATE IT.
+    public const string ApplicationVersion = "v0.7.91"; // PLEASE DON'T FORGET TO BUMP THIS OR FIND A WAY TO AUTOMATE IT.
     public static readonly string ExeVersion = ApplicationVersion
                                                + "."
                                                + (BuildInformation.Read(

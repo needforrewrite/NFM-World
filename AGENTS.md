@@ -1698,8 +1698,7 @@ here builds and tests without it, using `NFMWorld.Library.Test/Anticheat/FakeGua
   GlitchTip cannot translate Obfuscar's names, and scrambled ones would split issues per release. `ilverify` then fails
   the build on references to missing members. The three assemblies' `.pdb` files ship beside the game, because Obfuscar
   cannot embed them and crash reports take their line numbers from them.
-- **Adding a member to a serialized type** — `CarFrame` is unversioned inside a replay; `SerializedLayoutTests` guards
-  its size and duplicate `TightPackOrder` values.
+- **Adding a member to a serialized type** — `SerializedLayoutTests` fails on duplicate `TightPackOrder` values.
 
 ## Wire protocol version
 
@@ -2080,16 +2079,16 @@ Added with the archive/content work; read this before touching content loading, 
   uses the embedded `StageLoader`/`Rad3d` when present, and drives `RaceCameraDirector` itself.
   Frames are snapshots, not resumable checkpoints. Both views are overlays — the browser is a
   centred panel, the viewer a top-centre band — so neither hides the scene behind it. A frame
-  carries `CameraAngles` (`Cxz`/`StaticXz`) so the replay's follow and follow-static cameras point
-  where they did while recording; `ApplyToCar` writes them to `CarPhysics`. Wheel angles are
-  not recorded: `TurningWheelAngle`/`WheelAngle` are only written by physics, so `ApplyToCar`
-  re-advances them one tick from the frame's control/speed — the same step `Drive` runs
-  (`CarPhysics.AdvanceWheelAngles`), guarded so a frame-fed car that also gets `Drive`
-  (prediction off) does not advance twice. Deriving them at apply time keeps every playable
-  recording (7..17) turning its wheels. `CarFrame` is a
-  fixed-layout unmanaged snapshot, so adding a field changes both the recording and the
-  `PlayerState` wire layout: bump `SavedTimeTrial.CURRENT_VERSION` **and**
-  `OLDEST_PLAYABLE_VERSION`. A physics-only change bumps just `CURRENT_VERSION`: older recordings
+  carries `CameraAngles` (`Cxz`/`StaticXz`) and `WheelAngle`/`TurningWheelAngle`; `ApplyToCar`
+  writes them to the car (no runtime wheel-angle derivation). `CarFrame.BitFlags` is
+  `GenerateType.VersionTolerant` and serializes only `Values` — its bool properties are
+  `[TightPackIgnore]` views over the bitfield — so new bits never change the schema. `CarFrame`
+  itself is a sequential snapshot (header 15 since wheel angles were added); recordings written
+  with the old 13-member layout and its sequential 18- or 19-member BitFlags are converted once
+  on load by `TimeTrialFormatMigration` (`SavedTimeTrial.Load` rewrites local files in place;
+  migrated frames get zero wheel angles). The `PlayerState` wire layout changed with both steps:
+  bump `Protocol.Version` for multiplayer. A physics-only change bumps
+  `SavedTimeTrial.CURRENT_VERSION` and raises `OLDEST_RANKED_VERSION` to it: older recordings
   still play from their frames, but `SavedTimeTrial.IsOutdated` marks them — a warning in the
   browser rows and the viewer band, no UPLOAD. The archive validator refuses non-current uploads;
   rows already stored at an older `ReplayVersion` stay in `/tt/replays` and `/tt/replay/{id}` but

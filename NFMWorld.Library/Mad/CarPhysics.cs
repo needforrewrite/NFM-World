@@ -313,10 +313,6 @@ public partial class CarPhysics
     internal CompletedStunt LatestStunt;
     internal bool UsesRemoteStuntFeedback;
 
-    // Set when a frame first drives this car's wheel angles (see AdvanceWheelAnglesFromFrame):
-    // Drive must not advance them a second time in the same tick.
-    internal bool WheelAnglesFromFrames;
-
     [PluginVisible] public fix64 Txz;
 
     [PluginVisible] public fix64 UpComponent;
@@ -1405,9 +1401,7 @@ public partial class CarPhysics
             Scy[wi] = (fix64)(-1) * Scy[wi] * (rebound - fix64.One);
     }
 
-    // One tick of wheel steering and spin. Drive runs it for locally simulated cars;
-    // AdvanceWheelAnglesFromFrame runs it for frame-fed cars (remote racers, replay playback),
-    // whose Drive may not run at all.
+    // One tick of wheel steering and spin.
     private void AdvanceWheelAngles(ContO conto, Control control)
     {
         var spin20 = 20 * Speed / (154 * Stat.Simag);
@@ -1476,12 +1470,6 @@ public partial class CarPhysics
                 }
             }
         } //
-    }
-
-    internal void AdvanceWheelAnglesFromFrame(BackendCar car)
-    {
-        WheelAnglesFromFrames = true;
-        AdvanceWheelAngles(new ContO(car), car.Control);
     }
 
     public void Drive(Control control, BackendCar car, BackendStage stage)
@@ -2023,8 +2011,7 @@ public partial class CarPhysics
             }
         }
 
-        if (!WheelAnglesFromFrames)
-            AdvanceWheelAngles(conto, control);
+        AdvanceWheelAngles(conto, control);
 
         var i21 = Speed != 0 ? (int)(3600 / (Speed * Speed)) : int.MaxValue;
 

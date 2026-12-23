@@ -2,7 +2,10 @@ using FixedMathSharp;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Files;
+using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Rad;
+using NFMWorldLibrary.Util;
+using TightPack;
 
 namespace NFMWorld.Library.Test;
 
@@ -57,6 +60,16 @@ public class TimeTrialRecordingTests
         var car = new BackendCar(TestCar(), 0, 0, 0, false);
         car.CarPhysics.Cxz = (Fixed64)123.5;
         car.CarPhysics.StaticCameraXz = (Fixed64)(-45.25);
+        car.WheelAngle = new f64Euler(
+            f64AngleSingle.FromDegrees((Fixed64)12),
+            f64AngleSingle.FromDegrees((Fixed64)34),
+            f64AngleSingle.FromDegrees((Fixed64)56)
+        );
+        car.TurningWheelAngle = new f64Euler(
+            f64AngleSingle.FromDegrees((Fixed64)78),
+            f64AngleSingle.FromDegrees((Fixed64)90),
+            f64AngleSingle.FromDegrees((Fixed64)12)
+        );
 
         var recording = new SavedTimeTrial(
             "test/car",
@@ -79,36 +92,110 @@ public class TimeTrialRecordingTests
 
         Assert.AreEqual(car.CarPhysics.Cxz, restored.CarPhysics.Cxz);
         Assert.AreEqual(car.CarPhysics.StaticCameraXz, restored.CarPhysics.StaticCameraXz);
+        Assert.AreEqual(car.WheelAngle, restored.WheelAngle);
+        Assert.AreEqual(car.TurningWheelAngle, restored.TurningWheelAngle);
     }
 
     [TestMethod]
-    public void ApplyingFramesAdvancesWheelSteeringAndSpin()
+    public void LegacyRecordingsFromBothBitFlagsFormatsAreMigrated()
     {
-        var source = new BackendCar(TestCar(), 0, 0, 0, false);
-        source.Control.Left = true;
-        source.CarPhysics.Speed = (Fixed64)100;
+        foreach (var fixture in new[] { LegacyFixtureWithDrowned, LegacyFixtureBeforeDrowned })
+        {
+            var recording = SavedTimeTrial.Load(Deflate.Compress(Convert.FromBase64String(fixture)));
+            Assert.IsNotNull(recording);
+            Assert.AreEqual(2, recording.DemoData.Ticks.Count);
 
-        var frame = CarFrame.Create(source);
+            var frame = recording.DemoData.Ticks[0];
+            Assert.AreEqual((Fixed64)11, frame.CarPosition.X);
+            Assert.AreEqual((Fixed64)22, frame.CarPosition.Y);
+            Assert.AreEqual((Fixed64)33, frame.CarPosition.Z);
+            Assert.AreEqual((Fixed64)44, frame.Power);
+            Assert.IsTrue(frame.TheBitFlags.Up);
+            Assert.IsTrue(frame.TheBitFlags.Wasted);
+            Assert.IsTrue(frame.TheBitFlags.Drowned);
+            Assert.AreEqual((Fixed64)55, frame.CameraAngles.Cxz);
+            Assert.AreEqual((Fixed64)(-66), frame.CameraAngles.StaticXz);
+            Assert.AreEqual(default(f64Euler), frame.WheelAngle);
+            Assert.AreEqual(default(f64Euler), frame.TurningWheelAngle);
 
-        // No physics runs for a replayed or remote car, so applying the frame has to advance
-        // the wheels itself: a held left saturates steering at the turn radius, and forward
-        // speed spins the turning and plain wheel angles together.
-        var restored = new BackendCar(TestCar(), 0, 0, 0, false);
-        for (var i = 0; 100 > i; i++)
-            frame.ApplyToCar(restored);
-
-        Assert.AreEqual((Fixed64)restored.Stats.TurnRadius, restored.TurningWheelAngle.Xz.Degrees);
-        Assert.AreEqual(restored.TurningWheelAngle.Zy.Degrees, restored.WheelAngle.Zy.Degrees);
-        Assert.IsTrue((Fixed64)0 > restored.WheelAngle.Zy.Degrees);
-
-        // Releasing the wheel centres the steering again.
-        source.Control.Left = false;
-        var centred = CarFrame.Create(source);
-        for (var i = 0; 100 > i; i++)
-            centred.ApplyToCar(restored);
-
-        Assert.AreEqual((Fixed64)0, restored.TurningWheelAngle.Xz.Degrees);
+            var second = recording.DemoData.Ticks[1];
+            Assert.AreEqual((Fixed64)0, second.Power);
+            Assert.IsFalse(second.TheBitFlags.Up);
+        }
     }
+
+    [TestMethod]
+    public void LoadingLegacyFileRewritesItInTheCurrentFormat()
+    {
+        var path = "data/tts/legacy-migration-test.timetrial";
+        TheVFS.VFS.WriteAllBytesAtomic(path, Deflate.Compress(Convert.FromBase64String(LegacyFixtureWithDrowned)));
+
+        var loaded = SavedTimeTrial.Load(path);
+        Assert.IsNotNull(loaded);
+        Assert.AreEqual(2, loaded.DemoData.Ticks.Count);
+
+        var rewritten = Deflate.Decompress(TheVFS.VFS.ReadAllBytes(path));
+        Assert.IsNull(TimeTrialFormatMigration.ConvertIfNeeded(rewritten));
+        Assert.AreEqual(17, loaded.Version);
+        Assert.IsTrue(SavedTimeTrial.IsRanked(17));
+    }
+
+    [TestMethod]
+    public void CosmeticsAfterARecordingSurviveLoadingAndMigration()
+    {
+        var cosmetics = TightPackSerializer.Serialize(new CarCosmetics { SkidMarks = true });
+
+        foreach (var fixture in new[] { LegacyFixtureWithDrowned, LegacyFixtureBeforeDrowned })
+        {
+            byte[] legacy = [.. Convert.FromBase64String(fixture), .. cosmetics];
+            var migrated = SavedTimeTrial.Load(Deflate.Compress(legacy));
+            Assert.IsTrue(migrated?.Cosmetics?.SkidMarks);
+
+            var current = SavedTimeTrial.Load(migrated!.ToBytes());
+            Assert.IsTrue(current?.Cosmetics?.SkidMarks);
+            Assert.AreEqual(2, current!.DemoData.Ticks.Count);
+        }
+    }
+
+    private const string LegacyFixtureWithDrowned = """
+                                                    BwAMCAAAAHRlc3QvY2FyDgoAAAB0ZXN0L3N0YWdlxwQBxAQCAAAADQAAAAALAAAAAAAAABYAAAAAAAAAIQAAAAAAAAAAAAAAAAAA
+                                                    AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                                                    AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                                                    AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEwSAAAgAAAEAAAAA
+                                                    AAAAAAAAAAABAAEAAAAANwAAAAAAAAC+////DQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                                                    AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                                                    AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                                                    AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                                                    AAAAAAAAAAAAAAAAAAAABgEEAAAAAAUBEQAAAJkCOQERDQAAAGRlZmF1bHRfc3RhZ2UCAwAEAAAAAAQAAAAACAAAAAAAAPA/CAAA
+                                                    AAAAAPA/EAwAAABob2dhbiByZXdpc2gECgAAAAQAAAAABAAAAAAEAAAAAAQAAAAAAQABAAEAAQABAQEAAQABAAQAAAAABAAAAAAE
+                                                    AAAAAARkAAAABAAAAAAEZAAAAAQAAAAAAQEBAQEALQoEAACAPwQAAIA/BAAAgD8EAACAPwQAAAAABAAAlkMEAACAPwQAAIA/AQAB
+                                                    AAQAAAAABAAAAAABAAQAAAAAAQABAAQAAAAABAAAAAABAAEAAQAEAAAAAAEAAQAE/////wEAAQABAAQAAAAABAAAAAABAAEABP//
+                                                    //8E/////wEAAQCjAg0CBAAAAADqASAMAAAAgAAAAIAAAACAGAAAAAAAAACAAAAAAAAAAIAAAAAAAAAAgAQAAACACAAAAAAAAACA
+                                                    BAAAAIAEAAAAAAgAAAAAAAAAgAgAAAAAAAAAgAgAzMxMAQAAAAgAAAAAAAAAgAgAAAAAAAAAgAgAAAAAAAAAgAgAAAAAAAAAgAQA
+                                                    AACABAAAAIAEAAAAgASc////BAAAAIAEAAAAgAgAAAAAAAAAgAQHAAAACAAAAAAAAACACAAAAAAAAACAEAwAAABob2dhbiByZXdp
+                                                    c2gBAAQkAAAAAQABAAEACAAAAAAAAACABP////8BAAQAAAAAAQAEAAAAAAQAAAAAAQAEAAAAAAwIAAAAdGVzdC9jYXIBAAEABP//
+                                                    //8BAA==
+                                                    """;
+
+    private const string LegacyFixtureBeforeDrowned = """
+                                                      BwAMCAAAAHRlc3QvY2FyDgoAAAB0ZXN0L3N0YWdlxQQBwgQCAAAADQAAAAALAAAAAAAAABYAAAAAAAAAIQAAAAAAAAAAAAAAAAAA
+                                                      AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                                                      AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                                                      AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEgSAAAgAAAEAAAAA
+                                                      AAAAAAAAAAABAAAAAAA3AAAAAAAAAL7///8NAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                                                      AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                                                      AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                                                      AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAASAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                                                      AAAAAAAAAAAAAAAAAAYBBAAAAAAFAREAAACZAjkBEQ0AAABkZWZhdWx0X3N0YWdlAgMABAAAAAAEAAAAAAgAAAAAAADwPwgAAAAA
+                                                      AADwPxAMAAAAaG9nYW4gcmV3aXNoBAoAAAAEAAAAAAQAAAAABAAAAAAEAAAAAAEAAQABAAEAAQEBAAEAAQAEAAAAAAQAAAAABAAA
+                                                      AAAEZAAAAAQAAAAABGQAAAAEAAAAAAEBAQEBAC0KBAAAgD8EAACAPwQAAIA/BAAAgD8EAAAAAAQAAJZDBAAAgD8EAACAPwEAAQAE
+                                                      AAAAAAQAAAAAAQAEAAAAAAEAAQAEAAAAAAQAAAAAAQABAAEABAAAAAABAAEABP////8BAAEAAQAEAAAAAAQAAAAAAQABAAT/////
+                                                      BP////8BAAEAowINAgQAAAAA6gEgDAAAAIAAAACAAAAAgBgAAAAAAAAAgAAAAAAAAACAAAAAAAAAAIAEAAAAgAgAAAAAAAAAgAQA
+                                                      AACABAAAAAAIAAAAAAAAAIAIAAAAAAAAAIAIAMzMTAEAAAAIAAAAAAAAAIAIAAAAAAAAAIAIAAAAAAAAAIAIAAAAAAAAAIAEAAAA
+                                                      gAQAAACABAAAAIAEnP///wQAAACABAAAAIAIAAAAAAAAAIAEBwAAAAgAAAAAAAAAgAgAAAAAAAAAgBAMAAAAaG9nYW4gcmV3aXNo
+                                                      AQAEJAAAAAEAAQABAAgAAAAAAAAAgAT/////AQAEAAAAAAEABAAAAAAEAAAAAAEABAAAAAAMCAAAAHRlc3QvY2FyAQABAAT/////
+                                                      AQA=
+                                                      """;
 
     private static Rad3d TestCar()
         => new([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], "test/car");
