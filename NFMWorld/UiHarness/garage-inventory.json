@@ -20,7 +20,9 @@
     { "action": "click", "target": "Garage inventory tab Wreck", "capture": "wreck" },
     { "action": "click", "target": "Garage inventory tab Wheels", "capture": "wheels" },
     { "action": "assert-visible", "target": "Garage cosmetic Item 26" },
-    { "action": "click", "target": "Garage inventory tab Shop", "capture": "shop" },
+    { "action": "click", "target": "Garage back link" },
+    { "action": "click", "target": "Garage home SHOP", "capture": "shop" },
+    { "action": "assert-count", "prefix": "Garage inventory tab", "count": 0 },
     { "action": "assert-visible", "target": "Garage shop header" },
     { "action": "click", "target": "Garage back link", "capture": "back-home" },
     { "action": "assert-visible", "target": "Garage home INVENTORY" }

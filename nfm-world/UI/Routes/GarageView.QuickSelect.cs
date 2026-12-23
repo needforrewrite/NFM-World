@@ -167,7 +167,7 @@ public static partial class GarageView
             name: () => "Quick car select",
             style: () => Sx.Styles(width: 100.Percent(), height: 100.Percent()),
             children: [
-                Sx.Show(() => thumbnailPreview, () => ThumbnailPreview(QuickSidebarWidth, 210)),
+                Sx.Show(() => thumbnailPreview, () => ThumbnailPreview(() => QuickSidebarWidth, 210)),
                 sidebar, dock]
         );
     }
@@ -189,12 +189,12 @@ public static partial class GarageView
         return picker;
     }
 
-    private static Node ThumbnailPreview(float left, float bottom = 0)
+    private static Node ThumbnailPreview(Func<float> left, float bottom = 0)
         => Sx.View(
             name: () => "Garage thumbnail preview",
             style: () => Sx.Styles(
                 position: Position.Absolute,
-                left: left,
+                left: left(),
                 right: 0,
                 top: 0,
                 bottom: bottom,

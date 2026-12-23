@@ -74,9 +74,16 @@
     { "action": "click", "target": "Garage cosmetic Item 1", "double": true },
     { "action": "click", "target": "Garage cosmetic Finish slot" },
     { "action": "assert-visible", "target": "Garage worn Item 1", "capture": "live-other-slot" },
-    { "action": "click", "target": "Garage inventory tab Achievements", "capture": "live-achievements" },
-    { "action": "assert-visible", "target": "Garage new Achievement 9" },
-    { "action": "key", "value": "Tab" },
-    { "action": "capture", "capture": "live-shop" }
+    { "action": "click", "target": "Garage cosmetic Item 7", "double": true },
+    { "action": "assert-visible", "target": "Garage cosmetic Finish paint Hue" },
+    { "action": "click", "target": "Garage cosmetic Finish paint Saturation", "capture": "live-start-color" },
+    { "action": "click", "target": "Garage cosmetic Finish start custom" },
+    { "action": "assert-count", "prefix": "Garage cosmetic Finish paint", "count": 0 },
+    { "action": "click", "target": "Garage back link" },
+    { "action": "click", "target": "Garage home SHOP", "capture": "live-shop" },
+    { "action": "assert-count", "prefix": "Garage inventory tab", "count": 0 },
+    { "action": "click", "target": "Garage back link" },
+    { "action": "click", "target": "Garage home INVENTORY" },
+    { "action": "assert-visible", "target": "Garage inventory tab Paint" }
   ]
 }

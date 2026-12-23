@@ -14,15 +14,14 @@ public static partial class GarageView
     {
         private Component? _revealed;
 
-        /// <param name="maxHeight">Sizes to the content up to this, instead of filling the panel.</param>
-        public GaragePaintList(Node content, string name = "Garage color list", MeasurementWidthHeight? maxHeight = null)
+        /// <param name="fill">Takes the panel's free height instead of only what the content needs.</param>
+        public GaragePaintList(Node content, string name = "Garage color list", bool fill = true)
         {
             Name = name;
             Styles = Sx.Styles(
-                flexGrow: maxHeight is null ? 1 : 0,
-                flexShrink: maxHeight is null ? 1 : 0,
+                flexGrow: fill ? 1 : 0,
+                flexShrink: 1,
                 minHeight: 0,
-                maxHeight: maxHeight,
                 marginTop: 10,
                 flexDirection: FlexDirection.Column,
                 overflow: Overflow.Scroll,
@@ -342,13 +341,13 @@ public static partial class GarageView
             text: () => control.Label
         );
 
-        Node Value(string text) => Sx.Text(
+        Node Value(string text, float width) => Sx.Text(
             style: () => Sx.WrappingText(
                 fontSize: 12,
                 horizontalAlignment: TextHorizontalAlignment.Center,
                 foregroundColor: new Color(235, 244, 255)
             ),
-            layout: () => Sx.Styles(width: 150, flexShrink: 0),
+            layout: () => Sx.Styles(width: width, flexShrink: 0),
             text: () => text
         );
 
@@ -377,10 +376,10 @@ public static partial class GarageView
         {
             case GarageControlKind.Choice:
 
-                return [Label(), Arrow("‹", -1), Value(control.Value), Arrow("›", 1)];
+                return [Label(), Arrow("‹", -1), Value(control.Value, 88), Arrow("›", 1)];
             case GarageControlKind.Toggle:
 
-                return [Label(), Value(control.Selected ? "On" : "Off")];
+                return [Label(), Value(control.Selected ? "On" : "Off", 40)];
             case GarageControlKind.Channel:
 
                 return

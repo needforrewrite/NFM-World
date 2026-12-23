@@ -35,6 +35,7 @@ internal sealed partial class GarageController
     private ShopEntry[] _shop = [];
     private int? _confirmBuy;
     private bool _buying;
+    private bool _achievementsOnly;
     private AchievementEntry[] _achievements = [];
 
     private const long DoubleClickMs = 500;
@@ -138,7 +139,7 @@ internal sealed partial class GarageController
     /// <summary>Everything new has been on screen, so it stops being marked.</summary>
     private static void LeaveInventory()
     {
-        if (UiState.Garage.Page.Value == GaragePage.Inventory)
+        if (UiState.Garage.Page.Value == GaragePage.Inventory && UiState.Garage.WearingItems)
             _ = CosmeticInventory.MarkAllSeenAsync(GameSparker.AccountManager);
     }
 
@@ -263,7 +264,7 @@ internal sealed partial class GarageController
             (GarageInventoryTab)Cycle(
                 (int)UiState.Garage.InventoryTab.Value,
                 delta,
-                Enum.GetValues<GarageInventoryTab>().Length
+                (int)GarageInventoryTab.Wheels + 1
             )
         );
         UiState.Garage.CustomizeTabsFocused.Value = true;
@@ -284,7 +285,8 @@ internal sealed partial class GarageController
 
         if (key == Key.Tab)
         {
-            MoveInventoryTab(1);
+            if (state.WearingItems)
+                MoveInventoryTab(1);
 
             return;
         }
@@ -316,7 +318,7 @@ internal sealed partial class GarageController
             index += key == Key.Up ? -1 : 1;
 
             if (index < 0 || index >= controls.Count)
-                state.CustomizeTabsFocused.Value = true;
+                state.CustomizeTabsFocused.Value = state.WearingItems;
             else
                 state.ActiveColorSlot.Value = index;
 
@@ -339,6 +341,11 @@ internal sealed partial class GarageController
 
         switch (key)
         {
+            // The options are in the panel to the right.
+            case Key.Right when count > tiles && (index == tiles - 1 || index % columns == columns - 1):
+                index = tiles;
+
+                break;
             case Key.Left:
                 index = Math.Max(0, index - 1);
 
@@ -348,7 +355,7 @@ internal sealed partial class GarageController
 
                 break;
             case Key.Up when index < columns:
-                state.CustomizeTabsFocused.Value = true;
+                state.CustomizeTabsFocused.Value = state.WearingItems;
 
                 return;
             case Key.Up:
@@ -769,7 +776,23 @@ internal sealed partial class GarageController
             )
         );
 
-        if (finish.Shape != FinishShape.Solid)
+        // The car's own paint, which is also where a gradient starts unless it has a start colour.
+        void PaintColor(string title) => AddColor(
+            controls,
+            "Finish paint",
+            title,
+            slots[_finishSlot].Color,
+            CarPaint.MinimumChannel,
+            color =>
+            {
+                slots[_finishSlot].Set(color);
+                SetBodyColor(car, id, slot, color);
+            }
+        );
+
+        if (finish.Shape == FinishShape.Solid)
+            PaintColor("Paint color");
+        else
         {
             if (finish.Middle is not null && stops[worn].Item is { Dyeable: true } dyeable)
             {
@@ -794,6 +817,9 @@ internal sealed partial class GarageController
                         color => EditFinish(f => f.Start = color)
                     );
             }
+
+            if (finish.Start is null)
+                PaintColor("Start color");
 
             if (finish.Middle is { } middle)
                 ItemColor(

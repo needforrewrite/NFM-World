@@ -116,6 +116,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
                         Campaign: OpenCampaign,
                         Community: () => GameSparker.PushPhase(new CommunityCampaignsPhase()),
                         CampaignEditor: GameSparker.StartCampaignEditor,
+                        Achievements: OpenAchievements,
                         CheckForUpdates: GameSparker.CheckForDesktopUpdates,
                         DownloadGame: () => GameSparker.AccountManager.OpenDownloadPage()
                     ),
@@ -444,6 +445,12 @@ public class MainMenuPhase : BaseStageRenderingPhase
         UiState.MainMenu.GarageOpen.Value = true;
     }
 
+    private void OpenAchievements()
+    {
+        OnGarageClicked();
+        _garage?.ShowAchievements();
+    }
+
     private void CloseGarage(bool commit)
     {
         _garageCamera.Release(MouseButton.Primary);
@@ -584,7 +591,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
                     garageBlend: Smooth(_garageBlend),
                     garageAngle: _garageCamera.Angle,
                     garageHeight: _garageCamera.Height,
-                    garageFraming: MenuCameraDirector.GarageFraming
+                    garageFraming: MenuCameraDirector.GarageFraming + _garageCamera.PanelShift
                 );
                 _settingsCamera.Update(Camera, _menuCar, NFMWorld.UI.Components.SettingsView.CameraPreviewActive);
 

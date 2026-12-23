@@ -16,6 +16,7 @@ public enum GarageHomeAction
     ChangeCar,
     CustomizeCar,
     Inventory,
+    Shop,
     Back
 }
 
@@ -56,6 +57,32 @@ public static partial class GarageView
 
     /// <summary>The panels, so an orbit press can be ignored over them and only over them.</summary>
     internal static View? MenuPanelNode { get; private set; }
+
+    /// <summary>The inventory's side panel, whose node stays mounted but hidden on other pages.</summary>
+    private static View? InventoryPanelNode { get; set; }
+
+    /// <summary>Where the free space beside the panels starts.</summary>
+    private static float PreviewLeft() => UiState.Garage.Page.Value == GaragePage.Inventory
+        ? InventoryPanelLeft + InventoryPanelWidth + 20
+        : MenuWidth + PanelInset + 20;
+
+    /// <summary>
+    /// How much further right than usual the car is framed, as a fraction of half the viewport, so that it
+    /// stands in the middle of what the inventory's two panels leave free.
+    /// </summary>
+    internal static float PanelShift(int viewportWidth)
+    {
+        if (_compactPreview
+            || UiState.Garage.Page.Value != GaragePage.Inventory
+            || InventoryPanelNode is not { } panel
+            || panel.LayoutBorderSize.X <= 0)
+            return 0;
+
+        var edge = (panel.LayoutBorderPosition.X + panel.LayoutBorderSize.X) / Math.Max(1, viewportWidth);
+
+        return Math.Clamp(edge - MenuCameraDirector.GarageFraming, 0, 0.4f);
+    }
+
     internal static View? DetailPanelNode { get; private set; }
 
     /// <summary>The home menu. The keyboard walks the same list the view renders.</summary>
@@ -65,9 +92,10 @@ public static partial class GarageView
         new("CUSTOMIZE CAR", "Paint colours for the body and wheels.", GarageHomeAction.CustomizeCar),
         new(
             "INVENTORY",
-            "Finishes, outlines, skins, trails, wreck effects, wheels and the shop.",
+            "Finishes, outlines, skins, trails, wreck effects and wheels.",
             GarageHomeAction.Inventory
         ),
+        new("SHOP", "Spend Madness Points on items.", GarageHomeAction.Shop),
         new("BACK", "Return to the main menu.", GarageHomeAction.Back)
     ];
 
@@ -180,10 +208,13 @@ public static partial class GarageView
     public static Node Build(Actions actions, bool thumbnailPreview = false)
     {
         _compactPreview = false;
-        var menu = MenuPanel(actions);
+        var hovered = new Signal<GarageControl?>((GarageControl?)null);
+        var menu = MenuPanel(actions, hovered);
+        var options = InventoryPanel(actions, hovered);
         var detail = DetailPanel(actions);
         MenuPanelNode = menu;
         DetailPanelNode = detail;
+        InventoryPanelNode = options;
 
         return Sx.View(
             name: () => "Garage",
@@ -194,8 +225,8 @@ public static partial class GarageView
                     ? new Color(10, 18, 36, 245) : Theme.Transparent
             ),
             children: [
-                thumbnailPreview ? ThumbnailPreview(MenuWidth + PanelInset + 20) : null,
-                menu, detail,
+                thumbnailPreview ? ThumbnailPreview(PreviewLeft) : null,
+                menu, options, detail,
                 thumbnailPreview ? null : PreviewHint()]
         );
     }
@@ -203,6 +234,7 @@ public static partial class GarageView
     /// <summary>True when a point is over a panel, so the orbit must not start there.</summary>
     internal static bool OverUi(int x, int y) => !_compactPreview && UiState.Garage.Page.Value == GaragePage.Cars
                                                  || Inside(MenuPanelNode, x, y)
+                                                 || Inside(InventoryPanelNode, x, y)
                                                  || Inside(DetailPanelNode, x, y);
 
     private static bool Inside(View? panel, int x, int y)
@@ -221,7 +253,7 @@ public static partial class GarageView
 
     // ── Left menu ─────────────────────────────────────────────────────
 
-    private static View MenuPanel(Actions actions)
+    private static View MenuPanel(Actions actions, Signal<GarageControl?> hovered)
         => Sx.View(
             name: () => "Garage menu",
             style: () =>
@@ -260,7 +292,7 @@ public static partial class GarageView
                         [GaragePage.Home] = () => HomePage(actions),
                         [GaragePage.Cars] = () => CarsPage(actions),
                         [GaragePage.Colors] = () => ColorsPage(actions),
-                        [GaragePage.Inventory] = () => InventoryPage(actions)
+                        [GaragePage.Inventory] = () => InventoryPage(actions, hovered)
                     }
                 )
             ]
@@ -272,7 +304,7 @@ public static partial class GarageView
             name: () => "Garage preview",
             style: () => Sx.Styles(
                 position: Position.Absolute,
-                left: MenuWidth + PanelInset + 20,
+                left: PreviewLeft(),
                 right: PanelInset,
                 bottom: 18,
                 display: UiState.Garage.Page.Value == GaragePage.Cars ? Display.None : Display.Flex,

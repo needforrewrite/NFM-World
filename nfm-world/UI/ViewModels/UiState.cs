@@ -444,6 +444,9 @@ public static class UiState
         /// <summary>The inventory's tiles, then the option rows under them.</summary>
         public Signal<IReadOnlyList<GarageControl>> SectionControls { get; } = new([]);
         public Signal<GarageInventoryTab> InventoryTab { get; } = new(GarageInventoryTab.All);
+
+        /// <summary>False for the shop and the achievements, which are menus of their own.</summary>
+        public bool WearingItems => InventoryTab.Value <= GarageInventoryTab.Wheels;
         public Signal<string> InventoryStatus { get; } = new("");
 
         /// <summary>Empty while signed out.</summary>

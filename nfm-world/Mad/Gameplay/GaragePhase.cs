@@ -112,7 +112,7 @@ public class GaragePhase : BaseStageRenderingPhase
     }
 
     private bool CompactPreview => _quickSelect && UiState.Garage.Page.Value is GaragePage.Cars or GaragePage.Home;
-    private float PreviewFraming => CompactPreview ? 0.2f : MenuCameraDirector.GarageFraming;
+    private float PreviewFraming => CompactPreview ? 0.2f : MenuCameraDirector.GarageFraming + _garageCamera.PanelShift;
     private float PreviewVerticalFraming => CompactPreview ? 0.25f : 0;
 
     private void PositionPreviewCar()

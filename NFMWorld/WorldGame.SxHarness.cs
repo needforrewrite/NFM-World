@@ -70,7 +70,8 @@ public partial class WorldGame
             "stage-editor" => new StageEditorPhase(game._device),
             "model-editor" => new ModelEditorPhase(game._device),
             "garage" => new FixturePhase(GarageFixture),
-            "garage-inventory-live" => new GarageInventoryPhase(),
+            "garage-inventory-live" => new GarageInventoryPhase(achievements: false),
+            "garage-achievements" => new GarageInventoryPhase(achievements: true),
             "campaign" => new FixturePhase(CampaignFixture),
             "stage-select" => new FixturePhase(StageSelectFixture),
             "stage-select-preview" => new FixturePhase(StageSelectPreviewFixture),
@@ -574,7 +575,7 @@ public partial class WorldGame
     {
         private readonly GarageController _garage;
 
-        public GarageInventoryPhase()
+        public GarageInventoryPhase(bool achievements)
         {
             var backend = NFMWorld.DriverInterface.DriverInterface.IBackend.Backend;
             BackendGameSparker.Load();
@@ -627,6 +628,8 @@ public partial class WorldGame
                     }
                 );
             _garage.Enter();
+            if (achievements)
+                _garage.ShowAchievements();
             GameSparker.UiRenderer?.Notifications.Show(
                 this,
                 "New item: Cold Fire",
@@ -695,6 +698,7 @@ public partial class WorldGame
                         Campaign: static _ => { },
                         Community: static () => { },
                         CampaignEditor: static () => { },
+                        Achievements: static () => { },
                         CheckForUpdates: updateFixture ? OfferUpdate : null
                     ),
                     new NFMWorld.DriverInterface.UI.Image
@@ -826,8 +830,13 @@ public partial class WorldGame
 
                             break;
                         case GarageHomeAction.Inventory:
-                            garage.Page.Value = GaragePage.Inventory;
                             ShowGarageInventoryTab(GarageInventoryTab.All);
+                            garage.Page.Value = GaragePage.Inventory;
+
+                            break;
+                        case GarageHomeAction.Shop:
+                            ShowGarageInventoryTab(GarageInventoryTab.Shop);
+                            garage.Page.Value = GaragePage.Inventory;
 
                             break;
                     }

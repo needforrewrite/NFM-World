@@ -10,17 +10,24 @@ internal sealed class GarageCameraControls
     public float Angle { get; private set; }
     public float Height { get; private set; }
 
+    /// <summary>Extra sideways framing while the inventory's side panel is open.</summary>
+    public float PanelShift { get; private set; }
+
     public void Reset()
     {
         _dragging = false;
         Angle = 0;
         Height = 0;
+        PanelShift = 0;
     }
 
     public void Tick(float seconds)
     {
         if (!_dragging)
             Angle = (Angle + seconds * 0.08f) % MathF.Tau;
+
+        var shift = UI.Routes.GarageView.PanelShift(GameSparker.Game.Window.Width);
+        PanelShift += (shift - PanelShift) * (1 - MathF.Exp(-8 * seconds));
     }
 
     public void Press(int x, int y, bool captured, MouseButton button)

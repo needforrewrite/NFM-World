@@ -566,8 +566,28 @@ internal sealed partial class GarageController
 
     // ── Pages ─────────────────────────────────────────────────────────
 
+    /// <summary>Opens straight on the achievements, and leaving them closes the garage.</summary>
+    public void ShowAchievements()
+    {
+        _achievementsOnly = true;
+        OpenInventory(GarageInventoryTab.Achievements);
+    }
+
+    private void OpenInventory(GarageInventoryTab tab)
+    {
+        UiState.Garage.InventoryTab.Value = tab;
+        SetPage(GaragePage.Inventory);
+    }
+
     private void SetPage(GaragePage page)
     {
+        if (_achievementsOnly && page == GaragePage.Home)
+        {
+            SelectionCancelled();
+
+            return;
+        }
+
         _painting = false;
         FlushThumbnailChanges();
         if (_quickSelect && page == GaragePage.Home)
@@ -646,7 +666,11 @@ internal sealed partial class GarageController
 
                 break;
             case GarageHomeAction.Inventory:
-                SetPage(GaragePage.Inventory);
+                OpenInventory(UiState.Garage.WearingItems ? UiState.Garage.InventoryTab.Value : GarageInventoryTab.All);
+
+                break;
+            case GarageHomeAction.Shop:
+                OpenInventory(GarageInventoryTab.Shop);
 
                 break;
             case GarageHomeAction.Back:
@@ -1240,6 +1264,11 @@ internal sealed partial class GarageController
             return;
         }
 
+        SetBodyColor(car, identity, slot, color);
+    }
+
+    private void SetBodyColor(BackendCar car, string identity, int slot, Color3 color)
+    {
         UiState.Garage.PaintPresetIndex.Value = -1;
         CarPaint.Set(identity, slot, color);
         CarPaint.Apply(car.Rad, identity);

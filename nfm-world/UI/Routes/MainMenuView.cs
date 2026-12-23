@@ -48,6 +48,7 @@ public static class MainMenuView
         Action<string> Campaign,
         Action Community,
         Action CampaignEditor,
+        Action Achievements,
         Action? CheckForUpdates = null,
         Action? DownloadGame = null
     );
@@ -70,7 +71,7 @@ public static class MainMenuView
             new("GARAGE", "Customize and inspect your vehicles in the garage.", actions.Garage),
             new("WORKSHOP", "Build your own models and stages.", () => PushPage(BuildWorkshopMenu(actions))),
             new("SETTINGS", "Adjust game settings.", () => SettingsOpen.Value = true),
-            new("EXTRAS", "View credits, statistics and replays.", () => PushPage(BuildExtrasMenu(actions))),
+            new("EXTRAS", "View credits, statistics, achievements and replays.", () => PushPage(BuildExtrasMenu(actions))),
             new(
                 "QUIT",
                 "Exit the game.",
@@ -471,6 +472,7 @@ public static class MainMenuView
         [
             new("CREDITS", "View game credits.", () => actions.Unavailable("credits"), enabled: false),
             new("STATS", "View your gameplay statistics.", () => actions.Unavailable("stats"), enabled: false),
+            new("ACHIEVEMENTS", "Goals to reach, and the items they give.", actions.Achievements),
             new("REPLAYS", "Browse and watch saved replays.", actions.Replays),
             .. (actions.CheckForUpdates is { } check
                 ? new[] { new MenuItem("CHECK FOR UPDATES", "Look for a new stable release.", check) }
