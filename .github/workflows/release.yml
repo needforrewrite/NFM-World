@@ -67,10 +67,8 @@ jobs:
             runner: windows-latest
           - rid: linux-x64
             runner: ubuntu-latest
-          - rid: osx-x64
+          - rid: osx
             runner: macos-15-intel
-          - rid: osx-arm64
-            runner: macos-26
     steps:
       - uses: actions/checkout@v4
         with:
@@ -93,6 +91,7 @@ jobs:
         if: runner.os == 'macOS'
         run: xcode-select -p && clang --version
       - name: Build and package ${{ matrix.rid }}
+        if: matrix.rid != 'osx'
         shell: bash
         env:
           RID: ${{ matrix.rid }}
@@ -104,10 +103,55 @@ jobs:
           args=()
           if [[ "$CHANNEL" == stable ]]; then args+=("--stable-tag=$TAG"); fi
           python tools/desktop_release.py build --rid "$RID" --ref="$BUILD_REF" --sha "$BUILD_SHA" --output artifacts "${args[@]}"
+      - name: Build and package macOS
+        if: matrix.rid == 'osx'
+        shell: bash
+        env:
+          BUILD_REF: ${{ github.ref_name }}
+          BUILD_SHA: ${{ github.sha }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          args=()
+          if [[ "$CHANNEL" == stable ]]; then args+=("--stable-tag=$TAG"); fi
+          for arch in x64 arm64; do
+            dir="$RUNNER_TEMP/nfmw-osx-$arch"
+            rm -rf "$dir"
+            mkdir -p "$dir"
+            rsync -a ./ "$dir/"
+          done
+          (cd "$RUNNER_TEMP/nfmw-osx-arm64" && python tools/desktop_release.py build --rid osx-arm64 --ref="$BUILD_REF" --sha "$BUILD_SHA" --output "$GITHUB_WORKSPACE/artifacts" "${args[@]}") &
+          arm64_pid=$!
+          (cd "$RUNNER_TEMP/nfmw-osx-x64" && python tools/desktop_release.py build --rid osx-x64 --ref="$BUILD_REF" --sha "$BUILD_SHA" --output "$GITHUB_WORKSPACE/artifacts" "${args[@]}") &
+          x64_pid=$!
+          arm64_status=0
+          x64_status=0
+          wait "$arm64_pid" || arm64_status=$?
+          wait "$x64_pid" || x64_status=$?
+          if [[ "$arm64_status" != 0 || "$x64_status" != 0 ]]; then
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
+        if: matrix.rid != 'osx'
         with:
           name: nfm-world-${{ matrix.rid }}
           path: artifacts/nfm-world-*
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        if: matrix.rid == 'osx'
+        with:
+          name: nfm-world-osx-arm64
+          path: artifacts/nfm-world-osx-arm64.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        if: matrix.rid == 'osx'
+        with:
+          name: nfm-world-osx-x64
+          path: artifacts/nfm-world-osx-x64.tar.gz
           if-no-files-found: error
           compression-level: 0
           overwrite: true

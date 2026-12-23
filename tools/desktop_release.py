@@ -150,8 +150,9 @@ def build(args):
         raise ValueError("Expected a stable version tag matching the build ref.")
     host_os = {"Windows": "win", "Darwin": "osx", "Linux": "linux"}.get(platform.system())
     host_arch = {"AMD64": "x64", "X86_64": "x64", "ARM64": "arm64", "AARCH64": "arm64"}.get(platform.machine().upper())
-    if f"{host_os}-{host_arch}" != args.rid:
-        raise ValueError("Build on a host matching the target RID; native dependencies follow the SDK host.")
+    target_os, _, target_arch = args.rid.partition("-")
+    if target_os != host_os or (target_arch != host_arch and target_os != "osx"):
+        raise ValueError("Build on a host matching the target OS; only macOS cross-builds between Intel and Apple Silicon.")
     info = re.sub(r"[^A-Za-z0-9._/-]", "_", args.ref)
     date = dt.datetime.now(dt.timezone.utc).strftime("%Y.%m.%d")
     args.output.mkdir(parents=True, exist_ok=True)
@@ -162,7 +163,9 @@ def build(args):
                         f"Version={tag[1:] if tag else '1.0.0'}", f"InformationalVersion=NFM-World {info}-{date}-{sha[:8]}",
                         "SelfContained=true", "PublishReadyToRun=true", "PublishSingleFile=true", "DebugType=embedded",
                         "IncludeNativeLibrariesForSelfExtract=false", "IncludeAllContentForSelfExtract=false",
-                        "ErrorOnDuplicatePublishOutputFiles=false", *([f"NfmwReleaseTag={tag}"] if tag else []))
+                        "ErrorOnDuplicatePublishOutputFiles=false",
+                        f"WgpuNativeRid={args.rid}", f"AngleNativeRid={args.rid}",
+                        *([f"NfmwReleaseTag={tag}"] if tag else []))
         publish_project("NFMWorld.Library", args.rid, root / "native")
         aot = ("SelfContained=true", "PublishAot=true", "DebugType=none", "DebugSymbols=false", "StripSymbols=true")
         publish_project("NFMWorld.CrashReporter", args.rid, root, *aot)
