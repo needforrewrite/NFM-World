@@ -780,10 +780,11 @@ from `PhysicsController.GameTick`. Two ship:
   aims off the gate's centre only as far as it must: always taking the widest circle left cars off line for
   the next ramp (Evil Clown 15 → 12 gates). For powered cars with top speed ≥ 295 on a near-straight
   approach (`approachDot > 0.92`) with a clear line, the arc targets the gate centre and caps to the
-  centre-circle radius instead of choosing an off-centre opening. The benchmark's `gateMisses` counts first
-  passes over the owed gate's plane outside the opening (`width/2 < lateral < max(1.5 × width, 1800)`) and at the trigger's vertical
-  extent (interpolated crossing height within `gate.Y + OffsetY ± Height/2`). Plane crossings inside the opening,
-  on another deck or far from the gate are not misses. Judge steering
+  centre-circle radius instead of choosing an off-centre opening. The benchmark's `gateMisses` counts one missed
+  checkpoint per owed gate total: the car enters the gate mouth envelope (within 4 km horizontally, and vertically
+  within `Height/2 + 1000` when inside `Width/2 + 200`, or `Height/2 + 300` when within `Width/2 + 700`) and
+  then leaves beyond 8 km without registering it, mirroring `RaceAnnouncer`'s checkpoint-missed rule. Incidental
+  plane crossings on another road/deck or range approach loops that stay near the gate are not misses. Judge steering
   changes on several cars; one car's finish time swings by thousands of ticks. Whole-route splines and a
   global steering cap were tried and dropped: neither beat the baseline consistently.
 - **Barriers** (`NavigationDriver.BarrierBetween`) — `tside` rows wall off long roads (Space Walk). A car

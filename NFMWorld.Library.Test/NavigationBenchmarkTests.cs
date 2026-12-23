@@ -462,11 +462,11 @@ public class NavigationBenchmarkTests
                     wasWasted[0] = false;
             }
 
-            // First passes over the owed gate's plane near its aperture and deck height that went by
-            // outside the trigger box. Crossings far from the gate are the track intersecting the
-            // gate's extended plane, not a missed checkpoint.
-            var missedGate = new int[game.Players.Count];
-            Array.Fill(missedGate, -1);
+            // A missed checkpoint is an owed gate the car got close to at its mouth and then
+            // left beyond 8 km without registering, matching the game's checkpoint-missed rule.
+            var checkpointArmed = new bool[game.Players.Count];
+            var lastMissedCheckpoint = new int[game.Players.Count];
+            Array.Fill(lastMissedCheckpoint, -1);
             var gateMisses = 0;
             var missLog = new List<string>();
 
@@ -778,32 +778,33 @@ public class NavigationBenchmarkTests
                         if (game.Players[i].Car is not { } car || !game.Players[i].Info.IsBot)
                             continue;
 
-                        if (car.TotalCheckpoint == lastGate[i] && missedGate[i] != lastGate[i])
+                        if (car.TotalCheckpoint == lastGate[i] && stage.Checkpoints.Count > 0)
                         {
-                            var gate = stage.Checkpoints[car.CurrentCheckpoint];
+                            var gate = stage.Checkpoints[Math.Min((int)car.CurrentCheckpoint, stage.Checkpoints.Count - 1)];
                             var bounds = gate.OriginalPlacement.CustomTriggerBounds ?? StageTriggerBounds.CheckpointDefault;
                             var yaw = (double)gate.Rotation.Xz.Degrees * Math.PI / 180;
-                            double nx = -Math.Sin(yaw), nz = Math.Cos(yaw);
-                            double gx = (double)gate.Position.X, gz = (double)gate.Position.Z;
-                            double cx = (double)car.Position.X - gx, cz = (double)car.Position.Z - gz;
-                            var before = (prevPosX[i] - gx) * nx + (prevPosZ[i] - gz) * nz;
-                            var after = cx * nx + cz * nz;
-                            var lateral = Math.Abs(cx * nz - cz * nx);
-                            var corridor = Math.Max(bounds.Width * 1.5, 1800.0);
-                            var gateCenterY = (double)gate.Position.Y + bounds.OffsetY;
-                            var crossY = before * after < 0 && before != after
-                                ? prevPosY[i] + before / (before - after) * ((double)car.Position.Y - prevPosY[i])
-                                : double.NaN;
-                            var sameDeck = Math.Abs(crossY - gateCenterY) <= bounds.Height * 0.5;
+                            var nx = -Math.Sin(yaw);
+                            var nz = Math.Cos(yaw);
+                            var dx = (double)(car.Position.X - gate.Position.X);
+                            var dz = (double)(car.Position.Z - gate.Position.Z);
+                            var lateral = Math.Abs(dx * nz - dz * nx);
+                            var distanceSq = dx * dx + dz * dz;
+                            var vertical = Math.Abs((double)car.Position.Y - ((double)gate.Position.Y + bounds.OffsetY));
+                            var halfWidth = bounds.Width * 0.5;
+                            var inMouth = lateral <= halfWidth + 200
+                                ? vertical <= bounds.Height * 0.5 + 1000
+                                : lateral <= halfWidth + 700 && vertical <= bounds.Height * 0.5 + 300;
 
-                            if (before * after < 0
-                                && sameDeck
-                                && lateral > bounds.Width * 0.5
-                                && lateral < corridor)
+                            if (distanceSq < 4000.0 * 4000.0 && inMouth)
+                                checkpointArmed[i] = true;
+
+                            if (checkpointArmed[i]
+                                && distanceSq > 8000.0 * 8000.0
+                                && lastMissedCheckpoint[i] != car.TotalCheckpoint)
                             {
-                                missedGate[i] = lastGate[i];
+                                lastMissedCheckpoint[i] = car.TotalCheckpoint;
                                 gateMisses++;
-                                missLog.Add($"{lastGate[i]}:{lateral - bounds.Width * 0.5:0}");
+                                missLog.Add($"{lastGate[i]}:{Math.Sqrt(distanceSq):0}");
                             }
                         }
 
@@ -814,6 +815,7 @@ public class NavigationBenchmarkTests
                             for (var g = lastGate[i] + 1; g <= car.TotalCheckpoint; g++)
                                 gateTicks.Add(tick);
                             lastGate[i] = car.TotalCheckpoint;
+                            checkpointArmed[i] = false;
                         }
 
                         bestGates = Math.Max(bestGates, car.TotalCheckpoint);
