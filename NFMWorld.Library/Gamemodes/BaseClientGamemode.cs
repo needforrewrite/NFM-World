@@ -392,8 +392,8 @@ public abstract class BaseClientGamemode : IGamemode
     [PluginVisible]
     protected IClientCallbacks ClientCallbacks => _clientCallbacks;
 
-    // One entry per attached AI: its plugin (which owns the load context) and the
-    // instances it created, so End() can drop both in the right order.
+    // One entry per AI plugin (which owns the load context) and the instances it
+    // created, so End() can drop both in the right order.
     private readonly List<(AiPlugin Plugin, List<PluginAi> Instances)> _bots = [];
 
     /// <summary>
@@ -404,24 +404,32 @@ public abstract class BaseClientGamemode : IGamemode
     /// The plugin is loaded per gamemode instance and released in <see cref="End"/>, so it
     /// is resident only for this race - never share one between runs. Returns null if no
     /// plugin is present, which leaves the player driven by nothing rather than failing
-    /// the race.
+    /// the race. Bots of one race share the assembly: a copy each would be compiled and
+    /// sandbox-checked again for every bot, in the middle of the race.
     /// </remarks>
     [RequiresUnreferencedCode("Loads a plugin assembly at run time.")]
     [PluginVisible]
     protected PluginAi? AttachBot(string aiId, ClientSidePlayer player)
     {
-        var plugin = AiPlugin.Load(aiId, PluginPaths.For("ais", aiId, "ai.dll"));
+        var entry = _bots.Find(b => b.Plugin.Id == aiId);
 
-        if (plugin is null)
+        if (entry.Plugin is null)
         {
-            Logging.Warning($"No AI plugin at data/ais/{aiId}/ai.dll; '{player.Info.PlayerName}' will not be driven.");
+            if (AiPlugin.Load(aiId, PluginPaths.For("ais", aiId, "ai.dll")) is not { } plugin)
+            {
+                Logging.Warning($"No AI plugin at data/ais/{aiId}/ai.dll; '{player.Info.PlayerName}' will not be driven.");
 
-            return null;
+                return null;
+            }
+
+            plugin.Precompile();
+            entry = (plugin, []);
+            _bots.Add(entry);
         }
 
-        var instance = plugin.Create(player, this);
+        var instance = entry.Plugin.Create(player, this);
         player.Bot = instance;
-        _bots.Add((plugin, [instance]));
+        entry.Instances.Add(instance);
 
         return instance;
     }

@@ -3,29 +3,32 @@ using NFMWorldLibrary.Util;
 
 namespace NFMWorldLibrary.Collision;
 
+/// <summary>A fixed <c>RotateXz</c> with its sine and cosine kept, for shapes that never turn.</summary>
+internal readonly struct XzRotation(fix64 xz)
+{
+    private readonly fix64 _cos = UMath.Cos(-xz);
+    private readonly fix64 _sin = UMath.Sin(-xz);
+
+    public f64Vector3 Apply(in f64Vector3 v) => new(v.X * _cos + v.Z * _sin, v.Y, v.X * -_sin + v.Z * _cos);
+}
+
 public static class CollisionExtensions
 {
     extension(f64Vector3 vec)
     {
         public f64Vector3 RotateZy(fix64 zy)
         {
+            var cos = UMath.Cos(zy);
+            var sin = UMath.Sin(zy);
+
             return new f64Vector3(
                 vec.X,
-                vec.Y * UMath.Cos(zy) + vec.Z * -UMath.Sin(zy),
-                vec.Y * UMath.Sin(zy) + vec.Z * UMath.Cos(zy)
+                vec.Y * cos + vec.Z * -sin,
+                vec.Y * sin + vec.Z * cos
             );
         }
 
-        public f64Vector3 RotateXz(fix64 xz)
-        {
-            var a = -xz;
-
-            return new f64Vector3(
-                vec.X * UMath.Cos(a) + vec.Z * UMath.Sin(a),
-                vec.Y,
-                vec.X * -UMath.Sin(a) + vec.Z * UMath.Cos(a)
-            );
-        }
+        public f64Vector3 RotateXz(fix64 xz) => new XzRotation(xz).Apply(vec);
 
         public (fix64 x1, fix64 x2) Coefficients(f64Vector3 v1, f64Vector3 v2)
         {

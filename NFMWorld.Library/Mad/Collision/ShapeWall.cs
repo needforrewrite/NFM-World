@@ -18,8 +18,11 @@ public readonly struct ShapeWall(
 
     private readonly f64Vector3 _pushDirection = new f64Vector3(0, 0, 1).RotateXz(trackersXz).RotateXz(contoXz);
 
+    private readonly XzRotation _fromConto = new(-contoXz);
+    private readonly XzRotation _fromTrackers = new(-trackersXz);
+
     private f64Vector3 ToLocal(in f64Vector3 position) =>
-        ((position - contoPosition).RotateXz(-contoXz) - trackersPosition).RotateXz(-trackersXz);
+        _fromTrackers.Apply(_fromConto.Apply(position - contoPosition) - trackersPosition);
 
     internal bool BlocksPoint(in f64Vector3 position)
     {

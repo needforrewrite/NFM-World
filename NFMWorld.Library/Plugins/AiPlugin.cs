@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using NFMWorldLibrary.Util;
 using NFMWorldLibrary.Backend.AI;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
@@ -60,6 +61,17 @@ public sealed class AiPlugin
         }
 
         return new AiPlugin(id, attribute.Name, assembly, assembly.FindConstructor<PluginAi>(ConstructorParameters));
+    }
+
+    /// <summary>
+    /// Compiles the AI's code now. The plugin is loaded afresh for every race, so otherwise each
+    /// tactic would compile, and stutter, the first time a bot used it.
+    /// </summary>
+    [RequiresUnreferencedCode("Reflects over the plugin's own types.")]
+    public void Precompile()
+    {
+        foreach (var type in Assembly.GetTypes())
+            JitWarmUp.Prepare(type);
     }
 
     /// <summary>Creates an AI instance driving <paramref name="player"/>.</summary>

@@ -47,7 +47,7 @@ public sealed class StageNavigation
     public const int TileCells = 32;
 
     private readonly BackendStage _stage;
-    private readonly ConcurrentDictionary<long, List<NavSupport>> _cells = new();
+    private readonly SupportTiles _cells = new();
     private readonly ConcurrentDictionary<StageObject, int> _owners = new(ReferenceEqualityComparer.Instance);
     private readonly ConcurrentQueue<(int Cx, int Cz)> _pending = new();
     private readonly ConcurrentDictionary<long, byte> _pendingSet = new();
@@ -89,13 +89,13 @@ public sealed class StageNavigation
     public long Revision { get; private set; }
     private long _cellsBuilt;
     private int _liveCells;
-    private readonly Queue<long> _cellOrder = new();
+    private readonly Queue<(int Cx, int Cz)> _cellOrder = new();
     private readonly List<CollisionShapeRef> _probeScratch = [];
     private readonly List<NavSupport> _probeResultScratch = [];
     private static readonly f64Vector3[] BlockDirs = [new f64Vector3(1, 0, 0), new f64Vector3(-1, 0, 0), new f64Vector3(0, 0, 1),
         new f64Vector3(0, 0, -1)];
 
-    public long CellsBuilt => Interlocked.Read(ref _cellsBuilt);
+    public long CellsBuilt => _cellsBuilt;
     public long WorkUnits;
     public BackendStage Stage => _stage;
 
@@ -211,38 +211,37 @@ public sealed class StageNavigation
     public static int CellOf(fix64 v) => (int)fix64.Floor(v / CellSize);
     public static fix64 CellCenter(int c) => c * CellSize + CellSize / 2;
 
-    public bool HasCell(int cx, int cz) => _cells.ContainsKey(CellKey(cx, cz));
+    public bool HasCell(int cx, int cz) => _cells.Find(cx, cz) is not null;
+    internal bool MayHaveCells(int cx, int cz, int size) => _cells.MayHaveCells(cx, cz, size);
 
     public List<NavSupport> GetSupports(int cx, int cz)
     {
-        var key = CellKey(cx, cz);
+        if (_cells.Find(cx, cz) is { } cached)
+            return cached;
+        var list = ProbeSupports(CellCenter(cx), CellCenter(cz));
+        _cellOrder.Enqueue((cx, cz));
+        _cells.Slot(cx, cz) = list;
+        _cellsBuilt++;
+        _liveCells++;
 
-        if (_cells.TryGetValue(key, out var list))
-            return list;
-        list = ProbeSupports(CellCenter(cx), CellCenter(cz));
-        _cellOrder.Enqueue(key);
-
-        if (_cells.TryAdd(key, list))
+        if (_liveCells > 120000)
         {
-            Interlocked.Increment(ref _cellsBuilt);
-            Interlocked.Increment(ref _liveCells);
-        }
-        else
-            list = _cells[key];
-
-        if (Volatile.Read(ref _liveCells) > 120000)
-        {
-            for (var e = 0; e < 10000 && _cellOrder.TryDequeue(out var oldKey); e++)
-                if (_cells.TryRemove(oldKey, out _))
-                    Interlocked.Decrement(ref _liveCells);
+            for (var e = 0; e < 10000 && _cellOrder.TryDequeue(out var old); e++)
+                RemoveCell(old.Cx, old.Cz);
         }
 
         return list;
     }
 
-    public List<NavSupport>? TryGetCachedSupports(int cx, int cz)
-        => _cells.TryGetValue(CellKey(cx, cz), out var list) ? list : null;
+    private void RemoveCell(int cx, int cz)
+    {
+        if (_cells.Find(cx, cz) is null)
+            return;
+        _cells.Slot(cx, cz) = null;
+        _liveCells--;
+    }
 
+    public List<NavSupport>? TryGetCachedSupports(int cx, int cz) => _cells.Find(cx, cz);
 
     public List<NavSupport> ProbeSupportsAt(fix64 x, fix64 z) => ProbeSupports(x, z);
     private readonly Dictionary<(long, long, int, int), bool> _edgeCache = new();
@@ -270,7 +269,11 @@ public sealed class StageNavigation
         ok = false;
         var savedWork = WorkUnits;
 
-        foreach (var s in ProbeSupportsAt(mx, mz))
+        var probe = _probeResultScratch;
+        probe.Clear();
+        ProbeSupportsInto(probe, mx, mz);
+
+        foreach (var s in probe)
         {
             if (!s.Blocked && fix64.Abs(s.Y - my) <= 300)
             {
@@ -310,12 +313,15 @@ public sealed class StageNavigation
         var savedWork = WorkUnits;
         var steps = Math.Max(4, (int)Math.Ceiling(RouteDist(x1, z1, x2, z2) / 25));
         var y = y1;
+        var probe = _probeResultScratch;
 
         for (var i = 1; i < steps; i++)
         {
             var highest = fix64.MaxValue;
+            probe.Clear();
+            ProbeSupportsInto(probe, x1 + (x2 - x1) * i / steps, z1 + (z2 - z1) * i / steps);
 
-            foreach (var s in ProbeSupportsAt(x1 + (x2 - x1) * i / steps, z1 + (z2 - z1) * i / steps))
+            foreach (var s in probe)
                 if (y - s.Y <= 100 && s.Y < highest)
                     highest = s.Y;
             if (highest < fix64.MaxValue)
@@ -344,7 +350,7 @@ public sealed class StageNavigation
     public void InvalidateAll()
     {
         _cells.Clear();
-        Interlocked.Exchange(ref _liveCells, 0);
+        _liveCells = 0;
         _pending.Clear();
         _pendingSet.Clear();
         _regions?.Clear();
@@ -364,8 +370,7 @@ public sealed class StageNavigation
 
         for (var dz = -1; dz <= 1; dz++)
         {
-            if (_cells.TryRemove(CellKey(cx + dx, cz + dz), out _))
-                Interlocked.Decrement(ref _liveCells);
+            RemoveCell(cx + dx, cz + dz);
         }
 
         _regions?.InvalidateAround(x, z);
@@ -580,15 +585,11 @@ public sealed class StageNavigation
 
             if (c.TryGetValue(out ShapeRoad road))
             {
-                var local = (new f64Vector3(x, 0, z) - road.GameObjectPosition).RotateXz(-road.GameObjectXz)
-                            - road
-                    .TrackersPosition;
-
-                if (fix64.Abs(local.X) <= road.Radius.X && fix64.Abs(local.Z) <= road.Radius.Z)
+                if (road.CoversXz(new f64Vector3(x, 0, z)))
                 {
                     // CarPhysics uses the last matching road box in XZ, regardless of support height.
                     bumpy = c.SurfaceType is SurfaceType.Bump or SurfaceType.BumpySides;
-                    var surfY = (road.TrackersPosition.RotateXz(road.GameObjectXz) + road.GameObjectPosition).Y;
+                    var surfY = road.SurfaceY;
                     AddSupport(
                         result,
                         new NavSupport(
@@ -607,7 +608,9 @@ public sealed class StageNavigation
             }
             else if (c.TryGetValue(out ShapeRamp ramp))
             {
-                var centre = ramp.TrackersPosition.RotateXz(ramp.GameObjectXz) + ramp.GameObjectPosition;
+                if (!ramp.CoversXz(new f64Vector3(x, 0, z)))
+                    continue;
+                var centreY = ramp.TrackersPosition.Y + ramp.GameObjectPosition.Y;
                 var maxOffset = (int)fix64.Floor(ramp.RadiusY / (fix64)100);
                 if (maxOffset > 30)
                     maxOffset = 30;
@@ -616,7 +619,7 @@ public sealed class StageNavigation
 
                 for (var k = 30 - maxOffset; k <= 30 + maxOffset; k++)
                 {
-                    var py = centre.Y + (k - 30) * 100;
+                    var py = centreY + (k - 30) * 100;
 
                     if (ramp.ResolveCollision(new f64Vector3(x, py, z)) is { } hit && hit.SupportsWheel)
                     {
@@ -916,21 +919,33 @@ public sealed class StageNavigation
         {
             var key = CellKey(cx + dx, cz + dz);
 
-            if (_cells.ContainsKey(key) || !_pendingSet.TryAdd(key, (byte)0))
+            if (HasCell(cx + dx, cz + dz) || !_pendingSet.TryAdd(key, (byte)0))
                 continue;
             _pending.Enqueue((cx + dx, cz + dz));
         }
     }
 
+    private const int ProbeStepsPerTick = 48;
+    private int _probing, _probingLastTick;
+
+    /// <summary>A session's share of this tick's jump simulation, so many bots probing at once cannot pile up.</summary>
+    internal int TakeProbeSteps(int wanted)
+    {
+        _probing++;
+
+        return Math.Min(wanted, Math.Max(4, ProbeStepsPerTick / Math.Max(1, _probingLastTick)));
+    }
+
     public void AdvanceWork(int budget)
     {
+        (_probingLastTick, _probing) = (_probing, 0);
         var built = 0;
 
         while (built < budget && _pending.TryDequeue(out var cell))
         {
             _pendingSet.TryRemove(CellKey(cell.Cx, cell.Cz), out _);
 
-            if (_cells.ContainsKey(CellKey(cell.Cx, cell.Cz)))
+            if (HasCell(cell.Cx, cell.Cz))
                 continue;
             GetSupports(cell.Cx, cell.Cz);
             built++;
@@ -1200,13 +1215,13 @@ public sealed class StageNavigation
         if (GateRoutes is null && PreparationComplete)
             BuildGateRoutes();
 
-        if (_cells.Count > 250000)
+        if (_liveCells > 250000)
             return null;
         var data = new NavCacheData { Key = CacheKey() };
 
-        foreach (var (key, supports) in _cells)
+        foreach (var (cx, cz, supports) in _cells.Cells())
         {
-            var cell = new NavCacheCell { Cx = (int)(key >> 32), Cz = (int)(key & 0xffffffff) };
+            var cell = new NavCacheCell { Cx = cx, Cz = cz };
             foreach (var s in supports)
                 cell.Supports.Add(
                     new NavCacheSupport
@@ -1264,11 +1279,11 @@ public sealed class StageNavigation
                 foreach (var s in cell.Supports)
                     list.Add(new NavSupport(s.Y, s.OwnerIndex, s.Grip, s.Blocked, s.HazardPerSec) { Bumpy = s.Bumpy });
                 RemoveShadowedGround(list);
-                _cells[CellKey(cell.Cx, cell.Cz)] = list;
+                _cells.Slot(cell.Cx, cell.Cz) = list;
             }
 
-            Interlocked.Add(ref _cellsBuilt, data.Cells.Count);
-            Interlocked.Add(ref _liveCells, data.Cells.Count);
+            _cellsBuilt += data.Cells.Count;
+            _liveCells += data.Cells.Count;
 
             if (data.GateRoutes.Count > 0 && data.GateRoutes.Count == _stage.Checkpoints.Count)
             {
@@ -1333,8 +1348,22 @@ public sealed class StageNavigation
             _launchScanIndex = 0;
     }
 
+    // Compiles the planner once per process, or the first route search of the first race stutters.
+    private static readonly Lazy<bool> CodeReady = new(
+        static () =>
+        {
+            JitWarmUp.Prepare(typeof(StageNavigation));
+            JitWarmUp.Prepare(typeof(NavigationRegions));
+            JitWarmUp.Prepare(typeof(NavigationDriver));
+            JitWarmUp.Prepare(typeof(NavigationProbe.VJumpSession));
+
+            return true;
+        }
+    );
+
     public void WarmUpBlocking()
     {
+        _ = CodeReady.Value;
         Prepare();
         var guard = 0;
         while (!PreparationComplete && guard++ < 200000)

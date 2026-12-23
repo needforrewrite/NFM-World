@@ -1005,7 +1005,7 @@ public sealed class NavigationDriver
 
         if (_vSession is not null && !_vSession.Done)
         {
-            _vSession.Advance(Math.Abs((double)car.CarPhysics.Speed) < 50 ? 48 : 16);
+            _vSession.Advance(Nav.TakeProbeSteps(Math.Abs((double)car.CarPhysics.Speed) < 50 ? 48 : 16));
         }
 
         if (_vSession is { Done: true } doneSession)
@@ -4647,10 +4647,30 @@ public sealed class NavigationDriver
             TryCommitJump(car);
 
         if (TryUseCachedGateRoute(car, intent))
+        {
+            _portalWork = null;
+
             return true;
+        }
+
         var startCx = StageNavigation.CellOf(car.Position.X);
         var startCz = StageNavigation.CellOf(car.Position.Z);
         var key = SearchKeyOf();
+
+        if (_portalWork is { } pending)
+        {
+            if (pending.Key != key || pending.Revision != Nav.Revision || _tick < _avoidUntil || _recoverActive)
+                _portalWork = null;
+            else if (AdvancePortalRoute(car))
+                return true;
+            else if (_portalWork is not null)
+            {
+                // The failed search's own retry waits until this has run its course.
+                _retryTick = _tick + 2;
+
+                return false;
+            }
+        }
 
         if (_sKey == key
             && _sFinished
@@ -5123,36 +5143,60 @@ public sealed class NavigationDriver
         _sIsPreplan = _preplanMode;
     }
 
-    private List<(fix64 X, fix64 Y, fix64 Z)> FindCellLeg(
-        BackendCar car,
-        fix64 sx,
-        fix64 sz,
-        fix64 sy,
-        fix64 gx,
-        fix64 gz,
-        fix64 gy,
-        int budget
-    )
+    private const int LegExpansionLimit = 4096;
+    private const int LegExpansionsPerTick = 300;
+
+    /// <summary>A portal route being refined into cells, one leg at a time over several ticks.</summary>
+    private sealed class PortalWork
     {
-        var empty = new List<(fix64 X, fix64 Y, fix64 Z)>();
-        var scx = StageNavigation.CellOf(sx);
-        var scz = StageNavigation.CellOf(sz);
+        public required SearchKey Key;
+        public required long Revision;
+        public required List<(fix64 X, fix64 Y, fix64 Z)> Stops;
+        public readonly List<(fix64 X, fix64 Y, fix64 Z)> Refined = [];
+        public int Leg;
+        public bool LegStarted;
+        public int Expansions;
+        public readonly PriorityQueue<NodeKey, double> Open = new();
+        public readonly Dictionary<NodeKey, NodeKey> Came = [];
+        public readonly Dictionary<NodeKey, double> Cost = [];
+    }
+
+    private PortalWork? _portalWork;
+
+    /// <summary>Continues the current leg; null while it needs more ticks, empty when there is no way through.</summary>
+    private List<(fix64 X, fix64 Y, fix64 Z)>? AdvanceCellLeg(BackendCar car, PortalWork work, ref int budget)
+    {
+        var (sx, sy, sz) = work.Stops[work.Leg];
+        var (gx, gy, gz) = work.Stops[work.Leg + 1];
         var gcx = StageNavigation.CellOf(gx);
         var gcz = StageNavigation.CellOf(gz);
-        var open = new PriorityQueue<NodeKey, double>();
-        var came = new Dictionary<NodeKey, NodeKey>();
-        var gs = new Dictionary<NodeKey, double>();
-        var start = new NodeKey(scx, scz, (int)(sy / 50));
-        gs[start] = 0;
+        var open = work.Open;
+        var came = work.Came;
+        var gs = work.Cost;
         double H(int cx, int cz) => DistXZ(StageNavigation.CellCenter(cx), StageNavigation.CellCenter(cz), gx, gz);
-        open.Enqueue(start, H(scx, scz));
-        var expansions = 0;
+
+        if (!work.LegStarted)
+        {
+            work.LegStarted = true;
+            work.Expansions = 0;
+            open.Clear();
+            came.Clear();
+            gs.Clear();
+            var start = new NodeKey(StageNavigation.CellOf(sx), StageNavigation.CellOf(sz), (int)(sy / 50));
+            gs[start] = 0;
+            open.Enqueue(start, H(start.Cx, start.Cz));
+        }
+
         NodeKey? found = null;
 
         while (open.Count > 0)
         {
-            if (expansions >= budget)
+            if (work.Expansions >= LegExpansionLimit)
                 break;
+
+            if (budget <= 0)
+                return null;
+
             if (!open.TryDequeue(out var cur, out var curP))
                 break;
 
@@ -5160,7 +5204,8 @@ public sealed class NavigationDriver
                 continue;
             if (curP > curG + H(cur.Cx, cur.Cz) + 0.01)
                 continue;
-            expansions++;
+            work.Expansions++;
+            budget--;
             var curY = cur.Yq * 50;
 
             if (cur.Cx == gcx && cur.Cz == gcz && 600 >= Math.Abs(curY - (double)gy))
@@ -5252,7 +5297,7 @@ public sealed class NavigationDriver
         }
 
         if (found is null)
-            return empty;
+            return [];
         var path = new List<NodeKey>();
         var node = found.Value;
         path.Add(node);
@@ -5270,40 +5315,48 @@ public sealed class NavigationDriver
 
     private bool TryPortalRoute(BackendCar car)
     {
-        if (1 >= _portalWps.Count)
-            return false;
-        if (2 > _portalWps.Count || _tick < _avoidUntil || _recoverActive)
-            return false;
-        var refined = new List<(fix64 X, fix64 Y, fix64 Z)>();
-        var prevX = car.Position.X;
-        var prevZ = car.Position.Z;
-        var prevY = ApproxPosSpaceY(car);
-        refined.Add((prevX, prevY, prevZ));
+        _portalWork = null;
 
-        for (var i = 1; _portalWps.Count > i; i++)
+        if (_portalWps.Count < 2 || _tick < _avoidUntil || _recoverActive)
+            return false;
+        var stops = new List<(fix64 X, fix64 Y, fix64 Z)>(_portalWps.Count + 1)
         {
-            var wp = _portalWps[i];
-            var leg = FindCellLeg(car, prevX, prevZ, prevY, wp.X, wp.Z, wp.Y, 4096);
+            (car.Position.X, ApproxPosSpaceY(car), car.Position.Z)
+        };
+        stops.AddRange(_portalWps.Skip(1));
+        stops.Add(_planToLip ? _jumpLip : (_goalX, _goalY, _goalZ));
+        _portalWork = new PortalWork { Key = _sKey, Revision = Nav.Revision, Stops = stops };
+        _portalWork.Refined.Add(stops[0]);
+
+        return AdvancePortalRoute(car);
+    }
+
+    /// <summary>Refines the pending portal route a little further; true once it is the car's route.</summary>
+    private bool AdvancePortalRoute(BackendCar car)
+    {
+        var work = _portalWork!;
+        var budget = LegExpansionsPerTick;
+
+        while (work.Leg < work.Stops.Count - 1)
+        {
+            if (AdvanceCellLeg(car, work, ref budget) is not { } leg)
+                return false;
 
             if (leg.Count == 0)
+            {
+                _portalWork = null;
+
                 return false;
+            }
+
             for (var j = 1; leg.Count > j; j++)
-                refined.Add(leg[j]);
-            prevX = wp.X;
-            prevZ = wp.Z;
-            prevY = wp.Y;
+                work.Refined.Add(leg[j]);
+            work.Leg++;
+            work.LegStarted = false;
         }
 
-        var fgx = _planToLip ? _jumpLip.X : _goalX;
-        var fgz = _planToLip ? _jumpLip.Z : _goalZ;
-        var fgy = _planToLip ? _jumpLip.Y : _goalY;
-        var lastLeg = FindCellLeg(car, prevX, prevZ, prevY, fgx, fgz, fgy, 4096);
-
-        if (lastLeg.Count == 0)
-            return false;
-        for (var j = 1; lastLeg.Count > j; j++)
-            refined.Add(lastLeg[j]);
-        _route = refined;
+        _portalWork = null;
+        _route = work.Refined;
         _progressSeg = 0;
         _hasRoute = true;
         _unreachable = false;

@@ -352,6 +352,26 @@ public class NavigationBenchmarkTests
                     );
             }
 
+            // NFMW_BENCH_TIMING=1 reports what each tick cost, after the warm-up RacePhase does at load.
+            var timing = Environment.GetEnvironmentVariable("NFMW_BENCH_TIMING") == "1";
+
+            if (timing)
+            {
+                stage.Navigation.WarmUpBlocking();
+
+                foreach (var p in game.Players)
+                {
+                    if (p.Info.IsBot && p.Car is { } botCar)
+                        NFMWorldLibrary.Navigation.StageNavigation.WarmProfile(botCar);
+
+                    if (p.Bot is NFMWorldLibrary.Backend.AI.PluginAi bot)
+
+                        for (var guard = 0; guard < 2000 && !bot.WarmUp(); guard++)
+                        {
+                        }
+                }
+            }
+
             var go = plugin.Assembly.GetExportedTypes().Single(t => t.Name == "CountdownGoEvent");
             game.OnServerEvent(TightPackSerializer.SerializeUntyped(go.BaseType!, Activator.CreateInstance(go)));
             var bots = new List<BackendCar>();
@@ -469,6 +489,9 @@ public class NavigationBenchmarkTests
             Array.Fill(lastMissedCheckpoint, -1);
             var gateMisses = 0;
             var missLog = new List<string>();
+            var tickTimes = new List<long>();
+            if (timing)
+                NFMWorldLibrary.Util.FrameProfile.Start(Math.Min(tickLimit, 10000));
 
             for (; tick < tickLimit; tick++)
             {
@@ -485,7 +508,17 @@ public class NavigationBenchmarkTests
                     }
                 }
 
+                if (timing)
+                    NFMWorldLibrary.Util.FrameProfile.BeginFrame();
+                var tickStart = System.Diagnostics.Stopwatch.GetTimestamp();
                 game.GameTick();
+
+                if (timing)
+                {
+                    tickTimes.Add(System.Diagnostics.Stopwatch.GetTimestamp() - tickStart);
+                    NFMWorldLibrary.Util.FrameProfile.EndFrame();
+                }
+
                 FrameTrace.ClearMessages();
 
                 if (racing)
@@ -886,6 +919,23 @@ public class NavigationBenchmarkTests
             };
             if (racing && gateTicks.Count > 0)
                 parts.Add($"gateTicks={string.Join(',', gateTicks)}");
+
+            if (timing && tickTimes.Count > 0)
+            {
+                tickTimes.Sort();
+                var ms = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                Console
+                    .WriteLine(
+                        $"TIMING {stageId} {mode} tick mean={tickTimes.Average() * ms:F3} p50={tickTimes[tickTimes.Count / 2] * ms:F3} p95={tickTimes[(int)(tickTimes.Count * 0.95)] * ms:F3} p99={tickTimes[(int)(tickTimes.Count * 0.99)] * ms:F3} p99.9={tickTimes[(int)(tickTimes.Count * 0.999)] * ms:F3} max={tickTimes[^1] * ms:F3} ms"
+                    );
+                foreach (var row in NFMWorldLibrary.Util.FrameProfile.Report().Split('\n'))
+                    if (row.StartsWith("phase")
+                        || row.StartsWith("Ai,")
+                        || row.StartsWith("Physics,")
+                        || row
+                        .StartsWith("frames"))
+                        Console.WriteLine($"TIMING {stageId} {mode} {row.Trim()}");
+            }
 
             return ("BENCH " + string.Join(' ', parts), stageId, mode, finishTick >= 0, bestGates, creditedHits, lastStanding,
                 aimedHits, contacts, deliberateContacts);

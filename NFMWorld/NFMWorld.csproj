@@ -16,6 +16,9 @@
              trimmer can see. Release only: trimming a Debug build buys nothing and its trim
              analysis floods every local build with IL warnings. -->
         <PublishTrimmed Condition="'$(Configuration)' == 'Release'">true</PublishTrimmed>
+        <!-- Profile-guided re-tiering recompiles long-running loops mid-frame, 10 ms at a time for
+             the bots' route searches. -->
+        <TieredPGO>false</TieredPGO>
         <!-- Trimming switches System.Text.Json's reflection resolver off by default, which breaks
              reflection-based JsonSerializer calls (HUD skins, menu history, the Sx harness' layout
              dumps) with "Reflection-based serialization has been disabled". The account surface is

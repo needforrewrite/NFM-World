@@ -18,9 +18,34 @@ internal sealed class NavigationRegions
     private sealed class Tile
     {
         public int Tx, Tz;
-        public readonly Dictionary<(int, int, int, int), int> NodeComp = new();
         public List<(fix64 X, fix64 Z)> Centroids = [];
+
+        // The nodes of cell i are Nodes[CellStart[i]..CellStart[i + 1]].
+        public required int[] CellStart;
+        public required List<Node> Nodes;
+        public required int[] NodeComp;
+
+        public bool TryGetComp(int cx, int cz, int owner, int yq, out int comp)
+        {
+            var cell = (cz - Tz * StageNavigation.TileCells) * StageNavigation.TileCells + cx - Tx * StageNavigation.TileCells;
+
+            for (var i = CellStart[cell]; i < CellStart[cell + 1]; i++)
+            {
+                if (Nodes[i].Owner == owner && (int)(Nodes[i].Y / 50) == yq)
+                {
+                    comp = NodeComp[i];
+
+                    return true;
+                }
+            }
+
+            comp = 0;
+
+            return false;
+        }
     }
+
+    private readonly record struct Node(int Cx, int Cz, int Owner, fix64 Y);
 
     private readonly record struct Portal(int CompA, int CompB, fix64 MidX, fix64 MidY, fix64 MidZ);
 
@@ -55,6 +80,8 @@ internal sealed class NavigationRegions
             _portalCache.Remove(k);
     }
 
+    private static readonly (int, int)[] Directions = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+
     private static int FloorDiv(int a, int b)
     {
         var q = a / b;
@@ -66,22 +93,25 @@ internal sealed class NavigationRegions
     {
         if (_tiles.TryGetValue((tx, tz), out var cached))
             return cached;
-        var tile = new Tile { Tx = tx, Tz = tz };
         var x0 = tx * StageNavigation.TileCells;
         var z0 = tz * StageNavigation.TileCells;
         var size = StageNavigation.TileCells;
-        var nodes = new List<(int Cx, int Cz, int Owner, fix64 Y)>();
-        var byCell = new Dictionary<(int, int), List<int>>();
+
+        if (!allowUncached && !_map.MayHaveCells(x0, z0, size))
+            return null;
+        var nodes = new List<Node>();
+        var cellStart = new int[size * size + 1];
+        var cell = 0;
 
         for (var cz = z0; cz < z0 + size; cz++)
 
         for (var cx = x0; cx < x0 + size; cx++)
         {
+            cellStart[cell++] = nodes.Count;
             var sups = allowUncached ? _map.GetSupports(cx, cz) : _map.TryGetCachedSupports(cx, cz);
 
             if (sups is null)
                 continue;
-            var idxs = new List<int>();
             var anyOwned = false;
             foreach (var s2 in sups)
                 if (!s2.Blocked && s2.OwnerIndex >= 0)
@@ -93,26 +123,26 @@ internal sealed class NavigationRegions
                     continue;
                 if (anyOwned && 0 > s.OwnerIndex)
                     continue;
-                idxs.Add(nodes.Count);
-                nodes.Add((cx, cz, s.OwnerIndex, s.Y));
+                nodes.Add(new Node(cx, cz, s.OwnerIndex, s.Y));
             }
-
-            byCell[(cx, cz)] = idxs;
         }
+
+        cellStart[cell] = nodes.Count;
 
         if (nodes.Count == 0)
             return null;
         var compOf = new int[nodes.Count];
         Array.Fill(compOf, -1);
+        // Two supports of one cell can share an owner and height step; both then report the component visited last.
+        var lookupComp = new int[nodes.Count];
         var centroids = new List<(double X, double Z)>();
-        var dirs = new[] { (1, 0), (-1, 0), (0, 1), (0, -1) };
+        var stack = new Stack<int>();
 
         for (var i = 0; i < nodes.Count; i++)
         {
             if (compOf[i] >= 0)
                 continue;
             var comp = centroids.Count;
-            var stack = new Stack<int>();
             stack.Push(i);
             compOf[i] = comp;
             double sx = 0, sz = 0;
@@ -122,22 +152,24 @@ internal sealed class NavigationRegions
             {
                 var cur = stack.Pop();
                 var nd = nodes[cur];
-                tile.NodeComp[(nd.Cx, nd.Cz, nd.Owner, (int)(nd.Y / 50))] = comp;
+                var at = (nd.Cz - z0) * size + nd.Cx - x0;
+                for (var k = cellStart[at]; k < cellStart[at + 1]; k++)
+                    if (k == cur || nodes[k].Owner == nd.Owner && (int)(nodes[k].Y / 50) == (int)(nd.Y / 50))
+                        lookupComp[k] = comp;
                 sx += (double)StageNavigation.CellCenter(nd.Cx);
                 sz += (double)StageNavigation.CellCenter(nd.Cz);
                 n++;
 
-                foreach (var (dcx, dcz) in dirs)
+                foreach (var (dcx, dcz) in Directions)
                 {
                     var ncx = nd.Cx + dcx;
                     var ncz = nd.Cz + dcz;
 
                     if (ncx < x0 || ncx >= x0 + size || ncz < z0 || ncz >= z0 + size)
                         continue;
-                    if (!byCell.TryGetValue((ncx, ncz), out var nidxs))
-                        continue;
+                    var next = (ncz - z0) * size + ncx - x0;
 
-                    foreach (var ni in nidxs)
+                    for (var ni = cellStart[next]; ni < cellStart[next + 1]; ni++)
                     {
                         if (compOf[ni] >= 0)
                             continue;
@@ -164,7 +196,11 @@ internal sealed class NavigationRegions
             centroids.Add((sx / Math.Max(n, 1), sz / Math.Max(n, 1)));
         }
 
-        tile.Centroids = centroids.ConvertAll(c => ((fix64)c.X, (fix64)c.Z));
+        var tile = new Tile
+        {
+            Tx = tx, Tz = tz, CellStart = cellStart, Nodes = nodes, NodeComp = lookupComp,
+            Centroids = centroids.ConvertAll(c => ((fix64)c.X, (fix64)c.Z))
+        };
         _tiles[(tx, tz)] = tile;
 
         return tile;
@@ -218,14 +254,14 @@ internal sealed class NavigationRegions
                 {
                     if (x.Blocked)
                         continue;
-                    if (!t1.NodeComp.TryGetValue((cax, caz, x.OwnerIndex, (int)(x.Y / 50)), out var compA))
+                    if (!t1.TryGetComp(cax, caz, x.OwnerIndex, (int)(x.Y / 50), out var compA))
                         continue;
 
                     foreach (var y in sb)
                     {
                         if (y.Blocked)
                             continue;
-                        if (!t2.NodeComp.TryGetValue((cbx, cbz, y.OwnerIndex, (int)(y.Y / 50)), out var compB))
+                        if (!t2.TryGetComp(cbx, cbz, y.OwnerIndex, (int)(y.Y / 50), out var compB))
                             continue;
                         if (Math.Abs((double)(y.Y - x.Y)) > 300)
                             continue;
@@ -317,7 +353,7 @@ internal sealed class NavigationRegions
         if (tile is null)
             return false;
 
-        return tile.NodeComp.TryGetValue((cx, cz, bestOwner.Value, (int)(bestY / 50)), out comp);
+        return tile.TryGetComp(cx, cz, bestOwner.Value, (int)(bestY / 50), out comp);
     }
 
     internal bool FindPath(
