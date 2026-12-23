@@ -1,5 +1,6 @@
 ﻿using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
 using TightPack;
 using NFMWorldLibrary.Multiplayer.HttpMessages;
 using NFMWorldLibrary.Multiplayer.Packets.C2S;
@@ -26,6 +27,7 @@ public class GameMasterHttpClient
 
     /// Upper bound for one relayed signaling payload; the lobby WebSocket itself carries at most 64 KiB per message.
     private const int MaxWebRtcPayloadBytes = 64 * 1024;
+    private const int MaxResponseBytes = 4 * 1024 * 1024;
 
     public GameMasterHttpClient(string keyId, string secretKeyBase64)
     {
@@ -37,29 +39,62 @@ public class GameMasterHttpClient
         _contentHttpClient = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
     }
 
-    public async Task PrepareContentAsync(
+    /// <summary>
+    /// Sends one encrypted, signed call and opens the answer. Statuses the game master answers before it
+    /// can decrypt anything come back with an empty body.
+    /// </summary>
+    private async Task<(HttpStatusCode Status, byte[] Body)> SendAsync(
         ResolvedGameMaster master,
-        Lobby2RaceServer_PrepareContent request
+        string path,
+        byte[] body,
+        HttpClient? client = null,
+        int maxResponseBytes = MaxResponseBytes,
+        CancellationToken ct = default
     )
     {
-        var body = TightPackSerializer.Serialize(request);
-        var authHeader = HmacAuth.Sign("POST", "/prepare-content", body, _keyId, _secretKey);
-
-        var requestUri = new Uri(master.HttpEndpoint, "/prepare-content");
-        Console.WriteLine($"[Lobby→GM] POST {requestUri}");
-
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, requestUri)
+        var nonce = SecureHttpBody.NewNonce();
+        var sealedBody = SecureHttpBody.SealRequest(_secretKey, path, nonce, body);
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, new Uri(master.HttpEndpoint, path))
         {
-            Content = new ByteArrayContent(body)
+            Content = new ByteArrayContent(sealedBody)
         };
-        httpRequest.Headers.Add("Authorization", authHeader);
+        httpRequest.Headers.Add("Authorization", HmacAuth.Sign("POST", path, sealedBody, _keyId, _secretKey));
         httpRequest.Headers.Add(Protocol.HeaderName, _protocolVersion);
-        httpRequest.Content.Headers.ContentType =
-            new MediaTypeHeaderValue("application/octet-stream");
+        httpRequest.Headers.Add(SecureHttpBody.NonceHeader, Convert.ToBase64String(nonce));
+        httpRequest.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
 
-        using var response = await _contentHttpClient.SendAsync(httpRequest);
+        using var response = await (client ?? _httpClient).SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, ct);
         EnsureProtocolAccepted(response);
-        response.EnsureSuccessStatusCode();
+
+        if (response.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.BadRequest))
+            return (response.StatusCode, []);
+
+        var data = await ReadBoundedAsync(response.Content, maxResponseBytes, ct);
+
+        return SecureHttpBody.OpenResponse(_secretKey, path, nonce, (int)response.StatusCode, data) is { } opened
+            ? (response.StatusCode, opened)
+            : throw new InvalidOperationException($"The game master's answer to {path} could not be verified.");
+    }
+
+    private static byte[] RequireOk(string path, (HttpStatusCode Status, byte[] Body) response)
+        => response.Status switch
+        {
+            HttpStatusCode.OK or HttpStatusCode.NoContent => response.Body,
+            HttpStatusCode.BadRequest => throw new InvalidOperationException(
+                $"The game master refused {path}: {Encoding.UTF8.GetString(response.Body)}"
+            ),
+            _ => throw new HttpRequestException(
+                $"The game master answered {path} with {(int)response.Status}.",
+                null,
+                response.Status
+            )
+        };
+
+    public async Task PrepareContentAsync(ResolvedGameMaster master, Lobby2RaceServer_PrepareContent request)
+    {
+        const string path = "/prepare-content";
+        Console.WriteLine($"[Lobby→GM] POST {new Uri(master.HttpEndpoint, path)}");
+        RequireOk(path, await SendAsync(master, path, TightPackSerializer.Serialize(request), _contentHttpClient));
     }
 
     public async Task<Lobby2RaceServer_CreateRaceResponse> CreateRaceAsync(
@@ -67,38 +102,20 @@ public class GameMasterHttpClient
         Lobby2RaceServer_CreateRace request
     )
     {
-        var body = TightPackSerializer.Serialize(request);
-        var authHeader = HmacAuth.Sign("POST", "/create-race", body, _keyId, _secretKey);
+        const string path = "/create-race";
+        Console.WriteLine($"[Lobby→GM] POST {new Uri(master.HttpEndpoint, path)}");
+        var response = await SendAsync(master, path, TightPackSerializer.Serialize(request));
 
-        var requestUri = new Uri(master.HttpEndpoint, "/create-race");
-        Console.WriteLine($"[Lobby→GM] POST {requestUri}");
-
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, requestUri)
+        if (response.Status == HttpStatusCode.BadRequest)
         {
-            Content = new ByteArrayContent(body)
-        };
-        httpRequest.Headers.Add("Authorization", authHeader);
-        httpRequest.Headers.Add(Protocol.HeaderName, _protocolVersion);
-        httpRequest.Content.Headers.ContentType =
-            new MediaTypeHeaderValue("application/octet-stream");
-
-        using var response = await _httpClient.SendAsync(httpRequest);
-        EnsureProtocolAccepted(response);
-
-        if (response.StatusCode == HttpStatusCode.BadRequest)
-        {
-            var refusal = await response.Content.ReadAsStringAsync();
+            var refusal = Encoding.UTF8.GetString(response.Body);
 
             throw new RaceRequestRefusedException(
                 string.IsNullOrWhiteSpace(refusal) ? "The game master refused the race request." : refusal
             );
         }
 
-        response.EnsureSuccessStatusCode();
-
-        var responseBytes = await response.Content.ReadAsByteArrayAsync();
-
-        return TightPackSerializer.Deserialize<Lobby2RaceServer_CreateRaceResponse>(responseBytes);
+        return TightPackSerializer.Deserialize<Lobby2RaceServer_CreateRaceResponse>(RequireOk(path, response));
     }
 
     /// <summary>
@@ -126,22 +143,17 @@ public class GameMasterHttpClient
 
         if (body.Length > MaxWebRtcPayloadBytes)
             throw new InvalidOperationException("WebRTC offer is too large.");
-        const string path = "/webrtc/offer";
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, new Uri(master.HttpEndpoint, path))
-        {
-            Content = new ByteArrayContent(body)
-        };
-        httpRequest.Headers.Add("Authorization", HmacAuth.Sign("POST", path, body, _keyId, _secretKey));
-        httpRequest.Headers.Add(Protocol.HeaderName, _protocolVersion);
-        httpRequest.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-        using var response = await _httpClient.SendAsync(httpRequest, ct);
-        EnsureProtocolAccepted(response);
-        var responseBytes = await ReadBoundedAsync(response.Content, MaxWebRtcPayloadBytes, ct);
-        if (!response.IsSuccessStatusCode
-            && response.StatusCode is not (HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge))
-            response.EnsureSuccessStatusCode();
 
-        return TightPackSerializer.Deserialize<S2C_WebRtcAnswer>(responseBytes);
+        const string path = "/webrtc/offer";
+        var response = await SendAsync(master, path, body, maxResponseBytes: MaxWebRtcPayloadBytes, ct: ct);
+
+        if (response.Status == HttpStatusCode.RequestEntityTooLarge)
+            return new S2C_WebRtcAnswer { RequestId = offer.RequestId, Sdp = null, Error = "request too large" };
+
+        // A refusal carries its reason in the answer itself.
+        return TightPackSerializer.Deserialize<S2C_WebRtcAnswer>(
+            response.Status == HttpStatusCode.BadRequest ? response.Body : RequireOk(path, response)
+        );
     }
 
     private static async Task<byte[]> ReadBoundedAsync(HttpContent content, int maxBytes, CancellationToken ct)
@@ -163,22 +175,10 @@ public class GameMasterHttpClient
 
     public async Task<Guid> RegisterSpectatorAsync(ResolvedGameMaster master, Lobby2RaceServer_RegisterSpectator request)
     {
-        var body = TightPackSerializer.Serialize(request);
         const string path = "/register-spectator";
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, new Uri(master.HttpEndpoint, path))
-        {
-            Content = new ByteArrayContent(body)
-        };
-        httpRequest.Headers.Add("Authorization", HmacAuth.Sign("POST", path, body, _keyId, _secretKey));
-        httpRequest.Headers.Add(Protocol.HeaderName, _protocolVersion);
-        httpRequest.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-        using var response = await _httpClient.SendAsync(httpRequest);
-        EnsureProtocolAccepted(response);
-        response.EnsureSuccessStatusCode();
+        var response = RequireOk(path, await SendAsync(master, path, TightPackSerializer.Serialize(request)));
 
-        return TightPackSerializer.Deserialize<Lobby2RaceServer_RegisterSpectatorResponse>(
-            await response.Content.ReadAsByteArrayAsync()
-        ).JoinToken;
+        return TightPackSerializer.Deserialize<Lobby2RaceServer_RegisterSpectatorResponse>(response).JoinToken;
     }
 
     /// <summary>
@@ -186,58 +186,11 @@ public class GameMasterHttpClient
     /// so the caller does not wait on it.
     /// </summary>
     public async Task SendChatAsync(ResolvedGameMaster master, Lobby2RaceServer_Chat chat)
-    {
-        var body = TightPackSerializer.Serialize(chat);
-        const string path = "/race-chat";
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, new Uri(master.HttpEndpoint, path))
-        {
-            Content = new ByteArrayContent(body)
-        };
-        httpRequest.Headers.Add("Authorization", HmacAuth.Sign("POST", path, body, _keyId, _secretKey));
-        httpRequest.Headers.Add(Protocol.HeaderName, _protocolVersion);
-        httpRequest.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-        using var response = await _httpClient.SendAsync(httpRequest);
-        EnsureProtocolAccepted(response);
-        response.EnsureSuccessStatusCode();
-    }
+        => RequireOk("/race-chat", await SendAsync(master, "/race-chat", TightPackSerializer.Serialize(chat)));
 
     public async Task PostVoiceMuteAsync(ResolvedGameMaster master, Lobby2RaceServer_VoiceMute mute)
-    {
-        var body = TightPackSerializer.Serialize(mute);
-        const string path = "/voice-mute";
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, new Uri(master.HttpEndpoint, path))
-        {
-            Content = new ByteArrayContent(body)
-        };
-        httpRequest.Headers.Add("Authorization", HmacAuth.Sign("POST", path, body, _keyId, _secretKey));
-        httpRequest.Headers.Add(Protocol.HeaderName, _protocolVersion);
-        httpRequest.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-        using var response = await _httpClient.SendAsync(httpRequest);
-        EnsureProtocolAccepted(response);
-        response.EnsureSuccessStatusCode();
-    }
+        => RequireOk("/voice-mute", await SendAsync(master, "/voice-mute", TightPackSerializer.Serialize(mute)));
 
-    public async Task NotifyRaceEndedAsync(
-        ResolvedGameMaster master,
-        RaceServer2Lobby_RaceResults results
-    )
-    {
-        var body = TightPackSerializer.Serialize(results);
-        var authHeader = HmacAuth.Sign("POST", "/race-ended", body, _keyId, _secretKey);
-
-        using var httpRequest = new HttpRequestMessage(
-            HttpMethod.Post,
-            new Uri(master.HttpEndpoint, "/race-ended")
-        )
-        {
-            Content = new ByteArrayContent(body)
-        };
-        httpRequest.Headers.Add("Authorization", authHeader);
-        httpRequest.Headers.Add(Protocol.HeaderName, _protocolVersion);
-        httpRequest.Content.Headers.ContentType =
-            new MediaTypeHeaderValue("application/octet-stream");
-
-        using var response = await _httpClient.SendAsync(httpRequest);
-        response.EnsureSuccessStatusCode();
-    }
+    public async Task NotifyRaceEndedAsync(ResolvedGameMaster master, RaceServer2Lobby_RaceResults results)
+        => RequireOk("/race-ended", await SendAsync(master, "/race-ended", TightPackSerializer.Serialize(results)));
 }

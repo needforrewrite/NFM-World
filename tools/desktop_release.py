@@ -111,7 +111,11 @@ def package(root, rid, output, tag):
     if tag:
         apphosts.append("NFMWorld.Updater" + ext)
     wgpu = "wgpu_native.dll" if windows else ("libwgpu_native.dylib" if rid.startswith("osx-") else "libwgpu_native.so")
-    for name in [*apphosts, "data/images/logo.svg", wgpu]:
+    markers = [*apphosts, "data/images/logo.svg", wgpu]
+    if tag:
+        guard = "nfmw_guard.dll" if windows else ("libnfmw_guard.dylib" if rid.startswith("osx-") else "libnfmw_guard.so")
+        markers += [f"libs/anticheat/{rid}/{guard}", "nfmworld.manifest"]
+    for name in markers:
         if name not in files or files[name].stat().st_size == 0:
             raise ValueError(f"Missing package marker: {name}")
     if tag:
@@ -143,6 +147,11 @@ def package(root, rid, output, tag):
         raise ValueError("Package exceeds GitHub asset size limits.")
 
 
+def guard_tool(*args):
+    """The private anti-cheat module, cloned into anticheat/ by the stable release job."""
+    invoke(sys.executable, str(Path(__file__).resolve().parent.parent / "anticheat/tools/guard_build.py"), *args, capture=False)
+
+
 def build(args):
     sha = checked_sha(args.sha)
     tag = args.stable_tag
@@ -165,7 +174,7 @@ def build(args):
                         "IncludeNativeLibrariesForSelfExtract=false", "IncludeAllContentForSelfExtract=false",
                         "ErrorOnDuplicatePublishOutputFiles=false",
                         f"WgpuNativeRid={args.rid}", f"AngleNativeRid={args.rid}",
-                        *([f"NfmwReleaseTag={tag}"] if tag else []))
+                        *([f"NfmwReleaseTag={tag}", "NfmwOfficial=true"] if tag else []))
         publish_project("NFMWorld.Library", args.rid, root / "native")
         aot = ("SelfContained=true", "PublishAot=true", "DebugType=none", "DebugSymbols=false", "StripSymbols=true")
         publish_project("NFMWorld.CrashReporter", args.rid, root, *aot)
@@ -180,6 +189,10 @@ def build(args):
             if not wgpu.is_file():
                 raise ValueError(f"Missing macOS wgpu library for {args.rid}: {wgpu}")
             shutil.copy2(wgpu, root / "libwgpu_native.dylib")
+        if tag:
+            guard_tool("client", "--rid", args.rid, "--out", str(root / "libs/anticheat" / args.rid))
+            # Hashes the finished files, so nothing below root may change after it.
+            guard_tool("sign", str(root))
         output = staging / asset_name(args.rid)
         package(root, args.rid, output, tag)
         output.replace(args.output / output.name)

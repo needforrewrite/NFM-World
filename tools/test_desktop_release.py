@@ -273,7 +273,7 @@ class DesktopReleaseTests(unittest.TestCase):
     def test_stable_package_inventories_payload_without_user_data(self):
         root = self.root / "game"
         names = ["NFMWorld.exe", "NFMWorld.CrashReporter.exe", "NFMWorld.Updater.exe", "data/images/logo.svg",
-                 "wgpu_native.dll"]
+                 "wgpu_native.dll", "libs/anticheat/win-x64/nfmw_guard.dll", "nfmworld.manifest"]
         for name in names + ["mods/settings.txt", "data/cfg/config.cfg", "data/music/custom/user.ogg", "data/campaigns/user/mine.txt"]:
             path = root / name
             path.parent.mkdir(exist_ok=True, parents=True)
@@ -284,6 +284,15 @@ class DesktopReleaseTests(unittest.TestCase):
             self.assertCountEqual(archive.namelist(), names + [release.MANIFEST])
             manifest = json.loads(archive.read(release.MANIFEST))
             self.assertEqual(manifest["files"], {name: release.digest(root / name) for name in names})
+
+    def test_stable_package_rejects_missing_anticheat(self):
+        root = self.root / "game"
+        for name in ["NFMWorld.exe", "NFMWorld.CrashReporter.exe", "NFMWorld.Updater.exe", "data/images/logo.svg", "wgpu_native.dll"]:
+            path = root / name
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_bytes(b"content")
+        with self.assertRaisesRegex(ValueError, "nfmw_guard.dll"):
+            release.package(root, "win-x64", self.root / "game.zip", "v1.10.0")
 
     def test_package_rejects_missing_webgpu_library(self):
         root = self.root / "game"
@@ -300,6 +309,9 @@ class DesktopReleaseTests(unittest.TestCase):
         (root / "data/images").mkdir(parents=True)
         (root / "data/images/logo.svg").write_bytes(b"logo")
         (root / "libwgpu_native.so").write_bytes(b"native")
+        (root / "nfmworld.manifest").write_bytes(b"signed")
+        (root / "libs/anticheat/linux-x64").mkdir(parents=True)
+        (root / "libs/anticheat/linux-x64/libnfmw_guard.so").write_bytes(b"native")
         names = ["NFMWorld", "NFMWorld.CrashReporter", "NFMWorld.Updater"]
         for name in names:
             path = root / name

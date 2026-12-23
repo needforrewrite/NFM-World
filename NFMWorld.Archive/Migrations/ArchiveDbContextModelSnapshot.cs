@@ -1037,6 +1037,9 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("IsValid")
                 .HasColumnType("INTEGER");
 
+                b.Property<bool>("IsVerified")
+                .HasColumnType("INTEGER");
+
                 b.Property<int>("ReplayVersion")
                 .HasColumnType("INTEGER");
 
@@ -1069,6 +1072,58 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 .IsUnique();
 
                 b.ToTable("TimeTrials");
+            }
+        );
+
+        modelBuilder.Entity(
+            "NFMWorld.Archive.Data.TimeTrialRun",
+            b =>
+            {
+                b.Property<int>("Id")
+                .ValueGeneratedOnAdd()
+                .HasColumnType("INTEGER");
+
+                b.Property<string>("CarKey")
+                .IsRequired()
+                .HasColumnType("TEXT");
+
+                b.Property<string>("Digest")
+                .HasColumnType("TEXT");
+
+                b.Property<long?>("FinishedAtUnixMs")
+                .HasColumnType("INTEGER");
+
+                b.Property<long>("IssuedAtUnixMs")
+                .HasColumnType("INTEGER");
+
+                b.Property<string>("RunId")
+                .IsRequired()
+                .HasColumnType("TEXT");
+
+                b.Property<int>("Seed")
+                .HasColumnType("INTEGER");
+
+                b.Property<string>("StageKey")
+                .IsRequired()
+                .HasColumnType("TEXT");
+
+                b.Property<int?>("Ticks")
+                .HasColumnType("INTEGER");
+
+                b.Property<long?>("UsedAtUnixMs")
+                .HasColumnType("INTEGER");
+
+                b.Property<int>("UserId")
+                .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("RunId")
+                .IsUnique();
+
+                b.HasIndex("UserId", "IssuedAtUnixMs");
+
+                b.ToTable("TimeTrialRuns");
             }
         );
 
@@ -1411,6 +1466,20 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
             {
                 b.HasOne("NFMWorld.Archive.Data.User", "User")
                 .WithMany("TimeTrials")
+                .HasForeignKey("UserId")
+                .OnDelete(DeleteBehavior.Cascade)
+                .IsRequired();
+
+                b.Navigation("User");
+            }
+        );
+
+        modelBuilder.Entity(
+            "NFMWorld.Archive.Data.TimeTrialRun",
+            b =>
+            {
+                b.HasOne("NFMWorld.Archive.Data.User", "User")
+                .WithMany()
                 .HasForeignKey("UserId")
                 .OnDelete(DeleteBehavior.Cascade)
                 .IsRequired();

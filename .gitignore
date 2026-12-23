@@ -85,3 +85,8 @@ gamemode.deps.json
 
 # Local plugin SDK packages
 artifacts/
+
+# Private anti-cheat module, cloned here by the release workflow.
+/anticheat/
+/server-guard/
+/guard-web/

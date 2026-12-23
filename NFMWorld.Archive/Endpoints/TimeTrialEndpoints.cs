@@ -1,7 +1,11 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using NFMWorld.Archive.Anticheat;
 using NFMWorld.Archive.Data;
 using NFMWorld.Archive.Inventory;
 using NFMWorld.Archive.Validation;
+using NFMWorldLibrary.Anticheat;
+using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Files;
 using NFMWorldLibrary.Radpack;
 
@@ -13,7 +17,8 @@ public sealed record TimeTrialEntry(
     int TotalTicks,
     int ReplayVersion,
     DateTimeOffset CreatedAt,
-    string ReplayUrl
+    string ReplayUrl,
+    bool IsVerified
 );
 
 /// <summary>One replay in the public browser; carries what the client needs to open it.</summary>
@@ -53,7 +58,8 @@ public static class TimeTrialEndpoints
             "/upload",
             async (
                 HttpRequest request, ArchiveDbContext db, ValidatorRunner validator, GameplayKeyIndex keys,
-                FileStorage storage, TimeTrialAnnouncements announcements, HttpContext http, CancellationToken ct
+                FileStorage storage, TimeTrialAnnouncements announcements, GuardedRequests guard, TimeProvider clock,
+                HttpContext http, CancellationToken ct
             ) =>
             {
                 var user = await http.GetUserAsync(db, ct);
@@ -73,11 +79,48 @@ public static class TimeTrialEndpoints
                 if (file.Length > RadpackLimits.MaxTimeTrialBytes)
                     return Results.BadRequest(new { error = "Replay exceeds the size limit." });
 
+                var plain = new byte[file.Length];
+                await using (var received = file.OpenReadStream())
+                    await received.ReadExactlyAsync(plain, ct);
+
+                var runId = form["runId"].ToString();
+
+                if (guard.Check(request, user, ProofPurpose.TimeTrialUpload, runId, ContentHashes.Of(plain)) is { } refused)
+                    return Results.BadRequest(new { error = refused });
+
+                if (SavedTimeTrial.IsSealed(plain))
+                {
+                    if (SavedTimeTrial.Unseal(plain, guard.OpenReplay) is not { } opened)
+                        return Results.BadRequest(new { error = "The replay could not be verified." });
+                    plain = opened;
+                }
+                else if (guard.Verifies)
+                {
+                    return Results.BadRequest(new { error = "The replay could not be verified." });
+                }
+
+                var digest = ContentHashes.Of(plain);
+                var now = clock.GetUtcNow().ToUnixTimeMilliseconds();
+                var run = await db.TimeTrialRuns.AsNoTracking().FirstOrDefaultAsync(
+                    r => r.RunId == runId
+                         && r.UserId == user.Id
+                         && r.Digest == digest
+                         && r.FinishedAtUnixMs >= now - TimeTrialRunEndpoints.UploadWindowMs,
+                    ct
+                );
+
+                if (run is null)
+                    return Results.BadRequest(new { error = TimeTrialRunEndpoints.NotRanked });
+
+                // The same recording again: the answer to the first upload was lost on the way.
+                if (run.UsedAtUnixMs is not null)
+                    return Results.Ok(new { status = "already recorded", totalTicks = run.Ticks });
+
                 // Stored first, then validated, so the file that is simulated is byte-for-byte the
                 // file that later gets served. The name is content-addressed, so a rejected replay
-                // leaves nothing behind once it is deleted.
-                await using var received = file.OpenReadStream();
-                var (_, relative, _) = await storage.PutAsync(received, RadpackLimits.MaxTimeTrialBytes, ct);
+                // leaves nothing behind once it is deleted. It is kept in the clear: anyone may
+                // download it, on any build.
+                var (_, relative, _) = await storage.PutAsync(plain, ct);
                 var path = Path.Combine(storage.Root, relative);
 
                 async Task<IResult> Refuse(string error)
@@ -101,6 +144,18 @@ public static class TimeTrialEndpoints
                     != SavedTimeTrial
                     .CURRENT_VERSION)
                     return await Refuse("This replay was recorded on another version of the game and cannot be ranked.");
+
+                // The recording carries its run and seed, and the simulation uses that seed.
+                if (stageKey != run.StageKey
+                    || carKey != run.CarKey
+                    || !info.TryGetProperty("runId", out var recordedRun)
+                    || recordedRun.GetString() != run.RunId
+                    || !info.TryGetProperty("runSeed", out var seed)
+                    || seed.ValueKind != JsonValueKind.Number
+                    || seed.GetInt32() != run.Seed
+                    || !info.TryGetProperty("ticks", out var ticks)
+                    || ticks.GetInt32() != run.Ticks)
+                    return await Refuse(TimeTrialRunEndpoints.NotRanked);
 
                 var stageAsset = await ResolveAsync(db, keys, AssetType.Stage, stageKey, ct);
 
@@ -165,14 +220,22 @@ public static class TimeTrialEndpoints
 
                 if (existing is not null
                     && existing.IsValid
-                    && existing.ReplayVersion == SavedTimeTrial.CURRENT_VERSION
+                    && SavedTimeTrial.IsRanked(existing.ReplayVersion)
                     && existing.TotalTicks <= totalTicks)
                 {
+                    await UseRunAsync(db, run, now, ct);
                     await storage.DeleteIfUnreferencedAsync(relative, db, ct);
 
                     return Results.Ok(new { status = "kept existing faster time", existing.TotalTicks });
                 }
 
+                await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+                // Two uploads of the same run at once: the other one records it.
+                if (!await UseRunAsync(db, run, now, ct))
+                    return Results.Ok(new { status = "already recorded", totalTicks });
+
+                string? replaced = null;
                 TimeTrial saved;
                 int? previousTicks = null;
 
@@ -180,7 +243,7 @@ public static class TimeTrialEndpoints
                 {
                     // Only a ranked previous time is an improvement baseline; an outdated or
                     // invalidated row was not on the board.
-                    if (existing.IsValid && existing.ReplayVersion == SavedTimeTrial.CURRENT_VERSION)
+                    if (existing.IsValid && SavedTimeTrial.IsRanked(existing.ReplayVersion))
                         previousTicks = existing.TotalTicks;
 
                     var previous = existing.StoragePath;
@@ -193,13 +256,12 @@ public static class TimeTrialEndpoints
                     existing.ReplayVersion = replayVersion.GetInt32();
                     existing.CreatedAt = DateTimeOffset.UtcNow;
                     existing.IsValid = true;
+                    existing.IsVerified = guard.Verifies;
                     saved = existing;
                     await db.SaveChangesAsync(ct);
 
-                    // The swap is saved first, so the delete can see the row's new path and leave
-                    // the replacement alone: a re-upload of the same recording lands on the same path.
                     if (!string.Equals(previous, relative, StringComparison.Ordinal))
-                        await storage.DeleteIfUnreferencedAsync(previous, db, ct);
+                        replaced = previous;
                 }
                 else
                 {
@@ -214,18 +276,25 @@ public static class TimeTrialEndpoints
                         CarName = carAsset.Name,
                         TotalTicks = totalTicks,
                         StoragePath = relative,
-                        ReplayVersion = replayVersion.GetInt32()
+                        ReplayVersion = replayVersion.GetInt32(),
+                        IsVerified = guard.Verifies
                     };
                     db.TimeTrials.Add(saved);
                     await db.SaveChangesAsync(ct);
                 }
+
+                await transaction.CommitAsync(ct);
+
+                // Only once the swap is final, so the delete sees the row's new path.
+                if (replaced is not null)
+                    await storage.DeleteIfUnreferencedAsync(replaced, db, ct);
 
                 var isBoardRecord = !await db.TimeTrials.AnyAsync(
                     t => t.Id != saved.Id
                          && t.StageKey == stageKey
                          && t.CarKey == carKey
                          && t.IsValid
-                         && t.ReplayVersion == SavedTimeTrial.CURRENT_VERSION
+                         && t.ReplayVersion >= SavedTimeTrial.OLDEST_RANKED_VERSION
                          && t.TotalTicks < totalTicks,
                     ct
                 );
@@ -270,7 +339,7 @@ public static class TimeTrialEndpoints
                         .Where(t => t.StageKey == stageKey
                                     && t.CarKey == carKey
                                     && t.IsValid
-                                    && t.ReplayVersion == SavedTimeTrial.CURRENT_VERSION
+                                    && t.ReplayVersion >= SavedTimeTrial.OLDEST_RANKED_VERSION
                         )
                         .OrderBy(t => t.TotalTicks)
                         .Take(Math.Clamp(limit ?? 100, 1, 100))
@@ -280,7 +349,8 @@ public static class TimeTrialEndpoints
                                 t.TotalTicks,
                                 t.ReplayVersion,
                                 t.CreatedAt,
-                                $"/tt/replay/{t.Id}"
+                                $"/tt/replay/{t.Id}",
+                                t.IsVerified
                             )
                         )
                         .ToListAsync(ct)
@@ -379,8 +449,14 @@ public static class TimeTrialEndpoints
         );
     }
 
+    private static async Task<bool> UseRunAsync(ArchiveDbContext db, TimeTrialRun run, long now, CancellationToken ct)
+        => await db.TimeTrialRuns
+            .Where(r => r.Id == run.Id && r.UsedAtUnixMs == null)
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.UsedAtUnixMs, now), ct)
+           == 1;
+
     /// <summary>The server asset for a key; a miss fills the key index once and retries.</summary>
-    private static async Task<GameplayAsset?> ResolveAsync(
+    internal static async Task<GameplayAsset?> ResolveAsync(
         ArchiveDbContext db,
         GameplayKeyIndex keys,
         AssetType kind,

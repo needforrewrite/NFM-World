@@ -6,6 +6,7 @@ using FixedMathSharp;
 using FixedMathSharp.Random;
 using Maxine.Extensions.Collections;
 using NFMWorld.PluginSystem;
+using NFMWorldLibrary.Anticheat;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Collision;
@@ -127,7 +128,14 @@ public partial class CarPhysics
     /// <summary>Any wheel touched the world ground plane this tick (as opposed to a track piece).</summary>
     [PluginVisible] public bool OnGroundPlane;
 
-    [PluginVisible] public int DamagePoints;
+    private MaskedInt _damagePoints;
+
+    [PluginVisible]
+    public int DamagePoints
+    {
+        get => _damagePoints;
+        set => _damagePoints = value;
+    }
 
     [PluginVisible] public int Im;
 
@@ -237,7 +245,14 @@ public partial class CarPhysics
 
     [PluginVisible] public int Point;
 
-    [PluginVisible] public fix64 Power = 98;
+    private MaskedFixed _power = (fix64)98;
+
+    [PluginVisible]
+    public fix64 Power
+    {
+        get => _power;
+        set => _power = value;
+    }
 
     [PluginVisible] public fix64 Powerup;
 
@@ -268,7 +283,14 @@ public partial class CarPhysics
 
     [PluginVisible] public sbyte Skid;
 
-    [PluginVisible] public fix64 Speed;
+    private MaskedFixed _speed;
+
+    [PluginVisible]
+    public fix64 Speed
+    {
+        get => _speed;
+        set => _speed = value;
+    }
 
     [PluginVisible] public int RoofDamage;
 
@@ -610,6 +632,20 @@ public partial class CarPhysics
         Stat = stat;
         Im = im;
         IsClientPlayer = isClientPlayer;
+    }
+
+    private int? _statSeed;
+    private CarStats? _variedRecharged;
+
+    /// <summary>
+    /// Applies a ranked run's stat variation. Call it once, before the first drive, for the player's
+    /// car and for a ghost of a seeded run.
+    /// </summary>
+    [PluginVisible]
+    public void VaryStats(int seed)
+    {
+        _statSeed = seed;
+        Stat = StatVariation.Apply(Stat, seed);
     }
 
     public EffectiveStats Effective => _effective;
@@ -1464,10 +1500,16 @@ public partial class CarPhysics
 
         // stats(): a stage with recharged stats swaps every car to its second stat set.
 
-        if (stage.Physics.RechargedStats && Car?.Rad.RechargedStats is { } recharged && Stat != recharged)
+        if (stage.Physics.RechargedStats && Car?.Rad.RechargedStats is { } recharged)
         {
-            Stat = recharged;
-            Car.Stats = recharged;
+            if (_statSeed is { } seed)
+                recharged = _variedRecharged ??= StatVariation.Apply(recharged, seed);
+
+            if (Stat != recharged)
+            {
+                Stat = recharged;
+                Car.Stats = recharged;
+            }
         }
 
         var gravity = (fix64)stage.Physics.Gravity;

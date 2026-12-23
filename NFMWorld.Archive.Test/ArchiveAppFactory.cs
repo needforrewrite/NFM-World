@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using NFMWorld.Archive.Auth;
 using NFMWorld.Archive.Data;
+using NFMWorldLibrary.Anticheat;
 
 namespace NFMWorld.Archive.Test;
 
@@ -24,6 +25,10 @@ public class ArchiveAppFactory : WebApplicationFactory<Program>
     /// </summary>
     public string GamePreviewUrl { get; set; } = "";
     public bool IndexStockAssets { get; set; }
+
+    /// <summary>Set to make this Archive verify its clients.</summary>
+    public IServerAnticheat? Guard { get; set; }
+    public TimeProvider? Clock { get; set; }
 
     /// <summary>When set, uploads announce to this webhook through <see cref="DiscordWebhookHandler"/>.</summary>
     public string DiscordWebhookUrl { get; set; } = "";
@@ -119,6 +124,11 @@ public class ArchiveAppFactory : WebApplicationFactory<Program>
         builder.ConfigureServices(services =>
             {
                 services.AddHttpClient<TurnstileVerifier>().ConfigurePrimaryHttpMessageHandler(() => Siteverify);
+
+                if (Guard is { } guard)
+                    services.AddSingleton(guard);
+                if (Clock is { } clock)
+                    services.AddSingleton(clock);
 
                 if (DiscordWebhookHandler is { } handler)
                 {

@@ -9,7 +9,7 @@ The **Publish server images** GitHub Actions workflow builds Linux amd64 images 
 archive, thumbnail browser, game master and lobby on pushes to `master`, and can also be
 started manually. It publishes `ghcr.io/needforrewrite/nfm-world/<service>:sha-<full commit SHA>`;
 master builds also update `latest`. Wait for all four jobs to succeed before deploying:
-individual images may finish at different times. Set each GHCR package to public, or log in
+individual images may finish at different times. Log in
 on the server with a token allowed to read all four packages (`docker login ghcr.io`).
 
 On the server, update the checkout's `docker-compose.yml`, retain its `.env` and volume,
@@ -26,6 +26,25 @@ rollback by selecting an earlier successful SHA. Deploy compatible lobby and gam
 images together; protocol changes can also require matching clients. `SERVER_IMAGE_BASE`
 overrides the image namespace for forks. Local development can still use
 `docker compose up --build`; it builds and tags those same image names locally.
+
+### Stable images and the anti-cheat
+
+A stable release (`vX.Y.Z` tag) also publishes all four images as `vX.Y.Z` and `stable`. They contain the
+anti-cheat server module and admit only clients from the same release: each release has its own key.
+Production uses `SERVER_IMAGE_TAG=stable` and is updated together with every game release; until then players
+who already updated cannot join races or submit ranked times. `latest` and `sha-` images have no module and
+admit every build.
+
+These images contain the release's key. **Keep the GHCR packages private** and log in on the server with a
+token that can read them.
+
+`NFMW_ANTICHEAT=disabled` in `.env` makes a stable image admit every build. Use it on the dev stack only. A
+stable image whose module is missing refuses to start unless this is set.
+
+The release needs three repository secrets: `NFMW_ANTICHEAT_TOKEN` (read access to the private
+`nfmw-anticheat` repository), `NFMW_ANTICHEAT_SEED` (at least 32 random characters; per-release keys are
+derived from it) and `NFMW_REPLAY_KEY`. Never change `NFMW_REPLAY_KEY`: recordings players saved on disk
+are encrypted with it.
 
 ## Website styling
 

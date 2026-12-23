@@ -22,7 +22,13 @@ public class WebSocketMultiplayerClientTransport : BaseMultiplayerClientTranspor
     /// Plain <c>ws://</c> - only for a lobby on this machine or a trusted network. The session
     /// token is presented on this connection, so a public lobby needs <c>wss://</c>.
     /// </param>
-    public WebSocketMultiplayerClientTransport(string hostName, ushort port = 7000, bool insecure = true)
+    public WebSocketMultiplayerClientTransport(
+        string hostName,
+        ushort port = 7000,
+        bool insecure = true,
+        TransportSecurity? security = null
+    )
+        : base(security)
     {
         _host = hostName;
         _port = port;

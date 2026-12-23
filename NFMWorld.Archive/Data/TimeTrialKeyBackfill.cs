@@ -60,7 +60,7 @@ public static class TimeTrialKeyBackfill
         foreach (var group in keyed.GroupBy(k => (k.Row.UserId, k.StageKey, k.CarKey)))
         {
             var ordered = group
-                .OrderByDescending(k => k.Row.ReplayVersion == SavedTimeTrial.CURRENT_VERSION && k.Row.IsValid)
+                .OrderByDescending(k => SavedTimeTrial.IsRanked(k.Row.ReplayVersion) && k.Row.IsValid)
                 .ThenBy(k => k.Row.TotalTicks)
                 .ThenBy(k => k.Row.Id)
                 .ToList();

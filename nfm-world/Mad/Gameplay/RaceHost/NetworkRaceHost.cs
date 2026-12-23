@@ -85,6 +85,9 @@ public sealed class NetworkRaceHost : IRaceHost
     /// <summary>Why the Game Master refused this build, when it did.</summary>
     public string? VersionError => _transport.HandshakeError;
 
+    /// <summary>Set once the connection was stopped for good; the race has to be left.</summary>
+    public string? FatalError => _transport.FatalError;
+
     public event Action? RaceCanStart;
     public event Action? RaceFailedToStart;
     public event Action<int, PlayerState>? PlayerStateReceived;

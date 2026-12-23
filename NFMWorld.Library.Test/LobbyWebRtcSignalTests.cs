@@ -123,6 +123,8 @@ public class LobbyWebRtcSignalTests
         public HttpStatusCode CreateRaceStatus { get; set; } = HttpStatusCode.OK;
         public string CreateRaceError { get; set; } = "";
 
+        private static readonly byte[] Secret = new byte[32];
+
         public StubGameMaster()
         {
             var probe = new TcpListener(IPAddress.Loopback, 0);
@@ -160,13 +162,20 @@ public class LobbyWebRtcSignalTests
                 var path = context.Request.Url?.AbsolutePath ?? "";
                 using var memory = new MemoryStream();
                 await context.Request.InputStream.CopyToAsync(memory);
-                var body = memory.ToArray();
+                var nonce = SecureHttpBody.ParseNonce(context.Request.Headers[SecureHttpBody.NonceHeader])!;
+                var body = SecureHttpBody.OpenRequest(Secret, path, nonce, memory.ToArray())!;
 
                 if (path == "/create-race")
                 {
                     if (CreateRaceStatus != HttpStatusCode.OK)
                     {
-                        var error = Encoding.UTF8.GetBytes(CreateRaceError);
+                        var error = SecureHttpBody.SealResponse(
+                            Secret,
+                            path,
+                            nonce,
+                            (int)CreateRaceStatus,
+                            Encoding.UTF8.GetBytes(CreateRaceError)
+                        );
                         context.Response.StatusCode = (int)CreateRaceStatus;
                         context.Response.ContentType = "text/plain";
                         context.Response.ContentLength64 = error.Length;
@@ -240,6 +249,9 @@ public class LobbyWebRtcSignalTests
 
         private static async Task RespondAsync(HttpListenerContext context, byte[] body)
         {
+            var path = context.Request.Url!.AbsolutePath;
+            var nonce = SecureHttpBody.ParseNonce(context.Request.Headers[SecureHttpBody.NonceHeader])!;
+            body = SecureHttpBody.SealResponse(Secret, path, nonce, 200, body);
             context.Response.ContentType = "application/octet-stream";
             context.Response.ContentLength64 = body.Length;
             await context.Response.OutputStream.WriteAsync(body);

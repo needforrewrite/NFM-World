@@ -9,6 +9,9 @@ using NFMWorldLibrary.Multiplayer.HttpMessages;
 
 Console.WriteLine("NFMWorld Lobby Server starting...");
 
+if (!NFMWorldLibrary.Anticheat.AnticheatRuntime.TryStartServer())
+    return 1;
+
 BackendGameSparker.Load();
 
 var httpEndpoint = Environment.GetEnvironmentVariable("LOBBY_HTTP_ENDPOINT") ?? "http://localhost:7001/";
@@ -16,6 +19,7 @@ var httpEndpoint = Environment.GetEnvironmentVariable("LOBBY_HTTP_ENDPOINT") ?? 
 // WebSocket server for client connections
 var transport = new WebSocketMultiplayerServerTransport();
 var orchestrator = new GameOrchestrator(transport);
+transport.GuardReported += orchestrator.LogGuardReport;
 orchestrator.Start();
 
 // HTTP endpoint for Game Masters to report race results
@@ -135,7 +139,7 @@ catch (OperationCanceledException)
 http.Stop();
 orchestrator.Stop();
 
-return;
+return 0;
 
 static async Task HandleHttpRequest(
     HttpListenerContext ctx,
@@ -217,6 +221,18 @@ static async Task HandleHttpRequest(
 
             return;
         }
+
+        if (SecureHttpBody.ParseNonce(req.Headers[SecureHttpBody.NonceHeader]) is not { } bodyNonce
+            || SecureHttpBody.OpenRequest(knownKeys[keyId!], req.Url!.LocalPath, bodyNonce, body) is not { } opened)
+        {
+            Logging.Warning($"[Lobby] {req.Url!.LocalPath} refused: its body could not be decrypted");
+            res.StatusCode = 403;
+            res.Close();
+
+            return;
+        }
+
+        body = opened;
 
         if (req.Url.LocalPath == "/race-chat")
         {

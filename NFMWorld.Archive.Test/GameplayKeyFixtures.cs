@@ -28,12 +28,39 @@ internal static class GameplayKeyFixtures
 
     public static byte[] Replay(StageLoader stage, Rad3d car, int? version = null)
     {
-        var replay = new SavedTimeTrial("custom/car", "custom/stage", stage, car);
+        var replay = new SavedTimeTrial("custom/car", "custom/stage", stage, car)
+        {
+            RunId = Guid.NewGuid().ToString("N"), RunSeed = 7
+        };
 
         if (version is { } v)
             replay.Version = v;
 
         return replay.ToBytes();
+    }
+
+    /// <summary>Registers a finished run for this recording, as if the user had just driven it.</summary>
+    public static async Task AddRunAsync(ArchiveAppFactory factory, byte[] recording, string username = "racer")
+    {
+        var replay = SavedTimeTrial.Load(recording)!;
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        db.TimeTrialRuns.Add(
+            new TimeTrialRun
+            {
+                RunId = replay.RunId!,
+                UserId = db.Users.Single(u => u.UsernameNormalized == username).Id,
+                StageKey = replay.StageData is { } stage ? StageKey(stage) : Hash('0'),
+                CarKey = replay.CarData is { } car ? CarKey(car) : Hash('0'),
+                Seed = replay.RunSeed!.Value,
+                IssuedAtUnixMs = now,
+                FinishedAtUnixMs = now,
+                Ticks = replay.TickCount,
+                Digest = ContentHashes.Of(recording)
+            }
+        );
+        await db.SaveChangesAsync();
     }
 
     /// <summary>Stores a published, validated, verified upload of <paramref name="bytes"/> and returns its row.</summary>

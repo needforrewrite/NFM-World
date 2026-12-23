@@ -248,6 +248,26 @@ if ((previewHash || replayMode) && !stageEditor && !reviewMode) window.parent.po
     type: thumbnailMode ? 'thumbnail-ready' : 'ready'
 }, '*');
 
+// Official builds ship a signed list of their files. Hash what this page loaded, from the browser's
+// cache, and let the guard compare. After boot, so it does not hold up the start.
+async function checkFiles() {
+    const manifest = await fetch('./nfmworld.manifest');
+    if (!manifest.ok) return;
+    const listed = new Uint8Array(await manifest.arrayBuffer());
+    const root = new URL('./', document.baseURI).href;
+    const loaded = new Set(performance.getEntriesByType('resource')
+        .map(e => e.name.split(/[?#]/)[0])
+        .filter(url => url.startsWith(root) && /\.(wasm|js)$/.test(url)));
+    const lines = [];
+    for (const url of loaded) {
+        const response = await fetch(url, { cache: 'force-cache' });
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await response.arrayBuffer()));
+        lines.push(`${Array.from(digest, b => b.toString(16).padStart(2, '0')).join('')}  ${decodeURI(url.slice(root.length))}\n`);
+    }
+    exports.NFMWorld.Browser.Program.CheckFiles(listed, lines.join(''));
+}
+checkFiles().catch(e => console.warn('[nfmw] could not check the page files:', e));
+
 // The canvas is laid out by CSS but its backing store is not, so the game has to be told the page
 // size. SDL's emscripten backend does the actual resizing from here - it sets the canvas to the
 // window size scaled by the device pixel ratio - so this only forwards the size. Nothing else

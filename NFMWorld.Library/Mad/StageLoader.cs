@@ -329,7 +329,7 @@ public partial class StageLoader
     public UnlimitedArray<DeathZone> DeathZones = [];
 
     /// <summary>Where computer drivers may wait (<c>campspot</c>). Time trials have none, so no board depends on it.</summary>
-    [TightPackOrder(65), PluginVisible, NoGameplayEffect]
+    [TightPackOrder(66), PluginVisible, NoGameplayEffect]
     public UnlimitedArray<CampSpot> CampSpots = [];
 
     [TightPackOrder(52), AffectsGameplay] public bool FlatIsland;

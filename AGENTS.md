@@ -1209,6 +1209,7 @@ reference it) but **no NFMWorld code uses it** — treat any MemoryPack referenc
 
 - Branch builds remain GitHub prereleases. Push an explicit `vMAJOR.MINOR.PATCH` tag on the intended commit to publish stable. Tag in version and ancestry order. The stable job makes the release latest only after verifying all four desktop archives. Use `artifacts_only` on a manual workflow run to build without releasing.
 - `tools/release_gui.py` drives that flow locally: it shows the pending commits, refuses a dirty tree / a tag that is not newer than the current stable / a commit that does not descend from it, creates the annotated tag, pushes the branch when needed, then follows the Actions run and verifies the published release is GitHub's latest with all four assets and their SHA-256 digests. `--check` prints the same preflight without side effects; `--dry-run` opens the window with tag and delete disabled. CI still publishes through `tools/desktop_release.py`.
+- A stable tag builds the desktop packages, the server images (`server-images.yml`) and the web build (`web.yml`) in one run, because all of them share that run's anti-cheat key. The release is published only after all three succeed; then the images' `stable` tag moves and the web build is deployed. play.nfmw.net therefore updates only with stable releases. Deploy the production servers with every release (see `NFMWorld.Archive/ops/README.md`). To rebuild only the web page, run `web.yml` from the tag with the release run's ID.
 - Clients read only `releases/latest`: the update appears after the stable workflow promotes a non-draft, non-prerelease release whose expected RID asset is uploaded with a `sha256:` digest. A pushed tag whose build failed stays invisible to them, and its tag can be deleted before retrying.
 - Enter curated Markdown in the release GUI's **Release notes** field. The GUI saves it in the annotated tag body and CI uses it as the GitHub release body. A manually pushed tag with no annotation body falls back to commit subjects. Set `DISCORD_RELEASE_WEBHOOK_URL` in repository Actions secrets to announce newly published stable releases with platform links and the same release notes. A failed webhook warns without changing the release.
 - Install the first stable package in a fresh writable folder. **Extras → Check for updates** is available in stable desktop builds only. The temp NativeAOT helper verifies `nfmworld-install.json` and the GitHub asset's SHA-256, then waits for clean game shutdown before replacing managed files. `data/cfg/`, `data/music/custom/`, `mods/` and unmanaged files are preserved.
@@ -1665,6 +1666,40 @@ palette). One lobby; whether a race is rated is chosen per race, not by a menu p
 | Child collections | `Sx` flattens a nested `IEnumerable` child, but an unsupported child throws inside an effect — and the signal machinery swallows it, so the subtree silently fails to mount. Keep the flattened case covered (`SxRendererTests`) |
 | WebSocket sends are serialized | a `WebSocket` allows one outstanding `SendAsync`; a second throws `InvalidOperationException` and that packet is lost. `WsClient` (server) and the client transport chain sends per connection, and the server's close is chained behind them so a refusal sent just before a disconnect still arrives |
 | Archive outage vs rejection | `ArchiveClient.ValidateTokenAsync` returns `Unavailable` for anything it cannot read — HTML from a proxy, a bad charset, a timeout. Only `401` is `Rejected`, because only that may clear the player's saved token |
+
+## Anti-cheat
+
+Only stable `v*` releases carry a native guard module. It lives in the private `needforrewrite/nfmw-anticheat`
+repository, which CI clones into the git-ignored `anticheat/`; its README covers building and testing. Everything
+here builds and tests without it, using `NFMWorld.Library.Test/Anticheat/FakeGuard.cs`.
+
+- **Contract** — `NFMWorld.Library/Anticheat/`. `AnticheatRuntime.Client`/`.Server` hold the module or
+  `UnavailableAnticheat`. A server whose module loads is *verified*: it admits only clients of the same release. An
+  official server without its module refuses to start unless `NFMW_ANTICHEAT=disabled`; every other server admits all
+  builds. The guard raises effort, it does not prove honesty: anything that must hold against an attacker cannot rest on
+  the build key alone, because every client contains it.
+- **Flags** — only `GuardFlags.Blocking` may refuse anyone. The others are logged for staff, because OBS, antivirus and
+  overlays trigger them. The flags are always inside the proven message.
+- **Handshake** — a verified server answers `C2S_Handshake` with a challenge and sends a heartbeat every 5 s
+  (`TransportSecurity.cs`). ENet game-master traffic is AES-GCM (`SecureChannel.cs`), keyed from the build key **and**
+  the player's join token, which only travels over the lobby's TLS connection. Lobby ↔ game-master HTTP bodies always go
+  through `SecureHttpBody`, dev included. A failed check or an undecryptable packet is fatal: no retry, no plaintext.
+- **Ranked time trials** — each attempt, including R, gets its own run and seed from `POST /tt/run`. `StatVariation`
+  shifts the car's `[AffectsGameplay] fix64` stats by up to ±0.01% from that seed, so inputs recorded on one run do not
+  finish another (999 of 1000 measured playbacks failed). Apply it wherever a run is simulated: the player's car, the
+  validator, and each ghost from *its own* replay's seed. Never apply it to the `Rad3d`; that would move its gameplay
+  key. Replays 17..18 rank (`SavedTimeTrial.IsRanked`); boards mark runs without a verified run "Before anticheat".
+- **Saved recordings** are sealed on disk by official builds. `Digest()` covers the plain bytes; the archive stores and
+  serves them plain.
+- **Masked stats** — `CarStats` numbers and `CarPhysics.Power`/`DamagePoints`/`Speed` are backed by `Masked<T>`. They are
+  properties, so they cannot be passed by `ref`.
+- **Hidden strings** — `Obfuscation.targets` runs Obfuscar on `NFMWorld`, `NFMWorld.Game` and `NFMWorld.Multiplayer.Base`
+  between trimming and ReadyToRun when `NfmwOfficial=true` (desktop only). It hides strings and renames nothing:
+  GlitchTip cannot translate Obfuscar's names, and scrambled ones would split issues per release. `ilverify` then fails
+  the build on references to missing members. The three assemblies' `.pdb` files ship beside the game, because Obfuscar
+  cannot embed them and crash reports take their line numbers from them.
+- **Adding a member to a serialized type** — `CarFrame` is unversioned inside a replay; `SerializedLayoutTests` guards
+  its size and duplicate `TightPackOrder` values.
 
 ## Wire protocol version
 

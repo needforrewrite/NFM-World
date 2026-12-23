@@ -1,3 +1,4 @@
+using NFMWorldLibrary.Anticheat;
 using NFMWorldLibrary.Multiplayer.Packets.C2S;
 using NFMWorldLibrary.Multiplayer.Packets.S2C;
 
@@ -24,6 +25,7 @@ public sealed class MixedMultiplayerServerTransport : IMultiplayerServerTranspor
     public event EventHandler<uint>? ClientConnecting;
     public event EventHandler<uint>? ClientConnected;
     public event EventHandler<uint>? ClientDisconnected;
+    public event Action<uint, GuardFlags>? GuardReported;
 
     public MixedMultiplayerServerTransport(ENetMultiplayerServerTransport enet, WebRtcServerTransport? webrtc)
     {
@@ -35,6 +37,7 @@ public sealed class MixedMultiplayerServerTransport : IMultiplayerServerTranspor
         _enet.ClientConnected += OnEnetConnected;
         _enet.ClientDisconnected += OnEnetDisconnected;
         _enet.PacketReceived += OnEnetPacketReceived;
+        _enet.GuardReported += OnEnetGuardReported;
 
         if (_webrtc is not null)
         {
@@ -42,6 +45,7 @@ public sealed class MixedMultiplayerServerTransport : IMultiplayerServerTranspor
             _webrtc.ClientConnected += OnWebrtcConnected;
             _webrtc.ClientDisconnected += OnWebrtcDisconnected;
             _webrtc.PacketReceived += OnWebrtcPacketReceived;
+            _webrtc.GuardReported += OnWebrtcGuardReported;
         }
     }
 
@@ -193,6 +197,7 @@ public sealed class MixedMultiplayerServerTransport : IMultiplayerServerTranspor
         _enet.ClientConnected -= OnEnetConnected;
         _enet.ClientDisconnected -= OnEnetDisconnected;
         _enet.PacketReceived -= OnEnetPacketReceived;
+        _enet.GuardReported -= OnEnetGuardReported;
 
         if (_webrtc is not null)
         {
@@ -200,6 +205,7 @@ public sealed class MixedMultiplayerServerTransport : IMultiplayerServerTranspor
             _webrtc.ClientConnected -= OnWebrtcConnected;
             _webrtc.ClientDisconnected -= OnWebrtcDisconnected;
             _webrtc.PacketReceived -= OnWebrtcPacketReceived;
+            _webrtc.GuardReported -= OnWebrtcGuardReported;
             _webrtc.Dispose();
         }
     }
@@ -270,6 +276,10 @@ public sealed class MixedMultiplayerServerTransport : IMultiplayerServerTranspor
 
     private void OnEnetPacketReceived(object? sender, (uint ClientIndex, IPacketClientToServer Packet) e)
         => PacketReceived?.Invoke(this, (MapEnet(e.ClientIndex), e.Packet));
+
+    private void OnEnetGuardReported(uint rawId, GuardFlags flags) => GuardReported?.Invoke(MapEnet(rawId), flags);
+
+    private void OnWebrtcGuardReported(uint rawId, GuardFlags flags) => GuardReported?.Invoke(MapWebrtc(rawId), flags);
 
     private void OnWebrtcConnecting(object? sender, uint rawId) => ClientConnecting?.Invoke(this, MapWebrtc(rawId));
 

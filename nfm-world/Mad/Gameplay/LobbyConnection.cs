@@ -1,5 +1,6 @@
 using System.Net;
 using NFMWorldLibrary;
+using NFMWorldLibrary.Anticheat;
 using NFMWorldLibrary.Multiplayer;
 
 namespace NFMWorld.Gameplay;
@@ -44,7 +45,9 @@ public static class LobbyConnection
         // Game Master over WebRTC instead (see LobbyPhase.StartRaceCore).
         if (!OperatingSystem.IsBrowser())
             ENetMultiplayer.Init();
-        GameSparker.PushPhase(new LobbyPhase(new WebSocketMultiplayerClientTransport(host, port, insecure)));
+        // The release lobby always verifies its clients, so an official build does not accept one that does not ask.
+        var security = new TransportSecurity(AnticheatRuntime.IsOfficialBuild && LobbyEndpoint.IsRelease(host));
+        GameSparker.PushPhase(new LobbyPhase(new WebSocketMultiplayerClientTransport(host, port, insecure, security)));
         error = "";
 
         return true;

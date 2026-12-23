@@ -397,6 +397,13 @@ public class GameOrchestrator
             _broadcaster.BroadcastToAll();
     }
 
+    /// <summary>Notes for staff what a player's guard reported. It never removes anyone.</summary>
+    public void LogGuardReport(uint clientIndex, NFMWorldLibrary.Anticheat.GuardFlags flags)
+    {
+        var name = _players.Get(clientIndex)?.Name;
+        Logging.Warning($"[Lobby] Anti-cheat note for {(string.IsNullOrEmpty(name) ? $"client {clientIndex}" : name)}: {flags}");
+    }
+
     public GameOrchestrator(IMultiplayerServerTransport transport)
         : this(transport, CreateArchiveClient())
     {

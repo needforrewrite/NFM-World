@@ -299,6 +299,14 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         base.GameTick();
         ApplyPendingReconnect();
 
+        if (transport.FatalError is { Length: > 0 } fatal)
+        {
+            GameSparker.PopPhase();
+            GameSparker.MessageWindow.ShowMessage("Connection stopped", fatal);
+
+            return;
+        }
+
         // A refused version is final for this connection: the server will keep refusing it, so
         // say why and leave rather than sitting on a handshake that can never finish.
 
@@ -640,7 +648,11 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         var gameAddr = raceStarted.JoinInfo.RaceServerIpAddress;
         var ipString = ((System.Net.IPAddress)gameAddr.Address).ToString();
         IMultiplayerClientTransport gameTransport =
-            new ENetMultiplayerClientTransport(ipString, gameAddr.Port);
+            new ENetMultiplayerClientTransport(
+                ipString,
+                gameAddr.Port,
+                new TransportSecurity(transport.IsSecured, raceStarted.JoinInfo.JoinToken)
+            );
 #endif
 
         var session = raceStarted.MatchGameplayInfo;

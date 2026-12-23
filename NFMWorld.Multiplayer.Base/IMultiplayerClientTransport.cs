@@ -31,6 +31,15 @@ public interface IMultiplayerClientTransport
     /// </summary>
     string? HandshakeError => null;
 
+    /// <summary>True once the server checked this build with the guard module and accepted it.</summary>
+    bool IsSecured => false;
+
+    /// <summary>
+    /// Why the connection was stopped for good: a failed anti-cheat check or traffic that could not be
+    /// verified. The caller leaves the race or lobby and shows it.
+    /// </summary>
+    string? FatalError => null;
+
     /// <summary>
     /// Declares this build's wire version again. Only useful for retrying a handshake the server
     /// never answered; a transport sends one on connect by itself.

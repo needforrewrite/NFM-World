@@ -14,13 +14,46 @@ namespace NFMWorldLibrary;
 [PluginVisible]
 public partial struct CarFrame
 {
+    /// <summary>
+    /// Serialized by hand: v0.7.90 added <see cref="Drowned"/> without a version bump, so recordings
+    /// with 18 and with 19 members both exist. Every flag is a bit of <see cref="Values"/>; the
+    /// booleans written after it are redundant and skipped when reading.
+    /// </summary>
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
-    [TightPackable]
-    [TightPackAllowSerialize]
     [PluginVisible]
-    public partial struct BitFlags
+    public struct BitFlags : ITightPackable<BitFlags>
     {
+        private const int DrownedBit = 27;
+        private const byte MemberCount = 19;
+
         public Nibble<uint> Values;
+
+        static void ITightPackable<BitFlags>.Serialize<TBufferWriter>(
+            ref TightPackWriter<TBufferWriter> writer,
+            in BitFlags value
+        )
+        {
+            writer.WriteObjectHeader(MemberCount);
+            writer.WriteUInt32(value.Values.Value);
+            for (var i = 0; i < GamemodeActionBit; i++)
+                writer.WriteBoolean(value.Values[i]);
+            writer.WriteBoolean(value.Drowned);
+        }
+
+        static void ITightPackable<BitFlags>.Deserialize(ref TightPackReader reader, ref BitFlags value)
+        {
+            value = default;
+
+            if (!reader.TryReadObjectHeader(out var members))
+                return;
+
+            if (members is not (MemberCount or MemberCount - 1))
+                TightPackSerializationException.ThrowInvalidMemberCount(typeof(BitFlags), MemberCount, members);
+
+            value.Values = new Nibble<uint>(reader.ReadUInt32());
+            for (var i = 1; i < members; i++)
+                reader.ReadBoolean();
+        }
 
         [PluginVisible]
         public bool Right
@@ -145,8 +178,8 @@ public partial struct CarFrame
         [PluginVisible]
         public bool Drowned
         {
-            readonly get => Values[27];
-            set => Values[27] = value;
+            readonly get => Values[DrownedBit];
+            set => Values[DrownedBit] = value;
         }
 
         /// <summary>

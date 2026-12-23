@@ -526,6 +526,10 @@ public static partial class Program
     }
 
     [JSExport]
+    public static void CheckFiles(byte[] manifest, string hashes)
+        => NFMWorldLibrary.Anticheat.AnticheatRuntime.CheckWebFiles(manifest, hashes);
+
+    [JSExport]
     public static void VoiceCaptureFrame(float[] samples)
     {
         NFMWorld.Audio.Voice.BrowserVoiceCapture.EnqueueFloats(samples);

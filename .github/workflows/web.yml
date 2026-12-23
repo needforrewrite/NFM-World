@@ -19,26 +19,52 @@ name: Web (wasm)
 # It runs the job through to "==> wrote .../libopenmpt.a"; the upload step then fails with
 # "Unable to get the ACTIONS_RUNTIME_TOKEN", which is act's own limitation and not the build.
 
+# Only stable releases: play.nfmw.net must carry the same key as the production servers. The release
+# workflow calls this and deploys the result itself once the release is out.
 on:
-  push:
-    branches:
-      - master
-  workflow_dispatch: {}
+  workflow_call:
+    inputs:
+      release_run:
+        type: string
+        required: true
+      deploy:
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      release_run:
+        description: Run ID of the "Build and Release" run that published this tag; its key is reused
+        type: string
+        required: true
+      deploy:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
   pages: write
   id-token: write
 
-concurrency:
-  group: pages
-  cancel-in-progress: true
-
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a stable tag
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          RELEASE_RUN: ${{ inputs.release_run }}
+        run: |
+          if [[ "$REF_TYPE" != tag || ! "$REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || ! "$RELEASE_RUN" =~ ^[0-9]+$ ]]; then
+            echo "::error::Run this from a stable vX.Y.Z tag with that release's run ID."
+            exit 1
+          fi
+
   # libopenmpt needs make and a POSIX toolchain, and its archive must be built with .NET's own
   # Emscripten so it matches the runtime it links into. On Linux that is one job; the Windows
   # build below takes the artifact.
   libopenmpt:
+    needs: check
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -101,6 +127,42 @@ jobs:
           name: libopenmpt-wasm
           path: NFMWorld.Platform.WebGL/native
 
+      - name: Require the anti-cheat secrets
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.NFMW_ANTICHEAT_TOKEN }}
+          SEED: ${{ secrets.NFMW_ANTICHEAT_SEED }}
+          REPLAY: ${{ secrets.NFMW_REPLAY_KEY }}
+        run: |
+          if [[ -z "$TOKEN" || -z "$SEED" || -z "$REPLAY" ]]; then
+            echo "::error::A stable release needs NFMW_ANTICHEAT_TOKEN, NFMW_ANTICHEAT_SEED and NFMW_REPLAY_KEY."
+            exit 1
+          fi
+      - name: Check out the anti-cheat module
+        uses: actions/checkout@v4
+        with:
+          repository: needforrewrite/nfmw-anticheat
+          token: ${{ secrets.NFMW_ANTICHEAT_TOKEN }}
+          path: anticheat
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Set up the anti-cheat toolchain
+        shell: bash
+        run: python anticheat/tools/setup.py "$RUNNER_TEMP/nfmw-llvm"
+
+      - name: Build the anti-cheat module
+        shell: bash
+        env:
+          NFMW_ANTICHEAT_SEED: ${{ secrets.NFMW_ANTICHEAT_SEED }}
+          NFMW_REPLAY_KEY: ${{ secrets.NFMW_REPLAY_KEY }}
+          NFMW_BUILD_ID: ${{ github.ref_name }}-${{ inputs.release_run }}
+          NFMW_RUN_ID: ${{ inputs.release_run }}
+        run: |
+          python anticheat/tools/guard_build.py client --rid browser-wasm --out guard-web
+          rm -rf "$RUNNER_TEMP/nfmw-llvm"
+
       - name: Publish
         shell: bash
         # NfmwBrowser gates the browser-only references (the desktop ImGui binding would not link)
@@ -109,7 +171,9 @@ jobs:
         run: |
           dotnet publish NFMWorld.Browser/NFMWorld.Browser.csproj \
             -c Release \
-            -p:NfmwBrowser=true
+            -p:NfmwBrowser=true \
+            -p:NfmwOfficial=true \
+            -p:NfmwGuardArchive="$(cygpath -m "$PWD/guard-web/nfmw_guard.a")"
 
       # The asset preview: the same game cut down to showing one radpack - WebGPU only, no menus,
       # audio, plugins or ImGui. The archive's 3D frame loads it from /preview/. It rebuilds the
@@ -131,6 +195,14 @@ jobs:
           mkdir -p site/preview
           cp -r NFMWorld.Browser.Preview/bin/Release/net12.0/publish/wwwroot/. site/preview/
 
+      # Last: it hashes the finished files.
+      - name: Sign the file list
+        shell: bash
+        env:
+          NFMW_ANTICHEAT_SEED: ${{ secrets.NFMW_ANTICHEAT_SEED }}
+          NFMW_RUN_ID: ${{ inputs.release_run }}
+        run: python anticheat/tools/guard_build.py sign site
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
@@ -138,6 +210,10 @@ jobs:
 
   deploy:
     needs: build
+    if: inputs.deploy
+    concurrency:
+      group: pages
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     environment:
       name: github-pages

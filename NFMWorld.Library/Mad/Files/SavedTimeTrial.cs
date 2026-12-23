@@ -1,6 +1,7 @@
 ﻿using Maxine.Extensions;
 using TightPack;
 using NFMWorld.PluginSystem;
+using NFMWorldLibrary.Anticheat;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Rad;
@@ -24,9 +25,16 @@ public partial class SavedTimeTrial
     /// a 16-car grid still spawns a one-car race at its first slot instead of the stock grid.
     /// 16 restores NFMM's boost-wall collisions.
     /// 17 caps boost acceleration and resolves overlapping box contacts.
-    /// 18 was supposed to be for when the internal ends of joined halfpipes don't stop your car, but we decided it wouldnt impact replays as much.
+    /// 18 adds the ranked run a recording belongs to and the seed its stats were varied with. Physics
+    /// without a seed is the same as in 17.
     /// </summary>
-    [PluginVisible] public const int CURRENT_VERSION = 17;
+    [PluginVisible] public const int CURRENT_VERSION = 18;
+
+    /// <summary>
+    /// The oldest version whose inputs still reproduce on this build. Raise it with any physics change;
+    /// a change to the file alone leaves it, so existing times stay on the boards.
+    /// </summary>
+    [PluginVisible] public const int OLDEST_RANKED_VERSION = 17;
 
     /// <summary>
     /// The oldest version this build can still read and play from its frames. 7 introduced the
@@ -40,7 +48,11 @@ public partial class SavedTimeTrial
 
     /// <summary>Playable, but recorded under older physics: shown with a warning and never ranked.</summary>
     [PluginVisible]
-    public static bool IsOutdated(int version) => IsPlayable(version) && version != CURRENT_VERSION;
+    public static bool IsOutdated(int version) => IsPlayable(version) && !IsRanked(version);
+
+    /// <summary>Whether a recording of this version still races and ranks under the current physics.</summary>
+    [PluginVisible]
+    public static bool IsRanked(int version) => version is >= OLDEST_RANKED_VERSION and <= CURRENT_VERSION;
 
     [TightPackOrder(0), PluginVisible] public string CarName;
     [TightPackOrder(1), PluginVisible] public string StageName;
@@ -49,6 +61,11 @@ public partial class SavedTimeTrial
     [TightPackOrder(4), PluginVisible] public int? Version; // New in version 1, defaults to 0
     [TightPackOrder(5), PluginVisible] public StageLoader? StageData; // New in version 2 
     [TightPackOrder(6), PluginVisible] public Rad3d? CarData; // New in version 2
+
+    /// <summary>The ranked run this was recorded on, and the seed its stats were varied with. New in version 18.</summary>
+    [TightPackOrder(7), PluginVisible] public int? RunSeed;
+
+    [TightPackOrder(8), PluginVisible] public string? RunId;
 
     /// <summary>Stored after the recording itself, so files without it still load.</summary>
     [TightPackIgnore, PluginVisible] public Util.CarCosmetics? Cosmetics;
@@ -122,6 +139,16 @@ public partial class SavedTimeTrial
         {
             if (VFS.FileExists(fileName))
             {
+                if (IsSealedFile(fileName))
+                {
+                    if (Load(VFS.ReadAllBytes(fileName)) is { } opened)
+                        return opened;
+
+                    Logging.Warning($"{fileName}: {SealedError}");
+
+                    return null;
+                }
+
                 using var stream = VFS.OpenRead(fileName);
                 using var sequence = stream.AsPooledReadOnlySequence();
                 // A recording is untrusted input too: cap what it can expand to before parsing.
@@ -149,10 +176,41 @@ public partial class SavedTimeTrial
     [PluginVisible]
     public static SavedTimeTrial? Load(ReadOnlyMemory<byte> data)
     {
-        var decompData = Deflate.Decompress(data.Span, RadpackLimits.MaxDecompressedBytes);
+        var plain = data.Span;
 
-        return Parse(decompData);
+        if (IsSealed(plain))
+        {
+            if (Unseal(plain, AnticheatRuntime.Client.OpenReplay) is not { } opened)
+                return null;
+            plain = opened;
+        }
+
+        return Parse(Deflate.Decompress(plain, RadpackLimits.MaxDecompressedBytes));
     }
+
+    public const string SealedError = "This recording can only be opened by an official build.";
+
+    // In front of a recording an official build encrypted. A plain one is a raw deflate stream.
+    private static ReadOnlySpan<byte> SealMarker => "NFMWTT2\0"u8;
+
+    public static bool IsSealed(ReadOnlySpan<byte> data) => data.StartsWith(SealMarker);
+
+    private static bool IsSealedFile(string fileName)
+    {
+        using var stream = VFS.OpenRead(fileName);
+        var start = new byte[SealMarker.Length];
+
+        return stream.ReadAtLeast(start, start.Length, throwOnEndOfStream: false) == start.Length && IsSealed(start);
+    }
+
+    public delegate byte[]? ReplayOpener(ReadOnlySpan<byte> data);
+
+    /// <summary>The plain recording, or null when it was changed or sealed with another key.</summary>
+    public static byte[]? Unseal(ReadOnlySpan<byte> data, ReplayOpener open) => open(data[SealMarker.Length..]);
+
+    /// <summary>The bytes to keep on disk and upload: encrypted by an official build, as they are otherwise.</summary>
+    public static byte[] Protect(byte[] plain)
+        => AnticheatRuntime.Client is { Available: true } guard ? [.. SealMarker, .. guard.SealReplay(plain)] : plain;
 
     private static SavedTimeTrial? Parse(ReadOnlySpan<byte> data)
     {
@@ -174,8 +232,7 @@ public partial class SavedTimeTrial
     }
 
     /// <summary>
-    /// The same bytes <see cref="Save"/> writes, for a caller that holds the run in memory and
-    /// must not depend on what is currently on disk.
+    /// The plain recording. <see cref="Save"/> writes these bytes through <see cref="Protect"/>.
     /// </summary>
     [PluginVisible]
     public byte[] ToBytes() => Deflate.Compress(SerializeBody());
@@ -194,7 +251,7 @@ public partial class SavedTimeTrial
         // in-memory filesystem there. The directory is implied by the path, so it needs no mount
         // of its own.
         using var fileStream = VFS.OpenWrite(GetPathName(CarName, StageName));
-        Deflate.Compress(SerializeBody(), fileStream.AsBufferWriter<byte>());
+        fileStream.Write(Protect(ToBytes()));
     }
 
     [PluginVisible]

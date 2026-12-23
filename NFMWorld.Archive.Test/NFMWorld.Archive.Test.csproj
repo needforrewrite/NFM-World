@@ -23,4 +23,7 @@
         <ProjectReference Include="..\NFMWorld.Archive.Validator\NFMWorld.Archive.Validator.csproj" ReferenceOutputAssembly="false"/>
     </ItemGroup>
 
+    <ItemGroup>
+        <Compile Include="..\NFMWorld.Library.Test\Anticheat\FakeGuard.cs" Link="Anticheat\FakeGuard.cs"/>
+    </ItemGroup>
 </Project>

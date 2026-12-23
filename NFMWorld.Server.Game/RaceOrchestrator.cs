@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using TightPack;
 using NFMWorld.Gameplay;
+using NFMWorldLibrary.Anticheat;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Radpack;
@@ -387,53 +388,36 @@ public class RaceOrchestrator : IDisposable
     /// </summary>
     private void ReportToLobby(RaceSession session, RaceResults results, RaceLiveState? finalState = null)
     {
-        var lobby = Environment.GetEnvironmentVariable("LOBBY_RESULTS_URL");
-
-        if (string.IsNullOrEmpty(lobby))
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("LOBBY_RESULTS_URL")))
         {
             Logging.Info("[GM] No LOBBY_RESULTS_URL configured; the lobby is not told this race ended.");
 
             return;
         }
 
-        var body = TightPackSerializer.Serialize(
-            new RaceServer2Lobby_RaceResults
-            {
-                MatchKey = session.MatchKey.ToString(),
-                Results = results,
-                FinalState = finalState
-            }
-        );
-
-        var keyId = Environment.GetEnvironmentVariable("HMAC_KEY_ID") ?? "primary";
-        var secret = Convert.FromBase64String(Environment.GetEnvironmentVariable("HMAC_SECRET_KEY") ?? "");
-        var auth = HmacAuth.SignWithNonce("POST", "/race-ended", body, keyId, secret, Guid.NewGuid().ToString("N"));
-
-        _ = Task.Run(async () =>
-            {
-                try
+        PostToLobby(
+            "/race-ended",
+            "LOBBY_RESULTS_URL",
+            TightPackSerializer.Serialize(
+                new RaceServer2Lobby_RaceResults
                 {
-                    using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-                    using var request = new HttpRequestMessage(HttpMethod.Post, lobby)
-                    {
-                        Content = new ByteArrayContent(body)
-                    };
-                    request.Headers.Authorization = System.Net.Http.Headers.AuthenticationHeaderValue.Parse(auth);
-                    request.Headers.Add(Protocol.HeaderName, Protocol.Version.ToString());
-
-                    using var response = await client.SendAsync(request);
-                    if (!response.IsSuccessStatusCode)
-                        Logging.Warning($"[GM] Lobby rejected the result report: {(int)response.StatusCode}");
+                    MatchKey = session.MatchKey.ToString(),
+                    Results = results,
+                    FinalState = finalState
                 }
-                catch (Exception ex)
-                {
-                    Logging.Warning($"[GM] Could not report the race result to the lobby: {ex.Message}");
-                }
-            }
+            )
         );
     }
 
     // ── Transport events ─────────────────────────────────────────────
+
+    /// <summary>Notes for staff what a player's guard reported. It never removes anyone.</summary>
+    public void LogGuardReport(uint clientIndex, GuardFlags flags)
+    {
+        var player = TryFindSession(clientIndex, out var session, out var clientId)
+            ? session.PlayerInfos.Values.Where(p => p.Id == clientId).Select(p => p.PlayerName).FirstOrDefault() : null;
+        Logging.Warning($"[GM] Anti-cheat note for {player ?? $"client {clientIndex}"}: {flags}");
+    }
 
     private void TransportOnClientConnecting(object? sender, uint clientIndex)
         => _clients.TryAdd(clientIndex, new ClientInfo { State = ClientState.Connecting });
@@ -983,6 +967,8 @@ public class RaceOrchestrator : IDisposable
             return;
         }
 
+        var bodyNonce = SecureHttpBody.NewNonce();
+        body = SecureHttpBody.SealRequest(secret, path, bodyNonce, body);
         var auth = HmacAuth.SignWithNonce(
             "POST",
             path,
@@ -1003,6 +989,7 @@ public class RaceOrchestrator : IDisposable
                     };
                     request.Headers.Authorization = System.Net.Http.Headers.AuthenticationHeaderValue.Parse(auth);
                     request.Headers.Add(Protocol.HeaderName, Protocol.Version.ToString());
+                    request.Headers.Add(SecureHttpBody.NonceHeader, Convert.ToBase64String(bodyNonce));
 
                     using var response = await LobbyHttp.SendAsync(request);
                     if (!response.IsSuccessStatusCode)
@@ -1407,6 +1394,16 @@ public class RaceOrchestrator : IDisposable
             return false;
 
         return _sessions.ContainsKey(entry.Session.Id);
+    }
+
+    /// <summary>The live join token with this id. Scanned: it runs once per connection, after the build was verified.</summary>
+    public Guid? FindJoinToken(byte[] tokenId)
+    {
+        foreach (var (token, entry) in _joinTokens)
+            if (_sessions.ContainsKey(entry.Session.Id) && SecureChannel.TokenId(token).AsSpan().SequenceEqual(tokenId))
+                return token;
+
+        return null;
     }
 
     public Guid RegisterSpectator(Lobby2RaceServer_RegisterSpectator request)

@@ -2,14 +2,213 @@
 using System.Text;
 using CommunityToolkit.HighPerformance;
 using CommunityToolkit.HighPerformance.Buffers;
+using System.Security.Cryptography;
+using NFMWorldLibrary.Anticheat;
 using NFMWorldLibrary.Multiplayer.Packets.C2S;
 using NFMWorldLibrary.Multiplayer.Packets.S2C;
 using TightPack;
 
 namespace NFMWorldLibrary.Multiplayer;
 
-public abstract class BaseMultiplayerClientTransport : IMultiplayerClientTransport
+public abstract class BaseMultiplayerClientTransport(TransportSecurity? security = null) : IMultiplayerClientTransport
 {
+    public const string UnverifiedTraffic = "The connection was closed because its traffic could not be verified.";
+    public const string OfficialBuildsOnly = "This server only accepts official builds of NFM World.";
+    public const string UnprovenServer = "This server could not prove it is an official server.";
+
+    private readonly TransportSecurity _security = security ?? new TransportSecurity();
+
+    /// <summary>True on links with no encryption of their own.</summary>
+    protected virtual bool EncryptsPayloads => false;
+
+    // Guards the channel, the pending list and the order in which frames reach the send queue.
+    private readonly Lock _secureLock = new();
+    private readonly List<byte[]> _pendingReliable = [];
+    private const int MaxPendingReliable = 256;
+    private SecureChannel? _channel;
+    private byte[]? _challenge;
+    private C2S_HandshakeResponse _response;
+
+    /// <summary>True once the server checked this build and accepted it.</summary>
+    public bool IsSecured { get; private set; }
+
+    /// <summary>Why this connection was given up for good. Retrying would only repeat it.</summary>
+    public string? FatalError { get; private set; }
+
+    /// <summary>Ends the connection. There is no retry and no unprotected fallback.</summary>
+    private void Fail(string error)
+    {
+        if (FatalError is not null)
+            return;
+
+        FatalError = error;
+        HandshakeError = error;
+        Logging.Error($"Connection stopped: {error}");
+        StopReconnecting();
+        State = ClientState.Disconnected;
+    }
+
+    private void ResetSecurity()
+    {
+        lock (_secureLock)
+        {
+            HandshakeAccepted = false;
+            IsSecured = false;
+            _challenge = null;
+            _pendingReliable.Clear();
+            // Not disposed: the receive thread may be inside Open.
+            _channel = null;
+        }
+    }
+
+    private void HandleChallenge(ReadOnlyMemory<byte> message)
+    {
+        S2C_HandshakeChallenge challenge;
+
+        try
+        {
+            challenge = TightPackSerializer.Deserialize<S2C_HandshakeChallenge>(message.Span);
+        }
+        catch (Exception ex)
+        {
+            Logging.Warning($"Server sent an unreadable challenge ({message.Length} bytes)", exception: ex);
+            Fail(UnverifiedTraffic);
+
+            return;
+        }
+
+        if (HandshakeAccepted || challenge.ServerNonce is not { Length: ProofMessage.NonceSize } serverNonce)
+        {
+            Fail(UnverifiedTraffic);
+
+            return;
+        }
+
+        var guard = _security.Guard ?? AnticheatRuntime.Client;
+
+        if (!guard.Available)
+        {
+            Fail(guard.UnavailableReason == UnavailableAnticheat.NotLoaded ? UnavailableAnticheat.NotLoaded : OfficialBuildsOnly);
+
+            return;
+        }
+
+        // The server repeats its challenge when our version was declared twice.
+        if (_challenge is null || !_challenge.AsSpan().SequenceEqual(serverNonce))
+        {
+            var clientNonce = RandomNumberGenerator.GetBytes(ProofMessage.NonceSize);
+            var flags = (ushort)guard.Flags;
+            byte[] keyId = [];
+
+            if (EncryptsPayloads)
+            {
+                if (_security.JoinToken is not { } token)
+                {
+                    Fail(UnverifiedTraffic);
+
+                    return;
+                }
+
+                keyId = SecureChannel.TokenId(token);
+                byte[] nonces = [.. serverNonce, .. clientNonce];
+                lock (_secureLock)
+                    _channel = new SecureChannel(
+                        SecureChannel.DeriveKey(guard.DeriveKey("gm", nonces), token, nonces),
+                        isServer: false
+                    );
+            }
+
+            _challenge = serverNonce;
+            _response = new C2S_HandshakeResponse
+            {
+                BuildId = guard.BuildId,
+                ClientNonce = clientNonce,
+                Flags = flags,
+                TransportKeyId = keyId,
+                Proof = guard.Prove(
+                    ProofPurpose.Handshake,
+                    ProofMessage.Handshake(serverNonce, clientNonce, Protocol.Version, guard.BuildId, flags, keyId)
+                )
+            };
+        }
+
+        SendPacketToServer(_response);
+    }
+
+    // Answered from the receive path: a loading screen or a background tab does not tick the game.
+    private void HandleGuardChallenge(ReadOnlyMemory<byte> message)
+    {
+        if (!IsSecured)
+            return;
+
+        S2C_GuardChallenge challenge;
+
+        try
+        {
+            challenge = TightPackSerializer.Deserialize<S2C_GuardChallenge>(message.Span);
+        }
+        catch (Exception)
+        {
+            Fail(UnverifiedTraffic);
+
+            return;
+        }
+
+        var guard = _security.Guard ?? AnticheatRuntime.Client;
+        var flags = (ushort)guard.Flags;
+        var clientMs = Environment.TickCount64;
+        var nonce = challenge.Nonce ?? [];
+        SendPacketToServer(
+            new C2S_GuardHeartbeat
+            {
+                Nonce = nonce,
+                Flags = flags,
+                ClientMs = clientMs,
+                Proof = guard.Prove(ProofPurpose.Heartbeat, ProofMessage.Heartbeat(nonce, flags, clientMs))
+            }
+        );
+    }
+
+    private void Send(ReadOnlySpan<byte> packet, bool reliable)
+    {
+        lock (_secureLock)
+        {
+            if ((sbyte)packet[0] is Protocol.ClientHandshakeOpcode or Protocol.HandshakeResponseOpcode)
+            {
+                SendRawPacketToServer(packet, reliable);
+
+                return;
+            }
+
+            // Anything sent now would reach the server ahead of its answer and be refused.
+            if (!HandshakeAccepted)
+            {
+                if (reliable && State == ClientState.Connected && _pendingReliable.Count < MaxPendingReliable)
+                    _pendingReliable.Add(packet.ToArray());
+
+                return;
+            }
+
+            SendRawPacketToServer(_channel is { } channel ? channel.Seal(packet, reliable) : packet, reliable);
+        }
+    }
+
+    private void Accept()
+    {
+        lock (_secureLock)
+        {
+            HandshakeError = null;
+            IsSecured = _challenge is not null;
+            HandshakeAccepted = true;
+
+            // Copied: a send that fails the connection clears the list.
+            var pending = _pendingReliable.ToArray();
+            _pendingReliable.Clear();
+            foreach (var packet in pending)
+                SendRawPacketToServer(_channel is { } channel ? channel.Seal(packet, true) : packet, true);
+        }
+    }
+
     private ConcurrentQueue<IPacketServerToClient> _receivedPacketQueue = new();
 
     private ClientState _state = ClientState.Connecting;
@@ -28,7 +227,11 @@ public abstract class BaseMultiplayerClientTransport : IMultiplayerClientTranspo
             // A dropped connection will never answer a signaling offer still in flight;
             // fail those waiters now instead of leaving them to run out their timeout.
             if (value != ClientState.Connected)
+            {
+                ResetSecurity();
                 FailPendingWebRtcOffers("The connection dropped while a WebRTC offer was pending.");
+            }
+
             if (isNewConnection)
                 BeginHandshake();
         }
@@ -64,7 +267,7 @@ public abstract class BaseMultiplayerClientTransport : IMultiplayerClientTranspo
 
     private void BeginHandshake()
     {
-        HandshakeAccepted = false;
+        ResetSecurity();
         HandshakeError = null;
         ServerProtocolVersion = null;
 
@@ -125,16 +328,27 @@ public abstract class BaseMultiplayerClientTransport : IMultiplayerClientTranspo
 
         if (handshake.Accepted && handshake.Version == Protocol.Version)
         {
-            HandshakeAccepted = true;
-            HandshakeError = null;
+            if (HandshakeAccepted)
+                return;
+
+            if (_security.RequireSecured && _challenge is null)
+                Fail(UnprovenServer);
+            else
+                Accept();
+
+            return;
+        }
+
+        if (handshake.Version == Protocol.Version)
+        {
+            Fail(handshake.Error is { Length: > 0 } error ? error : $"The server refused protocol v{Protocol.Version}.");
 
             return;
         }
 
         HandshakeAccepted = false;
-        HandshakeError = handshake.Version != Protocol.Version
-            ? $"This server uses protocol v{handshake.Version}; this build uses protocol v{Protocol.Version}. Update the game and try again."
-            : handshake.Error is { Length: > 0 } error ? error : $"The server refused protocol v{Protocol.Version}.";
+        HandshakeError =
+            $"This server uses protocol v{handshake.Version}; this build uses protocol v{Protocol.Version}. Update the game and try again.";
         Logging.Warning($"Server refused the connection: {HandshakeError}");
 
         // Reconnecting reaches the same server, which will refuse it again.
@@ -271,6 +485,9 @@ public abstract class BaseMultiplayerClientTransport : IMultiplayerClientTranspo
 
     protected void ReceivePacket(ReadOnlyMemory<byte> memory)
     {
+        if (FatalError is not null)
+            return;
+
         if (memory.IsEmpty)
         {
             Logging.Warning("Server sent an empty packet");
@@ -279,6 +496,26 @@ public abstract class BaseMultiplayerClientTransport : IMultiplayerClientTranspo
         }
 
         var opcode = (sbyte)memory.Span[0];
+
+        // Once there is a key, only the handshake itself may arrive in the clear.
+        if (_channel is { } channel && opcode is not (Protocol.ServerHandshakeOpcode or Protocol.HandshakeChallengeOpcode))
+        {
+            var status = channel.Open(memory.Span, out var plain);
+
+            if (status == FrameStatus.Stale)
+                return;
+
+            if (status == FrameStatus.Invalid || plain.Length == 0)
+            {
+                Fail(UnverifiedTraffic);
+
+                return;
+            }
+
+            memory = plain;
+            opcode = (sbyte)plain[0];
+        }
+
         var message = memory[1..];
 
         // Answered here and never queued: it is the transport's own business, and a caller that
@@ -287,6 +524,20 @@ public abstract class BaseMultiplayerClientTransport : IMultiplayerClientTranspo
         if (opcode == Protocol.ServerHandshakeOpcode)
         {
             HandleHandshake(message);
+
+            return;
+        }
+
+        if (opcode == Protocol.HandshakeChallengeOpcode)
+        {
+            HandleChallenge(message);
+
+            return;
+        }
+
+        if (opcode == Protocol.GuardChallengeOpcode)
+        {
+            HandleGuardChallenge(message);
 
             return;
         }
@@ -441,7 +692,7 @@ public abstract class BaseMultiplayerClientTransport : IMultiplayerClientTranspo
         arr.Write(packet.Opcode);
         packet.Write(arr);
 
-        SendRawPacketToServer(arr.WrittenSpan, reliable);
+        Send(arr.WrittenSpan, reliable);
     }
 
     /// <summary>Stops the transport. Subclasses that own a connection must call this after closing it.</summary>

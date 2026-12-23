@@ -4,6 +4,12 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
+  # A stable release calls this with its tag; those images contain the anti-cheat server module.
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -33,6 +39,33 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      - name: Require the anti-cheat secrets
+        if: inputs.tag != '' && matrix.image != 'thumbnail-browser'
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.NFMW_ANTICHEAT_TOKEN }}
+          SEED: ${{ secrets.NFMW_ANTICHEAT_SEED }}
+          REPLAY: ${{ secrets.NFMW_REPLAY_KEY }}
+        run: |
+          if [[ -z "$TOKEN" || -z "$SEED" || -z "$REPLAY" ]]; then
+            echo "::error::A stable release needs NFMW_ANTICHEAT_TOKEN, NFMW_ANTICHEAT_SEED and NFMW_REPLAY_KEY."
+            exit 1
+          fi
+      - name: Check out the anti-cheat module
+        if: inputs.tag != '' && matrix.image != 'thumbnail-browser'
+        uses: actions/checkout@v4
+        with:
+          repository: needforrewrite/nfmw-anticheat
+          token: ${{ secrets.NFMW_ANTICHEAT_TOKEN }}
+          path: anticheat
+          persist-credentials: false
+      - name: Build the anti-cheat server module
+        if: inputs.tag != '' && matrix.image != 'thumbnail-browser'
+        env:
+          NFMW_ANTICHEAT_SEED: ${{ secrets.NFMW_ANTICHEAT_SEED }}
+          NFMW_REPLAY_KEY: ${{ secrets.NFMW_REPLAY_KEY }}
+          NFMW_BUILD_ID: ${{ inputs.tag }}-${{ github.run_id }}
+        run: python3 anticheat/tools/guard_build.py server --rid linux-x64 --out server-guard
       - name: Set image name
         id: image
         env:
@@ -50,7 +83,8 @@ jobs:
         with:
           images: ${{ steps.image.outputs.name }}
           tags: |
-            type=sha,format=long,prefix=sha-
+            type=sha,format=long,prefix=sha-,enable=${{ inputs.tag == '' }}
+            type=raw,value=${{ inputs.tag }},enable=${{ inputs.tag != '' }}
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/master' }}
       - uses: docker/build-push-action@v6
         with:
@@ -61,5 +95,7 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: NFMW_OFFICIAL=${{ inputs.tag != '' }}
           cache-from: type=gha,scope=server-${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=server-${{ matrix.image }}
+          # Never for a stable build: its layers contain the release's key.
+          cache-to: ${{ inputs.tag == '' && format('type=gha,mode=max,scope=server-{0}', matrix.image) || '' }}

@@ -17,9 +17,14 @@ public static class LobbyEndpoint
     private static readonly bool DefaultInsecure =
         !bool.TryParse(Metadata("NfmwLobbyInsecure"), out var insecure) || insecure;
 
+    private const string ReleaseHost = "lobby.nfmw.net";
+
+    public static bool IsRelease(string host)
+        => ArchiveEndpoint.ClientEnvironment != "dev" && host.Equals(ReleaseHost, StringComparison.OrdinalIgnoreCase);
+
     public static string Host => ArchiveEndpoint.ClientEnvironment switch
     {
-        "live" => "lobby.nfmw.net",
+        "live" => ReleaseHost,
         "dev" => "lobby-dev.nfmw.net",
         _ => DefaultHost
     };

@@ -181,7 +181,7 @@
                                                 @Model.CarName(entry)
                                             }
                                         </td>
-                                        <td class="tt-time">@LeaderboardsModel.FormatTime(entry.TotalTicks)</td>
+                                        <td class="tt-time">@LeaderboardsModel.FormatTime(entry.TotalTicks)@if (LeaderboardsModel.IsBeforeAnticheat(entry)) { <br><small class="muted">Before anticheat</small> }</td>
                                         <td><time datetime="@entry.CreatedAt.ToString("yyyy-MM-dd")">@entry.CreatedAt.ToString("yyyy-MM-dd")</time></td>
                                         <td>@if (Model.CanWatch(entry)) { <a asp-page="/Leaderboards" asp-route-stageKey="@stage.Key" asp-route-board="@Model.Board" asp-route-replay="@entry.Id" asp-route-query="@Model.Query" asp-fragment="tt-ranking">Watch</a> }<a href="/tt/replay/@entry.Id">Download</a></td>
                                     </tr>

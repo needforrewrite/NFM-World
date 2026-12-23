@@ -93,4 +93,5 @@
          and not the referenced library's output. -->
     <Import Project="..\Plugin.Plugins.targets"/>
     <Import Project="..\BuildMetadata.targets"/>
+    <Import Project="..\Obfuscation.targets"/>
 </Project>

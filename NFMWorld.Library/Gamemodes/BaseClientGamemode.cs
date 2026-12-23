@@ -285,6 +285,13 @@ public abstract class BaseClientGamemode : IGamemode
     }
 
     /// <summary>
+    /// Called when the player pauses a local race. The default does nothing.
+    /// </summary>
+    public virtual void LocalPaused()
+    {
+    }
+
+    /// <summary>
     /// Called when the player leaves the race before finishing. Gamemodes that tell the host
     /// about it override this; the default does nothing.
     /// </summary>

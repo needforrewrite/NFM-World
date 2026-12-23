@@ -923,6 +923,8 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         _input.Reset(ClientCar?.Control);
         IsPaused = true;
         SoundEffects.SetPaused(true);
+        if (_host is LocalRaceHost)
+            GamemodeInstance?.LocalPaused();
 
         // The pause menu reads the same signals the HUD does, so one write is enough.
         if (GamemodeInstance is BaseClientGamemode gm)
@@ -1510,6 +1512,15 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         }
 
         _host.Update();
+
+        if (_host is NetworkRaceHost { FatalError: { Length: > 0 } fatal })
+        {
+            QuitRace();
+            GameSparker.MessageWindow.ShowMessage("Connection stopped", fatal);
+
+            return;
+        }
+
         ResetWithdrawnFinish();
 
         if (_finish.ShowSummary.Value)
@@ -1734,6 +1745,9 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         if (!WatchingPlayers)
             CurrentStage.Renderer.ResetCheckpointGlow();
     }
+
+    RankedRunTicket? IClientCallbacks.RequestRankedRun(StageLoader stage, NFMWorldLibrary.Rad.Rad3d car) => RankedRuns
+        .Request(stage, car);
 
     void IClientCallbacks.TimeTrialCompleted(TimeTrialCompletion completion) =>
         TimeTrialUploader.Enqueue(completion);

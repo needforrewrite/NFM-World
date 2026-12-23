@@ -635,6 +635,37 @@ public sealed class TimeTrial
 
     /// <summary>Marked when the assets it was validated against are later removed, so it stops ranking.</summary>
     public bool IsValid { get; set; } = true;
+
+    /// <summary>Driven on a ranked run by an official build. False for every time set before anticheat.</summary>
+    public bool IsVerified { get; set; }
+}
+
+/// <summary>
+/// One ranked attempt: issued before the start, finished the moment the run ends, used by one upload.
+/// Times are Unix milliseconds because SQLite cannot compare a DateTimeOffset.
+/// </summary>
+public sealed class TimeTrialRun
+{
+    public int Id { get; set; }
+    public required string RunId { get; set; }
+
+    public int UserId { get; set; }
+    public User User { get; set; } = null!;
+
+    public required string StageKey { get; set; }
+    public required string CarKey { get; set; }
+
+    /// <summary>Varies the car's stats slightly, so inputs made for one run do not fit another.</summary>
+    public int Seed { get; set; }
+
+    public long IssuedAtUnixMs { get; set; }
+    public long? FinishedAtUnixMs { get; set; }
+    public int? Ticks { get; set; }
+
+    /// <summary>SHA-256 of the plain recording, fixed at the finish.</summary>
+    public string? Digest { get; set; }
+
+    public long? UsedAtUnixMs { get; set; }
 }
 
 /// <summary>

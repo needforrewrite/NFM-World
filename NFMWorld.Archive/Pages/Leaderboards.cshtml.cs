@@ -53,6 +53,9 @@ public sealed class LeaderboardsModel(
     public string CarName(TimeTrial entry)
         => _carNames.GetValueOrDefault(entry.CarKey ?? "") ?? ReadableName(entry.CarName);
 
+    /// <summary>Ranked, but set before times had to come from an official build.</summary>
+    public static bool IsBeforeAnticheat(TimeTrial entry) => !entry.IsVerified && entry.ReplayVersion < 18;
+
     public static string FormatTime(int ticks)
     {
         var time = TimeSpan.FromSeconds(ticks / (double)Physics.TargetTps);
@@ -203,7 +206,7 @@ public sealed class LeaderboardsModel(
             {
                 Key = g.Key,
                 StoredName = g.Min(t => t.CarName)!,
-                HasRankedRuns = g.Any(t => t.ReplayVersion == SavedTimeTrial.CURRENT_VERSION)
+                HasRankedRuns = g.Any(t => t.ReplayVersion >= SavedTimeTrial.OLDEST_RANKED_VERSION)
             })
             .ToListAsync(ct);
 
@@ -277,7 +280,7 @@ public sealed class LeaderboardsModel(
         var selectedTrials = selectedKeys.Length == 1
             ? stageTrials.Where(t => t.CarKey == selectedKeys[0])
             : stageTrials.Where(t => selectedKeys.Contains(t.CarKey!));
-        var current = selectedTrials.Where(t => t.ReplayVersion == SavedTimeTrial.CURRENT_VERSION);
+        var current = selectedTrials.Where(t => t.ReplayVersion >= SavedTimeTrial.OLDEST_RANKED_VERSION);
 
         // Equal times across cars use the earlier entry so each driver has one stable row.
         var ranked = selectedKeys.Length > 1
@@ -292,7 +295,7 @@ public sealed class LeaderboardsModel(
         RankedDrivers = await current.Select(t => t.UserId).Distinct().CountAsync(ct);
         Entries = await ranked.Include(t => t.User).OrderBy(t => t.TotalTicks).ThenBy(t => t.Id)
             .Take(BoardLimit).ToListAsync(ct);
-        OutdatedEntries = await selectedTrials.Where(t => t.ReplayVersion != SavedTimeTrial.CURRENT_VERSION)
+        OutdatedEntries = await selectedTrials.Where(t => t.ReplayVersion < SavedTimeTrial.OLDEST_RANKED_VERSION)
             .Include(t => t.User).OrderBy(t => t.TotalTicks).ThenBy(t => t.Id)
             .Take(BoardLimit).ToListAsync(ct);
 

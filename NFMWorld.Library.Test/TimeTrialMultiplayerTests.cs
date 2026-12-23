@@ -1,6 +1,7 @@
 ﻿using TightPack;
 using NFMWorld.Sentry;
 using NFMWorldLibrary;
+using NFMWorldLibrary.Anticheat;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
@@ -110,6 +111,16 @@ public class TimeTrialMultiplayerTests
         public List<byte[]> Sent { get; } = [];
         public int Restarts { get; private set; }
         public void RaceRestarted() => Restarts++;
+        public Func<RankedRunTicket?> NextRun { get; set; } = () => null;
+        public RankedRunTicket? RequestRankedRun(StageLoader stage, Rad3d car) => NextRun();
+        public SavedTimeTrial? Completed { get; private set; }
+
+        public void TimeTrialCompleted(SavedTimeTrial recording, bool saveBest)
+        {
+            Completed = recording;
+            if (saveBest)
+                recording.Save();
+        }
 
         public void ResetCheckpointGlow()
         {
@@ -434,7 +445,7 @@ public class TimeTrialMultiplayerTests
             stage,
             new StageLoader { nlaps = 1 },
             new Rad3d([], castsShadow: false, fileName: carName)
-        ) { Version = SavedTimeTrial.CURRENT_VERSION - 1 };
+        ) { Version = SavedTimeTrial.OLDEST_RANKED_VERSION - 1 };
         for (var i = 0; i < 5; i++)
             outdated.DemoData.Ticks.Add(default);
         outdated.Save();
@@ -464,6 +475,100 @@ public class TimeTrialMultiplayerTests
         var ghost = client.HudState.Ghosts.Single();
         Assert.AreEqual("Your best", ghost.Name);
         Assert.AreEqual(6, ghost.TotalTicks);
+    }
+
+    private static RankedRunTicket Issued(string id, int seed)
+    {
+        var ticket = new RankedRunTicket();
+        ticket.Complete(id, seed);
+
+        return ticket;
+    }
+
+    private static void Countdown(ClientRace race)
+    {
+        for (var i = 0; i < GamemodeUtils.CountdownInterval * 3; i++)
+            race.Client.GameTick();
+    }
+
+    private static SavedTimeTrial Finish(ClientRace race)
+    {
+        race.Client.ClientPlayer!.Car!.CurrentLap = (byte)race.Context.CurrentStage.Nlaps;
+        race.Client.GameTick();
+        race.Client.GameTick();
+
+        return race.Context.Completed!;
+    }
+
+    [TestMethod]
+    public void RankedRun_EachAttemptDrivesItsOwnSeed()
+    {
+        var next = 0;
+        using var race = new ClientRace(localSlot: 0, multiplayer: false);
+        race.Context.NextRun = () => Issued($"run{++next}", next);
+        var stock = race.Client.ClientPlayer!.Car!.CarPhysics.Stat;
+
+        foreach (var attempt in new[] { 1, 2 })
+        {
+            Countdown(race);
+            Assert.AreEqual(StatVariation.Apply(stock, attempt), race.Client.ClientPlayer!.Car!.CarPhysics.Stat);
+            var recording = Finish(race);
+            Assert.AreEqual($"run{attempt}", recording.RunId);
+            Assert.AreEqual(attempt, recording.RunSeed);
+            race.Client.Reset();
+        }
+
+        // The seeded best run now races as the ghost, in the car it was driven with.
+        Assert.IsTrue(race.Client.Players[1].IsFake);
+        Assert.AreNotEqual(stock, race.Client.Players[1].Car!.CarPhysics.Stat);
+    }
+
+    [TestMethod]
+    public void RankedRun_Paused_KeepsItsSeedButLosesItsRank()
+    {
+        using var race = new ClientRace(localSlot: 0, multiplayer: false);
+        race.Context.NextRun = () => Issued("run", 5);
+        Countdown(race);
+        race.Client.LocalPaused();
+        race.Client.GameTick();
+        Assert.AreEqual("Paused: this run will not be ranked.", race.Client.HudState.StateText);
+
+        var recording = Finish(race);
+        Assert.IsNull(recording.RunId);
+        Assert.AreEqual(5, recording.RunSeed);
+    }
+
+    [TestMethod]
+    public void RankedRun_LateAnswer_HoldsTheStartForTwoSecondsThenRunsUnranked()
+    {
+        var ticket = new RankedRunTicket();
+        using var race = new ClientRace(localSlot: 0, multiplayer: false);
+        race.Context.NextRun = () => ticket;
+        Countdown(race);
+        for (var i = 0; i < 126; i++)
+            race.Client.GameTick();
+        Assert.AreEqual(0, race.Client.HudState.LapTime, "still waiting");
+
+        race.Client.GameTick();
+        ticket.Complete("late", 9);
+        race.Client.GameTick();
+        Assert.IsGreaterThan(0, race.Client.HudState.LapTime);
+        Assert.AreEqual(
+            "This run will not be ranked: the Archive did not answer in time.",
+            race.Client.HudState.StateText
+        );
+        Assert.IsNull(Finish(race).RunId);
+    }
+
+    [TestMethod]
+    public void RankedRun_Refused_SaysWhyAndStartsAtOnce()
+    {
+        using var race = new ClientRace(localSlot: 0, multiplayer: false);
+        race.Context.NextRun = () => RankedRunTicket.Failed("This stage is not an archived stage.");
+        Countdown(race);
+        race.Client.GameTick();
+        Assert.IsGreaterThan(0, race.Client.HudState.LapTime);
+        Assert.AreEqual("This run will not be ranked: This stage is not an archived stage.", race.Client.HudState.StateText);
     }
 
     [TestMethod]

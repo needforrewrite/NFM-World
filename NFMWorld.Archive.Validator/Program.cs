@@ -489,7 +489,10 @@ public static class Program
                     carKey = GameplayIdentity.Model(car),
                     stageName = stage.Name,
                     carName = car.Stats.Name,
-                    replayVersion = replay.Version ?? 0
+                    replayVersion = replay.Version ?? 0,
+                    runId = replay.RunId,
+                    runSeed = replay.RunSeed,
+                    ticks = replay.TickCount
                 }
             )
         );

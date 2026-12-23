@@ -17,6 +17,13 @@ if (args is ["--race-worker", var raceChannel])
     return;
 }
 
+if (!NFMWorldLibrary.Anticheat.AnticheatRuntime.TryStartServer())
+{
+    Environment.Exit(1);
+
+    return;
+}
+
 BackendGameSparker.Load();
 
 Logging.Info("NFMWorld Game Master starting...");
@@ -71,8 +78,10 @@ else
 ENet.Library.Initialize();
 
 var enetTransport = new ENetMultiplayerServerTransport(gamePort);
-IMultiplayerServerTransport transport = new MixedMultiplayerServerTransport(enetTransport, webrtcTransport);
+var transport = new MixedMultiplayerServerTransport(enetTransport, webrtcTransport);
 var orchestrator = new RaceOrchestrator(transport);
+enetTransport.JoinTokenById = orchestrator.FindJoinToken;
+transport.GuardReported += orchestrator.LogGuardReport;
 
 if (webrtcTransport is not null)
 {
@@ -160,7 +169,7 @@ catch (OperationCanceledException)
 http.Stop();
 orchestrator.Stop();
 orchestrator.Dispose();
-(transport as IDisposable)?.Dispose();
+transport.Dispose();
 ENet.Library.Deinitialize();
 
 return;
@@ -219,7 +228,8 @@ static async Task HandleRequestAsync(
 
     if (isWebRtcOffer && req.ContentLength64 > WebRtcOptions.MaxRequestBytes)
     {
-        WriteWebRtcAnswer(res, 413, Guid.Empty, null, "request too large");
+        res.StatusCode = 413;
+        res.Close();
 
         return;
     }
@@ -232,7 +242,8 @@ static async Task HandleRequestAsync(
 
         if (boundedBody is null)
         {
-            WriteWebRtcAnswer(res, 413, Guid.Empty, null, "request too large");
+            res.StatusCode = 413;
+            res.Close();
 
             return;
         }
@@ -247,7 +258,7 @@ static async Task HandleRequestAsync(
     }
 
     var authHeader = req.Headers["Authorization"];
-    var error = HmacAuth.Verify(req.HttpMethod, req.Url!.LocalPath, bodyArray, authHeader, knownKeys);
+    var error = HmacAuth.Verify(req.HttpMethod, req.Url!.LocalPath, bodyArray, authHeader, knownKeys, out var keyId, out _);
 
     if (error is not null)
     {
@@ -261,6 +272,32 @@ static async Task HandleRequestAsync(
         return;
     }
 
+    var secret = knownKeys[keyId!];
+    var path = req.Url!.LocalPath;
+
+    if (SecureHttpBody.ParseNonce(req.Headers[SecureHttpBody.NonceHeader]) is not { } nonce
+        || SecureHttpBody.OpenRequest(secret, path, nonce, bodyArray) is not { } opened)
+    {
+        Logging.Warning($"[GameMaster] {path} refused: its body could not be decrypted");
+        res.StatusCode = 403;
+        res.StatusDescription = "body could not be decrypted";
+        res.Close();
+
+        return;
+    }
+
+    bodyArray = opened;
+
+    void WriteSealed(int status, byte[] body)
+    {
+        var data = SecureHttpBody.SealResponse(secret, path, nonce, status, body);
+        res.StatusCode = status;
+        res.ContentType = "application/octet-stream";
+        res.ContentLength64 = data.Length;
+        res.OutputStream.Write(data);
+        res.Close();
+    }
+
     if (isWebRtcOffer)
     {
         if (!string.Equals(req.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase))
@@ -271,7 +308,7 @@ static async Task HandleRequestAsync(
         }
         else
         {
-            await HandleWebRtcOfferAsync(res, webrtcTransport, bodyArray, ct);
+            await HandleWebRtcOfferAsync(res, WriteSealed, webrtcTransport, bodyArray, ct);
         }
     }
     else if (req.Url!.LocalPath == "/prepare-content")
@@ -286,10 +323,7 @@ static async Task HandleRequestAsync(
         catch (Exception ex)
         {
             Logging.Info($"[GameMaster] PrepareContent failed: {ex}");
-            var errBytes = Encoding.UTF8.GetBytes(ex.Message);
             res.StatusCode = 500;
-            res.ContentLength64 = errBytes.Length;
-            res.OutputStream.Write(errBytes);
             res.Close();
         }
     }
@@ -302,10 +336,7 @@ static async Task HandleRequestAsync(
             {
                 JoinToken = orchestrator.RegisterSpectator(request)
             });
-            res.ContentType = "application/octet-stream";
-            res.ContentLength64 = responseBytes.Length;
-            res.OutputStream.Write(responseBytes);
-            res.Close();
+            WriteSealed(200, responseBytes);
         }
         catch (Exception ex)
         {
@@ -327,27 +358,17 @@ static async Task HandleRequestAsync(
                 await MultiplayerCarLists.RefreshAsync(contentClient, ct, force: true);
             var responseBytes = TightPackSerializer.Serialize(orchestrator.CreateRace(raceParams));
 
-            res.ContentType = "application/octet-stream";
-            res.ContentLength64 = responseBytes.Length;
-            res.OutputStream.Write(responseBytes);
-            res.Close();
+            WriteSealed(200, responseBytes);
         }
         catch (RaceRequestRefusedException ex)
         {
             Logging.Info($"[GameMaster] CreateRace refused: {ex.Message}");
-            var errBytes = Encoding.UTF8.GetBytes(ex.Message);
-            res.StatusCode = 400;
-            res.ContentLength64 = errBytes.Length;
-            res.OutputStream.Write(errBytes);
-            res.Close();
+            WriteSealed(400, Encoding.UTF8.GetBytes(ex.Message));
         }
         catch (Exception ex)
         {
             Logging.Info($"[GameMaster] CreateRace failed: {ex}");
-            var errBytes = Encoding.UTF8.GetBytes(ex.Message);
             res.StatusCode = 500;
-            res.ContentLength64 = errBytes.Length;
-            res.OutputStream.Write(errBytes);
             res.Close();
         }
     }
@@ -399,6 +420,7 @@ static async Task HandleRequestAsync(
 // deserialized at all is answered with HTTP 400 here.
 static async Task HandleWebRtcOfferAsync(
     HttpListenerResponse res,
+    Action<int, byte[]> writeSealed,
     WebRtcServerTransport? webrtcTransport,
     byte[] bodyArray,
     CancellationToken ct
@@ -412,21 +434,21 @@ static async Task HandleWebRtcOfferAsync(
     }
     catch (Exception)
     {
-        WriteWebRtcAnswer(res, 400, Guid.Empty, null, "invalid request");
+        WriteWebRtcAnswer(writeSealed, 400, Guid.Empty, null, "invalid request");
 
         return;
     }
 
     if (webrtcTransport is null)
     {
-        WriteWebRtcAnswer(res, 200, offer.RequestId, null, "webrtc signaling is disabled");
+        WriteWebRtcAnswer(writeSealed, 200, offer.RequestId, null, "webrtc signaling is disabled");
 
         return;
     }
 
     if (offer.JoinToken == Guid.Empty)
     {
-        WriteWebRtcAnswer(res, 200, offer.RequestId, null, "invalid token");
+        WriteWebRtcAnswer(writeSealed, 200, offer.RequestId, null, "invalid token");
 
         return;
     }
@@ -447,7 +469,7 @@ static async Task HandleWebRtcOfferAsync(
             WebRtcOfferStatus.Disabled => (null, "webrtc signaling is disabled"),
             _ => (null, "webrtc unavailable"),
         };
-        WriteWebRtcAnswer(res, 200, offer.RequestId, answer.Sdp, answer.Error);
+        WriteWebRtcAnswer(writeSealed, 200, offer.RequestId, answer.Sdp, answer.Error);
     }
     catch (OperationCanceledException)
     {
@@ -465,7 +487,7 @@ static async Task HandleWebRtcOfferAsync(
 
         try
         {
-            WriteWebRtcAnswer(res, 200, offer.RequestId, null, "webrtc signaling failed");
+            WriteWebRtcAnswer(writeSealed, 200, offer.RequestId, null, "webrtc signaling failed");
         }
         catch (Exception)
         {
@@ -473,20 +495,11 @@ static async Task HandleWebRtcOfferAsync(
     }
 }
 
-static void WriteWebRtcAnswer(HttpListenerResponse res, int statusCode, Guid requestId, string? sdp, string? error)
-{
-    var bytes = TightPackSerializer.Serialize(new S2C_WebRtcAnswer
-    {
-        RequestId = requestId,
-        Sdp = sdp,
-        Error = error
-    });
-    res.StatusCode = statusCode;
-    res.ContentType = "application/octet-stream";
-    res.ContentLength64 = bytes.Length;
-    res.OutputStream.Write(bytes, 0, bytes.Length);
-    res.Close();
-}
+static void WriteWebRtcAnswer(Action<int, byte[]> writeSealed, int statusCode, Guid requestId, string? sdp, string? error)
+    => writeSealed(
+        statusCode,
+        TightPackSerializer.Serialize(new S2C_WebRtcAnswer { RequestId = requestId, Sdp = sdp, Error = error })
+    );
 
 static async Task<byte[]?> ReadBoundedAsync(Stream input, int maxBytes, CancellationToken ct)
 {

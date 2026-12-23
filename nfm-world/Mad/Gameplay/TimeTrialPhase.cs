@@ -456,7 +456,7 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             // An older recording's inputs no longer reproduce, so it cannot stand in as "Your best".
             var currentBest = local is not null
                               && local.TickCount > 0
-                              && (local.Version ?? 0) == SavedTimeTrial.CURRENT_VERSION;
+                              && SavedTimeTrial.IsRanked(local.Version ?? 0);
             _localReplay = currentBest ? local : null;
             _localSelected = _localReplay is not null;
             PublishRows();
@@ -596,7 +596,7 @@ public sealed class TimeTrialPhase : StageSelectionPhase
                     if (_disposed)
                         return;
 
-                    if (replay is null || (replay.Version ?? 0) != SavedTimeTrial.CURRENT_VERSION)
+                    if (replay is null || !SavedTimeTrial.IsRanked(replay.Version ?? 0))
                         throw new InvalidDataException("that replay is not this build's physics version.");
 
                     ghosts.Add(replay);

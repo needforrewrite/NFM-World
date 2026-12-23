@@ -39,6 +39,7 @@ public sealed class ArchiveDbContext(
     public DbSet<Match> Matches => Set<Match>();
     public DbSet<MatchParticipant> MatchParticipants => Set<MatchParticipant>();
     public DbSet<TimeTrial> TimeTrials => Set<TimeTrial>();
+    public DbSet<TimeTrialRun> TimeTrialRuns => Set<TimeTrialRun>();
     public DbSet<ModerationAction> ModerationActions => Set<ModerationAction>();
     public DbSet<ArchiveSettings> Settings => Set<ArchiveSettings>();
     public DbSet<CosmeticDefinition> CosmeticItems => Set<CosmeticDefinition>();
@@ -333,6 +334,14 @@ public sealed class ArchiveDbContext(
                 e.HasIndex(t => new { t.UserId, t.StageKey, t.CarKey }).IsUnique();
                 e.HasIndex(t => new { t.StageKey, t.CarKey, t.TotalTicks });
                 e.HasOne(t => t.User).WithMany(u => u.TimeTrials).OnDelete(DeleteBehavior.Cascade);
+            }
+        );
+
+        model.Entity<TimeTrialRun>(e =>
+            {
+                e.HasIndex(r => r.RunId).IsUnique();
+                e.HasIndex(r => new { r.UserId, r.IssuedAtUnixMs });
+                e.HasOne(r => r.User).WithMany().OnDelete(DeleteBehavior.Cascade);
             }
         );
 
