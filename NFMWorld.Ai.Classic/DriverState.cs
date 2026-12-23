@@ -178,4 +178,24 @@ internal sealed class DriverState
 
     /// <summary>Samples of clean movement since the last stall; recovery attempts are forgotten after a while.</summary>
     public int GoodSamples;
+
+    /// <summary>Original ticks left of the start hold and the start reverse.</summary>
+    public int HoldTicks;
+
+    public int ReverseTicks;
+
+    /// <summary>Gas/coast cycle while rubber-banding.</summary>
+    public int GasTicks;
+
+    public int GasPause;
+    public int ActivePause;
+
+    public fix64 SkipLevel = fix64.One;
+    public bool FollowsRoad = true;
+
+    public int AimAge;
+    public int AimDelay;
+
+    /// <summary>Camp spots already sprung, in order.</summary>
+    public int CampsDone;
 }

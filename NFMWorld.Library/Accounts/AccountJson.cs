@@ -17,6 +17,9 @@ public sealed record AssetUpdateRequest(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsPublic
 );
 
+/// <summary>Body of <c>POST /campaign/complete</c>.</summary>
+public sealed record CampaignCompleteRequest(string Campaign, Guid RunId);
+
 /// <summary>An account as <c>/auth/me</c> and the login reply describe it.</summary>
 public sealed record AccountResponse(
     string Username,
@@ -58,5 +61,6 @@ public sealed record StoredAccount(string Token, string Username, UserRole Role,
 [JsonSerializable(typeof(LoginResponse))]
 [JsonSerializable(typeof(DeviceLoginRequest))]
 [JsonSerializable(typeof(StoredAccount))]
+[JsonSerializable(typeof(CampaignCompleteRequest))]
 [JsonSerializable(typeof(JsonElement))]
 public partial class AccountJsonContext : JsonSerializerContext;

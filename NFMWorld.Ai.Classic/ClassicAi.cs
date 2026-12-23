@@ -86,6 +86,10 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
         if (_originalTick)
         {
             _tickCounter = 0;
+            if (_driver.HoldTicks > 0)
+                _driver.HoldTicks--;
+            if (_driver.ReverseTicks > 0)
+                _driver.ReverseTicks--;
             if (_driver.FixCooldown > 0)
                 _driver.FixCooldown--;
             if (_driver.RampCooldown > 0 && --_driver.RampCooldown == 0)
@@ -202,21 +206,49 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
         _driver.TargetsFix = false;
         _driver.TargetsRamp = false;
 
+        if (Camp(car))
+            return;
+
         var point = _driver.Point;
 
         if (_driver.AttackTicks == 0)
         {
-            point = ChoosePathPoint(car, point);
-            point = HeadForFix(car, point);
-            _driver.Point = point;
-            AimAtPathPoint(car, point);
+            if (Hunting(car))
+            {
+                _driver.Missed = false;
+                point = HuntPoint(car);
+                _driver.Point = point;
+                _driver.AimHeading = HeadingTo(car, Path.X(point), Path.Z(point));
+            }
+            else
+            {
+                point = ChoosePathPoint(car, point);
+                point = HeadForFix(car, point);
+                _driver.Point = point;
+
+                if (AimRefreshDue(car))
+                    AimAtPathPoint(car, point);
+            }
+
+            AvoidPlayer(car);
         }
         else
         {
             ChaseTarget(car);
         }
 
-        control.Up = true;
+        if (_driver.ReverseTicks > 0)
+        {
+            control.Down = true;
+        }
+        else
+        {
+            control.Up = _driver.AttackTicks != 0 || GasCycle();
+        }
+
+        if (_driver.HoldTicks != 0)
+            return;
+
         SteerToAim(car);
         BounceOffWalls(car);
     }
@@ -254,6 +286,9 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
                 _driver.WastingOpened = false;
                 _driver.WastingAirborne = false;
                 _driver.WastingOpeningTicks = 0;
+                _driver.HoldTicks = Settings.HoldStart;
+                _driver.ReverseTicks = Settings.ReverseStart;
+                _driver.CampsDone = 0;
             }
 
             return _path;

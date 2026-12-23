@@ -108,6 +108,7 @@ public static class RadpackTypes
             RadpackTexture => declared == RadpackType.Texture,
             RadpackLua => declared == RadpackType.LuaScript,
             RadpackGamemode => declared == RadpackType.GamemodePackage,
+            RadpackAiPlugin => declared == RadpackType.AiPackage,
             _ => false
         };
 
@@ -119,6 +120,8 @@ public static class RadpackTypes
     {
         if (asset is RadpackGamemode { Assembly: var assembly } && !IsManagedAssembly(assembly))
             throw new InvalidDataException("The gamemode package does not contain a .NET assembly");
+        if (asset is RadpackAiPlugin { Assembly: var ai } && !IsManagedAssembly(ai))
+            throw new InvalidDataException("The AI package does not contain a .NET assembly");
     }
 
     /// <summary>Checks the DOS/PE signature without loading or executing anything.</summary>
@@ -146,6 +149,7 @@ public static class RadpackTypes
 // Appended: older payload tags keep their numbers so existing packages stay readable.
 [TightPackUnion(4, typeof(RadpackGamemode))]
 [TightPackUnion(5, typeof(RadpackTrackWithMusic))]
+[TightPackUnion(6, typeof(RadpackAiPlugin))]
 public abstract partial class RadpackAsset
 {
     [TightPackOrder(0)] public required RadpackMetadata Metadata { get; set; }
@@ -221,6 +225,13 @@ public partial class RadpackGamemode : RadpackAsset
     [TightPackOrder(1)] public required byte[] Assembly;
 }
 
+/// <summary>An AI package, loaded through the plugin sandbox like an <c>ai.dll</c>.</summary>
+[TightPackable(GenerateType.VersionTolerant)]
+public partial class RadpackAiPlugin : RadpackAsset
+{
+    [TightPackOrder(1)] public required byte[] Assembly;
+}
+
 public enum RadTextureFormat : byte
 {
     Png,
@@ -241,5 +252,6 @@ public enum RadpackType : byte
     Wheel,
     LuaScript,
     GamemodePackage,
-    Max = GamemodePackage
+    AiPackage,
+    Max = AiPackage
 }

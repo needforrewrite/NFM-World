@@ -3,6 +3,9 @@ using NFMWorld.PluginSystem;
 
 namespace NFMWorldLibrary.Gamemodes;
 
+/// <summary>Which AI drives a bot: a shipped id or <c>archive/&lt;sha256&gt;</c>, and its settings.</summary>
+public sealed record AiSpec(string Id, Dictionary<string, string> Parameters);
+
 /// <summary>
 /// The information for <see cref="ClientSidePlayer"/> in the client gamemode.
 /// </summary>
@@ -40,6 +43,9 @@ public partial class ClientSidePlayerInfo
     /// </summary>
     [PluginVisible]
     public Guid OwnerId { get; init; }
+
+    /// <summary>Overrides the AI the gamemode would attach to this bot.</summary>
+    public AiSpec? Ai { get; init; }
 
     public int AccountId { get; init; }
 

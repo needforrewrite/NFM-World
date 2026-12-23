@@ -54,6 +54,7 @@ Set through the `Archive__*` environment variables (double underscore nests).
 | `Archive__DiscordTimeTrialWebhookUrl`                                     | Channel webhook that receives one message when a new time trial is recorded (a faster replacement counts, a slower retry that keeps the old time does not); empty disables it. Set it to the `Archive__DiscordWebhookUrl` value to post both to one channel |
 | `Archive__PublicSiteUrl`                                                  | Origin the website pages are served from, used for the announcement's link; defaults to `Archive__PublicBaseUrl` |
 | `Archive__KofiVerificationToken`                                          | Verification token from Ko-fi's webhook settings; empty disables `POST /kofi`. Treat it as a secret |
+| `Archive__CampaignCooldown`                                               | Minimum gap per account between rewarded completions of one campaign (default `01:00:00`) |
 | `Archive__DropChance` / `DropCooldown` / `DropDailyLimit`                 | Match drops: chance per eligible win (default `0.5`), minimum gap per account (`00:30:00`), most per 24 hours (`5`) |
 | `Archive__ReadOnly`                                                       | Disables registration and uploads                                                 |
 | `Archive__DeletionGracePeriod`                                           | Grace between a deletion request and the sweep, `DD.HH:MM:SS` or days (default 30 days) |

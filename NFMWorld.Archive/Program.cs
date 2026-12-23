@@ -242,6 +242,7 @@ ArchiveAssetChanges.MapEndpoint(app);
 app.MapRaceAssetEndpoints();
 app.MapSavedAssetEndpoints();
 app.MapInventoryEndpoints();
+app.MapCampaignEndpoints();
 app.MapKofiEndpoints();
 app.MapMethods("/browse/thumbnails/{id:int}/{hash}/{revision:int}.webp", ["GET", "HEAD"], AssetThumbnails.ServeAsync);
 app.MapGet(

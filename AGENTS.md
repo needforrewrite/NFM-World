@@ -671,6 +671,18 @@ from `PhysicsController.GameTick`. Two ship:
 
 ---
 
+### AI parameters and archive AIs
+
+- A plugin declares settings with `[assembly: AiParameter(name)]` and reads `PluginAi.Parameters`. A roster entry
+  picks the AI and settings with `ClientSidePlayerInfo.Ai` (`AiSpec`); `AttachBot` honours it over the gamemode's id.
+- `ClassicSettings` holds the original `Control.java` stage/car flags; defaults are the free-play driver. Stage
+  node-index route rewrites were not ported.
+- Campaign stages use `ai(id)`, `aiparam(key,value)`, `carai(car,id)` and `carparam(car,key,value)`.
+- An AI id `archive/<sha256>` is a `RadpackType.AiPackage` (website upload of `.dll` or `.radpack`, sandboxed on
+  load). `CampaignPhase` downloads it before the race.
+
+---
+
 ## Car damage visuals
 
 - `MeshDamage` (`nfm-world/Mad/Renderer/Renderable/Mesh/Utils/`) deforms a car's mesh on collision events and
@@ -708,8 +720,12 @@ ghosts. Every value from a file or the network goes through `CarCosmetics.Normal
   archive (`NFMWorld.Archive/Inventory/`, `/admin/cosmetics`; settings in `ops/README.md`). The lobby restricts
   every identity against `/inventory/account/{id}` before relaying it, so never relay what a client sent.
   Drops are multiplayer only; every `GM_HMAC_KEYS` id is trusted for them unless `LOBBY_DROP_KEY_IDS` narrows it.
-  A wheel is wearable only once an admin creates an item for it. No trading. Campaign rewards have rules but
-  no trigger until campaigns exist.
+  A wheel is wearable only once an admin creates an item for it. No trading.
+- **Campaigns** (NFM1/NFM2) are `NFMWorld.Library/data/campaigns/*.txt`, parsed by `Campaigns/CampaignDefinition`
+  (same directive format as stages). `CampaignLineup` ports the original `sortcars`: weighted random picks bounded
+  by the furthest unlocked stage, with boss and guarantees from the stage raced. Progress is
+  `data/cfg/campaign.json`. A completed run is queued and posted to `POST /campaign/complete`, which applies
+  `CampaignRewards` with a per-campaign cooldown; it is unverified until anticheat exists.
 
 - **Finishes** — per paint slot gradient, pattern and coat (shiny, flake), evaluated in `Poly.fx` from
   model-space position (`Mesh.Cosmetics`); no UVs. `FinishPattern` values are the shader's numbers: append

@@ -25,8 +25,10 @@ public sealed partial class ClassicAi
         ChooseLandingHabits(car);
         ChooseWhomToAttack(car);
         ChooseWhetherToFix(car);
+        ChooseRoadFollowing(car);
+        ChooseGasPause(car);
 
-        _driver.SteerTolerance = (fix64)4;
+        _driver.SteerTolerance = Settings.SteerTolerance;
         _driver.TicksSinceRethink = 0;
         _driver.RethinkAfter = (int)FixedMath.Floor((fix64)20 * Sim());
     }
@@ -95,7 +97,7 @@ public sealed partial class ClassicAi
                 : point;
         }
 
-        point = TakeOrAvoidRamps(car, point);
+        point = TakeOrAvoidRamps(car, CutToNextFeature(point));
         if (!WastingMode)
             point = ClampToCheckpoint(car, point);
 
@@ -224,6 +226,12 @@ public sealed partial class ClassicAi
 
         if (_driver.RampChoice == Ramps.Avoid && path.Typ(point) == TrackPath.Ramp)
             point = normal ? path.AdvanceNormal(point, 1) : path.Advance(point, 1);
+
+        // Lines up a point early so the ramp is taken square.
+        if (Settings.Ramps == RampStyle.Approach
+            && point != _driver.PathIndex
+            && path.Typ(path.Advance(point, 1)) == TrackPath.Ramp)
+            point = path.Advance(point, -1);
 
         return point;
     }
@@ -561,6 +569,14 @@ public sealed partial class ClassicAi
             _driver.RampChoice = Ramps.Either;
         if (mad.Power < (fix64)60)
             _driver.RampChoice = Ramps.Take;
+
+        _driver.RampChoice = Settings.Ramps switch
+        {
+            RampStyle.Avoid => Ramps.Avoid,
+            RampStyle.Either or RampStyle.Approach => Ramps.Either,
+            RampStyle.Take => Ramps.Take,
+            _ => _driver.RampChoice
+        };
     }
 
     private void ChooseTurnStyle()
@@ -572,9 +588,10 @@ public sealed partial class ClassicAi
             return;
         }
 
-        _driver.GasInTurns = false;
+        _driver.GasInTurns = Settings.GasInTurns == Choice.On;
         _driver.SharpTurn = (int)FixedMath.Floor(Sim() * (fix64)4);
         _driver.TurnStyleTicks = 5;
+        _driver.SharpTurn = Settings.TurnStyle ?? _driver.SharpTurn;
 
         if (_driver.AttackTicks != 0)
             _driver.SharpTurn = SharpTurn.Handbrake;
@@ -586,12 +603,12 @@ public sealed partial class ClassicAi
         var margin = (int)FixedMath.Floor(((fix64)98 - power) * (fix64)0.5f * ((Sim() * (fix64)0.5f) + (fix64)0.5f));
         _driver.LandingMargin = Math.Min(20, margin);
 
-        _driver.LandingSloppiness = (Sim() / (fix64)2) - (fix64)0.25f;
+        _driver.LandingSloppiness = (Sim() / (fix64)2) - (fix64)0.25f + Settings.LandingSloppiness;
 
         if (power > (fix64)50)
         {
             if (car.TotalCheckpoint < RivalCar(car).TotalCheckpoint)
-                _driver.LandingMargin *= 2;
+                _driver.LandingMargin *= Settings.LandingMargin;
             else
                 _driver.LandingSloppiness = fix64.Zero;
         }
@@ -612,6 +629,9 @@ public sealed partial class ClassicAi
 
         var caution = (car.CarPhysics.Power - (fix64)38) / (fix64)50 - (Sim() * (fix64)0.5f);
         _driver.StuntCaution = car.CarPhysics.Power < (fix64)60 ? (fix64)(-1) : caution;
+
+        if (Settings.StuntCautionMax is { } max)
+            _driver.StuntCaution = FixedMath.Min(_driver.StuntCaution, max);
     }
 
     private void ChooseLandingHabits(BackendCar car)
@@ -621,6 +641,11 @@ public sealed partial class ClassicAi
         _driver.LandsPerfectly = !(Sim() > (fix64)mad.DamagePoints / (fix64)mad.Stat.Maxmag);
         if ((fix64)100 * mad.DamagePoints / (fix64)mad.Stat.Maxmag > (fix64)60)
             _driver.LandsPerfectly = true;
+
+        if (Settings.BounceLanding != Choice.Auto)
+            _driver.GroundByWheels = Settings.BounceLanding == Choice.On;
+        if (Settings.PerfectLanding != Choice.Auto)
+            _driver.LandsPerfectly = Settings.PerfectLanding == Choice.On;
     }
 
     /// <summary>Decides whether to detour to a fix hoop, by how damaged the car is.</summary>
@@ -638,9 +663,9 @@ public sealed partial class ClassicAi
             return;
 
         var damage = (fix64)100 * mad.DamagePoints / (fix64)mad.Stat.Maxmag;
-        if (damage > (fix64)50)
+        if (damage > Settings.RepairAt)
             _driver.Fixing = Fix.OnTheWay;
-        if (damage > (fix64)80)
+        if (damage > Settings.RepairUrgentAt)
             _driver.Fixing = Fix.Nearest;
     }
 
@@ -690,7 +715,7 @@ public sealed partial class ClassicAi
 
     private void ConsiderAttacking(BackendCar car, BackendCar other)
     {
-        if (_driver.AttackTicks != 0)
+        if (_driver.AttackTicks != 0 || !Settings.Attack)
             return;
 
         // Only the player is fair game in a normal race: the original zeroes the chance for
@@ -714,26 +739,38 @@ public sealed partial class ClassicAi
         var headingToOther = Normalize((fix64)HeadingTo(car, other.Position.X, other.Position.Z));
         var angleOff = FixedMath.Abs(Normalize(heading - headingToOther));
 
-        var attackRange = (fix64)2000 * (FixedMath.Abs(other.TotalCheckpoint - car.TotalCheckpoint) + 1);
-        var sight = (fix64)85 + ((fix64)15 * (FixedMath.Abs(other.TotalCheckpoint - car.TotalCheckpoint) + 1));
+        var attackRange = FixedMath.Max(
+            Settings.AttackMinRange,
+            Settings.AttackRange * (FixedMath.Abs(other.TotalCheckpoint - car.TotalCheckpoint) + 1)
+        );
+        var sight = Settings.AttackSight + ((fix64)15 * (FixedMath.Abs(other.TotalCheckpoint - car.TotalCheckpoint) + 1));
+        var hunting = Hunting(car);
 
         if (angleOff >= sight
             || DistanceSquared10(car.Position.X, car.Position.Z, other.Position.X, other.Position.Z) >= attackRange
-            || !_driver.Afta
-            || car.CarPhysics.Power <= PowerNeededToAttack)
+            || !_driver.Afta && !hunting
+            || car.CarPhysics.Power <= Settings.AttackPower)
             return;
+
+        // A hunter has come the wrong way round for exactly this.
+        if (hunting)
+        {
+            StartAttack(car, other);
+
+            return;
+        }
 
         var closeness = (fix64)35 - (FixedMath.Abs(other.TotalCheckpoint - car.TotalCheckpoint) * (fix64)10);
         if (closeness < fix64.One)
             closeness = fix64.One;
 
-        var chance = ((Rank(car) + 1) * ((fix64)7 - Rank(other))) / closeness;
+        var chance = ((Rank(car) + 1) * ((fix64)7 - Rank(other))) / closeness * Settings.AttackScale;
 
         // A bot only bothers while it is behind: ahead of the player it just races.
         if (Rank(RivalCar(car)) < Rank(car))
             chance = fix64.Zero;
-        if (chance > (fix64)0.7f)
-            chance = (fix64)0.7f;
+        if (chance > Settings.AttackMaxChance)
+            chance = Settings.AttackMaxChance;
 
         if (Sim() < chance)
             StartAttack(car, other);
@@ -751,19 +788,15 @@ public sealed partial class ClassicAi
         return path.ForwardDistance(_driver.PathIndex, checkpoint) <= 3;
     }
 
-    // The original raises the bar on some stages and for some car types; without either,
-    // the baseline is the whole rule.
-    private static readonly fix64 PowerNeededToAttack = (fix64)60;
-
     private void StartAttack(BackendCar car, BackendCar other)
     {
         _driver.AttackTicks = WastingMode
             ? 120
             : 40 * (Math.Abs(other.TotalCheckpoint - car.TotalCheckpoint) + 1);
-        if (_driver.AttackTicks > 500)
-            _driver.AttackTicks = 500;
+        if (_driver.AttackTicks > Settings.AttackMaxTicks)
+            _driver.AttackTicks = Settings.AttackMaxTicks;
 
-        _driver.LeadAhead = Sim();
+        _driver.LeadAhead = Sim() * Settings.AttackLeadMax;
         _driver.AttackedCar = other.CarPhysics.Im;
         _driver.SharpTurn = (int)FixedMath.Floor(fix64.One + (Sim() * (fix64)2));
         if (_driver.SharpTurn == SharpTurn.LiftGas)

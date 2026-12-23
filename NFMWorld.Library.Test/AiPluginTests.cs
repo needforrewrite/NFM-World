@@ -13,6 +13,7 @@ using NFMWorldLibrary.FixedMath;
 using TightPack;
 using f64Vector3 = FixedMathSharp.Vector3d;
 
+using NFMWorldLibrary.Campaigns;
 namespace NFMWorld.Library.Test;
 
 [TestClass]
@@ -59,6 +60,123 @@ public class AiPluginTests
 
         Assert.IsNotNull(plugin);
         Assert.AreEqual("Classic", plugin.Name);
+    }
+
+    [TestMethod]
+    public void Classic_Parameters_ReachTheDriverThroughTheSandbox()
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        var carName = $"sandbox-test/{Guid.NewGuid():N}";
+        BackendGameSparker.dynamic_models.Add(
+            carName,
+            (0, new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], carName))
+        );
+        BaseClientGamemode? gamemode = null;
+
+        try
+        {
+            var parameters = new Dictionary<string, string>
+            {
+                ["reverseStart"] = "1000", ["rubberBand"] = "1.5", ["aimLag"] = "4", ["roadFollow"] = "0.5",
+                ["hunt"] = "behind", ["camp"] = "99,0,0,0,0,10", ["ramps"] = "approach", ["stunts"] = "flips"
+            };
+            gamemode = new DrivingGamemode(new StraightStage(), carName, ai: new AiSpec("classic", parameters));
+            gamemode.Begin();
+            var car = gamemode.Players[1].Car!;
+            var start = car.Position.Z;
+
+            for (var i = 0; i < 200; i++)
+                gamemode.GameTick();
+
+            Assert.IsTrue(car.Position.Z < start, $"reverseStart did not back the bot off (z {start} -> {car.Position.Z})");
+        }
+        finally
+        {
+            BackendGameSparker.dynamic_models.Remove(carName);
+            gamemode?.End();
+        }
+    }
+
+    [TestMethod]
+    public void Classic_HuntAlways_DrivesTheLoopBackwards()
+    {
+        // The first gate is up +Z; the route taken backwards leaves the start along +X.
+        var forwards = DriveLoop([], 250);
+        var backwards = DriveLoop(new Dictionary<string, string> { ["hunt"] = "always", ["attack"] = "off" }, 250);
+
+        Assert.IsTrue(forwards.Z > (FixedMathSharp.Fixed64)2000, $"forwards bot stayed at {forwards}");
+        Assert.IsTrue(backwards.X > (FixedMathSharp.Fixed64)2000 && backwards.X > backwards.Z, $"hunter went to {backwards}");
+    }
+
+    [TestMethod]
+    public void Classic_Camp_WaitsAtTheSpot()
+    {
+        var camp = new Dictionary<string, string> { ["camp"] = "0,6000,0,30000,30000,100" };
+        var earlier = DriveLoop(camp, 900);
+        var later = DriveLoop(camp, 1200);
+
+        foreach (var position in new[] { earlier, later })
+        {
+            var dx = (double)position.X - 6000;
+            var dz = (double)position.Z;
+            Assert.IsTrue(Math.Sqrt(dx * dx + dz * dz) < 3000, $"camper is at {position}");
+        }
+    }
+
+    private static f64Vector3 DriveLoop(Dictionary<string, string> parameters, int ticks)
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        var carName = $"sandbox-test/{Guid.NewGuid():N}";
+        BackendGameSparker.dynamic_models.Add(
+            carName,
+            (0, new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], carName))
+        );
+        BaseClientGamemode? gamemode = null;
+
+        try
+        {
+            gamemode = new DrivingGamemode(new LoopStage(), carName, ai: new AiSpec("classic", parameters));
+            gamemode.Begin();
+
+            for (var i = 0; i < ticks; i++)
+                gamemode.GameTick();
+
+            return gamemode.Players[1].Car!.Position;
+        }
+        finally
+        {
+            BackendGameSparker.dynamic_models.Remove(carName);
+            gamemode?.End();
+        }
+    }
+
+    [TestMethod]
+    public void Campaigns_OnlySetParametersTheClassicAiDeclares()
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        var plugin = Load("classic")!;
+
+        try
+        {
+            var declared = plugin.Parameters.ToDictionary(p => p.Name, p => p.Values);
+
+            foreach (var id in new[] { "nfm1", "nfm2" })
+            {
+                var campaign = CampaignDefinition.Load(id);
+
+                foreach (var stage in campaign.Stages)
+                foreach (var car in campaign.Roster)
+                foreach (var (key, value) in stage.Drivers.For(car).Parameters)
+                {
+                    Assert.IsTrue(declared.TryGetValue(key, out var values), $"{stage.Stage}: unknown {key}");
+                    Assert.IsTrue(values.Length == 0 || values.Split('|').Contains(value), $"{stage.Stage}: {key}={value}");
+                }
+            }
+        }
+        finally
+        {
+            plugin.Unload();
+        }
     }
 
     [TestMethod]
@@ -1663,10 +1781,10 @@ public class AiPluginTests
     {
         private readonly PhysicsController _physics;
 
-        public DrivingGamemode(BackendStage stage, string carName, int bots = 1) : base(
+        public DrivingGamemode(BackendStage stage, string carName, int bots = 1, AiSpec? ai = null) : base(
             new ClientGamemodeParameters
             {
-                Players = BuildPlayers(carName, bots)
+                Players = BuildPlayers(carName, bots, ai)
             },
             new StubContext(initialStage: stage)
         )
@@ -1676,7 +1794,7 @@ public class AiPluginTests
 
         public override string GamemodeId => "test/drive";
 
-        private static ClientSidePlayerInfo[] BuildPlayers(string carName, int bots)
+        private static ClientSidePlayerInfo[] BuildPlayers(string carName, int bots, AiSpec? ai)
         {
             var players = new List<ClientSidePlayerInfo>
             {
@@ -1688,7 +1806,8 @@ public class AiPluginTests
                 players.Add(
                     new ClientSidePlayerInfo
                     {
-                        PlayerName = $"Classic{i + 1}", CarName = carName, Color = default, IsBot = true, IsClientPlayer = false
+                        PlayerName = $"Classic{i + 1}", CarName = carName, Color = default, IsBot = true, IsClientPlayer = false,
+                        Ai = ai
                     }
                 );
             }

@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using NFMWorldLibrary.Radpack;
 using TightPack;
 using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
@@ -410,18 +411,30 @@ public abstract class BaseClientGamemode : IGamemode
     [PluginVisible]
     protected PluginAi? AttachBot(string aiId, ClientSidePlayer player)
     {
-        var plugin = AiPlugin.Load(aiId, PluginPaths.For("ais", aiId, "ai.dll"));
+        aiId = player.Info.Ai?.Id ?? aiId;
+        var (plugin, instances) = _bots.Find(bot => bot.Plugin.Id == aiId);
 
         if (plugin is null)
         {
-            Logging.Warning($"No AI plugin at data/ais/{aiId}/ai.dll; '{player.Info.PlayerName}' will not be driven.");
+            // An archive AI is its own package; the race host downloads it beforehand.
+            plugin = RadpackReader.IsArchiveId(aiId)
+                ? AiPlugin.Load(aiId, PluginPaths.For("ais", aiId, "ai.dll"), aiId)
+                : AiPlugin.Load(aiId, PluginPaths.For("ais", aiId, "ai.dll"));
 
-            return null;
+            if (plugin is null)
+            {
+                Logging.Warning($"No AI plugin '{aiId}'; '{player.Info.PlayerName}' will not be driven.");
+
+                return null;
+            }
+
+            instances = [];
+            _bots.Add((plugin, instances));
         }
 
         var instance = plugin.Create(player, this);
         player.Bot = instance;
-        _bots.Add((plugin, [instance]));
+        instances.Add(instance);
 
         return instance;
     }

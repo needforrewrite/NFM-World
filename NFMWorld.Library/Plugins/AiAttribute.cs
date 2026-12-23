@@ -15,3 +15,16 @@ public class AiAttribute : Attribute
     public required string Name { get; set; }
     public string Description { get; set; } = "";
 }
+
+/// <summary>A setting an AI reads from <c>PluginAi.Parameters</c>.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
+[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)]
+[PluginVisible(Visible.IncludingAllMembersOfType)]
+public class AiParameterAttribute(string name) : Attribute
+{
+    public string Name { get; } = name;
+    public string Description { get; set; } = "";
+
+    /// <summary>The accepted values separated by '|', or empty for free input.</summary>
+    public string Values { get; set; } = "";
+}

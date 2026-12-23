@@ -45,6 +45,7 @@ public static class AssetKinds
             StagePiece => RadpackType.TrackPiece,
             Wheel => RadpackType.Wheel,
             Texture => RadpackType.Texture,
+            Ai => RadpackType.AiPackage,
             _ => null
         };
 
@@ -57,13 +58,14 @@ public static class AssetKinds
             RadpackType.TrackPiece => StagePiece,
             RadpackType.Wheel => Wheel,
             RadpackType.Texture => Texture,
+            RadpackType.AiPackage => Ai,
             _ => null
         };
 
-    /// <summary>Whether the kind names a data asset (a model or stage) rather than code or a replay.</summary>
+    /// <summary>Whether the kind has a radpack form. AI code only ever runs inside the plugin sandbox.</summary>
     public static bool IsDataAsset(byte assetType) => ToRadpackType(assetType) is not null;
 
-    /// <summary>Whether the kind may be published at all. Executable and replay payloads may not.</summary>
+    /// <summary>Whether the kind may be published at all.</summary>
     public static bool IsPublishable(byte assetType) => IsDataAsset(assetType);
 
     /// <summary>Whether a legacy <c>.rad</c> file may claim this kind.</summary>

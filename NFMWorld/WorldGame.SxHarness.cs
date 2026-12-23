@@ -69,6 +69,7 @@ public partial class WorldGame
             "stage-editor" => new StageEditorPhase(game._device),
             "model-editor" => new ModelEditorPhase(game._device),
             "garage" => new FixturePhase(GarageFixture),
+            "campaign" => new FixturePhase(CampaignFixture),
             "stage-select" => new FixturePhase(StageSelectFixture),
             "stage-select-preview" => new FixturePhase(StageSelectPreviewFixture),
             "stage-select-local" => new FixturePhase(StageSelectLocalFixture),
@@ -525,6 +526,24 @@ public partial class WorldGame
     }
 
     /// <summary>Mounts a menu tree with no gameplay behind it, for layout captures.</summary>
+    private static Node CampaignFixture()
+    {
+        var state = new CampaignState();
+        state.Title.Value = "NFM 2";
+        state.Stages.Value = Enumerable.Range(1, 17)
+            .Select(i => new CampaignStageRow("stage" + i, i, "Fixture Stage " + i, i <= 9, i <= 8))
+            .ToArray();
+        state.Selected.Value = "stage8";
+        state.Opponents.Value = 6;
+        state.CarName.Value = "Tornado Shark";
+        state.Unlocks.Value = "High Rider";
+
+        return CampaignView.Build(
+            state,
+            new CampaignView.Actions(id => state.Selected.Value = id, static _ => { })
+        );
+    }
+
     private sealed class FixturePhase(Func<Node?> build) : NFMWorld.Gameplay.BasePhase
     {
         public override Node? BuildUi() => build();
@@ -576,6 +595,7 @@ public partial class WorldGame
                         Account: account.Show,
                         Multiplayer: static () => { },
                         MyContent: static () => { },
+                        Campaign: static _ => { },
                         CheckForUpdates: updateFixture ? OfferUpdate : null
                     ),
                     new NFMWorld.DriverInterface.UI.Image

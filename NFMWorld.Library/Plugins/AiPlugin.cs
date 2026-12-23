@@ -3,6 +3,7 @@ using System.Reflection;
 using NFMWorldLibrary.Backend.AI;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
+using NFMWorldLibrary.Radpack;
 
 namespace NFMWorldLibrary.Plugins;
 
@@ -38,6 +39,9 @@ public sealed class AiPlugin
 
     public Assembly Assembly => _assembly.Assembly;
 
+    /// <summary>The settings the AI declares with <see cref="AiParameterAttribute"/>.</summary>
+    public IEnumerable<AiParameterAttribute> Parameters => Assembly.GetCustomAttributes<AiParameterAttribute>();
+
     public bool IsAlive => _assembly.IsAlive;
 
     /// <summary>
@@ -45,9 +49,9 @@ public sealed class AiPlugin
     /// if there is no assembly there or it is not marked <c>[assembly: Ai]</c>.
     /// </summary>
     [RequiresUnreferencedCode("Loads an assembly into a collectible context.")]
-    public static AiPlugin? Load(string id, string path)
+    public static AiPlugin? Load(string id, string path, string? packagePath = null)
     {
-        var assembly = PluginAssembly.Load(id, path);
+        var assembly = PluginAssembly.Load(id, path, packagePath, RadpackType.AiPackage);
 
         if (assembly is null)
             return null;
@@ -64,7 +68,14 @@ public sealed class AiPlugin
 
     /// <summary>Creates an AI instance driving <paramref name="player"/>.</summary>
     public PluginAi Create(ClientSidePlayer player, BaseClientGamemode gamemode)
-        => (PluginAi)_constructor.Invoke([player, Id, gamemode]);
+    {
+        var ai = (PluginAi)_constructor.Invoke([player, Id, gamemode]);
+
+        if (player.Info.Ai is { } spec)
+            ai.Parameters = spec.Parameters;
+
+        return ai;
+    }
 
     /// <summary>
     /// Detaches this plugin and asks its load context to unload. The instances it created

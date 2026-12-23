@@ -80,6 +80,9 @@ public sealed class ArchiveOptions
     /// <summary>Most drops one account receives in 24 hours.</summary>
     public int DropDailyLimit { get; set; } = 5;
 
+    /// <summary>Minimum gap between rewarded completions of one campaign by one account.</summary>
+    public TimeSpan CampaignCooldown { get; set; } = TimeSpan.FromHours(1);
+
     /// <summary>Cookie/session lifetime.</summary>
     public TimeSpan SessionLifetime { get; set; } = TimeSpan.FromDays(28);
 

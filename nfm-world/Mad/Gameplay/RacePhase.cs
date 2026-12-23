@@ -362,6 +362,11 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     /// </summary>
     public event EventHandler? Exited;
 
+    /// <summary>Raised once per run when the local player wins a scored race.</summary>
+    public event Action? ClientWon;
+
+    private bool _clientWonRaised;
+
     /// <summary>
     /// Whether gameplay is paused and the pause menu is visible.
     /// </summary>
@@ -404,6 +409,15 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             lost: defeated || gm.HudState.ClientLost
         );
         _finish.ContinueSpectating.Value = defeated && _host is NetworkRaceHost;
+
+        if (!gm.HudState.Finished)
+            _clientWonRaised = false;
+        else if (!_clientWonRaised && UsesStandardRaceCompletion && !defeated && gm.HudState.ClientWon)
+        {
+            _clientWonRaised = true;
+            ClientWon?.Invoke();
+        }
+
         UpdateHudPresentation(gm);
         UiState.Race.PresentationRevision.Value++;
     }

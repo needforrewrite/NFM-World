@@ -1,3 +1,4 @@
+using System.Buffers;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Data;
@@ -24,9 +25,9 @@ public sealed class UploadModel(
     public string? Message { get; private set; }
     public int MaxUploadBytes { get; private set; }
 
-    /// <summary>The kinds the publish form offers. Code and replays are not published here.</summary>
+    /// <summary>The kinds the publish form offers. Replays are not published here.</summary>
     public IReadOnlyList<string> PublishableTypes { get; } =
-        ["Car", "Stage", "StagePiece", "Wheel", "Texture"];
+        ["Car", "Stage", "StagePiece", "Wheel", "Texture", "Ai"];
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -86,20 +87,29 @@ public sealed class UploadModel(
             return Page();
         }
 
-        if (AssetUpload.CheckClaim(kind, File.FileName) is { } claimError)
+        var fileName = File.FileName;
+        var packAi = kind == AssetKinds.Ai
+                     && string.Equals(Path.GetExtension(fileName), ".dll", StringComparison.OrdinalIgnoreCase);
+
+        if (packAi)
+            fileName = Path.ChangeExtension(fileName, ".radpack");
+
+        if (AssetUpload.CheckClaim(kind, fileName) is { } claimError)
         {
             Error = claimError;
 
             return Page();
         }
 
-        await using var source = File.OpenReadStream();
+        await using var source = packAi
+            ? await PackAiAsync(File, name, description, HttpContext.RequestAborted)
+            : File.OpenReadStream();
         var stored = await AssetUpload.StoreAndValidateAsync(
             storage,
             validator,
             Db,
             source,
-            File.FileName,
+            fileName,
             kind,
             MaxUploadBytes,
             HttpContext.RequestAborted
@@ -165,5 +175,29 @@ public sealed class UploadModel(
             : $"Uploaded and verified. Content hash: {stored.Hash}";
 
         return Page();
+    }
+
+    /// <summary>Wraps a built AI assembly; the fixed date keeps one assembly at one content hash.</summary>
+    private static async Task<Stream> PackAiAsync(IFormFile file, string name, string? description, CancellationToken ct)
+    {
+        using var assembly = new MemoryStream();
+        await file.CopyToAsync(assembly, ct);
+        var package = new ArrayBufferWriter<byte>();
+        RadpackSerializer.Serialize(
+            new RadpackAiPlugin
+            {
+                Metadata = new RadpackMetadata
+                {
+                    Name = name,
+                    Description = description,
+                    CreationDate = DateTimeOffset.UnixEpoch,
+                    Type = RadpackType.AiPackage
+                },
+                Assembly = assembly.ToArray()
+            },
+            package
+        );
+
+        return new MemoryStream(package.WrittenSpan.ToArray(), writable: false);
     }
 }

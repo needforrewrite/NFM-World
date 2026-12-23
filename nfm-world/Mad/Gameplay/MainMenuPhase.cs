@@ -112,6 +112,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
                         Account: _account.Open,
                         Multiplayer: OnMultiplayerClicked,
                         MyContent: OpenMyContent,
+                        Campaign: OpenCampaign,
                         CheckForUpdates: GameSparker.CheckForDesktopUpdates,
                         DownloadGame: () => GameSparker.AccountManager.OpenDownloadPage()
                     ),
@@ -451,6 +452,19 @@ public class MainMenuPhase : BaseStageRenderingPhase
         _garage = null;
         _garageEntryCar = null;
         UiState.MainMenu.GarageOpen.Value = false;
+    }
+
+    private static void OpenCampaign(string id)
+    {
+        try
+        {
+            GameSparker.PushPhase(new CampaignPhase(id));
+        }
+        catch (Exception ex)
+        {
+            Logging.Error($"Could not open the campaign: {ex}");
+            GameSparker.MessageWindow.ShowMessage("Campaign unavailable", ex.Message);
+        }
     }
 
     private void OnTTClicked()

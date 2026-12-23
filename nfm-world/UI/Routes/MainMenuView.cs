@@ -45,6 +45,7 @@ public static class MainMenuView
         Action Account,
         Action Multiplayer,
         Action MyContent,
+        Action<string> Campaign,
         Action? CheckForUpdates = null,
         Action? DownloadGame = null
     );
@@ -443,8 +444,8 @@ public static class MainMenuView
     private static MenuPage BuildSpMenu(Actions actions) => new(
         "SINGLEPLAYER",
         [
-            new("NFM1", "Play the original NFM1 singleplayer campaign.", () => actions.Unavailable("playNfm1"), enabled: false),
-            new("NFM2", "Play the original NFM2 singleplayer campaign.", () => actions.Unavailable("playNfm2"), enabled: false),
+            new("NFM1", "Play the original NFM1 singleplayer campaign.", () => actions.Campaign("nfm1")),
+            new("NFM2", "Play the original NFM2 singleplayer campaign.", () => actions.Campaign("nfm2")),
             new(
                 "COMMUNITY",
                 "Play custom experiences crafted by the community.",
