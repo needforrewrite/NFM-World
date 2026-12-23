@@ -70,7 +70,7 @@ jobs:
           - rid: osx-x64
             runner: macos-15-intel
           - rid: osx-arm64
-            runner: macos-15
+            runner: macos-26
     steps:
       - uses: actions/checkout@v4
         with:
