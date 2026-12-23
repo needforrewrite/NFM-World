@@ -179,9 +179,9 @@ public static partial class Program
     /// <param name="hash">The asset's SHA-256; empty boots the game.</param>
     /// <param name="archiveUrl">An archive host to fetch from, or null for the baked endpoint.</param>
     [JSExport]
-    public static void SetPreview(string? mode, string? hash, string? archiveUrl, string? replayId = null)
+    public static void SetPreview(string? mode, string? hash, string? archiveUrl, string? replayId = null, string? item = null)
     {
-        _preview = NFMWorld.Gameplay.ArchivePreviewRequest.Parse(mode, hash, archiveUrl, replayId);
+        _preview = NFMWorld.Gameplay.ArchivePreviewRequest.Parse(mode, hash, archiveUrl, replayId, item);
         if (_preview is not null)
             _preview = _preview with { Thumbnail = _thumbnailMode };
     }
@@ -193,12 +193,18 @@ public static partial class Program
     /// booted the full game rather than a preview, in both cases because there is nothing to swap.
     /// </summary>
     [JSExport]
-    public static void SetPreviewAsset(string? mode, string? hash, string? archiveUrl, string? replayId = null)
+    public static void SetPreviewAsset(
+        string? mode,
+        string? hash,
+        string? archiveUrl,
+        string? replayId = null,
+        string? item = null
+    )
     {
         if (_game is null || _preview is null)
 
             return;
-        if (NFMWorld.Gameplay.ArchivePreviewRequest.Parse(mode, hash, archiveUrl, replayId) is { } request)
+        if (NFMWorld.Gameplay.ArchivePreviewRequest.Parse(mode, hash, archiveUrl, replayId, item) is { } request)
             _nextPreview = request with { Thumbnail = _thumbnailMode };
     }
 

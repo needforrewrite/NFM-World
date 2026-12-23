@@ -91,11 +91,16 @@ runtime.Module['preinitializedWebGPUDevice'] = device;
 // already in flight; any later one (a swapped-in asset) starts fresh.
 let exports;
 let earlyUsed = false;
+// Files the embedding page sent along, by hash: the archive's staff can preview an unpublished one.
+const supplied = new Map();
 runtime.setModuleImports('fetch.js', {
     start(id, path, archiveUrl) {
         const url = assetUrl(path, archiveUrl);
         let request;
-        if (!earlyUsed && early && early.url === url) {
+        const own = path.startsWith('assets/') ? supplied.get(path.slice('assets/'.length)) : null;
+        if (own) {
+            request = Promise.resolve(new Response(own));
+        } else if (!earlyUsed && early && early.url === url) {
             earlyUsed = true;
             request = early.request;
         } else {
@@ -141,7 +146,7 @@ try {
         if (!source) throw new Error('Open this review preview from the moderation queue.');
         program.SetPreviewSource(source, false);
     }
-    program.SetPreview(query.get('preview'), hash, archive, query.get('replay'));
+    program.SetPreview(query.get('preview'), hash, archive, query.get('replay'), query.get('item'));
     program.Main();
 } catch (e) {
     boot.textContent = `boot failed: ${e}`;
@@ -162,12 +167,17 @@ addEventListener('message', event => {
     const replay = typeof data.replay === 'string' && /^[1-9]\d*$/.test(data.replay) ? data.replay : null;
     const swapHash = typeof data.hash === 'string' && /^[0-9a-f]{64}$/i.test(data.hash) ? data.hash.toLowerCase() : '';
     if (!replay && !swapHash) return;
+    // The game checks these bytes against the hash like any download.
+    if (data.file instanceof ArrayBuffer && data.file.byteLength <= 64 * 1024 * 1024
+        && typeof data.fileHash === 'string' && /^[0-9a-f]{64}$/.test(data.fileHash))
+        supplied.set(data.fileHash, data.file);
 
     program.SetPreviewAsset(
         typeof data.mode === 'string' ? data.mode : null,
         swapHash,
         typeof data.archive === 'string' ? data.archive : null,
-        replay
+        replay,
+        typeof data.item === 'string' ? data.item : null
     );
     if (thumbnailMode) {
         thumbnailHash = swapHash;

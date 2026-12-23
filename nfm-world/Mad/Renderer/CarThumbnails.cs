@@ -287,56 +287,13 @@ internal static class CarThumbnails
 
     private static CarCosmetics SampleCosmetics(CosmeticItem item)
     {
-        Color3 Color(int index, Color3 fallback)
-            => index < item.Colors.Length ? PackedColor.Unpack(item.Colors[index]) : fallback;
+        var cosmetics = CosmeticPreview.Wear(item);
 
-        var white = new Color3(255, 255, 255);
+        // The ball is small, so patterns are drawn larger. Flames reach along the body and would cover it.
+        if (cosmetics.Finishes is [ { Pattern: not (FinishPattern.None or FinishPattern.Flames) } finish, ..])
+            finish.PatternScale = 2;
 
-        switch (item.Kind)
-        {
-            case CosmeticKind.Pattern:
-                Enum.TryParse<FinishPattern>(item.Value, out var pattern);
-
-                return Finish(new CarFinish
-                {
-                    Pattern = pattern,
-                    PatternColor = Color(0, white),
-                    // Flames reach along the body, so the larger scale would cover the ball.
-                    PatternScale = pattern == FinishPattern.Flames ? 1 : 2
-                });
-            case CosmeticKind.Coat:
-
-                return Finish(
-                    new CarFinish { Coat = Enum.TryParse<PaintCoat>(item.Value, out var coat) ? coat : PaintCoat.Shiny }
-                );
-            case CosmeticKind.ThreeStopGradient:
-
-                return Finish(new CarFinish
-                {
-                    Shape = FinishShape.FrontToBack,
-                    Start = item.Colors.Length > 2 ? Color(2, white) : null,
-                    Middle = Color(0, white),
-                    End = Color(1, white)
-                });
-            case CosmeticKind.OutlineColor:
-
-                return new CarCosmetics { OutlineColor = Color(0, white) };
-            case CosmeticKind.OutlineGradient:
-
-                return new CarCosmetics
-                {
-                    OutlineColor = white,
-                    OutlineGradient = new CarFinish
-                    {
-                        Shape = FinishShape.FrontToBack, Middle = Color(0, white), End = Color(1, white)
-                    }
-                };
-            default:
-
-                return new CarCosmetics { Stonecold = item.Kind == CosmeticKind.Stonecold };
-        }
-
-        static CarCosmetics Finish(CarFinish finish) => new() { Finishes = [finish] };
+        return cosmetics;
     }
 
     private static void RenderItem(ICommandBuffer cb, string key, CosmeticItem item, Rad3d rad)

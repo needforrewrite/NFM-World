@@ -10,7 +10,7 @@ namespace NFMWorld.Archive.Pages;
 
 public sealed record WheelUpload(int Id, string Name, string? Owner);
 
-public sealed class AdminCosmeticsModel(ArchiveDbContext db) : ArchivePageModel(db)
+public sealed class AdminCosmeticsModel(ArchiveDbContext db, ArchiveOptions options, FileStorage storage) : ArchivePageModel(db)
 {
     private const int ListLimit = 100;
 
@@ -40,6 +40,24 @@ public sealed class AdminCosmeticsModel(ArchiveDbContext db) : ArchivePageModel(
         await LoadAsync();
 
         return Page();
+    }
+
+    /// <summary>A wheel's file for the preview. Public downloads refuse one that is still awaiting review.</summary>
+    public async Task<IActionResult> OnGetWheelAsync(string? hash)
+    {
+        if (await AuthorizeAsync() is { } refusal)
+            return refusal;
+
+        var path = await Db.Assets.AsNoTracking()
+            .Where(a => a.ContentHash == hash && a.Type == AssetType.Wheel && a.IsValidated && !a.IsTakedown)
+            .Select(a => a.StoragePath)
+            .FirstOrDefaultAsync(HttpContext.RequestAborted);
+
+        if (path is null || storage.OpenRead(path) is not { } stream)
+            return NotFound();
+        Response.Headers.CacheControl = "no-store";
+
+        return File(stream, "application/octet-stream");
     }
 
     public async Task<IActionResult> OnPostCreateAsync()
@@ -172,7 +190,7 @@ public sealed class AdminCosmeticsModel(ArchiveDbContext db) : ArchivePageModel(
     private async Task LoadAsync()
     {
         var ct = HttpContext.RequestAborted;
-        ViewData[CosmeticFormOptions.ViewDataKey] = await CosmeticFormOptions.LoadAsync(Db, ct);
+        ViewData[CosmeticFormOptions.ViewDataKey] = await CosmeticFormOptions.LoadAsync(Db, options, ct);
         Items = await Db.CosmeticItems.AsNoTracking()
             .OrderBy(i => i.Kind).ThenBy(i => i.Name)
             .ToListAsync(ct);

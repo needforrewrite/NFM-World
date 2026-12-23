@@ -750,6 +750,12 @@ ghosts. Every value from a file or the network goes through `CarCosmetics.Normal
   are added dimmed by `AddUnusable`. Pictures: `CarThumbnails.RequestItem` bakes paint and outlines on a sample ball and
   skins on their car; `CosmeticIcon` draws trails, skids, dust and wrecks, so a new `TrailStyle`/`WastedStyle` needs an
   icon there. Harness views: `garage` (fixture) and `garage-inventory-live` (the real controller).
+- **Admin preview** — the item form (`_CosmeticFields.cshtml`, `cosmetic-form.js`) frames the preview build at
+  `?preview=cosmetic&hash=<stock car>&item=<kind;RRGGBB,…;value>` and posts later changes as `{type:'preview',
+  mode:'cosmetic', …}`; `ArchivePreviewPhase.Cosmetic.cs` changes the car in place. `CosmeticPreview` parses the item
+  and decides what it looks like, for this and the inventory's thumbnails, so a new `CosmeticKind` needs a case there.
+  A wheel awaiting review is not public, so the form sends its bytes along (`file`/`fileHash`); only the preview head
+  reads those. Skins come from `/assets/stock-skin`, because that head ships no car models.
 - **Items** — the catalog, grants, drops, Madness Points shop, stats, achievements and Ko-fi webhook are in the
   archive (`NFMWorld.Archive/Inventory/`, `/admin/cosmetics`; settings in `ops/README.md`). The lobby restricts
   every identity against `/inventory/account/{id}` before relaying it, so never relay what a client sent.

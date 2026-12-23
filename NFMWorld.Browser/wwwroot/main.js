@@ -202,7 +202,7 @@ try {
         exports.NFMWorld.Browser.Program.SetPreviewSource(source, false);
     }
     exports.NFMWorld.Browser.Program.SetPreview(
-        query.get('preview'), previewHash, query.get('archive'), query.get('replay')
+        query.get('preview'), previewHash, query.get('archive'), query.get('replay'), query.get('item')
     );
     // `?attract=1` boots the full game into its menu attract shots and never advances: the archive
     // landing page frames it as a living hero behind a pointer-events-none iframe.
@@ -233,7 +233,8 @@ addEventListener('message', event => {
         typeof data.mode === 'string' ? data.mode : null,
         swapHash,
         typeof data.archive === 'string' ? data.archive : null,
-        replay
+        replay,
+        typeof data.item === 'string' ? data.item : null
     );
     if (thumbnailMode) {
         thumbnailHash = swapHash;

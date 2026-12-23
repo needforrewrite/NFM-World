@@ -507,6 +507,10 @@ public static partial class GameSparker
     {
         // A failure dialog belongs to the asset that is going away.
         MessageWindow.Close();
+
+        // Changing what a previewed car wears keeps the car and the camera.
+        if (Phases.Root is ArchivePreviewPhase running && running.TryWear(request))
+            return;
         Phases.SetRoot(new ArchivePreviewPhase(request));
     }
 

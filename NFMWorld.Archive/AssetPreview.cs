@@ -55,6 +55,16 @@ public static class AssetPreview
     public static string? Url(ArchiveOptions options, AssetType type, string contentHash)
         => Request(options, type, contentHash)?.Url;
 
+    /// <summary>
+    /// The frame that shows a car wearing an item, without the car and item: the item form's script
+    /// adds those (<c>hash</c> and <c>item</c>) and keeps them current.
+    /// </summary>
+    public static string? CosmeticFrame(ArchiveOptions options)
+        => string.IsNullOrWhiteSpace(options.GamePreviewUrl)
+            ? null
+            : $"{options.GamePreviewUrl.TrimEnd('/')}/index.html?preview=cosmetic"
+              + $"&archive={Uri.EscapeDataString(options.PublicBaseUrl)}";
+
     public static bool CanPreviewTimeTrials(ArchiveOptions options)
         => !string.IsNullOrWhiteSpace(options.GamePreviewUrl);
 

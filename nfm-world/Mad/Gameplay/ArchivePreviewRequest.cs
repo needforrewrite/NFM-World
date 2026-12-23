@@ -1,3 +1,5 @@
+using NFMWorldLibrary.Cosmetics;
+
 namespace NFMWorld.Gameplay;
 
 /// <summary>How a single-asset archive preview renders its radpack.</summary>
@@ -8,7 +10,10 @@ public enum ArchivePreviewMode
     Stage,
     Model,
     Texture,
-    TimeTrial
+    TimeTrial,
+
+    /// <summary>A car wearing one cosmetic item.</summary>
+    Cosmetic
 }
 
 /// <summary>
@@ -25,12 +30,21 @@ public sealed record ArchivePreviewRequest(ArchivePreviewMode Mode, string Hash,
     public bool ThumbnailEditor { get; init; }
     public int ReplayId { get; init; }
 
+    /// <summary>What the car wears in <see cref="ArchivePreviewMode.Cosmetic"/>; null shows it plain.</summary>
+    public CosmeticItem? Item { get; init; }
+
     /// <summary>Parses <c>?preview=</c>, <c>?hash=</c> and <c>?archive=</c>; null means "no preview".</summary>
     /// <remarks>
     /// Lenient about the values: an unknown mode is <see cref="ArchivePreviewMode.Auto"/> and a
     /// hash that is not a SHA-256 is reported by the phase, where the page can see the message.
     /// </remarks>
-    public static ArchivePreviewRequest? Parse(string? mode, string? hash, string? archiveUrl, string? replayId = null)
+    public static ArchivePreviewRequest? Parse(
+        string? mode,
+        string? hash,
+        string? archiveUrl,
+        string? replayId = null,
+        string? item = null
+    )
     {
         var parsedMode = ParseMode(mode);
 
@@ -53,7 +67,10 @@ public sealed record ArchivePreviewRequest(ArchivePreviewMode Mode, string Hash,
             parsedMode,
             hash.Trim(),
             string.IsNullOrWhiteSpace(archiveUrl) ? null : archiveUrl.Trim()
-        );
+        )
+        {
+            Item = parsedMode == ArchivePreviewMode.Cosmetic ? CosmeticPreview.Parse(item) : null
+        };
     }
 
     private static ArchivePreviewMode ParseMode(string? mode)
@@ -62,6 +79,7 @@ public sealed record ArchivePreviewRequest(ArchivePreviewMode Mode, string Hash,
             "stage" => ArchivePreviewMode.Stage,
             "model" => ArchivePreviewMode.Model,
             "texture" => ArchivePreviewMode.Texture,
+            "cosmetic" => ArchivePreviewMode.Cosmetic,
             "timetrial" or "replay" => ArchivePreviewMode.TimeTrial,
             _ => ArchivePreviewMode.Auto
         };

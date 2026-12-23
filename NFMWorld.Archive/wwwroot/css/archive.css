@@ -1705,4 +1705,6 @@ td form {
 
 /* Admin item form */
 .cosmetic-fields [hidden] { display: none !important; }
+.cosmetic-viewer { max-width: 60rem; margin-bottom: 1.5rem; }
+.cosmetic-viewer iframe { display: block; width: 100%; aspect-ratio: 16 / 9; margin-bottom: .75rem; border: 0; border-radius: var(--pico-border-radius); background: var(--pico-card-sectioning-background-color); }
 .cosmetic-preview { height: 2.5rem; margin-block: .75rem; border: 1px solid #8886; border-radius: .5rem; }

@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Cache;
 using NFMWorld.Archive.Data;
+using NFMWorld.Archive.Pages;
 using NFMWorld.Archive.Validation;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Radpack;
@@ -834,6 +835,14 @@ public static class AssetEndpoints
 
                 return Results.File(stream, "application/octet-stream", fileDownloadName: $"{hash}.radpack");
             }
+        );
+
+        // A bundled car's skin, for the cosmetic preview: that build ships no car models.
+        assets.MapGet(
+            "/stock-skin",
+            (string car, string name) => CosmeticFormOptions.SkinFile(car, name) is { } file
+                ? Results.File(file, "application/octet-stream")
+                : Results.NotFound()
         );
 
         // Fetched by hash so a client can verify what it got and cache immutably.

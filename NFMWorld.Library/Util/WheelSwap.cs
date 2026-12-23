@@ -42,6 +42,18 @@ public static class WheelSwap
         }
     }
 
+    /// <summary>Supplies a wheel that was downloaded without the content cache.</summary>
+    public static bool Preload(string wheelAsset, Rad3d wheel)
+    {
+        if (WheelModelValidator.Validate(wheel) is not null)
+            return false;
+
+        lock (Gate)
+            Decoded[RadpackReader.Identity(wheelAsset)] = Canonicalize(wheel);
+
+        return true;
+    }
+
     private static Art? Load(string id)
     {
         if (Decoded.TryGetValue(id, out var cached))

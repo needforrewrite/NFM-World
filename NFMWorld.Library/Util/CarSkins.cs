@@ -89,7 +89,7 @@ public static class CarSkins
     }
 
     /// <summary>The skin's looks on the source car; everything the simulation reads stays the source's.</summary>
-    internal static Rad3d Combine(Rad3d source, Rad3d art)
+    public static Rad3d Combine(Rad3d source, Rad3d art)
     {
         var wheels = source.Wheels.ToArray();
 
@@ -114,6 +114,16 @@ public static class CarSkins
         {
             CollisionRadius = source.MaxRadius
         };
+    }
+
+    /// <summary>The source of a bundled car's skin, or null when the car declares no such skin.</summary>
+    public static byte[]? ReadSource(string carId, string skin)
+    {
+        foreach (var (name, path) in Declarations(carId))
+            if (name == skin && TheVFS.VFS.FileExists(Folder + path))
+                return TheVFS.VFS.ReadAllBytes(Folder + path);
+
+        return null;
     }
 
     public static (string Name, string Path)[] ParseDeclarations(string rad)

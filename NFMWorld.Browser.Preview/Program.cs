@@ -76,9 +76,9 @@ public static partial class Program
 
     /// <summary>The asset to show. Called immediately before <see cref="Main"/>, which takes no arguments.</summary>
     [JSExport]
-    public static void SetPreview(string? mode, string? hash, string? archiveUrl, string? replayId = null)
+    public static void SetPreview(string? mode, string? hash, string? archiveUrl, string? replayId = null, string? item = null)
     {
-        _preview = ArchivePreviewRequest.Parse(mode, hash, archiveUrl, replayId);
+        _preview = ArchivePreviewRequest.Parse(mode, hash, archiveUrl, replayId, item);
         if (_preview is not null)
             _preview = _preview with { Thumbnail = _thumbnailMode };
     }
@@ -88,9 +88,15 @@ public static partial class Program
     /// the device and the compiled pipelines survive. Applied at the start of the next frame.
     /// </summary>
     [JSExport]
-    public static void SetPreviewAsset(string? mode, string? hash, string? archiveUrl, string? replayId = null)
+    public static void SetPreviewAsset(
+        string? mode,
+        string? hash,
+        string? archiveUrl,
+        string? replayId = null,
+        string? item = null
+    )
     {
-        if (_game is not null && ArchivePreviewRequest.Parse(mode, hash, archiveUrl, replayId) is { } request)
+        if (_game is not null && ArchivePreviewRequest.Parse(mode, hash, archiveUrl, replayId, item) is { } request)
             _next = request with { Thumbnail = _thumbnailMode };
     }
 

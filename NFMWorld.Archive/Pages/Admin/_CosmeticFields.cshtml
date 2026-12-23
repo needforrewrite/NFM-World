@@ -7,6 +7,24 @@
 }
 
 <div class="cosmetic-fields" data-cosmetic-form>
+    @if (options.PreviewFrame is { } frame && options.Cars.Count > 0)
+    {
+        <section class="cosmetic-viewer" data-viewer data-frame="@frame" data-archive="@options.ArchiveUrl">
+            <iframe title="The item on a car" referrerpolicy="no-referrer" loading="lazy"></iframe>
+            <div class="form-fields">
+                <label>Preview on
+                    @* No name: it is not part of the item. *@
+                    <select data-viewer-car>
+                        @foreach (var car in options.Cars)
+                        {
+                            <option value="@car.Value" data-car="@car.Group" selected="@(car.Group == "nfmm/2000tornados")">@car.Label</option>
+                        }
+                    </select>
+                </label>
+            </div>
+            <p class="muted">Drag to turn the car, scroll to zoom. Changes below show here before you save.</p>
+        </section>
+    }
     <div class="form-fields">
         <label>Name<input name="Form.Name" value="@Model.Name" maxlength="80" required /></label>
         <label>Kind

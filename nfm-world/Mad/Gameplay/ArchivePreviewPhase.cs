@@ -36,7 +36,7 @@ namespace NFMWorld.Gameplay;
 /// and a preview page may name another host. A stage therefore goes in with an explicit
 /// <see cref="StageLoader"/> instead of being re-read from the content mount.
 /// </remarks>
-public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
+public sealed partial class ArchivePreviewPhase : BaseStageRenderingPhase
 {
     private const float SpinDegreesPerSecond = 22f;
     private const float OrbitSensitivity = 0.3f;
@@ -69,6 +69,7 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
     private Scene? _scene;
     private EditorObject? _model;
     private readonly Signal<ITexture?> _texture = new(null);
+    private Vector3 _focus;
     private float _distance = 800f;
     private float _yaw;
     private float _pitch = 10f;
@@ -79,6 +80,7 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
     private float _dragYaw;
     private float _dragPitch;
     private bool _disposed;
+    private bool _failed;
     private int _thumbnailFrames;
 
     public bool ThumbnailReady => _thumbnailFrames >= 4;
@@ -97,6 +99,7 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
     {
         _thumbnailEditor = request.ThumbnailEditor;
         _request = request with { Source = null };
+        _cosmeticItem = request.Item;
 
 #if !NFMW_PREVIEW
         _reviewName = reviewName;
@@ -395,10 +398,17 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
 
             if (_cancellation.IsCancellationRequested)
                 return;
-            BuildModel(model.Rad);
+
+            if (_request.Mode == ArchivePreviewMode.Cosmetic)
+            {
+                _cosmeticBody = model.Rad;
+                await WearAsync(_cosmeticItem);
+            }
+            else
+                BuildModel(model.Rad);
         }
 
-        catch (OperationCanceledException) when(_cancellation.IsCancellationRequested)
+        catch (OperationCanceledException)when(_cancellation.IsCancellationRequested)
         {
             // Our own token: the phase is going away, so there is nobody to tell.
         }
@@ -444,6 +454,7 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
 
         if (_disposed || _cancellation.IsCancellationRequested)
             return;
+        _failed = true;
         if (_request.Thumbnail)
             ThumbnailFailed = true;
         else
@@ -549,6 +560,13 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         if (_request.Thumbnail)
         {
             base.GameTick();
+
+            return;
+        }
+
+        if (_cosmeticCar is not null)
+        {
+            TickCosmetic();
 
             return;
         }
@@ -688,8 +706,8 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         var z = _distance * (float)(Math.Cos(pitchRad) * Math.Cos(yawRad));
 
         // -z, so yaw 0 looks at the model's nose side the way the model editor does.
-        Camera.PositionWithoutInterpolation = new Vector3(x, y, -z);
-        Camera.LookAtWithoutInterpolation = Vector3.Zero;
+        Camera.PositionWithoutInterpolation = _focus + new Vector3(x, y, -z);
+        Camera.LookAtWithoutInterpolation = _focus;
     }
 
     public override void MousePressed(
@@ -705,7 +723,7 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
     {
         base.MousePressed(x, y, imguiWantsMouse, button, buttons, ctrlKey, shiftKey, altKey);
 
-        if (_model is null || imguiWantsMouse || button != MouseButton.Primary)
+        if (!CanOrbit || imguiWantsMouse || button != MouseButton.Primary)
             return;
 
         _orbiting = true;
@@ -727,11 +745,11 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
     {
         base.MouseMoved(x, y, imguiWantsMouse, buttons, ctrlKey, shiftKey, altKey);
 
-        if (!_orbiting || _model is null)
+        if (!_orbiting || !CanOrbit)
             return;
 
         _yaw = _dragYaw + (x - _dragX) * OrbitSensitivity;
-        _pitch = Math.Clamp(_dragPitch - (y - _dragY) * OrbitSensitivity, -89f, 89f);
+        _pitch = Math.Clamp(_dragPitch - (y - _dragY) * OrbitSensitivity, _cosmeticCar is null ? -89f : 2f, 89f);
         UpdateModelCamera();
     }
 
@@ -764,9 +782,10 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
     {
         base.MouseScrolled(x, y, delta, imguiWantsMouse, buttons, ctrlKey, shiftKey, altKey);
 
-        if (_model is null || imguiWantsMouse || delta == 0)
+        if (!CanOrbit || imguiWantsMouse || delta == 0)
             return;
 
+        _zoomed = true;
         _distance = Math.Clamp(_distance - delta * ZoomSpeed, MinDistance, MaxDistance);
         UpdateModelCamera();
     }
@@ -788,6 +807,7 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         _scene = null;
         _model?.Dispose();
         _model = null;
+        DisposeCosmetic();
         _texture.Value?.Dispose();
         _texture.Value = null;
     }

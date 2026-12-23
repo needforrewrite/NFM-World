@@ -5,7 +5,7 @@ using NFMWorld.Archive.Endpoints;
 
 namespace NFMWorld.Archive.Pages;
 
-public sealed class AdminCosmeticEditModel(ArchiveDbContext db) : ArchivePageModel(db)
+public sealed class AdminCosmeticEditModel(ArchiveDbContext db, ArchiveOptions options) : ArchivePageModel(db)
 {
     [BindProperty] public CosmeticForm Form { get; set; } = new();
     [TempData] public string? Message { get; set; }
@@ -65,5 +65,5 @@ public sealed class AdminCosmeticEditModel(ArchiveDbContext db) : ArchivePageMod
 
     private async Task LoadOptionsAsync()
         => ViewData[CosmeticFormOptions.ViewDataKey] =
-            await CosmeticFormOptions.LoadAsync(Db, HttpContext.RequestAborted);
+            await CosmeticFormOptions.LoadAsync(Db, options, HttpContext.RequestAborted);
 }
