@@ -173,6 +173,13 @@ def build(args):
             helper = "NFMWorld.Updater" + (".exe" if args.rid == "win-x64" else "")
             publish_project("NFMWorld.Updater", args.rid, staging / "helper", *aot)
             shutil.copy2(staging / "helper" / helper, root / helper)
+        if args.rid.startswith("osx-"):
+            wgpu = (Path(__file__).resolve().parent.parent
+                    / "Maxine.Silk.WebGPU/native/Maxine.Silk.WebGPU.Native.WGPU"
+                    / "runtimes" / args.rid / "native/libwgpu_native.dylib")
+            if not wgpu.is_file():
+                raise ValueError(f"Missing macOS wgpu library for {args.rid}: {wgpu}")
+            shutil.copy2(wgpu, root / "libwgpu_native.dylib")
         output = staging / asset_name(args.rid)
         package(root, args.rid, output, tag)
         output.replace(args.output / output.name)
