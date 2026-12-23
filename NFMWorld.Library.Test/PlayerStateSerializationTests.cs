@@ -3,6 +3,7 @@ using NFMWorldLibrary.Multiplayer.Packets.S2C;
 using NFMWorldLibrary;
 using TightPack;
 using NFMWorldLibrary.Util;
+using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Hud;
 using fix64 = FixedMathSharp.Fixed64;
 
@@ -34,6 +35,16 @@ public class PlayerStateSerializationTests
             XzReadings = (100, -100),
             CameraAngles = (45, -45),
             AngularVelocities = (1, 2, 3, 4),
+            WheelAngle = new f64Euler(
+                f64AngleSingle.FromDegrees((fix64)10),
+                f64AngleSingle.FromDegrees((fix64)20),
+                f64AngleSingle.FromDegrees((fix64)30)
+            ),
+            TurningWheelAngle = new f64Euler(
+                f64AngleSingle.FromDegrees((fix64)40),
+                f64AngleSingle.FromDegrees((fix64)50),
+                f64AngleSingle.FromDegrees((fix64)60)
+            ),
         };
     }
 
@@ -69,6 +80,8 @@ public class PlayerStateSerializationTests
         Assert.AreEqual(value.CarFrame.RacePosition, result.CarFrame.RacePosition);
         Assert.AreEqual(value.CarFrame.StuntState, result.CarFrame.StuntState);
         Assert.AreEqual(value.CarFrame.CameraAngles, result.CarFrame.CameraAngles);
+        Assert.AreEqual(value.CarFrame.WheelAngle, result.CarFrame.WheelAngle);
+        Assert.AreEqual(value.CarFrame.TurningWheelAngle, result.CarFrame.TurningWheelAngle);
         Assert.IsTrue(result.CarFrame.TheBitFlags.Wasted);
         Assert.IsTrue(result.CarFrame.TheBitFlags.Up);
         Assert.IsFalse(result.CarFrame.TheBitFlags.Down);

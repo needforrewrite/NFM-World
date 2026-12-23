@@ -25,6 +25,8 @@ public partial class SavedTimeTrial
     /// 16 restores NFMM's boost-wall collisions.
     /// 17 caps boost acceleration and resolves overlapping box contacts.
     /// 18 was supposed to be for when the internal ends of joined halfpipes don't stop your car, but we decided it wouldnt impact replays as much.
+    /// Serialization-only layout changes (BitFlags tolerance, CarFrame wheel angles) are migrated on load
+    /// by TimeTrialFormatMigration rather than bumping this.
     /// </summary>
     [PluginVisible] public const int CURRENT_VERSION = 17;
 
@@ -123,8 +125,22 @@ public partial class SavedTimeTrial
                 using var sequence = stream.AsPooledReadOnlySequence();
                 // A recording is untrusted input too: cap what it can expand to before parsing.
                 var data = Deflate.Decompress(sequence.Sequence, RadpackLimits.MaxDecompressedBytes);
+                var converted = TimeTrialFormatMigration.ConvertIfNeeded(data);
+                var result = TightPackSerializer.Deserialize<SavedTimeTrial>(converted ?? data);
 
-                return TightPackSerializer.Deserialize<SavedTimeTrial>(data);
+                if (converted is not null)
+                {
+                    try
+                    {
+                        VFS.WriteAllBytesAtomic(fileName, Deflate.Compress(converted));
+                    }
+                    catch (Exception ex)
+                    {
+                        Logging.Info($"Failed to rewrite migrated time trial {fileName}: {ex.Message}");
+                    }
+                }
+
+                return result;
             }
             else
             {
@@ -147,8 +163,9 @@ public partial class SavedTimeTrial
     public static SavedTimeTrial? Load(ReadOnlyMemory<byte> data)
     {
         var decompData = Deflate.Decompress(data.Span, RadpackLimits.MaxDecompressedBytes);
+        var converted = TimeTrialFormatMigration.ConvertIfNeeded(decompData);
 
-        return TightPackSerializer.Deserialize<SavedTimeTrial>(decompData);
+        return TightPackSerializer.Deserialize<SavedTimeTrial>(converted ?? decompData);
     }
 
     /// <summary>
