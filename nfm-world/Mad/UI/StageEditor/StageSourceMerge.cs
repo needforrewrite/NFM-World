@@ -37,6 +37,21 @@ internal static class StageSourceMerge
         return $"{prefix}{argument}){newline}{source}";
     }
 
+    public static bool TrySyncTerrain(string draft, string original, string baseline, string edited, out string result)
+    {
+        static bool TerrainLine(string line) => Key(line) is "scenery" or "island" or "sealevel" or "watergrace" or "watertransparency" or "terrain" or "sandmap" or "shallowwater" or "deepwater" or "sandcolor";
+        static string[] Lines(string text) => text.ReplaceLineEndings("\n").Split('\n');
+        result = draft;
+
+        if (!Lines(baseline).Where(l => !TerrainLine(l)).SequenceEqual(Lines(edited).Where(l => !TerrainLine(l))))
+            return false;
+        if (!Lines(original).Where(TerrainLine).SequenceEqual(Lines(draft).Where(TerrainLine)))
+            return false;
+        result = Apply(draft, baseline, edited);
+
+        return true;
+    }
+
     public static string Apply(string source, string baseline, string edited)
     {
         if (baseline == edited)
@@ -163,7 +178,7 @@ internal static class StageSourceMerge
             "name" or "nlaps" or "desc" or "pulsegrnd" or "flameColor1" or "flameColor2" or "flameColor3"
                 or "flameSnapDiv" or "sky" or "fog" or "ground" or "polys" or "texture" or "snap" or "clouds"
                 or "mountains" or "mountaincoverage" or "fadefrom" or "density" or "lightson" or "lightdir" or "stars"
-                or "rain" or "snow"
+                or "rain" or "snow" or "scenery" or "island" or "sealevel" or "watergrace" or "watertransparency" or "terrain" or "sandmap" or "shallowwater" or "deepwater" or "sandcolor"
                 or "aerial" or "soundtrack" or "soundtrackremaster" or "soundtrackfreqmul" or "soundtracktempomul"
                 or "stats" or "gravity" or "grip" or "powerloss" or "dam" or "lava" or "maxhit" or "recoil" or "rage"
                 or "noarrow" or "deathzone" or "#editor_ungrouped_order" => directive,

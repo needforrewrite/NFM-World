@@ -12,6 +12,22 @@ namespace NFMWorld.Library.Test;
 public class StageSourceMergeTests
 {
     [TestMethod]
+    public void FlatIslandUsesWallPositionsAndCanBeRemoved()
+    {
+        const string walls = "maxl(1,-9000,0)\nmaxr(1,12000,0)\nmaxb(1,-5000,0)\nmaxt(1,7000,0)";
+        var mesh = new Rad3d([], false, "nfmm/thewall");
+        StageLoader Load(string source) => StageLoader.FromLines("test", source.Split('\n'), (_, _) => mesh);
+        Assert.AreEqual(default, Load(walls).LandBounds());
+        var island = StageSourceMerge.Apply(walls, walls, "scenery(island)\n" + walls);
+        var stage = Load(island);
+        Assert.AreEqual(new System.Numerics.Vector4(-9000, -5000, 12000, 7000), stage.LandBounds());
+        var automatic = Load("scenery(island)");
+        Assert.IsFalse(automatic.OutsideIsland(0, 0));
+        Assert.IsTrue(automatic.OutsideIsland(11000, 0));
+        Assert.IsFalse(Load(StageSourceMerge.Apply(island, island, walls)).FlatIsland);
+    }
+
+    [TestMethod]
     [DataRow("chk(test/trigger,20,30,45)r // gate", false)]
     [DataRow("fchk(test/trigger,20,30,-123.25,45) // gate", false)]
     [DataRow("swapRotY()\nreverseChkY()\nchk(test/trigger,20,30,-123,45) // gate", false)]

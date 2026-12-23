@@ -527,6 +527,7 @@ public abstract class BaseClientGamemode : IGamemode
         HudState.Damage = ClientPlayer?.Car is { } own
             ? (float)car.CarPhysics.DamagePoints / own.Stats.Maxmag
             : 0f;
+        HudState.WaterDamage = car.CarPhysics.WaterDamageFraction;
         HudState.Power = (float)car.CarPhysics.Power / 100f;
 
         if (CheckpointsEnabled && car.CurrentCheckpoint != _lastClientCheckpoint)

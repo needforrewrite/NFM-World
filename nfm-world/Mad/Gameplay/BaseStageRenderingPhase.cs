@@ -368,12 +368,47 @@ public abstract class BaseStageRenderingPhase : BasePhase
         Camera.Fov = FovOverride ?? Camera.Fov;
 
         CurrentStage.Render(cb, alpha, useShadowMapping: true);
+        RenderUnderwaterOverlay();
 
         // Shadow-cascade debug overlay (r_debugdisplay). Restored off the back of the migration onto
         // ICommandBuffer + IGraphicsDevice.ReadTexture - see ShadowMapDebugView for why it is a
         // throttled CPU readback rather than the old SpriteBatch blit.
         if (DebugDisplay)
             ShadowMapDebugView.Capture(cb);
+    }
+
+    private void RenderUnderwaterOverlay()
+    {
+        if (CurrentStage?.Backend.StageLoader is not { } loader
+            || loader.WaterY is not { } water
+            || Camera.Position.Y <= water)
+            return;
+
+        var depth = Math.Clamp((Camera.Position.Y - water) / 320f, 0f, 1f);
+        var shallow = loader.ShallowWater ?? StageLoader.DefaultShallowWater;
+        var deep = loader.DeepWater ?? StageLoader.DefaultDeepWater;
+        var alpha = (byte)Math.Clamp(64f + depth * 110f, 0f, 200f);
+
+        var top = new Color(
+            (int)(deep.R * 0.55f + shallow.R * 0.45f),
+            (int)(deep.G * 0.55f + shallow.G * 0.45f),
+            (int)(deep.B * 0.55f + shallow.B * 0.45f),
+            (int)(alpha * 0.72f)
+        );
+        var bottom = new Color(
+            (int)(deep.R * 0.78f + shallow.R * 0.22f),
+            (int)(deep.G * 0.78f + shallow.G * 0.22f),
+            (int)(deep.B * 0.78f + shallow.B * 0.22f),
+            alpha
+        );
+
+        var width = Math.Max(1, (int)G.Viewport.X);
+        var height = Math.Max(1, (int)G.Viewport.Y);
+        G.SaveState();
+        G.SetLinearGradient(0, 0, width, height, [top, bottom], null);
+        G.FillRect(0, 0, width, height);
+        G.RestoreState();
+        G.SetColor(new Color(255, 255, 255, 255));
     }
 
     public override void RenderImgui()

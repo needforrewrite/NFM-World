@@ -138,6 +138,7 @@ public partial class StageEditorPhase
                             CenterViewport(),
                             RightPanel(),
                             BottomPanel(),
+                            EditorShow(() => TerrainEditing && !_showHotkeys.Value, SculptPalette),
                             EditorShow(() => _showHotkeys.Value, HotkeysOverlay)
                         },
                         () =>
@@ -525,6 +526,7 @@ public partial class StageEditorPhase
             return;
 
         CancelStartingGridDrag();
+        _islandDrag = null;
         _activeTabIndex = index;
         StopMusicPreview(notify: false);
         UpdateCameraPosition();
@@ -940,9 +942,17 @@ public partial class StageEditorPhase
         {
             case HierarchyRowKind.Piece:
                 tab.ActiveDeathZoneId = -1;
+
                 // Pressing a row that is already part of a multi-selection drags the whole
-                // selection; pressing another row replaces the selection (ctrl toggles).
-                if (e.CtrlKey || !tab.SelectedPieceIds.Contains(row.PieceId) || tab.SelectedPieceIds.Count <= 1)
+                // selection; shift adds the visible range.
+                if (e.ShiftKey)
+                {
+                    var visible = HierarchyRows().Where(r => r.Kind == HierarchyRowKind.Piece).Select(r => r.PieceId).ToList();
+                    HierarchyOrder.AddRange(visible, tab.SelectedPieceIds, tab.ActivePieceId, row.PieceId);
+                    tab.ActivePieceId = row.PieceId;
+                    tab.SelectedWallId = -1;
+                }
+                else if (e.CtrlKey || !tab.SelectedPieceIds.Contains(row.PieceId) || tab.SelectedPieceIds.Count <= 1)
                     SelectHierarchyPiece(tab, row.PieceId, e.CtrlKey);
                 else
                     tab.ActivePieceId = row.PieceId;
@@ -1117,21 +1127,21 @@ public partial class StageEditorPhase
         Touch();
     }
 
+    private static int HierarchyGroupIndex(StageEditorTab tab, int groupId)
+    {
+        for (var i = 0; i < tab.HierarchyGroups.Count; i++)
+            if (tab.HierarchyGroups.ByIndex(i).Id == groupId)
+                return i;
+
+        return -1;
+    }
+
     private void ReorderGroup(int groupId, int targetIndex)
     {
         if (ActiveTab is not { } tab)
             return;
 
-        var from = -1;
-
-        for (var i = 0; i < tab.HierarchyGroups.Count; i++)
-        {
-            if (tab.HierarchyGroups.ByIndex(i).Id != groupId)
-                continue;
-            from = i;
-
-            break;
-        }
+        var from = HierarchyGroupIndex(tab, groupId);
 
         if (from < 0 || from == targetIndex)
             return;
@@ -1562,6 +1572,7 @@ public partial class StageEditorPhase
             [
                 ("Ctrl + C", "Copy selection"),
                 ("Ctrl + V", "Paste selection"),
+                ("Shift + LMB", "Add hierarchy range to selection"),
                 ("Ctrl + Z", "Undo"),
                 ("Ctrl + Y / Ctrl + Shift + Z", "Redo"),
                 ("Delete", "Delete selection"),
@@ -1679,7 +1690,10 @@ public partial class StageEditorPhase
                     : "";
         var cursor = _cursorPosition.Value;
 
-        return $"Cursor {cursor.X},{cursor.Y}  ·  {ActiveTab.ViewMode}  ·  {snap}  ·  {grid}{placement}";
+        var island = _bottomTab == BottomTab.Ground && ActiveTab.Stage?.StageLoader.FlatIsland == true
+            ? $"  ·  Island {IslandIndex(ActiveTab) + 1} (cyan outline)" : "";
+
+        return $"Cursor {cursor.X},{cursor.Y}  ·  {ActiveTab.ViewMode}  ·  {snap}  ·  {grid}{placement}{island}";
     }
 
     private Node RightPanel()
@@ -2042,7 +2056,8 @@ public partial class StageEditorPhase
         Func<float> value,
         Action<float> set,
         string? hint = null,
-        Action? endEdit = null
+        Action? endEdit = null,
+        bool commitOnBlur = false
     )
     {
         // Holds the text while the field is edited; null means "mirror the model", which is what
@@ -2058,6 +2073,8 @@ public partial class StageEditorPhase
             {
                 draft.Value = text;
 
+                if (commitOnBlur)
+                    return;
                 if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
                     || !float
                     .IsFinite(parsed))
@@ -2069,6 +2086,16 @@ public partial class StageEditorPhase
             style: () => Sx.Styles(flexGrow: 1, width: 0)
         );
 
+        if (commitOnBlur)
+            input.Unfocused += () =>
+            {
+                var text = draft.Value;
+                draft.Value = null;
+                if (float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+                    && float.IsFinite(parsed))
+                    set(parsed);
+                Touch();
+            };
         if (endEdit != null)
             input.Unfocused += endEdit;
 
@@ -2139,6 +2166,7 @@ public partial class StageEditorPhase
             foreach (var (piece, start) in starts)
                 piece.PiecePlacement = PieceGizmo.EditField(start, reference, pivot, axis, value);
             tab.HasUnsavedChanges = true;
+            RecreatePolys(boundsOnly: true);
         }
 
         return NumberField(label, read, Apply, hint, () => starts = null);
@@ -2742,8 +2770,26 @@ public partial class StageEditorPhase
 
         _codeDocument = tab;
         _stageCodeError.Value = null;
+
         if (tab.CodeDraft is null)
             tab.CodeDraftBaseline = serialized;
+        else if (tab.CodeDraftBaseline is { } baseline && baseline != serialized)
+        {
+            if (StageSourceMerge.TrySyncTerrain(
+                tab.CodeDraft,
+                GetStageSource(tab, baseline),
+                baseline,
+                serialized,
+                out var updated
+            ))
+            {
+                tab.CodeDraft = updated;
+                tab.CodeDraftBaseline = serialized;
+            }
+            else
+                _stageCodeError.Value = "This draft conflicts with visual edits. Discard it to view the current stage.";
+        }
+
         _stageCode.Value = tab.CodeDraft ?? GetStageSource(tab, serialized);
         Touch();
     }
@@ -2753,6 +2799,9 @@ public partial class StageEditorPhase
         if (_savingStageCode.Value)
             return;
 
+        FocusManager.ClearFocus();
+        if (_stageCodeArea is { } area)
+            area.SetTextExternal("");
         _stageCode.Value = null;
         _codeDocument = null;
         _stageCodeArea = null;
@@ -2780,7 +2829,6 @@ public partial class StageEditorPhase
                         tab.CodeDraft = text;
                         _stageCode.Value = text;
                         _stageCodeError.Value = null;
-                        Touch();
                     }
                 );
                 editor.ReadOnly = _savingStageCode.Value;
@@ -2803,10 +2851,15 @@ public partial class StageEditorPhase
                             ),
                             ActionButton("FIND", () => search.Open(replace: false)),
                             ActionButton("FIND & REPLACE", () => search.Open(replace: true)),
-                            EditorText(
+                            Sx.Text(
                                 style: () => Sx.TextStyles(fontSize: 11, foregroundColor: new Color(255, 200, 100)),
-                                text: () => _savingStageCode.Value ? "SAVING…" : _codeDocument
-                                    ?.CodeDraft is not null ? "MODIFIED" : ""
+                                text: () =>
+                                {
+                                    _ = _stageCode.Value;
+
+                                    return _savingStageCode.Value ? "SAVING…" : _codeDocument
+                                        ?.CodeDraft is not null ? "MODIFIED" : "";
+                                }
                             ),
                             ActionButton("SAVE", () => SaveStageCode(preview: false)),
                             ActionButton("SAVE & PREVIEW", () => SaveStageCode(preview: true)),
@@ -2814,8 +2867,13 @@ public partial class StageEditorPhase
                                 () => !OperatingSystem.IsBrowser(),
                                 () => ActionButton("EXTERNAL", OpenStageCodeExternally)
                             ),
-                            EditorShow(
-                                () => _codeDocument?.CodeDraft is not null,
+                            Sx.Show(
+                                () =>
+                                {
+                                    _ = _stageCode.Value;
+
+                                    return _codeDocument?.CodeDraft is not null;
+                                },
                                 () => ActionButton("DISCARD DRAFT", RequestDiscardStageCode)
                             ),
                             ActionButton("HIDE", HideStageCode)

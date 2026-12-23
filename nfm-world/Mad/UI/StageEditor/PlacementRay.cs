@@ -10,6 +10,20 @@ internal sealed class PlacementRay(Vector3 origin, Vector3 direction)
     private Vector3? _anchor, _line;
     private float _anchorDistance = 500 * 500, _lineDistance = 500 * 500;
     private Vector3 _surfaceNormal;
+    private StageTerrain? _terrain;
+
+    public void HitTerrain(StageTerrain terrain, Vector4 bounds)
+    {
+        if (!terrain.Raycast(origin, direction, bounds, out var hit))
+            return;
+        float depth = Vector3.Dot(hit - origin, direction) / direction.LengthSquared();
+
+        if (depth >= _depth)
+            return;
+        _terrain = terrain;
+        _depth = depth;
+        _surfaceNormal = -Vector3.UnitY;
+    }
 
     public bool Hit(Rad3d model, Vector3 center, Matrix4x4 transform)
     {
@@ -51,6 +65,7 @@ internal sealed class PlacementRay(Vector3 origin, Vector3 direction)
 
                 if (t < 0 || t >= _depth)
                     continue;
+                _terrain = null;
                 _depth = t;
                 _surfaceNormal = Vector3.Normalize(Vector3.Cross(ab, ac));
             }
@@ -144,7 +159,9 @@ internal sealed class PlacementRay(Vector3 origin, Vector3 direction)
                 var before = position;
                 position.X = MathF.Round(position.X / grid) * grid;
                 position.Z = MathF.Round(position.Z / grid) * grid;
-                if (float.IsFinite(_depth))
+                if (_terrain != null)
+                    position.Y = _terrain.SurfaceY(position.X, position.Z);
+                else if (float.IsFinite(_depth))
                     position.Y -= Vector3.Dot(position - before, _surfaceNormal) / _surfaceNormal.Y;
             }
         }

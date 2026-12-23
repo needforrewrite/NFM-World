@@ -13,6 +13,7 @@ namespace NFMWorldLibrary.Backend;
 public partial class BackendCar : BackendGameObject
 {
     [PluginVisible] public int GroundAt { get; }
+    internal readonly f64Vector3 BodyMin, BodyMax;
     [PluginVisible] public int MaxRadius { get; }
     [PluginVisible] public f64Euler WheelAngle { get; set; }
     [PluginVisible] public f64Euler TurningWheelAngle { get; set; }
@@ -112,6 +113,23 @@ public partial class BackendCar : BackendGameObject
         Stats = CarStats.ValidateStats(rad.Stats, "hogan rewish");
 
         MaxRadius = rad.MaxRadius;
+        var min = new Vector3(float.MaxValue);
+        var max = new Vector3(float.MinValue);
+
+        foreach (var poly in rad.Polys)
+
+        foreach (var point in poly.Points)
+        {
+            min = Vector3.Min(min, point);
+            max = Vector3.Max(max, point);
+        }
+
+        if (min.Y < max.Y)
+        {
+            BodyMin = f64Vector3.FromDouble(min.X, min.Y, min.Z);
+            BodyMax = f64Vector3.FromDouble(max.X, max.Y, max.Z);
+        }
+
         Wheels = rad.Wheels;
         CollisionWheels = SelectCollisionWheels(rad.Wheels);
         GroundAt = rad.Wheels.Length > 4 ? CollisionWheels.Max(wheel => wheel.Ground) : rad.Wheels.FirstOrDefault().Ground;
@@ -260,6 +278,7 @@ public partial class BackendCar : BackendGameObject
         CarPhysics.FinishedFix();
         Position = new f64Vector3(Position.X, fix64.Min(Position.Y, World.Ground - GroundAt), Position.Z);
         Rotation = new f64Euler(Rotation.Xz, f64AngleSingle.ZeroAngle, f64AngleSingle.ZeroAngle);
+        CarPhysics.SeedStartPose(Rotation);
         _fixing = false;
         _fixTick = _fixTimer = 0;
         PlacementRevision++;

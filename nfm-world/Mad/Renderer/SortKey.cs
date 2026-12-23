@@ -23,6 +23,10 @@ public enum RenderBucket : byte
 
     Cars,
 
+    Water,
+
+    WaterRipples,
+
     WreckSmoke,
     Weather,
 

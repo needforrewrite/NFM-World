@@ -26,6 +26,7 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
     internal GlassDamage GlassDamage { get; }
 
     internal readonly Flames Flames;
+    internal readonly Bubbles Bubbles;
     internal readonly Dust Dust;
     internal readonly Chips Chips;
     internal readonly Sparks Sparks;
@@ -75,6 +76,7 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
             w.RenderBucket = RenderBucket.Cars;
 
         Flames = new Flames(this, GameSparker.GraphicsDevice, GlassDamage.MaxPolyCount);
+        Bubbles = new Bubbles(GameSparker.GraphicsDevice, Mesh, car.Rad.Wheels);
         Dust = new Dust(GameSparker.GraphicsDevice);
         Chips = new Chips(this, GameSparker.GraphicsDevice, GlassDamage.MaxPolyCount);
         Sparks = new Sparks(car, this, GameSparker.GraphicsDevice);
@@ -168,6 +170,7 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         _fixing = true;
         VisuallyWasted = false;
         Flames.Reset();
+        Bubbles.Reset();
     }
 
     #endregion
@@ -216,18 +219,24 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
             ? Math.Clamp((float)Car.CarPhysics.DamagePoints / Car.Stats.Maxmag, 0f, 1f)
             : 0f;
 
-        if (GlassDamage.Tick(damageFraction))
+        if (!Car.CarPhysics.Drowned && GlassDamage.Tick(damageFraction))
             Mesh.RebuildMesh();
 
         // A wreck under a roof burns as if it were dry, even while the stage is raining.
         var raining = World.WeatherEffects && stage?.StageLoader.RainEnabled == true
                       && IsWeatherSheltered?.Invoke((Vector3)Position)
                       != true;
+        var drowned = Car.CarPhysics.Drowned && !_fixing;
+        Flames.FireSuppressed = drowned;
         Flames.GameTick(raining);
+        Bubbles.GameTick((Vector3)Position, Rotation, Car.Rad.MaxRadius, stage?.StageLoader.WaterY, drowned);
         Dust.GameTick(stage);
         Chips.GameTick();
         Sparks.GameTick();
-        Sfx?.Tick(Car.Control, Car.CarPhysics, Car.Stats, Flames.DestructionStage);
+        var soundStage = Car.CarPhysics.Drowned && Car.CarPhysics.Wasted
+            ? CarDestructionStage.Fire
+            : Flames.DestructionStage;
+        Sfx?.Tick(Car.Control, Car.CarPhysics, Car.Stats, soundStage);
 
         IterateFix();
     }
@@ -300,8 +309,10 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         if (!pass.IsShadow)
         {
             queue.AddImmediate(SortKey.Create(RenderBucket.Flames), Flames);
-            if (Flames.Smoke is { HasPuffs: true } smoke)
+            if (!Car.CarPhysics.Drowned && Flames.Smoke is { HasPuffs: true } smoke)
                 queue.AddImmediate(SortKey.Create(RenderBucket.WreckSmoke), smoke);
+            if (Car.CarPhysics.Drowned && !_fixing && Bubbles.HasBubbles)
+                queue.AddImmediate(SortKey.Create(RenderBucket.WreckSmoke), Bubbles);
             queue.AddImmediate(SortKey.Create(RenderBucket.Dust), Dust);
             queue.AddImmediate(SortKey.Create(RenderBucket.Chips), Chips);
             queue.AddImmediate(SortKey.Create(RenderBucket.Sparks), Sparks);
@@ -341,6 +352,7 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         Chips.Dispose();
         Dust.Dispose();
         Flames.Dispose();
+        Bubbles.Dispose();
         Sparks.Dispose();
         FixFlare.Dispose();
 

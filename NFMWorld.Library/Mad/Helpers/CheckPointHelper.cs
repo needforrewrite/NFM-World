@@ -206,6 +206,7 @@ public class CheckPointHelper
             lastCheckpoint.Position.Z
         );
         car.Rotation = car.LastCheckpointRotation;
+        car.CarPhysics.SeedCameraHeading(car.LastCheckpointRotation.Yaw);
 
         return true;
     }

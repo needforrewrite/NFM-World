@@ -39,6 +39,7 @@ public sealed record StageCode(string Text, IReadOnlyDictionary<string, Rad3d> M
             }
         }
 
+        stage.WriteTerrain(writer);
         if (!stage.DrawPolys)
             writer.WriteLine("polys(false)");
         if (!stage.DrawClouds)

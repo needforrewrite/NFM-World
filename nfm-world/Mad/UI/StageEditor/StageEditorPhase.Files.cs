@@ -204,6 +204,7 @@ public partial class StageEditorPhase
             );
         }
 
+        stageLoader.WriteTerrain(writer);
         if (ActiveTab.Aerial)
             writer.WriteLine("aerial()");
 

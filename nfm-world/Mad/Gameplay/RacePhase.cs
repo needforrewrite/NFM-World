@@ -448,6 +448,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             hud.Speed.Value = _watchedHudSpeed;
             hud.Power.Value = (float)client.CarPhysics.Power / 100f;
             hud.Damage.Value = client.Stats.Maxmag > 0 ? (float)client.CarPhysics.DamagePoints / client.Stats.Maxmag : 0;
+            hud.WaterDamage.Value = client.CarPhysics.WaterDamageFraction;
             hud.Position.Value = client.Placement + 1;
             hud.Lap.Value = Math.Min(client.CurrentLap + 1, CurrentStage.Backend.Nlaps);
             hud.TotalLaps.Value = CurrentStage.Backend.Nlaps;

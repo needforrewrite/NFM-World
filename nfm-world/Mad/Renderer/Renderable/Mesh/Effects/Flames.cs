@@ -33,14 +33,20 @@ public class Flames : IDisposable, IImmediateRenderElement
 
     internal WreckSmoke? Smoke { get; private set; }
 
+    /// <summary>When set, the white flash still plays but flames and smoke are omitted.</summary>
+    public bool FireSuppressed { get; set; }
+
     public CarDestructionStage DestructionStage => !_car.VisuallyWasted || _embos == 0
         ? CarDestructionStage.None
         : _embos < 16
             ? CarDestructionStage.WhiteSparks
-            : CarDestructionStage.Fire;
+            : FireSuppressed
+                ? CarDestructionStage.None
+                : CarDestructionStage.Fire;
 
     public void Reset()
     {
+        FireSuppressed = false;
         _embos = 0;
         _tick = 0;
         _vertexCount = 0;
@@ -144,7 +150,7 @@ public class Flames : IDisposable, IImmediateRenderElement
 
                 _tick = 0;
 
-                if (_embos >= 16)
+                if (_embos >= 16 && !FireSuppressed)
                 {
                     var outerPaletteColor = DeathFlameGeometry.Tint(World.FlameOuter);
                     var innerPaletteColor = DeathFlameGeometry.Tint(World.FlameInner);
@@ -292,9 +298,11 @@ public class Flames : IDisposable, IImmediateRenderElement
                 }
             }
 
-            var emitSmoke = raining && DestructionStage == CarDestructionStage.Fire;
+            var emitSmoke = !FireSuppressed && raining && DestructionStage == CarDestructionStage.Fire;
             if (emitSmoke)
                 Smoke ??= new WreckSmoke(_graphicsDevice);
+            if (FireSuppressed)
+                Smoke?.Reset();
             Smoke?.GameTick((Vector3)_car.Position, _car.Car.Rad.MaxRadius, emitSmoke);
         }
         else

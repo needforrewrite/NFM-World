@@ -46,6 +46,14 @@ public partial class StageEditorPhase
     private void SelectBottomTab(BottomTab tab)
     {
         CancelStartingGridDrag();
+        _islandDrag = null;
+
+        if (tab != BottomTab.Ground)
+        {
+            EndTerrainStroke();
+            _sculpt = false;
+        }
+
         _bottomTab = tab;
         Touch();
     }
@@ -332,6 +340,18 @@ public partial class StageEditorPhase
                     value => SetLightDirection(tab, value, static (d, v) => new Vector3(d.X, d.Y, v))
                 )
             )
+        ),
+        PropertySection(
+            "SNAP INTENSITY",
+            200,
+            SnapField(tab, "R", 0),
+            SnapField(tab, "G", 1),
+            SnapField(tab, "B", 2),
+            EditorText(
+                style: () => Sx.TextStyles(fontSize: 9, foregroundColor: new Color(255, 255, 255, 110)),
+                layout: () => Sx.Styles(width: 200, flexShrink: 0),
+                text: () => "Percent added to each colour channel."
+            )
         )
     ];
 
@@ -357,12 +377,402 @@ public partial class StageEditorPhase
         StagePropertyChanged();
     }
 
+    private Node IslandDimensions(StageEditorTab tab)
+    {
+        var land = tab.Stage!.StageLoader;
+        int Count() => Math.Max(1, land.IslandCount);
+        int Index() => IslandIndex(tab);
+        Vector4 Bounds() => PreviewBounds(tab);
+
+        Node Edge(string label, int axis)
+        {
+            void Set(float value)
+            {
+                var bounds = EditedBounds(tab);
+                bounds[axis] = MathF.Round(value);
+                ApplyIslandBounds(tab, bounds);
+            }
+
+            int inward = axis < 2 ? 500 : -500;
+
+            return Sx.View(
+                style: () => Sx.Styles(gapColumn: 3, flexShrink: 0),
+                children:
+            [
+                Sx.View(style: () => Sx.Styles(flexGrow: 1, minWidth: 0, flexDirection: FlexDirection.Column), children:
+                    NumberField(label, () => Bounds()[axis], Set, commitOnBlur: true)),
+                CompactButton(() => "In", () => Set(Bounds()[axis] + inward), style: CompactStyle(minWidth: 36)),
+                CompactButton(() => "Out", () => Set(Bounds()[axis] - inward), style: CompactStyle(minWidth: 36))
+            ]
+            );
+        }
+
+        return PropertySection(
+            "ISLAND EDGES",
+            236,
+            EditorShow(
+                () => Count() > 1,
+                () =>
+                CompactButton(
+                    Observe(() => $"ISLAND {Index()+1} / {Count()}   •   NEXT"),
+                    () =>
+                    {
+                        tab.EditingIsland = (Index() + 1) % Count();
+                        _islandError = null;
+                        Touch();
+                    }
+                )
+            ),
+            Edge("Min X", 0),
+            Edge("Max X", 2),
+            Edge("Min Z", 1),
+            Edge("Max Z", 3),
+            EditorText(text: () => "Drag arrows or use In / Out (500).")
+        );
+    }
+
+    private Node SculptPalette()
+    {
+        Node Tool(TerrainBrush brush) => CompactButton(
+            () => brush == TerrainBrush.Reset ? "Auto" : brush.ToString(),
+            () => { _brush = brush; Touch(); },
+            Observe(() => _brush == brush),
+            style: CompactStyle(minWidth: 76, minHeight: 24)
+        );
+
+        Node Row(Node a, Node b) => Sx.View(
+            style: () => Sx.Styles(flexDirection: FlexDirection.Row, gapColumn: 4, flexShrink: 0),
+            children: [a, b]
+        );
+
+        return Sx.View(
+            name: () => "Terrain sculpt tools",
+            style: () => Sx.Styles(
+                position: Position.Absolute,
+                top: ChromeTop + 10,
+                right: InspectorWidth + 10,
+                maxHeight: Math.Max(
+                    32,
+                    GameSparker.Game.Window.Height / Math.Max(TheGraphics.G.Scale, 0.01f)
+                    - ChromeTop
+                    - BottomPanelHeight
+                    - 20
+                ),
+                flexDirection: FlexDirection.Column,
+                overflow: Overflow.Scroll,
+                paddingTop: 8,
+                paddingBottom: 8,
+                paddingLeft: 9,
+                paddingRight: 12,
+                backgroundColor: new Color(8, 16, 32, 240),
+                borderRadius: 7
+            ),
+            children: PropertySection(
+                "SCULPT",
+                156,
+                Row(Tool(TerrainBrush.Raise), Tool(TerrainBrush.Lower)),
+                Row(Tool(TerrainBrush.Smooth), Tool(TerrainBrush.Flatten)),
+                Row(
+                    Tool(TerrainBrush.Lake),
+                    CompactButton(
+                        () => "Done",
+                        () =>
+                        {
+                            EndTerrainStroke();
+                            _sculpt = false;
+                            Touch();
+                        },
+                        style: CompactStyle(minWidth: 76, minHeight: 24)
+                    )
+                ),
+                EditorText(text: () => "SURFACE PAINT"),
+                Row(Tool(TerrainBrush.Sand), Tool(TerrainBrush.Ground)),
+                Tool(TerrainBrush.Reset),
+                BrushRadiusField(),
+                EditorShow(() => _brush != TerrainBrush.Lake, BrushStrengthField),
+                EditorShow(() => _brush == TerrainBrush.Flatten, BrushTargetField)
+            )
+        );
+    }
+
+    private Node BrushRadiusField() =>
+        NumberField("Radius", () => _brushRadius, v => _brushRadius = Math.Clamp((int)v, 500, 12000));
+
+    private int _paintStrength = 100;
+    private bool PaintingSurface => _brush is TerrainBrush.Sand or TerrainBrush.Ground or TerrainBrush.Reset;
+
+    private Node BrushStrengthField() =>
+        NumberField(
+            "Strength",
+            () => PaintingSurface ? _paintStrength : _brushStrength,
+            v =>
+            {
+                if (PaintingSurface)
+                    _paintStrength = Math.Clamp((int)v, 1, 100);
+                else
+                    _brushStrength = Math.Clamp((int)v, 1, 2000);
+            }
+        );
+
+    private Node BrushTargetField() =>
+        NumberField("Flatten to", () => _brushTarget, v => _brushTarget = Math.Clamp((int)v, -32000, 32000));
+
     private object?[] GroundSections(StageEditorTab tab) =>
     [
         PropertySection(
             "GROUND",
             236,
+            PropertyCheckbox(
+                "Island (ocean)",
+                () => tab.Stage?.StageLoader.FlatIsland == true,
+                () =>
+                {
+                    if (tab.Stage is not { } stage)
+                        return;
+                    PushTerrainSnapshot(tab);
+                    stage.StageLoader.FlatIsland = !stage.StageLoader.FlatIsland;
+                    stage.StageLoader.OceanOnly = false;
+                    stage.StageLoader.Islands = null;
+                    _islandError = null;
+                    if (!stage.StageLoader.FlatIsland)
+                        stage.StageLoader.Beach = false;
+                    if (!stage.StageLoader.Beach)
+                        stage.StageLoader.BeachExtension = stage.StageLoader.BeachAngle = 0;
+                    StageGroundChanged();
+                }
+            ),
+            EditorShow(
+                () => tab.Stage?.StageLoader.FlatIsland == true,
+                () =>
+                PropertyCheckbox(
+                    "Sloped beach",
+                    () => tab.Stage!.StageLoader.Beach,
+                    () =>
+                    {
+                        PushTerrainSnapshot(tab);
+                        var land = tab.Stage!.StageLoader;
+                        land.Beach = !land.Beach;
+                        if (!land.Beach)
+                            land.BeachExtension = land.BeachAngle = 0;
+                        StageGroundChanged();
+                    }
+                )
+            ),
+            EditorShow(
+                () => tab.Stage?.StageLoader.Beach == true,
+                () =>
+                NumberField(
+                    "Extend by",
+                    () => tab.Stage!.StageLoader.BeachExtension,
+                    value =>
+                    {
+                        var land = tab.Stage!.StageLoader;
+                        var extra = Math.Clamp((int)value, 0, StageBeach.MaxExtension);
+
+                        if (land.BeachExtension == extra)
+                            return;
+                        PushTerrainSnapshot(tab);
+                        land.BeachExtension = extra;
+                        StageGroundChanged();
+                    }
+                )
+            ),
+            EditorShow(
+                () => tab.Stage?.StageLoader.Beach == true,
+                () =>
+                NumberField(
+                    "Slope °",
+                    () =>
+                    {
+                        var land = tab.Stage!.StageLoader;
+                        int sea = land.WaterY ?? 600;
+
+                        return land.BeachAngle == 0 ? StageBeach.DefaultAngle(sea) : StageBeach.ClampAngle(sea, land.BeachAngle);
+                    },
+                    value =>
+                    {
+                        var land = tab.Stage!.StageLoader;
+                        int angle = StageBeach.ClampAngle(land.WaterY ?? 600, (int)MathF.Round(value));
+
+                        if (land.BeachAngle == angle)
+                            return;
+                        PushTerrainSnapshot(tab);
+                        land.BeachAngle = angle;
+                        StageGroundChanged();
+                    }
+                )
+            ),
             ColorField("Ground", () => tab.GroundColor, color => { tab.GroundColor = color; StageGroundChanged(); })
+        ),
+        PropertySection(
+            "ISLANDS",
+            236,
+            PropertyCheckbox(
+                "Ocean only",
+                () => tab.Stage?.StageLoader.OceanOnly == true,
+                () =>
+                {
+                    if (tab.Stage is not { } stage)
+                        return;
+                    PushTerrainSnapshot(tab);
+                    var land = stage.StageLoader;
+                    land.OceanOnly = !land.OceanOnly;
+                    land.FlatIsland = land.Beach = false;
+                    land.BeachAngle = land.BeachExtension = 0;
+                    land.Islands = null;
+                    _islandError = null;
+                    StageGroundChanged();
+                }
+            ),
+            CompactButton(() => "ADD ISLAND FROM SELECTION", () => AddSelectionIsland(tab)),
+            EditorShow(
+                () => tab.Stage?.StageLoader.IslandCount > 0,
+                () =>
+                CompactButton(
+                    Observe(() => $"REMOVE LAST ISLAND ({tab.Stage!.StageLoader.IslandCount})"),
+                    () =>
+                    {
+                        var land = tab.Stage!.StageLoader;
+                        PushTerrainSnapshot(tab);
+                        land.Islands = land.IslandCount > 1 ? land.Islands![..^4] : null;
+                        _islandError = null;
+                        StageGroundChanged();
+                    }
+                )
+            ),
+            EditorText(text: () => _islandError ?? "Leave bridges unselected."),
+            EditorShow(() => tab.Stage?.StageLoader.FlatIsland == true, () => IslandDimensions(tab))
+        ),
+        PropertySection(
+            "WATER",
+            236,
+            PropertyCheckbox(
+                "Inland water",
+                () => tab.Stage?.StageLoader.SeaLevel != null,
+                () =>
+                {
+                    if (tab.Stage is not { } stage)
+                        return;
+                    PushTerrainSnapshot(tab);
+                    var land = stage.StageLoader;
+                    land.SeaLevel = land.SeaLevel.HasValue ? null : -350;
+                    StageGroundChanged();
+                }
+            ),
+            NumberField(
+                "Sea level",
+                () => tab.Stage?.StageLoader.SeaLevel ?? -350,
+                v =>
+                {
+                    if (tab.Stage is not { } stage)
+                        return;
+                    int level = Math.Clamp((int)v, -30000, 30000);
+
+                    if (stage.StageLoader.SeaLevel == level)
+                        return;
+                    PushTerrainSnapshot(tab);
+                    stage.StageLoader.SeaLevel = level;
+                    StageGroundChanged();
+                }
+            ),
+            NumberField(
+                "Drown grace (s)",
+                () => tab.Stage?.StageLoader.WaterGraceSeconds ?? StageLoader.DefaultWaterGraceSeconds,
+                v =>
+                {
+                    if (tab.Stage is not { } stage)
+                        return;
+                    float grace = Math.Clamp(v, 0f, 600f);
+
+                    if ((stage.StageLoader.WaterGraceSeconds ?? StageLoader.DefaultWaterGraceSeconds) == grace)
+                        return;
+                    PushWaterColors(tab);
+                    stage.StageLoader.WaterGraceSeconds = grace;
+                    StagePropertyChanged();
+                }
+            ),
+            PropertyCheckbox(
+                "Transparent ocean",
+                () => tab.Stage?.StageLoader.WaterTransparency is > 0,
+                () =>
+                {
+                    if (tab.Stage is not { } stage)
+                        return;
+                    PushWaterColors(tab);
+                    var land = stage.StageLoader;
+                    land.WaterTransparency = land.WaterTransparency is > 0 ? null : StageLoader.DefaultWaterTransparency;
+                    StageGroundChanged();
+                }
+            ),
+            NumberField(
+                "Transparency (%)",
+                () => (tab.Stage?.StageLoader.WaterTransparency ?? StageLoader.DefaultWaterTransparency) * 100f,
+                v =>
+                {
+                    if (tab.Stage is not { } stage)
+                        return;
+                    float transparency = Math.Clamp(v / 100f, 0f, 1f);
+                    var land = stage.StageLoader;
+
+                    if ((land.WaterTransparency ?? 0f) == transparency)
+                        return;
+                    var wasTransparent = land.WaterTransparency is > 0;
+                    PushWaterColors(tab);
+                    land.WaterTransparency = transparency;
+                    if (wasTransparent != (transparency > 0))
+                        StageGroundChanged();
+                    else
+                        StagePropertyChanged();
+                },
+                commitOnBlur: true
+            )
+        ),
+        PropertySection(
+            "WATER COLORS",
+            236,
+            ColorField(
+                "Shallow",
+                () => tab.Stage?.StageLoader.ShallowWater ?? StageLoader.DefaultShallowWater,
+                color => { tab.Stage!.StageLoader.ShallowWater = color; StagePropertyChanged(); },
+                () => PushWaterColors(tab)
+            ),
+            ColorField(
+                "Deep",
+                () => tab.Stage?.StageLoader.DeepWater ?? StageLoader.DefaultDeepWater,
+                color => { tab.Stage!.StageLoader.DeepWater = color; StagePropertyChanged(); },
+                () => PushWaterColors(tab)
+            ),
+            EditorShow(
+                () => tab.Stage != null,
+                () =>
+                ColorField(
+                    "Sand",
+                    () => tab.Stage!.StageLoader.SandColor ?? StageLoader.DefaultSandColor,
+                    color => { tab.Stage!.StageLoader.SandColor = color; StagePropertyChanged(); },
+                    () => PushWaterColors(tab)
+                )
+            )
+        ),
+        PropertySection(
+            "SCULPT • DRAG ON LAND",
+            236,
+            PropertyCheckbox(
+                "Sculpt terrain",
+                () => _sculpt,
+                () =>
+                {
+                    CancelPlacement();
+                    _sculpt = !_sculpt;
+                    Touch();
+                }
+            )
+        ),
+        PropertySection(
+            "BRUSH",
+            236,
+            BrushRadiusField(),
+            BrushStrengthField(),
+            BrushTargetField()
         ),
         PropertySection(
             "GROUND POLYS",
@@ -377,18 +787,6 @@ public partial class StageEditorPhase
                 }
             ),
             ColorField("Polys", () => tab.PolysColor, color => { tab.PolysColor = color; StagePolysChanged(); })
-        ),
-        PropertySection(
-            "SNAP INTENSITY",
-            200,
-            SnapField(tab, "R", 0),
-            SnapField(tab, "G", 1),
-            SnapField(tab, "B", 2),
-            EditorText(
-                style: () => Sx.TextStyles(fontSize: 9, foregroundColor: new Color(255, 255, 255, 110)),
-                layout: () => Sx.Styles(width: 200, flexShrink: 0),
-                text: () => "Percent added to each colour channel."
-            )
         ),
         PropertySection(
             "TEXTURE",
@@ -1165,7 +1563,7 @@ public partial class StageEditorPhase
         );
 
     /// <summary>Swatch, hex readout and one compact slider per channel.</summary>
-    private Node ColorField(string label, Func<Color3> read, Action<Color3> write)
+    private Node ColorField(string label, Func<Color3> read, Action<Color3> write, Action? capture = null)
         => Sx.View(
             style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 1, flexShrink: 0),
             children:
@@ -1204,7 +1602,7 @@ public partial class StageEditorPhase
                         )
                     ]
                 ),
-                new HsbColorPicker(read, write)
+                new HsbColorPicker(read, write, capture)
             ]
         );
 
@@ -1342,8 +1740,12 @@ public partial class StageEditorPhase
         if (ActiveTab is { } tab)
             tab.HasUnsavedChanges = true;
 
+        if (_paintingTab != null && ActiveTab?.StageRenderer is { } renderer)
+            renderer.SuppressSurfacePolys = true;
         ApplyTabWorldValuesToWorld();
-        RecreateGround();
+        if (ActiveTab?.Stage?.StageLoader is not null)
+            QueueGroundRefresh();
+        RecreatePolys(boundsOnly: true, rebuildFoam: false);
         Touch();
     }
 

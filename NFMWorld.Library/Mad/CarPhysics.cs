@@ -52,6 +52,10 @@ public partial class CarPhysics
     private readonly Dictionary<int, int> _lastStageImpact = [];
     private int _stageCollisionTick;
     private int _deathZoneTick;
+    private int _waterSubmergedTicks;
+    private int _waterDamage;
+    private int _waterEntryDamage;
+    private int _waterHealAccumulator;
 
     private int _rampGripTicks;
     private static readonly fix64 _tickRate = Physics.PHYSICS_MULTIPLIER_F64;
@@ -98,6 +102,13 @@ public partial class CarPhysics
     [PluginVisible] public fix64 LeftComponent;
 
     [PluginVisible] public bool Wasted;
+
+    /// <summary>True when the current wasted state came from staying submerged past the stage grace period.</summary>
+    [PluginVisible] public bool Drowned;
+
+    public float WaterDamageFraction => Stat.Maxmag > 0
+        ? Math.Clamp((float)_waterDamage / Stat.Maxmag, 0f, 1f)
+        : 0f;
 
     [PluginVisible] public readonly UnlimitedArray<bool> _dominate = [];
 
@@ -1469,6 +1480,7 @@ public partial class CarPhysics
         FrameTrace.AddMessage(
             $"Travxz: {TotalStuntXz:0.00}, Travxy: {TotalStuntXy:0.00}, Travzy: {TotalStuntZy:0.00}, Surfing: {Surfing}"
         );
+        bool wasGrounded = Gtouch;
         OnGroundPlane = false;
         IsGroundScraping = false;
 
@@ -2373,15 +2385,30 @@ public partial class CarPhysics
         var isWheelGrounded = new InlineArray4<bool>();
         var wheelContactNormal = new InlineArray4<f64Vector3>();
         fix64 groundY = 250 + wheelGround;
+        var land = stage.StageLoader;
+        bool shaped = land.Terrain.Count > 0;
+        bool onSlope = false;
         fix64 wheelYThreshold = (fix64)5f;
         fix64 f48 = 0;
 
         for (var i49 = 0; i49 < 4; i49++)
         {
             isWheelGrounded[i49] = false;
+            var groundNormal = Up;
+            groundY = land.OutsideIsland(wheelx[i49], wheelz[i49])
+                ? land.OffshoreY(wheelx[i49], wheelz[i49], out groundNormal)
+                : shaped ? land.Terrain.SurfaceY(wheelx[i49], wheelz[i49], out groundNormal) : 250;
+            groundY += wheelGround;
 
-            if (wheely[i49] > (groundY - (fix64)5))
+            bool slope = !BadLanding
+                         && groundNormal.Y < (fix64)(-0.7f)
+                         && (groundNormal.X != 0 || groundNormal.Z != 0);
+            var drop = slope ? -(moveX * groundNormal.X + moveZ * groundNormal.Z) / groundNormal.Y : fix64.Zero;
+            var follow = wasGrounded && Scy[i49] >= -5 ? fix64.Clamp(drop, 0, 30) : fix64.Zero;
+
+            if (wheely[i49] > groundY - 5 - follow)
             {
+                onSlope |= slope;
                 OnGroundPlane = true;
                 nGroundedWheels++;
                 Wtouch = true;
@@ -2423,9 +2450,24 @@ public partial class CarPhysics
                 wheely[i49] = groundY;
                 f48 += wheely[i49] - groundY;
                 isWheelGrounded[i49] = true;
-                wheelContactNormal[i49] = Up;
+                wheelContactNormal[i49] = groundNormal;
 
                 GroundScrape(conto, i49, wheelx[i49], wheely[i49], wheelz[i49], wheelGround, surfaceType);
+
+                // Only velocity into the slope contributes to a landing impact.
+                var alongSlope = drop * _oneOverTickRate;
+
+                if (slope)
+                {
+                    if (wasGrounded && Scy[i49] - alongSlope < 20 && Scy[i49] >= fix64.Min(-5, alongSlope - 5))
+                    {
+                        Scy[i49] = alongSlope;
+
+                        continue;
+                    }
+
+                    Scy[i49] -= alongSlope;
+                }
 
                 bounceRebound(
                     i49,
@@ -2433,6 +2475,7 @@ public partial class CarPhysics
                     random,
                     soundPosition: new Vector3((float)wheelx[i49], (float)wheely[i49], (float)wheelz[i49])
                 );
+                Scy[i49] += alongSlope;
             }
         }
 
@@ -2689,7 +2732,9 @@ public partial class CarPhysics
         _dbgPzy = Pzy;
         _dbgXz = conto.Xz;
 
-        if (nGroundedWheels == 4)
+        if (onSlope && nGroundedWheels == 4)
+            Mtouch = true;
+        else if (nGroundedWheels == 4)
         {
             int i_86 = 0;
 
@@ -2914,6 +2959,61 @@ public partial class CarPhysics
             conto.Xy += (int)((random.NextFixed6401() * 4 * Speed / Stat.Swits[2] - 2 * Speed / Stat.Swits[2])
                               * (Stat.Bounce - (fix64)0.3f));
         } // CHK15
+
+        if (!Wasted)
+        {
+            var submerged = land.WaterY is { } water
+                            && conto.Y + car.MaxRadius >= water
+                            && StageTerrain.Submerged(car.Position, car.Rotation, car.BodyMin, car.BodyMax, water)
+                            && land.TerrainSurfaceY((float)car.Position.X, (float)car.Position.Z) >= water;
+            var grace = land.WaterGraceSeconds ?? StageLoader.DefaultWaterGraceSeconds;
+            var graceTicks = Math.Max(0, (int)MathF.Ceiling(grace * Physics.TargetTps));
+
+            if (submerged)
+            {
+                if (_waterSubmergedTicks == 0)
+                    _waterEntryDamage = _waterDamage;
+                _waterSubmergedTicks++;
+                _waterHealAccumulator = 0;
+
+                if (graceTicks == 0)
+                {
+                    _waterDamage = Stat.Maxmag;
+                    DamagePoints = Stat.Maxmag;
+                    Cntdest = 7;
+                    Drowned = true;
+                }
+                else
+                {
+                    var progress = Math.Min(_waterSubmergedTicks, graceTicks);
+                    var remaining = Math.Max(0, Stat.Maxmag - _waterEntryDamage);
+                    _waterDamage = _waterEntryDamage + (int)((long)remaining * progress / graceTicks);
+
+                    if (_waterSubmergedTicks >= graceTicks)
+                    {
+                        _waterDamage = Stat.Maxmag;
+                        DamagePoints = Stat.Maxmag;
+                        Cntdest = 7;
+                        Drowned = true;
+                    }
+                }
+            }
+            else
+            {
+                _waterSubmergedTicks = 0;
+
+                if (_waterDamage > 0)
+                {
+                    var recoverTicks = Math.Max(1, graceTicks);
+                    _waterHealAccumulator += Stat.Maxmag;
+                    var heal = _waterHealAccumulator / recoverTicks;
+                    _waterHealAccumulator %= recoverTicks;
+                    _waterDamage = Math.Max(0, _waterDamage - heal);
+                    if (_waterDamage == 0)
+                        _waterHealAccumulator = 0;
+                }
+            }
+        }
 
         if (DamagePoints >= Stat.Maxmag && !Wasted)
         {
@@ -3554,7 +3654,10 @@ public partial class CarPhysics
             {
                 FrameTrace.AddMessage("start wheel");
                 var collidables = stage.RetrievePointCollidables(wheelx[k], wheelz[k]);
-                var (supportIndex, boostDirection) = FindBoxContacts(collidables, position, velocity);
+                var loader = stage.StageLoader;
+                bool raisedRoad = loader.OutsideIsland(wheelx[k], wheelz[k])
+                                  || loader.Terrain.Count > 0 && loader.Terrain.SurfaceYWithoutNormal(wheelx[k], wheelz[k]) > 250;
+                var (supportIndex, boostDirection) = FindBoxContacts(collidables, position, velocity, raisedRoad);
                 var supportOwner = supportIndex >= 0 ? collidables[supportIndex].Owner : null;
                 var hitBoxSupport = false;
                 var hitBoxWall = false;
@@ -3774,7 +3877,7 @@ public partial class CarPhysics
                     }
                     else if (collidable.TryGetValue(out ShapeRoad boxRoad))
                     {
-                        if (candidate == supportIndex && boxRoad.ResolveCollision(position) is { } collision)
+                        if (candidate == supportIndex && boxRoad.ResolveCollision(position, raisedRoad) is { } collision)
                         {
                             RecordStageSurfaceImpact(collidable, velocity, Up);
                             touching |= 1 << k;
@@ -4016,7 +4119,8 @@ public partial class CarPhysics
     private static (int SupportIndex, f64Vector3 BoostDirection) FindBoxContacts(
         ReadOnlySpan<CollisionShapeRef> collidables,
         in f64Vector3 position,
-        in f64Vector3 velocity
+        in f64Vector3 velocity,
+        bool terrain
     )
     {
         var index = -1;
@@ -4040,7 +4144,7 @@ public partial class CarPhysics
 
             fix64 surfaceY;
 
-            if (shape.TryGetValue(out ShapeRoad road) && road.ResolveCollision(position) is { } roadHit)
+            if (shape.TryGetValue(out ShapeRoad road) && road.ResolveCollision(position, terrain) is { } roadHit)
                 surfaceY = roadHit.newY;
             else if (shape.TryGetValue(out ShapeRamp ramp) && ramp.ResolveCollision(position) is { SupportsWheel: true } rampHit)
                 surfaceY = rampHit.newPosition.Y;
@@ -4438,6 +4542,11 @@ public partial class CarPhysics
         DamagePoints = 0;
         Cntdest = 0;
         Wasted = false;
+        Drowned = false;
+        _waterSubmergedTicks = 0;
+        _waterDamage = 0;
+        _waterEntryDamage = 0;
+        _waterHealAccumulator = 0;
         Newcar = false;
 
         if ( /*Im == XTGraphics.Im*/Im == 0)
@@ -4478,6 +4587,14 @@ public partial class CarPhysics
         _dbgPxy = Pxy;
         _dbgPzy = Pzy;
         _dbgXz = rotation.Yaw.Degrees;
+        SeedCameraHeading(rotation.Yaw);
+    }
+
+    internal void SeedCameraHeading(f64AngleSingle yaw)
+    {
+        Cxz = yaw.Degrees;
+        Mxz = Cxz;
+        StaticCameraXz = Cxz;
     }
 
     public void FinishedFix()
@@ -4486,12 +4603,17 @@ public partial class CarPhysics
             return;
         ResetDamageCredit();
         _deathZoneTick = 0;
+        _waterSubmergedTicks = 0;
+        _waterDamage = 0;
+        _waterEntryDamage = 0;
+        _waterHealAccumulator = 0;
         RoofDamage = 0;
         _numRoofDamage = 0;
         RepairRevision++;
         DamagePoints = 0;
         Cntdest = 0;
         Wasted = false;
+        Drowned = false;
         Newcar = true;
 
         if (_fixes > 0)

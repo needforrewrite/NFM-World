@@ -95,6 +95,7 @@ public partial class StageEditorPhase
             if (tab.ScenePieces.GetValueOrDefault(id) is { } piece)
                 piece.Position += delta;
         tab.HasUnsavedChanges = true;
+        RecreatePolys(boundsOnly: true);
         Touch();
     }
 
@@ -184,6 +185,31 @@ public partial class StageEditorPhase
             return;
 
         _cursorPosition.Value = (x, y);
+
+        if (_islandDrag != null)
+        {
+            if (buttons.HasFlag(MouseButtons.Primary))
+                MoveIslandEdge(x, y, shiftKey, false);
+            else
+                _islandDrag = null;
+
+            return;
+        }
+
+        if (_paintingTab != null)
+        {
+            if (TerrainEditing && _paintingTab == ActiveTab && buttons.HasFlag(MouseButtons.Primary))
+            {
+                if (CanUseViewport(x, y, imguiWantsMouse))
+                    PaintTerrain(x, y);
+                else
+                    _lastStamp = null;
+
+                return;
+            }
+
+            EndTerrainStroke();
+        }
 
         if (_startingGridDrag is { } startingGridDrag)
         {
@@ -396,6 +422,24 @@ public partial class StageEditorPhase
             // Left-click
             _isLeftButtonDown = true;
 
+            if (TerrainEditing)
+            {
+                _paintingTab = ActiveTab;
+                _lastStamp = null;
+                _strokeStarted = false;
+                PaintTerrain(x, y);
+
+                return;
+            }
+
+            if (IslandHandlesEnabled && ActiveTab is { } islandTab)
+            {
+                _islandDrag = IslandHandles(islandTab, new Vector2(x, y), default, out _);
+
+                if (_islandDrag != null)
+                    return;
+            }
+
             if (_bottomTab == BottomTab.StartingGrid && ActiveTab is { } startingGridTab)
             {
                 BeginStartingGridDrag(startingGridTab, x, y);
@@ -588,6 +632,20 @@ public partial class StageEditorPhase
         {
             _isLeftButtonDown = false;
 
+            if (_islandDrag != null)
+            {
+                MoveIslandEdge(x, y, shiftKey, true);
+
+                return;
+            }
+
+            if (_paintingTab != null)
+            {
+                EndTerrainStroke();
+
+                return;
+            }
+
             if (_startingGridDrag is not null)
             {
                 CompleteStartingGridDrag(x, y, shiftKey);
@@ -599,6 +657,8 @@ public partial class StageEditorPhase
 
             if (_gizmoDragging != GizmoAxis.None)
             {
+                if (_gizmoDragStarts.Count > 0)
+                    RecreatePolys(boundsOnly: true);
                 _gizmoDragging = GizmoAxis.None;
                 _dragSnapPoints = null;
                 _gizmoDragStarts.Clear();

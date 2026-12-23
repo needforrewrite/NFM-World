@@ -39,6 +39,8 @@
         <Compile Include="..\nfm-world\Mad\Gameplay\ArchivePreviewRequest.cs" Link="ArchivePreviewRequest.cs"/>
         <Compile Include="..\nfm-world\Mad\UI\StageEditor\StageSourceMerge.cs" Link="StageSourceMerge.cs"/>
         <Compile Include="..\nfm-world\Mad\UI\StageEditor\PieceGizmo.cs" Link="PieceGizmo.cs"/>
+        <Compile Include="..\nfm-world\Mad\UI\StageEditor\IslandGizmo.cs" Link="IslandGizmo.cs"/>
+        <Compile Include="..\nfm-world\Mad\UI\StageEditor\HierarchyOrder.cs" Link="HierarchyOrder.cs"/>
         <Compile Include="..\nfm-world\Mad\UI\StageEditor\PlacementRay.cs" Link="PlacementRay.cs"/>
         <Compile Include="..\nfm-world\Content\LoadingWork.cs" Link="LoadingWork.cs"/>
         <Compile Include="..\nfm-world\Audio\MusicLoudness.cs" Link="MusicLoudness.cs"/>
@@ -73,6 +75,7 @@
         <Compile Include="..\nfm-world\Mad\UI\MessageWindow.cs" Link="MessageWindow.cs"/>
         <Compile Include="..\nfm-world\UI\Theme.cs" Link="Theme.cs"/>
         <Compile Include="..\nfm-world\Util\PngCodec.cs" Link="PngCodec.cs"/>
+        <Compile Include="..\nfm-world\Mad\Renderer\Renderable\Environment\TerrainDrape.cs" Link="Rendering\TerrainDrape.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\RenderQueue.cs" Link="Rendering\RenderQueue.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\InstanceData.cs" Link="Rendering\InstanceData.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\SortKey.cs" Link="Rendering\SortKey.cs"/>

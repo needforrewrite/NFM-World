@@ -3,6 +3,28 @@ using SignalsDotnet;
 
 namespace NFMWorld.UI.ViewModels;
 
+internal sealed class HsbColorEdit(Action capture)
+{
+    private bool _dragging, _captured;
+
+    public void InteractionChanged(bool dragging)
+    {
+        _dragging = dragging;
+        _captured = false;
+    }
+
+    public bool BeginChange(Color3 previous, Color3 next)
+    {
+        if (previous == next)
+            return false;
+        if (!_captured)
+            capture();
+        _captured = _dragging;
+
+        return true;
+    }
+}
+
 public class HsbColorState
 {
     public int MinimumChannel { get; }

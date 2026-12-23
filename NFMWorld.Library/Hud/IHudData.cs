@@ -8,6 +8,9 @@ public interface IHudData
     int SpeedKmh { get; }
     float PowerFraction { get; }
     float DamageFraction { get; }
+
+    /// <summary>Progress towards drowning while submerged, 0 normal to 1 about to drown.</summary>
+    float WaterDamageFraction => 0;
     int Lap { get; }
     int TotalLaps { get; }
     int LapTimeMs { get; }

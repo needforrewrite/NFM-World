@@ -20,7 +20,17 @@ public class ClientStage : IDisposable
 {
     private readonly Dictionary<BackendCar, CarVisual> _carVisuals = new();
     private readonly Dictionary<ClientSidePlayer, CarVisual> _playerVisuals = new();
+    private readonly Dictionary<BackendCar, WaterContact> _waterContacts = new();
     private readonly CrashSoundQueue<MadSfx> _crashSounds = new();
+    private int _waterTick;
+
+    private sealed class WaterContact
+    {
+        public bool CarInWater;
+        public readonly bool[] WheelsInWater = new bool[4];
+        public int LastWakeTick = -10000;
+    }
+
     private ObservableUnlimitedArray<BackendCar> _cars;
     private ObservableUnlimitedArray<ClientSidePlayer>? _players;
     private Scene _scene;
@@ -379,6 +389,8 @@ public class ClientStage : IDisposable
 
                 foreach (BackendCar car in e.OldItems!)
                 {
+                    _waterContacts.Remove(car);
+
                     if (_carVisuals.Remove(car, out var visual))
                     {
                         _scene.Objects.Remove(visual);
@@ -391,6 +403,8 @@ public class ClientStage : IDisposable
 
                 foreach (BackendCar car in e.OldItems!)
                 {
+                    _waterContacts.Remove(car);
+
                     if (_carVisuals.Remove(car, out var visual))
                     {
                         _scene.Objects.Remove(visual);
@@ -418,6 +432,8 @@ public class ClientStage : IDisposable
 
                 foreach (var key in removed)
                 {
+                    _waterContacts.Remove(key);
+
                     if (_carVisuals.Remove(key, out var visual))
                     {
                         _scene.Objects.Remove(visual);
@@ -460,9 +476,139 @@ public class ClientStage : IDisposable
         }
 
         _crashSounds.Flush(static (source, crash) => source.PlayCrashSound(crash));
+        TickWaterEffects();
 #if !NFMW_PREVIEW
         NFMWorld.Audio.SpatialAudio.UpdateListener(Camera.Position, Camera.LookAt - Camera.Position, Camera.Up);
 #endif
+    }
+
+    private void TickWaterEffects()
+    {
+        if (Backend.StageLoader.WaterY is not { } waterY)
+        {
+            _waterContacts.Clear();
+
+            return;
+        }
+
+        var loader = Backend.StageLoader;
+        _waterTick++;
+
+        foreach (var car in _carVisuals.Keys)
+        {
+            var position = (Vector3)car.Position;
+            if (!_waterContacts.TryGetValue(car, out var contact))
+                _waterContacts.Add(car, contact = new WaterContact());
+
+            var speed = MathF.Abs((float)car.CarPhysics.Speed);
+            var summed = car.CarPhysics.SummedWheelVelocity;
+            var velocity = new Vector3((float)summed.X * 0.25f, (float)summed.Y * 0.25f, (float)summed.Z * 0.25f);
+            var wheels = car.CollisionWheels;
+            var wheelCount = Math.Min(contact.WheelsInWater.Length, wheels.Count);
+            Span<bool> currentWheels = stackalloc bool[contact.WheelsInWater.Length];
+            var wetX = 0f;
+            var wetZ = 0f;
+            var wetCount = 0;
+
+            for (var w = 0; w < wheelCount; w++)
+            {
+                var def = wheels[w];
+                var offset = car.CarPhysics.ModelOffsetToWorld(def.Position);
+                var wheelPosition = position + new Vector3((float)offset.X, (float)offset.Y, (float)offset.Z);
+                var wheelRadius = MathF.Max(12f, (float)def.Ground - (float)def.Position.Y);
+
+                // The water only exists where the seabed/terrain is below the water plane.
+                // A car on a beach or on a pier has a wheel above that plane and must not splash.
+                var wheelInWater = wheelPosition.Y + wheelRadius >= waterY
+                                   && loader.TerrainSurfaceY(wheelPosition.X, wheelPosition.Z) >= waterY;
+                currentWheels[w] = wheelInWater;
+
+                if (wheelInWater)
+                {
+                    wetX += wheelPosition.X;
+                    wetZ += wheelPosition.Z;
+                    wetCount++;
+                }
+            }
+
+            var carInWater = wetCount > 0;
+            var enteringCar = carInWater && !contact.CarInWater;
+            var surface = wetCount > 0
+                ? new Vector3(wetX / wetCount, waterY, wetZ / wetCount)
+                : new Vector3(position.X, waterY, position.Z);
+
+            for (var w = 0; w < wheelCount; w++)
+            {
+                if (currentWheels[w] && !contact.WheelsInWater[w] && !enteringCar)
+                {
+                    var def = wheels[w];
+                    var offset = car.CarPhysics.ModelOffsetToWorld(def.Position);
+                    var wheelPosition = position + new Vector3((float)offset.X, (float)offset.Y, (float)offset.Z);
+                    var wheelStrength = Math.Clamp(0.55f + speed / 120f, 0.55f, 2.2f);
+                    Renderer.AddWheelSplash(
+                        new Vector3(wheelPosition.X, waterY, wheelPosition.Z),
+                        waterY,
+                        wheelStrength,
+                        velocity
+                    );
+                }
+
+                contact.WheelsInWater[w] = currentWheels[w];
+            }
+
+            for (var w = wheelCount; w < contact.WheelsInWater.Length; w++)
+                contact.WheelsInWater[w] = false;
+
+            if (enteringCar)
+            {
+                var entryStrength = Math.Clamp(
+                    0.85f + speed / 80f + MathF.Abs(velocity.Y) / 120f,
+                    0.85f,
+                    3f
+                );
+                Renderer.AddWaterSplash(surface, waterY, car.MaxRadius, entryStrength, velocity);
+                Renderer.PlayStageSound(SfxLibrary.water, surface);
+                contact.LastWakeTick = _waterTick;
+            }
+            else if (carInWater)
+            {
+                var moving = speed > 10f || velocity.LengthSquared() > 144f;
+
+                if (moving)
+                {
+                    var interval = speed > 120f ? 4 : speed > 35f ? 6 : 12;
+
+                    if (_waterTick - contact.LastWakeTick >= interval)
+                    {
+                        var wakeStrength = Math.Clamp(0.35f + speed / 110f, 0.35f, 1.6f);
+                        var wakeRadius = Math.Clamp(car.MaxRadius * 0.6f, 55f, 190f);
+                        Renderer.AddWaterWake(surface, waterY, wakeRadius, wakeStrength, velocity);
+
+                        if (speed > 60f && wheelCount > 0)
+                        {
+                            var wheelIndex = _waterTick % wheelCount;
+
+                            if (currentWheels[wheelIndex])
+                            {
+                                var def = wheels[wheelIndex];
+                                var offset = car.CarPhysics.ModelOffsetToWorld(def.Position);
+                                var wheelPosition = position + new Vector3((float)offset.X, (float)offset.Y, (float)offset.Z);
+                                Renderer.AddWheelSplash(
+                                    new Vector3(wheelPosition.X, waterY, wheelPosition.Z),
+                                    waterY,
+                                    Math.Clamp(wakeStrength * 0.7f, 0.35f, 1.5f),
+                                    velocity
+                                );
+                            }
+                        }
+
+                        contact.LastWakeTick = _waterTick;
+                    }
+                }
+            }
+
+            contact.CarInWater = carInWater;
+        }
     }
 
     public void StopSounds()

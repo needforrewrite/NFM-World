@@ -102,7 +102,9 @@ public partial class StageEditorPhase
 
         // Rebuild scene so new wall meshes are included in instanced rendering
         RecreateScene();
-        RecreatePolys();
+        if (ActiveTab.Stage.StageLoader is { FlatIsland: true, IslandCount: 0 })
+            RecreateGround();
+        RecreatePolys(boundsOnly: true);
     }
 
     private bool HasPlaceableStageGeometry()
@@ -368,6 +370,16 @@ public partial class StageEditorPhase
     {
         var (origin, direction) = GetPickRay(x, y);
         var ray = new PlacementRay(origin, direction);
+
+        if (ActiveTab?.Stage?.StageLoader is { OceanOnly: false, Terrain.Count: > 0 } land)
+        {
+            if (land.IslandCount == 0)
+                ray.HitTerrain(land.Terrain, TerrainBounds(ActiveTab));
+            else
+                for (int i = 0; i < land.IslandCount; i++)
+                    ray.HitTerrain(land.Terrain, land.IslandAt(i));
+        }
+
         var placingPart = _pendingPlacementPartIndex >= 0 && _pendingPlacementPartIndex < _availableParts.Count;
 
         if (_snapEnabled && placingPart && ActiveTab is { } tab)
