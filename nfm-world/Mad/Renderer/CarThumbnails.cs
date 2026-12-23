@@ -6,6 +6,7 @@ using NFMWorldLibrary;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Util;
 using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Cosmetics;
 using NFMWorldLibrary.Radpack;
 using SignalsDotnet;
 
@@ -209,6 +210,151 @@ internal static class CarThumbnails
         RequestWheelModel(key, source, original: true);
     }
 
+    private const string ItemPrefix = "$item/";
+    private const int ItemSize = 256;
+    private static readonly Dictionary<string, CosmeticItem> Items = new(StringComparer.OrdinalIgnoreCase);
+    private static Rad3d? _sample;
+    private static Rad3d? _outlinedSample;
+
+    /// <summary>Items that look the same share an image.</summary>
+    public static string ItemKey(CosmeticItem item)
+        => $"{ItemPrefix}{item.Kind}/{item.Value}/{string.Join(',', item.Colors)}";
+
+    public static bool IsItemKey(string key) => key.StartsWith(ItemPrefix, StringComparison.Ordinal);
+
+    /// <summary>
+    /// A paint or outline item on a sample ball, or a skin on its own car. False when there is
+    /// nothing to draw it on.
+    /// </summary>
+    public static bool RequestItem(CosmeticItem item)
+    {
+        Rad3d? model;
+
+        switch (item.Kind)
+        {
+            case CosmeticKind.Skin:
+                model = item.Value.Split('|') is [var carId, _] ? BackendGameSparker.FindLoadedCar(carId) : null;
+
+                break;
+            case CosmeticKind.OutlineColor or CosmeticKind.OutlineGradient or CosmeticKind.Stonecold:
+                model = _outlinedSample ??= SampleBall(7, 12, LineType.Flat, new Color3(176, 186, 204));
+
+                break;
+            default:
+                model = _sample ??= SampleBall(14, 24, null, new Color3(130, 140, 160));
+
+                break;
+        }
+
+        if (model is null)
+            return false;
+        var key = ItemKey(item);
+        Items[key] = item;
+        Request(key, model);
+
+        return true;
+    }
+
+    private static Rad3d SampleBall(int rings, int segments, LineType? lines, Color3 color)
+    {
+        const float radius = 100;
+
+        Vector3 Point(int ring, int segment)
+        {
+            var (y, r) = MathF.SinCos(MathF.PI * ring / rings - MathF.PI / 2);
+            var (z, x) = MathF.SinCos(MathF.Tau * segment / segments);
+
+            return new Vector3(x * r, y, z * r) * radius;
+        }
+
+        var polys = new List<Rad3dPoly>();
+
+        for (var ring = 0; ring < rings; ring++)
+
+        for (var segment = 0; segment < segments; segment++)
+        {
+            List<Vector3> points = [Point(ring, segment)];
+            if (ring > 0)
+                points.Add(Point(ring, segment + 1));
+            points.Add(Point(ring + 1, segment + 1));
+            if (ring < rings - 1)
+                points.Add(Point(ring + 1, segment));
+            polys.Add(new Rad3dPoly(color, 0, PolyType.Flat, lines, 0, points.ToArray()));
+        }
+
+        return new Rad3d(polys.ToArray(), false, "cosmeticSample");
+    }
+
+    private static CarCosmetics SampleCosmetics(CosmeticItem item)
+    {
+        Color3 Color(int index, Color3 fallback)
+            => index < item.Colors.Length ? PackedColor.Unpack(item.Colors[index]) : fallback;
+
+        var white = new Color3(255, 255, 255);
+
+        switch (item.Kind)
+        {
+            case CosmeticKind.Pattern:
+                Enum.TryParse<FinishPattern>(item.Value, out var pattern);
+
+                return Finish(new CarFinish
+                {
+                    Pattern = pattern,
+                    PatternColor = Color(0, white),
+                    // Flames reach along the body, so the larger scale would cover the ball.
+                    PatternScale = pattern == FinishPattern.Flames ? 1 : 2
+                });
+            case CosmeticKind.Coat:
+
+                return Finish(
+                    new CarFinish { Coat = Enum.TryParse<PaintCoat>(item.Value, out var coat) ? coat : PaintCoat.Shiny }
+                );
+            case CosmeticKind.ThreeStopGradient:
+
+                return Finish(new CarFinish
+                {
+                    Shape = FinishShape.FrontToBack,
+                    Start = item.Colors.Length > 2 ? Color(2, white) : null,
+                    Middle = Color(0, white),
+                    End = Color(1, white)
+                });
+            case CosmeticKind.OutlineColor:
+
+                return new CarCosmetics { OutlineColor = Color(0, white) };
+            case CosmeticKind.OutlineGradient:
+
+                return new CarCosmetics
+                {
+                    OutlineColor = white,
+                    OutlineGradient = new CarFinish
+                    {
+                        Shape = FinishShape.FrontToBack, Middle = Color(0, white), End = Color(1, white)
+                    }
+                };
+            default:
+
+                return new CarCosmetics { Stonecold = item.Kind == CosmeticKind.Stonecold };
+        }
+
+        static CarCosmetics Finish(CarFinish finish) => new() { Finishes = [finish] };
+    }
+
+    private static void RenderItem(ICommandBuffer cb, string key, CosmeticItem item, Rad3d rad)
+    {
+        var skin = item.Kind == CosmeticKind.Skin;
+        var model = skin ? CarPaint.CreateInstance(rad, skin: item.Value[(item.Value.IndexOf('|') + 1)..]) : rad;
+        var target = RenderModel(
+            cb,
+            model,
+            ItemSize,
+            skin ? ItemSize / 2 : ItemSize,
+            new Vector3(0.85f, -0.24f, 0.46f),
+            skin ? null : SampleCosmetics(item),
+            skin ? 0.75f : 4f
+        );
+        Store(key, target, rad);
+    }
+
     private static void RequestWheelModel(string key, Rad3d source, bool original)
     {
         var wheels = source.Wheels.Where(wheel => wheel.Height != 0 && (original || wheel.Polys is not null));
@@ -353,6 +499,14 @@ internal static class CarThumbnails
 
     private static void Render(ICommandBuffer cb, string id, Rad3d rad)
     {
+        if (IsItemKey(id))
+        {
+            if (Items.TryGetValue(id, out var item))
+                RenderItem(cb, id, item, rad);
+
+            return;
+        }
+
         var square = id.StartsWith("$wheel/", StringComparison.Ordinal);
 
         if (!square)
@@ -363,6 +517,11 @@ internal static class CarThumbnails
 
         var cosmetics = square ? null : CarCosmeticsStore.Get(id);
         var target = RenderModel(cb, rad, Width, square ? Width : Height, new Vector3(0.85f, -0.24f, 0.46f), cosmetics);
+        Store(id, target, rad);
+    }
+
+    private static void Store(string id, IRenderTarget target, Rad3d rad)
+    {
         if (Cache.Remove(id, out var previous))
             Retired.Add((previous.Target, LoadingWork.FrameId + 1));
         Cache[id] = new(target, TheGraphics.G.WrapTexture(target.ColorTexture)!, rad);
@@ -375,7 +534,8 @@ internal static class CarThumbnails
         int width,
         int height,
         Vector3 direction,
-        CarCosmetics? cosmetics = null
+        CarCosmetics? cosmetics = null,
+        float outline = 0.75f
     )
     {
         var renderWidth = width * Supersampling;
@@ -420,7 +580,7 @@ internal static class CarThumbnails
 
                 World.Snap = new Color3(0, 0, 0);
                 World.FadeFrom = 100_000;
-                World.OutlineThickness = 0.75f * Supersampling;
+                World.OutlineThickness = outline * Supersampling;
                 World.PixelOutlines = false;
                 World.DistantOutlineBehavior = DistantOutlineBehavior.AlwaysRender;
                 using var queue = new RenderQueue(GameSparker.GraphicsDevice);

@@ -1,3 +1,5 @@
+using NFMWorldLibrary.Cosmetics;
+
 namespace NFMWorld.UI.ViewModels;
 
 public enum GarageCustomizeSection
@@ -8,7 +10,8 @@ public enum GarageCustomizeSection
 
 public enum GarageInventoryTab
 {
-    Finish,
+    All,
+    Paint,
     Outline,
     Trail,
     Wreck,
@@ -22,7 +25,7 @@ public enum GarageControlKind
     Toggle,
     Channel,
     Button,
-    Item
+    Tile
 }
 
 /// <summary>
@@ -36,11 +39,11 @@ public sealed class GarageControl
     public required string Label { get; init; }
     public string Value { get; init; } = "";
 
-    /// <summary>Second line under the row, such as the item's name and rarity.</summary>
-    public string Detail { get; init; } = "";
+    /// <summary>The item a tile stands for. Id 0 is a style everybody has.</summary>
+    public CosmeticItem? Item { get; init; }
 
-    /// <summary>Locked colours of the worn item, packed RGB.</summary>
-    public int[] Swatches { get; init; } = [];
+    /// <summary>Owned, but the current car cannot wear it.</summary>
+    public bool Unusable { get; init; }
 
     /// <summary>Toggle state, or the equipped item.</summary>
     public bool Selected { get; init; }
@@ -55,5 +58,4 @@ public sealed class GarageControl
 
     /// <summary>Title drawn above the control.</summary>
     public string? Header { get; init; }
-    public string? Thumbnail { get; init; }
 }

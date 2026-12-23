@@ -8,6 +8,7 @@ using NFMWorld.UI.ViewModels;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Cosmetics;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
@@ -61,8 +62,8 @@ internal sealed partial class GarageController
     private readonly Func<string, string?>? _getSelectionError;
     private readonly MultiplayerCarRestriction? _carRestriction;
     private readonly Func<string, bool>? _carFilter;
-    private bool _painting;
     private readonly IReadOnlyList<Rad3d>? _pool;
+    private bool _painting;
     private long _lastPaintChange;
     private readonly Dictionary<string, Rad3d> _changedCarThumbnails = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Id, bool Original), Rad3d> _changedWheelThumbnails = new();
@@ -91,7 +92,6 @@ internal sealed partial class GarageController
         _getSelectionError = getSelectionError;
         _carRestriction = carRestriction;
         _carFilter = carFilter;
-
         _pool = pool;
 
         if (currentCar == null)
@@ -501,7 +501,7 @@ internal sealed partial class GarageController
         UiState.Garage.Page.Value = _quickSelect ? GaragePage.Cars : GaragePage.Home;
         UiState.Garage.HomeCursor.Value = 0;
         UiState.Garage.Section.Value = GarageCustomizeSection.Body;
-        UiState.Garage.InventoryTab.Value = GarageInventoryTab.Finish;
+        UiState.Garage.InventoryTab.Value = GarageInventoryTab.All;
         UiState.Garage.InventoryStatus.Value = "";
         _confirmBuy = null;
         _shop = [];
@@ -711,20 +711,19 @@ internal sealed partial class GarageController
         if (CurrentIdentity() is { } identity && !RadpackReader.IsArchiveId(identity))
             _selectionReady = _backendCar is not null && AllowsCar(identity);
 
+        if (category == GarageView.PoolCategory && _pool is not null)
+        {
+            UiState.Garage.OnlineSource.Value = false;
+            UiState.Garage.OnlineStatus.Value = "";
+            UiState.Garage.Collections.Value = [new CarCollectionViewModel(category, DrivableViews(_pool, category))];
+
+            foreach (var car in _pool.Where(IsBrowsableCar))
+                CarThumbnails.Request(car.FileName, car);
+
+            return;
+        }
+
         if (category is GarageView.SavedCategory or GarageView.PoolCategory)
-
-            if (category == GarageView.PoolCategory && _pool is not null)
-            {
-                UiState.Garage.OnlineSource.Value = false;
-                UiState.Garage.OnlineStatus.Value = "";
-                UiState.Garage.Collections.Value = [new CarCollectionViewModel(category, DrivableViews(_pool, category))];
-
-                foreach (var car in _pool.Where(IsBrowsableCar))
-                    CarThumbnails.Request(car.FileName, car);
-
-                return;
-            }
-
         {
             UiState.Garage.OnlineSource.Value = category == GarageView.PoolCategory;
             UiState.Garage.Collections.Value = [];
@@ -799,12 +798,10 @@ internal sealed partial class GarageController
     /// </summary>
     private IReadOnlyList<string> CategoryIds()
     {
+        if (_pool is not null)
+            return [GarageView.PoolCategory];
         if (_carRestriction?.ListPublicId is not null)
-            if (_pool is not null)
-                return [GarageView.PoolCategory];
-
-        return [GarageView.PoolCategory];
-
+            return [GarageView.PoolCategory];
         if (_carRestriction is { AllowsArchiveCars: true })
             return [GarageView.SavedCategory];
         if (_carRestriction?.Collection is { } collection)
@@ -1368,10 +1365,10 @@ internal sealed partial class GarageController
         else if (UiState.Garage.Page.Value == GaragePage.Inventory && _backendCar is { } inventoryCar)
         {
             foreach (var control in UiState.Garage.SectionControls.Value)
-                if (control.Thumbnail is { } asset)
-                    CarThumbnails.RequestWheelAsset(asset, inventoryCar.Rad);
+                if (control.Item is { Kind: CosmeticKind.Wheel } wheel)
+                    CarThumbnails.RequestWheelAsset(wheel.Value, inventoryCar.Rad);
 
-            CarThumbnails.RenderPending(cb, CarThumbnails.IsWheelAssetKey);
+            CarThumbnails.RenderPending(cb, key => CarThumbnails.IsWheelAssetKey(key) || CarThumbnails.IsItemKey(key));
         }
         else
             CarThumbnails.RenderPending(cb, key => key == previewIdentity);

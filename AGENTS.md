@@ -744,6 +744,12 @@ ghosts. Every value from a file or the network goes through `CarCosmetics.Normal
   `CarCosmeticsStore.Get` returns the restricted cosmetics (the client's `CosmeticInventory`, cached in
   `data/cfg/inventory.json`); `GetSaved` returns the raw choices and is only for editing, so a locked choice is
   not erased. CUSTOMIZE CAR edits paint colours only; everything else is in the garage's INVENTORY page.
+- **INVENTORY page** — `UI/Routes/GarageView.Inventory.cs` draws `SectionControls`: tiles first (`GarageControlKind.Tile`),
+  then the option rows (paint slot, colours, previews) in the box below. `GarageController.AddTiles` makes one tile per
+  option; activating the worn one returns to option 0. Item id 0 is a style everybody has. Owned items without a tile
+  are added dimmed by `AddUnusable`. Pictures: `CarThumbnails.RequestItem` bakes paint and outlines on a sample ball and
+  skins on their car; `CosmeticIcon` draws trails, skids, dust and wrecks, so a new `TrailStyle`/`WastedStyle` needs an
+  icon there. Harness views: `garage` (fixture) and `garage-inventory-live` (the real controller).
 - **Items** — the catalog, grants, drops, Madness Points shop, stats, achievements and Ko-fi webhook are in the
   archive (`NFMWorld.Archive/Inventory/`, `/admin/cosmetics`; settings in `ops/README.md`). The lobby restricts
   every identity against `/inventory/account/{id}` before relaying it, so never relay what a client sent.

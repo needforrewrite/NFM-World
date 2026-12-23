@@ -441,9 +441,9 @@ public static class UiState
         public Signal<IReadOnlyList<GarageColorSlot>> WheelColorSlots { get; } = new([]);
         public Signal<GarageCustomizeSection> Section { get; } = new(GarageCustomizeSection.Body);
 
-        /// <summary>Rows of the current cosmetics section, selectable after the colour slots.</summary>
+        /// <summary>The inventory's tiles, then the option rows under them.</summary>
         public Signal<IReadOnlyList<GarageControl>> SectionControls { get; } = new([]);
-        public Signal<GarageInventoryTab> InventoryTab { get; } = new(GarageInventoryTab.Finish);
+        public Signal<GarageInventoryTab> InventoryTab { get; } = new(GarageInventoryTab.All);
         public Signal<string> InventoryStatus { get; } = new("");
 
         /// <summary>Empty while signed out.</summary>

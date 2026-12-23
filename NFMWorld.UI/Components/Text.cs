@@ -225,6 +225,21 @@ public class Text : Component, IRichTextContainer, IReceivesTextInvalidation
         return false;
     }
 
+    /// <summary>How far a line shorter than the widest one moves to follow the alignment.</summary>
+    private float LineOffset(float lineY, TextHorizontalAlignment alignment)
+    {
+        if (alignment == TextHorizontalAlignment.Left || LaidOutComplexText is not { } layout)
+            return 0;
+        var right = 0f;
+
+        foreach (var element in layout.Elements)
+            if (element.Position.Y == lineY)
+                right = MathF.Max(right, element.Position.X + element.Size.X);
+        var slack = MathF.Max(0, layout.Size.X - right);
+
+        return alignment == TextHorizontalAlignment.Center ? slack / 2 : slack;
+    }
+
     [ClientOnly]
     protected override void RenderContent(Vector2 position, Vector2 size)
     {
@@ -270,7 +285,13 @@ public class Text : Component, IRichTextContainer, IReceivesTextInvalidation
                 yOff = G.GetFontMetrics().LineHeight;
             }
 
-            int x = (int)(basePosition.X + (element.Position.X));
+            int x = (int)(basePosition.X
+                          + element.Position.X
+                          + LineOffset(
+                              element.Position.Y,
+                              resolved.HorizontalAlignment
+                                  .Value
+                          ));
             int y = (int)(basePosition.Y + (element.Position.Y) + yOff);
 
             if (element.InlineSize != default)
