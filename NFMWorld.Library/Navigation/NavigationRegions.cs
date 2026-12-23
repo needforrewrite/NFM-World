@@ -31,7 +31,7 @@ internal sealed class NavigationRegions
 
             for (var i = CellStart[cell]; i < CellStart[cell + 1]; i++)
             {
-                if (Nodes[i].Owner == owner && (int)(Nodes[i].Y / 50) == yq)
+                if (Nodes[i].Owner == owner && Nodes[i].HeightStep == yq)
                 {
                     comp = NodeComp[i];
 
@@ -45,7 +45,7 @@ internal sealed class NavigationRegions
         }
     }
 
-    private readonly record struct Node(int Cx, int Cz, int Owner, fix64 Y);
+    private readonly record struct Node(int Cx, int Cz, int Owner, fix64 Y, int HeightStep);
 
     private readonly record struct Portal(int CompA, int CompB, fix64 MidX, fix64 MidY, fix64 MidZ);
 
@@ -123,7 +123,7 @@ internal sealed class NavigationRegions
                     continue;
                 if (anyOwned && 0 > s.OwnerIndex)
                     continue;
-                nodes.Add(new Node(cx, cz, s.OwnerIndex, s.Y));
+                nodes.Add(new Node(cx, cz, s.OwnerIndex, s.Y, s.HeightStep));
             }
         }
 
@@ -154,7 +154,7 @@ internal sealed class NavigationRegions
                 var nd = nodes[cur];
                 var at = (nd.Cz - z0) * size + nd.Cx - x0;
                 for (var k = cellStart[at]; k < cellStart[at + 1]; k++)
-                    if (k == cur || nodes[k].Owner == nd.Owner && (int)(nodes[k].Y / 50) == (int)(nd.Y / 50))
+                    if (k == cur || nodes[k].Owner == nd.Owner && nodes[k].HeightStep == nd.HeightStep)
                         lookupComp[k] = comp;
                 sx += (double)StageNavigation.CellCenter(nd.Cx);
                 sz += (double)StageNavigation.CellCenter(nd.Cz);
@@ -254,14 +254,14 @@ internal sealed class NavigationRegions
                 {
                     if (x.Blocked)
                         continue;
-                    if (!t1.TryGetComp(cax, caz, x.OwnerIndex, (int)(x.Y / 50), out var compA))
+                    if (!t1.TryGetComp(cax, caz, x.OwnerIndex, x.HeightStep, out var compA))
                         continue;
 
                     foreach (var y in sb)
                     {
                         if (y.Blocked)
                             continue;
-                        if (!t2.TryGetComp(cbx, cbz, y.OwnerIndex, (int)(y.Y / 50), out var compB))
+                        if (!t2.TryGetComp(cbx, cbz, y.OwnerIndex, y.HeightStep, out var compB))
                             continue;
                         if (Math.Abs((double)(y.Y - x.Y)) > 300)
                             continue;

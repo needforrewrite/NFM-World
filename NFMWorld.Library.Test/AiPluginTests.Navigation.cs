@@ -220,6 +220,26 @@ public partial class AiPluginTests
         }
     }
 
+    /// <summary>The integer shortcuts must agree with fixed-point division to the last bit, or cells shift.</summary>
+    [TestMethod]
+    public void NavigationSteps_MatchFixedPointDivision()
+    {
+        var random = new Random(1);
+
+        void Check(long raw)
+        {
+            var v = fix64.FromRaw(raw);
+            Assert.AreEqual((int)fix64.Floor(v / 100), StageNavigation.CellOf(v), $"cell of raw {raw}");
+            Assert.AreEqual((int)(v / 50), StageNavigation.HeightStepOf(v), $"height step of raw {raw}");
+        }
+
+        for (var step = -3000; step <= 3000; step++)
+        for (var ulp = -60; ulp <= 60; ulp++)
+            Check(((long)step * 50 << 32) + ulp);
+        for (var i = 0; i < 200000; i++)
+            Check(random.NextInt64(-(1L << 53), 1L << 53));
+    }
+
     [TestMethod]
     [DoNotParallelize]
     public void Navigation1_Generated_DrivesStraightStage()

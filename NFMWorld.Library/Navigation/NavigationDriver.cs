@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using FixedMathSharp;
 using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Util;
@@ -1864,8 +1866,12 @@ public sealed class NavigationDriver
         var fwdWx = -Math.Sin(hdgW);
         var fwdWz = Math.Cos(hdgW);
 
-        foreach (var (candLip, candLand) in FindLaunchCandidates(car, maxDist, !requireBehind))
+        var launches = Nav.ComputeLaunchCandidates();
+
+        foreach (var (_, index) in FindLaunchCandidates(car, maxDist, !requireBehind))
         {
+            var candLand = launches[index];
+            var candLip = candLand.Lip;
             var badRamp = false;
 
             for (var i = 0; i < _badRechargeRamps.Count; i++)
@@ -3549,9 +3555,12 @@ public sealed class NavigationDriver
         LaunchCandidate landing = default;
         var anyCandidate = false;
         var livePower = (double)car.CarPhysics.Power;
+        var launches = Nav.ComputeLaunchCandidates();
 
-        foreach (var (candLip, candLanding) in FindLaunchCandidates(car))
+        foreach (var (_, index) in FindLaunchCandidates(car))
         {
+            var candLanding = launches[index];
+            var candLip = candLanding.Lip;
             var dirX = (double)candLanding.DX;
             var dirZ = (double)candLanding.DZ;
             var behind = (double)(car.Position.X - candLip.X) * dirX + (double)(car.Position.Z - candLip.Z) * dirZ;
@@ -3648,21 +3657,38 @@ public sealed class NavigationDriver
     }
 
     private PriorityQueue<NodeKey, double>? _sOpen;
-    private Dictionary<NodeKey, NodeKey>? _sCame;
-    private Dictionary<NodeKey, double>? _sG;
-    private Dictionary<(int Cx, int Cz), double>? _sHeurCache;
-    private readonly SupportTiles _sSupCache = new();
+
+    /// <summary>The cheapest way found to a node; the start has no previous one.</summary>
+    private struct NodeState
+    {
+        public double Cost;
+        public NodeKey Previous;
+        public bool HasPrevious;
+    }
+
+    private struct SearchCell
+    {
+        public List<NavSupport>? Supports;
+        public double Heuristic;
+        public int HeuristicEpoch;
+    }
+
+    private Dictionary<NodeKey, NodeState>? _sNodes;
+    private readonly CellTiles<SearchCell> _sCells = new();
+
+    // Cached heuristics from an earlier epoch were for another goal. Cleared cells hold zero, so it starts at one.
+    private int _sHeurEpoch = 1;
 
     private List<NavSupport> SearchSupports(int cx, int cz)
     {
-        ref var cached = ref _sSupCache.Slot(cx, cz);
+        ref var cached = ref _sCells.Slot(cx, cz).Supports;
 
         return cached ??= Nav.GetSupports(cx, cz);
     }
 
     private List<NavSupport>? SearchCachedSupports(int cx, int cz)
     {
-        ref var cached = ref _sSupCache.Slot(cx, cz);
+        ref var cached = ref _sCells.Slot(cx, cz).Supports;
 
         return cached ??= Nav.TryGetCachedSupports(cx, cz);
     }
@@ -4229,17 +4255,22 @@ public sealed class NavigationDriver
                && (ramp.Point.Y < ramp.Lip.Y || ramp.Point.Y <= gate.Position.Y + (fix64)bounds.HalfSize.Y);
     }
 
-    private List<((fix64 X, fix64 Y, fix64 Z) Lip, LaunchCandidate Landing)> FindLaunchCandidates(
+    private readonly List<(double Distance, int Index)> _launchOrder = [];
+
+    /// <summary>Indices into the stage's launch candidates, nearest lip first; valid until the next call.</summary>
+    private List<(double Distance, int Index)> FindLaunchCandidates(
         BackendCar car,
         double maxDist = 30000,
         bool includeBehind = false
     )
     {
-        var result = new List<((fix64 X, fix64 Y, fix64 Z) Lip, LaunchCandidate Landing)>();
-        var list = Nav.ComputeLaunchCandidates();
+        var result = _launchOrder;
+        result.Clear();
+        var list = CollectionsMarshal.AsSpan(Nav.ComputeLaunchCandidates());
 
-        foreach (var c in list)
+        for (var i = 0; i < list.Length; i++)
         {
+            ref readonly var c = ref list[i];
             var dirX = (double)c.DX;
             var dirZ = (double)c.DZ;
             var dl = Math.Sqrt(dirX * dirX + dirZ * dirZ);
@@ -4256,14 +4287,10 @@ public sealed class NavigationDriver
                 continue;
             var d = DistXZ(car.Position.X, car.Position.Z, c.Lip.X, c.Lip.Z);
             if (d < maxDist)
-                result.Add((c.Lip, c));
+                result.Add((d, i));
         }
 
-        result.Sort(
-            (a, b) => DistXZ(car.Position.X, car.Position.Z, a.Lip.X, a.Lip.Z).CompareTo(
-                DistXZ(car.Position.X, car.Position.Z, b.Lip.X, b.Lip.Z)
-            )
-        );
+        result.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
 
         return result;
     }
@@ -4285,8 +4312,8 @@ public sealed class NavigationDriver
             return false;
         }
 
-        lip = found[0].Lip;
-        landing = found[0].Landing;
+        landing = Nav.ComputeLaunchCandidates()[found[0].Index];
+        lip = landing.Lip;
 
         return true;
     }
@@ -4300,9 +4327,12 @@ public sealed class NavigationDriver
         (fix64 X, fix64 Y, fix64 Z) lip = default;
         LaunchCandidate landing = default;
         var anyAir = false;
+        var launches = Nav.ComputeLaunchCandidates();
 
-        foreach (var (candLip, candLanding) in FindLaunchCandidates(car))
+        foreach (var (_, index) in FindLaunchCandidates(car))
         {
+            var candLanding = launches[index];
+            var candLip = candLanding.Lip;
             var dirX = (double)candLanding.DX;
             var dirZ = (double)candLanding.DZ;
             var dl = Math.Sqrt(dirX * dirX + dirZ * dirZ);
@@ -4497,20 +4527,22 @@ public sealed class NavigationDriver
 
     private double Heuristic(int cx, int cz, BackendCar car)
     {
-        if (_sHeurCache is not null && _sHeurCache.TryGetValue((cx, cz), out var cachedHeur))
+        ref var cell = ref _sCells.Slot(cx, cz);
+
+        if (cell.HeuristicEpoch == _sHeurEpoch)
         {
             if (_sHeurGoalX == _goalX && _sHeurGoalZ == _goalZ && _sHeurGoalY == _goalY)
-                return cachedHeur;
-            _sHeurCache.Clear();
+                return cell.Heuristic;
+            _sHeurEpoch++;
             _sHeurGoalX = _goalX;
             _sHeurGoalZ = _goalZ;
             _sHeurGoalY = _goalY;
         }
 
-        var h = HeuristicUncached(cx, cz, car);
-        _sHeurCache?[(cx, cz)] = h;
+        cell.Heuristic = HeuristicUncached(cx, cz, car);
+        cell.HeuristicEpoch = _sHeurEpoch;
 
-        return h;
+        return cell.Heuristic;
     }
 
     private double HeuristicUncached(int cx, int cz, BackendCar car)
@@ -4551,21 +4583,6 @@ public sealed class NavigationDriver
         var dz = pz - (double)gz;
 
         return LipBonus(cx, cz, Math.Sqrt(dx * dx + dz * dz) * _heurW);
-    }
-
-    private static readonly (fix64 Dx, fix64 Dz)[] TightPassageDirs =
-    [
-        (StageNavigation.CellSize, 0), (-StageNavigation.CellSize, 0),
-        (0, StageNavigation.CellSize), (0, -StageNavigation.CellSize)
-    ];
-
-    private bool TightPassage((fix64 X, fix64 Y, fix64 Z) point)
-    {
-        foreach (var (dx, dz) in TightPassageDirs)
-            if (Nav.IsSliderBlockAt(point.X + dx, point.Y, point.Z + dz))
-                return true;
-
-        return false;
     }
 
     private bool CornerBlocked(int cx, int cz, int dx, int dz, fix64 curY)
@@ -4940,13 +4957,9 @@ public sealed class NavigationDriver
 
         _sOpen ??= new PriorityQueue<NodeKey, double>();
         _sOpen.Clear();
-        _sCame ??= new Dictionary<NodeKey, NodeKey>();
-        _sCame.Clear();
-        _sG ??= new Dictionary<NodeKey, double>();
-        _sG.Clear();
-        _sHeurCache ??= new Dictionary<(int Cx, int Cz), double>();
-        _sHeurCache.Clear();
-        _sSupCache.Clear();
+        _sNodes ??= new Dictionary<NodeKey, NodeState>();
+        _sNodes.Clear();
+        _sCells.Clear();
         _sExpansions = 0;
         _sStartX = StageNavigation.CellCenter(startCx);
         _sStartZ = StageNavigation.CellCenter(startCz);
@@ -5093,7 +5106,7 @@ public sealed class NavigationDriver
         _sHeurGoalZ = _goalZ;
         _sHeurGoalY = _goalY;
         var startKey = new NodeKey(startCx, startCz, (int)(startSupport.Value.Y / 50));
-        _sG[startKey] = 0;
+        _sNodes[startKey] = default;
         _sOpen.Enqueue(startKey, Heuristic(startCx, startCz, car));
         _sKey = SearchKeyOf();
         var pkey = SearchKeyText(_sKey)
@@ -5220,7 +5233,7 @@ public sealed class NavigationDriver
 
             foreach (var cs in supports)
 
-                if (!cs.Blocked && (int)(cs.Y / 50) == cur.Yq)
+                if (!cs.Blocked && cs.HeightStep == cur.Yq)
                 {
                     curOwner = cs.OwnerIndex;
 
@@ -5252,17 +5265,27 @@ public sealed class NavigationDriver
 
                 foreach (var ns in nsupports)
                 {
-                    if (ns.Blocked)
+                    if (ns.Blocked || fix64.Abs(ns.Y - curY) > 300)
                         continue;
-                    if (fix64.Abs(ns.Y - curY) > 300
-                        || Nav.ClimbsFace(
-                            StageNavigation.CellCenter(cur.Cx),
-                            StageNavigation.CellCenter(cur.Cz),
-                            curY,
-                            StageNavigation.CellCenter(ncx),
-                            StageNavigation.CellCenter(ncz),
-                            ns.Y
-                        ))
+                    var nKey = new NodeKey(ncx, ncz, ns.HeightStep);
+                    var stepLen = dx != 0 && dz != 0 ? 141.4 : 100.0;
+                    var slopeDelta = (double)fix64.Abs(ns.Y - curY);
+                    var slopeCost = slopeDelta > 250 ? 1.0 + (slopeDelta / 250.0) * (slopeDelta / 250.0) * 0.6 : 1.0
+                                                                                                                 + slopeDelta
+                                                                                                                 / 2000.0;
+
+                    // Clearance only adds cost, so a node already reached cheaper than this needs no probing.
+                    if (gs.TryGetValue(nKey, out var known)
+                        && known <= curG + stepLen * ns.TravelCost * slopeCost / Math.Max((double)ns.Grip, 0.05))
+                        continue;
+                    if (Nav.ClimbsFace(
+                        StageNavigation.CellCenter(cur.Cx),
+                        StageNavigation.CellCenter(cur.Cz),
+                        curY,
+                        StageNavigation.CellCenter(ncx),
+                        StageNavigation.CellCenter(ncz),
+                        ns.Y
+                    ))
                         continue;
                     if (ns.OwnerIndex != curOwner
                         && !Nav.StepClear(
@@ -5274,12 +5297,6 @@ public sealed class NavigationDriver
                             ns.Y
                         ))
                         continue;
-                    var nKey = new NodeKey(ncx, ncz, (int)(ns.Y / 50));
-                    var stepLen = dx != 0 && dz != 0 ? 141.4 : 100.0;
-                    var slopeDelta = (double)fix64.Abs(ns.Y - curY);
-                    var slopeCost = slopeDelta > 250 ? 1.0 + (slopeDelta / 250.0) * (slopeDelta / 250.0) * 0.6 : 1.0
-                                                                                                                 + slopeDelta
-                                                                                                                 / 2000.0;
                     var ng = curG
                              + stepLen * ns.TravelCost * slopeCost * ClearanceCost(ncx, ncz, ns.Y)
                              / Math
@@ -5370,8 +5387,7 @@ public sealed class NavigationDriver
     private bool TryPlanSlice(BackendCar car, NavigationIntent intent)
     {
         var open = _sOpen!;
-        var came = _sCame!;
-        var gScore = _sG!;
+        var nodes = _sNodes!;
         // A car lost behind a wall may need tens of thousands of cells; at the moving pace it drives off meanwhile.
         var stationary = Math.Abs((double)car.CarPhysics.Speed) < 50
                          || !_hasRoute && (_searchGrowth > 1 || _sExpansions > 1200);
@@ -5467,8 +5483,10 @@ public sealed class NavigationDriver
             if (!open.TryDequeue(out var cur, out var curPrio))
                 break;
 
-            if (!gScore.TryGetValue(cur, out var curG))
+            if (!nodes.TryGetValue(cur, out var curState))
                 continue;
+            var curG = curState.Cost;
+
             if (curPrio > curG + Heuristic(cur.Cx, cur.Cz, car) + 0.01)
                 continue;
             sliceExpansions++;
@@ -5487,7 +5505,7 @@ public sealed class NavigationDriver
 
             foreach (var cs in supports)
             {
-                if (!cs.Blocked && (int)(cs.Y / 50) == cur.Yq)
+                if (!cs.Blocked && cs.HeightStep == cur.Yq)
                 {
                     curOwner = cs.OwnerIndex;
 
@@ -5514,19 +5532,9 @@ public sealed class NavigationDriver
 
                 foreach (var ns in nsupports)
                 {
-                    if (ns.Blocked)
+                    if (ns.Blocked || fix64.Abs(ns.Y - curY) > 300)
                         continue;
-                    if (fix64.Abs(ns.Y - curY) > 300
-                        || Nav.ClimbsFace(
-                            StageNavigation.CellCenter(cur.Cx),
-                            StageNavigation.CellCenter(cur.Cz),
-                            curY,
-                            StageNavigation.CellCenter(ncx),
-                            StageNavigation.CellCenter(ncz),
-                            ns.Y
-                        ))
-                        continue;
-                    var nKey = new NodeKey(ncx, ncz, (int)(ns.Y / 50));
+                    var nKey = new NodeKey(ncx, ncz, ns.HeightStep);
                     var stepLen = (dx != 0 && dz != 0) ? 141.4 : 100.0;
                     var hazardCost = ns.TravelCost;
                     var slopeDelta = (double)fix64.Abs(ns.Y - curY);
@@ -5543,16 +5551,6 @@ public sealed class NavigationDriver
                             continue;
                     }
 
-                    if (ns.OwnerIndex != curOwner
-                        && !Nav.StepClear(
-                            StageNavigation.CellCenter(cur.Cx),
-                            StageNavigation.CellCenter(cur.Cz),
-                            curY,
-                            StageNavigation.CellCenter(ncx),
-                            StageNavigation.CellCenter(ncz),
-                            ns.Y
-                        ))
-                        continue;
                     var ng = curG
                              + stepLen * hazardCost * slopeCost * nodeClear
                              / Math.Max(
@@ -5566,17 +5564,44 @@ public sealed class NavigationDriver
                     else if (ncx < bx0 + 10 || ncx > bx1 - 10 || ncz < bz0 + 10 || ncz > bz1 - 10)
                         ng *= 1.05;
 
-                    if (gScore.TryGetValue(nKey, out var old) && old <= ng)
+                    ref var reached = ref CollectionsMarshal.GetValueRefOrNullRef(nodes, nKey);
+                    var isNew = Unsafe.IsNullRef(ref reached);
+
+                    if (!isNew && reached.Cost <= ng)
                         continue;
-                    gScore[nKey] = ng;
-                    came[nKey] = cur;
+
+                    // Probed last: most neighbours are already reached more cheaply.
+                    if (Nav.ClimbsFace(
+                        StageNavigation.CellCenter(cur.Cx),
+                        StageNavigation.CellCenter(cur.Cz),
+                        curY,
+                        StageNavigation.CellCenter(ncx),
+                        StageNavigation.CellCenter(ncz),
+                        ns.Y
+                    ))
+                        continue;
+                    if (ns.OwnerIndex != curOwner
+                        && !Nav.StepClear(
+                            StageNavigation.CellCenter(cur.Cx),
+                            StageNavigation.CellCenter(cur.Cz),
+                            curY,
+                            StageNavigation.CellCenter(ncx),
+                            StageNavigation.CellCenter(ncz),
+                            ns.Y
+                        ))
+                        continue;
+                    var state = new NodeState { Cost = ng, Previous = cur, HasPrevious = true };
+                    if (isNew)
+                        nodes.Add(nKey, state);
+                    else
+                        reached = state;
                     open.Enqueue(nKey, ng + Heuristic(ncx, ncz, car));
                 }
             }
 
             if (_jumpCooldown <= 0 && !intent.Wasting)
             {
-                if (TryAirStep(cur, curY, car, came, gScore, open, ref found))
+                if (TryAirStep(cur, curY, car, nodes, open, ref found))
                 {
                     if (found is not null)
                         break;
@@ -5626,9 +5651,9 @@ public sealed class NavigationDriver
         var node = found.Value;
         path.Add(node);
 
-        while (came.TryGetValue(node, out var prev))
+        while (nodes.TryGetValue(node, out var reachedBy) && reachedBy.HasPrevious)
         {
-            node = prev;
+            node = reachedBy.Previous;
             path.Add(node);
         }
 
@@ -5674,7 +5699,7 @@ public sealed class NavigationDriver
             _route[_route.Count - 1] = (_goalX, lastPt.Y, _goalZ);
         }
 
-        _routeCost = gScore.TryGetValue(found.Value, out var fg) ? fg : 0;
+        _routeCost = nodes.TryGetValue(found.Value, out var end) ? end.Cost : 0;
         _hasRoute = true;
         _progressSeg = 0;
         _unreachable = false;
@@ -5708,8 +5733,7 @@ public sealed class NavigationDriver
         NodeKey cur,
         fix64 curY,
         BackendCar car,
-        Dictionary<NodeKey, NodeKey> came,
-        Dictionary<NodeKey, double> gScore,
+        Dictionary<NodeKey, NodeState> nodes,
         PriorityQueue<NodeKey, double> open,
         ref NodeKey? found
     )
@@ -5730,13 +5754,12 @@ public sealed class NavigationDriver
         if (!ok)
             return false;
         var dist = DistXZ(cand.Lip.X, cand.Lip.Z, cand.Point.X, cand.Point.Z);
-        var baseCost = gScore.TryGetValue(cur, out var cg) ? cg : 0;
+        var baseCost = nodes.TryGetValue(cur, out var from) ? from.Cost : 0;
         var ng = baseCost + dist + 500;
 
-        if (gScore.TryGetValue(landKey, out var old) && old <= ng)
+        if (nodes.TryGetValue(landKey, out var old) && old.Cost <= ng)
             return true;
-        gScore[landKey] = ng;
-        came[landKey] = cur;
+        nodes[landKey] = new NodeState { Cost = ng, Previous = cur, HasPrevious = true };
         open.Enqueue(landKey, ng + Heuristic(landCx, landCz, car));
         if (_sGoalTest is not null && _sGoalTest(landKey))
             found = landKey;
@@ -6951,7 +6974,7 @@ public sealed class NavigationDriver
                         && fix64.Abs(c.Y - b.Y) <= 100
                         && fix64.Abs(a.Y - b.Y) <= 100)
                     {
-                        if (!TightPassage(b))
+                        if (!Nav.BesideSlider(b))
                             continue;
                         cornerSpeed = top * 0.6;
                     }

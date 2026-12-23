@@ -20,9 +20,9 @@ public class CheckPointHelper
     {
         var useCheckpoints = currentStage.Nlaps > 0;
 
-        foreach (var player in players)
+        for (int i = 0; i < players.Count; i++)
         {
-            player.Car?.Placement = 0;
+            players[i].Car?.Placement = 0;
         }
 
         for (int i = 0; i < players.Count; i++)

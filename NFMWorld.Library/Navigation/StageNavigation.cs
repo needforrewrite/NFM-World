@@ -1,5 +1,6 @@
 using FixedMathSharp;
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Collision;
@@ -10,6 +11,8 @@ namespace NFMWorldLibrary.Navigation;
 
 public readonly record struct NavSupport(fix64 Y, int OwnerIndex, fix64 Grip, bool Blocked, double HazardPerSec)
 {
+    /// <summary>The height step search nodes are keyed by.</summary>
+    internal int HeightStep { get; } = StageNavigation.HeightStepOf(Y);
     internal bool Bumpy { get; init; }
     internal double TravelCost => (Bumpy ? 6.0 : 1.0) + HazardPerSec / 100.0;
 }
@@ -47,12 +50,15 @@ public sealed class StageNavigation
     public const int TileCells = 32;
 
     private readonly BackendStage _stage;
-    private readonly SupportTiles _cells = new();
+    private readonly CellTiles<List<NavSupport>> _cells = new();
     private readonly ConcurrentDictionary<StageObject, int> _owners = new(ReferenceEqualityComparer.Instance);
     private readonly ConcurrentQueue<(int Cx, int Cz)> _pending = new();
     private readonly ConcurrentDictionary<long, byte> _pendingSet = new();
     public readonly Dictionary<int, NavigationSnapshotData> Snapshots = new();
     internal readonly Dictionary<JumpCacheKey, AirLinkResult> AirCache = new();
+
+    // The same results by lane, under the key with power 0, then by power / 5.
+    internal readonly Dictionary<JumpCacheKey, AirLinkResult?[]> AirLanes = new();
     private readonly Dictionary<Rad.Rad3d, string> _airModels = new(ReferenceEqualityComparer.Instance);
     internal List<AircheckBank>? BakedAirchecks { get; private set; }
 
@@ -208,7 +214,24 @@ public sealed class StageNavigation
     }
 
     public static long CellKey(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
-    public static int CellOf(fix64 v) => (int)fix64.Floor(v / CellSize);
+
+    // Exactly (int)Floor(v / CellSize) and (int)(y / 50), without a general fixed-point division.
+    public static int CellOf(fix64 v)
+        => (int)((v.rawValue < 0 ? -(long)DivideRaw(v, CellSize) : (long)DivideRaw(v, CellSize)) >> 32);
+
+    internal static int HeightStepOf(fix64 y) => DivideToInt(y, 50);
+
+    private static int DivideToInt(fix64 v, uint by)
+    {
+        var whole = (int)(DivideRaw(v, by) >> 32);
+
+        return v.rawValue < 0 ? -whole : whole;
+    }
+
+    // The magnitude of v / by, rounded as fix64 division does: half away from zero.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong DivideRaw(fix64 v, uint by) => ((ulong)Math.Abs(v.rawValue) * 2 + by) / (by * 2);
+
     public static fix64 CellCenter(int c) => c * CellSize + CellSize / 2;
 
     public bool HasCell(int cx, int cz) => _cells.Find(cx, cz) is not null;
@@ -257,8 +280,8 @@ public sealed class StageNavigation
 
         var ca = ((long)CellOf(x1) << 32) | (uint)CellOf(z1);
         var cb = ((long)CellOf(x2) << 32) | (uint)CellOf(z2);
-        var ya = (int)(y1 / 50);
-        var yb = (int)(y2 / 50);
+        var ya = HeightStepOf(y1);
+        var yb = HeightStepOf(y2);
         var key = ca <= cb ? (ca, cb, ya, yb) : (cb, ca, yb, ya);
 
         if (_edgeCache.TryGetValue(key, out var ok))
@@ -305,8 +328,8 @@ public sealed class StageNavigation
             _faceCacheRevision = Revision;
         }
 
-        var key = (((long)(int)(x1 / 25) << 32) | (uint)(int)(z1 / 25), ((long)(int)(x2 / 25) << 32) | (uint)(int)(z2 / 25),
-            (int)(y1 / 50), (int)(y2 / 50));
+        var key = (((long)DivideToInt(x1, 25) << 32) | (uint)DivideToInt(z1, 25),
+            ((long)DivideToInt(x2, 25) << 32) | (uint)DivideToInt(z2, 25), HeightStepOf(y1), HeightStepOf(y2));
 
         if (_faceCache.TryGetValue(key, out var face))
             return face;
@@ -355,6 +378,7 @@ public sealed class StageNavigation
         _pendingSet.Clear();
         _regions?.Clear();
         AirCache.Clear();
+        AirLanes.Clear();
         BakedAirchecks = null;
         GateRoutes = null;
         GateRouteGaps = null;
@@ -375,6 +399,7 @@ public sealed class StageNavigation
 
         _regions?.InvalidateAround(x, z);
         AirCache.Clear();
+        AirLanes.Clear();
         BakedAirchecks = null;
         Revision++;
     }
@@ -883,14 +908,40 @@ public sealed class StageNavigation
         return probe[0].Blocked;
     }
 
+    private readonly Dictionary<(long X, long Y, long Z), bool> _besideSlider = new();
+    private long _besideSliderRevision = -1;
+
+    /// <summary>Whether a slider blocks one of the four neighbouring cells; drivers ask about the same route corners every tick.</summary>
+    internal bool BesideSlider((fix64 X, fix64 Y, fix64 Z) point)
+    {
+        if (_besideSliderRevision != Revision || _besideSlider.Count > 4096)
+        {
+            _besideSlider.Clear();
+            _besideSliderRevision = Revision;
+        }
+
+        var key = (point.X.rawValue, point.Y.rawValue, point.Z.rawValue);
+
+        if (!_besideSlider.TryGetValue(key, out var beside))
+        {
+            beside = IsSliderBlockAt(point.X + CellSize, point.Y, point.Z)
+                     || IsSliderBlockAt(point.X - CellSize, point.Y, point.Z)
+                     || IsSliderBlockAt(point.X, point.Y, point.Z + CellSize)
+                     || IsSliderBlockAt(point.X, point.Y, point.Z - CellSize);
+            _besideSlider.Add(key, beside);
+        }
+
+        return beside;
+    }
+
     public bool IsSliderBlockAt(fix64 x, fix64 y, fix64 z)
     {
-        if (!IsBlockedAt(x, y, z))
-            return false;
+        _probeScratch.Clear();
+        _stage.RetrieveStaticCollidables(_probeScratch, x, z);
 
         foreach (var c in _probeScratch)
             if (c.Owner is StageObject so && so.FileName.EndsWith("/slider", StringComparison.OrdinalIgnoreCase))
-                return true;
+                return IsBlockedAt(x, y, z);
 
         return false;
     }

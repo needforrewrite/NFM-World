@@ -352,8 +352,10 @@ public class NavigationBenchmarkTests
                     );
             }
 
-            // NFMW_BENCH_TIMING=1 reports what each tick cost, after the warm-up RacePhase does at load.
-            var timing = Environment.GetEnvironmentVariable("NFMW_BENCH_TIMING") == "1";
+            // NFMW_BENCH_TIMING=1 reports what each tick cost, after the warm-up RacePhase does at load;
+            // =phases also splits it into AI and physics, whose timers cost a noticeable share themselves.
+            var timingMode = Environment.GetEnvironmentVariable("NFMW_BENCH_TIMING");
+            var timing = timingMode is "1" or "phases";
 
             if (timing)
             {
@@ -490,7 +492,7 @@ public class NavigationBenchmarkTests
             var gateMisses = 0;
             var missLog = new List<string>();
             var tickTimes = new List<long>();
-            if (timing)
+            if (timingMode == "phases")
                 NFMWorldLibrary.Util.FrameProfile.Start(Math.Min(tickLimit, 10000));
 
             for (; tick < tickLimit; tick++)
@@ -922,13 +924,16 @@ public class NavigationBenchmarkTests
 
             if (timing && tickTimes.Count > 0)
             {
-                tickTimes.Sort();
                 var ms = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                var worst = tickTimes.Select((t, i) => (Tick: i, Ms: t * ms)).OrderByDescending(t => t.Ms).Take(40);
+                Console.WriteLine($"TIMING {stageId} {mode} worst {string.Join(' ', worst.Select(t => $"{t.Tick}:{t.Ms:F1}"))}");
+                tickTimes.Sort();
                 Console
                     .WriteLine(
                         $"TIMING {stageId} {mode} tick mean={tickTimes.Average() * ms:F3} p50={tickTimes[tickTimes.Count / 2] * ms:F3} p95={tickTimes[(int)(tickTimes.Count * 0.95)] * ms:F3} p99={tickTimes[(int)(tickTimes.Count * 0.99)] * ms:F3} p99.9={tickTimes[(int)(tickTimes.Count * 0.999)] * ms:F3} max={tickTimes[^1] * ms:F3} ms"
                     );
-                foreach (var row in NFMWorldLibrary.Util.FrameProfile.Report().Split('\n'))
+                foreach (var row in timingMode == "phases"
+                    ? NFMWorldLibrary.Util.FrameProfile.Report().Split('\n') : [])
                     if (row.StartsWith("phase")
                         || row.StartsWith("Ai,")
                         || row.StartsWith("Physics,")

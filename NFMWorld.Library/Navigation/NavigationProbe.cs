@@ -90,17 +90,18 @@ internal static class NavigationProbe
         out double probePower
     )
     {
-        result = new AirLinkResult();
+        result = NoJump;
         probePower = 40;
-        var effectivePower = Math.Max(40.0, livePower);
-        var key = JumpKey(stage, template, lip, landing, 0);
 
-        for (var p = Math.Floor(effectivePower / 5.0) * 5.0; p >= 40; p -= 5)
+        if (!stage.Navigation.AirLanes.TryGetValue(JumpKey(stage, template, lip, landing, 0), out var lane))
+            return false;
+
+        for (var step = Math.Min((int)(Math.Max(40.0, livePower) / 5.0), PowerSteps - 1); step >= 8; step--)
         {
-            if (TryGetCachedJump(stage, key with { Power = (int)p }, out var cached) && cached.Success)
+            if (lane[step] is { Success: true } cached)
             {
                 result = cached;
-                probePower = p;
+                probePower = step * 5;
 
                 return true;
             }
@@ -118,13 +119,26 @@ internal static class NavigationProbe
             return true;
         }
 
-        result = new AirLinkResult();
+        result = NoJump;
 
         return false;
     }
 
+    // Power runs to about 98, in steps of five.
+    private const int PowerSteps = 24;
+    private static readonly AirLinkResult NoJump = new();
+
     public static void StoreCachedJump(BackendStage stage, in JumpCacheKey key, AirLinkResult result)
-        => stage.Navigation.AirCache[key] = result;
+    {
+        stage.Navigation.AirCache[key] = result;
+
+        if (key.Power % 5 != 0 || key.Power / 5 >= PowerSteps)
+            return;
+        var laneKey = key with { Power = 0 };
+        if (!stage.Navigation.AirLanes.TryGetValue(laneKey, out var lane))
+            stage.Navigation.AirLanes.Add(laneKey, lane = new AirLinkResult?[PowerSteps]);
+        lane[key.Power / 5] = result;
+    }
 
     // Shared steering primitive for probe trials and the live driver.
     public static (bool Up, bool Down, bool Left, bool Right, bool Handb) TrackSample(
