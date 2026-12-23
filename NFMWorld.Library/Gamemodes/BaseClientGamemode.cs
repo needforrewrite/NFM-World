@@ -58,6 +58,20 @@ public abstract class BaseClientGamemode : IGamemode
     private Action<BackendCar, BackendCar, bool, PhysicsController.PredictedImpact>? _collisionReported;
     private Action? _beforeCollisionPass;
 
+    private readonly IClientCallbacks _clientCallbacks;
+
+    // One entry per attached AI: its plugin (which owns the load context) and the
+    // instances it created, so End() can drop both in the right order.
+    private readonly List<(AiPlugin Plugin, List<PluginAi> Instances)> _bots = [];
+
+    private readonly RaceAnnouncer Announcer = new();
+    private int _raceNoticeTicks;
+
+    private int _lastClientCheckpoint = 0;
+    private int _lastCountdownTime = 0;
+    private fix64 _lcarx;
+    private fix64 _lcarz;
+
     // Host-set for lag-prediction races: the registered PhysicsController skips
     // speculative simulation of remote cars, and gamemode loops that drive or fix
     // up cars themselves gate on IsLocallySimulated the same way. Setting this before
@@ -127,8 +141,6 @@ public abstract class BaseClientGamemode : IGamemode
     [PluginVisible]
     public bool IsLocallySimulated(ClientSidePlayer player)
         => PhysicsController.IsLocallySimulated(player, ClientPlayer?.Info.Id ?? Guid.Empty, ClientPlayer is null);
-
-    private readonly IClientCallbacks _clientCallbacks;
 
     /// <summary>
     /// The player this client drives, or null for a spectator whose roster has none. A team
@@ -393,10 +405,6 @@ public abstract class BaseClientGamemode : IGamemode
     [PluginVisible]
     protected IClientCallbacks ClientCallbacks => _clientCallbacks;
 
-    // One entry per attached AI: its plugin (which owns the load context) and the
-    // instances it created, so End() can drop both in the right order.
-    private readonly List<(AiPlugin Plugin, List<PluginAi> Instances)> _bots = [];
-
     /// <summary>
     /// Attaches an AI from <c>data/ais/&lt;aiId&gt;/ai.dll</c> to <paramref name="player"/>,
     /// which drives it from then on via <see cref="PhysicsController.GameTick"/>.
@@ -471,8 +479,6 @@ public abstract class BaseClientGamemode : IGamemode
         _bots.Clear();
     }
 
-    private readonly RaceAnnouncer Announcer = new();
-    private int _raceNoticeTicks;
     public HudMessage? RaceNotice { get; private set; }
     public virtual string? ActiveRaceWarning => null;
 
@@ -503,11 +509,6 @@ public abstract class BaseClientGamemode : IGamemode
     [ClientOnly]
     protected void Announce(string text, HudMessageKind kind = HudMessageKind.Info, float seconds = 3f)
         => Announcer.Announce(text, kind, seconds);
-
-    private int _lastClientCheckpoint = 0;
-    private int _lastCountdownTime = 0;
-    private fix64 _lcarx;
-    private fix64 _lcarz;
 
     /// <summary>
     /// Convenience function to reset HUD state, visual FX and sounds.
@@ -540,6 +541,7 @@ public abstract class BaseClientGamemode : IGamemode
         HudState.Damage = ClientPlayer?.Car is { } own
             ? (float)car.CarPhysics.DamagePoints / own.Stats.Maxmag
             : 0f;
+        HudState.WaterDamage = car.CarPhysics.WaterDamageFraction;
         HudState.Power = (float)car.CarPhysics.Power / 100f;
 
         if (CheckpointsEnabled && car.CurrentCheckpoint != _lastClientCheckpoint)

@@ -161,7 +161,7 @@ VertexShaderOutput MainVS(
     
     // Nudge polys away from the camera so outlines render on top of the geometry they outline
     // We used to nudge the outline towards instead, but that was introducing ever so slight Z-fighting with unrelated geometry so let's try the other way around
-    output.Position.z += 0.1;
+    output.Position.z += Projection._44 == 0 ? 0.1 : 0.0000002;
     
     if (Darken < 1.0f)
     {

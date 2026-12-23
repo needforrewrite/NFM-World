@@ -14,6 +14,20 @@ public partial class StageEditorPhase
     }
 
     private readonly ConditionalWeakTable<StageEditorTab, EditorHistory> _editorHistories = new();
+    private const int MaxHistoryDepth = 64;
+
+    private static void PushHistory(Stack<EditorSnapshot> stack, EditorSnapshot snapshot)
+    {
+        if (stack.Count >= MaxHistoryDepth)
+        {
+            var keep = stack.ToArray();
+            stack.Clear();
+            for (int i = keep.Length - 2; i >= 0; i--)
+                stack.Push(keep[i]);
+        }
+
+        stack.Push(snapshot);
+    }
 
     private static WallSnapshot CreateWallSnapshot(EditorStageWall wall)
         => new(wall.Id, wall.Direction, wall.Count, wall.Position, wall.Offset);
@@ -45,14 +59,73 @@ public partial class StageEditorPhase
         if (ActiveTab is not { } tab)
             return;
         var history = _editorHistories.GetValue(tab, static _ => new EditorHistory());
-        history.Undo.Push(CaptureEditorSnapshot(tab, startingGrid));
+        PushHistory(history.Undo, CaptureEditorSnapshot(tab, startingGrid));
         history.Redo.Clear();
     }
+
+    private sealed record WaterColorsSnapshot(Color3? Shallow, Color3? Deep, Color3? Sand, float? Grace, float? Transparency)
+        : EditorSnapshot;
+
+    private static WaterColorsSnapshot CaptureWaterColors(StageEditorTab tab)
+    {
+        var land = tab.Stage!.StageLoader;
+
+        return new(land.ShallowWater, land.DeepWater, land.SandColor, land.WaterGraceSeconds, land.WaterTransparency);
+    }
+
+    private void PushWaterColors(StageEditorTab tab)
+    {
+        var history = _editorHistories.GetValue(tab, static _ => new EditorHistory());
+        PushHistory(history.Undo, CaptureWaterColors(tab));
+        history.Redo.Clear();
+    }
+
+    private static EditorSnapshot CaptureCurrent(StageEditorTab tab, EditorSnapshot snapshot) => snapshot switch
+    {
+        WaterColorsSnapshot => CaptureWaterColors(tab),
+        TerrainSnapshot => CaptureTerrain(tab),
+        _ => CaptureEditorSnapshot(tab, snapshot is StartingGridSnapshot)
+    };
 
     private void ApplySnapshot(EditorSnapshot state)
     {
         if (ActiveTab?.Stage == null)
             return;
+
+        if (state is WaterColorsSnapshot colors)
+        {
+            var land = ActiveTab.Stage.StageLoader;
+            var wasTransparent = land.WaterTransparency is > 0;
+            land.ShallowWater = colors.Shallow;
+            land.DeepWater = colors.Deep;
+            land.SandColor = colors.Sand;
+            land.WaterGraceSeconds = colors.Grace;
+            land.WaterTransparency = colors.Transparency;
+            if (wasTransparent != (colors.Transparency is > 0))
+                StageGroundChanged();
+            else
+                StagePropertyChanged();
+
+            return;
+        }
+
+        if (state is TerrainSnapshot terrain)
+        {
+            var land = ActiveTab.Stage.StageLoader;
+            land.TerrainData = terrain.Data;
+            land.SandMapData = terrain.SandMap;
+            land.FlatIsland = terrain.Island;
+            land.OceanOnly = terrain.Ocean;
+            land.Islands = terrain.Islands;
+            _islandError = null;
+            land.Beach = terrain.Beach;
+            land.BeachExtension = terrain.Extension;
+            land.BeachAngle = terrain.Angle;
+            land.SeaLevel = terrain.Level;
+            StageGroundChanged();
+
+            return;
+        }
 
         if (state is StartingGridSnapshot grid)
         {
@@ -145,6 +218,8 @@ public partial class StageEditorPhase
             RebuildClientRenderer();
         else if (wallsChanged)
             RebuildAllWalls();
+        else
+            RecreatePolys(boundsOnly: true);
     }
 
     private void PerformUndo()
@@ -156,7 +231,7 @@ public partial class StageEditorPhase
             || !history.Undo
             .TryPop(out var snapshot))
             return;
-        history.Redo.Push(CaptureEditorSnapshot(tab, snapshot is StartingGridSnapshot));
+        PushHistory(history.Redo, CaptureCurrent(tab, snapshot));
         ApplySnapshot(snapshot);
     }
 
@@ -169,7 +244,7 @@ public partial class StageEditorPhase
             || !history.Redo
             .TryPop(out var snapshot))
             return;
-        history.Undo.Push(CaptureEditorSnapshot(tab, snapshot is StartingGridSnapshot));
+        PushHistory(history.Undo, CaptureCurrent(tab, snapshot));
         ApplySnapshot(snapshot);
     }
 

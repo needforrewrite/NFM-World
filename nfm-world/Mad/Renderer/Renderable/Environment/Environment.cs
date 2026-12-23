@@ -77,10 +77,23 @@ public class Environment
 
         #region newpolys
 
-        var nrw = ncx / 1200 + 9;
-        var ncl = ncz / 1200 + 9;
-        var sgpx = sx - 4800;
-        var sgpz = sz - 4800;
+        if (stage.StageLoader is { FlatIsland: true, Beach: true } island)
+        {
+            int margin = Math.Clamp(island.BeachExtension, 0, StageBeach.MaxExtension) + 3000;
+            sx -= margin;
+            sz -= margin;
+            ncx += 2 * margin;
+            ncz += 2 * margin;
+        }
+
+        // A distant piece can expand both axes of the grid.
+        int spacing = 1200;
+        while ((long)(ncx / spacing + 9) * (ncz / spacing + 9) > 65536)
+            spacing += 600;
+        var nrw = ncx / spacing + 9;
+        var ncl = ncz / spacing + 9;
+        var sgpx = sx - 4 * spacing;
+        var sgpz = sz - 4 * spacing;
 
         var ogpx = new int[nrw * ncl, 8];
         var ogpz = new int[nrw * ncl, 8];
@@ -103,8 +116,8 @@ public class Environment
 
             for (var i41 = 0; i41 < nrw * ncl; i41++)
             {
-                cgpx[i41] = sgpx + i39 * 1200 + (int)(random.NextDouble() * 1000.0 - 500.0);
-                cgpz[i41] = sgpz + i40 * 1200 + (int)(random.NextDouble() * 1000.0 - 500.0);
+                cgpx[i41] = sgpx + i39 * spacing + (int)(random.NextDouble() * 1000.0 - 500.0);
+                cgpz[i41] = sgpz + i40 * spacing + (int)(random.NextDouble() * 1000.0 - 500.0);
 
                 foreach (var tracker in stage.RetrievePointCollidables(cgpx[i41], cgpz[i41]))
                 {
@@ -145,6 +158,7 @@ public class Environment
             for (var i43 = 0; i43 < nrw * ncl; i43++)
             {
                 var f = (float)(0.3 + 1.6 * random.NextDouble());
+                f *= spacing / 1200f;
                 ogpx[i43, 0] = 0;
                 ogpz[i43, 0] = (int)((100.0 + random.NextDouble() * 760.0) * f);
                 ogpx[i43, 1] = (int)((100.0 + random.NextDouble() * 760.0) * 0.7071 * f);

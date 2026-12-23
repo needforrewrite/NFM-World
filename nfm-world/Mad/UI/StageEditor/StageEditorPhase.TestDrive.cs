@@ -76,12 +76,12 @@ public partial class StageEditorPhase
         // Keep open documents when the picker takes over.
         _preserveTabsOnExit = true;
 
-        picker.CarSelected += (_, car) => StartTestDriveRace(stageName, car.FileName);
+        picker.CarSelected += (_, car) => StartTestDriveRace(stageName, car.FileName, picker);
         picker.CarSelectionCancelled += (_, _) => EndTestDrive();
         GameSparker.PushPhase(picker, PhaseManager.Groups.Event);
     }
 
-    private void StartTestDriveRace(string stageName, string carName)
+    private void StartTestDriveRace(string stageName, string carName, BaseStageRenderingPhase? stageSource = null)
     {
         BaseGamemodeFactory factory;
 
@@ -119,7 +119,8 @@ public partial class StageEditorPhase
 
         try
         {
-            race = new RacePhase(stageName, factory, players, host);
+            var source = stageSource?.CurrentStage is not null ? stageSource : null;
+            race = new RacePhase(stageName, factory, players, host, stageSource: source);
         }
         catch (Exception exception)
         {

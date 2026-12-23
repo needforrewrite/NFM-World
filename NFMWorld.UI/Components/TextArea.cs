@@ -38,6 +38,7 @@ public partial class TextArea : View
     private bool _revealCaretWhenUnfocused;
     private bool _wasFocused;
     private List<LineInfo>? _lineCache;
+    private float _lineCacheWidth;
 
     private bool _draggingScrollbar;
     private bool _horizontalScrollbar;
@@ -180,6 +181,7 @@ public partial class TextArea : View
         _value = text;
         _text.TextContent = text;
         _lineCache = null;
+        _lineCacheWidth = 0f;
         _cursor = 0;
         _selectionAnchor = null;
         _scrollCaretIntoView = true;
@@ -201,6 +203,7 @@ public partial class TextArea : View
         _value = text;
         _text.TextContent = text;
         _lineCache = null;
+        _lineCacheWidth = 0f;
         _cursor = Math.Clamp(_cursor, 0, text.Length);
         if (_selectionAnchor is { } anchor)
             _selectionAnchor = Math.Clamp(anchor, 0, text.Length);
@@ -329,6 +332,7 @@ public partial class TextArea : View
             _value = entry.Text;
             _text.TextContent = entry.Text;
             _lineCache = null;
+            _lineCacheWidth = 0f;
             _cursor = Math.Clamp(entry.Cursor, 0, entry.Text.Length);
             _selectionAnchor = entry.Anchor is { } anchor
                 ? Math.Clamp(anchor, 0, entry.Text.Length)
@@ -366,66 +370,65 @@ public partial class TextArea : View
 
     // ── Layout helpers ─────────────────────────────────────────────────
 
-    private readonly record struct LineInfo(
-        int Start,
-        int End,
-        ComplexTextMetrics.PositionedRichText? Element,
-        IFontMetrics? Metrics
-    );
+    private readonly record struct LineInfo(int Start, int End, float Width);
+
+    private Font TextFont()
+    {
+        var resolved = _textStyles.Resolved;
+
+        return new Font(
+            resolved.FontFamily!.Value,
+            resolved.FontStyle!.Value,
+            resolved.FontSize!.Value * G.Scale
+        );
+    }
+
+    private IFontMetrics TextMetrics() => G.GetFontMetrics(TextFont());
 
     private List<LineInfo> GetLines()
     {
         if (_lineCache is not null)
             return _lineCache;
 
-        var elements = _text.LaidOutComplexText?.Elements;
+        var metrics = TextMetrics();
         var lines = new List<LineInfo>();
         var start = 0;
-        var line = 0;
+        var maxWidth = 0f;
 
         for (var i = 0; i <= _value.Length; i++)
         {
             if (i < _value.Length && _value[i] != '\n')
                 continue;
 
-            ComplexTextMetrics.PositionedRichText? element = elements is not null && line < elements.Count
-                ? elements[line]
-                : null;
-            var metrics = element is { } e ? G.GetFontMetrics(e.Font) : null;
-            lines.Add(new LineInfo(start, i, element, metrics));
+            var width = i > start ? metrics.MeasureText(_value.AsSpan(start, i - start)).X : 0f;
+            lines.Add(new LineInfo(start, i, width));
+            maxWidth = Math.Max(maxWidth, width);
             start = i + 1;
-            line++;
         }
 
         _lineCache = lines;
+        _lineCacheWidth = maxWidth;
 
         return lines;
     }
 
-    private float LineHeight()
+    private float LineHeight() => TextMetrics().LineHeight;
+
+    private (float Width, float Height) MeasureVirtualText()
     {
-        var elements = _text.LaidOutComplexText?.Elements;
+        var lines = GetLines();
 
-        if (elements is { Count: > 0 })
-            return G.GetFontMetrics(elements[0].Font).LineHeight;
-
-        var resolved = _textStyles.Resolved;
-
-        return G.GetFontMetrics(
-            new Font(
-                resolved.FontFamily!.Value,
-                resolved.FontStyle!.Value,
-                resolved.FontSize!.Value * G.Scale
-            )
-        ).LineHeight;
+        return (_lineCacheWidth, lines.Count * LineHeight());
     }
 
-    private float MeasurePrefix(ComplexTextMetrics.PositionedRichText? element, IFontMetrics? metrics, int length)
+    private float MeasurePrefix(LineInfo line, int length, IFontMetrics metrics)
     {
-        if (element is not { } e || metrics is null || length <= 0)
+        if (length <= 0)
             return 0f;
 
-        return metrics.MeasureText(e.Text.AsSpan(0, Math.Min(length, e.Text.Length))).X;
+        var count = Math.Min(length, line.End - line.Start);
+
+        return count > 0 ? metrics.MeasureText(_value.AsSpan(line.Start, count)).X : 0f;
     }
 
     private (int Line, int Column) LineColumnOf(int index)
@@ -435,13 +438,25 @@ public partial class TextArea : View
         if (lines.Count == 0)
             return (0, 0);
 
-        for (var i = lines.Count - 1; i >= 0; i--)
+        var low = 0;
+        var high = lines.Count - 1;
+
+        while (low <= high)
         {
-            if (index >= lines[i].Start || i == 0)
-                return (i, Math.Clamp(index - lines[i].Start, 0, lines[i].End - lines[i].Start));
+            var mid = (low + high) / 2;
+            var line = lines[mid];
+
+            if (index < line.Start)
+                high = mid - 1;
+            else if (index > line.End)
+                low = mid + 1;
+            else
+                return (mid, Math.Clamp(index - line.Start, 0, line.End - line.Start));
         }
 
-        return (0, 0);
+        var last = lines[^1];
+
+        return (lines.Count - 1, Math.Clamp(index - last.Start, 0, last.End - last.Start));
     }
 
     private int IndexOf(int line, int column)
@@ -456,8 +471,8 @@ public partial class TextArea : View
         return info.Start + Math.Clamp(column, 0, info.End - info.Start);
     }
 
-    private float CaretX(LineInfo line, int column)
-        => (line.Element?.Position.X ?? 0) + MeasurePrefix(line.Element, line.Metrics, column);
+    private float CaretX(LineInfo line, int column, IFontMetrics metrics)
+        => column >= line.End - line.Start ? line.Width : MeasurePrefix(line, column, metrics);
 
     private int IndexForPoint(float x, float y)
     {
@@ -472,26 +487,36 @@ public partial class TextArea : View
         // to that band or the descender of a line selects the next one.
         var line = Math.Clamp((int)((y - lineHeight * GlyphTopRatio) / lineHeight), 0, lines.Count - 1);
         var info = lines[line];
-        var target = Math.Max(0f, x - (info.Element?.Position.X ?? 0));
-        var text = info.Element?.Text ?? "";
-        var metrics = info.Metrics;
+        var target = Math.Max(0f, x);
+        var span = _value.AsSpan(info.Start, Math.Max(0, info.End - info.Start));
+        var metrics = TextMetrics();
 
-        if (metrics is null)
+        if (span.Length == 0)
             return info.Start;
 
-        var best = 0;
-        var bestDistance = float.MaxValue;
+        var low = 0;
+        var high = span.Length;
 
-        for (var i = 0; i <= text.Length; i++)
+        while (low < high)
         {
-            var width = metrics.MeasureText(text.AsSpan(0, i)).X;
-            var distance = Math.Abs(width - target);
+            var mid = (low + high + 1) / 2;
+            var width = metrics.MeasureText(span[..mid]).X;
 
-            if (distance < bestDistance)
-            {
-                bestDistance = distance;
-                best = i;
-            }
+            if (width <= target)
+                low = mid;
+            else
+                high = mid - 1;
+        }
+
+        var best = low;
+
+        if (best < span.Length)
+        {
+            var before = best > 0 ? metrics.MeasureText(span[..best]).X : 0f;
+            var after = metrics.MeasureText(span[..(best + 1)]).X;
+
+            if (Math.Abs(after - target) < Math.Abs(target - before))
+                best++;
         }
 
         return info.Start + best;
@@ -506,8 +531,9 @@ public partial class TextArea : View
 
         var (line, column) = LineColumnOf(_cursor);
         var info = lines[line];
-        var lineHeight = LineHeight();
-        var top = (info.Element?.Position.Y ?? 0) + lineHeight * GlyphTopRatio;
+        var metrics = TextMetrics();
+        var lineHeight = metrics.LineHeight;
+        var top = line * lineHeight + lineHeight * GlyphTopRatio;
         var bottom = top + lineHeight;
         var viewHeight = LayoutContentSize.Y;
         var viewWidth = LayoutContentSize.X;
@@ -517,7 +543,7 @@ public partial class TextArea : View
         else if (bottom > ScrollTop + viewHeight)
             ScrollTop = bottom - viewHeight;
 
-        var x = CaretX(info, column);
+        var x = CaretX(info, column, metrics);
         if (x < ScrollLeft)
             ScrollLeft = x;
         else if (x > ScrollLeft + viewWidth)
@@ -1017,73 +1043,66 @@ public partial class TextArea : View
     /// </summary>
     private sealed class EditableText(TextArea owner) : Text
     {
+        protected override bool CustomLayout => true;
+
+        protected override bool MeasureCustom(Vector2 size, out float width, out float height)
+        {
+            (width, height) = owner.MeasureVirtualText();
+
+            return true;
+        }
+
         [ClientOnly]
         protected override void RenderContent(Vector2 position, Vector2 size)
         {
-            if (LaidOutComplexText is not { } text)
-            {
-                owner.DrawCaretAndSelection(position);
-
-                return;
-            }
-
-            var resolved = TextStyles.Resolved;
-            var basePosition = position;
-            ComplexTextMetrics.AlignBounds(
-                text.Size,
-                (int)size.X,
-                (int)size.Y,
-                resolved.HorizontalAlignment!.Value,
-                resolved.VerticalAlignment!.Value,
-                ref basePosition.X,
-                ref basePosition.Y
-            );
-
-            var clip = ClipRect;
-            var lineHeight = text.Elements.Count > 0
-                ? G.GetFontMetrics(text.Elements[0].Font).LineHeight
-                : (resolved.FontSize ?? 12f) * G.Scale;
-
-            foreach (var element in text.Elements)
-            {
-                var elementTop = basePosition.Y + element.Position.Y;
-
-                // Draw only lines intersecting the editor's clip; a long model is
-                // thousands of lines and every DrawString is otherwise paid per frame.
-
-                if (clip is { } c && (elementTop + lineHeight * 1.5f < c.Y || elementTop > c.Y + c.Height))
-                    continue;
-
-                G.SetFont(element.Font with { Size = element.FontSize ?? resolved.FontSize!.Value });
-
-                if ((element.Background ?? Styles.BackgroundColor) is { } background)
-                {
-                    G.SetColor(background);
-                    G.FillRect(
-                        (int)basePosition.X,
-                        (int)(basePosition.Y + element.Position.Y),
-                        (int)element.Size.X,
-                        (int)element.Size.Y
-                    );
-                }
-
-                float yOff = 0;
-                if (resolved.VerticalAlignment == TextVerticalAlignment.Center)
-                    yOff = G.GetFontMetrics().LineHeight / 2.0f;
-                else if (resolved.VerticalAlignment == TextVerticalAlignment.Top)
-                    yOff = G.GetFontMetrics().LineHeight;
-
-                var x = (int)(basePosition.X + element.Position.X);
-                var y = (int)(basePosition.Y + element.Position.Y + yOff);
-
-                G.SetColor(element.Foreground ?? resolved.ForegroundColor!.Value);
-                if ((element.Stroke ?? resolved.StrokeColor) is { } stroke)
-                    G.DrawStringOutlined(element.Text, x, y, stroke, 1f);
-                else
-                    G.DrawString(element.Text, x, y);
-            }
-
+            owner.RenderTextLines(position);
             owner.DrawCaretAndSelection(position);
+        }
+    }
+
+    [ClientOnly]
+    private void RenderTextLines(Vector2 position)
+    {
+        var lines = GetLines();
+
+        if (lines.Count == 0)
+            return;
+
+        var resolved = _textStyles.Resolved;
+        var metrics = TextMetrics();
+        var lineHeight = metrics.LineHeight;
+        var clip = _text.ClipRect;
+        var first = 0;
+        var last = lines.Count - 1;
+
+        if (clip is { } c)
+        {
+            first = Math.Max(0, (int)MathF.Floor((c.Y - position.Y) / lineHeight) - 1);
+            last = Math.Min(lines.Count - 1, (int)MathF.Ceiling((c.Y + c.Height - position.Y) / lineHeight) + 1);
+        }
+
+        if (first > last)
+            return;
+
+        G.SetFont(TextFont());
+        G.SetColor(resolved.ForegroundColor ?? new Color(235, 244, 255));
+
+        for (var i = first; i <= last; i++)
+        {
+            var line = lines[i];
+            var lineTop = position.Y + i * lineHeight;
+
+            if (clip is { } lineClip && (lineTop + lineHeight * 1.5f < lineClip.Y || lineTop > lineClip.Y + lineClip.Height))
+                continue;
+
+            var x = (int)position.X;
+            var y = (int)(lineTop + lineHeight);
+            var span = _value.AsSpan(line.Start, line.End - line.Start);
+
+            if (resolved.StrokeColor is { } stroke)
+                G.DrawStringOutlined(span, x, y, stroke, 1f);
+            else
+                G.DrawString(span, x, y);
         }
     }
 
@@ -1098,7 +1117,8 @@ public partial class TextArea : View
         if (lines.Count == 0)
             return;
 
-        var lineHeight = LineHeight();
+        var metrics = TextMetrics();
+        var lineHeight = metrics.LineHeight;
 
         if (Selection is { } selection)
         {
@@ -1115,12 +1135,13 @@ public partial class TextArea : View
                 if (to <= from && i >= endLine)
                     continue;
 
-                var x1 = CaretX(info, from);
-                var x2 = CaretX(info, Math.Max(to, from + (to <= from ? 1 : 0)));
-                var y = (info.Element?.Position.Y ?? i * lineHeight) + lineHeight * GlyphTopRatio;
+                var y = i * lineHeight + lineHeight * GlyphTopRatio;
 
                 if (ClipRect is { } clip && (position.Y + y + lineHeight < clip.Y || position.Y + y > clip.Y + clip.Height))
                     continue;
+
+                var x1 = CaretX(info, from, metrics);
+                var x2 = CaretX(info, Math.Max(to, from + (to <= from ? 1 : 0)), metrics);
                 G.FillRect(
                     (int)(position.X + x1),
                     (int)(position.Y + y),
@@ -1139,8 +1160,8 @@ public partial class TextArea : View
             return;
 
         var caretLine = lines[line];
-        var caretX = CaretX(caretLine, column);
-        var caretY = (caretLine.Element?.Position.Y ?? line * lineHeight) + lineHeight * GlyphTopRatio;
+        var caretX = CaretX(caretLine, column, metrics);
+        var caretY = line * lineHeight + lineHeight * GlyphTopRatio;
         G.SetColor(new Color(235, 244, 255));
         G.FillRect(
             (int)(position.X + caretX),

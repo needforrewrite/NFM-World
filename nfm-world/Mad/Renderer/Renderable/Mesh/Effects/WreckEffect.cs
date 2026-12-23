@@ -40,7 +40,8 @@ internal abstract class WreckEffect(CarVisual visual, IGraphicsDevice device) : 
 
     public override void GameTick(BackendStage? stage)
     {
-        if (!Visual.VisuallyWasted)
+        // A drowned wreck shows bubbles instead.
+        if (!Visual.VisuallyWasted || Visual.Car.CarPhysics.Drowned)
         {
             Reset();
 

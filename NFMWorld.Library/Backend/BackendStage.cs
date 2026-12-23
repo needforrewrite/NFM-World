@@ -394,7 +394,16 @@ public partial class BackendStage
     /// </summary>
     [PluginVisible]
     public StartTransform GetStartTransform(int index, int playerCount)
-        => ResolveStartTransform(StageLoader.Starts, index, playerCount);
+    {
+        var start = ResolveStartTransform(StageLoader.Starts, index, playerCount);
+        var pos = start.Position;
+
+        if (StageLoader.Terrain.Count == 0 || pos.Y != World.Ground || StageLoader.OutsideIsland(pos.X, pos.Z))
+            return start;
+        var y = StageLoader.Terrain.SurfaceYWithoutNormal(pos.X, pos.Z);
+
+        return start with { Position = pos with { Y = fix64.Min(y, pos.Y) } };
+    }
 
     public static StartTransform ResolveStartTransform(IReadOnlyList<StageStart> starts, int index, int playerCount)
     {

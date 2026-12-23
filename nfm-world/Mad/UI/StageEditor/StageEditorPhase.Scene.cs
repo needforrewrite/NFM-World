@@ -75,6 +75,11 @@ public partial class StageEditorPhase
                 old.clouds = null;
                 next.mountains = old.mountains;
                 old.mountains = null;
+                next.ground = old.ground;
+                old.ground = null;
+                next.sky = old.sky;
+                old.sky = null;
+                next.SuppressSurfacePolys = old.SuppressSurfacePolys;
             }
 
             tab.StageRenderer = next;
@@ -82,7 +87,10 @@ public partial class StageEditorPhase
             next = null;
             old?.Dispose();
             ApplyTabWorldValuesToWorld();
-            RecreateEnvironment();
+            if (old is null)
+                RecreateEnvironment();
+            else
+                RecreatePolys(boundsOnly: true);
             RecreateScene();
             if (_autoUpdateWalls && HasPlaceableStageGeometry())
                 AutoGenerateStageBordersFromGeometry(selectWall: tab.SelectedPieceIds.Count == 0);
@@ -167,6 +175,8 @@ public partial class StageEditorPhase
         RecreateGround();
         RecreatePolys();
         RecreateScenery();
+        if (ActiveTab?.StageRenderer is { } renderer)
+            renderer.SuppressSurfacePolys = false;
     }
 
     /// <summary>The ground quad bakes its colour into the vertex buffer, so it has to be rebuilt.</summary>
@@ -176,26 +186,37 @@ public partial class StageEditorPhase
             return;
 
         renderer.ground?.Dispose();
-        renderer.ground = new Ground(GameSparker.GraphicsDevice);
+        renderer.ground = new Ground(GameSparker.GraphicsDevice, TerrainBounds(ActiveTab), ActiveTab.Stage!.StageLoader);
+        renderer.RefreshWaterFoam();
     }
 
     /// <summary>The polys mesh bakes the ground/polys colours, so a colour or texture edit rebuilds it.</summary>
-    private void RecreatePolys()
+    private void RecreatePolys(bool boundsOnly = false, bool rebuildFoam = true)
     {
         if (ActiveTab?.StageRenderer is not { } renderer || ActiveTab.Stage is null)
             return;
 
+        if (rebuildFoam)
+            renderer.RebuildWaterFoam();
         var tab = ActiveTab;
-        var settings = Environment.GenerationSettings.Capture();
         var enabled = tab.PolysEnabled;
         var (sx, ncx, sz, ncz) = PolysBounds(tab);
+        var extension = tab.Stage.StageLoader is { FlatIsland: true, Beach: true } island ? island.BeachExtension : -1;
+
+        if (boundsOnly && tab.PolyBounds == (sx, ncx, sz, ncz, extension))
+            return;
+        tab.PolyBounds = (sx, ncx, sz, ncz, extension);
+        if (tab.Stage.StageLoader.FlatIsland && renderer.ground?.LandBounds != new Vector4(sx, sz, sx + ncx, sz + ncz))
+            RecreateGround();
+        var settings = Environment.GenerationSettings.Capture();
         _ = RecreateEnvironmentPartAsync(
             tab,
             renderer,
             EnvironmentPart.Polys,
             token => enabled
                 ? EnvironmentMeshData.Prepare(Environment.BuildPolys(tab.Stage, sx, ncx, sz, ncz, settings), token)
-                : null
+                : null,
+            debounce: boundsOnly
         );
     }
 
@@ -203,10 +224,8 @@ public partial class StageEditorPhase
     private static (int Sx, int Ncx, int Sz, int Ncz) PolysBounds(StageEditorTab tab)
     {
         var loader = tab.Stage!.StageLoader;
-        var maxl = loader.maxl;
-        var maxr = loader.maxr;
-        var maxb = loader.maxb;
-        var maxt = loader.maxt;
+        // A removed wall must not fall back to its saved position.
+        int maxl = 100, maxr = 0, maxb = 100, maxt = 0;
 
         foreach (var wall in tab.StageWalls)
         {
@@ -231,7 +250,7 @@ public partial class StageEditorPhase
             }
         }
 
-        return (maxl, maxr - maxl, maxb, maxt - maxb);
+        return loader.PolysBounds(maxl, maxr, maxb, maxt, tab.ScenePieces.Select(piece => piece.PiecePlacement));
     }
 
     /// <summary>The sky gradient bakes the sky and fog colours at construction.</summary>
@@ -328,6 +347,12 @@ public partial class StageEditorPhase
                     var polys = polygons is null ? null : new GroundPolys(_graphicsDevice, polygons);
                     renderer.polys?.Dispose();
                     renderer.polys = polys;
+
+                    if (ReferenceEquals(ActiveTab, tab))
+                    {
+                        renderer.SuppressSurfacePolys = true;
+                        QueueGroundRefresh();
+                    }
 
                     break;
                 case EnvironmentPart.Clouds:

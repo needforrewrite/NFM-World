@@ -71,6 +71,18 @@ internal static class Effects
         private set;
     }
 
+    public static IPipelineState TerrainPipeline
+    {
+        get => CheckNotNull(field);
+        private set;
+    }
+
+    public static IPipelineState TransparentTerrainPipeline
+    {
+        get => CheckNotNull(field);
+        private set;
+    }
+
     public static GroundFullbrightParameters GroundParameters
     {
         get => CheckNotNull(field);
@@ -334,6 +346,8 @@ internal static class Effects
         nameof(LineDepthReadPipeline),
         nameof(GroundModule),
         nameof(GroundPipeline),
+        nameof(TerrainPipeline),
+        nameof(TransparentTerrainPipeline),
         nameof(MountainsModule),
         nameof(MountainsPipeline),
         nameof(SkyModule),
@@ -432,6 +446,27 @@ internal static class Effects
                 VertexLayouts: [PositionColorVertex.VertexLayout],
                 BlendState: BlendStateDesc.Opaque,
                 DepthStencilState: groundDepthState,
+                RasterizerState: groundRasterizerState
+            )
+        );
+
+        TerrainPipeline = graphicsDevice.CreatePipeline(
+            new PipelineDesc(
+                VertexShader: GroundModule,
+                PixelShader: GroundModule,
+                VertexLayouts: [PositionColorVertex.VertexLayout],
+                BlendState: BlendStateDesc.Opaque,
+                DepthStencilState: DepthStencilStateDesc.Default,
+                RasterizerState: groundRasterizerState
+            )
+        );
+        TransparentTerrainPipeline = graphicsDevice.CreatePipeline(
+            new PipelineDesc(
+                VertexShader: GroundModule,
+                PixelShader: GroundModule,
+                VertexLayouts: [PositionColorVertex.VertexLayout],
+                BlendState: BlendStateDesc.NonPremultiplied,
+                DepthStencilState: DepthStencilStateDesc.Default with { DepthWriteEnabled = false },
                 RasterizerState: groundRasterizerState
             )
         );
@@ -552,7 +587,6 @@ internal static class Effects
                 RasterizerState: ScissorRasterizer
             )
         );
-
         DebugLinePipeline = graphicsDevice.CreatePipeline(
             new PipelineDesc(
                 VertexShader: ParticleModule,

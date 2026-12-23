@@ -141,9 +141,17 @@ public partial struct CarFrame
             set => Values[16] = value;
         }
 
+        /// <summary>True when the car was wasted by staying submerged past the water grace period. Bit 27.</summary>
+        [PluginVisible]
+        public bool Drowned
+        {
+            readonly get => Values[27];
+            set => Values[27] = value;
+        }
+
         /// <summary>
         /// One of the ten generic gamemode actions, relayed with the car frame so a remote
-        /// client applies the same input its owner pressed. Bits 17-26; 27-31 stay free.
+        /// client applies the same input its owner pressed. Bits 17-26; 28-31 stay free.
         /// </summary>
         [PluginVisible]
         public bool this[int gamemodeAction]
@@ -214,6 +222,7 @@ public partial struct CarFrame
         entry.Powerup = car.CarPhysics.Powerup;
         entry.TheBitFlags.BadLanding = car.CarPhysics.BadLanding;
         entry.TheBitFlags.Wasted = car.CarPhysics.Wasted;
+        entry.TheBitFlags.Drowned = car.CarPhysics.Drowned;
         entry.Speed = car.CarPhysics.Speed;
         entry.TheBitFlags.Mtouch = car.CarPhysics.Mtouch;
         entry.TheBitFlags.Wtouch = car.CarPhysics.Wtouch;
@@ -279,6 +288,7 @@ public partial struct CarFrame
         car.CarPhysics.Powerup = Powerup;
         car.CarPhysics.BadLanding = TheBitFlags.BadLanding;
         car.CarPhysics.Wasted = TheBitFlags.Wasted;
+        car.CarPhysics.Drowned = TheBitFlags.Drowned;
         car.CarPhysics.Speed = Speed;
         car.CarPhysics.Pushed = TheBitFlags.Pushed;
         car.CarPhysics.Newcar = TheBitFlags.Newcar;

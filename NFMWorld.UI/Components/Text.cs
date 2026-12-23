@@ -127,9 +127,32 @@ public class Text : Component, IRichTextContainer, IReceivesTextInvalidation
         return new YogaSize(width, height);
     }
 
+    /// <summary>Whether this text uses <see cref="MeasureCustom"/> instead of rich-text layout.</summary>
+    protected virtual bool CustomLayout => false;
+
+    /// <summary>Lets a specialized text host supply its own measurement without rich-text layout.</summary>
+    protected virtual bool MeasureCustom(Vector2 size, out float width, out float height)
+    {
+        width = 0;
+        height = 0;
+
+        return false;
+    }
+
     [ClientOnly]
     protected void RelayoutText(Vector2 size, out float width, out float height)
     {
+        if (MeasureCustom(size, out width, out height))
+        {
+            LaidOutComplexText = new ComplexTextMetrics.RichTextContainer(
+                Array.Empty<ComplexTextMetrics.PositionedRichText>(),
+                new Vector2(width, height)
+            );
+            Invalidated = false;
+
+            return;
+        }
+
         var flattened = ComplexTextMetrics.FlattenText(Children.OfType<IRichTextElement>());
 
         var resolved = ResolvedStyles;
@@ -182,7 +205,8 @@ public class Text : Component, IRichTextContainer, IReceivesTextInvalidation
 
         var resolved = ResolvedStyles;
 
-        if (HasNewLayout
+        if (!CustomLayout
+            && HasNewLayout
             && resolved.OverflowBehavior is not Reactor.OverflowBehavior.Stretch and not Reactor.OverflowBehavior.None
             && resolved.BreakType is not Reactor.BreakType.None)
         {

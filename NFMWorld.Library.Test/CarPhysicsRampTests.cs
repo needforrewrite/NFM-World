@@ -42,6 +42,221 @@ public class CarPhysicsRampTests
             );
     }
 
+    [TestMethod]
+    [DataRow(11)]
+    [DataRow(26)]
+    public void DownhillTerrainBeachRetainsContactUntilWater(int angle)
+    {
+        var loader = new StageLoader { Beach = true, BeachAngle = angle };
+        loader.AddIsland(-6000, -6000, 6000, 0);
+        var stage = new BackendStage("beach", loader, throwOnError: true);
+        var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/2000tornados.rad"), "2000tornados");
+        var car = new BackendCar(rad, 0, 800, -1500, false);
+        car.Control.Up = true;
+        car.CarPhysics.Speed = 110;
+        for (int i = 0; i < 4; i++)
+            car.CarPhysics.Scz[i] = 110;
+
+        for (int tick = 0; tick < 500 && car.Position.Y < 525; tick++)
+        {
+            FrameTrace.ClearMessages();
+            car.Drive(stage);
+            Assert.IsTrue(car.CarPhysics.OnGroundPlane, $"Lost contact at {car.Position}");
+        }
+
+        Assert.IsTrue(car.Position.Y >= 525);
+    }
+
+    [TestMethod]
+    [DataRow(100)]
+    [DataRow(50)]
+    [DataRow(200)]
+    public void DownhillTerrainKeepsWheelContact(int drop)
+    {
+        var loader = new StageLoader();
+        loader.TerrainData = Enumerable.Range(1, 32).SelectMany(z =>
+            Enumerable.Range(-4, 9).SelectMany(x => new[] { x, z, -z * drop })).ToArray();
+        var stage = new BackendStage("slope", loader, throwOnError: true);
+        var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/2000tornados.rad"), "2000tornados");
+        var car = new BackendCar(rad, 0, 0, -1800, false);
+        car.Control.Up = true;
+        car.CarPhysics.Speed = 110;
+        for (int i = 0; i < 4; i++)
+            car.CarPhysics.Scz[i] = 110;
+        int airborne = 0, samples = 0;
+
+        for (int tick = 0; tick < 1500 && car.Position.Z < 12000; tick++)
+        {
+            FrameTrace.ClearMessages();
+            car.Drive(stage);
+
+            if (car.Position.Z < 500)
+                continue;
+            samples++;
+            if (!car.CarPhysics.OnGroundPlane)
+                airborne++;
+        }
+
+        Assert.IsTrue(car.Position.Z >= 12000);
+        Assert.AreEqual(0, airborne, $"Airborne for {airborne} of {samples} ticks");
+    }
+
+    [TestMethod]
+    public void FloodingWastesCarAfterGracePeriod()
+    {
+        var stage = new BackendStage("flood", new StageLoader(), throwOnError: true);
+        var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/2000tornados.rad"), "2000tornados");
+        var car = new BackendCar(rad, 0, 0, 0, isClientPlayer: false);
+        car.Drive(stage);
+        Assert.IsFalse(car.CarPhysics.Wasted);
+        stage.StageLoader.SeaLevel = 1000;
+        var graceTicks = (int)MathF.Ceiling(StageLoader.DefaultWaterGraceSeconds * Physics.TargetTps);
+
+        for (var tick = 0; tick < graceTicks - 1; tick++)
+        {
+            car.Drive(stage);
+            Assert.IsFalse(car.CarPhysics.Wasted, $"wasted on tick {tick}");
+        }
+
+        car.Drive(stage);
+        Assert.IsTrue(car.CarPhysics.Wasted);
+        Assert.IsTrue(car.CarPhysics.Drowned);
+    }
+
+    [TestMethod]
+    public void WaterGraceDirectiveControlsDrowningDelay()
+    {
+        var loader = StageLoader.FromLines("grace", ["sealevel(1000)", "watergrace(0)"]);
+        var stage = new BackendStage("grace", loader, throwOnError: true);
+        var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/2000tornados.rad"), "2000tornados");
+        var car = new BackendCar(rad, 0, 0, 0, isClientPlayer: false);
+        car.Drive(stage);
+        Assert.IsTrue(car.CarPhysics.Wasted);
+        Assert.IsTrue(car.CarPhysics.Drowned);
+    }
+
+    [TestMethod]
+    public void WaterDamageRegeneratesAfterLeavingWater()
+    {
+        var loader = StageLoader.FromLines("water-regen", ["sealevel(1000)"]);
+        var stage = new BackendStage("water-regen", loader, throwOnError: true);
+        var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/2000tornados.rad"), "2000tornados");
+        var car = new BackendCar(rad, 0, 0, 0, isClientPlayer: false);
+        var graceTicks = (int)MathF.Ceiling(StageLoader.DefaultWaterGraceSeconds * Physics.TargetTps);
+        for (var tick = 0; tick < graceTicks / 2; tick++)
+            car.Drive(stage);
+
+        Assert.IsTrue(car.CarPhysics.WaterDamageFraction > 0);
+        Assert.AreEqual(0, car.CarPhysics.DamagePoints);
+        Assert.IsFalse(car.CarPhysics.Wasted);
+
+        loader.SeaLevel = null;
+        for (var tick = 0; tick < graceTicks + 2; tick++)
+            car.Drive(stage);
+
+        Assert.AreEqual(0, car.CarPhysics.WaterDamageFraction);
+        Assert.AreEqual(0, car.CarPhysics.DamagePoints);
+    }
+
+    [TestMethod]
+    public void WaterProgressResumesAfterPartialRecovery()
+    {
+        var loader = StageLoader.FromLines("water-resume", ["sealevel(1000)"]);
+        var stage = new BackendStage("water-resume", loader, throwOnError: true);
+        var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/2000tornados.rad"), "2000tornados");
+        var car = new BackendCar(rad, 0, 0, 0, isClientPlayer: false);
+        var graceTicks = (int)MathF.Ceiling(StageLoader.DefaultWaterGraceSeconds * Physics.TargetTps);
+
+        for (var tick = 0; tick < graceTicks / 2; tick++)
+            car.Drive(stage);
+        Assert.IsTrue(car.CarPhysics.WaterDamageFraction > 0.4f);
+
+        loader.SeaLevel = null;
+        for (var tick = 0; tick < graceTicks / 4; tick++)
+            car.Drive(stage);
+        var recovered = car.CarPhysics.WaterDamageFraction;
+        Assert.IsTrue(recovered > 0.05f && recovered < 0.9f, $"recovered={recovered}");
+
+        loader.SeaLevel = 1000;
+        for (var tick = 0; tick < 4; tick++)
+            car.Drive(stage);
+        Assert.IsTrue(
+            car.CarPhysics.WaterDamageFraction >= recovered,
+            $"fraction {car.CarPhysics.WaterDamageFraction} restarted below {recovered}"
+        );
+    }
+
+    [TestMethod]
+    public void PriorDamageDoesNotWasteCarBeforeWaterGraceExpires()
+    {
+        var loader = StageLoader.FromLines("water-prior-damage", ["sealevel(1000)"]);
+        var stage = new BackendStage("water-prior-damage", loader, throwOnError: true);
+        var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/2000tornados.rad"), "2000tornados");
+        var car = new BackendCar(rad, 0, 0, 0, isClientPlayer: false);
+        car.CarPhysics.DamagePoints = car.Stats.Maxmag / 2;
+        var graceTicks = (int)MathF.Ceiling(StageLoader.DefaultWaterGraceSeconds * Physics.TargetTps);
+
+        for (var tick = 0; tick < graceTicks - 1; tick++)
+        {
+            car.Drive(stage);
+            Assert.IsFalse(car.CarPhysics.Wasted, $"wasted on tick {tick}");
+            Assert.AreEqual(car.Stats.Maxmag / 2, car.CarPhysics.DamagePoints);
+        }
+
+        car.Drive(stage);
+        Assert.IsTrue(car.CarPhysics.Wasted);
+        Assert.IsTrue(car.CarPhysics.Drowned);
+    }
+
+    [TestMethod]
+    public void OceanSupportsTheRoadButNotTheWaterBesideIt()
+    {
+        var loader = StageLoader.FromLines("ocean", ["scenery(ocean)", "set(nfmm/road,0,0,0)"]);
+        var stage = new BackendStage("ocean", loader, throwOnError: true);
+        var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/2000tornados.rad"), "2000tornados");
+        var road = new BackendCar(rad, 0, 0, 0, false);
+        var sea = new BackendCar(rad, 1, 5000, 0, false);
+        var graceTicks = (int)MathF.Ceiling(StageLoader.DefaultWaterGraceSeconds * Physics.TargetTps);
+
+        for (int tick = 0; tick < graceTicks + 300; tick++)
+        {
+            road.Drive(stage);
+            sea.Drive(stage);
+        }
+
+        Assert.IsFalse(road.Wasted);
+        Assert.IsTrue(road.Position.Y <= 250);
+        Assert.IsTrue(sea.Wasted);
+    }
+
+    [TestMethod]
+    public void WheelsFollowTerrainAndFallIntoOcean()
+    {
+        var stage = new BackendStage("shore", new StageLoader
+        {
+            maxl = -20000, maxr = 20000, maxb = -20000, maxt = 20000
+        }, throwOnError: true);
+        var land = stage.StageLoader;
+        var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/2000tornados.rad"), "2000tornados");
+        var car = new BackendCar(rad, 0, 8000, 0, isClientPlayer: false);
+        land.Terrain.Sculpt(TerrainBrush.Raise, 8000, 0, 3000, 400, 0);
+        for (int i = 0; i < 60; i++)
+            car.Drive(stage);
+        Assert.IsTrue(car.Position.Y < -50);
+        Assert.IsFalse(car.Wasted);
+
+        land.FlatIsland = true;
+        var offshore = new BackendCar(rad, 0, 24000, 0, isClientPlayer: false);
+        var waterGrace = (int)MathF.Ceiling(StageLoader.DefaultWaterGraceSeconds * Physics.TargetTps);
+        for (int i = 0; i < waterGrace + 500 && !offshore.Wasted; i++)
+            offshore.Drive(stage);
+        Assert.IsTrue(
+            offshore.Wasted,
+            $"position {offshore.Position}, bounds {land.LandBounds()}, grounded {offshore.CarPhysics.Gtouch}, water {land.WaterY}"
+        );
+        Assert.IsTrue(offshore.Position.Y > 600);
+    }
+
     private static BackendStage Stage(string piece)
     {
         var lines = new List<string>();

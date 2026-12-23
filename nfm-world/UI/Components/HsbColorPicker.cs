@@ -12,10 +12,11 @@ internal sealed class HsbColorPicker : View
     private readonly Func<Color3> _read;
     private readonly HsbColorState _state;
 
-    public HsbColorPicker(Func<Color3> read, Action<Color3> write)
+    public HsbColorPicker(Func<Color3> read, Action<Color3> write, Action? capture = null)
     {
         _read = read;
         _state = new HsbColorState(read());
+        var edit = capture == null ? null : new HsbColorEdit(capture);
         Styles = Sx.Styles(width: 100.Percent(), flexDirection: FlexDirection.Column, flexShrink: 0, gapRow: 2);
         string[] labels = ["Hue", "Saturation", "Brightness"];
 
@@ -28,10 +29,11 @@ internal sealed class HsbColorPicker : View
             {
                 Sync();
                 _state.SetChannel(channel, value);
-                write(_state.Color);
+                if (edit == null || edit.BeginChange(read(), _state.Color))
+                    write(_state.Color);
             }
 
-            var slider = new ColorSpectrumSlider(_state, channel, Change)
+            var slider = new ColorSpectrumSlider(_state, channel, Change, dragging => edit?.InteractionChanged(dragging))
             {
                 Styles = Sx.Styles(height: 20, flexGrow: 1, minWidth: 0)
             };

@@ -201,6 +201,13 @@ public class StageEditorTab
     // Associated stage and scene
     public BackendStage? Stage { get; set; }
     public ClientStageRenderer? StageRenderer { get; set; }
+    internal (int X, int Width, int Z, int Depth, int BeachExtension)? PolyBounds;
+    internal StageTerrain? PackedTerrainSource;
+    internal int PackedTerrainRevision = -1;
+    internal int[]? PackedTerrainData;
+    internal StageTerrain? PackedSandSource;
+    internal int PackedSandRevision = -1;
+    internal int[]? PackedSandData;
     public Scene? Scene { get; set; }
     public string? StageFileName { get; set; }
     public bool HasUnsavedChanges { get; set; } = false;
@@ -216,6 +223,7 @@ public class StageEditorTab
     public Color3 GroundColor { get; set; } = new(100, 200, 100);
     public Color3 PolysColor { get; set; } = new(215, 210, 210);
     public bool PolysEnabled { get; set; } = false;
+    internal int EditingIsland { get; set; }
     public bool CloudsEnabled { get; set; } = false;
     public Color3 CloudsColor { get; set; } = new(210, 210, 210);
     public int CloudsParam4 { get; set; } = 1;
@@ -549,7 +557,7 @@ public partial class StageEditorPhase : BasePhase
         "amodel("
     ];
 
-    private (int Id, PiecePlacement Placement)[] _clipboardPieces = [];
+    private (int Id, PiecePlacement Placement, WeakReference<StagePieceInstance> Source)[] _clipboardPieces = [];
     private GroupSnapshot[] _clipboardGroups = [];
 
     public StageEditorPhase(NFMWorld.Graphics.IGraphicsDevice graphicsDevice)
@@ -654,6 +662,7 @@ public partial class StageEditorPhase : BasePhase
         tab.StageRenderer = null;
         tab.Scene?.Dispose();
         tab.Scene = null;
+        _editorHistories.Remove(tab);
     }
 
     public override void Enter()
@@ -667,11 +676,13 @@ public partial class StageEditorPhase : BasePhase
         _testDriveLaunched = false;
 
         // The garage and race reset World for their own copy of the stage; put this document back.
-
+        // The preserved renderer still holds this document's baked meshes, so only the world values
+        // (and any terrain refresh deferred while buried) need restoring.
         if (returningFromTestDrive && ActiveTab is not null)
         {
             ApplyTabWorldValuesToWorld();
-            RecreateEnvironment();
+            if (_needsDrape || _groundRefreshPending is not null)
+                QueueGroundRefresh();
         }
 
         // Wipe the shadow cascades, as the pre-migration editor did on entry: the editor's own Scene

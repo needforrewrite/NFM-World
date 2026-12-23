@@ -80,7 +80,6 @@ public partial class StageEditorPhase
         {
             if (ActiveTab.ViewMode == StageEditorTab.ViewModeEnum.TopDown)
             {
-                // Top-down view: with lighting, no sky/ground/polys/clouds/mountains
                 var oldGround = ActiveTab?.StageRenderer.ground;
                 var oldSky = ActiveTab?.StageRenderer.sky;
                 var oldPolys = ActiveTab?.StageRenderer.polys;
@@ -93,9 +92,11 @@ public partial class StageEditorPhase
                     : Math.Max(10_000, (int)MathF.Ceiling(requestedFade));
 
                 // Temporarily remove environment elements and suppress fog
-                ActiveTab?.StageRenderer.ground = null!;
+                if (!TerrainEditing && oldGround?.Sculpted != true && ActiveTab.Stage.StageLoader.WaterY == null)
+                    ActiveTab?.StageRenderer.ground = null!;
                 ActiveTab?.StageRenderer.sky = null!;
-                ActiveTab?.StageRenderer.polys = null;
+                if (!TerrainEditing && oldGround?.Sculpted != true)
+                    ActiveTab?.StageRenderer.polys = null;
                 ActiveTab?.StageRenderer.clouds = null;
                 ActiveTab?.StageRenderer.mountains = null;
                 World.FadeFrom = Math.Max(oldFadeFrom, topDownFadeFrom);
@@ -117,6 +118,10 @@ public partial class StageEditorPhase
                 ActiveTab?.Scene.Render(cb, alpha, false);
             }
 
+            if (_bottomTab == BottomTab.Ground && ActiveTab is { Stage.StageLoader.FlatIsland: true } islandTab)
+                RenderIslandOutline(cb, islandTab);
+            if (TerrainEditing)
+                RenderTerrainBrush(cb);
             if (_showAiPaths)
                 RenderAiPaths(cb, ActiveTab!);
 
@@ -148,7 +153,7 @@ public partial class StageEditorPhase
                 new Color(0.35f, 0.9f, 1f, 1f)
             );
 
-        if (ActiveTab.ActivePieceId >= 0 || SelectedDeathZone() is not null)
+        if (!TerrainEditing && (ActiveTab.ActivePieceId >= 0 || SelectedDeathZone() is not null))
         {
             var selectedPiece = ActiveTab.ActivePieceId >= 0
                 ? ActiveTab.ScenePieces.GetValueOrDefault(ActiveTab.ActivePieceId)

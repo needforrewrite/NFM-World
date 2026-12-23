@@ -10,13 +10,16 @@ public partial class StageEditorPhase
 
     public override void KeyPressed(Key key, bool imguiWantsKeyboard, in Keys keys)
     {
+        var codeDialogOpen = _stageCode.Value is not null;
+
         try
         {
             HandleEditorKey(key, imguiWantsKeyboard, in keys);
         }
         finally
         {
-            Touch();
+            if (!codeDialogOpen)
+                Touch();
         }
     }
 
@@ -58,6 +61,15 @@ public partial class StageEditorPhase
                 activeSearch.Find(backwards: keys.ShiftKey);
             else if (key == Key.S && keys.ControlKey)
                 SaveStageCode(preview: false);
+
+            return;
+        }
+
+        if (key == Key.Escape && _islandDrag != null)
+        {
+            _islandDrag = null;
+            _isLeftButtonDown = false;
+            Touch();
 
             return;
         }
@@ -214,7 +226,7 @@ public partial class StageEditorPhase
         {
             _clipboardPieces = sourceTab.ScenePieces
                 .Where(piece => sourceTab.SelectedPieceIds.Contains(piece.Id))
-                .Select(piece => (piece.Id, piece.PiecePlacement))
+                .Select(piece => (piece.Id, piece.PiecePlacement, new WeakReference<StagePieceInstance>(piece)))
                 .ToArray();
             var copiedIds = _clipboardPieces.Select(piece => piece.Id).ToHashSet();
             _clipboardGroups = sourceTab.HierarchyGroups
@@ -223,7 +235,7 @@ public partial class StageEditorPhase
                 .ToArray();
         }
 
-        if (key == Key.V && keys.ControlKey && ActiveTab is { Stage: { } stage } targetTab && _clipboardPieces.Length > 0)
+        if (key == Key.V && keys.ControlKey && ActiveTab is { Stage: not null } targetTab && _clipboardPieces.Length > 0)
         {
             PushUndoSnapshot();
             targetTab.SelectedPieceIds.Clear();
@@ -232,21 +244,41 @@ public partial class StageEditorPhase
             var pastedIds = new Dictionary<int, int>(_clipboardPieces.Length);
             var nextId = targetTab.GetNextPieceId();
 
-            foreach (var (sourceId, copiedPlacement) in _clipboardPieces)
+            var sources = _clipboardPieces
+                .Where(p => p.Source.TryGetTarget(out var original)
+                            && ReferenceEquals(targetTab.ScenePieces.GetValueOrDefault(p.Id), original)
+                )
+                .Select(p => p.Id).ToHashSet();
+            int insertAt = HierarchyOrder.AfterSources(targetTab.ScenePieces.Select(p => p.Id), sources);
+
+            foreach (var (sourceId, copiedPlacement, _) in _clipboardPieces)
             {
                 var placement = copiedPlacement with { IsWall = false, WallSide = null };
                 var mesh = new StageObject(placement.Object, placement.Position, placement.Rotation, placement);
                 var instance = new StagePieceInstance(mesh, nextId++);
-                stage.Pieces.Add(mesh);
-                targetTab.ScenePieces.Add(instance);
+                targetTab.ScenePieces.Insert(insertAt++, instance);
                 targetTab.SelectedPieceIds.Add(instance.Id);
                 targetTab.ActivePieceId = instance.Id;
                 pastedIds.Add(sourceId, instance.Id);
             }
 
+            var wholeGroups = _clipboardGroups.SelectMany(g => g.PieceIds).ToHashSet();
+
+            foreach (var group in targetTab.HierarchyGroups)
+            {
+                var members = group.PieceIds.Where(id => sources.Contains(id) && !wholeGroups.Contains(id)).ToArray();
+                if (members.Length > 0)
+                    group.PieceIds.InsertRange(group.PieceIds.IndexOf(members[^1]) + 1, members.Select(id => pastedIds[id]));
+            }
+
             foreach (var group in _clipboardGroups)
             {
-                targetTab.HierarchyGroups.Add(new HierarchyGroup
+                int index = group.PieceIds.Any(sources.Contains)
+                    ? HierarchyGroupIndex(targetTab, group.Id) : -1;
+                int position = index < 0 ? targetTab.HierarchyGroups.Count : index + 1;
+                if (index >= 0 && position <= targetTab.UngroupedOrderIndex)
+                    targetTab.UngroupedOrderIndex++;
+                targetTab.HierarchyGroups.Insert(position, new HierarchyGroup
                 {
                     Id = targetTab.GetNextGroupId(),
                     Name = group.Name,
@@ -255,11 +287,12 @@ public partial class StageEditorPhase
                 });
             }
 
+            SyncStagePieceOrder(targetTab);
             targetTab.HasUnsavedChanges = true;
             RebuildClientRenderer();
         }
 
-        if (key == Key.Z && _isCtrlPressed)
+        if (key == Key.Z && _isCtrlPressed && !_isShiftPressed)
         {
             PerformUndo();
         }

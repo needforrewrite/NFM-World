@@ -26,6 +26,8 @@ public enum RenderBucket : byte
 
     CarTrail,
     WreckEffect,
+    Water,
+    WaterRipples,
     WreckSmoke,
     Weather,
 

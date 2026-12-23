@@ -36,6 +36,7 @@ public partial class ClientStageRenderer
     public override void GameTick(BackendStage? stage = null)
     {
         TickGroundPulse();
+        _waterRipples?.GameTick();
 
         if (_restoreDestructibles)
         {
@@ -61,6 +62,7 @@ public partial class ClientStageRenderer
             {
                 _mutableChildren.Remove(visual);
                 visual.Dispose();
+                _waterFoamDirty = true;
             }
 
             if (!broken.Shatter)
@@ -74,6 +76,12 @@ public partial class ClientStageRenderer
             }
 
             _debris.Add(new StageDebris(broken.Object, broken.Velocity) { Parent = this });
+        }
+
+        if (_waterFoamDirty)
+        {
+            _waterFoamDirty = false;
+            RebuildWaterFoam();
         }
 
         for (var i = _debris.Count - 1; i >= 0; i--)
@@ -118,12 +126,15 @@ public partial class ClientStageRenderer
     }
 
     internal void PlayStageSound(ISoundClip? sample, StageObject obj)
+        => PlayStageSound(sample, (Vector3)obj.Position);
+
+    internal void PlayStageSound(ISoundClip? sample, Vector3 position)
     {
         if (sample is null)
             return;
         var sound = sample.CreateSpatialInstance();
         _objectSounds.Add(sound);
-        sound.SetPosition((Vector3)obj.Position);
+        sound.SetPosition(position);
         sound.Play();
     }
 
