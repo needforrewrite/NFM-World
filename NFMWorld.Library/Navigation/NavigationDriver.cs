@@ -12,7 +12,7 @@ using NFMWorldLibrary.Helpers;
 namespace NFMWorldLibrary.Navigation;
 
 [PluginVisible]
-public sealed class NavigationDriver
+public sealed partial class NavigationDriver
 {
     private readonly BackendStage _stage;
     private readonly bool _lapHasAircheck;
@@ -394,6 +394,7 @@ public sealed class NavigationDriver
     {
         var mad = car.CarPhysics;
         _leadCapActive = false;
+        _wantsRepair = intent.WantsRepair;
         if (!grounded)
             _airborneTicks++;
         else
@@ -503,6 +504,9 @@ public sealed class NavigationDriver
                 airLeft = offAir > 3;
                 airRight = offAir < -3;
             }
+
+            if (FlyThroughHoop(car, intent) is { } hoopFlight)
+                return hoopFlight;
 
             if (!_jumpActive && FallsShortOfBarrier(car, intent) is { } lift)
                 return new NavigationDecision(
@@ -1043,6 +1047,9 @@ public sealed class NavigationDriver
         }
 
         var goalChanged = ChooseGoal(players, intent, car);
+
+        if (DriveHoopRunUp(car) is { } runUp)
+            return runUp;
 
         if (_goalKind == GoalKind.Gate && !intent.Wasting && grounded && !_recoverActive)
         {
@@ -3092,6 +3099,9 @@ public sealed class NavigationDriver
         if (_useOverride)
             return SetGoal(GoalKind.Point, -2, _overrideX, _overrideZ, fix64.Zero, car, "override");
 
+        if (PlanHoopDetour(car, intent, out var runUpX, out var runUpZ))
+            return SetGoal(GoalKind.Point, -7, runUpX, runUpZ, World.Ground, car, "repair detour");
+
         if (intent.RepairPriority > 0 && _stage.FixHoops.Count > 0)
         {
             var best = -1;
@@ -3107,46 +3117,18 @@ public sealed class NavigationDriver
                     StageNavigation.CellOf(hoop.Position.X),
                     StageNavigation.CellOf(hoop.Position.Z)
                 );
-                var hoopNearY = hoop.Position.Y + car.GroundAt * 2;
+                // Hoops in the air are taken from the racing line (FlyThroughHoop), never chased.
+                var hoopNearY = hoop.Position.Y + car.GroundAt;
                 var hoopOk = false;
 
                 foreach (var hs in hoopSupports)
 
-                    if (!hs.Blocked && fix64.Abs(hs.Y - hoopNearY) <= 600)
+                    if (!hs.Blocked && fix64.Abs(hs.Y - hoopNearY) <= (fix64)HoopReach)
                     {
                         hoopOk = true;
 
                         break;
                     }
-
-                if (!hoopOk)
-                {
-                    var liveHoopPower = (double)car.CarPhysics.Power;
-
-                    foreach (var candH in Nav.ComputeLaunchCandidates())
-                    {
-                        if (!NavigationProbe.TryGetCachedJump(_stage, car, candH.Lip, candH, liveHoopPower, out var cjH, out _)
-                            || !cjH.Success)
-                            continue;
-
-                        foreach (var ptH in cjH.Arc)
-                        {
-                            var hdx = ptH.X - (float)hoop.Position.X;
-                            var hdy = ptH.Y - (float)hoop.Position.Y;
-                            var hdz = ptH.Z - (float)hoop.Position.Z;
-
-                            if (hdx * hdx + hdy * hdy + hdz * hdz <= 750 * 750)
-                            {
-                                hoopOk = true;
-
-                                break;
-                            }
-                        }
-
-                        if (hoopOk)
-                            break;
-                    }
-                }
 
                 if (!hoopOk)
                     continue;
@@ -6667,13 +6649,14 @@ public sealed class NavigationDriver
             tz = np.Z;
         }
 
+        var hoopCap = double.MaxValue;
         var takingRamp = !laneTargeted
-                         && !rounding
                          && !_jumpActive
                          && !_recoverActive
                          && _goalKind == GoalKind.Gate
                          && !intent.Wasting
-                         && AimThroughRamp(car, look, ref tx, ref tz);
+                         && (AimThroughHoopRamp(car, look, ref tx, ref tz, out hoopCap)
+                             || !rounding && AimThroughRamp(car, look, ref tx, ref tz));
 
         // Small cuts sacrifice the exit heading for little distance saved.
         var directGate = false;
@@ -6708,7 +6691,7 @@ public sealed class NavigationDriver
             }
         }
 
-        var avoidCap = double.MaxValue;
+        var avoidCap = hoopCap;
         var hdgRadA = HeadingDeg(car) * Math.PI / 180;
         var fwdAx = -Math.Sin(hdgRadA);
         var fwdAz = Math.Cos(hdgRadA);

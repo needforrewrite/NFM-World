@@ -559,6 +559,58 @@ public partial class AiPluginTests
         Assert.IsTrue(result.Repairs >= 1, $"no repair completed: {result.FailureHint}");
     }
 
+    // An offramp at rampX with a hoop hanging behind it too high for a flight without aerial lift.
+    private static BackendStage AerialHoopStage(int rampX)
+    {
+        CarPhysicsRampTests.Init(null!);
+        var lines = new List<string>
+        {
+            $"set(nfmm/offramp,{rampX},22000,0)",
+            $"fix(41,{rampX},25600,-2900,0)",
+            "maxl(3,-20000,0)", "maxr(3,20000,0)", "maxb(3,-20000,0)", "maxt(3,120000,0)"
+        };
+        var stage = new BackendStage($"nav-hoop-{rampX}", StageLoader.FromLines($"nav-hoop-{rampX}", lines));
+        var mesh = new Rad3d([], CarStats.Default, [], null, [], [], false, [], "test/hoop-gate");
+        var gate = StageObject.CreateDefaultObject(
+            mesh,
+            new f64Vector3(0, 250, 90000),
+            f64Euler.Identity,
+            PiecePlacementType.CheckPoint,
+            AiNodeKind.CheckPoint
+        );
+        gate.Kind = AiNodeKind.CheckPoint;
+        stage.Checkpoints[stage.Checkpoints.Count] = gate;
+
+        return stage;
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow(0, 60, true)]
+    [DataRow(0, 0, false)]
+    [DataRow(8000, 60, false)]
+    public void Navigation5_Generated_TakesAerialHoopOnItsLineOnlyWhenDamaged(int rampX, int damage, bool repaired)
+    {
+        CarPhysicsRampTests.Init(null!);
+        var carRad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/audir8.rad"), "nfmm/audir8");
+        var stage = AerialHoopStage(rampX);
+        Assert.AreEqual(1, stage.FixHoops.Count);
+        var result = RunCourse(
+            () => stage,
+            $"sandbox-test/nav5air-{Guid.NewGuid():N}",
+            bots: 1,
+            tickLimit: 900,
+            generated: true,
+            carRad: carRad,
+            onTick: (tick, gm) =>
+            {
+                if (tick == 5 && gm.Players[1].Car is { } car)
+                    car.CarPhysics.DamagePoints = car.CarPhysics.Stat.Maxmag / 100 * damage;
+            }
+        );
+        Assert.AreEqual(repaired, result.Repairs > 0, $"repairs {result.Repairs}: {result.FailureHint}");
+    }
+
     [TestMethod]
     [DoNotParallelize]
     public void Navigation5_Generated_NoRepairWhenUndamaged()

@@ -1015,6 +1015,92 @@ public sealed class StageNavigation
         return LaunchCandidates!;
     }
 
+    private readonly Dictionary<(string Model, int Lane), HoopProbe> _hoopProbes = new();
+    private List<HoopRamp>? _hoopRamps;
+    private long _hoopRampRevision = -1;
+
+    /// <summary>Ramps whose flight line passes through a fix hoop in the air; empty until the ramp scan is done.</summary>
+    internal List<HoopRamp>? HoopRamps
+    {
+        get
+        {
+            if (LaunchCandidates is not { } ramps || LaunchRevision != Revision)
+                return null;
+
+            if (_hoopRamps is not null && _hoopRampRevision == Revision)
+                return _hoopRamps;
+            var found = new List<HoopRamp>();
+
+            foreach (var ramp in ramps)
+            {
+                double dx = (double)ramp.DX, dz = (double)ramp.DZ;
+
+                if (World.Ground - ramp.Lip.Y < 100)
+                    continue;
+
+                for (var i = 0; i < _stage.FixHoops.Count; i++)
+                {
+                    var hoop = _stage.FixHoops[i].Position;
+                    var rx = (double)(hoop.X - ramp.Lip.X);
+                    var rz = (double)(hoop.Z - ramp.Lip.Z);
+                    var along = rx * dx + rz * dz;
+
+                    if (along is > 0 and < 12000
+                        && hoop.Y < ramp.Lip.Y
+                        && Math.Abs(rx * dz - rz * dx) < HoopFlight.Reach)
+                        found.Add(new HoopRamp(ramp, i, along, ClearRunUp(ramp)));
+                }
+            }
+
+            _hoopRampRevision = Revision;
+            _hoopProbes.Clear();
+
+            return _hoopRamps = found;
+        }
+    }
+
+    private double ClearRunUp(NavigationDriver.LaunchCandidate ramp)
+    {
+        const double longest = 10000;
+        var last = (double)ramp.Lip.Y;
+
+        for (var back = 200.0; back <= longest; back += 200)
+        {
+            for (var side = -1; side <= 1; side++)
+            {
+                var x = ramp.Lip.X - ramp.DX * (fix64)back + ramp.DZ * (side * 250);
+                var z = ramp.Lip.Z - ramp.DZ * (fix64)back - ramp.DX * (side * 250);
+                var open = false;
+
+                foreach (var support in ProbeSupportsAt(x, z))
+                {
+                    if (support.Blocked || Math.Abs((double)support.Y - last) > 400)
+                        continue;
+                    open = true;
+                    if (side == 0)
+                        last = (double)support.Y;
+
+                    break;
+                }
+
+                if (!open)
+                    return back - 200;
+            }
+        }
+
+        return longest;
+    }
+
+    /// <summary>The shared jump simulation of one car model over one entry of <see cref="HoopRamps"/>.</summary>
+    internal HoopProbe HoopProbeFor(BackendCar car, int lane)
+    {
+        var key = (AirModelKey(car.Rad), lane);
+        if (!_hoopProbes.TryGetValue(key, out var probe))
+            _hoopProbes[key] = probe = new HoopProbe(_stage, car, _hoopRamps![lane]);
+
+        return probe;
+    }
+
     public bool AdvanceLaunchScan(int maxPieces)
     {
         if (LaunchCandidates is not null && LaunchRevision == Revision)
@@ -1422,6 +1508,7 @@ public sealed class StageNavigation
         if (GateRoutes is null && !_gateRoutesBuilding)
             BuildGateRoutes();
         ComputeLaunchCandidates();
+        _ = HoopRamps;
     }
 
     private void BuildGateRoutes()

@@ -21,7 +21,8 @@ public readonly record struct NavigationIntent(
     int RepairPriority,
     bool SeekPower,
     bool AllowStunt,
-    bool Patrol = false
+    bool Patrol = false,
+    bool WantsRepair = false
 );
 
 [PluginVisible(Visible.IncludingAllMembersOfType)]

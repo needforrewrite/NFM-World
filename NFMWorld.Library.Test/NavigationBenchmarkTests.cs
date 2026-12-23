@@ -495,8 +495,51 @@ public class NavigationBenchmarkTests
             if (timingMode == "phases")
                 NFMWorldLibrary.Util.FrameProfile.Start(Math.Min(tickLimit, 10000));
 
+            // NFMW_BENCH_DAMAGE=75 keeps setting every bot to that damage percentage, each NFMW_BENCH_DAMAGE_EVERY
+            // ticks, and reports repairs; NFMW_BENCH_HOOPS=1 prints how each car passed each fix hoop.
+            var benchDamage = int.TryParse(Environment.GetEnvironmentVariable("NFMW_BENCH_DAMAGE"), out var damageSetting)
+                ? damageSetting
+                : -1;
+            var damageEvery = int.TryParse(Environment.GetEnvironmentVariable("NFMW_BENCH_DAMAGE_EVERY"), out var everySetting)
+                ? Math.Max(1, everySetting)
+                : 1500;
+            var hoopTrace = Environment.GetEnvironmentVariable("NFMW_BENCH_HOOPS") == "1";
+            var repairs = 0;
+            var wasFixing = new bool[game.Players.Count];
+            var hoopSide = new double[game.Players.Count, stage.FixHoops.Count];
+
             for (; tick < tickLimit; tick++)
             {
+                for (var i = 0; i < game.Players.Count; i++)
+                {
+                    if (!game.Players[i].Info.IsBot || game.Players[i].Car is not { Wasted: false } hc)
+                        continue;
+                    if (hc.IsFixing && !wasFixing[i])
+                        repairs++;
+                    wasFixing[i] = hc.IsFixing;
+                    if (benchDamage >= 0 && !hc.IsFixing && tick % damageEvery == damageEvery / 5)
+                        hc.CarPhysics.DamagePoints = hc.CarPhysics.Stat.Maxmag / 100 * benchDamage;
+
+                    for (var h = 0; hoopTrace && h < stage.FixHoops.Count; h++)
+                    {
+                        var hoop = stage.FixHoops[h];
+                        var yaw = (double)hoop.Rotation.Xz.Degrees * Math.PI / 180;
+                        var hx = (double)(hc.Position.X - hoop.Position.X);
+                        var hz = (double)(hc.Position.Z - hoop.Position.Z);
+                        var side = hz * Math.Cos(yaw) - hx * Math.Sin(yaw);
+                        var lateral = hx * Math.Cos(yaw) + hz * Math.Sin(yaw);
+
+                        if (side * hoopSide[i, h] < 0 && Math.Abs(side) < 1000 && Math.Abs(lateral) < 3000)
+                            Console.WriteLine(
+                                $"HOOPPASS stage={stageId} t={tick} car={players[i].CarName} hoop={h} high={(double)(hoop.Position.Y - hc.Position.Y):0} "
+                                + $"side={lateral:0} sp={(double)hc.CarPhysics.Speed:0} pow={(double)hc.CarPhysics.Power:0} "
+                                + $"vy={(double)hc.CarPhysics.SummedWheelVelocity.Y:0} air={!hc.CarPhysics.Mtouch} stunt={hc.CarPhysics.StuntState == 2} fixed={hc.IsFixing} "
+                                + $"ckpt={(int)hc.TotalCheckpoint} dmg={(int)(100 * hc.CarPhysics.DamagePoints / hc.CarPhysics.Stat.Maxmag)}"
+                            );
+                        hoopSide[i, h] = side;
+                    }
+                }
+
                 for (var i = 0; i < game.Players.Count; i++)
                 {
                     if (game.Players[i].Car is { } c)
@@ -907,6 +950,7 @@ public class NavigationBenchmarkTests
                 $"noRouteTicks={noRouteTicks}",
                 $"maxNoRouteRun={maxNoRouteRun}",
                 $"gateMisses={gateMisses}",
+                $"repairs={repairs}",
                 $"missedBy={string.Join(',', missLog)}",
                 $"stunts={stuntsDone}",
                 $"badStunts={stuntsBad}",

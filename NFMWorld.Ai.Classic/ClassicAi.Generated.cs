@@ -238,7 +238,21 @@ public sealed partial class ClassicAi
                         && (!_driver.WastingOpened || mad.Power < WastingPowerLow);
         var allowStunt = car.Stats.Airs >= (fix64)0.5;
 
-        return new NavigationIntent(EffectiveWasting, attackSlot, repair, seekPower, allowStunt, EffectiveWasting);
+        // Unlike a detour, a hoop on the racing line is worth taking whatever the gate or the cooldown says.
+        var wantsRepair = !car.IsFixing
+                          && maxmag > 0
+                          && (fix64)100 * mad.DamagePoints / (fix64)maxmag > (fix64)50
+                          && HasActiveFixHoop(stage);
+
+        return new NavigationIntent(
+            EffectiveWasting,
+            attackSlot,
+            repair,
+            seekPower,
+            allowStunt,
+            EffectiveWasting,
+            wantsRepair
+        );
     }
 
     private bool HasActiveFixHoop(BackendStage stage)
