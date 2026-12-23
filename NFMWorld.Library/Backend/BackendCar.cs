@@ -73,6 +73,10 @@ public partial class BackendCar : BackendGameObject
 
     [PluginVisible] public ClientSidePlayerInfo Player { get; }
 
+    /// <summary>Visual extras; the client's renderer reads them when it builds or refreshes the car.</summary>
+    [PluginVisible]
+    public CarCosmetics Cosmetics { get; set; } = new();
+
     private bool _fixing;
     [PluginVisible] public bool IsFixing => _fixing;
     private byte _fixTimer;
@@ -95,7 +99,12 @@ public partial class BackendCar : BackendGameObject
 
     [PluginVisible]
     public BackendCar(ClientSidePlayerInfo player, int im, fix64 x, fix64 z) : this(
-        CarPaint.CreateInstance(BackendGameSparker.GetCar(player.CarName).Rad!, player.CarColors, player.Wheels),
+        CarPaint.CreateInstance(
+            BackendGameSparker.GetCar(player.CarName).Rad!,
+            player.CarColors,
+            player.Wheels,
+            player.Cosmetics?.WheelAsset
+        ),
         im,
         x,
         z,
@@ -103,6 +112,7 @@ public partial class BackendCar : BackendGameObject
     )
     {
         Player = player;
+        Cosmetics = CarCosmetics.Normalize(player.Cosmetics);
     }
 
     [PluginVisible]

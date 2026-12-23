@@ -474,6 +474,7 @@ public class SettingsMenu()
     public static bool HudRadar { get; private set; } = true;
     public static bool HudOpponents { get; private set; } = true;
     public static bool HudNameTags { get; private set; } = true;
+    public static bool ShowOtherCosmetics { get; private set; } = true;
 
     /// <summary>Blinking HUD text and warning flashes; off for motion/photosensitivity safety.</summary>
     public static bool HudFlash { get; private set; } = true;
@@ -1006,6 +1007,7 @@ public class SettingsMenu()
         sw.WriteLine($"hud_radar {(HudRadar ? 1 : 0)}");
         sw.WriteLine($"hud_opponents {(HudOpponents ? 1 : 0)}");
         sw.WriteLine($"hud_nametags {(HudNameTags ? 1 : 0)}");
+        sw.WriteLine($"show_other_cosmetics {(ShowOtherCosmetics ? 1 : 0)}");
         sw.WriteLine($"hud_flash {(HudFlash ? 1 : 0)}");
         sw.WriteLine($"menu_stage {MenuStage}");
         sw.WriteLine($"menu_music {MenuMusic}");
@@ -1285,6 +1287,10 @@ public class SettingsMenu()
                     break;
                 case "hud_nametags":
                     HudNameTags = int.Parse(value) != 0;
+
+                    break;
+                case "show_other_cosmetics":
+                    ShowOtherCosmetics = int.Parse(value) != 0;
 
                     break;
                 case "hud_flash":
@@ -1850,6 +1856,7 @@ public class SettingsMenu()
             HudRadar = HudRadar,
             HudOpponents = HudOpponents,
             HudNameTags = HudNameTags,
+            ShowOtherCosmetics = ShowOtherCosmetics,
             HudFlash = HudFlash,
             MenuMusic = MenuMusic,
             KeyBindings = keyBindings
@@ -2091,6 +2098,11 @@ public class SettingsMenu()
             case "hudNameTags":
                 if (value is bool nameTags)
                     HudNameTags = nameTags;
+
+                break;
+            case "showOtherCosmetics":
+                if (value is bool otherCosmetics)
+                    ShowOtherCosmetics = otherCosmetics;
 
                 break;
             case "hudFlash":

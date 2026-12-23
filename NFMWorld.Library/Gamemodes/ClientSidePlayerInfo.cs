@@ -14,6 +14,7 @@ public partial class ClientSidePlayerInfo
     [PluginVisible] public required Color3 Color { get; init; } = new Color3(255, 0, 0);
     [PluginVisible] public Color3?[]? CarColors { get; init; }
     [PluginVisible] public NFMWorldLibrary.Util.WheelAppearance? Wheels { get; init; }
+    [PluginVisible] public NFMWorldLibrary.Util.CarCosmetics? Cosmetics { get; init; }
 
     /// <summary>
     /// If true, player is controlled by AI.

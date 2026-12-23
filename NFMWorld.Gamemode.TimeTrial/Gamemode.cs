@@ -378,7 +378,10 @@ public class TimeTrialGamemode : PluginGamemode
             ? previousBest
             : SavedTimeTrial.Load(car.Player.CarName, CurrentStage.Path);
         _best = best is not null && IsCurrentPhysics(best) ? best : null;
-        _current = new SavedTimeTrial(car.Player.CarName, CurrentStage.Path, CurrentStage.StageLoader, car.Rad);
+        _current = new SavedTimeTrial(car.Player.CarName, CurrentStage.Path, CurrentStage.StageLoader, car.Rad)
+        {
+            Cosmetics = car.Cosmetics
+        };
     }
 
     /// <summary>
@@ -435,6 +438,8 @@ public class TimeTrialGamemode : PluginGamemode
             };
             ghostCar.Position = new f64Vector3(position.X, position.Y + source.GroundAt - ghostCar.GroundAt, position.Z);
             ghostCar.Rotation = source.Rotation;
+            if (replay.Cosmetics is { } cosmetics)
+                ghostCar.Cosmetics = cosmetics;
             var info = new ClientSidePlayerInfo(name, replay.CarName, ghostCar.Player.Color, false, false);
             Players.Add(new ClientSidePlayer(info, ghostIndex, isFake: true) { Car = ghostCar });
             _ghosts.Add(new GhostRunner(name, replay) { Index = ghostIndex });

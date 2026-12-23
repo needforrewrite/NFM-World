@@ -13,6 +13,7 @@ public enum RenderBucket : byte
 
     StageHazard,
 
+    SkidMarks,
     Flames,
     Dust,
     Chips,
@@ -23,6 +24,8 @@ public enum RenderBucket : byte
 
     Cars,
 
+    CarTrail,
+    WreckEffect,
     WreckSmoke,
     Weather,
 

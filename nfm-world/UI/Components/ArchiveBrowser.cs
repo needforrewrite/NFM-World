@@ -359,7 +359,7 @@ internal sealed class ArchiveBrowser : IDisposable
                     children:
                     [
                         Sx.Show(
-                            () => entry.Asset.Eligible && entry.Asset.Type is "Car" or "Stage" or "StagePiece",
+                            () => entry.Asset.Eligible && entry.Asset.Type is "Car" or "Stage" or "StagePiece" or "Wheel",
                             () => BrowserButton(
                                 () => card.Saved.Value ? "UNSAVE" : "SAVE",
                                 () => _ = ToggleSavedAsync(card),

@@ -50,6 +50,9 @@ public partial class SavedTimeTrial
     [TightPackOrder(5), PluginVisible] public StageLoader? StageData; // New in version 2 
     [TightPackOrder(6), PluginVisible] public Rad3d? CarData; // New in version 2
 
+    /// <summary>Stored after the recording itself, so files without it still load.</summary>
+    [TightPackIgnore, PluginVisible] public Util.CarCosmetics? Cosmetics;
+
     public static string GetDirName(string carName, string stageName)
     {
         return new FileInfo(GetPathName(carName, stageName)).Directory?.FullName ?? "";
@@ -124,7 +127,7 @@ public partial class SavedTimeTrial
                 // A recording is untrusted input too: cap what it can expand to before parsing.
                 var data = Deflate.Decompress(sequence.Sequence, RadpackLimits.MaxDecompressedBytes);
 
-                return TightPackSerializer.Deserialize<SavedTimeTrial>(data);
+                return Parse(data);
             }
             else
             {
@@ -148,7 +151,26 @@ public partial class SavedTimeTrial
     {
         var decompData = Deflate.Decompress(data.Span, RadpackLimits.MaxDecompressedBytes);
 
-        return TightPackSerializer.Deserialize<SavedTimeTrial>(decompData);
+        return Parse(decompData);
+    }
+
+    private static SavedTimeTrial? Parse(ReadOnlySpan<byte> data)
+    {
+        SavedTimeTrial? replay = null;
+        var read = TightPackSerializer.Deserialize(data, ref replay);
+        if (replay is not null && read < data.Length)
+            replay.Cosmetics = Util.CarCosmetics.Normalize(
+                TightPackSerializer.Deserialize<Util.CarCosmetics>(data[read..])
+            );
+
+        return replay;
+    }
+
+    private byte[] SerializeBody()
+    {
+        var body = TightPackSerializer.Serialize(this);
+
+        return Cosmetics is null ? body : [.. body, .. TightPackSerializer.Serialize(Cosmetics)];
     }
 
     /// <summary>
@@ -156,12 +178,7 @@ public partial class SavedTimeTrial
     /// must not depend on what is currently on disk.
     /// </summary>
     [PluginVisible]
-    public byte[] ToBytes()
-    {
-        var body = TightPackSerializer.Serialize(this);
-
-        return Deflate.Compress(body);
-    }
+    public byte[] ToBytes() => Deflate.Compress(SerializeBody());
 
     /// <summary>
     /// Hash of the recording's own bytes, so the same run offered twice — the local best and the
@@ -177,8 +194,7 @@ public partial class SavedTimeTrial
         // in-memory filesystem there. The directory is implied by the path, so it needs no mount
         // of its own.
         using var fileStream = VFS.OpenWrite(GetPathName(CarName, StageName));
-        var body = TightPackSerializer.Serialize(this);
-        Deflate.Compress(body, fileStream.AsBufferWriter<byte>());
+        Deflate.Compress(SerializeBody(), fileStream.AsBufferWriter<byte>());
     }
 
     [PluginVisible]

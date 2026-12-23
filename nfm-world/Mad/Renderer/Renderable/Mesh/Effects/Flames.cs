@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using NFMWorld.Graphics;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Rad;
+using NFMWorldLibrary.Util;
 
 namespace NFMWorld;
 
@@ -146,8 +147,8 @@ public class Flames : IDisposable, IImmediateRenderElement
 
                 if (_embos >= 16)
                 {
-                    var outerPaletteColor = DeathFlameGeometry.Tint(World.FlameOuter);
-                    var innerPaletteColor = DeathFlameGeometry.Tint(World.FlameInner);
+                    var outerPaletteColor = DeathFlameGeometry.Tint(Palette(World.FlameOuter, 0f));
+                    var innerPaletteColor = DeathFlameGeometry.Tint(Palette(World.FlameInner, 0.55f));
                     var outerX = new InlineArray3<float>();
                     var outerY = new InlineArray3<float>();
                     var outerZ = new InlineArray3<float>();
@@ -305,7 +306,7 @@ public class Flames : IDisposable, IImmediateRenderElement
 
     private void BuildWhiteSparks()
     {
-        var ember = World.FlameEmber;
+        var ember = Palette(World.FlameEmber, 0.3f);
         var color = (Color)new Color3(
             (short)Math.Clamp((int)ember.R, 0, 255),
             (short)Math.Clamp((int)ember.G, 0, 255),
@@ -328,6 +329,16 @@ public class Flames : IDisposable, IImmediateRenderElement
         }
 
         _dirty = _vertexCount > 0;
+    }
+
+    /// <summary>The stage's flame colour, or the car's own for <see cref="WastedStyle.TintedFire"/>.</summary>
+    private Color3 Palette(Color3 stage, float whiten)
+    {
+        var cosmetics = _car.Car.Cosmetics;
+
+        return cosmetics.Wasted == WastedStyle.TintedFire
+            ? (Color3)Vector3.Lerp(cosmetics.WastedColor, Vector3.One, whiten)
+            : stage;
     }
 
     public void Render(ICommandBuffer cb, Camera camera, Lighting? _)

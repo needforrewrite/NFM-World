@@ -34,6 +34,25 @@ bool Expand;
 float RandomFloat;
 float Darken; // set below 1.0f to adjust brightness
 
+// Cosmetic finishes, per paint slot. FinishActive is zero for slots without one; the rest is only
+// set when some slot is active.
+float4 FinishActive;
+float3 FinishCenter;   // model-space bounds of the mesh
+float3 FinishHalfSize;
+float4 FinishScales;
+float4 FinishMiddle0; // rgb, a: has a middle stop
+float4 FinishMiddle1;
+float4 FinishMiddle2;
+float4 FinishMiddle3;
+float4 FinishEnd0;    // rgb, a: FinishShape
+float4 FinishEnd1;
+float4 FinishEnd2;
+float4 FinishEnd3;
+float4 FinishInk0;    // rgb, a: FinishPattern
+float4 FinishInk1;
+float4 FinishInk2;
+float4 FinishInk3;
+
 struct VertexShaderInput
 {
 	float3 Position : POSITION0;
@@ -42,6 +61,7 @@ struct VertexShaderInput
 	float3 Centroid : POSITION1;
 	float DecalOffset : TEXCOORD0;
 	float2 Shiny : TEXCOORD1; // x: strength, y: brightness
+	float Slot : TEXCOORD2;   // paint slot, -1 if unpainted
 };
 
 struct VertexShaderOutput
@@ -56,6 +76,8 @@ struct VertexShaderOutput
     float Diffuse : TEXCOORD7;        // pre-computed in VS, consumed in PS
     float GroundDistance : TEXCOORD8;
     nointerpolation float2 Shiny : TEXCOORD9; // x: strength, y: brightness
+    float4 Finish : TEXCOORD0;        // xyz: model position from the bounds centre, w: slot or -1
+    float2 FinishUv : TEXCOORD1;      // model position projected along the dominant normal axis
 };
 
 VertexShaderOutput MainVS(
@@ -94,6 +116,12 @@ VertexShaderOutput MainVS(
     // affine), but costs one varying instead of a 4x4 multiply per pixel.
     output.ViewLength = length(viewPos);
 
+    float3 local = input.Position - FinishCenter;
+    float4 slot = step(abs(input.Slot - float4(0.0, 1.0, 2.0, 3.0)), float4(0.5, 0.5, 0.5, 0.5));
+    output.Finish = float4(local, dot(slot, FinishActive) > 0.5 ? input.Slot : -1.0);
+    float3 axis = abs(input.Normal);
+    output.FinishUv = axis.y >= axis.x && axis.y >= axis.z ? local.xz : (axis.x >= axis.z ? local.zy : local.xy);
+
 	float3 color = input.Color;
 
     // Apply base color
@@ -125,12 +153,142 @@ VertexShaderOutput MainVS(
 	return output;
 }
 
+float FinishHash(float2 cell)
+{
+    return Random(dot(cell, float2(1.0, 7.31)));
+}
+
+float FinishNoise(float2 p)
+{
+    float2 i = floor(p);
+    float2 f = frac(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return lerp(
+        lerp(FinishHash(i), FinishHash(i + float2(1.0, 0.0)), f.x),
+        lerp(FinishHash(i + float2(0.0, 1.0)), FinishHash(i + float2(1.0, 1.0)), f.x),
+        f.y
+    );
+}
+
+// Five-pointed star, negative inside.
+float FinishStar(float2 p)
+{
+    float2 k1 = float2(0.809017, -0.587785);
+    float2 k2 = float2(-0.809017, -0.587785);
+    p.x = abs(p.x);
+    p -= 2.0 * max(dot(k1, p), 0.0) * k1;
+    p -= 2.0 * max(dot(k2, p), 0.0) * k2;
+    p.x = abs(p.x);
+    p.y -= 0.45;
+    float2 edge = 0.45 * float2(0.587785, 0.809017) - float2(0.0, 1.0);
+    float h = clamp(dot(p, edge) / dot(edge, edge), 0.0, 0.45);
+    return length(p - edge * h) * sign(p.y * edge.x - p.x * edge.y);
+}
+
+// `pixel` is the model-space size of a screen pixel. Axes: +Z nose, +Y down, +X right.
+float3 ApplyFinish(float3 base, float4 finish, float2 uv, float pixel)
+{
+    float4 slot = step(abs(finish.w - float4(0.0, 1.0, 2.0, 3.0)), float4(0.5, 0.5, 0.5, 0.5));
+    float4 middle = FinishMiddle0 * slot.x + FinishMiddle1 * slot.y + FinishMiddle2 * slot.z + FinishMiddle3 * slot.w;
+    float4 end = FinishEnd0 * slot.x + FinishEnd1 * slot.y + FinishEnd2 * slot.z + FinishEnd3 * slot.w;
+    float4 ink = FinishInk0 * slot.x + FinishInk1 * slot.y + FinishInk2 * slot.z + FinishInk3 * slot.w;
+    float scale = dot(FinishScales, slot);
+
+    float3 p = finish.xyz;
+    float3 n = p / FinishHalfSize;
+
+    float shape = floor(end.a + 0.5);
+    float t = 0.0;
+    if (shape == 1.0)
+        t = 0.5 - 0.5 * n.z;
+    else if (shape == 2.0)
+        t = 0.5 + 0.5 * n.x;
+    else if (shape == 3.0)
+        t = abs(n.x);
+    else if (shape == 4.0)
+        t = length(n.xz);
+    else if (shape == 5.0)
+        t = 0.5 + 0.5 * n.y;
+    t = saturate(t);
+
+    float3 mid = lerp((base + end.rgb) * 0.5, middle.rgb, middle.a);
+    float3 color = lerp(lerp(base, mid, saturate(t * 2.0)), end.rgb, saturate(t * 2.0 - 1.0));
+
+    float pattern = floor(ink.a + 0.5);
+    if (pattern > 0.0)
+    {
+        float cell = FinishHalfSize.z * 0.2 * scale;
+        float2 q = uv / cell;
+        float2 staggered = q + float2(frac(floor(q.y) * 0.5), 0.0);
+        float2 f = frac(staggered) - 0.5;
+        float d = -1.0; // signed distance to the pattern's edge in cells, positive inside
+
+        if (pattern == 1.0) // checker
+        {
+            float2 c = abs(frac(q * 0.5) * 2.0 - 1.0) - 0.5;
+            d = min(abs(c.x), abs(c.y)) * (c.x * c.y < 0.0 ? 1.0 : -1.0);
+        }
+        else if (pattern == 2.0) // racing stripes
+        {
+            float x = abs(p.x);
+            float width = FinishHalfSize.x * min(scale, 2.5);
+            d = min(x - 0.08 * width, 0.34 * width - x) / cell;
+        }
+        else if (pattern == 3.0) // diagonal stripes
+        {
+            d = (abs(frac((q.x + q.y) * 0.5) * 2.0 - 1.0) - 0.5) * 0.7;
+        }
+        else if (pattern == 4.0) // dots
+        {
+            d = 0.18 + 0.22 * FinishHash(floor(staggered)) - length(f);
+        }
+        else if (pattern == 5.0) // stars
+        {
+            d = -FinishStar(float2(f.x, -f.y));
+        }
+        else if (pattern == 6.0) // hexagons
+        {
+            float2 tile = float2(1.0, 1.732051);
+            float2 a = q - tile * floor(q / tile) - tile * 0.5;
+            float2 b = q - tile * 0.5;
+            b = b - tile * floor(b / tile) - tile * 0.5;
+            float2 h = abs(dot(a, a) < dot(b, b) ? a : b);
+            d = max(h.x, dot(h, float2(0.5, 0.866025))) - 0.42;
+        }
+        else if (pattern == 7.0) // camo
+        {
+            float shade = FinishNoise(q * 0.8 + 17.0);
+            color *= 1.0 - 0.45 * saturate((shade - 0.6) * cell / pixel + 0.5);
+            d = (FinishNoise(q * 0.8) + 0.35 * FinishNoise(q * 2.1) - 0.8) * 0.7;
+        }
+        else // flames from the nose
+        {
+            float along = 0.5 - 0.5 * n.z;
+            float lick = (p.x + p.y) / cell * 0.7 + 0.25 * sin(along * 14.0);
+            float taper = 1.0 - abs(frac(lick) * 2.0 - 1.0);
+            float reach = 0.18 + taper * taper * (0.3 + 0.3 * FinishHash(float2(floor(lick), 0.0)));
+            d = (reach * min(scale, 2.0) - along) * 2.0 * FinishHalfSize.z / cell;
+        }
+
+        color = lerp(color, ink.rgb, saturate(d * cell / pixel + 0.5));
+    }
+
+    // Damage darkening caps the HSV value, as VS_Darken did for the first stop.
+    return color * min(1.0, Darken / max(max(color.r, color.g), max(color.b, 0.0001)));
+}
+
 float4 MainPS(VertexShaderOutput input) : SV_TARGET
 {
+    // Outside the branch: derivatives must be taken in uniform control flow (WGSL).
+    float pixel = max(length(fwidth(input.Finish.xyz)), 0.0001);
     clip(input.GroundDistance);
     // Paint colour shipped from the vertex shader (c(r,g,b) for a normal poly). The lit
     // `color` below may be darkened by the diffuse/shadow pass; the shine tints from this.
     float3 paint = input.Color.rgb;
+    if (input.Finish.w > -0.5)
+    {
+        paint = ApplyFinish(paint, input.Finish, input.FinishUv, pixel);
+    }
     float3 color = paint;
     float  alpha = input.Color.a;
 

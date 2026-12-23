@@ -250,6 +250,7 @@ public partial class LobbyPhase
         player.CarName = MenuHistory.LastPlayed.Car;
         player.CarColors = CarPaint.SavedColors(player.CarName);
         player.Wheels = CarWheels.Get(player.CarName);
+        player.Cosmetics = CarCosmeticsStore.Get(player.CarName);
         _players[index] = player;
         Publish();
     }

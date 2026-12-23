@@ -58,6 +58,7 @@ public partial struct ServerSidePlayerInfo
 
     [TightPackOrder(7), PluginVisible] public Color3?[]? CarColors { get; set; }
     [TightPackOrder(8), PluginVisible] public NFMWorldLibrary.Util.WheelAppearance? Wheels { get; set; }
+    [TightPackOrder(12), PluginVisible] public NFMWorldLibrary.Util.CarCosmetics? Cosmetics { get; set; }
 
     /// <summary>True when the lobby saw a ban; the GM uses it to refuse the slot a join token.</summary>
     [TightPackOrder(9), PluginVisible]

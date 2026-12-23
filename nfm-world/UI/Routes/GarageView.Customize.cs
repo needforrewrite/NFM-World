@@ -34,14 +34,20 @@ public static partial class GarageView
             base.RenderContent(position, size);
             var state = UiState.Garage;
             var index = state.ActiveColorSlot.Value;
+            var control = index - state.ControlOffset;
+            var body = state.Section.Value == GarageCustomizeSection.Body;
             var name = index switch
             {
                 >= 0 when index < state.EditingSlots.Count => "Garage color " + state.EditingSlots[index].Slot,
+                >= 0 when index == state.EditingSlots.Count && state.EditingWheels && index > 0
+                    => "Garage reset colors",
                 -1 when state.EditingWheels => "Garage wheel " + (state.OriginalWheels.Value ? "Classic" : "Model"),
-                UiState.GarageState.PaintPresetControl when !state.EditingWheels => "Garage paint presets",
-                UiState.GarageState.SavePaintPresetControl when !state.EditingWheels => state.NamingPaintPreset.Value
+                UiState.GarageState.PaintPresetControl when body => "Garage paint presets",
+                UiState.GarageState.SavePaintPresetControl when body => state.NamingPaintPreset.Value
                     ? "Garage paint preset name" : "Garage save paint preset",
-                _ => ""
+                _ => control >= 0 && control < state.SectionControls.Value.Count
+                    ? "Garage cosmetic " + state.SectionControls.Value[control].Id
+                    : ""
             };
             var target = state.CustomizeTabsFocused.Value ? null : Find(this, name);
 
@@ -176,31 +182,35 @@ public static partial class GarageView
             ),
             children:
             [
-                Sx.Show(() => UiState.Garage.HasBodyColors, () => CustomizeTab("Body", false, actions)),
-                CustomizeTab("Wheels", true, actions)
+                Sx.For(
+                    each: () => UiState.Garage.Sections,
+                    row: (section, _) => CustomizeTab(section, actions)
+                )
             ]
         );
 
-    private static Node CustomizeTab(string label, bool wheels, Actions actions)
+    private static Node CustomizeTab(GarageCustomizeSection section, Actions actions)
     {
+        var label = section.ToString();
         var hovered = new Signal<bool>(false);
-        var active = () => UiState.Garage.EditingWheels == wheels;
+        var active = () => UiState.Garage.Section.Value == section;
 
         return Sx.View(
             name: () => "Garage customize tab " + label,
             style: () => Sx.Styles(
                 position: Position.Relative,
-                paddingLeft: 24,
-                paddingRight: 24,
+                paddingLeft: 4,
+                paddingRight: 4,
                 height: 36,
-                minWidth: 110,
-                flexShrink: 0,
+                flexGrow: 1,
+                minWidth: 0,
+                flexShrink: 1,
                 alignItems: Align.Center,
                 justifyContent: Justify.Center,
                 backgroundColor: active() ? new Color(22, 42, 80, 220)
                     : hovered.Value ? new Color(22, 42, 80, 130) : Theme.Transparent
             ),
-            onmousedown: _ => actions.CustomizeTab?.Invoke(wheels),
+            onmousedown: _ => actions.CustomizeTab?.Invoke(section),
             onmouseenter: _ => hovered.Value = true,
             onmouseleave: _ => hovered.Value = false,
             children:
@@ -228,6 +238,168 @@ public static partial class GarageView
                 )
             ]
         );
+    }
+
+    private static Node CosmeticControl(GarageControl control, int index, Actions actions)
+    {
+        var hovered = new Signal<bool>(false);
+        var active = () => !UiState.Garage.CustomizeTabsFocused.Value
+                           && UiState.Garage.ActiveColorSlot.Value == UiState.Garage.ControlOffset + index;
+        void Select() => actions.SetCosmeticCursor?.Invoke(UiState.Garage.ControlOffset + index);
+
+        var row = Sx.View(
+            name: () => "Garage cosmetic row " + control.Id,
+            style: () => Sx.Styles(
+                width: 100.Percent(),
+                flexShrink: 0,
+                flexDirection: FlexDirection.Row,
+                alignItems: Align.Center,
+                gapColumn: 8,
+                minHeight: control.Kind == GarageControlKind.Channel ? 22 : 34,
+                paddingLeft: 8,
+                paddingRight: 8,
+                borderRadius: 4,
+                borderLeft: 2,
+                borderColor: control.Selected ? RowBorderActive : Theme.MenuBorder,
+                backgroundColor: active() ? Theme.MenuHighlight
+                    : hovered.Value ? Theme.MenuFill : new Color(255, 255, 255, 12)
+            ),
+            onmousedown: _ =>
+            {
+                Select();
+                if (control.Kind is not (GarageControlKind.Choice or GarageControlKind.Channel))
+                    control.Activate?.Invoke();
+            },
+            onmouseenter: _ => hovered.Value = true,
+            onmouseleave: _ => hovered.Value = false,
+            children: CosmeticControlContent(control, actions)
+        );
+
+        return Sx.View(
+            name: () => "Garage cosmetic " + control.Id,
+            style: () => Sx.Styles(
+                width: 100.Percent(),
+                flexShrink: 0,
+                flexDirection: FlexDirection.Column,
+                gapRow: 4
+            ),
+            children: [control.Header is null ? null : ControlHeader(control), row]
+        );
+    }
+
+    private static Node ControlHeader(GarageControl control)
+        => Sx.View(
+            style: () => Sx.Styles(
+                flexDirection: FlexDirection.Row,
+                alignItems: Align.Center,
+                gapColumn: 8,
+                marginTop: 6,
+                flexShrink: 0
+            ),
+            children:
+            [
+                control.Color is not { } color
+                    ? null
+                : Sx.View(
+                    style: () => Sx.Styles(
+                        width: 26,
+                        height: 14,
+                        flexShrink: 0,
+                        borderRadius: 3,
+                        backgroundColor: new Color((byte)color.R.Value, (byte)color.G.Value, (byte)color.B.Value)
+                    )
+                ),
+                Sx.Text(
+                    style: () => Sx.TextStyles(
+                        fontSize: 13,
+                        fontFamily: FontFamily.Adventure,
+                        foregroundColor: MenuBlue
+                    ),
+                    text: () => control.Header
+                )
+            ]
+        );
+
+    private static Node[] CosmeticControlContent(GarageControl control, Actions actions)
+    {
+        Node Label(float? width = null) => Sx.Text(
+            style: () => Sx.TextStyles(fontSize: 12, foregroundColor: TextBlue),
+            layout: () => width is { } fixedWidth
+                ? Sx.Styles(width: fixedWidth, flexShrink: 0)
+                : Sx.Styles(flexGrow: 1, flexShrink: 1, minWidth: 0),
+            text: () => control.Label
+        );
+
+        Node Value(string text) => Sx.Text(
+            style: () => Sx.TextStyles(
+                fontSize: 12,
+                horizontalAlignment: TextHorizontalAlignment.Center,
+                foregroundColor: new Color(235, 244, 255)
+            ),
+            layout: () => Sx.Styles(width: 120, flexShrink: 0),
+            text: () => text
+        );
+
+        Node Arrow(string glyph, int delta) => Sx.View(
+            name: () => $"Garage cosmetic {control.Id} {glyph}",
+            style: () => Sx.Styles(
+                width: 26,
+                height: 26,
+                flexShrink: 0,
+                alignItems: Align.Center,
+                justifyContent: Justify.Center,
+                backgroundColor: Theme.MenuFill,
+                borderRadius: 4
+            ),
+            onmousedown: _ => control.Adjust?.Invoke(delta),
+            children:
+            [
+                Sx.Text(
+                    style: () => Sx.TextStyles(fontSize: 16, foregroundColor: TextBlue),
+                    text: () => glyph
+                )
+            ]
+        );
+
+        switch (control.Kind)
+        {
+            case GarageControlKind.Choice:
+
+                return [Label(), Arrow("‹", -1), Value(control.Value), Arrow("›", 1)];
+            case GarageControlKind.Toggle:
+
+                return [Label(), Value(control.Selected ? "On" : "Off")];
+            case GarageControlKind.Channel:
+
+                return
+                [
+                    Label(66),
+                    new ColorSpectrumSlider(control.Color!, control.Channel, control.SetChannel!, actions.PaintInteraction)
+                    {
+                        Styles = Sx.Styles(flexGrow: 1, minWidth: 0, height: 22)
+                    }
+                ];
+            case GarageControlKind.Item:
+
+                return
+                [
+                    Sx.View(
+                        style: () => Sx.Styles(width: 44, flexShrink: 0, flexDirection: FlexDirection.Column),
+                        children: control.Thumbnail is { } asset
+                            ? WheelThumbnail(CarThumbnails.WheelAssetKey(asset))
+                            : null
+                    ),
+                    Label(),
+                    Sx.Text(
+                        style: () => Sx.TextStyles(fontSize: 10, foregroundColor: MenuDim),
+                        layout: () => Sx.Styles(flexShrink: 0),
+                        text: () => control.Selected ? "EQUIPPED" : ""
+                    )
+                ];
+            default:
+
+                return [Label()];
+        }
     }
 
     private static Node WheelChoices(Actions actions)

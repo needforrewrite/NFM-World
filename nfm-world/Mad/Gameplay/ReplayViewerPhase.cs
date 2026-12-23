@@ -55,6 +55,8 @@ public sealed class ReplayViewerPhase : BaseStageRenderingPhase
             }
 
             _car = new BackendCar(rad, 0, 0, 0, true);
+            if (replay.Cosmetics is { } cosmetics)
+                _car.Cosmetics = cosmetics;
         }
         catch (Exception ex)
         {

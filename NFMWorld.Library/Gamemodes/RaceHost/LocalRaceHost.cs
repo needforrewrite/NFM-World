@@ -92,6 +92,7 @@ public sealed class LocalRaceHost : IRaceHost
                     Color = player.Color,
                     CarColors = player.CarColors,
                     Wheels = player.Wheels,
+                    Cosmetics = player.Cosmetics,
                     IsBot = player.IsBot,
                     OwnerId = player.IsBot ? ownerId : Guid.Empty
                 }

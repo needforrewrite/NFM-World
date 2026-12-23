@@ -385,7 +385,12 @@ public static class CarPaint
             .Select(color => color is { } value ? (Color3?)(bodyPaint ? ClampBodyColor(value) : ClampColor(value)) : null)
             .ToArray();
 
-    public static Rad3d CreateInstance(Rad3d source, IReadOnlyList<Color3?>? colors = null, WheelAppearance? wheels = null)
+    public static Rad3d CreateInstance(
+        Rad3d source,
+        IReadOnlyList<Color3?>? colors = null,
+        WheelAppearance? wheels = null,
+        string? wheelAsset = null
+    )
     {
         lock (Gate)
         {
@@ -417,6 +422,7 @@ public static class CarPaint
                 source.RechargedStats
             );
             CarWheels.CopyTo(source, instance, wheels);
+            WheelSwap.Apply(instance, wheelAsset, wheels?.Colors);
 
             return instance;
         }
@@ -429,7 +435,9 @@ public static class CarPaint
         {
             EnsureLoaded();
             var state = States.GetOrCreateValue(rad);
-            CarWheels.Apply(rad, CarWheels.Get(carId));
+            var wheels = CarWheels.Get(carId);
+            CarWheels.Apply(rad, wheels);
+            WheelSwap.Apply(rad, CarCosmeticsStore.Get(carId).WheelAsset, wheels.Colors);
 
             if (state.Version == _version)
                 return;

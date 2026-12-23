@@ -627,6 +627,7 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
             player.Color = identity.Color;
             player.CarColors = vehicle == identity.SelectedVehicle ? CarPaint.NormalizeColors(identity.CarColors) : [];
             player.Wheels = vehicle == identity.SelectedVehicle ? CarWheels.Normalize(identity.Wheels) : null;
+            player.Cosmetics = vehicle == identity.SelectedVehicle ? CarCosmetics.Normalize(identity.Cosmetics) : null;
         }
     }
 

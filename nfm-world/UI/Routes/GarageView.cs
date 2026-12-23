@@ -62,7 +62,7 @@ public static partial class GarageView
     public static readonly IReadOnlyList<GarageHomeEntry> HomeEntries =
     [
         new("CHANGE CAR", "Choose the vehicle you drive.", GarageHomeAction.ChangeCar),
-        new("CUSTOMIZE CAR", "Customize the body paint and wheels.", GarageHomeAction.CustomizeCar),
+        new("CUSTOMIZE CAR", "Paint, finishes, wheels, trails and wasted effects.", GarageHomeAction.CustomizeCar),
         new(
             "INVENTORY",
             "View and inspect your inventory items.",
@@ -85,7 +85,8 @@ public static partial class GarageView
         Action ResetColors,
         Action<int> ApplyPaintPreset,
         Func<string, string?> SavePaintPreset,
-        Action<bool>? CustomizeTab = null,
+        Action<GarageCustomizeSection>? CustomizeTab = null,
+        Action<int>? SetCosmeticCursor = null,
         Action<bool>? WheelStyle = null,
         Action<bool>? PaintInteraction = null,
         Func<string, bool>? RequestOnlineThumbnail = null,
@@ -909,7 +910,7 @@ public static partial class GarageView
             ),
             children:
             [
-                PageHeader("CUSTOMIZE CAR", "Choose your paint and wheels.", () => actions.Navigate(GaragePage.Home)),
+                PageHeader("CUSTOMIZE CAR", "Make it yours.", () => actions.Navigate(GaragePage.Home)),
                 CustomizeTabs(actions),
                 Sx.Text(
                     style: () => Sx.TextStyles(
@@ -936,7 +937,7 @@ public static partial class GarageView
                                     then: () => WheelChoices(actions)
                                 ),
                                 Sx.Show(
-                                    when: () => !UiState.Garage.EditingWheels,
+                                    when: () => UiState.Garage.Section.Value == GarageCustomizeSection.Body,
                                     then: () => PaintPresets(actions)
                                 ),
                                 Sx.For(
@@ -951,44 +952,54 @@ public static partial class GarageView
                                         text: () => "Choose a car before painting it."
                                     )
                                 ),
+                                // The wheels tab lists parts below its colours, so its reset scrolls with them.
                                 Sx.Show(
-                                    when: () => UiState.Garage.CurrentCar.Value is not null
-                                                && UiState.Garage.EditingSlots.Count == 0,
+                                    when: () => UiState.Garage.EditingWheels && UiState.Garage.EditingSlots.Count > 0,
+                                    then: () => ResetColorsButton(actions)
+                                ),
+                                Sx.For(
+                                    each: () => UiState.Garage.SectionControls.Value,
+                                    row: (control, index) => CosmeticControl(control, index, actions)
+                                ),
+                                Sx.Show(
+                                    when: () => UiState.Garage.EditingWheels
+                                                && UiState.Garage.WheelStatus.Value.Length > 0,
                                     then: () => Sx.Text(
-                                        style: () => Sx.WrappingText(fontSize: 13, foregroundColor: Theme.TextFaint),
-                                        layout: () => Sx.Styles(width: 100.Percent(), paddingTop: 12),
-                                        text: () => "This wheel mesh does not declare any editable colours."
+                                        style: () => Sx.WrappingText(fontSize: 11, foregroundColor: MenuDim),
+                                        layout: () => Sx.Styles(width: 100.Percent(), flexShrink: 0),
+                                        text: () => UiState.Garage.WheelStatus.Value
                                     )
                                 )
                             ]
                     )
                 ),
                 Sx.Show(
-                    when: () => UiState.Garage.EditingSlots.Count > 0,
-                    then: () => Button.Create(
-                        label: () => "RESET COLORS",
-                        onPress: actions.ResetColors,
-                        fullWidth: true,
-                        style: () => Sx.Styles(
-                            marginTop: 8,
-                            flexShrink: 0,
-                            backgroundColor: UiState.Garage.ActiveColorSlot.Value == UiState.Garage.EditingSlots.Count
-                                ? Theme.MenuHighlight : Theme.MenuFill,
-                            borderColor: UiState.Garage.ActiveColorSlot.Value == UiState.Garage.EditingSlots.Count
-                                ? RowBorderActive : RowBorder
-                        ),
-                        textStyle: () => Sx.TextStyles(
-                            fontSize: 13,
-                            fontFamily: FontFamily.Adventure,
-                            foregroundColor: MenuBlue
-                        ),
-                        name: () => "Garage reset colors"
-                    )
+                    when: () => !UiState.Garage.EditingWheels && UiState.Garage.EditingSlots.Count > 0,
+                    then: () => ResetColorsButton(actions)
                 ),
-                Hint(() => (UiState.Garage.HasBodyColors ? "Tab tabs · " : "")
-                           + "↑ ↓ select · ← → adjust · Shift + ← → adjust faster · Enter activate"
-                )
+                Hint(() => "Tab tabs · ↑ ↓ select · ← → adjust · Enter activate")
             ]
+        );
+
+    private static Node ResetColorsButton(Actions actions)
+        => Button.Create(
+            label: () => "RESET COLORS",
+            onPress: actions.ResetColors,
+            fullWidth: true,
+            style: () => Sx.Styles(
+                marginTop: 8,
+                flexShrink: 0,
+                backgroundColor: UiState.Garage.ActiveColorSlot.Value == UiState.Garage.EditingSlots.Count
+                    ? Theme.MenuHighlight : Theme.MenuFill,
+                borderColor: UiState.Garage.ActiveColorSlot.Value == UiState.Garage.EditingSlots.Count
+                    ? RowBorderActive : RowBorder
+            ),
+            textStyle: () => Sx.TextStyles(
+                fontSize: 13,
+                fontFamily: FontFamily.Adventure,
+                foregroundColor: MenuBlue
+            ),
+            name: () => "Garage reset colors"
         );
 
     private static Node ColorCard(UiState.GarageColorSlot slot, int index, Actions actions)

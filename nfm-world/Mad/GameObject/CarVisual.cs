@@ -1,6 +1,7 @@
 ﻿using NFMWorld.Sfx;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.Util;
 
 namespace NFMWorld;
 
@@ -31,8 +32,27 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
     internal readonly Sparks Sparks;
     internal readonly FixFlare FixFlare;
     private readonly MeshedGameObject[] _wheels;
+    private CarEffect? _trail;
+    private CarEffect? _wreck;
+
+    /// <summary>Set by a wreck effect that draws its own version of the car.</summary>
+    internal bool HideBody { get; set; }
+
+    internal IReadOnlyList<MeshedGameObject> WheelObjects => _wheels;
 
     public string FileName => Mesh.FileName;
+
+    /// <summary>Re-reads <see cref="BackendCar.Cosmetics"/> after it was edited.</summary>
+    public void RefreshCosmetics()
+    {
+        _trail?.Dispose();
+        _wreck?.Dispose();
+        HideBody = false;
+        Mesh.Finishes = Car.Cosmetics.Finishes;
+        Dust.CustomColor = Car.Cosmetics.DustColor;
+        _trail = CarTrail.Create(this, GameSparker.GraphicsDevice);
+        _wreck = WreckEffect.Create(this, GameSparker.GraphicsDevice);
+    }
 
     public void RebuildWheels()
     {
@@ -48,6 +68,12 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
     }
 
     public bool VisuallyWasted { get; set; }
+
+    /// <summary>Garage preview: play the wasted effect on a healthy car.</summary>
+    internal bool PreviewWasted { get; set; }
+
+    /// <summary>Garage preview: emit the trail and skid marks while standing still.</summary>
+    public bool PreviewTrail { get; set; }
 
     /// <summary>Tests whether stage geometry covers a world position from the stage's rain.</summary>
     internal Func<Vector3, bool>? IsWeatherSheltered { get; set; }
@@ -82,6 +108,8 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
 
         PositionWithoutInterpolation = car.Position;
         RotationWithoutInterpolation = car.Rotation;
+
+        RefreshCosmetics();
 
         // Subscribe to backend car events
         car.DamagedX += OnDamagedX;
@@ -152,7 +180,7 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         // Damage keeps re-emitting Distruct until the fix finishes (FinishedFix zeroes
         // DamagePoints), so a car fixed mid-animation would restart the animation it cancelled.
 
-        if (Car.CarPhysics.Wasted)
+        if (Car.CarPhysics.Wasted || PreviewWasted)
         {
             if (!_fixing)
                 VisuallyWasted = true;
@@ -168,6 +196,8 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         _fixing = true;
         VisuallyWasted = false;
         Flames.Reset();
+        _trail?.Reset();
+        _wreck?.Reset();
     }
 
     #endregion
@@ -227,6 +257,8 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         Dust.GameTick(stage);
         Chips.GameTick();
         Sparks.GameTick();
+        _trail?.GameTick(stage);
+        _wreck?.GameTick(stage);
         Sfx?.Tick(Car.Control, Car.CarPhysics, Car.Stats, Flames.DestructionStage);
 
         IterateFix();
@@ -287,21 +319,30 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
     {
         // Wheels — parent/rotation already set in GameTick
 
-        foreach (var wheel in _wheels)
+        if (!HideBody)
         {
-            wheel.SubmitDraws(queue, camera, lighting, pass);
-        }
+            foreach (var wheel in _wheels)
+            {
+                wheel.SubmitDraws(queue, camera, lighting, pass);
+            }
 
-        // Body mesh (Visuals overrides already applied in GameTick)
-        base.SubmitDraws(queue, camera, lighting, pass);
+            // Body mesh (Visuals overrides already applied in GameTick)
+            base.SubmitDraws(queue, camera, lighting, pass);
+        }
 
         // Effects — only during main pass
 
         if (!pass.IsShadow)
         {
-            queue.AddImmediate(SortKey.Create(RenderBucket.Flames), Flames);
-            if (Flames.Smoke is { HasPuffs: true } smoke)
-                queue.AddImmediate(SortKey.Create(RenderBucket.WreckSmoke), smoke);
+            if (_wreck?.ReplacesFlames != true)
+            {
+                queue.AddImmediate(SortKey.Create(RenderBucket.Flames), Flames);
+                if (Flames.Smoke is { HasPuffs: true } smoke)
+                    queue.AddImmediate(SortKey.Create(RenderBucket.WreckSmoke), smoke);
+            }
+
+            _trail?.Submit(queue);
+            _wreck?.Submit(queue);
             queue.AddImmediate(SortKey.Create(RenderBucket.Dust), Dust);
             queue.AddImmediate(SortKey.Create(RenderBucket.Chips), Chips);
             queue.AddImmediate(SortKey.Create(RenderBucket.Sparks), Sparks);
@@ -338,6 +379,8 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         car.Dusted -= OnDusted;
         car.Fixed -= OnFixed;
 
+        _trail?.Dispose();
+        _wreck?.Dispose();
         Chips.Dispose();
         Dust.Dispose();
         Flames.Dispose();

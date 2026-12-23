@@ -69,7 +69,7 @@ public static class CarModelValidator
         return null;
     }
 
-    private static string? ValidatePoly(Rad3dPoly poly)
+    internal static string? ValidatePoly(Rad3dPoly poly)
     {
         if (poly.Points is not { Length: >= 3 } points)
             return "has fewer than three points.";

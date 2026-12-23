@@ -693,6 +693,23 @@ from `PhysicsController.GameTick`. Two ship:
   `MeshDamage.NewCar` restores both and calls `GlassDamage.ResetAfterRepair`; `Chips` and `Flames` size
   their buffers from `GlassDamage.MaxPolyCount` (`GlassShatter.MaxPolygonCount` per window).
 
+## Car cosmetics
+
+Free and visual only: `CarCosmetics` (`NFMWorld.Library/Util/CarCosmetics.cs`), saved per car in
+`data/cfg/car-cosmetics.json`, carried on `BackendCar.Cosmetics`, the identity packet, the race roster and
+ghosts. Every value from a file or the network goes through `CarCosmetics.Normalize`. A replay stores it
+*after* the `SavedTimeTrial` body, so older files still load.
+
+- **Finishes** — per paint slot gradient and pattern, evaluated in `Poly.fx` from model-space position
+  (`Mesh.Finishes`); no UVs. A garage change must call `CarThumbnails.Invalidate`.
+- **Trails and wasted effects** — `CarEffect` subclasses created by `CarTrail.Create` / `WreckEffect.Create`
+  in `CarVisual.RefreshCosmetics`. `TintedFire` is the stock `Flames` recoloured.
+- **Wheel swapping** — `WheelSwap.Apply` replaces only `Rad3dWheelDef.Polys` with a cached archive `Wheel`
+  asset (its custom wheel mesh, else its body polygons, axle along X, outer face +X), so physics and gameplay
+  keys do not move. It runs after `CarWheels.Apply`, which restores stock art; call `CarPaint.Apply` rather
+  than `CarWheels.Apply` alone. `WheelPrefetch` downloads other players' wheels best-effort: they are not part
+  of the race preparation handshake, and a missing wheel shows the car's own.
+
 ## Race HUD
 
 - `nfm-world/UI/Hud/HudSkinRegistry.cs` registers Classic, World and discovered JSON skins;

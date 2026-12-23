@@ -1643,6 +1643,7 @@ public class GameOrchestrator
                 Color = p.Color,
                 CarColors = p.CarColors,
                 Wheels = p.Wheels,
+                Cosmetics = p.Cosmetics,
                 AccountId = p.AccountId,
                 Banned = p.Banned,
                 Muted = p.Muted

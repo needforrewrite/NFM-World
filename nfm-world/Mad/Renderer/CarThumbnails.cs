@@ -185,7 +185,32 @@ internal static class CarThumbnails
             return;
         var style = CarWheels.Get(id);
         style.OriginalWheels = original;
-        var source = CarPaint.CreateInstance(rad, wheels: style);
+        RequestWheelModel(key, CarPaint.CreateInstance(rad, wheels: style), original);
+    }
+
+    private const string WheelAssetPrefix = "$wheel/asset/";
+
+    public static string WheelAssetKey(string asset) => WheelAssetPrefix + asset;
+
+    public static bool IsWheelAssetKey(string key) => key.StartsWith(WheelAssetPrefix, StringComparison.Ordinal);
+
+    /// <summary>A downloaded wheel asset, shown as it fits <paramref name="rad"/>.</summary>
+    public static void RequestWheelAsset(string asset, Rad3d rad)
+    {
+        var key = WheelAssetKey(asset);
+
+        if (Cache.ContainsKey(key)
+            || Queued.Contains(key)
+            || rad.Wheels.Length == 0
+            || !ContentCache.IsPrepared(asset))
+            return;
+        var source = CarPaint.CreateInstance(rad);
+        WheelSwap.Apply(source, asset);
+        RequestWheelModel(key, source, original: true);
+    }
+
+    private static void RequestWheelModel(string key, Rad3d source, bool original)
+    {
         var wheels = source.Wheels.Where(wheel => wheel.Height != 0 && (original || wheel.Polys is not null));
         var wheel = wheels.FirstOrDefault(wheel => wheel.Position.X >= 0);
         if (wheel.Height == 0)
@@ -336,14 +361,22 @@ internal static class CarThumbnails
             CarPaint.Apply(rad, id);
         }
 
-        var target = RenderModel(cb, rad, Width, square ? Width : Height, new Vector3(0.85f, -0.24f, 0.46f));
+        var finishes = square ? null : CarCosmeticsStore.Get(id).Finishes;
+        var target = RenderModel(cb, rad, Width, square ? Width : Height, new Vector3(0.85f, -0.24f, 0.46f), finishes);
         if (Cache.Remove(id, out var previous))
             Retired.Add((previous.Target, LoadingWork.FrameId + 1));
         Cache[id] = new(target, TheGraphics.G.WrapTexture(target.ColorTexture)!, rad);
         ReadySignal(id).Value = true;
     }
 
-    internal static IRenderTarget RenderModel(ICommandBuffer cb, Rad3d rad, int width, int height, Vector3 direction)
+    internal static IRenderTarget RenderModel(
+        ICommandBuffer cb,
+        Rad3d rad,
+        int width,
+        int height,
+        Vector3 direction,
+        IReadOnlyList<CarFinish?>? finishes = null
+    )
     {
         var renderWidth = width * Supersampling;
         var renderHeight = height * Supersampling;
@@ -361,7 +394,7 @@ internal static class CarThumbnails
             cb.SetScissorRect(new ScissorRect(0, 0, renderWidth, renderHeight));
             cb.Clear(ClearOptions.Color | ClearOptions.Depth, new ColorRgba(0, 0, 0, 0));
 
-            using var mesh = new Mesh(rad);
+            using var mesh = new Mesh(rad) { Finishes = finishes };
             var body = new MeshedGameObject(mesh) { GetsShadowed = false };
             var wheels = new List<MeshedGameObject>();
             var oldSnap = World.Snap;

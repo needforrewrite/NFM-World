@@ -383,6 +383,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                     _activeSessions = lobbyState.ActiveSessions
                         .Where(session => MultiplayerContentPolicy.IsAcceptedGamemode(session.Gamemode))
                         .ToList();
+                    _ = WheelPrefetch.PrepareAsync(_players.Select(p => p.Cosmetics).ToArray());
                     if (_carsActive && lobbyState.ArchiveReplacements is { Count: > 0 } replacements)
                         ApplyArchiveReplacements(replacements);
                     Publish();
@@ -536,6 +537,12 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             return;
         }
 
+        // Not cancellable: this method is async void, and the helper throws on cancellation.
+        await WheelPrefetch.PrepareAsync(_players.Select(p => p.Cosmetics), CancellationToken.None);
+
+        if (cancellation.IsCancellationRequested)
+            return;
+
         transport.SendPacketToServer(
             new C2S_ContentReady
             {
@@ -562,9 +569,11 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             .Where(item => !ContentCache.IsPrepared(item.Id))
             .ToArray();
 
-        if (missing.Length > 0)
+        var cosmetics = raceStarted.MatchGameplayInfo.InSlotOrder().Select(c => c.Cosmetics).ToArray();
+
+        if (missing.Length > 0 || (raceStarted.Spectator && WheelPrefetch.IsMissing(cosmetics)))
         {
-            _pendingSpectate = (raceStarted, PrepareSpectateContentAsync(missing));
+            _pendingSpectate = (raceStarted, PrepareSpectateContentAsync(missing, cosmetics));
             SetStatus("Preparing race content...");
 
             return;
@@ -573,7 +582,10 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         StartRaceCore(raceStarted);
     }
 
-    private async Task<bool> PrepareSpectateContentAsync(PreparedContent[] required)
+    private async Task<bool> PrepareSpectateContentAsync(
+        PreparedContent[] required,
+        NFMWorldLibrary.Util.CarCosmetics?[] cosmetics
+        )
     {
         // Never faults: the tick reads Result once the task completes, and an exception there
         // would escape the game loop.
@@ -596,6 +608,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                     return false;
                 }
             }
+
+            await WheelPrefetch.PrepareAsync(cosmetics);
 
             return true;
         }
@@ -635,6 +649,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                     CarName = c.CarName,
                     Color = c.Color,
                     CarColors = c.CarColors,
+                    Cosmetics = c.Id == _player.Id || NFMWorld.UI.SettingsMenu.ShowOtherCosmetics ? c.Cosmetics : null,
                     Wheels = c.Wheels,
                     PlayerName = c.PlayerName,
                     IsBot = c.IsBot,
@@ -1607,6 +1622,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                 SelectedVehicle = MenuHistory.LastPlayed.Car,
                 Color = _player.Color,
                 CarColors = NFMWorldLibrary.Util.CarPaint.SavedColors(MenuHistory.LastPlayed.Car),
+                Cosmetics = NFMWorldLibrary.Util.CarCosmeticsStore.Get(MenuHistory.LastPlayed.Car),
                 Wheels = NFMWorldLibrary.Util.CarWheels.Get(MenuHistory.LastPlayed.Car)
             }
         );

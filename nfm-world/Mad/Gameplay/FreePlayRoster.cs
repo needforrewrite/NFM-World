@@ -31,6 +31,7 @@ public static class FreePlayRoster
         {
             CarName = playerCar,
             CarColors = CarPaint.SavedColors(playerCar),
+            Cosmetics = CarCosmeticsStore.Get(playerCar),
             Wheels = CarWheels.Get(playerCar),
             IsClientPlayer = true,
             PlayerName = "MadPlayer",

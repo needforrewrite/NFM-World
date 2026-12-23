@@ -606,6 +606,13 @@ public sealed class TimeTrialPhase : StageSelectionPhase
                 }
             }
 
+            await WheelPrefetch.PrepareAsync(
+                ghosts.Select(ghost => ghost.Cosmetics)
+                    .Append(_localSelected ? _localReplay?.Cosmetics : null)
+                    .Append(CarCosmeticsStore.Get(identity))
+            );
+            await LoadingWork.NextFrame;
+
             if (_disposed)
                 return;
 
@@ -622,7 +629,8 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             [
                 new("MadPlayer", identity, default, false, true)
                 {
-                    CarColors = CarPaint.SavedColors(identity), Wheels = CarWheels.Get(identity)
+                    CarColors = CarPaint.SavedColors(identity), Wheels = CarWheels.Get(identity),
+                    Cosmetics = CarCosmeticsStore.Get(identity)
                 }
             ];
 

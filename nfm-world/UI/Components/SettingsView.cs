@@ -1243,6 +1243,8 @@ public static class SettingsView
 
         Action onToggle5 = () => set("hudFlash", !(config.Value?.HudFlash ?? true), null);
 
+        Action onToggle6 = () => set("showOtherCosmetics", !(config.Value?.ShowOtherCosmetics ?? true), null);
+
         return Content(
             Section("Mouse"),
             Row(
@@ -1283,6 +1285,12 @@ public static class SettingsView
                 Controls.Checkbox(() => config.Value?.HudFlash ?? true, onToggle5, null)
             ),
             Description(() => "Turns off blinking race messages and warning flashes."),
+            Divider(),
+            Section("Multiplayer"),
+            Row(
+                "Show other players' cosmetics",
+                Controls.Checkbox(() => config.Value?.ShowOtherCosmetics ?? true, onToggle6, null)
+            ),
             Divider(),
             Section("Camera"),
             Row("Camera Preset", CameraPresetDropdown(config, refresh)),
