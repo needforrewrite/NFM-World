@@ -191,13 +191,14 @@ public class Submesh : IInstancedRenderElement, IDisposable
             scales[slot] = finish.PatternScale;
             coats[slot] = (float)finish.Coat;
 
-            var (middleParameter, endParameter, inkParameter) = slot switch
+            var (startParameter, middleParameter, endParameter, inkParameter) = slot switch
             {
-                0 => (p.FinishMiddle0, p.FinishEnd0, p.FinishInk0),
-                1 => (p.FinishMiddle1, p.FinishEnd1, p.FinishInk1),
-                2 => (p.FinishMiddle2, p.FinishEnd2, p.FinishInk2),
-                _ => (p.FinishMiddle3, p.FinishEnd3, p.FinishInk3)
+                0 => (p.FinishStart0, p.FinishMiddle0, p.FinishEnd0, p.FinishInk0),
+                1 => (p.FinishStart1, p.FinishMiddle1, p.FinishEnd1, p.FinishInk1),
+                2 => (p.FinishStart2, p.FinishMiddle2, p.FinishEnd2, p.FinishInk2),
+                _ => (p.FinishStart3, p.FinishMiddle3, p.FinishEnd3, p.FinishInk3)
             };
+            startParameter.SetValue(cb, ToVector(finish.Start ?? default, finish.Start is null ? 0f : 1f));
             middleParameter.SetValue(cb, ToVector(finish.Middle ?? default, finish.Middle is null ? 0f : 1f));
             endParameter.SetValue(cb, ToVector(finish.End, (float)finish.Shape));
             inkParameter.SetValue(cb, ToVector(finish.PatternColor, (float)finish.Pattern));

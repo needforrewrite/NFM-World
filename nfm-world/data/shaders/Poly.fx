@@ -42,6 +42,10 @@ float3 FinishCenter;   // model-space bounds of the mesh
 float3 FinishHalfSize;
 float4 FinishScales;
 float4 FinishCoats;    // PaintCoat per slot
+float4 FinishStart0;  // rgb, a: replaces the paint colour as the first stop
+float4 FinishStart1;
+float4 FinishStart2;
+float4 FinishStart3;
 float4 FinishMiddle0; // rgb, a: has a middle stop
 float4 FinishMiddle1;
 float4 FinishMiddle2;
@@ -245,6 +249,7 @@ float Sparkle(float3 p, float size, float3 normal, float3 halfway, float pixel)
 float3 ApplyFinish(float3 base, float4 finish, float2 uv, float pixel)
 {
     float4 slot = step(abs(finish.w - float4(0.0, 1.0, 2.0, 3.0)), float4(0.5, 0.5, 0.5, 0.5));
+    float4 start = FinishStart0 * slot.x + FinishStart1 * slot.y + FinishStart2 * slot.z + FinishStart3 * slot.w;
     float4 middle = FinishMiddle0 * slot.x + FinishMiddle1 * slot.y + FinishMiddle2 * slot.z + FinishMiddle3 * slot.w;
     float4 end = FinishEnd0 * slot.x + FinishEnd1 * slot.y + FinishEnd2 * slot.z + FinishEnd3 * slot.w;
     float4 ink = FinishInk0 * slot.x + FinishInk1 * slot.y + FinishInk2 * slot.z + FinishInk3 * slot.w;
@@ -253,7 +258,7 @@ float3 ApplyFinish(float3 base, float4 finish, float2 uv, float pixel)
     float3 p = finish.xyz;
     float3 n = p / FinishHalfSize;
 
-    float3 color = CosmeticGradient(base, middle, end, n);
+    float3 color = CosmeticGradient(lerp(base, start.rgb, start.a), middle, end, n);
 
     float pattern = floor(ink.a + 0.5);
     if (pattern > 0.0)

@@ -567,7 +567,7 @@ internal sealed partial class GarageController
 
         if (finish.Shape != FinishShape.Solid)
         {
-            var stops = new List<Option> { Set("2", null, f => f.Middle = null) };
+            var stops = new List<Option> { Set("2", null, f => (f.Middle, f.Start) = (null, null)) };
             foreach (var item in Owned(CosmeticKind.ThreeStopGradient))
                 stops.Add(
                     Set(
@@ -577,13 +577,39 @@ internal sealed partial class GarageController
                         {
                             f.Middle = ItemColorOr(item, 0, f.Middle ?? new Color3(128, 128, 128));
                             f.End = ItemColorOr(item, 1, f.End);
+                            if (!item.Dyeable)
+                                f.Start = item.Colors.Length > 2 ? PackedColor.Unpack(item.Colors[2]) : null;
                         }
                     )
                 );
             var worn = finish.Middle is null
                 ? 0
-                : Worn(PickKey(id, "Finish stops"), stops, _ => true, finish.Middle, finish.End);
+                : Worn(PickKey(id, "Finish stops"), stops, _ => true, finish.Middle, finish.End, finish.Start);
             ItemChoice(controls, car, id, "Finish stops", "Color stops", stops, worn);
+
+            if (finish.Middle is not null && stops[worn].Item is { Dyeable: true } dyeable)
+            {
+                controls.Add(
+                    Toggle(
+                        "Finish start custom",
+                        "Custom start color",
+                        finish.Start is not null,
+                        value => EditFinish(f => f.Start = value ? new Color3(255, 255, 255) : null)
+                    )
+                );
+
+                if (finish.Start is { } start)
+                    ItemColor(
+                        controls,
+                        "Finish start",
+                        "Start color",
+                        start,
+                        dyeable,
+                        2,
+                        0,
+                        color => EditFinish(f => f.Start = color)
+                    );
+            }
 
             if (finish.Middle is { } middle)
                 ItemColor(

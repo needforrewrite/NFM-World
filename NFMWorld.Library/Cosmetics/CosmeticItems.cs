@@ -33,7 +33,8 @@ public enum ItemRarity
 /// <see cref="PaintCoat"/>, <see cref="TrailStyle"/> or <see cref="WastedStyle"/> name, a canonical
 /// <c>archive/&lt;sha256&gt;</c> wheel id, <c>carId|skinName</c> for a skin, and empty otherwise.
 /// <see cref="Colors"/> are the locked colours, in the order the kind uses them: pattern ink; middle and
-/// end stop; outline; trail and second trail; skid; dust; wreck effect.
+/// end stop and an optional
+/// first stop (three-stop gradients only); outline; trail and second trail; skid; dust; wreck effect.
 /// </summary>
 public sealed record CosmeticItem(
     int Id,
@@ -114,10 +115,15 @@ public static class CosmeticEntitlements
 
                 if (finish.Middle is { } middle)
                 {
-                    var item = Find(owned, CosmeticKind.ThreeStopGradient, "", middle, finish.End);
+                    var item = finish.Start is { } start
+                        ? Find(owned, CosmeticKind.ThreeStopGradient, "", middle, finish.End, start)
+                        : Find(owned, CosmeticKind.ThreeStopGradient, "", middle, finish.End);
                     finish.Middle = item is null ? null : Color(item, 0, middle);
                     if (item is not null)
                         finish.End = Color(item, 1, finish.End);
+
+                    if (item is not { Dyeable: true })
+                        finish.Start = item is { Colors.Length: > 2 } ? PackedColor.Unpack(item.Colors[2]) : null;
                 }
             }
         }
@@ -215,8 +221,8 @@ public static class CosmeticEntitlements
 
             first ??= item;
 
-            var matches = item.Colors.Length > 0;
-            for (var i = 0; matches && i < Math.Min(item.Colors.Length, wanted.Length); i++)
+            var matches = item.Colors.Length > 0 && item.Colors.Length == wanted.Length;
+            for (var i = 0; matches && i < wanted.Length; i++)
                 matches = item.Colors[i] == PackedColor.Pack(wanted[i]);
 
             if (matches)

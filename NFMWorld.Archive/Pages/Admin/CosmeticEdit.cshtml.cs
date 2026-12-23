@@ -23,6 +23,7 @@ public sealed class AdminCosmeticEditModel(ArchiveDbContext db) : ArchivePageMod
 
         Form = CosmeticForm.From(item);
         Title = item.Name;
+        await LoadOptionsAsync();
 
         return Page();
     }
@@ -44,6 +45,7 @@ public sealed class AdminCosmeticEditModel(ArchiveDbContext db) : ArchivePageMod
         if (await Form.ApplyAsync(item, Db, ct) is { } error)
         {
             Message = error;
+            await LoadOptionsAsync();
 
             return Page();
         }
@@ -60,4 +62,8 @@ public sealed class AdminCosmeticEditModel(ArchiveDbContext db) : ArchivePageMod
 
         return RedirectToPage(new { id });
     }
+
+    private async Task LoadOptionsAsync()
+        => ViewData[CosmeticFormOptions.ViewDataKey] =
+            await CosmeticFormOptions.LoadAsync(Db, HttpContext.RequestAborted);
 }

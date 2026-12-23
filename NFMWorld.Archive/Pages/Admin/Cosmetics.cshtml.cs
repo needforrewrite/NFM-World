@@ -172,6 +172,7 @@ public sealed class AdminCosmeticsModel(ArchiveDbContext db) : ArchivePageModel(
     private async Task LoadAsync()
     {
         var ct = HttpContext.RequestAborted;
+        ViewData[CosmeticFormOptions.ViewDataKey] = await CosmeticFormOptions.LoadAsync(Db, ct);
         Items = await Db.CosmeticItems.AsNoTracking()
             .OrderBy(i => i.Kind).ThenBy(i => i.Name)
             .ToListAsync(ct);

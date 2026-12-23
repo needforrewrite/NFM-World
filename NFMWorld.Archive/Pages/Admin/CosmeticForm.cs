@@ -13,6 +13,11 @@ public sealed class CosmeticForm
     public string? Value { get; set; }
     public string? Color1 { get; set; } = "#ffffff";
     public string? Color2 { get; set; } = "#000000";
+    public string? StartColor { get; set; } = "#ff2e88";
+
+    /// <summary>A three-stop gradient that also sets the first stop, instead of using the paint colour.</summary>
+    public bool LockStart { get; set; }
+
     public bool Dyeable { get; set; }
     public ItemRarity Rarity { get; set; }
     public CosmeticSource Source { get; set; } = CosmeticSource.Drop;
@@ -45,6 +50,8 @@ public sealed class CosmeticForm
             Value = item.Value,
             Color1 = colors.Length > 0 ? "#" + colors[0].ToLowerInvariant() : "#ffffff",
             Color2 = colors.Length > 1 ? "#" + colors[1].ToLowerInvariant() : "#000000",
+            StartColor = colors.Length > 2 ? "#" + colors[2].ToLowerInvariant() : "#ff2e88",
+            LockStart = item.Kind == CosmeticKind.ThreeStopGradient && colors.Length > 2,
             Dyeable = item.Dyeable,
             Rarity = item.Rarity,
             Source = item.Source,
@@ -125,8 +132,9 @@ public sealed class CosmeticForm
                 break;
         }
 
-        string[] colors = [Color1 ?? "", Color2 ?? ""];
-        var count = ColorCount(Kind);
+        // Stored as middle, end, start: the start is optional.
+        string[] colors = [Color1 ?? "", Color2 ?? "", StartColor ?? ""];
+        var count = ColorCount(Kind) + (Kind == CosmeticKind.ThreeStopGradient && LockStart ? 1 : 0);
 
         for (var i = 0; i < count; i++)
         {

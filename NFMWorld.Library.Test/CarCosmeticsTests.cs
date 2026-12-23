@@ -1,3 +1,4 @@
+using NFMWorldLibrary.Cosmetics;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Files;
 using NFMWorldLibrary.Util;
@@ -46,5 +47,29 @@ public class CarCosmeticsTests
 
         bare.Cosmetics = new CarCosmetics { SpeedColors = true };
         Assert.IsTrue(SavedTimeTrial.Load(bare.ToBytes())!.Cosmetics!.SpeedColors);
+    }
+
+    [TestMethod]
+    public void Restrict_ThreeStopStart_ComesFromTheItemUnlessDyeable()
+    {
+        var requested = new CarCosmetics
+        {
+            Finishes =
+            [
+                new CarFinish
+                {
+                    Shape = FinishShape.Radial, Middle = new(0, 255, 0), End = new(0, 0, 255), Start = new(9, 9, 9)
+                }
+            ]
+        };
+        Color3? Worn(bool dyeable, params int[] colors) => CosmeticEntitlements.Restrict(
+            requested,
+            "nfmm/radicalone",
+            [new CosmeticItem(1, "g", CosmeticKind.ThreeStopGradient, "", colors, dyeable, ItemRarity.Rare)]
+        ).Finishes![0]!.Start;
+
+        Assert.AreEqual(new Color3(255, 0, 0), Worn(false, 0x00FF00, 0x0000FF, 0xFF0000));
+        Assert.IsNull(Worn(false, 0x00FF00, 0x0000FF));
+        Assert.AreEqual(new Color3(9, 9, 9), Worn(true, 0x00FF00, 0x0000FF));
     }
 }

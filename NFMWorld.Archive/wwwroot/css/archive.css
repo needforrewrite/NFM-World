@@ -1702,3 +1702,7 @@ td form {
     width: 10rem;
     margin: 0;
 }
+
+/* Admin item form */
+.cosmetic-fields [hidden] { display: none !important; }
+.cosmetic-preview { height: 2.5rem; margin-block: .75rem; border: 1px solid #8886; border-radius: .5rem; }

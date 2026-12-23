@@ -116,7 +116,7 @@ public static class CarSkins
         };
     }
 
-    internal static (string Name, string Path)[] ParseDeclarations(string rad)
+    public static (string Name, string Path)[] ParseDeclarations(string rad)
     {
         var skins = new List<(string, string)>();
 

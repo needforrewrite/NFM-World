@@ -66,7 +66,7 @@ public enum WastedStyle : byte
 
 /// <summary>
 /// A gradient and/or pattern over one paint slot. The slot's paint colour is the first gradient stop
-/// and the pattern's background.
+/// (unless <see cref="Start"/> replaces it) and the pattern's background.
 /// </summary>
 [TightPackable, PluginVisible]
 public sealed partial class CarFinish
@@ -81,6 +81,10 @@ public sealed partial class CarFinish
     [TightPackOrder(4)] public Color3 PatternColor { get; set; } = new(255, 255, 255);
     [TightPackOrder(5)] public float PatternScale { get; set; } = 1f;
     [TightPackOrder(6)] public PaintCoat Coat { get; set; }
+
+    /// <summary>First stop of a three-stop gradient; null uses the paint colour.</summary>
+    [TightPackOrder(7)]
+    public Color3? Start { get; set; }
 
     public bool IsPlain => Shape == FinishShape.Solid && Pattern == FinishPattern.None && Coat == PaintCoat.Standard;
 
@@ -176,6 +180,9 @@ public sealed partial class CarCosmetics
             copy.Coat = PaintCoat.Standard;
         copy.Middle = copy.Middle is { } middle ? CarPaint.ClampBodyColor(middle) : null;
         copy.End = CarPaint.ClampBodyColor(copy.End);
+        copy.Start = copy.Start is { } start && copy.Middle is not null && copy.Shape != FinishShape.Solid
+            ? CarPaint.ClampBodyColor(start)
+            : null;
         copy.PatternColor = CarPaint.ClampBodyColor(copy.PatternColor);
         copy.PatternScale = float.IsFinite(copy.PatternScale)
             ? Math.Clamp(copy.PatternScale, MinPatternScale, MaxPatternScale)
