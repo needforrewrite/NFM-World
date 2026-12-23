@@ -93,6 +93,31 @@ void VS_Snap(
     color = min(color, float3(1.0, 1.0, 1.0));
 }
 
+// Two or three stop gradient over a model. `n` is the position in half-bounds from the centre
+// (+Z nose, +Y down, +X right); middle.a says there is a third stop, end.a is the FinishShape.
+float3 CosmeticGradient(float3 base, float4 middle, float4 end, float3 n)
+{
+    float shape = floor(end.a + 0.5);
+    if (shape == 0.0)
+        return base;
+
+    float t = 0.0;
+    if (shape == 1.0)
+        t = 0.5 - 0.5 * n.z;
+    else if (shape == 2.0)
+        t = 0.5 + 0.5 * n.x;
+    else if (shape == 3.0)
+        t = abs(n.x);
+    else if (shape == 4.0)
+        t = length(n.xz);
+    else if (shape == 5.0)
+        t = 0.5 + 0.5 * n.y;
+    t = saturate(t);
+
+    float3 mid = lerp((base + end.rgb) * 0.5, middle.rgb, middle.a);
+    return lerp(lerp(base, mid, saturate(t * 2.0)), end.rgb, saturate(t * 2.0 - 1.0));
+}
+
 // Returns the geometric diffuse factor in [0..1]. Returns 0 when the camera is
 // on the opposite side of the face from the light (a "max shadow" situation),
 // otherwise the angle-based term abs(dot(n, L)).

@@ -249,6 +249,9 @@ public class RaceOrchestrator : IDisposable
                 if (session.ResultsBroadcasted || item.Results is not { } results)
                     break;
 
+                lock (session.ChatLock)
+                    results = session.Stats.Apply(results);
+
                 // To this race's clients only: the GM runs many sessions, and a broadcast
                 // would end every other race on the host with these standings.
                 session.ResultsBroadcasted = true;
@@ -1208,6 +1211,15 @@ public class RaceOrchestrator : IDisposable
                 out var newlyWasted
             ))
                 return;
+
+            if (session.RaceStarted && !session.ResultsBroadcasted)
+            {
+                session.Stats.Progress(reportedId, frame.RacePosition.Lap, frame.RacePosition.CheckpointInlap);
+                // A new stream generation reports an already wasted car as newly wasted.
+                if (newlyWasted && !session.PlayerWasted.GetValueOrDefault(reportedId))
+                    session.Stats.Wasted(session.PlayerInfos, reportedId, playerState.State.DamageSource);
+            }
+
             session.PlayerPositions[reportedId] = new f64Vector3(pos.X, pos.Y, pos.Z);
             session.PlayerWasted[reportedId] = frame.TheBitFlags.Wasted;
             session.Worker?.SetPlayerFrame(reportedId, new f64Vector3(pos.X, pos.Y, pos.Z), frame.TheBitFlags.Wasted);
@@ -1669,6 +1681,9 @@ public class RaceOrchestrator : IDisposable
         public Lock ChatLock { get; } = new();
         public Queue<S2C_RaceChat> ChatHistory { get; } = new();
         public RaceWastedTracker WastedTracker { get; } = new();
+
+        /// <summary>Guarded by <see cref="ChatLock"/>.</summary>
+        public RaceStatsTracker Stats { get; } = new();
         public Dictionary<Guid, PlayerStreamState> PlayerStreams { get; } = [];
         public CollisionReconciler? Collisions { get; init; }
         public ulong NextPlayerStreamGeneration;

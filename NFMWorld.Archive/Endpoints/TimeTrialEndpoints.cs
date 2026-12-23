@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Data;
+using NFMWorld.Archive.Inventory;
 using NFMWorld.Archive.Validation;
 using NFMWorldLibrary.Files;
 using NFMWorldLibrary.Radpack;
@@ -142,6 +143,16 @@ public static class TimeTrialEndpoints
 
                 if (!output.TryGetProperty("replayVersion", out var replayVersion))
                     return await Refuse("The replay did not report its version.");
+
+                // A replay is downloadable by anyone, so it only keeps what its uploader may wear.
+                var owned = await CosmeticInventory.OwnedAsync(db, user.Id, ct);
+
+                if (ReplayCosmetics.Restrict(await File.ReadAllBytesAsync(path, ct), owned) is { } restricted)
+                {
+                    var submitted = relative;
+                    (_, relative, _) = await storage.PutAsync(restricted, ct);
+                    await storage.DeleteIfUnreferencedAsync(submitted, db, ct);
+                }
 
                 var totalTicks = elapsed.GetInt32();
                 var existing = await db.TimeTrials

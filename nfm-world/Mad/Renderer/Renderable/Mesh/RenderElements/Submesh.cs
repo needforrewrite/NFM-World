@@ -111,6 +111,12 @@ public class Submesh : IInstancedRenderElement, IDisposable
         p.SnapColor.SetValue(cb, World.Snap);
         p.IsFullbright.SetValue(cb, PolyType is PolyType.BrakeLight or PolyType.Light or PolyType.ReverseLight && World.LightsOn);
         p.UseBaseColor.SetValue(cb, PolyType is PolyType.Glass or PolyType.CGround);
+        p.SpeedColors.SetValue(
+            cb,
+            _supermesh.Cosmetics?.SpeedColors == true
+            && PolyType == PolyType.Flat
+            && _supermesh.PolyFixState == 0
+        );
         p.BaseColor.SetValue(cb, PolyType is PolyType.CGround ? World.GroundColor : World.Sky);
         p.SkyColor.SetValue(cb, World.Sky.Snap(World.Snap));
         p.GroundColor.SetValue(cb, World.GroundColor.Snap(World.Snap));
@@ -128,7 +134,9 @@ public class Submesh : IInstancedRenderElement, IDisposable
         SetFinishes(
             cb,
             p,
-            PolyType is PolyType.Glass or PolyType.CGround || _supermesh.PolyFixState > 0 ? null : _supermesh.Finishes
+            PolyType is PolyType.Glass or PolyType.CGround || _supermesh.PolyFixState > 0
+                ? null
+                : _supermesh.Cosmetics?.Finishes
         );
 
         if (_supermesh.PolyFixState > 0)
@@ -172,6 +180,7 @@ public class Submesh : IInstancedRenderElement, IDisposable
     {
         var active = Vector4.Zero;
         var scales = Vector4.One;
+        var coats = Vector4.Zero;
 
         for (var slot = 0; finishes is not null && slot < Math.Min(finishes.Count, CarPaint.SlotCount); slot++)
         {
@@ -180,6 +189,7 @@ public class Submesh : IInstancedRenderElement, IDisposable
 
             active[slot] = 1f;
             scales[slot] = finish.PatternScale;
+            coats[slot] = (float)finish.Coat;
 
             var (middleParameter, endParameter, inkParameter) = slot switch
             {
@@ -200,6 +210,7 @@ public class Submesh : IInstancedRenderElement, IDisposable
             return;
 
         p.FinishScales.SetValue(cb, scales);
+        p.FinishCoats.SetValue(cb, coats);
         p.FinishCenter.SetValue(cb, _supermesh.BoundsCenter);
         p.FinishHalfSize.SetValue(cb, _supermesh.BoundsHalfSize);
     }

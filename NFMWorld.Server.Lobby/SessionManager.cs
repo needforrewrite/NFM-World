@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using NFMWorldLibrary.Cosmetics;
 using NFMWorldLibrary.Multiplayer.Packets.C2S;
 using NFMWorldLibrary.Multiplayer.Packets.S2C;
 using NFMWorldLibrary.Gamemodes;
@@ -627,9 +628,24 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
             player.Color = identity.Color;
             player.CarColors = vehicle == identity.SelectedVehicle ? CarPaint.NormalizeColors(identity.CarColors) : [];
             player.Wheels = vehicle == identity.SelectedVehicle ? CarWheels.Normalize(identity.Wheels) : null;
-            player.Cosmetics = vehicle == identity.SelectedVehicle ? CarCosmetics.Normalize(identity.Cosmetics) : null;
+            player.RequestedCosmetics = vehicle == identity.SelectedVehicle ? CarCosmetics.Normalize(identity.Cosmetics) : null;
+            RestrictCosmetics(player);
         }
     }
+
+    internal void ApplyEntitlements(PlayerRegistry.ClientInfo player, CosmeticItem[] items)
+    {
+        lock (_lock)
+        {
+            player.Entitlements = items;
+            RestrictCosmetics(player);
+        }
+    }
+
+    private static void RestrictCosmetics(PlayerRegistry.ClientInfo player)
+        => player.Cosmetics = player.RequestedCosmetics is { } requested
+            ? CosmeticEntitlements.Restrict(requested, player.Vehicle, player.Entitlements)
+            : null;
 
     internal uint[] ReopenAfterFailedStart(uint sessionId)
     {

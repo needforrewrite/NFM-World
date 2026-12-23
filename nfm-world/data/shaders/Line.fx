@@ -34,6 +34,13 @@ float Darken; // set below 1.0f to adjust brightness
 // Charged line blink
 float ChargedBlinkAmount;
 
+// Cosmetic outline colour. a: active. The rest is only set when it is.
+float4 OutlineBase;
+float4 OutlineMiddle;
+float4 OutlineEnd;
+float3 OutlineCenter;
+float3 OutlineHalfSize;
+
 float HalfThickness;
 float2 Resolution;
 
@@ -80,6 +87,7 @@ struct VertexShaderOutput
     float Lit : TEXCOORD6;            // 1 = apply diffuse/snap, 0 = fullbright/glow
     float Diffuse : TEXCOORD7;        // pre-computed in VS, consumed in PS
     float GroundDistance : TEXCOORD8;
+    float3 Local : TEXCOORD9;         // model position from the bounds centre
 };
 
 void CalculateDistantOutline(
@@ -157,6 +165,7 @@ VertexShaderOutput MainVS(
     bool isEndpointB = abs(input.Side) > 1.5;
     output.GroundDistance = VS_GroundDistance(isEndpointB ? input.PositionB : input.PositionA, world, parameters2);
     float3 position = isEndpointB ? positionB : positionA;
+    output.Local = position - OutlineCenter;
     float sideSign = sign(input.Side);
 
     // Save the vertices position in world space (for shadow mapping)
@@ -281,6 +290,12 @@ float4 MainPS(VertexShaderOutput input) : SV_TARGET
 
     float3 color = input.Color.rgb;
     float  alpha = input.Color.a;
+
+    if (OutlineBase.a > 0.5)
+    {
+        color = CosmeticGradient(OutlineBase.rgb, OutlineMiddle, OutlineEnd, input.Local / OutlineHalfSize);
+        color *= min(1.0, Darken / max(max(color.r, color.g), max(color.b, 0.0001)));
+    }
 
     if (input.Lit > 0.0)
     {

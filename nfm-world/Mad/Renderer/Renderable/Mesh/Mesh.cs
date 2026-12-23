@@ -48,10 +48,21 @@ public class Mesh : IDisposable
 
     public byte PolyFixState = 0;
 
-    /// <summary>Cosmetic gradients/patterns by paint slot.</summary>
-    public IReadOnlyList<NFMWorldLibrary.Util.CarFinish?>? Finishes;
+    /// <summary>Paint finishes and outline style.</summary>
+    public CarCosmetics? Cosmetics;
 
-    /// <summary>Model-space bounds of the undamaged polygons, for <see cref="Finishes"/>.</summary>
+    /// <summary>The part of <paramref name="car"/> that applies to its wheels: outlines, without the gradient.</summary>
+    internal static CarCosmetics? WheelCosmetics(CarCosmetics? car)
+        => car is null
+            ? null
+            : new CarCosmetics
+            {
+                Stonecold = car.Stonecold,
+                OutlineColor = car.OutlineColor,
+                SpeedColors = car.SpeedColors
+            };
+
+    /// <summary>Model-space bounds of the undamaged polygons, for <see cref="Cosmetics"/> gradients.</summary>
     internal Vector3 BoundsCenter { get; private set; }
     internal Vector3 BoundsHalfSize { get; private set; }
 

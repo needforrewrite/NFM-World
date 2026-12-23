@@ -389,9 +389,12 @@ public static class CarPaint
         Rad3d source,
         IReadOnlyList<Color3?>? colors = null,
         WheelAppearance? wheels = null,
-        string? wheelAsset = null
+        string? wheelAsset = null,
+        string? skin = null
     )
     {
+        source = CarSkins.Resolve(source, skin);
+
         lock (Gate)
         {
             States.TryGetValue(source, out var state);
@@ -420,7 +423,10 @@ public static class CarPaint
                 source.CollisionHull,
                 source.AtLines?.ToArray(),
                 source.RechargedStats
-            );
+            )
+            {
+                CollisionRadius = source.CollisionRadius
+            };
             CarWheels.CopyTo(source, instance, wheels);
             WheelSwap.Apply(instance, wheelAsset, wheels?.Colors);
 

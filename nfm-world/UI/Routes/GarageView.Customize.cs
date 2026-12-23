@@ -14,9 +14,9 @@ public static partial class GarageView
     {
         private Component? _revealed;
 
-        public GaragePaintList(Node content)
+        public GaragePaintList(Node content, string name = "Garage color list")
         {
-            Name = "Garage color list";
+            Name = name;
             Styles = Sx.Styles(
                 flexGrow: 1,
                 flexShrink: 1,
@@ -190,13 +190,117 @@ public static partial class GarageView
         );
 
     private static Node CustomizeTab(GarageCustomizeSection section, Actions actions)
+        => TabButton(
+            "Garage customize tab " + section,
+            section.ToString(),
+            () => UiState.Garage.Section.Value == section,
+            () => actions.CustomizeTab?.Invoke(section)
+        );
+
+    private static Node InventoryPage(Actions actions)
     {
-        var label = section.ToString();
-        var hovered = new Signal<bool>(false);
-        var active = () => UiState.Garage.Section.Value == section;
+        var state = UiState.Garage;
+
+        Node Note(Func<string> text, Color color) => Sx.Text(
+            style: () => Sx.WrappingText(fontSize: 11, foregroundColor: color),
+            layout: () => Sx.Styles(width: 100.Percent(), flexShrink: 0, marginTop: 6),
+            text: text
+        );
+
+        Node ShopHeader() => Sx.View(
+            name: () => "Garage shop header",
+            style: () => Sx.Styles(width: 100.Percent(), flexShrink: 0, flexDirection: FlexDirection.Column, gapRow: 4),
+            children:
+            [
+                Sx.Text(
+                    style: () => Sx.TextStyles(fontSize: 18, fontFamily: FontFamily.Adventure, foregroundColor: MenuBlue),
+                    text: () => $"MADNESS POINTS: {state.MadnessPoints.Value}"
+                ),
+                Note(() => "Duplicate drops turn into points.", MenuDim),
+                Note(
+                    () => state.SupporterCode.Value.Length == 0 ? ""
+                        : (state.Supporter.Value ? "Thank you for supporting! " : "")
+                          + "Donate on Ko-fi with this code in your message to unlock donator items: "
+                          + state.SupporterCode.Value,
+                    TextBlue
+                )
+            ]
+        );
 
         return Sx.View(
-            name: () => "Garage customize tab " + label,
+            name: () => "Garage inventory",
+            style: () => Sx.Styles(width: 100.Percent(), height: 100.Percent(), flexDirection: FlexDirection.Column),
+            children:
+            [
+                PageHeader("INVENTORY", "Wear what you own.", () => actions.Navigate(GaragePage.Home)),
+                Sx.View(
+                    style: () => Sx.Styles(
+                        flexDirection: FlexDirection.Row,
+                        flexShrink: 0,
+                        marginTop: 12,
+                        backgroundColor: new Color(7, 14, 28, 180),
+                        borderBottom: 1,
+                        borderColor: Theme.MenuBorder
+                    ),
+                    children: Enum.GetValues<GarageInventoryTab>()
+                        .Select(tab => TabButton(
+                                "Garage inventory tab " + tab,
+                                tab.ToString(),
+                                () => state.InventoryTab.Value == tab,
+                                () => actions.InventoryTab?.Invoke(tab)
+                            )
+                        )
+                        .ToArray()
+                ),
+                Sx.Text(
+                    style: () => Sx.TextStyles(
+                        fontSize: 18,
+                        fontFamily: FontFamily.Adventure,
+                        fontStyle: FontStyle.Bold,
+                        foregroundColor: TextBlue
+                    ),
+                    layout: () => Sx.Styles(marginTop: 12, flexShrink: 0),
+                    text: () => state.CurrentCar.Value?.Name ?? "No car selected"
+                ),
+                new GaragePaintList(
+                    Sx.View(
+                        style: () => Sx.Styles(
+                            width: 100.Percent(),
+                            flexShrink: 0,
+                            flexDirection: FlexDirection.Column,
+                            gapRow: 10
+                        ),
+                        children:
+                        [
+                            Sx.Show(() => state.InventoryTab.Value == GarageInventoryTab.Shop, ShopHeader),
+                            Sx.For(
+                                each: () => state.SectionControls.Value,
+                                row: (control, index) => CosmeticControl(control, index, actions)
+                            ),
+                            Sx.Show(
+                                () => state.InventoryStatus.Value.Length > 0,
+                                () => Note(() => state.InventoryStatus.Value, Theme.Warning)
+                            ),
+                            Note(
+                                () => "Only what you own is listed. More is locked: it drops from online races, "
+                                      + "or comes from achievements, events, the shop and supporting the game.",
+                                Theme.TextFaint
+                            )
+                        ]
+                    ),
+                    "Garage inventory list"
+                ),
+                Hint("Tab tabs · ↑ ↓ select · ← → adjust · Enter activate · Esc back")
+            ]
+        );
+    }
+
+    private static Node TabButton(string name, string label, Func<bool> active, Action press)
+    {
+        var hovered = new Signal<bool>(false);
+
+        return Sx.View(
+            name: () => name,
             style: () => Sx.Styles(
                 position: Position.Relative,
                 paddingLeft: 4,
@@ -210,7 +314,7 @@ public static partial class GarageView
                 backgroundColor: active() ? new Color(22, 42, 80, 220)
                     : hovered.Value ? new Color(22, 42, 80, 130) : Theme.Transparent
             ),
-            onmousedown: _ => actions.CustomizeTab?.Invoke(section),
+            onmousedown: _ => press(),
             onmouseenter: _ => hovered.Value = true,
             onmouseleave: _ => hovered.Value = false,
             children:
@@ -283,9 +387,48 @@ public static partial class GarageView
                 flexDirection: FlexDirection.Column,
                 gapRow: 4
             ),
-            children: [control.Header is null ? null : ControlHeader(control), row]
+            children:
+            [
+                control.Header is null ? null : ControlHeader(control),
+                row,
+                control.Detail.Length == 0 && control.Swatches.Length == 0 ? null : ControlDetail(control)
+            ]
         );
     }
+
+    private static Node ControlDetail(GarageControl control)
+        => Sx.View(
+            style: () => Sx.Styles(
+                width: 100.Percent(),
+                flexShrink: 0,
+                flexDirection: FlexDirection.Row,
+                alignItems: Align.Center,
+                gapColumn: 4,
+                paddingLeft: 10
+            ),
+            children:
+            [
+                .. control.Swatches.Select(packed => Sx.View(
+                        style: () => Sx.Styles(
+                            width: 14,
+                            height: 10,
+                            flexShrink: 0,
+                            borderRadius: 2,
+                            backgroundColor: new Color(
+                                (byte)(packed >> 16),
+                                (byte)(packed >> 8),
+                                (byte)packed
+                            )
+                        )
+                    )
+                ),
+                Sx.Text(
+                    style: () => Sx.WrappingText(fontSize: 10, foregroundColor: MenuDim),
+                    layout: () => Sx.Styles(flexGrow: 1, flexShrink: 1, minWidth: 0),
+                    text: () => control.Detail
+                )
+            ]
+        );
 
     private static Node ControlHeader(GarageControl control)
         => Sx.View(
@@ -323,7 +466,7 @@ public static partial class GarageView
     private static Node[] CosmeticControlContent(GarageControl control, Actions actions)
     {
         Node Label(float? width = null) => Sx.Text(
-            style: () => Sx.TextStyles(fontSize: 12, foregroundColor: TextBlue),
+            style: () => Sx.WrappingText(fontSize: 12, foregroundColor: TextBlue),
             layout: () => width is { } fixedWidth
                 ? Sx.Styles(width: fixedWidth, flexShrink: 0)
                 : Sx.Styles(flexGrow: 1, flexShrink: 1, minWidth: 0),
@@ -331,12 +474,12 @@ public static partial class GarageView
         );
 
         Node Value(string text) => Sx.Text(
-            style: () => Sx.TextStyles(
+            style: () => Sx.WrappingText(
                 fontSize: 12,
                 horizontalAlignment: TextHorizontalAlignment.Center,
                 foregroundColor: new Color(235, 244, 255)
             ),
-            layout: () => Sx.Styles(width: 120, flexShrink: 0),
+            layout: () => Sx.Styles(width: 150, flexShrink: 0),
             text: () => text
         );
 
@@ -393,7 +536,7 @@ public static partial class GarageView
                     Sx.Text(
                         style: () => Sx.TextStyles(fontSize: 10, foregroundColor: MenuDim),
                         layout: () => Sx.Styles(flexShrink: 0),
-                        text: () => control.Selected ? "EQUIPPED" : ""
+                        text: () => control.Value
                     )
                 ];
             default:

@@ -68,6 +68,18 @@ public sealed class ArchiveOptions
     /// </summary>
     public string PublicSiteUrl { get; set; } = "";
 
+    /// <summary>Verification token of the Ko-fi webhook. Empty disables <c>POST /kofi</c>.</summary>
+    public string KofiVerificationToken { get; set; } = "";
+
+    /// <summary>Chance that a winner of an eligible match gets a drop.</summary>
+    public double DropChance { get; set; } = 0.5;
+
+    /// <summary>Minimum time between two drops for one account.</summary>
+    public TimeSpan DropCooldown { get; set; } = TimeSpan.FromMinutes(30);
+
+    /// <summary>Most drops one account receives in 24 hours.</summary>
+    public int DropDailyLimit { get; set; } = 5;
+
     /// <summary>Cookie/session lifetime.</summary>
     public TimeSpan SessionLifetime { get; set; } = TimeSpan.FromDays(28);
 

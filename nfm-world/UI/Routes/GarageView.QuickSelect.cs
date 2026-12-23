@@ -14,7 +14,7 @@ public static partial class GarageView
 
     public static Node BuildQuickSelect(Actions actions, string confirmLabel = "Race", bool thumbnailPreview = false)
         => Sx.Show(
-            when: () => UiState.Garage.Page.Value == GaragePage.Colors,
+            when: () => UiState.Garage.Page.Value is GaragePage.Colors or GaragePage.Inventory,
             then: () => Build(actions, thumbnailPreview),
             otherwise: () => QuickSelectPanels(actions, confirmLabel, thumbnailPreview)
         );
@@ -72,6 +72,13 @@ public static partial class GarageView
                     () => actions.Navigate(GaragePage.Colors),
                     size: ButtonSize.Sm,
                     fullWidth: true
+                ),
+                Button.Create(
+                    () => "Inventory",
+                    () => actions.Navigate(GaragePage.Inventory),
+                    size: ButtonSize.Sm,
+                    fullWidth: true,
+                    name: () => "Quick car inventory"
                 ),
                 Button.Create(() => "Back", actions.Back, size: ButtonSize.Sm, fullWidth: true)
             ]
@@ -141,8 +148,8 @@ public static partial class GarageView
                         style: () => Sx.TextStyles(fontSize: 10, foregroundColor: TextBlue),
                         layout: () => Sx.Styles(flexGrow: 1, minWidth: 0),
                         text: () => HasCategoryChoice()
-                            ? $"← → car  ·  ↑ ↓ category  ·  Enter {confirmLabel.ToLowerInvariant()}  ·  C customize  ·  Esc back"
-                            : $"← → car  ·  Enter {confirmLabel.ToLowerInvariant()}  ·  C customize  ·  Esc back"
+                            ? $"← → car  ·  ↑ ↓ category  ·  Enter {confirmLabel.ToLowerInvariant()}  ·  C customize  ·  I items  ·  Esc back"
+                            : $"← → car  ·  Enter {confirmLabel.ToLowerInvariant()}  ·  C customize  ·  I items  ·  Esc back"
                     ),
                     Sx.Show(HasCategoryChoice, () => QuickCategoryPicker(actions)),
                     BrowseArchiveButton(actions),

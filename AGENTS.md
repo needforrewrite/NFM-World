@@ -459,8 +459,8 @@ coverage is `CarPhysicsArcadeHookTests` and `RocketArcadeBehaviourTests`.
   Entering a race remembers only its stage; test drives and dev commands must not overwrite the garage choice.
   The ONLINE list shows each public car's publisher (`CarStatsViewModel.Author`, from the archive
   search result) instead of the collection name; it is remembered while that car is previewed.
-- The garage is three pages (`UiState.Garage.Page`): home menu (`CHANGE CAR` / `CUSTOMIZE CAR` / `MANAGE INVENTORY`
-  disabled / `BACK`), the car browser and the paint editor. The UI is two floating panels over the live stage, not a
+- The garage is four pages (`UiState.Garage.Page`): home menu (`CHANGE CAR` / `CUSTOMIZE CAR` / `INVENTORY`
+  / `BACK`), the car browser, the paint editor and the inventory. The UI is two floating panels over the live stage, not a
   full-height column: the menu is anchored at `PanelInset` and sizes to the home rows (height-capped only on the list
   pages, which is what lets those lists scroll), and the stats card is anchored to the **opposite** edge so the car is
   framed in the gap between them. The browser is a two-column card grid (`CardWidth` is (menu content − gap) / 2; keep
@@ -695,13 +695,31 @@ from `PhysicsController.GameTick`. Two ship:
 
 ## Car cosmetics
 
-Free and visual only: `CarCosmetics` (`NFMWorld.Library/Util/CarCosmetics.cs`), saved per car in
+Visual only: `CarCosmetics` (`NFMWorld.Library/Util/CarCosmetics.cs`), saved per car in
 `data/cfg/car-cosmetics.json`, carried on `BackendCar.Cosmetics`, the identity packet, the race roster and
 ghosts. Every value from a file or the network goes through `CarCosmetics.Normalize`. A replay stores it
 *after* the `SavedTimeTrial` body, so older files still load.
 
-- **Finishes** — per paint slot gradient and pattern, evaluated in `Poly.fx` from model-space position
-  (`Mesh.Finishes`); no UVs. A garage change must call `CarThumbnails.Invalidate`.
+- **Ownership** — `CosmeticEntitlements.Restrict` (`NFMWorld.Library/Cosmetics/`) says what a player may wear.
+  `CarCosmeticsStore.Get` returns the restricted cosmetics (the client's `CosmeticInventory`, cached in
+  `data/cfg/inventory.json`); `GetSaved` returns the raw choices and is only for editing, so a locked choice is
+  not erased. CUSTOMIZE CAR edits paint colours only; everything else is in the garage's INVENTORY page.
+- **Items** — the catalog, grants, drops, Madness Points shop, stats, achievements and Ko-fi webhook are in the
+  archive (`NFMWorld.Archive/Inventory/`, `/admin/cosmetics`; settings in `ops/README.md`). The lobby restricts
+  every identity against `/inventory/account/{id}` before relaying it, so never relay what a client sent.
+  Drops are multiplayer only and need a game master key id listed in the lobby's `LOBBY_DROP_KEY_IDS`.
+  A wheel is wearable only once an admin creates an item for it. No trading. Campaign rewards have rules but
+  no trigger until campaigns exist.
+
+- **Finishes** — per paint slot gradient, pattern and coat (shiny, flake), evaluated in `Poly.fx` from
+  model-space position (`Mesh.Cosmetics`); no UVs. `FinishPattern` values are the shader's numbers: append
+  only. A garage change must call `CarThumbnails.Invalidate`.
+- **Outlines** — stonecold, custom colour and gradient restyle only `LineType.Flat` lines (`LineMesh`,
+  `Line.fx`); a polygon's own outline style and the fix flash win.
+- **Skins** — bundled cars only: `skin(Name,skins/file.rad)` in the car's .rad, relative to
+  `data/models/nfmm/cars`. The skin file is a full copy of the car (keep its `w()` lines, or it is not
+  re-centred the same way); only polygons, colours, rims and wheel art are used. `Rad3d.CollisionRadius`
+  keeps the stock size, and replays record the stock body (`CarSkins.Recorded`/`Dress`) so gameplay keys hold.
 - **Trails and wasted effects** — `CarEffect` subclasses created by `CarTrail.Create` / `WreckEffect.Create`
   in `CarVisual.RefreshCosmetics`. `TintedFire` is the stock `Flames` recoloured.
 - **Wheel swapping** — `WheelSwap.Apply` replaces only `Rad3dWheelDef.Polys` with a cached archive `Wheel`
@@ -1319,7 +1337,7 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   `AccountManager.ListOwnedAssetsAsync` and renames, hides/re-lists and deletes through the same endpoints. The
   controller owns the list, the rename modal and the delete prompt (always `MessageWindow.ShowYesNo`), and
   `MainMenuPhase` only pushes it and routes keys — the same shape as `ReplayBrowserController`. It is deliberately
-  *not* in the garage: the garage's INVENTORY row is a separate, still-disabled feature. The editors use
+  *not* in the garage, whose INVENTORY page lists owned cosmetic items. The editors use
   `ArchivePublishDialog` to publish a new upload or replace an owned upload explicitly selected by ID.
   `/assets/publish` supports initial visibility, and `/assets/{id}/publication` saves replacement bytes and metadata together.
 - **Validation is out of process** (`NFMWorld.Archive.Validator`). `TimeTrialSimulator` is synchronous and cannot be

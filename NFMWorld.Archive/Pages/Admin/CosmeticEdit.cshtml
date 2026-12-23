@@ -1,0 +1,21 @@
+@page "/admin/cosmetics/{id:int}"
+@model NFMWorld.Archive.Pages.AdminCosmeticEditModel
+@{
+    ViewData["Title"] = "Edit item";
+}
+
+<p><a href="/admin/cosmetics">← Cosmetic items</a></p>
+
+<h1>@Model.Title</h1>
+
+@if (Model.Message is { } message)
+{
+    <p class="notice" role="status">@message</p>
+}
+
+<form method="post" class="archive-form workspace-panel">
+    <partial name="_CosmeticFields" model="Model.Form" />
+    <div class="form-actions">
+        <button type="submit">Save</button>
+    </div>
+</form>

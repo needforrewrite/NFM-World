@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using NFMWorldLibrary.Cosmetics;
 using NFMWorldLibrary.Multiplayer;
 
 namespace NFMWorldLibrary.Multiplayer.Archive;
@@ -30,7 +31,17 @@ public enum TokenVerification
     Unavailable,
 }
 
-public sealed record ResultPlayer(int? AccountId, int FinishPosition, long? FinishTimeTicks, bool IsBot);
+public sealed record ResultPlayer(
+    int? AccountId,
+    int FinishPosition,
+    long? FinishTimeTicks,
+    bool IsBot,
+    string? CarName = null,
+    int Kills = 0,
+    int Deaths = 0,
+    int Checkpoints = 0,
+    int[]? Killed = null
+);
 
 public sealed record MatchReport(
     string MatchKey,
@@ -38,7 +49,9 @@ public sealed record MatchReport(
     string StageName,
     string? StageHash,
     long DurationTicks,
-    IReadOnlyList<ResultPlayer> Players
+    IReadOnlyList<ResultPlayer> Players,
+    bool DropEligible = false,
+    string? Constraint = null
 );
 
 /// <summary>
@@ -170,6 +183,37 @@ public sealed class ArchiveClient
             Logging.Warning($"[Archive] Token verification failed: {ex.Message}");
 
             return (TokenVerification.Unavailable, null);
+        }
+    }
+
+    /// <summary>The items an account owns, or null when the archive could not say.</summary>
+    public async Task<CosmeticItem[]?> GetEntitlementsAsync(int accountId, CancellationToken ct)
+    {
+        if (_keyId is null || _secret is null)
+            return null;
+
+        var path = $"inventory/account/{accountId}";
+        var authHeader = HmacAuth.SignWithNonce("GET", "/" + path, [], _keyId, _secret, Guid.NewGuid().ToString("N"));
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_baseUri, path));
+        request.Headers.Authorization = AuthenticationHeaderValue.Parse(authHeader);
+
+        try
+        {
+            using var response = await _http.SendAsync(request, ct);
+
+            if (!response.IsSuccessStatusCode)
+                return null;
+
+            var result = await response.Content.ReadFromJsonAsync(InventoryJsonContext.Default.EntitlementsResponse, ct);
+
+            return result?.Items;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            Logging.Warning($"[Archive] Entitlements lookup failed: {ex.Message}");
+
+            return null;
         }
     }
 

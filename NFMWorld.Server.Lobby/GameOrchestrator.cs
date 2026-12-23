@@ -1,6 +1,7 @@
 ﻿using System.Collections.Concurrent;
 using System.Threading.Channels;
 using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Cosmetics;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Multiplayer.Archive;
 using NFMWorldLibrary.Radpack;
@@ -27,6 +28,15 @@ public class GameOrchestrator
     private readonly GameMasterHttpClient _gmClient;
     private readonly ArchiveClient? _archive;
     private readonly Lock _authenticationLock = new();
+
+    private const int EntitlementsCacheMs = 10_000;
+
+    /// <summary>Key ids of the game masters whose races may drop items.</summary>
+    internal HashSet<string> DropKeyIds { get; init; } = new(
+        (Environment.GetEnvironmentVariable("LOBBY_DROP_KEY_IDS") ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+        StringComparer.Ordinal
+    );
 
     private int _moderationPollRunning;
     private readonly Channel<bool> _archiveRefreshes = Channel.CreateBounded<bool>(1);
@@ -171,6 +181,7 @@ public class GameOrchestrator
         Guid matchKey,
         RaceResults results,
         RaceLiveState? finalState,
+        string? gameMasterKeyId,
         CancellationToken ct
     )
     {
@@ -258,8 +269,9 @@ public class GameOrchestrator
             return false;
 
         var players = new List<ResultPlayer>();
+        var accounts = new HashSet<int>();
 
-        foreach (var standing in results.Standings)
+        foreach (var standing in results.Standings.OrderBy(s => s.FinishPosition))
         {
             if (standing.PlayerId == Guid.Empty)
                 continue;
@@ -271,27 +283,93 @@ public class GameOrchestrator
             if (slot.Value.Id != standing.PlayerId || slot.Value.Id == Guid.Empty)
                 continue;
 
+            var accountId = slot.Value.AccountId;
+
+            // One account counts once, however many slots name it.
+            if (accountId > 0 && !accounts.Add(accountId))
+                continue;
+
+            var killed = standing.Killed ?
+                .Select(id => pending.Info.Players.Values.FirstOrDefault(p => p.Id == id).AccountId)
+                .Where(victim => victim > 0 && victim != accountId)
+                .ToArray();
+
             players.Add(
                 new ResultPlayer(
-                    slot.Value.AccountId > 0 ? slot.Value.AccountId : null,
+                    accountId > 0 ? accountId : null,
                     standing.FinishPosition,
                     standing.FinishTime?.Ticks,
-                    IsBot: slot.Value.IsBot
+                    IsBot: slot.Value.IsBot,
+                    CarName: slot.Value.CarName,
+                    Kills: standing.Kills,
+                    Deaths: standing.Deaths,
+                    Checkpoints: standing.Checkpoints,
+                    Killed: killed
                 )
             );
         }
 
-        return await _archive.ReportMatchAsync(
+        var reported = await _archive.ReportMatchAsync(
             new MatchReport(
                 matchKey.ToString("N"),
                 pending.Info.Gamemode,
                 pending.Info.StageName,
                 StageHash: null,
                 results.RaceDuration.Ticks,
-                players
+                players,
+                DropEligible: gameMasterKeyId is not null
+                && DropKeyIds.Contains(gameMasterKeyId)
+                && results.RaceDuration > TimeSpan.Zero,
+                Constraint: pending.Info.Parameters.GetValueOrDefault("constraint")
             ),
             ct
         );
+
+        // The race may have granted something.
+        foreach (var slot in pending.Info.Players.Values)
+        {
+            if (slot.IsBot || _players.Get(slot.Id) is not { } participant)
+                continue;
+
+            lock (participant.EntitlementsLock)
+            {
+                participant.EntitlementsFetch = null;
+                participant.EntitlementsExpireAt = 0;
+            }
+
+            _ = RefreshEntitlementsAsync(participant);
+        }
+
+        return reported;
+    }
+
+    /// <summary>Re-reads a player's items unless the cached ones are recent, and re-restricts their car.</summary>
+    private Task RefreshEntitlementsAsync(PlayerRegistry.ClientInfo client)
+    {
+        lock (client.EntitlementsLock)
+        {
+            if (client.EntitlementsFetch is { IsCompleted: false } running)
+                return running;
+
+            return Environment.TickCount64 < client.EntitlementsExpireAt
+                ? Task.CompletedTask
+                : client.EntitlementsFetch = FetchEntitlementsAsync(client);
+        }
+    }
+
+    private async Task FetchEntitlementsAsync(PlayerRegistry.ClientInfo client)
+    {
+        // An unreachable archive leaves the player with only the free cosmetics.
+        var items = _archive is { } archive
+            ? await archive.GetEntitlementsAsync(client.AccountId, CancellationToken.None) ?? []
+            : [];
+
+        client.EntitlementsExpireAt = Environment.TickCount64 + EntitlementsCacheMs;
+        var changed = client.Entitlements.Length > 0 || items.Length > 0;
+        _sessions.ApplyEntitlements(client, items);
+
+        if (changed)
+            _broadcaster.BroadcastToAll();
     }
 
     public GameOrchestrator(IMultiplayerServerTransport transport)
@@ -953,6 +1031,7 @@ public class GameOrchestrator
         // A client's chosen car is a claim. Only shipped ids and canonical archive hashes are
         // allowed; anything else (a local path, a URL, a malformed hash) falls back to a stock car.
         _sessions.UpdatePlayerCar(client, identity);
+        _ = RefreshEntitlementsAsync(client);
 
         // A selection that changes mid-preparation leaves the frozen roster stale, so the start
         // is called off rather than racing a car nobody downloaded.
@@ -1626,6 +1705,20 @@ public class GameOrchestrator
 
         if (session is null)
             return;
+
+        var members = session.Players.ToArray();
+        await Task.WhenAll(
+            members.Select(member => _players.Get(member.Value))
+                .OfType<PlayerRegistry.ClientInfo>()
+                .Select(RefreshEntitlementsAsync)
+        );
+
+        if (!members.SequenceEqual(session.Players))
+        {
+            FailRaceStart(sessionId, "A player left while the race was preparing.");
+
+            return;
+        }
 
         var playerInfos = new Dictionary<byte, ServerSidePlayerInfo>();
 

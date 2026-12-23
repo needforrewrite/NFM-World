@@ -10,6 +10,7 @@ using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.DotNet;
 using NFMWorldLibrary.Helpers;
 using NFMWorldLibrary.Hud;
+using NFMWorldLibrary.Util;
 using f64Vector3 = FixedMathSharp.Vector3d;
 
 [assembly: Gamemode(
@@ -378,7 +379,7 @@ public class TimeTrialGamemode : PluginGamemode
             ? previousBest
             : SavedTimeTrial.Load(car.Player.CarName, CurrentStage.Path);
         _best = best is not null && IsCurrentPhysics(best) ? best : null;
-        _current = new SavedTimeTrial(car.Player.CarName, CurrentStage.Path, CurrentStage.StageLoader, car.Rad)
+        _current = new SavedTimeTrial(car.Player.CarName, CurrentStage.Path, CurrentStage.StageLoader, CarSkins.Recorded(car))
         {
             Cosmetics = car.Cosmetics
         };
@@ -429,6 +430,8 @@ public class TimeTrialGamemode : PluginGamemode
             var rad = replay.CarData ?? BackendGameSparker.GetCar(replay.CarName).Rad;
             if (rad is not { Wheels.Length: >= 4 })
                 continue;
+
+            rad = CarSkins.Dress(rad, replay.Cosmetics);
 
             var ghostIndex = Players.Count;
             var position = source.Position;

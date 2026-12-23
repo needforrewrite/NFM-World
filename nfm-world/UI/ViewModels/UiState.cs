@@ -440,35 +440,33 @@ public static class UiState
 
         /// <summary>Rows of the current cosmetics section, selectable after the colour slots.</summary>
         public Signal<IReadOnlyList<GarageControl>> SectionControls { get; } = new([]);
-        public Signal<string> WheelStatus { get; } = new("");
+        public Signal<GarageInventoryTab> InventoryTab { get; } = new(GarageInventoryTab.Finish);
+        public Signal<string> InventoryStatus { get; } = new("");
+
+        /// <summary>Empty while signed out.</summary>
+        public Signal<string> SupporterCode { get; } = new("");
+        public Signal<bool> Supporter { get; } = new(false);
+        public Signal<int> MadnessPoints { get; } = new(0);
         public Signal<bool> HasCustomWheels { get; } = new(false);
         public Signal<bool> OriginalWheels { get; } = new(false);
         public Signal<bool> CustomizeTabsFocused { get; } = new(false);
         public bool HasBodyColors => ColorSlots.Value.Count > 0;
         public bool EditingWheels => Section.Value == GarageCustomizeSection.Wheels;
 
-        public IReadOnlyList<GarageColorSlot> EditingSlots => Section.Value switch
-        {
-            GarageCustomizeSection.Body => ColorSlots.Value,
-            GarageCustomizeSection.Wheels => WheelColorSlots.Value,
-            _ => []
-        };
+        public IReadOnlyList<GarageColorSlot> EditingSlots => Page.Value == GaragePage.Inventory ? []
+            : Section.Value == GarageCustomizeSection.Body ? ColorSlots.Value : WheelColorSlots.Value;
 
         public IReadOnlyList<GarageCustomizeSection> Sections => HasBodyColors ? AllSections : UnpaintedSections;
 
         private static readonly GarageCustomizeSection[] AllSections = Enum.GetValues<GarageCustomizeSection>();
 
-        private static readonly GarageCustomizeSection[] UnpaintedSections =
-            [GarageCustomizeSection.Wheels, GarageCustomizeSection.Trail, GarageCustomizeSection.Wasted];
+        private static readonly GarageCustomizeSection[] UnpaintedSections = [GarageCustomizeSection.Wheels];
 
-        public int FirstCustomizeControl => Section.Value switch
-        {
-            GarageCustomizeSection.Body => PaintPresetControl,
-            GarageCustomizeSection.Wheels => HasCustomWheels.Value ? -1 : 0,
-            _ => 0
-        };
+        public int FirstCustomizeControl => Page.Value == GaragePage.Inventory ? 0
+            : Section.Value == GarageCustomizeSection.Body ? PaintPresetControl
+            : HasCustomWheels.Value ? -1 : 0;
 
-        /// <summary>Index of the first section control; colour slots and their reset button come before.</summary>
+        /// <summary>Index of the first list control; colour slots and their reset button come before.</summary>
         public int ControlOffset => EditingSlots.Count > 0 ? EditingSlots.Count + 1 : 0;
 
         public int LastCustomizeControl => ControlOffset + SectionControls.Value.Count - 1;
@@ -539,7 +537,8 @@ public enum GaragePage
 {
     Home,
     Cars,
-    Colors
+    Colors,
+    Inventory
 }
 
 /// <summary>Car stats shown in the garage.</summary>

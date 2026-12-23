@@ -357,12 +357,12 @@ internal static class CarThumbnails
 
         if (!square)
         {
-            rad = CarPaint.CreateInstance(rad);
+            rad = CarPaint.CreateInstance(rad, skin: CarCosmeticsStore.Get(id).Skin);
             CarPaint.Apply(rad, id);
         }
 
-        var finishes = square ? null : CarCosmeticsStore.Get(id).Finishes;
-        var target = RenderModel(cb, rad, Width, square ? Width : Height, new Vector3(0.85f, -0.24f, 0.46f), finishes);
+        var cosmetics = square ? null : CarCosmeticsStore.Get(id);
+        var target = RenderModel(cb, rad, Width, square ? Width : Height, new Vector3(0.85f, -0.24f, 0.46f), cosmetics);
         if (Cache.Remove(id, out var previous))
             Retired.Add((previous.Target, LoadingWork.FrameId + 1));
         Cache[id] = new(target, TheGraphics.G.WrapTexture(target.ColorTexture)!, rad);
@@ -375,7 +375,7 @@ internal static class CarThumbnails
         int width,
         int height,
         Vector3 direction,
-        IReadOnlyList<CarFinish?>? finishes = null
+        CarCosmetics? cosmetics = null
     )
     {
         var renderWidth = width * Supersampling;
@@ -394,7 +394,7 @@ internal static class CarThumbnails
             cb.SetScissorRect(new ScissorRect(0, 0, renderWidth, renderHeight));
             cb.Clear(ClearOptions.Color | ClearOptions.Depth, new ColorRgba(0, 0, 0, 0));
 
-            using var mesh = new Mesh(rad) { Finishes = finishes };
+            using var mesh = new Mesh(rad) { Cosmetics = cosmetics };
             var body = new MeshedGameObject(mesh) { GetsShadowed = false };
             var wheels = new List<MeshedGameObject>();
             var oldSnap = World.Snap;
@@ -407,6 +407,8 @@ internal static class CarThumbnails
             {
                 foreach (var wheel in rad.Wheels)
                     wheels.Add(new WheelMeshBuilder(wheel, rad.Rims).BuildGameObject(body));
+                foreach (var wheel in wheels)
+                    wheel.Mesh.Cosmetics = Mesh.WheelCosmetics(cosmetics);
                 body.Children = wheels.ToArray();
                 body.OnBeforeRender(1f);
 

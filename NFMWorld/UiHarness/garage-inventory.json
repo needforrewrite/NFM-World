@@ -1,0 +1,23 @@
+{
+  "width": 1280,
+  "height": 720,
+  "scale": 1,
+  "output": "../../.git/sx-garage-inventory-captures",
+  "view": "garage",
+  "steps": [
+    { "action": "click", "target": "Garage home INVENTORY", "capture": "finish" },
+    { "action": "assert-visible", "target": "Garage inventory list" },
+    { "action": "assert-size", "target": "Garage menu", "width": 460 },
+    { "action": "assert-visible", "target": "Garage cosmetic Finish pattern" },
+    { "action": "assert-no-horizontal-scroll", "target": "Garage inventory list" },
+    { "action": "click", "target": "Garage inventory tab Wheels", "capture": "wheels" },
+    { "action": "assert-visible", "target": "Garage cosmetic Wheel asset gold" },
+    { "action": "click", "target": "Garage inventory tab Shop", "capture": "shop" },
+    { "action": "assert-visible", "target": "Garage shop header" },
+    { "action": "assert-vertical-scroll", "target": "Garage inventory list" },
+    { "action": "assert-no-horizontal-scroll", "target": "Garage inventory list" },
+    { "action": "scroll", "target": "Garage inventory list", "delta": -2000, "capture": "shop-end" },
+    { "action": "click", "target": "Garage back link", "capture": "back-home" },
+    { "action": "assert-visible", "target": "Garage home INVENTORY" }
+  ]
+}

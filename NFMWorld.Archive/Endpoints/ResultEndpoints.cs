@@ -2,11 +2,22 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Auth;
 using NFMWorld.Archive.Data;
+using NFMWorld.Archive.Inventory;
 
 namespace NFMWorld.Archive.Endpoints;
 
 /// <summary>AccountId is null for guests and always null for bots; it is the archive's user id.</summary>
-public sealed record ResultPlayer(int? AccountId, int FinishPosition, long? FinishTimeTicks, bool IsBot);
+public sealed record ResultPlayer(
+    int? AccountId,
+    int FinishPosition,
+    long? FinishTimeTicks,
+    bool IsBot,
+    string? CarName = null,
+    int Kills = 0,
+    int Deaths = 0,
+    int Checkpoints = 0,
+    int[]? Killed = null
+);
 
 public sealed record MatchResultRequest(
     string MatchKey,
@@ -14,7 +25,9 @@ public sealed record MatchResultRequest(
     string StageName,
     string? StageHash,
     long DurationTicks,
-    ResultPlayer[] Players
+    ResultPlayer[] Players,
+    bool DropEligible = false,
+    string? Constraint = null
 );
 
 /// <summary>
@@ -33,7 +46,8 @@ public static class ResultEndpoints
         app.MapPost(
             "/results/match",
             async (
-                HttpRequest request, ArchiveDbContext db, TrustedServerAuth auth, CancellationToken ct
+                HttpRequest request, ArchiveDbContext db, TrustedServerAuth auth, ArchiveOptions options,
+                CancellationToken ct
             ) =>
             {
                 byte[] body;
@@ -90,6 +104,7 @@ public static class ResultEndpoints
 
                 var rated = new List<(User User, Rating Rating, int Position)>();
                 var humanCount = result.Players.Count(p => !p.IsBot);
+                var users = new Dictionary<int, User>();
 
                 foreach (var player in result.Players)
                 {
@@ -98,6 +113,9 @@ public static class ResultEndpoints
                     var user = player.AccountId is { } accountId && !player.IsBot
                         ? await db.Users.FirstOrDefaultAsync(u => u.Id == accountId, ct)
                         : null;
+
+                    if (user is { DeletedAt: null })
+                        users[user.Id] = user;
 
                     db.MatchParticipants.Add(
                         new MatchParticipant
@@ -130,6 +148,7 @@ public static class ResultEndpoints
 
                 ApplyElo(rated);
                 await db.SaveChangesAsync(ct);
+                await MatchRewards.ApplyAsync(db, options, result, users, ct);
                 await transaction.CommitAsync(ct);
 
                 return Results.Ok(new { status = "recorded" });

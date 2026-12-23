@@ -48,7 +48,9 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         _trail?.Dispose();
         _wreck?.Dispose();
         HideBody = false;
-        Mesh.Finishes = Car.Cosmetics.Finishes;
+        Mesh.Cosmetics = Car.Cosmetics;
+        foreach (var wheel in _wheels)
+            wheel.Mesh.Cosmetics = Mesh.WheelCosmetics(Car.Cosmetics);
         Dust.CustomColor = Car.Cosmetics.DustColor;
         _trail = CarTrail.Create(this, GameSparker.GraphicsDevice);
         _wreck = WreckEffect.Create(this, GameSparker.GraphicsDevice);
@@ -60,7 +62,8 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         {
             var mesh = new Mesh(new WheelMeshBuilder(Car.Rad.Wheels[i], Car.Rad.Rims).BuildModel())
             {
-                PolyFixState = Mesh.PolyFixState
+                PolyFixState = Mesh.PolyFixState,
+                Cosmetics = Mesh.WheelCosmetics(Car.Cosmetics)
             };
             _wheels[i].Mesh.Dispose();
             _wheels[i].Mesh = mesh;

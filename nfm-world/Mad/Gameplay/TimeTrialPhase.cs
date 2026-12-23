@@ -375,7 +375,13 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             return;
 
         FocusManager.ClearFocus();
-        var current = _selectedCar is { } car ? new BackendCar(CarPaint.CreateInstance(car), 0, 0, 0, true) : null;
+        var current = _selectedCar is { } car ? new BackendCar(
+            CarPaint.CreateInstance(car, skin: CarCosmeticsStore.Get(car.FileName).Skin),
+            0,
+            0,
+            0,
+            true
+        ) : null;
         _carPicker = new GarageController(
             [],
             current,

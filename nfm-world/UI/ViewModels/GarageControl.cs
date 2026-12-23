@@ -3,10 +3,17 @@ namespace NFMWorld.UI.ViewModels;
 public enum GarageCustomizeSection
 {
     Body,
-    Wheels,
+    Wheels
+}
+
+public enum GarageInventoryTab
+{
     Finish,
+    Outline,
     Trail,
-    Wasted
+    Wreck,
+    Wheels,
+    Shop
 }
 
 public enum GarageControlKind
@@ -28,6 +35,12 @@ public sealed class GarageControl
     public required string Id { get; init; }
     public required string Label { get; init; }
     public string Value { get; init; } = "";
+
+    /// <summary>Second line under the row, such as the item's name and rarity.</summary>
+    public string Detail { get; init; } = "";
+
+    /// <summary>Locked colours of the worn item, packed RGB.</summary>
+    public int[] Swatches { get; init; } = [];
 
     /// <summary>Toggle state, or the equipped item.</summary>
     public bool Selected { get; init; }

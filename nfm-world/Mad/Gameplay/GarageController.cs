@@ -136,6 +136,10 @@ internal sealed partial class GarageController
                 ColorsKey(key, keys);
 
                 break;
+            case GaragePage.Inventory:
+                InventoryKey(key);
+
+                break;
         }
     }
 
@@ -303,6 +307,7 @@ internal sealed partial class GarageController
             case Key.Down: MoveCategory(1); break;
             case Key.Enter: SelectedCar(); break;
             case Key.C: SetPage(GaragePage.Colors); break;
+            case Key.I: SetPage(GaragePage.Inventory); break;
             case Key.Escape:
                 if (!GarageView.ClearSearch())
                     SelectionCancelled();
@@ -364,21 +369,6 @@ internal sealed partial class GarageController
                 state.ActiveColorSlot.Value = state.FirstCustomizeControl;
                 state.ActiveColorChannel.Value = 0;
             }
-
-            return;
-        }
-
-        var controlIndex = state.ActiveColorSlot.Value - state.ControlOffset;
-
-        if (key is (Key.Left or Key.Right or Key.Enter)
-            && controlIndex >= 0
-            && controlIndex < state.SectionControls.Value.Count)
-        {
-            var control = state.SectionControls.Value[controlIndex];
-            if (key == Key.Enter)
-                control.Activate?.Invoke();
-            else
-                control.Adjust?.Invoke(key == Key.Left ? -1 : 1);
 
             return;
         }
@@ -474,6 +464,7 @@ internal sealed partial class GarageController
                 UiState.Garage.ActiveColorSlot.Value = index;
             },
             WheelStyle: SetWheelStyle,
+            InventoryTab: SetInventoryTab,
             PaintInteraction: active =>
             {
                 _painting = active;
@@ -506,7 +497,14 @@ internal sealed partial class GarageController
         UiState.Garage.Page.Value = _quickSelect ? GaragePage.Cars : GaragePage.Home;
         UiState.Garage.HomeCursor.Value = 0;
         UiState.Garage.Section.Value = GarageCustomizeSection.Body;
-        UiState.Garage.WheelStatus.Value = "";
+        UiState.Garage.InventoryTab.Value = GarageInventoryTab.Finish;
+        UiState.Garage.InventoryStatus.Value = "";
+        _confirmBuy = null;
+        _shop = [];
+        CosmeticInventory.Changed -= OnInventoryChanged;
+        CosmeticInventory.Changed += OnInventoryChanged;
+        PushInventorySummary();
+        _ = RefreshInventoryAsync();
         UiState.Garage.NamingPaintPreset.Value = false;
         UiState.Garage.CustomizeTabsFocused.Value = false;
         UiState.Garage.OnlineStatus.Value = "";
@@ -551,7 +549,7 @@ internal sealed partial class GarageController
         SetPreview(false, false);
         FlushThumbnailChanges();
         FlushSaves();
-        _savedWheelsCancellation?.Cancel();
+        CosmeticInventory.Changed -= OnInventoryChanged;
         _wheelSelectCancellation?.Cancel();
         _onlineCancellation?.Cancel();
         _onlineCancellation?.Dispose();
@@ -582,9 +580,14 @@ internal sealed partial class GarageController
             GarageDataRequested();
 
         if (page == GaragePage.Colors)
-        {
             PushColorSlots();
-            _ = LoadSavedWheelsAsync();
+        else if (page == GaragePage.Inventory)
+        {
+            if (_backendCar == null)
+                SetupCurrentCar();
+            PushColorSlots();
+            SetInventoryTab(UiState.Garage.InventoryTab.Value);
+            _ = RefreshInventoryAsync();
         }
     }
 
@@ -632,6 +635,10 @@ internal sealed partial class GarageController
                 if (_backendCar == null)
                     SetupCurrentCar();
                 SetPage(GaragePage.Colors);
+
+                break;
+            case GarageHomeAction.Inventory:
+                SetPage(GaragePage.Inventory);
 
                 break;
             case GarageHomeAction.Back:
@@ -923,7 +930,7 @@ internal sealed partial class GarageController
         if (force || _previewSource != rad || _backendCar is null)
         {
             SetPreview(false, false);
-            var instance = CarPaint.CreateInstance(rad);
+            var instance = CarPaint.CreateInstance(rad, skin: CarCosmeticsStore.Get(identity).Skin);
             CarPaint.Apply(instance, identity);
             var previous = _backendCar;
 
@@ -1032,7 +1039,6 @@ internal sealed partial class GarageController
         if (!state.Sections.Contains(section))
             return;
         _painting = false;
-        SetPreview(false, false);
         FlushThumbnailChanges();
         FlushSaves();
         if (state.NamingPaintPreset.Value
@@ -1045,8 +1051,6 @@ internal sealed partial class GarageController
         PushSectionControls();
         state.ActiveColorSlot.Value = section == GarageCustomizeSection.Body ? 0 : state.FirstCustomizeControl;
         state.ActiveColorChannel.Value = 0;
-        if (section == GarageCustomizeSection.Wheels)
-            _ = LoadSavedWheelsAsync();
     }
 
     private void PushWheelSlots()
@@ -1124,7 +1128,8 @@ internal sealed partial class GarageController
 
         if (!UiState.Garage.Sections.Contains(UiState.Garage.Section.Value))
             UiState.Garage.Section.Value = GarageCustomizeSection.Wheels;
-        _finishSlot = 0;
+        if (UiState.Garage.Page.Value != GaragePage.Inventory)
+            _finishSlot = 0;
         PushSectionControls();
 
         if (!UiState.Garage.HasBodyColors)
@@ -1332,17 +1337,20 @@ internal sealed partial class GarageController
                 CarThumbnails.RequestWheel(id, wheelCar.Rad, false);
             }
 
-            foreach (var control in UiState.Garage.SectionControls.Value)
-                if (control.Thumbnail is { } asset)
-                    CarThumbnails.RequestWheelAsset(asset, wheelCar.Rad);
-
             CarThumbnails.RenderPending(
                 cb,
                 key => key == previewIdentity
                        || key == CarThumbnails.WheelKey(id, true)
                        || key == CarThumbnails.WheelKey(id, false)
-                       || CarThumbnails.IsWheelAssetKey(key)
             );
+        }
+        else if (UiState.Garage.Page.Value == GaragePage.Inventory && _backendCar is { } inventoryCar)
+        {
+            foreach (var control in UiState.Garage.SectionControls.Value)
+                if (control.Thumbnail is { } asset)
+                    CarThumbnails.RequestWheelAsset(asset, inventoryCar.Rad);
+
+            CarThumbnails.RenderPending(cb, CarThumbnails.IsWheelAssetKey);
         }
         else
             CarThumbnails.RenderPending(cb, key => key == previewIdentity);

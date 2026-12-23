@@ -16,7 +16,7 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209100000_CurrentStockStageVersions";
+    public override string LastMigrationId => "20261223120000_CosmeticInventory";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -64,6 +64,114 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("UserId", "AssetId");
                 b.HasIndex("AssetId");
                 b.ToTable("SavedAssets");
+            }
+        );
+
+        modelBuilder.Entity(
+            "NFMWorld.Archive.Data.CosmeticDefinition",
+            b =>
+            {
+                b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                b.Property<long>("AchievementThreshold").HasColumnType("INTEGER");
+                b.Property<string>("AchievementStat").HasColumnType("TEXT");
+                b.Property<string>("CampaignKey").HasColumnType("TEXT");
+                b.Property<string>("Colors").IsRequired().HasColumnType("TEXT");
+                b.Property<bool>("Dyeable").HasColumnType("INTEGER");
+                b.Property<bool>("Enabled").HasColumnType("INTEGER");
+                b.Property<long?>("EventEndsAtUnixMs").HasColumnType("INTEGER");
+                b.Property<long?>("EventStartsAtUnixMs").HasColumnType("INTEGER");
+                b.Property<string>("Kind").IsRequired().HasColumnType("TEXT");
+                b.Property<string>("Name").IsRequired().HasMaxLength(80).HasColumnType("TEXT");
+                b.Property<string>("Rarity").IsRequired().HasColumnType("TEXT");
+                b.Property<string>("SeedKey").HasColumnType("TEXT");
+                b.Property<string>("Source").IsRequired().HasColumnType("TEXT");
+                b.Property<string>("Value").IsRequired().HasColumnType("TEXT");
+
+                b.HasKey("Id");
+                b.HasIndex("SeedKey").IsUnique();
+                b.ToTable("CosmeticItems");
+            }
+        );
+
+        modelBuilder.Entity(
+            "NFMWorld.Archive.Data.InventoryEntry",
+            b =>
+            {
+                b.Property<int>("UserId").HasColumnType("INTEGER");
+                b.Property<int>("ItemId").HasColumnType("INTEGER");
+                b.Property<DateTimeOffset>("GrantedAt").HasColumnType("TEXT");
+                b.Property<string>("Source").IsRequired().HasColumnType("TEXT");
+
+                b.HasKey("UserId", "ItemId");
+                b.HasIndex("ItemId");
+                b.ToTable("InventoryItems");
+            }
+        );
+
+        modelBuilder.Entity(
+            "NFMWorld.Archive.Data.CosmeticAccount",
+            b =>
+            {
+                b.Property<int>("UserId").HasColumnType("INTEGER");
+                b.Property<int>("MadnessPoints").HasColumnType("INTEGER");
+                b.Property<bool>("Supporter").HasColumnType("INTEGER");
+                b.Property<string>("SupporterCode").IsRequired().HasColumnType("TEXT");
+
+                b.HasKey("UserId");
+                b.HasIndex("SupporterCode").IsUnique();
+                b.ToTable("CosmeticAccounts");
+            }
+        );
+
+        modelBuilder.Entity(
+            "NFMWorld.Archive.Data.UserStat",
+            b =>
+            {
+                b.Property<int>("UserId").HasColumnType("INTEGER");
+                b.Property<string>("Key").HasColumnType("TEXT");
+                b.Property<long>("Value").HasColumnType("INTEGER");
+
+                b.HasKey("UserId", "Key");
+                b.ToTable("UserStats");
+            }
+        );
+
+        modelBuilder.Entity(
+            "NFMWorld.Archive.Data.Donation",
+            b =>
+            {
+                b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                b.Property<string>("Amount").HasColumnType("TEXT");
+                b.Property<string>("Currency").HasColumnType("TEXT");
+                b.Property<string>("DiscordUserId").HasColumnType("TEXT");
+                b.Property<string>("FromName").IsRequired().HasColumnType("TEXT");
+                b.Property<string>("Message").HasColumnType("TEXT");
+                b.Property<DateTimeOffset>("ReceivedAt").HasColumnType("TEXT");
+                b.Property<string>("TransactionId").IsRequired().HasColumnType("TEXT");
+                b.Property<string>("Type").HasColumnType("TEXT");
+                b.Property<int?>("UserId").HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+                b.HasIndex("TransactionId").IsUnique();
+                b.ToTable("Donations");
+            }
+        );
+
+        modelBuilder.Entity(
+            "NFMWorld.Archive.Data.DropLog",
+            b =>
+            {
+                b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                b.Property<bool>("Duplicate").HasColumnType("INTEGER");
+                b.Property<long>("GrantedAtUnixMs").HasColumnType("INTEGER");
+                b.Property<int>("ItemId").HasColumnType("INTEGER");
+                b.Property<string>("MatchKey").IsRequired().HasColumnType("TEXT");
+                b.Property<int>("Points").HasColumnType("INTEGER");
+                b.Property<int>("UserId").HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+                b.HasIndex("UserId", "GrantedAtUnixMs");
+                b.ToTable("DropLog");
             }
         );
 
@@ -1254,6 +1362,18 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 .OnDelete(DeleteBehavior.SetNull);
 
                 b.Navigation("Reporter");
+            }
+        );
+
+        modelBuilder.Entity(
+            "NFMWorld.Archive.Data.InventoryEntry",
+            b =>
+            {
+                b.HasOne("NFMWorld.Archive.Data.CosmeticDefinition", "Item").WithMany().HasForeignKey("ItemId")
+                .OnDelete(DeleteBehavior.Cascade).IsRequired();
+                b.HasOne("NFMWorld.Archive.Data.User", null).WithMany().HasForeignKey("UserId")
+                .OnDelete(DeleteBehavior.Cascade).IsRequired();
+                b.Navigation("Item");
             }
         );
 

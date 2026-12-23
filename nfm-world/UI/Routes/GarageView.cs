@@ -62,12 +62,11 @@ public static partial class GarageView
     public static readonly IReadOnlyList<GarageHomeEntry> HomeEntries =
     [
         new("CHANGE CAR", "Choose the vehicle you drive.", GarageHomeAction.ChangeCar),
-        new("CUSTOMIZE CAR", "Paint, finishes, wheels, trails and wasted effects.", GarageHomeAction.CustomizeCar),
+        new("CUSTOMIZE CAR", "Paint colours for the body and wheels.", GarageHomeAction.CustomizeCar),
         new(
             "INVENTORY",
-            "View and inspect your inventory items.",
-            GarageHomeAction.Inventory,
-            Enabled: false
+            "Finishes, outlines, skins, trails, wreck effects, wheels and the shop.",
+            GarageHomeAction.Inventory
         ),
         new("BACK", "Return to the main menu.", GarageHomeAction.Back)
     ];
@@ -91,7 +90,8 @@ public static partial class GarageView
         Action<bool>? PaintInteraction = null,
         Func<string, bool>? RequestOnlineThumbnail = null,
         Action? BrowseArchive = null,
-        Func<int, string?, Task<string?>>? UpdateSavedCar = null
+        Func<int, string?, Task<string?>>? UpdateSavedCar = null,
+        Action<GarageInventoryTab>? InventoryTab = null
     );
 
     private static readonly Color MenuBlue = Theme.MenuBlue;
@@ -258,7 +258,8 @@ public static partial class GarageView
                     {
                         [GaragePage.Home] = () => HomePage(actions),
                         [GaragePage.Cars] = () => CarsPage(actions),
-                        [GaragePage.Colors] = () => ColorsPage(actions)
+                        [GaragePage.Colors] = () => ColorsPage(actions),
+                        [GaragePage.Inventory] = () => InventoryPage(actions)
                     }
                 )
             ]
@@ -952,22 +953,16 @@ public static partial class GarageView
                                         text: () => "Choose a car before painting it."
                                     )
                                 ),
-                                // The wheels tab lists parts below its colours, so its reset scrolls with them.
                                 Sx.Show(
                                     when: () => UiState.Garage.EditingWheels && UiState.Garage.EditingSlots.Count > 0,
                                     then: () => ResetColorsButton(actions)
                                 ),
-                                Sx.For(
-                                    each: () => UiState.Garage.SectionControls.Value,
-                                    row: (control, index) => CosmeticControl(control, index, actions)
-                                ),
                                 Sx.Show(
-                                    when: () => UiState.Garage.EditingWheels
-                                                && UiState.Garage.WheelStatus.Value.Length > 0,
+                                    when: () => UiState.Garage.EditingWheels && UiState.Garage.EditingSlots.Count == 0,
                                     then: () => Sx.Text(
                                         style: () => Sx.WrappingText(fontSize: 11, foregroundColor: MenuDim),
                                         layout: () => Sx.Styles(width: 100.Percent(), flexShrink: 0),
-                                        text: () => UiState.Garage.WheelStatus.Value
+                                        text: () => "Nothing to paint. Wheels from your inventory keep their own colours."
                                     )
                                 )
                             ]

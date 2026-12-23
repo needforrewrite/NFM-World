@@ -151,7 +151,7 @@ public partial class LobbyPhase
         }
 
         var current = rad is not null && BackendCar.IsDrivable(rad)
-            ? new BackendCar(CarPaint.CreateInstance(rad), 0, 0, 0, true) : null;
+            ? new BackendCar(CarPaint.CreateInstance(rad, skin: CarCosmeticsStore.Get(rad.FileName).Skin), 0, 0, 0, true) : null;
 
         if (restriction is not null && current is null)
         {

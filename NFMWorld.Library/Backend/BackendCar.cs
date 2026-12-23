@@ -103,7 +103,8 @@ public partial class BackendCar : BackendGameObject
             BackendGameSparker.GetCar(player.CarName).Rad!,
             player.CarColors,
             player.Wheels,
-            player.Cosmetics?.WheelAsset
+            player.Cosmetics?.WheelAsset,
+            player.Cosmetics?.Skin
         ),
         im,
         x,

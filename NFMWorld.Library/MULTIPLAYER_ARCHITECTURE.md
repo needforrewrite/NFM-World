@@ -328,6 +328,7 @@ connect localhost 7001
 | `HMAC_SECRET_KEY`     | *(required)*             | Base64 secret for `HMAC_KEY_ID`                                                        |
 | `ARCHIVE_URL`         | *(unset)*                | Archive base URL. Set, the lobby verifies player tokens on join and can report results |
 | `ARCHIVE_SECRET_KEY`  | *(unset)*                | Archive server key; **never** give this to a game master                               |
+| `LOBBY_DROP_KEY_IDS`  | *(unset)*                | Comma-separated `GM_HMAC_KEYS` ids whose races may drop items; empty means none        |
 
 Generate any of these secrets with `dotnet run --project NFMWorld.GenerateHmacKey [keyId]`. The
 lobby's WebSocket and the race-results endpoint share `LOBBY_HTTP_ENDPOINT`; a public lobby needs

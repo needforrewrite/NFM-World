@@ -662,6 +662,8 @@ public partial class WorldGame
         garage.PaintPresets.Value = CarPaint.GetPresets("");
         garage.PaintPresetIndex.Value = -1;
         garage.NamingPaintPreset.Value = false;
+        garage.Section.Value = GarageCustomizeSection.Body;
+        garage.SectionControls.Value = [];
 
         return GarageView.Build(
             new GarageView.Actions(
@@ -704,7 +706,18 @@ public partial class WorldGame
                             garage.Page.Value = GaragePage.Colors;
 
                             break;
+                        case GarageHomeAction.Inventory:
+                            garage.Page.Value = GaragePage.Inventory;
+                            ShowGarageInventoryTab(GarageInventoryTab.Finish);
+
+                            break;
                     }
+                },
+                InventoryTab: ShowGarageInventoryTab,
+                SetCosmeticCursor: index =>
+                {
+                    garage.CustomizeTabsFocused.Value = false;
+                    garage.ActiveColorSlot.Value = index;
                 },
                 SetColorChannel: (slot, channel, value) =>
                 garage.ColorSlots.Value
@@ -742,6 +755,81 @@ public partial class WorldGame
                 }
         )
             );
+    }
+
+    /// <summary>Representative rows for each inventory tab; the game builds them from owned items.</summary>
+    private static void ShowGarageInventoryTab(GarageInventoryTab tab)
+    {
+        var garage = UiState.Garage;
+        List<GarageControl> controls = [];
+
+        GarageControl Choice(string id, string label, string value, string detail = "", int[]? swatches = null)
+            => new()
+            {
+                Kind = GarageControlKind.Choice, Id = id, Label = label, Value = value, Detail = detail,
+                Swatches = swatches ?? []
+            };
+
+        GarageControl Item(string id, string label, string value, string detail)
+            => new() { Kind = GarageControlKind.Item, Id = id, Label = label, Value = value, Detail = detail };
+
+        switch (tab)
+        {
+            case GarageInventoryTab.Shop:
+                controls
+                    .Add(
+                        new GarageControl
+                        {
+                            Kind = GarageControlKind.Button, Id = "Shop copy code", Label = "COPY SUPPORTER CODE"
+                        }
+                    );
+                for (var i = 1; i <= 14; i++)
+                    controls.Add(
+                        Item(
+                            "Shop item " + i,
+                            i == 2 ? "A Very Long Shop Item Name That Has To Stay Inside Its Row" : "Shop item " + i,
+                            i == 1 ? "OWNED" : "120 MP",
+                            "Pattern · Rare"
+                        )
+                    );
+
+                break;
+            case GarageInventoryTab.Wheels:
+                controls.Add(Item("Wheel asset stock", "Car's own wheels", "EQUIPPED", ""));
+                controls.Add(Item("Wheel asset gold", "Gold spokes", "", "Uncommon"));
+
+                break;
+            default:
+                controls.Add(Choice("Finish coat", "Paint type", "Shiny"));
+                controls.Add(
+                    Choice(
+                        "Finish pattern",
+                        "Pattern",
+                        "Carbon fiber",
+                        "Midnight Carbon Weave Of The Northern Circuit · Ultra rare · locked colours",
+                        [0x2040A0, 0xE0E0E0]
+                    )
+                );
+                var color = new HsbColorState(new Color3(40, 90, 200), 0);
+                for (var i = 0; i < 3; i++)
+                    controls.Add(new GarageControl
+                    {
+                        Kind = GarageControlKind.Channel, Id = "Finish end " + i, Label = "Hue",
+                        Header = i == 0 ? "End color" : null, Color = color, Channel = i,
+                        SetChannel = value => { }
+                    });
+                controls.Add(new GarageControl { Kind = GarageControlKind.Button, Id = "Finish reset", Label = "RESET FINISH" });
+
+                break;
+        }
+
+        garage.InventoryTab.Value = tab;
+        garage.SupporterCode.Value = "NFMW-7K2Q9D";
+        garage.MadnessPoints.Value = 340;
+        garage.InventoryStatus.Value = "";
+        garage.CustomizeTabsFocused.Value = false;
+        garage.SectionControls.Value = controls;
+        garage.ActiveColorSlot.Value = 0;
     }
 
     /// <summary>

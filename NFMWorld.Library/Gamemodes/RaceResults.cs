@@ -40,4 +40,15 @@ public readonly partial struct RaceStanding
     /// <summary>Total race time, or null if the player did not finish.</summary>
     [TightPackOrder(2)]
     public TimeSpan? FinishTime { get; init; }
+
+    // Filled by the game master; gamemodes leave these unset.
+    [TightPackOrder(3)] public int Kills { get; init; }
+
+    [TightPackOrder(4)] public int Deaths { get; init; }
+
+    [TightPackOrder(5)] public int Checkpoints { get; init; }
+
+    /// <summary>Player ids of the cars this player wasted, once per kill.</summary>
+    [TightPackOrder(6)]
+    public Guid[]? Killed { get; init; }
 }

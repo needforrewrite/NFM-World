@@ -53,6 +53,8 @@ Set through the `Archive__*` environment variables (double underscore nests).
 | `Archive__DiscordWebhookUrl`                                              | Channel webhook that receives one message when an upload is first listed; empty disables it. Treat the URL as a secret |
 | `Archive__DiscordTimeTrialWebhookUrl`                                     | Channel webhook that receives one message when a new time trial is recorded (a faster replacement counts, a slower retry that keeps the old time does not); empty disables it. Set it to the `Archive__DiscordWebhookUrl` value to post both to one channel |
 | `Archive__PublicSiteUrl`                                                  | Origin the website pages are served from, used for the announcement's link; defaults to `Archive__PublicBaseUrl` |
+| `Archive__KofiVerificationToken`                                          | Verification token from Ko-fi's webhook settings; empty disables `POST /kofi`. Treat it as a secret |
+| `Archive__DropChance` / `DropCooldown` / `DropDailyLimit`                 | Match drops: chance per eligible win (default `0.5`), minimum gap per account (`00:30:00`), most per 24 hours (`5`) |
 | `Archive__ReadOnly`                                                       | Disables registration and uploads                                                 |
 | `Archive__DeletionGracePeriod`                                           | Grace between a deletion request and the sweep, `DD.HH:MM:SS` or days (default 30 days) |
 | `Archive__CloudflareZoneId` / `Archive__CloudflareApiToken`              | Optional edge purge when an asset is hidden, replaced or deleted (see [Cloudflare caching](#cloudflare-caching)) |
@@ -264,6 +266,17 @@ fetch, and re-fetch after a purge". Verify with `curl -sI https://<archive>/asse
 
 `/tt/replay/{id}` is immutable per id but has no purge hook, so cache it with a short edge TTL
 (a day) or leave it uncached; replays are small and far less hot than assets.
+
+## Cosmetics and donations
+
+Default items are added at startup when missing; edits made at `/admin/cosmetics` are kept, so disable
+an item rather than expect it to be removed. Uploaded wheels cannot be used until an administrator
+approves one there by creating an item for it.
+
+For donator items, set the webhook URL in Ko-fi to `https://<site>/kofi` and copy its verification
+token into `Archive__KofiVerificationToken`. A donation is matched by the supporter code in its
+message (shown in the player's inventory), otherwise by the donor's linked Discord account.
+Anything else is listed under unmatched donations for an administrator to link.
 
 ## Backup and restore
 

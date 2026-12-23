@@ -8,6 +8,7 @@ using NFMWorld.Archive.Auth;
 using NFMWorld.Archive.Cache;
 using NFMWorld.Archive.Data;
 using NFMWorld.Archive.Endpoints;
+using NFMWorld.Archive.Inventory;
 using NFMWorld.Archive.Validation;
 using NFMWorld.Archive.Moderation;
 using NFMWorldLibrary.Multiplayer;
@@ -163,6 +164,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
     db.Database.Migrate();
+    await CosmeticCatalog.SeedAsync(db, CancellationToken.None);
     await AssetTags.BackfillAsync(db, CancellationToken.None);
 
     if (options.IndexStockAssets && File.Exists(options.ValidatorPath))
@@ -239,6 +241,8 @@ app.MapAssetEndpoints();
 ArchiveAssetChanges.MapEndpoint(app);
 app.MapRaceAssetEndpoints();
 app.MapSavedAssetEndpoints();
+app.MapInventoryEndpoints();
+app.MapKofiEndpoints();
 app.MapMethods("/browse/thumbnails/{id:int}/{hash}/{revision:int}.webp", ["GET", "HEAD"], AssetThumbnails.ServeAsync);
 app.MapGet(
     "/profile/{id:int}/avatar",

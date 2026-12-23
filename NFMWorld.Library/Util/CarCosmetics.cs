@@ -27,7 +27,19 @@ public enum FinishPattern : byte
     Stars,
     Hexagons,
     Camo,
-    Flames
+    Flames,
+    Glitter,
+    Voronoi,
+    Anodized,
+    CelShaded,
+    CarbonFiber
+}
+
+public enum PaintCoat : byte
+{
+    Standard,
+    Shiny,
+    Flake
 }
 
 public enum TrailStyle : byte
@@ -68,8 +80,9 @@ public sealed partial class CarFinish
     [TightPackOrder(3)] public FinishPattern Pattern { get; set; }
     [TightPackOrder(4)] public Color3 PatternColor { get; set; } = new(255, 255, 255);
     [TightPackOrder(5)] public float PatternScale { get; set; } = 1f;
+    [TightPackOrder(6)] public PaintCoat Coat { get; set; }
 
-    public bool IsPlain => Shape == FinishShape.Solid && Pattern == FinishPattern.None;
+    public bool IsPlain => Shape == FinishShape.Solid && Pattern == FinishPattern.None && Coat == PaintCoat.Standard;
 
     public CarFinish Clone() => (CarFinish)MemberwiseClone();
 }
@@ -100,6 +113,28 @@ public sealed partial class CarCosmetics
     [TightPackOrder(9)]
     public Color3? DustColor { get; set; }
 
+    /// <summary>Name of a <c>skin()</c> the bundled car declares.</summary>
+    [TightPackOrder(10)]
+    public string? Skin { get; set; }
+
+    /// <summary>Hides the default black outlines.</summary>
+    [TightPackOrder(11)]
+    public bool Stonecold { get; set; }
+
+    /// <summary>
+    /// Replaces the default black outline. Polygons with their own outline style keep it.
+    /// </summary>
+    [TightPackOrder(12)]
+    public Color3? OutlineColor { get; set; }
+
+    /// <summary>Gradient over <see cref="OutlineColor"/>; only its shape and stops are used.</summary>
+    [TightPackOrder(13)]
+    public CarFinish? OutlineGradient { get; set; }
+
+    /// <summary>Uses the Speed Edition HSB/overflow colour pass for paint.</summary>
+    [TightPackOrder(14)]
+    public bool SpeedColors { get; set; }
+
     /// <summary>A bounded copy. Everything received from a file or the network passes through here.</summary>
     public static CarCosmetics Normalize(CarCosmetics? source)
     {
@@ -118,6 +153,11 @@ public sealed partial class CarCosmetics
         result.WastedColor = CarPaint.ClampColor(source.WastedColor);
         result.DustColor = source.DustColor is { } dust ? CarPaint.ClampColor(dust) : null;
         result.WheelAsset = source.WheelAsset is { } id && MultiplayerContentPolicy.IsCanonicalArchiveId(id) ? id : null;
+        result.Skin = source.Skin is { Length: > 0 and <= 64 } skin ? skin : null;
+        result.Stonecold = source.Stonecold;
+        result.OutlineColor = source.OutlineColor is { } outline ? CarPaint.ClampColor(outline) : null;
+        result.OutlineGradient = NormalizeFinish(source.OutlineGradient);
+        result.SpeedColors = source.SpeedColors;
 
         return result;
     }
@@ -132,6 +172,8 @@ public sealed partial class CarCosmetics
             copy.Shape = FinishShape.Solid;
         if (!Enum.IsDefined(copy.Pattern))
             copy.Pattern = FinishPattern.None;
+        if (!Enum.IsDefined(copy.Coat))
+            copy.Coat = PaintCoat.Standard;
         copy.Middle = copy.Middle is { } middle ? CarPaint.ClampBodyColor(middle) : null;
         copy.End = CarPaint.ClampBodyColor(copy.End);
         copy.PatternColor = CarPaint.ClampBodyColor(copy.PatternColor);
@@ -154,7 +196,19 @@ public static class CarCosmeticsStore
     private static bool _dirty;
     private static long _lastSave;
 
+    /// <summary>Limits a car's saved cosmetics to what the player owns. Set by the client.</summary>
+    public static Func<string, CarCosmetics, CarCosmetics>? Restriction { get; set; }
+
+    /// <summary>What the car wears.</summary>
     public static CarCosmetics Get(string carId)
+    {
+        var saved = GetSaved(carId);
+
+        return Restriction is { } restrict ? restrict(RadpackReader.Identity(carId), saved) : saved;
+    }
+
+    /// <summary>The player's choices, including any they cannot currently wear. For editing.</summary>
+    public static CarCosmetics GetSaved(string carId)
     {
         lock (Gate)
         {

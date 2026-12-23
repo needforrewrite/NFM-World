@@ -54,7 +54,7 @@ public sealed class ReplayViewerPhase : BaseStageRenderingPhase
                 return;
             }
 
-            _car = new BackendCar(rad, 0, 0, 0, true);
+            _car = new BackendCar(NFMWorldLibrary.Util.CarSkins.Dress(rad, replay.Cosmetics), 0, 0, 0, true);
             if (replay.Cosmetics is { } cosmetics)
                 _car.Cosmetics = cosmetics;
         }

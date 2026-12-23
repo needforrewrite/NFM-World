@@ -43,5 +43,8 @@ public class CarCosmeticsTests
         Assert.AreEqual("nfmm/radicalone", loaded.CarName);
         Assert.AreEqual(TrailStyle.Bubbles, loaded.Cosmetics!.Trail);
         Assert.AreEqual(WastedStyle.Frozen, loaded.Cosmetics.Wasted);
+
+        bare.Cosmetics = new CarCosmetics { SpeedColors = true };
+        Assert.IsTrue(SavedTimeTrial.Load(bare.ToBytes())!.Cosmetics!.SpeedColors);
     }
 }
