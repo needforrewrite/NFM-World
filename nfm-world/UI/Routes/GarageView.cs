@@ -91,7 +91,8 @@ public static partial class GarageView
         Func<string, bool>? RequestOnlineThumbnail = null,
         Action? BrowseArchive = null,
         Func<int, string?, Task<string?>>? UpdateSavedCar = null,
-        Action<GarageInventoryTab>? InventoryTab = null
+        Action<GarageInventoryTab>? InventoryTab = null,
+        Action<int>? ClickTile = null
     );
 
     private static readonly Color MenuBlue = Theme.MenuBlue;

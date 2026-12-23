@@ -467,6 +467,7 @@ internal sealed partial class GarageController
                 UiState.Garage.CustomizeTabsFocused.Value = false;
                 UiState.Garage.ActiveColorSlot.Value = index;
             },
+            ClickTile: ClickTile,
             WheelStyle: SetWheelStyle,
             InventoryTab: SetInventoryTab,
             PaintInteraction: active =>
@@ -553,6 +554,7 @@ internal sealed partial class GarageController
         SetPreview(false, false);
         FlushThumbnailChanges();
         FlushSaves();
+        LeaveInventory();
         CosmeticInventory.Changed -= OnInventoryChanged;
         _wheelSelectCancellation?.Cancel();
         _onlineCancellation?.Cancel();
@@ -573,6 +575,8 @@ internal sealed partial class GarageController
 
         if (UiState.Garage.Page.Value == page)
             return;
+
+        LeaveInventory();
 
         FlushSaves();
         SetPreview(false, false);

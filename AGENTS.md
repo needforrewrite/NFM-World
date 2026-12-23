@@ -764,6 +764,14 @@ ghosts. Every value from a file or the network goes through `CarCosmetics.Normal
   every identity against `/inventory/account/{id}` before relaying it, so never relay what a client sent.
   Drops are multiplayer only; every `GM_HMAC_KEYS` id is trusted for them unless `LOBBY_DROP_KEY_IDS` narrows it.
   A wheel is wearable only once an admin creates an item for it. No trading.
+- **Earned items** — `InventoryItems.Seen` is false until the owner leaves the inventory page (`POST /inventory/seen`);
+  a purchase is granted as seen. `GET /inventory` carries `Owned` (how it was obtained, new or not), and the client
+  announces the difference from its cached inventory (`InventoryRewards.Between`), so any refresh can announce.
+  `CosmeticInventory.CheckAfterRaceAsync` refreshes twice after an online race, because the lobby reports it
+  meanwhile. `GET /inventory/achievements` is the tab's progress; `AchievementStats` words the stat keys.
+- **Inventory clicks** — `GarageController.ClickTile`: one click selects, a double-click wears or takes off, and Enter
+  toggles. Pairs are matched by tile id because tiles are rebuilt between clicks. Finishes are per paint slot, so a
+  tile stays ticked while any slot wears it and names those slots; activating it changes only the edited slot.
 - **Campaigns** (NFM1/NFM2) are `NFMWorld.Library/data/campaigns/*.txt`, parsed by `Campaigns/CampaignDefinition`
   (same directive format as stages). `CampaignLineup` ports the original `sortcars`: weighted random picks bounded
   by the furthest unlocked stage, with boss and guarantees from the stage raced. Progress is

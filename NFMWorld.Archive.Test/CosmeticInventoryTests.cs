@@ -195,7 +195,44 @@ public class CosmeticInventoryTests
         Assert.IsEmpty((await InventoryAsync(alice)).Items);
 
         await ReportAsync(factory, "b", alice.Id, bob.Id, eligible: false, winnerKills: 1);
-        Assert.AreEqual("Cold Fire", (await InventoryAsync(alice)).Items.Single().Name);
+        var inventory = await InventoryAsync(alice);
+        var item = inventory.Items.Single();
+        Assert.AreEqual("Cold Fire", item.Name);
+        Assert.AreEqual(new OwnedItemInfo(item.Id, "Achievement (Cars wasted: 50)", true), inventory.Owned!.Single());
+
+        // Another account cannot clear it.
+        foreach (var (player, stillNew) in new[] { (bob, true), (alice, false) })
+        {
+            var seen = await player.Client.PostAsJsonAsync("/inventory/seen", new SeenItemsRequest([item.Id]));
+            Assert.AreEqual(HttpStatusCode.NoContent, seen.StatusCode);
+            Assert.AreEqual(stillNew, (await InventoryAsync(alice)).Owned!.Single().New);
+        }
+    }
+
+    [TestMethod]
+    public async Task Achievements_ListProgressAndGoals()
+    {
+        using var factory = new CosmeticArchiveAppFactory();
+        var alice = await RegisterAsync(factory, "alice");
+        var bob = await RegisterAsync(factory, "bobby");
+        await ReportAsync(factory, "a", alice.Id, bob.Id, eligible: false, winnerKills: 60);
+
+        async Task<Dictionary<string, AchievementEntry>> Read(Player player) => (await player.Client.GetFromJsonAsync(
+            "/inventory/achievements",
+            InventoryJsonContext.Default.AchievementsResponse
+        ))!.Entries.ToDictionary(entry => entry.Item.Name);
+
+        var mine = await Read(alice);
+        Assert.IsTrue(mine["Cold Fire"].Owned);
+        Assert.AreEqual(50, mine["Cold Fire"].Progress);
+        Assert.AreEqual(60, mine["Toxic Fire"].Progress);
+        Assert.AreEqual(250, mine["Toxic Fire"].Threshold);
+        Assert.AreEqual("Cars wasted: 250", mine["Toxic Fire"].Goal);
+        Assert.IsFalse(mine["Toxic Fire"].Owned);
+        Assert.AreEqual(0, (await Read(bob))["Toxic Fire"].Progress);
+
+        using var anonymous = factory.CreateClient();
+        Assert.AreEqual(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/inventory/achievements")).StatusCode);
     }
 
     [TestMethod]

@@ -23,24 +23,6 @@ public sealed record CosmeticFormOptions(
 {
     public const string ViewDataKey = "CosmeticOptions";
 
-    private static readonly (string Key, string Label)[] Totals =
-    [
-        ("games", "Matches played"), ("wins", "Matches won"),
-        ("races", "Races played"), ("race_wins", "Races won"),
-        ("wasting_games", "Wasting matches"), ("wasting_wins", "Wasting matches won"),
-        ("both_games", "Racing + wasting matches"), ("both_wins_racer", "Racing + wasting won by racing"),
-        ("both_wins_waster", "Racing + wasting won by wasting"),
-        ("outnumbered_waster_wins", "Outnumbered wasting wins"),
-        ("kills", "Cars wasted"), ("deaths", "Times wasted"), ("checkpoints", "Checkpoints passed")
-    ];
-
-    // Per car and per stage keys exist once someone has played them.
-    private static readonly (string Prefix, string Label)[] Targeted =
-    [
-        ("wastes:car:", "Cars wasted using"), ("checkpoints:car:", "Checkpoints using"),
-        ("stage_played:", "Matches on"), ("stage_wins:", "Wins on")
-    ];
-
     public static async Task<CosmeticFormOptions> LoadAsync(ArchiveDbContext db, ArchiveOptions options, CancellationToken ct)
     {
         var values = new List<FormOption>();
@@ -66,7 +48,7 @@ public sealed record CosmeticFormOptions(
         );
         values.AddRange(BundledSkins());
 
-        var stats = Totals.Select(t => new FormOption("Totals", t.Key, t.Label)).ToList();
+        var stats = AchievementStats.Totals.Select(t => new FormOption("Totals", t.Key, t.Label)).ToList();
         var keys = await db.UserStats.AsNoTracking()
             .Where(s => s.Key.StartsWith("wastes:car:")
                         || s.Key.StartsWith("checkpoints:car:")
@@ -78,7 +60,7 @@ public sealed record CosmeticFormOptions(
             .OrderBy(k => k)
             .ToListAsync(ct);
 
-        foreach (var (prefix, label) in Targeted)
+        foreach (var (prefix, label) in AchievementStats.Targeted)
             stats.AddRange(
                 keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal))
                     .Select(k => new FormOption(label, k, $"{label} {k[prefix.Length..]}"))

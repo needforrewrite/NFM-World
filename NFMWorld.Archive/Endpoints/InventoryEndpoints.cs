@@ -12,6 +12,8 @@ public static class InventoryEndpoints
     {
         var inventory = app.MapGroup("/inventory").RequireCors(CorsPolicies.CrossOrigin);
         inventory.MapGet("", GetAsync);
+        inventory.MapPost("/seen", SeenAsync);
+        inventory.MapGet("/achievements", AchievementsAsync);
         inventory.MapGet("/shop", ShopAsync);
         inventory.MapPost("/shop/{itemId:int}/buy", BuyAsync);
         inventory.MapGet("/account/{accountId:int}", EntitlementsAsync);
@@ -27,6 +29,39 @@ public static class InventoryEndpoints
         return Results.Json(
             await CosmeticInventory.ResponseAsync(db, user.Id, ct),
             InventoryJsonContext.Default.InventoryResponse
+        );
+    }
+
+    private static async Task<IResult> SeenAsync(
+        SeenItemsRequest request,
+        HttpContext http,
+        ArchiveDbContext db,
+        CancellationToken ct
+    )
+    {
+        if (await BearerAccountAsync(http, db, ct) is not { } user)
+            return Results.Unauthorized();
+
+        // More ids than anyone owns is not a real client.
+        if (request.Ids is not { Length: <= 5_000 } ids)
+            return Results.BadRequest();
+
+        await db.InventoryItems.Where(e => e.UserId == user.Id && ids.Contains(e.ItemId))
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.Seen, true), ct);
+
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> AchievementsAsync(HttpContext http, ArchiveDbContext db, CancellationToken ct)
+    {
+        if (await BearerAccountAsync(http, db, ct) is not { } user)
+            return Results.Unauthorized();
+
+        http.Response.Headers.CacheControl = "private, no-store";
+
+        return Results.Json(
+            await CosmeticInventory.AchievementsAsync(db, user.Id, ct),
+            InventoryJsonContext.Default.AchievementsResponse
         );
     }
 
@@ -68,7 +103,7 @@ public static class InventoryEndpoints
 
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
-            if (!await CosmeticInventory.GrantAsync(db, user.Id, item.Id, CosmeticSource.Drop, ct))
+            if (!await CosmeticInventory.GrantAsync(db, user.Id, item.Id, CosmeticSource.Drop, ct, seen: true))
                 return Results.Conflict(new { error = "You already own this item." });
 
             var price = CosmeticInventory.Price(item.Rarity);

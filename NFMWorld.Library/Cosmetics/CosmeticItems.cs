@@ -51,8 +51,20 @@ public sealed record InventoryResponse(
     CosmeticItem[] Items,
     int MadnessPoints,
     bool Supporter,
-    string SupporterCode
+    string SupporterCode,
+    OwnedItemInfo[]? Owned = null
 );
+
+/// <summary>How an owned item was obtained, and whether its owner has yet to see it.</summary>
+public sealed record OwnedItemInfo(int Id, string From, bool New);
+
+/// <summary>Body of <c>POST /inventory/seen</c>.</summary>
+public sealed record SeenItemsRequest(int[] Ids);
+
+public sealed record AchievementEntry(CosmeticItem Item, string Goal, long Progress, long Threshold, bool Owned);
+
+/// <summary><c>GET /inventory/achievements</c>.</summary>
+public sealed record AchievementsResponse(AchievementEntry[] Entries);
 
 public sealed record ShopEntry(CosmeticItem Item, int Price, bool Owned);
 
@@ -69,6 +81,8 @@ public sealed record EntitlementsResponse(CosmeticItem[] Items);
 )]
 [JsonSerializable(typeof(InventoryResponse))]
 [JsonSerializable(typeof(ShopResponse))]
+[JsonSerializable(typeof(SeenItemsRequest))]
+[JsonSerializable(typeof(AchievementsResponse))]
 [JsonSerializable(typeof(EntitlementsResponse))]
 public partial class InventoryJsonContext : JsonSerializerContext;
 

@@ -778,6 +778,11 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         if (sessions.Any(session => session.State == SessionState.Finished))
             Lobby.NowUnixMs.Value = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
+        // Also covers a race this player left before it ended.
+        foreach (var session in sessions)
+            if (session.State == SessionState.Finished && session.IsMember && _rewardedSessions.Add(session.Id))
+                _ = Accounts.CosmeticInventory.CheckAfterRaceAsync(GameSparker.AccountManager);
+
         Lobby.MaxPlayers.Value = Math.Clamp(Lobby.MaxPlayers.Value, 2, MatchGameplayInfo.MaxPlayers);
         Lobby.BotCount.Value = Math.Clamp(
             Lobby.BotCount.Value,
@@ -785,6 +790,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             Lobby.MaxPlayers.Value - 1
         );
     }
+
+    private readonly HashSet<uint> _rewardedSessions = [];
 
     private bool IsMember(S2C_LobbyState.GameSession session)
         => session.Players.Values.Contains(_player.Id);

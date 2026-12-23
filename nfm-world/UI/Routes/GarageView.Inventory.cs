@@ -150,6 +150,8 @@ public static partial class GarageView
                             ),
                             InventoryNote(
                                 () => state.InventoryTab.Value == GarageInventoryTab.Shop ? ""
+                                    : state.InventoryTab.Value == GarageInventoryTab.Achievements
+                                        ? "Online races against other players count towards achievements."
                                     : (Tiles().Length == 0 ? "Nothing here yet. " : "")
                                       + "Items drop from online races, and come from achievements, events, the shop "
                                       + "and supporting the game.",
@@ -188,9 +190,7 @@ public static partial class GarageView
                             style: () => Sx.TextStyles(fontSize: 11, foregroundColor: MenuDim),
                             text: () => Shown() is { } tile
                                 ? Describe(tile.Item!)
-                                  + (state.InventoryTab.Value == GarageInventoryTab.Shop ? ""
-                                      : tile.Unusable ? "  ·  not for this car"
-                                      : tile.Selected ? "  ·  click to take off" : "  ·  click to wear")
+                                  + (tile.Hint.Length > 0 ? "  ·  " + tile.Hint : "")
                                 : ""
                         )
                     ]
@@ -218,7 +218,7 @@ public static partial class GarageView
                         maxHeight: 26.Percent()
                     )
                 ),
-                Hint("Tab category · Arrows move · Enter wear or adjust · Esc back")
+                Hint("Tab category · Arrows move · Double-click or Enter wear · Esc back")
             ]
         );
     }
@@ -279,19 +279,20 @@ public static partial class GarageView
                 paddingLeft: 5,
                 paddingRight: 5,
                 overflow: Overflow.Hidden,
-                opacity: tile.Unusable ? 0.45f : 1,
+                opacity: tile.Unusable ? 0.45f : tile.Progress < 1 ? 0.7f : 1,
                 borderTop: 1,
                 borderBottom: 1,
                 borderLeft: 1,
                 borderRight: 1,
-                borderColor: active() || tile.Selected ? RowBorderActive : new Color(rarity.R, rarity.G, rarity.B, (byte)110),
+                borderColor: active() ? Color.White : tile.Selected ? RowBorderActive : new Color(
+                    rarity.R,
+                    rarity.G,
+                    rarity.B,
+                    (byte)110
+                ),
                 backgroundColor: tile.Selected ? Theme.MenuHighlight : Tint(active() ? 0.3f : 0.14f)
             ),
-            onmousedown: _ =>
-            {
-                actions.SetCosmeticCursor?.Invoke(index);
-                tile.Activate?.Invoke();
-            },
+            onmousedown: _ => actions.ClickTile?.Invoke(index),
             onmouseenter: _ =>
             {
                 hovered.Value = true;
@@ -327,7 +328,7 @@ public static partial class GarageView
                 tile.Value.Length == 0
                     ? null
                 : Sx.Text(
-                    style: () => Sx.TextStyles(
+                    style: () => Sx.WrappingText(
                         fontSize: 11,
                         fontStyle: FontStyle.Bold,
                         horizontalAlignment: TextHorizontalAlignment.Center,
@@ -343,8 +344,38 @@ public static partial class GarageView
                         right: 0,
                         bottom: 0,
                         height: 4,
-                        backgroundColor: rarity,
+                        backgroundColor: new Color(7, 14, 28, 200),
                         pointerEvents: false
+                    ),
+                    children: Sx.View(
+                        style: () => Sx.Styles(
+                            width: (tile.Progress * 100).Percent(),
+                            height: 100.Percent(),
+                            backgroundColor: rarity
+                        )
+                    )
+                ),
+                !tile.New
+                    ? null
+                : Sx.View(
+                    name: () => "Garage new " + tile.Id,
+                    style: () => Sx.Styles(
+                        position: Position.Absolute,
+                        top: 4,
+                        left: 4,
+                        paddingLeft: 5,
+                        paddingRight: 5,
+                        borderRadius: 4,
+                        backgroundColor: Theme.Warning,
+                        pointerEvents: false
+                    ),
+                    children: Sx.Text(
+                        style: () => Sx.TextStyles(
+                            fontSize: 10,
+                            fontStyle: FontStyle.Bold,
+                            foregroundColor: new Color(20, 34, 66)
+                        ),
+                        text: () => "NEW"
                     )
                 ),
                 !tile.Selected

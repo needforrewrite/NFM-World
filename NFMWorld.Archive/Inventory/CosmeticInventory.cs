@@ -28,11 +28,12 @@ public static class CosmeticInventory
         int userId,
         int itemId,
         CosmeticSource source,
-        CancellationToken ct
+        CancellationToken ct,
+        bool seen = false
     ) => await db.Database.ExecuteSqlAsync(
         $"""
-         INSERT INTO "InventoryItems" ("UserId", "ItemId", "Source", "GrantedAt")
-         VALUES ({userId}, {itemId}, {source.ToString()}, {DateTimeOffset.UtcNow})
+         INSERT INTO "InventoryItems" ("UserId", "ItemId", "Source", "GrantedAt", "Seen")
+         VALUES ({userId}, {itemId}, {source.ToString()}, {DateTimeOffset.UtcNow}, {seen})
          ON CONFLICT ("UserId", "ItemId") DO NOTHING
          """,
         ct
@@ -66,8 +67,8 @@ public static class CosmeticInventory
 
         return db.Database.ExecuteSqlAsync(
             $"""
-             INSERT INTO "InventoryItems" ("UserId", "ItemId", "Source", "GrantedAt")
-             SELECT {userId}, "Id", {source}, {DateTimeOffset.UtcNow} FROM "CosmeticItems"
+             INSERT INTO "InventoryItems" ("UserId", "ItemId", "Source", "GrantedAt", "Seen")
+             SELECT {userId}, "Id", {source}, {DateTimeOffset.UtcNow}, 0 FROM "CosmeticItems"
              WHERE "Source" = {source} AND "Enabled"
              ON CONFLICT ("UserId", "ItemId") DO NOTHING
              """,
@@ -84,28 +85,72 @@ public static class CosmeticInventory
     }
 
     public static async Task<CosmeticItem[]> OwnedAsync(ArchiveDbContext db, int userId, CancellationToken ct)
+        => (await EntriesAsync(db, userId, ct)).Select(entry => entry.Item.ToItem()).ToArray();
+
+    private static async Task<List<InventoryEntry>> EntriesAsync(ArchiveDbContext db, int userId, CancellationToken ct)
     {
         if (await db.CosmeticAccounts.AnyAsync(a => a.UserId == userId && a.Supporter, ct))
             await SyncSupporterAsync(db, userId, ct);
 
-        var owned = await db.InventoryItems.AsNoTracking()
+        return await db.InventoryItems.AsNoTracking()
+            .Include(e => e.Item)
             .Where(e => e.UserId == userId)
             .OrderBy(e => e.ItemId)
-            .Select(e => e.Item)
+            .ToListAsync(ct);
+    }
+
+    private static string From(InventoryEntry entry) => entry.Source switch
+    {
+        CosmeticSource.Achievement =>
+            $"Achievement ({AchievementStats.Goal(entry.Item.AchievementStat, entry.Item.AchievementThreshold)})",
+        CosmeticSource.Campaign => "Campaign reward",
+        CosmeticSource.Donator => "Supporter item",
+        CosmeticSource.Event => "Event drop",
+        CosmeticSource.AdminGrant => "Gift from the staff",
+        CosmeticSource.Dev => "Raced with a developer",
+        _ => "Race drop"
+    };
+
+    public static async Task<AchievementsResponse> AchievementsAsync(ArchiveDbContext db, int userId, CancellationToken ct)
+    {
+        var rows = await db.CosmeticItems.AsNoTracking()
+            .Where(i => i.Enabled && i.Source == CosmeticSource.Achievement)
+            .OrderBy(i => i.Id)
+            .Select(i => new
+                {
+                    Item = i,
+                    Progress = db.UserStats.Where(s => s.UserId == userId && s.Key == i.AchievementStat)
+                        .Select(s => s.Value).FirstOrDefault(),
+                    Owned = db.InventoryItems.Any(e => e.UserId == userId && e.ItemId == i.Id)
+                }
+            )
             .ToListAsync(ct);
 
-        return owned.Select(item => item.ToItem()).ToArray();
+        return new AchievementsResponse(
+            [
+                .. rows.Select(row => new AchievementEntry(
+                        row.Item.ToItem(),
+                        AchievementStats.Goal(row.Item.AchievementStat, row.Item.AchievementThreshold),
+                        Math.Min(row.Progress, row.Item.AchievementThreshold),
+                        row.Item.AchievementThreshold,
+                        row.Owned
+                    )
+                )
+            ]
+        );
     }
 
     public static async Task<InventoryResponse> ResponseAsync(ArchiveDbContext db, int userId, CancellationToken ct)
     {
         var account = await AccountAsync(db, userId, ct);
+        var entries = await EntriesAsync(db, userId, ct);
 
         return new InventoryResponse(
-            await OwnedAsync(db, userId, ct),
+            [.. entries.Select(entry => entry.Item.ToItem())],
             account.MadnessPoints,
             account.Supporter,
-            account.SupporterCode
+            account.SupporterCode,
+            [.. entries.Select(entry => new OwnedItemInfo(entry.ItemId, From(entry), !entry.Seen))]
         );
     }
 }

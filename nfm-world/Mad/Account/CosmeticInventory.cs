@@ -82,9 +82,11 @@ internal static class CosmeticInventory
             if (json == _json)
                 return null;
 
+            var previous = Current;
             Current = inventory;
             Write(json);
             Changed?.Invoke();
+            Announce(previous, inventory);
 
             return null;
         }
@@ -95,6 +97,77 @@ internal static class CosmeticInventory
 
             return ex.Message;
         }
+    }
+
+    public static bool IsNew(int itemId)
+        => Current?.Owned is { } owned && Array.Exists(owned, item => item.New && item.Id == itemId);
+
+    /// <summary>Clears the NEW marks here and on the archive. A failed request brings them back later.</summary>
+    public static async Task MarkAllSeenAsync(AccountManager account)
+    {
+        if (Current is not { Owned: { } owned } inventory || !account.LoggedIn)
+            return;
+
+        var ids = owned.Where(item => item.New).Select(item => item.Id).ToArray();
+
+        if (ids.Length == 0)
+            return;
+
+        Current = inventory with { Owned = Array.ConvertAll(owned, item => item with { New = false }) };
+        Write(JsonSerializer.Serialize(Current, InventoryJsonContext.Default.InventoryResponse));
+
+        try
+        {
+            await account.MarkItemsSeenAsync(ids, CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or OperationCanceledException)
+        {
+            Logging.Warning($"Could not mark items as seen: {ex.Message}");
+        }
+    }
+
+    private static bool _checking;
+
+    /// <summary>
+    /// Looks for rewards of a race that just ended. The lobby reports it to the archive around the same
+    /// time, so a second look follows.
+    /// </summary>
+    public static async Task CheckAfterRaceAsync(AccountManager account)
+    {
+        if (_checking || !account.LoggedIn)
+            return;
+
+        _checking = true;
+
+        try
+        {
+            foreach (var seconds in new[] { 4, 11 })
+            {
+                await Task.Delay(TimeSpan.FromSeconds(seconds));
+                await LoadingWork.NextFrame;
+                await RefreshAsync(account);
+            }
+        }
+        finally
+        {
+            _checking = false;
+        }
+    }
+
+    private static readonly object NoticeOwner = new();
+
+    private static void Announce(InventoryResponse? previous, InventoryResponse current)
+    {
+        if (GameSparker.UiRenderer?.Notifications is not { } notifications)
+            return;
+
+        foreach (var (title, message, item) in InventoryRewards.Between(previous, current))
+            notifications.Show(
+                NoticeOwner,
+                title,
+                message,
+                accent: item is null ? null : UI.Routes.GarageView.RarityColor(item.Rarity)
+            );
     }
 
     private static async Task NotifyAsync()

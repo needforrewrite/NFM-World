@@ -16,7 +16,7 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223120000_CosmeticInventory";
+    public override string LastMigrationId => "20261224120000_InventorySeen";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -100,6 +100,7 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("UserId").HasColumnType("INTEGER");
                 b.Property<int>("ItemId").HasColumnType("INTEGER");
                 b.Property<DateTimeOffset>("GrantedAt").HasColumnType("TEXT");
+                b.Property<bool>("Seen").HasColumnType("INTEGER");
                 b.Property<string>("Source").IsRequired().HasColumnType("TEXT");
 
                 b.HasKey("UserId", "ItemId");

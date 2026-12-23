@@ -29,7 +29,8 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
         string message,
         string? key,
         long? expiresAtUnixMs,
-        NotificationAction? action)
+        NotificationAction? action,
+        Color? accent)
     {
         public object Owner { get; } = owner;
         public string Title { get; } = title;
@@ -37,6 +38,7 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
         public string? Key { get; } = key;
         public long? ExpiresAtUnixMs { get; } = expiresAtUnixMs;
         public NotificationAction? Action { get; } = action;
+        public Color? Accent { get; } = accent;
         public long ShownAt { get; set; }
         public long? FadeStartedAt { get; set; }
         public Signal<float> Flash { get; } = new(1f);
@@ -49,13 +51,14 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
         string message,
         string? key = null,
         long? expiresAtUnixMs = null,
-        NotificationAction? action = null
+        NotificationAction? action = null,
+        Color? accent = null
     )
     {
         if (expiresAtUnixMs <= _clock.GetUtcNow().ToUnixTimeMilliseconds())
             return;
 
-        var notice = new Notification(owner, title, message, key, expiresAtUnixMs, action);
+        var notice = new Notification(owner, title, message, key, expiresAtUnixMs, action, accent);
 
         if (key is not null)
         {
@@ -208,7 +211,7 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
                 borderRight: 1,
                 borderBottom: 1,
                 borderLeft: 1,
-                borderColor: Color.Lerp(Theme.MenuBorder, Color.White, notice.Flash.Value)
+                borderColor: Color.Lerp(notice.Accent ?? Theme.MenuBorder, Color.White, notice.Flash.Value)
             ),
             onmousedown: e => e.StopPropagation(),
             children:
@@ -217,7 +220,7 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
                     style: () => Sx.TextStyles(
                         fontSize: 14,
                         fontStyle: FontStyle.Bold,
-                        foregroundColor: notice.Flash.Value > 0.45f ? CardFill : Theme.MenuBlue
+                        foregroundColor: notice.Flash.Value > 0.45f ? CardFill : notice.Accent ?? Theme.MenuBlue
                     ),
                     text: () => notice.Title
                 ),

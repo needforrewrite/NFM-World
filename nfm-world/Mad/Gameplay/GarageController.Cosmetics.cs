@@ -35,6 +35,11 @@ internal sealed partial class GarageController
     private ShopEntry[] _shop = [];
     private int? _confirmBuy;
     private bool _buying;
+    private AchievementEntry[] _achievements = [];
+
+    private const long DoubleClickMs = 500;
+    private (string? Id, long At) _lastClick;
+    private long _confirmAt;
 
     /// <summary>The item last picked per control, which tells apart items that look the same.</summary>
     private readonly Dictionary<string, int> _picked = new();
@@ -130,6 +135,56 @@ internal sealed partial class GarageController
             UiState.Garage.InventoryStatus.Value = $"Could not refresh your inventory: {error}";
     }
 
+    /// <summary>Everything new has been on screen, so it stops being marked.</summary>
+    private static void LeaveInventory()
+    {
+        if (UiState.Garage.Page.Value == GaragePage.Inventory)
+            _ = CosmeticInventory.MarkAllSeenAsync(GameSparker.AccountManager);
+    }
+
+    /// <summary>One click selects a tile, a second wears it, takes it off or asks to buy it.</summary>
+    private void ClickTile(int index)
+    {
+        var state = UiState.Garage;
+        var controls = state.SectionControls.Value;
+
+        if (index < 0 || index >= controls.Count || controls[index] is not { Item: { } item } tile)
+            return;
+
+        state.CustomizeTabsFocused.Value = false;
+        state.ActiveColorSlot.Value = index;
+        var now = System.Environment.TickCount64;
+        var tab = state.InventoryTab.Value;
+
+        if (tab == GarageInventoryTab.Shop && _confirmBuy == item.Id)
+        {
+            // The rest of a hasty triple click must not buy anything.
+            if (now - _confirmAt > DoubleClickMs)
+                tile.Activate?.Invoke();
+
+            return;
+        }
+
+        // Tiles are rebuilt between clicks, so the pair is matched by id.
+        if (_lastClick.Id == tile.Id && now - _lastClick.At <= DoubleClickMs)
+        {
+            _lastClick = default;
+            tile.Activate?.Invoke();
+
+            return;
+        }
+
+        _lastClick = (tile.Id, now);
+
+        if (tile.Unusable)
+            tile.Activate?.Invoke();
+        else if (tab == GarageInventoryTab.All && _optionsFor != CategoryOf(item.Kind))
+        {
+            _optionsFor = CategoryOf(item.Kind);
+            Rebuild(tile.Id);
+        }
+    }
+
     private void OnInventoryChanged()
     {
         PushInventorySummary();
@@ -198,6 +253,8 @@ internal sealed partial class GarageController
             _ = PrefetchWheelsAsync(CosmeticInventory.Items);
         else if (tab == GarageInventoryTab.Shop)
             _ = LoadShopAsync();
+        else if (tab == GarageInventoryTab.Achievements)
+            _ = LoadAchievementsAsync();
     }
 
     private void MoveInventoryTab(int delta)
@@ -322,6 +379,8 @@ internal sealed partial class GarageController
 
             if (tab == GarageInventoryTab.Shop)
                 AddShopControls(options);
+            else if (tab == GarageInventoryTab.Achievements)
+                AddAchievementTiles();
             else if (_backendCar is { } car && CurrentIdentity() is { Length: > 0 } id)
             {
                 for (var category = GarageInventoryTab.Paint; category <= GarageInventoryTab.Wheels; category++)
@@ -403,6 +462,7 @@ internal sealed partial class GarageController
             _tiles.Add(new GarageControl
             {
                 Kind = GarageControlKind.Tile, Id = $"Item {item.Id}", Label = item.Name, Item = item, Unusable = true,
+                New = CosmeticInventory.IsNew(item.Id), Hint = "not for this car",
                 Activate = () => UiState.Garage.InventoryStatus.Value = reason
             });
         }
@@ -550,7 +610,8 @@ internal sealed partial class GarageController
         string group,
         List<Option> options,
         int current,
-        Action? applied = null
+        Action? applied = null,
+        int[]? perSlot = null
     )
     {
         var key = PickKey(id, group);
@@ -576,15 +637,26 @@ internal sealed partial class GarageController
                 Rebuild(tileId);
             }
 
+            // A finish belongs to one paint slot, so the tile names the slots wearing it.
+            var slots = perSlot is { Length: > 1 } ? UiState.Garage.ColorSlots.Value : [];
+            var on = slots.Where((_, slot) => perSlot![slot] == i).Select(slot => slot.Name).ToArray();
+            var target = slots.Count > 0 ? (worn ? " from " : " on ") + slots[_finishSlot].Name : "";
+
             _tiles.Add(new GarageControl
             {
-                Kind = GarageControlKind.Tile, Id = tileId, Label = item.Name, Item = item, Selected = worn,
+                Kind = GarageControlKind.Tile, Id = tileId, Label = item.Name, Item = item,
+                Selected = worn || on.Length > 0,
+                Value = on.Length > 0 && on.Length == slots.Count ? "All slots" : string.Join(", ", on),
+                New = CosmeticInventory.IsNew(item.Id),
+                Hint = (worn ? "double-click to take off" : "double-click to wear") + target,
                 Activate = Activate
             });
         }
     }
 
-    private string PickKey(string id, string controlId) => $"{id}/{_finishSlot}/{controlId}";
+    private string PickKey(string id, string controlId) => PickKey(id, controlId, _finishSlot);
+
+    private static string PickKey(string id, string controlId, int slot) => $"{id}/{slot}/{controlId}";
 
     /// <summary>Colour sliders, unless the worn item locks this colour.</summary>
     private static void ItemColor(
@@ -611,8 +683,16 @@ internal sealed partial class GarageController
 
         _finishSlot = Math.Clamp(_finishSlot, 0, slots.Count - 1);
         var slot = slots[_finishSlot].Slot;
-        var finish = (car.Cosmetics.Finishes is { } finishes && slot < finishes.Length ? finishes[slot] : null)
-                     ?? new CarFinish();
+
+        CarFinish FinishOf(int index) => (car.Cosmetics.Finishes is { } finishes && slots[index].Slot < finishes.Length
+            ? finishes[slots[index].Slot] : null)
+                                         ?? new CarFinish();
+
+        var finish = FinishOf(_finishSlot);
+
+        // The option each paint slot is wearing.
+        int[] PerSlot(Func<CarFinish, int, int> worn)
+            => [.. Enumerable.Range(0, slots.Count).Select(index => worn(FinishOf(index), index))];
 
         void Change(CarCosmetics cosmetics, Action<CarFinish> change)
         {
@@ -646,15 +726,10 @@ internal sealed partial class GarageController
         foreach (var item in Owned(CosmeticKind.Coat))
             if (item.Value == nameof(PaintCoat.Flake))
                 coats.Add(Set(item, f => f.Coat = PaintCoat.Flake));
-        AddTiles(
-            car,
-            id,
-            "Finish coat",
-            coats,
-            finish.Coat == PaintCoat.Flake
-                ? Worn(PickKey(id, "Finish coat"), coats, item => item.Value == nameof(PaintCoat.Flake))
-                : (int)finish.Coat
-        );
+        var coatOn = PerSlot((f, index) => f.Coat == PaintCoat.Flake
+            ? Worn(PickKey(id, "Finish coat", index), coats, item => item.Value == nameof(PaintCoat.Flake))
+            : (int)f.Coat);
+        AddTiles(car, id, "Finish coat", coats, coatOn[_finishSlot], perSlot: coatOn);
 
         var stops = new List<Option> { Set(null, f => (f.Middle, f.Start) = (null, null)) };
         foreach (var item in Owned(CosmeticKind.ThreeStopGradient))
@@ -672,10 +747,11 @@ internal sealed partial class GarageController
                     }
                 )
             );
-        var worn = finish.Shape == FinishShape.Solid || finish.Middle is null
+        var stopsOn = PerSlot((f, index) => f.Shape == FinishShape.Solid || f.Middle is null
             ? 0
-            : Worn(PickKey(id, "Finish stops"), stops, _ => true, finish.Middle, finish.End, finish.Start);
-        AddTiles(car, id, "Finish stops", stops, worn);
+            : Worn(PickKey(id, "Finish stops", index), stops, _ => true, f.Middle, f.End, f.Start));
+        var worn = stopsOn[_finishSlot];
+        AddTiles(car, id, "Finish stops", stops, worn, perSlot: stopsOn);
 
         controls.Add(
             Choice(
@@ -748,15 +824,17 @@ internal sealed partial class GarageController
                         }
                     )
                 );
-        var current = finish.Pattern == FinishPattern.None
+        var patternOn = PerSlot((f, index) => f.Pattern == FinishPattern.None
             ? 0
             : Worn(
-                PickKey(id, "Finish pattern"),
+                PickKey(id, "Finish pattern", index),
                 patterns,
-                item => item.Value == finish.Pattern.ToString(),
-                finish.PatternColor
-            );
-        AddTiles(car, id, "Finish pattern", patterns, current);
+                item => item.Value == f.Pattern.ToString(),
+                f.PatternColor
+            )
+        );
+        var current = patternOn[_finishSlot];
+        AddTiles(car, id, "Finish pattern", patterns, current, perSlot: patternOn);
 
         if (finish.Pattern != FinishPattern.None)
         {
@@ -1176,6 +1254,8 @@ internal sealed partial class GarageController
             _tiles.Add(new GarageControl
             {
                 Kind = GarageControlKind.Tile, Id = tileId, Label = item.Name, Item = item, Selected = worn,
+                New = CosmeticInventory.IsNew(item.Id),
+                Hint = worn ? "double-click to take off" : "double-click to wear",
                 Activate = () => _ = SelectWheelAsync(worn ? null : item.Value, tileId)
             });
         }
@@ -1236,6 +1316,51 @@ internal sealed partial class GarageController
             Rebuild(controlId);
     }
 
+    // ── Achievements ──────────────────────────────────────────────────
+
+    private void AddAchievementTiles()
+    {
+        foreach (var entry in _achievements)
+            _tiles.Add(new GarageControl
+            {
+                Kind = GarageControlKind.Tile, Id = "Achievement " + entry.Item.Id, Label = entry.Item.Name,
+                Item = entry.Item, Selected = entry.Owned, New = CosmeticInventory.IsNew(entry.Item.Id),
+                Value = entry.Owned ? "EARNED" : $"{entry.Progress} / {entry.Threshold}",
+                Progress = entry.Owned ? 1 : (float)entry.Progress / Math.Max(1, entry.Threshold),
+                Hint = entry.Goal
+            });
+    }
+
+    private async Task LoadAchievementsAsync()
+    {
+        if (!GameSparker.AccountManager.LoggedIn)
+            return;
+
+        var status = _achievements.Length == 0 ? "Loading achievements..." : "";
+        UiState.Garage.InventoryStatus.Value = status;
+
+        try
+        {
+            var response = await GameSparker.AccountManager.GetAchievementsAsync(CancellationToken.None);
+            await LoadingWork.NextFrame;
+            _achievements = response.Entries;
+            status = response.Entries.Length == 0 ? "There are no achievements yet." : "";
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or OperationCanceledException
+                                       or System.Text.Json.JsonException)
+        {
+            await LoadingWork.NextFrame;
+            status = $"Could not load achievements: {ex.Message}";
+        }
+
+        if (UiState.Garage.Page.Value != GaragePage.Inventory
+            || UiState.Garage.InventoryTab.Value != GarageInventoryTab.Achievements)
+            return;
+
+        UiState.Garage.InventoryStatus.Value = status;
+        RefreshList();
+    }
+
     // ── Shop ──────────────────────────────────────────────────────────
 
     private void AddShopControls(List<GarageControl> controls)
@@ -1262,6 +1387,7 @@ internal sealed partial class GarageController
             {
                 Kind = GarageControlKind.Tile, Id = controlId, Label = item.Name, Item = item, Selected = entry.Owned,
                 Value = entry.Owned ? "OWNED" : _confirmBuy == item.Id ? "BUY?" : $"{entry.Price} MP",
+                Hint = entry.Owned ? "owned" : _confirmBuy == item.Id ? "click to buy" : "double-click to buy",
                 Activate = () => _ = BuyAsync(entry, controlId)
             });
         }
@@ -1318,7 +1444,8 @@ internal sealed partial class GarageController
         if (_confirmBuy != entry.Item.Id)
         {
             _confirmBuy = entry.Item.Id;
-            status.Value = $"Activate again to buy {entry.Item.Name} for {entry.Price} MP.";
+            _confirmAt = System.Environment.TickCount64;
+            status.Value = $"Click or press Enter to buy {entry.Item.Name} for {entry.Price} MP.";
             Rebuild(controlId);
 
             return;

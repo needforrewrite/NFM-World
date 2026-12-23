@@ -53,6 +53,9 @@ public sealed class InventoryEntry
     public CosmeticDefinition Item { get; set; } = null!;
     public CosmeticSource Source { get; set; }
     public DateTimeOffset GrantedAt { get; set; }
+
+    /// <summary>The owner has opened their inventory since getting it.</summary>
+    public bool Seen { get; set; }
 }
 
 /// <summary>A user's points balance and supporter state.</summary>

@@ -353,6 +353,13 @@ public partial class WorldGame
                         var held = secondary ? MouseButtons.Secondary : MouseButtons.Primary;
                         ui.HandleMousePressed((int)point.X, (int)point.Y, pressed, held, false, false, false);
                         ui.HandleMouseReleased((int)point.X, (int)point.Y, pressed, MouseButtons.None, false, false, false);
+
+                        if (step.TryGetProperty("double", out var twice) && twice.GetBoolean())
+                        {
+                            Render();
+                            ui.HandleMousePressed((int)point.X, (int)point.Y, pressed, held, false, false, false);
+                            ui.HandleMouseReleased((int)point.X, (int)point.Y, pressed, MouseButtons.None, false, false, false);
+                        }
                     }
 
                     break;
@@ -592,12 +599,32 @@ public partial class WorldGame
                 new(13, "Another Car's Skin", CosmeticKind.Skin, "nfmm/formula7|Fixture", [], false, ItemRarity.Rare)
             ];
             typeof(NFMWorld.Accounts.CosmeticInventory).GetProperty("Current")!
-                .SetValue(null, new InventoryResponse(items, 340, false, ""));
+                .SetValue(
+                    null,
+                    new InventoryResponse(items, 340, false, "", [new OwnedItemInfo(9, "Achievement (Cars wasted: 50)", true)])
+                );
             CarCosmeticsStore.Set(car, new CarCosmetics());
 
             var backendCar = new NFMWorldLibrary.Backend.BackendCar(BackendGameSparker.GetCar(car).Rad!, 0, 0, 0, true);
             _garage = new GarageController([backendCar], backendCar);
+            typeof(GarageController)
+                .GetField("_achievements", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .SetValue(
+                    _garage,
+                    new AchievementEntry[]
+                    {
+                        new(items[8], "Cars wasted: 50", 50, 50, true),
+                        new(items[9], "Cars wasted: 250", 96, 250, false),
+                        new(items[10], "Checkpoints passed: 500", 410, 500, false)
+                    }
+                );
             _garage.Enter();
+            GameSparker.UiRenderer?.Notifications.Show(
+                this,
+                "New item: Cold Fire",
+                "Achievement (Cars wasted: 50)",
+                accent: GarageView.RarityColor(ItemRarity.Uncommon)
+            );
         }
 
         public override Node BuildUi() => _garage.BuildUi();
@@ -803,6 +830,7 @@ public partial class WorldGame
                     garage.CustomizeTabsFocused.Value = false;
                     garage.ActiveColorSlot.Value = index;
                 },
+                ClickTile: index => garage.ActiveColorSlot.Value = index,
                 SetColorChannel: (slot, channel, value) =>
                 garage.ColorSlots.Value
                     .FirstOrDefault(entry => entry.Slot == slot)

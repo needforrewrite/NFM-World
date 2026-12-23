@@ -14,6 +14,23 @@ public sealed partial class AccountManager
     internal Task<ShopResponse> GetShopAsync(CancellationToken ct)
         => SendInventoryAsync(HttpMethod.Get, "inventory/shop", InventoryJsonContext.Default.ShopResponse, ct);
 
+    internal Task<AchievementsResponse> GetAchievementsAsync(CancellationToken ct)
+        => SendInventoryAsync(
+            HttpMethod.Get,
+            "inventory/achievements",
+            InventoryJsonContext.Default.AchievementsResponse,
+            ct
+        );
+
+    internal async Task MarkItemsSeenAsync(int[] ids, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, "inventory/seen"));
+        request.Headers.Authorization = new("Bearer", ActiveAccount?.Token);
+        request.Content = JsonContent.Create(new SeenItemsRequest(ids), InventoryJsonContext.Default.SeenItemsRequest);
+        using var response = await _http.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+    }
+
     internal Task<InventoryResponse> BuyItemAsync(int itemId, CancellationToken ct)
         => SendInventoryAsync(
             HttpMethod.Post,

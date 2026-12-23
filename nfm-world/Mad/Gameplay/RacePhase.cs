@@ -301,6 +301,9 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             RaceResults = results;
             RaceState = RaceState.Finished;
 
+            if (_host is NetworkRaceHost)
+                _ = Accounts.CosmeticInventory.CheckAfterRaceAsync(GameSparker.AccountManager);
+
             if (_finishRequested)
             {
                 _finishRequested = false;
