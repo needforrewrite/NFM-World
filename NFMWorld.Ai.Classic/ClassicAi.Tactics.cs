@@ -1,6 +1,8 @@
 using FixedMathSharp;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.Gamemodes;
+using NFMWorldLibrary.Util;
 
 namespace NFMWorld.Ai.Classic;
 
@@ -16,6 +18,71 @@ public sealed partial class ClassicAi
         return others > 1 ? ((fix64)car.Placement * (fix64)6) / (fix64)(others - 1) : fix64.Zero;
     }
 
+    private struct RankEntry
+    {
+        public BackendCar? Car;
+        public bool Wasted;
+        public int Total;
+        public fix64 X, Z, Cx, Cz;
+        public int Placement;
+    }
+
+    private RankEntry[] _rank = [];
+    private ObservableUnlimitedArray<ClientSidePlayer>? _playersSource;
+    private ClientSidePlayer[] _playersCache = [];
+    private BackendStage? _checkpointStage;
+    private StageObject[] _checkpointCache = [];
+    private BackendStage? _fixHoopStage;
+    private StageObject[] _fixHoopCache = [];
+
+    private ClientSidePlayer[] CachedPlayers()
+    {
+        var players = gamemode.Players;
+        var count = players.Count;
+
+        if (!ReferenceEquals(_playersSource, players) || _playersCache.Length != count)
+        {
+            _playersSource = players;
+            _playersCache = new ClientSidePlayer[count];
+            for (var i = 0; i < count; i++)
+                _playersCache[i] = players[i];
+        }
+
+        return _playersCache;
+    }
+
+    private StageObject[] CachedCheckpoints(BackendStage stage)
+    {
+        var checkpoints = stage.Checkpoints;
+        var count = checkpoints.Count;
+
+        if (!ReferenceEquals(_checkpointStage, stage) || _checkpointCache.Length != count)
+        {
+            _checkpointStage = stage;
+            _checkpointCache = new StageObject[count];
+            for (var i = 0; i < count; i++)
+                _checkpointCache[i] = checkpoints[i];
+        }
+
+        return _checkpointCache;
+    }
+
+    private StageObject[] CachedFixHoops(BackendStage stage)
+    {
+        var hoops = stage.FixHoops;
+        var count = hoops.Count;
+
+        if (!ReferenceEquals(_fixHoopStage, stage) || _fixHoopCache.Length != count)
+        {
+            _fixHoopStage = stage;
+            _fixHoopCache = new StageObject[count];
+            for (var i = 0; i < count; i++)
+                _fixHoopCache[i] = hoops[i];
+        }
+
+        return _fixHoopCache;
+    }
+
     /// <summary>
     /// Ranks the drivers by checkpoints passed, then by distance to the next one.
     /// </summary>
@@ -25,25 +92,53 @@ public sealed partial class ClassicAi
     /// standings, which it has no business doing. Every bot writing the same permutation is
     /// harmless; every bot overwriting the race's order with its own view would not be.
     /// </remarks>
-    private void RankCars()
+    private void RankCars(ClientSidePlayer[] players, BackendStage stage)
     {
-        var stage = CurrentStage;
-        var nsp = stage.Checkpoints.Count;
+        var count = players.Length;
+        var checkpoints = CachedCheckpoints(stage);
+        var nsp = checkpoints.Length;
 
-        for (var i = 0; i < Players.Count; i++)
-        {
-            if (Players[i].Car is { } carA)
-                carA.Placement = 0;
-        }
+        if (_rank.Length < count)
+            _rank = new RankEntry[Math.Max(count, _rank.Length * 2)];
 
-        for (var i = 0; i < Players.Count; i++)
+        for (var i = 0; i < count; i++)
         {
-            if (Players[i].Car is not { } carA)
+            ref var entry = ref _rank[i];
+            entry = default;
+
+            if (players[i].Car is not { } car)
                 continue;
 
-            for (var j = i + 1; j < Players.Count; j++)
+            entry.Car = car;
+            entry.Wasted = car.Wasted;
+            entry.Total = car.TotalCheckpoint;
+
+            if (nsp == 0)
+                continue;
+
+            var next = car.CurrentCheckpoint;
+            if (next >= nsp)
+                next = 0;
+            var checkpoint = checkpoints[next];
+            entry.Cx = checkpoint.Position.X;
+            entry.Cz = checkpoint.Position.Z;
+            var pos = car.Position;
+            entry.X = pos.X;
+            entry.Z = pos.Z;
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            ref var carA = ref _rank[i];
+
+            if (carA.Car is null)
+                continue;
+
+            for (var j = i + 1; j < count; j++)
             {
-                if (Players[j].Car is not { } carB)
+                ref var carB = ref _rank[j];
+
+                if (carB.Car is null)
                     continue;
 
                 // Dead cars rank behind every live one, so their progress cannot push a live car
@@ -59,9 +154,9 @@ public sealed partial class ClassicAi
                     continue;
                 }
 
-                if (carA.TotalCheckpoint != carB.TotalCheckpoint)
+                if (carA.Total != carB.Total)
                 {
-                    if (carA.TotalCheckpoint < carB.TotalCheckpoint)
+                    if (carA.Total < carB.Total)
                         carA.Placement++;
                     else
                         carB.Placement++;
@@ -76,17 +171,17 @@ public sealed partial class ClassicAi
                     continue;
                 }
 
-                var next = carA.CurrentCheckpoint;
-                if (next >= nsp)
-                    next = 0;
-                var checkpoint = stage.Checkpoints[next];
-                if (DistanceSquared10(carA.Position.X, carA.Position.Z, checkpoint.Position.X, checkpoint.Position.Z)
-                    > DistanceSquared10(carB.Position.X, carB.Position.Z, checkpoint.Position.X, checkpoint.Position.Z))
+                if (DistanceSquared10(carA.X, carA.Z, carA.Cx, carA.Cz)
+                    > DistanceSquared10(carB.X, carB.Z, carA.Cx, carA.Cz))
                     carA.Placement++;
                 else
                     carB.Placement++;
             }
         }
+
+        for (var i = 0; i < count; i++)
+            if (_rank[i].Car is { } car)
+                car.Placement = _rank[i].Placement;
     }
 
     // ---- attacking -------------------------------------------------------------------

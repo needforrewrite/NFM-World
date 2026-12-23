@@ -14,6 +14,7 @@ public readonly struct ShapeRamp(
     public fix64 GameObjectXz => contoXz;
     public fix64 TrackersXz => trackersXz;
     public fix64 TrackersZy => trackersZy;
+    internal fix64 RadiusY => rad.Y;
 
     public readonly struct Collision(fix64 zTmp, f64Vector3 newPosition)
     {

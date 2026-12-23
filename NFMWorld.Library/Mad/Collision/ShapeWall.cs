@@ -21,6 +21,15 @@ public readonly struct ShapeWall(
     private f64Vector3 ToLocal(in f64Vector3 position) =>
         ((position - contoPosition).RotateXz(-contoXz) - trackersPosition).RotateXz(-trackersXz);
 
+    internal bool BlocksPoint(in f64Vector3 position)
+    {
+        var local = ToLocal(position);
+
+        return fix64.Abs(local.X) <= rad.X
+               && fix64.Abs(local.Y) <= rad.Y
+               && fix64.Abs(local.Z) <= rad.Z;
+    }
+
     internal f64Vector3 GetBoostDirection(in f64Vector3 position, in f64Vector3 velocity)
     {
         // NFMM marks boost walls by their radius along the push axis.

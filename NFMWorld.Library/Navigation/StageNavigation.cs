@@ -1,5 +1,6 @@
 using FixedMathSharp;
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Collision;
 using NFMWorldLibrary.Util;
@@ -87,6 +88,7 @@ public sealed class StageNavigation
     internal long LaunchRevision = -1;
     public long Revision { get; private set; }
     private long _cellsBuilt;
+    private int _liveCells;
     private readonly Queue<long> _cellOrder = new();
     private readonly List<CollisionShapeRef> _probeScratch = [];
     private readonly List<NavSupport> _probeResultScratch = [];
@@ -219,15 +221,20 @@ public sealed class StageNavigation
             return list;
         list = ProbeSupports(CellCenter(cx), CellCenter(cz));
         _cellOrder.Enqueue(key);
+
         if (_cells.TryAdd(key, list))
+        {
             Interlocked.Increment(ref _cellsBuilt);
+            Interlocked.Increment(ref _liveCells);
+        }
         else
             list = _cells[key];
 
-        if (_cells.Count > 120000)
+        if (Volatile.Read(ref _liveCells) > 120000)
         {
             for (var e = 0; e < 10000 && _cellOrder.TryDequeue(out var oldKey); e++)
-                _cells.TryRemove(oldKey, out _);
+                if (_cells.TryRemove(oldKey, out _))
+                    Interlocked.Decrement(ref _liveCells);
         }
 
         return list;
@@ -337,6 +344,7 @@ public sealed class StageNavigation
     public void InvalidateAll()
     {
         _cells.Clear();
+        Interlocked.Exchange(ref _liveCells, 0);
         _pending.Clear();
         _pendingSet.Clear();
         _regions?.Clear();
@@ -356,7 +364,8 @@ public sealed class StageNavigation
 
         for (var dz = -1; dz <= 1; dz++)
         {
-            _cells.TryRemove(CellKey(cx + dx, cz + dz), out _);
+            if (_cells.TryRemove(CellKey(cx + dx, cz + dz), out _))
+                Interlocked.Decrement(ref _liveCells);
         }
 
         _regions?.InvalidateAround(x, z);
@@ -391,16 +400,37 @@ public sealed class StageNavigation
         return found;
     }
 
-    private readonly Dictionary<object, (Dictionary<long, List<int>> Cells, List<int> Big)> _meshGrids = new();
-
-    private (Dictionary<long, List<int>> Cells, List<int> Big) MeshGrid(object key, ShapeMesh mesh)
+    private struct MeshTriangle
     {
-        if (_meshGrids.TryGetValue(key, out var g))
-            return g;
+        public f64Vector3 P0;
+        public f64Vector3 Edge1;
+        public f64Vector3 Edge2;
+        public f64Vector3 Normal;
+        public fix64 Groundness;
+        public bool Valid;
+    }
+
+    private sealed class MeshGridData
+    {
+        public required Dictionary<long, List<int>> Cells;
+        public required List<int> Big;
+        public required MeshTriangle[] Triangles;
+    }
+
+    private readonly Dictionary<(f64Vector3[] Vertices, ushort[] Indices), MeshGridData> _meshGrids = new();
+
+    private MeshGridData MeshGrid(in ShapeMesh mesh)
+    {
         var cm = mesh.CollisionMesh;
+        var key = (cm.Vertices, cm.Indices);
+
+        if (_meshGrids.TryGetValue(key, out var grid))
+            return grid;
+
         var cells = new Dictionary<long, List<int>>();
         var big = new List<int>();
         var triCount = cm.Indices.Length / 3;
+        var triangles = new MeshTriangle[triCount];
 
         for (var t = 0; t < triCount; t++)
         {
@@ -412,48 +442,111 @@ public sealed class StageNavigation
             var span = (maxCx - minCx + 1) * (maxCz - minCz + 1);
 
             if (span > 64)
-            {
                 big.Add(t);
+            else
+
+                for (var cx = minCx; cx <= maxCx; cx++)
+
+                for (var cz = minCz; cz <= maxCz; cz++)
+                {
+                    var k = CellKey(cx, cz);
+
+                    if (!cells.TryGetValue(k, out var list))
+                    {
+                        list = [];
+                        cells[k] = list;
+                    }
+
+                    list.Add(t);
+                }
+
+            var i = t * 3;
+            var p0 = cm.Vertices[cm.Indices[i]];
+            var p1 = cm.Vertices[cm.Indices[i + 1]];
+            var p2 = cm.Vertices[cm.Indices[i + 2]];
+            var e1 = p1 - p0;
+            var e2 = p2 - p0;
+            var normal = f64Vector3.Cross(e1, e2);
+            var len = normal.LengthNoOverflow();
+
+            if (len < (fix64)0.001f)
+            {
+                triangles[t] = new MeshTriangle { P0 = p0, Edge1 = e1, Edge2 = e2 };
 
                 continue;
             }
 
-            for (var cx = minCx; cx <= maxCx; cx++)
-
-            for (var cz = minCz; cz <= maxCz; cz++)
+            var nn = new f64Vector3(normal.X / len, normal.Y / len, normal.Z / len);
+            triangles[t] = new MeshTriangle
             {
-                var k = ((long)cx << 32) | (uint)cz;
-
-                if (!cells.TryGetValue(k, out var list))
-                {
-                    list = [];
-                    cells[k] = list;
-                }
-
-                list.Add(t);
-            }
+                P0 = p0,
+                Edge1 = e1,
+                Edge2 = e2,
+                Normal = nn,
+                Groundness = -nn.Y,
+                Valid = true
+            };
         }
 
-        g = (cells, big);
-        _meshGrids[key] = g;
+        grid = new MeshGridData { Cells = cells, Big = big, Triangles = triangles };
+        _meshGrids[key] = grid;
 
-        return g;
+        return grid;
     }
 
-    private static IEnumerable<int> MeshTrisFor(
-        (Dictionary<long, List<int>> Cells, List<int> Big) grid,
-        fix64 localX,
-        fix64 localZ
+    private readonly struct MeshTriEnumerable(
+        List<int>? cellTriangles,
+        List<int> bigTriangles
     )
     {
-        var k = ((long)CellOf(localX) << 32) | (uint)CellOf(localZ);
+        public Enumerator GetEnumerator() => new(cellTriangles, bigTriangles);
 
-        if (grid.Cells.TryGetValue(k, out var list))
-            foreach (var t in list)
-                yield return t;
+        public struct Enumerator(
+            List<int>? cellTriangles,
+            List<int> bigTriangles
+        )
+        {
+            private int _cellIndex;
+            private int _bigIndex;
+            private bool _onBig;
 
-        foreach (var t in grid.Big)
-            yield return t;
+            public int Current => _onBig ? bigTriangles[_bigIndex - 1] : cellTriangles![_cellIndex - 1];
+
+            public bool MoveNext()
+            {
+                if (!_onBig)
+                {
+                    if (cellTriangles is not null && _cellIndex < cellTriangles.Count)
+                    {
+                        _cellIndex++;
+
+                        return true;
+                    }
+
+                    _onBig = true;
+                }
+
+                if (_bigIndex < bigTriangles.Count)
+                {
+                    _bigIndex++;
+
+                    return true;
+                }
+
+                return false;
+            }
+
+            public void Dispose()
+            {
+            }
+        }
+    }
+
+    private static MeshTriEnumerable MeshTrisFor(MeshGridData grid, fix64 localX, fix64 localZ)
+    {
+        grid.Cells.TryGetValue(CellKey(CellOf(localX), CellOf(localZ)), out var list);
+
+        return new MeshTriEnumerable(list, grid.Big);
     }
 
     private List<NavSupport> ProbeSupports(fix64 x, fix64 z)
@@ -474,8 +567,11 @@ public sealed class StageNavigation
         var bumpy = false;
         result.Add(new NavSupport((fix64)World.Ground, -1, (fix64)0.55f, false, HazardAt(x, z, (fix64)World.Ground)));
 
-        foreach (var c in collidables)
+        var collidableSpan = CollectionsMarshal.AsSpan(collidables);
+
+        for (var ci = 0; ci < collidableSpan.Length; ci++)
         {
+            ref var c = ref collidableSpan[ci];
             WorkUnits += 5;
 
             if (c.Owner is { IsDestroyed: true })
@@ -512,8 +608,13 @@ public sealed class StageNavigation
             else if (c.TryGetValue(out ShapeRamp ramp))
             {
                 var centre = ramp.TrackersPosition.RotateXz(ramp.GameObjectXz) + ramp.GameObjectPosition;
+                var maxOffset = (int)fix64.Floor(ramp.RadiusY / (fix64)100);
+                if (maxOffset > 30)
+                    maxOffset = 30;
+                else if (maxOffset < 0)
+                    maxOffset = 0;
 
-                for (var k = 0; k <= 60; k++)
+                for (var k = 30 - maxOffset; k <= 30 + maxOffset; k++)
                 {
                     var py = centre.Y + (k - 30) * 100;
 
@@ -536,8 +637,9 @@ public sealed class StageNavigation
             }
         }
 
-        foreach (var c in collidables)
+        for (var ci = 0; ci < collidableSpan.Length; ci++)
         {
+            ref var c = ref collidableSpan[ci];
             WorkUnits += 5;
 
             if (c.Owner is { IsDestroyed: true })
@@ -547,27 +649,24 @@ public sealed class StageNavigation
             var ownerIdx = OwnerIndexOf(c.Owner);
             var localPos = (new f64Vector3(x, 0, z) - mesh.GameObjectPosition).RotateXz(-mesh.GameObjectXz);
             var cm = mesh.CollisionMesh;
+            var grid = MeshGrid(mesh);
 
-            foreach (var t in MeshTrisFor(MeshGrid(mesh, mesh), localPos.X, localPos.Z))
+            foreach (var t in MeshTrisFor(grid, localPos.X, localPos.Z))
             {
                 WorkUnits++;
-                var i = t * 3;
-                var aabb = cm.Aabb[i / 3];
+                var aabb = cm.Aabb[t];
 
                 if (localPos.X < aabb.min.X || localPos.X > aabb.max.X || localPos.Z < aabb.min.Z || localPos.Z > aabb.max.Z)
                     continue;
-                var p0 = cm.Vertices[cm.Indices[i]];
-                var p1 = cm.Vertices[cm.Indices[i + 1]];
-                var p2 = cm.Vertices[cm.Indices[i + 2]];
-                var e1 = p1 - p0;
-                var e2 = p2 - p0;
-                var normal = f64Vector3.Cross(e1, e2);
-                var len = normal.LengthNoOverflow();
+                ref readonly var cachedTri = ref grid.Triangles[t];
 
-                if (len < (fix64)0.001f)
+                if (!cachedTri.Valid)
                     continue;
-                var nn = new f64Vector3(normal.X / len, normal.Y / len, normal.Z / len);
-                var groundness = -nn.Y;
+                var p0 = cachedTri.P0;
+                var e1 = cachedTri.Edge1;
+                var e2 = cachedTri.Edge2;
+                var nn = cachedTri.Normal;
+                var groundness = cachedTri.Groundness;
 
                 if (groundness <= (fix64)0.55f)
                     continue;
@@ -578,7 +677,7 @@ public sealed class StageNavigation
                 var tri = new TriangleMesh.TriangleData(e1, e2, nn, groundness, toPoint);
                 var posAtSurf = new f64Vector3(localPos.X, surfLocalY, localPos.Z);
 
-                if (TriangleMesh.ResolveGround(p0, p1, p2, posAtSurf, tri) is { } gh)
+                if (TriangleMesh.ResolveGround(p0, p0, p0, posAtSurf, tri) is { } gh)
                 {
                     var surfY = gh.newY + mesh.GameObjectPosition.Y;
                     AddSupport(result, new NavSupport(surfY, ownerIdx, c.TractionMultiplier, false, HazardAt(x, z, surfY)));
@@ -596,20 +695,35 @@ public sealed class StageNavigation
 
     private static void RemoveShadowedGround(List<NavSupport> result)
     {
-        for (var i = result.Count - 1; i >= 0; i--)
+        var write = 0;
+
+        for (var read = 0; read < result.Count; read++)
         {
-            if (result[i].OwnerIndex >= 0)
-                continue;
+            var s = result[read];
 
-            for (var j = 0; j < result.Count; j++)
+            if (s.OwnerIndex < 0)
             {
-                if (j == i || result[j].OwnerIndex < 0 || fix64.Abs(result[j].Y - result[i].Y) > 25)
-                    continue;
-                result.RemoveAt(i);
+                var shadowed = false;
 
-                break;
+                for (var j = 0; j < result.Count; j++)
+                {
+                    if (j != read && result[j].OwnerIndex >= 0 && fix64.Abs(result[j].Y - s.Y) <= 25)
+                    {
+                        shadowed = true;
+
+                        break;
+                    }
+                }
+
+                if (shadowed)
+                    continue;
             }
+
+            result[write++] = s;
         }
+
+        if (write < result.Count)
+            result.RemoveRange(write, result.Count - write);
     }
 
     private static void AddSupport(List<NavSupport> list, NavSupport s)
@@ -660,9 +774,12 @@ public sealed class StageNavigation
         {
             var s = supports[si];
             var blocked = false;
+            var supportPoint = new f64Vector3(x, s.Y, z);
+            var collidableSpan = CollectionsMarshal.AsSpan(collidables);
 
-            foreach (var c in collidables)
+            for (var ci = 0; ci < collidableSpan.Length; ci++)
             {
+                ref var c = ref collidableSpan[ci];
                 WorkUnits += 5;
 
                 if (blocked)
@@ -670,15 +787,8 @@ public sealed class StageNavigation
 
                 if (c.TryGetValue(out ShapeWall wall))
                 {
-                    foreach (var d in BlockDirs)
-                    {
-                        if (wall.ResolveCollision(new f64Vector3(x, s.Y, z), d) is not null)
-                        {
-                            blocked = true;
-
-                            break;
-                        }
-                    }
+                    if (wall.BlocksPoint(supportPoint))
+                        blocked = true;
                 }
                 else if (c.TryGetValue(out ShapeMesh mesh))
                 {
@@ -690,14 +800,14 @@ public sealed class StageNavigation
                         -mesh.GameObjectXz
                     );
                     var lv0 = BlockDirs[0].RotateXz(-mesh.GameObjectXz);
+                    var grid = MeshGrid(mesh);
 
-                    foreach (var t in MeshTrisFor(MeshGrid(mesh, mesh), localPos.X, localPos.Z))
+                    foreach (var t in MeshTrisFor(grid, localPos.X, localPos.Z))
                     {
                         if (blocked)
                             break;
                         WorkUnits++;
-                        var i = t * 3;
-                        var aabb2 = cm.Aabb[i / 3];
+                        var aabb2 = cm.Aabb[t];
 
                         if (localPos.X < aabb2.min.X
                             || localPos.X > aabb2.max.X
@@ -706,24 +816,21 @@ public sealed class StageNavigation
                             > aabb2
                             .max.Z)
                             continue;
-                        var p0 = cm.Vertices[cm.Indices[i]];
-                        var p1 = cm.Vertices[cm.Indices[i + 1]];
-                        var p2 = cm.Vertices[cm.Indices[i + 2]];
-                        var e1 = p1 - p0;
-                        var e2 = p2 - p0;
-                        var normal = f64Vector3.Cross(e1, e2);
-                        var len = normal.LengthNoOverflow();
+                        ref readonly var cachedTri = ref grid.Triangles[t];
 
-                        if (len < (fix64)0.001f)
+                        if (!cachedTri.Valid)
                             continue;
-                        var nn = new f64Vector3(normal.X / len, normal.Y / len, normal.Z / len);
-                        var groundness = -nn.Y;
+                        var p0 = cachedTri.P0;
+                        var e1 = cachedTri.Edge1;
+                        var e2 = cachedTri.Edge2;
+                        var nn = cachedTri.Normal;
+                        var groundness = cachedTri.Groundness;
 
                         if (groundness > (fix64)0.3f)
                             continue;
                         var toPoint = localPos - p0;
                         var tri = new TriangleMesh.TriangleData(e1, e2, nn, groundness, toPoint);
-                        if (TriangleMesh.ResolveWall(p0, p1, p2, localPos, lv0, tri) is not null)
+                        if (TriangleMesh.ResolveWall(p0, p0, p0, localPos, lv0, tri) is not null)
                             blocked = true;
                     }
                 }
@@ -1161,6 +1268,7 @@ public sealed class StageNavigation
             }
 
             Interlocked.Add(ref _cellsBuilt, data.Cells.Count);
+            Interlocked.Add(ref _liveCells, data.Cells.Count);
 
             if (data.GateRoutes.Count > 0 && data.GateRoutes.Count == _stage.Checkpoints.Count)
             {

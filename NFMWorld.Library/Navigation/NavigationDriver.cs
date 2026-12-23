@@ -2330,7 +2330,7 @@ public sealed class NavigationDriver
             / profile
                 .DispPerStat
         ) : top;
-        var ctl = NavigationProbe.TrackSample(car, _goalX, _goalZ, target, false);
+        var ctl = NavigationProbe.TrackSample(car, _goalX, _goalZ, target, false, profile);
         _targetSpeedNow = target;
         decision = new NavigationDecision(
             ctl.Up,
@@ -3005,7 +3005,7 @@ public sealed class NavigationDriver
         if (!flying && _jumpValidated && _jumpBoost && alongNow < 0)
             want = Math.Min(want, JumpEntrySpeed);
 
-        var ctl = NavigationProbe.TrackSample(car, tgt.X, tgt.Z, want, flying);
+        var ctl = NavigationProbe.TrackSample(car, tgt.X, tgt.Z, want, flying, profL);
 
         if (!flying && alongNow < 0)
         {
@@ -3651,6 +3651,7 @@ public sealed class NavigationDriver
     private Dictionary<NodeKey, NodeKey>? _sCame;
     private Dictionary<NodeKey, double>? _sG;
     private Dictionary<(int Cx, int Cz), double>? _sHeurCache;
+    private readonly Dictionary<(int Cx, int Cz, fix64 Y), double> _sClearCache = new();
     private readonly Dictionary<long, List<NavSupport>> _sSupCache = new();
 
     private List<NavSupport> SearchSupports(int cx, int cz)
@@ -3661,6 +3662,7 @@ public sealed class NavigationDriver
             return cached;
         var list = Nav.GetSupports(cx, cz);
         _sSupCache[key] = list;
+        _sClearCache.Clear();
 
         return list;
     }
@@ -3674,16 +3676,43 @@ public sealed class NavigationDriver
         var list = Nav.TryGetCachedSupports(cx, cz);
 
         if (list is not null)
+        {
             _sSupCache[key] = list;
+            _sClearCache.Clear();
+        }
 
         return list;
     }
 
     private Func<NodeKey, bool>? _sGoalTest;
 
+    private readonly record struct SearchKey(
+        GoalKind Kind,
+        int Index,
+        int Total,
+        bool Preplan,
+        bool PlanToLip,
+        int LipX,
+        int LipZ
+    );
+
+    private SearchKey SearchKeyOf()
+        => new(
+            _goalKind,
+            _goalIndex,
+            _goalTotalCheckpoint,
+            _preplanMode,
+            _planToLip,
+            (int)(_jumpLip.X / 100),
+            (int)(_jumpLip.Z / 100)
+        );
+
+    private string SearchKeyText(in SearchKey key)
+        => $"{key.Kind}|{key.Index}|{key.Total}|{key.Preplan}|{key.PlanToLip}|{key.LipX}|{key.LipZ}";
+
     // Straight-line distance says little about the way round a barrier, so each failed gate search doubles the next.
     private int _searchGrowth = 1;
-    private string _sKey = "";
+    private SearchKey _sKey;
     private int _sExpansions;
     private fix64 _sStartX;
     private fix64 _sStartZ;
@@ -4541,11 +4570,15 @@ public sealed class NavigationDriver
         return LipBonus(cx, cz, Math.Sqrt(dx * dx + dz * dz) * _heurW);
     }
 
+    private static readonly (fix64 Dx, fix64 Dz)[] TightPassageDirs =
+    [
+        (StageNavigation.CellSize, 0), (-StageNavigation.CellSize, 0),
+        (0, StageNavigation.CellSize), (0, -StageNavigation.CellSize)
+    ];
+
     private bool TightPassage((fix64 X, fix64 Y, fix64 Z) point)
     {
-        var off = StageNavigation.CellSize;
-
-        foreach (var (dx, dz) in new[] { (off, 0), (-off, 0), (0, off), (0, -off) })
+        foreach (var (dx, dz) in TightPassageDirs)
             if (Nav.IsSliderBlockAt(point.X + dx, point.Y, point.Z + dz))
                 return true;
 
@@ -4578,6 +4611,10 @@ public sealed class NavigationDriver
 
     private double ClearanceCost(int cx, int cz, fix64 y)
     {
+        var key = (cx, cz, y);
+
+        if (_sClearCache.TryGetValue(key, out var cached))
+            return cached;
         var bad = 0.0;
 
         foreach (var (dx, dz, w) in ClearanceDirs)
@@ -4602,7 +4639,10 @@ public sealed class NavigationDriver
                 bad += w;
         }
 
-        return 1.0 + bad * 0.2;
+        var cost = 1.0 + bad * 0.2;
+        _sClearCache[key] = cost;
+
+        return cost;
     }
 
     private bool CellNearY(int cx, int cz, fix64 curY)
@@ -4634,8 +4674,7 @@ public sealed class NavigationDriver
             return true;
         var startCx = StageNavigation.CellOf(car.Position.X);
         var startCz = StageNavigation.CellOf(car.Position.Z);
-        var key =
-            $"{_goalKind}|{_goalIndex}|{_goalTotalCheckpoint}|{_preplanMode}|{_planToLip}|{(int)(_jumpLip.X / 100)}|{(int)(_jumpLip.Z / 100)}";
+        var key = SearchKeyOf();
 
         if (_sKey == key
             && _sFinished
@@ -4911,6 +4950,7 @@ public sealed class NavigationDriver
         _sG.Clear();
         _sHeurCache ??= new Dictionary<(int Cx, int Cz), double>();
         _sHeurCache.Clear();
+        _sClearCache.Clear();
         _sSupCache.Clear();
         _sExpansions = 0;
         _sStartX = StageNavigation.CellCenter(startCx);
@@ -5060,9 +5100,16 @@ public sealed class NavigationDriver
         var startKey = new NodeKey(startCx, startCz, (int)(startSupport.Value.Y / 50));
         _sG[startKey] = 0;
         _sOpen.Enqueue(startKey, Heuristic(startCx, startCz, car));
-        _sKey =
-            $"{_goalKind}|{_goalIndex}|{_goalTotalCheckpoint}|{_preplanMode}|{_planToLip}|{(int)(_jumpLip.X / 100)}|{(int)(_jumpLip.Z / 100)}";
-        var pkey = _sKey + "|" + Nav.Revision + "|" + (int)(goalX / 100) + "|" + (int)(goalZ / 100) + "|" + (int)(goalY / 100);
+        _sKey = SearchKeyOf();
+        var pkey = SearchKeyText(_sKey)
+                   + "|"
+                   + Nav.Revision
+                   + "|"
+                   + (int)(goalX / 100)
+                   + "|"
+                   + (int)(goalZ / 100)
+                   + "|"
+                   + (int)(goalY / 100);
 
         if (_portalKey != pkey)
         {

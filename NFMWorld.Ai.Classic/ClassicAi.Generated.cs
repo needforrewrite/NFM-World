@@ -51,6 +51,7 @@ public sealed partial class ClassicAi
         if (Car is not { } car)
             return;
         var stage = CurrentStage;
+        var players = CachedPlayers();
         var control = car.Control;
         control.Up = false;
         control.Down = false;
@@ -113,7 +114,7 @@ public sealed partial class ClassicAi
                 control.Handb = false;
             }
 
-            var airDecision = _navDriver.Step(Players, BuildIntent(car, ride: false));
+            var airDecision = _navDriver.Step(players, BuildIntent(car, ride: false, stage, players));
             _lastDecision = airDecision;
             _driver.ForceStunt = airDecision.ForcePowerStunt;
             if (EffectiveWasting)
@@ -158,7 +159,7 @@ public sealed partial class ClassicAi
             _driver.StuntPhase = StuntPhase.Takeoff;
 
         if (_originalTick)
-            RankCars();
+            RankCars(players, stage);
 
         if (EffectiveWasting && _originalTick)
         {
@@ -169,8 +170,8 @@ public sealed partial class ClassicAi
         else if (_driver.AttackTicks == 0 && _originalTick && !RacingOnly)
             ChooseWhomToAttack(car);
 
-        var intent = BuildIntent(car, ride: true);
-        var decision = _navDriver.Step(Players, intent);
+        var intent = BuildIntent(car, ride: true, stage, players);
+        var decision = _navDriver.Step(players, intent);
         _lastDecision = decision;
 
         control.Up = decision.Up;
@@ -187,13 +188,18 @@ public sealed partial class ClassicAi
         _wasRepairIntent = intent.RepairPriority > 0;
     }
 
-    private NavigationIntent BuildIntent(BackendCar car, bool ride)
+    private NavigationIntent BuildIntent(
+        BackendCar car,
+        bool ride,
+        BackendStage stage,
+        ClientSidePlayer[] players
+    )
     {
         var mad = car.CarPhysics;
         var repair = 0;
         var maxmag = mad.Stat.Maxmag;
 
-        if (maxmag > 0 && ride && _driver.FixCooldown == 0 && HasActiveFixHoop())
+        if (maxmag > 0 && ride && _driver.FixCooldown == 0 && HasActiveFixHoop(stage))
         {
             var damage = (fix64)100 * mad.DamagePoints / (fix64)maxmag;
             var gateFirst = _lastDecision.NearGate || _lastDecision.MissedGate;
@@ -214,9 +220,9 @@ public sealed partial class ClassicAi
 
         if (ride && _driver.AttackTicks > 0)
         {
-            for (var i = 0; i < Players.Count; i++)
+            for (var i = 0; i < players.Length; i++)
             {
-                var p = Players[i];
+                var p = players[i];
 
                 if (p.Car is { } pc && pc.CarPhysics.Im == _driver.AttackedCar && !ReferenceEquals(p, Player))
                 {
@@ -235,11 +241,11 @@ public sealed partial class ClassicAi
         return new NavigationIntent(EffectiveWasting, attackSlot, repair, seekPower, allowStunt, EffectiveWasting);
     }
 
-    private bool HasActiveFixHoop()
+    private bool HasActiveFixHoop(BackendStage stage)
     {
-        var hoops = CurrentStage.FixHoops;
+        var hoops = CachedFixHoops(stage);
 
-        for (var i = 0; i < hoops.Count; i++)
+        for (var i = 0; i < hoops.Length; i++)
         {
             if (hoops[i].IsFixHoopActive)
                 return true;

@@ -102,7 +102,8 @@ internal static class NavigationProbe
         fix64 targetX,
         fix64 targetZ,
         double desiredSpeed,
-        bool airborne
+        bool airborne,
+        NavProfile? profile = null
     )
     {
         var mad = car.CarPhysics;
@@ -117,7 +118,7 @@ internal static class NavigationProbe
             off += 360;
         while (off > 180)
             off -= 360;
-        var prof = ProfileFor(car);
+        var prof = profile ?? ProfileFor(car);
         var distT = Math.Sqrt(dxT * dxT + dzT * dzT);
         var horizon = absSp > 1 ? Math.Max(4.0, distT / Math.Max(absSp * prof.DispPerStat, 0.001)) : 12.0;
         var i21 = absSp > 1 ? Math.Max(5.0, Math.Floor(3600.0 / (absSp * absSp))) : 1e6;
@@ -188,6 +189,7 @@ internal static class NavigationProbe
         private readonly List<Trial> _trials = [];
         private int _trialIndex = -1;
         private BackendCar? _car;
+        private NavProfile? _profile;
         private int _tick;
         private bool _wasGrounded = true;
         private int _airTicks, _landedTicks, _ticksSinceAir, _wrongTicks;
@@ -533,6 +535,7 @@ internal static class NavigationProbe
             _trialIndex = 0;
             var nav = _stage.Navigation;
             var prof = ProfileFor(_template);
+            _profile = prof;
             var lip = ((double)_lip.X, (double)_lip.Y, (double)_lip.Z);
             // Largest straight run-up that stays inside the navigation bounds.
             var backLimit = 30000.0;
@@ -729,7 +732,7 @@ internal static class NavigationProbe
             var nav = _stage.Navigation;
             FrameTrace.ClearMessages();
             var sp = Math.Abs((double)mad.Speed);
-            var profL = ProfileFor(car);
+            var profL = _profile ?? ProfileFor(car);
             var look = Math.Clamp(sp * profL.DispPerStat * 25.0, (double)car.MaxRadius * 2.0, (double)car.MaxRadius * 8.0);
 
             // Advance progress to the nearest point ahead.
@@ -804,7 +807,7 @@ internal static class NavigationProbe
 
             if (trial.Cap > 0)
                 want = Math.Min(want, trial.Cap);
-            var ctl = TrackSample(car, (fix64)tgtX, (fix64)tgtZ, want, flying);
+            var ctl = TrackSample(car, (fix64)tgtX, (fix64)tgtZ, want, flying, profL);
             var up = ctl.Up;
             var down = ctl.Down;
             var left = ctl.Left;
@@ -1171,10 +1174,24 @@ internal static class NavigationProbe
     /// <summary>Probe slower entries after the first success to widen the validated window downwards.</summary>
     internal static bool EntrySweep = true;
 
-    private static readonly Dictionary<string, NavProfile> ProfileCache = new();
+    private readonly record struct ProfileKeyData(
+        string FileName,
+        fix64 Swits2,
+        fix64 AcelfX,
+        fix64 Grip,
+        fix64 Maxmag
+    );
 
-    private static string ProfileKey(BackendCar template)
-        => $"prof:{template.Rad.FileName}:{template.Stats.Swits[2]}:{template.Stats.Acelf.X}:{template.Stats.Grip}:{template.Stats.Maxmag}";
+    private static readonly Dictionary<ProfileKeyData, NavProfile> ProfileCache = new();
+
+    private static ProfileKeyData ProfileKey(BackendCar template)
+        => new(
+            template.Rad.FileName,
+            template.Stats.Swits[2],
+            template.Stats.Acelf.X,
+            template.Stats.Grip,
+            template.Stats.Maxmag
+        );
 
     public static double AvailableTopSpeed(BackendCar car)
     {
