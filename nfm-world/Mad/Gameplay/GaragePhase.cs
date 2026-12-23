@@ -119,7 +119,7 @@ public class GaragePhase : BaseStageRenderingPhase
     {
         if (!_quickSelect || _garage.CurrentCar is not { } car || CurrentStage is null)
             return;
-        car.PlaceAt(CurrentStage.Backend.GetStartTransform(0, 1));
+        car.KeepAt(CurrentStage.Backend.GetStartTransform(0, 1));
     }
 
     public override void MousePressed(
