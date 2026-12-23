@@ -27,6 +27,12 @@ on:
       release_run:
         type: string
         required: true
+      tag:
+        type: string
+        default: ''
+      dry_run:
+        type: boolean
+        default: false
       deploy:
         type: boolean
         default: false
@@ -50,6 +56,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Require a stable tag
+        if: ${{ !inputs.dry_run }}
         env:
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
@@ -130,19 +137,19 @@ jobs:
       - name: Require the anti-cheat secrets
         shell: bash
         env:
-          TOKEN: ${{ secrets.NFMW_ANTICHEAT_TOKEN }}
-          SEED: ${{ secrets.NFMW_ANTICHEAT_SEED }}
-          REPLAY: ${{ secrets.NFMW_REPLAY_KEY }}
+          DEPLOY_KEY: ${{ secrets.NFMW_ANTICHEAT_DEPLOY_KEY }}
+          SEED: ${{ inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_ANTICHEAT_SEED }}
+          REPLAY: ${{ inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_REPLAY_KEY }}
         run: |
-          if [[ -z "$TOKEN" || -z "$SEED" || -z "$REPLAY" ]]; then
-            echo "::error::A stable release needs NFMW_ANTICHEAT_TOKEN, NFMW_ANTICHEAT_SEED and NFMW_REPLAY_KEY."
+          if [[ -z "$DEPLOY_KEY" || -z "$SEED" || -z "$REPLAY" ]]; then
+            echo "::error::A stable release needs NFMW_ANTICHEAT_DEPLOY_KEY, NFMW_ANTICHEAT_SEED and NFMW_REPLAY_KEY."
             exit 1
           fi
       - name: Check out the anti-cheat module
         uses: actions/checkout@v4
         with:
           repository: needforrewrite/nfmw-anticheat
-          token: ${{ secrets.NFMW_ANTICHEAT_TOKEN }}
+          ssh-key: ${{ secrets.NFMW_ANTICHEAT_DEPLOY_KEY }}
           path: anticheat
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -155,9 +162,9 @@ jobs:
       - name: Build the anti-cheat module
         shell: bash
         env:
-          NFMW_ANTICHEAT_SEED: ${{ secrets.NFMW_ANTICHEAT_SEED }}
-          NFMW_REPLAY_KEY: ${{ secrets.NFMW_REPLAY_KEY }}
-          NFMW_BUILD_ID: ${{ github.ref_name }}-${{ inputs.release_run }}
+          NFMW_ANTICHEAT_SEED: ${{ inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_ANTICHEAT_SEED }}
+          NFMW_REPLAY_KEY: ${{ inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_REPLAY_KEY }}
+          NFMW_BUILD_ID: ${{ inputs.tag || github.ref_name }}-${{ inputs.release_run }}
           NFMW_RUN_ID: ${{ inputs.release_run }}
         run: |
           python anticheat/tools/guard_build.py client --rid browser-wasm --out guard-web
@@ -199,7 +206,7 @@ jobs:
       - name: Sign the file list
         shell: bash
         env:
-          NFMW_ANTICHEAT_SEED: ${{ secrets.NFMW_ANTICHEAT_SEED }}
+          NFMW_ANTICHEAT_SEED: ${{ inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_ANTICHEAT_SEED }}
           NFMW_RUN_ID: ${{ inputs.release_run }}
         run: python anticheat/tools/guard_build.py sign site
 

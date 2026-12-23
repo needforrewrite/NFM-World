@@ -10,6 +10,10 @@ on:
         description: Build and upload workflow artifacts without publishing a release
         type: boolean
         default: false
+      dry_run:
+        description: Build everything a stable release does, with throwaway keys, and publish nothing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,6 +25,7 @@ jobs:
     outputs:
       channel: ${{ steps.channel.outputs.channel }}
       tag: ${{ steps.channel.outputs.tag }}
+      ref: ${{ inputs.dry_run && steps.channel.outputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,8 +35,9 @@ jobs:
         id: channel
         env:
           BUILD_SHA: ${{ github.sha }}
-          BUILD_REF_NAME: ${{ github.ref_name }}
-          BUILD_REF_TYPE: ${{ github.ref_type }}
+          # A dry run builds as if this tag had been pushed. The jobs that publish skip themselves.
+          BUILD_REF_NAME: ${{ inputs.dry_run && 'v0.0.1' || github.ref_name }}
+          BUILD_REF_TYPE: ${{ inputs.dry_run && 'tag' || github.ref_type }}
         run: python3 tools/desktop_release.py prepare
 
   test:
@@ -66,7 +72,8 @@ jobs:
           - rid: win-x64
             runner: windows-latest
           - rid: linux-x64
-            runner: ubuntu-latest
+            # Not latest: the anti-cheat module may not need a newer glibc than players have.
+            runner: ubuntu-24.04
           - rid: osx
             runner: macos-15-intel
     steps:
@@ -88,12 +95,12 @@ jobs:
         if: needs.prepare.outputs.channel == 'stable'
         shell: bash
         env:
-          TOKEN: ${{ secrets.NFMW_ANTICHEAT_TOKEN }}
-          SEED: ${{ secrets.NFMW_ANTICHEAT_SEED }}
-          REPLAY: ${{ secrets.NFMW_REPLAY_KEY }}
+          DEPLOY_KEY: ${{ secrets.NFMW_ANTICHEAT_DEPLOY_KEY }}
+          SEED: ${{ inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_ANTICHEAT_SEED }}
+          REPLAY: ${{ inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_REPLAY_KEY }}
         run: |
-          if [[ -z "$TOKEN" || -z "$SEED" || -z "$REPLAY" ]]; then
-            echo "::error::A stable release needs NFMW_ANTICHEAT_TOKEN, NFMW_ANTICHEAT_SEED and NFMW_REPLAY_KEY."
+          if [[ -z "$DEPLOY_KEY" || -z "$SEED" || -z "$REPLAY" ]]; then
+            echo "::error::A stable release needs NFMW_ANTICHEAT_DEPLOY_KEY, NFMW_ANTICHEAT_SEED and NFMW_REPLAY_KEY."
             exit 1
           fi
       - name: Check out the anti-cheat module
@@ -101,7 +108,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: needforrewrite/nfmw-anticheat
-          token: ${{ secrets.NFMW_ANTICHEAT_TOKEN }}
+          ssh-key: ${{ secrets.NFMW_ANTICHEAT_DEPLOY_KEY }}
           path: anticheat
           persist-credentials: false
       - name: Set up the anti-cheat toolchain
@@ -119,12 +126,12 @@ jobs:
         shell: bash
         env:
           RID: ${{ matrix.rid }}
-          BUILD_REF: ${{ github.ref_name }}
+          BUILD_REF: ${{ needs.prepare.outputs.ref }}
           BUILD_SHA: ${{ github.sha }}
           CHANNEL: ${{ needs.prepare.outputs.channel }}
           TAG: ${{ needs.prepare.outputs.tag }}
-          NFMW_ANTICHEAT_SEED: ${{ needs.prepare.outputs.channel == 'stable' && secrets.NFMW_ANTICHEAT_SEED || '' }}
-          NFMW_REPLAY_KEY: ${{ needs.prepare.outputs.channel == 'stable' && secrets.NFMW_REPLAY_KEY || '' }}
+          NFMW_ANTICHEAT_SEED: ${{ needs.prepare.outputs.channel == 'stable' && (inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_ANTICHEAT_SEED) || '' }}
+          NFMW_REPLAY_KEY: ${{ needs.prepare.outputs.channel == 'stable' && (inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_REPLAY_KEY) || '' }}
           NFMW_BUILD_ID: ${{ needs.prepare.outputs.tag }}-${{ github.run_id }}
         run: |
           args=()
@@ -134,12 +141,12 @@ jobs:
         if: matrix.rid == 'osx'
         shell: bash
         env:
-          BUILD_REF: ${{ github.ref_name }}
+          BUILD_REF: ${{ needs.prepare.outputs.ref }}
           BUILD_SHA: ${{ github.sha }}
           CHANNEL: ${{ needs.prepare.outputs.channel }}
           TAG: ${{ needs.prepare.outputs.tag }}
-          NFMW_ANTICHEAT_SEED: ${{ needs.prepare.outputs.channel == 'stable' && secrets.NFMW_ANTICHEAT_SEED || '' }}
-          NFMW_REPLAY_KEY: ${{ needs.prepare.outputs.channel == 'stable' && secrets.NFMW_REPLAY_KEY || '' }}
+          NFMW_ANTICHEAT_SEED: ${{ needs.prepare.outputs.channel == 'stable' && (inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_ANTICHEAT_SEED) || '' }}
+          NFMW_REPLAY_KEY: ${{ needs.prepare.outputs.channel == 'stable' && (inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_REPLAY_KEY) || '' }}
           NFMW_BUILD_ID: ${{ needs.prepare.outputs.tag }}-${{ github.run_id }}
         run: |
           args=()
@@ -221,6 +228,7 @@ jobs:
     uses: ./.github/workflows/server-images.yml
     with:
       tag: ${{ needs.prepare.outputs.tag }}
+      dry_run: ${{ inputs.dry_run == true }}
     secrets: inherit
 
   web:
@@ -233,12 +241,14 @@ jobs:
     uses: ./.github/workflows/web.yml
     with:
       release_run: ${{ github.run_id }}
+      tag: ${{ needs.prepare.outputs.tag }}
+      dry_run: ${{ inputs.dry_run == true }}
       deploy: false
     secrets: inherit
 
   release-stable:
     needs: [prepare, test, build, images, web]
-    if: ${{ !inputs.artifacts_only && needs.prepare.outputs.channel == 'stable' }}
+    if: ${{ !inputs.artifacts_only && !inputs.dry_run && needs.prepare.outputs.channel == 'stable' }}
     runs-on: ubuntu-latest
     concurrency:
       group: nfmworld-stable-release

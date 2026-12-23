@@ -41,10 +41,13 @@ token that can read them.
 `NFMW_ANTICHEAT=disabled` in `.env` makes a stable image admit every build. Use it on the dev stack only. A
 stable image whose module is missing refuses to start unless this is set.
 
-The release needs three repository secrets: `NFMW_ANTICHEAT_TOKEN` (read access to the private
-`nfmw-anticheat` repository), `NFMW_ANTICHEAT_SEED` (at least 32 random characters; per-release keys are
+The release needs three repository secrets: `NFMW_ANTICHEAT_DEPLOY_KEY` (the private half of a
+read-only deploy key on the private `nfmw-anticheat` repository), `NFMW_ANTICHEAT_SEED` (at least 32 random characters; per-release keys are
 derived from it) and `NFMW_REPLAY_KEY`. Never change `NFMW_REPLAY_KEY`: recordings players saved on disk
 are encrypted with it.
+
+To test a release without publishing one, run **Build and Release** by hand with `dry_run` on. It builds the desktop
+packages, images and web page with throwaway keys and checks that each server refuses to run without its module.
 
 ## Website styling
 
