@@ -133,7 +133,8 @@ public readonly record struct ShapeMesh(f64Vector3 GameObjectPosition, fix64 Gam
 
 public readonly record struct ShapeHull(f64Vector3 GameObjectPosition, fix64 GameObjectXz, Rad3dCollisionHull CollisionHull);
 
-public readonly struct CollisionShapeRef : IQuadObject
+// A class so that collision queries copy a reference per shape, not its hundred-odd bytes.
+public sealed class CollisionShapeRef : IQuadObject
 {
     public NFMWorldLibrary.Backend.StageObject? Owner { get; init; }
 

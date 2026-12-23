@@ -1144,7 +1144,7 @@ public partial class AiPluginTests
             foreach (var (key, result) in results)
             {
                 var loaded = imported.Navigation.AirCache[key];
-                Assert.AreSame(baked.Results[key], loaded);
+                Assert.AreSame(baked.Results[key.ToString()], loaded);
                 Assert.AreEqual(result.Success, loaded.Success);
                 Assert.AreEqual(result.Lo, loaded.Lo);
                 Assert.AreEqual(result.Hi, loaded.Hi);

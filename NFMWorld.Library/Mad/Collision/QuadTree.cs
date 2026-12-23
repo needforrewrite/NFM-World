@@ -108,12 +108,16 @@ internal class QuadNode<T>(int level, f64Bounds bounds) : List<T>
     private f64Bounds _bounds = bounds;
     private QuadNodeArray? _nodes;
 
+    // Each object's extents, index for index, so a point query scans them without touching the objects.
+    private readonly List<(fix64 Left, fix64 Right, fix64 Top, fix64 Bottom)> _extents = [];
+
     private fix64 verticalMidpoint = bounds.X + (bounds.Width * fix64.Half);
     private fix64 horizontalMidpoint = bounds.Y + (bounds.Height * fix64.Half);
 
     public new void Clear()
     {
         base.Clear();
+        _extents.Clear();
 
         if (_nodes is { } nodes)
         {
@@ -129,6 +133,7 @@ internal class QuadNode<T>(int level, f64Bounds bounds) : List<T>
     public new void TrimExcess()
     {
         base.TrimExcess();
+        _extents.TrimExcess();
 
         if (_nodes is { } nodes)
         {
@@ -201,6 +206,8 @@ internal class QuadNode<T>(int level, f64Bounds bounds) : List<T>
         }
 
         Add(obj);
+        var added = obj.Bounds;
+        _extents.Add((added.Left, added.Right, added.Top, added.Bottom));
 
         if (Count > MaxObjects && level < MaxLevels)
         {
@@ -218,6 +225,7 @@ internal class QuadNode<T>(int level, f64Bounds bounds) : List<T>
                 {
                     nodes[index].Insert(entry);
                     RemoveAt(i);
+                    _extents.RemoveAt(i);
                 }
                 else
                 {
@@ -310,12 +318,13 @@ internal class QuadNode<T>(int level, f64Bounds bounds) : List<T>
             }
         }
 
-        var span = CollectionsMarshal.AsSpan(this);
+        var extents = CollectionsMarshal.AsSpan(_extents);
 
-        foreach (ref readonly var obj in span)
+        for (var i = 0; i < extents.Length; i++)
         {
-            if (obj.Bounds.Contains(x, y))
-                returnObjects.Add(obj);
+            ref readonly var e = ref extents[i];
+            if (x >= e.Left && x <= e.Right && y >= e.Top && y <= e.Bottom)
+                returnObjects.Add(this[i]);
         }
     }
 

@@ -26,9 +26,32 @@ internal sealed partial class AirLinkResult
     [TightPackOrder(14)] public double Altitude;
 }
 
+internal readonly record struct JumpCacheKey(
+    string Model,
+    (fix64 X, fix64 Y, fix64 Z) Lip,
+    int OwnerIndex,
+    int Power,
+    int LandingOwnerIndex,
+    (fix64 X, fix64 Y, fix64 Z) Point,
+    fix64 DX,
+    fix64 DZ
+)
+{
+    // The model is left out: hashing its long identity costs more than the odd collision.
+    public override int GetHashCode()
+        => HashCode.Combine(Lip.X.rawValue, Lip.Z.rawValue, Point.X.rawValue, Point.Z.rawValue, OwnerIndex, Power);
+
+    /// <summary>The key saved aircheck banks use; changing it orphans every stored bank.</summary>
+    public override string ToString()
+        => string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"air:{Model}:{Lip.X.rawValue},{Lip.Y.rawValue},{Lip.Z.rawValue}:{OwnerIndex}:{Power}:{LandingOwnerIndex}:{Point.X.rawValue},{Point.Y.rawValue},{Point.Z.rawValue}:{DX.rawValue},{DZ.rawValue}"
+        );
+}
+
 internal static class NavigationProbe
 {
-    public static string JumpKey(
+    public static JumpCacheKey JumpKey(
         BackendStage stage,
         BackendCar template,
         (fix64 X, fix64 Y, fix64 Z) lip,
@@ -39,9 +62,15 @@ internal static class NavigationProbe
         var model = stage.Navigation.AirModelKey(template.Rad);
         var power = powerOverride ?? ProbePower(template);
 
-        return string.Create(
-            System.Globalization.CultureInfo.InvariantCulture,
-            $"air:{model}:{lip.X.rawValue},{lip.Y.rawValue},{lip.Z.rawValue}:{landing.OwnerIndex}:{power:0}:{landing.LandingOwnerIndex}:{landing.Point.X.rawValue},{landing.Point.Y.rawValue},{landing.Point.Z.rawValue}:{landing.DX.rawValue},{landing.DZ.rawValue}"
+        return new JumpCacheKey(
+            model,
+            lip,
+            landing.OwnerIndex,
+            (int)Math.Round(power, MidpointRounding.AwayFromZero),
+            landing.LandingOwnerIndex,
+            landing.Point,
+            landing.DX,
+            landing.DZ
         );
     }
 
@@ -64,10 +93,11 @@ internal static class NavigationProbe
         result = new AirLinkResult();
         probePower = 40;
         var effectivePower = Math.Max(40.0, livePower);
+        var key = JumpKey(stage, template, lip, landing, 0);
 
         for (var p = Math.Floor(effectivePower / 5.0) * 5.0; p >= 40; p -= 5)
         {
-            if (TryGetCachedJump(stage, JumpKey(stage, template, lip, landing, p), out var cached) && cached.Success)
+            if (TryGetCachedJump(stage, key with { Power = (int)p }, out var cached) && cached.Success)
             {
                 result = cached;
                 probePower = p;
@@ -79,7 +109,7 @@ internal static class NavigationProbe
         return false;
     }
 
-    public static bool TryGetCachedJump(BackendStage stage, string key, out AirLinkResult result)
+    public static bool TryGetCachedJump(BackendStage stage, in JumpCacheKey key, out AirLinkResult result)
     {
         if (stage.Navigation.AirCache.TryGetValue(key, out var cached))
         {
@@ -93,7 +123,7 @@ internal static class NavigationProbe
         return false;
     }
 
-    public static void StoreCachedJump(BackendStage stage, string key, AirLinkResult result)
+    public static void StoreCachedJump(BackendStage stage, in JumpCacheKey key, AirLinkResult result)
         => stage.Navigation.AirCache[key] = result;
 
     // Shared steering primitive for probe trials and the live driver.
@@ -184,7 +214,7 @@ internal static class NavigationProbe
         private readonly NavigationDriver.LaunchCandidate _landing;
         private readonly double _top;
         private readonly double _dirX, _dirZ;
-        private readonly string _key;
+        private readonly JumpCacheKey _key;
         private readonly double _probePower;
         private readonly List<Trial> _trials = [];
         private int _trialIndex = -1;
@@ -218,7 +248,7 @@ internal static class NavigationProbe
 
         public bool Done { get; private set; }
         public AirLinkResult Result { get; } = new();
-        public string Key => _key;
+        public JumpCacheKey Key => _key;
         public bool Matches((fix64 X, fix64 Y, fix64 Z) lip, NavigationDriver.LaunchCandidate landing)
             => _lip.X == lip.X
                && _lip.Y == lip.Y

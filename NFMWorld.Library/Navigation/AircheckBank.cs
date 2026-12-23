@@ -143,7 +143,9 @@ internal sealed partial class AircheckBank
                 if (stage.Navigation.AirCache.ContainsKey(key))
                     continue;
 
-                if (Results.TryGetValue(key, out var result)
+                var savedKey = key.ToString();
+
+                if (Results.TryGetValue(savedKey, out var result)
                     && result is { Arc: not null, Path: not null, PathSpeed: not null }
                     && (!result.Success || (double.IsFinite(result.Hi) && result.Lo > 0 && result.Lo <= result.Hi)))
                 {
@@ -154,7 +156,7 @@ internal sealed partial class AircheckBank
 
                 var session = new NavigationProbe.VJumpSession(stage, car, lane.Lip, lane, power);
                 session.Advance(int.MaxValue);
-                Results[key] = session.Result;
+                Results[savedKey] = session.Result;
                 changed = true;
             }
 

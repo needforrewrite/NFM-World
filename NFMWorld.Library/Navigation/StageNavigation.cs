@@ -52,7 +52,7 @@ public sealed class StageNavigation
     private readonly ConcurrentQueue<(int Cx, int Cz)> _pending = new();
     private readonly ConcurrentDictionary<long, byte> _pendingSet = new();
     public readonly Dictionary<int, NavigationSnapshotData> Snapshots = new();
-    internal readonly Dictionary<string, AirLinkResult> AirCache = new();
+    internal readonly Dictionary<JumpCacheKey, AirLinkResult> AirCache = new();
     private readonly Dictionary<Rad.Rad3d, string> _airModels = new(ReferenceEqualityComparer.Instance);
     internal List<AircheckBank>? BakedAirchecks { get; private set; }
 

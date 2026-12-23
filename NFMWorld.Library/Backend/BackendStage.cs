@@ -376,19 +376,17 @@ public partial class BackendStage
     {
         _tempTrackers.Clear();
         RetrieveStaticCollidables(_tempTrackers, x, z);
+        // The walls' indices follow every static one, so the list stays in order.
         Walls.AppendCollidables(_tempTrackers, 0);
-        var span = CollectionsMarshal.AsSpan(_tempTrackers);
-        span.Sort(static (a, b) => a.Index.CompareTo(b.Index));
 
-        return span;
+        return CollectionsMarshal.AsSpan(_tempTrackers);
     }
 
     internal void RetrieveStaticCollidables(List<CollisionShapeRef> target, fix64 x, fix64 z)
     {
         _collisionQuadTree.RetrievePoint(target, x, z);
         target.RemoveAll(static shape => shape.Owner is { IsDestroyed: true } or { IsFixHoopActive: false });
-        var span = CollectionsMarshal.AsSpan(target);
-        span.Sort(static (a, b) => a.Index.CompareTo(b.Index));
+        CollectionsMarshal.AsSpan(target).Sort(static (a, b) => a.Index.CompareTo(b.Index));
     }
 
     /// <summary>

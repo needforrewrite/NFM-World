@@ -344,6 +344,8 @@ public class PvpGamemode : PluginGamemode
     {
         base.GameTick();
         var stage = CurrentStage;
+        // A span, because enumerating the collection itself costs a sandbox call check per loop.
+        ReadOnlySpan<ClientSidePlayer> players = Players;
         var respawns = _constraint.Racing && !_constraint.Wasting;
 
         switch (_state)
@@ -365,7 +367,7 @@ public class PvpGamemode : PluginGamemode
 
                 var crossedSlots = 0;
 
-                foreach (var player in Players)
+                foreach (var player in players)
                 {
                     if (player.Car is not { } car)
                         continue;
@@ -390,7 +392,7 @@ public class PvpGamemode : PluginGamemode
                 if (Players.Count > 1)
                     CheckPointHelper.CalculatePositions(stage, Players);
 
-                foreach (var player in Players)
+                foreach (var player in players)
                 {
                     if ((crossedSlots & (1 << player.Index)) == 0 || player.Car is not { } crossedCar)
                         continue;
@@ -435,7 +437,7 @@ public class PvpGamemode : PluginGamemode
                 // client to finish let a bot complete every lap while the race carried on.
                 ClientSidePlayer? winner = null;
 
-                foreach (var player in Players)
+                foreach (var player in players)
                 {
                     if (player.Car is { } car && car.CurrentLap >= stage.Nlaps)
                     {

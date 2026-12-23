@@ -1011,7 +1011,7 @@ public sealed class NavigationDriver
         if (_vSession is { Done: true } doneSession)
         {
             _vSession = null;
-            var sessionKey = _jumpActive ? NavigationProbe.JumpKey(_stage, car, _jumpLip, _jumpCandidate) : "";
+            JumpCacheKey? sessionKey = _jumpActive ? NavigationProbe.JumpKey(_stage, car, _jumpLip, _jumpCandidate) : null;
 
             if (doneSession.Key == sessionKey)
             {
@@ -3651,37 +3651,20 @@ public sealed class NavigationDriver
     private Dictionary<NodeKey, NodeKey>? _sCame;
     private Dictionary<NodeKey, double>? _sG;
     private Dictionary<(int Cx, int Cz), double>? _sHeurCache;
-    private readonly Dictionary<(int Cx, int Cz, fix64 Y), double> _sClearCache = new();
-    private readonly Dictionary<long, List<NavSupport>> _sSupCache = new();
+    private readonly SupportTiles _sSupCache = new();
 
     private List<NavSupport> SearchSupports(int cx, int cz)
     {
-        var key = StageNavigation.CellKey(cx, cz);
+        ref var cached = ref _sSupCache.Slot(cx, cz);
 
-        if (_sSupCache.TryGetValue(key, out var cached))
-            return cached;
-        var list = Nav.GetSupports(cx, cz);
-        _sSupCache[key] = list;
-        _sClearCache.Clear();
-
-        return list;
+        return cached ??= Nav.GetSupports(cx, cz);
     }
 
     private List<NavSupport>? SearchCachedSupports(int cx, int cz)
     {
-        var key = StageNavigation.CellKey(cx, cz);
+        ref var cached = ref _sSupCache.Slot(cx, cz);
 
-        if (_sSupCache.TryGetValue(key, out var cached))
-            return cached;
-        var list = Nav.TryGetCachedSupports(cx, cz);
-
-        if (list is not null)
-        {
-            _sSupCache[key] = list;
-            _sClearCache.Clear();
-        }
-
-        return list;
+        return cached ??= Nav.TryGetCachedSupports(cx, cz);
     }
 
     private Func<NodeKey, bool>? _sGoalTest;
@@ -4611,10 +4594,6 @@ public sealed class NavigationDriver
 
     private double ClearanceCost(int cx, int cz, fix64 y)
     {
-        var key = (cx, cz, y);
-
-        if (_sClearCache.TryGetValue(key, out var cached))
-            return cached;
         var bad = 0.0;
 
         foreach (var (dx, dz, w) in ClearanceDirs)
@@ -4639,10 +4618,7 @@ public sealed class NavigationDriver
                 bad += w;
         }
 
-        var cost = 1.0 + bad * 0.2;
-        _sClearCache[key] = cost;
-
-        return cost;
+        return 1.0 + bad * 0.2;
     }
 
     private bool CellNearY(int cx, int cz, fix64 curY)
@@ -4950,7 +4926,6 @@ public sealed class NavigationDriver
         _sG.Clear();
         _sHeurCache ??= new Dictionary<(int Cx, int Cz), double>();
         _sHeurCache.Clear();
-        _sClearCache.Clear();
         _sSupCache.Clear();
         _sExpansions = 0;
         _sStartX = StageNavigation.CellCenter(startCx);

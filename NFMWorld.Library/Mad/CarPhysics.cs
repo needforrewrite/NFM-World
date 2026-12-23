@@ -2715,15 +2715,15 @@ public partial class CarPhysics
             }
 
             conto.Xy += _tilt * _tickRate;
-            FrameTrace.AddMessage("y before tilt: " + conto.Y);
+            FrameTrace.AddMessage($"y before tilt: {conto.Y}");
 
             if (Gtouch)
             {
                 conto.Y -= (int)((_tilt / (fix64)1.5f) * _tickRate);
             }
 
-            FrameTrace.AddMessage("y after tilt: " + conto.Y);
-            FrameTrace.AddMessage("tilt: " + _tilt);
+            FrameTrace.AddMessage($"y after tilt: {conto.Y}");
+            FrameTrace.AddMessage($"tilt: {_tilt}");
         }
         else if (_tilt != 0)
         {
