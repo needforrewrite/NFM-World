@@ -32,11 +32,21 @@ public class GameOrchestrator
     private const int EntitlementsCacheMs = 10_000;
 
     /// <summary>Key ids of the game masters whose races may drop items.</summary>
-    internal HashSet<string> DropKeyIds { get; init; } = new(
-        (Environment.GetEnvironmentVariable("LOBBY_DROP_KEY_IDS") ?? "")
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-        StringComparer.Ordinal
+    internal HashSet<string> DropKeyIds { get; init; } = ResolveDropKeyIds(
+        Environment.GetEnvironmentVariable("LOBBY_DROP_KEY_IDS"),
+        Environment.GetEnvironmentVariable("GM_HMAC_KEYS")
     );
+
+    /// <summary>The listed ids, or every game master key id when none are listed.</summary>
+    internal static HashSet<string> ResolveDropKeyIds(string? listed, string? hmacKeys)
+    {
+        var ids = (listed ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        return new HashSet<string>(
+            ids.Length > 0 ? ids : HmacAuth.ParseKnownKeys(hmacKeys ?? "").Keys,
+            StringComparer.Ordinal
+        );
+    }
 
     private int _moderationPollRunning;
     private readonly Channel<bool> _archiveRefreshes = Channel.CreateBounded<bool>(1);

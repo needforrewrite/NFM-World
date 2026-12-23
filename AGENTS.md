@@ -707,7 +707,7 @@ ghosts. Every value from a file or the network goes through `CarCosmetics.Normal
 - **Items** — the catalog, grants, drops, Madness Points shop, stats, achievements and Ko-fi webhook are in the
   archive (`NFMWorld.Archive/Inventory/`, `/admin/cosmetics`; settings in `ops/README.md`). The lobby restricts
   every identity against `/inventory/account/{id}` before relaying it, so never relay what a client sent.
-  Drops are multiplayer only and need a game master key id listed in the lobby's `LOBBY_DROP_KEY_IDS`.
+  Drops are multiplayer only; every `GM_HMAC_KEYS` id is trusted for them unless `LOBBY_DROP_KEY_IDS` narrows it.
   A wheel is wearable only once an admin creates an item for it. No trading. Campaign rewards have rules but
   no trigger until campaigns exist.
 

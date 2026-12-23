@@ -275,7 +275,7 @@ public class LobbyWebRtcSignalTests
                 new GameMasterHttpClient("test", Convert.ToBase64String(new byte[32]))
             )
             {
-                DropKeyIds = ["trusted"]
+                DropKeyIds = GameOrchestrator.ResolveDropKeyIds("trusted", null)
             };
         }
 
