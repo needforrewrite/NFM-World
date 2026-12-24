@@ -492,21 +492,26 @@ internal static class CarThumbnails
         int height,
         Vector3 direction,
         CarCosmetics? cosmetics = null,
-        float outline = 0.75f
+        float outline = 0.75f,
+        int supersampling = Supersampling
     )
     {
-        var renderWidth = width * Supersampling;
-        var renderHeight = height * Supersampling;
+        supersampling = Math.Max(1, supersampling);
+        var direct = supersampling == 1;
+        var renderWidth = width * supersampling;
+        var renderHeight = height * supersampling;
         var target = GameSparker.GraphicsDevice.CreateRenderTarget(
-            new RenderTargetDesc(width, height, TextureFormat.Rgba8, HasDepthStencil: false)
+            new RenderTargetDesc(width, height, TextureFormat.Rgba8, HasDepthStencil: direct)
         );
 
         try
         {
-            using var samples = GameSparker.GraphicsDevice.CreateRenderTarget(
-                new RenderTargetDesc(renderWidth, renderHeight, TextureFormat.Rgba8)
-            );
-            cb.SetRenderTarget(samples);
+            using IRenderTarget? samples = direct
+                ? null
+                : GameSparker.GraphicsDevice.CreateRenderTarget(
+                    new RenderTargetDesc(renderWidth, renderHeight, TextureFormat.Rgba8)
+                );
+            cb.SetRenderTarget(direct ? target : samples!);
             cb.SetViewport(new Viewport(0, 0, renderWidth, renderHeight));
             cb.SetScissorRect(new ScissorRect(0, 0, renderWidth, renderHeight));
             cb.Clear(ClearOptions.Color | ClearOptions.Depth, new ColorRgba(0, 0, 0, 0));
@@ -537,7 +542,7 @@ internal static class CarThumbnails
 
                 World.Snap = new Color3(0, 0, 0);
                 World.FadeFrom = 100_000;
-                World.OutlineThickness = outline * Supersampling;
+                World.OutlineThickness = outline * supersampling;
                 World.PixelOutlines = false;
                 World.DistantOutlineBehavior = DistantOutlineBehavior.AlwaysRender;
                 using var queue = new RenderQueue(GameSparker.GraphicsDevice);
@@ -556,7 +561,8 @@ internal static class CarThumbnails
                     wheel.Mesh.Dispose();
             }
 
-            Downsample(cb, samples.ColorTexture, target, width, height);
+            if (!direct)
+                Downsample(cb, samples!.ColorTexture, target, width, height, supersampling);
 
             return target;
         }
@@ -574,7 +580,14 @@ internal static class CarThumbnails
         }
     }
 
-    private static void Downsample(ICommandBuffer cb, ITexture source, IRenderTarget target, int width, int height)
+    private static void Downsample(
+        ICommandBuffer cb,
+        ITexture source,
+        IRenderTarget target,
+        int width,
+        int height,
+        int supersampling
+    )
     {
         var device = GameSparker.GraphicsDevice;
         // Store the image's top row at V=0 for UI sampling, including on GL.
@@ -598,7 +611,7 @@ internal static class CarThumbnails
         cb.SetVertexBuffer(0, buffer, 16);
         Effects.ThumbnailParameters.TexelSize.SetValue(
             cb,
-            new Vector2(1f / (width * Supersampling), 1f / (height * Supersampling))
+            new Vector2(1f / (width * supersampling), 1f / (height * supersampling))
         );
         Effects.ThumbnailParameters.Texture.SetValue(cb, source, sampler);
         cb.Draw(0, 1);

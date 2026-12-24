@@ -245,7 +245,7 @@ public sealed class ReplayViewerPhase : BaseStageRenderingPhase
         }
 
         if (_car is not null)
-            _cameraDirector.Update(Camera, _car);
+            _cameraDirector.Update(Camera, _car, stage: CurrentStage?.Backend);
 
         base.GameTick();
     }

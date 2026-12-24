@@ -27,7 +27,7 @@ public partial class StageEditorPhase
     {
         if (!_isOpen || ActiveTab?.Stage is null)
             return;
-        if (_bottomTab == BottomTab.Parts)
+        if (_bottomTab == BottomTab.Parts && !DeferPreviewThumbnails())
             ProcessOnePreviewThumbnail(cb);
 
         // Pending top-down export (requested from the export dialog, see _exportRequested).
@@ -124,6 +124,8 @@ public partial class StageEditorPhase
                 RenderTerrainBrush(cb);
             if (_showAiPaths)
                 RenderAiPaths(cb, ActiveTab!);
+            if (ActiveTab is { } drownTab)
+                RenderDrownDepthBoundary(cb, drownTab);
 
             if (SelectedPiece() is { PiecePlacement.HasTrigger: true } triggerPiece)
                 RenderTriggerBounds(cb, triggerPiece.PiecePlacement);
@@ -189,6 +191,143 @@ public partial class StageEditorPhase
         // Without this, geometry close to the camera writes near-zero depth values and
         // UI pixels (rendered later with DepthRead) fail the depth test at those positions.
         cb.Clear(NFMWorld.Graphics.ClearOptions.Depth, default, 1f, 0);
+    }
+
+    private PositionColorVertex[] _drownBoundaryVertices = new PositionColorVertex[2048];
+
+    private static bool TryDrowningBoundaryBounds(StageEditorTab tab, out Vector4 bounds)
+    {
+        bounds = default;
+
+        if (tab.Stage?.StageLoader is not { } land)
+            return false;
+        var union = default(Vector4);
+        var hasBounds = false;
+
+        void Include(Vector4 candidate)
+        {
+            if (candidate.Z <= candidate.X || candidate.W <= candidate.Y)
+                return;
+
+            if (!hasBounds)
+            {
+                union = candidate;
+                hasBounds = true;
+
+                return;
+            }
+
+            union = new(
+                MathF.Min(union.X, candidate.X),
+                MathF.Min(union.Y, candidate.Y),
+                MathF.Max(union.Z, candidate.Z),
+                MathF.Max(union.W, candidate.W)
+            );
+        }
+
+        if (land.IslandCount > 0)
+            for (var i = 0; i < land.IslandCount; i++)
+                Include(land.IslandAt(i));
+
+        Include(TerrainBounds(tab));
+
+        var (sx, ncx, sz, ncz) = PolysBounds(tab);
+
+        if (ncx > 0 && ncz > 0)
+            Include(new(sx, sz, sx + ncx, sz + ncz));
+
+        if (!hasBounds)
+            union = new(-5000, -5000, 5000, 5000);
+
+        var width = union.Z - union.X;
+        var depth = union.W - union.Y;
+        var margin = Math.Clamp(MathF.Max(width, depth) * 0.15f, 1000f, 10000f);
+
+        bounds = new(
+            union.X - margin,
+            union.Y - margin,
+            union.Z + margin,
+            union.W + margin
+        );
+
+        return true;
+    }
+
+    private void RenderDrownDepthBoundary(NFMWorld.Graphics.ICommandBuffer cb, StageEditorTab tab)
+    {
+        if (tab.Stage?.StageLoader is not { } land
+            || land.WaterY is not { } water
+            || land.DrownDepth is not > 0)
+            return;
+        if (!TryDrowningBoundaryBounds(tab, out var bounds))
+            return;
+
+        var drowningY = (float)land.DrowningYFor(water);
+        var width = bounds.Z - bounds.X;
+        var depth = bounds.W - bounds.Y;
+        var step = MathF.Max(250f, MathF.Max(width, depth) / 20f);
+        var divisionsX = Math.Clamp((int)MathF.Ceiling(width / step), 1, 20);
+        var divisionsZ = Math.Clamp((int)MathF.Ceiling(depth / step), 1, 20);
+        var borderColor = new Color(1f, 0.2f, 0.15f, 1f);
+        var gridColor = new Color(1f, 0.55f, 0.45f, 1f);
+        var vertices = _drownBoundaryVertices;
+        var count = 0;
+
+        void Add(Vector3 a, Vector3 b, Color color)
+        {
+            if (count + 2 > vertices.Length)
+                return;
+            vertices[count++] = new PositionColorVertex(a, color);
+            vertices[count++] = new PositionColorVertex(b, color);
+        }
+
+        bool Submerged(float x, float z) => land.TerrainSurfaceY(x, z) >= drowningY;
+
+        for (var i = 0; i <= divisionsZ; i++)
+        {
+            var z = bounds.Y + depth * i / divisionsZ;
+
+            for (var j = 0; j < divisionsX; j++)
+            {
+                var x0 = bounds.X + width * j / divisionsX;
+                var x1 = bounds.X + width * (j + 1) / divisionsX;
+
+                if (Submerged((x0 + x1) * 0.5f, z))
+                    Add(new(x0, drowningY, z), new(x1, drowningY, z), gridColor);
+            }
+        }
+
+        for (var i = 0; i <= divisionsX; i++)
+        {
+            var x = bounds.X + width * i / divisionsX;
+
+            for (var j = 0; j < divisionsZ; j++)
+            {
+                var z0 = bounds.Y + depth * j / divisionsZ;
+                var z1 = bounds.Y + depth * (j + 1) / divisionsZ;
+
+                if (Submerged(x, (z0 + z1) * 0.5f))
+                    Add(new(x, drowningY, z0), new(x, drowningY, z1), gridColor);
+            }
+        }
+
+        var xMin = bounds.X;
+        var xMax = bounds.Z;
+        var zMin = bounds.Y;
+        var zMax = bounds.W;
+        Add(new(xMin, drowningY, zMin), new(xMax, drowningY, zMin), borderColor);
+        Add(new(xMax, drowningY, zMin), new(xMax, drowningY, zMax), borderColor);
+        Add(new(xMax, drowningY, zMax), new(xMin, drowningY, zMax), borderColor);
+        Add(new(xMin, drowningY, zMax), new(xMin, drowningY, zMin), borderColor);
+
+        Debug.DrawLines(
+            cb,
+            GameSparker.GraphicsDevice,
+            vertices.AsSpan(0, count),
+            Matrix.Identity,
+            activeCamera.ViewMatrix,
+            activeCamera.ProjectionMatrix
+        );
     }
 
     private void RenderSpecialPlacementPreview(NFMWorld.Graphics.ICommandBuffer cb)

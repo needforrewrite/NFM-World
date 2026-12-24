@@ -36,6 +36,7 @@ public sealed class RaceCameraDirector
     public void CycleViewMode()
     {
         CurrentViewMode = (ViewMode)(((int)CurrentViewMode + 1) % Enum.GetValues<ViewMode>().Length);
+        _playerFollowCamera.ResetCollision();
         _watchCamera.Reset();
         _freelookCamera.Reset();
     }
@@ -46,7 +47,8 @@ public sealed class RaceCameraDirector
         bool carCamHeld = false,
         Vector3? arrowTarget = null,
         int? lookback = null,
-        ITransform? presentationTarget = null
+        ITransform? presentationTarget = null,
+        BackendStage? stage = null
     )
     {
         var targetTransform = presentationTarget ?? car;
@@ -59,7 +61,8 @@ public sealed class RaceCameraDirector
                 (float)car.CarPhysics.Cxz,
                 (float)car.CarPhysics.Speed,
                 car.Stats.Swits[2],
-                target
+                target,
+                stage
             );
 
             return;
@@ -74,7 +77,8 @@ public sealed class RaceCameraDirector
                     (float)car.CarPhysics.Cxz,
                     lookback ?? car.Control.Lookback,
                     (float)car.CarPhysics.Speed,
-                    car.Stats.Swits[2]
+                    car.Stats.Swits[2],
+                    stage
                 );
 
                 break;
@@ -85,7 +89,8 @@ public sealed class RaceCameraDirector
                     (float)car.CarPhysics.StaticCameraXz,
                     lookback ?? car.Control.Lookback,
                     (float)car.CarPhysics.Speed,
-                    car.Stats.Swits[2]
+                    car.Stats.Swits[2],
+                    stage
                 );
 
                 break;
