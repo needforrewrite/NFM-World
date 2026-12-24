@@ -65,6 +65,13 @@ public partial class StageEditorPhase
             return;
         }
 
+        if (key == Key.Escape && _paintTarget.Value != null && !EditorModalOpen())
+        {
+            _paintTarget.Value = null;
+
+            return;
+        }
+
         if (key == Key.Escape && _islandDrag != null)
         {
             _islandDrag = null;
@@ -88,7 +95,7 @@ public partial class StageEditorPhase
 
         // In placement mode
 
-        if (_pendingPlacementPartIndex >= 0)
+        if (PendingPart is not null)
         {
             // Q/E rotate the pending piece by 45°. Q is also the camera-down key so we handle rotation first and skip the camera binding.
 

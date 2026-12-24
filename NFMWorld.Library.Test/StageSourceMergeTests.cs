@@ -12,6 +12,94 @@ namespace NFMWorld.Library.Test;
 public class StageSourceMergeTests
 {
     [TestMethod]
+    public void UpdatingStagePrefabReplacesItsPreviousColors()
+    {
+        const string baseline = "name(Test)\n";
+        const string original = "#editor_prefab(blue,nfmm%2Framp,9393930000FF)";
+        const string updated = "#editor_prefab(blue,nfmm%2Framp,9393930011FF)";
+        var saved = StageSourceMerge.Apply(baseline, baseline, baseline + original + "\n");
+        StringAssert.Contains(saved, original);
+        var edited = StageSourceMerge.Apply(saved, baseline + original + "\n", baseline + updated + "\n");
+        Assert.IsFalse(edited.Contains(original));
+        Assert.AreEqual(1, edited.Split('\n').Count(line => line.Trim() == updated));
+    }
+
+    [TestMethod]
+    public void SpeedColorsRoundTripThroughEditorAndRadpack()
+    {
+        static StageLoader Load(string source) => StageLoader.FromLines("test", source.Split('\n'));
+        const string baseline = "snap(-3,-3,-3)\n";
+        const string enabled = baseline + "speedcolors()\n";
+        Assert.IsFalse(Load(baseline).SpeedColors);
+        Assert.IsFalse(Load(enabled + "speedcolors(false)").SpeedColors);
+        var merged = StageSourceMerge.Apply(baseline, baseline, enabled);
+        var stage = Load(merged);
+        Assert.IsTrue(stage.SpeedColors);
+        Assert.IsFalse(Load(StageSourceMerge.Apply(merged, enabled, baseline)).SpeedColors);
+
+        var buffer = new ArrayBufferWriter<byte>();
+        RadpackSerializer.Serialize(new RadpackTrack
+        {
+            Metadata = new RadpackMetadata { Name = "test", CreationDate = default, Type = RadpackType.Track },
+            Stage = stage
+        }, buffer);
+        var packed = ((RadpackTrack)RadpackSerializer.Deserialize(buffer.WrittenSpan)).Stage;
+        Assert.IsTrue(packed.SpeedColors);
+        Assert.IsTrue(Load(StageCode.Reconstruct(packed).Text).SpeedColors);
+    }
+
+    [TestMethod]
+    public void SpeedColorsKeepPaintedFacesDistinctThroughRadpack()
+    {
+        var mesh = new Rad3d(
+            [
+                new Rad3dPoly { Color = new(255, 0, 0) },
+                new Rad3dPoly { Color = new(255, 128, 0) }
+            ],
+            false,
+            "nfmm/fixpoint"
+        );
+        var stage = StageLoader.FromLines(
+            "test",
+            ["speedcolors()", "fix(41,0,0,0,0) @paint=FF0000FF8000", "fix(41,1,0,0,0)"],
+            (_, _) => mesh
+        );
+        var buffer = new ArrayBufferWriter<byte>();
+        RadpackSerializer.Serialize(new RadpackTrack
+        {
+            Metadata = new RadpackMetadata { Name = "test", CreationDate = default, Type = RadpackType.Track },
+            Stage = stage
+        }, buffer);
+        var packed = ((RadpackTrack)RadpackSerializer.Deserialize(buffer.WrittenSpan)).Stage;
+        var faces = packed.pieces[0].Object.Polys;
+        Assert.AreEqual(faces[1].Color, faces[0].Color);
+        Assert.AreEqual(PolyType.PaintedFlat, faces[0].PolyType);
+        Assert.AreEqual(PolyType.Flat, faces[1].PolyType);
+        Assert.AreEqual(PolyType.Flat, packed.pieces[1].Object.Polys[0].PolyType);
+        Assert.AreSame(mesh, stage.pieces[0].Object.WithStagePaint(null));
+    }
+
+    [TestMethod]
+    public void PiecePaintRoundTripsWithoutChangingSharedModel()
+    {
+        var mesh = new Rad3d([new Rad3dPoly { Color = new(147, 147, 147) }], false, "road");
+        const string source = "set(10,0,0,0)pr @paint=939393FF0000\nset(10,5,0,0)p @paint=9393930000FF\nset(10,9,0,0)";
+        StageLoader Load(string text) => StageLoader.FromLines("test", text.Split('\n'), (_, _) => mesh);
+        var stage = Load(source);
+        using var output = new StringWriter();
+        var writer = new StagePlacementWriter(output, false, false);
+        foreach (var piece in stage.pieces)
+            writer.Write(piece);
+        StringAssert.Contains(output.ToString(), ")pr @paint=939393FF0000");
+        var loaded = Load(output.ToString());
+        Assert.AreEqual(255, (int)loaded.pieces[0].Object.Polys[0].Color.R);
+        Assert.AreEqual(255, (int)loaded.pieces[1].Object.Polys[0].Color.B);
+        Assert.AreSame(mesh, loaded.pieces[2].Object);
+        Assert.AreSame(mesh, loaded.pieces[0].Object.WithStagePaint(null));
+        Assert.AreEqual(147, (int)mesh.Polys[0].Color.R);
+    }
+
+    [TestMethod]
     public void FlatIslandUsesWallPositionsAndCanBeRemoved()
     {
         const string walls = "maxl(1,-9000,0)\nmaxr(1,12000,0)\nmaxb(1,-5000,0)\nmaxt(1,7000,0)";

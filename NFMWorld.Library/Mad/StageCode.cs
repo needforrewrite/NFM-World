@@ -59,6 +59,8 @@ public sealed record StageCode(string Text, IReadOnlyDictionary<string, Rad3d> M
         if (stage.DrawStars)
             writer.WriteLine("stars()");
         WriteWeather(writer, stage.RainEnabled ? stage.RainColor ?? StageLoader.DefaultRainColor : null, stage.SnowColor);
+        if (stage.SpeedColors)
+            writer.WriteLine("speedcolors()");
         if (stage.LightsOn)
             writer.WriteLine("lightson()");
         if (stage.LightDirection is { } light)
@@ -100,18 +102,20 @@ public sealed record StageCode(string Text, IReadOnlyDictionary<string, Rad3d> M
                 continue;
             }
 
-            if (!names.TryGetValue(piece.Object, out var name))
+            var original = piece.Object.PaintSource ?? piece.Object;
+
+            if (!names.TryGetValue(original, out var name))
             {
-                name = piece.Object.FileName;
+                name = original.FileName;
                 if (string.IsNullOrWhiteSpace(name)
                     || name.StartsWith("packed-piece-", StringComparison.OrdinalIgnoreCase)
                     || name.AsSpan().IndexOfAny(',', '(', ')') >= 0
                     || name.Any(char.IsControl)
                     || int.TryParse(name, out _)
-                    || models.TryGetValue(name, out var other) && other != piece.Object)
+                    || models.TryGetValue(name, out var other) && other != original)
                     name = $"packed-piece-{models.Count + 1}";
-                models[name] = piece.Object;
-                names.Add(piece.Object, name);
+                models[name] = original;
+                names.Add(original, name);
             }
 
             placement.Write(piece with { TextSource = null }, name);

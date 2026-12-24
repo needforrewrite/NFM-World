@@ -5,7 +5,6 @@ namespace NFMWorldLibrary.Rad;
 [PluginVisible]
 public enum PolyType
 {
-    // Put glass last so when rendering it is last in the render order due to alpha sorting
     Flat,
     Light,
     BrakeLight,
@@ -14,6 +13,8 @@ public enum PolyType
     Fullbright,
     CGround, // SRC extension
     Glass,
+    // Serialized separately, batched with Flat so glass still draws last.
+    PaintedFlat,
 
-    MaxValue = Glass
+    MaxValue = PaintedFlat
 }

@@ -53,7 +53,7 @@ public class StagePieceInstance
     {
         Obj = obj;
         var source = PiecePlacement.TextSource;
-        if (source is { } original && !ReferenceEquals(PiecePlacement.Object, obj.Rad))
+        if (source is { } original && !ReferenceEquals(Rad.PaintSource ?? Rad, obj.Rad.PaintSource ?? obj.Rad))
             source = original with { NumericId = null };
         PiecePlacement = PiecePlacement with { Object = obj.Rad, TextSource = source };
     }
@@ -145,6 +145,8 @@ public class HierarchyGroup
 public class StageEditorTab
 {
     public string TabName { get; set; } = "Stage";
+    internal Dictionary<string, (string Model, string Paint)> Prefabs { get; } = new(StringComparer.OrdinalIgnoreCase);
+    internal Rad3d? PendingPart { get; set; }
 
     public KeyedCollection<int, StagePieceInstance> ScenePieces { get; set; } =
         KeyedCollection.From<int, StagePieceInstance>(p => p.Id);
@@ -248,6 +250,7 @@ public class StageEditorTab
     public int? FogDensity { get; set; }
 
     public bool LightsOn { get; set; }
+    public bool SpeedColors { get; set; }
     public bool StarsEnabled { get; set; }
     public bool RainEnabled { get; set; }
     public Color3 RainColor { get; set; } = StageLoader.DefaultRainColor;
@@ -428,7 +431,16 @@ public partial class StageEditorPhase : BasePhase
     public static Camera activeCamera = perspectiveCamera;
 
     // Placement mode: user selects a part from the library then clicks in the viewport to place it
-    private int _pendingPlacementPartIndex = -1; // index into _availableParts; -1 = not in placement mode
+    private Rad3d? PendingPart
+    {
+        get => ActiveTab?.PendingPart;
+        set
+        {
+            if (ActiveTab is { } tab)
+                tab.PendingPart = value;
+        }
+    }
+
     private SpecialPlacementKind _pendingSpecialPlacement;
     private Rad3d? _pendingSpecialPreview;
     private const int DefaultPileSeed = 1;
@@ -500,6 +512,7 @@ public partial class StageEditorPhase : BasePhase
 
     // Parts library state
     private const int OnlinePartsCategory = 4;
+    private const int ModifiedPartsCategory = 5;
     private string _partsSearch = "";
     private int _partsCategory = 0; // 0=All, 1=nfmm, 2=vendor, 3=user, 4=online
 
@@ -669,7 +682,7 @@ public partial class StageEditorPhase : BasePhase
             }
             else
             {
-                _pendingPlacementPartIndex = -1;
+                PendingPart = null;
                 _hasValidPlacementPos = false;
                 _isSwapMode = false;
                 _isRectSelecting = false;

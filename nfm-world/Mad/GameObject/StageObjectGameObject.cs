@@ -37,6 +37,7 @@ public class StageObjectGameObject : MeshedGameObject, IDisposable
 
     public StageObjectGameObject(Mesh mesh, StageObject obj) : base(mesh, obj.Position, obj.Rotation)
     {
+        mesh.IsStagePiece = true;
         _obj = obj;
         _collisionDebug = new CollisionDebugMesh(obj.Boxes)
         {
@@ -111,7 +112,7 @@ public class StageObjectGameObject : MeshedGameObject, IDisposable
         if (_damageMesh is null)
         {
             _undamagedMesh = Mesh;
-            _damageMesh = new Mesh(new Rad3d(polys, _obj.Rad.CastsShadow, _obj.FileName));
+            _damageMesh = new Mesh(new Rad3d(polys, _obj.Rad.CastsShadow, _obj.FileName)) { IsStagePiece = true };
         }
         else
         {

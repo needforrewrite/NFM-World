@@ -31,6 +31,7 @@ public static partial class World
     [PluginVisible] public static bool DrawClouds;
     [PluginVisible] public static bool DrawMountains;
     [PluginVisible] public static bool DrawStars;
+    public static bool SpeedColors;
     [PluginVisible] public static bool DrawPolys;
     [PluginVisible] public static Color3 GroundPolysColor;
 
@@ -95,6 +96,7 @@ public static partial class World
         DrawClouds = true;
         DrawMountains = true;
         DrawStars = false;
+        SpeedColors = false;
         DrawPolys = true;
         MountainSeed = URandom.Int(0, 100000);
         FogDensity = 7;

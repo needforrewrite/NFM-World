@@ -6,6 +6,9 @@ namespace NFMWorld;
 
 internal static class StageSurfaceOverlaps
 {
+    public static IEnumerable<T> PaintFirst<T>(IEnumerable<T> pieces, Func<T, Rad3dPoly[]> polygons)
+        => pieces.OrderByDescending(piece => Array.Exists(polygons(piece), static p => p.PolyType == PolyType.PaintedFlat));
+
     public static Rad3dPoly[] Resolve(CoplanarSurfaceResolver resolver, int owner, Rad3dPoly[] polygons, Matrix world)
     {
         if (!Matrix.Invert(world, out var inverse))

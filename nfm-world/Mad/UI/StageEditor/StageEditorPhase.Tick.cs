@@ -15,6 +15,8 @@ public partial class StageEditorPhase
         if (!_isOpen)
             return;
         SyncViewportBounds();
+        if (_paintTarget.Value is { } target && !ReferenceEquals(target, SelectedPiece()))
+            _paintTarget.Value = null;
         UpdateMusicPreview();
 
         if (ActiveTab == null)
@@ -95,6 +97,7 @@ public partial class StageEditorPhase
         if (ActiveTab?.Stage != null)
         {
             // GameTick the renderer so StageObjectGameObjects sync position from piece.Obj
+            ActiveTab.StageRenderer?.UpdateEditorOverlaps(ActiveTab.SpeedColors);
             ActiveTab.StageRenderer?.GameTick();
         }
 

@@ -51,6 +51,9 @@ public sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotatio
                 suffix = ReplaceTag(suffix, wasSpecial, piece.IsSpecial ? "s" : null);
         }
 
+        if (piece.Object.StagePaint is { } paint)
+            suffix += " @paint=" + paint;
+
         int yaw = (int)piece.Rotation.Xz.Degrees;
         double height = (double)piece.Position.Y;
         var coordinates = $"{id},{x},{z}";

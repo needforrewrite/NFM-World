@@ -196,6 +196,12 @@ public partial class StageEditorPhase
             ActiveTab.SnowEnabled ? ActiveTab.SnowColor : null
         );
 
+        foreach (var (name, prefab) in ActiveTab.Prefabs.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase))
+            writer.WriteLine($"#editor_prefab({Uri.EscapeDataString(name)},{Uri.EscapeDataString(prefab.Model)},{prefab.Paint})");
+
+        if (ActiveTab.SpeedColors)
+            writer.WriteLine("speedcolors()");
+
         if (ActiveTab.LightsOn)
         {
             writer.WriteLine("lightson()");
@@ -716,9 +722,9 @@ public partial class StageEditorPhase
     /// Downloads the public stage parts a stage places, so its loader can resolve them. A part is
     /// looked up while the stage is parsed, and that is synchronous.
     /// </summary>
-    private async Task PrepareStageArchivePartsAsync(IEnumerable<string> lines, CancellationToken token, bool strict)
+    private async Task PrepareStageArchivePartsAsync(IEnumerable<string> references, CancellationToken token, bool strict)
     {
-        foreach (var reference in StageLoader.ReferencedArchiveModels(lines))
+        foreach (var reference in references)
         {
             var result = await NFMWorldLibrary.Content.ContentCache.PrepareAsync(
                 NFMWorld.Gameplay.GarageController.ContentClient,
@@ -937,8 +943,15 @@ public partial class StageEditorPhase
             {
                 if (source is null && VFS.FileExists(path))
                     source = VFS.ReadAllText(path);
+
                 if (source is not null)
-                    await PrepareStageArchivePartsAsync(source.Split('\n'), token, strict: isImport || sourceEdit is not null);
+                {
+                    var lines = source.Split('\n');
+                    LoadPreservedDirectives(tab, lines);
+                    var archiveParts = StageLoader.ReferencedArchiveModels(lines)
+                        .Union(tab.Prefabs.Values.Select(p => p.Model).Where(model => RadpackReader.IsArchiveId(model)));
+                    await PrepareStageArchivePartsAsync(archiveParts, token, strict: isImport || sourceEdit is not null);
+                }
             }
             else
             {
@@ -1021,9 +1034,10 @@ public partial class StageEditorPhase
             var stageLoader = tab.Stage.StageLoader;
 
             tab.UngroupedOrderIndex = stageLoader.UngroupedOrderIndex;
-            tab.UnknownParameters.AddRange(stageLoader.unknownParameters);
-            if (source is not null)
-                LoadPreservedDirectives(tab, source.Split('\n'));
+            tab.UnknownParameters.AddRange(
+                stageLoader.unknownParameters
+                    .Where(line => !line.TrimStart().StartsWith("#editor_prefab(", StringComparison.Ordinal))
+            );
 
             foreach (var wallDef in stageLoader.wallDefs)
             {
@@ -1150,6 +1164,7 @@ public partial class StageEditorPhase
             tab.MusicTempoMul = stageLoader.musicTempoMul;
             tab.FogDensity = stageLoader.FogDensity is { } fogDensity ? Math.Max(0, (fogDensity - 1) / 2) : null;
             tab.LightsOn = stageLoader.LightsOn;
+            tab.SpeedColors = stageLoader.SpeedColors;
             tab.StarsEnabled = stageLoader.DrawStars;
             tab.RainEnabled = stageLoader.RainEnabled;
             tab.RainColor = stageLoader.RainColor ?? StageLoader.DefaultRainColor;
@@ -1235,7 +1250,7 @@ public partial class StageEditorPhase
                 DisposeStageTab(replaced);
                 _editorHistories.Remove(replaced);
                 StopMusicPreview(notify: false);
-                _pendingPlacementPartIndex = -1;
+                PendingPart = null;
                 _pendingSpecialPlacement = SpecialPlacementKind.None;
                 _pendingSpecialPreview = null;
                 _hasValidPlacementPos = false;
@@ -1340,7 +1355,18 @@ public partial class StageEditorPhase
         foreach (var rawLine in lines)
         {
             var line = rawLine.Trim();
-            if (ShouldPreserveDirective(line))
+            const string prefix = "#editor_prefab(";
+
+            if (line.StartsWith(prefix, StringComparison.Ordinal) && line.EndsWith(')'))
+            {
+                var fields = line[prefix.Length..^1].Split(',');
+
+                if (fields.Length != 3 || fields.Any(string.IsNullOrWhiteSpace))
+                    throw new FormatException("Expected a prefab name, model and paint.");
+                Rad3d.DecodePaint(fields[2]);
+                tab.Prefabs[Uri.UnescapeDataString(fields[0])] = (Uri.UnescapeDataString(fields[1]), fields[2]);
+            }
+            else if (ShouldPreserveDirective(line))
                 tab.PreservedDirectives.Add(line);
         }
     }

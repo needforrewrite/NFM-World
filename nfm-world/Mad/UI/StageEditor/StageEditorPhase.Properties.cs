@@ -314,7 +314,12 @@ public partial class StageEditorPhase
         ),
         PropertySection(
             "LIGHTING",
-            176,
+            204,
+            PropertyCheckbox(
+                "Speed Edition colors",
+                () => tab.SpeedColors,
+                () => { tab.SpeedColors = !tab.SpeedColors; StagePropertyChanged(); }
+            ),
             PropertyCheckbox(
                 "Lights on",
                 () => tab.LightsOn,
@@ -1457,7 +1462,7 @@ public partial class StageEditorPhase
 
     private void BeginSpecialPlacement(SpecialPlacementKind kind)
     {
-        _pendingPlacementPartIndex = -1;
+        PendingPart = null;
         _isSwapMode = false;
         _hasValidPlacementPos = false;
         _pendingSpecialPlacement = _pendingSpecialPlacement == kind ? SpecialPlacementKind.None : kind;
@@ -1490,7 +1495,7 @@ public partial class StageEditorPhase
 
     private void CancelPlacement()
     {
-        _pendingPlacementPartIndex = -1;
+        PendingPart = null;
         _pendingSpecialPlacement = SpecialPlacementKind.None;
         _pendingSpecialPreview = null;
         _hasValidPlacementPos = false;

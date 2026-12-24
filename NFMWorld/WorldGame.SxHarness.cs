@@ -109,14 +109,26 @@ public partial class WorldGame
             if (phase is not StageEditorPhase)
                 throw new InvalidOperationException("pieceCount requires the stage-editor view.");
             var tab = new StageEditorTab { TabName = "Layout fixture", Stage = new EditorStage() };
-            var rad = new NFMWorldLibrary.Rad.Rad3d([], false, "fixture/road");
+
+            if (config.TryGetProperty("stagePalette", out var preset))
+            {
+                var prefabFields = preset.GetString()!.Split('=', 3);
+                tab.Prefabs[prefabFields[0]] = (prefabFields[2], prefabFields[1]);
+            }
+
+            tab.SpeedColors = config.TryGetProperty("speedColors", out var speedColors) && speedColors.GetBoolean();
+            var fixHoop = config.TryGetProperty("fixHoop", out var hoop) && hoop.GetBoolean();
+            var rad = fixHoop
+                ? NFMWorldLibrary.Rad.RadParser.ParseRad(VFS.ReadAllText("data/models/nfmm/stage/fixpoint.rad"), "nfmm/fixpoint")
+                : new NFMWorldLibrary.Rad.Rad3d([], false, "fixture/road");
 
             for (var i = 0; i < count.GetInt32(); i++)
             {
                 var obj = NFMWorldLibrary.Backend.StageObject.CreateDefaultObject(
                     rad,
                     new f64Vector3(0, 250, 0),
-                    NFMWorldLibrary.FixedMath.f64Euler.Identity
+                    NFMWorldLibrary.FixedMath.f64Euler.Identity,
+                    fixHoop ? PiecePlacementType.FixHoop : PiecePlacementType.CollisionObject
                 );
                 tab.ScenePieces.Add(new StagePieceInstance(obj, i));
             }

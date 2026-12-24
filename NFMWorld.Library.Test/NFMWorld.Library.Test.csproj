@@ -78,6 +78,7 @@
         <Compile Include="..\nfm-world\Mad\Renderer\Renderable\Environment\TerrainDrape.cs" Link="Rendering\TerrainDrape.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\RenderQueue.cs" Link="Rendering\RenderQueue.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\InstanceData.cs" Link="Rendering\InstanceData.cs"/>
+        <Compile Include="..\nfm-world\Mad\Renderer\StageSurfaceOverlaps.cs" Link="Rendering\StageSurfaceOverlaps.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\SortKey.cs" Link="Rendering\SortKey.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\Camera\Camera.cs" Link="Rendering\Camera.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\Camera\FollowCamera.cs" Link="Rendering\FollowCamera.cs"/>

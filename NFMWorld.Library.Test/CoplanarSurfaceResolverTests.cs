@@ -1,5 +1,6 @@
 using System.Numerics;
 using NFMWorldLibrary.Rendering;
+using NFMWorldLibrary.Rad;
 
 namespace NFMWorld.Library.Test;
 
@@ -25,6 +26,41 @@ public class CoplanarSurfaceResolverTests
         }
 
         return area;
+    }
+
+    [TestMethod]
+    public void PaintedRampWinsOverRoadInEitherPlacementOrder()
+    {
+        Rad3d Piece(string name, float width) => new(
+            [
+                new Rad3dPoly(
+                    new(150, 150, 150),
+                    null,
+                    PolyType.Flat,
+                    null,
+                    0,
+                    Rectangle(0, 0, width, 10),
+                    [.. Quad],
+                    Normal: Vector3.UnitZ
+                )
+            ],
+            false,
+            name
+        );
+
+        var road = Piece("road", 10);
+        var ramp = Piece("ramp", 6).WithStagePaint("969696FF0000");
+
+        foreach (var pieces in new[] { new[] { road, ramp }, new[] { ramp, road } })
+        {
+            var ordered = StageSurfaceOverlaps.PaintFirst(pieces, p => p.Polys).ToArray();
+            Assert.AreSame(ramp, ordered[0]);
+            var resolver = new CoplanarSurfaceResolver();
+            Assert.AreSame(ramp.Polys, StageSurfaceOverlaps.Resolve(resolver, 0, ramp.Polys, Matrix.Identity));
+            var clipped = StageSurfaceOverlaps.Resolve(resolver, 1, road.Polys, Matrix.Identity);
+            Assert.IsNotEmpty(clipped);
+            Assert.IsTrue(clipped.SelectMany(p => p.Points).All(p => p.X >= 5.99f));
+        }
     }
 
     [TestMethod]

@@ -47,6 +47,7 @@ public class Mesh : IDisposable
     public float Darken = 1.0f;
 
     public byte PolyFixState = 0;
+    internal bool IsStagePiece;
 
     /// <summary>Paint finishes and outline style.</summary>
     public CarCosmetics? Cosmetics;
@@ -209,15 +210,17 @@ public class Mesh : IDisposable
         {
             var poly = polygons[i];
 
-            var (data, indices) = submeshes[(int)poly.PolyType];
+            var painted = poly.PolyType == PolyType.PaintedFlat;
+            var (data, indices) = submeshes[(int)(painted ? PolyType.Flat : poly.PolyType)];
 
             var baseIndex = (uint)data.Count;
             float decalOffset = poly.DecalOffset; // Use the decal offset value from polygon
             var slot = PaintSlot(poly, slotColors);
+            Color color = poly.Color;
+            color.A = painted ? (byte)128 : SpeedFaceFlag(poly.Points);
 
             foreach (var point in poly.Points)
             {
-                var color = poly.Color;
                 data.Add(
                     new VertexPositionNormalColorCentroid(
                         point,
@@ -252,6 +255,26 @@ public class Mesh : IDisposable
         }
 
         return new(submeshes, lines.Select(line => line.Count == 0 ? null : LineMesh.Prepare(line)).ToArray());
+    }
+
+    internal static byte SpeedFaceFlag(ReadOnlySpan<Vector3> points)
+    {
+        if (points.Length < 3)
+            return 0;
+        if (points[0].Y == points[1].Y && points[1].Y == points[2].Y)
+            return 255;
+
+        // Plane.d compares the products of projected and full edge lengths in both directions.
+        float projected = 1, full = 1;
+
+        for (int i = 0; i < 3; i++)
+        {
+            var edge = points[i] - points[(i + 1) % 3];
+            full *= edge.LengthSquared();
+            projected *= edge.X * edge.X + edge.Z * edge.Z;
+        }
+
+        return full > 0 && projected >= 0.97f * full ? (byte)255 : (byte)0;
     }
 
     private static float PaintSlot(Rad3dPoly poly, ReadOnlySpan<Color3?> slotColors)
@@ -337,8 +360,8 @@ public class Mesh : IDisposable
     )
     {
         /// <summary>
-        /// Position/Normal/Centroid float3s, Color as a packed byte4 despite HLSL's
-        /// "float3 Color : COLOR0", DecalOffset float1, Shiny float2 and Slot float1 - matches Poly.fx's <c>VertexShaderInput</c>,
+        /// Position/Normal/Centroid float3s, Color as a packed byte4 (A selects Speed Edition brightness),
+        /// DecalOffset float1, Shiny float2 and Slot float1 - matches Poly.fx's <c>VertexShaderInput</c>,
         /// expressed against the graphics abstraction for <see cref="Graphics.PipelineDesc.VertexLayouts"/>.
         ///
         /// The list is written in Poly.fx's <em>declaration</em> order, not this struct's memory

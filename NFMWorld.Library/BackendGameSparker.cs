@@ -199,18 +199,7 @@ public static class BackendGameSparker
             tolerant: true
         );
 
-        // User stage pieces have their own folder. This used to read the car folder, so a user
-        // car could be registered as a stage piece.
-        LoadModelDirectory(
-            "./data/models/user/stage",
-            null,
-            RadpackType.TrackPiece,
-            "user/",
-            null,
-            result => user_stage_parts.Add(result),
-            tolerant: true,
-            nestedLabelPrefix: UserStagePartPrefix
-        );
+        ReloadUserStageParts();
 
         error_mesh = RadParser.ParseRad(Encoding.UTF8.GetString(VFS.ReadAllBytes("./data/models/error.rad")), "error.rad");
 
@@ -310,6 +299,22 @@ public static class BackendGameSparker
         var modsFolder = Path.Combine(Directory.GetCurrentDirectory(), "mods");
         if (Directory.Exists(modsFolder))
             VFS.MountDirectory(modsFolder);
+    }
+
+    public static void ReloadUserStageParts()
+    {
+        UnlimitedArray<Rad3d> parts = [];
+        LoadModelDirectory(
+            "./data/models/user/stage",
+            null,
+            RadpackType.TrackPiece,
+            "user/",
+            null,
+            result => parts.Add(result),
+            tolerant: true,
+            nestedLabelPrefix: UserStagePartPrefix
+        );
+        user_stage_parts = parts;
     }
 
     /// <summary>
