@@ -640,10 +640,20 @@ internal sealed partial class GarageController
     }
 
     /// <summary>Opens the slot of CUSTOMIZE CAR where an owned item is worn.</summary>
-    private void CustomizeWith(CosmeticItem item)
+    internal void CustomizeWith(CosmeticItem item)
     {
-        UiState.Garage.Section.Value = CategoryOf(item.Kind).Section;
-        SetPage(GaragePage.Colors);
+        var section = CategoryOf(item.Kind).Section;
+
+        if (UiState.Garage.Page.Value == GaragePage.Colors)
+            SetCustomizeTab(section);
+        else
+        {
+            if (_backendCar is null)
+                SetupCurrentCar();
+            UiState.Garage.Section.Value = section;
+            SetPage(GaragePage.Colors);
+        }
+
         var paint = UiState.Garage.ColorSlots.Value is [var first, ..] ? first.Slot : 0;
         var slot = item.Kind switch
         {

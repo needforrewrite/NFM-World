@@ -148,13 +148,19 @@ public static class CosmeticInventory
     {
         var account = await AccountAsync(db, userId, ct);
         var entries = await EntriesAsync(db, userId, ct);
+        var duplicate = await db.DropLog.AsNoTracking()
+            .Where(d => d.UserId == userId && d.Duplicate)
+            .OrderByDescending(d => d.Id)
+            .Join(db.CosmeticItems, d => d.ItemId, i => i.Id, (d, i) => new { Item = i, d.Points })
+            .FirstOrDefaultAsync(ct);
 
         return new InventoryResponse(
             [.. entries.Select(entry => entry.Item.ToItem())],
             account.MadnessPoints,
             account.Supporter,
             account.SupporterCode,
-            [.. entries.Select(entry => new OwnedItemInfo(entry.ItemId, From(entry), !entry.Seen))]
+            [.. entries.Select(entry => new OwnedItemInfo(entry.ItemId, From(entry), !entry.Seen))],
+            duplicate is null ? null : new DuplicateDrop(duplicate.Item.ToItem(), duplicate.Points)
         );
     }
 }

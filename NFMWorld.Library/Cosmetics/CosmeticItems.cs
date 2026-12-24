@@ -52,8 +52,12 @@ public sealed record InventoryResponse(
     int MadnessPoints,
     bool Supporter,
     string SupporterCode,
-    OwnedItemInfo[]? Owned = null
+    OwnedItemInfo[]? Owned = null,
+    DuplicateDrop? LastDuplicate = null
 );
+
+/// <summary>The latest drop that was already owned, and the Madness Points it turned into.</summary>
+public sealed record DuplicateDrop(CosmeticItem Item, int Points);
 
 /// <summary>How an owned item was obtained, and whether its owner has yet to see it.</summary>
 public sealed record OwnedItemInfo(int Id, string From, bool New);

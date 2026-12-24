@@ -74,8 +74,7 @@ public static partial class GarageView
     {
         if (_compactPreview
             || !UiState.Garage.ShowsItemPanel
-            || InventoryPanelNode is not { } panel
-            || panel.LayoutBorderSize.X <= 0)
+            || InventoryPanelNode is not { LayoutBorderSize.X: > 0 } panel) // NaN until its first layout
             return 0;
 
         var edge = (panel.LayoutBorderPosition.X + panel.LayoutBorderSize.X) / Math.Max(1, viewportWidth);

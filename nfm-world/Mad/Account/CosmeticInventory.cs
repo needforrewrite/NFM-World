@@ -1,6 +1,7 @@
 using System.Text.Json;
 using NFMWorld.Gameplay;
 using NFMWorld.Reactor;
+using NFMWorld.UI.Components;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Accounts;
 using NFMWorldLibrary.Cosmetics;
@@ -158,16 +159,38 @@ internal static class CosmeticInventory
 
     private static void Announce(InventoryResponse? previous, InventoryResponse current)
     {
+        foreach (var notice in InventoryRewards.Between(previous, current))
+            Show(notice);
+    }
+
+    internal static void Show(InventoryNotice notice)
+    {
         if (GameSparker.UiRenderer?.Notifications is not { } notifications)
             return;
 
-        foreach (var (title, message, item) in InventoryRewards.Between(previous, current))
-            notifications.Show(
-                NoticeOwner,
-                title,
-                message,
-                accent: item is null ? null : UI.Routes.GarageView.RarityColor(item.Rarity)
-            );
+        if (notice.Item is not { } item)
+        {
+            notifications.Show(NoticeOwner, notice.Title, notice.Message);
+
+            return;
+        }
+
+        CarThumbnails.RequestForNotice(item);
+        notifications.Show(
+            NoticeOwner,
+            notice.Title,
+            notice.Message,
+            action: notice.IsNew
+                ? new NotificationCenter.NotificationAction(
+                    "CUSTOMIZE",
+                    () => GameSparker.CurrentPhase.CustomizeItem?.Invoke(item),
+                    () => GameSparker.CurrentPhase.CustomizeItem is not null,
+                    "Wear it in the garage, under CUSTOMIZE CAR."
+                )
+                : null,
+            accent: UI.Routes.GarageView.RarityColor(item.Rarity),
+            picture: () => UI.Routes.GarageView.ItemPicture(item)
+        );
     }
 
     private static async Task NotifyAsync()

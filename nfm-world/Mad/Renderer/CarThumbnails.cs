@@ -197,6 +197,63 @@ internal static class CarThumbnails
         RequestWheelModel(key, source);
     }
 
+    /// <summary>Items in popups, whose pictures are drawn whatever phase is showing.</summary>
+    private static readonly Dictionary<string, CosmeticItem> Notices = new(StringComparer.OrdinalIgnoreCase);
+
+    public static void RequestForNotice(CosmeticItem item)
+    {
+        switch (item.Kind)
+        {
+            // The popup draws an icon for these.
+            case CosmeticKind.Trail or CosmeticKind.SkidMarks or CosmeticKind.DustColor or CosmeticKind.Wasted:
+
+                return;
+            case CosmeticKind.Wheel:
+                _ = RequestWheelForNoticeAsync(item);
+
+                return;
+            default:
+                Notices[ItemKey(item)] = item;
+
+                return;
+        }
+    }
+
+    private static async Task RequestWheelForNoticeAsync(CosmeticItem item)
+    {
+        await Gameplay.WheelPrefetch.PrepareAsync([new CarCosmetics { WheelAsset = item.Value }]);
+        await LoadingWork.NextFrame;
+        if (ContentCache.IsPrepared(item.Value))
+            Notices[WheelAssetKey(item.Value)] = item;
+    }
+
+    /// <summary>Called every frame, before the phase draws.</summary>
+    public static void RenderNotices(ICommandBuffer cb)
+    {
+        if (Notices.Count == 0)
+            return;
+
+        foreach (var (key, item) in Notices.ToArray())
+            if (Cache.ContainsKey(key) || FailedModels.Contains(key) || !RequestNotice(item))
+                Notices.Remove(key);
+
+        // Otherwise whoever is using the pictures draws these as well.
+        if (Users.Count == 0)
+            RenderPending(cb, static _ => false);
+    }
+
+    private static bool RequestNotice(CosmeticItem item)
+    {
+        if (item.Kind != CosmeticKind.Wheel)
+            return RequestItem(item);
+        if (BackendGameSparker.cars.Values.SelectMany(cars => cars).FirstOrDefault(NFMWorldLibrary.Backend.BackendCar.IsDrivable)
+            is not { } car)
+            return false;
+        RequestWheelAsset(item.Value, car);
+
+        return true;
+    }
+
     private const string ItemPrefix = "$item/";
     private const int ItemSize = 256;
     private static readonly Dictionary<string, CosmeticItem> Items = new(StringComparer.OrdinalIgnoreCase);
@@ -353,7 +410,7 @@ internal static class CarThumbnails
                 continue;
             }
 
-            if (!visible(pending.Id))
+            if (!visible(pending.Id) && !Notices.ContainsKey(pending.Id))
             {
                 Queued.Remove(pending.Id);
                 Versions.Remove(pending.Id);
@@ -412,7 +469,7 @@ internal static class CarThumbnails
         foreach (var pair in Ready.Where(pair => !pair.Value.TryGetTarget(out _)).ToArray())
             Ready.Remove(pair.Key);
 
-        if (clear || (visible is null && Users.Count == 0))
+        if (clear || (visible is null && Users.Count == 0 && Notices.Count == 0))
         {
             Pending.Clear();
             Queued.Clear();

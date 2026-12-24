@@ -470,7 +470,7 @@ public static partial class GarageView
         );
     }
 
-    private static Node ItemPicture(CosmeticItem item)
+    internal static Node ItemPicture(CosmeticItem item)
     {
         switch (item.Kind)
         {

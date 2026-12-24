@@ -215,7 +215,11 @@ public partial class WorldGame
             );
         }
 
-        ui.ShowPhase(phase);
+        // Popups ask the current phase what it can do.
+        if (phase is GarageInventoryPhase)
+            GameSparker.Phases.SetRoot(phase);
+        else
+            ui.ShowPhase(phase);
         using var target = game._device.CreateRenderTarget(new RenderTargetDesc(width, height, TextureFormat.Rgba8));
         var pixels = new byte[checked(width * height * 4)];
 
@@ -248,14 +252,19 @@ public partial class WorldGame
         {
             GameThreadContext.EnsureInstalled().ExecutePendingTasks();
             LoadingWork.Update();
+            ui.Notifications.Update();
             NFMWorld.Reactor.Sx.Renderer.Flush();
             var cb = game._device.AcquireCommandBuffer();
 
             // Bakes the car pictures; the phase draws nothing else.
             if (phase is CampaignEditorPhase)
                 phase.Render(cb, 1);
-            else if (UiState.Garage.Page.Value is GaragePage.Inventory or GaragePage.Colors)
+            else if (phase is GarageInventoryPhase || UiState.Garage.Page.Value is GaragePage.Inventory or GaragePage.Colors)
+            {
+                CarThumbnails.RenderNotices(cb);
                 CarThumbnails.RenderPending(cb, CarThumbnails.IsItemKey);
+            }
+
             cb.SetRenderTarget(target);
             cb.SetViewport(new Viewport(0, 0, width, height));
             cb.SetScissorRect(new ScissorRect(0, 0, width, height));
@@ -632,13 +641,21 @@ public partial class WorldGame
             _garage.Enter();
             if (achievements)
                 _garage.ShowAchievements();
-            GameSparker.UiRenderer?.Notifications.Show(
-                this,
-                "New item: Cold Fire",
-                "Achievement (Cars wasted: 50)",
-                accent: GarageView.RarityColor(ItemRarity.Uncommon)
+        }
+
+        public override void Enter()
+        {
+            base.Enter();
+            var items = NFMWorld.Accounts.CosmeticInventory.Items;
+            NFMWorld.Accounts.CosmeticInventory.Show(
+                new InventoryNotice("Duplicate drop: Cold Fire", "You already own it, so you got 25 Madness Points.", items[8])
+            );
+            NFMWorld.Accounts.CosmeticInventory.Show(
+                new InventoryNotice("New item: Crimson Checker", "Race drop", items[0], IsNew: true)
             );
         }
+
+        internal override Action<CosmeticItem> CustomizeItem => _garage.CustomizeWith;
 
         public override Node BuildUi() => _garage.BuildUi();
 

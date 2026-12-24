@@ -445,6 +445,15 @@ public class MainMenuPhase : BaseStageRenderingPhase
         UiState.MainMenu.GarageOpen.Value = true;
     }
 
+    internal override Action<NFMWorldLibrary.Cosmetics.CosmeticItem>? CustomizeItem
+        => EnableUiInput && _replays is null && _myContent is null && !_account.IsOpen
+            ? item =>
+            {
+                OnGarageClicked();
+                _garage?.CustomizeWith(item);
+            }
+    : null;
+
     private void OpenAchievements()
     {
         OnGarageClicked();

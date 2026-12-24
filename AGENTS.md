@@ -785,6 +785,8 @@ ghosts. Every value from a file or the network goes through `CarCosmetics.Normal
 - **Earned items** — `InventoryItems.Seen` is false until the owner leaves the inventory page (`POST /inventory/seen`);
   a purchase is granted as seen. `GET /inventory` carries `Owned` (how it was obtained, new or not), and the client
   announces the difference from its cached inventory (`InventoryRewards.Between`), so any refresh can announce.
+  `CosmeticInventory.Show` is the popup: its picture is drawn in any phase (`CarThumbnails.RenderNotices`), and
+  CUSTOMIZE needs the current phase to override `BasePhase.CustomizeItem`.
   `CosmeticInventory.CheckAfterRaceAsync` refreshes twice after an online race, because the lobby reports it
   meanwhile. `GET /inventory/achievements` is the tab's progress; `AchievementStats` words the stat keys.
 - **Achievements** — the list is `CosmeticCatalog` (name, stat, threshold, reward item); every one counts a `UserStats`

@@ -3,6 +3,7 @@ using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI.ViewModels;
 using NFMWorldLibrary;
+using TightPack;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Multiplayer;
@@ -99,7 +100,20 @@ public partial class LobbyPhase
         base.Exit();
     }
 
-    private async void OpenCarPicker()
+    internal override Action<NFMWorldLibrary.Cosmetics.CosmeticItem>? CustomizeItem
+        => _carsActive && Lobby.Connected.Value && _stagePreview.Value is null && !_gamemodePicker.IsOpen
+            ? item =>
+            {
+                if (_carPicker is { } picker)
+                    picker.CustomizeWith(item);
+                else
+                    OpenCarPicker(item);
+            }
+    : null;
+
+    private static byte[] WornCosmetics(string identity) => TightPackSerializer.Serialize(CarCosmeticsStore.Get(identity));
+
+    private async void OpenCarPicker(NFMWorldLibrary.Cosmetics.CosmeticItem? customize = null)
     {
         if (!_carsActive || _carPicker is not null)
             return;
@@ -113,6 +127,7 @@ public partial class LobbyPhase
         var identity = restriction?.ResolveSavedCar(savedIdentity) ?? savedIdentity;
         var originalColors = CarPaint.SavedColors(identity);
         var originalWheels = CarWheels.Get(identity);
+        var originalCosmetics = WornCosmetics(identity);
         var previewIdentity = restriction is not null && !restriction.Allows(identity)
             ? restriction.PickBotCar() : identity;
 
@@ -148,7 +163,7 @@ public partial class LobbyPhase
 
         if (CarPickerRestriction()?.Id != restriction?.Id)
         {
-            OpenCarPicker();
+            OpenCarPicker(customize);
 
             return;
         }
@@ -182,10 +197,13 @@ public partial class LobbyPhase
             CloseCarPicker();
             if (_carsActive
                 && (!originalColors.SequenceEqual(CarPaint.SavedColors(identity))
-                    || !Equals(originalWheels, CarWheels.Get(identity))))
+                    || !Equals(originalWheels, CarWheels.Get(identity))
+                    || !originalCosmetics.AsSpan().SequenceEqual(WornCosmetics(identity))))
                 IdentityChanged();
         };
         _carPicker.Enter();
+        if (customize is not null)
+            _carPicker.CustomizeWith(customize);
         _showCarPicker.Value = true;
     }
 

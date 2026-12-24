@@ -138,11 +138,16 @@ public class CosmeticInventoryTests
         var after = await InventoryAsync(alice);
         Assert.AreEqual(flake, after.Items.Single().Id);
         Assert.AreEqual(0, after.MadnessPoints);
+        Assert.IsNull(after.LastDuplicate);
         Assert.IsEmpty((await InventoryAsync(bob)).Items);
 
         await ReportAsync(factory, "second", alice.Id, bob.Id);
         // Flake is rare.
-        Assert.AreEqual(60, (await InventoryAsync(alice)).MadnessPoints);
+        after = await InventoryAsync(alice);
+        Assert.AreEqual(60, after.MadnessPoints);
+        Assert.AreEqual(flake, after.LastDuplicate!.Item.Id);
+        Assert.AreEqual(60, after.LastDuplicate.Points);
+        Assert.IsNull((await InventoryAsync(bob)).LastDuplicate);
     }
 
     [TestMethod]
