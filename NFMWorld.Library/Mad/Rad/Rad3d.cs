@@ -87,6 +87,9 @@ public sealed partial class Rad3d(
     [JsonPropertyName("fileName"), TightPackOrder(8), PluginVisible, NoGameplayEffect]
     public string FileName { get; set; } = fileName;
 
+    [JsonIgnore, TightPackIgnore, NoGameplayEffect]
+    public string? ArchivePieceName { get; internal set; }
+
     [JsonPropertyName("collisionMesh"), TightPackOrder(9), PluginVisible, AffectsGameplay]
     public Rad3dCollisionMesh? CollisionMesh { get; set; } = collisionMesh;
 

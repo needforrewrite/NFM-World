@@ -95,7 +95,13 @@ public static class RadpackReader
         error = null;
 
         if (IsArchiveId(reference))
-            return ReadModelAt(reference, reference, expected, out error);
+        {
+            var model = ReadModelAt(reference, reference, expected, out error);
+            if (model is not null && expected == RadpackType.TrackPiece)
+                model.ArchivePieceName = model.FileName;
+
+            return model;
+        }
 
         var radpackPath = $"data/models/{reference}.radpack";
 
