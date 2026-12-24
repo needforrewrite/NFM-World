@@ -23,12 +23,13 @@ internal sealed partial class GarageController
 
     private readonly List<GarageControl> _tiles = [];
 
-    /// <summary>The category whose tiles are being built.</summary>
-    private GarageInventoryTab _building;
+    /// <summary>The slots of the customize tab, and the options of the selected one.</summary>
+    private readonly List<GarageControl> _rows = [];
+    private readonly List<GarageControl> _options = [];
 
-    /// <summary>The category of the last tile used, whose options the All tab shows.</summary>
-    private GarageInventoryTab? _optionsFor;
-    private int _finishSlot;
+    /// <summary>The slot whose options are showing, and the one whose items are.</summary>
+    private string? _slot;
+    private string? _openSlot;
     private bool _previewTrail;
     private bool _previewWasted;
     private CancellationTokenSource? _wheelSelectCancellation;
@@ -68,8 +69,8 @@ internal sealed partial class GarageController
             return;
 
         RefreshWheelMeshes(car, id);
-        PushWheelSlots();
-        PushSectionControls();
+        UpdateWheelSlots();
+        RefreshList();
     }
 
     private void RefreshWheelMeshes(BackendCar car, string id)
@@ -116,6 +117,8 @@ internal sealed partial class GarageController
 
     // ── Inventory ─────────────────────────────────────────────────────
 
+    private static bool ShowingItems => UiState.Garage.Page.Value is GaragePage.Inventory or GaragePage.Colors;
+
     private static string SignedOutStatus => GameSparker.AccountManager.LoggedIn
         ? "" : "Sign in from the main menu to use the items you own.";
 
@@ -139,11 +142,11 @@ internal sealed partial class GarageController
     /// <summary>Everything new has been on screen, so it stops being marked.</summary>
     private static void LeaveInventory()
     {
-        if (UiState.Garage.Page.Value == GaragePage.Inventory && UiState.Garage.WearingItems)
+        if (UiState.Garage.Page.Value == GaragePage.Inventory && UiState.Garage.ListingItems)
             _ = CosmeticInventory.MarkAllSeenAsync(GameSparker.AccountManager);
     }
 
-    /// <summary>One click selects a tile, a second wears it, takes it off or asks to buy it.</summary>
+    /// <summary>One click selects a tile, a second uses it: wear, take off, customize with or ask to buy.</summary>
     private void ClickTile(int index)
     {
         var state = UiState.Garage;
@@ -153,11 +156,10 @@ internal sealed partial class GarageController
             return;
 
         state.CustomizeTabsFocused.Value = false;
-        state.ActiveColorSlot.Value = index;
+        state.ControlCursor.Value = index;
         var now = System.Environment.TickCount64;
-        var tab = state.InventoryTab.Value;
 
-        if (tab == GarageInventoryTab.Shop && _confirmBuy == item.Id)
+        if (_confirmBuy == item.Id)
         {
             // The rest of a hasty triple click must not buy anything.
             if (now - _confirmAt > DoubleClickMs)
@@ -176,14 +178,6 @@ internal sealed partial class GarageController
         }
 
         _lastClick = (tile.Id, now);
-
-        if (tile.Unusable)
-            tile.Activate?.Invoke();
-        else if (tab == GarageInventoryTab.All && _optionsFor != CategoryOf(item.Kind))
-        {
-            _optionsFor = CategoryOf(item.Kind);
-            Rebuild(tile.Id);
-        }
     }
 
     private void OnInventoryChanged()
@@ -193,7 +187,7 @@ internal sealed partial class GarageController
         if (_backendCar is { } car && CurrentIdentity() is { Length: > 0 } id)
             ReapplyCosmetics(car, id);
 
-        if (UiState.Garage.Page.Value != GaragePage.Inventory)
+        if (!ShowingItems)
             return;
 
         RefreshList();
@@ -214,7 +208,7 @@ internal sealed partial class GarageController
         car.Cosmetics = next;
         _visualOf?.Invoke(car)?.RefreshCosmetics();
         RefreshWheelMeshes(car, id);
-        PushWheelSlots();
+        UpdateWheelSlots();
         _ = PrepareEquippedWheelsAsync(car, id);
     }
 
@@ -232,23 +226,20 @@ internal sealed partial class GarageController
         await WheelPrefetch.PrepareAsync(wheels);
         await LoadingWork.NextFrame;
 
-        if (UiState.Garage.Page.Value == GaragePage.Inventory)
+        if (ShowingItems)
             RefreshList();
     }
 
     private void SetInventoryTab(GarageInventoryTab tab)
     {
         var state = UiState.Garage;
-        SetPreview(false, false);
-        FlushThumbnailChanges();
-        FlushSaves();
         _confirmBuy = null;
-        _optionsFor = null;
         state.InventoryTab.Value = tab;
-        state.InventoryStatus.Value = SignedOutStatus;
+        state.InventoryStatus.Value = GameSparker.AccountManager.LoggedIn
+            ? "" : "Sign in from the main menu to see the items you own.";
         state.CustomizeTabsFocused.Value = false;
         PushSectionControls();
-        state.ActiveColorSlot.Value = 0;
+        state.ControlCursor.Value = 0;
 
         if (tab is GarageInventoryTab.All or GarageInventoryTab.Wheels)
             _ = PrefetchWheelsAsync(CosmeticInventory.Items);
@@ -273,8 +264,6 @@ internal sealed partial class GarageController
     private void InventoryKey(Key key)
     {
         var state = UiState.Garage;
-        var controls = state.SectionControls.Value;
-        var index = state.ActiveColorSlot.Value;
 
         if (key == Key.Escape)
         {
@@ -285,7 +274,7 @@ internal sealed partial class GarageController
 
         if (key == Key.Tab)
         {
-            if (state.WearingItems)
+            if (state.HasTabs)
                 MoveInventoryTab(1);
 
             return;
@@ -293,51 +282,138 @@ internal sealed partial class GarageController
 
         if (state.CustomizeTabsFocused.Value)
         {
+            var count = state.SectionControls.Value.Count;
+
             if (key is Key.Left or Key.Right)
                 MoveInventoryTab(key == Key.Right ? 1 : -1);
-            else if (key is Key.Up or Key.Down or Key.Enter && controls.Count > 0)
+            else if (key is Key.Up or Key.Down or Key.Enter && count > 0)
             {
                 state.CustomizeTabsFocused.Value = false;
-                state.ActiveColorSlot.Value = key == Key.Up ? controls.Count - 1 : 0;
+                state.ControlCursor.Value = key == Key.Up ? count - 1 : 0;
             }
 
             return;
         }
 
-        var tiles = controls.Count(control => control.Kind == GarageControlKind.Tile);
+        ControlKey(key);
+    }
 
-        if (index < tiles && key is (Key.Left or Key.Right or Key.Up or Key.Down))
-        {
-            MoveTile(key, index, tiles, controls.Count);
-
-            return;
-        }
-
-        if (key is Key.Up or Key.Down)
-        {
-            index += key == Key.Up ? -1 : 1;
-
-            if (index < 0 || index >= controls.Count)
-                state.CustomizeTabsFocused.Value = state.WearingItems;
-            else
-                state.ActiveColorSlot.Value = index;
-
-            return;
-        }
+    /// <summary>Moves through and uses the slots or tiles and their options.</summary>
+    private void ControlKey(Key key)
+    {
+        var state = UiState.Garage;
+        var controls = state.SectionControls.Value;
+        var index = state.ControlCursor.Value;
 
         if (index < 0 || index >= controls.Count)
+        {
+            if (key is Key.Up or Key.Down)
+                state.CustomizeTabsFocused.Value = state.HasTabs;
+
+            return;
+        }
+
+        var main = state.MainControlCount;
+
+        if (controls[index].Kind == GarageControlKind.Tile && key is (Key.Left or Key.Right or Key.Up or Key.Down))
+        {
+            MoveTile(key, index, main, controls.Count);
+
+            return;
+        }
+
+        switch (key)
+        {
+            case Key.Up when index == 0:
+                LeaveControlsUpwards();
+
+                break;
+            case Key.Up when index == main && state.Page.Value == GaragePage.Colors && _openSlot is null && _slot is { } slot:
+                SelectControl(slot);
+
+                break;
+            case Key.Down when index == controls.Count - 1 || index == main - 1:
+                state.CustomizeTabsFocused.Value = state.HasTabs;
+
+                break;
+            case Key.Up or Key.Down:
+                state.ControlCursor.Value += key == Key.Up ? -1 : 1;
+                SyncSlot();
+
+                break;
+            case Key.Enter:
+                controls[index].Activate?.Invoke();
+
+                break;
+            case Key.Right when controls[index].Kind == GarageControlKind.Slot:
+                if (controls.Count > main)
+                    state.ControlCursor.Value = main;
+
+                break;
+            case Key.Left or Key.Right:
+                controls[index].Adjust?.Invoke(key == Key.Left ? -1 : 1);
+
+                break;
+        }
+    }
+
+    /// <summary>To the paint presets above the slots, or else to the tabs.</summary>
+    private static void LeaveControlsUpwards()
+    {
+        var state = UiState.Garage;
+
+        if (state.FirstCustomizeControl < 0)
+            state.ControlCursor.Value = -1;
+        else
+            state.CustomizeTabsFocused.Value = state.HasTabs;
+    }
+
+    private void SetCursor(int index)
+    {
+        UiState.Garage.CustomizeTabsFocused.Value = false;
+        UiState.Garage.ControlCursor.Value = index;
+        SyncSlot();
+    }
+
+    /// <summary>Shows the options of the slot the cursor is on.</summary>
+    private void SyncSlot()
+    {
+        var state = UiState.Garage;
+        var controls = state.SectionControls.Value;
+        var index = state.ControlCursor.Value;
+
+        if (index < 0
+            || index >= controls.Count
+            || controls[index] is not { Kind: GarageControlKind.Slot } row
+            || row.Id == _slot)
             return;
 
-        if (key == Key.Enter)
-            controls[index].Activate?.Invoke();
-        else if (key is Key.Left or Key.Right)
-            controls[index].Adjust?.Invoke(key == Key.Left ? -1 : 1);
+        _slot = row.Id;
+        PushSectionControls();
+    }
+
+    private void OpenSlot(string slotId)
+    {
+        _slot = _openSlot = slotId;
+        PushSectionControls();
+        var worn = _tiles.Find(tile => tile.Selected);
+        if (worn is null || !SelectControl(worn.Id))
+            UiState.Garage.ControlCursor.Value = 0;
+        UiState.Garage.CustomizeTabsFocused.Value = false;
+    }
+
+    private void CloseSlot()
+    {
+        _openSlot = null;
+        PushSectionControls();
+        UiState.Garage.CustomizeTabsFocused.Value = false;
+        if (_slot is null || !SelectControl(_slot))
+            UiState.Garage.ControlCursor.Value = 0;
     }
 
     private static void MoveTile(Key key, int index, int tiles, int count)
     {
         const int columns = GarageView.InventoryColumns;
-        var state = UiState.Garage;
 
         switch (key)
         {
@@ -355,7 +431,7 @@ internal sealed partial class GarageController
 
                 break;
             case Key.Up when index < columns:
-                state.CustomizeTabsFocused.Value = state.WearingItems;
+                LeaveControlsUpwards();
 
                 return;
             case Key.Up:
@@ -371,121 +447,237 @@ internal sealed partial class GarageController
                 break;
         }
 
-        state.ActiveColorSlot.Value = index;
+        UiState.Garage.ControlCursor.Value = index;
     }
 
     private void PushSectionControls()
     {
         var state = UiState.Garage;
-        var options = new List<GarageControl>();
         _tiles.Clear();
+        _rows.Clear();
+        _options.Clear();
 
         if (state.Page.Value == GaragePage.Inventory)
         {
-            var tab = state.InventoryTab.Value;
-
-            if (tab == GarageInventoryTab.Shop)
-                AddShopControls(options);
-            else if (tab == GarageInventoryTab.Achievements)
-                AddAchievementTiles();
-            else if (_backendCar is { } car && CurrentIdentity() is { Length: > 0 } id)
+            switch (state.InventoryTab.Value)
             {
-                for (var category = GarageInventoryTab.Paint; category <= GarageInventoryTab.Wheels; category++)
-                {
-                    if (tab != GarageInventoryTab.All && tab != category)
-                        continue;
+                case GarageInventoryTab.Shop:
+                    AddShopControls(_options);
 
-                    _building = category;
-                    var own = new List<GarageControl>();
-                    AddCategory(own, category, car, id);
-                    AddUnusable(category);
+                    break;
+                case GarageInventoryTab.Achievements:
+                    AddAchievementTiles();
+                    state.MainControlCount = _tiles.Count;
+                    state.SectionControls.Value = _tiles.ToArray();
 
-                    if (tab == category || _optionsFor == category)
-                        options.AddRange(own);
-                }
+                    return;
+                default:
+                    AddOwnedTiles(state.InventoryTab.Value);
+
+                    break;
+            }
+        }
+        else if (state.Page.Value == GaragePage.Colors
+                 && _backendCar is { } car
+                 && CurrentIdentity() is { Length: > 0 } id)
+        {
+            AddSection(state.Section.Value, car, id);
+
+            // Another car may not have the slot that was selected.
+            if (_rows.All(row => row.Id != _slot))
+            {
+                _slot = _openSlot = null;
+                _tiles.Clear();
+                _rows.Clear();
+                _options.Clear();
+                AddSection(state.Section.Value, car, id);
             }
         }
 
-        if (state.InventoryTab.Value == GarageInventoryTab.Achievements)
-        {
-            state.SectionControls.Value = _tiles.ToArray();
+        state.OpenSlot.Value = _openSlot is null ? "" : _rows.Find(row => row.Id == _openSlot)?.Title ?? "";
 
-            return;
-        }
-
-        // Best first; what everybody has and what this car cannot wear go last.
-        var tiles = _tiles.OrderBy(tile => tile.Unusable)
-            .ThenBy(tile => tile.Item!.Id == 0)
-            .ThenByDescending(tile => tile.Item!.Rarity)
-            .ThenBy(tile => tile.Item!.Kind)
-            .ThenBy(tile => tile.Label, StringComparer.OrdinalIgnoreCase);
-        state.SectionControls.Value = [.. tiles, .. options];
+        // Best first; what everybody has goes last.
+        GarageControl[] main = _openSlot is null && state.Page.Value == GaragePage.Colors
+            ? [.. _rows]
+            :
+            [
+                .. _tiles.OrderBy(tile => tile.Locked)
+                .ThenBy(tile => tile.Item!.Id == 0)
+                .ThenByDescending(tile => tile.Item!.Rarity)
+                .ThenBy(tile => tile.Item!.Kind)
+                .ThenBy(tile => tile.Label, StringComparer.OrdinalIgnoreCase)
+            ];
+        state.MainControlCount = main.Length;
+        state.SectionControls.Value = [.. main, .. _options];
     }
 
-    private void AddCategory(List<GarageControl> controls, GarageInventoryTab category, BackendCar car, string id)
+    private void AddSection(GarageCustomizeSection section, BackendCar car, string id)
     {
-        switch (category)
+        switch (section)
         {
-            case GarageInventoryTab.Paint:
-                AddSkinTiles(car, id);
-                AddFinishControls(controls, car, id);
-                AddSpeedColorControl(controls, car, id);
+            case GarageCustomizeSection.Paint:
+                AddSkinSlot(car, id);
+                foreach (var slot in UiState.Garage.ColorSlots.Value)
+                    AddPaintSlots(car, id, slot);
+                if (UiState.Garage.HasBodyColors)
+                    AddResetColors();
 
                 break;
-            case GarageInventoryTab.Outline:
-                AddOutlineControls(controls, car, id);
+            case GarageCustomizeSection.Outline:
+                AddOutlineSlots(car, id);
 
                 break;
-            case GarageInventoryTab.Trail:
-                AddTrailControls(controls, car, id);
+            case GarageCustomizeSection.Trail:
+                AddTrailSlots(car, id);
 
                 break;
-            case GarageInventoryTab.Wreck:
-                AddWastedControls(controls, car, id);
+            case GarageCustomizeSection.Wreck:
+                AddWreckSlot(car, id);
 
                 break;
-            case GarageInventoryTab.Wheels:
-                AddWheelTiles(car);
+            case GarageCustomizeSection.Wheels:
+                AddWheelSlots(car, id);
 
                 break;
         }
     }
 
-    private static GarageInventoryTab CategoryOf(CosmeticKind kind) => kind switch
+    private void AddResetColors() => _rows.Add(new GarageControl
     {
-        CosmeticKind.OutlineColor or CosmeticKind.OutlineGradient or CosmeticKind.Stonecold => GarageInventoryTab.Outline,
-        CosmeticKind.Trail or CosmeticKind.SkidMarks or CosmeticKind.DustColor => GarageInventoryTab.Trail,
-        CosmeticKind.Wasted => GarageInventoryTab.Wreck,
-        CosmeticKind.Wheel => GarageInventoryTab.Wheels,
-        _ => GarageInventoryTab.Paint
+        Kind = GarageControlKind.Button, Id = "Reset colors", Label = "RESET COLORS",
+        Activate = () =>
+        {
+            ResetColors();
+            Rebuild("Reset colors");
+        }
+    });
+
+    /// <summary>
+    /// A row of the customizer. The one selected puts its <paramref name="options"/> in the side panel, and
+    /// opening it lists <paramref name="items"/>; a slot without items goes to its options instead.
+    /// </summary>
+    private void AddSlot(
+        string slotId,
+        string label,
+        string value,
+        CosmeticItem? item,
+        Action? items,
+        Action<List<GarageControl>>? options,
+        string? group = null,
+        string hint = ""
+    )
+    {
+        _slot ??= slotId;
+        var controls = new List<GarageControl>();
+        options?.Invoke(controls);
+
+        if (_slot == slotId)
+            _options.AddRange(controls);
+        if (_openSlot == slotId)
+            items?.Invoke();
+
+        var title = group is null ? label : $"{group}: {label}";
+        _rows.Add(new GarageControl
+        {
+            Kind = GarageControlKind.Slot, Id = slotId, Label = label, Title = title, Value = value, Item = item,
+            Header = group is not null && _rows.All(row => row.Title != group && !row.Title.StartsWith(group + ": "))
+                ? group : null,
+            Selected = _slot == slotId, Hint = hint,
+            Swatches = [.. controls.Where(c => c is { Kind: GarageControlKind.Channel, Channel: 0 }).Select(c => c.Color!)],
+            Activate = items is not null ? () => OpenSlot(slotId)
+                : controls.Count > 0 ? () => SelectControl(controls[0].Id) : null
+        });
+    }
+
+    private void AddItemSlot(
+        BackendCar car,
+        string id,
+        string slotId,
+        string label,
+        string standard,
+        List<Option> choices,
+        int current,
+        Action<List<GarageControl>>? options,
+        string? group = null,
+        string hint = "",
+        Action? applied = null
+    ) => AddSlot(
+        slotId,
+        label,
+        choices[current].Item?.Name ?? standard,
+        choices[current].Item,
+        () => AddTiles(car, id, slotId, choices, current, applied),
+        options,
+        group,
+        hint
+    );
+
+    private static (GarageInventoryTab Tab, GarageCustomizeSection Section) CategoryOf(CosmeticKind kind) => kind switch
+    {
+        CosmeticKind.OutlineColor or CosmeticKind.OutlineGradient or CosmeticKind.Stonecold
+            => (GarageInventoryTab.Outline, GarageCustomizeSection.Outline),
+        CosmeticKind.Trail or CosmeticKind.SkidMarks or CosmeticKind.DustColor
+            => (GarageInventoryTab.Trail, GarageCustomizeSection.Trail),
+        CosmeticKind.Wasted => (GarageInventoryTab.Wreck, GarageCustomizeSection.Wreck),
+        CosmeticKind.Wheel => (GarageInventoryTab.Wheels, GarageCustomizeSection.Wheels),
+        _ => (GarageInventoryTab.Paint, GarageCustomizeSection.Paint)
     };
 
-    /// <summary>Owned items that got no tile, such as another car's skin.</summary>
-    private void AddUnusable(GarageInventoryTab category)
+    private void AddOwnedTiles(GarageInventoryTab tab)
     {
-        var shown = _tiles.Select(tile => tile.Item!.Id).ToHashSet();
-
         foreach (var item in CosmeticInventory.Items)
         {
-            if (CategoryOf(item.Kind) != category || shown.Contains(item.Id))
+            if (tab != GarageInventoryTab.All && tab != CategoryOf(item.Kind).Tab)
                 continue;
 
-            var reason = item.Kind == CosmeticKind.Skin
-                ? $"{item.Name} is for another car."
-                : $"This car cannot wear {item.Name}.";
             _tiles.Add(new GarageControl
             {
-                Kind = GarageControlKind.Tile, Id = $"Item {item.Id}", Label = item.Name, Item = item, Unusable = true,
-                New = CosmeticInventory.IsNew(item.Id), Hint = "not for this car",
-                Activate = () => UiState.Garage.InventoryStatus.Value = reason
+                Kind = GarageControlKind.Tile, Id = $"Item {item.Id}", Label = item.Name, Item = item,
+                New = CosmeticInventory.IsNew(item.Id), Hint = "double-click to use it in Customize car",
+                Activate = () => CustomizeWith(item)
             });
         }
+    }
+
+    /// <summary>Opens the slot of CUSTOMIZE CAR where an owned item is worn.</summary>
+    private void CustomizeWith(CosmeticItem item)
+    {
+        UiState.Garage.Section.Value = CategoryOf(item.Kind).Section;
+        SetPage(GaragePage.Colors);
+        var paint = UiState.Garage.ColorSlots.Value is [var first, ..] ? first.Slot : 0;
+        var slot = item.Kind switch
+        {
+            CosmeticKind.Skin => "Skin",
+            CosmeticKind.Coat => $"Paint {paint} type",
+            CosmeticKind.ThreeStopGradient => $"Paint {paint} gradient",
+            CosmeticKind.Pattern => $"Paint {paint} pattern",
+            CosmeticKind.OutlineColor or CosmeticKind.Stonecold => "Outline style",
+            CosmeticKind.OutlineGradient => "Outline gradient",
+            CosmeticKind.DustColor => "Trail dust",
+            CosmeticKind.SkidMarks => "Trail skids",
+            CosmeticKind.Trail => "Trail style",
+            CosmeticKind.Wasted => "Wreck style",
+            _ => "Wheel item"
+        };
+
+        if (_rows.Any(row => row.Id == slot))
+        {
+            OpenSlot(slot);
+
+            if (SelectControl($"Item {item.Id}"))
+                return;
+            CloseSlot();
+        }
+
+        UiState.Garage.InventoryStatus.Value = item.Kind == CosmeticKind.Skin
+            ? $"{item.Name} is for another car."
+            : $"This car cannot wear {item.Name}.";
     }
 
     private void RefreshList()
     {
         var state = UiState.Garage;
-        var index = state.ActiveColorSlot.Value;
+        var index = state.ControlCursor.Value;
         var controls = state.SectionControls.Value;
 
         if (index >= 0 && index < controls.Count)
@@ -498,6 +690,21 @@ internal sealed partial class GarageController
     private void Rebuild(string controlId)
     {
         PushSectionControls();
+
+        if (SelectControl(controlId))
+            return;
+
+        var state = UiState.Garage;
+        var first = state.FirstCustomizeControl;
+        state.ControlCursor.Value = Math.Clamp(
+            state.ControlCursor.Value,
+            first,
+            Math.Max(first, state.SectionControls.Value.Count - 1)
+        );
+    }
+
+    private static bool SelectControl(string controlId)
+    {
         var state = UiState.Garage;
         var controls = state.SectionControls.Value;
 
@@ -505,12 +712,12 @@ internal sealed partial class GarageController
         {
             if (controls[i].Id != controlId)
                 continue;
-            state.ActiveColorSlot.Value = i;
+            state.ControlCursor.Value = i;
 
-            return;
+            return true;
         }
 
-        state.ActiveColorSlot.Value = Math.Clamp(state.ActiveColorSlot.Value, 0, Math.Max(0, controls.Count - 1));
+        return false;
     }
 
     private GarageControl Choice(string controlId, string label, string value, Action<int> adjust)
@@ -552,9 +759,16 @@ internal sealed partial class GarageController
         Color3 color,
         int minimum,
         Action<Color3> write
+    ) => AddColor(controls, controlId, title, new HsbColorState(color, minimum), write);
+
+    private static void AddColor(
+        List<GarageControl> controls,
+        string controlId,
+        string title,
+        HsbColorState state,
+        Action<Color3> write
     )
     {
-        var state = new HsbColorState(color, minimum);
         string[] labels = ["Hue", "Saturation", "Brightness"];
 
         for (var i = 0; i < labels.Length; i++)
@@ -571,7 +785,7 @@ internal sealed partial class GarageController
             {
                 Kind = GarageControlKind.Channel, Id = controlId + " " + labels[channel], Label = labels[channel],
                 Header = channel == 0 ? title : null, Color = state, Channel = channel, SetChannel = Set,
-                Adjust = delta => Set(state.Channel(channel) + delta / 100.0)
+                Adjust = delta => Set(state.Channel(channel) + delta / 255.0)
             });
         }
     }
@@ -621,15 +835,13 @@ internal sealed partial class GarageController
     private void AddTiles(
         BackendCar car,
         string id,
-        string group,
+        string slotId,
         List<Option> options,
         int current,
-        Action? applied = null,
-        int[]? perSlot = null
+        Action? applied = null
     )
     {
-        var key = PickKey(id, group);
-        var category = _building;
+        var key = PickKey(id, slotId);
 
         for (var i = 1; i < options.Count; i++)
         {
@@ -644,33 +856,22 @@ internal sealed partial class GarageController
                     _picked.Remove(key);
                 else
                     _picked[key] = item.Id;
-                _optionsFor = category;
                 UiState.Garage.InventoryStatus.Value = SignedOutStatus;
                 Edit(car, id, worn ? options[0].Apply : option.Apply);
                 applied?.Invoke();
                 Rebuild(tileId);
             }
 
-            // A finish belongs to one paint slot, so the tile names the slots wearing it.
-            var slots = perSlot is { Length: > 1 } ? UiState.Garage.ColorSlots.Value : [];
-            var on = slots.Where((_, slot) => perSlot![slot] == i).Select(slot => slot.Name).ToArray();
-            var target = slots.Count > 0 ? (worn ? " from " : " on ") + slots[_finishSlot].Name : "";
-
             _tiles.Add(new GarageControl
             {
-                Kind = GarageControlKind.Tile, Id = tileId, Label = item.Name, Item = item,
-                Selected = worn || on.Length > 0,
-                Value = on.Length > 0 && on.Length == slots.Count ? "All slots" : string.Join(", ", on),
+                Kind = GarageControlKind.Tile, Id = tileId, Label = item.Name, Item = item, Selected = worn,
                 New = CosmeticInventory.IsNew(item.Id),
-                Hint = (worn ? "double-click to take off" : "double-click to wear") + target,
-                Activate = Activate
+                Hint = worn ? "double-click to take off" : "double-click to wear", Activate = Activate
             });
         }
     }
 
-    private string PickKey(string id, string controlId) => PickKey(id, controlId, _finishSlot);
-
-    private static string PickKey(string id, string controlId, int slot) => $"{id}/{slot}/{controlId}";
+    private static string PickKey(string id, string slotId) => $"{id}/{slotId}";
 
     /// <summary>Colour sliders, unless the worn item locks this colour.</summary>
     private static void ItemColor(
@@ -688,25 +889,13 @@ internal sealed partial class GarageController
             AddColor(controls, controlId, title, color, minimum, write);
     }
 
-    private void AddFinishControls(List<GarageControl> controls, BackendCar car, string id)
+    /// <summary>One paint slot of the car: its colour, paint type, gradient and pattern.</summary>
+    private void AddPaintSlots(BackendCar car, string id, UiState.GarageColorSlot paint)
     {
-        var slots = UiState.Garage.ColorSlots.Value;
-
-        if (slots.Count == 0)
-            return;
-
-        _finishSlot = Math.Clamp(_finishSlot, 0, slots.Count - 1);
-        var slot = slots[_finishSlot].Slot;
-
-        CarFinish FinishOf(int index) => (car.Cosmetics.Finishes is { } finishes && slots[index].Slot < finishes.Length
-            ? finishes[slots[index].Slot] : null)
-                                         ?? new CarFinish();
-
-        var finish = FinishOf(_finishSlot);
-
-        // The option each paint slot is wearing.
-        int[] PerSlot(Func<CarFinish, int, int> worn)
-            => [.. Enumerable.Range(0, slots.Count).Select(index => worn(FinishOf(index), index))];
+        var slot = paint.Slot;
+        var prefix = $"Paint {slot}";
+        var finish = car.Cosmetics.Finishes is { } finishes && slot < finishes.Length ? finishes[slot] : null;
+        finish ??= new CarFinish();
 
         void Change(CarCosmetics cosmetics, Action<CarFinish> change)
         {
@@ -723,13 +912,36 @@ internal sealed partial class GarageController
 
         Option Set(CosmeticItem? item, Action<CarFinish> change) => new(item, c => Change(c, change));
 
-        controls.Add(
-            Choice(
-                "Finish slot",
-                "Paint slot",
-                slots[_finishSlot].Name,
-                delta => _finishSlot = Cycle(_finishSlot, delta, slots.Count)
-            )
+        AddSlot(
+            prefix + " color",
+            "Color",
+            "",
+            null,
+            null,
+            controls =>
+            {
+                AddColor(controls, prefix + " color", "Paint color", paint, color => SetBodyColor(car, id, slot, color));
+                controls.Add(new GarageControl
+                {
+                    Kind = GarageControlKind.Button, Id = prefix + " reset", Label = "RESET FINISH",
+                    Activate = () =>
+                    {
+                        Edit(
+                            car,
+                            id,
+                            c =>
+                            {
+                                if (c.Finishes is { } all && slot < all.Length)
+                                    all[slot] = null;
+                            }
+                        );
+                        Rebuild(prefix + " reset");
+                    }
+                });
+            },
+            paint.Name,
+            finish.Shape == FinishShape.Solid ? ""
+                : finish.Start is null ? "The gradient starts from this color." : "The gradient has its own start color."
         );
 
         var coats = new List<Option>
@@ -738,12 +950,12 @@ internal sealed partial class GarageController
             Set(ShinyPaint, f => f.Coat = PaintCoat.Shiny)
         };
         foreach (var item in Owned(CosmeticKind.Coat))
-            if (item.Value == nameof(PaintCoat.Flake))
-                coats.Add(Set(item, f => f.Coat = PaintCoat.Flake));
-        var coatOn = PerSlot((f, index) => f.Coat == PaintCoat.Flake
-            ? Worn(PickKey(id, "Finish coat", index), coats, item => item.Value == nameof(PaintCoat.Flake))
-            : (int)f.Coat);
-        AddTiles(car, id, "Finish coat", coats, coatOn[_finishSlot], perSlot: coatOn);
+            if (Enum.TryParse<PaintCoat>(item.Value, out var style) && style is not (PaintCoat.Standard or PaintCoat.Shiny))
+                coats.Add(Set(item, f => f.Coat = style));
+        var coat = finish.Coat is PaintCoat.Standard or PaintCoat.Shiny
+            ? (int)finish.Coat
+            : Worn(PickKey(id, prefix + " type"), coats, item => item.Value == finish.Coat.ToString());
+        AddItemSlot(car, id, prefix + " type", "Paint type", "Standard", coats, coat, null, paint.Name);
 
         var stops = new List<Option> { Set(null, f => (f.Middle, f.Start) = (null, null)) };
         foreach (var item in Owned(CosmeticKind.ThreeStopGradient))
@@ -761,44 +973,29 @@ internal sealed partial class GarageController
                     }
                 )
             );
-        var stopsOn = PerSlot((f, index) => f.Shape == FinishShape.Solid || f.Middle is null
+        var gradient = finish.Shape == FinishShape.Solid || finish.Middle is null
             ? 0
-            : Worn(PickKey(id, "Finish stops", index), stops, _ => true, f.Middle, f.End, f.Start));
-        var worn = stopsOn[_finishSlot];
-        AddTiles(car, id, "Finish stops", stops, worn, perSlot: stopsOn);
+            : Worn(PickKey(id, prefix + " gradient"), stops, _ => true, finish.Middle, finish.End, finish.Start);
 
-        controls.Add(
-            Choice(
-                "Finish gradient",
-                "Gradient",
-                ShapeNames[(int)finish.Shape],
-                delta => EditFinish(f => f.Shape = (FinishShape)Cycle((int)f.Shape, delta, ShapeNames.Length))
-            )
-        );
-
-        // The car's own paint, which is also where a gradient starts unless it has a start colour.
-        void PaintColor(string title) => AddColor(
-            controls,
-            "Finish paint",
-            title,
-            slots[_finishSlot].Color,
-            CarPaint.MinimumChannel,
-            color =>
-            {
-                slots[_finishSlot].Set(color);
-                SetBodyColor(car, id, slot, color);
-            }
-        );
-
-        if (finish.Shape == FinishShape.Solid)
-            PaintColor("Paint color");
-        else
+        void GradientOptions(List<GarageControl> controls)
         {
-            if (finish.Middle is not null && stops[worn].Item is { Dyeable: true } dyeable)
+            controls.Add(
+                Choice(
+                    prefix + " shape",
+                    "Shape",
+                    ShapeNames[(int)finish.Shape],
+                    delta => EditFinish(f => f.Shape = (FinishShape)Cycle((int)f.Shape, delta, ShapeNames.Length))
+                )
+            );
+
+            if (finish.Shape == FinishShape.Solid)
+                return;
+
+            if (finish.Middle is not null && stops[gradient].Item is { Dyeable: true } dyeable)
             {
                 controls.Add(
                     Toggle(
-                        "Finish start custom",
+                        prefix + " custom start",
                         "Custom start color",
                         finish.Start is not null,
                         value => EditFinish(f => f.Start = value ? new Color3(255, 255, 255) : null)
@@ -808,7 +1005,7 @@ internal sealed partial class GarageController
                 if (finish.Start is { } start)
                     ItemColor(
                         controls,
-                        "Finish start",
+                        prefix + " start",
                         "Start color",
                         start,
                         dyeable,
@@ -818,31 +1015,41 @@ internal sealed partial class GarageController
                     );
             }
 
-            if (finish.Start is null)
-                PaintColor("Start color");
-
             if (finish.Middle is { } middle)
                 ItemColor(
                     controls,
-                    "Finish middle",
+                    prefix + " middle",
                     "Middle color",
                     middle,
-                    stops[worn].Item,
+                    stops[gradient].Item,
                     0,
                     0,
                     color => EditFinish(f => f.Middle = color)
                 );
             ItemColor(
                 controls,
-                "Finish end",
+                prefix + " end",
                 "End color",
                 finish.End,
-                stops[worn].Item,
+                stops[gradient].Item,
                 1,
                 0,
                 color => EditFinish(f => f.End = color)
             );
         }
+
+        AddItemSlot(
+            car,
+            id,
+            prefix + " gradient",
+            "Gradient",
+            finish.Shape == FinishShape.Solid ? "None" : ShapeNames[(int)finish.Shape],
+            stops,
+            gradient,
+            GradientOptions,
+            paint.Name,
+            "Two-color gradients are free: pick a shape. Items add a third color."
+        );
 
         var patterns = new List<Option> { Set(null, f => f.Pattern = FinishPattern.None) };
         foreach (var item in Owned(CosmeticKind.Pattern))
@@ -857,33 +1064,32 @@ internal sealed partial class GarageController
                         }
                     )
                 );
-        var patternOn = PerSlot((f, index) => f.Pattern == FinishPattern.None
+        var worn = finish.Pattern == FinishPattern.None
             ? 0
             : Worn(
-                PickKey(id, "Finish pattern", index),
+                PickKey(id, prefix + " pattern"),
                 patterns,
-                item => item.Value == f.Pattern.ToString(),
-                f.PatternColor
-            )
-        );
-        var current = patternOn[_finishSlot];
-        AddTiles(car, id, "Finish pattern", patterns, current, perSlot: patternOn);
+                item => item.Value == finish.Pattern.ToString(),
+                finish.PatternColor
+            );
 
-        if (finish.Pattern != FinishPattern.None)
+        void PatternOptions(List<GarageControl> controls)
         {
+            if (finish.Pattern == FinishPattern.None)
+                return;
             ItemColor(
                 controls,
-                "Finish pattern color",
+                prefix + " pattern color",
                 "Pattern color",
                 finish.PatternColor,
-                patterns[current].Item,
+                patterns[worn].Item,
                 0,
                 0,
                 color => EditFinish(f => f.PatternColor = color)
             );
             controls.Add(
                 Choice(
-                    "Finish scale",
+                    prefix + " scale",
                     "Pattern scale",
                     $"{finish.PatternScale:0.00}x",
                     delta => EditFinish(f => f.PatternScale = Math.Clamp(
@@ -896,26 +1102,10 @@ internal sealed partial class GarageController
             );
         }
 
-        controls.Add(new GarageControl
-        {
-            Kind = GarageControlKind.Button, Id = "Finish reset", Label = "RESET FINISH",
-            Activate = () =>
-            {
-                Edit(
-                    car,
-                    id,
-                    c =>
-                    {
-                        if (c.Finishes is { } all && slot < all.Length)
-                            all[slot] = null;
-                    }
-                );
-                Rebuild("Finish reset");
-            }
-        });
+        AddItemSlot(car, id, prefix + " pattern", "Pattern", "None", patterns, worn, PatternOptions, paint.Name);
     }
 
-    private void AddTrailControls(List<GarageControl> controls, BackendCar car, string id)
+    private void AddTrailSlots(BackendCar car, string id)
     {
         var cosmetics = car.Cosmetics;
 
@@ -946,51 +1136,83 @@ internal sealed partial class GarageController
                 cosmetics.TrailColor,
                 cosmetics.TrailColor2
             );
-        AddTiles(car, id, "Trail style", trails, trail);
 
-        if (cosmetics.Trail != TrailStyle.None)
+        void Preview(List<GarageControl> controls)
         {
-            ItemColor(
-                controls,
-                "Trail color",
-                "Trail color",
-                cosmetics.TrailColor,
-                trails[trail].Item,
-                0,
-                CarPaint.MinimumChannel,
-                color => Edit(car, id, c => c.TrailColor = color)
-            );
-            ItemColor(
-                controls,
-                "Trail second color",
-                "Second trail color",
-                cosmetics.TrailColor2,
-                trails[trail].Item,
-                1,
-                CarPaint.MinimumChannel,
-                color => Edit(car, id, c => c.TrailColor2 = color)
-            );
+            if (_visualOf?.Invoke(car) is not null)
+                controls.Add(
+                    Toggle("Trail preview", "Preview", _previewTrail, value => SetPreview(value, _previewWasted))
+                );
         }
+
+        AddItemSlot(
+            car,
+            id,
+            "Trail style",
+            "Trail",
+            "None",
+            trails,
+            trail,
+            controls =>
+            {
+                if (cosmetics.Trail != TrailStyle.None)
+                {
+                    ItemColor(
+                        controls,
+                        "Trail color",
+                        "Trail color",
+                        cosmetics.TrailColor,
+                        trails[trail].Item,
+                        0,
+                        CarPaint.MinimumChannel,
+                        color => Edit(car, id, c => c.TrailColor = color)
+                    );
+                    ItemColor(
+                        controls,
+                        "Trail second color",
+                        "Second trail color",
+                        cosmetics.TrailColor2,
+                        trails[trail].Item,
+                        1,
+                        CarPaint.MinimumChannel,
+                        color => Edit(car, id, c => c.TrailColor2 = color)
+                    );
+                }
+
+                Preview(controls);
+            }
+        );
 
         var dusts = new List<Option> { new(null, c => c.DustColor = null) };
         foreach (var item in Owned(CosmeticKind.DustColor))
             dusts.Add(new(item, c => c.DustColor = ItemColorOr(item, 0, c.DustColor ?? new Color3(230, 120, 255))));
         var dust = cosmetics.DustColor is null
             ? 0
-            : Worn(PickKey(id, "Trail custom dust"), dusts, _ => true, cosmetics.DustColor);
-        AddTiles(car, id, "Trail custom dust", dusts, dust);
-
-        if (cosmetics.DustColor is { } dustColor)
-            ItemColor(
-                controls,
-                "Trail dust color",
-                "Dust color",
-                dustColor,
-                dusts[dust].Item,
-                0,
-                CarPaint.MinimumChannel,
-                color => Edit(car, id, c => c.DustColor = color)
-            );
+            : Worn(PickKey(id, "Trail dust"), dusts, _ => true, cosmetics.DustColor);
+        AddItemSlot(
+            car,
+            id,
+            "Trail dust",
+            "Dust",
+            "Standard",
+            dusts,
+            dust,
+            controls =>
+            {
+                if (cosmetics.DustColor is { } color)
+                    ItemColor(
+                        controls,
+                        "Trail dust color",
+                        "Dust color",
+                        color,
+                        dusts[dust].Item,
+                        0,
+                        CarPaint.MinimumChannel,
+                        value => Edit(car, id, c => c.DustColor = value)
+                    );
+                Preview(controls);
+            }
+        );
 
         var skids = new List<Option> { new(null, c => c.SkidMarks = false) };
         foreach (var item in Owned(CosmeticKind.SkidMarks))
@@ -1005,34 +1227,35 @@ internal sealed partial class GarageController
                 )
             );
         var skid = cosmetics.SkidMarks
-            ? Worn(PickKey(id, "Trail skid marks"), skids, _ => true, cosmetics.SkidColor)
+            ? Worn(PickKey(id, "Trail skids"), skids, _ => true, cosmetics.SkidColor)
             : 0;
-        AddTiles(car, id, "Trail skid marks", skids, skid);
-
-        if (cosmetics.SkidMarks)
-            ItemColor(
-                controls,
-                "Trail skid color",
-                "Skid mark color",
-                cosmetics.SkidColor,
-                skids[skid].Item,
-                0,
-                CarPaint.MinimumChannel,
-                color => Edit(car, id, c => c.SkidColor = color)
-            );
-
-        if (_visualOf?.Invoke(car) is not null)
-            controls.Add(
-                Toggle(
-                    "Trail preview",
-                    "Preview",
-                    _previewTrail,
-                    value => SetPreview(value, _previewWasted)
-                )
-            );
+        AddItemSlot(
+            car,
+            id,
+            "Trail skids",
+            "Skid marks",
+            "None",
+            skids,
+            skid,
+            controls =>
+            {
+                if (cosmetics.SkidMarks)
+                    ItemColor(
+                        controls,
+                        "Trail skid color",
+                        "Skid mark color",
+                        cosmetics.SkidColor,
+                        skids[skid].Item,
+                        0,
+                        CarPaint.MinimumChannel,
+                        color => Edit(car, id, c => c.SkidColor = color)
+                    );
+                Preview(controls);
+            }
+        );
     }
 
-    private void AddSkinTiles(BackendCar car, string id)
+    private void AddSkinSlot(BackendCar car, string id)
     {
         var skins = new List<Option> { new(null, c => c.Skin = null) };
         var carId = RadpackReader.Identity(id);
@@ -1049,22 +1272,20 @@ internal sealed partial class GarageController
             skins.Add(new(item, c => c.Skin = name));
         }
 
-        AddTiles(car, id, "Car skin", skins, current, () => SetupCurrentCar(force: true));
-    }
-
-    private void AddSpeedColorControl(List<GarageControl> controls, BackendCar car, string id)
-    {
-        controls.Add(
-            Toggle(
-                "Finish speed colors",
-                "Speed Edition colors",
-                car.Cosmetics.SpeedColors,
-                value => Edit(car, id, c => c.SpeedColors = value)
-            )
+        AddItemSlot(
+            car,
+            id,
+            "Skin",
+            "Skin",
+            "Original",
+            skins,
+            current,
+            null,
+            applied: () => SetupCurrentCar(force: true)
         );
     }
 
-    private void AddOutlineControls(List<GarageControl> controls, BackendCar car, string id)
+    private void AddOutlineSlots(BackendCar car, string id)
     {
         var cosmetics = car.Cosmetics;
 
@@ -1108,7 +1329,29 @@ internal sealed partial class GarageController
             : cosmetics.OutlineColor is null
                 ? 0
                 : Worn(key, outlines, item => item.Kind == CosmeticKind.OutlineColor, cosmetics.OutlineColor);
-        AddTiles(car, id, "Outline style", outlines, outline);
+        AddItemSlot(
+            car,
+            id,
+            "Outline style",
+            "Outline",
+            "Standard",
+            outlines,
+            outline,
+            controls =>
+            {
+                if (cosmetics.OutlineColor is { } color)
+                    ItemColor(
+                        controls,
+                        "Outline color",
+                        "Outline color",
+                        color,
+                        outlines[outline].Item,
+                        0,
+                        0,
+                        value => Edit(car, id, c => c.OutlineColor = value)
+                    );
+            }
+        );
 
         void Change(CarCosmetics target, Action<CarFinish> change)
         {
@@ -1151,82 +1394,75 @@ internal sealed partial class GarageController
         var gradient = cosmetics.OutlineGradient;
         var worn = gradient is null
             ? 0
-            : Worn(PickKey(id, "Outline gradient item"), gradients, _ => true, gradient.Middle, gradient.End);
-        AddTiles(
+            : Worn(PickKey(id, "Outline gradient"), gradients, _ => true, gradient.Middle, gradient.End);
+
+        void GradientOptions(List<GarageControl> controls)
+        {
+            if (cosmetics.OutlineColor is null || gradient is null || gradients[worn].Item is not { } owned)
+                return;
+
+            controls.Add(
+                Choice(
+                    "Outline shape",
+                    "Shape",
+                    ShapeNames[(int)gradient.Shape],
+                    delta => EditGradient(g => g.Shape =
+                        (FinishShape)(1 + Cycle((int)g.Shape - 1, delta, ShapeNames.Length - 1)))
+                )
+            );
+            controls.Add(
+                Choice(
+                    "Outline stops",
+                    "Colors",
+                    gradient.Middle is null ? "2" : "3",
+                    _ => EditGradient(g => g.Middle = g.Middle is null
+                        ? ItemColorOr(owned, 0, new Color3(128, 128, 128))
+                        : null)
+                )
+            );
+
+            if (gradient.Middle is { } middle)
+                ItemColor(
+                    controls,
+                    "Outline middle",
+                    "Middle color",
+                    middle,
+                    owned,
+                    0,
+                    0,
+                    value => EditGradient(g => g.Middle = value)
+                );
+
+            ItemColor(
+                controls,
+                "Outline end",
+                "End color",
+                gradient.End,
+                owned,
+                1,
+                0,
+                value => EditGradient(g => g.End = value)
+            );
+        }
+
+        AddItemSlot(
             car,
             id,
-            "Outline gradient item",
+            "Outline gradient",
+            "Gradient",
+            "None",
             gradients,
             worn,
-            () =>
+            GradientOptions,
+            applied: () =>
             {
                 if (car.Cosmetics.OutlineGradient is null && CarCosmeticsStore.GetSaved(id).OutlineGradient is not null)
                     UiState.Garage.InventoryStatus.Value = "This gradient shows once you own an outline colour.";
             }
         );
-
-        if (cosmetics.OutlineColor is not { } color)
-            return;
-
-        ItemColor(
-            controls,
-            "Outline color",
-            "Outline color",
-            color,
-            outlines[outline].Item,
-            0,
-            0,
-            value => Edit(car, id, c => c.OutlineColor = value)
-        );
-
-        if (gradient is null || gradients[worn].Item is not { } owned)
-            return;
-
-        controls.Add(
-            Choice(
-                "Outline gradient",
-                "Gradient shape",
-                ShapeNames[(int)gradient.Shape],
-                delta => EditGradient(g => g.Shape =
-                    (FinishShape)(1 + Cycle((int)g.Shape - 1, delta, ShapeNames.Length - 1)))
-            )
-        );
-        controls.Add(
-            Choice(
-                "Outline stops",
-                "Outline stops",
-                gradient.Middle is null ? "2" : "3",
-                _ => EditGradient(g => g.Middle = g.Middle is null
-                    ? ItemColorOr(owned, 0, new Color3(128, 128, 128))
-                    : null)
-            )
-        );
-
-        if (gradient.Middle is { } middle)
-            ItemColor(
-                controls,
-                "Outline middle",
-                "Outline middle",
-                middle,
-                owned,
-                0,
-                0,
-                value => EditGradient(g => g.Middle = value)
-            );
-
-        ItemColor(
-            controls,
-            "Outline end",
-            "Outline end",
-            gradient.End,
-            owned,
-            1,
-            0,
-            value => EditGradient(g => g.End = value)
-        );
     }
 
-    private void AddWastedControls(List<GarageControl> controls, BackendCar car, string id)
+    private void AddWreckSlot(BackendCar car, string id)
     {
         var cosmetics = car.Cosmetics;
 
@@ -1246,37 +1482,80 @@ internal sealed partial class GarageController
         var worn = cosmetics.Wasted == WastedStyle.Fire
             ? 0
             : Worn(
-                PickKey(id, "Wasted style"),
+                PickKey(id, "Wreck style"),
                 styles,
                 item => item.Value == cosmetics.Wasted.ToString(),
                 cosmetics.WastedColor
             );
-        AddTiles(car, id, "Wasted style", styles, worn);
+        AddItemSlot(
+            car,
+            id,
+            "Wreck style",
+            "Wreck effect",
+            "Fire",
+            styles,
+            worn,
+            controls =>
+            {
+                if (cosmetics.Wasted != WastedStyle.Fire)
+                    ItemColor(
+                        controls,
+                        "Wreck color",
+                        "Effect color",
+                        cosmetics.WastedColor,
+                        styles[worn].Item,
+                        0,
+                        CarPaint.MinimumChannel,
+                        color => Edit(car, id, c => c.WastedColor = color)
+                    );
 
-        if (cosmetics.Wasted != WastedStyle.Fire)
-            ItemColor(
-                controls,
-                "Wasted color",
-                "Effect color",
-                cosmetics.WastedColor,
-                styles[worn].Item,
-                0,
-                CarPaint.MinimumChannel,
-                color => Edit(car, id, c => c.WastedColor = color)
-            );
-
-        if (_visualOf?.Invoke(car) is not null)
-            controls.Add(
-                Toggle(
-                    "Wasted preview",
-                    "Preview",
-                    _previewWasted,
-                    value => SetPreview(_previewTrail, value)
-                )
-            );
+                if (_visualOf?.Invoke(car) is not null)
+                    controls.Add(
+                        Toggle("Wreck preview", "Preview", _previewWasted, value => SetPreview(_previewTrail, value))
+                    );
+            }
+        );
     }
 
     // ── Wheel items ───────────────────────────────────────────────────
+
+    private void AddWheelSlots(BackendCar car, string id)
+    {
+        var worn = Owned(CosmeticKind.Wheel).FirstOrDefault(item => item.Value == car.Cosmetics.WheelAsset);
+        AddSlot(
+            "Wheel item",
+            "Wheels",
+            worn?.Name ?? "Stock",
+            worn,
+            () => AddWheelTiles(car),
+            null,
+            hint: worn is null ? "" : "These wheels keep their own colors."
+        );
+
+        if (_hasCustomWheels)
+            _rows.Add(
+                Choice("Wheel style", "Stock style", _originalWheels ? "Classic" : "Model", _ => SetWheelStyle(!_originalWheels))
+            );
+
+        foreach (var slot in _wheelSlots)
+            AddSlot(
+                $"Wheel {slot.Slot} color",
+                slot.Name,
+                "",
+                null,
+                null,
+                controls => AddColor(
+                    controls,
+                    $"Wheel {slot.Slot} color",
+                    slot.Name,
+                    slot,
+                    color => SetWheelColor(car, id, slot.Slot, color)
+                )
+            );
+
+        if (_wheelSlots.Count > 0)
+            AddResetColors();
+    }
 
     private void AddWheelTiles(BackendCar car)
     {
@@ -1343,9 +1622,9 @@ internal sealed partial class GarageController
         RefreshWheelMeshes(car, id);
         UiState.Garage.InventoryStatus.Value = "";
         UiState.Garage.CustomizeTabsFocused.Value = false;
-        PushWheelSlots();
+        UpdateWheelSlots();
 
-        if (UiState.Garage.Page.Value == GaragePage.Inventory)
+        if (UiState.Garage.Page.Value == GaragePage.Colors)
             Rebuild(controlId);
     }
 
@@ -1416,6 +1695,20 @@ internal sealed partial class GarageController
         {
             var item = entry.Item;
             var controlId = "Shop item " + item.Id;
+
+            if (entry is { Donator: true, Owned: false })
+            {
+                _tiles.Add(new GarageControl
+                {
+                    Kind = GarageControlKind.Tile, Id = controlId, Label = item.Name, Item = item, Locked = true,
+                    Value = "DONATOR", Hint = "comes with supporting the game, not for sale",
+                    Activate = () => UiState.Garage.InventoryStatus.Value =
+                        $"{item.Name} cannot be bought. Donate on Ko-fi with your supporter code to unlock it."
+                });
+
+                continue;
+            }
+
             _tiles.Add(new GarageControl
             {
                 Kind = GarageControlKind.Tile, Id = controlId, Label = item.Name, Item = item, Selected = entry.Owned,

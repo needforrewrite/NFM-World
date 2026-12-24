@@ -52,7 +52,8 @@ public class CosmeticPreviewTests
 
         foreach (var (kind, value) in new[]
         {
-            (CosmeticKind.Pattern, "Stars"), (CosmeticKind.Coat, "Flake"), (CosmeticKind.ThreeStopGradient, ""),
+            (CosmeticKind.Pattern, "Stars"), (CosmeticKind.Coat, "Flake"), (CosmeticKind.Coat, "Speed"), (CosmeticKind
+                .ThreeStopGradient, ""),
             (CosmeticKind.OutlineColor, ""), (CosmeticKind.OutlineGradient, ""), (CosmeticKind.Stonecold, ""),
             (CosmeticKind.Trail, "Stars"), (CosmeticKind.SkidMarks, ""), (CosmeticKind.DustColor, ""),
             (CosmeticKind.Wasted, "Ascend"), (CosmeticKind.Wheel, "archive/" + new string('a', 64))

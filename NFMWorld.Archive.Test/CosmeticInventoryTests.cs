@@ -264,6 +264,39 @@ public class CosmeticInventoryTests
         Assert.HasCount(1, inventory.Items);
     }
 
+    [TestMethod]
+    public async Task Shop_ListsDonatorItems_WithoutSellingThem()
+    {
+        using var factory = new CosmeticArchiveAppFactory();
+        var alice = await RegisterAsync(factory, "alice");
+        await InventoryAsync(alice);
+        await WithDb(
+            factory,
+            db => db.CosmeticAccounts.Where(a => a.UserId == alice.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.MadnessPoints, 100_000))
+        );
+
+        async Task<ShopEntry[]> Donator() => (await alice.Client.GetFromJsonAsync(
+            "/inventory/shop",
+            InventoryJsonContext.Default.ShopResponse
+        ))!.Entries.Where(e => e.Donator).ToArray();
+
+        var listed = await Donator();
+        Assert.IsNotEmpty(listed);
+        Assert.IsTrue(listed.All(e => !e.Owned));
+
+        var buy = await alice.Client.PostAsync($"/inventory/shop/{listed[0].Item.Id}/buy", null);
+        Assert.AreEqual(HttpStatusCode.NotFound, buy.StatusCode);
+        Assert.IsEmpty((await InventoryAsync(alice)).Items);
+
+        await WithDb(
+            factory,
+            db => db.CosmeticAccounts.Where(a => a.UserId == alice.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.Supporter, true))
+        );
+        Assert.IsTrue((await Donator()).All(e => e.Owned));
+    }
+
     private static Task<HttpResponseMessage> DonateAsync(
         HttpClient client,
         string token,

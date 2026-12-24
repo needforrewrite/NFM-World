@@ -176,19 +176,6 @@ internal static class CarThumbnails
         FailedModels.Clear();
     }
 
-    public static string WheelKey(string id, bool original) => "$wheel/" + id + (original ? "/nfm" : "/model");
-
-    public static void RequestWheel(string id, Rad3d rad, bool original)
-    {
-        var key = WheelKey(id, original);
-
-        if (Cache.ContainsKey(key) || Queued.Contains(key) || rad.Wheels.Length == 0)
-            return;
-        var style = CarWheels.Get(id);
-        style.OriginalWheels = original;
-        RequestWheelModel(key, CarPaint.CreateInstance(rad, wheels: style), original);
-    }
-
     private const string WheelAssetPrefix = "$wheel/asset/";
 
     public static string WheelAssetKey(string asset) => WheelAssetPrefix + asset;
@@ -207,7 +194,7 @@ internal static class CarThumbnails
             return;
         var source = CarPaint.CreateInstance(rad);
         WheelSwap.Apply(source, asset);
-        RequestWheelModel(key, source, original: true);
+        RequestWheelModel(key, source);
     }
 
     private const string ItemPrefix = "$item/";
@@ -312,9 +299,9 @@ internal static class CarThumbnails
         Store(key, target, rad);
     }
 
-    private static void RequestWheelModel(string key, Rad3d source, bool original)
+    private static void RequestWheelModel(string key, Rad3d source)
     {
-        var wheels = source.Wheels.Where(wheel => wheel.Height != 0 && (original || wheel.Polys is not null));
+        var wheels = source.Wheels.Where(wheel => wheel.Height != 0);
         var wheel = wheels.FirstOrDefault(wheel => wheel.Position.X >= 0);
         if (wheel.Height == 0)
             wheel = wheels.FirstOrDefault();

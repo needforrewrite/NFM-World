@@ -4,7 +4,10 @@ namespace NFMWorld.UI.ViewModels;
 
 public enum GarageCustomizeSection
 {
-    Body,
+    Paint,
+    Outline,
+    Trail,
+    Wreck,
     Wheels
 }
 
@@ -26,7 +29,8 @@ public enum GarageControlKind
     Toggle,
     Channel,
     Button,
-    Tile
+    Tile,
+    Slot
 }
 
 /// <summary>
@@ -40,17 +44,23 @@ public sealed class GarageControl
     public required string Label { get; init; }
     public string Value { get; init; } = "";
 
-    /// <summary>The item a tile stands for. Id 0 is a style everybody has.</summary>
+    /// <summary>The item a tile stands for, or a slot is wearing. Id 0 is a style everybody has.</summary>
     public CosmeticItem? Item { get; init; }
 
-    /// <summary>Owned, but the current car cannot wear it.</summary>
-    public bool Unusable { get; init; }
+    /// <summary>A slot's name where its group is not shown.</summary>
+    public string Title { get; init; } = "";
 
-    /// <summary>Toggle state, or the equipped item.</summary>
+    /// <summary>The colours of a slot, live while they are edited.</summary>
+    public IReadOnlyList<HsbColorState> Swatches { get; init; } = [];
+
+    /// <summary>Toggle state, the equipped item, or the slot whose options are showing.</summary>
     public bool Selected { get; init; }
 
-    /// <summary>What double-clicking the tile does, for the detail line.</summary>
+    /// <summary>What double-clicking the tile does, or a note about the slot, for the detail line.</summary>
     public string Hint { get; init; } = "";
+
+    /// <summary>Shown dimmed after the others: it cannot be had here.</summary>
+    public bool Locked { get; init; }
 
     /// <summary>Not looked at yet.</summary>
     public bool New { get; init; }

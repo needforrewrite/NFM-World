@@ -73,7 +73,8 @@ public sealed record AchievementEntry(
 /// <summary><c>GET /inventory/achievements</c>.</summary>
 public sealed record AchievementsResponse(AchievementEntry[] Entries);
 
-public sealed record ShopEntry(CosmeticItem Item, int Price, bool Owned);
+/// <param name="Donator">Comes with supporting the game and cannot be bought.</param>
+public sealed record ShopEntry(CosmeticItem Item, int Price, bool Owned, bool Donator = false);
 
 /// <summary><c>GET /inventory/shop</c>.</summary>
 public sealed record ShopResponse(ShopEntry[] Entries, int MadnessPoints);
@@ -122,7 +123,8 @@ public static class CosmeticEntitlements
                 if (finishes[i] is not { } finish)
                     continue;
 
-                if (finish.Coat == PaintCoat.Flake && Find(owned, CosmeticKind.Coat, nameof(PaintCoat.Flake)) is null)
+                if (finish.Coat is not (PaintCoat.Standard or PaintCoat.Shiny)
+                    && Find(owned, CosmeticKind.Coat, finish.Coat.ToString()) is null)
                     finish.Coat = PaintCoat.Standard;
 
                 if (finish.Pattern != FinishPattern.None)

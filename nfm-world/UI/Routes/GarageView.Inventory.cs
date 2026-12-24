@@ -26,6 +26,9 @@ public static partial class GarageView
         _ => new Color(255, 178, 46)
     };
 
+    private const string ItemSources =
+        "Items drop from online races, and come from achievements, events, the shop and supporting the game.";
+
     private static Color TileColor(CosmeticItem item)
         => item.Id == 0 ? new Color(96, 112, 140) : RarityColor(item.Rarity);
 
@@ -54,9 +57,14 @@ public static partial class GarageView
         => [.. UiState.Garage.SectionControls.Value.Where(c => c.Kind == GarageControlKind.Tile)];
 
     private static GarageControl[] Options()
-        => [.. UiState.Garage.SectionControls.Value.Where(c => c.Kind != GarageControlKind.Tile)];
+        => [.. UiState.Garage.SectionControls.Value.Skip(UiState.Garage.MainControlCount)];
 
-    /// <summary>The highlighted item and the colours and options of what is worn, beside the item grid.</summary>
+    private static GarageControl[] Slots() => UiState.Garage.Page.Value == GaragePage.Colors
+                                              && UiState.Garage.OpenSlot.Value.Length == 0
+        ? [.. UiState.Garage.SectionControls.Value.Take(UiState.Garage.MainControlCount)]
+        : [];
+
+    /// <summary>The highlighted item, and when customizing the colours and options of what is worn.</summary>
     private static View InventoryPanel(Actions actions, Signal<GarageControl?> hovered)
     {
         var state = UiState.Garage;
@@ -65,11 +73,13 @@ public static partial class GarageView
         // Adjusting an option keeps the tile it was reached from on show.
         GarageControl? Shown()
         {
+            if (Array.Find(Slots(), slot => slot is { Kind: GarageControlKind.Slot, Selected: true }) is { } selected)
+                return selected;
             var tiles = Tiles();
 
             if (hovered.Value is { } tile && tiles.Contains(tile))
                 return tile;
-            var index = state.ActiveColorSlot.Value;
+            var index = state.ControlCursor.Value;
 
             if (state.CustomizeTabsFocused.Value || index < 0)
                 return null;
@@ -82,9 +92,13 @@ public static partial class GarageView
 
         string Details(GarageControl tile)
         {
+            if (tile.Kind == GarageControlKind.Slot)
+                return tile.Item is null
+                    ? tile.Hint
+                    : $"{tile.Item.Name}\n{Describe(tile.Item)}{(tile.Hint.Length > 0 ? "\n" + tile.Hint : "")}";
             var kind = Describe(tile.Item!);
 
-            return state.InventoryTab.Value == GarageInventoryTab.Achievements
+            return state.Page.Value == GaragePage.Inventory && state.InventoryTab.Value == GarageInventoryTab.Achievements
                 ? $"{tile.Hint}\nReward: {tile.Item!.Name}, {kind.ToLowerInvariant()}"
                 : tile.Hint.Length > 0 ? $"{kind}\n{char.ToUpperInvariant(tile.Hint[0])}{tile.Hint[1..]}" : kind;
         }
@@ -97,7 +111,7 @@ public static partial class GarageView
                 top: PanelInset,
                 width: InventoryPanelWidth,
                 maxHeight: 90.Percent(),
-                display: state.Page.Value == GaragePage.Inventory ? Display.Flex : Display.None,
+                display: state.ShowsItemPanel ? Display.Flex : Display.None,
                 flexDirection: FlexDirection.Column,
                 paddingTop: 16,
                 paddingBottom: 16,
@@ -117,10 +131,12 @@ public static partial class GarageView
                     style: () => Sx.WrappingText(
                         fontSize: 15,
                         fontStyle: FontStyle.Bold,
-                        foregroundColor: Shown() is { } tile ? TileColor(tile.Item!) : MenuDim
+                        foregroundColor: Shown() is not { } tile ? MenuDim
+                            : tile.Item is null ? TextBlue : TileColor(tile.Item)
                     ),
                     layout: () => Sx.Styles(width: 100.Percent(), flexShrink: 0),
-                    text: () => Shown()?.Label ?? "No item selected"
+                    text: () => Shown() is not { } tile ? "No item selected" : tile.Kind == GarageControlKind.Slot ? tile
+                        .Title : tile.Label
                 ),
                 Sx.Text(
                     style: () => Sx.WrappingText(fontSize: 11, foregroundColor: MenuDim),
@@ -142,7 +158,7 @@ public static partial class GarageView
                                 each: Options,
                                 row: (control, index) => CosmeticControl(
                                     control,
-                                    state.SectionControls.Value.Count - Options().Length + index,
+                                    state.MainControlCount + index,
                                     actions
                                 )
                             )
@@ -158,12 +174,12 @@ public static partial class GarageView
     private static Node InventoryPage(Actions actions, Signal<GarageControl?> hovered)
     {
         var state = UiState.Garage;
-        var wearing = state.WearingItems;
+        var listing = state.ListingItems;
         var (title, subtitle, hint) = state.InventoryTab.Value switch
         {
             GarageInventoryTab.Shop => ("SHOP", "Spend your Madness Points.", "Arrows move · Double-click or Enter buy · Esc back"),
             GarageInventoryTab.Achievements => ("ACHIEVEMENTS", "Goals to reach, and the items they give.", "Arrows move · Esc back"),
-            _ => ("INVENTORY", "Wear what you own.", "Tab category · Arrows move · Double-click or Enter wear · Esc back")
+            _ => ("INVENTORY", "Every item you own.", "Tab category · Arrows move · Double-click or Enter customize · Esc back")
         };
 
         return Sx.View(
@@ -172,7 +188,7 @@ public static partial class GarageView
             children:
             [
                 PageHeader(title, subtitle, () => actions.Navigate(GaragePage.Home)),
-                !wearing ? null : Sx.View(
+                !listing ? null : Sx.View(
                     style: () => Sx.Styles(
                         flexDirection: FlexDirection.Row,
                         flexShrink: 0,
@@ -213,7 +229,7 @@ public static partial class GarageView
                                 fontStyle: FontStyle.Bold,
                                 foregroundColor: TextBlue
                             ),
-                            text: () => !wearing ? "" : state.CurrentCar.Value?.Name ?? "No car selected"
+                            text: () => !listing ? "" : $"{Tiles().Length} collected"
                         ),
                         Sx.Text(
                             style: () => Sx.TextStyles(fontSize: 12, foregroundColor: MenuDim),
@@ -221,10 +237,7 @@ public static partial class GarageView
                         )
                     ]
                 ),
-                Sx.Show(
-                    () => state.InventoryStatus.Value.Length > 0,
-                    () => InventoryNote(() => state.InventoryStatus.Value, Theme.Warning)
-                ),
+                StatusNote(),
                 new GaragePaintList(
                     Sx.View(
                         style: () => Sx.Styles(
@@ -236,25 +249,12 @@ public static partial class GarageView
                         children:
                         [
                             Sx.Show(() => state.InventoryTab.Value == GarageInventoryTab.Shop, ShopHeader),
-                            Sx.View(
-                                name: () => "Garage inventory grid",
-                                style: () => Sx.Styles(
-                                    width: 100.Percent(),
-                                    flexShrink: 0,
-                                    flexDirection: FlexDirection.Row,
-                                    flexWrap: Wrap.Wrap,
-                                    gapColumn: ItemTileGap,
-                                    gapRow: ItemTileGap
-                                ),
-                                children: Sx.For(each: Tiles, row: (tile, index) => ItemTile(tile, index, hovered, actions))
-                            ),
+                            ItemGrid(hovered, actions),
                             InventoryNote(
                                 () => state.InventoryTab.Value == GarageInventoryTab.Shop ? ""
                                     : state.InventoryTab.Value == GarageInventoryTab.Achievements
                                         ? "Online races against other players count towards achievements, and so do the NFM campaigns."
-                                    : (Tiles().Length == 0 ? "Nothing here yet. " : "")
-                                      + "Items drop from online races, and come from achievements, events, the shop "
-                                      + "and supporting the game.",
+                                    : (Tiles().Length == 0 ? "Nothing here yet. " : "") + ItemSources,
                                 Theme.TextFaint
                             )
                         ]
@@ -265,6 +265,24 @@ public static partial class GarageView
             ]
         );
     }
+
+    private static Node ItemGrid(Signal<GarageControl?> hovered, Actions actions) => Sx.View(
+        name: () => "Garage inventory grid",
+        style: () => Sx.Styles(
+            width: 100.Percent(),
+            flexShrink: 0,
+            flexDirection: FlexDirection.Row,
+            flexWrap: Wrap.Wrap,
+            gapColumn: ItemTileGap,
+            gapRow: ItemTileGap
+        ),
+        children: Sx.For(each: Tiles, row: (tile, index) => ItemTile(tile, index, hovered, actions))
+    );
+
+    private static Node StatusNote() => Sx.Show(
+        () => UiState.Garage.InventoryStatus.Value.Length > 0,
+        () => InventoryNote(() => UiState.Garage.InventoryStatus.Value, Theme.Warning)
+    );
 
     private static Node InventoryNote(Func<string> text, Color color) => Sx.Text(
         style: () => Sx.WrappingText(fontSize: 11, foregroundColor: color),
@@ -299,7 +317,9 @@ public static partial class GarageView
         var rarity = TileColor(item);
         var hovered = new Signal<bool>(false);
         var active = () => hovered.Value
-                           || !UiState.Garage.CustomizeTabsFocused.Value && UiState.Garage.ActiveColorSlot.Value == index;
+                           || !UiState.Garage.CustomizeTabsFocused.Value
+                           && UiState.Garage.ControlCursor.Value
+                           == index;
 
         // The rarity tints an otherwise dark tile.
         Color Tint(float amount) => new(
@@ -322,7 +342,7 @@ public static partial class GarageView
                 paddingLeft: 5,
                 paddingRight: 5,
                 overflow: Overflow.Hidden,
-                opacity: tile.Unusable ? 0.45f : tile.Progress < 1 ? 0.7f : 1,
+                opacity: tile.Locked || tile.Progress < 1 ? 0.7f : 1,
                 borderTop: 1,
                 borderBottom: 1,
                 borderLeft: 1,

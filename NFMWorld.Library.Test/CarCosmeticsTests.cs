@@ -46,7 +46,24 @@ public class CarCosmeticsTests
         Assert.AreEqual(WastedStyle.Frozen, loaded.Cosmetics.Wasted);
 
         bare.Cosmetics = new CarCosmetics { SpeedColors = true };
-        Assert.IsTrue(SavedTimeTrial.Load(bare.ToBytes())!.Cosmetics!.SpeedColors);
+        var old = SavedTimeTrial.Load(bare.ToBytes())!.Cosmetics!;
+        Assert.IsFalse(old.SpeedColors);
+        Assert.HasCount(CarPaint.SlotCount, old.Finishes!);
+        Assert.IsTrue(old.Finishes!.All(finish => finish!.Coat == PaintCoat.Speed));
+    }
+
+    [TestMethod]
+    public void Restrict_SpeedPaint_NeedsItsOwnItem()
+    {
+        PaintCoat Worn(params string[] owned) => CosmeticEntitlements.Restrict(
+            new CarCosmetics { Finishes = [new CarFinish { Coat = PaintCoat.Speed }] },
+            "nfmm/radicalone",
+            [.. owned.Select(value => new CosmeticItem(1, "c", CosmeticKind.Coat, value, [], false, ItemRarity.Rare))]
+        ).Finishes![0]!.Coat;
+
+        Assert.AreEqual(PaintCoat.Standard, Worn());
+        Assert.AreEqual(PaintCoat.Standard, Worn("Flake"));
+        Assert.AreEqual(PaintCoat.Speed, Worn("Speed"));
     }
 
     [TestMethod]

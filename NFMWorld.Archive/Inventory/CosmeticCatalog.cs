@@ -74,6 +74,7 @@ public static class CosmeticCatalog
         }
 
         yield return Item("coat:flake", "Metal Flake", Coat, nameof(PaintCoat.Flake), "", Rare);
+        yield return Item("coat:speed", "Speed Edition Paint", Coat, nameof(PaintCoat.Speed), "", Rare);
 
         yield return Item("trail:Stars", "Stardust Trail", Trail, nameof(TrailStyle.Stars), "FFD45A,FFF6D5", Uncommon);
         yield return Item("trail:Bubbles", "Bubble Trail", Trail, nameof(TrailStyle.Bubbles), "7FD4FF,E8FAFF", Uncommon);

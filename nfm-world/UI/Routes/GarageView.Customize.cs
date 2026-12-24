@@ -34,21 +34,14 @@ public static partial class GarageView
         {
             base.RenderContent(position, size);
             var state = UiState.Garage;
-            var index = state.ActiveColorSlot.Value;
-            var control = index - state.ControlOffset;
-            var body = state.Section.Value == GarageCustomizeSection.Body;
+            var index = state.ControlCursor.Value;
+            var controls = state.SectionControls.Value;
             var name = index switch
             {
-                >= 0 when index < state.EditingSlots.Count => "Garage color " + state.EditingSlots[index].Slot,
-                >= 0 when index == state.EditingSlots.Count && state.EditingWheels && index > 0
-                    => "Garage reset colors",
-                -1 when state.EditingWheels => "Garage wheel " + (state.OriginalWheels.Value ? "Classic" : "Model"),
-                UiState.GarageState.PaintPresetControl when body => "Garage paint presets",
-                UiState.GarageState.SavePaintPresetControl when body => state.NamingPaintPreset.Value
+                UiState.GarageState.PaintPresetControl => "Garage paint presets",
+                UiState.GarageState.SavePaintPresetControl => state.NamingPaintPreset.Value
                     ? "Garage paint preset name" : "Garage save paint preset",
-                _ => control >= 0 && control < state.SectionControls.Value.Count
-                    ? "Garage cosmetic " + state.SectionControls.Value[control].Id
-                    : ""
+                _ => index < controls.Count ? "Garage cosmetic " + controls[index].Id : ""
             };
             var target = state.CustomizeTabsFocused.Value ? null : Find(this, name);
 
@@ -75,7 +68,7 @@ public static partial class GarageView
     private static Node PaintPresets(Actions actions)
     {
         var state = UiState.Garage;
-        bool IsActive(int index) => !state.CustomizeTabsFocused.Value && state.ActiveColorSlot.Value == index;
+        bool IsActive(int index) => !state.CustomizeTabsFocused.Value && state.ControlCursor.Value == index;
 
         return Sx.View(
             style: () => Sx.Styles(width: 100.Percent(), flexShrink: 0, flexDirection: FlexDirection.Column, gapRow: 6),
@@ -95,7 +88,7 @@ public static partial class GarageView
                             onmousedown: _ =>
                             {
                                 state.CustomizeTabsFocused.Value = false;
-                                state.ActiveColorSlot.Value = UiState.GarageState.PaintPresetControl;
+                                state.ControlCursor.Value = UiState.GarageState.PaintPresetControl;
                             },
                             children: Controls.Dropdown(
                                 () => state.PaintPresets.Value.Select(preset => preset.Name).ToArray(),
@@ -111,7 +104,7 @@ public static partial class GarageView
                             () =>
                             {
                                 state.CustomizeTabsFocused.Value = false;
-                                state.ActiveColorSlot.Value = UiState.GarageState.SavePaintPresetControl;
+                                state.ControlCursor.Value = UiState.GarageState.SavePaintPresetControl;
                                 state.NamingPaintPreset.Value = true;
                             },
                             active: () => IsActive(UiState.GarageState.SavePaintPresetControl),
@@ -183,10 +176,7 @@ public static partial class GarageView
             ),
             children:
             [
-                Sx.For(
-                    each: () => UiState.Garage.Sections,
-                    row: (section, _) => CustomizeTab(section, actions)
-                )
+                .. Enum.GetValues<GarageCustomizeSection>().Select(section => CustomizeTab(section, actions))
             ]
         );
 
@@ -195,7 +185,8 @@ public static partial class GarageView
             "Garage customize tab " + section,
             section.ToString(),
             () => UiState.Garage.Section.Value == section,
-            () => actions.CustomizeTab?.Invoke(section)
+            () => actions.CustomizeTab?.Invoke(section),
+            fontSize: 13
         );
 
     private static Node TabButton(string name, string label, Func<bool> active, Action press, float fontSize = 14)
@@ -251,8 +242,8 @@ public static partial class GarageView
     {
         var hovered = new Signal<bool>(false);
         var active = () => !UiState.Garage.CustomizeTabsFocused.Value
-                           && UiState.Garage.ActiveColorSlot.Value == UiState.Garage.ControlOffset + index;
-        void Select() => actions.SetCosmeticCursor?.Invoke(UiState.Garage.ControlOffset + index);
+                           && UiState.Garage.ControlCursor.Value == index;
+        void Select() => actions.SetCosmeticCursor?.Invoke(index);
 
         var row = Sx.View(
             name: () => "Garage cosmetic row " + control.Id,
@@ -262,7 +253,12 @@ public static partial class GarageView
                 flexDirection: FlexDirection.Row,
                 alignItems: Align.Center,
                 gapColumn: 8,
-                minHeight: control.Kind == GarageControlKind.Channel ? 22 : 34,
+                minHeight: control.Kind switch
+                {
+                    GarageControlKind.Channel => 22,
+                    GarageControlKind.Slot => 40,
+                    _ => 34
+                },
                 paddingLeft: 8,
                 paddingRight: 8,
                 borderRadius: 4,
@@ -374,6 +370,9 @@ public static partial class GarageView
 
         switch (control.Kind)
         {
+            case GarageControlKind.Slot:
+
+                return SlotContent(control, Label(110), actions);
             case GarageControlKind.Choice:
 
                 return [Label(), Arrow("‹", -1), Value(control.Value, 88), Arrow("›", 1)];
@@ -388,7 +387,14 @@ public static partial class GarageView
                     new ColorSpectrumSlider(control.Color!, control.Channel, control.SetChannel!, actions.PaintInteraction)
                     {
                         Styles = Sx.Styles(flexGrow: 1, minWidth: 0, height: 22)
-                    }
+                    },
+                    Sx.Text(
+                        style: () => Sx.TextStyles(fontSize: 10, foregroundColor: new Color(255, 255, 255, 160)),
+                        layout: () => Sx.Styles(width: 32, flexShrink: 0),
+                        text: () => control.Channel == 0
+                            ? $"{Math.Round(control.Color!.Hue.Value * 360)}°"
+                            : $"{Math.Round(control.Color!.Channel(control.Channel) * 100)}%"
+                    )
                 ];
             default:
 
@@ -396,65 +402,88 @@ public static partial class GarageView
         }
     }
 
-    private static Node WheelChoices(Actions actions)
-        => Sx.View(
-            style: () => Sx.Styles(
-                width: 100.Percent(),
-                flexDirection: FlexDirection.Row,
-                gapColumn: 10,
-                flexShrink: 0
-            ),
-            children:
-            [
-                Sx.Show(
-                    when: () => UiState.Garage.HasCustomWheels.Value,
-                    then: () => WheelChoice("Model", false, actions)
-                ),
-                WheelChoice("Classic", true, actions)
-            ]
-        );
-
-    private static Node WheelChoice(string label, bool original, Actions actions)
+    /// <summary>What a slot wears and its colours. Pressing a colour shows its sliders without opening the slot.</summary>
+    private static Node[] SlotContent(GarageControl slot, Node label, Actions actions)
     {
-        var hovered = new Signal<bool>(false);
-        var selected = () => UiState.Garage.OriginalWheels.Value == original;
-        var key = () => CarThumbnails.WheelKey(UiState.Garage.CurrentCar.Value?.FileName ?? "", original);
-
-        return Sx.View(
-            name: () => "Garage wheel " + label,
+        Node Swatch(HsbColorState color, int index) => Sx.View(
+            name: () => $"Garage swatch {slot.Id} {index}",
             style: () => Sx.Styles(
-                width: 108,
+                height: 22,
+                minWidth: 14,
+                flexGrow: slot.Value.Length == 0 ? 1 : 0,
                 flexShrink: 0,
-                flexDirection: FlexDirection.Column,
-                paddingTop: 6,
-                paddingBottom: 6,
-                paddingLeft: 6,
-                paddingRight: 6,
-                gapRow: 4,
+                borderRadius: 3,
                 borderTop: 1,
                 borderBottom: 1,
                 borderLeft: 1,
                 borderRight: 1,
-                borderColor: selected() ? RowBorderActive : Theme.MenuBorder,
-                backgroundColor: selected() || hovered.Value ? Theme.MenuHighlight : Theme.MenuFill
+                borderColor: new Color(255, 255, 255, 70),
+                backgroundColor: new Color((byte)color.R.Value, (byte)color.G.Value, (byte)color.B.Value)
             ),
-            onmousedown: _ => actions.WheelStyle?.Invoke(original),
-            onmouseenter: _ => hovered.Value = true,
-            onmouseleave: _ => hovered.Value = false,
-            children:
-            [
-                Sx.For<string>(() => [key()], (id, _) => WheelThumbnail(id)),
-                Sx.Text(
-                    style: () => Sx.TextStyles(
-                        fontSize: 11,
-                        horizontalAlignment: TextHorizontalAlignment.Center,
-                        foregroundColor: Theme.MenuTextBlue
-                    ),
-                    layout: () => Sx.Styles(width: 100.Percent()),
-                    text: () => label
-                )
-            ]
+            onmousedown: e =>
+            {
+                e.StopPropagation();
+                actions.SetCosmeticCursor?.Invoke(
+                    UiState.Garage.SectionControls.Value.TakeWhile(control => control.Id != slot.Id).Count()
+                );
+            }
         );
+
+        return
+        [
+            label,
+            .. slot.Swatches.Select(Swatch),
+            slot.Value.Length == 0
+                ? null!
+            : Sx.View(
+                style: () => Sx.Styles(
+                    flexGrow: 1,
+                    flexShrink: 1,
+                    width: 0,
+                    minWidth: 0,
+                    height: 32,
+                    flexDirection: FlexDirection.Row,
+                    alignItems: Align.Center,
+                    gapColumn: 8,
+                    paddingLeft: 8,
+                    paddingRight: 8,
+                    borderTop: 1,
+                    borderBottom: 1,
+                    borderLeft: 1,
+                    borderRight: 1,
+                    borderRadius: 4,
+                    borderColor: Theme.MenuBorder,
+                    backgroundColor: Theme.MenuFill
+                ),
+                children:
+                    [
+                        slot.Item is null
+                            ? null
+                        : Sx.View(
+                            style: () => Sx.Styles(
+                                width: 26,
+                                height: 26,
+                                flexShrink: 0,
+                                flexDirection: FlexDirection.Column,
+                                justifyContent: Justify.Center
+                            ),
+                            children: ItemPicture(slot.Item)
+                        ),
+                        Sx.Text(
+                            style: () => Sx.WrappingText(
+                                fontSize: 12,
+                                foregroundColor: slot.Item is null ? MenuDim : slot.Item.Id == 0 ? TextBlue : TileColor(slot.Item)
+                            ),
+                            layout: () => Sx.Styles(flexGrow: 1, flexShrink: 1, minWidth: 0),
+                            text: () => slot.Value
+                        ),
+                        Sx.Text(
+                            style: () => Sx.TextStyles(fontSize: 16, foregroundColor: TextBlue),
+                            text: () => "›"
+                        )
+                    ]
+            )
+        ];
     }
 
     private static Node WheelThumbnail(string id)

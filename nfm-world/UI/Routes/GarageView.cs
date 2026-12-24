@@ -58,22 +58,22 @@ public static partial class GarageView
     /// <summary>The panels, so an orbit press can be ignored over them and only over them.</summary>
     internal static View? MenuPanelNode { get; private set; }
 
-    /// <summary>The inventory's side panel, whose node stays mounted but hidden on other pages.</summary>
+    /// <summary>The item panel beside the menu, whose node stays mounted but hidden on other pages.</summary>
     private static View? InventoryPanelNode { get; set; }
 
     /// <summary>Where the free space beside the panels starts.</summary>
-    private static float PreviewLeft() => UiState.Garage.Page.Value == GaragePage.Inventory
+    private static float PreviewLeft() => UiState.Garage.ShowsItemPanel
         ? InventoryPanelLeft + InventoryPanelWidth + 20
         : MenuWidth + PanelInset + 20;
 
     /// <summary>
     /// How much further right than usual the car is framed, as a fraction of half the viewport, so that it
-    /// stands in the middle of what the inventory's two panels leave free.
+    /// stands in the middle of what the menu and the item panel leave free.
     /// </summary>
     internal static float PanelShift(int viewportWidth)
     {
         if (_compactPreview
-            || UiState.Garage.Page.Value != GaragePage.Inventory
+            || !UiState.Garage.ShowsItemPanel
             || InventoryPanelNode is not { } panel
             || panel.LayoutBorderSize.X <= 0)
             return 0;
@@ -89,10 +89,15 @@ public static partial class GarageView
     public static readonly IReadOnlyList<GarageHomeEntry> HomeEntries =
     [
         new("CHANGE CAR", "Choose the vehicle you drive.", GarageHomeAction.ChangeCar),
-        new("CUSTOMIZE CAR", "Paint colours for the body and wheels.", GarageHomeAction.CustomizeCar),
+        new(
+            "CUSTOMIZE CAR",
+            "Paint, finishes, skins, outlines, trails, wreck effects and wheels.",
+            GarageHomeAction
+                .CustomizeCar
+        ),
         new(
             "INVENTORY",
-            "Finishes, outlines, skins, trails, wreck effects and wheels.",
+            "Every item you own.",
             GarageHomeAction.Inventory
         ),
         new("SHOP", "Spend Madness Points on items.", GarageHomeAction.Shop),
@@ -108,13 +113,11 @@ public static partial class GarageView
         Action<string> OnlineSearch,
         Action<GaragePage> Navigate,
         Action<int> ActivateHome,
-        Action<int, int, double> SetColorChannel,
-        Action ResetColors,
         Action<int> ApplyPaintPreset,
         Func<string, string?> SavePaintPreset,
         Action<GarageCustomizeSection>? CustomizeTab = null,
         Action<int>? SetCosmeticCursor = null,
-        Action<bool>? WheelStyle = null,
+        Action? CloseSlot = null,
         Action<bool>? PaintInteraction = null,
         Func<string, bool>? RequestOnlineThumbnail = null,
         Action? BrowseArchive = null,
@@ -291,7 +294,7 @@ public static partial class GarageView
                     {
                         [GaragePage.Home] = () => HomePage(actions),
                         [GaragePage.Cars] = () => CarsPage(actions),
-                        [GaragePage.Colors] = () => ColorsPage(actions),
+                        [GaragePage.Colors] = () => ColorsPage(actions, hovered),
                         [GaragePage.Inventory] = () => InventoryPage(actions, hovered)
                     }
                 )
@@ -934,7 +937,7 @@ public static partial class GarageView
 
     // ── Paint ─────────────────────────────────────────────────────────
 
-    private static Node ColorsPage(Actions actions)
+    private static Node ColorsPage(Actions actions, Signal<GarageControl?> hovered)
         => Sx.View(
             name: () => "Garage colors",
             style: () => Sx.Styles(
@@ -944,8 +947,18 @@ public static partial class GarageView
             ),
             children:
             [
-                PageHeader("CUSTOMIZE CAR", "Make it yours.", () => actions.Navigate(GaragePage.Home)),
-                CustomizeTabs(actions),
+                PageHeader(
+                    "CUSTOMIZE CAR",
+                    "Make it yours.",
+                    () =>
+                    {
+                        if (UiState.Garage.OpenSlot.Value.Length > 0)
+                            actions.CloseSlot?.Invoke();
+                        else
+                            actions.Navigate(GaragePage.Home);
+                    }
+                ),
+                Sx.Show(() => UiState.Garage.OpenSlot.Value.Length == 0, () => CustomizeTabs(actions)),
                 Sx.Text(
                     style: () => Sx.TextStyles(
                         fontSize: 18,
@@ -954,8 +967,10 @@ public static partial class GarageView
                         foregroundColor: TextBlue
                     ),
                     layout: () => Sx.Styles(marginTop: 12, flexShrink: 0),
-                    text: () => UiState.Garage.CurrentCar.Value?.Name ?? "No car selected"
+                    text: () => UiState.Garage.OpenSlot.Value is { Length: > 0 } slot
+                        ? slot : UiState.Garage.CurrentCar.Value?.Name ?? "No car selected"
                 ),
+                StatusNote(),
                 new GaragePaintList(
                     Sx.View(
                         style: () => Sx.Styles(
@@ -967,17 +982,10 @@ public static partial class GarageView
                         children:
                             [
                                 Sx.Show(
-                                    when: () => UiState.Garage.EditingWheels && UiState.Garage.HasCustomWheels.Value,
-                                    then: () => WheelChoices(actions)
-                                ),
-                                Sx.Show(
-                                    when: () => UiState.Garage.Section.Value == GarageCustomizeSection.Body,
+                                    when: () => UiState.Garage.ShowsPaintPresets,
                                     then: () => PaintPresets(actions)
                                 ),
-                                Sx.For(
-                                    each: () => UiState.Garage.EditingSlots,
-                                    row: (slot, index) => ColorCard(slot, index, actions)
-                                ),
+                                Sx.For(each: Slots, row: (slot, index) => CosmeticControl(slot, index, actions)),
                                 Sx.Show(
                                     when: () => UiState.Garage.CurrentCar.Value is null,
                                     then: () => Sx.Text(
@@ -987,182 +995,21 @@ public static partial class GarageView
                                     )
                                 ),
                                 Sx.Show(
-                                    when: () => UiState.Garage.EditingWheels && UiState.Garage.EditingSlots.Count > 0,
-                                    then: () => ResetColorsButton(actions)
+                                    when: () => UiState.Garage.OpenSlot.Value.Length > 0,
+                                    then: () => ItemGrid(hovered, actions)
                                 ),
                                 Sx.Show(
-                                    when: () => UiState.Garage.EditingWheels && UiState.Garage.EditingSlots.Count == 0,
-                                    then: () => Sx.Text(
-                                        style: () => Sx.WrappingText(fontSize: 11, foregroundColor: MenuDim),
-                                        layout: () => Sx.Styles(width: 100.Percent(), flexShrink: 0),
-                                        text: () => "Nothing to paint. Wheels from your inventory keep their own colours."
-                                    )
+                                    when: () => UiState.Garage.OpenSlot.Value.Length > 0 && Tiles().Length == 0,
+                                    then: () => InventoryNote(() => "Nothing here yet. " + ItemSources, Theme.TextFaint)
                                 )
                             ]
                     )
                 ),
-                Sx.Show(
-                    when: () => !UiState.Garage.EditingWheels && UiState.Garage.EditingSlots.Count > 0,
-                    then: () => ResetColorsButton(actions)
-                ),
-                Hint(() => "Tab tabs · ↑ ↓ select · ← → adjust · Enter activate")
+                Hint(() => UiState.Garage.OpenSlot.Value.Length > 0
+                    ? "Arrows move · Double-click or Enter wear · Esc back to slots"
+                    : "Tab tabs · ↑ ↓ select · Enter open · → options · Esc back")
             ]
         );
-
-    private static Node ResetColorsButton(Actions actions)
-        => Button.Create(
-            label: () => "RESET COLORS",
-            onPress: actions.ResetColors,
-            fullWidth: true,
-            style: () => Sx.Styles(
-                marginTop: 8,
-                flexShrink: 0,
-                backgroundColor: UiState.Garage.ActiveColorSlot.Value == UiState.Garage.EditingSlots.Count
-                    ? Theme.MenuHighlight : Theme.MenuFill,
-                borderColor: UiState.Garage.ActiveColorSlot.Value == UiState.Garage.EditingSlots.Count
-                    ? RowBorderActive : RowBorder
-            ),
-            textStyle: () => Sx.TextStyles(
-                fontSize: 13,
-                fontFamily: FontFamily.Adventure,
-                foregroundColor: MenuBlue
-            ),
-            name: () => "Garage reset colors"
-        );
-
-    private static Node ColorCard(UiState.GarageColorSlot slot, int index, Actions actions)
-    {
-        var active = () => !UiState.Garage.CustomizeTabsFocused.Value && UiState.Garage.ActiveColorSlot.Value == index;
-
-        return Sx.View(
-            name: () => "Garage color " + slot.Slot,
-            style: () => Sx.Styles(
-                flexDirection: FlexDirection.Column,
-                flexShrink: 0,
-                gapRow: 4,
-                paddingTop: 8,
-                paddingBottom: 8,
-                paddingLeft: 10,
-                paddingRight: 10,
-                borderRadius: 6,
-                borderLeft: 2,
-                borderColor: active() ? Theme.MenuBlue : Theme.MenuBorder,
-                backgroundColor: active() ? Theme.MenuFill : new Color(255, 255, 255, 12)
-            ),
-            onmousedown: _ =>
-            {
-                UiState.Garage.CustomizeTabsFocused.Value = false;
-                UiState.Garage.ActiveColorSlot.Value = index;
-            },
-            children:
-            [
-                Sx.View(
-                    style: () => Sx.Styles(
-                        flexDirection: FlexDirection.Row,
-                        alignItems: Align.Center,
-                        gapColumn: 8,
-                        flexShrink: 0
-                    ),
-                    children:
-                    [
-                        Sx.View(
-                            name: () => "Garage color swatch " + slot.Slot,
-                            style: () => Sx.Styles(
-                                width: 26,
-                                height: 14,
-                                flexShrink: 0,
-                                borderRadius: 3,
-                                borderTop: 1,
-                                borderBottom: 1,
-                                borderLeft: 1,
-                                borderRight: 1,
-                                borderColor: new Color(255, 255, 255, 70),
-                                backgroundColor: new Color(
-                                    (byte)slot.R.Value,
-                                    (byte)slot.G.Value,
-                                    (byte)slot.B.Value
-                                )
-                            )
-                        ),
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 14,
-                                fontFamily: FontFamily.Adventure,
-                                fontStyle: FontStyle.Bold,
-                                foregroundColor: active() ? new Color(235, 244, 255) : MenuBlue
-                            ),
-                            layout: () => Sx.Styles(flexGrow: 1),
-                            text: () => slot.Name
-                        )
-                    ]
-                ),
-                ColorChannelRow(slot, index, 0, "Hue", actions),
-                ColorChannelRow(slot, index, 1, "Saturation", actions),
-                ColorChannelRow(slot, index, 2, "Brightness", actions)
-            ]
-        );
-    }
-
-    private static Node ColorChannelRow(
-        UiState.GarageColorSlot slot,
-        int slotIndex,
-        int channel,
-        string label,
-        Actions actions
-    )
-    {
-        var active = () => !UiState.Garage.CustomizeTabsFocused.Value
-                           && UiState.Garage.ActiveColorSlot.Value == slotIndex
-                           && UiState.Garage.ActiveColorChannel.Value == channel;
-
-        return Sx.View(
-            name: () => $"Garage color {slot.Slot} {label}",
-            style: () => Sx.Styles(
-                flexDirection: FlexDirection.Row,
-                alignItems: Align.Center,
-                gapColumn: 6,
-                height: 22,
-                paddingLeft: 4,
-                paddingRight: 4,
-                borderRadius: 4,
-                flexShrink: 0,
-                backgroundColor: active() ? new Color(128, 170, 255, 46) : Theme.Transparent
-            ),
-            onmousedown: _ =>
-            {
-                UiState.Garage.ActiveColorSlot.Value = slotIndex;
-                UiState.Garage.ActiveColorChannel.Value = channel;
-            },
-            children:
-            [
-                Sx.Text(
-                    style: () => Sx.TextStyles(
-                        fontSize: 10,
-                        fontStyle: FontStyle.Bold,
-                        foregroundColor: active() ? new Color(235, 244, 255) : MenuDim
-                    ),
-                    layout: () => Sx.Styles(width: 66, flexShrink: 0),
-                    text: () => label
-                ),
-                new ColorSpectrumSlider(
-                    slot,
-                    channel,
-                    value => actions.SetColorChannel(slot.Slot, channel, value),
-                    actions.PaintInteraction
-                )
-                {
-                    Styles = Sx.Styles(flexGrow: 1, minWidth: 0, height: 22)
-                },
-                Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 10, foregroundColor: new Color(255, 255, 255, 160)),
-                    layout: () => Sx.Styles(width: 32, flexShrink: 0),
-                    text: () => channel == 0
-                        ? $"{Math.Round(slot.Hue.Value * 360)}°"
-                        : $"{Math.Round(slot.Channel(channel) * 100)}%"
-                )
-            ]
-        );
-    }
 
     // ── Stats card ────────────────────────────────────────────────────
 
