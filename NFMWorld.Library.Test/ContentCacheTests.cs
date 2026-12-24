@@ -106,7 +106,7 @@ public class ContentCacheTests
     {
         var writer = new ArrayBufferWriter<byte>();
         RadpackSerializer.Serialize(
-            new RadpackTrack
+            new RadpackStage
             {
                 Metadata = new RadpackMetadata
                 {

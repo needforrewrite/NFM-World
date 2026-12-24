@@ -40,8 +40,19 @@ public class StageMusicPackagingTests
         var original = StockCatalog.PackageStage("stock-stage", stage);
         stage.EmbeddedMusic = new Dictionary<string, byte[]> { [stage.musicPath] = [1, 2, 3] };
         CollectionAssert.AreEqual(original, StockCatalog.PackageStage("stock-stage", stage));
-        Assert.IsInstanceOfType<RadpackTrack>(RadpackSerializer.Deserialize(original));
-        Assert.IsFalse(RadpackSerializer.Deserialize(original) is RadpackTrackWithMusic);
+        var loaded = (RadpackStage)RadpackSerializer.Deserialize(original);
+        Assert.IsNull(loaded.Stage.EmbeddedMusic);
+    }
+
+    [TestMethod]
+    public void Export_IncludeMusicDoesNotMutateLiveStage()
+    {
+        var stage = new StageLoader { musicPath = "custom/live.mod" };
+        Write("data/music/" + stage.musicPath, [1, 2, 3]);
+        var bytes = StockCatalog.PackageStage("live-stage", stage, includeMusic: true);
+        Assert.IsNull(stage.EmbeddedMusic);
+        var loaded = (RadpackStage)RadpackSerializer.Deserialize(bytes);
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, loaded.Stage.EmbeddedMusic![stage.musicPath]);
     }
 
     [TestMethod]
@@ -69,7 +80,7 @@ public class StageMusicPackagingTests
         };
 
         var bytes = StockCatalog.PackageStage("stage", stage, replacements);
-        var loaded = (RadpackTrackWithMusic)RadpackSerializer.Deserialize(bytes);
+        var loaded = (RadpackStage)RadpackSerializer.Deserialize(bytes);
         Assert.AreEqual("custom/original.opus", loaded.Stage.musicPath);
         Assert.AreEqual("custom/remaster.opus", loaded.Stage.remasteredMusicPath);
         Assert.AreEqual(1.25, loaded.Stage.musicFreqMul);
@@ -87,7 +98,7 @@ public class StageMusicPackagingTests
     {
         var stage = new StageLoader { musicPath = "shared.wav", remasteredMusicPath = "shared.wav" };
         var replacements = new Dictionary<string, StageMusic> { ["shared.wav"] = new("shared.opus", [1]) };
-        var loaded = (RadpackTrackWithMusic)RadpackSerializer.Deserialize(
+        var loaded = (RadpackStage)RadpackSerializer.Deserialize(
             StockCatalog.PackageStage(
                 "stage",
                 stage,
@@ -96,7 +107,7 @@ public class StageMusicPackagingTests
         );
         Assert.AreEqual("shared.opus", loaded.Stage.musicPath);
         Assert.AreEqual(loaded.Stage.musicPath, loaded.Stage.remasteredMusicPath);
-        Assert.AreEqual(1, loaded.Music.Count);
+        Assert.AreEqual(1, loaded.Stage.EmbeddedMusic?.Count);
     }
 
     [TestMethod]

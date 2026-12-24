@@ -44,10 +44,18 @@ public static partial class FrameTrace
 }
 
 [InterpolatedStringHandler]
-public ref struct AppendInterpolatedStringHandler(int literalLength, int formattedCount)
+public ref struct AppendInterpolatedStringHandler
 {
-    private readonly bool _enabled = FrameTrace.IsEnabled;
-    public StringBuilder.AppendInterpolatedStringHandler handler = new(literalLength, formattedCount, FrameTrace.stringBuilder);
+    private readonly bool _enabled;
+    public StringBuilder.AppendInterpolatedStringHandler handler;
+
+    // A false shouldAppend makes the caller skip evaluating and formatting the arguments.
+    public AppendInterpolatedStringHandler(int literalLength, int formattedCount, out bool shouldAppend)
+    {
+        shouldAppend = _enabled = FrameTrace.IsEnabled;
+        if (_enabled)
+            handler = new(literalLength, formattedCount, FrameTrace.stringBuilder);
+    }
 
     public void AppendLiteral(string value)
     {

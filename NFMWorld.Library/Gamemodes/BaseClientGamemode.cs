@@ -73,10 +73,10 @@ public abstract class BaseClientGamemode : IGamemode
     private fix64 _lcarz;
 
     // Host-set for lag-prediction races: the registered PhysicsController skips
-    // speculative simulation of remote cars, and gamemode loops that drive or fix
-    // up cars themselves gate on IsLocallySimulated the same way. Setting this before
-    // the gamemode creates its controller (some create it in Begin) is fine; the
-    // value is applied when the controller registers. False keeps full simulation.
+// speculative simulation of remote cars, and gamemode loops that drive or fix
+// up cars themselves gate on IsLocallySimulated the same way. Setting this before
+// the gamemode creates its controller (some create it in Begin) is fine; the
+// value is applied when the controller registers. False keeps full simulation.
     [PluginVisible]
     public bool SuppressRemoteSimulation
     {
@@ -420,7 +420,8 @@ public abstract class BaseClientGamemode : IGamemode
     /// The plugin is loaded per gamemode instance and released in <see cref="End"/>, so it
     /// is resident only for this race - never share one between runs. Returns null if no
     /// plugin is present, which leaves the player driven by nothing rather than failing
-    /// the race.
+    /// the race. Bots of one race share the assembly: a copy each would be compiled and
+    /// sandbox-checked again for every bot, in the middle of the race.
     /// </remarks>
     [RequiresUnreferencedCode("Loads a plugin assembly at run time.")]
     [PluginVisible]
@@ -443,6 +444,7 @@ public abstract class BaseClientGamemode : IGamemode
                 return null;
             }
 
+            plugin.Precompile();
             instances = [];
             _bots.Add((plugin, instances));
         }

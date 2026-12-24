@@ -487,7 +487,7 @@ coverage is `CarPhysicsArcadeHookTests` and `RocketArcadeBehaviourTests`.
   The ONLINE list shows each public car's publisher (`CarStatsViewModel.Author`, from the archive
   search result) instead of the collection name; it is remembered while that car is previewed.
 - The garage is four pages (`UiState.Garage.Page`): home menu (`CHANGE CAR` / `CUSTOMIZE CAR` / `INVENTORY`
-  / `SHOP` / `BACK`), the car browser, the paint editor and the inventory. The UI is two floating panels over the live stage, not a
+  / `SHOP` / `BACK`), the car browser, the customizer and the inventory. The UI is two floating panels over the live stage, not a
   full-height column: the menu is anchored at `PanelInset` and sizes to the home rows (height-capped only on the list
   pages, which is what lets those lists scroll), and the stats card is anchored to the **opposite** edge so the car is
   framed in the gap between them. The browser is a two-column card grid (`CardWidth` is (menu content − gap) / 2; keep
@@ -666,32 +666,271 @@ time — they carry their lengths, `Unsafe` does not.
 A bot is `PluginAi`, attached by `BaseClientGamemode.AttachBot(id, player)` from `data/ais/<id>/ai.dll` and driven
 from `PhysicsController.GameTick`. Two ship:
 
-- **`classic`** (`NFMWorld.Ai.Classic`) — a port of the original game's driver (ezBeanie/need-for-madness
-  `src/race/ai.js`), minus everything keyed on a campaign stage number or car type. PvP attaches it, so free play
-  races against it. Because there is no campaign stage to tune against, its rubber-banding is **not** ported: no
-  gas-off hold-back, no multi-second aim lag, no corner-cutting skip. It aims every tick, brakes for the corner
-  ahead, and is clamped to the gate it still owes.
+- **`classic`** (`NFMWorld.Ai.Classic`) — tactics (attack/repair/wasting choices, stunts) over a generated
+  navigation driver in `NFMWorld.Library/Navigation/` (`StageNavigation` + `NavigationDriver`, created via
+  `PluginAi.CreateNavigationDriver()`). The stage map is built lazily from real collision shapes (100-unit
+  cells, per-layer supports, wall-blocked cells); A* routes to the owed gate, a measured profile
+  (`NavigationProbe`) sets braking/turn speeds, and validated airborne links cover gaps between decks.
+  For airchecks, filter both cached and new launches against the owed gate's lane. A car that loses
+  height before reaching the deck can hold lift until touchdown if the probe validates that flight.
 - **`el_stupido`** (`NFMWorld.Ai.ElStupido`) — a minimal node follower, used by the main-menu attract drive.
+
+- **Aircheck entry window** — `VJumpSession` used to publish `Lo`/`Hi` as the crest speed of the first successful
+  full-throttle trial ±3%, so a car even 8% under it (low power, short run-up) was treated as unvalidated and
+  often missed. After the first non-boost success it now re-runs the same lane with the throttle capped at 90/80/70%
+  of that crest speed and lowers `Lo` to the slowest entry that still lands (`NavigationProbe.EntrySweep`; the
+  snapshot carries `JumpSpeedMin`/`JumpSpeedMax`). Measured on the Evil Clown racers-only race over 24000 ticks:
+  first-try aircheck launches ~50% without it, ~60% with it, so it is a modest gain at the cost of three extra probe runs per
+  candidate. Aborting a lane that is below `Lo` near the lip made things worse (6/17) and was not kept.
+  `NavigationFreePlay_EvilClownRacersClearAirchecksOnFirstLaunch` (category `Slow`) measures it; count only planned
+  launches at deck height, because bumps and recharge hops otherwise inflate the miss count several times over.
+- **Air gates** — a checkpoint on the flight line more than 300 above the landing deck or 1200 above ground
+  (`NavigationProbe.VJumpSession.FindAirGate`: ahead of the lip, within 5000 past the landing, 1500 lateral), must be
+  flown through: a probe trial that only lands on the deck is rejected, and both the probe and the live driver
+  (`NavigationDriver.PendingAirGate`) aim boosted flight at the gate and hold the boost until it is crossed. Evil
+  Clown's gate 5 hangs above its deck; gate 7 needs the ground-relative check even when the landing is elevated.
+  A gate whose support is the landing ramp (`OnLandingSurface`: unblocked support at the gate owned by the landing
+  piece within 450 of the gate height) is skipped by `FindAirGate` and becomes `_rollGate`: the probe waits after
+  touchdown for the car to roll through it, and fails the trial if it passes 800 past the gate without crossing.
+- **Altitude hold** — when power/air checks on a raised landing fail, low-air-control cars (`Airc < 50`) try
+  three more trials holding a deck-relative altitude (landing minus 300/400/500) with handbrake-entered air
+  control and vertical-velocity damping; a trial succeeds once it has touched the landing and crossed the gate.
+  The trials are limited to flights with a gate (`_airGate`/`_rollGate`) or stages with a raised checkpoint
+  (`World.Ground - gate.Y > 1200`) so ordinary gap jumps are not converted into slow altitude holds. The live
+  driver mirrors the same altitude target. `AircheckBank` cache keys carry `AircheckBank.ProbeVersion` beside the
+  replay physics version; bump `ProbeVersion` when probe physics or the trial set changes.
+- **Stunt choice** (`ClassicAi.Stunts`) — measured with `NFMW_BENCH_STUNTS=1` (a stunt ends at any contact or capsize;
+  `Mtouch` alone misses roof landings): racer front flips capsized 41%, almost all either short of 300° (not enough
+  air) or rolled on into a second flip, because releasing Up does not stop a flip — the pitch rate decays by Airs/2 a
+  tick, so the car coasts `rate^2/Airs` more. The flip targets level ground, accounting for launch pitch and up to
+  40 degrees of unwind on long flights. The landing
+  does not straighten pitch against a flip coasting home (`FlipCoastsHome`). Low-airs racers (`Airs > 0` below 0.5)
+  take only a long-jump tabletop (required airtime `60 × 0.5 / Airs`, 100 ticks for Masheen): roll toward 135°,
+  abort the outbound roll on `Landing`, then reverse and stop on the coasting prediction (`rolled + rate·|rate|/(4·Airs) ≤ 10`).
+  Airtime is predicted as
+  `11 + 0.235 * -SummedWheelVelocity.Y` ticks: a flip needs 95 (finishes 95%+ from 90), a tabletop 60 (roll to ~175
+  — the peak is `rolled + rate^2/(8*Airs)` while pressing back — then back to level; pays 30), and shorter jumps get no
+  stunt. A stunt that overflows 98 sets `_xtpower`, which stops the drain for 100 original ticks (~300 at
+  63 tps; 200 past +150), so on a lap with an aircheck (`NavigationDriver.LapHasAircheck`) Classic stunts
+  at any power; elsewhere it still skips stunts at 95+. A jump the probe validated to a gate
+  (`FlyingValidatedJump`) is flown without one, as the probe flew it. A finished
+  tabletop skips roll straightening, which otherwise rolls on to the next upright at 360. Racing capsizes fell from
+  579 to 193 (41% → 17%) over four lineups for about the same power; gates and finishes were 478/27 against 491/31, mixed
+  per stage. Holding up+down (AB: no pitch, Down lifts by Airc a tick) through a tabletop extended air by ~20 ticks and
+  made short tabletops finish 83–87% instead of 6–47%, but lowered race results in every form tried (always, short
+  jumps only, low power only), so it is not used. Classic's air branch clears stale keys outside its own stunts, and a
+  stunt in progress is finished even if navigation stops allowing one.
+- **Cached rejoins** — when reconnecting to the same gate, try later route points from the gate back
+  toward the car's projection. A shortcut needs clear ground across the car's width and must not skip
+  a change of height. Below 75 power the shortcut radius is 3500 rather than 8000, except low-airs cars
+  (`Airs < 0.5`) on raised-checkpoint stages and low-grip cars (`Grip <= 20`, top speed <= 285) on other
+  stages, which keep 8000. A power-limited wide rejoin also rejects a shortcut longer than 3500 that points
+  strongly backward from the car's nose (`align < -0.3`) in the first half of the route, or anywhere on the
+  route for grip-19-and-up cars, which otherwise sends cars into a loop before the gate.
+- **Bump surfaces** — `Bump` and `BumpySides` road boxes cost more to cross but remain traversable.
+  The gate search widens its corridor at bumps to reach smooth lanes; smoothing, runoff and rejoin
+  checks avoid cutting back across them. A road node on a bump targets a smooth shoulder when
+  available, and the next segment starts where the previous one ended.
+- **Recharging** — a racer short of power for a jump drives to a stunt ramp, up it, and re-plans after the
+  hop. The attempt ends early only once the car has reached the run-up (`_rechargeArrived`): a far ramp
+  facing the car already counts as "past the lip". `_wasteRampActive` must stay set while recharging, or
+  the car circles the start of the run-up and never takes the ramp. The recharge goal is a line-up point at
+  least 1200 units behind the approach along the run-up, stopping at the first blocked cell
+  (`RechargeLineUpPoint`), and `LaneDrive` only takes over within 55 degrees of the ramp heading: aiming at
+  the approach point from the side handbraked the car into a spin and both cut power gain. On Evil Clown this
+  raised gates 303 to 320 of 384, finishes 11 to 12 and cut stalls from 68 to 18 across 16 cars. A ramp whose
+  recharge ends with under 45 air ticks and under 90 power is blacklisted for 2400 ticks and skipped by the
+  launch search.
+- **Climbs and walls** — a gate at the top of a drivable road (`_climbLength > 0`) is never approached by
+  a jump, and a car that falls off goes back to where the road leaves the ground (`ReturnsToClimb`).
+  Driving up to it has no route, so stuck detection checks `_climbing` as well. A car outside the stage
+  walls steers for the inside and holds one turn direction only while that is behind it. A non-wasting
+  bot on a stage with no checkpoints stays parked.
+- **Wall ends before a gate** — on the last leg the driver steers for the bend first while a wall still
+  stands between the car and the gate (`BendStillAhead`); aiming at the gate pressed the car into the end of
+  the wall. Within 2500 units of a gate more than 60 degrees off course, `ArcIntoGate` skips aim points beside
+  a wall instead of dropping its speed cap, or cars orbit the lane end at full throttle. Applying either rule
+  more widely (earlier bends, 9000 units) cost several finishes. Moving route bends away from walls did not help.
+- **Ramp sides** — cells are 100 units wide, so the side of a banked ramp looks like a step of 125-300 between
+  neighbours, the same as a steep slope. `StageNavigation.ClimbsFace` samples such a climb every 25 units and
+  rejects it when no heights in between connect the two; both searches and route smoothing use it.
+- **Road loops** — cached routes can cut a long out-and-back between nearby roads over clear,
+  flat ground without skipping a checkpoint (cache format 8). A cut starts after a corner piece, never
+  across it. A ramp inside the loop is skipped only when the loop is over 60,000 units (a ramp recharges
+  the car, which is worth a short detour) and the far end has only ground above it. The cut test probes
+  without filling the cell cache: cached cells change how far later searches get per tick, which reshuffles
+  results on stages that have no cut at all. The 4DV racing benchmark
+  allows 36,000 ticks for its two laps; `NFMW_BENCH_TICKS` still overrides the limit.
+- **Launch steering** — the wheel moves 2 degrees a press, and on a ramp face every swing back scrubs
+  ~25 speed. The old launch steering chased errors of 0.25 degrees, alternating left/right each tick,
+  so centred cars took Evil Clown's second aircheck at 85–150 instead of the probe's validated 200+.
+  A car on the launch ramp within its radius of the lane does not steer at all (`OnLaunchRamp`); the
+  flat run-up keeps its fine corrections, which cost nothing there and hold the lane. Takeoffs rose to
+  190–253; in the six-car aircheck test first tries went 14/18 → 22/26, attempts per second-aircheck
+  run 2.8 → 1.5, and gates in 24000 ticks 71 → 119.
+- **Entry speed** — a validated jump's upper speed edge is where the flight starts to clip overhead
+  geometry (Evil Clown's net, ~5000 past the second aircheck ramp, stopped an Audi at 275 against a
+  273 window top at ~2950 up). Run-ups aim 70% into the window (`JumpEntrySpeed`). In an isolated
+  single-car sweep that cut 25–30 ticks off lead oxide, Audi and Max Revenge clears with none lost.
+  In 24000-tick Evil Clown races the low-Airc lineups (Formula 7 + Lead Oxide; Lead Oxide + Max
+  Revenge + Formula 7) got past the second aircheck (13 and 9 gates against 7 and 7) and the 7-car
+  lineup finished 2600 ticks sooner, while the 4-car lineup (19 vs 23) and the six-car aircheck test
+  (101 vs 119 gates) did worse. Single races swing that much on their own; treat it as a lean, not a proof.
+- **Low power at airchecks** — the remaining Evil Clown misses are power, not air control. Top speed
+  scales with `0.5 + power/196`, so Lead Oxide needs ~75 power to reach its 252 entry, and Formula 7
+  only ever validates the reverse ramp. Power drains `P^3 / powerloss * stage powerloss` a tick on the
+  ground (none in the air or under `_xtpower`), so it falls fastest near full; the run-up gap jump pays a
+  tabletop only to Airs 1.2+ cars (a 60-tick roll out and back cannot reach 135 at Airs 0.9–1.0).
+  Keeping power topped up on aircheck laps, plus releasing lift once above an owed air gate, raised the
+  eight-lineup Evil Clown race total from 122 to 142 gates (Lead Oxide + Max Revenge + Formula 7:
+  9 → 15; two Formula 7s: 9 → 23), the six-car aircheck test from 101 to 105, and Max Revenge + Audi
+  finished in 16040 against 19273. Stunting at full power everywhere cost the stock benchmark Radical
+  (DNF) and ~2700 ticks each on Gunrun and 4DV, hence the aircheck-lap limit; with it the stock times are
+  unchanged except Let the Dream (9982 against 9304). Below the power a jump needs, the probe fails each
+  5-power bucket in turn (~430 ticks per probe) and recharge
+  picks short hops it cannot reach speed for. Tried and dropped: treating a failure at higher power as
+  final (stranded Radical One at the first aircheck), skipping tabletops by Airs (cleared 44/70 in
+  the sweep against 57/70), recharging off the failed ramp (never triggered), aiming 30% into the
+  window (neutral), and making the approach race the cached gate route instead of a staging point or
+  launch hold while the probe runs (95 gates against 144). Those detours are real — after gate 6 the
+  hold point sends cars around the straight's gap at 145 — but following the cached route led into
+  new stalls at the turn onto the straight.
+- **Elevated-gate lanes** — with an elevated goal gate the driver steers for the gate's lane from any
+  distance, and takes the lane's direction from the gate's yaw. The yaw does not say which way the gate is
+  crossed, so the lane is flipped to face the gate from the car; without that, cars leaving Evil Clown's
+  gate 6 steered for a lane pointing away from gate 7 and hit the north wall at full speed. Corner braking
+  also skipped every corner on a route to an elevated gate; now only the climb is exempt. The car then
+  turns onto the straight.
+- **Elevated roads** — Classic traces the road backwards from a high checkpoint to distinguish a
+  continuous climb from a jump. It lines up before the slope and holds a steady speed on the climb.
+  Fair Ground's four laps get the same 36,000-tick benchmark limit as 4DV.
+- **Aircheck preparation** — PvP prepares the local bot roster after spawning, before countdown.
+  Editor radpacks include stock-car launch results (successes and failures, power 60–95 in steps of five).
+   Missing results, including custom cars and older stages, are simulated at load and saved under
+  `cache/airchecks` in the VFS write root. `AircheckBank` keys on stage and model gameplay identities,
+  replay physics version and the explicit `AircheckBank.ProbeVersion`; bump `ProbeVersion` when probe semantics change.
+- **Lift above an air gate** — boosted flights hold AB while an air gate is owed, but only while the car
+  is below the gate (`belowAirGate`). A Radical One whose angles had flipped after a capsize recovery
+  (`Pxy`≈180) left the reverse ramp at a validated 169 and, held in lift, passed 1300 over the gate and off
+  the deck, every lap, until its power ran out.
+- **Gate pace** — on flat approaches, bends under 90 degrees within one cell of the straight line
+  do not trigger braking. Boosted run-ups respect the validated entry speed, and a new checkpoint
+  clears the previous jump's cooldown. A crawling driver can recover after two slow 60-tick samples.
+- **Wide corners** — at 75+ power a racer looks further through checkpoint exits, carries full speed through
+  flat bends up to 105 degrees with 2500 units of clear runoff, cuts gate corners and rejoins cached routes up
+  to 8000 units ahead. Below 75 power the full wide corner handling goes to low-airs cars on raised-checkpoint
+  stages (`LapHasAircheck`), very low-grip cars (`Grip < 19`) anywhere, and cars with `Grip <= 20` and top speed
+  `<= 285` on non-raised stages; higher-grip cars on raised stages get only the extended checkpoint look-ahead
+  (`Grip <= 22`). The driver caches runoff checks until the navigation revision changes.
+- **Gate arcs** (`NavigationDriver.ArcIntoGate`) — on clear flat ground the last turn into a gate is the
+  circle tangent to the car's course that reaches the opening, radius `d / (2 sin θ)`. The turn starts when
+  that nears the tightest circle the car holds at its speed, and the car brakes only if no circle fits. It
+  aims off the gate's centre only as far as it must: always taking the widest circle left cars off line for
+  the next ramp (Evil Clown 15 → 12 gates). For powered cars with top speed ≥ 295 on a near-straight
+  approach (`approachDot > 0.92`) with a clear line, the arc targets the gate centre and caps to the
+  centre-circle radius instead of choosing an off-centre opening. The benchmark's `gateMisses` counts one missed
+  checkpoint per owed gate total: the car enters the gate mouth envelope (within 4 km horizontally, and vertically
+  within `Height/2 + 1000` when inside `Width/2 + 200`, or `Height/2 + 300` when within `Width/2 + 700`) and
+  then leaves beyond 8 km without registering it, mirroring `RaceAnnouncer`'s checkpoint-missed rule. Incidental
+  plane crossings on another road/deck or range approach loops that stay near the gate are not misses. Judge steering
+  changes on several cars; one car's finish time swings by thousands of ticks. Whole-route splines and a
+  global steering cap were tried and dropped: neither beat the baseline consistently.
+- **Barriers** (`NavigationDriver.BarrierBetween`) — `tside` rows wall off long roads (Space Walk). A car
+  beside one must not rejoin the cached route or aim at the gate through it, and the gate search only counts a
+  cell as arrived with no barrier between it and a ground-level gate. The way round can be far longer than the
+  straight line, so each failed gate search doubles the next one's budget (up to 16x) until the gate is
+  crossed. Sixteen cars solo on Space Walk: 194 → 274 of 336 gates, 413 → 94 stalls. Still open: beside gate 3
+  the search offers jump pads a slow car cannot clear (dropping lips after three tries, or stopping while
+  searching, did not help).
+- **Ramp steering** (`NavigationDriver.LeavesOverLip`) — any steering on a ramp face scrubs speed: tapping the
+  wheel up a `takeoff` left 61 of 229 at the lip, while being 300 units off centre or 4 degrees off line cost
+  nothing. A car whose line leaves over the lip within about 6 degrees does not steer. Sixteen cars over 33
+  stages: 495 → 506 of 528 finishes.
+- **Jumps over barriers** (`FallsShortOfBarrier`) — on takeoff towards a barrier the route crosses, the car
+  works out from its real speed whether it clears the far side (gravity 0.8 a tick squared, constant forward
+  speed), and holds aerial bounce instead of a stunt only until it does. Barrier walls stand about 1000 high,
+  far above what is drawn, so the height is probed. This gets cars over at 50 power; stunting for power on
+  such laps, as on aircheck laps, did not help.
+- **Walled exits** (`NavigationDriver.ExitSpeed`) — cars cut corners and cross a gate still owing part of the
+  turn. Where the next leg starts straight between barriers, the gate is taken slowly enough for the rest of
+  the turn to fit. Posts, bent exits, gaps under a car's width and exits with a ramp in the first 10000 units
+  (Fair Ground gate 2 needs the run-up) are ignored.
+- **Benchmark noise** — the gate search depends on which grid cells are cached, so any extra `GetSupports`
+  call reshuffles every stage (Evil Clown moved 295 → 241 gates with no change in behaviour). Measure with
+  `ProbeSupportsAt`, and check that stages a change cannot reach stay identical.
+- **Racing-only PvP** skips opportunistic attacks as well as dedicated wasters. Otherwise a racer can
+  abandon the gate for an intercept even when wasting cannot win the race.
+- **Opt-in wasters** — in PvP `constraint=both`, a car opts into wasting when its top speed is under 72% of the
+  best opponent's, its acceleration under 62%, or it has `airc <= 10` (King, Masheen), since it cannot land
+  stunt-gated gates. Every waster (opt-in and pure) hunts a live opponent immediately: a target ahead of the nose
+  is preferred, a clearly closer target is taken over every original tick (65% score hysteresis), and the target
+  persists until wasted/left (the 240-original-tick expiry is **not** decremented). Choosing a target no longer
+  waits on `WastingOpened`/power, so a waster does not spend the race opening or looping ramps while opponents pass
+  it; power ramps only remain as the no-target patrol fallback (blocked for 180 ticks when the run-up has no
+  ground route, so the car keeps driving instead of stopping). Cars with `Airs < 0.5` (Masheen) cannot flip, so
+  they skip flips and air-boost handbrakes entirely (`ClassicAi.Stunts` gates flips on `Airs >= 0.5`, and
+  `NavigationDriver` only enters air boost when `AllowStunt` is true); outside wasting they still use the
+  long-jump tabletop described above.
+  The lead point is target velocity × min(halving-time, 45 ticks), capped at half the gap and projected onto a
+  support near the target's layer. Within 14000 units, if every cell along the line has its nearest support
+  unblocked (`InterceptLineClear` probes cached supports), the driver pursues directly (`InterceptPursuit`). A
+  target moving above 35% of the waster's top speed gets the handbrake chase. A slower one is rammed against the
+  turning circle: a constant-lock arc reaches bearing θ at distance d only if R ≤ d / (2 sin θ), with R from
+  the car's measured `NavProfile`. If R fits it steers at full throttle; if only a slower R fits it brakes to
+  that speed; if none fits it drives straight out. A parked target behind the car gets a run-up first (long
+  enough to return at ~85% of top speed), and a waster pinned against its target at walking pace reverses out
+  to reopen the gap. Steering straight at a parked car from inside the circle orbits it forever, which is what
+  `NavigationWasting_MasheenRamsStationaryTarget` guards (sweep, impact speed). Otherwise A* routes to the lead; lead
+  updates do not abort an in-progress intercept search, finished routes replan every 24 ticks or 1500 units, and
+  a failed intercept route marks `Unreachable` for 120 ticks while still using direct pursuit — never the old
+  240-tick gate-patrol cooldown or a brake stop. Wasters patrol ground checkpoints only when no live target
+  exists. Repair needs an active fix hoop (`HasActiveFixHoop`) and no longer suppresses the attack target:
+  a reachable hoop goal outranks the intercept, otherwise the waster keeps hunting. `MasheenInBothConstraint`
+  uses an all-moving all-bot roster under `constraint=both` and asserts credited rams, stable target and zero
+  stunts; `NavigationWasting_MasheenWastesOpponent` uses `constraint=wasting`;
+  `NavigationWasting_KingInBothConstraint` (all-moving roster) pins King's hits/idle/target stability;
+  `NavigationWasting_MasheenInBothConstraint` does the same for Masheen; `NavigationWasting_KingOptsIntoWastingInMixedRace`
+  pins the opt-in check. A racing-only test grid must not contain wasters:
+  `NavigationFreePlay_MixedGridTakesRampAndContinuesToGate` uses `maxrevenge` for that.
+- **Planner budgets** — every grid search caches supports/heuristic/clearance per search and runs in
+  deterministic slices (120 expansions / 16 new cells / 1200 work moving; 600 / 64 / 10000 stationary, or for a
+  car with no route once a search passes 1200 expansions or has been retried with a larger limit; intercept
+  40 / 4 / 400 moving, 120 / 10 / 2000 stationary), so tick cost is independent of map size and wall-clock speed.
+  The intercept slice is deliberately tight; the racer slice had been cut to 48/5/600, which starved route planning
+  on stock stages (gate waits of 500+ ticks) and was restored after the stock benchmark. Failed searches wait until
+  `_retryTick` (600 ticks; 120 for intercept) instead of re-initialising every tick; the next-route preplan was
+  removed because it clobbered the live search state; a goal change keeps the previous route on screen while the
+  new one is planned, so growing search work never brakes the car.   A gate-to-gate change drops the old route so the next checkpoint is planned fresh; a
+  `no ground route` failure retries after 30 ticks so a car cannot sit without a plan after a
+  checkpoint. Expansion caps are
+  `clamp(distanceCells × 40, 5000, 60000)` (intercept 40000); `TryPlanSlice` drops work above those limits and
+  reports `Unreachable` rather than spinning.
+  `NavigationFreePlay_EvilClownRacersClearAirchecksOnFirstLaunch` is tagged `Slow` (about 60 s) and uses a loose
+  35% first-try bar; the sample is 14-20 launches and swings a lot.
+- **Stock benchmark** — `NavigationBenchmarkTests.StockAndComplexStages_Benchmark` (`Benchmark` category, about
+  30 s) runs PvP `racing` (two-car) and PvP `wasting` (three all-bot cars: radicalone, king, masheen) over 11
+  stock nfm1/nfm2 stages plus `mp/evil_clown`, with `NFMW_BENCH_STAGES` / `NFMW_BENCH_MODES` /
+  `NFMW_BENCH_TICKS` / `NFMW_BENCH_TRACE` overrides. Pre-rewrite Classic (`1b3de761`) at 12000 ticks finishes
+  9/11 stock races (4.1k–10.7k ticks) but only clears 2 Evil Clown gates; current finishes 5/11 stock
+  (nfm1/1 6189 vs 5515, nfm1/4 6935 vs 5128, nfm2/1 4554 vs 4066, nfm2/6 5371 vs 6555; slower on nfm1/2,
+  nfm1/8, nfm2/3, nfm2/10) and clears 11 gates / 1 lap of Evil Clown. Current wasting resolves every stock
+  stage in 1.0k–3.3k ticks (21–99 credited hits) against old 1.2k–12k+; it therefore beats old on Evil Clown and
+  wasting, while stock racing still needs planner work (route direction/U-turns are the remaining gap).
 - **Wasting mode** — a classic bot whose gamemode is Deathmatch, or PvP with `constraint=wasting`, ignores
-  checkpoints and does not follow the stage path. It opens with a stunt off one of the three nearest ramps
-  regardless of power, then attacks a random live opponent. Below 75 power it abandons the chase and drives
-  straight at the ramp whose approach is nearest along the path (not merely closest in a straight line), preferring
-  larger pieces and approaching from the path point before the ramp so it hits the drivable side. Untagged ramp-like
-  stage pieces (Snake Dance's middle off-ramps) are appended as detached ramp candidates, so the middle section is
-  usable. It stunts only with enough launch height/lift,
-  low damage and a near-level takeoff so it can straighten up; otherwise it lands without a flip. A target that
-  cannot be reached is retried instead of circling forever. Above 75 it hunts again. Bots read the rule through `PluginAi.GamemodeId`/`GamemodeConfig`,
-  not a hardcoded race id. Normal PvP/`both` behavior is unchanged.
+  checkpoints. Bots read the rule through `PluginAi.GamemodeId`/`GamemodeConfig`, not a hardcoded race id.
+  Normal racer PvP/`both` behavior is unchanged outside the opt-in waster list above.
+  When stage walls are closing, racing is over: the driver ignores gates and intercepts the nearest opponent.
 
 | Gotcha | Rule |
 |---|---|
-| Path point tracking | the physics-side path walk in `CarPhysics.cs` is commented out (`/* … }*/ // CHK16`), so `CarPhysics.Point` is never assigned. `ClassicAi` tracks its own index over `TrackPath` (built from `BackendStage.Nodes` minus the fix hoops) with a **forward-only** window. A global nearest query jumps across the track wherever the path crosses itself; letting the window step back picks a road node while the car is beside a gate that follows it in the list. `TrackPath` also trims trailing points after the final gate that are far from the first point: detached practice/fix lanes tagged with plain `)p`, such as Grapefruit's x=10000 lane, would otherwise become the next target after the last loop node. The trim stops at the last checkpoint, so a point-to-point stage like Ancient/LongRun (one gate at the far end) keeps its whole path. A `)po` block is kept instead: `_fixBlockEnd` marks it, `AdvanceNormal` jumps over it for racing, and repair routing uses `Advance` to follow it. Older nfm2 tracks (Maximum Overfly) have a single `)po` with no closing marker; when it starts after the final checkpoint, the block runs to the end of the node list |
+| Generated navigation | Classic no longer follows ordered path nodes: `StageNavigation` (lazy, per stage) probes real supports per 100-unit cell (roads, ramps via dense `ShapeRamp` probing, mesh ground faces; walls mark cells blocked; the ground plane is the fallback layer). `NavigationDriver` A*/pure-pursuit routes to `Checkpoints[CurrentCheckpoint]` only - author tags are tie-break hints at most, never support. Debug live with `r_ainav off|all|<slot>` (RacePhase overlay).   Gate-to-gate ground routes are precomputed once at stage load (`StageNavigation.WarmUpBlocking`/`AdvanceWork`), per gate, from the authored `Nodes` walk refined **segment by segment** (`RefineNodeWalk`): each node-to-node step gets its own corridor A*, then a corridor-free detour search (100k expansions) when it is not a ramp step and its checkpoint is not raised above the start. Only a step no ground search can link stays a straight line, recorded in `GateRouteGaps`; one jump never costs the rest of the gate. Stock nodes sit at ground height even on decks, so the search starts at the height the route arrived at (any height after a straight jump step), may drop off an edge (up to 3000), and only checkpoint nodes constrain the goal height. A `FixRoadStart` with no `FixRoadEnd` before the gate is skipped alone (Ghosts' trailing one used to swallow the start straight), and a single-lap stage walks gate 0 from the first node rather than the unused last-gate wrap.   `GateRoutes_CoverEveryGate_StraightOnlyAcrossJumps` requires a route for every gate of the benchmark stages and fails on any straight step the line itself could drive on the ground. A `Ramp` node immediately after a checkpoint that backtracks toward the previous node is pruned from the walk. A car crossing a checkpoint starts following the cached route immediately instead of waiting on a fresh A* search. `TryUseCachedGateRoute` joins at the point ahead of the closest segment, never behind the furthest point that car already reached on that gate's route (a hairpin's two legs are close enough that a nearest-segment rejoin drove Arrested's cars round the turn for 3000+ ticks), and only at a point within 600 of the car's height (a car landing short of Evil Clown's deck gate otherwise rejected the whole route). Stages with no usable authored circuit keep runtime A*; runtime A* also remains for off-route recovery, moving waster intercepts and car-specific jump approaches. The gate corridor is pre-built during countdown (`StageNavigation.Prepare`, drained by `PhysicsController`, profiles warmed there too); editor publishes embed the computed map as optional `NavCacheData` on the radpack track payload (VersionTolerant trailing field, excluded from gameplay keys via `[TightPackIgnore]` on the loader), imported on stage load. The cache carries the gate routes and their straight gaps too (`NavCacheData.GateRoutes`, one per checkpoint; `ExportCache` builds them first if missing), so a packaged stage skips the load-time build. `StageNavigation.CacheKey` hashes every piece, AI node and checkpoint (position, rotation, kind, model) plus `Nlaps`, prefixed by `CacheFormat`: bump `CacheFormat` whenever the support probe or the gate-route build changes, or published stages keep importing routes built by the old code. `Navigation1_Cache_CarriesGateRoutesAndRejectsMovedNodes` pins both. |
 | Standings | `PvpGamemode` (client) calls `CheckPointHelper.CalculatePositions` once per tick, after the checkpoint crossings, so `Placement` drives the HUD's position column. It runs only when there is more than one player. `ClassicAi.RankCars` recomputes the same permutation for its own use and is deliberately separate, so a bot never owns the race's order |
 | Tickrate | both AI plugins run at the client's 63 tps. `ClassicAi` gates only its bookkeeping counters on `Physics.OriginalTicksPerNewTick` (the original's `tick.fraction >= tick.scale`); `ElStupido` does not gate at all. Anything that must line up with the original's 21.4 Hz has to go through that gate, not a bare tick count |
-| Shortcuts | by default `ChooseGoalPoint` targets `PathIndex + 1`, so the driver visits every `)p` node. `TryShortcut` may skip 1–2 non-checkpoint nodes when the skipped nodes stay within 1200 units of the straight car→candidate line (roughly a road width), the line saves at least 500 units, the heading change is at most 90°, and the car is under 50% damage. It never skips a gate or a `FixRoadStart`. More aggressive route choice would need road/wall queries; this corridor rule is the safe version |
-| Gates | the next gate is `CurrentCheckpoint` into `TrackPath.CheckpointPath`. The driven point is clamped so it cannot pass an uncleared gate. A miss is the tracked point landing **just past** the gate in route order (`ForwardDistance(gate, index)` in `(0, small]`), not "more than half a lap to the gate" — that is true of normal layouts like stage 1 after its first gate, and sends the driver across the map. `DriverState.Missed` latches until the gate clears. Recovery is a normal-speed turn back to the gate; do not add a special slow-down, or the car ends up crawling and then reversing. Ramps within two path points of a gate are not taken, since jumping the box causes the same miss. The turn-in lookahead (`AimAtPathPoint`) never skips a checkpoint point: on Snake Dance the gates sit laterally off the `)p` line (x=0/3040 vs road nodes at 1520), so aiming at the next road node drives past the gate |
-| Stuck recovery | `TrackStuck` samples position every 15 ticks. Four samples without movement start `DriveUnstuck`, which holds `Down` and steers for 40+ ticks. Without it a car pinned on a wall keeps holding `Up` forever. A sample where the heading changed by more than 8° resets the count: a missed gate or U-turn moves little while swinging round, and reversing out of that turn is wrong |
-| Repairs | `HeadForFix` returns early while `Missed`, and while `NearNextCheckpoint` (the next gate is three path points away). A gate always outranks a fix hoop. It also only targets a hoop whose approach point is still ahead (`FixAhead`, within 16 path points), except that a `FixRoad` is reachable at any array distance when `Fixing == Nearest`: node-list position is not detour distance, and a critically damaged driver should go to an explicit `)po` lane; chasing an approach behind the car is what made a damaged driver U-turn and circle the hoop. The original's fix radius is 2000 in 1/100-unit squared distance, i.e. `200_000` in `DistanceSquared10` (1/10-unit) terms — the raw 2000 is 100× too tight. With no `)po` and no `)pr`, the approach is the path point nearest the hoop: a ground hoop on that line is repaired by driving through it, while an aerial one with no launch is skipped. A hoop above/below the path (`FixAerial`, >1500 Y apart) is only attempted when a ramp or `)po` route leads to it (`FixRamp`); the approach becomes the ramp, `RampChoice` is forced to `Take`, and `TargetsFix` keeps the turn-in from skipping it. A `)po` fix-road start (`FixRoad`, searched 12 points back for the furthest-back marker so a closing `)po` is not taken for the start) becomes the approach; while it is ahead and before the next gate the driver turns onto it even for `OnTheWay` repairs, then follows the branch. A hoop more than 8000 units from the tracked path is ignored — its fix lane was trimmed (or is a detached practice area), so it must not be paired with an unrelated main-line ramp. On a chosen `)po` lane the tracker is pinned to the entry: `ChoosePathPoint` aims at the **current** lane node until the car is within ~3000 units (`FixLaneCaptureSquared`), then advances one node; aiming at the next node made the car orbit the entry/next node forever. A lane is enterable from either end: `FixApproachEnd` is the closing marker, taken with `FixDirection = -1` (reverse). `FixLaneActive` records a deliberate entry so the initial nearest-point search landing on a lane node is not mistaken for one. Leaving a lane clears `Fixing` and starts a 120-original-frame cooldown so it does not immediately turn back in. A ramp-only fix (`)pr` with no `)po`) is not critical-damage-only: the `OnTheWay` branch takes the ramp while it is ahead |
+| Racing line | Corridor LOS smoothing (swept-safe, headroom-checked so a shortcut cannot pass through an overhead deck) plus a measured profile (accel/brake/turn radius on a flat probe stage, cached per car) sets braking before curvature; pure-pursuit lookahead is speed-scaled and segment progress is monotonic. |
+| Sliders | Small track blocks in clusters (Space Walk's slalom) are blocked cells, and a route grid corner beside one is a real corner, not grid jitter: `LaneDrive` caps corner speed at 0.6 of top speed when an adjacent cell is blocked by a `slider` piece (`TightPassage` / `IsSliderBlockAt`). |
+| Gates | Only the gamemode advances checkpoints (`CheckPointHelper.HandleCheckPoint`, box shared via `CheckpointBox`). NearGate = within braking distance + 2 lengths along the route; MissedGate latches when the car recedes from its closest approach without progress, and the same gate is re-targeted. With no gates a non-wasting bot stops (Unreachable) rather than inventing a route. |
+| Stuck recovery | 15-tick samples, 4 without movement (and under 8 degrees of heading change) start a swept-safe reverse arc (at most 40 ticks, only with support behind); never triggered while legitimately stopped with no route. Unexpected airborne landings reacquire from actual wheel support; failed validated jumps reset to a re-approach point behind the lip. |
+|Repairs|`NavigationDriver.Hoops.cs`. Over 50% damage (`WantsRepair`) a bot keeps its gate as the goal and takes hoops from the racing line: `AimThroughHoopRamp` lines up with a ramp on the route that leads to a hoop, and `HoopFlight` replaces the stunt with a level flight that holds lift while it would pass below the centre. `HoopProbe` simulates each car model over each such ramp at 12 entry speeds with the same `HoopFlight` controls, only once a bot is damaged and inside the shared probe budget, so ramps the car cannot use are ignored and fast cars slow down for the others. Only a hoop that can be driven through is ever a goal of its own. A detour (`PlanHoopDetour`) is the last resort: over 80% damage for 900 ticks, no usable hoop ramp met on the car's own line, at most 15000 units extra, and never past the owed gate. Measure with `NFMW_BENCH_DAMAGE=90` (`NFMW_BENCH_DAMAGE_EVERY`, `NFMW_BENCH_HOOPS=1`).|
 | Survival | a car over 50% damage does not start attacks; it races for the line instead |
 | Y axis | `Position.Y` is height *below* `World.Ground` and `CarPhysics.Scy` is positive downward; the original's `car.y`/`wheelSpeedY` are the other way round. The stunt take-off and landing triggers both sum `Scy`, so check the sign against a real jump |
 | Controls are ours | `Control` is not cleared between ticks — every bot must write Up/Down/Left/Right/Handb every `RunAi()`, or the car keeps its last input |
@@ -718,7 +957,14 @@ from `PhysicsController.GameTick`. Two ship:
   `CampSpots = true` lists the stage's camp spot ids to choose from.
   Ranges only shape the editor: a file may hold any value, so the AI still parses defensively. A roster entry
   picks the AI and settings with `ClientSidePlayerInfo.Ai` (`AiSpec`); `AttachBot` honours it over the gamemode's id.
-- `ClassicSettings` holds the original `Control.java` stage/car flags; defaults are the free-play driver. Stage
+- `ClassicAi.Style.cs` applies the settings on top of the navigation driver, and a bot without settings must drive exactly
+  as it decides. `hunt` and `camp` become `NavigationIntent.Destination*`; `roadFollow` and `ramps` become route styles;
+  aim lag, steering tolerance, turn style and gas pauses bend the finished decision, never during a jump run-up or a
+  recovery. A hunt that has started ignores the power minimums, because driving backwards earns little power.
+  `NFMW_BENCH_CAMPAIGN=1` runs the navigation benchmark with each campaign stage's settings; its player never moves, so
+  rubber-banded bots wait and hunters turn back.
+- `StageNavigation` reads sculpted terrain, the sea (blocked, cars drown there) and pitched, rolled or scaled pieces.
+- `ClassicSettings` holds the original `Control.java` stage/car flags; defaults leave the driver alone. Stage
   node-index route rewrites were not ported.
 - Campaign stages use `ai(id)`, `aiparam(key,value)`, `carai(car,id)` and `carparam(car,key,value)`.
 - An AI id `archive/<sha256>` is a `RadpackType.AiPackage` (website upload of `.dll` or `.radpack`, sandboxed on
@@ -758,14 +1004,17 @@ ghosts. Every value from a file or the network goes through `CarCosmetics.Normal
 - **Ownership** — `CosmeticEntitlements.Restrict` (`NFMWorld.Library/Cosmetics/`) says what a player may wear.
   `CarCosmeticsStore.Get` returns the restricted cosmetics (the client's `CosmeticInventory`, cached in
   `data/cfg/inventory.json`); `GetSaved` returns the raw choices and is only for editing, so a locked choice is
-  not erased. CUSTOMIZE CAR edits paint colours only; everything else is in the garage's INVENTORY page,
-  which also edits the paint of the slot being finished, because a gradient starts from it.
-- **INVENTORY page** — `UI/Routes/GarageView.Inventory.cs` draws `SectionControls`: tiles first (`GarageControlKind.Tile`),
-  then the option rows (paint slot, colours, previews).
+  not erased. The INVENTORY page only lists what is owned; everything is worn and edited in CUSTOMIZE CAR.
+- **CUSTOMIZE CAR and INVENTORY** — both draw `UiState.Garage.SectionControls`: `MainControlCount` controls in the menu,
+  then the options for the side panel. `ControlCursor` indexes that list; negative values are the paint presets.
+  CUSTOMIZE CAR has a tab per `GarageCustomizeSection`, each a list of slots (`GarageController.AddSlot`): what is worn,
+  its colours as swatches, and the options of the selected slot in the panel. Opening a slot (`_openSlot`) replaces the
+  list with the tiles of that slot's items. Every change rebuilds the list, so find controls by id. Activating an
+  INVENTORY tile opens the slot it is worn in (`CustomizeWith`).
   SHOP (garage home) and ACHIEVEMENTS (main menu EXTRAS, `GarageController.ShowAchievements`) are the same page on a
-  tab outside `UiState.Garage.WearingItems`, without the tab row. `GarageController.AddTiles` makes one tile per
-  option; activating the worn one returns to option 0. Item id 0 is a style everybody has. Owned items without a tile
-  are added dimmed by `AddUnusable`. Pictures: `CarThumbnails.RequestItem` bakes paint and outlines on a sample ball and
+  tab outside `UiState.Garage.ListingItems`, without the tab row. `GarageController.AddTiles` makes one tile per
+  option; activating the worn one returns to option 0. Item id 0 is a style everybody has. Items the
+  car cannot wear have no tile there. Pictures: `CarThumbnails.RequestItem` bakes paint and outlines on a sample ball and
   skins on their car; `CosmeticIcon` draws trails, skids, dust and wrecks, so a new `TrailStyle`/`WastedStyle` needs an
   icon there. Harness views: `garage` (fixture) and `garage-inventory-live` (the real controller).
 - **Admin preview** — the item form (`_CosmeticFields.cshtml`, `cosmetic-form.js`) frames the preview build at
@@ -782,6 +1031,8 @@ ghosts. Every value from a file or the network goes through `CarCosmetics.Normal
 - **Earned items** — `InventoryItems.Seen` is false until the owner leaves the inventory page (`POST /inventory/seen`);
   a purchase is granted as seen. `GET /inventory` carries `Owned` (how it was obtained, new or not), and the client
   announces the difference from its cached inventory (`InventoryRewards.Between`), so any refresh can announce.
+  `CosmeticInventory.Show` is the popup: its picture is drawn in any phase (`CarThumbnails.RenderNotices`), and
+  CUSTOMIZE needs the current phase to override `BasePhase.CustomizeItem`.
   `CosmeticInventory.CheckAfterRaceAsync` refreshes twice after an online race, because the lobby reports it
   meanwhile. `GET /inventory/achievements` is the tab's progress; `AchievementStats` words the stat keys.
 - **Achievements** — the list is `CosmeticCatalog` (name, stat, threshold, reward item); every one counts a `UserStats`
@@ -790,12 +1041,12 @@ ghosts. Every value from a file or the network goes through `CarCosmetics.Normal
   known ones as `feat:<name>`. Conditions on a whole race (car, stage, time) are `RaceGoals`, stored as `goal:<key>`;
   word a new one in `AchievementStats.Goals`. Campaign run feats (`CampaignSave.CarsUsed`/`Kills`) are the client's
   own claim, like the completion itself. A gamemode must report a real `RaceDuration`: zero blocks drops and times.
-- **Inventory layout** — the menu holds only the item grid; the highlighted item and every option (`SectionControls`
-  that are not tiles) are in `GarageView.InventoryPanel` beside it. The car moves over by `GarageView.PanelShift`,
+- **Item panel layout** — the menu holds the slots or the item grid; the details and every option (`SectionControls`
+  after `MainControlCount`) are in `GarageView.InventoryPanel` beside it. The car moves over by `GarageView.PanelShift`,
   eased in `GarageCameraControls`, so a panel that changes width needs no camera change.
 - **Inventory clicks** — `GarageController.ClickTile`: one click selects, a double-click wears or takes off, and Enter
-  toggles. Pairs are matched by tile id because tiles are rebuilt between clicks. Finishes are per paint slot, so a
-  tile stays ticked while any slot wears it and names those slots; activating it changes only the edited slot.
+  toggles (in INVENTORY both open CUSTOMIZE CAR). Pairs are matched by tile id because
+  tiles are rebuilt between clicks.
 - **Campaigns** (NFM1/NFM2) are `NFMWorld.Library/data/campaigns/*.txt`, parsed by `Campaigns/CampaignDefinition`
   (same directive format as stages). `CampaignLineup` ports the original `sortcars`: weighted random picks bounded
   by the furthest unlocked stage, with boss and guarantees from the stage raced. Progress is

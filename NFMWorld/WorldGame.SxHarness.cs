@@ -227,7 +227,11 @@ public partial class WorldGame
             );
         }
 
-        ui.ShowPhase(phase);
+        // Popups ask the current phase what it can do.
+        if (phase is GarageInventoryPhase)
+            GameSparker.Phases.SetRoot(phase);
+        else
+            ui.ShowPhase(phase);
         using var target = game._device.CreateRenderTarget(new RenderTargetDesc(width, height, TextureFormat.Rgba8));
         var pixels = new byte[checked(width * height * 4)];
 
@@ -260,14 +264,19 @@ public partial class WorldGame
         {
             GameThreadContext.EnsureInstalled().ExecutePendingTasks();
             LoadingWork.Update();
+            ui.Notifications.Update();
             NFMWorld.Reactor.Sx.Renderer.Flush();
             var cb = game._device.AcquireCommandBuffer();
 
             // Bakes the car pictures; the phase draws nothing else.
             if (phase is CampaignEditorPhase)
                 phase.Render(cb, 1);
-            else if (UiState.Garage.Page.Value == GaragePage.Inventory)
+            else if (phase is GarageInventoryPhase || UiState.Garage.Page.Value is GaragePage.Inventory or GaragePage.Colors)
+            {
+                CarThumbnails.RenderNotices(cb);
                 CarThumbnails.RenderPending(cb, CarThumbnails.IsItemKey);
+            }
+
             cb.SetRenderTarget(target);
             cb.SetViewport(new Viewport(0, 0, width, height));
             cb.SetScissorRect(new ScissorRect(0, 0, width, height));
@@ -610,7 +619,8 @@ public partial class WorldGame
                 new(10, "Toxic Fire", CosmeticKind.Wasted, "TintedFire", [0x6BE83A], false, ItemRarity.Rare),
                 new(11, "Burnt Rubber", CosmeticKind.SkidMarks, "", [0x1E1E1E], false, ItemRarity.Common),
                 new(12, "Custom Dust", CosmeticKind.DustColor, "", [0xC8A2FF], true, ItemRarity.Rare),
-                new(13, "Another Car's Skin", CosmeticKind.Skin, "nfmm/formula7|Fixture", [], false, ItemRarity.Rare)
+                new(13, "Another Car's Skin", CosmeticKind.Skin, "nfmm/formula7|Fixture", [], false, ItemRarity.Rare),
+                new(14, "Speed Edition Paint", CosmeticKind.Coat, "Speed", [], false, ItemRarity.Rare)
             ];
             typeof(NFMWorld.Accounts.CosmeticInventory).GetProperty("Current")!
                 .SetValue(
@@ -643,13 +653,21 @@ public partial class WorldGame
             _garage.Enter();
             if (achievements)
                 _garage.ShowAchievements();
-            GameSparker.UiRenderer?.Notifications.Show(
-                this,
-                "New item: Cold Fire",
-                "Achievement (Cars wasted: 50)",
-                accent: GarageView.RarityColor(ItemRarity.Uncommon)
+        }
+
+        public override void Enter()
+        {
+            base.Enter();
+            var items = NFMWorld.Accounts.CosmeticInventory.Items;
+            NFMWorld.Accounts.CosmeticInventory.Show(
+                new InventoryNotice("Duplicate drop: Cold Fire", "You already own it, so you got 25 Madness Points.", items[8])
+            );
+            NFMWorld.Accounts.CosmeticInventory.Show(
+                new InventoryNotice("New item: Crimson Checker", "Race drop", items[0], IsNew: true)
             );
         }
+
+        internal override Action<CosmeticItem> CustomizeItem => _garage.CustomizeWith;
 
         public override Node BuildUi() => _garage.BuildUi();
 
@@ -798,7 +816,7 @@ public partial class WorldGame
         garage.PaintPresets.Value = CarPaint.GetPresets("");
         garage.PaintPresetIndex.Value = -1;
         garage.NamingPaintPreset.Value = false;
-        garage.Section.Value = GarageCustomizeSection.Body;
+        garage.Section.Value = GarageCustomizeSection.Paint;
         garage.SectionControls.Value = [];
 
         return GarageView.Build(
@@ -839,6 +857,7 @@ public partial class WorldGame
 
                             break;
                         case GarageHomeAction.CustomizeCar:
+                            ShowGarageSlots();
                             garage.Page.Value = GaragePage.Colors;
 
                             break;
@@ -854,18 +873,14 @@ public partial class WorldGame
                             break;
                     }
                 },
-                InventoryTab: ShowGarageInventoryTab,
+                InventoryTab: tab => ShowGarageInventoryTab(tab),
+                CustomizeTab: section => garage.Section.Value = section,
                 SetCosmeticCursor: index =>
                 {
                     garage.CustomizeTabsFocused.Value = false;
-                    garage.ActiveColorSlot.Value = index;
+                    garage.ControlCursor.Value = index;
                 },
-                ClickTile: index => garage.ActiveColorSlot.Value = index,
-                SetColorChannel: (slot, channel, value) =>
-                garage.ColorSlots.Value
-                    .FirstOrDefault(entry => entry.Slot == slot)
-                    ?.SetChannel(channel, value),
-                ResetColors: () => { },
+                ClickTile: index => garage.ControlCursor.Value = index,
                 ApplyPaintPreset: index =>
                 {
                     var colors = garage.PaintPresets.Value[index].Colors;
@@ -890,13 +905,38 @@ public partial class WorldGame
                     garage.PaintPresetIndex.Value = garage.PaintPresets.Value.Count;
                     garage.PaintPresets.Value = [.. garage.PaintPresets.Value, new CarPaintPreset(name, colors)];
                     garage.NamingPaintPreset.Value = false;
-                    garage.ActiveColorSlot.Value = 0;
+                    garage.ControlCursor.Value = 0;
                     FocusManager.ClearFocus();
 
                     return null;
                 }
         )
             );
+    }
+
+    /// <summary>The colour slots of the fixture car; garage-inventory-live has the real ones.</summary>
+    private static void ShowGarageSlots()
+    {
+        var garage = UiState.Garage;
+        string[] labels = ["Hue", "Saturation", "Brightness"];
+        var slots = garage.ColorSlots.Value;
+        garage.OpenSlot.Value = "";
+        garage.MainControlCount = slots.Count;
+        garage.ControlCursor.Value = 0;
+        garage.SectionControls.Value =
+        [
+            .. slots.Select((slot, index) => new GarageControl
+            {
+                Kind = GarageControlKind.Slot, Id = $"Paint {slot.Slot} color", Label = "Color", Header = slot.Name,
+                Title = slot.Name, Selected = index == 0, Swatches = [slot]
+            }),
+            .. labels.Select((label, channel) => new GarageControl
+            {
+                Kind = GarageControlKind.Channel, Id = "Paint 0 color " + label, Label = label,
+                Header = channel == 0 ? "Paint color" : null, Color = slots[0], Channel = channel,
+                SetChannel = value => slots[0].SetChannel(channel, value)
+            })
+        ];
     }
 
     /// <summary>Representative tiles for each inventory tab; the game builds them from owned items.</summary>
@@ -961,33 +1001,21 @@ public partial class WorldGame
         List<GarageControl> controls =
         [
             .. items.Where(entry => tab is GarageInventoryTab.All or GarageInventoryTab.Shop || entry.Tab == tab)
+            .OrderBy(entry => tab == GarageInventoryTab.Shop && (entry.Item.Id is 13 or 14 or 16 or 17))
             .Select(entry => new GarageControl
                     {
                         Kind = GarageControlKind.Tile, Id = $"Item {entry.Item.Id}", Label = entry.Item.Name,
-                        Item = entry.Item, Selected = entry.Item.Id is 6 or 22,
-                        Unusable = tab != GarageInventoryTab.Shop && entry.Item.Id == 28,
-                        Value = tab != GarageInventoryTab.Shop ? "" : entry.Item.Id is 6 or 22 ? "OWNED" : "600 MP"
+                        Item = entry.Item, Selected = tab == GarageInventoryTab.Shop && entry.Item.Id is 6 or 22,
+                        Locked = tab == GarageInventoryTab.Shop && (entry.Item.Id is 13 or 14 or 16 or 17),
+                        Value = tab != GarageInventoryTab.Shop ? "" : entry.Item.Id is 6 or 22 ? "OWNED"
+                            : entry.Item.Id is 13 or 14 or 16 or 17 ? "DONATOR" : "600 MP"
                     }
                 )
         ];
 
-        if (tab is GarageInventoryTab.Paint or GarageInventoryTab.Trail)
-        {
-            controls.Add(new GarageControl
-            {
-                Kind = GarageControlKind.Choice, Id = "Finish slot", Label = "Paint slot", Value = "Primary"
-            });
-            var color = new HsbColorState(new Color3(40, 90, 200), 0);
-            string[] labels = ["Hue", "Saturation", "Brightness"];
-            for (var i = 0; i < 3; i++)
-                controls.Add(new GarageControl
-                {
-                    Kind = GarageControlKind.Channel, Id = "Finish end " + i, Label = labels[i],
-                    Header = i == 0 ? "End color" : null, Color = color, Channel = i, SetChannel = _ => { }
-                });
-            controls.Add(new GarageControl { Kind = GarageControlKind.Button, Id = "Finish reset", Label = "RESET FINISH" });
-        }
-        else if (tab == GarageInventoryTab.Shop)
+        garage.MainControlCount = controls.Count;
+
+        if (tab == GarageInventoryTab.Shop)
             controls.Add(new GarageControl
             {
                 Kind = GarageControlKind.Button, Id = "Shop copy code", Label = "COPY SUPPORTER CODE"
@@ -999,7 +1027,7 @@ public partial class WorldGame
         garage.InventoryStatus.Value = "";
         garage.CustomizeTabsFocused.Value = false;
         garage.SectionControls.Value = controls;
-        garage.ActiveColorSlot.Value = 0;
+        garage.ControlCursor.Value = 0;
     }
 
     /// <summary>

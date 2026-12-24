@@ -1,0 +1,16 @@
+{
+  "width": 1280,
+  "height": 720,
+  "scale": 1,
+  "output": "../../.git/sx-garage-notice-captures",
+  "view": "garage-inventory-live",
+  "steps": [
+    { "action": "frames", "value": 30, "capture": "notice" },
+    { "action": "assert-count", "prefix": "Notification picture", "count": 2 },
+    { "action": "assert-count", "prefix": "Notification action", "count": 1 },
+    { "action": "click", "target": "Notification action" },
+    { "action": "assert-visible", "target": "Garage cosmetic Item 1" },
+    { "action": "assert-count", "prefix": "Garage customize tab", "count": 0 },
+    { "action": "frames", "value": 5, "capture": "customize" }
+  ]
+}

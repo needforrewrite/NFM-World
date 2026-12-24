@@ -19,8 +19,22 @@ public readonly struct ShapeWall(
 
     private readonly f64Vector3 _pushDirection = new f64Vector3(0, 0, 1).RotateXz(trackersXz).RotateXz(contoXz);
 
+    private readonly XzRotation _fromConto = new(-contoXz);
+    private readonly XzRotation _fromTrackers = new(-trackersXz);
+
     private f64Vector3 ToLocal(in f64Vector3 position) =>
-        ((position - contoPosition).RotateXz(-contoXz) - trackersPosition).RotateXz(-trackersXz);
+        _fromTrackers.Apply(_fromConto.Apply(position - contoPosition) - trackersPosition);
+
+    internal bool BlocksPoint(in f64Vector3 position)
+    {
+        if (Surface is { } surface)
+            return surface.Contains(position);
+        var local = ToLocal(position);
+
+        return fix64.Abs(local.X) <= rad.X
+               && fix64.Abs(local.Y) <= rad.Y
+               && fix64.Abs(local.Z) <= rad.Z;
+    }
 
     internal f64Vector3 GetBoostDirection(in f64Vector3 position, in f64Vector3 velocity)
     {

@@ -744,7 +744,7 @@ public class AssetCrudTests
     {
         var writer = new System.Buffers.ArrayBufferWriter<byte>();
         RadpackSerializer.Serialize(
-            new RadpackTrack
+            new RadpackStage
             {
                 Metadata = new RadpackMetadata
                 {

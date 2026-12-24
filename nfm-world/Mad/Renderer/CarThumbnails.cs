@@ -176,19 +176,6 @@ internal static class CarThumbnails
         FailedModels.Clear();
     }
 
-    public static string WheelKey(string id, bool original) => "$wheel/" + id + (original ? "/nfm" : "/model");
-
-    public static void RequestWheel(string id, Rad3d rad, bool original)
-    {
-        var key = WheelKey(id, original);
-
-        if (Cache.ContainsKey(key) || Queued.Contains(key) || rad.Wheels.Length == 0)
-            return;
-        var style = CarWheels.Get(id);
-        style.OriginalWheels = original;
-        RequestWheelModel(key, CarPaint.CreateInstance(rad, wheels: style), original);
-    }
-
     private const string WheelAssetPrefix = "$wheel/asset/";
 
     public static string WheelAssetKey(string asset) => WheelAssetPrefix + asset;
@@ -207,7 +194,64 @@ internal static class CarThumbnails
             return;
         var source = CarPaint.CreateInstance(rad);
         WheelSwap.Apply(source, asset);
-        RequestWheelModel(key, source, original: true);
+        RequestWheelModel(key, source);
+    }
+
+    /// <summary>Items in popups, whose pictures are drawn whatever phase is showing.</summary>
+    private static readonly Dictionary<string, CosmeticItem> Notices = new(StringComparer.OrdinalIgnoreCase);
+
+    public static void RequestForNotice(CosmeticItem item)
+    {
+        switch (item.Kind)
+        {
+            // The popup draws an icon for these.
+            case CosmeticKind.Trail or CosmeticKind.SkidMarks or CosmeticKind.DustColor or CosmeticKind.Wasted:
+
+                return;
+            case CosmeticKind.Wheel:
+                _ = RequestWheelForNoticeAsync(item);
+
+                return;
+            default:
+                Notices[ItemKey(item)] = item;
+
+                return;
+        }
+    }
+
+    private static async Task RequestWheelForNoticeAsync(CosmeticItem item)
+    {
+        await Gameplay.WheelPrefetch.PrepareAsync([new CarCosmetics { WheelAsset = item.Value }]);
+        await LoadingWork.NextFrame;
+        if (ContentCache.IsPrepared(item.Value))
+            Notices[WheelAssetKey(item.Value)] = item;
+    }
+
+    /// <summary>Called every frame, before the phase draws.</summary>
+    public static void RenderNotices(ICommandBuffer cb)
+    {
+        if (Notices.Count == 0)
+            return;
+
+        foreach (var (key, item) in Notices.ToArray())
+            if (Cache.ContainsKey(key) || FailedModels.Contains(key) || !RequestNotice(item))
+                Notices.Remove(key);
+
+        // Otherwise whoever is using the pictures draws these as well.
+        if (Users.Count == 0)
+            RenderPending(cb, static _ => false);
+    }
+
+    private static bool RequestNotice(CosmeticItem item)
+    {
+        if (item.Kind != CosmeticKind.Wheel)
+            return RequestItem(item);
+        if (BackendGameSparker.cars.Values.SelectMany(cars => cars).FirstOrDefault(NFMWorldLibrary.Backend.BackendCar.IsDrivable)
+            is not { } car)
+            return false;
+        RequestWheelAsset(item.Value, car);
+
+        return true;
     }
 
     private const string ItemPrefix = "$item/";
@@ -312,9 +356,9 @@ internal static class CarThumbnails
         Store(key, target, rad);
     }
 
-    private static void RequestWheelModel(string key, Rad3d source, bool original)
+    private static void RequestWheelModel(string key, Rad3d source)
     {
-        var wheels = source.Wheels.Where(wheel => wheel.Height != 0 && (original || wheel.Polys is not null));
+        var wheels = source.Wheels.Where(wheel => wheel.Height != 0);
         var wheel = wheels.FirstOrDefault(wheel => wheel.Position.X >= 0);
         if (wheel.Height == 0)
             wheel = wheels.FirstOrDefault();
@@ -366,7 +410,7 @@ internal static class CarThumbnails
                 continue;
             }
 
-            if (!visible(pending.Id))
+            if (!visible(pending.Id) && !Notices.ContainsKey(pending.Id))
             {
                 Queued.Remove(pending.Id);
                 Versions.Remove(pending.Id);
@@ -425,7 +469,7 @@ internal static class CarThumbnails
         foreach (var pair in Ready.Where(pair => !pair.Value.TryGetTarget(out _)).ToArray())
             Ready.Remove(pair.Key);
 
-        if (clear || (visible is null && Users.Count == 0))
+        if (clear || (visible is null && Users.Count == 0 && Notices.Count == 0))
         {
             Pending.Clear();
             Queued.Clear();

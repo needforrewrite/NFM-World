@@ -1,0 +1,8 @@
+advisors:
+  - name: default
+    model: openai-codex/gpt-6.1-terra:medium
+    tools:
+      - read
+      - glob
+      - grep
+      - web_search

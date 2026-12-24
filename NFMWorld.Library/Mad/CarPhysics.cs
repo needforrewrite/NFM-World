@@ -2013,7 +2013,8 @@ public partial class CarPhysics
 
         AdvanceWheelAngles(conto, control);
 
-        var i21 = Speed != 0 ? (int)(3600 / (Speed * Speed)) : int.MaxValue;
+        var speedSquared = Speed * Speed;
+        var i21 = speedSquared != 0 ? (int)(3600 / speedSquared) : int.MaxValue;
 
         if (i21 < 5)
         {
@@ -2958,15 +2959,15 @@ public partial class CarPhysics
             }
 
             conto.Xy += _tilt * _tickRate;
-            FrameTrace.AddMessage("y before tilt: " + conto.Y);
+            FrameTrace.AddMessage($"y before tilt: {conto.Y}");
 
             if (Gtouch)
             {
                 conto.Y -= (int)((_tilt / (fix64)1.5f) * _tickRate);
             }
 
-            FrameTrace.AddMessage("y after tilt: " + conto.Y);
-            FrameTrace.AddMessage("tilt: " + _tilt);
+            FrameTrace.AddMessage($"y after tilt: {conto.Y}");
+            FrameTrace.AddMessage($"tilt: {_tilt}");
         }
         else if (_tilt != 0)
         {

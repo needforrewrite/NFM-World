@@ -37,6 +37,13 @@ public class RaceOrchestrator : IDisposable
     private CancellationTokenSource? _tickCts;
     private Thread? _tickThread;
 
+    // A stalled tick freezes every race on this game master without disconnecting anyone, and
+    // the only other trace is each worker exiting for lack of commands.
+    private const long TickStallReportMs = 5000;
+    private Timer? _tickWatchdog;
+    private long _lastTickAt;
+    private bool _tickStallReported;
+
     // Public archive downloads for race content. Created on first preparation and kept, so the
     // connection pool survives between races.
     private ArchiveContentClient? _contentClient;
@@ -95,6 +102,7 @@ public class RaceOrchestrator : IDisposable
                     try
                     {
                         TickServerGamemodes();
+                        Volatile.Write(ref _lastTickAt, Environment.TickCount64);
                         Thread.Sleep(50); // 20 TPS
                     }
                     catch (Exception ex)
@@ -108,11 +116,36 @@ public class RaceOrchestrator : IDisposable
             IsBackground = true,
             Name = "GMServerTick"
         };
+        Volatile.Write(ref _lastTickAt, Environment.TickCount64);
         _tickThread.Start();
+        _tickWatchdog = new Timer(_ => CheckTickStall(), null, 1000, 1000);
+    }
+
+    private void CheckTickStall()
+    {
+        var stalledMs = Environment.TickCount64 - Volatile.Read(ref _lastTickAt);
+
+        if (stalledMs >= TickStallReportMs)
+        {
+            if (_tickStallReported)
+                return;
+            _tickStallReported = true;
+            Logging.Error(
+                $"[GM] Server tick has not completed for {stalledMs / 1000} s; every race on this game master is frozen "
+                + $"({_sessions.Count} session(s)). Capture a dump of pid {Environment.ProcessId} to find the blocked thread."
+            );
+        }
+        else if (_tickStallReported)
+        {
+            _tickStallReported = false;
+            Logging.Warning("[GM] Server tick recovered");
+        }
     }
 
     private void StopServerTick()
     {
+        _tickWatchdog?.Dispose();
+        _tickWatchdog = null;
         _tickCts?.Cancel();
         _tickThread?.Join(TimeSpan.FromSeconds(1));
         _tickCts?.Dispose();

@@ -111,9 +111,13 @@ public class Submesh : IInstancedRenderElement, IDisposable
         p.SnapColor.SetValue(cb, World.Snap);
         p.IsFullbright.SetValue(cb, PolyType is PolyType.BrakeLight or PolyType.Light or PolyType.ReverseLight && World.LightsOn);
         p.UseBaseColor.SetValue(cb, PolyType is PolyType.Glass or PolyType.CGround);
-        var flat = PolyType == PolyType.Flat && _supermesh.PolyFixState == 0;
-        p.SpeedColors.SetValue(cb, flat && _supermesh.Cosmetics?.SpeedColors == true);
-        p.StageSpeedColors.SetValue(cb, flat && _supermesh.IsStagePiece && World.SpeedColors);
+        p.StageSpeedColors.SetValue(
+            cb,
+            PolyType == PolyType.Flat
+            && _supermesh.PolyFixState == 0
+            && _supermesh.IsStagePiece
+            && World.SpeedColors
+        );
         p.BaseColor.SetValue(cb, PolyType is PolyType.CGround ? World.GroundColor : World.Sky);
         p.SkyColor.SetValue(cb, World.Sky.Snap(World.Snap));
         p.GroundColor.SetValue(cb, World.GroundColor.Snap(World.Snap));

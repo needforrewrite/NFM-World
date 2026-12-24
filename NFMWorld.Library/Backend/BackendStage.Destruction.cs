@@ -79,6 +79,7 @@ public partial class BackendStage
 
         _breakVelocities[state.PieceId] = state.Velocity;
         Pieces.Remove(obj);
+        _navigation?.InvalidateAround(obj.Position.X, obj.Position.Z);
         ObjectBroken?.Invoke(obj, state.Velocity, shatter);
     }
 
@@ -106,6 +107,7 @@ public partial class BackendStage
         }
 
         _breakVelocities.Clear();
+        _navigation?.InvalidateAll();
         DestructionReset?.Invoke();
     }
 }

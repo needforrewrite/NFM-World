@@ -138,11 +138,16 @@ public class CosmeticInventoryTests
         var after = await InventoryAsync(alice);
         Assert.AreEqual(flake, after.Items.Single().Id);
         Assert.AreEqual(0, after.MadnessPoints);
+        Assert.IsNull(after.LastDuplicate);
         Assert.IsEmpty((await InventoryAsync(bob)).Items);
 
         await ReportAsync(factory, "second", alice.Id, bob.Id);
         // Flake is rare.
-        Assert.AreEqual(60, (await InventoryAsync(alice)).MadnessPoints);
+        after = await InventoryAsync(alice);
+        Assert.AreEqual(60, after.MadnessPoints);
+        Assert.AreEqual(flake, after.LastDuplicate!.Item.Id);
+        Assert.AreEqual(60, after.LastDuplicate.Points);
+        Assert.IsNull((await InventoryAsync(bob)).LastDuplicate);
     }
 
     [TestMethod]
@@ -262,6 +267,39 @@ public class CosmeticInventoryTests
         var inventory = await InventoryAsync(alice);
         Assert.AreEqual(900, inventory.MadnessPoints);
         Assert.HasCount(1, inventory.Items);
+    }
+
+    [TestMethod]
+    public async Task Shop_ListsDonatorItems_WithoutSellingThem()
+    {
+        using var factory = new CosmeticArchiveAppFactory();
+        var alice = await RegisterAsync(factory, "alice");
+        await InventoryAsync(alice);
+        await WithDb(
+            factory,
+            db => db.CosmeticAccounts.Where(a => a.UserId == alice.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.MadnessPoints, 100_000))
+        );
+
+        async Task<ShopEntry[]> Donator() => (await alice.Client.GetFromJsonAsync(
+            "/inventory/shop",
+            InventoryJsonContext.Default.ShopResponse
+        ))!.Entries.Where(e => e.Donator).ToArray();
+
+        var listed = await Donator();
+        Assert.IsNotEmpty(listed);
+        Assert.IsTrue(listed.All(e => !e.Owned));
+
+        var buy = await alice.Client.PostAsync($"/inventory/shop/{listed[0].Item.Id}/buy", null);
+        Assert.AreEqual(HttpStatusCode.NotFound, buy.StatusCode);
+        Assert.IsEmpty((await InventoryAsync(alice)).Items);
+
+        await WithDb(
+            factory,
+            db => db.CosmeticAccounts.Where(a => a.UserId == alice.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.Supporter, true))
+        );
+        Assert.IsTrue((await Donator()).All(e => e.Owned));
     }
 
     private static Task<HttpResponseMessage> DonateAsync(

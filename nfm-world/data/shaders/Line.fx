@@ -13,6 +13,7 @@ float4x4 View;
 float4x4 Projection;
 float4x4 ViewProj;
 float3 SnapColor;
+float RoadMode; // 0 other lines, 1 road, 2 Speed Edition road
 bool IsFullbright;
 bool UseBaseColor;
 float3 BaseColor;
@@ -68,7 +69,7 @@ struct VertexShaderInput
 	float3 PositionB : POSITION1;
 	float Side : TEXCOORD0; // +/-1 for endpoint A, +/-2 for endpoint B
 	float3 Normal : NORMAL0;
-	float3 Color : COLOR0;
+	float4 Color : COLOR0;
 	float3 Centroid : POSITION2;
 	float DecalOffset : TEXCOORD1;
 };
@@ -147,6 +148,9 @@ VertexShaderOutput MainVS(
     float renderedHalfThickness;
     float hideLine;
     CalculateDistantOutline(viewDepth, renderedHalfThickness, hideLine);
+    bool speedRoad = RoadMode > 1.5 && abs(input.Color.a - 0.25) > 0.01;
+    if (speedRoad && (FogDistance <= 4000.0 || distance(worldCentroid, CameraPosition) > 3000.0))
+        hideLine = 1.0;
 
     // Both endpoints get the same displacement as the quad vertices, so the pixel-outline
     // test in MainPS runs along the line the quad was actually built around.
@@ -218,7 +222,9 @@ VertexShaderOutput MainVS(
         nearB.xy / nearB.w * ndcToPixels + Resolution * 0.5);
     output.PixelWidth = pixelWidth;
 
-	float3 color = input.Color;
+    float3 color = input.Color.rgb;
+    if (RoadMode > 0.5 && !speedRoad)
+        color = max(color - 10.0 / 255.0, 0.0);
 
     // Apply base color
     color = lerp(color, BaseColor, UseBaseColor ? 1.0 : 0.0);
@@ -240,11 +246,17 @@ VertexShaderOutput MainVS(
         color = min(color, float3(1.0, 1.0, 1.0));
     }
 
+    if (speedRoad)
+    {
+        float3 face = StageSpeedRgb(color, SnapColor, input.Color.a);
+        color = max(face - 10.0 / 255.0, 0.0);
+    }
+
     // Geometric diffuse is computed here (VS, per-face). Snap, charged-blink
     // and fog are applied per-pixel (see MainPS) so the geometric diffuse and
     // the shadow map fold into one darkening pass.
     output.NormalWorld = normalize(mul(float4(input.Normal, 0), world).xyz);
-    output.Lit = (IsFullbright == false && isFullbright == false && glow == false) ? 1.0f : 0.0f;
+    output.Lit = (!speedRoad && !IsFullbright && !isFullbright && !glow) ? 1.0f : 0.0f;
     output.Diffuse = ComputePolygonDiffuse(worldCentroid, output.NormalWorld, LightDirection, CameraPosition);
 
     // Ship the UNLIT color; diffuse application + snap + fog happen in PS.

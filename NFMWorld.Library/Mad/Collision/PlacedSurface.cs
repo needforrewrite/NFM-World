@@ -55,4 +55,12 @@ internal sealed class PlacedSurface
     }
 
     internal fix64 Penetration(f64Vector3 point) => _offset - f64Vector3.Dot(point - Center, Normal);
+
+    /// <summary>Height of a drivable surface at a point, or null when the box does not reach it.</summary>
+    internal fix64? SurfaceY(fix64 x, fix64 z)
+    {
+        var y = Center.Y + (_offset - (x - Center.X) * Normal.X - (z - Center.Z) * Normal.Z) / Normal.Y;
+
+        return Contains(new f64Vector3(x, y, z)) ? y : null;
+    }
 }

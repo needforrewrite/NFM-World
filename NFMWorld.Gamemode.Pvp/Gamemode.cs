@@ -230,6 +230,8 @@ public class PvpGamemode : PluginGamemode
         Array.Fill(_hoopContacts, -1);
         _respawnTicks = new int[Players.Count];
         SetupCars();
+        if (_constraint.Racing)
+            _physics.PrepareAirchecks();
         _state = GamemodeState.Countdown;
         _countdown = 3;
         _inner = GamemodeUtils.CountdownInterval;
@@ -341,6 +343,10 @@ public class PvpGamemode : PluginGamemode
     public override void GameTick()
     {
         base.GameTick();
+        var stage = CurrentStage;
+        // A span, because enumerating the collection itself costs a sandbox call check per loop.
+        ReadOnlySpan<ClientSidePlayer> players = Players;
+        var respawns = _constraint.Racing && !_constraint.Wasting;
 
         switch (_state)
         {
@@ -361,7 +367,7 @@ public class PvpGamemode : PluginGamemode
 
                 var crossedSlots = 0;
 
-                foreach (var player in Players)
+                foreach (var player in players)
                 {
                     if (player.Car is not { } car)
                         continue;
@@ -369,12 +375,12 @@ public class PvpGamemode : PluginGamemode
 
                     if (!Owns(player))
                         continue;
-                    if (RespawnsWastedCars)
+                    if (respawns)
                         TickRespawn(player.Index, car);
                     if (_constraint.Racing
                         && !car.Wasted
                         && !car.HasLeftRace
-                        && CheckPointHelper.HandleCheckPoint(CurrentStage, car))
+                        && CheckPointHelper.HandleCheckPoint(stage, car))
                         crossedSlots |= 1 << player.Index;
                 }
 
@@ -384,9 +390,9 @@ public class PvpGamemode : PluginGamemode
                 // driven by this client's physics; the rest are, but a bot's own rank pass
                 // writes the same permutation and the race must own the order, not the bots.
                 if (Players.Count > 1)
-                    CheckPointHelper.CalculatePositions(CurrentStage, Players);
+                    CheckPointHelper.CalculatePositions(stage, Players);
 
-                foreach (var player in Players)
+                foreach (var player in players)
                 {
                     if ((crossedSlots & (1 << player.Index)) == 0 || player.Car is not { } crossedCar)
                         continue;
@@ -409,15 +415,15 @@ public class PvpGamemode : PluginGamemode
                 if (ClientPlayer?.Car is { } ownCar)
                 {
                     UpdateHudAndSounds(ownCar);
-                    HudState.Lap = Math.Min(ownCar.CurrentLap + 1, CurrentStage.Nlaps);
+                    HudState.Lap = Math.Min(ownCar.CurrentLap + 1, stage.Nlaps);
                     HudState.Position = ownCar.Placement + 1;
                 }
 
-                HudState.TotalLaps = CurrentStage.Nlaps;
+                HudState.TotalLaps = stage.Nlaps;
                 HudState.TotalRacers = Players.Count;
                 HudState.RespawnSeconds = -1;
 
-                if (RespawnsWastedCars
+                if (respawns
                     && ClientPlayer is { Car: { Wasted: true } } respawning
                     && (uint)respawning.Index < (uint)_respawnTicks.Length)
                 {
@@ -431,9 +437,9 @@ public class PvpGamemode : PluginGamemode
                 // client to finish let a bot complete every lap while the race carried on.
                 ClientSidePlayer? winner = null;
 
-                foreach (var player in Players)
+                foreach (var player in players)
                 {
-                    if (player.Car is { } car && car.CurrentLap >= CurrentStage.Nlaps)
+                    if (player.Car is { } car && car.CurrentLap >= stage.Nlaps)
                     {
                         winner = player;
 

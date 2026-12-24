@@ -6,6 +6,7 @@ using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Util;
 using NFMWorld.Sentry;
 using NFMWorldLibrary.Radpack;
+using NFMWorldLibrary.Navigation;
 
 namespace NFMWorldLibrary.Backend;
 
@@ -19,11 +20,22 @@ public partial class BackendStage
 
     [PluginVisible]
     public void SetFixHoopActive(int index, bool active)
-        => FixHoops[index].IsFixHoopActive = active;
+    {
+        FixHoops[index].IsFixHoopActive = active;
+        if (_navigation is not null)
+            _navigation.InvalidateAround(FixHoops[index].Position.X, FixHoops[index].Position.Z);
+    }
 
     [PluginVisible] public ushort Nlaps { get; set; }
 
     [PluginVisible] public StagePhysics Physics { get; private set; }
+
+    private StageNavigation? _navigation;
+
+    public StageNavigation Navigation => _navigation ??= new StageNavigation(this);
+
+    public bool NavigationCreated => _navigation is not null;
+
 
     /// <summary>The stage's boundary walls; a converging-wall race drives them from the gamemode.</summary>
     [PluginVisible]
@@ -248,6 +260,7 @@ public partial class BackendStage
         Logging.Info($"Created {objectName} at ({x}, {y}, {z}), rotation: {r}");
 
         AddToQuadTree(mesh);
+        _navigation?.InvalidateAround(x, z);
 
         return mesh;
     }
@@ -375,13 +388,18 @@ public partial class BackendStage
     public ReadOnlySpan<CollisionShapeRef> RetrievePointCollidables(fix64 x, fix64 z)
     {
         _tempTrackers.Clear();
-        _collisionQuadTree.RetrievePoint(_tempTrackers, x, z);
-        _tempTrackers.RemoveAll(static shape => shape.Owner is { IsDestroyed: true } or { IsFixHoopActive: false });
+        RetrieveStaticCollidables(_tempTrackers, x, z);
+        // The walls' indices follow every static one, so the list stays in order.
         Walls.AppendCollidables(_tempTrackers, 0);
-        var span = CollectionsMarshal.AsSpan(_tempTrackers);
-        span.Sort(static (a, b) => a.Index.CompareTo(b.Index));
 
-        return span;
+        return CollectionsMarshal.AsSpan(_tempTrackers);
+    }
+
+    internal void RetrieveStaticCollidables(List<CollisionShapeRef> target, fix64 x, fix64 z)
+    {
+        _collisionQuadTree.RetrievePoint(target, x, z);
+        target.RemoveAll(static shape => shape.Owner is { IsDestroyed: true } or { IsFixHoopActive: false });
+        CollectionsMarshal.AsSpan(target).Sort(static (a, b) => a.Index.CompareTo(b.Index));
     }
 
     /// <summary>

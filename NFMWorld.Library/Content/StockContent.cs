@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Security.Cryptography;
 using NFMWorldLibrary.Rad;
+using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary;
 
@@ -118,8 +119,13 @@ public static class StockCatalog
     }
 
     /// <summary>The canonical bytes for a stage, so a recording pins the exact course it ran.</summary>
-    public static byte[] PackageStage(string id, StageLoader stage, bool includeMusic = false)
-        => SerializeStage(id, stage, includeMusic ? ReadStageMusic(stage, enforceSizeLimit: true) : []);
+    public static byte[] PackageStage(
+        string id,
+        StageLoader stage,
+        bool includeMusic = false,
+        bool includeNavigationCache = false
+    )
+        => SerializeStage(id, stage, includeMusic ? ReadStageMusic(stage, enforceSizeLimit: true) : [], includeNavigationCache);
 
     /// <summary>Reads the referenced soundtracks, including embedded tracks, without imposing a package size limit.</summary>
     public static Dictionary<string, byte[]> ReadStageMusic(StageLoader stage)
@@ -127,11 +133,16 @@ public static class StockCatalog
 
     /// <summary>Packages replacement soundtracks without changing the live stage or its canonical package.</summary>
     /// <param name="music">A replacement for each distinct, nonempty original soundtrack path.</param>
-    public static byte[] PackageStage(string id, StageLoader stage, IReadOnlyDictionary<string, StageMusic> music)
+    public static byte[] PackageStage(
+        string id,
+        StageLoader stage,
+        IReadOnlyDictionary<string, StageMusic> music,
+        bool includeNavigationCache = false
+    )
     {
         // Round-trip the canonical stage so changing serialized paths never alters the live loader.
         var canonical = PackageStage(id, stage);
-        var copy = ((RadpackTrack)RadpackSerializer.Deserialize(canonical, int.MaxValue, int.MaxValue)).Stage;
+        var copy = ((RadpackStage)RadpackSerializer.Deserialize(canonical, int.MaxValue, int.MaxValue)).Stage;
         var packagedMusic = new Dictionary<string, byte[]>(StringComparer.Ordinal);
 
         foreach (var path in new[] { stage.musicPath, stage.remasteredMusicPath }.Where(path => !string.IsNullOrEmpty(path))
@@ -150,7 +161,7 @@ public static class StockCatalog
         if (!string.IsNullOrEmpty(stage.remasteredMusicPath))
             copy.remasteredMusicPath = music[stage.remasteredMusicPath].Path;
 
-        return SerializeStage(id, copy, packagedMusic);
+        return SerializeStage(id, copy, packagedMusic, includeNavigationCache);
     }
 
     private static Dictionary<string, byte[]> ReadStageMusic(StageLoader stage, bool enforceSizeLimit)
@@ -199,12 +210,41 @@ public static class StockCatalog
             throw new InvalidDataException($"Music '{path}' must be a relative path under data/music.");
     }
 
-    private static byte[] SerializeStage(string id, StageLoader stage, Dictionary<string, byte[]> music)
+    private static byte[] SerializeStage(
+        string id,
+        StageLoader stage,
+        Dictionary<string, byte[]> music,
+        bool includeNavigationCache = false
+    )
     {
         var metadata = new RadpackMetadata { Name = id, CreationDate = DateTimeOffset.UnixEpoch, Type = RadpackType.Track };
-        RadpackStage package = music.Count == 0
-            ? new RadpackTrack { Metadata = metadata, Stage = stage }
-            : new RadpackTrackWithMusic { Metadata = metadata, Stage = stage, Music = music };
+        var copy = stage.CopyForPackaging();
+        copy.EmbeddedMusic = music.Count == 0 ? null : music;
+        var cache = includeNavigationCache ? stage.NavigationCache : null;
+        copy.NavigationCache = null;
+
+        if (includeNavigationCache && cache is null)
+        {
+            try
+            {
+                var tmp = new BackendStage(id, copy);
+                var nav = tmp.Navigation;
+                nav.WarmUpBlocking();
+                cache = nav.ExportCache();
+
+                if (cache is not null)
+                    cache.Airchecks = Navigation.AircheckBank.Bake(tmp);
+            }
+            catch
+            {
+                cache = null;
+            }
+        }
+
+        copy.NavigationCache = cache;
+
+        var package = new RadpackStage { Metadata = metadata, Stage = copy };
+
         var writer = new ArrayBufferWriter<byte>();
         RadpackSerializer.Serialize(package, writer);
 
@@ -316,7 +356,7 @@ public static class StockCatalog
 
                 var writer = new ArrayBufferWriter<byte>();
                 RadpackSerializer.Serialize(
-                    new RadpackTrack
+                    new RadpackStage
                     {
                         Metadata = new RadpackMetadata
                         {

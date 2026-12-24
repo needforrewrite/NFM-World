@@ -48,13 +48,23 @@ public class LineMesh : IInstancedRenderElement, IDisposable
             var poly = line.Value.Poly;
             var centroid = line.Value.Centroid;
             var normal = line.Value.Normal;
-            var color = poly.LineType switch
+            Color color = poly.LineType switch
             {
-                LineType.Colored => (poly.Color - new Color3(10, 10, 10)),
-                LineType.Charged => poly.Color,
-                LineType.BrightColored => poly.Color,
+                LineType.Colored or LineType.Charged or LineType.BrightColored => poly.Color,
                 _ => Color.Black
             };
+
+            if (poly.LineType == LineType.Colored)
+            {
+                // Clipped edges may have only their endpoints left.
+                color.A = poly.PolyType switch
+                {
+                    PolyType.PaintedFlat => 128,
+                    PolyType.Flat when poly.Points.Length < 3 => (byte)(MathF.Abs(normal.Y) > 0.999f ? 255 : 0),
+                    PolyType.Flat => Mesh.SpeedFaceFlag(poly.Points),
+                    _ => 64
+                };
+            }
 
             LineMeshHelpers.CreateLineMesh(p0, p1, data.Count, normal, centroid, color, 0.0f, in verts, in inds);
             indices.AddRange(inds);
@@ -133,6 +143,11 @@ public class LineMesh : IInstancedRenderElement, IDisposable
 
         // Line meshes are batched, so cutoff and falloff are evaluated per-line in the shader.
         LineEffectDistantOutlineSettings.Apply(cb, World.DistantOutlineBehavior);
+        var speedRoad = _lineType == LineType.Colored
+                        && _supermesh.IsStagePiece
+                        && World.SpeedColors
+                        && _supermesh.PolyFixState == 0;
+        p.RoadMode.SetValue(cb, speedRoad ? 2f : _lineType == LineType.Colored ? 1f : 0f);
         p.OutlineClassicCutoffDistance.SetValue(cb, World.OutlineClassicCutoffDistance);
         p.OutlineFalloffStartDistance.SetValue(cb, World.OutlineFalloffStartDistance);
         var (cutoffDistance, linearFadeStartDistance, linearFadeStartThickness, inverseLinearFadeLength) =
@@ -277,8 +292,7 @@ public class LineMesh : IInstancedRenderElement, IDisposable
         /// <summary>
         /// Same field layout as this struct's own memory layout (<see cref="Stride"/> = 60 bytes:
         /// PositionA/B float3 pairs, Side float1, Normal float3, Centroid float3, Color as a packed
-        /// byte4 despite HLSL's "float3 Color : COLOR0" - the input assembler unpacks bytes to
-        /// normalized floats before the shader runs - then DecalOffset float1), expressed against
+        /// normalized byte4 (A stores road shading), then DecalOffset float1), expressed against
         /// the new graphics abstraction for <see cref="Graphics.PipelineDesc.VertexLayouts"/>.
         ///
         /// Written in Line.fx's <em>declaration</em> order rather than this struct's memory order,
@@ -327,6 +341,7 @@ internal static class LineEffectDistantOutlineSettings
     public static void Apply(ICommandBuffer cb, DistantOutlineBehavior behavior)
     {
         var p = Effects.LineParameters;
+        p.RoadMode.SetValue(cb, 0f);
 
         // Independent numeric switches keep the shader path branchless.
         p.DistantOutlineDistanceFalloffWithCutoffMask.SetValue(

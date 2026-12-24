@@ -6,6 +6,7 @@ using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
+using NFMWorldLibrary.Navigation;
 using NFMWorldLibrary.Util;
 using NFMWorld.Sentry;
 
@@ -185,8 +186,6 @@ public partial class StageLoader
     [TightPackOrder(3), PluginVisible, NoGameplayEffect]
     public string remasteredMusicPath = "";
 
-    [TightPackIgnore] public IReadOnlyDictionary<string, byte[]>? EmbeddedMusic { get; set; }
-
     // soundtrackfreqmul(mul)
     [TightPackOrder(4), PluginVisible, NoGameplayEffect]
     public double musicFreqMul = 1.0d;
@@ -199,9 +198,6 @@ public partial class StageLoader
 
     [TightPackOrder(7), PluginVisible, NoGameplayEffect]
     public int indexOffset = 10;
-
-    [TightPackIgnore] public bool SwapYAndRotation { get; private set; }
-    [TightPackIgnore] public bool ReverseCheckpointY { get; private set; }
 
     // left
     [TightPackOrder(8), PluginVisible, AffectsGameplay]
@@ -274,10 +270,6 @@ public partial class StageLoader
     [TightPackOrder(38), PluginVisible, AffectsGameplay]
     public bool Aerial;
 
-    /// <summary>Per-stage physics overrides (phy-addons stage properties).</summary>
-    [TightPackOrder(39), PluginVisible, AffectsGameplay]
-    public StagePhysics Physics { get; set; } = new StagePhysics();
-
     [TightPackOrder(40), PluginVisible, AffectsGameplay]
     public UnlimitedArray<StageWall> wallDefs = [];
 
@@ -292,7 +284,7 @@ public partial class StageLoader
     [TightPackOrder(42), PluginVisible, NoGameplayEffect]
     public bool DrawStars;
 
-    [TightPackOrder(69), PluginVisible, NoGameplayEffect]
+    [TightPackOrder(71), PluginVisible, NoGameplayEffect]
     public bool SpeedColors;
 
     /// <summary>Start-position/angle overrides (<c>xstart</c>/<c>ystart</c>/<c>xzstart</c>/…).</summary>
@@ -330,6 +322,35 @@ public partial class StageLoader
     /// <summary>Burning hazard cylinders (<c>deathzone</c> directives).</summary>
     [TightPackOrder(51), PluginVisible, AffectsGameplay]
     public UnlimitedArray<DeathZone> DeathZones = [];
+
+    public static readonly Color3 DefaultRainColor = new(178, 204, 232);
+    public static readonly Color3 DefaultSnowColor = new(255, 255, 255);
+
+    // amodel/amodel2 models, resolved while loading only; pieces hold the Rad3d directly.
+    [TightPackIgnore] private readonly Dictionary<string, Rad3d> _embeddedModels = new(StringComparer.OrdinalIgnoreCase);
+    [TightPackIgnore] private readonly Func<string, int, Rad3d?>? _resolveModel;
+
+    /// <summary>
+    /// The wall-piece count from a <c>maxr/l/t/b</c> line, clamped. The value comes from a
+    /// user-editable file and drives a loop that allocates one piece per iteration.
+    /// </summary>
+    private const int MaxWallCount = 10_000;
+
+    /// <summary>phy's <c>xt.desc</c> holds five briefing lines; anything past that was dropped.</summary>
+    [PluginVisible] public const int MaxDescriptionLines = 5;
+
+    [TightPackIgnore] public bool SwapYAndRotation { get; private set; }
+    [TightPackIgnore] public bool ReverseCheckpointY { get; private set; }
+
+    /// <summary>Per-stage physics overrides (phy-addons stage properties).</summary>
+    [TightPackOrder(39), PluginVisible, AffectsGameplay]
+    public StagePhysics Physics { get; set; } = new StagePhysics();
+
+    // Fields are stored by position, not number: a new one must take the highest order.
+    [TightPackOrder(69), PluginVisible, NoGameplayEffect]
+    public NavCacheData? NavigationCache { get; set; }
+
+    [TightPackOrder(70), NoGameplayEffect] public IReadOnlyDictionary<string, byte[]>? EmbeddedMusic { get; set; }
 
     /// <summary>Where computer drivers may wait (<c>campspot</c>). Time trials have none, so no board depends on it.</summary>
     [TightPackOrder(66), PluginVisible, NoGameplayEffect]
@@ -719,15 +740,8 @@ public partial class StageLoader
         );
     }
 
-    public static readonly Color3 DefaultRainColor = new(178, 204, 232);
-    public static readonly Color3 DefaultSnowColor = new(255, 255, 255);
-
-    // amodel/amodel2 models, resolved while loading only; pieces hold the Rad3d directly.
-    [TightPackIgnore] private readonly Dictionary<string, Rad3d> _embeddedModels = new(StringComparer.OrdinalIgnoreCase);
-    [TightPackIgnore] private readonly Func<string, int, Rad3d?>? _resolveModel;
-
     public StageLoader(string stageName)
-        : this(stageName, stageName, null)
+    : this(stageName, stageName, null)
     {
     }
 
@@ -748,6 +762,8 @@ public partial class StageLoader
 
         return copy;
     }
+
+    internal StageLoader CopyForPackaging() => (StageLoader)MemberwiseClone();
 
     /// <summary>
     /// The <c>archive/&lt;sha256&gt;</c> models a stage's placement lines refer to. A piece is
@@ -1941,15 +1957,6 @@ public partial class StageLoader
         DeathZones ??= [];
         CampSpots ??= [];
     }
-
-    /// <summary>
-    /// The wall-piece count from a <c>maxr/l/t/b</c> line, clamped. The value comes from a
-    /// user-editable file and drives a loop that allocates one piece per iteration.
-    /// </summary>
-    private const int MaxWallCount = 10_000;
-
-    /// <summary>phy's <c>xt.desc</c> holds five briefing lines; anything past that was dropped.</summary>
-    [PluginVisible] public const int MaxDescriptionLines = 5;
 
     /// <summary>
     /// Reads <c>desc()</c> in both of phy's spellings: <c>desc(index,text)</c> sets one line, and

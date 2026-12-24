@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using NFMWorldLibrary.Navigation;
 using NFMWorld.Accounts;
 using NFMWorld.Interp;
 using NFMWorld.DriverInterface;
@@ -51,7 +53,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
 
     public readonly BaseGamemodeFactory Gamemode;
     public readonly IReadOnlyList<ClientSidePlayerInfo> Players;
-    internal bool RememberStage { get; init; } = true;
 
     private readonly IRaceHost _host;
     private VoiceService? _voiceService;
@@ -65,19 +66,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     private readonly Dictionary<int, RemotePrediction> _remotePredictions = [];
     private readonly Dictionary<Guid, (BackendCar Car, ulong Revision, uint Tick, long ServerMs,
         ulong Generation)> _sentPlacements = [];
-
-    private sealed class RemotePrediction(BackendCar car)
-    {
-        public readonly BackendCar Car = car;
-        public readonly RemotePosePredictor Predictor = new();
-        public ulong Generation;
-        public ulong SenderGeneration;
-        public ulong ResetSequence;
-        public uint LastTick;
-        public TimeSpan SimulationTime;
-        public bool HasTick;
-        public bool Snap;
-    }
 
     private readonly RaceInputController _input = new();
     private readonly RaceCameraDirector _cameraDirector = new();
@@ -131,6 +119,27 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     private const long MusicAnnounceMs = 6000;
     private IRadicalMusic? _announcedMusic;
     private long _musicAnnounceUntilTick;
+
+    private readonly List<PositionColorVertex> _aiNavVertices = [];
+    private readonly Dictionary<int, NavigationStatus> _aiNavLastStatus = [];
+
+    private bool _clientWonRaised;
+
+    private readonly KillCounter _kills = new();
+    internal bool RememberStage { get; init; } = true;
+
+    private sealed class RemotePrediction(BackendCar car)
+    {
+        public readonly BackendCar Car = car;
+        public readonly RemotePosePredictor Predictor = new();
+        public ulong Generation;
+        public ulong SenderGeneration;
+        public ulong ResetSequence;
+        public uint LastTick;
+        public TimeSpan SimulationTime;
+        public bool HasTick;
+        public bool Snap;
+    }
 
     public IGamemode? GamemodeInstance { get; protected set; }
 
@@ -252,6 +261,26 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             && host is NetworkRaceHost { LagPredictionEnabled: true })
             predictionGamemode.SuppressRemoteSimulation = true;
         GamemodeInstance?.Begin();
+        var nav = CurrentStage.Backend.Navigation;
+        nav.WarmUpBlocking();
+
+        if (GamemodeInstance is BaseClientGamemode warmGamemode)
+        {
+            foreach (var p in warmGamemode.Players)
+            {
+                if (p.Info.IsBot && p.Car is { } botCar)
+                    StageNavigation.WarmProfile(botCar);
+
+                if (p.Bot is NFMWorldLibrary.Backend.AI.PluginAi bot)
+                {
+                    var guard = 0;
+
+                    while (!bot.WarmUp() && guard++ < 2000)
+                    {
+                    }
+                }
+            }
+        }
 
         // The gamemode's Players array is the single source of truth for cars.
         // Point the client stage at it so CarVisuals are created per player.
@@ -368,12 +397,8 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     /// <summary>Raised once per run when the local player wins a scored race.</summary>
     public event Action? ClientWon;
 
-    private bool _clientWonRaised;
-
     /// <summary>Opponents the local player wasted this run. Local races only.</summary>
     public int ClientKills => _kills.Kills;
-
-    private readonly KillCounter _kills = new();
 
     /// <summary>
     /// Whether gameplay is paused and the pause menu is visible.
@@ -1300,6 +1325,149 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         Camera.Height = height;
     }
 
+    public override void Render3DOverlays(NFMWorld.Graphics.ICommandBuffer cb)
+    {
+        base.Render3DOverlays(cb);
+
+        if (GameSparker.AiNavSelection == -1 || CurrentStage is null)
+            return;
+        var backend = CurrentStage.Backend;
+
+        if (!backend.NavigationCreated)
+            return;
+        if (GamemodeInstance is not BaseClientGamemode gm)
+            return;
+
+        _aiNavVertices.Clear();
+        var nav = backend.Navigation;
+
+        for (var slot = 0; slot < gm.Players.Count; slot++)
+        {
+            if (GameSparker.AiNavSelection >= 0 && slot != GameSparker.AiNavSelection)
+                continue;
+            var player = gm.Players[slot];
+
+            if (!player.Info.IsBot || player.Bot is null || player.Car is null)
+                continue;
+            if (!nav.Snapshots.TryGetValue(slot, out var snap))
+                continue;
+            if (_aiNavLastStatus.TryGetValue(slot, out var prev) && prev != snap.Status)
+                Logging
+                    .Info(
+                        $"[ainav] slot {slot} {snap.Status} target={snap.Target} cost={snap.RouteCost} tspeed={snap.TargetSpeed:0} reason={snap.RejectionReason}"
+                    );
+            _aiNavLastStatus[slot] = snap.Status;
+            DrawAiNavSnapshot(snap, player.Car);
+
+            if (_aiNavVertices.Count >= 16384)
+                break;
+        }
+
+        if (_aiNavVertices.Count == 0)
+            return;
+        Debug.DrawLines(
+            cb,
+            GameSparker.GraphicsDevice,
+            CollectionsMarshal.AsSpan(_aiNavVertices),
+            Matrix.Identity,
+            Camera.ViewMatrix,
+            Camera.ProjectionMatrix
+        );
+    }
+
+    private void DrawAiNavSnapshot(NavigationSnapshotData snap, BackendCar car)
+    {
+        var routeColor = new Color(0, 220, 255);
+        var grey = new Color(128, 128, 128);
+        var green = new Color(0, 255, 0);
+        var blue = new Color(0, 80, 255);
+        var yellow = new Color(255, 255, 0);
+        var red = new Color(255, 0, 0);
+        var purple = new Color(200, 0, 255);
+        var white = new Color(255, 255, 255);
+        var carLen = Math.Max((float)car.MaxRadius * 2, 1200f);
+        var near = snap.Route.Length > 0 ? V3(snap.Route[0]) : (Vector3)car.Position;
+
+        foreach (var s in snap.Supports)
+        {
+            var p = V3(s);
+
+            if (Vector3.Distance(p, (Vector3)car.Position) > carLen * 12)
+                continue;
+            AiNavCross(p, 150, grey);
+        }
+
+        if (snap.Supports.Length > 0)
+            AiNavCross(V3(snap.Supports[0]), 200, green);
+        foreach (var s in snap.Portals)
+            AiNavCross(V3(s), 250, blue);
+
+        for (var i = 0; i + 1 < snap.Route.Length; i++)
+        {
+            var a = V3(snap.Route[i]);
+            var b = V3(snap.Route[i + 1]);
+            AiNavSeg(a, b, routeColor);
+            var dir = b - a;
+            dir.Y = 0;
+
+            if (dir.LengthSquared() > 1)
+            {
+                dir = Vector3.Normalize(dir);
+                var side = new Vector3(dir.Z, 0, -dir.X) * (snap.SpeedFraction * 1500);
+                AiNavSeg(a - side, a + side, routeColor);
+            }
+
+            if (_aiNavVertices.Count >= 16384)
+                return;
+        }
+
+        AiNavPolyline(snap.RejectedArc, red);
+        AiNavPolyline(snap.JumpArc, purple);
+        if (snap.GateCross != default)
+            AiNavCross(V3(snap.GateCross), 400, yellow);
+        if (snap.InterceptCross != default)
+            AiNavCross(V3(snap.InterceptCross), 400, yellow);
+
+        if (snap.LandingRing != default)
+        {
+            var c = V3(snap.LandingRing);
+
+            for (var k = 0; k < 8; k++)
+            {
+                var a1 = k * MathF.PI / 4;
+                var a2 = (k + 1) * MathF.PI / 4;
+                AiNavSeg(
+                    c + new Vector3(MathF.Cos(a1) * 500, 0, MathF.Sin(a1) * 500),
+                    c + new Vector3(MathF.Cos(a2) * 500, 0, MathF.Sin(a2) * 500),
+                    white
+                );
+            }
+        }
+    }
+
+    private static Vector3 V3((float X, float Y, float Z) p) => new(p.X, p.Y, p.Z);
+
+    private void AiNavSeg(Vector3 a, Vector3 b, Color c)
+    {
+        if (_aiNavVertices.Count >= 16384)
+            return;
+        _aiNavVertices.Add(new(a, c));
+        _aiNavVertices.Add(new(b, c));
+    }
+
+    private void AiNavCross(Vector3 p, float r, Color c)
+    {
+        AiNavSeg(p - new Vector3(r, 0, 0), p + new Vector3(r, 0, 0), c);
+        AiNavSeg(p - new Vector3(0, 0, r), p + new Vector3(0, 0, r), c);
+        AiNavSeg(p - new Vector3(0, r, 0), p + new Vector3(0, r, 0), c);
+    }
+
+    private void AiNavPolyline((float X, float Y, float Z)[] pts, Color c)
+    {
+        for (var i = 0; i + 1 < pts.Length; i++)
+            AiNavSeg(V3(pts[i]), V3(pts[i + 1]), c);
+    }
+
     public override void Render(NFMWorld.Graphics.ICommandBuffer cb, float alpha)
     {
         if (CurrentStage is null)
@@ -1490,9 +1658,6 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         if (CurrentStage is null || GamemodeInstance is null)
             return;
         _settingsCamera.RestoreNormal(Camera);
-
-        // Only a local race actually stops when paused. Online the world keeps ticking: the
-        // pause menu just means this client has stopped driving.
 
         if (IsPaused && _host is LocalRaceHost)
         {

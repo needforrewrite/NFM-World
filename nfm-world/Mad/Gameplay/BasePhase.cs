@@ -18,6 +18,9 @@ public abstract class BasePhase : IDisposable
     /// </summary>
     public virtual NFMWorld.Reactor.Node? BuildUi() => null;
 
+    /// <summary>Opens the garage on an item to wear, or null while this phase cannot.</summary>
+    internal virtual Action<NFMWorldLibrary.Cosmetics.CosmeticItem>? CustomizeItem => null;
+
     /// <summary>
     /// Whether the mouse was pressed this game tick. Reset at the end of a game tick.
     /// </summary>

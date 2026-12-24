@@ -15,7 +15,6 @@ float4x4 ViewProj;
 float3 SnapColor;
 bool IsFullbright;
 bool UseBaseColor;
-bool SpeedColors;
 bool StageSpeedColors;
 float3 BaseColor;
 // Fake reflection: the sky/ground colours a shiny poly's reflected view ray is tinted by.
@@ -59,6 +58,12 @@ float4 FinishInk0;    // rgb, a: FinishPattern
 float4 FinishInk1;
 float4 FinishInk2;
 float4 FinishInk3;
+
+float3 SpeedPaint(float3 color)
+{
+    float3 hsb = rgb2hsv(saturate(color + color * (SnapColor * 255.0 / 100.0)));
+    return SpeedPack(hsv2rgb(float3(hsb.x, hsb.y, hsb.z * 10.87)));
+}
 
 struct VertexShaderInput
 {
@@ -154,27 +159,12 @@ VertexShaderOutput MainVS(
     // diffuse and the shadow map fold into a single darkening pass.
     output.NormalWorld = normalize(mul(float4(input.Normal, 0), world).xyz);
     float3 centroidWorld = mul(float4(input.Centroid, 1), world).xyz;
-    output.Lit = (SpeedColors || StageSpeedColors)
-        ? 0.0f
-        : (IsFullbright == false && isFullbright == false) ? 1.0f : 0.0f;
+    output.Lit = (!StageSpeedColors && !IsFullbright && !isFullbright) ? 1.0f : 0.0f;
     output.Diffuse = ComputePolygonDiffuse(centroidWorld, output.NormalWorld, LightDirection, CameraPosition);
     output.Shiny = input.Shiny;
 
     if (StageSpeedColors)
         color = StageSpeedRgb(color, SnapColor, input.Color.a);
-    else if (SpeedColors)
-    {
-        float3 viewDir = normalize(CameraPosition - output.WorldPos.xyz);
-        bool back = dot(output.NormalWorld, viewDir) < 0.0;
-        // SE track pieces are stonecold, so they always take the overflowing branch.
-        float f1 = back ? 1.0e9 : 10.87;
-
-        float3 snapped = saturate(color + color * (SnapColor * 255.0 / 100.0));
-        float3 hsb = rgb2hsv(snapped);
-        color = f1 > 1.0e6
-            ? float3(1.0, 1.0, 1.0)
-            : SpeedPack(hsv2rgb(float3(hsb.x, hsb.y, hsb.z * f1)));
-    }
 
     // Ship the UNLIT color; diffuse application + snap + fog happen in PS.
     output.Color = float4(color, min(alphaOverride, Alpha));
@@ -387,13 +377,18 @@ float4 MainPS(VertexShaderOutput input) : SV_TARGET
             float band = 0.12 * sin(input.Finish.z / FinishHalfSize.z * 4.0 / dot(FinishScales, slot));
             paint = lerp(paint, ink.rgb, smoothstep(0.1, 0.9, 1.0 - facing + band));
         }
+        if (coat == 3.0)
+            paint = dot(input.NormalWorld, CameraPosition - input.WorldPos.xyz) < 0.0
+                ? float3(1.0, 1.0, 1.0)
+                : SpeedPaint(paint);
         if (coat == 1.0 && shiny.x <= 0.0)
             shiny = float2(1.0, 0.85);
     }
     float3 color = paint;
     float  alpha = input.Color.a;
 
-    if (input.Lit > 0.0)
+    // Speed Edition paint is not lit.
+    if (input.Lit > 0.0 && coat != 3.0)
     {
         // Pre-computed in vertex shader (per-face value, same for all pixels).
         float diff = input.Diffuse;

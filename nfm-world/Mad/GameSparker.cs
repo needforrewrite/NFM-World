@@ -57,6 +57,7 @@ public static partial class GameSparker
     public static Mesh error_mesh = null!;
 
     public static bool devRenderTrackers = false;
+    public static int AiNavSelection = -1;
 
     public static DevConsole devConsole = new();
 
@@ -549,6 +550,7 @@ public static partial class GameSparker
 
     public static void Render(ICommandBuffer cb, float alpha)
     {
+        CarThumbnails.RenderNotices(cb);
         CurrentPhase.Render(cb, alpha);
     }
 

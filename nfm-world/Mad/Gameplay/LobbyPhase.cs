@@ -122,7 +122,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         KickGamePlayer: OnKickGamePlayer,
         InviteGamePlayer: OnInviteGamePlayer,
         SetGamemode: OnSetGamemode,
-        ChangeCar: OpenCarPicker,
+        ChangeCar: () => OpenCarPicker(),
         CopyCar: id => CopyPlayerCar(id, colorsOnly: false),
         CopyColors: id => CopyPlayerCar(id, colorsOnly: true),
         PreviewStage: OpenStagePreview,

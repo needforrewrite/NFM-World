@@ -8,6 +8,17 @@ public readonly struct ShapeRoad(f64Vector3 rad, f64Vector3 trackersPosition, fi
     public fix64 GameObjectXz => contoXz;
 
     private readonly f64Vector3 worldBoxPosition = trackersPosition.RotateXz(contoXz) + contoPosition;
+    private readonly XzRotation _fromConto = new(-contoXz);
+
+    internal fix64 SurfaceY => worldBoxPosition.Y;
+
+    /// <summary>Whether the box lies over or under a point, whatever its height.</summary>
+    internal bool CoversXz(in f64Vector3 position)
+    {
+        var local = _fromConto.Apply(position - contoPosition) - trackersPosition;
+
+        return fix64.Abs(local.X) <= rad.X && fix64.Abs(local.Z) <= rad.Z;
+    }
 
     public readonly struct Collision(fix64 newY)
     {
@@ -16,7 +27,7 @@ public readonly struct ShapeRoad(f64Vector3 rad, f64Vector3 trackersPosition, fi
 
     public Collision? ResolveCollision(in f64Vector3 position, bool terrain = false)
     {
-        var localPosition = (position + (contoPosition * -1)).RotateXz(-contoXz) + (trackersPosition * -1);
+        var localPosition = _fromConto.Apply(position + (contoPosition * -1)) + (trackersPosition * -1);
 
         if (fix64.Abs(localPosition.X) > rad.X || fix64.Abs(localPosition.Y) > rad.Y || fix64.Abs(localPosition.Z) > rad.Z)
         {

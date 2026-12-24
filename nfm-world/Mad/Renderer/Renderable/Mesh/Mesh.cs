@@ -59,8 +59,7 @@ public class Mesh : IDisposable
             : new CarCosmetics
             {
                 Stonecold = car.Stonecold,
-                OutlineColor = car.OutlineColor,
-                SpeedColors = car.SpeedColors
+                OutlineColor = car.OutlineColor
             };
 
     /// <summary>Model-space bounds of the undamaged polygons, for <see cref="Cosmetics"/> gradients.</summary>

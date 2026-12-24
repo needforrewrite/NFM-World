@@ -2,6 +2,7 @@
 using TightPack;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Util;
+using NFMWorldLibrary.Navigation;
 
 namespace NFMWorldLibrary.Radpack;
 
@@ -91,8 +92,8 @@ public static class RadpackSerializer
         // and one payload type (Rad3d) is shared by cars, stage pieces and wheels.
         result.Metadata.Type = declared;
         RadpackTypes.ValidatePayload(result);
-        if (result is RadpackTrackWithMusic track)
-            track.Stage.EmbeddedMusic = track.Music;
+        if (result is RadpackStage { LegacyMusic: not null } track)
+            track.Stage.EmbeddedMusic = track.LegacyMusic;
 
         return result;
     }
@@ -153,13 +154,13 @@ public static class RadpackTypes
 }
 
 [TightPackable]
-[TightPackUnion(0, typeof(RadpackTrack))]
+[TightPackUnion(0, typeof(RadpackStage))]
 [TightPackUnion(1, typeof(RadpackRad3d))]
 [TightPackUnion(2, typeof(RadpackTexture))]
 [TightPackUnion(3, typeof(RadpackLua))]
 // Appended: older payload tags keep their numbers so existing packages stay readable.
 [TightPackUnion(4, typeof(RadpackGamemode))]
-[TightPackUnion(5, typeof(RadpackTrackWithMusic))]
+[TightPackUnion(5, typeof(RadpackStage))]
 [TightPackUnion(6, typeof(RadpackAiPlugin))]
 [TightPackUnion(7, typeof(RadpackCampaign))]
 public abstract partial class RadpackAsset
@@ -177,37 +178,13 @@ public partial class RadpackMetadata
     [TightPackIgnore] public RadpackType Type { get; set; }
 }
 
-public abstract class RadpackStage : RadpackAsset
+[TightPackable(GenerateType.VersionTolerant)]
+public partial class RadpackStage : RadpackAsset
 {
     [TightPackOrder(1)] public required StageLoader Stage;
-}
 
-[TightPackable(GenerateType.VersionTolerant)]
-public partial class RadpackTrack : RadpackStage
-{
-}
-
-[TightPackable(GenerateType.VersionTolerant)]
-public partial class RadpackTrackWithMusic : RadpackStage
-{
-    [TightPackOrder(2)] public required Dictionary<string, byte[]> Music;
-}
-
-[TightPackable(GenerateType.VersionTolerant)]
-public partial class RadpackRad3d : RadpackAsset
-{
-    [TightPackOrder(1)] public required Rad3d Rad;
-}
-
-[TightPackable(GenerateType.VersionTolerant)]
-public partial class RadpackTexture : RadpackAsset
-{
-    // Was [BrotliFormatter], which is a native call and throws on the browser. Plain bytes instead:
-    // an image is already compressed, so the outer deflate stream carries it at almost its own size
-    // and the per-field layer was buying little over the format's own compression.
-    [TightPackOrder(1)] public required byte[] RawData;
-
-    [TightPackOrder(2)] public RadTextureFormat TextureFormat;
+    // no longer used, but kept for compatibility with older radpacks that still have it
+    [TightPackOrder(2)] public Dictionary<string, byte[]>? LegacyMusic;
 }
 
 public enum LuaScriptKind : byte
@@ -225,6 +202,23 @@ public partial class RadpackLua : RadpackAsset
     /// The files, with path separator replaced with .
     /// </summary>
     [TightPackOrder(2)] public required Dictionary<string, string> Files;
+}
+
+[TightPackable(GenerateType.VersionTolerant)]
+public partial class RadpackRad3d : RadpackAsset
+{
+    [TightPackOrder(1)] public required Rad3d Rad;
+}
+
+[TightPackable(GenerateType.VersionTolerant)]
+public partial class RadpackTexture : RadpackAsset
+{
+    // Was [BrotliFormatter], which is a native call and throws on the browser. Plain bytes instead:
+    // an image is already compressed, so the outer deflate stream carries it at almost its own size
+    // and the per-field layer was buying little over the format's own compression.
+    [TightPackOrder(1)] public required byte[] RawData;
+
+    [TightPackOrder(2)] public RadTextureFormat TextureFormat;
 }
 
 /// <summary>

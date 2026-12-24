@@ -53,6 +53,7 @@ public static class DevConsoleCommands
         console.RegisterCommand("r_whitepoint", SetWhitePoint);
         console.RegisterCommand("r_outline_mode", SetOutlineMode);
         console.RegisterCommand("r_displaytrackers", (c, args) => GameSparker.devRenderTrackers = !GameSparker.devRenderTrackers);
+        console.RegisterCommand("r_ainav", SetAiNav);
         console.RegisterCommand(
             "r_debugdisplay",
             (c, _) =>
@@ -414,6 +415,39 @@ public static class DevConsoleCommands
 
         World.WhitePoint = whitePoint;
         Logging.Info($"Set white point to {whitePoint}");
+    }
+
+    private static void SetAiNav(DevConsole console, string[] args)
+    {
+        if (args.Length < 1)
+        {
+            Logging.Info("Usage: r_ainav off|all|<slot>");
+
+            return;
+        }
+
+        if (args[0] == "off")
+        {
+            GameSparker.AiNavSelection = -1;
+
+            return;
+        }
+
+        if (args[0] == "all")
+        {
+            GameSparker.AiNavSelection = -2;
+
+            return;
+        }
+
+        if (int.TryParse(args[0], out var slot) && slot >= 0)
+        {
+            GameSparker.AiNavSelection = slot;
+
+            return;
+        }
+
+        Logging.Info("Usage: r_ainav off|all|<slot>");
     }
 
     private static void SetFrameTrace(DevConsole console, string[] args)

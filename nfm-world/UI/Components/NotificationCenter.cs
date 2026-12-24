@@ -30,7 +30,8 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
         string? key,
         long? expiresAtUnixMs,
         NotificationAction? action,
-        Color? accent)
+        Color? accent,
+        Func<Node>? picture)
     {
         public object Owner { get; } = owner;
         public string Title { get; } = title;
@@ -39,6 +40,10 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
         public long? ExpiresAtUnixMs { get; } = expiresAtUnixMs;
         public NotificationAction? Action { get; } = action;
         public Color? Accent { get; } = accent;
+        public Func<Node>? Picture { get; } = picture;
+
+        /// <summary>Polled, because what makes an action available is not always a signal.</summary>
+        public Signal<bool> ActionAvailable { get; } = new(action?.IsAvailable() == true);
         public long ShownAt { get; set; }
         public long? FadeStartedAt { get; set; }
         public Signal<float> Flash { get; } = new(1f);
@@ -52,13 +57,14 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
         string? key = null,
         long? expiresAtUnixMs = null,
         NotificationAction? action = null,
-        Color? accent = null
+        Color? accent = null,
+        Func<Node>? picture = null
     )
     {
         if (expiresAtUnixMs <= _clock.GetUtcNow().ToUnixTimeMilliseconds())
             return;
 
-        var notice = new Notification(owner, title, message, key, expiresAtUnixMs, action, accent);
+        var notice = new Notification(owner, title, message, key, expiresAtUnixMs, action, accent, picture);
 
         if (key is not null)
         {
@@ -156,6 +162,7 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
         foreach (var notice in _visible.Value)
         {
             var elapsed = _clock.GetElapsedTime(notice.ShownAt, tick);
+            notice.ActionAvailable.Value = notice.Action?.IsAvailable() == true;
             if (notice.Flash.Value > 0f)
                 notice.Flash.Value = Math.Max(0f, 1f - (float)elapsed.TotalMilliseconds / FlashDurationMs);
 
@@ -216,24 +223,63 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
             onmousedown: e => e.StopPropagation(),
             children:
             [
-                Sx.Text(
-                    style: () => Sx.TextStyles(
-                        fontSize: 14,
-                        fontStyle: FontStyle.Bold,
-                        foregroundColor: notice.Flash.Value > 0.45f ? CardFill : notice.Accent ?? Theme.MenuBlue
+                Sx.View(
+                    style: () => Sx.Styles(
+                        width: 100.Percent(),
+                        flexShrink: 0,
+                        flexDirection: FlexDirection.Row,
+                        alignItems: Align.Center,
+                        gapColumn: 12
                     ),
-                    text: () => notice.Title
-                ),
-                Sx.Text(
-                    style: () => Sx.WrappingText(
-                        fontSize: 12,
-                        foregroundColor: notice.Flash.Value > 0.45f ? CardFill : Theme.MenuTextBlue
-                    ),
-                    layout: () => Sx.Styles(width: 100.Percent()),
-                    text: () => notice.Message
+                    children:
+                    [
+                        notice.Picture is not { } picture
+                            ? null
+                        : Sx.View(
+                            name: () => "Notification picture",
+                            style: () => Sx.Styles(
+                                width: 64,
+                                height: 64,
+                                flexShrink: 0,
+                                flexDirection: FlexDirection.Column,
+                                justifyContent: Justify.Center
+                            ),
+                            children: picture()
+                        ),
+                        Sx.View(
+                            style: () => Sx.Styles(
+                                flexGrow: 1,
+                                flexShrink: 1,
+                                width: 0,
+                                minWidth: 0,
+                                flexDirection: FlexDirection.Column,
+                                gapRow: 6
+                            ),
+                            children:
+                            [
+                                Sx.Text(
+                                    style: () => Sx.WrappingText(
+                                        fontSize: 14,
+                                        fontStyle: FontStyle.Bold,
+                                        foregroundColor: notice.Flash.Value > 0.45f ? CardFill : notice.Accent ?? Theme.MenuBlue
+                                    ),
+                                    layout: () => Sx.Styles(width: 100.Percent()),
+                                    text: () => notice.Title
+                                ),
+                                Sx.Text(
+                                    style: () => Sx.WrappingText(
+                                        fontSize: 12,
+                                        foregroundColor: notice.Flash.Value > 0.45f ? CardFill : Theme.MenuTextBlue
+                                    ),
+                                    layout: () => Sx.Styles(width: 100.Percent()),
+                                    text: () => notice.Message
+                                )
+                            ]
+                        )
+                    ]
                 ),
                 Sx.Show(
-                    () => notice.Action?.IsAvailable() == false,
+                    () => notice.Action is not null && !notice.ActionAvailable.Value,
                     () => Sx.Text(
                         style: () => Sx.WrappingText(fontSize: 11, foregroundColor: Theme.MenuDim),
                         text: () => notice.Action?.UnavailableMessage
@@ -244,12 +290,13 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
                     children:
                     [
                         Sx.Show(
-                            () => notice.Action?.IsAvailable() == true,
+                            () => notice.ActionAvailable.Value,
                             () => Button.Create(
                                 () => notice.Action!.Label,
                                 () => Complete(notice),
                                 variant: ButtonVariant.Primary,
-                                size: ButtonSize.Sm
+                                size: ButtonSize.Sm,
+                                name: () => "Notification action"
                             )
                         ),
                         Button.Create(

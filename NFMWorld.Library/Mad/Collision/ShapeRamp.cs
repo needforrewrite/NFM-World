@@ -14,6 +14,22 @@ public readonly struct ShapeRamp(
     public fix64 GameObjectXz => contoXz;
     public fix64 TrackersXz => trackersXz;
     public fix64 TrackersZy => trackersZy;
+    internal fix64 RadiusY => rad.Y;
+
+    private readonly XzRotation _fromConto = new(-contoXz);
+    private readonly XzRotation _fromTrackers = new(-trackersXz);
+
+    private f64Vector3 ToLocal(in f64Vector3 position)
+        => _fromTrackers.Apply(_fromConto.Apply(position + (contoPosition * -1)) + (trackersPosition * -1));
+
+    /// <summary>Whether the ramp's box lies over or under a point, whatever its height.</summary>
+    internal bool CoversXz(in f64Vector3 position)
+    {
+        var local = ToLocal(position);
+
+        return fix64.Abs(local.X) <= rad.X && fix64.Abs(local.Z) <= rad.Z;
+    }
+
     internal PlacedSurface? Surface { get; init; }
 
     public readonly struct Collision(fix64 zTmp, f64Vector3 newPosition)
@@ -35,8 +51,7 @@ public readonly struct ShapeRamp(
         }
 
         fix64 zyPlus90 = trackersZy + 90;
-        f64Vector3 localPosition =
-            ((position + (contoPosition * -1)).RotateXz(-contoXz) + (trackersPosition * -1)).RotateXz(-trackersXz);
+        f64Vector3 localPosition = ToLocal(position);
 
         if (fix64.Abs(localPosition.X) > rad.X || fix64.Abs(localPosition.Y) > rad.Y || fix64.Abs(localPosition.Z) > rad.Z)
         {

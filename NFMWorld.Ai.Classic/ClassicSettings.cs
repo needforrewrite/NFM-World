@@ -38,7 +38,7 @@ internal enum Hunt
 }
 
 /// <summary>
-/// The bot's parameters. The defaults are the generic free-play driver; campaigns set the
+/// The bot's parameters. The defaults leave every decision to the navigation driver; campaigns set the
 /// values the original game keyed on stage number and car.
 /// </summary>
 internal sealed class ClassicSettings
@@ -49,7 +49,7 @@ internal sealed class ClassicSettings
     public readonly int GasPauseMin;
     public readonly int AimLag;
     public readonly fix64? RoadFollow;
-    public readonly fix64 SteerTolerance;
+    public readonly fix64? SteerTolerance;
     public readonly RampStyle Ramps;
     public readonly int? TurnStyle;
     public readonly Choice GasInTurns;
@@ -84,7 +84,7 @@ internal sealed class ClassicSettings
         GasPauseMin = Int(values, "gasPauseMin", 0);
         AimLag = Int(values, "aimLag", 0);
         RoadFollow = Number(values, "roadFollow");
-        SteerTolerance = Number(values, "steerTolerance") ?? (fix64)4;
+        SteerTolerance = Number(values, "steerTolerance");
         Ramps = Text(values, "ramps") switch
         {
             "avoid" => RampStyle.Avoid,

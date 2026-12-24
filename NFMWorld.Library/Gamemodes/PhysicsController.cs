@@ -2,6 +2,7 @@
 using NFMWorldLibrary.Gamemodes;
 using Maxine.Extensions.Collections;
 using NFMWorldLibrary.Util;
+using NFMWorldLibrary.Navigation;
 
 namespace NFMWorldLibrary.Backend.Gamemodes;
 
@@ -10,6 +11,10 @@ namespace NFMWorldLibrary.Backend.Gamemodes;
 public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, BackendStage stage)
 {
     private int _newTick = 0;
+    private HashSet<(int, int)>? _reportedPairs;
+
+    private bool _applyingCorrection;
+    private bool _inBeforeCollisionPass;
 
     [PluginVisible] public bool CarCollisionsEnabled { get; set; } = true;
 
@@ -40,10 +45,31 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
 
     public Action<BackendCar, BackendCar, bool, PredictedImpact>? CollisionReported { get; set; }
     public Action? BeforeCollisionPass { get; set; }
-    private HashSet<(int, int)>? _reportedPairs;
 
-    private bool _applyingCorrection;
-    private bool _inBeforeCollisionPass;
+    private readonly struct PlayerEnumerable(IReadOnlyList<ClientSidePlayer> players)
+    {
+        public Enumerator GetEnumerator() => new(players);
+    }
+
+    private struct Enumerator(IReadOnlyList<ClientSidePlayer> players)
+    {
+        private readonly IReadOnlyList<ClientSidePlayer> _players = players;
+        private readonly ObservableUnlimitedArray<ClientSidePlayer>? _array =
+            players as ObservableUnlimitedArray<ClientSidePlayer>;
+
+        private readonly int _count = players.Count;
+        private int _index = -1;
+
+        public readonly ClientSidePlayer Current => _array is not null ? _array[_index] : _players[_index];
+
+        public bool MoveNext() => ++_index < _count;
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private PlayerEnumerable PlayerList => new(players);
 
     // Whether this client simulates the player's car itself: its own car, a bot it
     // owns (including an ownerless bot, which this build drives itself), or a
@@ -77,7 +103,7 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
 
     private (Guid LocalPlayerId, bool Spectating) LocalIdentity()
     {
-        foreach (var player in players)
+        foreach (var player in PlayerList)
         {
             if (player.Info.IsClientPlayer)
                 return (player.Info.Id, false);
@@ -87,13 +113,39 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
     }
 
     [PluginVisible]
+    public void PrepareAirchecks()
+    {
+        if (players.Any(p => p.Bot is not null && p.Car is not null))
+            AircheckBank.Prepare(stage, players.Where(p => p.Bot is not null).Select(p => p.Car).OfType<BackendCar>());
+    }
+
+    [PluginVisible]
     public void GameTick()
     {
+        if (stage.NavigationCreated)
+        {
+            stage.Navigation.PollHoopChanges();
+            if (!stage.Navigation.PrepareStarted)
+                stage.Navigation.Prepare();
+            stage.Navigation.AdvanceWork(stage.Navigation.PreparationComplete ? 32 : 96);
+            stage.Navigation.AdvanceLaunchScan(4);
+
+            foreach (var p in PlayerList)
+            {
+                if (p.Info.IsBot && p.Car is { } botCar && !NavigationProbe.IsMeasured(botCar))
+                {
+                    NavigationProbe.ProfileFor(botCar);
+
+                    break;
+                }
+            }
+        }
+
         var suppress = SuppressRemoteSimulation;
         var (localPlayerId, spectating) = suppress ? LocalIdentity() : (Guid.Empty, false);
 
         // AI first, then collisions, then drives.
-        foreach (var player in players)
+        foreach (var player in PlayerList)
         {
             if (suppress && !IsLocallySimulated(player, localPlayerId, spectating))
                 continue;
@@ -128,9 +180,9 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
 
             _reportedPairs?.Clear();
 
-            foreach (var left in players)
+            foreach (var left in PlayerList)
 
-            foreach (var right in players)
+            foreach (var right in PlayerList)
             {
                 if (ReferenceEquals(left, right) || left.Car is not { } leftCar || right.Car is not { } rightCar)
                     continue;
@@ -174,7 +226,7 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
             }
         }
 
-        foreach (var player in players)
+        foreach (var player in PlayerList)
         {
             if (suppress && !IsLocallySimulated(player, localPlayerId, spectating))
                 continue;

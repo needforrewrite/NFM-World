@@ -132,15 +132,15 @@
     },
     {
       "action": "assert-visible",
-      "target": "Garage color 0"
+      "target": "Garage cosmetic Paint 0 color"
     },
     {
       "action": "assert-visible",
-      "target": "Garage reset colors"
+      "target": "Garage cosmetic Paint 1 color"
     },
     {
       "action": "click",
-      "target": "Garage color 0 Hue",
+      "target": "Garage cosmetic Paint 0 color Hue",
       "capture": "painted"
     }
   ]
