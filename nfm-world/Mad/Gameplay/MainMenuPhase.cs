@@ -240,7 +240,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
     {
         if (_menuCar is not { } car || CurrentStage is null)
             return;
-        car.PlaceAt(CurrentStage.Backend.GetStartTransform(0, 1));
+        car.KeepAt(CurrentStage.Backend.GetStartTransform(0, 1));
     }
 
     protected override (string Path, double Tempo, double Frequency)? GetMusicTrack()

@@ -86,6 +86,7 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
 
     /// <summary>Garage preview: emit the trail and skid marks while standing still.</summary>
     public bool PreviewTrail { get; set; }
+    private int _previewDustWheel;
 
     /// <summary>Tests whether stage geometry covers a world position from the stage's rain.</summary>
     internal Func<Vector3, bool>? IsWeatherSheltered { get; set; }
@@ -166,6 +167,38 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
     )
     {
         Dust.AddDust(wheelidx, wheelx, wheely, wheelz, scx, scz, simag, tilt, wheelGround, surface);
+    }
+
+    // A parked car raises no dust, so puff behind alternate rear wheels as if it were driving.
+    private void EmitPreviewDust()
+    {
+        // Flat out off the road, which is when the game raises the most.
+        const float speed = 200;
+        var wheels = Car.CollisionWheels;
+        _previewDustWheel = (_previewDustWheel + 1) % wheels.Count;
+        var wheel = wheels[_previewDustWheel];
+
+        if ((float)wheel.Position.Z > 0)
+            return;
+
+        var world = Matrix.CreateFromEuler((Euler)Rotation) * Matrix.CreateTranslation((Vector3)Position);
+        var contact = Vector3.Transform(
+            new Vector3((float)wheel.Position.X, wheel.Ground, (float)wheel.Position.Z),
+            world
+        );
+        var back = Vector3.TransformNormal(Vector3.UnitZ, world) * -speed;
+        Dust.AddDust(
+            _previewDustWheel,
+            contact.X,
+            contact.Y + wheel.Ground,
+            contact.Z,
+            (int)back.X,
+            (int)back.Z,
+            (float)Car.Stats.Simag * 1.2f,
+            0,
+            wheel.Ground,
+            null
+        );
     }
 
     /// <summary>
@@ -267,6 +300,8 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         Bubbles.GameTick((Vector3)Position, Rotation, Car.Rad.MaxRadius, stage?.StageLoader.WaterY, _underwater);
         if (!_underwater)
             Bubbles.Reset();
+        if (PreviewTrail && Car.Cosmetics.DustColor is not null)
+            EmitPreviewDust();
         Dust.GameTick(stage);
         Chips.GameTick();
         Sparks.GameTick();

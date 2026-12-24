@@ -293,6 +293,18 @@ public partial class BackendCar : BackendGameObject
         PlacementRevision++;
     }
 
+    /// <summary>
+    /// <see cref="PlaceAt"/> for callers that run every tick: a car already there is left alone, since each
+    /// placement reads as a respawn and drops its trail.
+    /// </summary>
+    public void KeepAt(StartTransform start)
+    {
+        var position = new f64Vector3(start.Position.X, start.Position.Y - GroundAt, start.Position.Z);
+
+        if (Position != position || Rotation != start.Rotation)
+            PlaceAt(start);
+    }
+
     [PluginVisible]
     public void Fix()
     {
