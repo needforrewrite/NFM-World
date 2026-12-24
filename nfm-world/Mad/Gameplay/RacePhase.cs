@@ -1502,7 +1502,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
                 && _cameraDirector.CurrentViewMode is RaceCameraDirector.ViewMode.Follow
                     or RaceCameraDirector.ViewMode.FollowStatic)
             {
-                _cameraDirector.Update(Camera, pausedCar);
+                _cameraDirector.Update(Camera, pausedCar, stage: CurrentStage.Backend);
             }
 
             if (ClientCar is { } previewCar)
@@ -1589,7 +1589,8 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
                 carCamHeld ? ArrowTarget(car, _carCamOpponent) : null,
                 lookback: watchingPlayers ? _input.CameraLookback : null,
                 presentationTarget: watchingPlayers && HasRemotePrediction(car)
-                    ? CurrentStage.GetCarVisual(car) : null
+                    ? CurrentStage.GetCarVisual(car) : null,
+                stage: CurrentStage.Backend
             );
         }
 

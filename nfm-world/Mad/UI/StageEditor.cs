@@ -521,6 +521,8 @@ public partial class StageEditorPhase : BasePhase
     private readonly Dictionary<string, (NFMWorld.Graphics.IRenderTarget RT, NFMWorld.DriverInterface.DriverInterface
         .IImage Image)> _partPreviews = new();
 
+    private readonly Dictionary<string, Signal<bool>> _partPreviewSignals = new();
+
     private readonly Queue<(string Name, Rad3d Rad)> _previewQueue = new();
     private readonly HashSet<string> _previewQueued = new();
 
@@ -889,6 +891,7 @@ public partial class StageEditorPhase : BasePhase
             preview.RT.Dispose();
 
         _partPreviews.Clear();
+        _partPreviewSignals.Clear();
         _previewQueue.Clear();
         _previewQueued.Clear();
     }

@@ -303,9 +303,11 @@ public static class Controls
         double min,
         double max,
         double step,
-        bool compact = false
+        bool compact = false,
+        string? name = null,
+        Action<bool>? interactionChanged = null
     )
-        => Slider(value, onValue, min, () => max, step, compact);
+        => Slider(value, onValue, min, () => max, step, compact, name, interactionChanged);
 
     public static Node Slider(
         Func<double> value,
@@ -313,7 +315,9 @@ public static class Controls
         double min,
         Func<double> max,
         double step,
-        bool compact = false
+        bool compact = false,
+        string? name = null,
+        Action<bool>? interactionChanged = null
     )
     {
         var thumbWidth = compact ? 10f : 14f;
@@ -354,7 +358,15 @@ public static class Controls
         }
 
         void SetFromDrag(MouseDragEvent e)
-            => SetFromPointer(
+        {
+            if (!e.Buttons.HasFlag(MouseButtons.Primary))
+            {
+                interactionChanged?.Invoke(false);
+
+                return;
+            }
+
+            SetFromPointer(
                 new MouseEvent(
                     e.Position,
                     NFMWorld.DriverInterface.MouseButton.Primary,
@@ -365,6 +377,7 @@ public static class Controls
                     System.Numerics.Vector2.Zero
                 )
             );
+        }
 
         // The track owns both the fill and the handle, and is inset by half a thumb on each
         // side. Percentages on absolutely positioned children resolve against the parent's
@@ -415,6 +428,7 @@ public static class Controls
             );
 
         row = Sx.View(
+            name: name is null ? null : () => name,
             style: () => Sx.Styles(
                 flexGrow: 1,
                 height: rowHeight,
@@ -425,8 +439,13 @@ public static class Controls
                 backgroundColor: focused.Value ? Theme.AccentSoft : Theme.Transparent,
                 borderRadius: 4
             ),
-            onmousedown: SetFromPointer,
+            onmousedown: e =>
+            {
+                interactionChanged?.Invoke(true);
+                SetFromPointer(e);
+            },
             onmousedrag: SetFromDrag,
+            onmount: interactionChanged is null ? null : view => view.MouseReleased = _ => interactionChanged(false),
             children: new object?[] { track }
             );
 
@@ -443,6 +462,7 @@ public static class Controls
                 var next = key == Key.Home ? min
                     : key == Key.End ? upper
                     : Math.Round((value() + (key == Key.Left ? -step : step)) / step) * step;
+                interactionChanged?.Invoke(false);
                 onValue(Math.Clamp(next, min, upper));
 
                 return true;

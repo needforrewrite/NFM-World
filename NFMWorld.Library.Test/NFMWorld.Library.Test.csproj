@@ -81,6 +81,7 @@
         <Compile Include="..\nfm-world\Mad\Renderer\SortKey.cs" Link="Rendering\SortKey.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\Camera\Camera.cs" Link="Rendering\Camera.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\Camera\FollowCamera.cs" Link="Rendering\FollowCamera.cs"/>
+        <Compile Include="..\nfm-world\Mad\Renderer\Camera\FollowCameraCollision.cs" Link="Rendering\FollowCameraCollision.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\Camera\PerspectiveCamera.cs" Link="Rendering\PerspectiveCamera.cs"/>
         <Compile Include="..\nfm-world\Mad\CameraSettings.cs" Link="Rendering\CameraSettings.cs"/>
         <Compile Include="..\nfm-world\Mad\Interp\Interpolation.cs" Link="Rendering\Interpolation.cs"/>

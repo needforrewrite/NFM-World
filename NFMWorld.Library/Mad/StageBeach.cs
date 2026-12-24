@@ -137,6 +137,7 @@ public readonly struct StageBeach(StageTerrain terrain, Vector4 bounds, int sea,
         int edgeX = Math.Clamp(x, (int)bounds.X, (int)bounds.Z);
         int edgeZ = Math.Clamp(z, (int)bounds.Y, (int)bounds.W);
         int dx = x - edgeX, dz = z - edgeZ;
+        var floor = seabedFloor ?? (fix64)FloorY(sea);
         var soil = terrain.Count == 0 ? (fix64)250 : terrain.SurfaceYWithoutNormal((fix64)x, (fix64)z);
 
         if (dx == 0 && dz == 0)
@@ -151,7 +152,6 @@ public readonly struct StageBeach(StageTerrain terrain, Vector4 bounds, int sea,
         var t = fix64.Min(1, slope / _run);
         var drop = (fix64)Drop(sea);
         var y = soil + drop * t;
-        var floor = seabedFloor ?? (fix64)FloorY(sea);
 
         return y + (floor - soil - drop) * OuterBlend(t);
     }
@@ -161,6 +161,7 @@ public readonly struct StageBeach(StageTerrain terrain, Vector4 bounds, int sea,
         float edgeX = Math.Clamp(x, (int)bounds.X, (int)bounds.Z);
         float edgeZ = Math.Clamp(z, (int)bounds.Y, (int)bounds.W);
         float dx = x - edgeX, dz = z - edgeZ;
+        float floor = seabedFloor ?? FloorY(sea);
         float soil = terrain.Count == 0 ? 250f : terrain.SurfaceY(x, z);
 
         if (dx == 0 && dz == 0)
@@ -174,7 +175,6 @@ public readonly struct StageBeach(StageTerrain terrain, Vector4 bounds, int sea,
         var t = MathF.Min(1, slope / (float)_run);
         var drop = (float)Drop(sea);
         var y = soil + drop * t;
-        var floor = seabedFloor ?? FloorY(sea);
 
         return y + (floor - soil - drop) * OuterBlend(t);
     }

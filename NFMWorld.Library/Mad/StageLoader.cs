@@ -352,10 +352,19 @@ public partial class StageLoader
     [TightPackOrder(65), PluginVisible, NoGameplayEffect]
     public float? WaterTransparency;
 
+    /// <summary>Ocean floor depth below the water surface (<c>seabed</c>).</summary>
+    [TightPackOrder(66), PluginVisible, AffectsGameplay]
+    public int? SeabedDepth;
+
+    /// <summary>Depth below the water surface where cars start drowning (<c>drowndepth</c>).</summary>
+    [TightPackOrder(67), PluginVisible, AffectsGameplay]
+    public int? DrownDepth;
+
     [TightPackOrder(55), NoGameplayEffect] public Color3? ShallowWater;
     [TightPackOrder(56), NoGameplayEffect] public Color3? DeepWater;
     public const float DefaultWaterGraceSeconds = 10f;
     public const float DefaultWaterTransparency = 0.55f;
+    public const int DefaultSeabedDepth = 1000;
     public static readonly Color3 DefaultShallowWater = new(87, 191, 194);
     public static readonly Color3 DefaultDeepWater = new(31, 74, 130);
     [TightPackIgnore] public StageTerrain Terrain { get; private set; } = new();
@@ -386,6 +395,20 @@ public partial class StageLoader
     private System.Numerics.Vector4? _automaticBounds;
     [TightPackIgnore] public int? WaterY => SeaLevel.HasValue || FlatIsland || OceanOnly ? 250 - (SeaLevel ?? -350) : null;
     [TightPackIgnore] public int IslandCount => FlatIsland ? (Islands?.Length ?? 0) / 4 : 0;
+
+    /// <summary>Absolute seabed height for a water surface level, honoring <see cref="SeabedDepth"/>.</summary>
+    public int SeabedFloorYFor(int sea) =>
+        SeabedDepth is { } depth ? sea + depth : (Beach ? StageBeach.FloorY(sea) : sea + 2000);
+
+    [TightPackIgnore] public int? SeabedFloorY => WaterY is { } sea ? SeabedFloorYFor(sea) : null;
+
+    [TightPackIgnore] public int EffectiveSeabedDepth => SeabedFloorY is { } floor && WaterY is { } sea
+        ? floor - sea
+        : DefaultSeabedDepth;
+
+    public int DrowningYFor(int sea) => sea + (DrownDepth ?? 0);
+
+    [TightPackIgnore] public int? DrowningY => WaterY is { } sea ? DrowningYFor(sea) : null;
 
     public System.Numerics.Vector4 IslandAt(int index)
     {
@@ -446,9 +469,9 @@ public partial class StageLoader
         int sea = WaterY ?? 600;
 
         if (!Beach || OceanOnly)
-            return sea + 2000;
+            return SeabedFloorYFor(sea);
         fix64? floor = null;
-        var floorY = (fix64)StageBeach.FloorY(sea);
+        var floorY = (fix64)SeabedFloorYFor(sea);
 
         for (int i = 0; i < Math.Max(1, IslandCount); i++)
         {
@@ -483,9 +506,9 @@ public partial class StageLoader
         int sea = WaterY ?? 600;
 
         if (!Beach || OceanOnly)
-            return sea + 2000;
+            return SeabedFloorYFor(sea);
         float? floor = null;
-        var floorY = StageBeach.FloorY(sea);
+        var floorY = SeabedFloorYFor(sea);
 
         for (int i = 0; i < Math.Max(1, IslandCount); i++)
         {
@@ -504,8 +527,21 @@ public partial class StageLoader
         return floor ?? floorY;
     }
 
-    public float TerrainSurfaceY(float x, float z) =>
-        OutsideIslandFloat(x, z) ? OffshoreY(x, z) : Terrain.SurfaceY(x, z);
+    public float TerrainSurfaceY(float x, float z)
+    {
+        if (OutsideIslandFloat(x, z))
+            return OffshoreY(x, z);
+
+        return Terrain.SurfaceY(x, z);
+    }
+
+    public fix64 TerrainSurfaceY(fix64 x, fix64 z, out f64Vector3 normal)
+    {
+        if (OutsideIsland(x, z))
+            return OffshoreY(x, z, out normal);
+
+        return Terrain.SurfaceY(x, z, out normal);
+    }
 
     private bool OutsideIslandFloat(float x, float z)
     {
@@ -571,6 +607,10 @@ public partial class StageLoader
             writer.WriteLine($"watergrace({waterGrace.ToString("R", CultureInfo.InvariantCulture)})");
         if (WaterTransparency is { } waterTransparency)
             writer.WriteLine($"watertransparency({waterTransparency.ToString("R", CultureInfo.InvariantCulture)})");
+        if (SeabedDepth is { } seabedDepth)
+            writer.WriteLine($"seabed({seabedDepth})");
+        if (DrownDepth is { } drownDepth)
+            writer.WriteLine($"drowndepth({drownDepth})");
         if (SandColor is { } sand)
             writer.WriteLine($"sandcolor({sand.R},{sand.G},{sand.B})");
         if (ShallowWater is { } shallow)
@@ -1559,6 +1599,14 @@ public partial class StageLoader
                     float transparency = Utility.GetFloat("watertransparency", line, 0);
                     if (float.IsFinite(transparency))
                         WaterTransparency = Math.Clamp(transparency, 0f, 1f);
+                }
+                else if (line.StartsWith("seabed("))
+                {
+                    SeabedDepth = Math.Clamp(Utility.GetInt("seabed", line, 0), 0, 100000);
+                }
+                else if (line.StartsWith("drowndepth("))
+                {
+                    DrownDepth = Math.Clamp(Utility.GetInt("drowndepth", line, 0), 0, 100000);
                 }
                 else if (line.StartsWith("island("))
                 {

@@ -77,15 +77,60 @@ public partial class StageEditorPhase
     private bool _groundRefreshing;
     private bool _needsDrape;
     private StageEditorTab? _groundRefreshPending;
+    private Vector4? _dirtyGroundBounds;
+    private bool _fullGroundRefresh;
 
-    private void QueueGroundRefresh()
+    private void QueueGroundRefresh(Vector4? dirty = null)
     {
         if (ActiveTab is not { Stage: not null, StageRenderer: not null })
             return;
         _groundRefreshPending = ActiveTab;
         _needsDrape = true;
+
+        if (dirty is null)
+        {
+            _fullGroundRefresh = true;
+            _dirtyGroundBounds = null;
+        }
+        else if (!_fullGroundRefresh)
+        {
+            _dirtyGroundBounds = _dirtyGroundBounds is { } current ? Union(current, dirty.Value) : dirty;
+        }
+
         if (_isOpen && !_groundRefreshing)
             _ = RefreshGroundAsync();
+    }
+
+    private static Vector4 Union(Vector4 a, Vector4 b) =>
+        new(MathF.Min(a.X, b.X), MathF.Min(a.Y, b.Y), MathF.Max(a.Z, b.Z), MathF.Max(a.W, b.W));
+
+    private static List<int> AffectedIslands(StageLoader land, Vector4 dirty)
+    {
+        var result = new List<int>();
+
+        if (land.IslandCount == 0)
+            return result;
+
+        var shore = new StageBeach(
+            land.Terrain,
+            land.IslandAt(0),
+            land.WaterY ?? 600,
+            land.BeachExtension,
+            land.BeachAngle
+        );
+        float margin = shore.Width + StageTerrain.Cell * 2;
+
+        for (int i = 0; i < land.IslandCount; i++)
+        {
+            var bounds = land.IslandAt(i);
+            if (dirty.X < bounds.Z + margin
+                && dirty.Z > bounds.X - margin
+                && dirty.Y < bounds.W + margin
+                && dirty.W > bounds.Y - margin)
+                result.Add(i);
+        }
+
+        return result;
     }
 
     private void EndTerrainStroke()
@@ -118,7 +163,7 @@ public partial class StageEditorPhase
 
                 if (_needsDrape || _paintingTab is not null)
                 {
-                    await Task.Delay(_paintingTab is null ? 120 : 80);
+                    await Task.Delay(_paintingTab is null ? 120 : 50);
 
                     if (_editorDisposed)
                         break;
@@ -130,8 +175,6 @@ public partial class StageEditorPhase
                         break;
                     }
 
-                    if (_groundRefreshPending is not null)
-                        continue;
                     if (_paintingTab is not null)
                         includeDrape = false;
 
@@ -139,13 +182,76 @@ public partial class StageEditorPhase
                         continue;
                 }
 
+                _groundRefreshPending = null;
                 var live = stage.StageLoader;
+                var fullRefresh = _fullGroundRefresh;
+                var dirty = fullRefresh ? (Vector4?)null : _dirtyGroundBounds;
+                _fullGroundRefresh = false;
+                _dirtyGroundBounds = null;
+
+                var partial = !fullRefresh
+                              && dirty is not null
+                              && !includeDrape
+                              && renderer.ground is { IslandCount: > 0 };
                 var snapshot = live.CloneForTerrainBuild();
                 int groundHeight = World.Ground;
                 var color = (Color)World.GroundColor.Snap(World.Snap);
                 var bounds = TerrainBounds(tab);
                 var polys = renderer.polys;
                 var source = polys?.Source;
+
+                if (partial)
+                {
+                    var rootGround = renderer.ground!;
+                    var islandCount = rootGround.IslandCount;
+                    var built = await Task.Run(() =>
+                        {
+                            var affected = AffectedIslands(snapshot, dirty!.Value);
+                            var list = new List<(int Index, Ground.Prepared Data)>();
+
+                            foreach (int index in affected)
+                            {
+                                if (index >= islandCount)
+                                    continue;
+                                list.Add((index, Ground.PrepareIsland(groundHeight, color, snapshot.IslandAt(index), snapshot)));
+                            }
+
+                            return list;
+                        }
+                    );
+
+                    if (_editorDisposed)
+                        break;
+
+                    if (!_isOpen)
+                    {
+                        _groundRefreshPending = tab;
+                        _needsDrape = true;
+
+                        break;
+                    }
+
+                    if (!ReferenceEquals(ActiveTab, tab) || !_tabs.Contains(tab))
+                        continue;
+
+                    if (!ReferenceEquals(tab.StageRenderer, renderer) || !ReferenceEquals(renderer.ground, rootGround))
+                    {
+                        _groundRefreshPending = tab;
+                        _needsDrape = true;
+
+                        continue;
+                    }
+
+                    foreach (var (index, data) in built)
+                        rootGround.ReplaceIsland(index, new Ground(GameSparker.GraphicsDevice, data, live));
+                    renderer.SuppressSurfacePolys = polys is not null;
+                    _needsDrape = true;
+                    ApplyTabWorldValuesToWorld();
+                    Touch();
+
+                    continue;
+                }
+
                 var (prepared, draped, beach) = await Task.Run(() =>
                     {
                         var data = Ground.Prepare(groundHeight, color, bounds, snapshot, includeDrape && source is not null);
@@ -512,6 +618,8 @@ public partial class StageEditorPhase
         }
 
         bool changed = false;
+        bool forceFull = false;
+        Vector4? dirty = null;
         int target = _brushTarget;
 
         if (_brush == TerrainBrush.Lake)
@@ -520,17 +628,19 @@ public partial class StageEditorPhase
             {
                 land.SeaLevel = -350;
                 changed = true;
+                forceFull = true;
             }
 
             target = (land.SeaLevel ?? -350) - 700;
         }
 
         int count = Math.Clamp((int)(distance / spacing), 1, 64);
+        float pad = _brushRadius + StageTerrain.Cell * 2;
 
         for (int i = 1; i <= count; i++)
         {
             var point = Vector2.Lerp(start, end, (float)i / count);
-            changed |= land.BrushTerrain(
+            var stampChanged = land.BrushTerrain(
                 _brush,
                 point.X,
                 point.Y,
@@ -538,11 +648,18 @@ public partial class StageEditorPhase
                 PaintingSurface ? _paintStrength : _brushStrength,
                 target
             );
+            changed |= stampChanged;
+
+            if (stampChanged)
+            {
+                var rect = new Vector4(point.X - pad, point.Y - pad, point.X + pad, point.Y + pad);
+                dirty = dirty is { } current ? Union(current, rect) : rect;
+            }
         }
 
         _lastStamp = end;
         if (changed)
-            StageGroundChanged();
+            StageGroundChanged(forceFull ? null : dirty);
     }
 
     private void RenderTerrainBrush(NFMWorld.Graphics.ICommandBuffer cb)

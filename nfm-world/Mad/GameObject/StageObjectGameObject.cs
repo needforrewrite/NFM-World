@@ -44,7 +44,8 @@ public class StageObjectGameObject : MeshedGameObject, IDisposable
         };
         Children = [_collisionDebug];
 
-        var modelName = obj.FileName.AsSpan(obj.FileName.LastIndexOf('/') + 1);
+        var name = obj.Rad.ArchivePieceName ?? obj.FileName;
+        var modelName = name.AsSpan(name.LastIndexOf('/') + 1);
 
         if (obj.Kind == AiNodeKind.CheckPoint
             && (obj.OriginalPlacement.CustomTriggerBounds.HasValue

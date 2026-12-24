@@ -39,6 +39,31 @@ public class StageTerrainTests
     }
 
     [TestMethod]
+    public void SeabedAndDrowningDepthRoundTrip()
+    {
+        var stage = StageLoader.FromLines(
+            "water-depth",
+            [
+                "scenery(island,beach)",
+                "island(-2000,-2000,0,2000)",
+                "sealevel(-350)",
+                "seabed(2500)",
+                "drowndepth(700)"
+            ]
+        );
+        var water = stage.WaterY!.Value;
+        Assert.AreEqual(water + 2500, stage.SeabedFloorYFor(water));
+        Assert.AreEqual(water + 700, stage.DrowningYFor(water));
+        Assert.AreEqual(2500, stage.EffectiveSeabedDepth);
+
+        using var writer = new StringWriter();
+        stage.WriteTerrain(writer);
+        var reloaded = StageLoader.FromLines("water-depth", writer.ToString().Split('\n'));
+        Assert.AreEqual(2500, reloaded.SeabedDepth);
+        Assert.AreEqual(700, reloaded.DrownDepth);
+    }
+
+    [TestMethod]
     public void SculptedShoreMeetsTheSeabedFloorWithoutACollisionStep()
     {
         var stage = StageLoader.FromLines(

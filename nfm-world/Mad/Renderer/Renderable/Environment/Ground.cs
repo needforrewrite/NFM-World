@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using NFMWorld.Graphics;
 using NFMWorldLibrary;
+using BoundingSphere = Maxine.Extensions.Mathematics.BoundingSphere;
 
 namespace NFMWorld;
 
@@ -9,6 +10,8 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
     internal sealed class Prepared
     {
         internal Vector4 LandBounds;
+        internal Vector4 WaterBounds;
+        internal float WaterDepthBase;
         internal bool OceanOnly;
         internal int GroundHeight;
         internal int? WaterY;
@@ -26,6 +29,7 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
 
     private readonly IGraphicsDevice _graphicsDevice;
     private readonly IBuffer _vertexBuffer;
+    private readonly BoundingSphere _islandSphere;
     private readonly int _triangleCount;
     private readonly int _seaTriangles;
     private readonly int _seabedTriangles;
@@ -39,6 +43,8 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
     public override IReadOnlyList<ITransform> ChildTransforms => [];
 
     internal Vector4 LandBounds { get; }
+    internal Vector4 WaterBounds { get; }
+    internal float WaterDepthBase { get; }
 
     internal bool Sculpted { get; }
     private readonly int? _waterY;
@@ -59,11 +65,18 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
                 _graphicsDevice,
                 mesh.Drape(_stage!.Terrain, _paint),
                 terrainWater: _waterY ?? 1000000,
-                painted: _paint != null
+                painted: _paint != null,
+                regions: Regions
             ) : null;
             _beachPolys?.Dispose();
             _beachPolys = _beachCells?.Drape(mesh) is { } shore
-                ? new GroundPolys(_graphicsDevice, shore, terrainWater: _waterY, beach: true) : null;
+                ? new GroundPolys(
+                    _graphicsDevice,
+                    shore,
+                    terrainWater: _waterY,
+                    beach: true,
+                    regions: Regions
+                ) : null;
             _draped?.Dispose();
             _draped = next;
             _polySource = source;
@@ -78,17 +91,73 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
         _beachPolys?.Dispose();
         _draped = draped is null
             ? null
-            : new GroundPolys(_graphicsDevice, draped, terrainWater: _waterY ?? 1000000, painted: _paint != null);
+            : new GroundPolys(
+                _graphicsDevice,
+                draped,
+                terrainWater: _waterY ?? 1000000,
+                painted: _paint != null,
+                regions: Regions
+            );
         _beachPolys = beach is null
             ? null
-            : new GroundPolys(_graphicsDevice, beach, terrainWater: _waterY, beach: true);
+            : new GroundPolys(
+                _graphicsDevice,
+                beach,
+                terrainWater: _waterY,
+                beach: true,
+                regions: Regions
+            );
         _polySource = source;
     }
 
     internal GroundPolys? BeachPolys => _beachPolys;
+    internal int IslandCount => _additional.Count;
+
+    internal void ReplaceIsland(int index, Ground island)
+    {
+        if ((uint)index >= (uint)_additional.Count)
+            return;
+
+        _additional[index].Dispose();
+        _additional[index] = island;
+    }
+
     private readonly int _landTriangles;
     private readonly bool _hasLake;
     private readonly bool _beach;
+
+    private int SoilStyle =>
+        _paint != null ? -4
+        : Sculpted ? 1
+        : _stage is { FlatIsland: true } && _waterY.HasValue ? -8
+        : 0;
+
+    private Vector4 BorderBoundsValue
+    {
+        get
+        {
+            if (_stage?.wallDefs is not { Count: > 0 } walls)
+                return Vector4.Zero;
+            float left = float.NaN, right = float.NaN, bottom = float.NaN, top = float.NaN;
+
+            foreach (var wall in walls)
+
+                switch (wall.Direction)
+                {
+                    case WallDirection.Left: left = wall.Position; break;
+                    case WallDirection.Right: right = wall.Position; break;
+                    case WallDirection.Bottom: bottom = wall.Position; break;
+                    case WallDirection.Top: top = wall.Position; break;
+                }
+
+            var l = float.IsNaN(left) ? LandBounds.X : left;
+            var r = float.IsNaN(right) ? LandBounds.Z : right;
+            var b = float.IsNaN(bottom) ? LandBounds.Y : bottom;
+            var t = float.IsNaN(top) ? LandBounds.W : top;
+
+            return r > l && t > b ? new Vector4(l, b, r, t) : Vector4.Zero;
+        }
+    }
 
     public Ground(IGraphicsDevice graphicsDevice, Vector4 bounds = default, StageLoader? stage = null)
         : this(graphicsDevice, World.Ground, (Color)World.GroundColor.Snap(World.Snap), bounds, stage)
@@ -104,6 +173,8 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
     {
         _graphicsDevice = graphicsDevice;
         LandBounds = data.LandBounds;
+        WaterBounds = data.WaterBounds;
+        WaterDepthBase = data.WaterDepthBase;
         OceanOnly = data.OceanOnly;
         Regions = data.Regions;
         _groundHeight = data.GroundHeight;
@@ -127,9 +198,42 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
             new BufferDesc(BufferKind.Vertex, BufferUsage.Immutable, vertexBytes.Length),
             vertexBytes
         );
+        _islandSphere = IslandSphere(data);
         foreach (var child in data.Additional)
             _additional.Add(new Ground(graphicsDevice, child, _stage));
     }
+
+    private static BoundingSphere IslandSphere(Prepared data)
+    {
+        int count = data.Vertices.Length;
+
+        if (count == 0)
+        {
+            var b = data.LandBounds;
+            var center = new Vector3((b.X + b.Z) * 0.5f, data.WaterY ?? data.GroundHeight, (b.Y + b.W) * 0.5f);
+            float radius = MathF.Max(1f, MathF.Max(b.Z - b.X, b.W - b.Y) * 0.5f);
+
+            return new BoundingSphere(center, radius);
+        }
+
+        var min = data.Vertices[0].Position;
+        var max = min;
+
+        for (int i = 1; i < count; i++)
+        {
+            var p = data.Vertices[i].Position;
+            min = Vector3.Min(min, p);
+            max = Vector3.Max(max, p);
+        }
+
+        var middle = (min + max) * 0.5f;
+        float sphereRadius = (max - min).Length() * 0.5f + 1f;
+
+        return new BoundingSphere(middle, sphereRadius);
+    }
+
+    private bool IsVisible(Camera camera) =>
+        _islandSphere.Radius > 0f && camera.Frustum.Intersects(_islandSphere);
 
     internal static Prepared Prepare(
         int groundHeight,
@@ -139,6 +243,15 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
         bool collectBeachCells = true
     )
         => Prepare(groundHeight, color, bounds, stage, false, collectBeachCells, null);
+
+    internal static Prepared PrepareIsland(
+        int groundHeight,
+        Color color,
+        Vector4 bounds,
+        StageLoader? stage,
+        bool collectBeachCells = false
+    )
+        => Prepare(groundHeight, color, bounds, stage, true, collectBeachCells, null);
 
     private static Prepared Prepare(
         int groundHeight,
@@ -168,7 +281,7 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
         {
             prepared.Regions = Enumerable.Range(0, stage.IslandCount).Select(stage.IslandAt).ToArray();
             bounds = prepared.Regions[0];
-            foreach (var region in prepared.Regions.Skip(1))
+            foreach (var region in prepared.Regions)
                 prepared.Additional.Add(
                     Prepare(
                         groundHeight,
@@ -177,8 +290,7 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
                         stage,
                         true,
                         collectBeachCells,
-                        prepared
-                            .BeachCells
+                        prepared.BeachCells
                     )
                 );
         }
@@ -186,6 +298,7 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
         var terrain = stage?.Terrain ?? new StageTerrain();
         var paint = prepared.Paint;
         prepared.Sculpted = terrain.Count != 0 || paint != null;
+        var buildBase = child || stage is not { IslandCount: > 0 };
         var data = new List<PositionColorVertex>();
 
         void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color tint)
@@ -201,13 +314,21 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
         var waterY = prepared.WaterY;
         var beach = bounds != default && stage?.Beach == true && waterY.HasValue;
         prepared.Beach = beach;
+        var hasTerrain = terrain.Count != 0 || paint != null;
+        var hasFlatGround = !prepared.OceanOnly && (waterY is null || beach || hasTerrain || stage?.FlatIsland == true);
         var seabedFloor = waterY.HasValue
-            ? (beach ? StageBeach.FloorY(waterY.Value) : waterY.Value + 2000f)
+            ? (stage is null
+                ? (beach ? StageBeach.FloorY(waterY.Value) : waterY.Value + 2000f)
+                : stage.SeabedFloorYFor(waterY.Value))
             : (float?)null;
         var shore = new StageBeach(terrain, bounds, waterY ?? 600, stage?.BeachExtension ?? 0, stage?.BeachAngle ?? 0);
+        prepared.WaterBounds = beach ? bounds + new Vector4(-1, -1, 1, 1) * shore.Width : bounds;
+        prepared.WaterDepthBase = beach && waterY.HasValue && seabedFloor.HasValue
+            ? MathF.Max(0f, seabedFloor.Value - waterY.Value)
+            : 0f;
         var hasLake = false;
 
-        if (beach)
+        if (buildBase && beach)
         {
             PositionColorVertex Land(Vector3 p) => new(p, paint == null ? color : color with { A = paint.PaintAlpha(p) });
 
@@ -220,7 +341,7 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
                     hasLake = true;
             }
         }
-        else if (!prepared.OceanOnly)
+        else if (buildBase && hasFlatGround)
 
             foreach (var (a, b, c, d) in terrain.Quads(bounds, paint))
             {
@@ -247,7 +368,7 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
 
         prepared.LandTriangles = data.Count / 3;
 
-        if (beach)
+        if (buildBase && beach)
         {
             var shores = stage!.IslandCount > 1
                 ? Enumerable.Range(0, stage.IslandCount).Select(i => new StageBeach(
@@ -286,7 +407,7 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
                 data.Add(vd);
             }
         }
-        else if (bounds != default && waterY is { } sea)
+        else if (buildBase && bounds != default && waterY is { } sea)
         {
             void Edge(Vector3 start, Vector3 end)
             {
@@ -396,6 +517,8 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
 
     public void Render(ICommandBuffer cb, Camera camera, Lighting? lighting)
     {
+        var visible = IsVisible(camera);
+
         if (_transparentWater)
         {
             RenderOpaqueTerrain(cb, camera, lighting);
@@ -403,11 +526,18 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
             return;
         }
 
+        var buffer = _vertexBuffer;
+        var landTriangles = _landTriangles;
+        var triangleCount = _triangleCount;
+        var seaTriangles = _seaTriangles;
+        var seabedTriangles = _seabedTriangles;
         var p = Effects.GroundParameters;
 
         cb.SetPipeline(Sculpted || _waterY.HasValue ? Effects.TerrainPipeline : Effects.GroundPipeline);
-        cb.SetVertexBuffer(0, _vertexBuffer, PositionColorVertex.Stride);
+        cb.SetVertexBuffer(0, buffer, PositionColorVertex.Stride);
         p.WaterAlpha.SetValue(cb, 1f);
+        p.BorderBounds.SetValue(cb, BorderBoundsValue);
+        p.WaterDepthBase.SetValue(cb, WaterDepthBase);
 
         p.WorldView.SetValue(cb, camera.ViewMatrix);
         p.WorldViewProj.SetValue(cb, camera.ViewMatrix * camera.ProjectionMatrix);
@@ -418,8 +548,8 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
         var ortho = camera is OrthoCamera ? 1f : 0f;
         var region = Regions?[0] ?? LandBounds;
         p.LandBounds.SetValue(cb, region);
-        int soilStyle = _paint != null ? -4 : Sculpted ? 1 : 0;
-        if (_paint != null || _beach || _seabedTriangles > 0)
+        var soilStyle = SoilStyle;
+        if (_paint != null || _beach || seabedTriangles > 0)
             p.SandColor.SetValue(cb, (_stage?.SandColor ?? StageLoader.DefaultSandColor).Snap(World.Snap));
         p.TerrainStyle.SetValue(cb, soilStyle, _waterY ?? 1000000, 0, ortho);
 
@@ -431,22 +561,22 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
 
         if (_waterY is { } water)
         {
-            if (_beach)
+            if (_beach && visible)
             {
                 p.LandBounds.SetValue(cb, Vector4.Zero);
                 p.TerrainStyle.SetValue(cb, -2, water, Sculpted ? 1 : 0, ortho);
             }
 
-            if (_triangleCount > _landTriangles)
-                cb.Draw(startVertex: _landTriangles * 3, primitiveCount: _triangleCount - _landTriangles);
+            if (_beach && visible && triangleCount > landTriangles)
+                cb.Draw(startVertex: landTriangles * 3, primitiveCount: triangleCount - landTriangles);
 
-            if (_seabedTriangles > 0)
+            if (seabedTriangles > 0 && camera.Position.Y >= water)
             {
                 p.LandBounds.SetValue(cb, Vector4.Zero);
-                p.TerrainStyle.SetValue(cb, -2, water, 0, ortho);
+                p.TerrainStyle.SetValue(cb, -6, water, 0, ortho);
                 cb.Draw(
-                    startVertex: (_triangleCount + _seaTriangles) * 3,
-                    primitiveCount: _seabedTriangles
+                    startVertex: (triangleCount + seaTriangles) * 3,
+                    primitiveCount: seabedTriangles
                 );
             }
 
@@ -454,23 +584,23 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
             p.ShallowWater.SetValue(cb, (_stage?.ShallowWater ?? StageLoader.DefaultShallowWater).Snap(World.Snap));
             p.DeepWater.SetValue(cb, (_stage?.DeepWater ?? StageLoader.DefaultDeepWater).Snap(World.Snap));
 
-            if (_beach)
+            if (visible && (_beach || _hasLake) && triangleCount > 0)
             {
+                p.LandBounds.SetValue(cb, _beach ? Vector4.Zero : region);
                 p.TerrainStyle.SetValue(cb, 2, water, time, ortho);
-                cb.Draw(startVertex: _landTriangles * 3, primitiveCount: _triangleCount - _landTriangles);
+                if (_beach && _hasLake)
+                    cb.Draw(startVertex: 0, primitiveCount: triangleCount);
+                else if (_beach)
+                    cb.Draw(startVertex: landTriangles * 3, primitiveCount: triangleCount - landTriangles);
+                else
+                    cb.Draw(startVertex: 0, primitiveCount: landTriangles);
             }
 
-            if (_hasLake)
+            if (seaTriangles > 0)
             {
-                p.TerrainStyle.SetValue(cb, 2, water, time, ortho);
-                cb.Draw(startVertex: 0, primitiveCount: _landTriangles);
-            }
-
-            if (_seaTriangles > 0)
-            {
-                p.LandBounds.SetValue(cb, region);
+                p.LandBounds.SetValue(cb, WaterBounds);
                 p.TerrainStyle.SetValue(cb, OceanOnly ? 4 : 3, water, time, ortho);
-                cb.Draw(startVertex: _triangleCount * 3, primitiveCount: _seaTriangles);
+                cb.Draw(startVertex: triangleCount * 3, primitiveCount: seaTriangles);
             }
 
             if (_beach)
@@ -481,17 +611,24 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
         }
 
         // Flat land covers distant water without writing depth over coplanar roads.
-        if (_landTriangles > 0)
-            cb.Draw(startVertex: 0, primitiveCount: _landTriangles);
+        if (landTriangles > 0 && visible)
+            cb.Draw(startVertex: 0, primitiveCount: landTriangles);
         foreach (var island in _additional)
-            island.Render(cb, camera, lighting);
+            if (island.IsVisible(camera))
+                island.Render(cb, camera, lighting);
     }
 
     private void RenderOpaqueTerrain(ICommandBuffer cb, Camera camera, Lighting? lighting)
     {
+        var visible = IsVisible(camera);
+        var buffer = _vertexBuffer;
+        var landTriangles = _landTriangles;
+        var triangleCount = _triangleCount;
+        var seaTriangles = _seaTriangles;
+        var seabedTriangles = _seabedTriangles;
         var p = Effects.GroundParameters;
         cb.SetPipeline(Effects.TerrainPipeline);
-        cb.SetVertexBuffer(0, _vertexBuffer, PositionColorVertex.Stride);
+        cb.SetVertexBuffer(0, buffer, PositionColorVertex.Stride);
         p.WorldView.SetValue(cb, camera.ViewMatrix);
         p.WorldViewProj.SetValue(cb, camera.ViewMatrix * camera.ProjectionMatrix);
         p.FogColor.SetValue(cb, World.Fog.Snap(World.Snap));
@@ -499,32 +636,33 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
         p.FogLogDensity.SetValue(cb, World.FogLogDensity);
         p.Tint.SetValue(cb, World.GroundPulseTint);
         p.WaterAlpha.SetValue(cb, 1f);
+        p.BorderBounds.SetValue(cb, BorderBoundsValue);
         var ortho = camera is OrthoCamera ? 1f : 0f;
         var region = Regions?[0] ?? LandBounds;
         p.LandBounds.SetValue(cb, region);
-        int soilStyle = _paint != null ? -4 : Sculpted ? 1 : 0;
-        if (_paint != null || _beach || _seabedTriangles > 0)
+        var soilStyle = SoilStyle;
+        if (_paint != null || _beach || seabedTriangles > 0)
             p.SandColor.SetValue(cb, (_stage?.SandColor ?? StageLoader.DefaultSandColor).Snap(World.Snap));
         p.DepthBias.SetValue(cb, 0.00005f);
         lighting?.SetShadowMapParameters(cb, Effects.GroundShadowMapParameters);
 
         if (_waterY is { } water)
         {
-            if (_beach)
+            if (_beach && visible)
             {
                 p.LandBounds.SetValue(cb, Vector4.Zero);
                 p.TerrainStyle.SetValue(cb, -2, water, Sculpted ? 1 : 0, ortho);
-                if (_triangleCount > _landTriangles)
-                    cb.Draw(startVertex: _landTriangles * 3, primitiveCount: _triangleCount - _landTriangles);
+                if (triangleCount > landTriangles)
+                    cb.Draw(startVertex: landTriangles * 3, primitiveCount: triangleCount - landTriangles);
             }
 
-            if (_seabedTriangles > 0)
+            if (seabedTriangles > 0)
             {
                 p.LandBounds.SetValue(cb, Vector4.Zero);
-                p.TerrainStyle.SetValue(cb, -2, water, 0, ortho);
+                p.TerrainStyle.SetValue(cb, -6, water, 0, ortho);
                 cb.Draw(
-                    startVertex: (_triangleCount + _seaTriangles) * 3,
-                    primitiveCount: _seabedTriangles
+                    startVertex: (triangleCount + seaTriangles) * 3,
+                    primitiveCount: seabedTriangles
                 );
             }
 
@@ -532,10 +670,11 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
             p.TerrainStyle.SetValue(cb, soilStyle, water, 0, ortho);
         }
 
-        if (_landTriangles > 0)
-            cb.Draw(startVertex: 0, primitiveCount: _landTriangles);
+        if (landTriangles > 0 && visible)
+            cb.Draw(startVertex: 0, primitiveCount: landTriangles);
         foreach (var island in _additional)
-            island.Render(cb, camera, lighting);
+            if (island.IsVisible(camera))
+                island.Render(cb, camera, lighting);
     }
 
     private void RenderWater(ICommandBuffer cb, Camera camera, Lighting? lighting)
@@ -543,9 +682,15 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
         if (_waterY is not { } water || !_transparentWater)
             return;
 
+        var visible = IsVisible(camera);
+        var buffer = _vertexBuffer;
+        var landTriangles = _landTriangles;
+        var triangleCount = _triangleCount;
+        var seaTriangles = _seaTriangles;
+        var seabedTriangles = _seabedTriangles;
         var p = Effects.GroundParameters;
         cb.SetPipeline(Effects.TransparentTerrainPipeline);
-        cb.SetVertexBuffer(0, _vertexBuffer, PositionColorVertex.Stride);
+        cb.SetVertexBuffer(0, buffer, PositionColorVertex.Stride);
         p.WorldView.SetValue(cb, camera.ViewMatrix);
         p.WorldViewProj.SetValue(cb, camera.ViewMatrix * camera.ProjectionMatrix);
         p.FogColor.SetValue(cb, World.Fog.Snap(World.Snap));
@@ -555,35 +700,36 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
         p.WaterAlpha.SetValue(cb, WaterAlphaValue());
         var ortho = camera is OrthoCamera ? 1f : 0f;
         var region = Regions?[0] ?? LandBounds;
+        p.BorderBounds.SetValue(cb, BorderBoundsValue);
+        p.WaterDepthBase.SetValue(cb, WaterDepthBase);
         p.DepthBias.SetValue(cb, 0.00005f);
         lighting?.SetShadowMapParameters(cb, Effects.GroundShadowMapParameters);
         float time = (System.Environment.TickCount64 % 62832) / 1000f;
         p.ShallowWater.SetValue(cb, (_stage?.ShallowWater ?? StageLoader.DefaultShallowWater).Snap(World.Snap));
         p.DeepWater.SetValue(cb, (_stage?.DeepWater ?? StageLoader.DefaultDeepWater).Snap(World.Snap));
 
-        if (_beach && _triangleCount > _landTriangles)
-        {
-            p.LandBounds.SetValue(cb, Vector4.Zero);
-            p.TerrainStyle.SetValue(cb, 2, water, time, ortho);
-            cb.Draw(startVertex: _landTriangles * 3, primitiveCount: _triangleCount - _landTriangles);
-        }
-
-        if (_hasLake)
+        if (visible && (_beach || _hasLake) && triangleCount > 0)
         {
             p.LandBounds.SetValue(cb, _beach ? Vector4.Zero : region);
             p.TerrainStyle.SetValue(cb, 2, water, time, ortho);
-            cb.Draw(startVertex: 0, primitiveCount: _landTriangles);
+            if (_beach && _hasLake)
+                cb.Draw(startVertex: 0, primitiveCount: triangleCount);
+            else if (_beach)
+                cb.Draw(startVertex: landTriangles * 3, primitiveCount: triangleCount - landTriangles);
+            else
+                cb.Draw(startVertex: 0, primitiveCount: landTriangles);
         }
 
-        if (_seaTriangles > 0)
+        if (seaTriangles > 0)
         {
-            p.LandBounds.SetValue(cb, region);
+            p.LandBounds.SetValue(cb, WaterBounds);
             p.TerrainStyle.SetValue(cb, OceanOnly ? 4 : 3, water, time, ortho);
-            cb.Draw(startVertex: _triangleCount * 3, primitiveCount: _seaTriangles);
+            cb.Draw(startVertex: triangleCount * 3, primitiveCount: seaTriangles);
         }
 
         foreach (var island in _additional)
-            island.RenderWater(cb, camera, lighting);
+            if (island.IsVisible(camera))
+                island.RenderWater(cb, camera, lighting);
     }
 
     private void ReleaseUnmanagedResources()

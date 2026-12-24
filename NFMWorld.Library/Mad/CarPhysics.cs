@@ -2991,10 +2991,7 @@ public partial class CarPhysics
 
         if (!Wasted)
         {
-            var submerged = land.WaterY is { } water
-                            && conto.Y + car.MaxRadius >= water
-                            && StageTerrain.Submerged(car.Position, car.Rotation, car.BodyMin, car.BodyMax, water)
-                            && land.TerrainSurfaceY((float)car.Position.X, (float)car.Position.Z) >= water;
+            var submerged = car.IsDrowningSubmerged(land);
             var grace = land.WaterGraceSeconds ?? StageLoader.DefaultWaterGraceSeconds;
             var graceTicks = Math.Max(0, (int)MathF.Ceiling(grace * Physics.TargetTps));
 
