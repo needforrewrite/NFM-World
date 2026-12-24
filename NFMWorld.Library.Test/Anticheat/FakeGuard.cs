@@ -34,23 +34,27 @@ public sealed class FakeGuard(string buildId = "v0.0.0-1", byte seed = 1, byte r
         => HKDF.DeriveKey(HashAlgorithmName.SHA256, _buildKey, 32, salt.ToArray(), Encoding.UTF8.GetBytes($"nfmw/{purpose}/v1"));
 
     // nonce || ChaCha20-Poly1305 ciphertext || tag
-    public byte[] SealReplay(ReadOnlySpan<byte> plain)
+    public byte[] SealReplay(ReadOnlySpan<byte> plain) => Seal("nfmw/replay/v1", plain);
+
+    public byte[]? OpenReplay(ReadOnlySpan<byte> data) => Open("nfmw/replay/v1", data);
+
+    private byte[] Seal(string info, ReadOnlySpan<byte> plain)
     {
         var output = new byte[12 + plain.Length + 16];
         RandomNumberGenerator.Fill(output.AsSpan(0, 12));
-        using var cipher = ReplayCipher();
+        using var cipher = Cipher(info);
         cipher.Encrypt(output.AsSpan(0, 12), plain, output.AsSpan(12, plain.Length), output.AsSpan(12 + plain.Length));
 
         return output;
     }
 
-    public byte[]? OpenReplay(ReadOnlySpan<byte> data)
+    private byte[]? Open(string info, ReadOnlySpan<byte> data)
     {
         if (data.Length < 28)
             return null;
 
         var plain = new byte[data.Length - 28];
-        using var cipher = ReplayCipher();
+        using var cipher = Cipher(info);
 
         try
         {
@@ -64,6 +68,10 @@ public sealed class FakeGuard(string buildId = "v0.0.0-1", byte seed = 1, byte r
         }
     }
 
-    private ChaCha20Poly1305 ReplayCipher()
-        => new(HKDF.DeriveKey(HashAlgorithmName.SHA256, _replayKey, 32, info: "nfmw/replay/v1"u8.ToArray()));
+    public byte[] SealAsset(ReadOnlySpan<byte> plain) => Seal("nfmw/asset/v1", plain);
+
+    public byte[]? OpenAsset(ReadOnlySpan<byte> data) => Open("nfmw/asset/v1", data);
+
+    private ChaCha20Poly1305 Cipher(string info)
+        => new(HKDF.DeriveKey(HashAlgorithmName.SHA256, _replayKey, 32, info: Encoding.UTF8.GetBytes(info)));
 }

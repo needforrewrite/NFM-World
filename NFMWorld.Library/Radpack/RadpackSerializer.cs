@@ -33,6 +33,14 @@ public static class RadpackSerializer
 
     public static RadpackAsset Deserialize(ReadOnlySpan<byte> data, int maxCompressedBytes, int maxDecompressedBytes)
     {
+        if (RadpackCipher.IsEncrypted(data))
+        {
+            if (data.Length - RadpackCipher.Overhead > maxCompressedBytes)
+                throw new InvalidDataException($"Radpack exceeds {maxCompressedBytes} compressed bytes");
+
+            data = RadpackCipher.Open(data);
+        }
+
         if (data.Length > maxCompressedBytes)
             throw new InvalidDataException($"Radpack exceeds {maxCompressedBytes} compressed bytes");
 

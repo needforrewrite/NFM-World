@@ -114,6 +114,19 @@
         <NativeFileReference Include="$(WebGpuShimDir)wgpu_native.a" />
     </ItemGroup>
 
+    <!-- The anti-cheat module of a stable release, which opens encrypted assets. -->
+    <PropertyGroup Condition="'$(NfmwGuardArchive)' != ''">
+        <EmccExtraLDFlags>$(EmccExtraLDFlags)
+            -Wl,--export=nfmw_guard_init -Wl,--export=nfmw_guard_build_id -Wl,--export=nfmw_guard_flags
+            -Wl,--export=nfmw_guard_memory_key -Wl,--export=nfmw_guard_prove -Wl,--export=nfmw_guard_derive_key
+            -Wl,--export=nfmw_guard_seal -Wl,--export=nfmw_guard_open -Wl,--export=nfmw_guard_open_asset
+            -Wl,--export=nfmw_guard_web_manifest
+        </EmccExtraLDFlags>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(NfmwGuardArchive)' != ''">
+        <NativeFileReference Include="$(NfmwGuardArchive)" />
+    </ItemGroup>
+
     <!-- Built from here rather than through their ProjectReferences, as in NFMWorld.Browser: MSBuild
          strips the RID from every reference, and their build targets are keyed on it. -->
     <Target Name="BuildNativeArchives"

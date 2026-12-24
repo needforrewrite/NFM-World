@@ -25,6 +25,7 @@ public class ArchiveAppFactory : WebApplicationFactory<Program>
     /// </summary>
     public string GamePreviewUrl { get; set; } = "";
     public bool IndexStockAssets { get; set; }
+    public bool EncryptAssets { get; set; }
 
     /// <summary>Set to make this Archive verify its clients.</summary>
     public IServerAnticheat? Guard { get; set; }
@@ -109,6 +110,7 @@ public class ArchiveAppFactory : WebApplicationFactory<Program>
         builder.UseSetting("Archive:StorageRoot", Path.Combine(_root, "storage"));
         builder.UseSetting("Archive:GamePreviewUrl", GamePreviewUrl);
         builder.UseSetting("Archive:IndexStockAssets", IndexStockAssets.ToString());
+        builder.UseSetting("Archive:EncryptAssets", EncryptAssets.ToString());
         builder.UseSetting("Archive:DiscordWebhookUrl", DiscordWebhookUrl);
         builder.UseSetting("Archive:DiscordTimeTrialWebhookUrl", DiscordTimeTrialWebhookUrl);
         builder.UseSetting("Archive:PublicSiteUrl", "https://archive.test");

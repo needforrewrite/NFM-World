@@ -90,15 +90,17 @@ public sealed partial class AccountManager
 
         response.EnsureSuccessStatusCode();
 
-        if (response.Content.Headers.ContentLength is { } size && size != asset.SizeBytes)
+        if (response.Content.Headers.ContentLength is { } size
+            && size != asset.SizeBytes
+            && size != asset.SizeBytes + RadpackCipher.Overhead)
             throw new InvalidDataException("The upload changed. Browse your uploads again to refresh the list.");
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        var bytes = new byte[(int)asset.SizeBytes];
-        await stream.ReadExactlyAsync(bytes, ct);
-        var extra = new byte[1];
+        var buffer = new byte[(int)asset.SizeBytes + RadpackCipher.Overhead + 1];
+        var read = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct);
+        var bytes = RadpackCipher.Plain(buffer[..read]);
 
-        if (await stream.ReadAsync(extra, ct) != 0
+        if (bytes.Length != asset.SizeBytes
             || !string.Equals(
                 Convert.ToHexStringLower(SHA256.HashData(bytes)),
                 asset.ContentHash,

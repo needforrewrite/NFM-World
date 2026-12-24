@@ -234,6 +234,7 @@
             -Wl,--export=nfmw_guard_init -Wl,--export=nfmw_guard_build_id -Wl,--export=nfmw_guard_flags
             -Wl,--export=nfmw_guard_memory_key -Wl,--export=nfmw_guard_prove -Wl,--export=nfmw_guard_derive_key
             -Wl,--export=nfmw_guard_seal -Wl,--export=nfmw_guard_open -Wl,--export=nfmw_guard_web_manifest
+            -Wl,--export=nfmw_guard_open_asset
         </EmccExtraLDFlags>
     </PropertyGroup>
     <ItemGroup Condition="'$(NfmwGuardArchive)' != ''">

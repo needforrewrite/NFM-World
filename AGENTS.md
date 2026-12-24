@@ -1358,6 +1358,12 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   until they reconnect.
 - **Sessions** are opaque tokens stored as `selector.SHA256(secret)`; the plaintext is only in the response and the
   client. A security stamp on the user revokes every session at once.
+- **Encrypted radpacks.** `RadpackCipher` (`RAE`, version byte, sealed radpack; the body is deflated before sealing)
+  is what the archive stores and serves when `Archive__EncryptAssets=true` (off by default). The content hash stays the
+  plain radpack's, so hash a download only after `RadpackCipher.Plain`; `RadpackSerializer.Deserialize` opens sealed
+  input itself. The key is in the guard module (derived from the replay key), so only stable releases and stable server
+  images read them: dev, source and pre-guard builds cannot, and turning the setting on seals existing uploads for good
+  (`AssetEncryptionMigration`). Legacy `.rad` uploads, stock packages, avatars and recordings are not sealed.
 - **Content-addressed storage.** Every upload is stored under its own SHA-256 (`FileStorage`), so a re-upload of the
   same bytes resolves to the same path — never delete a rejected upload without checking no row still references the
   hash.

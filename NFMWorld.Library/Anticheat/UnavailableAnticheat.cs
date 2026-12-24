@@ -16,6 +16,8 @@ public sealed class UnavailableAnticheat(string reason = UnavailableAnticheat.No
     public byte[] DeriveKey(string purpose, ReadOnlySpan<byte> salt) => throw new InvalidOperationException(reason);
     public byte[] SealReplay(ReadOnlySpan<byte> plain) => throw new InvalidOperationException(reason);
     public byte[]? OpenReplay(ReadOnlySpan<byte> data) => null;
+    public byte[] SealAsset(ReadOnlySpan<byte> plain) => throw new InvalidOperationException(reason);
+    public byte[]? OpenAsset(ReadOnlySpan<byte> data) => null;
 
     public bool Verify(string buildId, string purpose, ReadOnlySpan<byte> message, ReadOnlySpan<byte> proof) => false;
 }

@@ -7,6 +7,7 @@ RUN dotnet publish NFMWorld.Archive/NFMWorld.Archive.csproj -c Release -o /app -
 RUN if [ "$NFMW_OFFICIAL" = true ]; then cp server-guard/libnfmw_server_guard.so /app/; fi
 # Uploads and time trials are validated out of process; publish it beside the app.
 RUN dotnet publish NFMWorld.Archive.Validator/NFMWorld.Archive.Validator.csproj -c Release -o /validator
+RUN if [ "$NFMW_OFFICIAL" = true ]; then cp server-guard/libnfmw_server_guard.so /validator/; fi
 
 FROM debian:trixie-slim AS thumbnail-browser
 RUN apt-get update && apt-get install -y --no-install-recommends chromium ca-certificates && rm -rf /var/lib/apt/lists/*

@@ -17,7 +17,7 @@ internal static class ArchiveReviewTestDrive
     internal static async Task OpenAsync(AssetForReview asset, Action returnToQueue, CancellationToken ct)
     {
         using var loading = LoadingWork.Begin("Preparing the test drive…");
-        var bytes = await GameSparker.AccountManager.DownloadAssetReviewAsync(asset, ct);
+        var bytes = RadpackCipher.Plain(await GameSparker.AccountManager.DownloadAssetReviewAsync(asset, ct));
         var reference = $"review/{asset.ContentHash}";
         var content = await Task.Run<(StageLoader? Stage, Rad3d? Car)
                       >(() =>

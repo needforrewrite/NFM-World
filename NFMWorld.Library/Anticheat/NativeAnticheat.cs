@@ -103,6 +103,18 @@ internal sealed unsafe partial class NativeAnticheat : IAnticheat
             return nfmw_guard_open(d, data.Length, o, output.Length) == output.Length ? output : null;
     }
 
+    public byte[]? OpenAsset(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < ReplaySeal.Overhead)
+            return null;
+
+        var output = new byte[data.Length - ReplaySeal.Overhead];
+
+        fixed (byte* d = data)
+        fixed (byte* o = output)
+            return nfmw_guard_open_asset(d, data.Length, o, output.Length) == output.Length ? output : null;
+    }
+
     /// <summary>Hands the page's file hashes to the guard, which compares them with the signed list. Browser only.</summary>
     public static void CheckWebFiles(byte[] manifest, string hashes)
     {
@@ -142,6 +154,9 @@ internal sealed unsafe partial class NativeAnticheat : IAnticheat
 
     [LibraryImport(NativeGuardLibrary.Client)]
     private static partial int nfmw_guard_open(byte* data, int length, byte* output, int capacity);
+
+    [LibraryImport(NativeGuardLibrary.Client)]
+    private static partial int nfmw_guard_open_asset(byte* data, int length, byte* output, int capacity);
 }
 
 /// <summary>Sizes of a sealed replay: a 12-byte nonce in front and a 16-byte tag behind the ciphertext.</summary>
