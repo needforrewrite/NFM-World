@@ -17,11 +17,13 @@ float FogDistance;
 // pulsegrnd()'s current multiplier; the ground vertices are baked once.
 float3 Tint;
 float4 LandBounds;
+float4 BorderBounds;
 float4 TerrainStyle; // mode, water Y, time, orthographic
 float3 ShallowWater;
 float3 DeepWater;
 float3 SandColor;
 float WaterAlpha;
+float WaterDepthBase;
 // log2 of the normalized fog density (see VS_ApplyFog)
 float FogLogDensity;
 
@@ -42,18 +44,21 @@ VertexShaderOutput VertexShaderFunction(
         Position.y = TerrainStyle.y;
     float4 projected = Position;
     // Keep the visual soil just below flush road faces without moving collision.
-    bool offsetSoil = TerrainStyle.x == 1 || TerrainStyle.x == -4 || (TerrainStyle.x == -2 && TerrainStyle.z > 0);
+    bool offsetSoil = TerrainStyle.x == 0 || TerrainStyle.x == 1 || TerrainStyle.x == -4 || TerrainStyle.x == -8 || (TerrainStyle.x == -2 && TerrainStyle.z > 0);
     if (offsetSoil)
         projected.y += 2;
     output.Position = mul(projected, WorldViewProj);
     if (TerrainStyle.x == -3)
         output.Position.z -= 0.000001 * output.Position.w;
     if (offsetSoil)
-        output.Position.z += TerrainStyle.w > 0 ? 0.000001 : 0.14 + 0.000001 * output.Position.w;
+    {
+        float soilDepthBias = TerrainStyle.x == -8 ? 0.24 : 0.14;
+        output.Position.z += TerrainStyle.w > 0 ? 0.000001 : soilDepthBias + 0.000001 * output.Position.w;
+    }
 
     float3 color = Color.rgb;
     float3 viewPos = mul(Position, WorldView).xyz;
-    float viewChannel = (TerrainStyle.x <= -2 || TerrainStyle.x == 5) ? Color.a : depth;
+    float viewChannel = ((TerrainStyle.x <= -2 && TerrainStyle.x != -8) || TerrainStyle.x == 5) ? Color.a : depth;
     output.ViewPos = float4(viewPos, viewChannel);
     // VS_ApplyFog(color, viewPos, FogColor, FogDistance, FogLogDensity);
     VS_ColorCorrect(color);
@@ -96,7 +101,7 @@ float3 BeachColor(float2 pos, float weight, float3 grass)
     float inset = step(nearest, 0.33 + shade * 0.12);
     float edge = 0.29 + nearest * 0.36 - shade * 0.18 - inset * 0.06;
     float3 sand = SandColor * Tint * (0.93 + 0.1 * shade + 0.04 * inset);
-    if (TerrainStyle.x == -3 || TerrainStyle.x == -5) clip(edge - weight);
+    if (TerrainStyle.x == -5) clip(edge - weight);
     return lerp(grass, sand, step(edge, weight));
 }
 
@@ -116,12 +121,11 @@ float4 PixelShaderFunction(VertexShaderOutput input) : SV_TARGET
 {
     float3 diffuse = input.Color.xyz;
     float3 pos = input.WorldPos.xyz;
-    float3 normal = normalize(cross(ddx(pos), ddy(pos)));
-    float footprint = length(fwidth(pos.xz));
     if (LandBounds.x < LandBounds.z && TerrainStyle.x != 3)
         clip(min(pos.xz - LandBounds.xy, LandBounds.zw - pos.xz) + 0.01);
     if (TerrainStyle.x == 5)
     {
+        float footprint = length(fwidth(pos.xz));
         float foamTime = TerrainStyle.z;
         float2 foamUv = pos.xz / 900;
         float2 foamDrift = float2(cos(foamTime * 0.2), sin(foamTime * 0.2));
@@ -143,8 +147,9 @@ float4 PixelShaderFunction(VertexShaderOutput input) : SV_TARGET
     }
     else if (TerrainStyle.x >= 2)
     {
+        float footprint = length(fwidth(pos.xz));
         float2 coast = max(max(LandBounds.xy - pos.xz, pos.xz - LandBounds.zw), 0);
-        float depth = TerrainStyle.x == 4 ? 1000 : TerrainStyle.x == 3 ? length(coast) * 0.18 : input.ViewPos.w;
+        float depth = TerrainStyle.x == 4 ? 1000 : TerrainStyle.x == 3 ? length(coast) * 0.18 + WaterDepthBase : input.ViewPos.w;
         clip(depth - 0.01);
         float t = TerrainStyle.z;
         float2 uv = pos.xz / 900;
@@ -159,19 +164,31 @@ float4 PixelShaderFunction(VertexShaderOutput input) : SV_TARGET
         diffuse += (step(0.28, wave) - step(wave, -0.28)) * 0.035;
 
         float surge = sin(t * 1.8 + swell * 4);
-        float shore = depth - 12 * surge - 28 * wave;
+        float2 borderCoast = max(max(BorderBounds.xy - pos.xz, pos.xz - BorderBounds.zw), 0);
+        float borderDepth = BorderBounds.x < BorderBounds.z ? length(borderCoast) * 0.18 : 100000;
+        float shore = (TerrainStyle.x == 3 ? borderDepth : depth) - 12 * surge - 28 * wave;
         float wash = step(shore, 30);
         float crest = step(abs(shore - 64 - surge * 9), 9);
         float foam = max(wash, crest * step(0.42, ripple) * detail);
+        if (BorderBounds.x < BorderBounds.z && TerrainStyle.x == 2 && borderCoast.x + borderCoast.y > 0.001)
+        {
+            float borderShore = borderDepth - 12 * surge - 28 * wave;
+            float borderWash = step(borderShore, 30);
+            float borderCrest = step(abs(borderShore - 64 - surge * 9), 9);
+            foam = max(foam, max(borderWash, borderCrest * step(0.42, ripple) * detail));
+        }
         float highlights = step(0.82, ripple + 0.16 * wave) * detail;
         float3 whitewater = lerp(ShallowWater, float3(1, 1, 1), 0.84);
         diffuse = lerp(diffuse, whitewater, max(foam, highlights * 0.32));
     }
-    else if (TerrainStyle.x != 0)
+    else if (TerrainStyle.x != 0 && TerrainStyle.x != -8)
     {
-        if (TerrainStyle.x == -1 || TerrainStyle.x == -3 || TerrainStyle.x == -5)
+        float3 normal = normalize(cross(ddx(pos), ddy(pos)));
+        if (TerrainStyle.x == -1 || TerrainStyle.x == -5)
             clip(TerrainStyle.y - pos.y);
-        if (TerrainStyle.x <= -4)
+        if (TerrainStyle.x == -6)
+            diffuse = SandColor * Tint * (0.94 + 0.06 * WaterHash(floor(pos.xz / 820)));
+        else if (TerrainStyle.x <= -4)
         {
             float paint = (input.ViewPos.w * 255 - 128) / 127;
             float bank = step(TerrainStyle.y - pos.y, 100) * 0.8 * saturate(1 + paint);

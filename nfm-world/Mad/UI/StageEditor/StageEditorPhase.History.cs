@@ -70,14 +70,41 @@ public partial class StageEditorPhase
         history.Redo.Clear();
     }
 
-    private sealed record WaterColorsSnapshot(Color3? Shallow, Color3? Deep, Color3? Sand, float? Grace, float? Transparency)
-        : EditorSnapshot;
+    private sealed record SnapIntensitySnapshot(int Red, int Green, int Blue) : EditorSnapshot;
+
+    private static SnapIntensitySnapshot CaptureSnapIntensity(StageEditorTab tab)
+        => new(tab.SnapA, tab.SnapB, tab.SnapC);
+
+    private void PushSnapIntensity(StageEditorTab tab)
+    {
+        var history = _editorHistories.GetValue(tab, static _ => new EditorHistory());
+        PushHistory(history.Undo, CaptureSnapIntensity(tab));
+        history.Redo.Clear();
+    }
+
+    private sealed record WaterColorsSnapshot(
+        Color3? Shallow,
+        Color3? Deep,
+        Color3? Sand,
+        float? Grace,
+        float? Transparency,
+        int? SeabedDepth,
+        int? DrownDepth
+    ) : EditorSnapshot;
 
     private static WaterColorsSnapshot CaptureWaterColors(StageEditorTab tab)
     {
         var land = tab.Stage!.StageLoader;
 
-        return new(land.ShallowWater, land.DeepWater, land.SandColor, land.WaterGraceSeconds, land.WaterTransparency);
+        return new(
+            land.ShallowWater,
+            land.DeepWater,
+            land.SandColor,
+            land.WaterGraceSeconds,
+            land.WaterTransparency,
+            land.SeabedDepth,
+            land.DrownDepth
+        );
     }
 
     private void PushWaterColors(StageEditorTab tab)
@@ -89,6 +116,7 @@ public partial class StageEditorPhase
 
     private static EditorSnapshot CaptureCurrent(StageEditorTab tab, EditorSnapshot snapshot) => snapshot switch
     {
+        SnapIntensitySnapshot => CaptureSnapIntensity(tab),
         WaterColorsSnapshot => CaptureWaterColors(tab),
         TerrainSnapshot => CaptureTerrain(tab),
         _ => CaptureEditorSnapshot(tab, snapshot is StartingGridSnapshot)
@@ -99,16 +127,29 @@ public partial class StageEditorPhase
         if (ActiveTab?.Stage == null)
             return;
 
+        if (state is SnapIntensitySnapshot snap)
+        {
+            ActiveTab.SnapA = snap.Red;
+            ActiveTab.SnapB = snap.Green;
+            ActiveTab.SnapC = snap.Blue;
+            StageEnvironmentChanged();
+
+            return;
+        }
+
         if (state is WaterColorsSnapshot colors)
         {
             var land = ActiveTab.Stage.StageLoader;
             var wasTransparent = land.WaterTransparency is > 0;
+            var oldSeabed = land.SeabedFloorY;
             land.ShallowWater = colors.Shallow;
             land.DeepWater = colors.Deep;
             land.SandColor = colors.Sand;
             land.WaterGraceSeconds = colors.Grace;
             land.WaterTransparency = colors.Transparency;
-            if (wasTransparent != (colors.Transparency is > 0))
+            land.SeabedDepth = colors.SeabedDepth;
+            land.DrownDepth = colors.DrownDepth;
+            if (wasTransparent != (colors.Transparency is > 0) || oldSeabed != land.SeabedFloorY)
                 StageGroundChanged();
             else
                 StagePropertyChanged();

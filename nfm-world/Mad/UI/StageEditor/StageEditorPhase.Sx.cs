@@ -37,6 +37,8 @@ public partial class StageEditorPhase
     private const float PartPreviewWidth = 96;
     private const float PartPreviewHeight = 54;
 
+    private readonly record struct PartKey(int Index, string FileName);
+
     private bool CommandMenuOpen
     {
         get
@@ -55,7 +57,6 @@ public partial class StageEditorPhase
 
     // Built once. Slots read the live editor fields; Touch() republishes them after an action.
     private readonly Signal<int> _uiRevision = new(0);
-    private readonly Signal<int> _previewRevision = new(0);
     private readonly Signal<(int X, int Y)> _cursorPosition = new((0, 0));
     private View? _viewportView;
     private long _lastInspectorEditAt;
@@ -2459,11 +2460,11 @@ public partial class StageEditorPhase
             ]
         );
 
-    private IReadOnlyList<(int Index, Rad3d Part)> FilteredParts()
+    private IReadOnlyList<PartKey> FilteredParts()
     {
         _ = _uiRevision.Value;
         var query = _partsSearch.Trim();
-        var result = new List<(int, Rad3d)>();
+        var result = new List<PartKey>();
 
         for (var i = 0; i < _availableParts.Count; i++)
         {
@@ -2486,17 +2487,20 @@ public partial class StageEditorPhase
             if (_partsCategory != 0 && category != _partsCategory)
                 continue;
 
-            result.Add((i, part));
+            result.Add(new PartKey(i, name));
         }
 
         return result;
     }
 
-    private Node PartButton((int Index, Rad3d Part) part)
+    private Node PartButton(PartKey key)
     {
-        var name = ShortName(part.Part.FileName, part.Part.Stats.Name);
+        if (_availableParts.GetValueOrDefault(key.FileName) is not { } part)
+            return Sx.View();
+
+        var name = ShortName(part.FileName, part.Stats.Name);
         var hovered = new Signal<bool>(false);
-        var active = () => { _ = _uiRevision.Value; return _pendingPlacementPartIndex == part.Index; };
+        var active = () => { _ = _uiRevision.Value; return _pendingPlacementPartIndex == key.Index; };
         var swapTarget = () =>
         {
             _ = _uiRevision.Value;
@@ -2504,13 +2508,14 @@ public partial class StageEditorPhase
             return _isSwapMode
                    && ActiveTab is { ActivePieceId: >= 0 } tab
                    && tab.ScenePieces.GetValueOrDefault(tab.ActivePieceId)?.Name
-                   == part.Part.FileName;
+                   == part.FileName;
         };
+        var previewReady = PartPreviewSignal(part.FileName);
         var preview = () =>
         {
-            _ = _previewRevision.Value;
+            _ = previewReady.Value;
 
-            return _partPreviews.TryGetValue(part.Part.FileName, out var stored) ? stored.Image : null;
+            return _partPreviews.TryGetValue(part.FileName, out var stored) ? stored.Image : null;
         };
 
         return Sx.View(
@@ -2542,16 +2547,16 @@ public partial class StageEditorPhase
 
                 if (_isSwapMode)
                 {
-                    SwapSelection(part.Part);
+                    SwapSelection(part);
 
                     return;
                 }
 
-                BeginPlacement(part.Part);
+                BeginPlacement(part);
             },
             children:
             [
-                new VisiblePartTileView(() => QueuePartPreview(part.Part.FileName, part.Part))
+                new VisiblePartTileView(() => QueuePartPreview(part.FileName, part))
                 {
                     Styles = Sx.Styles(
                         position: Position.Absolute,
@@ -2678,10 +2683,21 @@ public partial class StageEditorPhase
             {
                 var part = _availableParts.GetValueOrDefault(reference)!;
 
-                return PartButton((_availableParts.IndexOf(part), part));
+                return PartButton(new PartKey(_availableParts.IndexOf(part), part.FileName));
             },
             otherwise: () => RemotePartTile(asset, reference)
         );
+    }
+
+    private Signal<bool> PartPreviewSignal(string name)
+    {
+        if (!_partPreviewSignals.TryGetValue(name, out var ready))
+        {
+            ready = new Signal<bool>(_partPreviews.ContainsKey(name));
+            _partPreviewSignals[name] = ready;
+        }
+
+        return ready;
     }
 
     /// <summary>Starts preparation when the scrolled grid actually paints this tile.</summary>

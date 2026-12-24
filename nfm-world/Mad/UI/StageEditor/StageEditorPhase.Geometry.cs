@@ -22,6 +22,13 @@ public partial class StageEditorPhase
         if (ActiveTab?.Stage == null)
             return;
 
+        ActiveTab.Stage.StageLoader.wallDefs.Clear();
+
+        foreach (var wall in ActiveTab.StageWalls)
+            ActiveTab.Stage.StageLoader.wallDefs.Add(
+                new StageWall(wall.Direction, wall.Count, wall.Position, wall.Offset)
+            );
+
         // Get the wall mesh from GameSparker
         var wallPart = BackendGameSparker.GetStagePart("nfmm/thewall");
 
@@ -277,6 +284,25 @@ public partial class StageEditorPhase
         );
     }
 
+    private bool DeferPreviewThumbnails()
+        => EditorModalOpen()
+           || GameSparker.MessageWindow.IsOpen
+           || _isRightDragging
+           || _isLeftButtonDown
+           || _isRectSelecting
+           || _gizmoDragging != GizmoAxis.None
+           || _startingGridDrag is not null
+           || _islandDrag is not null
+           || _paintingTab is not null
+           || _pendingPlacementPartIndex >= 0
+           || _pendingSpecialPlacement != SpecialPlacementKind.None
+           || _moveForward
+           || _moveBackward
+           || _moveLeft
+           || _moveRight
+           || _moveUp
+           || _moveDown;
+
     private void ProcessOnePreviewThumbnail(NFMWorld.Graphics.ICommandBuffer cb)
     {
         if (_previewQueue.Count == 0)
@@ -295,7 +321,8 @@ public partial class StageEditorPhase
                 rad,
                 (int)(2 * PartPreviewWidth),
                 (int)(2 * PartPreviewHeight),
-                new Vector3(0.7f, -0.65f, 0.85f)
+                new Vector3(0.7f, -0.65f, 0.85f),
+                supersampling: 1
             );
 
             if (TheGraphics.G.WrapTexture(target.ColorTexture) is not { } image)
@@ -303,7 +330,8 @@ public partial class StageEditorPhase
 
             _partPreviews[name] = (target, image);
             target = null;
-            _previewRevision.Value++;
+            if (_partPreviewSignals.TryGetValue(name, out var ready))
+                ready.Value = true;
         }
         catch (Exception ex)
         {

@@ -112,6 +112,7 @@ public partial class StageEditorPhase
         var hovered = new Signal<bool>(false);
 
         return Sx.View(
+            name: () => $"Stage editor tab {label}",
             style: () =>
             {
                 _ = _uiRevision.Value;
@@ -674,6 +675,49 @@ public partial class StageEditorPhase
                     stage.StageLoader.SeaLevel = level;
                     StageGroundChanged();
                 }
+            ),
+            NumberField(
+                "Seabed depth",
+                () =>
+                {
+                    var land = tab.Stage?.StageLoader;
+
+                    return land is null ? StageLoader.DefaultSeabedDepth : land.SeabedDepth ?? land.EffectiveSeabedDepth;
+                },
+                v =>
+                {
+                    if (tab.Stage is not { } stage)
+                        return;
+                    var land = stage.StageLoader;
+                    int depth = Math.Clamp((int)v, 0, 100000);
+
+                    if ((land.SeabedDepth ?? land.EffectiveSeabedDepth) == depth)
+                        return;
+                    PushWaterColors(tab);
+                    land.SeabedDepth = depth;
+                    StageGroundChanged();
+                },
+                hint: "(below water)",
+                commitOnBlur: true
+            ),
+            NumberField(
+                "Drown depth",
+                () => tab.Stage?.StageLoader.DrownDepth ?? 0,
+                v =>
+                {
+                    if (tab.Stage is not { } stage)
+                        return;
+                    var land = stage.StageLoader;
+                    int depth = Math.Clamp((int)v, 0, 100000);
+
+                    if ((land.DrownDepth ?? 0) == depth)
+                        return;
+                    PushWaterColors(tab);
+                    land.DrownDepth = depth;
+                    StagePropertyChanged();
+                },
+                hint: "(0 = surface)",
+                commitOnBlur: true
             ),
             NumberField(
                 "Drown grace (s)",
@@ -1567,24 +1611,94 @@ public partial class StageEditorPhase
     }
 
     private Node SnapField(StageEditorTab tab, string label, int channel)
-        => PropertyRow(
-            label,
-            PropertyIntField(
-                () => channel switch { 0 => tab.SnapA, 1 => tab.SnapB, _ => tab.SnapC },
-                value =>
-                {
-                    switch (channel)
-                    {
-                        case 0: tab.SnapA = value; break;
-                        case 1: tab.SnapB = value; break;
-                        default: tab.SnapC = value; break;
-                    }
+    {
+        var sliderDragging = false;
+        var sliderCaptured = false;
 
-                    StageEnvironmentChanged();
-                }
-            ),
-            16
+        int Read()
+            => channel switch { 0 => tab.SnapA, 1 => tab.SnapB, _ => tab.SnapC };
+
+        void Write(int value, bool fromSlider)
+        {
+            if (Read() == value)
+            {
+                Touch();
+
+                return;
+            }
+
+            if (fromSlider)
+            {
+                if (!sliderDragging || !sliderCaptured)
+                    PushSnapIntensity(tab);
+                if (sliderDragging)
+                    sliderCaptured = true;
+            }
+            else
+            {
+                PushSnapIntensity(tab);
+            }
+
+            switch (channel)
+            {
+                case 0: tab.SnapA = value; break;
+                case 1: tab.SnapB = value; break;
+                default: tab.SnapC = value; break;
+            }
+
+            StageEnvironmentChanged();
+        }
+
+        var draft = new Signal<string?>(null);
+        TextInput? input = null;
+        input = NFMWorld.UI.Components.EditorControls.NumberField(
+            Observe(() => input is { IsFocused: true } && draft.Value is { } typed
+                ? typed
+                : Read().ToString(CultureInfo.InvariantCulture)),
+            text =>
+            {
+                draft.Value = text;
+
+                if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+                    Write(parsed, fromSlider: false);
+            },
+            width: 56
         );
+        input.Name = $"Snap intensity {label} value";
+        input.Unfocused += () => draft.Value = null;
+
+        return Sx.View(
+            name: () => $"Snap intensity {label}",
+            style: () => Sx.Styles(flexDirection: FlexDirection.Row, alignItems: Align.Center, gapColumn: 6, flexShrink: 0),
+            children:
+            [
+                EditorText(
+                    style: () => Sx.TextStyles(fontSize: 10, foregroundColor: new Color(255, 255, 255, 140)),
+                    layout: () => Sx.Styles(width: 16, flexShrink: 0),
+                    text: () => label
+                ),
+                Controls.Slider(
+                    Observe(() => (double)Read()),
+                    value =>
+                    {
+                        draft.Value = null;
+                        Write((int)Math.Round(value), fromSlider: true);
+                    },
+                    min: -100,
+                    max: 100,
+                    step: 1,
+                    compact: true,
+                    name: $"Snap intensity {label} slider",
+                    interactionChanged: dragging =>
+                    {
+                        sliderDragging = dragging;
+                        sliderCaptured = false;
+                    }
+                ),
+                input
+            ]
+        );
+    }
 
     /// <summary>Swatch, hex readout and one compact slider per channel.</summary>
     private Node ColorField(string label, Func<Color3> read, Action<Color3> write, Action? capture = null)
@@ -1759,7 +1873,7 @@ public partial class StageEditorPhase
     }
 
     /// <summary>Ground colour is baked into the ground quad's vertices.</summary>
-    private void StageGroundChanged()
+    private void StageGroundChanged(Vector4? dirty = null)
     {
         if (ActiveTab is { } tab)
             tab.HasUnsavedChanges = true;
@@ -1768,7 +1882,7 @@ public partial class StageEditorPhase
             renderer.SuppressSurfacePolys = true;
         ApplyTabWorldValuesToWorld();
         if (ActiveTab?.Stage?.StageLoader is not null)
-            QueueGroundRefresh();
+            QueueGroundRefresh(dirty);
         RecreatePolys(boundsOnly: true, rebuildFoam: false);
         Touch();
     }

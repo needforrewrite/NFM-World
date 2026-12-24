@@ -136,6 +136,23 @@ public class CarPhysicsRampTests
     }
 
     [TestMethod]
+    public void DrownDepthKeepsShallowUnderwaterCarsSafe()
+    {
+        var loader = StageLoader.FromLines(
+            "drown-depth",
+            ["scenery(ocean)", "sealevel(1000)", "drowndepth(1000)"]
+        );
+        var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/2000tornados.rad"), "2000tornados");
+        var car = new BackendCar(rad, 0, 0, 0, isClientPlayer: false);
+
+        car.Position = new Vector3d(0, 500, 0);
+        Assert.IsTrue(car.IsDrowningSubmerged(loader));
+        car.Position = new Vector3d(0, 0, 0);
+        Assert.IsTrue(car.IsSubmerged(loader));
+        Assert.IsFalse(car.IsDrowningSubmerged(loader));
+    }
+
+    [TestMethod]
     public void WaterDamageRegeneratesAfterLeavingWater()
     {
         var loader = StageLoader.FromLines("water-regen", ["sealevel(1000)"]);

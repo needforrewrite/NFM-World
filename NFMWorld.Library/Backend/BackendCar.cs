@@ -15,6 +15,28 @@ public partial class BackendCar : BackendGameObject
     [PluginVisible] public int GroundAt { get; }
     internal readonly f64Vector3 BodyMin, BodyMax;
     [PluginVisible] public int MaxRadius { get; }
+
+    public bool IsSubmerged(StageLoader land)
+    {
+        if (land.WaterY is not { } water)
+            return false;
+
+        return IsSubmergedAt(land, water);
+    }
+
+    public bool IsDrowningSubmerged(StageLoader land)
+    {
+        if (land.WaterY is not { } water)
+            return false;
+
+        return IsSubmergedAt(land, land.DrowningYFor(water));
+    }
+
+    private bool IsSubmergedAt(StageLoader land, fix64 level) =>
+        Position.Y + (fix64)MaxRadius >= level
+        && StageTerrain.Submerged(Position, Rotation, BodyMin, BodyMax, level)
+        && (fix64)land.TerrainSurfaceY((float)Position.X, (float)Position.Z) >= level;
+
     [PluginVisible] public f64Euler WheelAngle { get; set; }
     [PluginVisible] public f64Euler TurningWheelAngle { get; set; }
     [PluginVisible] public IReadOnlyList<Rad3dWheelDef> Wheels { get; }

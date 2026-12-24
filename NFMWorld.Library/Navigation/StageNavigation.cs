@@ -739,7 +739,7 @@ public sealed class StageNavigation
         fix64 y = land.OutsideIsland(x, z) ? land.OffshoreY(x, z, out _)
             : land.Terrain.Count > 0 ? land.Terrain.SurfaceYWithoutNormal(x, z)
             : World.Ground;
-        drowns = land.WaterY is { } water && y >= water;
+        drowns = land.WaterY is { } water && y >= land.DrowningYFor(water);
 
         return y;
     }

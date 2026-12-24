@@ -47,6 +47,8 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
 
     internal IReadOnlyList<MeshedGameObject> WheelObjects => _wheels;
 
+    private bool _underwater;
+
     public string FileName => Mesh.FileName;
 
     /// <summary>Re-reads <see cref="BackendCar.Cosmetics"/> after it was edited.</summary>
@@ -292,10 +294,12 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         var raining = World.WeatherEffects && stage?.StageLoader.RainEnabled == true
                       && IsWeatherSheltered?.Invoke((Vector3)Position)
                       != true;
-        var drowned = Car.CarPhysics.Drowned && !_fixing;
-        Flames.FireSuppressed = drowned;
+        _underwater = !_fixing && stage?.StageLoader is { } waterStage && Car.IsSubmerged(waterStage);
+        Flames.FireSuppressed = _underwater;
         Flames.GameTick(raining);
-        Bubbles.GameTick((Vector3)Position, Rotation, Car.Rad.MaxRadius, stage?.StageLoader.WaterY, drowned);
+        Bubbles.GameTick((Vector3)Position, Rotation, Car.Rad.MaxRadius, stage?.StageLoader.WaterY, _underwater);
+        if (!_underwater)
+            Bubbles.Reset();
         if (PreviewTrail && Car.Cosmetics.DustColor is not null)
             EmitPreviewDust();
         Dust.GameTick(stage);
@@ -384,11 +388,11 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
             if (_wreck?.ReplacesFlames != true)
             {
                 queue.AddImmediate(SortKey.Create(RenderBucket.Flames), Flames);
-                if (!Car.CarPhysics.Drowned && Flames.Smoke is { HasPuffs: true } smoke)
+                if (!_underwater && Flames.Smoke is { HasPuffs: true } smoke)
                     queue.AddImmediate(SortKey.Create(RenderBucket.WreckSmoke), smoke);
             }
 
-            if (Car.CarPhysics.Drowned && !_fixing && Bubbles.HasBubbles)
+            if (_underwater && Bubbles.HasBubbles)
                 queue.AddImmediate(SortKey.Create(RenderBucket.WreckSmoke), Bubbles);
             _trail?.Submit(queue);
             _wreck?.Submit(queue);
