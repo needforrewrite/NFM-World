@@ -39,6 +39,12 @@ float Random(float input)
     return frac(sin(input * 12.9898) * 43758.5453);
 }
 
+float VS_GroundDistance(float3 position, float4x4 world, float4 parameters2)
+{
+    // Measure the authored surface before decal and outline offsets.
+    return parameters2.y + parameters2.z * mul(float4(position, 1), world).y;
+}
+
 void VS_DecalOffset(
     inout float3 position,
     in float3 normal,
@@ -85,6 +91,31 @@ void VS_Snap(
     color += (color * (snapColor * 255.0 / 100.0));
     // clamp to 1.0
     color = min(color, float3(1.0, 1.0, 1.0));
+}
+
+// Two or three stop gradient over a model. `n` is the position in half-bounds from the centre
+// (+Z nose, +Y down, +X right); middle.a says there is a third stop, end.a is the FinishShape.
+float3 CosmeticGradient(float3 base, float4 middle, float4 end, float3 n)
+{
+    float shape = floor(end.a + 0.5);
+    if (shape == 0.0)
+        return base;
+
+    float t = 0.0;
+    if (shape == 1.0)
+        t = 0.5 - 0.5 * n.z;
+    else if (shape == 2.0)
+        t = 0.5 + 0.5 * n.x;
+    else if (shape == 3.0)
+        t = abs(n.x);
+    else if (shape == 4.0)
+        t = length(n.xz);
+    else if (shape == 5.0)
+        t = 0.5 + 0.5 * n.y;
+    t = saturate(t);
+
+    float3 mid = lerp((base + end.rgb) * 0.5, middle.rgb, middle.a);
+    return lerp(lerp(base, mid, saturate(t * 2.0)), end.rgb, saturate(t * 2.0 - 1.0));
 }
 
 // Returns the geometric diffuse factor in [0..1]. Returns 0 when the camera is
@@ -135,6 +166,8 @@ void VS_ApplyPolygonDiffuse(
 // pow(density, t) is exactly exp2(t * log2(density)), so folding the (uniform) log2 into the
 // constant leaves the result unchanged while replacing a per-pixel log2 + exp2 pair with a
 // single exp2.
+// OpenNFMM thresholds are FadeFrom, then every FadeFrom/2, capped at 16 steps; this is the
+// continuous equivalent (n = 2*d/FadeFrom - 1, clamped to [0, 16]).
 void VS_ApplyFog(
     inout float3 color,
     in float ViewLength,
@@ -143,8 +176,8 @@ void VS_ApplyFog(
     in float FogLogDensity
 )
 {
-
-	float f = exp2(max((ViewLength - FogDistance / 2.0) / FogDistance, 0.0) * FogLogDensity);
+	float steps = clamp((ViewLength - FogDistance * 0.5) / (FogDistance * 0.5), 0.0, 16.0);
+	float f = exp2(steps * FogLogDensity);
 
 	color = color * float3(f, f, f) + FogColor * float3(1.0 - f, 1.0 - f, 1.0 - f);
 }

@@ -14,6 +14,20 @@ public partial class StageEditorPhase
     }
 
     private readonly ConditionalWeakTable<StageEditorTab, EditorHistory> _editorHistories = new();
+    private const int MaxHistoryDepth = 64;
+
+    private static void PushHistory(Stack<EditorSnapshot> stack, EditorSnapshot snapshot)
+    {
+        if (stack.Count >= MaxHistoryDepth)
+        {
+            var keep = stack.ToArray();
+            stack.Clear();
+            for (int i = keep.Length - 2; i >= 0; i--)
+                stack.Push(keep[i]);
+        }
+
+        stack.Push(snapshot);
+    }
 
     private static WallSnapshot CreateWallSnapshot(EditorStageWall wall)
         => new(wall.Id, wall.Direction, wall.Count, wall.Position, wall.Offset);
@@ -35,7 +49,16 @@ public partial class StageEditorPhase
             .Select(zone => new DeathZoneSnapshot(zone.Id, zone.ToDeathZone()))
             .ToList();
 
-        return new GeometrySnapshot(pieces, walls, zones);
+        var groups = tab.HierarchyGroups.Select(group => new GroupSnapshot(group)).ToArray();
+
+        return new GeometrySnapshot(
+            pieces,
+            walls,
+            zones,
+            tab.CampSpots.Select(camp => camp.Spot).ToArray(),
+            groups,
+            tab.UngroupedOrderIndex
+        );
     }
 
     private void PushUndoSnapshot(bool startingGrid = false)
@@ -43,14 +66,73 @@ public partial class StageEditorPhase
         if (ActiveTab is not { } tab)
             return;
         var history = _editorHistories.GetValue(tab, static _ => new EditorHistory());
-        history.Undo.Push(CaptureEditorSnapshot(tab, startingGrid));
+        PushHistory(history.Undo, CaptureEditorSnapshot(tab, startingGrid));
         history.Redo.Clear();
     }
+
+    private sealed record WaterColorsSnapshot(Color3? Shallow, Color3? Deep, Color3? Sand, float? Grace, float? Transparency)
+        : EditorSnapshot;
+
+    private static WaterColorsSnapshot CaptureWaterColors(StageEditorTab tab)
+    {
+        var land = tab.Stage!.StageLoader;
+
+        return new(land.ShallowWater, land.DeepWater, land.SandColor, land.WaterGraceSeconds, land.WaterTransparency);
+    }
+
+    private void PushWaterColors(StageEditorTab tab)
+    {
+        var history = _editorHistories.GetValue(tab, static _ => new EditorHistory());
+        PushHistory(history.Undo, CaptureWaterColors(tab));
+        history.Redo.Clear();
+    }
+
+    private static EditorSnapshot CaptureCurrent(StageEditorTab tab, EditorSnapshot snapshot) => snapshot switch
+    {
+        WaterColorsSnapshot => CaptureWaterColors(tab),
+        TerrainSnapshot => CaptureTerrain(tab),
+        _ => CaptureEditorSnapshot(tab, snapshot is StartingGridSnapshot)
+    };
 
     private void ApplySnapshot(EditorSnapshot state)
     {
         if (ActiveTab?.Stage == null)
             return;
+
+        if (state is WaterColorsSnapshot colors)
+        {
+            var land = ActiveTab.Stage.StageLoader;
+            var wasTransparent = land.WaterTransparency is > 0;
+            land.ShallowWater = colors.Shallow;
+            land.DeepWater = colors.Deep;
+            land.SandColor = colors.Sand;
+            land.WaterGraceSeconds = colors.Grace;
+            land.WaterTransparency = colors.Transparency;
+            if (wasTransparent != (colors.Transparency is > 0))
+                StageGroundChanged();
+            else
+                StagePropertyChanged();
+
+            return;
+        }
+
+        if (state is TerrainSnapshot terrain)
+        {
+            var land = ActiveTab.Stage.StageLoader;
+            land.TerrainData = terrain.Data;
+            land.SandMapData = terrain.SandMap;
+            land.FlatIsland = terrain.Island;
+            land.OceanOnly = terrain.Ocean;
+            land.Islands = terrain.Islands;
+            _islandError = null;
+            land.Beach = terrain.Beach;
+            land.BeachExtension = terrain.Extension;
+            land.BeachAngle = terrain.Angle;
+            land.SeaLevel = terrain.Level;
+            StageGroundChanged();
+
+            return;
+        }
 
         if (state is StartingGridSnapshot grid)
         {
@@ -106,11 +188,16 @@ public partial class StageEditorPhase
         ActiveTab.ScenePieces.Clear();
         ActiveTab.ScenePieces.AddRange(newPieces);
 
-        // Undo can remove pieces outside DeleteSelection; drop ids that no longer exist, or a
-        // later piece that reuses the id would appear inside the old group.
-        var liveIds = new HashSet<int>(ActiveTab.ScenePieces.Select(p => p.Id));
-        foreach (var group in ActiveTab.HierarchyGroups)
-            group.PieceIds.RemoveAll(id => !liveIds.Contains(id));
+        var groups = snapshot.Groups.Select(group => new HierarchyGroup
+        {
+            Id = group.Id,
+            Name = group.Name,
+            PieceIds = group.PieceIds.ToList(),
+            IsExpanded = ActiveTab.HierarchyGroups.GetValueOrDefault(group.Id)?.IsExpanded ?? group.IsExpanded
+        }).ToArray();
+        ActiveTab.HierarchyGroups.Clear();
+        ActiveTab.HierarchyGroups.AddRange(groups);
+        ActiveTab.UngroupedOrderIndex = snapshot.UngroupedOrderIndex;
 
         if (wallsChanged)
         {
@@ -124,20 +211,28 @@ public partial class StageEditorPhase
             .Select(zone => new EditorDeathZone(zone.Zone) { Id = zone.Id })
             .ToList();
 
+        var activeCamp = ActiveTab.ActiveCampSpot is { } camp ? ActiveTab.CampSpots.IndexOf(camp) : -1;
+
         if (ActiveTab.DeathZones.All(zone => zone.Id != ActiveTab.ActiveDeathZoneId))
             ActiveTab.ActiveDeathZoneId = -1;
 
-        SyncDeathZones();
+        ActiveTab.CampSpots = snapshot.CampSpots.Select(spot => new EditorCampSpot(spot)).ToList();
+        SyncTriggers();
 
         ActiveTab.ActivePieceId = -1;
         ActiveTab.SelectedWallId = -1;
         ActiveTab.SelectedPieceIds.Clear();
+
+        if (activeCamp >= 0 && activeCamp < ActiveTab.CampSpots.Count)
+            ActiveTab.SelectCampSpot(ActiveTab.CampSpots[activeCamp], ActiveTab.CampAreaSelected);
         ActiveTab.HasUnsavedChanges = true;
 
         if (needsRebuild)
             RebuildClientRenderer();
         else if (wallsChanged)
             RebuildAllWalls();
+        else
+            RecreatePolys(boundsOnly: true);
     }
 
     private void PerformUndo()
@@ -149,7 +244,7 @@ public partial class StageEditorPhase
             || !history.Undo
             .TryPop(out var snapshot))
             return;
-        history.Redo.Push(CaptureEditorSnapshot(tab, snapshot is StartingGridSnapshot));
+        PushHistory(history.Redo, CaptureCurrent(tab, snapshot));
         ApplySnapshot(snapshot);
     }
 
@@ -162,7 +257,7 @@ public partial class StageEditorPhase
             || !history.Redo
             .TryPop(out var snapshot))
             return;
-        history.Undo.Push(CaptureEditorSnapshot(tab, snapshot is StartingGridSnapshot));
+        PushHistory(history.Undo, CaptureCurrent(tab, snapshot));
         ApplySnapshot(snapshot);
     }
 

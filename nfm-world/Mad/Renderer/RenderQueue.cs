@@ -38,6 +38,7 @@ public class RenderQueue(IGraphicsDevice graphicsDevice) : IDisposable
 
     private Camera? _camera;
     private Lighting? _lighting;
+    internal float? GroundHeight { get; set; }
 
     // ── Public API ──
 
@@ -47,6 +48,7 @@ public class RenderQueue(IGraphicsDevice graphicsDevice) : IDisposable
     /// </summary>
     public void Clear(bool beginFrame = true)
     {
+        GroundHeight = null;
         if (beginFrame)
             _frame++;
 
@@ -167,8 +169,16 @@ public class RenderQueue(IGraphicsDevice graphicsDevice) : IDisposable
 
             foreach (var group in groups.Values)
             {
-                if (group.Instances.Count != 0)
-                    PrepareInstances(cb, group);
+                if (group.Instances.Count == 0)
+                    continue;
+
+                if (sortKey.Bucket == RenderBucket.StagePieces && GroundHeight is { } height)
+                {
+                    foreach (ref var instance in CollectionsMarshal.AsSpan(group.Instances))
+                        instance.SetGroundPlane(height);
+                }
+
+                PrepareInstances(cb, group);
             }
         }
 

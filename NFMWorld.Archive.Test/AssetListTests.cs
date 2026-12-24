@@ -712,6 +712,57 @@ public class AssetListTests
     }
 
     [TestMethod]
+    public async Task AdminPage_ReordersMembersByArrowAndDrop()
+    {
+        using var factory = new ArchiveAppFactory();
+        var (client, _) = await SignedInClient(factory, "reorderadmin", UserRole.Admin);
+        using var admin = client;
+        var list = await CreateListAsync(admin, "Reorder cars");
+        var listId = list.GetProperty("publicId").GetString();
+
+        foreach (var name in new[] { "One", "Two", "Three", "Four" })
+        {
+            var assetId = await SeedAssetAsync(factory, name);
+            using var add = await admin.PutAsync($"/api/lists/{listId}/assets/{assetId}", null);
+            add.EnsureSuccessStatusCode();
+        }
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        var entries = db.AssetListEntries.Where(entry => entry.List.PublicId == listId).OrderBy(entry => entry.Position);
+        var ids = await entries.Select(entry => entry.Id).ToArrayAsync();
+        var path = $"/admin/lists/{listId}";
+        var html = await admin.GetStringAsync(path);
+        var token = ExtractAntiforgery(html);
+        StringAssert.Contains(html, "data-list-grip");
+        StringAssert.Contains(html, "data-list-move");
+
+        await AssertMoveAsync(new() { ["entryId"] = ids[1].ToString(), ["delta"] = "-1" }, [ids[1], ids[0], ids[2], ids[3]]);
+        await AssertMoveAsync(
+            new() { ["entryId"] = ids[1].ToString(), ["anchorId"] = ids[3].ToString(), ["after"] = "true" },
+            [ids[0], ids[2], ids[3], ids[1]]
+        );
+        await AssertMoveAsync(
+            new() { ["entryId"] = ids[1].ToString(), ["anchorId"] = ids[2].ToString(), ["after"] = "false" },
+            [ids[0], ids[1], ids[2], ids[3]]
+        );
+
+        async Task AssertMoveAsync(Dictionary<string, string> fields, int[] expected)
+        {
+            fields["__RequestVerificationToken"] = token;
+            using var request = new HttpRequestMessage(HttpMethod.Post, path + "?handler=Move")
+            {
+                Content = new FormUrlEncodedContent(fields)
+            };
+            request.Headers.Accept.ParseAdd("application/json");
+            using var response = await admin.SendAsync(request);
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+            CollectionAssert.AreEqual(expected, await response.Content.ReadFromJsonAsync<int[]>());
+            CollectionAssert.AreEqual(expected, await entries.Select(entry => entry.Id).ToArrayAsync());
+        }
+    }
+
+    [TestMethod]
     public async Task PublishedListPage_RendersHtmlRatherThanTheJsonApi()
     {
         using var factory = new ArchiveAppFactory();

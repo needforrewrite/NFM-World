@@ -36,6 +36,8 @@ services:
       dockerfile: NFMWorld.Archive/Dockerfile
     restart: unless-stopped
     environment:
+      # Stable images only admit official builds. "disabled" turns that off, as on the dev stack.
+      NFMW_ANTICHEAT: ${NFMW_ANTICHEAT:-}
       # Only this process may write ratings, and the lobby is the only party given its key.
       Archive__TrustedServerKeys: ${ARCHIVE_TRUSTED_KEYS:?set ARCHIVE_TRUSTED_KEYS in .env}
       Archive__PublicBaseUrl: ${ARCHIVE_PUBLIC_URL:-http://localhost:8080}
@@ -83,6 +85,8 @@ services:
       dockerfile: NFMWorld.Server.Game/Dockerfile
     restart: unless-stopped
     environment:
+      # Stable images only admit official builds. "disabled" turns that off, as on the dev stack.
+      NFMW_ANTICHEAT: ${NFMW_ANTICHEAT:-}
       GM_GAME_PORT: "${GM_GAME_PORT:-7002}"
       GM_HTTP_ENDPOINT: "http://+:7003/"
       GM_HMAC_KEYS: ${GM_HMAC_KEYS:?set GM_HMAC_KEYS in .env}
@@ -121,6 +125,8 @@ services:
       dockerfile: NFMWorld.Server.Lobby/Dockerfile
     restart: unless-stopped
     environment:
+      # Stable images only admit official builds. "disabled" turns that off, as on the dev stack.
+      NFMW_ANTICHEAT: ${NFMW_ANTICHEAT:-}
       # Binds every interface; the container's own port mapping decides who can reach it.
       LOBBY_HTTP_ENDPOINT: "http://+:7001/"
       # host:udpPort+httpPort - the game master's container name, its UDP game port, its HTTP port.
@@ -130,6 +136,8 @@ services:
       GM_PUBLIC_ADDRESS: "game-master=${GM_PUBLIC_HOST:-localhost}:${GM_GAME_PORT:-7002}"
       # Verifies /race-ended from the game master.
       GM_HMAC_KEYS: ${GM_HMAC_KEYS:?set GM_HMAC_KEYS in .env}
+      # Key ids (from GM_HMAC_KEYS) whose races may drop items. Empty: all of them; "none": no drops.
+      LOBBY_DROP_KEY_IDS: ${LOBBY_DROP_KEY_IDS:-}
       HMAC_KEY_ID: ${GM_KEY_ID:-primary}
       HMAC_SECRET_KEY: ${GM_HMAC_SECRET:?set GM_HMAC_SECRET in .env}
       # Verifies player tokens on join and signs the result report to the archive. Unset,

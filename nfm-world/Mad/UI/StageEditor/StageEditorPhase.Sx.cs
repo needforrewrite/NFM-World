@@ -138,6 +138,7 @@ public partial class StageEditorPhase
                             CenterViewport(),
                             RightPanel(),
                             BottomPanel(),
+                            EditorShow(() => TerrainEditing && !_showHotkeys.Value, SculptPalette),
                             EditorShow(() => _showHotkeys.Value, HotkeysOverlay)
                         },
                         () =>
@@ -525,6 +526,7 @@ public partial class StageEditorPhase
             return;
 
         CancelStartingGridDrag();
+        _islandDrag = null;
         _activeTabIndex = index;
         StopMusicPreview(notify: false);
         UpdateCameraPosition();
@@ -642,6 +644,7 @@ public partial class StageEditorPhase
         Wall,
         TriggerHeader,
         DeathZone,
+        CampSpot,
         Group,
         Ungrouped,
         Piece
@@ -654,7 +657,8 @@ public partial class StageEditorPhase
         int WallId,
         int GroupId,
         int GroupIndex,
-        int DeathZoneId
+        int DeathZoneId,
+        EditorCampSpot? Camp = null
     );
 
     private IReadOnlyList<HierarchyRowVm> HierarchyRows()
@@ -675,12 +679,12 @@ public partial class StageEditorPhase
                 );
         }
 
-        if (tab.DeathZones.Count > 0)
+        if (tab.DeathZones.Count + tab.CampSpots.Count > 0)
         {
             rows.Add(
                 new HierarchyRowVm(
                     HierarchyRowKind.TriggerHeader,
-                    $"TRIGGERS ({tab.DeathZones.Count})",
+                    $"TRIGGERS ({tab.DeathZones.Count + tab.CampSpots.Count})",
                     -1,
                     -1,
                     -1,
@@ -695,6 +699,14 @@ public partial class StageEditorPhase
 
                 if (Matches(label, query) || Matches("Death Zone", query))
                     rows.Add(new HierarchyRowVm(HierarchyRowKind.DeathZone, label, -1, -1, -1, -1, zone.Id));
+            }
+
+            foreach (var camp in tab.CampSpots)
+            {
+                var label = $"Camp Spot {camp.Spot.Id} (gate {camp.Spot.Checkpoint})";
+
+                if (Matches(label, query))
+                    rows.Add(new HierarchyRowVm(HierarchyRowKind.CampSpot, label, -1, -1, -1, -1, -1, camp));
             }
         }
 
@@ -771,7 +783,7 @@ public partial class StageEditorPhase
         _ = _uiRevision.Value;
 
         return ActiveTab is { } tab
-               && (tab.ScenePieces.Count > 0 || tab.StageWalls.Count > 0 || tab.DeathZones.Count > 0);
+               && (tab.ScenePieces.Count > 0 || tab.StageWalls.Count > 0 || tab.DeathZones.Count > 0 || tab.CampSpots.Count > 0);
     }
 
     private Node HierarchyRow(HierarchyRowVm row)
@@ -916,6 +928,7 @@ public partial class StageEditorPhase
             HierarchyRowKind.Wall => tab.SelectedWallId == row.WallId,
             HierarchyRowKind.Piece => tab.SelectedPieceIds.Contains(row.PieceId),
             HierarchyRowKind.DeathZone => tab.ActiveDeathZoneId == row.DeathZoneId,
+            HierarchyRowKind.CampSpot => ReferenceEquals(tab.ActiveCampSpot, row.Camp),
             _ => false
         };
     }
@@ -940,9 +953,17 @@ public partial class StageEditorPhase
         {
             case HierarchyRowKind.Piece:
                 tab.ActiveDeathZoneId = -1;
+
                 // Pressing a row that is already part of a multi-selection drags the whole
-                // selection; pressing another row replaces the selection (ctrl toggles).
-                if (e.CtrlKey || !tab.SelectedPieceIds.Contains(row.PieceId) || tab.SelectedPieceIds.Count <= 1)
+                // selection; shift adds the visible range.
+                if (e.ShiftKey)
+                {
+                    var visible = HierarchyRows().Where(r => r.Kind == HierarchyRowKind.Piece).Select(r => r.PieceId).ToList();
+                    HierarchyOrder.AddRange(visible, tab.SelectedPieceIds, tab.ActivePieceId, row.PieceId);
+                    tab.ActivePieceId = row.PieceId;
+                    tab.SelectedWallId = -1;
+                }
+                else if (e.CtrlKey || !tab.SelectedPieceIds.Contains(row.PieceId) || tab.SelectedPieceIds.Count <= 1)
                     SelectHierarchyPiece(tab, row.PieceId, e.CtrlKey);
                 else
                     tab.ActivePieceId = row.PieceId;
@@ -978,6 +999,10 @@ public partial class StageEditorPhase
                 tab.ActivePieceId = -1;
                 tab.SelectedWallId = -1;
                 tab.SelectedPieceIds.Clear();
+
+                break;
+            case HierarchyRowKind.CampSpot:
+                tab.SelectCampSpot(row.Camp!);
 
                 break;
         }
@@ -1117,21 +1142,21 @@ public partial class StageEditorPhase
         Touch();
     }
 
+    private static int HierarchyGroupIndex(StageEditorTab tab, int groupId)
+    {
+        for (var i = 0; i < tab.HierarchyGroups.Count; i++)
+            if (tab.HierarchyGroups.ByIndex(i).Id == groupId)
+                return i;
+
+        return -1;
+    }
+
     private void ReorderGroup(int groupId, int targetIndex)
     {
         if (ActiveTab is not { } tab)
             return;
 
-        var from = -1;
-
-        for (var i = 0; i < tab.HierarchyGroups.Count; i++)
-        {
-            if (tab.HierarchyGroups.ByIndex(i).Id != groupId)
-                continue;
-            from = i;
-
-            break;
-        }
+        var from = HierarchyGroupIndex(tab, groupId);
 
         if (from < 0 || from == targetIndex)
             return;
@@ -1200,6 +1225,10 @@ public partial class StageEditorPhase
                 break;
             case HierarchyRowKind.DeathZone:
                 rows.Add(new MenuRowVm("DELETE DEATH ZONE", "deletezone", -1, row.DeathZoneId));
+
+                break;
+            case HierarchyRowKind.CampSpot:
+                rows.Add(new MenuRowVm("DELETE CAMP SPOT", "deletecamp", -1, tab.CampSpots.IndexOf(row.Camp!)));
 
                 break;
         }
@@ -1275,12 +1304,17 @@ public partial class StageEditorPhase
                 tab.HasUnsavedChanges = true;
 
                 break;
+            case "deletecamp":
+                if (row.GroupId >= 0 && row.GroupId < tab.CampSpots.Count)
+                    DeleteCampSpot(tab.CampSpots[row.GroupId]);
+
+                break;
             case "deletezone":
                 PushUndoSnapshot();
                 tab.DeathZones.RemoveAll(zone => zone.Id == row.GroupId);
                 if (tab.ActiveDeathZoneId == row.GroupId)
                     tab.ActiveDeathZoneId = -1;
-                SyncDeathZones();
+                SyncTriggers();
 
                 break;
         }
@@ -1562,6 +1596,7 @@ public partial class StageEditorPhase
             [
                 ("Ctrl + C", "Copy selection"),
                 ("Ctrl + V", "Paste selection"),
+                ("Shift + LMB", "Add hierarchy range to selection"),
                 ("Ctrl + Z", "Undo"),
                 ("Ctrl + Y / Ctrl + Shift + Z", "Redo"),
                 ("Delete", "Delete selection"),
@@ -1674,12 +1709,19 @@ public partial class StageEditorPhase
             ? $"  ·  Placing {ShortName(_availableParts[_pendingPlacementPartIndex].FileName, _availableParts[_pendingPlacementPartIndex].Stats.Name)}  [Q/E] rotate  [LMB] place  [Esc] cancel"
             : _pendingSpecialPlacement == SpecialPlacementKind.DeathZone
                 ? "  ·  Placing Death Zone  [LMB] place  [Esc] cancel"
+                : _pendingSpecialPlacement == SpecialPlacementKind.CampSpot
+                ? "  ·  Placing Camp Spot: where the opponent waits  [LMB] place  [Esc] cancel"
+                : _pendingSpecialPlacement == SpecialPlacementKind.CampArea
+                ? "  ·  Placing Camp Spot: area the player springs it from  [LMB] place  [Esc] keep here"
                 : _pendingSpecialPlacement == SpecialPlacementKind.Pile
                     ? "  ·  Placing Pile  [LMB] place  [Esc] cancel"
                     : "";
         var cursor = _cursorPosition.Value;
 
-        return $"Cursor {cursor.X},{cursor.Y}  ·  {ActiveTab.ViewMode}  ·  {snap}  ·  {grid}{placement}";
+        var island = _bottomTab == BottomTab.Ground && ActiveTab.Stage?.StageLoader.FlatIsland == true
+            ? $"  ·  Island {IslandIndex(ActiveTab) + 1} (cyan outline)" : "";
+
+        return $"Cursor {cursor.X},{cursor.Y}  ·  {ActiveTab.ViewMode}  ·  {snap}  ·  {grid}{placement}{island}";
     }
 
     private Node RightPanel()
@@ -1724,11 +1766,13 @@ public partial class StageEditorPhase
                     children: Sx.For(
                         each: () => SelectedPiece() is { } piece ? new object[] { piece }
                             : SelectedDeathZone() is { } zone ? new object[] { zone }
+                            : SelectedCampSpot() is { } camp ? new object[] { camp }
                             : SelectedWall() is { } wall ? new object[] { wall } : [],
                         row: (selected, _) => selected switch
                         {
                             StagePieceInstance => PieceInspector(),
                             EditorDeathZone => DeathZoneInspector(),
+                            EditorCampSpot camp => CampSpotInspector(camp),
                             _ => WallInspector()
                         }
                     )
@@ -1777,14 +1821,33 @@ public partial class StageEditorPhase
                             170
                         )
                     ),
-                    text: () => piece.PiecePlacement.Type == PiecePlacementType.Pile
-                        ? "Procedural pile"
-                        : ShortName(piece.Name, piece.Rad.Stats.Name)
+                    text: () =>
+                    {
+                        _ = _uiRevision.Value;
+                        var name = piece.PiecePlacement.Type == PiecePlacementType.Pile
+                            ? "Procedural pile" : ShortName(piece.Name, piece.Rad.Stats.Name);
+                        var count = ActiveTab?.SelectedPieceIds.Count ?? 0;
+
+                        return count > 1 ? $"{count} selected · {name}" : name;
+                    }
                 ),
-                NumberField("X", () => (float)piece.Position.X, value => SetPieceX(piece, value)),
-                NumberField("Y", () => (float)piece.Position.Y - 250, value => SetPieceY(piece, value), "(0 = ground)"),
-                NumberField("Z", () => (float)piece.Position.Z, value => SetPieceZ(piece, value)),
-                NumberField("Yaw", () => (float)piece.Rotation.Yaw.Degrees, value => SetPieceYaw(piece, value)),
+                TransformField(piece, "X", GizmoAxis.X, () => (float)piece.Position.X),
+                TransformField(piece, "Y", GizmoAxis.Y, () => (float)piece.Position.Y - 250, "(0 = ground)"),
+                TransformField(piece, "Z", GizmoAxis.Z, () => (float)piece.Position.Z),
+                TransformField(piece, "Yaw", GizmoAxis.RotY, () => (float)piece.Rotation.Yaw.Degrees),
+                EditorShow(
+                    () => ActiveTab is { } tab && PieceGizmoFrame(tab).HasValue,
+                    () => Sx.View(
+                        style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 4, flexShrink: 0),
+                        children:
+                        [
+                            TransformField(piece, "Pitch", GizmoAxis.RotX, () => (float)piece.Rotation.Pitch.Degrees),
+                            TransformField(piece, "Roll", GizmoAxis.RotZ, () => (float)piece.Rotation.Roll.Degrees),
+                            TransformField(piece, "Scale", GizmoAxis.Scale, () => piece.PiecePlacement.Scale),
+                            ActionButton("SNAP TO NEAREST", SnapSelection)
+                        ]
+                    )
+                ),
                 EditorShow(
                     () => piece.PiecePlacement.Type == PiecePlacementType.Pile,
                     () => PileInspectorFields(piece)
@@ -1807,17 +1870,10 @@ public partial class StageEditorPhase
                                 value: Observe(() => (int)piece.PiecePlacement.Type),
                                 onSelect: index =>
                                 {
-                                    if ((int)piece.PiecePlacement.Type == index)
-                                        return;
-
-                                    BeginInspectorEdit();
-                                    piece.PiecePlacement = piece.PiecePlacement with
-                                    {
-                                        Type = (PiecePlacementType)index,
-                                        TriggerBounds = null
-                                    };
-                                    ActiveTab!.HasUnsavedChanges = true;
-                                    Touch();
+                                    EditPieceProperties(piece, current =>
+                                        current.Type == PiecePlacementType.Pile || (int)current.Type == index
+                                            ? current
+                                            : current with { Type = (PiecePlacementType)index, TriggerBounds = null });
                                 },
                                 width: 210,
                                 compact: true,
@@ -1887,7 +1943,7 @@ public partial class StageEditorPhase
                     {
                         BeginInspectorEdit();
                         zone.Fire = !zone.Fire;
-                        SyncDeathZones();
+                        SyncTriggers();
                     },
                     () => "Burning fire"
                 ),
@@ -1899,7 +1955,7 @@ public partial class StageEditorPhase
                     {
                         BeginInspectorEdit();
                         zone.FireColor = color;
-                        SyncDeathZones();
+                        SyncTriggers();
                     }
                 ),
                 ActionButton(
@@ -1908,7 +1964,7 @@ public partial class StageEditorPhase
                     {
                         BeginInspectorEdit();
                         zone.FireColor = null;
-                        SyncDeathZones();
+                        SyncTriggers();
                     }
                 ),
                 ActionButton(
@@ -1918,7 +1974,7 @@ public partial class StageEditorPhase
                         PushUndoSnapshot();
                         ActiveTab!.DeathZones.Remove(zone);
                         ActiveTab.ActiveDeathZoneId = -1;
-                        SyncDeathZones();
+                        SyncTriggers();
                     }
                 )
             ]
@@ -2025,7 +2081,14 @@ public partial class StageEditorPhase
         );
     }
 
-    private Node NumberField(string label, Func<float> value, Action<float> set, string? hint = null)
+    private Node NumberField(
+        string label,
+        Func<float> value,
+        Action<float> set,
+        string? hint = null,
+        Action? endEdit = null,
+        bool commitOnBlur = false
+    )
     {
         // Holds the text while the field is edited; null means "mirror the model", which is what
         // makes a gizmo drag show its new position without reselecting the piece.
@@ -2040,6 +2103,8 @@ public partial class StageEditorPhase
             {
                 draft.Value = text;
 
+                if (commitOnBlur)
+                    return;
                 if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
                     || !float
                     .IsFinite(parsed))
@@ -2050,6 +2115,19 @@ public partial class StageEditorPhase
             minWidth: 0,
             style: () => Sx.Styles(flexGrow: 1, width: 0)
         );
+
+        if (commitOnBlur)
+            input.Unfocused += () =>
+            {
+                var text = draft.Value;
+                draft.Value = null;
+                if (float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+                    && float.IsFinite(parsed))
+                    set(parsed);
+                Touch();
+            };
+        if (endEdit != null)
+            input.Unfocused += endEdit;
 
         return FieldRow(
             () => label,
@@ -2075,88 +2153,143 @@ public partial class StageEditorPhase
         _lastInspectorEditAt = now;
     }
 
-    private void SetPieceX(StagePieceInstance piece, float x)
+    private IEnumerable<StagePieceInstance> InspectedPieces(StagePieceInstance primary)
     {
-        BeginInspectorEdit();
-        piece.Position = new f64Vector3((fix64)x, piece.Position.Y, piece.Position.Z);
-        ActiveTab!.HasUnsavedChanges = true;
+        if (ActiveTab is not { } tab || !ReferenceEquals(SelectedPiece(), primary))
+            yield break;
+
+        yield return primary;
+
+        foreach (var id in tab.SelectedPieceIds)
+            if (id != primary.Id && tab.ScenePieces.GetValueOrDefault(id) is { } piece)
+                yield return piece;
     }
 
-    private void SetPieceY(StagePieceInstance piece, float y)
+    private Node TransformField(
+        StagePieceInstance primary,
+        string label,
+        GizmoAxis axis,
+        Func<float> read,
+        string? hint = null
+    )
     {
-        BeginInspectorEdit();
-        piece.Position = new f64Vector3(piece.Position.X, (fix64)(y + 250), piece.Position.Z);
-        ActiveTab!.HasUnsavedChanges = true;
+        (StagePieceInstance Piece, PiecePlacement Start)[]? starts = null;
+        var pivot = f64Vector3.Zero;
+
+        void Apply(float value)
+        {
+            if (ActiveTab is not { } tab
+                || !ReferenceEquals(SelectedPiece(), primary)
+                || (axis == GizmoAxis.Scale && value <= 0))
+                return;
+
+            if (starts == null
+                || starts.Length != Math.Max(1, tab.SelectedPieceIds.Count)
+                || starts.Any(entry => entry.Piece != primary && !tab.SelectedPieceIds.Contains(entry.Piece.Id)))
+            {
+                starts = InspectedPieces(primary).Select(p => (p, p.PiecePlacement)).ToArray();
+                pivot = starts.Length == 1 ? primary.Position : ComputeSelectionCentroid();
+                PushUndoSnapshot();
+            }
+
+            var reference = starts[0].Start;
+            foreach (var (piece, start) in starts)
+                piece.PiecePlacement = PieceGizmo.EditField(start, reference, pivot, axis, value);
+            tab.HasUnsavedChanges = true;
+            RecreatePolys(boundsOnly: true);
+        }
+
+        return NumberField(label, read, Apply, hint, () => starts = null);
     }
 
-    private void SetPieceZ(StagePieceInstance piece, float z)
+    private void EditPieceProperties(
+        StagePieceInstance primary,
+        Func<PiecePlacement, PiecePlacement> edit,
+        bool typing = false
+    )
     {
-        BeginInspectorEdit();
-        piece.Position = new f64Vector3(piece.Position.X, piece.Position.Y, (fix64)z);
-        ActiveTab!.HasUnsavedChanges = true;
-    }
+        bool changed = false;
 
-    private void SetPieceYaw(StagePieceInstance piece, float yaw)
-    {
-        BeginInspectorEdit();
-        piece.Rotation = new f64Euler(f64AngleSingle.FromDegrees((fix64)yaw), piece.Rotation.Pitch, piece.Rotation.Roll);
-        ActiveTab!.HasUnsavedChanges = true;
+        foreach (var piece in InspectedPieces(primary))
+        {
+            var next = edit(piece.PiecePlacement);
+
+            if (next == piece.PiecePlacement)
+                continue;
+
+            if (!changed)
+            {
+                if (typing)
+                    BeginInspectorEdit();
+                else
+                    PushUndoSnapshot();
+                changed = true;
+            }
+
+            piece.PiecePlacement = next;
+        }
+
+        if (changed)
+        {
+            ActiveTab!.HasUnsavedChanges = true;
+            Touch();
+        }
     }
 
     private void SetDeathZoneX(EditorDeathZone zone, float x)
     {
         BeginInspectorEdit();
         zone.X = (int)x;
-        SyncDeathZones();
+        SyncTriggers();
     }
 
     private void SetDeathZoneY(EditorDeathZone zone, float y)
     {
         BeginInspectorEdit();
         zone.Y = (int)(y + 250);
-        SyncDeathZones();
+        SyncTriggers();
     }
 
     private void SetDeathZoneZ(EditorDeathZone zone, float z)
     {
         BeginInspectorEdit();
         zone.Z = (int)z;
-        SyncDeathZones();
+        SyncTriggers();
     }
 
     private void SetDeathZoneRadius(EditorDeathZone zone, float radius)
     {
         BeginInspectorEdit();
         zone.Radius = Math.Max((int)radius, 0);
-        SyncDeathZones();
+        SyncTriggers();
     }
 
     private void SetDeathZoneHeight(EditorDeathZone zone, float height)
     {
         BeginInspectorEdit();
         zone.Height = Math.Max((int)height, 0);
-        SyncDeathZones();
+        SyncTriggers();
     }
 
     private void SetDeathZoneDamage(EditorDeathZone zone, float damage)
     {
         BeginInspectorEdit();
         zone.Damage = Math.Max((int)damage, 0);
-        SyncDeathZones();
+        SyncTriggers();
     }
 
     private void SetDeathZoneInterval(EditorDeathZone zone, float interval)
     {
         BeginInspectorEdit();
         zone.IntervalTicks = Math.Max((int)interval, 1);
-        SyncDeathZones();
+        SyncTriggers();
     }
 
     private void SetDeathZoneParticles(EditorDeathZone zone, float particles)
     {
         BeginInspectorEdit();
         zone.FireParticles = Math.Clamp((int)particles, 0, DeathZone.MaxFireParticles);
-        SyncDeathZones();
+        SyncTriggers();
     }
 
     private void DeleteSelection()
@@ -2667,8 +2800,26 @@ public partial class StageEditorPhase
 
         _codeDocument = tab;
         _stageCodeError.Value = null;
+
         if (tab.CodeDraft is null)
             tab.CodeDraftBaseline = serialized;
+        else if (tab.CodeDraftBaseline is { } baseline && baseline != serialized)
+        {
+            if (StageSourceMerge.TrySyncTerrain(
+                tab.CodeDraft,
+                GetStageSource(tab, baseline),
+                baseline,
+                serialized,
+                out var updated
+            ))
+            {
+                tab.CodeDraft = updated;
+                tab.CodeDraftBaseline = serialized;
+            }
+            else
+                _stageCodeError.Value = "This draft conflicts with visual edits. Discard it to view the current stage.";
+        }
+
         _stageCode.Value = tab.CodeDraft ?? GetStageSource(tab, serialized);
         Touch();
     }
@@ -2678,6 +2829,9 @@ public partial class StageEditorPhase
         if (_savingStageCode.Value)
             return;
 
+        FocusManager.ClearFocus();
+        if (_stageCodeArea is { } area)
+            area.SetTextExternal("");
         _stageCode.Value = null;
         _codeDocument = null;
         _stageCodeArea = null;
@@ -2705,7 +2859,6 @@ public partial class StageEditorPhase
                         tab.CodeDraft = text;
                         _stageCode.Value = text;
                         _stageCodeError.Value = null;
-                        Touch();
                     }
                 );
                 editor.ReadOnly = _savingStageCode.Value;
@@ -2728,10 +2881,15 @@ public partial class StageEditorPhase
                             ),
                             ActionButton("FIND", () => search.Open(replace: false)),
                             ActionButton("FIND & REPLACE", () => search.Open(replace: true)),
-                            EditorText(
+                            Sx.Text(
                                 style: () => Sx.TextStyles(fontSize: 11, foregroundColor: new Color(255, 200, 100)),
-                                text: () => _savingStageCode.Value ? "SAVING…" : _codeDocument
-                                    ?.CodeDraft is not null ? "MODIFIED" : ""
+                                text: () =>
+                                {
+                                    _ = _stageCode.Value;
+
+                                    return _savingStageCode.Value ? "SAVING…" : _codeDocument
+                                        ?.CodeDraft is not null ? "MODIFIED" : "";
+                                }
                             ),
                             ActionButton("SAVE", () => SaveStageCode(preview: false)),
                             ActionButton("SAVE & PREVIEW", () => SaveStageCode(preview: true)),
@@ -2739,8 +2897,13 @@ public partial class StageEditorPhase
                                 () => !OperatingSystem.IsBrowser(),
                                 () => ActionButton("EXTERNAL", OpenStageCodeExternally)
                             ),
-                            EditorShow(
-                                () => _codeDocument?.CodeDraft is not null,
+                            Sx.Show(
+                                () =>
+                                {
+                                    _ = _stageCode.Value;
+
+                                    return _codeDocument?.CodeDraft is not null;
+                                },
                                 () => ActionButton("DISCARD DRAFT", RequestDiscardStageCode)
                             ),
                             ActionButton("HIDE", HideStageCode)

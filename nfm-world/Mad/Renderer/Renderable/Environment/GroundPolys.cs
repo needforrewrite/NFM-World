@@ -13,6 +13,12 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
     private readonly int _triangleCount;
     private readonly int _vertexCount;
     private readonly bool _applyFog;
+    internal Vector4 LandBounds { get; set; }
+    internal Vector4[]? Regions { get; set; }
+    internal EnvironmentMeshData? Source { get; }
+    private readonly int? _terrainWater;
+    private readonly bool _beach;
+    private readonly bool _painted;
 
     public override IReadOnlyList<ITransform> ChildTransforms => [];
 
@@ -21,10 +27,22 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
     {
     }
 
-    internal GroundPolys(IGraphicsDevice graphicsDevice, EnvironmentMeshData prepared, bool applyFog = true)
+    internal GroundPolys(
+        IGraphicsDevice graphicsDevice,
+        EnvironmentMeshData prepared,
+        bool applyFog = true,
+        int? terrainWater = null,
+        bool beach = false,
+        bool painted = false
+    )
     {
         _graphicsDevice = graphicsDevice;
         _applyFog = applyFog;
+        _terrainWater = terrainWater;
+        _beach = beach;
+        _painted = painted;
+        if (applyFog && terrainWater == null)
+            Source = prepared;
         var vertexBytes = MemoryMarshal.AsBytes(prepared.Vertices.AsSpan());
         _vertexBuffer = graphicsDevice.CreateBuffer(
             new BufferDesc(BufferKind.Vertex, BufferUsage.Immutable, vertexBytes.Length),
@@ -68,6 +86,9 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
         p.FogDistance.SetValue(cb, _applyFog ? World.FadeFrom : 1f);
         p.FogLogDensity.SetValue(cb, _applyFog ? World.FogLogDensity : 0f);
         p.Tint.SetValue(cb, World.GroundPulseTint);
+        p.WaterAlpha.SetValue(cb, 1f);
+        p.LandBounds.SetValue(cb, LandBounds);
+        p.TerrainStyle.SetValue(cb, _painted ? -5 : _beach ? -3 : _terrainWater.HasValue ? -1 : 0, _terrainWater ?? 0, 0, 0);
 
         // See Submesh.Render: the shader default (0.0005) is too large for this camera's depth
         // range and leaves the terrain lit almost everywhere. Pre-migration GroundPolys set 0.00005 too.
@@ -75,7 +96,15 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
 
         lighting?.SetShadowMapParameters(cb, Effects.GroundShadowMapParameters);
 
-        cb.DrawIndexed(baseVertex: 0, startIndex: 0, primitiveCount: _triangleCount);
+        if (Regions == null)
+            cb.DrawIndexed(baseVertex: 0, startIndex: 0, primitiveCount: _triangleCount);
+        else
+
+            foreach (var region in Regions)
+            {
+                p.LandBounds.SetValue(cb, region);
+                cb.DrawIndexed(baseVertex: 0, startIndex: 0, primitiveCount: _triangleCount);
+            }
     }
 
     private void ReleaseUnmanagedResources()

@@ -21,6 +21,7 @@ public sealed class FaudioMusic : ISeekableMusic
 {
     private readonly DecodeResult _decoded;
     private readonly float _normalizationGain = 1f;
+    private readonly uint _loopStartFrame;
     private float _volume = IRadicalMusic.CurrentVolume;
 
     /// <summary>
@@ -110,6 +111,16 @@ public sealed class FaudioMusic : ISeekableMusic
 
             var loudness = new MusicLoudness(result.SampleRate, (int)result.Channels);
             var pcm = PcmToPlay;
+            var playbackFrames = (uint)(pcm.Count / (sizeof(short) * (int)result.Channels));
+
+            if (result.LoopStartFrame > 0 && playbackFrames > 0)
+            {
+                _loopStartFrame = Math.Min(
+                    playbackFrames - 1,
+                    (uint)Math.Round((double)result.LoopStartFrame * playbackFrames / result.FrameCount)
+                );
+            }
+
             loudness.AddPcm16(pcm.AsSpan(0, pcm.Count));
             _normalizationGain = loudness.GetGain();
             _readable = true;
@@ -208,7 +219,11 @@ public sealed class FaudioMusic : ISeekableMusic
 
             FAudio.FAudioSourceVoice_GetState(_voice, out var state, 0);
 
-            return (double)((_startFrame + state.SamplesPlayed) % frames) / _decoded.SampleRate;
+            var position = _startFrame + state.SamplesPlayed;
+            if (position >= frames)
+                position = _loopStartFrame + (position - frames) % (frames - _loopStartFrame);
+
+            return (double)position / _decoded.SampleRate;
         }
     }
 
@@ -272,7 +287,9 @@ public sealed class FaudioMusic : ISeekableMusic
     {
         var pcm = PcmToPlay;
 
-        if (pcm.Array is not { } array || pcm.Count == 0)
+        var frames = FrameCount;
+
+        if (pcm.Array is not { } array || frame >= frames)
             return false;
 
         _pcmHandle = GCHandle.Alloc(array, GCHandleType.Pinned);
@@ -283,9 +300,9 @@ public sealed class FaudioMusic : ISeekableMusic
             AudioBytes = (uint)pcm.Count,
             pAudioData = _pcmHandle.AddrOfPinnedObject() + pcm.Offset,
             PlayBegin = frame,
-            PlayLength = 0, // 0 = to the end of the buffer
-            LoopBegin = 0,
-            LoopLength = 0, // 0 = to the end of the buffer
+            PlayLength = frames - frame,
+            LoopBegin = _loopStartFrame,
+            LoopLength = frames - _loopStartFrame,
             LoopCount = FAudio.FAUDIO_LOOP_INFINITE,
             pContext = IntPtr.Zero,
         };

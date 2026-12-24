@@ -77,6 +77,7 @@ public static class UiState
         public Signal<float> Speed { get; } = new(0);
         public Signal<float> Power { get; } = new(1);
         public Signal<float> Damage { get; } = new(0);
+        public Signal<float> WaterDamage { get; } = new(0);
 
         /// <summary>Gamemode-declared HUD widgets, mounted by the skin at their named anchor.</summary>
         public IReadOnlyList<NFMWorldLibrary.Backend.GamemodeHudWidget> GamemodeWidgets { get; set; } = [];
@@ -102,6 +103,7 @@ public static class UiState
 
         public float PowerFraction => Fraction(Power.Value / 0.98f);
         public float DamageFraction => Fraction(Damage.Value);
+        public float WaterDamageFraction => Fraction(WaterDamage.Value);
         int IHudData.Lap => Lap.Value;
         int IHudData.TotalLaps => TotalLaps.Value;
         int IHudData.LapTimeMs => LapTimeMs.Value;
@@ -147,6 +149,7 @@ public static class UiState
                     Speed.Value = hud.Speed;
                     Power.Value = hud.Power;
                     Damage.Value = hud.Damage;
+                    WaterDamage.Value = hud.WaterDamage;
                     Lap.Value = hud.Lap;
                     TotalLaps.Value = hud.TotalLaps;
                     LapTimeMs.Value = hud.LapTime;
@@ -311,7 +314,8 @@ public static class UiState
         Color Color,
         bool IsSelf,
         IReadOnlyList<Color>? CarColors = null,
-        NFMWorldLibrary.Multiplayer.UserRole Role = NFMWorldLibrary.Multiplayer.UserRole.User);
+        NFMWorldLibrary.Multiplayer.UserRole Role = NFMWorldLibrary.Multiplayer.UserRole.User,
+        int AccountId = 0);
 
     public sealed record LobbySession(
         uint Id,
@@ -330,14 +334,17 @@ public static class UiState
         IReadOnlyList<LobbyStanding> FinalStandings,
         long ClosesAtUnixMs,
         bool RequiresInvite = false,
-        uint ReadyRevision = 0
+        uint ReadyRevision = 0,
+        int MinPlayers = 1,
+        int Teams = 0
     )
     {
         public int EmptySlots => Math.Max(0, MaxPlayers - PlayerCount);
         public bool CanManage => IsCreator && IsMember && State == SessionState.NotStarted;
         public bool IsSelfReady => Slots.Any(slot => slot.IsSelf && slot.IsReady);
         public int UnreadyPlayers => Slots.Count(slot => !slot.IsEmpty && !slot.IsBot && !slot.IsReady);
-        public bool CanStart => CanManage && UnreadyPlayers == 0;
+        public int MissingPlayers => Math.Max(0, MinPlayers - Slots.Count(slot => !slot.IsEmpty && !slot.IsBot));
+        public bool CanStart => CanManage && UnreadyPlayers == 0 && MissingPlayers == 0;
     }
 
     /// <summary>One row of the match lobby's live or final order.</summary>
@@ -375,7 +382,8 @@ public static class UiState
         bool IsEmpty,
         bool IsSelf,
         Guid PlayerId = default,
-        bool IsReady = false
+        bool IsReady = false,
+        int Team = 0
     );
 
     /// <summary>
@@ -435,14 +443,43 @@ public static class UiState
         public Signal<int> PaintPresetIndex { get; } = new(-1);
         public Signal<bool> NamingPaintPreset { get; } = new(false);
         public Signal<IReadOnlyList<GarageColorSlot>> WheelColorSlots { get; } = new([]);
-        public Signal<bool> WheelsTab { get; } = new(false);
+        public Signal<GarageCustomizeSection> Section { get; } = new(GarageCustomizeSection.Body);
+
+        /// <summary>The inventory's tiles, then the option rows under them.</summary>
+        public Signal<IReadOnlyList<GarageControl>> SectionControls { get; } = new([]);
+        public Signal<GarageInventoryTab> InventoryTab { get; } = new(GarageInventoryTab.All);
+
+        /// <summary>False for the shop and the achievements, which are menus of their own.</summary>
+        public bool WearingItems => InventoryTab.Value <= GarageInventoryTab.Wheels;
+        public Signal<string> InventoryStatus { get; } = new("");
+
+        /// <summary>Empty while signed out.</summary>
+        public Signal<string> SupporterCode { get; } = new("");
+        public Signal<bool> Supporter { get; } = new(false);
+        public Signal<int> MadnessPoints { get; } = new(0);
         public Signal<bool> HasCustomWheels { get; } = new(false);
         public Signal<bool> OriginalWheels { get; } = new(false);
         public Signal<bool> CustomizeTabsFocused { get; } = new(false);
         public bool HasBodyColors => ColorSlots.Value.Count > 0;
-        public bool EditingWheels => !HasBodyColors || WheelsTab.Value;
-        public IReadOnlyList<GarageColorSlot> EditingSlots => EditingWheels ? WheelColorSlots.Value : ColorSlots.Value;
-        public int FirstCustomizeControl => EditingWheels ? (HasCustomWheels.Value ? -1 : 0) : PaintPresetControl;
+        public bool EditingWheels => Section.Value == GarageCustomizeSection.Wheels;
+
+        public IReadOnlyList<GarageColorSlot> EditingSlots => Page.Value == GaragePage.Inventory ? []
+            : Section.Value == GarageCustomizeSection.Body ? ColorSlots.Value : WheelColorSlots.Value;
+
+        public IReadOnlyList<GarageCustomizeSection> Sections => HasBodyColors ? AllSections : UnpaintedSections;
+
+        private static readonly GarageCustomizeSection[] AllSections = Enum.GetValues<GarageCustomizeSection>();
+
+        private static readonly GarageCustomizeSection[] UnpaintedSections = [GarageCustomizeSection.Wheels];
+
+        public int FirstCustomizeControl => Page.Value == GaragePage.Inventory ? 0
+            : Section.Value == GarageCustomizeSection.Body ? PaintPresetControl
+            : HasCustomWheels.Value ? -1 : 0;
+
+        /// <summary>Index of the first list control; colour slots and their reset button come before.</summary>
+        public int ControlOffset => EditingSlots.Count > 0 ? EditingSlots.Count + 1 : 0;
+
+        public int LastCustomizeControl => ControlOffset + SectionControls.Value.Count - 1;
     }
 
     /// <summary>
@@ -510,7 +547,8 @@ public enum GaragePage
 {
     Home,
     Cars,
-    Colors
+    Colors,
+    Inventory
 }
 
 /// <summary>Car stats shown in the garage.</summary>

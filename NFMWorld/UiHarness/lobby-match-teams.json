@@ -1,0 +1,14 @@
+{
+  "width": 1280,
+  "height": 720,
+  "scale": 1,
+  "output": "../../.git/sx-lobby-match-teams-captures",
+  "view": "lobby-match-teams",
+  "steps": [
+    { "action": "capture", "capture": "teams" },
+    { "action": "assert-count", "prefix": "Lobby team ", "count": 4 },
+    { "action": "assert-count", "prefix": "Lobby slot team ", "count": 3 },
+    { "action": "click", "target": "Lobby team Green" },
+    { "action": "click", "target": "Lobby slot team 4", "capture": "teams-changed" }
+  ]
+}

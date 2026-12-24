@@ -1,6 +1,7 @@
 ﻿using System.Net.Http;
 using NFMWorld.Audio;
 using NFMWorldLibrary;
+using NFMWorldLibrary.Campaigns;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
@@ -89,6 +90,14 @@ public static class ArchivePublisher
                         using var source = new MemoryStream(data, writable: false);
                         using var decoded = AudioDecoder.DecodeTrack(source, Path.GetExtension(path));
 #endif
+
+                        if (decoded.LoopStartFrame > 0)
+                        {
+                            converted[path] = original[path];
+
+                            continue;
+                        }
+
                         var encoded = OpusTrackEncoder.Encode(decoded, bitrate);
                         var outputPath = path + ".opus";
                         while (music.ContainsKey(outputPath) || converted.Values.Any(item => item.Path == outputPath))
@@ -120,6 +129,44 @@ public static class ArchivePublisher
         {
             return new AssetUploadResult(false, $"The stage could not be packaged: {ex.Message}", null);
         }
+    }
+
+    internal static async Task<AssetUploadResult> PublishCampaignAsync(
+        CampaignDefinition campaign,
+        ArchivePublication publication
+    )
+    {
+        var problem = CampaignValidator.Validate(campaign).FirstOrDefault()
+                      ?? CampaignValidator.References(campaign)
+            .Where(reference => !CampaignValidator.IsPublishableReference(reference))
+            .Select(reference => $"{reference.Kind} '{reference.Id}' is not published yet.")
+            .FirstOrDefault();
+
+        if (problem is not null)
+            return new AssetUploadResult(false, problem, null);
+
+        var bytes = CampaignPackage.Serialize(campaign, publication.Name, publication.Description);
+
+        return await UploadAsync(bytes, AssetKind.Campaign, publication);
+    }
+
+    public static string? ExportLocalCampaign(CampaignDefinition campaign, string name)
+    {
+        if (GetExportPath(name) is not { } path)
+            return null;
+
+        try
+        {
+            VFS.WriteAllBytesAtomic(path, CampaignPackage.Serialize(campaign, name, campaign.Description));
+        }
+        catch (Exception ex)
+        {
+            Logging.Warning($"Could not export the campaign: {ex.Message}");
+
+            return null;
+        }
+
+        return path;
     }
 
     /// <summary>Writes a model pack to the local radpack directory.</summary>

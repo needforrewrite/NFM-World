@@ -43,8 +43,9 @@ public class GaragePhase : BaseStageRenderingPhase
         Rad3d? currentCar,
         string? stageName = null,
         BaseStageRenderingPhase? stageSource = null,
-        bool quickSelect = false
-    ) : base(stageName ?? MenuHistory.Stage, stageSource)
+        bool quickSelect = false,
+        StageLoader? stageData = null
+    ) : base(stageName ?? MenuHistory.Stage, stageSource, stageData)
     {
         _quickSelect = quickSelect;
         if (currentCar != null)
@@ -53,7 +54,9 @@ public class GaragePhase : BaseStageRenderingPhase
             CarsInRace,
             CarsInRace.FirstOrDefault(),
             car => CurrentStage?.GetCarVisual(car),
-            quickSelect
+            quickSelect,
+            getSelectionError: stageData is null ? null : _ =>
+                CurrentStage is not null ? null : IsStageLoading ? "The review stage is still loading." : "The review stage could not load."
         );
         _garage.CarSelected += (_, car) => CarSelected?.Invoke(this, car);
         _garage.CarSelectionCancelled += (_, args) => CarSelectionCancelled?.Invoke(this, args);
@@ -108,15 +111,15 @@ public class GaragePhase : BaseStageRenderingPhase
         base.GameTick();
     }
 
-    private bool CompactPreview => _quickSelect && UiState.Garage.Page.Value != GaragePage.Colors;
-    private float PreviewFraming => CompactPreview ? 0.2f : MenuCameraDirector.GarageFraming;
+    private bool CompactPreview => _quickSelect && UiState.Garage.Page.Value is GaragePage.Cars or GaragePage.Home;
+    private float PreviewFraming => CompactPreview ? 0.2f : MenuCameraDirector.GarageFraming + _garageCamera.PanelShift;
     private float PreviewVerticalFraming => CompactPreview ? 0.25f : 0;
 
     private void PositionPreviewCar()
     {
         if (!_quickSelect || _garage.CurrentCar is not { } car || CurrentStage is null)
             return;
-        car.PlaceAt(CurrentStage.Backend.GetStartTransform(0, 1));
+        car.KeepAt(CurrentStage.Backend.GetStartTransform(0, 1));
     }
 
     public override void MousePressed(

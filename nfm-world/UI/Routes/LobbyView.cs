@@ -4,7 +4,9 @@ using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI.Components;
 using NFMWorld.UI.Hud;
+using NFMWorld.Audio.Voice;
 using NFMWorld.UI.ViewModels;
+using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Plugins;
 using NFMWorldLibrary.Radpack;
@@ -65,7 +67,10 @@ public static class LobbyView
         Action ChangeCar,
         Action<Guid> CopyCar,
         Action<Guid> CopyColors,
-        Action<uint> PreviewStage
+        Action<uint> PreviewStage,
+        /// <summary>Puts a player or bot of a game on a team.</summary>
+        Action<uint, Guid, byte> SetTeam,
+        Action BrowseGamemodes
     );
 
     private static readonly Color Blue = Theme.MenuBlue;
@@ -79,7 +84,30 @@ public static class LobbyView
     private static readonly Signal<string> ChatInput = new("");
 
     private static readonly string[] GamemodeIds = [.. MultiplayerContentPolicy.Gamemodes];
-    private static readonly string[] GamemodeLabels = [.. GamemodeIds.Select(GamemodeCatalog.DisplayName)];
+
+    /// <summary>The shipped gamemodes, and the one picked from the Archive.</summary>
+    private static string[] CreateGamemodes()
+    {
+        var selected = UiState.Lobby.SelectedGamemode.Value;
+
+        return GamemodeIds.Contains(selected) ? GamemodeIds : [.. GamemodeIds, selected];
+    }
+
+    private static string GamemodeNeeds(string id)
+    {
+        if (GamemodeCatalog.Info(id) is not { } info)
+            return "";
+
+        return string.Join(
+            " · ",
+            new[]
+            {
+                info.MinPlayers > 1 ? $"Needs {info.MinPlayers} or more players" : "",
+                info.Teams > 0 ? $"{info.Teams} teams" : ""
+            }.Where(part => part.Length > 0)
+        );
+    }
+
     private static readonly PvpRulePreset[] PvpPresets = [.. GamemodeCatalog.PvpPresets];
     private static readonly string[] PvpPresetLabels = [.. PvpPresets.Select(preset => preset.Label)];
     private static readonly string[] PlayerCountLabels =
@@ -192,7 +220,16 @@ public static class LobbyView
                                 if (InvitableGame(id) is { } game)
                                     actions.InviteGamePlayer(game.Id, id);
                             }
-                        )
+                        ),
+                        () =>
+                        {
+                            var player = lobby.Players.Value.FirstOrDefault(p => p.Id == contextPlayer.Value);
+                            if (player is not null)
+                                VoiceService.ToggleMuteStatic(player.Id, player.AccountId);
+                            contextPlayer.Value = null;
+                        },
+                        () => lobby.Players.Value.FirstOrDefault(p => p.Id == contextPlayer.Value) is { } mutedPlayer
+                              && VoiceService.IsMutedByMe(mutedPlayer.Id, mutedPlayer.AccountId)
                     )
                 ),
                 Sx.Show(
@@ -207,6 +244,9 @@ public static class LobbyView
                     {
                         var target = kickTarget.Value.GetValueOrDefault();
 
+                        var kickPlayer = lobby.Players.Value.FirstOrDefault(p => p.Id == target.PlayerId);
+                        var kickMuted = kickPlayer is not null && VoiceService.IsMutedByMe(kickPlayer.Id, kickPlayer.AccountId);
+
                         return LobbyPlayerMenu.Build(
                             kickPosition.Value,
                             () => kickTarget.Value = null,
@@ -214,6 +254,12 @@ public static class LobbyView
                             {
                                 kickTarget.Value = null;
                                 actions.KickGamePlayer(target.SessionId, target.PlayerId);
+                            }),
+                            (kickMuted ? "Unmute voice" : "Mute voice", () =>
+                            {
+                                kickTarget.Value = null;
+                                if (kickPlayer is not null)
+                                    VoiceService.ToggleMuteStatic(kickPlayer.Id, kickPlayer.AccountId);
                             })
                         );
                     }
@@ -850,6 +896,7 @@ public static class LobbyView
                         SlotsPanel(
                             Session,
                             openKickMenu,
+                            actions.SetTeam,
                             () => actions.Join(lobby.ViewedSessionId.Value ?? 0),
                             () => showInvites.Value = true
                         ),
@@ -910,6 +957,7 @@ public static class LobbyView
     private static Node SlotsPanel(
         Func<UiState.LobbySession?> session,
         Action<uint, UiState.LobbySessionSlot, Vector2> openKickMenu,
+        Action<uint, Guid, byte> setTeam,
         Action join,
         Action openInvites
     )
@@ -962,6 +1010,17 @@ public static class LobbyView
                         )
                     ]
                 ),
+                Sx.Show(
+                    () => session() is { Teams: > 0, IsMember: true, State: SessionState.NotStarted },
+                    () => Sx.View(
+                        name: () => "Lobby match teams",
+                        style: () => Sx.Styles(flexDirection: FlexDirection.Row, flexShrink: 0, gapColumn: 6),
+                        children: Sx.For(
+                            each: () => Enumerable.Range(1, session()?.Teams ?? 0).ToArray(),
+                            row: (team, _) => TeamButton(team, session, setTeam)
+                        )
+                    )
+                ),
                 Sx.View(
                     name: () => "Lobby match slots",
                     style: () => Sx.Styles(
@@ -975,7 +1034,7 @@ public static class LobbyView
                     ),
                     children: Sx.For(
                         each: () => session()?.Slots ?? [],
-                        row: (slot, _) => SlotRow(slot, session, openKickMenu, join, openInvites)
+                        row: (slot, _) => SlotRow(slot, session, openKickMenu, setTeam, join, openInvites)
                     )
                 )
             ]
@@ -986,6 +1045,7 @@ public static class LobbyView
         UiState.LobbySessionSlot slot,
         Func<UiState.LobbySession?> session,
         Action<uint, UiState.LobbySessionSlot, Vector2> openKickMenu,
+        Action<uint, Guid, byte> setTeam,
         Action join,
         Action openInvites
     )
@@ -1043,6 +1103,7 @@ public static class LobbyView
                         )
                     ]
                 ),
+                slot.Team == 0 ? null : TeamChip(slot, session, setTeam),
                 Sx.Show(
                     () => slot.IsBot,
                     () => Sx.Text(
@@ -1100,6 +1161,85 @@ public static class LobbyView
             ]
         );
     }
+
+    private static Color TeamColor(int team, byte alpha = 255)
+    {
+        var color = GamemodeTeams.Color(team);
+
+        return new Color(color.R, color.G, color.B, alpha);
+    }
+
+    /// <summary>Joins a team, and shows how many are on it.</summary>
+    private static Node TeamButton(int team, Func<UiState.LobbySession?> session, Action<uint, Guid, byte> setTeam)
+    {
+        UiState.LobbySessionSlot? Self() => session()?.Slots.FirstOrDefault(slot => slot.IsSelf);
+
+        return Sx.View(
+            name: () => $"Lobby team {GamemodeTeams.Name(team)}",
+            style: () => Sx.Styles(
+                flexGrow: 1,
+                width: 0,
+                minWidth: 0,
+                paddingTop: 7,
+                paddingBottom: 7,
+                justifyContent: Justify.Center,
+                backgroundColor: TeamColor(team, Self()?.Team == team ? (byte)150 : (byte)40),
+                borderTop: 1,
+                borderBottom: 1,
+                borderLeft: 1,
+                borderRight: 1,
+                borderColor: TeamColor(team),
+                borderRadius: 6
+            ),
+            onmousedown: _ =>
+            {
+                if (UiState.Lobby.Connected.Value && session() is { } match && Self() is { } self && self.Team != team)
+                    setTeam(match.Id, self.PlayerId, (byte)team);
+            },
+            children: Sx.Text(
+                style: () => Sx.TextStyles(fontSize: 12, fontStyle: FontStyle.Bold, foregroundColor: Color.White),
+                text: () => $"{GamemodeTeams.Name(team).ToUpperInvariant()} {session()?.Slots.Count(slot => slot.Team == team)}"
+            )
+        );
+    }
+
+    /// <summary>A slot's team. The host clicks a bot's to move it to the next one.</summary>
+    private static Node TeamChip(
+        UiState.LobbySessionSlot slot,
+        Func<UiState.LobbySession?> session,
+        Action<uint, Guid, byte> setTeam
+    )
+        => Sx.View(
+            name: () => $"Lobby slot team {slot.Slot + 1}",
+            style: () => Sx.Styles(
+                flexShrink: 0,
+                paddingTop: 2,
+                paddingBottom: 2,
+                paddingLeft: 6,
+                paddingRight: 6,
+                backgroundColor: TeamColor(slot.Team, 70),
+                borderTop: 1,
+                borderBottom: 1,
+                borderLeft: 1,
+                borderRight: 1,
+                borderColor: TeamColor(slot.Team),
+                borderRadius: 4
+            ),
+            onmousedown: e =>
+            {
+                if (e.Button != MouseButton.Primary
+                    || !slot.IsBot
+                    || !UiState.Lobby.Connected.Value
+                    || session() is not { CanManage: true } match)
+                    return;
+                e.StopPropagation();
+                setTeam(match.Id, slot.PlayerId, (byte)(slot.Team % match.Teams + 1));
+            },
+            children: Sx.Text(
+                style: () => Sx.TextStyles(fontSize: 10, fontStyle: FontStyle.Bold, foregroundColor: Color.White),
+                text: () => GamemodeTeams.Name(slot.Team).ToUpperInvariant()
+            )
+        );
 
     private static Node InvitePlayers(Func<UiState.LobbySession?> session, Action<Guid> invite)
     {
@@ -1251,6 +1391,7 @@ public static class LobbyView
         return session switch
         {
             { IsMember: true, IsSelfReady: false } => "Select Ready to confirm your car and the game rules.",
+            { IsMember: true, MissingPlayers: > 0 } => $"This gamemode needs {session.MissingPlayers} more player(s).",
             { IsMember: true, UnreadyPlayers: > 0 } => $"Waiting for {session.UnreadyPlayers} more player(s) to ready up.",
             { IsMember: true, IsCreator: true } => "Everyone is ready. You can start the race.",
             { IsMember: true } => $"Everyone is ready. Waiting for {session.CreatorName} to start.",
@@ -2003,11 +2144,24 @@ public static class LobbyView
                             [
                                 FieldLabel("GAMEMODE"),
                                 Controls.Dropdown(
-                                    () => GamemodeLabels,
-                                    () => Math.Max(0, Array.IndexOf(GamemodeIds, lobby.SelectedGamemode.Value)),
-                                    index => actions.SetGamemode(GamemodeIds[index]),
+                                    () => [.. CreateGamemodes().Select(GamemodeCatalog.DisplayName)],
+                                    () => Math.Max(0, Array.IndexOf(CreateGamemodes(), lobby.SelectedGamemode.Value)),
+                                    index => actions.SetGamemode(CreateGamemodes()[index]),
                                     width: 380,
                                     name: "Create gamemode"
+                                ),
+                                Sx.Show(
+                                    () => GamemodeNeeds(lobby.SelectedGamemode.Value).Length > 0,
+                                    () => Sx.Text(
+                                        style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.Warning),
+                                        text: () => GamemodeNeeds(lobby.SelectedGamemode.Value)
+                                    )
+                                ),
+                                ActionButton(
+                                    "MORE GAMEMODES",
+                                    actions.BrowseGamemodes,
+                                    small: true,
+                                    name: () => "Create more gamemodes"
                                 ),
                                 FieldLabel("MAX PLAYERS"),
                                 Controls.Dropdown(
@@ -2447,42 +2601,47 @@ public static class LobbyView
                 ),
                 Sx.Show(
                     canSend,
-                    () => Sx.View(
+                    () =>
+                    {
+                        var input = Sx.TextInput(
+                            style: () => Sx.Styles(
+                                width: 100.Percent(),
+                                minHeight: 30,
+                                paddingTop: 6,
+                                paddingBottom: 6,
+                                paddingLeft: 8,
+                                paddingRight: 8,
+                                backgroundColor: FieldFill,
+                                borderTop: 1,
+                                borderBottom: 1,
+                                borderLeft: 1,
+                                borderRight: 1,
+                                borderColor: Border,
+                                borderRadius: 6
+                            ),
+                            text: () => ChatInput.Value,
+                            onchange: value => ChatInput.Value = value,
+                            placeholder: () => "Message...",
+                            onsubmit: _ => Send(actions)
+                        );
+                        EmojiText.AttachToInput(input, () => input.TextStyles.Resolved.FontSize ?? 12);
+
+                        return Sx.View(
                         // A row stretches its children by default, which made the button as tall
                         // as the input; centring keeps it beside the field instead.
-                        style: () => Sx.Styles(
-                            flexDirection: FlexDirection.Row,
-                            gapColumn: 6,
-                            flexShrink: 0,
-                            alignItems: Align.Center
-                        ),
-                        children:
+                            style: () => Sx.Styles(
+                                flexDirection: FlexDirection.Row,
+                                gapColumn: 6,
+                                flexShrink: 0,
+                                alignItems: Align.Center
+                            ),
+                            children:
                         [
                             Sx.View(
                                 style: () => Sx.Styles(flexGrow: 1, flexShrink: 1),
                                 children:
                                 [
-                                    Sx.TextInput(
-                                        style: () => Sx.Styles(
-                                            width: 100.Percent(),
-                                            minHeight: 30,
-                                            paddingTop: 6,
-                                            paddingBottom: 6,
-                                            paddingLeft: 8,
-                                            paddingRight: 8,
-                                            backgroundColor: FieldFill,
-                                            borderTop: 1,
-                                            borderBottom: 1,
-                                            borderLeft: 1,
-                                            borderRight: 1,
-                                            borderColor: Border,
-                                            borderRadius: 6
-                                        ),
-                                        text: () => ChatInput.Value,
-                                        onchange: value => ChatInput.Value = value,
-                                        placeholder: () => "Message...",
-                                        onsubmit: _ => Send(actions)
-                                    )
+                                    input
                                 ]
                             ),
                             ActionButton(
@@ -2493,7 +2652,8 @@ public static class LobbyView
                                 name: () => "Lobby chat send"
                             )
                         ]
-                    )
+                        );
+                    }
                 )
             ]
         );
@@ -2502,30 +2662,43 @@ public static class LobbyView
     private static Node ChatLineRow(UiState.LobbyChatLine line)
         => Sx.View(
             style: () => Sx.Styles(
-                flexDirection: FlexDirection.Column,
+                flexDirection: FlexDirection.Row,
                 flexShrink: 0,
+                alignItems: Align.FlexStart,
+                gapColumn: 5,
                 paddingTop: 2,
                 paddingBottom: 2
             ),
             children:
             [
-                Sx.Text(
-                    style: () => Sx.WrappingText(
-                        fontSize: 11,
+                // Inline with the message: stacking the sender above it spent a second
+                // row on every line, which is what made the transcript feel cramped.
+                EmojiText.Build(
+                    line.Sender + ":",
+                    // Top-aligned and never shrunk: a sender squeezed by a long message
+                    // wrapped onto two lines and painted centred against the message,
+                    // instead of sitting on its first line.
+                    () => Sx.WrappingText(
+                        fontSize: 12,
                         fontStyle: FontStyle.Bold,
                         foregroundColor: line.IsSystem ? Theme.MenuDim : line.Color
-                    ),
-                    layout: () => Sx.Styles(width: 100.Percent()),
-                    text: () => line.Sender
+                    )
+                        .Over(Sx.TextStyles(verticalAlignment: TextVerticalAlignment.Top)),
+                    () => Sx.Styles(
+                        flexShrink: 0,
+                        alignSelf: Align.FlexStart,
+                        maxWidth: 45.Percent()
+                    )
                 ),
-                // Word-wrap: a long message ran out of the column and off the right edge.
-                Sx.Text(
-                    style: () => Sx.WrappingText(
+                // Word-wrap inside the remaining width: a long message ran out of the
+                // column and off the right edge when it had the row to itself.
+                EmojiText.Build(
+                    line.Message,
+                    () => Sx.WrappingText(
                         fontSize: 12,
                         foregroundColor: line.IsSystem ? Theme.MenuDim : TextBlue
                     ),
-                    layout: () => Sx.Styles(width: 100.Percent()),
-                    text: () => line.Message
+                    () => Sx.Styles(flexGrow: 1, flexShrink: 1, minWidth: 0)
                 )
             ]
         );
@@ -2537,7 +2710,7 @@ public static class LobbyView
         if (message.Trim().Length == 0)
             return;
         ChatInput.Value = "";
-        actions.SendChat(message);
+        actions.SendChat(EmojiShortcodes.Convert(message));
     }
 
     // ── Shared pieces ──────────────────────────────────────────────

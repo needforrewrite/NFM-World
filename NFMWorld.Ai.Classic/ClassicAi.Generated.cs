@@ -61,15 +61,20 @@ public sealed partial class ClassicAi
 
         if (car.Wasted)
             return;
+        StartOnStage(stage);
 
         _originalTick = ++_tickCounter >= Physics.OriginalTicksPerNewTick;
 
         if (_originalTick)
         {
             _tickCounter = 0;
+            if (_driver.HoldTicks > 0)
+                _driver.HoldTicks--;
+            if (_driver.ReverseTicks > 0)
+                _driver.ReverseTicks--;
             if (_driver.FixCooldown > 0)
                 _driver.FixCooldown--;
-            _wastingOptIn = ComputeWastingOptIn(car);
+            _wastingOptIn = Settings.Attack && ComputeWastingOptIn(car);
             // A wasting hunt can follow a route across the map for longer than the original
             // 240-original-tick window; keep the chosen target until it is wasted or leaves.
             if (_driver.AttackTicks > 0 && !EffectiveWasting)
@@ -84,7 +89,8 @@ public sealed partial class ClassicAi
 
         if (_originalTick && _driver.TicksSinceRethink > _driver.RethinkAfter)
         {
-            _driver.SteerTolerance = (fix64)4;
+            ChooseRoadFollowing(car);
+            ChooseGasPause(car);
             _driver.TicksSinceRethink = 0;
             _driver.RethinkAfter = (int)FixedMath.Floor((fix64)20 * Sim());
         }
@@ -99,7 +105,7 @@ public sealed partial class ClassicAi
             _wasRepairIntent = false;
         }
 
-        var ride = mad.Mtouch || mad.Wtouch || !_settled;
+        var ride = mad.Mtouch || mad.Wtouch && Settings.BounceLanding != Choice.Off || !_settled;
 
         if (!ride)
         {
@@ -161,16 +167,36 @@ public sealed partial class ClassicAi
         if (_originalTick)
             RankCars(players, stage);
 
+        if (_driver.ReverseTicks > 0)
+        {
+            control.Down = true;
+
+            return;
+        }
+
+        var camping = TryCamp(car, out var campIndex, out var campSpot);
+
+        if (camping && ParkAt(car, campSpot))
+            return;
+
         if (EffectiveWasting && _originalTick)
         {
             if (_driver.AttackTicks > 0 && AttackTargetGone())
                 _driver.AttackTicks = 0;
             ChooseWhomToAttack(car);
         }
-        else if (_driver.AttackTicks == 0 && _originalTick && !RacingOnly)
+        else if (_driver.AttackTicks == 0 && _originalTick && !RacingOnly && !camping)
             ChooseWhomToAttack(car);
 
         var intent = BuildIntent(car, ride: true, stage, players);
+
+        if (camping)
+            intent = intent with
+            {
+                AttackSlot = -1, DestinationId = CampDestination + campIndex, DestinationX = campSpot.X, DestinationZ = campSpot.Z
+            };
+        else if (TryHunt(car, stage, out var huntId, out var huntX, out var huntZ))
+            intent = intent with { DestinationId = huntId, DestinationX = huntX, DestinationZ = huntZ };
         var decision = _navDriver.Step(players, intent);
         _lastDecision = decision;
 
@@ -179,6 +205,7 @@ public sealed partial class ClassicAi
         control.Left = decision.Left;
         control.Right = decision.Right;
         control.Handb = decision.Handb;
+        ApplyStyle(car, decision);
 
         _driver.Missed = decision.MissedGate;
         if (EffectiveWasting && !_driver.WastingOpened && !decision.HasPowerRoute)
@@ -204,11 +231,11 @@ public sealed partial class ClassicAi
             var damage = (fix64)100 * mad.DamagePoints / (fix64)maxmag;
             var gateFirst = _lastDecision.NearGate || _lastDecision.MissedGate;
 
-            if (!gateFirst || damage > (fix64)80)
+            if (!gateFirst || damage > Settings.RepairUrgentAt)
             {
-                if (damage > (fix64)80)
+                if (damage > Settings.RepairUrgentAt)
                     repair = 2;
-                else if (damage > (fix64)50)
+                else if (damage > Settings.RepairAt)
                     repair = 1;
             }
 
@@ -240,8 +267,7 @@ public sealed partial class ClassicAi
 
         // Unlike a detour, a hoop on the racing line is worth taking whatever the gate or the cooldown says.
         var wantsRepair = !car.IsFixing
-                          && maxmag > 0
-                          && (fix64)100 * mad.DamagePoints / (fix64)maxmag > (fix64)50
+                          && DamagePercent(car) > FixedMath.Min(Settings.RepairAt, Settings.RepairUrgentAt)
                           && HasActiveFixHoop(stage);
 
         return new NavigationIntent(
@@ -251,7 +277,17 @@ public sealed partial class ClassicAi
             seekPower,
             allowStunt,
             EffectiveWasting,
-            wantsRepair
+            wantsRepair,
+            Road: Settings.RoadFollow is null ? NavigationRoadStyle.Auto
+                : _driver.FollowsRoad ? NavigationRoadStyle.Follow : NavigationRoadStyle.Cut,
+            Ramps: Settings.Ramps switch
+            {
+                RampStyle.Avoid => NavigationRampStyle.Avoid,
+                RampStyle.Take => NavigationRampStyle.Take,
+                RampStyle.Approach => NavigationRampStyle.Approach,
+                _ => NavigationRampStyle.Auto
+            },
+            LeadScale: (double)Settings.AttackLeadMax
         );
     }
 

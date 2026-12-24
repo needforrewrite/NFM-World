@@ -15,135 +15,143 @@ namespace NFMWorldLibrary;
 public partial struct CarFrame
 {
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
-    [TightPackable]
+    [TightPackable(GenerateType.VersionTolerant)]
     [TightPackAllowSerialize]
     [PluginVisible]
     public partial struct BitFlags
     {
         public Nibble<uint> Values;
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Right
         {
             readonly get => Values[0];
             set => Values[0] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Left
         {
             readonly get => Values[1];
             set => Values[1] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Up
         {
             readonly get => Values[2];
             set => Values[2] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Down
         {
             readonly get => Values[3];
             set => Values[3] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Handb
         {
             readonly get => Values[4];
             set => Values[4] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Mtouch
         {
             readonly get => Values[5];
             set => Values[5] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Wtouch
         {
             readonly get => Values[6];
             set => Values[6] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Gtouch
         {
             readonly get => Values[7];
             set => Values[7] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Pu
         {
             readonly get => Values[8];
             set => Values[8] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Pd
         {
             readonly get => Values[9];
             set => Values[9] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Pl
         {
             readonly get => Values[10];
             set => Values[10] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Pr
         {
             readonly get => Values[11];
             set => Values[11] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Pushed
         {
             readonly get => Values[12];
             set => Values[12] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Newcar
         {
             readonly get => Values[13];
             set => Values[13] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool BadLanding
         {
             readonly get => Values[14];
             set => Values[14] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Wasted
         {
             readonly get => Values[15];
             set => Values[15] = value;
         }
 
-        [PluginVisible]
+        [PluginVisible, TightPackIgnore]
         public bool Surfer
         {
             readonly get => Values[16];
             set => Values[16] = value;
         }
 
+        /// <summary>True when the car was wasted by staying submerged past the water grace period. Bit 27.</summary>
+        [PluginVisible, TightPackIgnore]
+        public bool Drowned
+        {
+            readonly get => Values[27];
+            set => Values[27] = value;
+        }
+
         /// <summary>
         /// One of the ten generic gamemode actions, relayed with the car frame so a remote
-        /// client applies the same input its owner pressed. Bits 17-26; 27-31 stay free.
+        /// client applies the same input its owner pressed. Bits 17-26; 28-31 stay free.
         /// </summary>
         [PluginVisible]
         public bool this[int gamemodeAction]
@@ -171,6 +179,9 @@ public partial struct CarFrame
 
     /// <summary>Camera headings, so a replay can drive the follow and static cameras.</summary>
     [PluginVisible] public (fix64 Cxz, fix64 StaticXz) CameraAngles;
+
+    [PluginVisible] public f64Euler WheelAngle;
+    [PluginVisible] public f64Euler TurningWheelAngle;
 
     [PluginVisible]
     public static CarFrame Create(BackendCar car)
@@ -214,6 +225,7 @@ public partial struct CarFrame
         entry.Powerup = car.CarPhysics.Powerup;
         entry.TheBitFlags.BadLanding = car.CarPhysics.BadLanding;
         entry.TheBitFlags.Wasted = car.CarPhysics.Wasted;
+        entry.TheBitFlags.Drowned = car.CarPhysics.Drowned;
         entry.Speed = car.CarPhysics.Speed;
         entry.TheBitFlags.Mtouch = car.CarPhysics.Mtouch;
         entry.TheBitFlags.Wtouch = car.CarPhysics.Wtouch;
@@ -228,6 +240,8 @@ public partial struct CarFrame
         entry.XzReadings.Txz = car.CarPhysics.Txz;
         entry.CameraAngles.Cxz = car.CarPhysics.Cxz;
         entry.CameraAngles.StaticXz = car.CarPhysics.StaticCameraXz;
+        entry.WheelAngle = car.WheelAngle;
+        entry.TurningWheelAngle = car.TurningWheelAngle;
 
         return entry;
     }
@@ -279,6 +293,7 @@ public partial struct CarFrame
         car.CarPhysics.Powerup = Powerup;
         car.CarPhysics.BadLanding = TheBitFlags.BadLanding;
         car.CarPhysics.Wasted = TheBitFlags.Wasted;
+        car.CarPhysics.Drowned = TheBitFlags.Drowned;
         car.CarPhysics.Speed = Speed;
         car.CarPhysics.Pushed = TheBitFlags.Pushed;
         car.CarPhysics.Newcar = TheBitFlags.Newcar;
@@ -296,5 +311,7 @@ public partial struct CarFrame
         car.CarPhysics.Txz = XzReadings.Txz;
         car.CarPhysics.Cxz = CameraAngles.Cxz;
         car.CarPhysics.StaticCameraXz = CameraAngles.StaticXz;
+        car.WheelAngle = WheelAngle;
+        car.TurningWheelAngle = TurningWheelAngle;
     }
 }

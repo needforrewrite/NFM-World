@@ -1,4 +1,5 @@
 ﻿using System.Runtime.InteropServices;
+using HoleyDiver;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Collision;
 using NFMWorldLibrary.Rad;
@@ -76,10 +77,23 @@ public class Environment
 
         #region newpolys
 
-        var nrw = ncx / 1200 + 9;
-        var ncl = ncz / 1200 + 9;
-        var sgpx = sx - 4800;
-        var sgpz = sz - 4800;
+        if (stage.StageLoader is { FlatIsland: true, Beach: true } island)
+        {
+            int margin = Math.Clamp(island.BeachExtension, 0, StageBeach.MaxExtension) + 3000;
+            sx -= margin;
+            sz -= margin;
+            ncx += 2 * margin;
+            ncz += 2 * margin;
+        }
+
+        // A distant piece can expand both axes of the grid.
+        int spacing = 1200;
+        while ((long)(ncx / spacing + 9) * (ncz / spacing + 9) > 65536)
+            spacing += 600;
+        var nrw = ncx / spacing + 9;
+        var ncl = ncz / spacing + 9;
+        var sgpx = sx - 4 * spacing;
+        var sgpz = sz - 4 * spacing;
 
         var ogpx = new int[nrw * ncl, 8];
         var ogpz = new int[nrw * ncl, 8];
@@ -102,8 +116,8 @@ public class Environment
 
             for (var i41 = 0; i41 < nrw * ncl; i41++)
             {
-                cgpx[i41] = sgpx + i39 * 1200 + (int)(random.NextDouble() * 1000.0 - 500.0);
-                cgpz[i41] = sgpz + i40 * 1200 + (int)(random.NextDouble() * 1000.0 - 500.0);
+                cgpx[i41] = sgpx + i39 * spacing + (int)(random.NextDouble() * 1000.0 - 500.0);
+                cgpz[i41] = sgpz + i40 * spacing + (int)(random.NextDouble() * 1000.0 - 500.0);
 
                 foreach (var tracker in stage.RetrievePointCollidables(cgpx[i41], cgpz[i41]))
                 {
@@ -144,6 +158,7 @@ public class Environment
             for (var i43 = 0; i43 < nrw * ncl; i43++)
             {
                 var f = (float)(0.3 + 1.6 * random.NextDouble());
+                f *= spacing / 1200f;
                 ogpx[i43, 0] = 0;
                 ogpz[i43, 0] = (int)((100.0 + random.NextDouble() * 760.0) * f);
                 ogpx[i43, 1] = (int)((100.0 + random.NextDouble() * 760.0) * 0.7071 * f);
@@ -226,8 +241,7 @@ public class Environment
             {
                 int px = (int)(ogpx[i, j] * pvr[i, j] + cgpx[i]);
                 int pz = (int)(ogpz[i, j] * pvr[i, j] + cgpz[i]);
-                int py = 250;
-                points.Add(new Vector3(px, py, pz));
+                points.Add(new Vector3(px, settings.Ground, pz));
             }
 
             var poly = new Rad3dPoly(
@@ -259,8 +273,7 @@ public class Environment
             {
                 int px = ogpx[i, j] + cgpx[i];
                 int pz = ogpz[i, j] + cgpz[i];
-                int py = 250;
-                points.Add(new Vector3(px, py, pz));
+                points.Add(new Vector3(px, settings.Ground, pz));
             }
 
             var poly = new Rad3dPoly(
@@ -282,18 +295,44 @@ public class Environment
         return verts.ToArray();
     }
 
-    public static GroundPolys MakeClouds(
+    public static GroundPolys? MakeClouds(int maxl, int maxr, int maxb, int maxt)
+    {
+        var mesh = BuildClouds(maxl, maxr, maxb, maxt, GenerationSettings.Capture());
+
+        return mesh.Indices.Length > 0 ? new GroundPolys(GameSparker.GraphicsDevice, mesh, applyFog: false) : null;
+    }
+
+    internal static EnvironmentMeshData BuildClouds(
         int maxl,
         int maxr,
         int maxb,
-        int maxt // newclouds
+        int maxt,
+        GenerationSettings settings,
+        CancellationToken token = default
     )
-        => new(GameSparker.GraphicsDevice, BuildClouds(maxl, maxr, maxb, maxt, GenerationSettings.Capture()), applyFog: false);
-
-    public static Rad3dPoly[] BuildClouds(int maxl, int maxr, int maxb, int maxt, GenerationSettings settings)
     {
+        token.ThrowIfCancellationRequested();
         var transaction = SentrySdk.StartTransaction("MakeClouds", "stageGeneration");
 
+        try
+        {
+            return BuildCloudMesh(maxl, maxr, maxb, maxt, settings, token);
+        }
+        finally
+        {
+            transaction.Finish();
+        }
+    }
+
+    private static EnvironmentMeshData BuildCloudMesh(
+        int maxl,
+        int maxr,
+        int maxb,
+        int maxt,
+        GenerationSettings settings,
+        CancellationToken token
+    )
+    {
         var cldd = settings.Clouds;
         var clds = settings.CloudColor.Snap(settings.Snap);
 
@@ -303,10 +342,17 @@ public class Environment
         maxr = maxr / 20 + 10000;
         maxb = maxb / 20 - 10000;
         maxt = maxt / 20 + 10000;
-        var noc = (int)(((maxr - maxl) * (maxt - maxb) / 16666667) * settings.CloudCoverage);
+        var area = (long)Math.Max(0, maxr - maxl) * Math.Max(0, maxt - maxb);
+        const int maxClouds = 2048;
+        var coverage = float.IsNaN(settings.CloudCoverage) ? 0f : Math.Max(0f, settings.CloudCoverage);
+        var baseCount = area / 16666667;
+        var noc = baseCount == 0 ? 0 : (int)Math.Min(maxClouds, baseCount * (double)coverage);
+
+        if (noc == 0)
+            return new EnvironmentMeshData([], []);
+
         var clx = new int[noc];
         var clz = new int[noc];
-        var cmx = new int[noc];
         var clax = new int[noc, 3, 12];
         var clay = new int[noc, 3, 12];
         var claz = new int[noc, 3, 12];
@@ -314,6 +360,7 @@ public class Environment
 
         for (int i_91 = 0; i_91 < noc; i_91++)
         {
+            token.ThrowIfCancellationRequested();
             clx[i_91] = (int)(maxl + (maxr - maxl) * URandom.Single());
             clz[i_91] = (int)(maxb + (maxt - maxb) * URandom.Single());
             float f = (float)(0.25 + URandom.Single() * 1.25);
@@ -399,8 +446,6 @@ public class Environment
                 clay[i_91, 2, i_96] = (int)(clay[i_91, 1, i_96] - 240.0 * URandom.Single());
             }
 
-            cmx[i_91] = 0;
-
             for (int i_97 = 0; i_97 < 12; i_97++)
             {
                 int i_98 = i_97 - 1;
@@ -419,14 +464,6 @@ public class Environment
 
                 clay[i_91, 1, i_97] = ((clay[i_91, 1, i_98] + clay[i_91, 1, i_99]) / 2 + clay[i_91, 1, i_97]) / 2;
                 clay[i_91, 2, i_97] = ((clay[i_91, 2, i_98] + clay[i_91, 2, i_99]) / 2 + clay[i_91, 2, i_97]) / 2;
-                int i_100 = (int)MathF.Sqrt(
-                    clax[i_91, 2, i_97] * clax[i_91, 2, i_97] + claz[i_91, 2, i_97] * claz[i_91, 2, i_97]
-                );
-
-                if (i_100 > cmx[i_91])
-                {
-                    cmx[i_91] = i_100;
-                }
             }
 
             for (int i_101 = 0; i_101 < 6; i_101++)
@@ -466,200 +503,65 @@ public class Environment
 
         #endregion
 
-        #region writeClouds
+        const int ringSize = 12;
+        const int worldScale = 20;
+        const int bandsPerRing = ringSize / 2;
+        var vertices = new PositionColorVertex[noc * (bandsPerRing * 2 * 6 + ringSize)];
+        var indices = new List<uint>(noc * (bandsPerRing * 2 * 4 + ringSize - 2) * 3);
+        ReadOnlySpan<uint> bandTriangles = [0, 1, 4, 0, 4, 5, 1, 2, 3, 1, 3, 4];
+        var vertexCount = 0;
+        var rings = new Vector3[3, ringSize];
+        var cap = new Vector3[ringSize];
+        var capColor = new Color3((short)clds[0], (short)clds[1], (short)clds[2]);
 
-        const int div = 20;
-
-        var polys = new List<Rad3dPoly>(noc * (12 * 2 + 1));
-        var points = new List<Vector3>(12);
-
-        for (int i = 0; i < noc; i++)
+        for (var cloud = 0; cloud < noc; cloud++)
         {
-            int[,] px = new int[3, 12];
-            int[,] py = new int[3, 12];
-            int[,] pz = new int[3, 12];
+            token.ThrowIfCancellationRequested();
 
-            for (int j = 0; j < 3; j++)
+            for (var ring = 0; ring < 3; ring++)
+
+            for (var point = 0; point < ringSize; point++)
             {
-                for (int k = 0; k < 12; k++)
-                {
-                    px[j, k] = (clax[i, j, k] + clx[i]) * div;
-                    py[j, k] = (clay[i, j, k] + cldd[4] - 250) * div + 250;
-                    pz[j, k] = (claz[i, j, k] + clz[i]) * div;
-                }
+                rings[ring, point] = new Vector3(
+                    ((long)clax[cloud, ring, point] + clx[cloud]) * worldScale,
+                    ((long)clay[cloud, ring, point] + cldd[4] - 250) * worldScale + 250,
+                    ((long)claz[cloud, ring, point] + clz[cloud]) * worldScale
+                );
             }
 
-            for (int j = 0; j < 12; j++)
+            for (var ring = 1; ring >= 0; ring--)
+
+            for (var band = 0; band < bandsPerRing; band++)
             {
-                var color = new Color3(
-                    (short)clc[i, 1, j / 2, 0],
-                    (short)clc[i, 1, j / 2, 1],
-                    (short)clc[i, 1, j / 2, 2]
+                var point = band * 2;
+                var next = point + 1;
+                var end = (point + 2) % ringSize;
+                var color = (Color)new Color3(
+                    (short)clc[cloud, 1, band, 0],
+                    (short)clc[cloud, 1, band, 1],
+                    (short)clc[cloud, 1, band, 2]
                 );
 
-                points.Clear();
-
-                for (int k = 0; k < 6; k++)
-                {
-                    int l = 0;
-                    int m = 1;
-
-                    if (k == 0)
-                    {
-                        l = j;
-                    }
-
-                    if (k == 1)
-                    {
-                        l = j + 1;
-
-                        if (l >= 12)
-                        {
-                            l -= 12;
-                        }
-                    }
-
-                    if (k == 2)
-                    {
-                        l = j + 2;
-
-                        if (l >= 12)
-                        {
-                            l -= 12;
-                        }
-                    }
-
-                    if (k == 3)
-                    {
-                        l = j + 2;
-
-                        if (l >= 12)
-                        {
-                            l -= 12;
-                        }
-
-                        m = 2;
-                    }
-
-                    if (k == 4)
-                    {
-                        l = j + 1;
-
-                        if (l >= 12)
-                        {
-                            l -= 12;
-                        }
-
-                        m = 2;
-                    }
-
-                    if (k == 5)
-                    {
-                        l = j;
-                        m = 2;
-                    }
-
-                    points.Add(new Vector3(px[m, l], py[m, l], pz[m, l]));
-                }
-
-                polys.Add(new Rad3dPoly(color, null, PolyType.Flat, null, 0.0f, points.ToArray()));
+                // Each colour band connects two adjacent ring segments.
+                foreach (var index in bandTriangles)
+                    indices.Add((uint)vertexCount + index);
+                vertices[vertexCount++] = new(rings[ring, point], color);
+                vertices[vertexCount++] = new(rings[ring, next], color);
+                vertices[vertexCount++] = new(rings[ring, end], color);
+                vertices[vertexCount++] = new(rings[ring + 1, end], color);
+                vertices[vertexCount++] = new(rings[ring + 1, next], color);
+                vertices[vertexCount++] = new(rings[ring + 1, point], color);
             }
 
-            for (int j = 0; j < 12; j++)
-            {
-                var color = new Color3(
-                    (short)clc[i, 1, j / 2, 0],
-                    (short)clc[i, 1, j / 2, 1],
-                    (short)clc[i, 1, j / 2, 2]
-                );
-
-                points.Clear();
-
-                for (int k = 0; k < 6; k++)
-                {
-                    int lx = 0;
-                    int mx = 0;
-
-                    if (k == 0)
-                    {
-                        lx = j;
-                    }
-
-                    if (k == 1)
-                    {
-                        lx = j + 1;
-
-                        if (lx >= 12)
-                        {
-                            lx -= 12;
-                        }
-                    }
-
-                    if (k == 2)
-                    {
-                        lx = j + 2;
-
-                        if (lx >= 12)
-                        {
-                            lx -= 12;
-                        }
-                    }
-
-                    if (k == 3)
-                    {
-                        lx = j + 2;
-
-                        if (lx >= 12)
-                        {
-                            lx -= 12;
-                        }
-
-                        mx = 1;
-                    }
-
-                    if (k == 4)
-                    {
-                        lx = j + 1;
-
-                        if (lx >= 12)
-                        {
-                            lx -= 12;
-                        }
-
-                        mx = 1;
-                    }
-
-                    if (k == 5)
-                    {
-                        lx = j;
-                        mx = 1;
-                    }
-
-                    points.Add(new Vector3(px[mx, lx], py[mx, lx], pz[mx, lx]));
-                }
-
-                polys.Add(new Rad3dPoly(color, null, PolyType.Flat, null, 0.0f, points.ToArray()));
-            }
-
-            {
-                var color = new Color3((short)clds[0], (short)clds[1], (short)clds[2]);
-
-                points.Clear();
-
-                for (int j = 0; j < 12; j++)
-                {
-                    points.Add(new Vector3(px[0, j], py[0, j], pz[0, j]));
-                }
-
-                polys.Add(new Rad3dPoly(color, null, PolyType.Flat, null, 0.0f, points.ToArray()));
-            }
+            for (var point = 0; point < ringSize; point++)
+                cap[point] = rings[0, point];
+            foreach (var index in PolygonTriangulator.Triangulate(cap).Triangles)
+                indices.Add((uint)vertexCount + index);
+            foreach (var point in cap)
+                vertices[vertexCount++] = new(point, (Color)capColor);
         }
 
-        #endregion
-
-        transaction.Finish();
-
-        return polys.ToArray();
+        return new EnvironmentMeshData(vertices, indices.ToArray());
     }
 
     public static Mountains MakeMountains(

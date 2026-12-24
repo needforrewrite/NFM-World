@@ -75,6 +75,12 @@
         <dt>Uploaded</dt>
         <dd>@Model.Asset.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</dd>
 
+        @if (Model.VerifiedBy is { } verifiedBy)
+        {
+            <dt>Verified by</dt>
+            <dd>@verifiedBy</dd>
+        }
+
         @if (Model.Asset.UpdatedAt is { } updatedAt)
         {
             <dt>Last updated</dt>

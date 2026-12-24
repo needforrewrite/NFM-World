@@ -85,6 +85,9 @@ public sealed class NetworkRaceHost : IRaceHost
     /// <summary>Why the Game Master refused this build, when it did.</summary>
     public string? VersionError => _transport.HandshakeError;
 
+    /// <summary>Set once the connection was stopped for good; the race has to be left.</summary>
+    public string? FatalError => _transport.FatalError;
+
     public event Action? RaceCanStart;
     public event Action? RaceFailedToStart;
     public event Action<int, PlayerState>? PlayerStateReceived;
@@ -112,6 +115,8 @@ public sealed class NetworkRaceHost : IRaceHost
     public event Action<S2C_RaceChat>? ChatReceived;
     public event Action<S2C_PlayerLeft>? PlayerLeft;
     public event Action<StagePieceState, bool>? StagePieceStateReceived;
+    public event Action<S2C_VoiceFrame>? VoiceReceived;
+    public event Action<bool>? VoiceServerMuteReceived;
 
     public void Update()
     {
@@ -164,6 +169,14 @@ public sealed class NetworkRaceHost : IRaceHost
                     break;
                 case S2C_RaceChat chat:
                     ChatReceived?.Invoke(chat);
+
+                    break;
+                case S2C_VoiceFrame voiceFrame:
+                    VoiceReceived?.Invoke(voiceFrame);
+
+                    break;
+                case S2C_VoiceServerMute voiceMute:
+                    VoiceServerMuteReceived?.Invoke(voiceMute.Muted);
 
                     break;
                 case S2C_RaceCanStart:
@@ -269,6 +282,12 @@ public sealed class NetworkRaceHost : IRaceHost
             _transport.SendPacketToServer(new C2S_RaceChat { Message = text }, reliable: true);
     }
 
+    public void SendVoiceFrame(ushort sequence, byte[] opus)
+    {
+        if (IsConnected && _transport.HandshakeAccepted)
+            _transport.SendPacketToServer(new C2S_VoiceFrame { Sequence = sequence, Opus = opus }, reliable: false);
+    }
+
     public void NotifyStateReset(Guid? playerId = null)
     {
         var id = playerId ?? Guid.Empty;
@@ -298,6 +317,8 @@ public sealed class NetworkRaceHost : IRaceHost
     public void Dispose()
     {
         ChatReceived = null;
+        VoiceReceived = null;
+        VoiceServerMuteReceived = null;
         PredictionStateReceived = null;
         CollisionResolved = null;
         PlayerLeft = null;

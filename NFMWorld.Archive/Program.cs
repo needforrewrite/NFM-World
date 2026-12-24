@@ -8,6 +8,7 @@ using NFMWorld.Archive.Auth;
 using NFMWorld.Archive.Cache;
 using NFMWorld.Archive.Data;
 using NFMWorld.Archive.Endpoints;
+using NFMWorld.Archive.Inventory;
 using NFMWorld.Archive.Validation;
 using NFMWorld.Archive.Moderation;
 using NFMWorldLibrary.Multiplayer;
@@ -59,6 +60,9 @@ builder.Services.AddSingleton<NonceCache>();
 builder.Services.AddSingleton<TrustedServerAuth>();
 builder.Services.AddSingleton<ArchiveAssetChanges>();
 builder.Services.AddSingleton<ValidatorRunner>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(NFMWorldLibrary.Anticheat.AnticheatRuntime.Server);
+builder.Services.AddSingleton<NFMWorld.Archive.Anticheat.GuardedRequests>();
 builder.Services.AddSingleton<GameplayKeyIndex>();
 builder.Services.AddHttpClient();
 builder.Services.AddHttpClient<TurnstileVerifier>(client => client.Timeout = TimeSpan.FromSeconds(10));
@@ -104,7 +108,7 @@ static void ApplyCrossOrigin(CorsPolicyBuilder policy, string? configured)
         policy.WithOrigins(origins);
 
     policy.WithMethods("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE")
-        .WithHeaders("Content-Type", "Authorization", "Range", "If-Range")
+        .WithHeaders("Content-Type", "Authorization", "Range", "If-Range", NFMWorldLibrary.Anticheat.GuardHeader.Name)
         .WithExposedHeaders(
             "Content-Length",
             "Content-Range",
@@ -115,6 +119,9 @@ static void ApplyCrossOrigin(CorsPolicyBuilder policy, string? configured)
 }
 
 var app = builder.Build();
+
+if (!NFMWorldLibrary.Anticheat.AnticheatRuntime.TryStartServer())
+    return 1;
 
 if (RoleCommand.TryParse(args, out var roleArgs))
     return await RoleCommand.RunAsync(roleArgs, options, app.Logger, CancellationToken.None);
@@ -163,6 +170,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
     db.Database.Migrate();
+    await CosmeticCatalog.SeedAsync(db, CancellationToken.None);
     await AssetTags.BackfillAsync(db, CancellationToken.None);
 
     if (options.IndexStockAssets && File.Exists(options.ValidatorPath))
@@ -235,10 +243,14 @@ app.MapAuthEndpoints();
 app.MapDiscordEndpoints();
 app.MapResultEndpoints();
 app.MapTimeTrialEndpoints();
+app.MapTimeTrialRunEndpoints();
 app.MapAssetEndpoints();
 ArchiveAssetChanges.MapEndpoint(app);
 app.MapRaceAssetEndpoints();
 app.MapSavedAssetEndpoints();
+app.MapInventoryEndpoints();
+app.MapCampaignEndpoints();
+app.MapKofiEndpoints();
 app.MapMethods("/browse/thumbnails/{id:int}/{hash}/{revision:int}.webp", ["GET", "HEAD"], AssetThumbnails.ServeAsync);
 app.MapGet(
     "/profile/{id:int}/avatar",

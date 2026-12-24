@@ -15,14 +15,22 @@ public enum AudioChannels
 }
 
 /// <summary>
-/// Result of decoding a tracker module.
+/// Decoded PCM and the frame its playback loop starts at.
 /// </summary>
-public struct DecodeResult(DisposableArraySegment<byte> pcmData, int sampleRate, AudioChannels channels, bool pooled)
+public struct DecodeResult(
+    DisposableArraySegment<byte> pcmData,
+    int sampleRate,
+    AudioChannels channels,
+    bool pooled,
+    uint loopStartFrame = 0
+)
     : IDisposable
 {
     public DisposableArraySegment<byte> PcmData = pcmData;
     public readonly int SampleRate = sampleRate;
     public readonly AudioChannels Channels = channels;
+    public readonly uint LoopStartFrame = loopStartFrame;
+    public uint FrameCount => PcmData.Count == 0 ? 0 : (uint)(PcmData.Count / (sizeof(short) * (int)Channels));
 
     public void Dispose()
     {

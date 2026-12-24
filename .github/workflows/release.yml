@@ -10,6 +10,10 @@ on:
         description: Build and upload workflow artifacts without publishing a release
         type: boolean
         default: false
+      dry_run:
+        description: Build everything a stable release does, with throwaway keys, and publish nothing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,6 +25,7 @@ jobs:
     outputs:
       channel: ${{ steps.channel.outputs.channel }}
       tag: ${{ steps.channel.outputs.tag }}
+      ref: ${{ inputs.dry_run && steps.channel.outputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,8 +35,9 @@ jobs:
         id: channel
         env:
           BUILD_SHA: ${{ github.sha }}
-          BUILD_REF_NAME: ${{ github.ref_name }}
-          BUILD_REF_TYPE: ${{ github.ref_type }}
+          # A dry run builds as if this tag had been pushed. The jobs that publish skip themselves.
+          BUILD_REF_NAME: ${{ inputs.dry_run && 'v0.0.1' || github.ref_name }}
+          BUILD_REF_TYPE: ${{ inputs.dry_run && 'tag' || github.ref_type }}
         run: python3 tools/desktop_release.py prepare
 
   test:
@@ -66,11 +72,10 @@ jobs:
           - rid: win-x64
             runner: windows-latest
           - rid: linux-x64
-            runner: ubuntu-latest
-          - rid: osx-x64
+            # Not latest: the anti-cheat module may not need a newer glibc than players have.
+            runner: ubuntu-24.04
+          - rid: osx
             runner: macos-15-intel
-          - rid: osx-arm64
-            runner: macos-15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -86,6 +91,30 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Require the anti-cheat secrets
+        if: needs.prepare.outputs.channel == 'stable'
+        shell: bash
+        env:
+          DEPLOY_KEY: ${{ secrets.NFMW_ANTICHEAT_DEPLOY_KEY }}
+          SEED: ${{ inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_ANTICHEAT_SEED }}
+          REPLAY: ${{ inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_REPLAY_KEY }}
+        run: |
+          if [[ -z "$DEPLOY_KEY" || -z "$SEED" || -z "$REPLAY" ]]; then
+            echo "::error::A stable release needs NFMW_ANTICHEAT_DEPLOY_KEY, NFMW_ANTICHEAT_SEED and NFMW_REPLAY_KEY."
+            exit 1
+          fi
+      - name: Check out the anti-cheat module
+        if: needs.prepare.outputs.channel == 'stable'
+        uses: actions/checkout@v4
+        with:
+          repository: needforrewrite/nfmw-anticheat
+          ssh-key: ${{ secrets.NFMW_ANTICHEAT_DEPLOY_KEY }}
+          path: anticheat
+          persist-credentials: false
+      - name: Set up the anti-cheat toolchain
+        if: needs.prepare.outputs.channel == 'stable'
+        shell: bash
+        run: python anticheat/tools/setup.py "$RUNNER_TEMP/nfmw-llvm"
       - name: Install MGFXC
         if: runner.os == 'Windows'
         run: dotnet tool install -g dotnet-mgfxc
@@ -93,21 +122,73 @@ jobs:
         if: runner.os == 'macOS'
         run: xcode-select -p && clang --version
       - name: Build and package ${{ matrix.rid }}
+        if: matrix.rid != 'osx'
         shell: bash
         env:
           RID: ${{ matrix.rid }}
-          BUILD_REF: ${{ github.ref_name }}
+          BUILD_REF: ${{ needs.prepare.outputs.ref }}
           BUILD_SHA: ${{ github.sha }}
           CHANNEL: ${{ needs.prepare.outputs.channel }}
           TAG: ${{ needs.prepare.outputs.tag }}
+          NFMW_ANTICHEAT_SEED: ${{ needs.prepare.outputs.channel == 'stable' && (inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_ANTICHEAT_SEED) || '' }}
+          NFMW_REPLAY_KEY: ${{ needs.prepare.outputs.channel == 'stable' && (inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_REPLAY_KEY) || '' }}
+          NFMW_BUILD_ID: ${{ needs.prepare.outputs.tag }}-${{ github.run_id }}
         run: |
           args=()
           if [[ "$CHANNEL" == stable ]]; then args+=("--stable-tag=$TAG"); fi
           python tools/desktop_release.py build --rid "$RID" --ref="$BUILD_REF" --sha "$BUILD_SHA" --output artifacts "${args[@]}"
+      - name: Build and package macOS
+        if: matrix.rid == 'osx'
+        shell: bash
+        env:
+          BUILD_REF: ${{ needs.prepare.outputs.ref }}
+          BUILD_SHA: ${{ github.sha }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          NFMW_ANTICHEAT_SEED: ${{ needs.prepare.outputs.channel == 'stable' && (inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_ANTICHEAT_SEED) || '' }}
+          NFMW_REPLAY_KEY: ${{ needs.prepare.outputs.channel == 'stable' && (inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_REPLAY_KEY) || '' }}
+          NFMW_BUILD_ID: ${{ needs.prepare.outputs.tag }}-${{ github.run_id }}
+        run: |
+          args=()
+          if [[ "$CHANNEL" == stable ]]; then args+=("--stable-tag=$TAG"); fi
+          for arch in x64 arm64; do
+            dir="$RUNNER_TEMP/nfmw-osx-$arch"
+            rm -rf "$dir"
+            mkdir -p "$dir"
+            rsync -a ./ "$dir/"
+          done
+          (cd "$RUNNER_TEMP/nfmw-osx-arm64" && python tools/desktop_release.py build --rid osx-arm64 --ref="$BUILD_REF" --sha "$BUILD_SHA" --output "$GITHUB_WORKSPACE/artifacts" "${args[@]}") &
+          arm64_pid=$!
+          (cd "$RUNNER_TEMP/nfmw-osx-x64" && python tools/desktop_release.py build --rid osx-x64 --ref="$BUILD_REF" --sha "$BUILD_SHA" --output "$GITHUB_WORKSPACE/artifacts" "${args[@]}") &
+          x64_pid=$!
+          arm64_status=0
+          x64_status=0
+          wait "$arm64_pid" || arm64_status=$?
+          wait "$x64_pid" || x64_status=$?
+          if [[ "$arm64_status" != 0 || "$x64_status" != 0 ]]; then
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
+        if: matrix.rid != 'osx'
         with:
           name: nfm-world-${{ matrix.rid }}
           path: artifacts/nfm-world-*
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        if: matrix.rid == 'osx'
+        with:
+          name: nfm-world-osx-arm64
+          path: artifacts/nfm-world-osx-arm64.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        if: matrix.rid == 'osx'
+        with:
+          name: nfm-world-osx-x64
+          path: artifacts/nfm-world-osx-x64.tar.gz
           if-no-files-found: error
           compression-level: 0
           overwrite: true
@@ -136,9 +217,38 @@ jobs:
           TAG: ${{ needs.prepare.outputs.tag }}
         run: python3 tools/desktop_release.py publish --channel dev --tag "$TAG" --sha "$BUILD_SHA" --ref="$BUILD_REF" --assets "$RUNNER_TEMP/nfmw-assets"
 
+  # Servers and the web build carry the same per-release key as the desktop game, so all of them
+  # have to exist before the release is published.
+  images:
+    needs: [prepare, test]
+    if: ${{ !inputs.artifacts_only && needs.prepare.outputs.channel == 'stable' }}
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/server-images.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+      dry_run: ${{ inputs.dry_run == true }}
+    secrets: inherit
+
+  web:
+    needs: [prepare, test]
+    if: ${{ !inputs.artifacts_only && needs.prepare.outputs.channel == 'stable' }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/web.yml
+    with:
+      release_run: ${{ github.run_id }}
+      tag: ${{ needs.prepare.outputs.tag }}
+      dry_run: ${{ inputs.dry_run == true }}
+      deploy: false
+    secrets: inherit
+
   release-stable:
-    needs: [prepare, test, build]
-    if: ${{ !inputs.artifacts_only && needs.prepare.outputs.channel == 'stable' && needs.build.result == 'success' }}
+    needs: [prepare, test, build, images, web]
+    if: ${{ !inputs.artifacts_only && !inputs.dry_run && needs.prepare.outputs.channel == 'stable' }}
     runs-on: ubuntu-latest
     concurrency:
       group: nfmworld-stable-release
@@ -169,3 +279,41 @@ jobs:
         env:
           DISCORD_RELEASE_WEBHOOK_URL: ${{ secrets.DISCORD_RELEASE_WEBHOOK_URL }}
         run: python3 tools/desktop_release.py announce --release-json "$RUNNER_TEMP/nfmw-release/release.json" --notes "$RUNNER_TEMP/nfmw-release/release-notes.md"
+
+  promote-images:
+    needs: [prepare, release-stable]
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Point the stable tag at this release
+        env:
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          for image in archive thumbnail-browser game-master lobby; do
+            name="ghcr.io/${REPOSITORY,,}/$image"
+            docker buildx imagetools create --tag "$name:stable" "$name:$TAG"
+          done
+
+  deploy-web:
+    needs: release-stable
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

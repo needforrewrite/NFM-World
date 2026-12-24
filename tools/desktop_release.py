@@ -29,7 +29,7 @@ PLATFORMS = {"win-x64": "Windows x64", "linux-x64": "Linux x64",
 CORE = {"win-x64", "linux-x64"}
 MANIFEST = "nfmworld-install.json"
 MAX_ARCHIVE = 2 << 30
-MUTABLE = ("data/cfg", "data/music/custom", "mods")
+MUTABLE = ("data/cfg", "data/music/custom", "data/campaigns/user", "mods")
 LEGACY = re.compile(r"release-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}")
 
 
@@ -111,7 +111,11 @@ def package(root, rid, output, tag):
     if tag:
         apphosts.append("NFMWorld.Updater" + ext)
     wgpu = "wgpu_native.dll" if windows else ("libwgpu_native.dylib" if rid.startswith("osx-") else "libwgpu_native.so")
-    for name in [*apphosts, "data/images/logo.svg", wgpu]:
+    markers = [*apphosts, "data/images/logo.svg", wgpu]
+    if tag:
+        guard = "nfmw_guard.dll" if windows else ("libnfmw_guard.dylib" if rid.startswith("osx-") else "libnfmw_guard.so")
+        markers += [f"libs/anticheat/{rid}/{guard}", "nfmworld.manifest"]
+    for name in markers:
         if name not in files or files[name].stat().st_size == 0:
             raise ValueError(f"Missing package marker: {name}")
     if tag:
@@ -143,6 +147,11 @@ def package(root, rid, output, tag):
         raise ValueError("Package exceeds GitHub asset size limits.")
 
 
+def guard_tool(*args):
+    """The private anti-cheat module, cloned into anticheat/ by the stable release job."""
+    invoke(sys.executable, str(Path(__file__).resolve().parent.parent / "anticheat/tools/guard_build.py"), *args, capture=False)
+
+
 def build(args):
     sha = checked_sha(args.sha)
     tag = args.stable_tag
@@ -150,8 +159,9 @@ def build(args):
         raise ValueError("Expected a stable version tag matching the build ref.")
     host_os = {"Windows": "win", "Darwin": "osx", "Linux": "linux"}.get(platform.system())
     host_arch = {"AMD64": "x64", "X86_64": "x64", "ARM64": "arm64", "AARCH64": "arm64"}.get(platform.machine().upper())
-    if f"{host_os}-{host_arch}" != args.rid:
-        raise ValueError("Build on a host matching the target RID; native dependencies follow the SDK host.")
+    target_os, _, target_arch = args.rid.partition("-")
+    if target_os != host_os or (target_arch != host_arch and target_os != "osx"):
+        raise ValueError("Build on a host matching the target OS; only macOS cross-builds between Intel and Apple Silicon.")
     info = re.sub(r"[^A-Za-z0-9._/-]", "_", args.ref)
     date = dt.datetime.now(dt.timezone.utc).strftime("%Y.%m.%d")
     args.output.mkdir(parents=True, exist_ok=True)
@@ -162,7 +172,9 @@ def build(args):
                         f"Version={tag[1:] if tag else '1.0.0'}", f"InformationalVersion=NFM-World {info}-{date}-{sha[:8]}",
                         "SelfContained=true", "PublishReadyToRun=true", "PublishSingleFile=true", "DebugType=embedded",
                         "IncludeNativeLibrariesForSelfExtract=false", "IncludeAllContentForSelfExtract=false",
-                        "ErrorOnDuplicatePublishOutputFiles=false", *([f"NfmwReleaseTag={tag}"] if tag else []))
+                        "ErrorOnDuplicatePublishOutputFiles=false",
+                        f"WgpuNativeRid={args.rid}", f"AngleNativeRid={args.rid}",
+                        *([f"NfmwReleaseTag={tag}", "NfmwOfficial=true"] if tag else []))
         publish_project("NFMWorld.Library", args.rid, root / "native")
         aot = ("SelfContained=true", "PublishAot=true", "DebugType=none", "DebugSymbols=false", "StripSymbols=true")
         publish_project("NFMWorld.CrashReporter", args.rid, root, *aot)
@@ -170,6 +182,17 @@ def build(args):
             helper = "NFMWorld.Updater" + (".exe" if args.rid == "win-x64" else "")
             publish_project("NFMWorld.Updater", args.rid, staging / "helper", *aot)
             shutil.copy2(staging / "helper" / helper, root / helper)
+        if args.rid.startswith("osx-"):
+            wgpu = (Path(__file__).resolve().parent.parent
+                    / "Maxine.Silk.WebGPU/native/Maxine.Silk.WebGPU.Native.WGPU"
+                    / "runtimes" / args.rid / "native/libwgpu_native.dylib")
+            if not wgpu.is_file():
+                raise ValueError(f"Missing macOS wgpu library for {args.rid}: {wgpu}")
+            shutil.copy2(wgpu, root / "libwgpu_native.dylib")
+        if tag:
+            guard_tool("client", "--rid", args.rid, "--out", str(root / "libs/anticheat" / args.rid))
+            # Hashes the finished files, so nothing below root may change after it.
+            guard_tool("sign", str(root))
         output = staging / asset_name(args.rid)
         package(root, args.rid, output, tag)
         output.replace(args.output / output.name)
@@ -190,6 +213,25 @@ class GitHub:
 
     def release(self, command, *args):
         invoke("gh", "release", command, "--repo", self.repo, *args, capture=False)
+
+    def create_release(self, tag, sha, title, notes_path, *, prerelease):
+        payload = {"tag_name": tag, "target_commitish": sha, "name": title,
+                   "body": Path(notes_path).read_text(encoding="utf-8"),
+                   "draft": True, "prerelease": prerelease}
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as file:
+            json.dump(payload, file)
+            path = file.name
+        try:
+            output = invoke("gh", "api", "-X", "POST", f"repos/{self.repo}/releases", "--input", path).stdout
+        finally:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+        return int(json.loads(output)["id"])
+
+    def release_by_id(self, release_id):
+        return json.loads(invoke("gh", "api", f"repos/{self.repo}/releases/{release_id}").stdout)
 
     def ensure_tag(self, channel, tag, sha, *, create=False):
         ref = f"refs/tags/{tag}"
@@ -275,6 +317,22 @@ def stable_notes(releases, tag, sha):
     return "\n".join(lines or ["No commits since the previous release."]) + "\n"
 
 
+def fetch_draft(github, release_id, tag):
+    # A freshly created draft does not appear in the releases list right away
+    # (and get-by-tag never returns drafts), so address it by ID instead.
+    for attempt in range(6):
+        try:
+            draft = github.release_by_id(release_id)
+        except subprocess.CalledProcessError:
+            if attempt == 5:
+                raise
+            time.sleep(min(2 ** attempt, 10))
+            continue
+        if draft.get("tag_name") != tag or not draft["draft"]:
+            raise ValueError("Expected an unpublished draft during upload.")
+        return draft
+
+
 def publish(args, github, state):
     channel, tag, sha = args.channel, args.tag, checked_sha(args.sha)
     if channel == "stable":
@@ -307,15 +365,28 @@ def publish(args, github, state):
     title = f"NFM World {tag}" if channel == "stable" else f"Build {args.ref} - {sha[:8]}"
     github.ensure_tag(channel, tag, sha, create=existing is None)
     if existing is None:
-        github.release("create", tag, "--verify-tag", "--draft", f"--target={sha}", f"--title={title}",
-                       "--notes-file", str(notes_path), *(["--prerelease", "--latest=false"] if channel == "dev" else []))
+        try:
+            draft_id = github.create_release(tag, sha, title, notes_path, prerelease=channel == "dev")
+        except subprocess.CalledProcessError:
+            # A previous attempt may have created a draft the list endpoint
+            # cannot see yet; poll for it before giving up.
+            draft_id = None
+            for attempt in range(6):
+                found = exact_release(github.releases(), tag)
+                if found is not None and found["draft"]:
+                    draft_id = found["id"]
+                    break
+                if attempt != 5:
+                    time.sleep(min(2 ** attempt, 10))
+            if draft_id is None:
+                raise
     elif existing["target_commitish"] != sha:
         raise ValueError("Existing draft was not created for the built commit.")
+    else:
+        draft_id = existing["id"]
     for name, path in available.items():
         for attempt in range(3):
-            draft = exact_release(github.releases(), tag)
-            if draft is None or not draft["draft"]:
-                raise ValueError("Expected an unpublished draft during upload.")
+            draft = fetch_draft(github, draft_id, tag)
             matches = [asset for asset in draft["assets"] if asset["name"] == name]
             if len(matches) > 1:
                 raise ValueError(f"Duplicate release asset: {name}")
@@ -330,9 +401,7 @@ def publish(args, github, state):
                 if attempt == 2:
                     raise
                 time.sleep(2 ** attempt)
-    uploaded = exact_release(github.releases(), tag)
-    if uploaded is None or not uploaded["draft"]:
-        raise ValueError("Expected an unpublished draft after upload.")
+    uploaded = fetch_draft(github, draft_id, tag)
     matching_assets(uploaded, github.repo, channel, hashes)
     github.ensure_tag(channel, tag, sha)
     github.release("edit", tag, "--verify-tag", "--draft=false", f"--title={title}", "--notes-file", str(notes_path),

@@ -31,6 +31,9 @@ public class Dust : IDisposable, IImmediateRenderElement
 
     private int _ust;
 
+    /// <summary>The car's cosmetic dust colour, used on every surface when set.</summary>
+    public Color3? CustomColor { get; set; }
+
     private float[] Sx = new float[PuffCapacity];
     private float[] Sy = new float[PuffCapacity];
     private float[] Sz = new float[PuffCapacity];
@@ -199,7 +202,9 @@ public class Dust : IDisposable, IImmediateRenderElement
         }
 
         var alpha = _sbln[dust] - Stg[dust] * (_sbln[dust] / 8.0F);
-        var tint = DustTint(_surfaces[dust]);
+        var tint = CustomColor is { } custom
+            ? new Vector3(custom.R, custom.G, custom.B) / 255f
+            : DustTint(_surfaces[dust]);
         var color = new Color(tint.X, tint.Y, tint.Z, alpha);
         var center = new Vector3(Sx[dust], Sy[dust] - _smag[dust, 7] * PuffSizeScale, Sz[dust]);
         _puffs[_puffCount] = new Puff(center, color);

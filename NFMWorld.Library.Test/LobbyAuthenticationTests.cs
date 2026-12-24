@@ -88,7 +88,7 @@ public class LobbyAuthenticationTests
 
     private static C2S_CreateSession Create() => new()
     {
-        StageName = "nfmm/road", MaxPlayers = 4, GameMode = DefaultGamemodes.PvP, GameModeParameters = []
+        StageName = "nfm2/1_introductory", MaxPlayers = 4, GameMode = DefaultGamemodes.PvP, GameModeParameters = []
     };
 
     private static C2S_PlayerIdentity Identity() => new()

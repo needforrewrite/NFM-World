@@ -1,5 +1,6 @@
 using NFMWorldLibrary;
 using NFMWorldLibrary.Gamemodes;
+using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Util;
 
 namespace NFMWorld.Gameplay;
@@ -27,30 +28,36 @@ public static class FreePlayRoster
         var players = rocket
             ? new ClientSidePlayerInfo[1]
             : new ClientSidePlayerInfo[1 + Math.Min(MaxOpponents, opponentCars.Length)];
-        players[0] = new ClientSidePlayerInfo
-        {
-            CarName = playerCar,
-            CarColors = CarPaint.SavedColors(playerCar),
-            Wheels = CarWheels.Get(playerCar),
-            IsClientPlayer = true,
-            PlayerName = "MadPlayer",
-            Color = default,
-            IsBot = false
-        };
+        players[0] = Player(playerCar);
 
         for (var i = 1; i < players.Length; i++)
-        {
-            var car = opponentCars[i - 1];
-            players[i] = new ClientSidePlayerInfo
-            {
-                CarName = car.FileName,
-                IsClientPlayer = false,
-                PlayerName = string.IsNullOrWhiteSpace(car.Stats.Name) ? car.FileName : car.Stats.Name,
-                Color = default,
-                IsBot = true
-            };
-        }
+            players[i] = Bot(opponentCars[i - 1].FileName, DisplayName(opponentCars[i - 1]));
 
         return players;
     }
+
+    public static ClientSidePlayerInfo Player(string car) => new()
+    {
+        CarName = car,
+        CarColors = CarPaint.SavedColors(car),
+        Cosmetics = CarCosmeticsStore.Get(car),
+        Wheels = CarWheels.Get(car),
+        IsClientPlayer = true,
+        PlayerName = "MadPlayer",
+        Color = default,
+        IsBot = false
+    };
+
+    public static ClientSidePlayerInfo Bot(string carId, string? name, AiSpec? ai = null) => new()
+    {
+        Ai = ai,
+        CarName = carId,
+        IsClientPlayer = false,
+        PlayerName = name ?? (BackendGameSparker.GetCar(carId).Rad is { } car ? DisplayName(car) : carId),
+        Color = default,
+        IsBot = true
+    };
+
+    private static string DisplayName(Rad3d car)
+        => string.IsNullOrWhiteSpace(car.Stats.Name) ? car.FileName : car.Stats.Name;
 }

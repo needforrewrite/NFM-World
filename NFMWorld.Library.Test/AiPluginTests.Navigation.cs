@@ -559,6 +559,79 @@ public partial class AiPluginTests
         Assert.IsTrue(result.Repairs >= 1, $"no repair completed: {result.FailureHint}");
     }
 
+    [TestMethod]
+    [DoNotParallelize]
+    public void Campaign_HunterDrivesBackAndHitsThePlayer()
+    {
+        const string id = "nfm1/8_radical";
+        CarPhysicsRampTests.Init(null!);
+        var carName = $"sandbox-test/hunter-{Guid.NewGuid():N}";
+        var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/king.rad"), "nfmm/king");
+        BackendGameSparker.dynamic_models.Add(carName, (0, rad));
+        DrivingGamemode? gamemode = null;
+
+        try
+        {
+            var stage = new BackendStage(
+                id,
+                StageLoader.FromLines(id, TheVFS.VFS.ReadAllText($"data/stages/{id}.txt").Split('\n'))
+            );
+            stage.Navigation.WarmUpBlocking();
+            var settings = NFMWorldLibrary.Campaigns.CampaignDefinition.Load("nfm1")
+                .Stages.First(s => s.Stage == id)
+                .Drivers.For("nfmm/king");
+            Assert.AreEqual("behind", settings.Parameters["hunt"]);
+            gamemode = new DrivingGamemode(stage, carName, ai: settings);
+            gamemode.Begin();
+            var player = gamemode.Players[0].Car!;
+            var hunter = gamemode.Players[1].Car!;
+
+            // The player never leaves the grid, so the hunter pulls a gate ahead and has to come back for it.
+            for (var tick = 0; tick < 5000 && player.CarPhysics.DamagePoints == 0; tick++)
+            {
+                gamemode.GameTick();
+                FrameTrace.ClearMessages();
+                CheckPointHelper.HandleCheckPoint(stage, hunter);
+            }
+
+            Assert.IsTrue(hunter.TotalCheckpoint > 0, "the hunter never raced");
+            Assert.IsTrue(player.CarPhysics.DamagePoints > 0, $"the hunter ended at {hunter.Position}");
+        }
+        finally
+        {
+            BackendGameSparker.dynamic_models.Remove(carName);
+            gamemode?.End();
+        }
+    }
+
+    [TestMethod]
+    public void Navigation_Supports_FollowTerrainWaterAndTiltedPieces()
+    {
+        CarPhysicsRampTests.Init(null!);
+        var hill = new BackendStage("nav-hill", StageLoader.FromLines("nav-hill", ["set(nfmm/road,0,0,0)"]));
+        var flat = hill.Navigation.ProbeSupportsAt(20000, 0);
+        Assert.AreEqual((fix64)250, flat.Single().Y);
+
+        var loader = StageLoader.FromLines("nav-hill", ["set(nfmm/road,0,0,0)"]);
+        Assert.IsTrue(loader.BrushTerrain(TerrainBrush.Raise, 20000, 0, 6000, 200, 0));
+        var raised = new BackendStage("nav-hill", loader).Navigation.ProbeSupportsAt(20000, 0).Single();
+        Assert.AreEqual((double)loader.Terrain.SurfaceYWithoutNormal(20000, 0), (double)raised.Y, 1);
+        Assert.IsTrue(raised.Y < (fix64)250 && !raised.Blocked, $"hill support {raised}");
+
+        var island = new BackendStage(
+            "nav-island",
+            StageLoader.FromLines("nav-island", ["set(nfmm/road,0,0,0)", "scenery(island)", "island(-9000,-9000,9000,9000)"])
+        );
+        Assert.IsFalse(island.Navigation.ProbeSupportsAt(5000, 0).Any(s => s.Blocked), "island ground is not drivable");
+        Assert.IsTrue(island.Navigation.ProbeSupportsAt(20000, 0).All(s => s.Blocked), "the sea is drivable");
+
+        // Pitched ten degrees, a road's deck climbs along its length.
+        var tilted = new BackendStage("nav-tilt", StageLoader.FromLines("nav-tilt", ["set(nfmm/road,0,0,0,-1000,10)"]));
+        var low = tilted.Navigation.ProbeSupportsAt(0, -1500).First(s => s.OwnerIndex == 0).Y;
+        var high = tilted.Navigation.ProbeSupportsAt(0, 1500).First(s => s.OwnerIndex == 0).Y;
+        Assert.AreEqual(3000 * Math.Tan(10 * Math.PI / 180), Math.Abs((double)(high - low)), 40);
+    }
+
     // An offramp at rampX with a hoop hanging behind it too high for a flight without aerial lift.
     private static BackendStage AerialHoopStage(int rampX)
     {

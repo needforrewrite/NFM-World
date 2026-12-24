@@ -141,13 +141,18 @@ public static partial class Program
     /// </summary>
     private static NFMWorld.Gameplay.ArchivePreviewRequest? _preview;
     private static bool _thumbnailMode;
-    private static byte[]? _thumbnailEditorSource;
+    private static byte[]? _previewSource;
+    private static bool _thumbnailEditor;
 
     [JSExport]
     public static void SetThumbnailMode(bool enabled) => _thumbnailMode = enabled;
 
     [JSExport]
-    public static void SetThumbnailEditorSource(byte[] source) => _thumbnailEditorSource = source;
+    public static void SetPreviewSource(byte[] source, bool thumbnailEditor)
+    {
+        _previewSource = source;
+        _thumbnailEditor = thumbnailEditor;
+    }
 
     /// <summary>
     /// Boots into the menu's attract shots with no way to advance (the archive landing page's hero).
@@ -174,9 +179,9 @@ public static partial class Program
     /// <param name="hash">The asset's SHA-256; empty boots the game.</param>
     /// <param name="archiveUrl">An archive host to fetch from, or null for the baked endpoint.</param>
     [JSExport]
-    public static void SetPreview(string? mode, string? hash, string? archiveUrl)
+    public static void SetPreview(string? mode, string? hash, string? archiveUrl, string? replayId = null, string? item = null)
     {
-        _preview = NFMWorld.Gameplay.ArchivePreviewRequest.Parse(mode, hash, archiveUrl);
+        _preview = NFMWorld.Gameplay.ArchivePreviewRequest.Parse(mode, hash, archiveUrl, replayId, item);
         if (_preview is not null)
             _preview = _preview with { Thumbnail = _thumbnailMode };
     }
@@ -188,12 +193,18 @@ public static partial class Program
     /// booted the full game rather than a preview, in both cases because there is nothing to swap.
     /// </summary>
     [JSExport]
-    public static void SetPreviewAsset(string? mode, string? hash, string? archiveUrl)
+    public static void SetPreviewAsset(
+        string? mode,
+        string? hash,
+        string? archiveUrl,
+        string? replayId = null,
+        string? item = null
+    )
     {
         if (_game is null || _preview is null)
 
             return;
-        if (NFMWorld.Gameplay.ArchivePreviewRequest.Parse(mode, hash, archiveUrl) is { } request)
+        if (NFMWorld.Gameplay.ArchivePreviewRequest.Parse(mode, hash, archiveUrl, replayId, item) is { } request)
             _nextPreview = request with { Thumbnail = _thumbnailMode };
     }
 
@@ -341,9 +352,9 @@ public static partial class Program
                 _game.LoadContent();
             else
             {
-                var source = _thumbnailEditorSource;
-                _thumbnailEditorSource = null;
-                _game.LoadContentPreview(_preview with { ThumbnailEditorSource = source });
+                var source = _previewSource;
+                _previewSource = null;
+                _game.LoadContentPreview(_preview with { Source = source, ThumbnailEditor = _thumbnailEditor });
             }
 
             Step("booted");
@@ -512,5 +523,21 @@ public static partial class Program
     public static void WebRtcDrain(int id)
     {
         NFMWorld.Gameplay.BrowserWebRtcClientTransport.DispatchDrain(id);
+    }
+
+    [JSExport]
+    public static void CheckFiles(byte[] manifest, string hashes)
+        => NFMWorldLibrary.Anticheat.AnticheatRuntime.CheckWebFiles(manifest, hashes);
+
+    [JSExport]
+    public static void VoiceCaptureFrame(float[] samples)
+    {
+        NFMWorld.Audio.Voice.BrowserVoiceCapture.EnqueueFloats(samples);
+    }
+
+    [JSExport]
+    public static void VoiceCaptureDevices(string[] devices)
+    {
+        NFMWorld.Audio.Voice.BrowserVoiceCapture.SetDevices(devices);
     }
 }

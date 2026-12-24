@@ -9,11 +9,25 @@ class FakeNode {
     disconnect() { this.connections = []; }
 }
 
+class FakeParam {
+    ramp = null;
+    cancels = 0;
+    constructor(value) { this.value = value; }
+    cancelScheduledValues() { this.cancels++; this.ramp = null; }
+    setValueAtTime(value) { this.value = value; }
+    linearRampToValueAtTime(value, time) { this.ramp = { value, time }; this.value = value; }
+}
+
 class FakeSource extends FakeNode {
     playbackRate = { value: 1 };
     stopped = false;
     start(when, offset) { this.startOffset = offset; }
-    stop() { this.stopped = true; this.onended?.(); }
+    // A stop scheduled in the future ends at that time, so onended only fires then.
+    stop(when) {
+        this.stopped = true;
+        this.stopWhen = when;
+        if (!(when > this.context.currentTime)) this.onended?.();
+    }
 }
 
 class FakeContext {
@@ -38,7 +52,7 @@ class FakeContext {
     }
     createGain() {
         const node = new FakeNode();
-        node.gain = { value: 1 };
+        node.gain = new FakeParam(1);
         return node;
     }
     createPanner() {
@@ -85,6 +99,10 @@ test('cars share samples but have independent voices, positions and volume', () 
     audio.stopSource(a);
     assert.equal(second.stopped, false);
     assert.equal(audio.isSourceActive(b), true);
+    assert.equal(audio.isSourceActive(a), false);
+    // Still connected while the fade-out plays; onended at its end disconnects.
+    assert.notDeepEqual(first.panner.connections, []);
+    first.onended();
     assert.deepEqual(first.panner.connections, []);
     audio.stopSource(b);
 });
@@ -132,6 +150,30 @@ test('a looping preview tracks seek offsets, rate changes and resume', () => {
     audio.releaseBuffer(track);
 });
 
+test('a tracker intro plays once and the preview wraps to the authored loop', () => {
+    const track = audio.createBuffer(new Uint8Array(20 * 8000 * 2), 8000, 1);
+    const preview = audio.startBufferAt(track, 0.8, 1, true, 0, 8);
+    const node = context.sources.at(-1);
+    assert.equal(node.startOffset, 0);
+    assert.equal(node.loopStart, 8);
+
+    context.currentTime += 4;
+    assert.equal(audio.sourcePlaybackPosition(preview), 4);
+    context.currentTime += 16;
+    assert.equal(audio.sourcePlaybackPosition(preview), 8);
+    context.currentTime += 13;
+    audio.setSourceRate(preview, 2);
+    assert.equal(audio.sourcePlaybackPosition(preview), 9);
+
+    const offset = audio.sourcePlaybackPosition(preview);
+    audio.stopSource(preview);
+    const resumed = audio.startBufferAt(track, 0.8, 2, true, offset, 8);
+    context.currentTime += 6;
+    assert.equal(audio.sourcePlaybackPosition(resumed), 9);
+    audio.stopSource(resumed);
+    audio.releaseBuffer(track);
+});
+
 test('finished one-shots release their panner and leave other playback alone', () => {
     const effect = audio.startBuffer(buffer, 0.5, 1, false);
     audio.setSourcePosition(effect, 1, 2, 3);
@@ -172,4 +214,31 @@ test('native music analysis reads bounded interleaved frames without clipping fl
 
     audio.stopSource(source);
     audio.releaseBuffer(handle);
+});
+
+test('start pause and stop ramp the gain instead of stepping it', () => {
+    context.currentTime = 10;
+    const id = audio.startBuffer(buffer, 0.6, 1, false);
+    const node = context.sources.at(-1);
+    const param = node.gain.gain;
+    assert.deepEqual(param.ramp, { value: 0.6, time: 10 + 0.01 });
+
+    audio.setSourcePaused(id, true);
+    assert.deepEqual(param.ramp, { value: 0, time: 10 + 0.01 });
+    audio.setSourcePaused(id, false);
+    assert.deepEqual(param.ramp, { value: 0.6, time: 10 + 0.01 });
+
+    const cancels = param.cancels;
+    audio.setSourceVolume(id, 0.2);
+    assert.equal(param.cancels, cancels + 1);
+    assert.equal(param.ramp, null);
+    assert.equal(param.value, 0.2);
+
+    audio.stopSource(id);
+    assert.equal(audio.isSourceActive(id), false);
+    assert.equal(node.stopWhen, 10 + 0.1);
+    assert.deepEqual(param.ramp, { value: 0, time: 10 + 0.1 });
+    assert.equal(node.connections.length, 1);
+    node.onended();
+    assert.deepEqual(node.connections, []);
 });

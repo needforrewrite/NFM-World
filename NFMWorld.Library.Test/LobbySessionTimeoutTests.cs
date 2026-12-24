@@ -132,7 +132,7 @@ public class LobbySessionTimeoutTests
             const string rule = MultiplayerCarRestriction.RuleName;
             var session = sessions.CreateSession(
                 1,
-                "nfmm/road",
+                "nfm2/1_introductory",
                 4,
                 DefaultGamemodes.PvP,
                 new() { [rule] = MultiplayerCarLists.RestrictionId(firstList) },

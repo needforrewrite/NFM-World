@@ -82,6 +82,61 @@ public class StagePlacementWriterTests
     }
 
     [TestMethod]
+    [DataRow("set(10,12,34,90)", 0f, 0f, 1f)]
+    [DataRow("set(10,12,34,90,0,15)p", 15f, 0f, 1f)]
+    [DataRow("set(10,12,34,90,30,0,-90)", 0f, -90f, 1f)]
+    [DataRow("fset(10,12,34,20.5,90,12.5,-25,1.5)pr // road", 12.5f, -25f, 1.5f)]
+    [DataRow("set(10,12,34,90,0,0,0,0)", 0f, 0f, 1f)]
+    public void PieceTransformsRoundTrip(string line, float pitch, float roll, float scale)
+    {
+        var originalParts = BackendGameSparker.stage_parts;
+        BackendGameSparker.stage_parts = [RadParser.ParseRad("", "nfmm/road")];
+
+        try
+        {
+            var piece = StageLoader.FromLines("test", [line]).pieces[0];
+            Assert.AreEqual(pitch, (float)piece.Rotation.Pitch.Degrees);
+            Assert.AreEqual(roll, (float)piece.Rotation.Roll.Degrees);
+            Assert.AreEqual(scale, piece.Scale);
+            using var text = new StringWriter();
+            new StagePlacementWriter(text, false, false).Write(piece);
+            var saved = text.ToString().TrimEnd();
+            var loaded = StageLoader.FromLines("test", [saved]).pieces[0];
+            Assert.AreEqual(piece.Position, loaded.Position);
+            Assert.AreEqual(piece.Rotation, loaded.Rotation);
+            Assert.AreEqual(piece.NodeKind, loaded.NodeKind);
+            Assert.AreEqual(piece.Scale, loaded.Scale);
+            Assert.AreEqual(piece.TextSource?.Suffix, loaded.TextSource?.Suffix);
+        }
+        finally
+        {
+            BackendGameSparker.stage_parts = originalParts;
+        }
+    }
+
+    [TestMethod]
+    public void SwappedHeightAndYawKeepOptionalTransforms()
+    {
+        var originalParts = BackendGameSparker.stage_parts;
+        BackendGameSparker.stage_parts = [RadParser.ParseRad("", "nfmm/road")];
+
+        try
+        {
+            const string line = "set(10,12,34,-100,90,15,20,2)pt";
+            var piece = StageLoader.FromLines("test", ["swapRotY()", line]).pieces[0];
+            Assert.AreEqual(-100, (int)piece.Position.Y);
+            Assert.AreEqual(90, (int)piece.Rotation.Yaw.Degrees);
+            using var text = new StringWriter();
+            new StagePlacementWriter(text, true, false).Write(piece);
+            Assert.AreEqual(line, text.ToString().Trim());
+        }
+        finally
+        {
+            BackendGameSparker.stage_parts = originalParts;
+        }
+    }
+
+    [TestMethod]
     public void FreePlacedModelsKeepAllRotationAxesWhenWritten()
     {
         var originalParts = BackendGameSparker.stage_parts;
@@ -93,7 +148,9 @@ public class StagePlacementWriterTests
             var piece = stage.pieces[0];
             using var text = new StringWriter();
             new StagePlacementWriter(text, false, false).Write(piece);
+            Assert.AreEqual("model(10,120,30,-15,25,90,-35)", text.ToString().Trim());
             var reloaded = StageLoader.FromLines("custom", text.ToString().Split('\n')).pieces[0];
+            Assert.IsTrue(reloaded.LegacyModel);
 
             Assert.AreEqual(piece.Position, reloaded.Position);
             Assert.AreEqual(piece.Rotation, reloaded.Rotation);

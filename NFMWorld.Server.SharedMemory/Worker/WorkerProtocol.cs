@@ -29,8 +29,11 @@ public static class WorkerProtocolLimits
     /// <summary>The game master kills a worker that has not completed a tick for this long.</summary>
     public const int TickStallMs = 3000;
 
-    /// <summary>Must stay under the lobby's 15 s HTTP timeout for /create-race.</summary>
-    public const int InitTimeoutMs = 10_000;
+    /// <summary>
+    /// Must stay under the lobby's 15 s HTTP timeout for /create-race. A large custom stage takes
+    /// several seconds to decompress and build its collision world, on top of process startup.
+    /// </summary>
+    public const int InitTimeoutMs = 12_000;
 
     public const int CommandAckTimeoutMs = 1000;
 

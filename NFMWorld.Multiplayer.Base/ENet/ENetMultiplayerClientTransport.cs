@@ -9,6 +9,8 @@ namespace NFMWorldLibrary.Multiplayer;
 /// </summary>
 public class ENetMultiplayerClientTransport : BaseMultiplayerClientTransport
 {
+    protected override bool EncryptsPayloads => true;
+
     private readonly Host _client;
     private readonly Address _address;
     private readonly Thread _receiveThread;
@@ -20,7 +22,8 @@ public class ENetMultiplayerClientTransport : BaseMultiplayerClientTransport
     private volatile bool _reconnectAttempted;
     private readonly ConcurrentQueue<Packet> _sendPacketQueue = new();
 
-    public ENetMultiplayerClientTransport(string hostName, ushort port = 7000)
+    public ENetMultiplayerClientTransport(string hostName, ushort port = 7000, TransportSecurity? security = null)
+        : base(security)
     {
         _client = new Host();
         _client.Create();
@@ -73,6 +76,12 @@ public class ENetMultiplayerClientTransport : BaseMultiplayerClientTransport
 
                     case EventType.Connect:
                         Logging.Info("Client connected to server");
+                        // Frames queued for the previous connection were sealed with its key.
+                        while (_sendPacketQueue.TryDequeue(out var stale))
+                            stale.Dispose();
+                        // A reconnect was already marked Connected when it was dialled; leaving that
+                        // state first is what starts a fresh handshake now that the link exists.
+                        State = ClientState.Connecting;
                         State = ClientState.Connected;
 
                         // Only a genuine reconnect: the first Connect also lands here, and

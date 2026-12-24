@@ -32,6 +32,11 @@ public interface IGamemode
     /// </summary>
     void Forfeit();
 
+    /// <summary>Called when the player pauses a local race, which stops its clock.</summary>
+    void LocalPaused()
+    {
+    }
+
     /// <summary>
     /// Called by the host when authoritative server results arrive
     /// (<c>S2C_GameFinished</c>).

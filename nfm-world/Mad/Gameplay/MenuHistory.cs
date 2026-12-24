@@ -58,7 +58,7 @@ public static class MenuHistory
 
             if (rad is null)
                 return null;
-            var instance = CarPaint.CreateInstance(rad);
+            var instance = CarPaint.CreateInstance(rad, skin: CarCosmeticsStore.Get(identity).Skin);
             CarPaint.Apply(instance, identity);
 
             return instance;

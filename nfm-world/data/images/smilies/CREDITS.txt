@@ -1,0 +1,4 @@
+Custom chat smilies in this folder were supplied by the project owner
+(the smilies_data pack from their profile page) and are used as-is,
+including the animated GIFs. The code that invokes each one in chat is
+the alt text from that page (:D, :shock:, xd, ...); see SmilieData.cs.

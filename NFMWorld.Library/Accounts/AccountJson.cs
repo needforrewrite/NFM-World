@@ -17,6 +17,15 @@ public sealed record AssetUpdateRequest(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsPublic
 );
 
+/// <summary>Body of <c>POST /campaign/complete</c>.</summary>
+public sealed record CampaignCompleteRequest(
+    string Campaign,
+    Guid RunId,
+    bool StartersOnly = false,
+    bool Pacifist = false,
+    string? OnlyCar = null
+);
+
 /// <summary>An account as <c>/auth/me</c> and the login reply describe it.</summary>
 public sealed record AccountResponse(
     string Username,
@@ -34,6 +43,15 @@ public sealed record LoginResponse(string Token, AccountResponse Account);
 
 /// <summary>The session token as it is persisted locally between runs.</summary>
 public sealed record StoredAccount(string Token, string Username, UserRole Role, DateTimeOffset? DeletionPendingUntil);
+
+/// <summary>Reply to <c>POST /anticheat/challenge</c>. The nonce is null where every build may take part.</summary>
+public sealed record GuardChallengeResponse(string? Nonce);
+
+public sealed record RankedRunRequest(string StageKey, string CarKey);
+
+public sealed record RankedRunResponse(string RunId, int Seed);
+
+public sealed record RankedRunFinishRequest(int Ticks, string Digest);
 
 /// <summary>
 /// Metadata for the archive's account JSON.
@@ -58,5 +76,10 @@ public sealed record StoredAccount(string Token, string Username, UserRole Role,
 [JsonSerializable(typeof(LoginResponse))]
 [JsonSerializable(typeof(DeviceLoginRequest))]
 [JsonSerializable(typeof(StoredAccount))]
+[JsonSerializable(typeof(CampaignCompleteRequest))]
+[JsonSerializable(typeof(GuardChallengeResponse))]
+[JsonSerializable(typeof(RankedRunRequest))]
+[JsonSerializable(typeof(RankedRunResponse))]
+[JsonSerializable(typeof(RankedRunFinishRequest))]
 [JsonSerializable(typeof(JsonElement))]
 public partial class AccountJsonContext : JsonSerializerContext;

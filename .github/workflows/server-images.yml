@@ -4,6 +4,15 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
+  # A stable release calls this with its tag; those images contain the anti-cheat server module.
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      dry_run:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -11,7 +20,8 @@ permissions:
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    # Not latest: the anti-cheat module must not need a newer glibc than the Debian images have.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -33,6 +43,33 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      - name: Require the anti-cheat secrets
+        if: inputs.tag != '' && matrix.image != 'thumbnail-browser'
+        shell: bash
+        env:
+          DEPLOY_KEY: ${{ secrets.NFMW_ANTICHEAT_DEPLOY_KEY }}
+          SEED: ${{ inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_ANTICHEAT_SEED }}
+          REPLAY: ${{ inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_REPLAY_KEY }}
+        run: |
+          if [[ -z "$DEPLOY_KEY" || -z "$SEED" || -z "$REPLAY" ]]; then
+            echo "::error::A stable release needs NFMW_ANTICHEAT_DEPLOY_KEY, NFMW_ANTICHEAT_SEED and NFMW_REPLAY_KEY."
+            exit 1
+          fi
+      - name: Check out the anti-cheat module
+        if: inputs.tag != '' && matrix.image != 'thumbnail-browser'
+        uses: actions/checkout@v4
+        with:
+          repository: needforrewrite/nfmw-anticheat
+          ssh-key: ${{ secrets.NFMW_ANTICHEAT_DEPLOY_KEY }}
+          path: anticheat
+          persist-credentials: false
+      - name: Build the anti-cheat server module
+        if: inputs.tag != '' && matrix.image != 'thumbnail-browser'
+        env:
+          NFMW_ANTICHEAT_SEED: ${{ inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_ANTICHEAT_SEED }}
+          NFMW_REPLAY_KEY: ${{ inputs.dry_run && format('dry-run-not-a-secret-{0}-{0}', github.run_id) || secrets.NFMW_REPLAY_KEY }}
+          NFMW_BUILD_ID: ${{ inputs.tag }}-${{ github.run_id }}
+        run: python3 anticheat/tools/guard_build.py server --rid linux-x64 --out server-guard
       - name: Set image name
         id: image
         env:
@@ -50,7 +87,8 @@ jobs:
         with:
           images: ${{ steps.image.outputs.name }}
           tags: |
-            type=sha,format=long,prefix=sha-
+            type=sha,format=long,prefix=sha-,enable=${{ inputs.tag == '' }}
+            type=raw,value=${{ inputs.tag }},enable=${{ inputs.tag != '' }}
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/master' }}
       - uses: docker/build-push-action@v6
         with:
@@ -58,8 +96,30 @@ jobs:
           file: ${{ matrix.dockerfile }}
           target: ${{ matrix.target }}
           platforms: linux/amd64
-          push: true
+          push: ${{ !inputs.dry_run }}
+          load: ${{ inputs.dry_run == true }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: NFMW_OFFICIAL=${{ inputs.tag != '' }}
           cache-from: type=gha,scope=server-${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=server-${{ matrix.image }}
+          # Never for a stable build: its layers contain the release's key.
+          cache-to: ${{ inputs.tag == '' && format('type=gha,mode=max,scope=server-{0}', matrix.image) || '' }}
+      - name: Check that the server uses the module and refuses to run without it
+        if: inputs.dry_run && matrix.image != 'thumbnail-browser'
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}:${{ inputs.tag }}
+          SERVER: ${{ matrix.image }}
+        run: |
+          case "$SERVER" in
+            archive) dll=NFMWorld.Archive.dll ;;
+            game-master) dll=NFMWorld.Server.Game.dll ;;
+            lobby) dll=NFMWorld.Server.Lobby.dll ;;
+          esac
+          timeout 40 docker run --rm --entrypoint dotnet "$IMAGE" "$dll" > with.log 2>&1 || true
+          cat with.log
+          grep -q "Anti-cheat is on" with.log
+          status=0
+          timeout 40 docker run --rm --entrypoint sh "$IMAGE" -c "rm libnfmw_server_guard.so && exec dotnet $dll" > without.log 2>&1 || status=$?
+          cat without.log
+          grep -q "anti-cheat module is missing" without.log
+          [[ "$status" == 1 ]]

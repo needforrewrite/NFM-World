@@ -63,7 +63,7 @@ else
                         </td>
                         <td>@Model.CarLabel(entry)</td>
                         <td>@TimeSpan.FromSeconds(entry.TotalTicks / (double)NFMWorldLibrary.Physics.TargetTps).ToString(@"m\:ss\.fff")</td>
-                        <td>v@(entry.ReplayVersion)@(entry.ReplayVersion == NFMWorldLibrary.Files.SavedTimeTrial.CURRENT_VERSION ? "" : " (outdated)")</td>
+                        <td>v@(entry.ReplayVersion)@(NFMWorldLibrary.Files.SavedTimeTrial.IsRanked(entry.ReplayVersion) ? "" : " (outdated)")</td>
                         <td>@entry.CreatedAt.ToString("yyyy-MM-dd")</td>
                         <td class="tt-moderation-actions">
                             <a href="/tt/replay/@entry.Id">Download</a>

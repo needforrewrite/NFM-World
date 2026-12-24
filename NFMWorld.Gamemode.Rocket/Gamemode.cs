@@ -768,7 +768,7 @@ public sealed class RocketServerGamemode(
     private void CompleteRace()
     {
         FinishRace(
-            TimeSpan.Zero,
+            TimeSpan.FromSeconds(_serverTick / TicksPerSecond),
             StandardRace.BuildStandings(
                 Players,
                 _perPlayer.Values.Select(v => v.Progress).ToArray(),

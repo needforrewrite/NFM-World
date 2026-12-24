@@ -3,6 +3,7 @@ using NFMWorld.Graphics;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Util;
+using NFMWorld.Shaders.Generated;
 
 namespace NFMWorld;
 
@@ -110,6 +111,12 @@ public class Submesh : IInstancedRenderElement, IDisposable
         p.SnapColor.SetValue(cb, World.Snap);
         p.IsFullbright.SetValue(cb, PolyType is PolyType.BrakeLight or PolyType.Light or PolyType.ReverseLight && World.LightsOn);
         p.UseBaseColor.SetValue(cb, PolyType is PolyType.Glass or PolyType.CGround);
+        p.SpeedColors.SetValue(
+            cb,
+            _supermesh.Cosmetics?.SpeedColors == true
+            && PolyType == PolyType.Flat
+            && _supermesh.PolyFixState == 0
+        );
         p.BaseColor.SetValue(cb, PolyType is PolyType.CGround ? World.GroundColor : World.Sky);
         p.SkyColor.SetValue(cb, World.Sky.Snap(World.Snap));
         p.GroundColor.SetValue(cb, World.GroundColor.Snap(World.Snap));
@@ -123,6 +130,14 @@ public class Submesh : IInstancedRenderElement, IDisposable
         p.Expand.SetValue(cb, _supermesh.Expand);
         p.RandomFloat.SetValue(cb, URandom.Single());
         p.Darken.SetValue(cb, _supermesh.Darken);
+        // Base-coloured polys (glass, ground, fix flash) are not paint.
+        SetFinishes(
+            cb,
+            p,
+            PolyType is PolyType.Glass or PolyType.CGround || _supermesh.PolyFixState > 0
+                ? null
+                : _supermesh.Cosmetics?.Finishes
+        );
 
         if (_supermesh.PolyFixState > 0)
         {
@@ -160,6 +175,49 @@ public class Submesh : IInstancedRenderElement, IDisposable
 
         cb.DrawIndexedInstanced(baseVertex: 0, startIndex: 0, primitiveCount: _triangleCount, instanceCount: instanceCount);
     }
+
+    private void SetFinishes(ICommandBuffer cb, PolyBasicParameters p, IReadOnlyList<CarFinish?>? finishes)
+    {
+        var active = Vector4.Zero;
+        var scales = Vector4.One;
+        var coats = Vector4.Zero;
+
+        for (var slot = 0; finishes is not null && slot < Math.Min(finishes.Count, CarPaint.SlotCount); slot++)
+        {
+            if (finishes[slot] is not { } finish)
+                continue;
+
+            active[slot] = 1f;
+            scales[slot] = finish.PatternScale;
+            coats[slot] = (float)finish.Coat;
+
+            var (startParameter, middleParameter, endParameter, inkParameter) = slot switch
+            {
+                0 => (p.FinishStart0, p.FinishMiddle0, p.FinishEnd0, p.FinishInk0),
+                1 => (p.FinishStart1, p.FinishMiddle1, p.FinishEnd1, p.FinishInk1),
+                2 => (p.FinishStart2, p.FinishMiddle2, p.FinishEnd2, p.FinishInk2),
+                _ => (p.FinishStart3, p.FinishMiddle3, p.FinishEnd3, p.FinishInk3)
+            };
+            startParameter.SetValue(cb, ToVector(finish.Start ?? default, finish.Start is null ? 0f : 1f));
+            middleParameter.SetValue(cb, ToVector(finish.Middle ?? default, finish.Middle is null ? 0f : 1f));
+            endParameter.SetValue(cb, ToVector(finish.End, (float)finish.Shape));
+            inkParameter.SetValue(cb, ToVector(finish.PatternColor, (float)finish.Pattern));
+        }
+
+        // Always written: the uniform block outlives the draw.
+        p.FinishActive.SetValue(cb, active);
+
+        if (active == Vector4.Zero)
+            return;
+
+        p.FinishScales.SetValue(cb, scales);
+        p.FinishCoats.SetValue(cb, coats);
+        p.FinishCenter.SetValue(cb, _supermesh.BoundsCenter);
+        p.FinishHalfSize.SetValue(cb, _supermesh.BoundsHalfSize);
+    }
+
+    private static Vector4 ToVector(Color3 color, float w)
+        => new(color.R / 255f, color.G / 255f, color.B / 255f, w);
 
     private void ReleaseUnmanagedResources()
     {

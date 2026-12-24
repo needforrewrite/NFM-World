@@ -105,6 +105,9 @@ public static class TimeTrialSimulator
         client.Reset();
         host.Start();
 
+        if (replay.RunSeed is { } seed && players is [.., { Car: { } seededCar }])
+            seededCar.CarPhysics.VaryStats(seed);
+
         var tick = 0;
 
         while (tick <= tickLimit && !finished)

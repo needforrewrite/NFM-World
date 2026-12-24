@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using TightPack;
 using NFMWorld.Gameplay;
+using NFMWorldLibrary.Anticheat;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Radpack;
@@ -174,6 +175,8 @@ public class RaceOrchestrator : IDisposable
                 while (session.PendingAttach.TryDequeue(out var finishedClient))
                     SendAttach(session, null, finishedClient);
 
+                RetireSessionIfEmpty(session);
+
                 continue;
             }
 
@@ -280,6 +283,9 @@ public class RaceOrchestrator : IDisposable
                 if (session.ResultsBroadcasted || item.Results is not { } results)
                     break;
 
+                lock (session.ChatLock)
+                    results = session.Stats.Apply(results);
+
                 // To this race's clients only: the GM runs many sessions, and a broadcast
                 // would end every other race on the host with these standings.
                 session.ResultsBroadcasted = true;
@@ -292,8 +298,8 @@ public class RaceOrchestrator : IDisposable
 
                 ReportToLobby(session, results, CaptureLiveState(session, item.Standings));
 
-                // The race is over, so the worker is done. Sessions are not removed here, so
-                // player state keeps relaying as before - nothing is on the receiving end of it.
+                // The race is over, so the worker is done. Keep the session while clients are
+                // still attached, then release it once the last one leaves.
                 session.Worker?.Terminate();
                 session.Worker = null;
 
@@ -302,6 +308,8 @@ public class RaceOrchestrator : IDisposable
                 session.AttachesInFlight.Clear();
                 foreach (var clientIndex in waiting)
                     SendAttach(session, null, clientIndex);
+
+                RetireSessionIfEmpty(session);
 
                 break;
         }
@@ -385,6 +393,7 @@ public class RaceOrchestrator : IDisposable
         session.Worker?.Terminate();
         session.Worker = null;
         session.AttachesInFlight.Clear();
+        RetireSessionIfEmpty(session);
     }
 
     /// <summary>
@@ -412,53 +421,36 @@ public class RaceOrchestrator : IDisposable
     /// </summary>
     private void ReportToLobby(RaceSession session, RaceResults results, RaceLiveState? finalState = null)
     {
-        var lobby = Environment.GetEnvironmentVariable("LOBBY_RESULTS_URL");
-
-        if (string.IsNullOrEmpty(lobby))
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("LOBBY_RESULTS_URL")))
         {
             Logging.Info("[GM] No LOBBY_RESULTS_URL configured; the lobby is not told this race ended.");
 
             return;
         }
 
-        var body = TightPackSerializer.Serialize(
-            new RaceServer2Lobby_RaceResults
-            {
-                MatchKey = session.MatchKey.ToString(),
-                Results = results,
-                FinalState = finalState
-            }
-        );
-
-        var keyId = Environment.GetEnvironmentVariable("HMAC_KEY_ID") ?? "primary";
-        var secret = Convert.FromBase64String(Environment.GetEnvironmentVariable("HMAC_SECRET_KEY") ?? "");
-        var auth = HmacAuth.SignWithNonce("POST", "/race-ended", body, keyId, secret, Guid.NewGuid().ToString("N"));
-
-        _ = Task.Run(async () =>
-            {
-                try
+        PostToLobby(
+            "/race-ended",
+            "LOBBY_RESULTS_URL",
+            TightPackSerializer.Serialize(
+                new RaceServer2Lobby_RaceResults
                 {
-                    using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-                    using var request = new HttpRequestMessage(HttpMethod.Post, lobby)
-                    {
-                        Content = new ByteArrayContent(body)
-                    };
-                    request.Headers.Authorization = System.Net.Http.Headers.AuthenticationHeaderValue.Parse(auth);
-                    request.Headers.Add(Protocol.HeaderName, Protocol.Version.ToString());
-
-                    using var response = await client.SendAsync(request);
-                    if (!response.IsSuccessStatusCode)
-                        Logging.Warning($"[GM] Lobby rejected the result report: {(int)response.StatusCode}");
+                    MatchKey = session.MatchKey.ToString(),
+                    Results = results,
+                    FinalState = finalState
                 }
-                catch (Exception ex)
-                {
-                    Logging.Warning($"[GM] Could not report the race result to the lobby: {ex.Message}");
-                }
-            }
+            )
         );
     }
 
     // ── Transport events ─────────────────────────────────────────────
+
+    /// <summary>Notes for staff what a player's guard reported. It never removes anyone.</summary>
+    public void LogGuardReport(uint clientIndex, GuardFlags flags)
+    {
+        var player = TryFindSession(clientIndex, out var session, out var clientId)
+            ? session.PlayerInfos.Values.Where(p => p.Id == clientId).Select(p => p.PlayerName).FirstOrDefault() : null;
+        Logging.Warning($"[GM] Anti-cheat note for {player ?? $"client {clientIndex}"}: {flags}");
+    }
 
     private void TransportOnClientConnecting(object? sender, uint clientIndex)
         => _clients.TryAdd(clientIndex, new ClientInfo { State = ClientState.Connecting });
@@ -518,6 +510,7 @@ public class RaceOrchestrator : IDisposable
             }
 
             Logging.Info($"[GM] {(isRacer ? "Client" : "Spectator")} {clientId} left the race");
+            RetireSessionIfEmpty(session);
 
             return;
         }
@@ -556,6 +549,10 @@ public class RaceOrchestrator : IDisposable
                 break;
             case C2S_RaceChat chat:
                 HandleRaceChat(e.ClientIndex, chat);
+
+                break;
+            case C2S_VoiceFrame voiceFrame:
+                HandleVoiceFrame(e.ClientIndex, voiceFrame);
 
                 break;
             case C2S_ClockSyncRequest clockSync:
@@ -653,7 +650,166 @@ public class RaceOrchestrator : IDisposable
         }
     }
 
-    /// <summary>
+
+    private const double VoiceMaximumDistanceSquared = 18000.0 * 18000.0;
+
+    private void HandleVoiceFrame(uint clientIndex, C2S_VoiceFrame frame)
+    {
+        if (frame.Opus.Length == 0 || frame.Opus.Length > 512)
+            return;
+        if (!TryFindSession(clientIndex, out var session, out var clientId))
+            return;
+        if (session.Departures.ContainsKey(clientId))
+            return;
+        var senderId = clientId;
+        uint[] recipients;
+
+        lock (session.ChatLock)
+        {
+            var spectator = session.Spectators.TryGetValue(clientId, out var identity);
+            ServerSidePlayerInfo player = default;
+            var foundPlayer = false;
+
+            foreach (var info in session.PlayerInfos.Values)
+            {
+                if (info.Id == clientId)
+                {
+                    player = info;
+                    foundPlayer = true;
+
+                    break;
+                }
+            }
+
+            if (spectator)
+            {
+                if (identity.Muted)
+                    return;
+                senderId = identity.PlayerId;
+            }
+            else if (!foundPlayer || player.Banned || player.Muted)
+                return;
+
+            var now = Environment.TickCount64;
+
+            if (!session.VoiceState.TryGetValue(senderId, out var state))
+            {
+                state = new VoiceSenderState();
+                session.VoiceState[senderId] = state;
+            }
+
+            if (state.HasSequence && Math.Sign((short)(frame.Sequence - state.Sequence)) != 1)
+                return;
+
+            if (now - state.WindowStartMs >= 1000)
+            {
+                state.WindowStartMs = now;
+                state.WindowCount = 0;
+            }
+
+            if (++state.WindowCount > 100)
+                return;
+            state.Sequence = frame.Sequence;
+            state.HasSequence = true;
+            var hasSpeakerPos = session.PlayerPositions.TryGetValue(senderId, out var speakerPos);
+            var list = new System.Collections.ArrayList();
+
+            foreach (var entry in session.Clients)
+            {
+                if (entry.Key == clientIndex)
+                    continue;
+
+                if (hasSpeakerPos
+                    && session.PlayerPositions.TryGetValue(entry.Value, out var recipientPos))
+                {
+                    var dx = (double)(speakerPos.X - recipientPos.X);
+                    var dy = (double)(speakerPos.Y - recipientPos.Y);
+                    var dz = (double)(speakerPos.Z - recipientPos.Z);
+
+                    if (dx * dx + dy * dy + dz * dz > VoiceMaximumDistanceSquared)
+                        continue;
+                }
+
+                list.Add(entry.Key);
+            }
+
+            recipients = (uint[])list.ToArray(typeof(uint));
+        }
+
+        if (recipients.Length > 0)
+            _transport.SendPacketToClients(
+                recipients,
+                new S2C_VoiceFrame
+                {
+                    SpeakerId = senderId, Sequence = frame.Sequence, Opus = frame.Opus
+                },
+                reliable: false
+            );
+    }
+
+    public void HandleVoiceMuteChange(Guid matchKey, Guid playerId, bool muted)
+    {
+        var session = _sessions.Values.FirstOrDefault(s => s.MatchKey == matchKey);
+
+        if (session is null)
+            return;
+        string? name = null;
+        uint[] recipients;
+
+        lock (session.ChatLock)
+        {
+            var found = false;
+
+            foreach (var (slot, info) in session.PlayerInfos)
+            {
+                if (info.Id != playerId)
+                    continue;
+                var copy = info;
+                copy.Muted = muted;
+                session.PlayerInfos[slot] = copy;
+                name = info.PlayerName;
+                found = true;
+
+                break;
+            }
+
+            if (!found)
+            {
+                foreach (var entry in session.Spectators)
+                {
+                    if (entry.Value.PlayerId != playerId)
+                        continue;
+                    var identity = entry.Value;
+                    identity.Muted = muted;
+                    session.Spectators[entry.Key] = identity;
+                    name = identity.Name;
+                    found = true;
+
+                    break;
+                }
+            }
+
+            if (!found)
+                return;
+            var list = new System.Collections.ArrayList();
+
+            foreach (var (index, id) in session.Clients)
+            {
+                var isTarget = id == playerId
+                               || session.Spectators.TryGetValue(id, out var identity) && identity.PlayerId == playerId;
+                if (isTarget)
+                    list.Add(index);
+            }
+
+            recipients = (uint[])list.ToArray(typeof(uint));
+        }
+
+        if (recipients.Length > 0)
+            _transport.SendPacketToClients(recipients, new S2C_VoiceServerMute { Muted = muted }, reliable: true);
+        lock (session.ChatLock)
+            SendSystemChat(session, muted ? $"{name}'s voice is muted." : $"{name}'s voice is unmuted.");
+    }
+
     /// One match-lobby line arrives from the lobby. Racers see it, and it joins the race's
     /// history, but it is not reported back - the lobby already typed it.
     /// </summary>
@@ -844,6 +1000,8 @@ public class RaceOrchestrator : IDisposable
             return;
         }
 
+        var bodyNonce = SecureHttpBody.NewNonce();
+        body = SecureHttpBody.SealRequest(secret, path, bodyNonce, body);
         var auth = HmacAuth.SignWithNonce(
             "POST",
             path,
@@ -864,6 +1022,7 @@ public class RaceOrchestrator : IDisposable
                     };
                     request.Headers.Authorization = System.Net.Http.Headers.AuthenticationHeaderValue.Parse(auth);
                     request.Headers.Add(Protocol.HeaderName, Protocol.Version.ToString());
+                    request.Headers.Add(SecureHttpBody.NonceHeader, Convert.ToBase64String(bodyNonce));
 
                     using var response = await LobbyHttp.SendAsync(request);
                     if (!response.IsSuccessStatusCode)
@@ -913,6 +1072,9 @@ public class RaceOrchestrator : IDisposable
 
         lock (session.ChatLock)
         {
+            if (session.Retired)
+                return;
+
             foreach (var message in session.ChatHistory)
                 _transport.SendPacketToClient(clientIndex, message, reliable: true);
 
@@ -922,6 +1084,12 @@ public class RaceOrchestrator : IDisposable
                 history.Announce = false;
                 _transport.SendPacketToClient(clientIndex, history, reliable: true);
             }
+
+            var attachMuted = entry.Spectator
+                ? session.Spectators.TryGetValue(entry.ClientId, out var sp) && sp.Muted
+                : session.PlayerInfos.Values.Any(p => p.Id == entry.ClientId && p.Muted);
+            if (attachMuted)
+                _transport.SendPacketToClient(clientIndex, new S2C_VoiceServerMute { Muted = true }, reliable: true);
 
             AttachLoadedClient(session, clientIndex, entry.ClientId, entry.Spectator);
         }
@@ -1063,6 +1231,22 @@ public class RaceOrchestrator : IDisposable
                 out var newlyWasted
             ))
                 return;
+
+            if (session.RaceStarted && !session.ResultsBroadcasted)
+            {
+                session.Stats.Progress(reportedId, frame.RacePosition.Lap, frame.RacePosition.CheckpointInlap);
+                // A new stream generation reports an already wasted car as newly wasted.
+                if (newlyWasted && !session.PlayerWasted.GetValueOrDefault(reportedId))
+                    session.Stats.Wasted(session.PlayerInfos, reportedId, playerState.State.DamageSource);
+                session.Stats.Observe(
+                    session.PlayerInfos,
+                    reportedId,
+                    playerState.State,
+                    session.MaxDamageOf(reportedId),
+                    session.IsOutside(pos.X, pos.Z)
+                );
+            }
+
             session.PlayerPositions[reportedId] = new f64Vector3(pos.X, pos.Y, pos.Z);
             session.PlayerWasted[reportedId] = frame.TheBitFlags.Wasted;
             session.Worker?.SetPlayerFrame(reportedId, new f64Vector3(pos.X, pos.Y, pos.Z), frame.TheBitFlags.Wasted);
@@ -1245,6 +1429,16 @@ public class RaceOrchestrator : IDisposable
         return _sessions.ContainsKey(entry.Session.Id);
     }
 
+    /// <summary>The live join token with this id. Scanned: it runs once per connection, after the build was verified.</summary>
+    public Guid? FindJoinToken(byte[] tokenId)
+    {
+        foreach (var (token, entry) in _joinTokens)
+            if (_sessions.ContainsKey(entry.Session.Id) && SecureChannel.TokenId(token).AsSpan().SequenceEqual(tokenId))
+                return token;
+
+        return null;
+    }
+
     public Guid RegisterSpectator(Lobby2RaceServer_RegisterSpectator request)
     {
         if (!_joinTokens.TryGetValue(request.SessionToken, out var entry)
@@ -1258,6 +1452,9 @@ public class RaceOrchestrator : IDisposable
 
         lock (session.ChatLock)
         {
+            if (session.Retired)
+                throw new InvalidOperationException("The race is no longer available to watch.");
+
             var identity = (request.PlayerId, request.Name, request.Color, request.Muted);
 
             if (session.SpectatorTokens.TryGetValue(request.PlayerId, out var existing)
@@ -1300,7 +1497,7 @@ public class RaceOrchestrator : IDisposable
         // path a player chose.
 
         if (MultiplayerContentPolicy.ValidateMatch(raceParams.MatchGameplayInfo) is { } refusal)
-            throw new InvalidOperationException(refusal);
+            throw new RaceRequestRefusedException(refusal);
 
         EnsureContentPrepared(raceParams.MatchGameplayInfo);
 
@@ -1398,15 +1595,45 @@ public class RaceOrchestrator : IDisposable
     private static void EnsureContentPrepared(MatchGameplayInfo info)
     {
         if (RadpackReader.IsArchiveId(info.StageName) && !ContentCache.IsPrepared(info.StageName))
-            throw new InvalidOperationException($"Stage '{info.StageName}' has not been prepared.");
+            throw new RaceRequestRefusedException($"Stage '{info.StageName}' has not been prepared.");
+
+        if (RadpackReader.IsArchiveId(info.Gamemode) && !ContentCache.IsPrepared(info.Gamemode))
+            throw new RaceRequestRefusedException($"Gamemode '{info.Gamemode}' has not been prepared.");
 
         if (!RadpackReader.IsArchiveId(info.StageName)
             && !VFS.FileExists($"data/stages/{info.StageName}.txt")
             && !VFS.FileExists($"data/stages/{info.StageName}.radpack"))
-            throw new InvalidOperationException($"Stage '{info.StageName}' is not installed on this server.");
+            throw new RaceRequestRefusedException($"Stage '{info.StageName}' is not installed on this server.");
     }
 
     // ── Helpers ──────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Drops a finished or abandoned race once every client has left. The session holds the whole
+    /// stage and collision world, so keeping it for the process lifetime leaks per race.
+    /// </summary>
+    private void RetireSessionIfEmpty(RaceSession session)
+    {
+        if (!session.ResultsBroadcasted || !session.Clients.IsEmpty)
+            return;
+
+        lock (session.ChatLock)
+        {
+            if (session.Retired || !session.ResultsBroadcasted || !session.Clients.IsEmpty)
+                return;
+
+            session.Retired = true;
+            _sessions.TryRemove(session.Id, out _);
+
+            foreach (var token in _joinTokens)
+            {
+                if (ReferenceEquals(token.Value.Session, session))
+                    _joinTokens.TryRemove(token.Key, out _);
+            }
+        }
+
+        Logging.Info($"[GM] Race {session.MatchKey} released");
+    }
 
     private bool TryFindSession(uint clientIndex, [NotNullWhen(true)] out RaceSession? session, out Guid clientId)
     {
@@ -1458,6 +1685,14 @@ public class RaceOrchestrator : IDisposable
         public ulong StreamGeneration { get; set; }
     }
 
+    private sealed class VoiceSenderState
+    {
+        public ushort Sequence;
+        public bool HasSequence;
+        public long WindowStartMs;
+        public int WindowCount;
+    }
+
     private class RaceSession
     {
         public BackendStage? Stage { get; set; }
@@ -1482,9 +1717,13 @@ public class RaceOrchestrator : IDisposable
         public int LoadedCount { get; set; }
         public ConcurrentDictionary<uint, Guid> Clients { get; set; } = [];
         public ConcurrentDictionary<Guid, long> LastChat { get; } = [];
+        public ConcurrentDictionary<Guid, VoiceSenderState> VoiceState { get; } = [];
         public Lock ChatLock { get; } = new();
         public Queue<S2C_RaceChat> ChatHistory { get; } = new();
         public RaceWastedTracker WastedTracker { get; } = new();
+
+        /// <summary>Guarded by <see cref="ChatLock"/>.</summary>
+        public RaceStatsTracker Stats { get; } = new();
         public Dictionary<Guid, PlayerStreamState> PlayerStreams { get; } = [];
         public CollisionReconciler? Collisions { get; init; }
         public ulong NextPlayerStreamGeneration;
@@ -1521,6 +1760,31 @@ public class RaceOrchestrator : IDisposable
         public required Dictionary<string, (int MaxDamage, double Moment)> CarStats { get; init; }
         public Dictionary<Guid, (byte Lap, ushort Checkpoint, byte Power, int Damage)> CarReadings { get; } = [];
 
+        private readonly Dictionary<Guid, int> _maxDamage = [];
+
+        public int MaxDamageOf(Guid player)
+        {
+            if (!_maxDamage.TryGetValue(player, out var max))
+            {
+                var car = PlayerInfos.Values.FirstOrDefault(info => info.Id == player).CarName;
+                _maxDamage[player] = max = car is null ? 0 : CarStats.GetValueOrDefault(car).MaxDamage;
+            }
+
+            return max;
+        }
+
+        /// <summary>Well past the boundary walls; false on a stage without them.</summary>
+        public bool IsOutside(fix64 x, fix64 z)
+        {
+            const int margin = 1000;
+
+            return Stage is { StageLoader.walls.Count: > 0 } stage
+                   && (x < stage.Sx - margin
+                       || x > stage.Sx + stage.Ncx + margin
+                       || z < stage.Sz - margin
+                       || z > stage.Sz + stage.Ncz + margin);
+        }
+
         /// <summary>Set once every player has loaded and the gamemode has been started.</summary>
         public bool RaceStarted { get; set; }
 
@@ -1528,6 +1792,9 @@ public class RaceOrchestrator : IDisposable
         public long LastLiveReport { get; set; }
 
         public bool ResultsBroadcasted { get; set; }
+
+        /// <summary>Set once the finished session has been removed from the live tables.</summary>
+        public bool Retired { get; set; }
 
         /// <summary>Kept so a client that reconnects after the finish still gets the results.</summary>
         public RaceResults LastResults { get; set; } = default!;

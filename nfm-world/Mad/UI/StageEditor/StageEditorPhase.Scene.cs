@@ -44,7 +44,13 @@ public partial class StageEditorPhase
 
         try
         {
-            next = await ClientStageRenderer.CreateAsync(tab.Stage, cancellation.Token, generateEnvironment: false);
+            // Pieces can move away from surfaces they overlap when the scene is built.
+            next = await ClientStageRenderer.CreateAsync(
+                tab.Stage,
+                cancellation.Token,
+                generateEnvironment: false,
+                resolveSurfaceOverlaps: false
+            );
             await LoadingWork.NextFrame;
 
             while (!_editorDisposed
@@ -69,6 +75,11 @@ public partial class StageEditorPhase
                 old.clouds = null;
                 next.mountains = old.mountains;
                 old.mountains = null;
+                next.ground = old.ground;
+                old.ground = null;
+                next.sky = old.sky;
+                old.sky = null;
+                next.SuppressSurfacePolys = old.SuppressSurfacePolys;
             }
 
             tab.StageRenderer = next;
@@ -76,10 +87,13 @@ public partial class StageEditorPhase
             next = null;
             old?.Dispose();
             ApplyTabWorldValuesToWorld();
-            RecreateEnvironment();
+            if (old is null)
+                RecreateEnvironment();
+            else
+                RecreatePolys(boundsOnly: true);
             RecreateScene();
             if (_autoUpdateWalls && HasPlaceableStageGeometry())
-                AutoGenerateStageBordersFromGeometry();
+                AutoGenerateStageBordersFromGeometry(selectWall: tab.SelectedPieceIds.Count == 0);
             else
                 RebuildAllWalls();
             Touch();
@@ -145,7 +159,7 @@ public partial class StageEditorPhase
             World.MountainSeed = ActiveTab.MountainsSeed;
         World.MountainCoverage = ActiveTab.MountainCoverage ?? 1f;
         // density(n) encodes as 2n+1; with no directive the stage keeps ResetValues' default.
-        World.FogDensity = ActiveTab.FogDensity is { } fogDensity ? fogDensity * 2 + 1 : 0.857f;
+        World.FogDensity = ActiveTab.FogDensity is { } fogDensity ? fogDensity * 2 + 1 : 7f;
         World.LightsOn = ActiveTab.LightsOn;
         World.DrawStars = ActiveTab.StarsEnabled;
         World.LightDirection = ActiveTab.LightDirection;
@@ -161,6 +175,8 @@ public partial class StageEditorPhase
         RecreateGround();
         RecreatePolys();
         RecreateScenery();
+        if (ActiveTab?.StageRenderer is { } renderer)
+            renderer.SuppressSurfacePolys = false;
     }
 
     /// <summary>The ground quad bakes its colour into the vertex buffer, so it has to be rebuilt.</summary>
@@ -170,24 +186,37 @@ public partial class StageEditorPhase
             return;
 
         renderer.ground?.Dispose();
-        renderer.ground = new Ground(GameSparker.GraphicsDevice);
+        renderer.ground = new Ground(GameSparker.GraphicsDevice, TerrainBounds(ActiveTab), ActiveTab.Stage!.StageLoader);
+        renderer.RefreshWaterFoam();
     }
 
     /// <summary>The polys mesh bakes the ground/polys colours, so a colour or texture edit rebuilds it.</summary>
-    private void RecreatePolys()
+    private void RecreatePolys(bool boundsOnly = false, bool rebuildFoam = true)
     {
         if (ActiveTab?.StageRenderer is not { } renderer || ActiveTab.Stage is null)
             return;
 
+        if (rebuildFoam)
+            renderer.RebuildWaterFoam();
         var tab = ActiveTab;
-        var settings = Environment.GenerationSettings.Capture();
         var enabled = tab.PolysEnabled;
         var (sx, ncx, sz, ncz) = PolysBounds(tab);
+        var extension = tab.Stage.StageLoader is { FlatIsland: true, Beach: true } island ? island.BeachExtension : -1;
+
+        if (boundsOnly && tab.PolyBounds == (sx, ncx, sz, ncz, extension))
+            return;
+        tab.PolyBounds = (sx, ncx, sz, ncz, extension);
+        if (tab.Stage.StageLoader.FlatIsland && renderer.ground?.LandBounds != new Vector4(sx, sz, sx + ncx, sz + ncz))
+            RecreateGround();
+        var settings = Environment.GenerationSettings.Capture();
         _ = RecreateEnvironmentPartAsync(
             tab,
             renderer,
-            0,
-            () => enabled ? Environment.BuildPolys(tab.Stage, sx, ncx, sz, ncz, settings) : null
+            EnvironmentPart.Polys,
+            token => enabled
+                ? EnvironmentMeshData.Prepare(Environment.BuildPolys(tab.Stage, sx, ncx, sz, ncz, settings), token)
+                : null,
+            debounce: boundsOnly
         );
     }
 
@@ -195,10 +224,8 @@ public partial class StageEditorPhase
     private static (int Sx, int Ncx, int Sz, int Ncz) PolysBounds(StageEditorTab tab)
     {
         var loader = tab.Stage!.StageLoader;
-        var maxl = loader.maxl;
-        var maxr = loader.maxr;
-        var maxb = loader.maxb;
-        var maxt = loader.maxt;
+        // A removed wall must not fall back to its saved position.
+        int maxl = 100, maxr = 0, maxb = 100, maxt = 0;
 
         foreach (var wall in tab.StageWalls)
         {
@@ -223,7 +250,7 @@ public partial class StageEditorPhase
             }
         }
 
-        return (maxl, maxr - maxl, maxb, maxt - maxb);
+        return loader.PolysBounds(maxl, maxr, maxb, maxt, tab.ScenePieces.Select(piece => piece.PiecePlacement));
     }
 
     /// <summary>The sky gradient bakes the sky and fog colours at construction.</summary>
@@ -236,8 +263,7 @@ public partial class StageEditorPhase
         renderer.sky = new Sky(GameSparker.GraphicsDevice);
     }
 
-    /// <summary>Clouds and mountains only: their sliders change per tick, unlike polys.</summary>
-    private void RecreateScenery()
+    private void RecreateScenery(EnvironmentPart? changedPart = null)
     {
         if (ActiveTab?.StageRenderer is not { } renderer)
             return;
@@ -246,28 +272,42 @@ public partial class StageEditorPhase
         var settings = Environment.GenerationSettings.Capture();
         var clouds = tab.CloudsEnabled;
         var mountains = tab.MountainsEnabled;
-        _ = RecreateEnvironmentPartAsync(
-            tab,
-            renderer,
-            1,
-            () => clouds ? Environment.BuildClouds(-10000, 10000, -10000, 10000, settings) : null
-        );
-        _ = RecreateEnvironmentPartAsync(
-            tab,
-            renderer,
-            2,
-            () => mountains ? Environment.BuildMountains(-10000, 10000, -10000, 10000, settings) : null
-        );
+        if (changedPart is null or EnvironmentPart.Clouds)
+            _ = RecreateEnvironmentPartAsync(
+                tab,
+                renderer,
+                EnvironmentPart.Clouds,
+                token => clouds ? Environment.BuildClouds(-10000, 10000, -10000, 10000, settings, token) : null,
+                debounce: changedPart.HasValue
+            );
+        if (changedPart is null or EnvironmentPart.Mountains)
+            _ = RecreateEnvironmentPartAsync(
+                tab,
+                renderer,
+                EnvironmentPart.Mountains,
+                token => mountains
+                    ? EnvironmentMeshData.Prepare(Environment.BuildMountains(-10000, 10000, -10000, 10000, settings), token)
+                    : null,
+                debounce: changedPart.HasValue
+            );
     }
 
-    private readonly Dictionary<(StageEditorTab Tab, int Part), CancellationTokenSource> _environmentRequests = new();
+    private enum EnvironmentPart
+    {
+        Polys,
+        Clouds,
+        Mountains
+    }
+
+    private readonly Dictionary<(StageEditorTab Tab, EnvironmentPart Part), CancellationTokenSource> _environmentRequests = new();
     private readonly SemaphoreSlim _environmentGate = new(1, 1);
 
     private async Task RecreateEnvironmentPartAsync(
         StageEditorTab tab,
         ClientStageRenderer renderer,
-        int part,
-        Func<NFMWorldLibrary.Rad.Rad3dPoly[]?> build
+        EnvironmentPart part,
+        Func<CancellationToken, EnvironmentMeshData?> build,
+        bool debounce = false
     )
     {
         var key = (tab, part);
@@ -275,19 +315,20 @@ public partial class StageEditorPhase
             previous.Cancel();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_editorLoading.Token);
         _environmentRequests[key] = cancellation;
-        using var loading = LoadingWork.Begin("Preparing scenery...");
 
         try
         {
-            await _environmentGate.WaitAsync(cancellation.Token);
+            var token = cancellation.Token;
+            if (debounce)
+                await Task.Delay(150, token);
+
+            using var loading = LoadingWork.Begin("Preparing scenery...");
+            await _environmentGate.WaitAsync(token);
             EnvironmentMeshData? polygons;
 
             try
             {
-                polygons = await Task.Run(
-                    () => build() is { } geometry ? EnvironmentMeshData.Prepare(geometry) : null,
-                    cancellation.Token
-                );
+                polygons = await Task.Run(() => build(token), token);
             }
             finally
             {
@@ -295,26 +336,34 @@ public partial class StageEditorPhase
             }
 
             await LoadingWork.NextFrame;
-            cancellation.Token.ThrowIfCancellationRequested();
+            token.ThrowIfCancellationRequested();
 
             if (_editorDisposed || !ReferenceEquals(tab.StageRenderer, renderer))
                 return;
 
             switch (part)
             {
-                case 0:
+                case EnvironmentPart.Polys:
                     var polys = polygons is null ? null : new GroundPolys(_graphicsDevice, polygons);
                     renderer.polys?.Dispose();
                     renderer.polys = polys;
 
+                    if (ReferenceEquals(ActiveTab, tab))
+                    {
+                        renderer.SuppressSurfacePolys = true;
+                        QueueGroundRefresh();
+                    }
+
                     break;
-                case 1:
-                    var clouds = polygons is null ? null : new GroundPolys(_graphicsDevice, polygons, applyFog: false);
+                case EnvironmentPart.Clouds:
+                    var clouds = polygons is { Indices.Length: > 0 }
+                        ? new GroundPolys(_graphicsDevice, polygons, applyFog: false)
+                        : null;
                     renderer.clouds?.Dispose();
                     renderer.clouds = clouds;
 
                     break;
-                case 2:
+                case EnvironmentPart.Mountains:
                     var mountains = polygons is null ? null : new Mountains(_graphicsDevice, polygons);
                     renderer.mountains?.Dispose();
                     renderer.mountains = mountains;

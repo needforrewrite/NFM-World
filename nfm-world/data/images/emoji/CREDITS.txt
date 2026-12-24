@@ -1,0 +1,6 @@
+Emoji rendered in chat are Twemoji graphics by Twitter, Inc. and the
+Twemoji contributors, fetched at runtime from the pinned jdecked/twemoji
+release (17.0.3) on jsDelivr rather than shipped in this folder.
+Source: https://github.com/jdecked/twemoji
+Graphics license: Creative Commons Attribution 4.0 International (CC-BY 4.0),
+https://creativecommons.org/licenses/by/4.0/

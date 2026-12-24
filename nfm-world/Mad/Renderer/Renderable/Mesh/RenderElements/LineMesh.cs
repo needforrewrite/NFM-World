@@ -3,6 +3,7 @@ using NFMWorld.Graphics;
 using NFMWorld.Shaders;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Rad;
+using NFMWorldLibrary.Util;
 
 namespace NFMWorld;
 
@@ -99,7 +100,10 @@ public class LineMesh : IInstancedRenderElement, IDisposable
 
     public void Render(ICommandBuffer cb, Camera camera, Lighting? lighting, IBuffer instanceBuffer, int instanceCount)
     {
-        if (World.DistantOutlineBehavior == DistantOutlineBehavior.HideOutlines)
+        // Only the default black lines are restyled; a polygon's own outline style stays.
+        var cosmetics = _lineType == LineType.Flat ? _supermesh.Cosmetics : null;
+
+        if (World.DistantOutlineBehavior == DistantOutlineBehavior.HideOutlines || cosmetics?.Stonecold == true)
             return;
 
         // The editor's translucent line overlays select the depth-read variant; line meshes are
@@ -206,10 +210,26 @@ public class LineMesh : IInstancedRenderElement, IDisposable
             p.IsFullbright.SetValue(cb, true);
         }
 
+        // Always written: the uniform block outlives the draw. A fix flash wins over the custom colour.
+        var outline = _supermesh.PolyFixState == 0 ? cosmetics?.OutlineColor : null;
+        p.OutlineBase.SetValue(cb, outline is { } color ? ToVector(color, 1f) : Vector4.Zero);
+
+        if (outline is not null)
+        {
+            var gradient = cosmetics!.OutlineGradient;
+            p.OutlineMiddle.SetValue(cb, ToVector(gradient?.Middle ?? default, gradient?.Middle is null ? 0f : 1f));
+            p.OutlineEnd.SetValue(cb, ToVector(gradient?.End ?? default, (float)(gradient?.Shape ?? FinishShape.Solid)));
+            p.OutlineCenter.SetValue(cb, _supermesh.BoundsCenter);
+            p.OutlineHalfSize.SetValue(cb, _supermesh.BoundsHalfSize);
+        }
+
         lighting?.SetShadowMapParameters(cb, Effects.LineShadowMapParameters);
 
         cb.DrawIndexedInstanced(baseVertex: 0, startIndex: 0, primitiveCount: _lineTriangleCount, instanceCount: instanceCount);
     }
+
+    private static Vector4 ToVector(Color3 color, float w)
+        => new(color.R / 255f, color.G / 255f, color.B / 255f, w);
 
     private static (
         float CutoffDistance,

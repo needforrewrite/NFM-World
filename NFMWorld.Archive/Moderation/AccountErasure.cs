@@ -62,6 +62,18 @@ public static class AccountErasure
         await db.Clans.Where(c => c.OwnerId == target.Id)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.OwnerId, (int?)null), ct);
         await db.TimeTrials.Where(t => t.UserId == target.Id).ExecuteDeleteAsync(ct);
+        await db.InventoryItems.Where(e => e.UserId == target.Id).ExecuteDeleteAsync(ct);
+        await db.CosmeticAccounts.Where(a => a.UserId == target.Id).ExecuteDeleteAsync(ct);
+        await db.UserStats.Where(s => s.UserId == target.Id).ExecuteDeleteAsync(ct);
+        await db.DropLog.Where(d => d.UserId == target.Id).ExecuteDeleteAsync(ct);
+        // The payment record stays; what identifies the donor does not.
+        await db.Donations.Where(d => d.UserId == target.Id)
+            .ExecuteUpdateAsync(
+                s => s.SetProperty(d => d.FromName, "")
+                    .SetProperty(d => d.Message, (string?)null)
+                    .SetProperty(d => d.DiscordUserId, (string?)null),
+                ct
+            );
 
         // Match participants stay: the row still names the tombstone, so history reads
         // "deleted-42 finished 3rd" instead of losing a participant.

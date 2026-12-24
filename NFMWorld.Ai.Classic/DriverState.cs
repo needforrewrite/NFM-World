@@ -72,4 +72,28 @@ internal sealed class DriverState
     public int WastingOpeningTicks;
     public bool ForceStunt;
     public int FixCooldown;
+
+    /// <summary>Original ticks left of the start hold and the start reverse.</summary>
+    public int HoldTicks;
+
+    public int ReverseTicks;
+
+    /// <summary>Gas/coast cycle while rubber-banding.</summary>
+    public int GasTicks;
+
+    public int GasPause;
+    public int ActivePause;
+
+    public fix64 SkipLevel = fix64.One;
+    public bool FollowsRoad = true;
+
+    public int AimAge;
+    public int AimDelay;
+    public fix64 HeldAim;
+
+    /// <summary>Gate a hunter is driving back to, or -1.</summary>
+    public int HuntGate = -1;
+
+    /// <summary>Camp spots already sprung, in order.</summary>
+    public int CampsDone;
 }

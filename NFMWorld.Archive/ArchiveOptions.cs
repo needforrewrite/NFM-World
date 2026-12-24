@@ -26,6 +26,11 @@ public sealed class ArchiveOptions
     /// <summary>Loopback DevTools HTTP endpoint for a separate thumbnail browser.</summary>
     public string? ThumbnailBrowserEndpoint { get; set; }
 
+    internal bool ThumbnailGenerationEnabled => !string.IsNullOrWhiteSpace(GamePreviewUrl)
+                                                && (!string.IsNullOrWhiteSpace(ThumbnailBrowserPath)
+                                                    || !string
+                                                    .IsNullOrWhiteSpace(ThumbnailBrowserEndpoint));
+
     /// <summary>FFmpeg executable used to render stage soundtrack previews.</summary>
     public string SoundtrackFfmpegPath { get; set; } = "ffmpeg";
 
@@ -62,6 +67,21 @@ public sealed class ArchiveOptions
     /// different origin must set this.
     /// </summary>
     public string PublicSiteUrl { get; set; } = "";
+
+    /// <summary>Verification token of the Ko-fi webhook. Empty disables <c>POST /kofi</c>.</summary>
+    public string KofiVerificationToken { get; set; } = "";
+
+    /// <summary>Chance that a winner of an eligible match gets a drop.</summary>
+    public double DropChance { get; set; } = 0.5;
+
+    /// <summary>Minimum time between two drops for one account.</summary>
+    public TimeSpan DropCooldown { get; set; } = TimeSpan.FromMinutes(30);
+
+    /// <summary>Most drops one account receives in 24 hours.</summary>
+    public int DropDailyLimit { get; set; } = 5;
+
+    /// <summary>Minimum gap between rewarded completions of one campaign by one account.</summary>
+    public TimeSpan CampaignCooldown { get; set; } = TimeSpan.FromHours(1);
 
     /// <summary>Cookie/session lifetime.</summary>
     public TimeSpan SessionLifetime { get; set; } = TimeSpan.FromDays(28);

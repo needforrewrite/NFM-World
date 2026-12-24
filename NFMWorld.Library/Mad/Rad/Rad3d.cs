@@ -34,11 +34,18 @@ public sealed partial class Rad3d(
     private Rad3dPoly[]? _maxRadiusPolys;
     private int _maxRadius;
 
+    /// <summary>Set on a skinned car so its polygons do not change the size the physics sees.</summary>
+    [TightPackIgnore]
+    internal int? CollisionRadius { get; set; }
+
     [TightPackIgnore, PluginVisible]
     public int MaxRadius
     {
         get
         {
+            if (CollisionRadius is { } radius)
+                return radius;
+
             if (!ReferenceEquals(_maxRadiusPolys, Polys))
             {
                 _maxRadiusPolys = Polys;

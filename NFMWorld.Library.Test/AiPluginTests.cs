@@ -13,6 +13,7 @@ using NFMWorldLibrary.FixedMath;
 using TightPack;
 using f64Vector3 = FixedMathSharp.Vector3d;
 
+using NFMWorldLibrary.Campaigns;
 namespace NFMWorld.Library.Test;
 
 [TestClass]
@@ -60,6 +61,167 @@ public partial class AiPluginTests
         Assert.IsNotNull(plugin);
         Assert.AreEqual("Classic", plugin.Name);
     }
+
+    [TestMethod]
+    public void Classic_Parameters_ReachTheDriverThroughTheSandbox()
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        var carName = $"sandbox-test/{Guid.NewGuid():N}";
+        BackendGameSparker.dynamic_models.Add(
+            carName,
+            (0, new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], carName))
+        );
+        BaseClientGamemode? gamemode = null;
+
+        try
+        {
+            var parameters = new Dictionary<string, string>
+            {
+                ["reverseStart"] = "1000", ["rubberBand"] = "1.5", ["aimLag"] = "4", ["roadFollow"] = "0.5",
+                ["hunt"] = "behind", ["camp"] = "nowhere", ["ramps"] = "approach", ["stunts"] = "flips"
+            };
+            gamemode = new DrivingGamemode(new StraightStage(), carName, ai: new AiSpec("classic", parameters));
+            gamemode.Begin();
+            var car = gamemode.Players[1].Car!;
+            var start = car.Position.Z;
+
+            for (var i = 0; i < 200; i++)
+                gamemode.GameTick();
+
+            Assert.IsTrue(car.Position.Z < start, $"reverseStart did not back the bot off (z {start} -> {car.Position.Z})");
+        }
+        finally
+        {
+            BackendGameSparker.dynamic_models.Remove(carName);
+            gamemode?.End();
+        }
+    }
+
+    [TestMethod]
+    public void Classic_HuntAlways_DrivesTheLoopBackwards()
+    {
+        // The first gate is up +Z; the route taken backwards leaves the start along +X.
+        var forwards = DriveLoop([], 250);
+        var backwards = DriveLoop(new Dictionary<string, string> { ["hunt"] = "always", ["attack"] = "off" }, 250);
+
+        Assert.IsTrue(forwards.Z > (FixedMathSharp.Fixed64)2000, $"forwards bot stayed at {forwards}");
+        Assert.IsTrue(backwards.X > (FixedMathSharp.Fixed64)2000 && backwards.X > backwards.Z, $"hunter went to {backwards}");
+    }
+
+    [TestMethod]
+    public void Classic_Camp_WaitsAtTheSpot()
+    {
+        var camp = new Dictionary<string, string> { ["camp"] = "other, ambush" };
+        var earlier = DriveLoop(camp, 900);
+        var later = DriveLoop(camp, 1200);
+
+        foreach (var position in new[] { earlier, later })
+        {
+            var dx = (double)position.X - 6000;
+            var dz = (double)position.Z;
+            Assert.IsTrue(Math.Sqrt(dx * dx + dz * dz) < 3000, $"camper is at {position}");
+        }
+    }
+
+    private static f64Vector3 DriveLoop(Dictionary<string, string> parameters, int ticks)
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        var carName = $"sandbox-test/{Guid.NewGuid():N}";
+        BackendGameSparker.dynamic_models.Add(
+            carName,
+            (0, new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], carName))
+        );
+        BaseClientGamemode? gamemode = null;
+
+        try
+        {
+            var stage = new LoopStage();
+            stage.StageLoader.CampSpots.Add(new CampSpot("unused", 0, 12000, 12000, 30000, 30000, 100));
+            stage.StageLoader.CampSpots.Add(new CampSpot("ambush", 0, 6000, 0, 30000, 30000, 100));
+            gamemode = new DrivingGamemode(stage, carName, ai: new AiSpec("classic", parameters));
+            gamemode.Begin();
+
+            for (var i = 0; i < ticks; i++)
+                gamemode.GameTick();
+
+            return gamemode.Players[1].Car!.Position;
+        }
+        finally
+        {
+            BackendGameSparker.dynamic_models.Remove(carName);
+            gamemode?.End();
+        }
+    }
+
+    [TestMethod]
+    public void Campaigns_OnlySetParametersTheClassicAiDeclares()
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        var plugin = Load("classic")!;
+
+        try
+        {
+            var declared = plugin.Parameters.ToDictionary(p => p.Name);
+
+            foreach (var id in new[] { "nfm1", "nfm2" })
+            {
+                var campaign = CampaignDefinition.Load(id);
+
+                foreach (var stage in campaign.Stages)
+                foreach (var car in campaign.Roster)
+                foreach (var (key, value) in stage.Drivers.For(car).Parameters)
+                {
+                    Assert.IsTrue(declared.TryGetValue(key, out var parameter), $"{stage.Stage}: unknown {key}");
+                    Assert.IsTrue(
+                        parameter.Values.Length == 0 || parameter.Values.Contains(value),
+                        $"{stage.Stage}: {key}={value}"
+                    );
+
+                    if (parameter.CampSpots)
+                        CollectionAssert.IsSubsetOf(value.Split(','), CampSpot.IdsOn(stage.Stage), $"{stage.Stage}: {key}={value}");
+
+                    // A value off the end of its slider could not be set again in the editor.
+                    if (AiParameterRange.From(parameter) is { } range)
+                    {
+                        var number = double.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+                        Assert.IsTrue(number >= range.Min && number <= range.Max, $"{stage.Stage}: {key}={value}");
+                    }
+                }
+            }
+        }
+        finally
+        {
+            plugin.Unload();
+        }
+    }
+
+    [TestMethod]
+    public void Catalog_ReadsChoicesAndRanges()
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        var declared = AiCatalog.Parameters("classic").ToDictionary(p => p.Name);
+
+        CollectionAssert.AreEqual(new[] { "off", "behind", "always" }, declared["hunt"].Values);
+        Assert.IsNull(declared["hunt"].Range);
+        Assert.AreEqual(new AiParameterRange(0, 1, 0.05, 0.7), declared["attackMaxChance"].Range);
+        Assert.IsNull(declared["roadFollow"].Range!.Default);
+        Assert.IsTrue(declared["camp"].CampSpots);
+    }
+
+    [TestMethod]
+    [DataRow(0, double.NaN, 1)]
+    [DataRow(double.NaN, 5, 1)]
+    [DataRow(5, 5, 1)]
+    [DataRow(0, 5, 0)]
+    public void Range_NeedsBothEndsAndAStep(double min, double max, double increment)
+        => Assert.IsNull(AiParameterRange.From(new AiParameterAttribute("x") { Min = min, Max = max, Increment = increment }));
+
+    [TestMethod]
+    [DataRow(0.05 * 6, "0.3")]
+    [DataRow(-0.05 * 3, "-0.15")]
+    [DataRow(12000, "12000")]
+    public void Range_FormatsWithoutBinaryNoise(double value, string expected)
+        => Assert.AreEqual(expected, AiParameterRange.Format(value));
 
     [TestMethod]
     public void Load_MissingAssembly_ReturnsNull()
@@ -1671,11 +1833,12 @@ public partial class AiPluginTests
             int bots = 1,
             string[]? botCars = null,
             string gamemodeId = "test/drive",
-            Dictionary<string, object>? config = null
+            Dictionary<string, object>? config = null,
+            AiSpec? ai = null
         ) : base(
             new ClientGamemodeParameters
             {
-                Players = BuildPlayers(carName, bots, botCars)
+                Players = BuildPlayers(carName, bots, botCars, ai)
             },
             new StubContext(initialStage: stage)
         )
@@ -1689,7 +1852,7 @@ public partial class AiPluginTests
 
         public override Dictionary<string, object>? GamemodeConfig => _config;
 
-        private static ClientSidePlayerInfo[] BuildPlayers(string carName, int bots, string[]? botCars)
+        private static ClientSidePlayerInfo[] BuildPlayers(string carName, int bots, string[]? botCars, AiSpec? ai)
         {
             var players = new List<ClientSidePlayerInfo>
             {
@@ -1705,7 +1868,8 @@ public partial class AiPluginTests
                         CarName = botCars is not null && i < botCars.Length ? botCars[i] : carName,
                         Color = default,
                         IsBot = true,
-                        IsClientPlayer = false
+                        IsClientPlayer = false,
+                        Ai = ai
                     }
                 );
             }

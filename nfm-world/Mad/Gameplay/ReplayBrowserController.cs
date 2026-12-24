@@ -259,6 +259,25 @@ internal sealed class ReplayBrowserController : IDisposable
                     continue;
                 }
 
+                if (replay is null && SavedTimeTrial.IsSealed(recording))
+                {
+                    entries.Add(
+                        new ReplayBrowserEntry(
+                            Id: file,
+                            Stage: Path.GetFileNameWithoutExtension(file).Replace("++", "/"),
+                            Car: "",
+                            Time: "",
+                            Detail: SavedTimeTrial.SealedError,
+                            Compatible: false,
+                            Uploadable: false,
+                            SavedAt: VFS.GetLastWriteTimeUtc(file),
+                            Deletable: writable.Contains(file)
+                        )
+                    );
+
+                    continue;
+                }
+
                 if (replay is null)
                 {
                     malformed++;
@@ -285,8 +304,8 @@ internal sealed class ReplayBrowserController : IDisposable
                         Time: FormatTime(replay.DemoData.Ticks.Count),
                         Detail: status,
                         Compatible: SavedTimeTrial.IsPlayable(version),
-                        // The archive only ranks the current version, and refuses anything older.
-                        Uploadable: version == SavedTimeTrial.CURRENT_VERSION && submission is not { Status: "uploaded" },
+                        // The archive only ranks what was driven on one of its runs.
+                        Uploadable: replay.RunId is not null && submission is not { Status: "uploaded" or "rejected" },
                         SavedAt: VFS.GetLastWriteTimeUtc(file)
                         ?? (submission is { RecordedAt: var date } && date != default ? date : null),
                         Deletable: writable.Contains(file),

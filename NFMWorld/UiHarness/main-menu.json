@@ -8,6 +8,8 @@
     { "action": "capture", "capture": "menu" },
     { "action": "assert-visible", "target": "Main menu account" },
     { "action": "assert-text", "target": "Main menu account label", "value": "SIGN IN" },
+    { "action": "click", "target": "Main menu item EXTRAS", "capture": "extras" },
+    { "action": "assert-visible", "target": "Main menu item ACHIEVEMENTS" },
     { "action": "hover", "target": "Main menu account", "capture": "account-hover" },
     { "action": "assert-hover", "target": "Main menu account" },
     { "action": "click", "target": "Main menu account", "capture": "account-open" },

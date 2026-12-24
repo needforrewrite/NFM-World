@@ -52,7 +52,7 @@ public class MeshedGameObject(Mesh mesh) : GameObject
     public override void SubmitDraws(RenderQueue queue, Camera camera, Lighting? lighting, RenderPass pass)
     {
         var mesh = RenderMesh;
-        var boundingSphere = new BoundingSphere(MatrixWorld.Translation, mesh.MaxRadius);
+        var boundingSphere = new BoundingSphere(MatrixWorld.Translation, mesh.MaxRadius * UniformScale);
         mesh.SubmitRenderables(
             queue,
             lighting,

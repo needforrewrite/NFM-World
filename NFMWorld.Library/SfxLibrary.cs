@@ -18,6 +18,7 @@ public static class SfxLibrary
 
     public static ISoundClip? wastd;
     public static ISoundClip? firewasted;
+    public static ISoundClip? water;
 
     public static ISoundClip[] countdown = new ISoundClip[4];
 
@@ -70,6 +71,7 @@ public static class SfxLibrary
 
         wastd = IBackend.Backend.GetSound("data/sound/wasted.wav");
         firewasted = IBackend.Backend.GetSound("data/sound/firewasted.wav");
+        water = IBackend.Backend.GetSound("data/sound/water.wav");
 
         air[0] = IBackend.Backend.GetSound("data/sound/air0.wav");
         air[1] = IBackend.Backend.GetSound("data/sound/air1.wav");

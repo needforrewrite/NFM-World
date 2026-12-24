@@ -320,6 +320,96 @@ public class AssetAdminTests
     }
 
     [TestMethod]
+    public async Task StaffPreview_UsesOnlyThePendingVersion()
+    {
+        using var factory = new ArchiveAppFactory { GamePreviewUrl = "https://game.example/preview" };
+        using var anonymous = factory.CreateClient();
+        using var owner = (await BearerAsync(factory, "artist")).Client;
+        using var moderator = (await BearerAsync(factory, "moderator")).Client;
+        using var browser = Browser(factory);
+        await SignUpAsync(browser, "chief");
+        await PromoteAsync(factory, "chief", UserRole.Admin);
+        await PromoteAsync(factory, "moderator", UserRole.Moderator);
+
+        var published = AssetCrudTests.StagePackage("published");
+        var replacement = AssetCrudTests.StagePackage("replacement");
+        var newUpload = AssetCrudTests.StagePackage("first-time upload");
+        var (id, publishedHash) = await SeedStoredAssetAsync(factory, "artist", published, locked: true);
+        var (newId, newHash) = await SeedStoredAssetAsync(factory, "artist", newUpload, locked: false);
+        string pendingHash;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+            var stored = await storage.PutAsync(replacement, CancellationToken.None);
+            pendingHash = stored.Hash;
+            db.Assets.Single(asset => asset.Id == newId).ReviewStatus = AssetReviewStatus.Pending;
+            db.Add(new AssetPendingVersion
+            {
+                AssetId = id,
+                ContentHash = pendingHash,
+                StoragePath = stored.RelativePath,
+                SizeBytes = stored.Size
+            });
+            await db.SaveChangesAsync();
+        }
+
+        const string listPath = "/moderation/asset-previews";
+        var reviewPath = $"{listPath}/{id}/{pendingHash}";
+        using var preflight = new HttpRequestMessage(HttpMethod.Options, listPath);
+        preflight.Headers.Add("Origin", "https://game.example");
+        preflight.Headers.Add("Access-Control-Request-Method", "GET");
+        preflight.Headers.Add("Access-Control-Request-Headers", "authorization");
+        using var preflightResponse = await anonymous.SendAsync(preflight);
+        Assert.AreEqual(HttpStatusCode.NoContent, preflightResponse.StatusCode);
+        Assert.AreEqual(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(listPath)).StatusCode);
+        Assert.AreEqual(HttpStatusCode.Forbidden, (await owner.GetAsync(listPath)).StatusCode);
+
+        foreach (var client in new[] { anonymous, owner })
+        {
+            Assert.AreEqual(HttpStatusCode.NotFound, (await client.GetAsync(reviewPath)).StatusCode);
+        }
+
+        var page = await moderator.GetFromJsonAsync<JsonElement>(listPath + "?query=artist");
+        var items = page.GetProperty("items").EnumerateArray().ToArray();
+        Assert.AreEqual(2, items.Length);
+        var firstUpload = items.Single(row => row.GetProperty("id").GetInt32() == newId);
+        Assert.AreEqual(newHash, firstUpload.GetProperty("contentHash").GetString());
+        var staged = items.Single(row => row.GetProperty("id").GetInt32() == id);
+        Assert.AreEqual(pendingHash, staged.GetProperty("contentHash").GetString());
+        Assert.IsTrue(staged.GetProperty("isReplacement").GetBoolean());
+        Assert.AreEqual("Stage", staged.GetProperty("type").GetString());
+        CollectionAssert.AreEqual(newUpload, await moderator.GetByteArrayAsync($"{listPath}/{newId}/{newHash}"));
+
+        var queue = await browser.GetStringAsync("/moderation/assets?pending=true");
+        StringAssert.Contains(queue, "Preview in 3D");
+        StringAssert.Contains(queue, $"data-review-source=\"{reviewPath}\"");
+        CollectionAssert.AreEqual(replacement, await browser.GetByteArrayAsync(reviewPath));
+        using var request = new HttpRequestMessage(HttpMethod.Get, reviewPath);
+        request.Headers.Add("Origin", "https://game.example");
+        using var response = await moderator.SendAsync(request);
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.IsTrue(response.Headers.Contains("Access-Control-Allow-Origin"));
+        Assert.IsTrue(response.Headers.CacheControl is { Private: true, NoStore: true });
+        CollectionAssert.AreEqual(replacement, await response.Content.ReadAsByteArrayAsync());
+        Assert.AreEqual(HttpStatusCode.NotFound, (await moderator.GetAsync($"{listPath}/{id}/{publishedHash}")).StatusCode);
+        Assert.AreEqual(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/assets/{pendingHash}")).StatusCode);
+        CollectionAssert.AreEqual(published, await anonymous.GetByteArrayAsync($"/assets/{publishedHash}"));
+
+        await PromoteAsync(factory, "moderator", UserRole.User);
+        Assert.AreEqual(HttpStatusCode.NotFound, (await moderator.GetAsync(reviewPath)).StatusCode);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            await db.Set<AssetPendingVersion>().Where(row => row.AssetId == id).ExecuteDeleteAsync();
+        }
+
+        Assert.AreEqual(HttpStatusCode.NotFound, (await browser.GetAsync(reviewPath)).StatusCode);
+    }
+
+    [TestMethod]
     public async Task LockedReplacement_KeepsThePublishedVersionWhilePending()
     {
         if (ArchiveAppFactory.ValidatorPath is null)

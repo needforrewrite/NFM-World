@@ -26,7 +26,8 @@ public static partial class Program
     private static ArchivePreviewRequest? _next;
     private static bool _frameFailureLogged;
     private static bool _thumbnailMode;
-    private static byte[]? _thumbnailEditorSource;
+    private static byte[]? _previewSource;
+    private static bool _thumbnailEditor;
 
     /// <summary>Mounts the data archive. The page fetched it; a browser has no install directory.</summary>
     [JSExport]
@@ -48,7 +49,11 @@ public static partial class Program
     public static void SetThumbnailMode(bool enabled) => _thumbnailMode = enabled;
 
     [JSExport]
-    public static void SetThumbnailEditorSource(byte[] source) => _thumbnailEditorSource = source;
+    public static void SetPreviewSource(byte[] source, bool thumbnailEditor)
+    {
+        _previewSource = source;
+        _thumbnailEditor = thumbnailEditor;
+    }
 
     [JSExport]
     public static void MoveThumbnailCamera(float forward, float strafe, float rise, float dx, float dy, float elapsed, bool boost)
@@ -71,9 +76,9 @@ public static partial class Program
 
     /// <summary>The asset to show. Called immediately before <see cref="Main"/>, which takes no arguments.</summary>
     [JSExport]
-    public static void SetPreview(string? mode, string? hash, string? archiveUrl)
+    public static void SetPreview(string? mode, string? hash, string? archiveUrl, string? replayId = null, string? item = null)
     {
-        _preview = ArchivePreviewRequest.Parse(mode, hash, archiveUrl);
+        _preview = ArchivePreviewRequest.Parse(mode, hash, archiveUrl, replayId, item);
         if (_preview is not null)
             _preview = _preview with { Thumbnail = _thumbnailMode };
     }
@@ -83,9 +88,15 @@ public static partial class Program
     /// the device and the compiled pipelines survive. Applied at the start of the next frame.
     /// </summary>
     [JSExport]
-    public static void SetPreviewAsset(string? mode, string? hash, string? archiveUrl)
+    public static void SetPreviewAsset(
+        string? mode,
+        string? hash,
+        string? archiveUrl,
+        string? replayId = null,
+        string? item = null
+    )
     {
-        if (_game is not null && ArchivePreviewRequest.Parse(mode, hash, archiveUrl) is { } request)
+        if (_game is not null && ArchivePreviewRequest.Parse(mode, hash, archiveUrl, replayId, item) is { } request)
             _next = request with { Thumbnail = _thumbnailMode };
     }
 
@@ -126,9 +137,9 @@ public static partial class Program
             GameSparker.Game = _game;
             BackendGameSparker.LoadForPreview(mountContentCache: false);
             _game.Initialize();
-            var source = _thumbnailEditorSource;
-            _thumbnailEditorSource = null;
-            _game.LoadContentPreview(_preview with { ThumbnailEditorSource = source });
+            var source = _previewSource;
+            _previewSource = null;
+            _game.LoadContentPreview(_preview with { Source = source, ThumbnailEditor = _thumbnailEditor });
             _clock = Stopwatch.StartNew();
         }
         catch (Exception ex)

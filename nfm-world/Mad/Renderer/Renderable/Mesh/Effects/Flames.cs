@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using NFMWorld.Graphics;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Rad;
+using NFMWorldLibrary.Util;
 
 namespace NFMWorld;
 
@@ -33,14 +34,20 @@ public class Flames : IDisposable, IImmediateRenderElement
 
     internal WreckSmoke? Smoke { get; private set; }
 
+    /// <summary>When set, the white flash still plays but flames and smoke are omitted.</summary>
+    public bool FireSuppressed { get; set; }
+
     public CarDestructionStage DestructionStage => !_car.VisuallyWasted || _embos == 0
         ? CarDestructionStage.None
         : _embos < 16
             ? CarDestructionStage.WhiteSparks
-            : CarDestructionStage.Fire;
+            : FireSuppressed
+                ? CarDestructionStage.None
+                : CarDestructionStage.Fire;
 
     public void Reset()
     {
+        FireSuppressed = false;
         _embos = 0;
         _tick = 0;
         _vertexCount = 0;
@@ -144,10 +151,10 @@ public class Flames : IDisposable, IImmediateRenderElement
 
                 _tick = 0;
 
-                if (_embos >= 16)
+                if (_embos >= 16 && !FireSuppressed)
                 {
-                    var outerPaletteColor = DeathFlameGeometry.Tint(World.FlameOuter);
-                    var innerPaletteColor = DeathFlameGeometry.Tint(World.FlameInner);
+                    var outerPaletteColor = DeathFlameGeometry.Tint(Palette(World.FlameOuter, 0f));
+                    var innerPaletteColor = DeathFlameGeometry.Tint(Palette(World.FlameInner, 0.55f));
                     var outerX = new InlineArray3<float>();
                     var outerY = new InlineArray3<float>();
                     var outerZ = new InlineArray3<float>();
@@ -292,9 +299,11 @@ public class Flames : IDisposable, IImmediateRenderElement
                 }
             }
 
-            var emitSmoke = raining && DestructionStage == CarDestructionStage.Fire;
+            var emitSmoke = !FireSuppressed && raining && DestructionStage == CarDestructionStage.Fire;
             if (emitSmoke)
                 Smoke ??= new WreckSmoke(_graphicsDevice);
+            if (FireSuppressed)
+                Smoke?.Reset();
             Smoke?.GameTick((Vector3)_car.Position, _car.Car.Rad.MaxRadius, emitSmoke);
         }
         else
@@ -305,7 +314,7 @@ public class Flames : IDisposable, IImmediateRenderElement
 
     private void BuildWhiteSparks()
     {
-        var ember = World.FlameEmber;
+        var ember = Palette(World.FlameEmber, 0.3f);
         var color = (Color)new Color3(
             (short)Math.Clamp((int)ember.R, 0, 255),
             (short)Math.Clamp((int)ember.G, 0, 255),
@@ -328,6 +337,16 @@ public class Flames : IDisposable, IImmediateRenderElement
         }
 
         _dirty = _vertexCount > 0;
+    }
+
+    /// <summary>The stage's flame colour, or the car's own for <see cref="WastedStyle.TintedFire"/>.</summary>
+    private Color3 Palette(Color3 stage, float whiten)
+    {
+        var cosmetics = _car.Car.Cosmetics;
+
+        return cosmetics.Wasted == WastedStyle.TintedFire
+            ? (Color3)Vector3.Lerp(cosmetics.WastedColor, Vector3.One, whiten)
+            : stage;
     }
 
     public void Render(ICommandBuffer cb, Camera camera, Lighting? _)

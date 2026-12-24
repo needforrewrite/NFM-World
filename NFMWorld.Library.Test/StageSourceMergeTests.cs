@@ -12,6 +12,22 @@ namespace NFMWorld.Library.Test;
 public class StageSourceMergeTests
 {
     [TestMethod]
+    public void FlatIslandUsesWallPositionsAndCanBeRemoved()
+    {
+        const string walls = "maxl(1,-9000,0)\nmaxr(1,12000,0)\nmaxb(1,-5000,0)\nmaxt(1,7000,0)";
+        var mesh = new Rad3d([], false, "nfmm/thewall");
+        StageLoader Load(string source) => StageLoader.FromLines("test", source.Split('\n'), (_, _) => mesh);
+        Assert.AreEqual(default, Load(walls).LandBounds());
+        var island = StageSourceMerge.Apply(walls, walls, "scenery(island)\n" + walls);
+        var stage = Load(island);
+        Assert.AreEqual(new System.Numerics.Vector4(-9000, -5000, 12000, 7000), stage.LandBounds());
+        var automatic = Load("scenery(island)");
+        Assert.IsFalse(automatic.OutsideIsland(0, 0));
+        Assert.IsTrue(automatic.OutsideIsland(11000, 0));
+        Assert.IsFalse(Load(StageSourceMerge.Apply(island, island, walls)).FlatIsland);
+    }
+
+    [TestMethod]
     [DataRow("chk(test/trigger,20,30,45)r // gate", false)]
     [DataRow("fchk(test/trigger,20,30,-123.25,45) // gate", false)]
     [DataRow("swapRotY()\nreverseChkY()\nchk(test/trigger,20,30,-123,45) // gate", false)]
@@ -154,4 +170,27 @@ public class StageSourceMergeTests
         Assert.AreEqual(1, loaded.DeathZones.Count);
         Assert.AreEqual(600, loaded.DeathZones[0].Radius);
     }
+
+    [TestMethod]
+    public void CampSpots_ParseWriteAndMerge()
+    {
+        const string source = "name(Test)\nset(10,0,0,0)\n";
+        const string baseline = "name(Test)\n#editor_ungrouped\nset(10,0,0,0)\n";
+        const string line = "campspot(boss,4,-12700,14000,-31000,1050,10488)";
+        var saved = StageSourceMerge.Apply(source, baseline, baseline.Replace("#editor", line + "\n#editor"));
+        var loaded = StageLoader.FromLines("test", saved.Split('\n'));
+
+        Assert.AreEqual(new CampSpot("boss", 4, -12700, 14000, -31000, 1050, 10488), loaded.CampSpots.Single());
+        using var written = new StringWriter();
+        StageCode.WriteCampSpots(written, loaded.CampSpots);
+        Assert.AreEqual(line, written.ToString().Trim());
+    }
+
+    [TestMethod]
+    [DataRow("campspot(boss,4,1,2,3,4)")]
+    [DataRow("campspot(,4,1,2,3,4,5)")]
+    [DataRow("campspot(boss,x,1,2,3,4,5)")]
+    [DataRow("campspot(boss,4,1,2,3,4,5")]
+    public void MalformedCampSpots_AreIgnored(string line)
+        => Assert.AreEqual(0, StageLoader.FromLines("test", [line]).CampSpots.Count);
 }

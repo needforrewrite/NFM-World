@@ -11,9 +11,12 @@ const boot = document.getElementById('boot');
 const query = new URLSearchParams(location.search);
 const hash = (query.get('hash') ?? '').toLowerCase();
 const archive = query.get('archive');
+const reviewMode = query.get('review') === '1';
 const thumbnailMode = hash && query.get('thumbnail') === '1' && window.parent !== window;
 const editorMode = hash && query.get('preview') === 'stage' && query.get('thumbnail-editor') === '1'
     && query.has('archive') && window.parent !== window;
+const replayMode = ['timetrial', 'replay'].includes((query.get('preview') ?? '').toLowerCase())
+    && /^[1-9]\d*$/.test(query.get('replay') ?? '');
 
 // This build renders through WebGPU only. A browser without it gets the full game, which takes the
 // same query and answers the same postMessage swaps, so the embedding page sees no difference.
@@ -22,7 +25,7 @@ function fallBack(reason) {
     location.replace(new URL('../index.html' + location.search, location.href));
 }
 
-if (!/^[0-9a-f]{64}$/.test(hash)) {
+if (!replayMode && !/^[0-9a-f]{64}$/.test(hash)) {
     boot.textContent = 'no asset: pass ?hash=<sha256>';
     throw new Error('no asset hash');
 }
@@ -32,12 +35,15 @@ if (!navigator.gpu) {
     throw new Error('no WebGPU');
 }
 
-const assetUrl = (assetHash, archiveUrl) =>
-    `${archiveUrl.replace(/\/+$/, '')}/assets/${assetHash}`;
+const previewPath = replayMode ? `tt/replay/${query.get('replay')}` : `assets/${hash}`;
+const assetUrl = (path, archiveUrl) =>
+    `${archiveUrl.replace(/\/+$/, '')}/${path}`;
 
 // The asset this page was opened for, requested before anything else. The game asks for it again
 // when it is ready (see the fetch bridge below) and takes this request over rather than repeating it.
-const early = archive ? { url: assetUrl(hash, archive), request: fetch(assetUrl(hash, archive)) } : null;
+const early = archive && !reviewMode
+    ? { url: assetUrl(previewPath, archive), request: fetch(assetUrl(previewPath, archive)) }
+    : null;
 if (early) early.request.catch(() => {});
 
 // Started before the runtime so its `stage-editor-ready` reaches the archive, which answers with
@@ -54,7 +60,7 @@ const runtimePromise = dotnet.create();
 async function requestDevice() {
     const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) return null;
-    const requiredFeatures = ['float32-filterable'].filter(f => adapter.features.has(f));
+    const requiredFeatures = ['float32-filterable', 'texture-compression-bc'].filter(f => adapter.features.has(f));
     return adapter.requestDevice({ requiredFeatures });
 }
 
@@ -72,6 +78,10 @@ if (!device) {
     throw new Error('no WebGPU device');
 }
 
+const reviewSource = reviewMode
+    ? (await import('./review-preview.js')).receiveReviewPreview(archive, hash)
+    : null;
+
 // SDL's emscripten backend looks for the canvas by this name; emscripten_webgpu_get_device imports
 // the parked device with no future to wait on.
 runtime.Module['canvas'] = canvas;
@@ -81,11 +91,16 @@ runtime.Module['preinitializedWebGPUDevice'] = device;
 // already in flight; any later one (a swapped-in asset) starts fresh.
 let exports;
 let earlyUsed = false;
+// Files the embedding page sent along, by hash: the archive's staff can preview an unpublished one.
+const supplied = new Map();
 runtime.setModuleImports('fetch.js', {
-    start(id, assetHash, archiveUrl) {
-        const url = assetUrl(assetHash, archiveUrl);
+    start(id, path, archiveUrl) {
+        const url = assetUrl(path, archiveUrl);
         let request;
-        if (!earlyUsed && early && early.url === url) {
+        const own = path.startsWith('assets/') ? supplied.get(path.slice('assets/'.length)) : null;
+        if (own) {
+            request = Promise.resolve(new Response(own));
+        } else if (!earlyUsed && early && early.url === url) {
             earlyUsed = true;
             request = early.request;
         } else {
@@ -125,9 +140,13 @@ try {
     if (stageEditor) {
         const source = await stageEditor.source;
         if (!source) throw new Error('The Archive could not provide the stage file.');
-        program.SetThumbnailEditorSource(source);
+        program.SetPreviewSource(source, true);
+    } else if (reviewSource) {
+        const source = await reviewSource;
+        if (!source) throw new Error('Open this review preview from the moderation queue.');
+        program.SetPreviewSource(source, false);
     }
-    program.SetPreview(query.get('preview'), hash, archive);
+    program.SetPreview(query.get('preview'), hash, archive, query.get('replay'), query.get('item'));
     program.Main();
 } catch (e) {
     boot.textContent = `boot failed: ${e}`;
@@ -142,25 +161,34 @@ boot.remove();
 // Only the parent may ask, and only with a well-formed request: the payload names an asset the src
 // could have named anyway, so a hostile embedder gains nothing it did not already have.
 addEventListener('message', event => {
-    if (editorMode || event.source === window || event.source !== window.parent) return;
+    if (editorMode || reviewMode || event.source === window || event.source !== window.parent) return;
     const data = event.data;
-    if (!data || data.type !== 'preview' || typeof data.hash !== 'string') return;
-    if (!/^[0-9a-f]{64}$/i.test(data.hash)) return;
+    if (!data || data.type !== 'preview') return;
+    const replay = typeof data.replay === 'string' && /^[1-9]\d*$/.test(data.replay) ? data.replay : null;
+    const swapHash = typeof data.hash === 'string' && /^[0-9a-f]{64}$/i.test(data.hash) ? data.hash.toLowerCase() : '';
+    if (!replay && !swapHash) return;
+    // The game checks these bytes against the hash like any download.
+    if (data.file instanceof ArrayBuffer && data.file.byteLength <= 64 * 1024 * 1024
+        && typeof data.fileHash === 'string' && /^[0-9a-f]{64}$/.test(data.fileHash))
+        supplied.set(data.fileHash, data.file);
 
     program.SetPreviewAsset(
         typeof data.mode === 'string' ? data.mode : null,
-        data.hash.toLowerCase(),
-        typeof data.archive === 'string' ? data.archive : null
+        swapHash,
+        typeof data.archive === 'string' ? data.archive : null,
+        replay,
+        typeof data.item === 'string' ? data.item : null
     );
     if (thumbnailMode) {
-        thumbnailHash = data.hash.toLowerCase();
+        thumbnailHash = swapHash;
         scheduleFrame();
     }
 });
 
 // The parent waits for this before sending anything: a message posted earlier would have arrived
 // before the listener above existed. The editor mode has its own handshake in stage-thumbnail-editor.js.
-if (!editorMode) window.parent.postMessage({ type: thumbnailMode ? 'thumbnail-ready' : 'ready' }, '*');
+if (!editorMode && !reviewMode)
+    window.parent.postMessage({ type: thumbnailMode ? 'thumbnail-ready' : 'ready' }, '*');
 
 // The canvas is laid out by CSS but its backing store is not; SDL's emscripten backend resizes it
 // from the size forwarded here.

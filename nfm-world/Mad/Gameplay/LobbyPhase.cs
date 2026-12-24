@@ -125,7 +125,9 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         ChangeCar: OpenCarPicker,
         CopyCar: id => CopyPlayerCar(id, colorsOnly: false),
         CopyColors: id => CopyPlayerCar(id, colorsOnly: true),
-        PreviewStage: OpenStagePreview
+        PreviewStage: OpenStagePreview,
+        SetTeam: OnSetTeam,
+        BrowseGamemodes: OnBrowseGamemodes
     );
 
     public override Node BuildUi() => BuildLobbyUi();
@@ -297,6 +299,14 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         base.GameTick();
         ApplyPendingReconnect();
 
+        if (transport.FatalError is { Length: > 0 } fatal)
+        {
+            GameSparker.PopPhase();
+            GameSparker.MessageWindow.ShowMessage("Connection stopped", fatal);
+
+            return;
+        }
+
         // A refused version is final for this connection: the server will keep refusing it, so
         // say why and leave rather than sitting on a handshake that can never finish.
 
@@ -383,6 +393,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                     _activeSessions = lobbyState.ActiveSessions
                         .Where(session => MultiplayerContentPolicy.IsAcceptedGamemode(session.Gamemode))
                         .ToList();
+                    _ = WheelPrefetch.PrepareAsync(_players.Select(p => p.Cosmetics).ToArray());
                     if (_carsActive && lobbyState.ArchiveReplacements is { Count: > 0 } replacements)
                         ApplyArchiveReplacements(replacements);
                     Publish();
@@ -466,6 +477,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             _carsActive = false;
             CloseCarPicker();
             CloseStagePreview();
+            _gamemodePicker.Close();
             GameSparker.UiRenderer?.Notifications.Clear(this);
             _carCancellation.Cancel();
             _carCancellation.Dispose();
@@ -536,6 +548,12 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             return;
         }
 
+        // Not cancellable: this method is async void, and the helper throws on cancellation.
+        await WheelPrefetch.PrepareAsync(_players.Select(p => p.Cosmetics), CancellationToken.None);
+
+        if (cancellation.IsCancellationRequested)
+            return;
+
         transport.SendPacketToServer(
             new C2S_ContentReady
             {
@@ -562,9 +580,11 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             .Where(item => !ContentCache.IsPrepared(item.Id))
             .ToArray();
 
-        if (missing.Length > 0)
+        var cosmetics = raceStarted.MatchGameplayInfo.InSlotOrder().Select(c => c.Cosmetics).ToArray();
+
+        if (missing.Length > 0 || (raceStarted.Spectator && WheelPrefetch.IsMissing(cosmetics)))
         {
-            _pendingSpectate = (raceStarted, PrepareSpectateContentAsync(missing));
+            _pendingSpectate = (raceStarted, PrepareSpectateContentAsync(missing, cosmetics));
             SetStatus("Preparing race content...");
 
             return;
@@ -573,7 +593,10 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         StartRaceCore(raceStarted);
     }
 
-    private async Task<bool> PrepareSpectateContentAsync(PreparedContent[] required)
+    private async Task<bool> PrepareSpectateContentAsync(
+        PreparedContent[] required,
+        NFMWorldLibrary.Util.CarCosmetics?[] cosmetics
+        )
     {
         // Never faults: the tick reads Result once the task completes, and an exception there
         // would escape the game loop.
@@ -596,6 +619,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                     return false;
                 }
             }
+
+            await WheelPrefetch.PrepareAsync(cosmetics);
 
             return true;
         }
@@ -623,7 +648,11 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         var gameAddr = raceStarted.JoinInfo.RaceServerIpAddress;
         var ipString = ((System.Net.IPAddress)gameAddr.Address).ToString();
         IMultiplayerClientTransport gameTransport =
-            new ENetMultiplayerClientTransport(ipString, gameAddr.Port);
+            new ENetMultiplayerClientTransport(
+                ipString,
+                gameAddr.Port,
+                new TransportSecurity(transport.IsSecured, raceStarted.JoinInfo.JoinToken)
+            );
 #endif
 
         var session = raceStarted.MatchGameplayInfo;
@@ -635,6 +664,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                     CarName = c.CarName,
                     Color = c.Color,
                     CarColors = c.CarColors,
+                    Cosmetics = c.Id == _player.Id || NFMWorld.UI.SettingsMenu.ShowOtherCosmetics ? c.Cosmetics : null,
                     Wheels = c.Wheels,
                     PlayerName = c.PlayerName,
                     IsBot = c.IsBot,
@@ -642,7 +672,10 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                     // is driven here and the camera rides a watched one instead.
                     IsClientPlayer = !raceStarted.Spectator && c.Id == _player.Id,
                     Id = c.Id,
-                    OwnerId = c.OwnerId
+                    OwnerId = c.OwnerId,
+                    AccountId = c.AccountId,
+                    Muted = c.Muted,
+                    Team = c.Team
                 }
             )
             .ToArray();
@@ -679,7 +712,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                     ToColor(p.Color),
                     p.Id == _player.Id,
                     PlayerColors(p),
-                    p.Role
+                    p.Role,
+                    p.AccountId
                 )
             )
             .ToArray();
@@ -760,6 +794,11 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         if (sessions.Any(session => session.State == SessionState.Finished))
             Lobby.NowUnixMs.Value = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
+        // Also covers a race this player left before it ended.
+        foreach (var session in sessions)
+            if (session.State == SessionState.Finished && session.IsMember && _rewardedSessions.Add(session.Id))
+                _ = Accounts.CosmeticInventory.CheckAfterRaceAsync(GameSparker.AccountManager);
+
         Lobby.MaxPlayers.Value = Math.Clamp(Lobby.MaxPlayers.Value, 2, MatchGameplayInfo.MaxPlayers);
         Lobby.BotCount.Value = Math.Clamp(
             Lobby.BotCount.Value,
@@ -767,6 +806,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             Lobby.MaxPlayers.Value - 1
         );
     }
+
+    private readonly HashSet<uint> _rewardedSessions = [];
 
     private bool IsMember(S2C_LobbyState.GameSession session)
         => session.Players.Values.Contains(_player.Id);
@@ -778,6 +819,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         bool isCreator
     )
     {
+        RequestGamemode(session);
+
         return new UiState.LobbySession(
             session.Id,
             session.CreatorName,
@@ -788,14 +831,16 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             isMember,
             isCreator,
             session.Gamemode,
-            GamemodeCatalog.DisplayName(session.Gamemode),
+            session.GamemodeName.Length > 0 ? session.GamemodeName : GamemodeCatalog.DisplayName(session.Gamemode),
             SessionSettings(session),
             SessionSlots(session, humans),
             LiveStandingsFor(session),
             FinalStandingsFor(session),
             session.ClosesAtUnixMs,
             session.RequiresInvite,
-            session.ReadyRevision
+            session.ReadyRevision,
+            session.MinPlayers,
+            session.Teams
         );
     }
 
@@ -897,6 +942,9 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         return settings;
     }
 
+    private static int TeamOf(S2C_LobbyState.GameSession session, byte slot)
+        => session.SlotTeams.TryGetValue(slot, out var team) ? team : 0;
+
     private IReadOnlyList<UiState.LobbySessionSlot> SessionSlots(
         S2C_LobbyState.GameSession session,
         IReadOnlyDictionary<Guid, ServerSidePlayerInfo> humans
@@ -937,7 +985,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                         IsEmpty: false,
                         IsSelf: playerId == _player.Id,
                         PlayerId: playerId,
-                        IsReady: session.ReadyPlayers.Contains(playerId)
+                        IsReady: session.ReadyPlayers.Contains(playerId),
+                        Team: TeamOf(session, slot)
                     )
                 );
 
@@ -956,7 +1005,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                         IsBot: true,
                         IsEmpty: false,
                         IsSelf: false,
-                        PlayerId: bot.Id
+                        PlayerId: bot.Id,
+                        Team: TeamOf(session, slot)
                     )
                 );
 
@@ -1075,6 +1125,10 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         Lobby.ViewedSessionId.Value = id;
         Lobby.Page.Value = UiState.LobbyPage.Match;
         ApplyLiveState(id);
+
+        foreach (var session in _activeSessions)
+            if (session.Id == id)
+                RequestGamemode(session);
     }
 
     /// <summary>
@@ -1230,7 +1284,9 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             }
         );
         _awaitingCreatedSession = true;
-        _createdSessionDeadline = System.Environment.TickCount64 + 10_000;
+        _createdSessionDeadline = System.Environment.TickCount64
+                                  // The lobby downloads an Archive gamemode first.
+                                  + (RadpackReader.IsArchiveId(Lobby.SelectedGamemode.Value) ? 45_000 : 10_000);
         SetStatus("Creating game...");
         CancelStageSearch();
         Lobby.CreateStages.Busy.Value = false;
@@ -1508,6 +1564,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         if (!MultiplayerContentPolicy.IsAcceptedGamemode(id))
             return;
         Lobby.SelectedGamemode.Value = id;
+        Lobby.MaxPlayers.Value = Math.Max(Lobby.MaxPlayers.Value, GamemodeCatalog.Info(id)?.MinPlayers ?? 1);
 
         // Read the plugin's schema once, here, and publish a copy: the view must never load it.
         IReadOnlyList<GamemodeConfigField> fields;
@@ -1604,6 +1661,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                 SelectedVehicle = MenuHistory.LastPlayed.Car,
                 Color = _player.Color,
                 CarColors = NFMWorldLibrary.Util.CarPaint.SavedColors(MenuHistory.LastPlayed.Car),
+                Cosmetics = NFMWorldLibrary.Util.CarCosmeticsStore.Get(MenuHistory.LastPlayed.Car),
                 Wheels = NFMWorldLibrary.Util.CarWheels.Get(MenuHistory.LastPlayed.Car)
             }
         );

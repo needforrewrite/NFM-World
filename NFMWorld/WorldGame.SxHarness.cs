@@ -10,9 +10,11 @@ using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI;
 using NFMWorld.UI.Hud;
+using NFMWorld.UI.Components;
 using NFMWorld.UI.Routes;
 using NFMWorld.UI.ViewModels;
 using NFMWorld.Util;
+using NFMWorldLibrary.Cosmetics;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Hud;
 using NFMWorldLibrary.Plugins;
@@ -68,13 +70,18 @@ public partial class WorldGame
             "stage-editor" => new StageEditorPhase(game._device),
             "model-editor" => new ModelEditorPhase(game._device),
             "garage" => new FixturePhase(GarageFixture),
+            "garage-inventory-live" => new GarageInventoryPhase(achievements: false),
+            "garage-achievements" => new GarageInventoryPhase(achievements: true),
+            "campaign" => new FixturePhase(CampaignFixture),
             "stage-select" => new FixturePhase(StageSelectFixture),
             "stage-select-preview" => new FixturePhase(StageSelectPreviewFixture),
             "stage-select-local" => new FixturePhase(StageSelectLocalFixture),
             "stage-select-compact" => new FixturePhase(StageSelectCompactFixture),
             "lobby-create" => new FixturePhase(LobbyCreateFixture),
             "lobby-room" => new FixturePhase(LobbyRoomFixture),
+            "race-chat" => new FixturePhase(RaceChatFixture),
             "lobby-match" => new FixturePhase(() => LobbyMatchFixture()),
+            "lobby-match-teams" => new FixturePhase(() => LobbyMatchFixture(teams: 4)),
             "lobby-match-live" => new FixturePhase(() => LobbyMatchFixture(2)),
             "lobby-match-finished" => new FixturePhase(() => LobbyMatchFixture(3)),
             "main-menu" => new FixturePhase(() => MainMenuFixture(
@@ -89,6 +96,8 @@ public partial class WorldGame
             "replay-browser-local" => ReplayBrowserLocalFixture(),
             "replay-browser-upload-rejected" => ReplayBrowserUploadFixture(),
             "my-content" => new FixturePhase(MyContentFixture),
+            "campaign-editor" => CampaignEditorFixture(),
+            "community" => new FixturePhase(CommunityFixture),
             "replay-viewer" => new FixturePhase(ReplayViewerFixture),
             "replay-camera" => new FixturePhase(ReplayCameraFixture),
             "race-hud" => new FixturePhase(() => RaceHudFixture(config)),
@@ -241,6 +250,12 @@ public partial class WorldGame
             LoadingWork.Update();
             NFMWorld.Reactor.Sx.Renderer.Flush();
             var cb = game._device.AcquireCommandBuffer();
+
+            // Bakes the car pictures; the phase draws nothing else.
+            if (phase is CampaignEditorPhase)
+                phase.Render(cb, 1);
+            else if (UiState.Garage.Page.Value == GaragePage.Inventory)
+                CarThumbnails.RenderPending(cb, CarThumbnails.IsItemKey);
             cb.SetRenderTarget(target);
             cb.SetViewport(new Viewport(0, 0, width, height));
             cb.SetScissorRect(new ScissorRect(0, 0, width, height));
@@ -340,6 +355,13 @@ public partial class WorldGame
                         var held = secondary ? MouseButtons.Secondary : MouseButtons.Primary;
                         ui.HandleMousePressed((int)point.X, (int)point.Y, pressed, held, false, false, false);
                         ui.HandleMouseReleased((int)point.X, (int)point.Y, pressed, MouseButtons.None, false, false, false);
+
+                        if (step.TryGetProperty("double", out var twice) && twice.GetBoolean())
+                        {
+                            Render();
+                            ui.HandleMousePressed((int)point.X, (int)point.Y, pressed, held, false, false, false);
+                            ui.HandleMouseReleased((int)point.X, (int)point.Y, pressed, MouseButtons.None, false, false, false);
+                        }
                     }
 
                     break;
@@ -357,6 +379,8 @@ public partial class WorldGame
                     if (!NFMWorld.UI.Components.SettingsView.HandleKeyPressed(ui.ActiveRoot, key))
                         ui.HandleKeyPressed(key, heldKeys);
                     ui.HandleKeyReleased(key, heldKeys);
+                    if (phase is GarageInventoryPhase)
+                        phase.KeyPressed(key, false, heldKeys);
 
                     break;
                 case "assert-input-aligned":
@@ -455,6 +479,12 @@ public partial class WorldGame
                         throw new InvalidOperationException($"Unexpected pixel ({pixels[0]}, {pixels[1]}, {pixels[2]}): {step}");
 
                     break;
+                case "frames":
+                    // Lets work spread over frames, such as baked car pictures, finish.
+                    for (var frame = step.GetProperty("value").GetInt32(); frame > 0; frame--)
+                        Render();
+
+                    break;
                 case "wait-visible":
                     var visibleName = step.GetProperty("target").GetString()!;
                     WaitUntil(() => Nodes(ui.ActiveRoot!).Any(node => node.Name == visibleName && node.IsDisplayed));
@@ -523,6 +553,98 @@ public partial class WorldGame
     }
 
     /// <summary>Mounts a menu tree with no gameplay behind it, for layout captures.</summary>
+    private static Node CampaignFixture()
+    {
+        var state = new CampaignState();
+        state.Title.Value = "NFM 2";
+        state.Stages.Value = Enumerable.Range(1, 17)
+            .Select(i => new CampaignStageRow("stage" + i, i, "Fixture Stage " + i, i <= 9, i <= 8))
+            .ToArray();
+        state.Selected.Value = "stage8";
+        state.Opponents.Value = 6;
+        state.CarName.Value = "Tornado Shark";
+        state.Unlocks.Value = "High Rider";
+
+        return CampaignView.Build(
+            state,
+            new CampaignView.Actions(id => state.Selected.Value = id, static _ => { })
+        );
+    }
+
+    /// <summary>The real garage controller over a shipped car and a set of owned items.</summary>
+    private sealed class GarageInventoryPhase : NFMWorld.Gameplay.BasePhase
+    {
+        private readonly GarageController _garage;
+
+        public GarageInventoryPhase(bool achievements)
+        {
+            var backend = NFMWorld.DriverInterface.DriverInterface.IBackend.Backend;
+            BackendGameSparker.Load();
+            NFMWorld.DriverInterface.DriverInterface.IBackend.Backend = backend;
+            _ = GameSparker.AccountManager;
+
+            const string car = "nfmm/2000tornados";
+            CosmeticItem[] items =
+            [
+                new(1, "Crimson Checker", CosmeticKind.Pattern, "Checker", [0xB3122E], false, ItemRarity.Rare),
+                new(2, "Graphite Checker", CosmeticKind.Pattern, "Checker", [0x1C1C20], false, ItemRarity.Common),
+                new(3, "Stardust Trail", CosmeticKind.Trail, "Stars", [0xFFD45A, 0xFFF6D5], false, ItemRarity.Uncommon),
+                new(4, "Stonecold", CosmeticKind.Stonecold, "", [], false, ItemRarity.UltraRare),
+                new(5, "Custom Outline", CosmeticKind.OutlineColor, "", [0xFFFFFF], true, ItemRarity.Rare),
+                new(6, "Outline Gradient", CosmeticKind.OutlineGradient, "", [0xFF2E88, 0x2E7BFF], true, ItemRarity.Rare),
+                new(7, "Three-Stop", CosmeticKind.ThreeStopGradient, "", [0xFF7A18, 0x6A35C2], true, ItemRarity.Rare),
+                new(8, "Metal Flake", CosmeticKind.Coat, "Flake", [], false, ItemRarity.Rare),
+                new(9, "Cold Fire", CosmeticKind.Wasted, "TintedFire", [0x40A0FF], false, ItemRarity.Uncommon),
+                new(10, "Toxic Fire", CosmeticKind.Wasted, "TintedFire", [0x6BE83A], false, ItemRarity.Rare),
+                new(11, "Burnt Rubber", CosmeticKind.SkidMarks, "", [0x1E1E1E], false, ItemRarity.Common),
+                new(12, "Custom Dust", CosmeticKind.DustColor, "", [0xC8A2FF], true, ItemRarity.Rare),
+                new(13, "Another Car's Skin", CosmeticKind.Skin, "nfmm/formula7|Fixture", [], false, ItemRarity.Rare)
+            ];
+            typeof(NFMWorld.Accounts.CosmeticInventory).GetProperty("Current")!
+                .SetValue(
+                    null,
+                    new InventoryResponse(items, 340, false, "", [new OwnedItemInfo(9, "Achievement (Cars wasted: 50)", true)])
+                );
+            CarCosmeticsStore.Set(car, new CarCosmetics());
+
+            var backendCar = new NFMWorldLibrary.Backend.BackendCar(BackendGameSparker.GetCar(car).Rad!, 0, 0, 0, true);
+            _garage = new GarageController([backendCar], backendCar);
+            typeof(GarageController)
+                .GetField("_achievements", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .SetValue(
+                    _garage,
+                    new AchievementEntry[]
+                    {
+                        new(items[8], "Scrapper", "Cars wasted: 50", 50, 50, true),
+                        new(items[9], "Demolisher", "Cars wasted: 250", 96, 250, false),
+                        new(items[10], "Regular Commute", "Checkpoints passed: 500", 410, 500, false),
+                        new(
+                            items[0],
+                            "12 Can't Pull Me Over",
+                            "Win Twisted Revenge by racing without being hit by a Sword of Justice in the race",
+                            0,
+                            1,
+                            false
+                        )
+                    }
+                );
+            _garage.Enter();
+            if (achievements)
+                _garage.ShowAchievements();
+            GameSparker.UiRenderer?.Notifications.Show(
+                this,
+                "New item: Cold Fire",
+                "Achievement (Cars wasted: 50)",
+                accent: GarageView.RarityColor(ItemRarity.Uncommon)
+            );
+        }
+
+        public override Node BuildUi() => _garage.BuildUi();
+
+        public override void KeyPressed(Key key, bool imguiWantsKeyboard, in Keys keys)
+            => _garage.KeyPressed(key, imguiWantsKeyboard, keys);
+    }
+
     private sealed class FixturePhase(Func<Node?> build) : NFMWorld.Gameplay.BasePhase
     {
         public override Node? BuildUi() => build();
@@ -574,6 +696,10 @@ public partial class WorldGame
                         Account: account.Show,
                         Multiplayer: static () => { },
                         MyContent: static () => { },
+                        Campaign: static _ => { },
+                        Community: static () => { },
+                        CampaignEditor: static () => { },
+                        Achievements: static () => { },
                         CheckForUpdates: updateFixture ? OfferUpdate : null
                     ),
                     new NFMWorld.DriverInterface.UI.Image
@@ -660,6 +786,8 @@ public partial class WorldGame
         garage.PaintPresets.Value = CarPaint.GetPresets("");
         garage.PaintPresetIndex.Value = -1;
         garage.NamingPaintPreset.Value = false;
+        garage.Section.Value = GarageCustomizeSection.Body;
+        garage.SectionControls.Value = [];
 
         return GarageView.Build(
             new GarageView.Actions(
@@ -702,8 +830,25 @@ public partial class WorldGame
                             garage.Page.Value = GaragePage.Colors;
 
                             break;
+                        case GarageHomeAction.Inventory:
+                            ShowGarageInventoryTab(GarageInventoryTab.All);
+                            garage.Page.Value = GaragePage.Inventory;
+
+                            break;
+                        case GarageHomeAction.Shop:
+                            ShowGarageInventoryTab(GarageInventoryTab.Shop);
+                            garage.Page.Value = GaragePage.Inventory;
+
+                            break;
                     }
                 },
+                InventoryTab: ShowGarageInventoryTab,
+                SetCosmeticCursor: index =>
+                {
+                    garage.CustomizeTabsFocused.Value = false;
+                    garage.ActiveColorSlot.Value = index;
+                },
+                ClickTile: index => garage.ActiveColorSlot.Value = index,
                 SetColorChannel: (slot, channel, value) =>
                 garage.ColorSlots.Value
                     .FirstOrDefault(entry => entry.Slot == slot)
@@ -740,6 +885,109 @@ public partial class WorldGame
                 }
         )
             );
+    }
+
+    /// <summary>Representative tiles for each inventory tab; the game builds them from owned items.</summary>
+    private static void ShowGarageInventoryTab(GarageInventoryTab tab)
+    {
+        var garage = UiState.Garage;
+        var nextId = 0;
+
+        (GarageInventoryTab Tab, CosmeticItem Item) Item(
+            GarageInventoryTab category,
+            string name,
+            CosmeticKind kind,
+            string value,
+            ItemRarity rarity,
+            params int[] colors
+        ) => (category, new CosmeticItem(++nextId, name, kind, value, colors, false, rarity));
+
+        const GarageInventoryTab paint = GarageInventoryTab.Paint;
+        const GarageInventoryTab outline = GarageInventoryTab.Outline;
+        const GarageInventoryTab trail = GarageInventoryTab.Trail;
+        const GarageInventoryTab wreck = GarageInventoryTab.Wreck;
+        var items = new[]
+        {
+            Item(paint, "Blue Flame Flames", CosmeticKind.Pattern, "Flames", ItemRarity.UltraRare, 0x2E7BFF),
+            Item(paint, "Rose Gold Glitter", CosmeticKind.Pattern, "Glitter", ItemRarity.UltraRare, 0xE0A899),
+            Item(trail, "Storm Trail", CosmeticKind.Trail, "Lightning", ItemRarity.UltraRare, 0x6FB7FF, 0xFFFFFF),
+            Item(wreck, "Ascension Wreck", CosmeticKind.Wasted, "Ascend", ItemRarity.UltraRare, 0xFFE9A8),
+            Item(outline, "Stonecold", CosmeticKind.Stonecold, "", ItemRarity.UltraRare),
+            Item(paint, "Crimson Checker", CosmeticKind.Pattern, "Checker", ItemRarity.Rare, 0xB3122E),
+            Item(paint, "Racing Gold Diagonal Stripes", CosmeticKind.Pattern, "DiagonalStripes", ItemRarity.Rare, 0xD4AF37),
+            Item(paint, "Gold Stars", CosmeticKind.Pattern, "Stars", ItemRarity.Rare, 0xE8C14A),
+            Item(paint, "Electric Blue Hexagons", CosmeticKind.Pattern, "Hexagons", ItemRarity.Rare, 0x1E90FF),
+            Item(paint, "Titanium Carbon Fiber", CosmeticKind.Pattern, "CarbonFiber", ItemRarity.Rare, 0x8C929B),
+            Item(paint, "Metal Flake", CosmeticKind.Coat, "Flake", ItemRarity.Rare),
+            Item(paint, "Three-Stop Gradient", CosmeticKind.ThreeStopGradient, "", ItemRarity.Rare, 0xFF7A18, 0x6A35C2),
+            Item(outline, "Custom Outline", CosmeticKind.OutlineColor, "", ItemRarity.Rare, 0xFFFFFF),
+            Item(
+                outline,
+                "Custom Outline Gradient",
+                CosmeticKind.OutlineGradient,
+                "",
+                ItemRarity.Rare,
+                0xFF2E88,
+                0x2E7BFF
+            ),
+            Item(trail, "Party Trail", CosmeticKind.Trail, "Confetti", ItemRarity.Rare, 0xFF4D6D, 0x3DA5FF),
+            Item(trail, "Rainbow Trail", CosmeticKind.Trail, "Rainbow", ItemRarity.Rare, 0xFF0000, 0x0000FF),
+            Item(trail, "Custom Dust", CosmeticKind.DustColor, "", ItemRarity.Rare, 0xC8A2FF),
+            Item(trail, "Redline Rubber", CosmeticKind.SkidMarks, "", ItemRarity.Rare, 0xA3122A),
+            Item(wreck, "Explosive Exit", CosmeticKind.Wasted, "Explosion", ItemRarity.Rare, 0xFF7A18),
+            Item(wreck, "Short Circuit Wreck", CosmeticKind.Wasted, "ShortCircuit", ItemRarity.Rare, 0x48C8FF),
+            Item(wreck, "Frozen Wreck", CosmeticKind.Wasted, "Frozen", ItemRarity.Rare, 0xBFE9FF),
+            Item(trail, "Stardust Trail", CosmeticKind.Trail, "Stars", ItemRarity.Uncommon, 0xFFD45A, 0xFFF6D5),
+            Item(trail, "Bubble Trail", CosmeticKind.Trail, "Bubbles", ItemRarity.Uncommon, 0x7FD4FF, 0xE8FAFF),
+            Item(wreck, "Confetti Wreck", CosmeticKind.Wasted, "Confetti", ItemRarity.Uncommon, 0xFF5C8A),
+            Item(wreck, "Cold Fire", CosmeticKind.Wasted, "TintedFire", ItemRarity.Uncommon, 0x40A0FF),
+            Item(GarageInventoryTab.Wheels, "Gold Spokes", CosmeticKind.Wheel, "archive/gold", ItemRarity.Uncommon),
+            Item(paint, "Graphite Camo", CosmeticKind.Pattern, "Camo", ItemRarity.Common, 0x1C1C20),
+            Item(paint, "Graphite Dots", CosmeticKind.Pattern, "Dots", ItemRarity.Common, 0x1C1C20),
+            Item(trail, "Burnt Rubber", CosmeticKind.SkidMarks, "", ItemRarity.Common, 0x1E1E1E)
+        };
+        List<GarageControl> controls =
+        [
+            .. items.Where(entry => tab is GarageInventoryTab.All or GarageInventoryTab.Shop || entry.Tab == tab)
+            .Select(entry => new GarageControl
+                    {
+                        Kind = GarageControlKind.Tile, Id = $"Item {entry.Item.Id}", Label = entry.Item.Name,
+                        Item = entry.Item, Selected = entry.Item.Id is 6 or 22,
+                        Unusable = tab != GarageInventoryTab.Shop && entry.Item.Id == 28,
+                        Value = tab != GarageInventoryTab.Shop ? "" : entry.Item.Id is 6 or 22 ? "OWNED" : "600 MP"
+                    }
+                )
+        ];
+
+        if (tab is GarageInventoryTab.Paint or GarageInventoryTab.Trail)
+        {
+            controls.Add(new GarageControl
+            {
+                Kind = GarageControlKind.Choice, Id = "Finish slot", Label = "Paint slot", Value = "Primary"
+            });
+            var color = new HsbColorState(new Color3(40, 90, 200), 0);
+            string[] labels = ["Hue", "Saturation", "Brightness"];
+            for (var i = 0; i < 3; i++)
+                controls.Add(new GarageControl
+                {
+                    Kind = GarageControlKind.Channel, Id = "Finish end " + i, Label = labels[i],
+                    Header = i == 0 ? "End color" : null, Color = color, Channel = i, SetChannel = _ => { }
+                });
+            controls.Add(new GarageControl { Kind = GarageControlKind.Button, Id = "Finish reset", Label = "RESET FINISH" });
+        }
+        else if (tab == GarageInventoryTab.Shop)
+            controls.Add(new GarageControl
+            {
+                Kind = GarageControlKind.Button, Id = "Shop copy code", Label = "COPY SUPPORTER CODE"
+            });
+
+        garage.InventoryTab.Value = tab;
+        garage.SupporterCode.Value = "NFMW-7K2Q9D";
+        garage.MadnessPoints.Value = 340;
+        garage.InventoryStatus.Value = "";
+        garage.CustomizeTabsFocused.Value = false;
+        garage.SectionControls.Value = controls;
+        garage.ActiveColorSlot.Value = 0;
     }
 
     /// <summary>
@@ -921,7 +1169,9 @@ public partial class WorldGame
                 ChangeCar: () => { },
                 CopyCar: _ => { },
                 CopyColors: _ => { },
-                PreviewStage: _ => { }
+                PreviewStage: _ => { },
+                SetTeam: (_, _, _) => { },
+                BrowseGamemodes: () => { }
             )
         );
     }
@@ -942,9 +1192,44 @@ public partial class WorldGame
     /// A created game's match lobby: slots, status, game details and the game chat, including a
     /// line forwarded out of the race.
     /// </summary>
-    private static Node LobbyMatchFixture(uint? sessionId = null)
+    private static Node RaceChatFixture()
+    {
+        var chat = new RaceChatState();
+        chat.Open.Value = true;
+        chat.Receive("tiki", "gg, that was close", new Color(0, 128, 255));
+        chat.Receive("DR Monstaa", "watch the flag \U0001F3F3\uFE0F\u200D\U0001F308", new Color(120, 220, 130));
+        chat.Receive(
+            "tiki",
+            "supercalifragilisticexpialidocioussupercalifragilisticexpialidocious \U0001F600",
+            new Color(0, 128, 255)
+        );
+        chat.Receive("maxine", "nice one \U0001F600\U0001F525 :shock: :D", new Color(255, 170, 50));
+        chat.Receive("tiki", ":bounce: :lol: xd \u00AC_\u00AC", new Color(0, 128, 255));
+
+        return RaceChatView.Build(chat, () => false, _ => { }, () => { });
+    }
+
+    private static Node LobbyMatchFixture(uint? sessionId = null, int teams = 0)
     {
         var lobby = SeedLobbyRoom();
+        if (teams > 0)
+            lobby.Sessions.Value =
+            [
+                .. lobby.Sessions.Value.Select(session => session with
+                {
+                    GamemodeLabel = "Team Fixture",
+                    Teams = teams,
+                    MinPlayers = 3,
+                    Slots =
+                    [
+                        .. session.Slots.Select(slot => slot.IsEmpty ? slot : slot with
+                        {
+                            Team = slot.Slot % teams + 1,
+                            PlayerId = slot.PlayerId == Guid.Empty ? Guid.NewGuid() : slot.PlayerId
+                        })
+                    ]
+                })
+            ];
         var session = sessionId is { } id
             ? lobby.Sessions.Value.First(candidate => candidate.Id == id)
             : lobby.Sessions.Value[0];
@@ -1180,16 +1465,42 @@ public partial class WorldGame
         List<UiState.LobbyChatLine> chat =
         [
             new UiState.LobbyChatLine(1, 0, Guid.Empty, "<System>", "tiki has joined the room.", default, true),
-            new UiState.LobbyChatLine(2, 0, maxine, "maxine", "anyone up for gun run?", new Color(255, 170, 50), false),
+            new UiState.LobbyChatLine(
+                2,
+                0,
+                maxine,
+                "maxine",
+                "anyone up for gun run? \U0001F3C1\U0001F600",
+                new Color(255, 170, 50),
+                false
+            ),
             new UiState.LobbyChatLine(3, 1, self, "tiki", "made one, 2 slots free", new Color(0, 128, 255), false),
             new UiState.LobbyChatLine(4, 1, maxine, "maxine", "joining", new Color(255, 170, 50), false),
-            new UiState.LobbyChatLine(5, 2, dr, "DR Monstaa", "that wall is closing fast", new Color(120, 220, 130), false)
+            new UiState.LobbyChatLine(
+                5,
+                2,
+                dr,
+                "DR Monstaa",
+                "that wall is closing fast \U0001F525",
+                new Color(120, 220, 130),
+                false
+            )
         ];
 
         // Enough room lines that a chat pane which grows with its content would squeeze the
         // games list; the room capture should show a scrolling transcript instead.
         for (var i = 0; i < 30; i++)
-            chat.Add(new UiState.LobbyChatLine(100 + i, 0, self, "tiki", $"room message {i + 1}", new Color(0, 128, 255), false));
+            chat.Add(
+                new UiState.LobbyChatLine(
+                    100 + i,
+                    0,
+                    self,
+                    "tiki",
+                    i == 29 ? $"room message {i + 1} \U0001F600\U0001F3C1 {new string('x', 200)}" : $"room message {i + 1}",
+                    new Color(0, 128, 255),
+                    false
+                )
+            );
 
         lobby.Chat.Value = chat;
 
@@ -1298,7 +1609,17 @@ public partial class WorldGame
             ChangeCar: () => { },
             CopyCar: _ => { },
             CopyColors: _ => { },
-            PreviewStage: _ => { }
+            PreviewStage: _ => { },
+            SetTeam: (id, playerId, team) => lobby.Sessions.Value =
+            [
+                .. lobby.Sessions.Value.Select(session => session.Id == id
+                    ? session with
+                    {
+                        Slots = [.. session.Slots.Select(slot => slot.PlayerId == playerId ? slot with { Team = team } : slot)]
+                    }
+                    : session)
+            ],
+            BrowseGamemodes: () => { }
         );
 
     /// <summary>
@@ -1774,6 +2095,45 @@ public partial class WorldGame
                 Delete: asset => state.Status.Value = $"Delete {asset.Name}?",
                 Save: () => state.Editing.Value = null,
                 CancelEdit: () => state.Editing.Value = null
+            )
+        );
+    }
+
+    private static CampaignEditorPhase CampaignEditorFixture()
+    {
+        // Loading content installs the headless backend; put the drawing one back.
+        var backend = NFMWorld.DriverInterface.DriverInterface.IBackend.Backend;
+        NFMWorldLibrary.BackendGameSparker.Load();
+        NFMWorld.DriverInterface.DriverInterface.IBackend.Backend = backend;
+        var phase = new CampaignEditorPhase();
+        typeof(CampaignEditorPhase)
+            .GetMethod("OpenCopy", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(phase, ["nfm1"]);
+
+        return phase;
+    }
+
+    private static Node CommunityFixture()
+    {
+        var state = new CommunityState();
+        state.Rows.Value =
+        [
+            .. Enumerable.Range(1, 12).Select(i => new CommunityCampaignRow(
+                    "row" + i,
+                    "Campaign " + i,
+                    $"{i} stage(s)  ·  campaign_{i}.txt"
+                )
+            )
+        ];
+
+        return CommunityCampaignsView.Build(
+            state,
+            new CommunityCampaignsView.Actions(
+                Back: static () => { },
+                SelectTab: tab => state.Tab.Value = tab,
+                Search: static () => { },
+                LoadMore: static () => { },
+                Play: row => state.Status.Value = "Playing " + row.Name
             )
         );
     }

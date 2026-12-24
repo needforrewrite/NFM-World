@@ -27,11 +27,11 @@ public sealed class GamemodePlugin
     private ConstructorInfo? _serverConstructor;
 
     [RequiresUnreferencedCode("Loads an assembly into a collectible context.")]
-    private GamemodePlugin(string id, string name, string description, PluginAssembly assembly)
+    private GamemodePlugin(string id, GamemodeAttribute attribute, PluginAssembly assembly)
     {
         Id = id;
-        Name = name;
-        Description = description;
+        Info = GamemodeInfo.Create(attribute.Name, attribute.MinPlayers, attribute.Teams);
+        Description = attribute.Description;
         _assembly = assembly;
         ConfigProperties = ReadConfigProperties(assembly.Assembly);
         _clientConstructor = assembly.FindConstructor<PluginGamemode>(ClientConstructorParameters);
@@ -42,7 +42,10 @@ public sealed class GamemodePlugin
     public string Id { get; }
 
     /// <summary>Display name, from <c>[assembly: Gamemode]</c>.</summary>
-    public string Name { get; }
+    public string Name => Info.Name;
+
+    /// <summary>Name, minimum players and teams, from <c>[assembly: Gamemode]</c>.</summary>
+    public GamemodeInfo Info { get; }
 
     /// <summary>Description, from <c>[assembly: Gamemode]</c>.</summary>
     public string Description { get; }
@@ -85,7 +88,7 @@ public sealed class GamemodePlugin
             return null;
         }
 
-        return new GamemodePlugin(id, attribute.Name, attribute.Description, assembly);
+        return new GamemodePlugin(id, attribute, assembly);
     }
 
     /// <summary>

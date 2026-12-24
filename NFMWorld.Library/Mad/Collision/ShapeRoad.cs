@@ -25,7 +25,7 @@ public readonly struct ShapeRoad(f64Vector3 rad, f64Vector3 trackersPosition, fi
         public readonly fix64 newY = newY;
     }
 
-    public Collision? ResolveCollision(in f64Vector3 position)
+    public Collision? ResolveCollision(in f64Vector3 position, bool terrain = false)
     {
         var localPosition = _fromConto.Apply(position + (contoPosition * -1)) + (trackersPosition * -1);
 
@@ -35,7 +35,7 @@ public readonly struct ShapeRoad(f64Vector3 rad, f64Vector3 trackersPosition, fi
             return null;
         }
 
-        if (worldBoxPosition.Y == World.Ground || localPosition.Y <= -5)
+        if ((!terrain && worldBoxPosition.Y == World.Ground) || localPosition.Y <= -5)
         {
             return null;
         }

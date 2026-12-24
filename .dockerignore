@@ -22,6 +22,9 @@ NFMWorld.ImGui.Browser/src/Generated/
 NFMWorld.Graphics.Sokol/
 NFMWorld.Browser/
 
+# Private anti-cheat sources; images only take the built module from server-guard/
+anticheat/
+
 # Local state
 .git/
 .env

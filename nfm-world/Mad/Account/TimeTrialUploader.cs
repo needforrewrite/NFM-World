@@ -16,20 +16,22 @@ namespace NFMWorld.Accounts;
 /// The recording is copied and written before any network work, so leaving the race, an expired
 /// session or a restart never loses a legitimate finish. The archive derives the stage and car
 /// gameplay keys from the data embedded in the recording, so the upload is the recording alone.
+/// A run without a ranked run id is only ever a local best.
 /// </remarks>
 public static class TimeTrialUploader
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly SerialWorkQueue LocalWork = new();
 
-    private sealed record Prepared(PendingSubmission? Submission, byte[] Recording, string? Error = null);
+    /// <param name="Finish">Digest to report as a finish that happened just now, before uploading.</param>
+    private sealed record Prepared(PendingSubmission? Submission, byte[] Recording, string? Error = null, string? Finish = null);
 
     private static bool _recovered;
 
     public static void Enqueue(TimeTrialCompletion completion)
     {
-        var account = GameSparker.AccountManager.ActiveAccount;
-        _ = ObserveAsync(SubmitAsync(LocalWork.Enqueue(() => Prepare(completion, account)), account));
+        if (SavedTimeTrial.Load(completion.Recording) is { } recording)
+            Enqueue(recording, saveBest: false);
     }
 
     public static void Enqueue(SavedTimeTrial recording, bool saveBest)
@@ -37,7 +39,9 @@ public static class TimeTrialUploader
         var account = GameSparker.AccountManager.ActiveAccount;
         var prepared = LocalWork.Enqueue(() =>
             {
-                var bytes = recording.ToBytes();
+                var plain = recording.ToBytes();
+                // Sealed once: the best-run file and the queue entry have to stay the same bytes.
+                var bytes = SavedTimeTrial.Protect(plain);
                 if (saveBest)
                     VFS.WriteAllBytesAtomic(SavedTimeTrial.GetPathName(recording.CarName, recording.StageName), bytes);
                 var completion = new TimeTrialCompletion(
@@ -48,7 +52,9 @@ public static class TimeTrialUploader
                     bytes
                 );
 
-                return Prepare(completion, account, recording);
+                return recording.RunId is null
+                    ? new Prepared(null, [])
+                    : Prepare(completion, account, recording) with { Finish = ContentHashes.Of(plain) };
             }
         );
         _ = ObserveAsync(SubmitAsync(prepared, account));
@@ -137,6 +143,8 @@ public static class TimeTrialUploader
 
                 if (existing is not null)
                     return new Prepared(existing, recording);
+                if (replay.RunId is null)
+                    return new Prepared(null, [], "This replay was not recorded on a ranked run.");
 
                 return Prepare(
                     new TimeTrialCompletion(
@@ -159,9 +167,21 @@ public static class TimeTrialUploader
     {
         var prepared = await work.ConfigureAwait(false);
 
+        if (prepared is { Finish: { } digest, Submission: { } finished }
+            && account is not null
+            && SavedTimeTrial.Load(prepared.Recording) is { RunId: { } runId } run)
+        {
+            var reported = await GameSparker.AccountManager.FinishRankedRunAsync(runId, run.TickCount, digest, account)
+                .ConfigureAwait(false);
+
+            // The Archive only takes a finish while it happens, so this run can never be ranked.
+            if (!reported.Success)
+                return Finish(finished, "rejected", reported.Message ?? "The archive refused this run.", false);
+        }
+
         return prepared.Submission is { } submission
             ? await UploadAsync(submission, prepared.Recording, account).ConfigureAwait(false)
-            : new RequestResult(prepared.Error, false);
+            : new RequestResult(prepared.Error, prepared.Error is null);
     }
 
     private static async Task ObserveAsync(Task<RequestResult> work)
@@ -186,6 +206,10 @@ public static class TimeTrialUploader
         {
             if (TimeTrialSubmissions.ReadRecording(submission) is null)
                 return new RequestResult("This recording is no longer saved locally.", false);
+
+            // Queued before ranked runs existed, or on a run that was paused.
+            if (SavedTimeTrial.Load(recording) is { RunId: null })
+                return Finish(submission, "rejected", "This replay was not recorded on a ranked run.", false);
 
             if (account is null)
             {

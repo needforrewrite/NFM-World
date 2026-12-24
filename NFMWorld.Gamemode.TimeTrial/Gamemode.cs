@@ -10,6 +10,7 @@ using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.DotNet;
 using NFMWorldLibrary.Helpers;
 using NFMWorldLibrary.Hud;
+using NFMWorldLibrary.Util;
 using f64Vector3 = FixedMathSharp.Vector3d;
 
 [assembly: Gamemode(
@@ -62,6 +63,14 @@ public class TimeTrialGamemode : PluginGamemode
     private SavedTimeTrial? _best;
     private SavedTimeTrial? _current;
     private readonly bool _localBestGhost;
+
+    // Late enough that a restart held down or pressed twice asks the Archive only once.
+    private const int RankedRequestDelay = 15;
+    private const int MaxRankedWait = (int)(2 * Physics.TargetTps);
+    private RankedRunTicket? _ticket;
+    private int _countdownTicks;
+    private int _rankedWait;
+    private bool _showPausedNote;
 
     public TimeTrialGamemode(
         ClientGamemodeParameters clientGamemodeParameters,
@@ -120,6 +129,10 @@ public class TimeTrialGamemode : PluginGamemode
         _tick = 0;
         _playerFinishTick = null;
         _written = false;
+        _ticket = null;
+        _countdownTicks = 0;
+        _rankedWait = 0;
+        _showPausedNote = false;
         _timer.Reset();
 
         if (_simulation)
@@ -198,6 +211,20 @@ public class TimeTrialGamemode : PluginGamemode
 
     private void TickCountdown()
     {
+        if (++_countdownTicks == RankedRequestDelay && !_multiplayer && _current is { StageData: { } stage, CarData: { } carData })
+            _ticket = ClientCallbacks.RequestRankedRun(stage, carData);
+
+        // The seed changes the car, so the run cannot start and pick it up later.
+        if (_countdown == 0 && _ticket is { IsCompleted: false } && _rankedWait++ < MaxRankedWait)
+            return;
+
+        if (_countdown == 0 && !_multiplayer)
+        {
+            StartRun();
+
+            return;
+        }
+
         _inner--;
         HudState.CountdownTimer = _countdown;
 
@@ -211,7 +238,44 @@ public class TimeTrialGamemode : PluginGamemode
             return;
 
         HudState.CountdownTimer = 0;
+        if (_ticket is not { IsCompleted: false })
+            StartRun();
+    }
+
+    private void StartRun()
+    {
         _state = TimeTrialState.InProgress;
+
+        if (_ticket is not { } ticket || _current is null)
+            return;
+
+        if (ticket is { IsCompleted: true, RunId: { } runId })
+        {
+            _current.RunId = runId;
+            _current.RunSeed = ticket.Seed;
+            ClientPlayer?.Car?.CarPhysics.VaryStats(ticket.Seed);
+
+            return;
+        }
+
+        var reason = ticket.IsCompleted ? ticket.Error ?? "the Archive refused it" : "the Archive did not answer in time";
+        ShowNote($"This run will not be ranked: {reason.TrimEnd('.')}.");
+    }
+
+    /// <summary>A pause stops the clock, so the run no longer matches real time. Its seed stays: the car still drives on it.</summary>
+    public override void LocalPaused()
+    {
+        if (_state != TimeTrialState.InProgress || _current?.RunId is null)
+            return;
+
+        _current.RunId = null;
+        _showPausedNote = true;
+    }
+
+    private void ShowNote(string text)
+    {
+        HudState.StateText = text;
+        HudState.StateTextEndsAt = DateTime.UtcNow.AddSeconds(5);
     }
 
     public override void Forfeit()
@@ -284,6 +348,13 @@ public class TimeTrialGamemode : PluginGamemode
 
     private void TickInProgress()
     {
+        // The pause menu covers the HUD, so the note waits until the player drives again.
+        if (_showPausedNote)
+        {
+            _showPausedNote = false;
+            ShowNote("Paused: this run will not be ranked.");
+        }
+
         TickRemoteCars();
 
         if (ClientPlayer?.Car is { } car)
@@ -378,7 +449,10 @@ public class TimeTrialGamemode : PluginGamemode
             ? previousBest
             : SavedTimeTrial.Load(car.Player.CarName, CurrentStage.Path);
         _best = best is not null && IsCurrentPhysics(best) ? best : null;
-        _current = new SavedTimeTrial(car.Player.CarName, CurrentStage.Path, CurrentStage.StageLoader, car.Rad);
+        _current = new SavedTimeTrial(car.Player.CarName, CurrentStage.Path, CurrentStage.StageLoader, CarSkins.Recorded(car))
+        {
+            Cosmetics = car.Cosmetics
+        };
     }
 
     /// <summary>
@@ -427,6 +501,8 @@ public class TimeTrialGamemode : PluginGamemode
             if (rad is not { Wheels.Length: >= 4 })
                 continue;
 
+            rad = CarSkins.Dress(rad, replay.Cosmetics);
+
             var ghostIndex = Players.Count;
             var position = source.Position;
             var ghostCar = new BackendCar(rad, ghostIndex, position.X, position.Z, false)
@@ -435,6 +511,11 @@ public class TimeTrialGamemode : PluginGamemode
             };
             ghostCar.Position = new f64Vector3(position.X, position.Y + source.GroundAt - ghostCar.GroundAt, position.Z);
             ghostCar.Rotation = source.Rotation;
+            if (replay.Cosmetics is { } cosmetics)
+                ghostCar.Cosmetics = cosmetics;
+            // A ghost is driven again from its inputs, so it needs the car those inputs were given to.
+            if (replay.RunSeed is { } seed)
+                ghostCar.CarPhysics.VaryStats(seed);
             var info = new ClientSidePlayerInfo(name, replay.CarName, ghostCar.Player.Color, false, false);
             Players.Add(new ClientSidePlayer(info, ghostIndex, isFake: true) { Car = ghostCar });
             _ghosts.Add(new GhostRunner(name, replay) { Index = ghostIndex });
@@ -593,7 +674,7 @@ public class TimeTrialGamemode : PluginGamemode
     /// local best: a current run replaces it even when it is slower.
     /// </summary>
     private static bool IsCurrentPhysics(SavedTimeTrial recording)
-        => (recording.Version ?? 0) == SavedTimeTrial.CURRENT_VERSION;
+        => SavedTimeTrial.IsRanked(recording.Version ?? 0);
 
     private static int TicksToMilliseconds(int ticks) => (int)(ticks * 1000.0 / Physics.TargetTps);
 

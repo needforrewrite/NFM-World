@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Data;
 using NFMWorld.Archive.Validation;
+using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.Archive.Pages;
@@ -24,9 +25,9 @@ public sealed class UploadModel(
     public string? Message { get; private set; }
     public int MaxUploadBytes { get; private set; }
 
-    /// <summary>The kinds the publish form offers. Code and replays are not published here.</summary>
+    /// <summary>The kinds the publish form offers. Replays are not published here.</summary>
     public IReadOnlyList<string> PublishableTypes { get; } =
-        ["Car", "Stage", "StagePiece", "Wheel", "Texture"];
+        ["Car", "Stage", "StagePiece", "Wheel", "Texture", "Ai", "Gamemode", "Campaign"];
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -86,20 +87,29 @@ public sealed class UploadModel(
             return Page();
         }
 
-        if (AssetUpload.CheckClaim(kind, File.FileName) is { } claimError)
+        var fileName = File.FileName;
+        var packPlugin = kind is AssetKinds.Ai or AssetKinds.Gamemode
+                         && string.Equals(Path.GetExtension(fileName), ".dll", StringComparison.OrdinalIgnoreCase);
+
+        if (packPlugin)
+            fileName = Path.ChangeExtension(fileName, ".radpack");
+
+        if (AssetUpload.CheckClaim(kind, fileName) is { } claimError)
         {
             Error = claimError;
 
             return Page();
         }
 
-        await using var source = File.OpenReadStream();
+        await using var source = packPlugin
+            ? await PackPluginAsync(File, (AssetKind)kind, name, description, HttpContext.RequestAborted)
+            : File.OpenReadStream();
         var stored = await AssetUpload.StoreAndValidateAsync(
             storage,
             validator,
             Db,
             source,
-            File.FileName,
+            fileName,
             kind,
             MaxUploadBytes,
             HttpContext.RequestAborted
@@ -165,5 +175,19 @@ public sealed class UploadModel(
             : $"Uploaded and verified. Content hash: {stored.Hash}";
 
         return Page();
+    }
+
+    private static async Task<Stream> PackPluginAsync(
+        IFormFile file,
+        AssetKind kind,
+        string name,
+        string? description,
+        CancellationToken ct
+    )
+    {
+        using var assembly = new MemoryStream();
+        await file.CopyToAsync(assembly, ct);
+
+        return new MemoryStream(PluginPackage.Serialize(kind, name, description, assembly.ToArray()), writable: false);
     }
 }

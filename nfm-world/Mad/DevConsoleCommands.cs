@@ -45,6 +45,7 @@ public static class DevConsoleCommands
         console.RegisterCommand("breakz", BreakZ);
         console.RegisterCommand("waste", WastePlayer);
         console.RegisterCommand("tune", TuneGamemode);
+        DevPluginCommands.Register(console);
 
         // rendering
         console.RegisterCommand("r_frametrace", SetFrameTrace);

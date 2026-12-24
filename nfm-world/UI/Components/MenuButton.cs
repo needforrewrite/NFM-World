@@ -18,7 +18,8 @@ public static class MenuButton
         bool disabled = false,
         Func<string?>? name = null,
         Func<Styles>? style = null,
-        Func<TextStyles>? textStyle = null
+        Func<TextStyles>? textStyle = null,
+        bool keyboardNavigation = true
     )
     {
         var focused = new Signal<bool>(false);
@@ -58,7 +59,7 @@ public static class MenuButton
         node.MouseEntered += _ => hovered.Value = !disabled;
         node.MouseLeft += _ => hovered.Value = false;
 
-        if (disabled)
+        if (disabled || !keyboardNavigation)
             return node;
 
         return KeyboardNavigation.Bind(

@@ -1,8 +1,10 @@
 ﻿using System.Collections.Concurrent;
 using System.Threading.Channels;
 using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Cosmetics;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Multiplayer.Archive;
+using NFMWorldLibrary.Plugins;
 using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Util;
 using NFMWorldLibrary.Multiplayer.HttpMessages;
@@ -27,6 +29,25 @@ public class GameOrchestrator
     private readonly GameMasterHttpClient _gmClient;
     private readonly ArchiveClient? _archive;
     private readonly Lock _authenticationLock = new();
+
+    private const int EntitlementsCacheMs = 10_000;
+
+    /// <summary>Key ids of the game masters whose races may drop items.</summary>
+    internal HashSet<string> DropKeyIds { get; init; } = ResolveDropKeyIds(
+        Environment.GetEnvironmentVariable("LOBBY_DROP_KEY_IDS"),
+        Environment.GetEnvironmentVariable("GM_HMAC_KEYS")
+    );
+
+    /// <summary>The listed ids, or every game master key id when none are listed.</summary>
+    internal static HashSet<string> ResolveDropKeyIds(string? listed, string? hmacKeys)
+    {
+        var ids = (listed ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        return new HashSet<string>(
+            ids.Length > 0 ? ids : HmacAuth.ParseKnownKeys(hmacKeys ?? "").Keys,
+            StringComparer.Ordinal
+        );
+    }
 
     private int _moderationPollRunning;
     private readonly Channel<bool> _archiveRefreshes = Channel.CreateBounded<bool>(1);
@@ -171,6 +192,7 @@ public class GameOrchestrator
         Guid matchKey,
         RaceResults results,
         RaceLiveState? finalState,
+        string? gameMasterKeyId,
         CancellationToken ct
     )
     {
@@ -257,9 +279,14 @@ public class GameOrchestrator
         if (results.Standings.Length == 0)
             return false;
 
-        var players = new List<ResultPlayer>();
+        // A community gamemode decides its own result, so it must not earn ratings, items or achievements.
+        if (MultiplayerContentPolicy.IsCanonicalArchiveId(pending.Info.Gamemode))
+            return false;
 
-        foreach (var standing in results.Standings)
+        var players = new List<ResultPlayer>();
+        var accounts = new HashSet<int>();
+
+        foreach (var standing in results.Standings.OrderBy(s => s.FinishPosition))
         {
             if (standing.PlayerId == Guid.Empty)
                 continue;
@@ -271,27 +298,110 @@ public class GameOrchestrator
             if (slot.Value.Id != standing.PlayerId || slot.Value.Id == Guid.Empty)
                 continue;
 
+            var accountId = slot.Value.AccountId;
+
+            // One account counts once, however many slots name it.
+            if (accountId > 0 && !accounts.Add(accountId))
+                continue;
+
+            var killed = standing.Killed ?
+                .Select(id => pending.Info.Players.Values.FirstOrDefault(p => p.Id == id).AccountId)
+                .Where(victim => victim > 0 && victim != accountId)
+                .ToArray();
+
+            string[] CarsOf(Guid[]? ids) =>
+            [
+                .. (ids ?? []).Select(id => pending.Info.Players.Values.FirstOrDefault(p => p.Id == id).CarName)
+                .OfType<string>()
+            ];
+
             players.Add(
                 new ResultPlayer(
-                    slot.Value.AccountId > 0 ? slot.Value.AccountId : null,
+                    accountId > 0 ? accountId : null,
                     standing.FinishPosition,
                     standing.FinishTime?.Ticks,
-                    IsBot: slot.Value.IsBot
+                    IsBot: slot.Value.IsBot,
+                    CarName: slot.Value.CarName,
+                    Kills: standing.Kills,
+                    Deaths: standing.Deaths,
+                    Checkpoints: standing.Checkpoints,
+                    Killed: killed,
+                    KilledCars: CarsOf(standing.Killed),
+                    HitByCars: CarsOf(standing.HitBy),
+                    Feats: standing.Feats?.ToDictionary(feat => feat.Feat.ToString(), feat => feat.Count)
                 )
             );
         }
 
-        return await _archive.ReportMatchAsync(
+        var reported = await _archive.ReportMatchAsync(
             new MatchReport(
                 matchKey.ToString("N"),
                 pending.Info.Gamemode,
                 pending.Info.StageName,
                 StageHash: null,
                 results.RaceDuration.Ticks,
-                players
+                players,
+                DropEligible: gameMasterKeyId is not null
+                && DropKeyIds.Contains(gameMasterKeyId)
+                && results.RaceDuration > TimeSpan.Zero,
+                Constraint: pending.Info.Parameters.GetValueOrDefault("constraint"),
+                StockLaps: pending.Info.Parameters.GetValueOrDefault("laps") is null or "stage"
             ),
             ct
         );
+
+        // The race may have granted something.
+        foreach (var slot in pending.Info.Players.Values)
+        {
+            if (slot.IsBot || _players.Get(slot.Id) is not { } participant)
+                continue;
+
+            lock (participant.EntitlementsLock)
+            {
+                participant.EntitlementsFetch = null;
+                participant.EntitlementsExpireAt = 0;
+            }
+
+            _ = RefreshEntitlementsAsync(participant);
+        }
+
+        return reported;
+    }
+
+    /// <summary>Re-reads a player's items unless the cached ones are recent, and re-restricts their car.</summary>
+    private Task RefreshEntitlementsAsync(PlayerRegistry.ClientInfo client)
+    {
+        lock (client.EntitlementsLock)
+        {
+            if (client.EntitlementsFetch is { IsCompleted: false } running)
+                return running;
+
+            return Environment.TickCount64 < client.EntitlementsExpireAt
+                ? Task.CompletedTask
+                : client.EntitlementsFetch = FetchEntitlementsAsync(client);
+        }
+    }
+
+    private async Task FetchEntitlementsAsync(PlayerRegistry.ClientInfo client)
+    {
+        // An unreachable archive leaves the player with only the free cosmetics.
+        var items = _archive is { } archive
+            ? await archive.GetEntitlementsAsync(client.AccountId, CancellationToken.None) ?? []
+            : [];
+
+        client.EntitlementsExpireAt = Environment.TickCount64 + EntitlementsCacheMs;
+        var changed = client.Entitlements.Length > 0 || items.Length > 0;
+        _sessions.ApplyEntitlements(client, items);
+
+        if (changed)
+            _broadcaster.BroadcastToAll();
+    }
+
+    /// <summary>Notes for staff what a player's guard reported. It never removes anyone.</summary>
+    public void LogGuardReport(uint clientIndex, NFMWorldLibrary.Anticheat.GuardFlags flags)
+    {
+        var name = _players.Get(clientIndex)?.Name;
+        Logging.Warning($"[Lobby] Anti-cheat note for {(string.IsNullOrEmpty(name) ? $"client {clientIndex}" : name)}: {flags}");
     }
 
     public GameOrchestrator(IMultiplayerServerTransport transport)
@@ -548,12 +658,16 @@ public class GameOrchestrator
                         var changed = account.ModerationRevision != player.ModerationRevision;
                         player.ModerationRevision = account.ModerationRevision;
                         player.KickedUntil = account.KickedUntil;
+                        var wasMuted = player.Muted;
                         player.Muted = account.Muted;
                         player.MutedUntil = account.MutedUntil;
                         player.Banned = account.Banned;
                         player.BannedUntil = account.BannedUntil;
                         player.BanReason = account.BanReason;
                         player.MuteReason = account.MuteReason;
+
+                        if (wasMuted != player.Muted)
+                            PushVoiceMuteToRace(player);
 
                         if (!changed)
                             continue;
@@ -675,7 +789,7 @@ public class GameOrchestrator
                 break;
 
             case C2S_CreateSession create:
-                HandleCreateSession(e.ClientIndex, create);
+                _ = HandleCreateSessionAsync(e.ClientIndex, create);
 
                 break;
 
@@ -733,6 +847,13 @@ public class GameOrchestrator
                         QueueArchiveRefresh();
                     _chat.SendSystemToSession(rule.SessionId, "The host changed the game rules. Please ready up again.");
                 }
+
+                break;
+
+            case C2S_SetTeam setTeam:
+
+                if (_sessions.SetTeam(e.ClientIndex, setTeam.SessionId, setTeam.PlayerId, setTeam.Team))
+                    _broadcaster.BroadcastToAll();
 
                 break;
 
@@ -949,6 +1070,7 @@ public class GameOrchestrator
         // A client's chosen car is a claim. Only shipped ids and canonical archive hashes are
         // allowed; anything else (a local path, a URL, a malformed hash) falls back to a stock car.
         _sessions.UpdatePlayerCar(client, identity);
+        _ = RefreshEntitlementsAsync(client);
 
         // A selection that changes mid-preparation leaves the frozen roster stale, so the start
         // is called off rather than racing a car nobody downloaded.
@@ -961,7 +1083,36 @@ public class GameOrchestrator
             QueueArchiveRefresh();
     }
 
-    private void HandleCreateSession(uint clientId, C2S_CreateSession create)
+    /// <summary>An archive gamemode's attributes, read without running it. Null means it was refused.</summary>
+    private async Task<GamemodeInfo?> ReadArchiveGamemodeAsync(uint clientId, string gamemode)
+    {
+        if (_archive is null)
+        {
+            SendGameLobbyNotice(clientId, "This server cannot use Archive gamemodes.");
+
+            return null;
+        }
+
+        try
+        {
+            using var content = new ArchiveContentClient(_archive.BaseUrl);
+
+            return await GamemodeCatalog.DownloadInfoAsync(content, gamemode, CancellationToken.None);
+        }
+        catch (InvalidDataException ex)
+        {
+            SendGameLobbyNotice(clientId, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            Logging.Warning($"[Lobby] Could not read gamemode {gamemode}: {ex.Message}");
+            SendGameLobbyNotice(clientId, "The gamemode could not be downloaded from the Archive.");
+        }
+
+        return null;
+    }
+
+    private async Task HandleCreateSessionAsync(uint clientId, C2S_CreateSession create)
     {
         var player = _players.Get(clientId);
 
@@ -975,13 +1126,28 @@ public class GameOrchestrator
             return;
         }
 
+        GamemodeInfo? gamemode = null;
+
+        if (MultiplayerContentPolicy.IsCanonicalArchiveId(create.GameMode))
+        {
+            gamemode = await ReadArchiveGamemodeAsync(clientId, create.GameMode);
+
+            // The connection may have gone, or started something else, during the download.
+            if (gamemode is null
+                || !ReferenceEquals(_players.Get(clientId), player)
+                || player.Banned
+                || player.IsInGame)
+                return;
+        }
+
         var session = _sessions.CreateSession(
             clientId,
             create.StageName,
             (byte)Math.Clamp(create.MaxPlayers, 2, MatchGameplayInfo.MaxPlayers),
             create.GameMode,
             create.GameModeParameters,
-            Math.Clamp(create.Bots, 0, MatchGameplayInfo.MaxPlayers - 1)
+            Math.Clamp(create.Bots, 0, MatchGameplayInfo.MaxPlayers - 1),
+            gamemode
         );
 
         if (session is null)
@@ -1407,6 +1573,57 @@ public class GameOrchestrator
     }
 
     /// <summary>
+    private void PushVoiceMuteToRace(PlayerRegistry.ClientInfo player)
+    {
+        Guid? matchKey = null;
+        PendingMatch? pending = null;
+
+        if (player.InSession is { } inSession
+            && _sessionMatches.TryGetValue(inSession.SessionIndex, out var key)
+            && _pendingMatches.TryGetValue(key, out var found))
+        {
+            matchKey = key;
+            pending = found;
+        }
+        else
+        {
+            foreach (var entry in _pendingMatches)
+            {
+                if (entry.Value.Info.Players.Values.Any(p => p.Id == player.Id))
+                {
+                    matchKey = entry.Key;
+                    pending = entry.Value;
+
+                    break;
+                }
+            }
+        }
+
+        if (matchKey is not { } mk || pending is null)
+            return;
+        var muted = player.Muted;
+        var playerId = player.Id;
+        var master = pending.GameMaster;
+        _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await _gmClient.PostVoiceMuteAsync(
+                        master,
+                        new Lobby2RaceServer_VoiceMute
+                        {
+                            MatchKey = mk, PlayerId = playerId, Muted = muted
+                        }
+                    );
+                }
+                catch (Exception ex)
+                {
+                    Logging.Warning($"[Lobby] Could not push voice mute to the race: {ex.Message}");
+                }
+            }
+        );
+    }
+
     /// Sends a match-lobby line into the running race, so racers see it. Only a game whose race
     /// is live has a pending match; before that the line already lives in the lobby transcript.
     /// </summary>
@@ -1536,12 +1753,14 @@ public class GameOrchestrator
             case ModerationActionKind.Mute:
             case ModerationActionKind.TempMute:
                 target.Muted = true;
+                PushVoiceMuteToRace(target);
                 _chat.PurgeLines(target.Id);
 
                 break;
 
             case ModerationActionKind.Unmute:
                 target.Muted = false;
+                PushVoiceMuteToRace(target);
 
                 break;
 
@@ -1570,6 +1789,20 @@ public class GameOrchestrator
         if (session is null)
             return;
 
+        var members = session.Players.ToArray();
+        await Task.WhenAll(
+            members.Select(member => _players.Get(member.Value))
+                .OfType<PlayerRegistry.ClientInfo>()
+                .Select(RefreshEntitlementsAsync)
+        );
+
+        if (!members.SequenceEqual(session.Players))
+        {
+            FailRaceStart(sessionId, "A player left while the race was preparing.");
+
+            return;
+        }
+
         var playerInfos = new Dictionary<byte, ServerSidePlayerInfo>();
 
         foreach (var (index, pid) in session.Players)
@@ -1586,16 +1819,18 @@ public class GameOrchestrator
                 Color = p.Color,
                 CarColors = p.CarColors,
                 Wheels = p.Wheels,
+                Cosmetics = p.Cosmetics,
                 AccountId = p.AccountId,
                 Banned = p.Banned,
-                Muted = p.Muted
+                Muted = p.Muted,
+                Team = session.SlotTeams.GetValueOrDefault(index)
             };
         }
 
         // Bots occupy real slots in the match, so they are in the roster the clients build -
         // but they have no connection, so they get no join token and are sent nothing.
         foreach (var (index, bot) in session.Bots)
-            playerInfos[index] = bot;
+            playerInfos[index] = bot with { Team = session.SlotTeams.GetValueOrDefault(index) };
 
         var matchInfo = new MatchGameplayInfo
         {
@@ -1763,13 +1998,14 @@ public class GameOrchestrator
             });
         }
 
-        // The game master builds only the stage; cars are the clients' problem.
+        // The game master builds only the stage and the gamemode; cars are the clients' problem.
         var gmTask = _gmClient.PrepareContentAsync(
             preparation.GameMaster,
             new Lobby2RaceServer_PrepareContent
             {
                 MatchKey = preparation.MatchKey,
-                Content = preparation.Content.Where(item => item.Kind == (byte)AssetKind.Stage).ToArray()
+                Content = preparation.Content
+                    .Where(item => item.Kind is (byte)AssetKind.Stage or (byte)AssetKind.Gamemode).ToArray()
             }
         );
 
@@ -1912,8 +2148,9 @@ public class GameOrchestrator
         catch (Exception ex)
         {
             // One dead GM must not keep being selected: enough failures take it out of
-            // rotation until a refresh and a successful race bring it back.
-            if (gm is not null)
+            // rotation until a refresh and a successful race bring it back. A content refusal
+            // says nothing about the GM's health.
+            if (gm is not null && ex is not RaceRequestRefusedException)
                 _gmRegistry.MarkFailure(gm);
 
             _chat.BroadcastSystem(

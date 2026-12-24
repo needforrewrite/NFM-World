@@ -1,16 +1,28 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Maxine.Extensions.Mathematics;
 using NFMWorld.DriverInterface;
+using NFMWorld.DriverInterface.DriverInterface;
+using NFMWorld.DriverInterface.UI;
 using NFMWorld.Graphics;
+using NFMWorld.Reactor;
+using NFMWorld.Reactor.Sx;
+using NFMWorld.UI;
+using NFMWorld.Util;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Files;
 using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Util;
+using SignalsDotnet;
+#if !NFMW_PREVIEW
+using NFMWorld.UI.Components;
+#endif
 
 namespace NFMWorld.Gameplay;
 
@@ -24,7 +36,7 @@ namespace NFMWorld.Gameplay;
 /// and a preview page may name another host. A stage therefore goes in with an explicit
 /// <see cref="StageLoader"/> instead of being re-read from the content mount.
 /// </remarks>
-public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
+public sealed partial class ArchivePreviewPhase : BaseStageRenderingPhase
 {
     private const float SpinDegreesPerSecond = 22f;
     private const float OrbitSensitivity = 0.3f;
@@ -49,10 +61,15 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
 #else
     /// <summary>Only for an explicit archive host; the baked endpoint's client is shared.</summary>
     private readonly ArchiveContentClient? _ownClient;
+    private readonly string? _reviewName;
+    private readonly Action? _returnToReview;
+    private bool _previousDebugDisplay;
 #endif
 
     private Scene? _scene;
     private EditorObject? _model;
+    private readonly Signal<ITexture?> _texture = new(null);
+    private Vector3 _focus;
     private float _distance = 800f;
     private float _yaw;
     private float _pitch = 10f;
@@ -63,36 +80,214 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
     private float _dragYaw;
     private float _dragPitch;
     private bool _disposed;
+    private bool _failed;
     private int _thumbnailFrames;
 
     public bool ThumbnailReady => _thumbnailFrames >= 4;
     public bool ThumbnailFailed { get; private set; }
 
-    public ArchivePreviewPhase(ArchivePreviewRequest request) : base()
+    public ArchivePreviewPhase(ArchivePreviewRequest request) : this(request, null, null)
     {
-        _thumbnailEditor = request.ThumbnailEditorSource is not null;
-        _request = request with { ThumbnailEditorSource = null };
+    }
+
+    internal ArchivePreviewPhase(
+        ArchivePreviewRequest request,
+        string? reviewName,
+        Func<CancellationToken, Task<byte[]>>? download,
+        Action? returnToReview = null
+    )
+    {
+        _thumbnailEditor = request.ThumbnailEditor;
+        _request = request with { Source = null };
+        _cosmeticItem = request.Item;
 
 #if !NFMW_PREVIEW
-        _ownClient = _thumbnailEditor || request.ArchiveUrl is null ? null : new ArchiveContentClient(request.ArchiveUrl);
+        _reviewName = reviewName;
+        _returnToReview = returnToReview;
+        _ownClient = request.Source is null && download is null && request.ArchiveUrl is { } url
+            ? new ArchiveContentClient(url)
+            : null;
 #endif
 
-        // A preview shows one asset, not the frame trace or the shadow-cascade readback.
-        DebugDisplay = false;
-
-        _ = LoadAsync(request.ThumbnailEditorSource);
+        _ = LoadAsync(request.Source, download);
     }
 
 #if !NFMW_PREVIEW
     private ArchiveContentClient Client => _ownClient ?? GarageController.ContentClient;
+
+    private Node? ReviewHeader() => _reviewName is null ? null : Sx.View(
+        style: () => Sx.Styles(position: Position.Absolute, top: 16, left: 16, alignItems: Align.Center, gapColumn: 14),
+        children:
+        [
+            MenuButton.Create(() => "BACK", CloseReview, size: ButtonSize.Sm),
+            Sx.Text(text: () => _reviewName, style: () => Sx.TextStyles(foregroundColor: Theme.TextPrimary, fontSize: 18))
+        ]
+    );
+
+    public override void KeyPressed(Key key, bool imguiWantsKeyboard, in Keys keys)
+    {
+        if (_reviewName is not null && key == Key.Escape && !imguiWantsKeyboard)
+            CloseReview();
+    }
+
+    private void CloseReview()
+    {
+        GameSparker.PopPhase();
+        _returnToReview?.Invoke();
+    }
+
+    public override void Exit()
+    {
+        base.Exit();
+        if (_reviewName is not null)
+            DebugDisplay = _previousDebugDisplay;
+    }
 #endif
 
-    private async Task LoadAsync(byte[]? editorSource)
+    public override Node? BuildUi() => Sx.View(
+        style: () => Sx.Styles(width: 100.Percent(), height: 100.Percent()),
+        children:
+        [
+            Sx.Show(() => _texture.Value is not null, () => new TexturePreview
+            {
+                ImageData = new TextureImage(_texture.Value!),
+                Styles = Sx.Styles(
+                    position: Position.Absolute,
+                    top: 60,
+                    left: 16,
+                    right: 16,
+                    bottom: 16,
+                    pointerEvents: false
+                )
+            }),
+#if !NFMW_PREVIEW
+            ReviewHeader()
+#endif
+        ]
+    );
+
+    private sealed class TexturePreview : Image
+    {
+        protected override void RenderContent(Vector2 position, Vector2 size)
+        {
+            if (ImageData is not { } image || size.X <= 0 || size.Y <= 0)
+                return;
+            var scale = Math.Min(size.X / image.Width, size.Y / image.Height);
+            var fit = new Vector2(image.Width, image.Height) * scale;
+            var origin = position + (size - fit) * 0.5f;
+            base.RenderContent(origin, fit);
+        }
+    }
+
+    public override void Enter()
+    {
+#if !NFMW_PREVIEW
+        _previousDebugDisplay = DebugDisplay;
+#endif
+        DebugDisplay = false;
+        base.Enter();
+    }
+
+    private async Task LoadAsync(byte[]? source, Func<CancellationToken, Task<byte[]>>? download)
     {
         using var operation = LoadingWork.Begin("Loading the asset…");
 
         try
         {
+            if (_request.Mode == ArchivePreviewMode.TimeTrial)
+            {
+                const string ttTitle = "Could not preview the time trial";
+
+                if (!(_request.ReplayId > 0))
+                {
+                    await FailAsync(ttTitle, "That is not a replay id.");
+
+                    return;
+                }
+
+                try
+                {
+                    operation.Report("Downloading the replay…");
+                    byte[] ttBytes;
+                    if (source is not null)
+                        ttBytes = source;
+                    else if (download is not null)
+                        ttBytes = await download(_cancellation.Token);
+#if NFMW_PREVIEW
+                    else
+                        ttBytes = await Downloader($"tt/replay/{_request.ReplayId}", _request.ArchiveUrl, _cancellation.Token);
+#else
+                    else
+                    {
+                        using var replayClient = new ArchiveReplayClient(_request.ArchiveUrl ?? ArchiveEndpoint.Url);
+                        ttBytes = await replayClient.DownloadAsync(
+                            _request.ReplayId,
+                            RadpackLimits.MaxTimeTrialBytes,
+                            _cancellation.Token
+                        );
+                    }
+#endif
+
+                    if (ttBytes.Length > RadpackLimits.MaxTimeTrialBytes)
+                        throw new InvalidDataException($"Replay is larger than {RadpackLimits.MaxTimeTrialBytes} bytes.");
+
+                    await LoadingWork.NextFrame;
+
+                    if (_cancellation.IsCancellationRequested)
+                        return;
+
+                    SavedTimeTrial replay;
+
+                    try
+                    {
+                        replay = SavedTimeTrial.Load(ttBytes)
+                                 ?? throw new InvalidDataException("The download is not a readable recording.");
+                    }
+                    catch (Exception ex) when (ex is not InvalidDataException and not OperationCanceledException)
+                    {
+                        throw new InvalidDataException("The download is not a readable recording.", ex);
+                    }
+
+                    if (!SavedTimeTrial.IsPlayable(replay.Version ?? 0))
+                        throw new InvalidDataException(
+                            $"This recording was made by another game version (v{replay.Version ?? 0}) and cannot be played here."
+                        );
+
+                    if (replay.TickCount == 0)
+                        throw new InvalidDataException("This recording has no frames.");
+
+                    if (_cancellation.IsCancellationRequested)
+                        return;
+
+                    // The viewer is the root here:
+                    // it has no phase to pop back to, so BACK restarts it.
+                    Action? back = null;
+                    back = () => GameSparker.Phases.SetRoot(new ReplayViewerPhase(replay, back));
+                    GameSparker.Phases.SetRoot(new ReplayViewerPhase(replay, back));
+                }
+                catch (OperationCanceledException) when (_cancellation.IsCancellationRequested)
+                {
+                }
+
+#if NFMW_PREVIEW
+                catch (Exception ex) when(ex is TaskCanceledException or InvalidDataException
+                                               or IOException or UnauthorizedAccessException)
+#else
+                catch (Exception ex) when(ex is HttpRequestException or TaskCanceledException or InvalidDataException
+                                               or IOException or UnauthorizedAccessException)
+#endif
+                {
+                    await FailAsync(ttTitle, DescribeFailure(ex));
+                }
+
+                catch (Exception ex)
+                {
+                    await FailAsync(ttTitle, $"{ex.GetType().Name}: {ex.Message}");
+                }
+
+                return;
+            }
+
             if (!ContentHashes.TryResolve(_request.Hash, out var hash))
             {
                 await FailAsync("Could not preview the asset", "That is not a content hash.");
@@ -101,20 +296,31 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
             }
 
             operation.Report("Downloading the asset…");
+            var bytes = source
+                        ?? (download is not null
+                            ? await download(_cancellation.Token)
 #if !NFMW_PREVIEW
-            var bytes = editorSource
-                        ?? await Client.DownloadAsync(
-                            hash,
-                            RadpackLimits.MaxCompressedBytes,
-                            _cancellation.Token,
-                            _request.Thumbnail
-                        );
+                : await Client.DownloadAsync(
+                    hash,
+                    RadpackLimits.MaxCompressedBytes,
+                    _cancellation.Token,
+                    _request.Thumbnail
+                ));
 #else
-            var bytes = editorSource ?? await DownloadVerifiedAsync(hash);
+            : await Downloader($"assets/{hash}", _request.ArchiveUrl, _cancellation.Token));
 #endif
 
-            if (editorSource is not null && ContentHashes.Of(editorSource) != hash)
-                throw new InvalidDataException("The stage has changed since the editor opened.");
+#if !NFMW_PREVIEW
+
+            if (source is not null || download is not null)
+#endif
+            {
+                if (bytes.Length > RadpackLimits.MaxCompressedBytes)
+                    throw new InvalidDataException($"Asset is larger than {RadpackLimits.MaxCompressedBytes} bytes.");
+                if (ContentHashes.Of(bytes) != hash)
+                    throw new InvalidDataException("The downloaded asset's hash does not match the requested one.");
+            }
+
             await LoadingWork.NextFrame;
 
             if (_cancellation.IsCancellationRequested)
@@ -128,6 +334,28 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
             }
 
             var kind = HeaderKind(bytes);
+
+            if (_request.Mode == ArchivePreviewMode.Texture)
+            {
+                operation.Report("Loading the texture…");
+                var textureAsset = RadpackReader.Read(
+                    bytes,
+                    RadpackReader.ArchivePrefix + hash,
+                    RadpackType.Texture,
+                    RadpackLimits.MaxCompressedBytes,
+                    RadpackLimits.MaxDecompressedBytes
+                );
+
+                if (textureAsset is not RadpackTexture texture)
+                    throw new InvalidDataException("The radpack carries no texture.");
+
+                await LoadingWork.NextFrame;
+                if (!_cancellation.IsCancellationRequested)
+                    BuildTexture(texture);
+
+                return;
+            }
+
             var mode = ResolveMode(kind);
             var reference = RadpackReader.ArchivePrefix + hash;
 
@@ -170,9 +398,17 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
 
             if (_cancellation.IsCancellationRequested)
                 return;
-            BuildModel(model.Rad);
+
+            if (_request.Mode == ArchivePreviewMode.Cosmetic)
+            {
+                _cosmeticBody = model.Rad;
+                await WearAsync(_cosmeticItem);
+            }
+            else
+                BuildModel(model.Rad);
         }
-        catch (OperationCanceledException) when (_cancellation.IsCancellationRequested)
+
+        catch (OperationCanceledException)when(_cancellation.IsCancellationRequested)
         {
             // Our own token: the phase is going away, so there is nobody to tell.
         }
@@ -193,21 +429,6 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
             await FailAsync("Could not preview the asset", $"{ex.GetType().Name}: {ex.Message}");
         }
     }
-
-#if NFMW_PREVIEW
-    private async Task<byte[]> DownloadVerifiedAsync(string hash)
-    {
-        var bytes = await Downloader(hash, _request.ArchiveUrl, _cancellation.Token);
-
-        if (bytes.Length > RadpackLimits.MaxCompressedBytes)
-            throw new InvalidDataException($"Asset is larger than {RadpackLimits.MaxCompressedBytes} bytes.");
-
-        if (!string.Equals(ContentHashes.Of(bytes), hash, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("The downloaded asset's hash does not match the requested one.");
-
-        return bytes;
-    }
-#endif
 
     /// <summary>
     /// A message a player can act on. The browser build runs without ICU, so a framework
@@ -233,6 +454,7 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
 
         if (_disposed || _cancellation.IsCancellationRequested)
             return;
+        _failed = true;
         if (_request.Thumbnail)
             ThumbnailFailed = true;
         else
@@ -294,6 +516,31 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         UpdateModelCamera();
     }
 
+    private void BuildTexture(RadpackTexture texture)
+    {
+        var bytes = texture.RawData.AsSpan();
+        var dds = texture.TextureFormat == RadTextureFormat.Dds;
+
+        if (bytes.Length < 24
+            || (dds ? !bytes.StartsWith("DDS "u8)
+                : !bytes.StartsWith<byte>([137, 80, 78, 71, 13, 10, 26, 10])
+                  || !bytes[12..16].SequenceEqual("IHDR"u8)))
+            throw new InvalidDataException("The radpack contains an invalid texture.");
+
+        var width = dds ? BinaryPrimitives.ReadInt32LittleEndian(bytes[16..])
+            : BinaryPrimitives.ReadInt32BigEndian(bytes[16..]);
+        var height = dds ? BinaryPrimitives.ReadInt32LittleEndian(bytes[12..])
+            : BinaryPrimitives.ReadInt32BigEndian(bytes[20..]);
+
+        if (width is <= 0 or > 8192 || height is <= 0 or > 8192)
+            throw new InvalidDataException("The decoded texture exceeds the preview size limit.");
+
+        using var stream = new MemoryStream(texture.RawData, writable: false);
+        _texture.Value = dds
+            ? DdsReader.LoadFromStream(GameSparker.GraphicsDevice, stream)
+            : TextureLoader.LoadFromStream(GameSparker.GraphicsDevice, stream);
+    }
+
     protected override void OnStageLoaded()
     {
         if (_request.Thumbnail)
@@ -313,6 +560,13 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         if (_request.Thumbnail)
         {
             base.GameTick();
+
+            return;
+        }
+
+        if (_cosmeticCar is not null)
+        {
+            TickCosmetic();
 
             return;
         }
@@ -452,8 +706,8 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         var z = _distance * (float)(Math.Cos(pitchRad) * Math.Cos(yawRad));
 
         // -z, so yaw 0 looks at the model's nose side the way the model editor does.
-        Camera.PositionWithoutInterpolation = new Vector3(x, y, -z);
-        Camera.LookAtWithoutInterpolation = Vector3.Zero;
+        Camera.PositionWithoutInterpolation = _focus + new Vector3(x, y, -z);
+        Camera.LookAtWithoutInterpolation = _focus;
     }
 
     public override void MousePressed(
@@ -469,7 +723,7 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
     {
         base.MousePressed(x, y, imguiWantsMouse, button, buttons, ctrlKey, shiftKey, altKey);
 
-        if (_model is null || imguiWantsMouse || button != MouseButton.Primary)
+        if (!CanOrbit || imguiWantsMouse || button != MouseButton.Primary)
             return;
 
         _orbiting = true;
@@ -491,11 +745,11 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
     {
         base.MouseMoved(x, y, imguiWantsMouse, buttons, ctrlKey, shiftKey, altKey);
 
-        if (!_orbiting || _model is null)
+        if (!_orbiting || !CanOrbit)
             return;
 
         _yaw = _dragYaw + (x - _dragX) * OrbitSensitivity;
-        _pitch = Math.Clamp(_dragPitch - (y - _dragY) * OrbitSensitivity, -89f, 89f);
+        _pitch = Math.Clamp(_dragPitch - (y - _dragY) * OrbitSensitivity, _cosmeticCar is null ? -89f : 2f, 89f);
         UpdateModelCamera();
     }
 
@@ -528,9 +782,10 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
     {
         base.MouseScrolled(x, y, delta, imguiWantsMouse, buttons, ctrlKey, shiftKey, altKey);
 
-        if (_model is null || imguiWantsMouse || delta == 0)
+        if (!CanOrbit || imguiWantsMouse || delta == 0)
             return;
 
+        _zoomed = true;
         _distance = Math.Clamp(_distance - delta * ZoomSpeed, MinDistance, MaxDistance);
         UpdateModelCamera();
     }
@@ -552,5 +807,8 @@ public sealed class ArchivePreviewPhase : BaseStageRenderingPhase
         _scene = null;
         _model?.Dispose();
         _model = null;
+        DisposeCosmetic();
+        _texture.Value?.Dispose();
+        _texture.Value = null;
     }
 }

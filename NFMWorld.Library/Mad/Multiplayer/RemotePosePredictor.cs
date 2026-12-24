@@ -1,4 +1,7 @@
+using Maxine.Extensions.Collections;
+using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Multiplayer;
+using NFMWorldLibrary.Util;
 
 namespace NFMWorldLibrary;
 
@@ -71,6 +74,8 @@ public readonly struct RemotePoseSnapshot
     public readonly TimeSpan RemoteTimestamp;
     public readonly TimeSpan LocalReceivedAt;
     public readonly TimeSpan CaptureAge;
+    internal (fix64 X, fix64 Z)? HorizontalVelocity { get; private init; }
+    internal (SafeInlineArray4<fix64> X, SafeInlineArray4<fix64> Z) Wheels { get; private init; }
 
     public RemotePoseSnapshot(
         RemotePose pose,
@@ -89,8 +94,32 @@ public readonly struct RemotePoseSnapshot
     public static TimeSpan SimulationInterval(uint tick, uint previous)
         => TimeSpan.FromSeconds(TickSequence.SignedDelta(tick, previous) / (double)Physics.TargetTps);
 
-    public static RemotePoseSnapshot FromCarFrame(in CarFrame frame, TimeSpan remoteTimestamp, TimeSpan localReceivedAt)
-        => new(RemotePose.FromCarFrame(frame), remoteTimestamp, localReceivedAt);
+    public static RemotePoseSnapshot FromCarFrame(
+        in CarFrame frame,
+        TimeSpan remoteTimestamp,
+        TimeSpan localReceivedAt,
+        TimeSpan captureAge = default
+    )
+    {
+        // Drive advances X/Z from the mean wheel velocity. Position differences still
+        // describe the previous step when the car has just braked or hit something.
+        var x = fix64.Zero;
+        var z = fix64.Zero;
+
+        for (var i = 0; i < 4; i++)
+        {
+            x += frame.WheelVelocities.Scx[i];
+            z += frame.WheelVelocities.Scz[i];
+        }
+
+        var scale = fix64.Quarter * (fix64)Physics.OriginalTps;
+
+        return new RemotePoseSnapshot(RemotePose.FromCarFrame(frame), remoteTimestamp, localReceivedAt, captureAge)
+        {
+            HorizontalVelocity = (x * scale, z * scale),
+            Wheels = (frame.WheelVelocities.Scx, frame.WheelVelocities.Scz)
+        };
+    }
 }
 
 public enum RemotePosePushResult
@@ -155,7 +184,7 @@ public struct RemotePosePredictorOptions
 /// covers roughly one hundred units per physics tick at 63 ticks per second.
 /// Ordinary corrections instead become a decaying offset, so the drawn pose
 /// glides back to the interpolated pose at a bounded rate. Extrapolation uses
-/// the last two snapshots, with velocity and duration both capped, and
+/// wheel motion where available and snapshot deltas otherwise, and
 /// holds the capped pose after that. Call SnapTo on respawn or teleport and
 /// Reset when the car leaves or the race ends. Not thread-safe; own one
 /// predictor per remote car on the thread that feeds and samples it.
@@ -178,10 +207,242 @@ public sealed class RemotePosePredictor
     private bool _hasLastRemote;
     private RemotePose _correction;
     private RemotePose _lastDisplayed;
+    private RemotePose _lastIdeal;
     private bool _hasSampled;
+    private bool _needsCorrection;
     private long _lastSampleLocalTicks;
     private bool _pendingSnapSample;
     private long _interpolationDelayTicks;
+    private (fix64 X, fix64 Z)? _horizontalVelocity;
+    private (fix64 X, fix64 Z) _velocityStep;
+    private (SafeInlineArray4<fix64> X, SafeInlineArray4<fix64> Z) _lastWheels, _previousWheels;
+    private fix64 _wheelInterval;
+    private long _horizonTicks;
+
+    internal bool PredictWheelSpeeds { get; init; } = true;
+    internal bool PredictImpactYaw { get; init; } = true;
+
+    private static readonly fix64 WheelRate = (fix64)Physics.OriginalTps;
+    private static readonly fix64 TickRate = (fix64)Physics.TargetTps;
+
+    // Contact runs before Drive. A packet received since the last presentation
+    // can refine that tick, but must not advance the remote car by another step.
+    private long ContactLead => Math.Clamp(
+        _lastSampleLocalTicks - Newest().MappedLocalTicks,
+        0,
+        _horizonTicks
+    );
+
+    internal RemotePose ContactPose(RemotePose shown)
+    {
+        if (!_hasSampled || _hasImpact || _count < 2 || !_horizontalVelocity.HasValue)
+            return shown;
+
+        var lead = ContactLead;
+        var last = Newest();
+
+        if (lead <= TimeSpan.TicksPerMillisecond)
+            return last.Pose;
+
+        if (!_needsCorrection)
+            return _lastIdeal;
+
+        var previous = At(_count - 2);
+
+        return Extrapolate(previous.Pose, last.Pose, last.RemoteTicks - previous.RemoteTicks, lead);
+    }
+
+    // Until the owner can have seen the hit, keep the solver's other half off the live car.
+    private struct Impact
+    {
+        public long At;
+        public RemotePose Origin;
+        public SafeInlineArray4<fix64> X, Z;
+        public f64Vector3 Velocity;
+        public fix64 YawStep;
+        public fix64 TargetX, TargetZ;
+        public fix64 TractionStep;
+        public bool Grounded;
+    }
+
+    private Impact _impact;
+    private bool _hasImpact;
+
+    internal void GetContactWheels(ref SafeInlineArray4<fix64> x, ref SafeInlineArray4<fix64> z)
+    {
+        if (_hasImpact)
+        {
+            var elapsed = Math.Clamp(_lastSampleLocalTicks - _impact.At, 0, _horizonTicks);
+            AdvanceImpact(elapsed, out _, out _, out _, out x, out z);
+
+            return;
+        }
+
+        if (!_hasSampled || ContactLead <= TimeSpan.TicksPerMillisecond)
+            return;
+
+        // The struck wheel can slow down while the other axle accelerates.
+        // Reject abrupt changes: a second impact isn't continuing acceleration.
+        if (_wheelInterval > 0 && HasSteadyWheelMotion())
+        {
+            var lead = Seconds(ContactLead) * TickRate / _wheelInterval;
+
+            for (var i = 0; i < 4; i++)
+            {
+                x[i] += (_lastWheels.X[i] - _previousWheels.X[i]) * lead;
+                z[i] += (_lastWheels.Z[i] - _previousWheels.Z[i]) * lead;
+            }
+
+            return;
+        }
+
+        if (_velocityStep == default)
+            return;
+        var scale = Seconds(ContactLead) * TickRate / WheelRate;
+        var dx = _velocityStep.X * scale;
+        var dz = _velocityStep.Z * scale;
+
+        for (var i = 0; i < 4; i++)
+        {
+            x[i] += dx;
+            z[i] += dz;
+        }
+    }
+
+    private bool HasSteadyWheelMotion()
+    {
+        var limit = 8 * _wheelInterval;
+
+        for (var i = 0; i < 4; i++)
+        {
+            if (fix64.Abs(_lastWheels.X[i] - _previousWheels.X[i]) > limit
+                || fix64.Abs(_lastWheels.Z[i] - _previousWheels.Z[i]) > limit)
+                return false;
+        }
+
+        return true;
+    }
+
+    internal void RecordImpact(
+        in SafeInlineArray4<fix64> x,
+        in SafeInlineArray4<fix64> z,
+        fix64 lift,
+        CarPhysics remote,
+        fix64 grip = default
+    )
+    {
+        if (!_hasSampled || Newest().MappedLocalTicks > _lastSampleLocalTicks + TimeSpan.TicksPerMillisecond)
+            return;
+
+        var vy = _hasImpact ? _impact.Velocity.Y : remote.SummedWheelVelocity.Y * fix64.Quarter;
+        // Retain steering, but replace the spin already present in the incoming wheel speeds.
+        var steering = fix64.Zero;
+
+        if (PredictImpactYaw && _hasImpact)
+            steering = _impact.YawStep - remote.WheelYawStep(ref _impact.X, ref _impact.Z);
+        else if (PredictImpactYaw && _count >= 2)
+        {
+            var last = Newest();
+            var previous = At(_count - 2);
+            var ticks = Seconds(last.RemoteTicks - previous.RemoteTicks) * TickRate;
+            steering = RemotePose.AngleDelta(previous.Pose.Xz, last.Pose.Xz) / ticks
+                       - remote.WheelYawStep(ref remote.Scx, ref remote.Scz);
+        }
+
+        _impact.At = _lastSampleLocalTicks;
+        _impact.Origin = _lastDisplayed;
+        _impact.X = x;
+        _impact.Z = z;
+        _impact.Velocity = LimitVelocity(
+            CarPhysics.ClampWheelSpeeds(ref _impact.X),
+            vy - lift * fix64.Quarter,
+            CarPhysics.ClampWheelSpeeds(ref _impact.Z),
+            _options.MaxSpeed / (fix64)Physics.OriginalTps
+        );
+
+        if (PredictImpactYaw)
+        {
+            var limit = _options.MaxAngularSpeedDegreesPerSecond / TickRate;
+            _impact.YawStep = fix64.Clamp(steering + remote.WheelYawStep(ref _impact.X, ref _impact.Z), -limit, limit);
+        }
+
+        var speed = remote.Speed;
+        var cosPzy = UMath.Cos(_impact.Origin.Pzy);
+        var loose = remote.BadLanding || remote.Wasted || remote.Halted;
+        _impact.TargetX = loose ? fix64.Zero : -(speed * UMath.Sin(_impact.Origin.Xz) * cosPzy);
+        _impact.TargetZ = loose ? fix64.Zero : speed * UMath.Cos(_impact.Origin.Xz) * cosPzy;
+        var tractionGrip = grip.CompareTo(default(fix64)) == 1 ? grip : remote.Stat.Grip;
+        if (loose)
+            tractionGrip /= (fix64)5;
+        _impact.TractionStep = tractionGrip * Physics.PHYSICS_MULTIPLIER_F64;
+        _impact.Grounded = remote.Mtouch && lift.CompareTo(default(fix64)) <= 0;
+        _hasImpact = true;
+    }
+
+    private static fix64 MeanWheel(ref SafeInlineArray4<fix64> wheels)
+        => (wheels[0] + wheels[1] + wheels[2] + wheels[3]) * fix64.Quarter;
+
+    private static void MoveToward(ref fix64 value, fix64 target, fix64 step)
+    {
+        var delta = target - value;
+        if (fix64.Abs(delta).CompareTo(step) != 1)
+            value = target;
+        else
+            value += delta.CompareTo(default(fix64)) == 1 ? step : -step;
+    }
+
+    private void AdvanceImpact(
+        long elapsedTicks,
+        out fix64 dx,
+        out fix64 dz,
+        out fix64 yaw,
+        out SafeInlineArray4<fix64> wheelsX,
+        out SafeInlineArray4<fix64> wheelsZ
+    )
+    {
+        wheelsX = _impact.X;
+        wheelsZ = _impact.Z;
+        dx = fix64.Zero;
+        dz = fix64.Zero;
+        yaw = fix64.Zero;
+
+        var elapsed = Seconds(elapsedTicks);
+        yaw = _impact.YawStep * (elapsed * TickRate);
+
+        if (!PredictWheelSpeeds)
+        {
+            dx = _impact.Velocity.X * (elapsed * WheelRate);
+            dz = _impact.Velocity.Z * (elapsed * WheelRate);
+
+            return;
+        }
+
+        var remaining = elapsed * TickRate;
+        var movement = Physics.PHYSICS_MULTIPLIER_F64;
+
+        while (remaining.CompareTo(default(fix64)) == 1)
+        {
+            var span = remaining.CompareTo(fix64.One) == 1 ? fix64.One : remaining;
+            var meanX = MeanWheel(ref wheelsX);
+            var meanZ = MeanWheel(ref wheelsZ);
+            dx += meanX * movement * span;
+            dz += meanZ * movement * span;
+
+            if (_impact.Grounded)
+
+                for (var i = 0; i < 4; i++)
+                {
+                    var vx = wheelsX[i];
+                    var vz = wheelsZ[i];
+                    MoveToward(ref vx, _impact.TargetX, _impact.TractionStep * span);
+                    MoveToward(ref vz, _impact.TargetZ, _impact.TractionStep * span);
+                    wheelsX[i] = vx;
+                    wheelsZ[i] = vz;
+                }
+
+            remaining -= span;
+        }
+    }
 
     public RemotePosePredictor()
         : this(RemotePosePredictorOptions.Default)
@@ -212,6 +473,7 @@ public sealed class RemotePosePredictor
             d.CorrectionAngleDecayDegreesPerSecond
         );
         _options = o;
+        _horizonTicks = o.MaxExtrapolation.Ticks;
         _entries = new Entry[o.MaxSnapshots];
         _interpolationDelayTicks = o.InterpolationDelay.Ticks;
     }
@@ -253,7 +515,7 @@ public sealed class RemotePosePredictor
         if (_count != 0 && IsDiscontinuity(snapshot, remoteTicks))
             return SnapInternal(snapshot);
 
-        return PushAccepted(snapshot, remoteTicks, seekCorrection: true);
+        return PushAccepted(snapshot, remoteTicks);
     }
 
     private bool IsDiscontinuity(in RemotePoseSnapshot snapshot, long remoteTicks)
@@ -295,17 +557,21 @@ public sealed class RemotePosePredictor
         _correction = default;
         _lastDisplayed = default;
         _hasSampled = false;
+        _needsCorrection = false;
         _lastSampleLocalTicks = 0;
         _pendingSnapSample = false;
+        _hasImpact = false;
+        _horizontalVelocity = null;
+        _velocityStep = default;
+        _wheelInterval = default;
+        _horizonTicks = _options.MaxExtrapolation.Ticks;
     }
 
     private RemotePosePushResult SnapInternal(in RemotePoseSnapshot snapshot)
     {
-        _start = 0;
-        _count = 0;
-        _correction = default;
-        _lastDisplayed = default;
-        _hasSampled = false;
+        Reset();
+        _horizontalVelocity = snapshot.HorizontalVelocity;
+        _lastWheels = snapshot.Wheels;
         var remoteTicks = snapshot.RemoteTimestamp.Ticks;
         var captureTicks = snapshot.LocalReceivedAt.Ticks - snapshot.CaptureAge.Ticks;
         _clockOffsetTicks = remoteTicks - captureTicks;
@@ -318,9 +584,8 @@ public sealed class RemotePosePredictor
         return RemotePosePushResult.Snapped;
     }
 
-    private RemotePosePushResult PushAccepted(in RemotePoseSnapshot snapshot, long remoteTicks, bool seekCorrection)
+    private RemotePosePushResult PushAccepted(in RemotePoseSnapshot snapshot, long remoteTicks)
     {
-        var wasSampled = seekCorrection && _hasSampled && _count != 0;
         var candidateOffset = remoteTicks - (snapshot.LocalReceivedAt.Ticks - snapshot.CaptureAge.Ticks);
 
         if (!_hasClockOffset)
@@ -344,11 +609,44 @@ public sealed class RemotePosePredictor
                 mappedTicks = lastMapped + 1;
         }
 
+        if (_hasImpact && mappedTicks > _impact.At + TimeSpan.TicksPerMillisecond)
+            _hasImpact = false;
+
+        // A live stream already spends part of its prediction budget in transit.
+        // Allow one more bounded interval for jitter, never unlimited coasting.
+        var max = _options.MaxExtrapolation.Ticks;
+        _horizonTicks = snapshot.HorizontalVelocity.HasValue
+            ? max + Math.Min(max, snapshot.CaptureAge.Ticks) : max;
+        _velocityStep = default;
+        _wheelInterval = default;
+
+        if (_horizontalVelocity is { } old && snapshot.HorizontalVelocity is { } current)
+        {
+            var steps = Seconds(remoteTicks - _lastRemoteTicks) * TickRate;
+
+            if (steps >= fix64.Half && steps <= 4 && (current.X != 0 || current.Z != 0))
+            {
+                var ax = (current.X - old.X) / steps;
+                var az = (current.Z - old.Z) / steps;
+
+                // A crash is a velocity discontinuity, not continuing acceleration.
+                if (fix64.Abs(ax) <= 8 * WheelRate && fix64.Abs(az) <= 8 * WheelRate)
+                {
+                    _velocityStep = (ax, az);
+                    if (PredictWheelSpeeds)
+                        _wheelInterval = steps;
+                }
+            }
+        }
+
+        if (_wheelInterval > 0)
+            _previousWheels = _lastWheels;
+        _lastWheels = snapshot.Wheels;
+        _horizontalVelocity = snapshot.HorizontalVelocity;
         Append(snapshot.Pose, remoteTicks, mappedTicks);
         _lastRemoteTicks = remoteTicks;
         _hasLastRemote = true;
-        if (wasSampled && TryComputeIdeal(_lastSampleLocalTicks, out var idealAfter, out _))
-            _correction = CapCorrection(DisplayedMinusIdeal(_lastDisplayed, idealAfter));
+        _needsCorrection = _hasSampled;
 
         return RemotePosePushResult.Accepted;
     }
@@ -460,8 +758,8 @@ public sealed class RemotePosePredictor
                 return true;
             }
 
-            var cappedTicks = Math.Min(beyondTicks, _options.MaxExtrapolation.Ticks);
-            if (beyondTicks.CompareTo(_options.MaxExtrapolation.Ticks) == 1)
+            var cappedTicks = Math.Min(beyondTicks, _horizonTicks);
+            if (beyondTicks > _horizonTicks)
                 kind = RemotePoseSampleKind.ExtrapolationCapped;
             var previous = At(_count - 2);
             var remoteDtTicks = last.RemoteTicks - previous.RemoteTicks;
@@ -509,37 +807,68 @@ public sealed class RemotePosePredictor
         return true;
     }
 
+    private static f64Vector3 LimitVelocity(fix64 x, fix64 y, fix64 z, fix64 limit)
+    {
+        // Squared wheel speeds in units/second can exceed the fixed-point range.
+        var squared = (double)x * (double)x + (double)y * (double)y + (double)z * (double)z;
+        var velocity = new f64Vector3(x, y, z);
+
+        return squared > (double)limit * (double)limit
+            ? velocity * (fix64)((double)limit / Math.Sqrt(squared))
+            : velocity;
+    }
+
     private RemotePose Extrapolate(RemotePose previous, RemotePose last, long remoteDtTicks, long cappedTicks)
     {
         var dtSeconds = Seconds(remoteDtTicks);
-        var vx = (last.X - previous.X) / dtSeconds;
+        var vx = _horizontalVelocity?.X ?? (last.X - previous.X) / dtSeconds;
         var vy = (last.Y - previous.Y) / dtSeconds;
-        var vz = (last.Z - previous.Z) / dtSeconds;
-        var speedSquared = vx * vx + vy * vy + vz * vz;
-        var maxSpeed = _options.MaxSpeed;
-
-        if (speedSquared.CompareTo(maxSpeed * maxSpeed) == 1)
-        {
-            var scale = maxSpeed / fix64.Sqrt(speedSquared);
-            vx *= scale;
-            vy *= scale;
-            vz *= scale;
-        }
+        var vz = _horizontalVelocity?.Z ?? (last.Z - previous.Z) / dtSeconds;
+        var extraSeconds = Seconds(cappedTicks);
+        // Drive moves on the current wheels, then applies traction for the next tick.
+        var meanStep = fix64.Max(0, extraSeconds * TickRate - 1) * fix64.Half;
+        var velocity = LimitVelocity(
+            vx + _velocityStep.X * meanStep,
+            vy,
+            vz + _velocityStep.Z * meanStep,
+            _options.MaxSpeed
+        );
 
         var maxAngular = _options.MaxAngularSpeedDegreesPerSecond;
         var wxz = fix64.Clamp(RemotePose.AngleDelta(previous.Xz, last.Xz) / dtSeconds, -maxAngular, maxAngular);
         var wpxy = fix64.Clamp(RemotePose.AngleDelta(previous.Pxy, last.Pxy) / dtSeconds, -maxAngular, maxAngular);
         var wpzy = fix64.Clamp(RemotePose.AngleDelta(previous.Pzy, last.Pzy) / dtSeconds, -maxAngular, maxAngular);
-        var extraSeconds = Seconds(cappedTicks);
 
         return new RemotePose(
-            last.X + vx * extraSeconds,
-            last.Y + vy * extraSeconds,
-            last.Z + vz * extraSeconds,
+            last.X + velocity.X * extraSeconds,
+            last.Y + velocity.Y * extraSeconds,
+            last.Z + velocity.Z * extraSeconds,
             last.Xz + wxz * extraSeconds,
             last.Pxy + wpxy * extraSeconds,
             last.Pzy + wpzy * extraSeconds
         ).WithWrappedAngles();
+    }
+
+    public bool TrySampleTick(BackendCar car, TimeSpan now, out RemotePose pose, out RemotePoseSampleKind kind)
+    {
+        // Several fixed ticks can run in one render frame. Advance each by one step
+        // and slew small scheduling errors instead of replaying the frame's timestamp.
+        if (_hasSampled)
+        {
+            var step = TimeSpan.TicksPerSecond / (long)Physics.TargetTps;
+            var next = _lastSampleLocalTicks + step;
+            var drift = now.Ticks - next;
+            if (Math.Abs(drift) <= 4 * step)
+                now = TimeSpan.FromTicks(next + drift / 32);
+        }
+
+        if (!TrySample(now, out pose, out kind))
+            return false;
+
+        car.RemotePrediction = this;
+        car.RemoteCollisionPose = pose;
+
+        return true;
     }
 
     public bool TrySample(TimeSpan localNow, out RemotePose pose, out RemotePoseSampleKind kind)
@@ -550,7 +879,23 @@ public sealed class RemotePosePredictor
         if (_count == 0)
             return false;
         var nowTicks = localNow.Ticks;
-        if (_hasSampled && nowTicks.CompareTo(_lastSampleLocalTicks) == 1)
+
+        if (_needsCorrection)
+        {
+            // Rebase once per batch. If every packet arrives past the horizon,
+            // preserve one step of travel into the new cap instead of treating
+            // the car's entire motion as an error to be smoothed away.
+            var end = Newest().MappedLocalTicks + _interpolationDelayTicks + _horizonTicks;
+            var previous = _lastSampleLocalTicks;
+            if (nowTicks > end && nowTicks > previous)
+                previous = end - Math.Min(nowTicks - previous, _options.MaxExtrapolation.Ticks);
+
+            if (TryComputeIdeal(previous, out var revised, out _))
+                _correction = CapCorrection(DisplayedMinusIdeal(_lastDisplayed, revised));
+            _needsCorrection = false;
+        }
+
+        if (_hasSampled && nowTicks > _lastSampleLocalTicks)
             _correction = DecayCorrection(_correction, Seconds(nowTicks - _lastSampleLocalTicks));
 
         if (!TryComputeIdeal(nowTicks, out var ideal, out kind))
@@ -570,6 +915,25 @@ public sealed class RemotePosePredictor
             ideal.Pxy + _correction.Pxy,
             ideal.Pzy + _correction.Pzy
         ).WithWrappedAngles();
+
+        if (_hasImpact)
+        {
+            var elapsed = Math.Clamp(nowTicks - _impact.At, 0, _horizonTicks);
+            AdvanceImpact(elapsed, out var dx, out var dz, out var yaw, out _, out _);
+            var offsetY = _impact.Velocity.Y * (Seconds(elapsed) * (fix64)Physics.OriginalTps);
+            pose = new RemotePose(
+                _impact.Origin.X + dx,
+                _impact.Origin.Y + offsetY,
+                _impact.Origin.Z + dz,
+                PredictImpactYaw
+                    ? RemotePose.WrapAngleDegrees(_impact.Origin.Xz + yaw)
+                    : pose.Xz,
+                pose.Pxy,
+                pose.Pzy
+            );
+        }
+
+        _lastIdeal = ideal;
         _lastDisplayed = pose;
         _hasSampled = true;
         _lastSampleLocalTicks = nowTicks;
@@ -580,6 +944,9 @@ public sealed class RemotePosePredictor
     private RemotePose DecayCorrection(RemotePose correction, fix64 dtSeconds)
     {
         var lengthSquared = correction.X * correction.X + correction.Y * correction.Y + correction.Z * correction.Z;
+        // Correct a fraction of the error, not a fixed distance that erases
+        // small packet jitter in one tick. Keep the speed limit for large misses.
+        var fraction = fix64.Min(fix64.One, dtSeconds * 16);
         var step = _options.CorrectionDecaySpeed * dtSeconds;
         var x = correction.X;
         var y = correction.Y;
@@ -589,19 +956,10 @@ public sealed class RemotePosePredictor
         {
             var length = fix64.Sqrt(lengthSquared);
 
-            if (step.CompareTo(length) != -1)
-            {
-                x = (fix64)0;
-                y = (fix64)0;
-                z = (fix64)0;
-            }
-            else
-            {
-                var scale = (length - step) / length;
-                x *= scale;
-                y *= scale;
-                z *= scale;
-            }
+            var scale = fix64.One - (step >= length * fraction ? fraction : step / length);
+            x *= scale;
+            y *= scale;
+            z *= scale;
         }
 
         var angleStep = _options.CorrectionAngleDecayDegreesPerSecond * dtSeconds;
@@ -610,17 +968,9 @@ public sealed class RemotePosePredictor
             x,
             y,
             z,
-            MoveTowardZero(correction.Xz, angleStep),
-            MoveTowardZero(correction.Pxy, angleStep),
-            MoveTowardZero(correction.Pzy, angleStep)
+            correction.Xz - fix64.Clamp(correction.Xz * fraction, -angleStep, angleStep),
+            correction.Pxy - fix64.Clamp(correction.Pxy * fraction, -angleStep, angleStep),
+            correction.Pzy - fix64.Clamp(correction.Pzy * fraction, -angleStep, angleStep)
         );
-    }
-
-    private static fix64 MoveTowardZero(fix64 value, fix64 step)
-    {
-        if (fix64.Abs(value).CompareTo(step) != 1)
-            return (fix64)0;
-
-        return value.CompareTo(default(fix64)) == 1 ? value - step : value + step;
     }
 }

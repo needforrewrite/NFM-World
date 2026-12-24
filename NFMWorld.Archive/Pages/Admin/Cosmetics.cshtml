@@ -1,0 +1,123 @@
+@page "/admin/cosmetics"
+@model NFMWorld.Archive.Pages.AdminCosmeticsModel
+@{
+    ViewData["Title"] = "Cosmetic items";
+}
+
+<p><a href="/administration">← Administration</a></p>
+
+<h1>Cosmetic items</h1>
+
+@if (Model.Message is { } message)
+{
+    <p class="notice" role="status">@message</p>
+}
+
+<h2>Wheel uploads awaiting approval</h2>
+<p class="muted">A wheel can only be used once it has an item.</p>
+@if (Model.Wheels.Count == 0)
+{
+    <p class="muted">None.</p>
+}
+else
+{
+    <ul>
+        @foreach (var wheel in Model.Wheels)
+        {
+            <li>
+                <a href="/asset/@wheel.Id">@wheel.Name</a> by @(wheel.Owner ?? "unknown")
+                — <a href="/admin/cosmetics?wheel=@wheel.Id#create">Approve</a>
+            </li>
+        }
+    </ul>
+}
+
+<h2 id="create">Create an item</h2>
+<form method="post" asp-page-handler="Create" class="archive-form workspace-panel">
+    <partial name="_CosmeticFields" model="Model.Form" />
+    <div class="form-actions">
+        <button type="submit">Create</button>
+    </div>
+</form>
+
+<h2>Grant or revoke</h2>
+<form method="post" asp-page-handler="Grant" class="archive-form workspace-panel">
+    <div class="form-fields">
+        <label>Username<input name="username" required /></label>
+        <label>Item
+            <select name="itemId">
+                @foreach (var item in Model.Items)
+                {
+                    <option value="@item.Id">@item.Kind: @item.Name@(item.Dyeable ? " (dyeable)" : "")</option>
+                }
+            </select>
+        </label>
+    </div>
+    <div class="form-actions">
+        <button type="submit" name="revoke" value="false">Grant</button>
+        <button type="submit" name="revoke" value="true" class="secondary outline">Revoke</button>
+    </div>
+</form>
+
+<h2>Unmatched donations</h2>
+@if (Model.Donations.Count == 0)
+{
+    <p class="muted">None.</p>
+}
+else
+{
+    <div class="overflow-auto">
+        <table>
+            <thead>
+                <tr><th scope="col">Received</th><th scope="col">From</th><th scope="col">Amount</th><th scope="col">Message</th><th scope="col">Link to account</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var donation in Model.Donations)
+                {
+                    <tr>
+                        <td>@donation.ReceivedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>@donation.FromName</td>
+                        <td>@donation.Amount @donation.Currency</td>
+                        <td>@donation.Message</td>
+                        <td>
+                            <form method="post" asp-page-handler="Link">
+                                <input type="hidden" name="donationId" value="@donation.Id" />
+                                <input name="username" aria-label="Username" required />
+                                <button type="submit">Link</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<h2>All items</h2>
+<div class="overflow-auto">
+    <table>
+        <thead>
+            <tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Value</th><th scope="col">Colours</th><th scope="col">Rarity</th><th scope="col">Obtained by</th><th scope="col">Enabled</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var item in Model.Items)
+            {
+                <tr>
+                    <td><a href="/admin/cosmetics/@item.Id">@item.Name</a></td>
+                    <td>@item.Kind</td>
+                    <td>@item.Value</td>
+                    <td>
+                        @foreach (var color in item.Colors.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                        {
+                            <span title="#@color" style="display:inline-block;width:1.25em;height:1.25em;border:1px solid #888;background:#@color"></span>
+                        }
+                        @(item.Dyeable ? "dyeable" : "")
+                    </td>
+                    <td>@item.Rarity</td>
+                    <td>@item.Source</td>
+                    <td>@(item.Enabled ? "Yes" : "No")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

@@ -22,7 +22,7 @@ public class LobbyStageSelectionTests
     public void LocalStages_OffersOnlyWhatASessionCanUse()
     {
         var stages = LobbyStageSelection.LocalStages(
-            ["nfm1/1_introductory", "user/my_stage", "archive/" + new string('a', 64)],
+            ["nfm1/1_introductory", "elo/Zero Margin", "user/my_stage", "archive/" + new string('a', 64)],
             Names
         );
 
@@ -58,11 +58,13 @@ public class LobbyStageSelectionTests
     }
 
     [TestMethod]
-    public void Select_RefusesALocalStage_AndSaysWhy()
+    [DataRow("user/my_stage")]
+    [DataRow("elo/Zero Margin")]
+    public void Select_RefusesALocalStage_AndSaysWhy(string stageId)
     {
         var state = new StageSelectState();
 
-        var accepted = LobbyStageSelection.Select(state, "user/my_stage");
+        var accepted = LobbyStageSelection.Select(state, stageId);
 
         Assert.IsFalse(accepted);
         Assert.IsFalse(state.ConfirmEnabled.Value);

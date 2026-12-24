@@ -250,7 +250,7 @@ public sealed partial class ClassicAi
 
     private void ConsiderAttacking(BackendCar car, BackendCar other)
     {
-        if (_driver.AttackTicks != 0)
+        if (_driver.AttackTicks != 0 || !Settings.Attack)
             return;
 
         // Only the player is fair game in a normal race: the original zeroes the chance for
@@ -261,7 +261,9 @@ public sealed partial class ClassicAi
         // Chasing a car takes the bot off the path. Never do it on the approach to a gate:
         // that is how a driver loses a checkpoint it was about to clear.
 
-        if (_driver.Missed || _lastDecision.NearGate)
+        var hunting = Hunting(car);
+
+        if (!hunting && (_driver.Missed || _lastDecision.NearGate))
             return;
 
         var mad = car.CarPhysics;
@@ -274,34 +276,41 @@ public sealed partial class ClassicAi
         var headingToOther = Normalize((fix64)HeadingTo(car, other.Position.X, other.Position.Z));
         var angleOff = FixedMath.Abs(Normalize(heading - headingToOther));
 
-        var attackRange = (fix64)2000 * (FixedMath.Abs(other.TotalCheckpoint - car.TotalCheckpoint) + 1);
-        var sight = (fix64)85 + ((fix64)15 * (FixedMath.Abs(other.TotalCheckpoint - car.TotalCheckpoint) + 1));
+        var attackRange = FixedMath.Max(
+            Settings.AttackMinRange,
+            Settings.AttackRange * (FixedMath.Abs(other.TotalCheckpoint - car.TotalCheckpoint) + 1)
+        );
+        var sight = Settings.AttackSight + ((fix64)15 * (FixedMath.Abs(other.TotalCheckpoint - car.TotalCheckpoint) + 1));
 
         if (angleOff >= sight
             || DistanceSquared10(car.Position.X, car.Position.Z, other.Position.X, other.Position.Z) >= attackRange
-            || !_driver.Afta
-            || car.CarPhysics.Power <= PowerNeededToAttack)
+            || !_driver.Afta && !hunting
+            || car.CarPhysics.Power <= Settings.AttackPower && !hunting)
             return;
+
+        // A hunter has come the wrong way round for exactly this.
+        if (hunting)
+        {
+            StartAttack(car, other);
+
+            return;
+        }
 
         var closeness = (fix64)35 - (FixedMath.Abs(other.TotalCheckpoint - car.TotalCheckpoint) * (fix64)10);
         if (closeness < fix64.One)
             closeness = fix64.One;
 
-        var chance = ((Rank(car) + 1) * ((fix64)7 - Rank(other))) / closeness;
+        var chance = ((Rank(car) + 1) * ((fix64)7 - Rank(other))) / closeness * Settings.AttackScale;
 
         // A bot only bothers while it is behind: ahead of the player it just races.
         if (Rank(RivalCar(car)) < Rank(car))
             chance = fix64.Zero;
-        if (chance > (fix64)0.7f)
-            chance = (fix64)0.7f;
+        if (chance > Settings.AttackMaxChance)
+            chance = Settings.AttackMaxChance;
 
         if (Sim() < chance)
             StartAttack(car, other);
     }
-
-    // The original raises the bar on some stages and for some car types; without either,
-    // the baseline is the whole rule.
-    private static readonly fix64 PowerNeededToAttack = (fix64)60;
 
     private bool AttackTargetGone()
     {
@@ -319,8 +328,8 @@ public sealed partial class ClassicAi
         _driver.AttackTicks = EffectiveWasting
             ? 240
             : 40 * (Math.Abs(other.TotalCheckpoint - car.TotalCheckpoint) + 1);
-        if (_driver.AttackTicks > 500)
-            _driver.AttackTicks = 500;
+        if (_driver.AttackTicks > Settings.AttackMaxTicks)
+            _driver.AttackTicks = Settings.AttackMaxTicks;
 
         _driver.LeadAhead = Sim();
         _driver.AttackedCar = other.CarPhysics.Im;

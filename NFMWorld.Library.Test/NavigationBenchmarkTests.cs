@@ -313,6 +313,11 @@ public class NavigationBenchmarkTests
             );
         }
 
+        // NFMW_BENCH_CAMPAIGN=1 gives each bot the settings its campaign stage sets for that car.
+        var campaignStage = Environment.GetEnvironmentVariable("NFMW_BENCH_CAMPAIGN") == "1"
+            ? NFMWorldLibrary.Campaigns.CampaignDefinition.Load(stageId.Split('/')[0])
+                .Stages.FirstOrDefault(s => s.Stage == stageId)
+            : null;
         var firstBot = singleHuman && !allBots ? 1 : 0;
 
         for (var i = firstBot; i < models.Length; i++)
@@ -322,6 +327,7 @@ public class NavigationBenchmarkTests
                 {
                     Id = Guid.NewGuid(),
                     PlayerName = racing ? "Bot" : models[i],
+                    Ai = campaignStage?.Drivers.For($"nfmm/{models[i]}"),
                     CarName = carNames[models[i]],
                     Color = default,
                     IsClientPlayer = false,

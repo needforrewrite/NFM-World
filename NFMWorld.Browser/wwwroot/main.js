@@ -7,9 +7,12 @@ const canvas = document.getElementById('canvas');
 const boot = document.getElementById('boot');
 const query = new URLSearchParams(location.search);
 const previewHash = query.get('hash') ?? '';
+const reviewMode = previewHash && query.get('review') === '1';
 const thumbnailMode = previewHash && query.get('thumbnail') === '1' && window.parent !== window;
 const editorMode = previewHash && query.get('preview') === 'stage' && query.get('thumbnail-editor') === '1'
     && query.has('archive') && window.parent !== window;
+const replayMode = ['timetrial', 'replay'].includes((query.get('preview') ?? '').toLowerCase())
+    && /^[1-9]\d*$/.test(query.get('replay') ?? '');
 
 // Started before the runtime rather than after it: the archive is ~15 MB and the runtime's
 // hundreds of wasm modules take longer, so fetching it here makes the download overlap the
@@ -19,8 +22,11 @@ const bootAssets = fetch('./data.boot.zip');
 const stageEditor = editorMode
     ? (await import('./stage-thumbnail-editor.js')).connectStageEditor(canvas, query.get('archive'), previewHash)
     : null;
+const reviewSource = reviewMode
+    ? (await import('./review-preview.js')).receiveReviewPreview(query.get('archive'), previewHash)
+    : null;
 
-boot.textContent = 'loading runtime…';
+ boot.textContent = 'loading runtime…';
 
 // The WebGPU device is requested here, before the game boots, because a request answers through a
 // promise and the game's boot is synchronous: it can await nothing. The device is parked on the
@@ -34,7 +40,7 @@ if (navigator.gpu) {
     try {
         const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
         if (adapter) {
-            const requiredFeatures = ['float32-filterable'].filter(f => adapter.features.has(f));
+            const requiredFeatures = ['float32-filterable', 'texture-compression-bc'].filter(f => adapter.features.has(f));
             webgpu = await adapter.requestDevice({ requiredFeatures });
         }
     } catch (e) {
@@ -78,6 +84,9 @@ runtime.setModuleImports('http.js', http);
 const webrtc = await import('./webrtc.js');
 runtime.setModuleImports('webrtc.js', webrtc);
 
+const voice = await import('./voice.js');
+runtime.setModuleImports('voice.js', voice);
+
 const config = runtime.getConfig();
 const exports = await runtime.getAssemblyExports(config.mainAssemblyName);
 
@@ -112,12 +121,14 @@ async function loadPersistedWrites() {
 }
 
 globalThis.__nfmwPersistFile = (path, bytes) => {
+    if (thumbnailMode) return;
     saveDb().then((db) => {
         db.transaction('files', 'readwrite').objectStore('files').put({ path, bytes: new Uint8Array(bytes) });
     }).catch((e) => console.warn('[nfmw] could not persist', path, e));
 };
 
 globalThis.__nfmwDeletePersistedFile = (path) => {
+    if (thumbnailMode) return;
     saveDb().then((db) => {
         db.transaction('files', 'readwrite').objectStore('files').delete(path);
     }).catch((e) => console.warn('[nfmw] could not delete persisted', path, e));
@@ -137,6 +148,16 @@ webrtc.setHandlers({
     },
 });
 
+voice.setHandlers({
+    onFrame(samples) {
+        exports.NFMWorld.Browser.Program.VoiceCaptureFrame(samples);
+    },
+    onDevices(devices) {
+        exports.NFMWorld.Browser.Program.VoiceCaptureDevices(devices);
+    },
+});
+
+
 boot.textContent = 'loading assets…';
 
 // The browser has no install directory, so the game's data comes from this archive. Music is
@@ -151,9 +172,11 @@ if (!assets.ok) {
 const musicUrl = new URL('./data.music.zip', document.baseURI).toString();
 exports.NFMWorld.Browser.Program.MountAssets(new Uint8Array(await assets.arrayBuffer()), musicUrl);
 
-// Previous sessions' saves, back into the write root before anything reads config.
-for (const [path, bytes] of await loadPersistedWrites())
-    exports.NFMWorld.Browser.Program.RestoreWriteFile(path, bytes);
+// IndexedDB can stall under the thumbnail worker's about:blank parent.
+if (!thumbnailMode) {
+    for (const [path, bytes] of await loadPersistedWrites())
+        exports.NFMWorld.Browser.Program.RestoreWriteFile(path, bytes);
+}
 
 boot.textContent = 'starting…';
 
@@ -172,10 +195,14 @@ try {
     if (stageEditor) {
         const source = await stageEditor.source;
         if (!source) throw new Error('The Archive could not provide the stage file.');
-        exports.NFMWorld.Browser.Program.SetThumbnailEditorSource(source);
+        exports.NFMWorld.Browser.Program.SetPreviewSource(source, true);
+    } else if (reviewSource) {
+        const source = await reviewSource;
+        if (!source) throw new Error('Open this review preview from the moderation queue.');
+        exports.NFMWorld.Browser.Program.SetPreviewSource(source, false);
     }
     exports.NFMWorld.Browser.Program.SetPreview(
-        query.get('preview'), previewHash, query.get('archive')
+        query.get('preview'), previewHash, query.get('archive'), query.get('replay'), query.get('item')
     );
     // `?attract=1` boots the full game into its menu attract shots and never advances: the archive
     // landing page frames it as a living hero behind a pointer-events-none iframe.
@@ -195,27 +222,51 @@ boot.remove();
 // and only with a well-formed request - the payload names an asset the src could have named anyway,
 // so a hostile embedder gains nothing it did not already have.
 addEventListener('message', event => {
-    if (stageEditor || event.source === window || event.source !== window.parent) return;
+    if (stageEditor || reviewMode || event.source === window || event.source !== window.parent) return;
     const data = event.data;
-    if (!data || data.type !== 'preview' || typeof data.hash !== 'string') return;
-    if (!/^[0-9a-f]{64}$/i.test(data.hash)) return;
+    if (!data || data.type !== 'preview') return;
+    const replay = typeof data.replay === 'string' && /^[1-9]\d*$/.test(data.replay) ? data.replay : null;
+    const swapHash = typeof data.hash === 'string' && /^[0-9a-f]{64}$/i.test(data.hash) ? data.hash : '';
+    if (!replay && !swapHash) return;
 
     exports.NFMWorld.Browser.Program.SetPreviewAsset(
         typeof data.mode === 'string' ? data.mode : null,
-        data.hash,
-        typeof data.archive === 'string' ? data.archive : null
+        swapHash,
+        typeof data.archive === 'string' ? data.archive : null,
+        replay,
+        typeof data.item === 'string' ? data.item : null
     );
     if (thumbnailMode) {
-        thumbnailHash = data.hash;
+        thumbnailHash = swapHash;
         scheduleFrame();
     }
 });
 
 // The parent waits for this before sending anything: a message posted earlier would have arrived
 // before the listener above existed.
-if (previewHash && !stageEditor) window.parent.postMessage({
+if ((previewHash || replayMode) && !stageEditor && !reviewMode) window.parent.postMessage({
     type: thumbnailMode ? 'thumbnail-ready' : 'ready'
 }, '*');
+
+// Official builds ship a signed list of their files. Hash what this page loaded, from the browser's
+// cache, and let the guard compare. After boot, so it does not hold up the start.
+async function checkFiles() {
+    const manifest = await fetch('./nfmworld.manifest');
+    if (!manifest.ok) return;
+    const listed = new Uint8Array(await manifest.arrayBuffer());
+    const root = new URL('./', document.baseURI).href;
+    const loaded = new Set(performance.getEntriesByType('resource')
+        .map(e => e.name.split(/[?#]/)[0])
+        .filter(url => url.startsWith(root) && /\.(wasm|js)$/.test(url)));
+    const lines = [];
+    for (const url of loaded) {
+        const response = await fetch(url, { cache: 'force-cache' });
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await response.arrayBuffer()));
+        lines.push(`${Array.from(digest, b => b.toString(16).padStart(2, '0')).join('')}  ${decodeURI(url.slice(root.length))}\n`);
+    }
+    exports.NFMWorld.Browser.Program.CheckFiles(listed, lines.join(''));
+}
+checkFiles().catch(e => console.warn('[nfmw] could not check the page files:', e));
 
 // The canvas is laid out by CSS but its backing store is not, so the game has to be told the page
 // size. SDL's emscripten backend does the actual resizing from here - it sets the canvas to the
@@ -248,7 +299,7 @@ if (query.has('profile')) {
     const coarse = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
     const overlay = document.getElementById('touch-controls');
 
-    if (!previewHash && overlay && (touchParam === '1' || (touchParam !== '0' && coarse))) {
+    if (!previewHash && !replayMode && overlay && (touchParam === '1' || (touchParam !== '0' && coarse))) {
         overlay.classList.add('on');
         overlay.setAttribute('aria-hidden', 'false');
         const held = new Set();

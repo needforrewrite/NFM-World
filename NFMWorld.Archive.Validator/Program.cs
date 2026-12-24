@@ -1,6 +1,7 @@
 ﻿using System.Text.Json;
 using System.Buffers;
 using NFMWorldLibrary;
+using NFMWorldLibrary.Campaigns;
 using NFMWorldLibrary.Files;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Rad;
@@ -384,14 +385,30 @@ public static class Program
         // A car is downloaded into every player's race, so its values are checked here: an upload
         // is otherwise only proven to be a well-formed radpack.
         var assetType = AssetKinds.FromRadpackType(asset.Metadata.Type);
-        var claimedIsCar = kindName is null
-            ? assetType == AssetKinds.Car
-            : AssetKinds.TryParseName(kindName, out var claimed) && claimed == AssetKinds.Car;
+        var claimedKind = kindName is null
+            ? assetType
+            : AssetKinds.TryParseName(kindName, out var claimed) ? claimed : null;
 
-        if (claimedIsCar
-            && asset is RadpackRad3d car
-            && CarModelValidator.Validate(car.Rad) is { } invalid)
+        if (asset is RadpackRad3d model && ValidateModel(model.Rad, claimedKind) is { } invalid)
             return Fail(invalid);
+
+        CampaignReference[] references = [];
+
+        if (asset is RadpackCampaign package)
+        {
+            var campaign = CampaignDefinition.Parse("campaign", package.Text);
+
+            if (campaign.Bundled)
+                return Fail("The campaign has no id.");
+
+            if (CampaignValidator.Validate(campaign) is [var problem, ..])
+                return Fail(problem);
+
+            references = CampaignValidator.References(campaign).ToArray();
+
+            if (references.FirstOrDefault(r => !CampaignValidator.IsPublishableReference(r)) is { } local)
+                return Fail($"{local.Kind} '{local.Id}' must be published to the Archive first.");
+        }
 
         Console.WriteLine(
             JsonSerializer.Serialize(
@@ -400,7 +417,10 @@ public static class Program
                     ok = true,
                     type = asset.Metadata.Type.ToString(),
                     kind = assetType is { } known ? AssetKinds.Name(known) : null,
-                    name = asset.Metadata.Name
+                    name = asset.Metadata.Name,
+                    references = references.Select(
+                        r => new { kind = (byte)r.Kind, hash = r.Id[RadpackReader.ArchivePrefix.Length..].ToLowerInvariant() }
+                    )
                 }
             )
         );
@@ -424,15 +444,23 @@ public static class Program
 
         var rad = RadParser.ParseRad(System.Text.Encoding.UTF8.GetString(data), Path.GetFileNameWithoutExtension(path));
 
-        // Same rule as a packed car: a legacy model is published into other players' races too.
+        // Same rules as a packed model: a legacy one is published into other players' races too.
 
-        if (kind == AssetKinds.Car && CarModelValidator.Validate(rad) is { } invalid)
+        if (ValidateModel(rad, kind) is { } invalid)
             return Fail(invalid);
 
         Console.WriteLine(JsonSerializer.Serialize(new { ok = true, type = "Rad3d", kind = AssetKinds.Name(kind) }));
 
         return 0;
     }
+
+    private static string? ValidateModel(Rad3d rad, byte? kind)
+        => kind switch
+        {
+            AssetKinds.Car => CarModelValidator.Validate(rad),
+            AssetKinds.Wheel => WheelModelValidator.Validate(rad),
+            _ => null
+        };
 
     private static int TimeTrialKeys(string path)
     {
@@ -456,7 +484,10 @@ public static class Program
                     carKey = GameplayIdentity.Model(car),
                     stageName = stage.Name,
                     carName = car.Stats.Name,
-                    replayVersion = replay.Version ?? 0
+                    replayVersion = replay.Version ?? 0,
+                    runId = replay.RunId,
+                    runSeed = replay.RunSeed,
+                    ticks = replay.TickCount
                 }
             )
         );

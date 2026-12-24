@@ -7,6 +7,7 @@
 <div class="form-workspace form-workspace-narrow">
 <h1>Upload</h1>
 <p class="muted">Radpacks (or legacy .rad models). The file's own type must match the type you choose.</p>
+<p class="muted">An AI or Gamemode may be its built .dll; only the assembly is published, not its asset folder. A campaign's cars, stages and plugins must be published and verified first.</p>
 <p class="muted">Maximum upload size: @(Model.MaxUploadBytes / NFMWorld.Archive.Data.ArchiveSettings.BytesPerMiB) MiB.</p>
 
 @if (Model.Error is not null)
@@ -19,7 +20,7 @@
 }
 
 <form method="post" enctype="multipart/form-data" class="archive-form workspace-panel">
-    <label>File<input type="file" asp-for="File" accept=".radpack,.rad" /></label>
+    <label>File<input type="file" asp-for="File" accept=".radpack,.rad,.dll" /></label>
     <div class="form-fields">
         <label>Name<input asp-for="Name" /></label>
         <label>Type

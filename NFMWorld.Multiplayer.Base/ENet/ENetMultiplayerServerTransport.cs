@@ -6,6 +6,8 @@ namespace NFMWorldLibrary.Multiplayer;
 
 public class ENetMultiplayerServerTransport : BaseMultiplayerServerTransport
 {
+    protected override bool EncryptsPayloads => true;
+
     private bool _isRunning = true;
     private Thread? _receiveThread;
     private readonly ConcurrentDictionary<uint, Peer> _connectedClients = [];

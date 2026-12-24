@@ -21,7 +21,7 @@ public static class CarWheels
 {
     public const string SavePath = "data/cfg/car-wheels.json";
 
-    private sealed record Baseline(Rad3dWheelDef[] Wheels, Rad3dRimsDef? Rims);
+    internal sealed record Baseline(Rad3dWheelDef[] Wheels, Rad3dRimsDef? Rims);
 
     private static readonly ConditionalWeakTable<Rad3d, Baseline> Baselines = new();
     private static readonly Dictionary<string, WheelAppearance> Saved = new(StringComparer.OrdinalIgnoreCase);
@@ -112,7 +112,8 @@ public static class CarWheels
         }
     }
 
-    private static Baseline Stock(Rad3d rad)
+    /// <summary>Remembers the wheels <paramref name="rad"/> has now as its stock ones, if not already known.</summary>
+    internal static Baseline Stock(Rad3d rad)
         => Baselines.GetValue(rad, model => new(model.Wheels.ToArray(), model.Rims));
 
     public static bool HasCustomMeshes(Rad3d rad) => Stock(rad).Wheels.Any(wheel => wheel.Polys is not null);

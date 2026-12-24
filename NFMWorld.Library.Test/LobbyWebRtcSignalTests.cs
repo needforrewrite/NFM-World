@@ -2,12 +2,16 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
+using System.Text;
 using TightPack;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Multiplayer.Archive;
 using NFMWorldLibrary.Multiplayer.HttpMessages;
 using NFMWorldLibrary.Multiplayer.Packets.C2S;
 using NFMWorldLibrary.Multiplayer.Packets.S2C;
+using NFMWorldLibrary.Cosmetics;
+using NFMWorldLibrary.Gamemodes;
+using NFMWorldLibrary.Util;
 
 
 namespace NFMWorld.Library.Test;
@@ -68,8 +72,25 @@ public class LobbyWebRtcSignalTests
 
     private sealed class StubArchive : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        public MatchReport? Report { get; private set; }
+        public CosmeticItem[] Items { get; set; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            var path = request.RequestUri!.AbsolutePath;
+
+            if (path == "/results/match")
+                Report = await request.Content!.ReadFromJsonAsync<MatchReport>(ct);
+
+            if (path.StartsWith("/inventory/account/", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(
+                        new EntitlementsResponse(Items),
+                        InventoryJsonContext.Default.EntitlementsResponse
+                    )
+                };
+
             var token = request.Headers.Authorization?.ToString().Split(' ')[^1] ?? "";
             var account = token switch
             {
@@ -78,10 +99,10 @@ public class LobbyWebRtcSignalTests
                 _ => new ArchiveAccount(33, "stranger", UserRole.User, 0, false, null, null, null, false, null, null)
             };
 
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = JsonContent.Create(account)
-            });
+            };
         }
     }
 
@@ -91,6 +112,7 @@ public class LobbyWebRtcSignalTests
         private readonly CancellationTokenSource _cts = new();
 
         public ushort Port { get; }
+        public Guid MatchKey { get; private set; }
         public ConcurrentQueue<C2S_WebRtcOffer> Offers { get; } = new();
         public Guid SpectatorToken { get; } = Guid.NewGuid();
         public string AnswerSdp { get; set; } = "v=0 answer";
@@ -98,6 +120,10 @@ public class LobbyWebRtcSignalTests
         public bool WrongCorrelation { get; set; }
         public bool LastOfferWasSigned { get; private set; }
         public TaskCompletionSource? OfferGate { get; set; }
+        public HttpStatusCode CreateRaceStatus { get; set; } = HttpStatusCode.OK;
+        public string CreateRaceError { get; set; } = "";
+
+        private static readonly byte[] Secret = new byte[32];
 
         public StubGameMaster()
         {
@@ -136,11 +162,31 @@ public class LobbyWebRtcSignalTests
                 var path = context.Request.Url?.AbsolutePath ?? "";
                 using var memory = new MemoryStream();
                 await context.Request.InputStream.CopyToAsync(memory);
-                var body = memory.ToArray();
+                var nonce = SecureHttpBody.ParseNonce(context.Request.Headers[SecureHttpBody.NonceHeader])!;
+                var body = SecureHttpBody.OpenRequest(Secret, path, nonce, memory.ToArray())!;
 
                 if (path == "/create-race")
                 {
+                    if (CreateRaceStatus != HttpStatusCode.OK)
+                    {
+                        var error = SecureHttpBody.SealResponse(
+                            Secret,
+                            path,
+                            nonce,
+                            (int)CreateRaceStatus,
+                            Encoding.UTF8.GetBytes(CreateRaceError)
+                        );
+                        context.Response.StatusCode = (int)CreateRaceStatus;
+                        context.Response.ContentType = "text/plain";
+                        context.Response.ContentLength64 = error.Length;
+                        await context.Response.OutputStream.WriteAsync(error);
+                        context.Response.Close();
+
+                        return;
+                    }
+
                     var request = TightPackSerializer.Deserialize<Lobby2RaceServer_CreateRace>(body);
+                    MatchKey = request.MatchKey;
                     var tokens = request.MatchGameplayInfo.Players.Keys
                         .ToDictionary(slot => slot, _ => Guid.NewGuid());
                     await RespondAsync(
@@ -203,6 +249,9 @@ public class LobbyWebRtcSignalTests
 
         private static async Task RespondAsync(HttpListenerContext context, byte[] body)
         {
+            var path = context.Request.Url!.AbsolutePath;
+            var nonce = SecureHttpBody.ParseNonce(context.Request.Headers[SecureHttpBody.NonceHeader])!;
+            body = SecureHttpBody.SealResponse(Secret, path, nonce, 200, body);
             context.Response.ContentType = "application/octet-stream";
             context.Response.ContentLength64 = body.Length;
             await context.Response.OutputStream.WriteAsync(body);
@@ -221,16 +270,25 @@ public class LobbyWebRtcSignalTests
     {
         public StubTransport Transport { get; } = new();
         public StubGameMaster GameMaster { get; } = new();
+        public StubArchive Archive { get; } = new();
         public GameOrchestrator Lobby { get; }
 
         public Rig()
         {
             Lobby = new GameOrchestrator(
                 Transport,
-                new ArchiveClient("https://archive.invalid/", http: new HttpClient(new StubArchive())),
+                new ArchiveClient(
+                    "https://archive.invalid/",
+                    "lobby",
+                    Convert.ToBase64String(new byte[32]),
+                    new HttpClient(Archive)
+                ),
                 new GameMasterRegistry([$"localhost:7000+{GameMaster.Port}"]),
                 new GameMasterHttpClient("test", Convert.ToBase64String(new byte[32]))
-            );
+            )
+            {
+                DropKeyIds = GameOrchestrator.ResolveDropKeyIds("trusted", null)
+            };
         }
 
         public void Dispose()
@@ -267,7 +325,7 @@ public class LobbyWebRtcSignalTests
             await ConnectAndAuthenticateAsync(1, "token-1");
             Transport.Receive(1, new C2S_CreateSession
             {
-                StageName = "nfmm/road", MaxPlayers = 4, GameMode = DefaultGamemodes.PvP,
+                StageName = "nfm2/1_introductory", MaxPlayers = 4, GameMode = DefaultGamemodes.PvP,
                 GameModeParameters = []
             });
 
@@ -283,6 +341,112 @@ public class LobbyWebRtcSignalTests
 
             return (session.Id, started.JoinInfo.JoinToken);
         }
+    }
+
+    [TestMethod]
+    public async Task Identity_RelaysOnlyOwnedCosmetics()
+    {
+        using var rig = new Rig();
+        rig.Archive.Items =
+        [
+            new CosmeticItem(1, "Red outline", CosmeticKind.OutlineColor, "", [0xFF0000], false, ItemRarity.Rare)
+        ];
+        await rig.ConnectAndAuthenticateAsync(1, "token-1");
+
+        rig.Transport.Receive(1, new C2S_PlayerIdentity
+        {
+            PlayerName = "racer", SelectedVehicle = "nfmm/radicalone", Color = default,
+            Cosmetics = new CarCosmetics { OutlineColor = new Color3(0, 0, 255), Trail = TrailStyle.Bubbles }
+        });
+
+        var state = await rig.WaitForPacketAsync<S2C_LobbyState>(
+            1,
+            packet => packet.Players.Any(p => p.Cosmetics?.OutlineColor is not null)
+        );
+        var cosmetics = state.Players.Single().Cosmetics!;
+        Assert.AreEqual(new Color3(255, 0, 0), cosmetics.OutlineColor);
+        Assert.AreEqual(TrailStyle.None, cosmetics.Trail);
+    }
+
+    [TestMethod]
+    [DataRow("trusted", true)]
+    [DataRow("other", false)]
+    [DataRow(null, false)]
+    public async Task MatchReport_DropsOnlyFromListedGameMasters(string? keyId, bool eligible)
+    {
+        using var rig = new Rig();
+        await rig.StartRaceAsync();
+        var player = rig.Transport.Sent.Select(p => p.Packet).OfType<S2C_RaceStarted>().First()
+            .MatchGameplayInfo.Players.Values.Single();
+
+        await rig.Lobby.ReportMatchResultsAsync(
+            rig.GameMaster.MatchKey,
+            new RaceResults
+            {
+                GamemodeId = DefaultGamemodes.PvP,
+                RaceDuration = TimeSpan.FromMinutes(1),
+                Standings =
+                [
+                    new RaceStanding { PlayerId = player.Id, FinishPosition = 0, Checkpoints = 7, Killed = [player.Id] },
+                    new RaceStanding { PlayerId = player.Id, FinishPosition = 1 }
+                ]
+            },
+            null,
+            keyId,
+            CancellationToken.None
+        );
+
+        var report = rig.Archive.Report!;
+        Assert.AreEqual(eligible, report.DropEligible);
+        var reported = report.Players.Single();
+        Assert.AreEqual(11, reported.AccountId);
+        Assert.AreEqual(7, reported.Checkpoints);
+        Assert.AreEqual(0, reported.Killed!.Length);
+    }
+
+    [TestMethod]
+    public async Task RefusedRaceCreation_DoesNotTakeTheOnlyGameMasterOutOfRotation()
+    {
+        using var rig = new Rig();
+        rig.GameMaster.CreateRaceStatus = HttpStatusCode.BadRequest;
+        rig.GameMaster.CreateRaceError = "Stage 'elo/Zero Margin' is not available online.";
+
+        await rig.ConnectAndAuthenticateAsync(1, "token-1");
+        rig.Transport.Receive(1, new C2S_CreateSession
+        {
+            StageName = "nfm2/1_introductory", MaxPlayers = 4, GameMode = DefaultGamemodes.PvP,
+            GameModeParameters = []
+        });
+        var state = await rig.WaitForPacketAsync<S2C_LobbyState>(1, packet => packet.ActiveSessions.Count > 0);
+        var session = state.ActiveSessions[0];
+
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            var revision = state.ActiveSessions.Single(active => active.Id == session.Id).ReadyRevision;
+            rig.Transport.Sent.Clear();
+            rig.Transport.Receive(1, new C2S_LobbyPlayerReadyState
+            {
+                SessionId = session.Id, IsReady = true, ReadyRevision = revision
+            });
+            rig.Transport.Receive(1, new C2S_LobbyStartRace { SessionId = session.Id });
+
+            await rig.WaitForPacketAsync<S2C_RaceFailedToStart>(1, _ => true);
+            state = await rig.WaitForPacketAsync<S2C_LobbyState>(
+                1,
+                packet => packet.ActiveSessions.Any(active => active.Id == session.Id && active.ReadyRevision > revision)
+            );
+        }
+
+        rig.GameMaster.CreateRaceStatus = HttpStatusCode.OK;
+        var retryRevision = state.ActiveSessions.Single(active => active.Id == session.Id).ReadyRevision;
+        rig.Transport.Sent.Clear();
+        rig.Transport.Receive(1, new C2S_LobbyPlayerReadyState
+        {
+            SessionId = session.Id, IsReady = true, ReadyRevision = retryRevision
+        });
+        rig.Transport.Receive(1, new C2S_LobbyStartRace { SessionId = session.Id });
+
+        await rig.WaitForPacketAsync<S2C_RaceStarted>(1, packet => !packet.Spectator);
     }
 
     private static C2S_WebRtcOffer Offer(Guid requestId, uint sessionId, Guid token, string sdp = "v=0 offer")

@@ -1,0 +1,13 @@
+{
+  "width": 1280,
+  "height": 720,
+  "scale": 1,
+  "output": "../../.git/sx-community-captures",
+  "view": "community",
+  "steps": [
+    { "action": "assert-vertical-scroll", "target": "Community list" },
+    { "action": "capture", "capture": "local" },
+    { "action": "click", "target": "Community play Campaign 2", "capture": "play" },
+    { "action": "click", "target": "Community tab ONLINE", "capture": "online" }
+  ]
+}

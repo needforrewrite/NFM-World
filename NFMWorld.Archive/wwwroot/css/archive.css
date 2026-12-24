@@ -626,6 +626,19 @@ tbody tr:last-child :is(td, th) {
     vertical-align: top;
 }
 
+.list-drag-handle {
+    display: inline-block;
+    padding-inline: 0.4rem;
+    cursor: grab;
+    user-select: none;
+}
+
+.list-drag-handle:active { cursor: grabbing; }
+.list-members tr.is-dragging { opacity: 0.5; }
+.list-members tr[data-list-drop="before"] > td { box-shadow: inset 0 2px var(--pico-primary); }
+.list-members tr[data-list-drop="after"] > td { box-shadow: inset 0 -2px var(--pico-primary); }
+.list-order-status:not(:empty) { display: block; }
+
 .list-stage-settings {
     inline-size: max-content;
     max-inline-size: 19rem;
@@ -987,6 +1000,37 @@ tbody tr:last-child :is(td, th) {
     border: 1px solid var(--archive-line);
     border-radius: var(--pico-border-radius);
     background: #101014;
+}
+
+.review-preview-dialog:not([open]) {
+    display: none;
+}
+
+.review-preview-dialog > article {
+    width: min(940px, 94vw);
+    max-width: none;
+    max-height: 92vh;
+}
+
+.review-preview-dialog h2 {
+    margin: 0;
+    flex: 1;
+}
+
+.review-preview-dialog button {
+    width: auto;
+    margin: 0;
+}
+
+.review-preview-dialog p:empty {
+    display: none;
+}
+
+.review-preview-dialog iframe {
+    display: block;
+    width: 100%;
+    height: min(65vh, 550px);
+    border: 0;
 }
 
 .asset-viewer .asset-soundtrack {
@@ -1658,3 +1702,9 @@ td form {
     width: 10rem;
     margin: 0;
 }
+
+/* Admin item form */
+.cosmetic-fields [hidden] { display: none !important; }
+.cosmetic-viewer { max-width: 60rem; margin-bottom: 1.5rem; }
+.cosmetic-viewer iframe { display: block; width: 100%; aspect-ratio: 16 / 9; margin-bottom: .75rem; border: 0; border-radius: var(--pico-border-radius); background: var(--pico-card-sectioning-background-color); }
+.cosmetic-preview { height: 2.5rem; margin-block: .75rem; border: 1px solid #8886; border-radius: .5rem; }

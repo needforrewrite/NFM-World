@@ -9,7 +9,7 @@ The **Publish server images** GitHub Actions workflow builds Linux amd64 images 
 archive, thumbnail browser, game master and lobby on pushes to `master`, and can also be
 started manually. It publishes `ghcr.io/needforrewrite/nfm-world/<service>:sha-<full commit SHA>`;
 master builds also update `latest`. Wait for all four jobs to succeed before deploying:
-individual images may finish at different times. Set each GHCR package to public, or log in
+individual images may finish at different times. Log in
 on the server with a token allowed to read all four packages (`docker login ghcr.io`).
 
 On the server, update the checkout's `docker-compose.yml`, retain its `.env` and volume,
@@ -26,6 +26,28 @@ rollback by selecting an earlier successful SHA. Deploy compatible lobby and gam
 images together; protocol changes can also require matching clients. `SERVER_IMAGE_BASE`
 overrides the image namespace for forks. Local development can still use
 `docker compose up --build`; it builds and tags those same image names locally.
+
+### Stable images and the anti-cheat
+
+A stable release (`vX.Y.Z` tag) also publishes all four images as `vX.Y.Z` and `stable`. They contain the
+anti-cheat server module and admit only clients from the same release: each release has its own key.
+Production uses `SERVER_IMAGE_TAG=stable` and is updated together with every game release; until then players
+who already updated cannot join races or submit ranked times. `latest` and `sha-` images have no module and
+admit every build.
+
+These images contain the release's key. **Keep the GHCR packages private** and log in on the server with a
+token that can read them.
+
+`NFMW_ANTICHEAT=disabled` in `.env` makes a stable image admit every build. Use it on the dev stack only. A
+stable image whose module is missing refuses to start unless this is set.
+
+The release needs three repository secrets: `NFMW_ANTICHEAT_DEPLOY_KEY` (the private half of a
+read-only deploy key on the private `nfmw-anticheat` repository), `NFMW_ANTICHEAT_SEED` (at least 32 random characters; per-release keys are
+derived from it) and `NFMW_REPLAY_KEY`. Never change `NFMW_REPLAY_KEY`: recordings players saved on disk
+are encrypted with it.
+
+To test a release without publishing one, run **Build and Release** by hand with `dry_run` on. It builds the desktop
+packages, images and web page with throwaway keys and checks that each server refuses to run without its module.
 
 ## Website styling
 
@@ -53,6 +75,9 @@ Set through the `Archive__*` environment variables (double underscore nests).
 | `Archive__DiscordWebhookUrl`                                              | Channel webhook that receives one message when an upload is first listed; empty disables it. Treat the URL as a secret |
 | `Archive__DiscordTimeTrialWebhookUrl`                                     | Channel webhook that receives one message when a new time trial is recorded (a faster replacement counts, a slower retry that keeps the old time does not); empty disables it. Set it to the `Archive__DiscordWebhookUrl` value to post both to one channel |
 | `Archive__PublicSiteUrl`                                                  | Origin the website pages are served from, used for the announcement's link; defaults to `Archive__PublicBaseUrl` |
+| `Archive__KofiVerificationToken`                                          | Verification token from Ko-fi's webhook settings; empty disables `POST /kofi`. Treat it as a secret |
+| `Archive__CampaignCooldown`                                               | Minimum gap per account between rewarded completions of one campaign (default `01:00:00`) |
+| `Archive__DropChance` / `DropCooldown` / `DropDailyLimit`                 | Match drops: chance per eligible win (default `0.5`), minimum gap per account (`00:30:00`), most per 24 hours (`5`) |
 | `Archive__ReadOnly`                                                       | Disables registration and uploads                                                 |
 | `Archive__DeletionGracePeriod`                                           | Grace between a deletion request and the sweep, `DD.HH:MM:SS` or days (default 30 days) |
 | `Archive__CloudflareZoneId` / `Archive__CloudflareApiToken`              | Optional edge purge when an asset is hidden, replaced or deleted (see [Cloudflare caching](#cloudflare-caching)) |
@@ -60,8 +85,9 @@ Set through the `Archive__*` environment variables (double underscore nests).
 
 A stage's announcement waits until the author or an administrator saves a custom thumbnail on
 `/asset/{id}/thumbnail`, because Discord keeps the embed's image once the message is posted.
-Cars, stage pieces and wheels announce at listing. Without `Archive__GamePreviewUrl` the stage
-thumbnail page has nothing to capture, so stages announce at listing as well.
+Cars, stage pieces and wheels announce once the thumbnail worker has saved an image. If automatic
+thumbnail generation is disabled, they announce at listing using the share icon when no image is
+available. Without `Archive__GamePreviewUrl`, stages also announce at listing.
 
 Relative validator paths are resolved against the content root. In **Development** only, leaving
 `Archive__ValidatorPath` unset makes the archive use `NFMWorld.Archive.Validator` built beside this
@@ -263,6 +289,17 @@ fetch, and re-fetch after a purge". Verify with `curl -sI https://<archive>/asse
 
 `/tt/replay/{id}` is immutable per id but has no purge hook, so cache it with a short edge TTL
 (a day) or leave it uncached; replays are small and far less hot than assets.
+
+## Cosmetics and donations
+
+Default items are added at startup when missing; edits made at `/admin/cosmetics` are kept, so disable
+an item rather than expect it to be removed. Uploaded wheels cannot be used until an administrator
+approves one there by creating an item for it.
+
+For donator items, set the webhook URL in Ko-fi to `https://<site>/kofi` and copy its verification
+token into `Archive__KofiVerificationToken`. A donation is matched by the supporter code in its
+message (shown in the player's inventory), otherwise by the donor's linked Discord account.
+Anything else is listed under unmatched donations for an administrator to link.
 
 ## Backup and restore
 

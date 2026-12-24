@@ -30,6 +30,11 @@ public partial class ClientStageRenderer : GameObject, IDisposable
     public GroundPolys? polys;
     public GroundPolys? clouds;
     public Mountains? mountains;
+    internal bool SuppressSurfacePolys;
+    private WaterFoam? _waterFoam;
+    private int? _waterFoamY;
+    private bool _waterFoamDirty;
+    private WaterRipples? _waterRipples;
     private StageWeather? _weather;
     private StageHazardFire? _hazardFire;
 
@@ -86,15 +91,9 @@ public partial class ClientStageRenderer : GameObject, IDisposable
             if (stageLoader.DrawPolys)
             {
                 polys?.Dispose();
-                polys = Environment.MakePolys(
-                    backendStage,
-                    stageLoader.maxl,
-                    stageLoader.maxr - stageLoader.maxl,
-                    stageLoader.maxb,
-                    stageLoader.maxt - stageLoader.maxb
-                );
-                _polysKey = (stageLoader.DrawPolys, stageLoader.maxl, stageLoader.maxr - stageLoader.maxl, stageLoader.maxb,
-                    stageLoader.maxt - stageLoader.maxb);
+                var (sx, width, sz, depth) = stageLoader.PolysBounds();
+                polys = Environment.MakePolys(backendStage, sx, width, sz, depth);
+                _polysKey = (true, sx, width, sz, depth);
             }
             else
             {
@@ -179,12 +178,56 @@ public partial class ClientStageRenderer : GameObject, IDisposable
         }
 
         sky = new Sky(GameSparker.GraphicsDevice);
-        ground = new Ground(GameSparker.GraphicsDevice);
+        ground = new Ground(GameSparker.GraphicsDevice, backendStage.StageLoader.LandBounds(), backendStage.StageLoader);
+        RebuildWaterFoam();
     }
 
-    private ClientStageRenderer(BackendStage stage, bool deferred)
+    internal void RefreshWaterFoam()
+    {
+        if (_waterFoamY == backendStage.StageLoader.WaterY)
+            return;
+        RebuildWaterFoam();
+    }
+
+    internal void AddWaterSplash(Vector3 position, float waterY, float carRadius, float strength, Vector3 velocity)
+    {
+        _waterRipples ??= new WaterRipples(GameSparker.GraphicsDevice);
+        _waterRipples.AddSplash(position, waterY, carRadius, strength, velocity);
+    }
+
+    internal void AddWaterWake(Vector3 position, float waterY, float radius, float strength, Vector3 velocity)
+    {
+        _waterRipples ??= new WaterRipples(GameSparker.GraphicsDevice);
+        _waterRipples.AddWake(position, waterY, radius, strength, velocity);
+    }
+
+    internal void AddWheelSplash(Vector3 position, float waterY, float strength, Vector3 velocity)
+    {
+        _waterRipples ??= new WaterRipples(GameSparker.GraphicsDevice);
+        _waterRipples.AddWheelSplash(position, waterY, strength, velocity);
+    }
+
+    internal void RebuildWaterFoam()
+    {
+        var loader = backendStage.StageLoader;
+        var waterY = loader.WaterY;
+        _waterFoamY = waterY;
+        _waterFoam?.Dispose();
+        _waterFoam = null;
+
+        if (waterY is not { } level)
+            return;
+        var data = WaterFoam.Build(level, backendStage.Pieces.OfType<StageObject>(), CancellationToken.None);
+        if (data is not null)
+            _waterFoam = new WaterFoam(GameSparker.GraphicsDevice, data, loader, level);
+    }
+
+    private readonly bool _resolveSurfaceOverlaps = true;
+
+    private ClientStageRenderer(BackendStage stage, bool resolveSurfaceOverlaps)
     {
         backendStage = stage;
+        _resolveSurfaceOverlaps = resolveSurfaceOverlaps;
         InitializeDestructionRendering();
         Children = _mutableChildren;
     }
@@ -217,12 +260,13 @@ public partial class ClientStageRenderer : GameObject, IDisposable
     internal static async Task<ClientStageRenderer> CreateAsync(
         BackendStage stage,
         CancellationToken token,
-        bool generateEnvironment = true
+        bool generateEnvironment = true,
+        bool resolveSurfaceOverlaps = true
     )
     {
         await LoadingWork.NextFrame;
         token.ThrowIfCancellationRequested();
-        var renderer = new ClientStageRenderer(stage, deferred: true);
+        var renderer = new ClientStageRenderer(stage, resolveSurfaceOverlaps);
         renderer._pendingOwnership = ContentCacheMaintenance.TrackPending(renderer);
 
         try
@@ -230,8 +274,10 @@ public partial class ClientStageRenderer : GameObject, IDisposable
             var settings = renderer.CaptureGenerationSettings();
             renderer._environmentSeed = settings.MountainSeed;
             var loader = stage.StageLoader;
+            var bounds = generateEnvironment && loader.DrawPolys ? loader.PolysBounds() : default;
             var objects = stage.Pieces.OfType<StageObject>().Select(obj => (Object: obj, Polys: obj.Rad.Polys,
-                World: Matrix.CreateFromEuler((Euler)obj.Rotation) * Matrix.CreateTranslation((Vector3)obj.Position))).ToArray();
+                World: obj.LocalTransform * Matrix.CreateTranslation((Vector3)obj.Position))).ToArray();
+            var foamObjects = objects.Select(entry => entry.Object).ToArray();
             foreach (var entry in objects)
                 if (!renderer._sharedMeshes.ContainsKey(entry.Object.Rad)
                     && StageMeshCache.TryAcquire(entry.Object.Rad, out var lease))
@@ -244,24 +290,43 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                     var groundPolys = generateEnvironment && loader.DrawPolys ? EnvironmentMeshData.Prepare(
                         Environment.BuildPolys(
                             stage,
-                            loader.maxl,
-                            loader.maxr - loader.maxl,
-                            loader.maxb,
-                            loader.maxt - loader.maxb,
+                            bounds.Sx,
+                            bounds.Ncx,
+                            bounds.Sz,
+                            bounds.Ncz,
                             settings
                         )
                     ) : null;
                     token.ThrowIfCancellationRequested();
+                    Ground.Prepared? groundData = null;
+                    EnvironmentMeshData? draped = null, beachDrape = null;
+
+                    if (generateEnvironment)
+                    {
+                        groundData = Ground.Prepare(
+                            settings.Ground,
+                            (Color)settings.GroundColor.Snap(settings.Snap),
+                            loader.LandBounds(),
+                            loader
+                        );
+
+                        if (groundPolys is not null)
+                        {
+                            if (groundData.Sculpted)
+                                draped = groundPolys.Drape(
+                                    loader.Terrain,
+                                    loader.SandMap.Count > 0 ? loader.SandMap : null
+                                );
+                            beachDrape = groundData.BeachCells?.Drape(groundPolys);
+                        }
+                    }
+
+                    token.ThrowIfCancellationRequested();
+                    var waterFoam = loader.WaterY is { } waterY ? WaterFoam.Build(waterY, foamObjects, token) : null;
+                    token.ThrowIfCancellationRequested();
                     var clouds = generateEnvironment && loader.DrawClouds
-                    ? EnvironmentMeshData.Prepare(
-                        Environment.BuildClouds(
-                            loader.maxl,
-                            loader.maxr,
-                            loader.maxb,
-                            loader.maxt,
-                            settings
-                        )
-                    ) : null;
+                    ? Environment.BuildClouds(loader.maxl, loader.maxr, loader.maxb, loader.maxt, settings, token)
+                    : null;
                     token.ThrowIfCancellationRequested();
                     var mountains = generateEnvironment && loader.DrawMountains
                     ? EnvironmentMeshData.Prepare(
@@ -273,7 +338,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                             settings
                         )
                     ) : null;
-                    var resolver = new CoplanarSurfaceResolver();
+                    var resolver = resolveSurfaceOverlaps ? new CoplanarSurfaceResolver() : null;
                     var pieces = new List<(StageObject Object, Mesh.Prepared? Replacement)>();
                     var meshes = new Dictionary<Rad3d, Mesh.Prepared>(Rad3d.VisualEqualityComparer.Instance);
 
@@ -283,14 +348,14 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                         var rad = entry.Object.Rad;
                         if (!cachedModels.Contains(rad) && !meshes.ContainsKey(rad))
                             meshes.Add(rad, Mesh.Prepare(rad));
-                        var polygons = entry.Object.Durability > 0 ? entry.Polys
+                        var polygons = resolver is null || entry.Object.Durability > 0 ? entry.Polys
                             : StageSurfaceOverlaps.Resolve(resolver, pieces.Count, entry.Polys, entry.World);
                         var replacement = ReferenceEquals(polygons, entry.Polys) ? null
                         : Mesh.Prepare(new Rad3d(polygons, rad.CastsShadow, rad.FileName));
                         pieces.Add((entry.Object, replacement));
                     }
 
-                    return (groundPolys, clouds, mountains, pieces, meshes);
+                    return (groundPolys, clouds, mountains, pieces, meshes, groundData, draped, beachDrape, waterFoam);
                 },
                 token
             );
@@ -301,7 +366,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                 renderer.polys = new GroundPolys(GameSparker.GraphicsDevice, polys);
             await LoadingWork.NextFrame;
             token.ThrowIfCancellationRequested();
-            if (prepared.clouds is { } clouds)
+            if (prepared.clouds is { Indices.Length: > 0 } clouds)
                 renderer.clouds = new GroundPolys(GameSparker.GraphicsDevice, clouds, applyFog: false);
             await LoadingWork.NextFrame;
             token.ThrowIfCancellationRequested();
@@ -337,25 +402,34 @@ public partial class ClientStageRenderer : GameObject, IDisposable
 
             await LoadingWork.NextFrame;
             token.ThrowIfCancellationRequested();
-            renderer.sky = new Sky(
-                GameSparker.GraphicsDevice,
-                settings.Sky.Snap(settings.Snap),
-                settings.Fog.Snap(
-                    settings
-                        .Snap
-                )
-            );
-            renderer.ground = new Ground(
-                GameSparker.GraphicsDevice,
-                settings.Ground,
-                (Color)settings.GroundColor.Snap(settings.Snap)
-            );
-            renderer._polysKey = loader.DrawPolys ? (true, loader.maxl, loader.maxr - loader.maxl,
-                loader.maxb, loader.maxt - loader.maxb) : (false, 0, 0, 0, 0);
+
+            if (generateEnvironment)
+            {
+                renderer.sky = new Sky(
+                    GameSparker.GraphicsDevice,
+                    settings.Sky.Snap(settings.Snap),
+                    settings.Fog.Snap(
+                        settings
+                            .Snap
+                    )
+                );
+
+                if (prepared.groundData is { } groundData)
+                {
+                    renderer.ground = new Ground(GameSparker.GraphicsDevice, groundData, loader);
+                    if (renderer.polys is { } surfaceSource)
+                        renderer.ground.SetPreparedDrape(surfaceSource, prepared.draped, prepared.beachDrape);
+                }
+            }
+
+            renderer._polysKey = (generateEnvironment && loader.DrawPolys, bounds.Sx, bounds.Ncx, bounds.Sz, bounds.Ncz);
             renderer._cloudsKey = loader.DrawClouds ? (true, loader.maxl, loader.maxr, loader.maxb, loader.maxt) : (false, 0, 0,
                 0, 0);
             renderer._mountainsKey = loader.DrawMountains ? (true, loader.maxl, loader.maxr, loader.maxb, loader.maxt) : (false,
                 0, 0, 0, 0);
+            renderer._waterFoamY = loader.WaterY;
+            if (prepared.waterFoam is not null)
+                renderer._waterFoam = new WaterFoam(GameSparker.GraphicsDevice, prepared.waterFoam, loader, loader.WaterY!.Value);
 
             return renderer;
         }
@@ -380,8 +454,8 @@ public partial class ClientStageRenderer : GameObject, IDisposable
 
         if (stageLoader.DrawPolys)
         {
-            polysKey = (stageLoader.DrawPolys, stageLoader.maxl, stageLoader.maxr - stageLoader.maxl, stageLoader.maxb,
-                stageLoader.maxt - stageLoader.maxb);
+            var (sx, width, sz, depth) = stageLoader.PolysBounds();
+            polysKey = (true, sx, width, sz, depth);
         }
         else
         {
@@ -410,10 +484,10 @@ public partial class ClientStageRenderer : GameObject, IDisposable
         {
             var nextPolys = stageLoader.DrawPolys ? Environment.MakePolys(
                 backendStage,
-                stageLoader.maxl,
-                stageLoader.maxr - stageLoader.maxl,
-                stageLoader.maxb,
-                stageLoader.maxt - stageLoader.maxb
+                polysKey.sx,
+                polysKey.ncx,
+                polysKey.sz,
+                polysKey.ncz
             ) : null;
             polys?.Dispose();
             polys = nextPolys;
@@ -505,8 +579,10 @@ public partial class ClientStageRenderer : GameObject, IDisposable
             _cachedObjects.Remove(obj);
         }
 
-        if (geometryChanged || objsToRemove.Count > 0)
+        if (_resolveSurfaceOverlaps && (geometryChanged || objsToRemove.Count > 0))
             ResolveSurfaceOverlaps();
+        if (geometryChanged || objsToRemove.Count > 0)
+            RebuildWaterFoam();
         var neededModels = new HashSet<Rad3d>(_cachedObjects.Keys.Select(obj => obj.Rad), Rad3d.VisualEqualityComparer.Instance);
 
         foreach (var model in _sharedMeshes.Keys.Where(model => !neededModels.Contains(model)).ToArray())
@@ -528,7 +604,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
             for (var i = 0; i < entries.Length; i++)
             {
                 var (obj, visual) = entries[i];
-                var world = Matrix.CreateFromEuler((Euler)obj.Rotation) * Matrix.CreateTranslation((Vector3)obj.Position);
+                var world = obj.LocalTransform * Matrix.CreateTranslation((Vector3)obj.Position);
                 var polygons = obj.Durability > 0 ? obj.Rad.Polys
                     : StageSurfaceOverlaps.Resolve(resolver, i, obj.Rad.Polys, world);
                 var mesh = GetStageMesh(obj.Rad);
@@ -723,9 +799,21 @@ public partial class ClientStageRenderer : GameObject, IDisposable
     {
         sky?.SubmitDraws(queue, camera, lighting, pass);
         ground?.SubmitDraws(queue, camera, lighting, pass);
-        polys?.SubmitDraws(queue, camera, lighting, pass);
+
+        if (!SuppressSurfacePolys && polys != null && !pass.IsShadow && ground?.OceanOnly != true)
+        {
+            var surface = ground?.SurfacePolys(polys) ?? polys;
+            surface.LandBounds = ground?.LandBounds ?? default;
+            surface.Regions = ground?.Regions;
+            surface.SubmitDraws(queue, camera, lighting, pass);
+            ground?.BeachPolys?.SubmitDraws(queue, camera, lighting, pass);
+        }
+
         clouds?.SubmitDraws(queue, camera, lighting, pass);
         mountains?.SubmitDraws(queue, camera, lighting, pass);
+        _waterFoam?.SubmitDraws(queue, camera, lighting, pass);
+        if (!pass.IsShadow && _waterRipples is { HasRipples: true } ripples)
+            queue.AddImmediate(SortKey.Create(RenderBucket.WaterRipples), ripples);
 
         base.SubmitDraws(queue, camera, lighting, pass);
         foreach (var debris in _debris)
@@ -810,6 +898,8 @@ public partial class ClientStageRenderer : GameObject, IDisposable
         polys?.Dispose();
         clouds?.Dispose();
         mountains?.Dispose();
+        _waterFoam?.Dispose();
+        _waterRipples?.Dispose();
         _weather?.Dispose();
         _hazardFire?.Dispose();
 

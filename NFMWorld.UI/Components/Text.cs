@@ -127,9 +127,32 @@ public class Text : Component, IRichTextContainer, IReceivesTextInvalidation
         return new YogaSize(width, height);
     }
 
+    /// <summary>Whether this text uses <see cref="MeasureCustom"/> instead of rich-text layout.</summary>
+    protected virtual bool CustomLayout => false;
+
+    /// <summary>Lets a specialized text host supply its own measurement without rich-text layout.</summary>
+    protected virtual bool MeasureCustom(Vector2 size, out float width, out float height)
+    {
+        width = 0;
+        height = 0;
+
+        return false;
+    }
+
     [ClientOnly]
     protected void RelayoutText(Vector2 size, out float width, out float height)
     {
+        if (MeasureCustom(size, out width, out height))
+        {
+            LaidOutComplexText = new ComplexTextMetrics.RichTextContainer(
+                Array.Empty<ComplexTextMetrics.PositionedRichText>(),
+                new Vector2(width, height)
+            );
+            Invalidated = false;
+
+            return;
+        }
+
         var flattened = ComplexTextMetrics.FlattenText(Children.OfType<IRichTextElement>());
 
         var resolved = ResolvedStyles;
@@ -182,7 +205,8 @@ public class Text : Component, IRichTextContainer, IReceivesTextInvalidation
 
         var resolved = ResolvedStyles;
 
-        if (HasNewLayout
+        if (!CustomLayout
+            && HasNewLayout
             && resolved.OverflowBehavior is not Reactor.OverflowBehavior.Stretch and not Reactor.OverflowBehavior.None
             && resolved.BreakType is not Reactor.BreakType.None)
         {
@@ -199,6 +223,21 @@ public class Text : Component, IRichTextContainer, IReceivesTextInvalidation
         }
 
         return false;
+    }
+
+    /// <summary>How far a line shorter than the widest one moves to follow the alignment.</summary>
+    private float LineOffset(float lineY, TextHorizontalAlignment alignment)
+    {
+        if (alignment == TextHorizontalAlignment.Left || LaidOutComplexText is not { } layout)
+            return 0;
+        var right = 0f;
+
+        foreach (var element in layout.Elements)
+            if (element.Position.Y == lineY)
+                right = MathF.Max(right, element.Position.X + element.Size.X);
+        var slack = MathF.Max(0, layout.Size.X - right);
+
+        return alignment == TextHorizontalAlignment.Center ? slack / 2 : slack;
     }
 
     [ClientOnly]
@@ -246,8 +285,35 @@ public class Text : Component, IRichTextContainer, IReceivesTextInvalidation
                 yOff = G.GetFontMetrics().LineHeight;
             }
 
-            int x = (int)(basePosition.X + (element.Position.X));
+            int x = (int)(basePosition.X
+                          + element.Position.X
+                          + LineOffset(
+                              element.Position.Y,
+                              resolved.HorizontalAlignment
+                                  .Value
+                          ));
             int y = (int)(basePosition.Y + (element.Position.Y) + yOff);
+
+            if (element.InlineSize != default)
+            {
+                // y is the text baseline: the image sits on it, dropping a fifth of
+                // its height below for the descent. A null image is a pending load
+                // reserving its space.
+                if (element.InlineImage is { } inlineImage)
+                {
+                    if (inlineImage is IAnimatedImage animated)
+                        inlineImage = animated.FrameAt(System.Environment.TickCount64);
+                    G.DrawImage(
+                        inlineImage,
+                        x,
+                        (int)(y - element.Size.Y * 0.8f),
+                        (int)element.Size.X,
+                        (int)element.Size.Y
+                    );
+                }
+
+                continue;
+            }
 
             G.SetColor(element.Foreground ?? resolved.ForegroundColor!.Value);
 

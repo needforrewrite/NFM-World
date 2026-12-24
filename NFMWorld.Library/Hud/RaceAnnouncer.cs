@@ -20,6 +20,9 @@ public sealed class RaceAnnouncer
     private const float StatusSeconds = 3f;
     private const float ArrowSeconds = 2f;
 
+    /// <summary>A stunt earning more than this gets the best wording.</summary>
+    internal const int SuperStarPowerup = 150;
+
     /// <summary>phy warned again no sooner than its 300-tick counter could cycle, at 21.4 tps.</summary>
     private const float PowerLowCooldownSeconds = 300f / 21.4f;
 
@@ -527,7 +530,7 @@ public sealed class RaceAnnouncer
         if (body.Length == 0)
             return null;
 
-        var tier = physics.Powerup > 150 ? 3 : physics.Powerup > 40 ? 2 : physics.Powerup > 20 ? 1 : 0;
+        var tier = physics.Powerup > SuperStarPowerup ? 3 : physics.Powerup > 40 ? 2 : physics.Powerup > 20 ? 1 : 0;
         var adjective = Adjectives[tier][System.Random.Shared.Next(3)];
 
         return tier == 3 ? adjective : $"{adjective} {body}{Exclamations[tier]}";

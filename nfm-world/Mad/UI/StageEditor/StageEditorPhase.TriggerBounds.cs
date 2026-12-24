@@ -21,39 +21,36 @@ public partial class StageEditorPhase
                     style: () => Sx.TextStyles(fontSize: 10, foregroundColor: new Color(255, 255, 255, 130)),
                     text: () => "Trigger bounds"
                 ),
-                NumberField("Width", () => Bounds().Width, value => SetBounds(Bounds() with { Width = value })),
-                NumberField("Height", () => Bounds().Height, value => SetBounds(Bounds() with { Height = value })),
-                NumberField("Depth", () => Bounds().Depth, value => SetBounds(Bounds() with { Depth = value })),
-                NumberField("Offset X", () => Bounds().OffsetX, value => SetBounds(Bounds() with { OffsetX = value })),
-                NumberField("Offset Y", () => Bounds().OffsetY, value => SetBounds(Bounds() with { OffsetY = value })),
-                NumberField("Offset Z", () => Bounds().OffsetZ, value => SetBounds(Bounds() with { OffsetZ = value })),
+                NumberField("Width", () => Bounds().Width, value => SetBounds(b => b with { Width = value })),
+                NumberField("Height", () => Bounds().Height, value => SetBounds(b => b with { Height = value })),
+                NumberField("Depth", () => Bounds().Depth, value => SetBounds(b => b with { Depth = value })),
+                NumberField("Offset X", () => Bounds().OffsetX, value => SetBounds(b => b with { OffsetX = value })),
+                NumberField("Offset Y", () => Bounds().OffsetY, value => SetBounds(b => b with { OffsetY = value })),
+                NumberField("Offset Z", () => Bounds().OffsetZ, value => SetBounds(b => b with { OffsetZ = value })),
                 EditorShow(
-                    () => piece.PiecePlacement.CustomTriggerBounds.HasValue,
+                    () => InspectedPieces(piece).Any(p => p.PiecePlacement.CustomTriggerBounds.HasValue),
                     () => ActionButton("RESET TRIGGER BOUNDS", () => SetBounds(null))
                 )
             ]
         );
 
-        void SetBounds(StageTriggerBounds? bounds)
+        void SetBounds(Func<StageTriggerBounds, StageTriggerBounds>? edit)
         {
-            if (bounds == piece.PiecePlacement.DefaultTriggerBounds)
-                bounds = null;
+            EditPieceProperties(
+                piece,
+                current =>
+                {
+                    if (!current.HasTrigger)
+                        return current;
+                    var bounds = edit?.Invoke(current.CustomTriggerBounds ?? current.DefaultTriggerBounds);
 
-            if (ActiveTab is not { } tab
-                || !ReferenceEquals(SelectedPiece(), piece)
-                || !piece.PiecePlacement.HasTrigger
-                || bounds is { IsValid: false }
-                || bounds == piece.PiecePlacement.TriggerBounds)
-                return;
+                    if (bounds is { IsValid: false })
+                        return current;
 
-            if (bounds.HasValue)
-                BeginInspectorEdit();
-            else
-                PushUndoSnapshot();
-
-            piece.PiecePlacement = piece.PiecePlacement with { TriggerBounds = bounds };
-            tab.HasUnsavedChanges = true;
-            Touch();
+                    return current with { TriggerBounds = bounds == current.DefaultTriggerBounds ? null : bounds };
+                },
+                typing: edit != null
+            );
         }
     }
 

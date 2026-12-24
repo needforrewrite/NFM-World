@@ -1,3 +1,4 @@
+using System.Reflection;
 using NFMWorldLibrary.Radpack;
 
 namespace NFMWorldLibrary.Multiplayer;
@@ -23,7 +24,11 @@ public static class MultiplayerContentPolicy
     // world/elo/football id names nothing a client can load.
     private static readonly string[] StockCarPrefixes = ["nfmm/"];
 
-    private static readonly string[] RejectedStagePrefixes = ["user/"];
+    /// <summary>
+    /// The stage ids compiled from the shipped data/stages files. A local custom stage under any
+    /// other path is not a stock stage and cannot be raced online without being published.
+    /// </summary>
+    private static readonly HashSet<string> StockStages = LoadStockStages();
 
     public static bool IsCanonicalArchiveId(string? id)
         => id is not null && RadpackReader.IsArchiveId(id);
@@ -37,28 +42,69 @@ public static class MultiplayerContentPolicy
     public static bool IsStockStage(string? id)
         => id is not null
            && IsSafeId(id)
-           && !RejectedStagePrefixes.Any(prefix => id.StartsWith(prefix, StringComparison.Ordinal));
+           && StockStages.Contains(id);
+
+    private static HashSet<string> LoadStockStages()
+    {
+        var files = typeof(MultiplayerContentPolicy).Assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(attribute => attribute.Key == "NfmwTimeTrialStages")?.Value;
+
+        var stages = new HashSet<string>(StringComparer.Ordinal);
+
+        if (string.IsNullOrEmpty(files))
+            return stages;
+
+        const string prefix = "data/stages/";
+
+        foreach (var entry in files.Split('|', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var path = entry.Replace('\\', '/');
+
+            if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var id = path[prefix.Length..];
+            var extension = id.LastIndexOf('.');
+
+            if (extension > 0)
+                id = id[..extension];
+
+            if (id.Length > 0)
+                stages.Add(id);
+        }
+
+        return stages;
+    }
 
     public static bool IsAcceptedCar(string? id) => IsCanonicalArchiveId(id) || IsStockCar(id);
 
     public static bool IsAcceptedStage(string? id) => IsCanonicalArchiveId(id) || IsStockStage(id);
 
-    public static bool IsAcceptedGamemode(string? id) => id is not null && Gamemodes.Contains(id, StringComparer.Ordinal);
+    public static bool IsAcceptedGamemode(string? id) => IsCanonicalArchiveId(id)
+                                                         || id is not null
+                                                         && Gamemodes.Contains(
+                                                             id,
+                                                             StringComparer.Ordinal
+                                                         );
 
     /// <summary>Keeps a usable car when a client sends one that cannot be raced.</summary>
     public static string CoerceCar(string? id) => IsAcceptedCar(id) ? Normalize(id!) : DefaultCar;
 
     /// <summary>
     /// The canonical archive assets every participant has to hold before the race can load: the
-    /// stage and each distinct car. Shipped ids need no preparation; they are already on disk.
+    /// stage, the gamemode and each distinct car. Shipped ids need no preparation; they are already on disk.
     /// </summary>
     public static PreparedContent[] RequiredArchiveContent(MatchGameplayInfo info)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var required = new List<PreparedContent>(info.Players.Count + 1);
+        var required = new List<PreparedContent>(info.Players.Count + 2);
 
         if (IsCanonicalArchiveId(info.StageName) && seen.Add(info.StageName))
             required.Add(new PreparedContent { Id = info.StageName, Kind = (byte)AssetKind.Stage });
+
+        if (IsCanonicalArchiveId(info.Gamemode) && seen.Add(info.Gamemode))
+            required.Add(new PreparedContent { Id = info.Gamemode, Kind = (byte)AssetKind.Gamemode });
 
         foreach (var player in info.Players.Values)
         {

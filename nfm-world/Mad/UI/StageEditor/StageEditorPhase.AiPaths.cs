@@ -75,20 +75,23 @@ public partial class StageEditorPhase
     );
 
     private static bool CanEditAiTag(StagePieceInstance piece)
-        => piece.PiecePlacement.Type == PiecePlacementType.FixHoop
-           || (piece.PiecePlacement.Type == PiecePlacementType.CollisionObject
-               && piece.Rotation.Xy.Degrees == 0
-               && piece.Rotation.Zy.Degrees == 0);
+        => piece.PiecePlacement.Type is PiecePlacementType.FixHoop or PiecePlacementType.CollisionObject;
 
     private void UpdateInspectedAiTag(StagePieceInstance piece, PiecePlacement placement)
     {
-        if (ActiveTab is not { } tab || !ReferenceEquals(SelectedPiece(), piece) || piece.PiecePlacement == placement)
-            return;
+        EditPieceProperties(
+            piece,
+            current =>
+            {
+                if (current.Type != placement.Type)
+                    return current;
+                if (current.Type == PiecePlacementType.FixHoop)
+                    return current with { IsSpecial = placement.IsSpecial };
 
-        PushUndoSnapshot();
-        piece.PiecePlacement = placement;
-        tab.HasUnsavedChanges = true;
-        Touch();
+                return current.NodeKind == placement.NodeKind ? current
+                : current with { NodeKind = placement.NodeKind, LegacyModel = false };
+            }
+        );
     }
 
     private static Node AiPathLegend() => Sx.View(

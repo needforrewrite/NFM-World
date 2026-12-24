@@ -1,0 +1,12 @@
+{
+  "width": 1280,
+  "height": 720,
+  "scale": 1,
+  "output": "../../.git/sx-garage-achievements-captures",
+  "view": "garage-achievements",
+  "steps": [
+    { "action": "frames", "value": 20, "capture": "achievements" },
+    { "action": "assert-visible", "target": "Garage new Achievement 9" },
+    { "action": "assert-count", "prefix": "Garage inventory tab", "count": 0 }
+  ]
+}

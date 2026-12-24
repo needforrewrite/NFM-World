@@ -25,14 +25,16 @@ public sealed class ReplayViewerPhase : BaseStageRenderingPhase
     private readonly RaceCameraDirector _cameraDirector = new();
     private readonly int _totalFrames;
     private readonly BackendCar? _car;
+    private readonly Action _back;
 
     private int _frame;
     private bool _playing;
     private double _speed = 1;
     private double _accumulator;
 
-    public ReplayViewerPhase(SavedTimeTrial replay) : base()
+    public ReplayViewerPhase(SavedTimeTrial replay, Action? onBack = null) : base()
     {
+        _back = onBack ?? GameSparker.PopPhase;
         _replay = replay;
         _totalFrames = replay.DemoData.Ticks.Count;
         _state.TotalFrames.Value = _totalFrames;
@@ -41,16 +43,28 @@ public sealed class ReplayViewerPhase : BaseStageRenderingPhase
 
         StageName = replay.StageName;
 
-        var rad = replay.CarData ?? BackendGameSparker.GetCar(replay.CarName).Rad;
-
-        if (rad is null)
+        try
         {
-            SetMissing("This recording needs a car that is not installed.");
+            var rad = replay.CarData ?? BackendGameSparker.GetCar(replay.CarName).Rad;
+
+            if (rad is null)
+            {
+                SetMissing("This recording needs a car that is not installed.");
+
+                return;
+            }
+
+            _car = new BackendCar(NFMWorldLibrary.Util.CarSkins.Dress(rad, replay.Cosmetics), 0, 0, 0, true);
+            if (replay.Cosmetics is { } cosmetics)
+                _car.Cosmetics = cosmetics;
+        }
+        catch (Exception ex)
+        {
+            SetMissing($"This recording's car could not be loaded: {ex.Message}");
 
             return;
         }
 
-        _car = new BackendCar(rad, 0, 0, 0, true);
         CarsInRace.Add(_car);
 
         try
@@ -116,7 +130,7 @@ public sealed class ReplayViewerPhase : BaseStageRenderingPhase
             Seek: Seek,
             SetSpeed: SetSpeed,
             CycleCamera: () => _cameraDirector.CycleViewMode(),
-            Back: GameSparker.PopPhase
+            Back: _back
         )
     );
 
@@ -294,7 +308,7 @@ public sealed class ReplayViewerPhase : BaseStageRenderingPhase
 
                 break;
             case Key.Escape:
-                GameSparker.PopPhase();
+                _back();
 
                 break;
         }

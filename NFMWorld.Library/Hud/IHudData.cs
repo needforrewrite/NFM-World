@@ -8,6 +8,9 @@ public interface IHudData
     int SpeedKmh { get; }
     float PowerFraction { get; }
     float DamageFraction { get; }
+
+    /// <summary>Progress towards drowning while submerged, 0 normal to 1 about to drown.</summary>
+    float WaterDamageFraction => 0;
     int Lap { get; }
     int TotalLaps { get; }
     int LapTimeMs { get; }
@@ -126,7 +129,12 @@ public readonly record struct HudRacer(
     bool IsClient,
     bool Wasted,
     int LockSlot = 0,
-    int Frags = -1
+    int Frags = -1,
+    Guid PlayerId = default,
+    int AccountId = 0,
+    bool Speaking = false,
+    bool VoiceMutedByMe = false,
+    bool ServerMuted = false
 );
 
 /// <param name="Heading">World yaw in radians, the same angle <see cref="IHudData.ClientHeading"/> uses.</param>

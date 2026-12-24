@@ -244,11 +244,23 @@ public sealed partial class NavigationDriver
     [PluginVisible]
     public bool FlyingValidatedJump => _jumpActive && _jumpValidated;
 
+    /// <summary>Whether the last decision steered along a route, and so <see cref="AimOffset"/> holds.</summary>
+    [PluginVisible]
+    public bool HasAim { get; private set; }
+
+    /// <summary>Degrees the route's aim point lies off the nose; positive is a turn to the left key.</summary>
+    [PluginVisible]
+    public double AimOffset { get; private set; }
+
+    private NavigationRampStyle _rampStyle;
+
     [PluginVisible]
     public NavigationDecision Step(IReadOnlyList<ClientSidePlayer> players, NavigationIntent intent)
     {
         var car = _player.Car;
         _tick++;
+        HasAim = false;
+        _rampStyle = intent.Ramps;
         for (var i = 0; i < players.Count; i++)
             if (ReferenceEquals(players[i], _player))
                 _slot = i;
@@ -1657,7 +1669,7 @@ public sealed partial class NavigationDriver
         gx /= length;
         gz /= length;
 
-        var nearest = Math.Min(length, Math.Max(look * 4, 6000));
+        var nearest = Math.Min(length, Math.Max(look * 4, _rampStyle == NavigationRampStyle.Approach ? 10000 : 6000));
         var selected = false;
 
         foreach (var ramp in ramps)
@@ -1678,7 +1690,11 @@ public sealed partial class NavigationDriver
                 continue;
             var risesToGate = _goalY < World.Ground - 100 && ramp.Point.Y <= _goalY + 100;
 
+            if (!risesToGate && _rampStyle == NavigationRampStyle.Avoid)
+                continue;
+
             if (!risesToGate
+                && _rampStyle < NavigationRampStyle.Take
                 && piece.Kind != AiNodeKind.Ramp
                 && (car.CarPhysics.Power >= 75
                     || DistXZ(ramp.Lip.X, ramp.Lip.Z, ramp.Point.X, ramp.Point.Z) < 2500))
@@ -3066,6 +3082,8 @@ public sealed partial class NavigationDriver
         );
     }
 
+    private double _leadScale = 1;
+
     private bool ChooseGoal(IReadOnlyList<ClientSidePlayer> players, NavigationIntent intent, BackendCar car)
     {
         GoalKind kind;
@@ -3075,6 +3093,7 @@ public sealed partial class NavigationDriver
         var closingWalls = _stage.Walls.Closing;
         var wasting = intent.Wasting || closingWalls;
         var attackSlot = intent.AttackSlot;
+        _leadScale = intent.LeadScale;
 
         if (closingWalls && attackSlot < 0)
         {
@@ -3179,6 +3198,17 @@ public sealed partial class NavigationDriver
                 return SetGoal(kind, index, gx, gz, gy, car, target);
             }
         }
+
+        if (intent.DestinationId != 0)
+            return SetGoal(
+                GoalKind.Point,
+                -100 - intent.DestinationId,
+                intent.DestinationX,
+                intent.DestinationZ,
+                World.Ground,
+                car,
+                "destination"
+            );
 
         if (wasting && intent.Patrol && attackSlot < 0 && intent.SeekPower && _tick >= _powerSeekBlockedUntil)
         {
@@ -4433,7 +4463,7 @@ public sealed partial class NavigationDriver
         var ourStep = Math.Max(TopSpeed(car) * Math.Max(prof.DispPerStat, 0.001), 1.0);
         var dist = DistXZ(car.Position.X, car.Position.Z, tc.Position.X, tc.Position.Z);
         // Classic lead: aim ahead along the target's travel for the time it takes to halve the gap.
-        var leadTicks = Math.Clamp(dist * 0.5 / ourStep, 6.0, 45.0);
+        var leadTicks = Math.Clamp(dist * 0.5 / ourStep, 6.0, 45.0) * _leadScale;
         var leadMax = dist * 0.5;
         var close = Math.Clamp(dist / 2500.0, 0.0, 1.0);
         var lx = _targetVelX * leadTicks * close;
@@ -6427,7 +6457,9 @@ public sealed partial class NavigationDriver
                        && !intent.Wasting
                        && fix64.Abs(_goalY - World.Ground) <= 100;
         var canRunWide = baseWide
+                         && intent.Road != NavigationRoadStyle.Follow
                          && (mad.Power >= 75
+                             || intent.Road == NavigationRoadStyle.Cut
                              || LapHasAircheck && car.Stats.Airs < (fix64)0.5
                              || car.Stats.Grip < (fix64)19
                              || !LapHasAircheck
@@ -6886,6 +6918,8 @@ public sealed partial class NavigationDriver
             SteerPastWall(car, ref tx, ref tz);
 
         var off = AngleDiff(HeadingDeg(car), AimDegTo(car, tx, tz));
+        AimOffset = off;
+        HasAim = true;
         var deadL = _jumpActive && _jumpAirborne ? 1 : 2;
         var maxWheelR = Math.Max(1.0, (double)car.Stats.TurnRadius);
         var wantWheelR = Math.Abs(off) <= deadL ? 0.0 : Math.Clamp(off * 1.1, -maxWheelR, maxWheelR);

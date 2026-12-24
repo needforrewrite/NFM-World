@@ -7,6 +7,37 @@ namespace NFMWorld.Library.Test;
 public class HsbColorStateTests
 {
     [TestMethod]
+    public void ColorHistoryCapturesOncePerDragAndPerKeyboardChange()
+    {
+        Color3 current = new(31, 74, 130);
+        var history = new Stack<Color3>();
+        var edit = new HsbColorEdit(() => history.Push(current));
+
+        void Change(Color3 next)
+        {
+            if (edit.BeginChange(current, next))
+                current = next;
+        }
+
+        edit.InteractionChanged(true);
+        Change(current);
+        Assert.AreEqual(0, history.Count);
+        Change(new(70, 50, 20));
+        Change(new(130, 92, 31));
+        edit.InteractionChanged(false);
+        edit.InteractionChanged(true);
+        Change(new(90, 60, 10));
+        edit.InteractionChanged(false);
+        Change(new(91, 60, 10));
+        Change(new(92, 60, 10));
+        Assert.AreEqual(4, history.Count);
+        Assert.AreEqual(new Color3(91, 60, 10), history.Pop());
+        Assert.AreEqual(new Color3(90, 60, 10), history.Pop());
+        Assert.AreEqual(new Color3(130, 92, 31), history.Pop());
+        Assert.AreEqual(new Color3(31, 74, 130), history.Pop());
+    }
+
+    [TestMethod]
     public void SaturationZero_PreservesHueForTheNextEdit()
     {
         var state = new HsbColorState(new Color3(255, 0, 0));

@@ -13,6 +13,7 @@ using NFMWorldLibrary.Gamemodes.RaceHost;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
+using NFMWorldLibrary.Util;
 using NFMWorld.Sentry;
 using NFMWorld.UI.Routes;
 
@@ -88,11 +89,12 @@ public class ModelEditorTab
     public int ReferenceCarIndex { get; set; } = 0;
     public float ReferenceOpacity { get; set; } = 0.5f;
 
-    // Model type (car or stage scenery)
+    // Model type (car, stage scenery or standalone wheel)
     public enum ModelTypeEnum
     {
         Car,
-        Stage
+        Stage,
+        Wheel
     }
 
     public ModelTypeEnum ModelType { get; set; } = ModelTypeEnum.Car;
@@ -202,7 +204,7 @@ public class ModelEditorPhase : BasePhase
         const string userModelsPath = "./data/models/user";
         var modelList = new List<string>();
 
-        foreach (var category in new[] { "cars", "stage" })
+        foreach (var category in new[] { "cars", "stage", "wheels" })
         {
             var categoryPath = Path.Combine(userModelsPath, category);
 
@@ -457,6 +459,7 @@ public class ModelEditorPhase : BasePhase
 
         return relative.StartsWith("cars/", StringComparison.OrdinalIgnoreCase)
                || relative.StartsWith("stage/", StringComparison.OrdinalIgnoreCase)
+               || relative.StartsWith("wheels/", StringComparison.OrdinalIgnoreCase)
             ? fullPath
             : null;
     }
@@ -617,7 +620,7 @@ public class ModelEditorPhase : BasePhase
 
     internal string? CreateNewModel(
         string name,
-        bool isCar,
+        ModelEditorTab.ModelTypeEnum type,
         bool importReference,
         int selectedReferenceModel,
         bool openInNewTab
@@ -626,7 +629,7 @@ public class ModelEditorPhase : BasePhase
         if (string.IsNullOrWhiteSpace(name))
             return "Enter a model name.";
 
-        var category = isCar ? "cars" : "stage";
+        var category = CategoryFor(type);
         var userPath = $"./data/models/user/{category}";
         Directory.CreateDirectory(userPath);
 
@@ -637,10 +640,12 @@ public class ModelEditorPhase : BasePhase
 
         string radContent;
 
-        if (importReference && selectedReferenceModel >= 0)
+        if (importReference && selectedReferenceModel >= 0 && type != ModelEditorTab.ModelTypeEnum.Wheel)
         {
             // Built-in models come from mounted game data, not the process working directory.
-            var refModels = isCar ? BackendGameSparker.CarRads : BackendGameSparker.StageRads;
+            var refModels = type == ModelEditorTab.ModelTypeEnum.Car
+                ? BackendGameSparker.CarRads
+                : BackendGameSparker.StageRads;
 
             if (selectedReferenceModel >= refModels.Length)
                 return "Select a reference model.";
@@ -654,7 +659,7 @@ public class ModelEditorPhase : BasePhase
         }
         else
         {
-            radContent = CreateEmptyRadFile();
+            radContent = type == ModelEditorTab.ModelTypeEnum.Wheel ? CreateWheelTemplate() : CreateEmptyRadFile();
         }
 
         WriteModelText(filePath, radContent);
@@ -670,12 +675,16 @@ public class ModelEditorPhase : BasePhase
 
     internal Task ImportOwnedModelAsync(OwnedAsset asset, byte[] bytes, string name, Func<bool> isCurrent)
     {
-        bool isCar = asset.Type == "Car";
-        var type = isCar ? RadpackType.Car : RadpackType.TrackPiece;
+        var (modelType, radpackType) = asset.Type switch
+        {
+            "Car" => (ModelEditorTab.ModelTypeEnum.Car, RadpackType.Car),
+            "Wheel" => (ModelEditorTab.ModelTypeEnum.Wheel, RadpackType.Wheel),
+            _ => (ModelEditorTab.ModelTypeEnum.Stage, RadpackType.TrackPiece)
+        };
 
         return ImportModelAsync(
             name,
-            isCar,
+            modelType,
             openInNewTab: true,
             () =>
             {
@@ -684,11 +693,11 @@ public class ModelEditorPhase : BasePhase
                         ((RadpackRad3d)RadpackReader.Read(
                             bytes,
                             asset.Name,
-                            type,
+                            radpackType,
                             RadpackLimits.MaxCompressedBytes,
                             RadpackLimits.MaxDecompressedBytes
                         )).Rad,
-                        isCar
+                        modelType == ModelEditorTab.ModelTypeEnum.Car
                     );
 
                 using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
@@ -699,10 +708,16 @@ public class ModelEditorPhase : BasePhase
         );
     }
 
-    internal Task ImportModelFileAsync(string sourcePath, string name, bool isCar, bool openInNewTab, Func<bool> isCurrent)
+    internal Task ImportModelFileAsync(
+        string sourcePath,
+        string name,
+        ModelEditorTab.ModelTypeEnum type,
+        bool openInNewTab,
+        Func<bool> isCurrent
+    )
         => ImportModelAsync(
             name,
-            isCar,
+            type,
             openInNewTab,
             () =>
             {
@@ -721,13 +736,13 @@ public class ModelEditorPhase : BasePhase
 
     private async Task ImportModelAsync(
         string name,
-        bool isCar,
+        ModelEditorTab.ModelTypeEnum type,
         bool openInNewTab,
         Func<string> readSource,
         Func<bool> isCurrent
     )
     {
-        var category = isCar ? "cars" : "stage";
+        var category = CategoryFor(type);
         var path = $"./data/models/user/{category}/{name}.rad";
 
         if (File.Exists(path))
@@ -740,7 +755,7 @@ public class ModelEditorPhase : BasePhase
                 var text = readSource();
                 var model = ParseEditedModel(text, ModelTypeForPath(path), path, out var convertedLegacyStats);
 
-                if (isCar && convertedLegacyStats)
+                if (type == ModelEditorTab.ModelTypeEnum.Car && convertedLegacyStats)
                 {
                     model.Stats = model.Stats with { HasMaxmag = true };
                     var definitions = RadModelSource.WriteStats(model.Stats, isCar: true)
@@ -792,6 +807,107 @@ public class ModelEditorPhase : BasePhase
         return @"// Created with NFM World Model Editor
 
 ";
+    }
+
+    /// <summary>A tyre and rim around the origin, axle along X, outer face towards +X.</summary>
+    private static string CreateWheelTemplate()
+    {
+        const int segments = 12;
+        const int halfWidth = 9;
+        const int tyreRadius = 21;
+        const int rimRadius = 14;
+
+        var text = new StringBuilder(
+            "// Wheel: axle along X, centred at the origin, outer face towards +X.\n"
+            + "// Add 1stColor(140,140,140) here to paint the rim with the car's first colour.\n\n"
+        );
+
+        for (var i = 0; i < segments; i++)
+        {
+            Polygon(
+                45,
+                [Point(halfWidth, tyreRadius, i), Point(halfWidth, tyreRadius, i + 1),
+                    Point(-halfWidth, tyreRadius, i + 1), Point(-halfWidth, tyreRadius, i)]
+            );
+
+            foreach (var x in (ReadOnlySpan<int>)[halfWidth, -halfWidth])
+                Polygon(
+                    45,
+                    [Point(x, rimRadius, i), Point(x, tyreRadius, i),
+                        Point(x, tyreRadius, i + 1), Point(x, rimRadius, i + 1)]
+                );
+        }
+
+        Polygon(140, Enumerable.Range(0, segments).Select(i => Point(halfWidth, rimRadius, i)));
+        Polygon(60, Enumerable.Range(0, segments).Select(i => Point(-halfWidth, rimRadius, i)));
+
+        return text.ToString();
+
+        static string Point(int x, int radius, int step)
+        {
+            var (sin, cos) = MathF.SinCos(MathF.Tau * step / segments);
+
+            return FormattableString.Invariant($"p({x},{(int)MathF.Round(radius * sin)},{(int)MathF.Round(radius * cos)})");
+        }
+
+        void Polygon(int shade, IEnumerable<string> points)
+        {
+            text.Append("<p>\n").Append(FormattableString.Invariant($"c({shade},{shade},{shade})\n"));
+            foreach (var point in points)
+                text.Append(point).Append('\n');
+            text.Append("</p>\n\n");
+        }
+    }
+
+    /// <summary>
+    /// The art of one of a car's wheels as a standalone model: body polygons centred on the origin,
+    /// outer face towards +X.
+    /// </summary>
+    internal static Rad3d ExtractWheel(Rad3d car, int index, string name)
+    {
+        var wheel = car.Wheels[index];
+        var source = wheel.Polys is { Length: > 0 } custom
+            ? custom
+            : new WheelMeshBuilder(wheel with { Polys = null }, car.Rims).BuildModel().Polys;
+
+        var min = new Vector3(float.MaxValue);
+        var max = new Vector3(float.MinValue);
+
+        foreach (var poly in source)
+
+        foreach (var point in poly.Points)
+        {
+            min = Vector3.Min(min, point);
+            max = Vector3.Max(max, point);
+        }
+
+        var centre = (min + max) / 2f;
+        var mirrored = wheel.Position.X < 0;
+        var polys = source.Select(poly =>
+            {
+                var points = poly.Points.Select(point =>
+                    {
+                        var local = point - centre;
+                        if (mirrored)
+                            local.X = -local.X;
+
+                        return local;
+                    }
+                ).ToArray();
+                var triangles = poly.Triangles.ToArray();
+
+                if (mirrored)
+                {
+                    for (var i = 0; i + 2 < triangles.Length; i += 3)
+                        (triangles[i + 1], triangles[i + 2]) = (triangles[i + 2], triangles[i + 1]);
+                }
+
+                // Wheel palette slots mean nothing on a body polygon.
+                return poly.WithPoints(points, [.. triangles]) with { ColNum = null };
+            }
+        ).ToArray();
+
+        return new Rad3d(polys, false, name);
     }
 
     private int _modelLoadGeneration;
@@ -1350,9 +1466,9 @@ public class ModelEditorPhase : BasePhase
         var parts = trimmedLine[prefix.Length..close].Split(',');
 
         if (parts.Length != 3
-            || !short.TryParse(parts[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var r)
-            || !short.TryParse(parts[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var g)
-            || !short.TryParse(parts[2].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var b))
+            || !BracketParser.TryParseColorChannel(parts[0], out var r)
+            || !BracketParser.TryParseColorChannel(parts[1], out var g)
+            || !BracketParser.TryParseColorChannel(parts[2], out var b))
             return false;
 
         color = new Color3(r, g, b);
@@ -1857,9 +1973,9 @@ public class ModelEditorPhase : BasePhase
             return new RimsSpec(120, 120, 120, 20, 30);
 
         var line = lines[index].Trim();
-        var shiny = TryParseIntCall(line, "rims(", 6, out var withShiny) && withShiny[5] != 0;
+        var shiny = TryParseIntCall(line, "rims(", 6, out var withShiny, hasRgb: true) && withShiny[5] != 0;
 
-        return TryParseIntCall(line, "rims(", 5, out var values)
+        return TryParseIntCall(line, "rims(", 5, out var values, hasRgb: true)
             ? new RimsSpec(values[0], values[1], values[2], values[3], values[4], shiny)
             : new RimsSpec(120, 120, 120, 20, 30);
     }
@@ -2154,14 +2270,15 @@ public class ModelEditorPhase : BasePhase
         var lines = tab.TextContent.Split('\n');
         var index = FindRimsLine(lines, wheelIndex, out var firstWheel);
 
-        if (index >= 0 && TryParseIntCall(lines[index].Trim(), "rims(", 5, out var selected))
+        if (index >= 0 && TryParseIntCall(lines[index].Trim(), "rims(", 5, out var selected, hasRgb: true))
         {
             for (var i = 0; i < lines.Length; i++)
             {
                 var line = lines[i];
                 var trimmed = line.TrimStart();
 
-                if (!TryParseIntCall(trimmed, "rims(", 5, out var current) || !current.SequenceEqual(selected))
+                if (!TryParseIntCall(trimmed, "rims(", 5, out var current, hasRgb: true)
+                    || !current.SequenceEqual(selected))
                     continue;
 
                 var suffix = trimmed[(trimmed.IndexOf(')') + 1)..];
@@ -2266,9 +2383,23 @@ public class ModelEditorPhase : BasePhase
         => string.Equals(DirectiveKey(raw), directive, StringComparison.Ordinal);
 
     private static ModelEditorTab.ModelTypeEnum ModelTypeForPath(string filePath)
-        => Path.GetRelativePath("./data/models/user", filePath).Replace('\\', '/')
-            .StartsWith("stage/", StringComparison.OrdinalIgnoreCase)
-            ? ModelEditorTab.ModelTypeEnum.Stage : ModelEditorTab.ModelTypeEnum.Car;
+    {
+        var relative = Path.GetRelativePath("./data/models/user", filePath).Replace('\\', '/');
+
+        if (relative.StartsWith("stage/", StringComparison.OrdinalIgnoreCase))
+            return ModelEditorTab.ModelTypeEnum.Stage;
+
+        return relative.StartsWith("wheels/", StringComparison.OrdinalIgnoreCase)
+            ? ModelEditorTab.ModelTypeEnum.Wheel
+            : ModelEditorTab.ModelTypeEnum.Car;
+    }
+
+    private static string CategoryFor(ModelEditorTab.ModelTypeEnum type) => type switch
+    {
+        ModelEditorTab.ModelTypeEnum.Stage => "stage",
+        ModelEditorTab.ModelTypeEnum.Wheel => "wheels",
+        _ => "cars"
+    };
 
     private static bool HasFlipy(string text)
     {
@@ -2315,7 +2446,7 @@ public class ModelEditorPhase : BasePhase
 
     private static bool IsBlankLine(string raw) => string.IsNullOrWhiteSpace(raw);
 
-    private static bool TryParseIntCall(string trimmedLine, string prefix, int count, out int[] values)
+    private static bool TryParseIntCall(string trimmedLine, string prefix, int count, out int[] values, bool hasRgb = false)
     {
         values = [];
 
@@ -2336,7 +2467,14 @@ public class ModelEditorPhase : BasePhase
 
         for (var i = 0; i < count; i++)
         {
-            if (!int.TryParse(
+            if (hasRgb && i < 3)
+            {
+                if (!BracketParser.TryParseColorChannel(parts[i], out var channel))
+                    return false;
+
+                values[i] = channel;
+            }
+            else if (!int.TryParse(
                 parts[i].Trim(),
                 NumberStyles.Integer,
                 CultureInfo.InvariantCulture,

@@ -6,6 +6,7 @@ using NFMWorld.Reactor.Sx;
 using NFMWorld.UI;
 using NFMWorld.UI.Components;
 using NFMWorld.UI.Routes;
+using NFMWorldLibrary.Plugins;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Radpack;
@@ -25,6 +26,7 @@ public class StageSelectPhase : StageSelectionPhase
     public event EventHandler<FreePlayRequest>? FreePlayRequested;
 
     private readonly FreePlaySetupState? _freePlaySetup;
+    private readonly ContentPicker _gamemodePicker = new();
     private readonly string[] _allStages;
     private readonly IReadOnlyDictionary<string, string> _stageNames;
     private readonly StageSelectState _state = new();
@@ -35,7 +37,7 @@ public class StageSelectPhase : StageSelectionPhase
     private CancellationTokenSource? _onlineCancellation;
     private int _onlineGeneration;
 
-    public StageSelectPhase(bool freePlay = false) : base()
+    public StageSelectPhase(bool freePlay = false, Action? back = null) : base()
     {
         if (freePlay)
         {
@@ -48,7 +50,7 @@ public class StageSelectPhase : StageSelectionPhase
             StageSelected: SelectStage,
             SearchChanged: OnSearchChanged,
             Confirm: Confirm,
-            Back: GameSparker.ReturnToMainMenu,
+            Back: back ?? GameSparker.ReturnToMainMenu,
             SourceSelected: SetOnlineSource,
             OnlineSearch: query => _ = LoadSavedStagesAsync(query),
             BrowseArchive: () => ArchiveBrowser.Open(
@@ -100,7 +102,8 @@ public class StageSelectPhase : StageSelectionPhase
             children:
             [
                 preview,
-                FreePlaySetupView.Build(_freePlaySetup, StartFreePlay, CloseFreePlaySetup)
+                FreePlaySetupView.Build(_freePlaySetup, StartFreePlay, CloseFreePlaySetup, BrowseGamemodes),
+                _gamemodePicker.Build()
             ]
         );
     }
@@ -346,8 +349,19 @@ public class StageSelectPhase : StageSelectionPhase
         StageSelected?.Invoke(this, selected);
     }
 
+    private void BrowseGamemodes()
+        => _gamemodePicker.Open(
+            AssetKind.Gamemode,
+            (id, _) => _freePlaySetup?.SelectGamemode(id),
+            archive: true,
+            refuse: GamemodeCatalog.SingleplayerRefusal
+        );
+
     private void StartFreePlay()
     {
+        if (_gamemodePicker.IsOpen)
+            return;
+
         if (_freePlaySetup is not { Visible.Value: true } setup)
             return;
 
@@ -362,6 +376,7 @@ public class StageSelectPhase : StageSelectionPhase
 
     private void CloseFreePlaySetup()
     {
+        _gamemodePicker.Close();
         _freePlaySetup?.Close();
         FocusManager.ClearFocus();
     }
@@ -425,7 +440,9 @@ public class StageSelectPhase : StageSelectionPhase
 
         if (_freePlaySetup is { Visible.Value: true })
         {
-            if (key == Key.Escape)
+            if (key == Key.Escape && _gamemodePicker.IsOpen)
+                _gamemodePicker.Close();
+            else if (key == Key.Escape)
                 CloseFreePlaySetup();
             else if (key == Key.Enter
                      && FocusManager.FocusedNode is not TextInput and not TextArea

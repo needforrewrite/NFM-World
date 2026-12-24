@@ -17,6 +17,12 @@ soundtrack(nfm2,stage12.radq)
 soundtrackfreqmul(1.01)
 soundtrackremaster(nfm2,stage12remastered.opus)
 
+campspot(masheen,0,-3500,19000,-3500,39000,10954)
+campspot(masheen,7,-44800,40320,-44800,34720,17320)
+campspot(masheen,10,0,48739,0,38589,30000)
+campspot(masheen,14,-3500,19000,-14700,39000,21213)
+campspot(masheen,18,-48300,-4550,-48300,5600,30000)
+
 set(47,0,0,0)p
 set(10,0,5600,0)p
 set(10,0,11200,180)p

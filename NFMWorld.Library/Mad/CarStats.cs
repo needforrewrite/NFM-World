@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using TightPack;
 using NFMWorld.PluginSystem;
+using NFMWorldLibrary.Anticheat;
 using NFMWorld.Sentry;
 
 namespace NFMWorldLibrary;
@@ -12,75 +13,196 @@ namespace NFMWorldLibrary;
 [PluginVisible]
 public partial record struct CarStats
 {
+    private readonly MaskedInt _switsX, _switsY, _switsZ;
+    private readonly MaskedFixed _acelfX, _acelfY, _acelfZ;
+    private readonly MaskedInt _handb;
+    private readonly MaskedFixed _airs;
+    private readonly MaskedInt _airc;
+    private readonly MaskedInt _deprecatedTurn;
+    private readonly MaskedFixed _grip;
+    private readonly MaskedFixed _bounce;
+    private readonly MaskedFixed _simag;
+    private readonly MaskedFixed _moment;
+    private readonly MaskedFixed _comprad;
+    private readonly MaskedFixed _push;
+    private readonly MaskedFixed _revpush;
+    private readonly MaskedInt _lift;
+    private readonly MaskedInt _revlift;
+    private readonly MaskedInt _powerloss;
+    private readonly MaskedInt _flipy;
+    private readonly MaskedInt _msquash;
+    private readonly MaskedInt _clrad;
+    private readonly MaskedFixed _dammult;
+    private readonly MaskedInt _maxmag;
+    private readonly MaskedFixed _dishandle;
+    private readonly MaskedFixed _outdam;
+    private MaskedInt _turnRadius;
+    private MaskedFixed? _roadGrip;
+    private MaskedFixed? _offRoadGrip;
+    private MaskedFixed? _offTrackGrip;
+    private readonly MaskedFixed _turn;
+
     [JsonPropertyName("swits"), PluginVisible, TightPackOrder(0), AffectsGameplay]
-    public Int3 Swits { get; init; }
+    public Int3 Swits
+    {
+        get => new(_switsX, _switsY, _switsZ);
+        init => (_switsX, _switsY, _switsZ) = (value.X, value.Y, value.Z);
+    }
 
     [JsonPropertyName("acelf"), PluginVisible, TightPackOrder(1), AffectsGameplay]
-    public f64Vector3 Acelf { get; init; }
+    public f64Vector3 Acelf
+    {
+        get => new(_acelfX, _acelfY, _acelfZ);
+        init => (_acelfX, _acelfY, _acelfZ) = (value.X, value.Y, value.Z);
+    }
 
     [JsonPropertyName("handb"), PluginVisible, TightPackOrder(2), AffectsGameplay]
-    public int Handb { get; init; }
+    public int Handb
+    {
+        get => _handb;
+        init => _handb = value;
+    }
 
     [JsonPropertyName("airs"), PluginVisible, TightPackOrder(3), AffectsGameplay]
-    public fix64 Airs { get; init; }
+    public fix64 Airs
+    {
+        get => _airs;
+        init => _airs = value;
+    }
 
     [JsonPropertyName("airc"), PluginVisible, TightPackOrder(4), AffectsGameplay]
-    public int Airc { get; init; }
+    public int Airc
+    {
+        get => _airc;
+        init => _airc = value;
+    }
 
     // ReSharper disable once InconsistentNaming
     [JsonIgnore, TightPackOrder(5), AffectsGameplay]
-    public int _deprecated_Turn { get; init; }
+    public int _deprecated_Turn
+    {
+        get => _deprecatedTurn;
+        init => _deprecatedTurn = value;
+    }
 
     [JsonPropertyName("grip"), PluginVisible, TightPackOrder(6), AffectsGameplay]
-    public fix64 Grip { get; init; }
+    public fix64 Grip
+    {
+        get => _grip;
+        init => _grip = value;
+    }
 
     [JsonPropertyName("bounce"), PluginVisible, TightPackOrder(7), AffectsGameplay]
-    public fix64 Bounce { get; init; }
+    public fix64 Bounce
+    {
+        get => _bounce;
+        init => _bounce = value;
+    }
 
     [JsonPropertyName("simag"), PluginVisible, TightPackOrder(8), AffectsGameplay]
-    public fix64 Simag { get; init; }
+    public fix64 Simag
+    {
+        get => _simag;
+        init => _simag = value;
+    }
 
     [JsonPropertyName("moment"), PluginVisible, TightPackOrder(9), AffectsGameplay]
-    public fix64 Moment { get; init; }
+    public fix64 Moment
+    {
+        get => _moment;
+        init => _moment = value;
+    }
 
     [JsonPropertyName("comprad"), PluginVisible, TightPackOrder(10), AffectsGameplay]
-    public fix64 Comprad { get; init; }
+    public fix64 Comprad
+    {
+        get => _comprad;
+        init => _comprad = value;
+    }
 
     [JsonPropertyName("push"), PluginVisible, TightPackOrder(11), AffectsGameplay]
-    public fix64 Push { get; init; }
+    public fix64 Push
+    {
+        get => _push;
+        init => _push = value;
+    }
 
     [JsonPropertyName("revpush"), PluginVisible, TightPackOrder(12), AffectsGameplay]
-    public fix64 Revpush { get; init; }
+    public fix64 Revpush
+    {
+        get => _revpush;
+        init => _revpush = value;
+    }
 
     [JsonPropertyName("lift"), PluginVisible, TightPackOrder(13), AffectsGameplay]
-    public int Lift { get; init; }
+    public int Lift
+    {
+        get => _lift;
+        init => _lift = value;
+    }
 
     [JsonPropertyName("revlift"), PluginVisible, TightPackOrder(14), AffectsGameplay]
-    public int Revlift { get; init; }
+    public int Revlift
+    {
+        get => _revlift;
+        init => _revlift = value;
+    }
 
     [JsonPropertyName("powerloss"), PluginVisible, TightPackOrder(15), AffectsGameplay]
-    public int Powerloss { get; init; }
+    public int Powerloss
+    {
+        get => _powerloss;
+        init => _powerloss = value;
+    }
 
     [JsonPropertyName("flipy"), PluginVisible, TightPackOrder(16), AffectsGameplay]
-    public int Flipy { get; init; }
+    public int Flipy
+    {
+        get => _flipy;
+        init => _flipy = value;
+    }
 
     [JsonPropertyName("msquash"), PluginVisible, TightPackOrder(17), AffectsGameplay]
-    public int Msquash { get; init; }
+    public int Msquash
+    {
+        get => _msquash;
+        init => _msquash = value;
+    }
 
     [JsonPropertyName("clrad"), PluginVisible, TightPackOrder(18), AffectsGameplay]
-    public int Clrad { get; init; }
+    public int Clrad
+    {
+        get => _clrad;
+        init => _clrad = value;
+    }
 
     [JsonPropertyName("dammult"), PluginVisible, TightPackOrder(19), AffectsGameplay]
-    public fix64 Dammult { get; init; }
+    public fix64 Dammult
+    {
+        get => _dammult;
+        init => _dammult = value;
+    }
 
     [JsonPropertyName("maxmag"), PluginVisible, TightPackOrder(20), AffectsGameplay]
-    public int Maxmag { get; init; }
+    public int Maxmag
+    {
+        get => _maxmag;
+        init => _maxmag = value;
+    }
 
     [JsonPropertyName("dishandle"), PluginVisible, TightPackOrder(21), AffectsGameplay]
-    public fix64 Dishandle { get; init; }
+    public fix64 Dishandle
+    {
+        get => _dishandle;
+        init => _dishandle = value;
+    }
 
     [JsonPropertyName("outdam"), PluginVisible, TightPackOrder(22), AffectsGameplay]
-    public fix64 Outdam { get; init; }
+    public fix64 Outdam
+    {
+        get => _outdam;
+        init => _outdam = value;
+    }
 
     [JsonPropertyName("name"), PluginVisible, TightPackOrder(23), NoGameplayEffect]
     public string Name { get; init; }
@@ -89,19 +211,39 @@ public partial record struct CarStats
     public sbyte Enginsignature { get; init; }
 
     [JsonPropertyName("turnradius"), PluginVisible, TightPackOrder(25), AffectsGameplay]
-    public int TurnRadius { get; set; }
+    public int TurnRadius
+    {
+        get => _turnRadius;
+        set => _turnRadius = value;
+    }
 
     [JsonPropertyName("roadgrip"), PluginVisible, TightPackOrder(26), AffectsGameplay]
-    public fix64? RoadGrip { get; set; }
+    public fix64? RoadGrip
+    {
+        get => _roadGrip;
+        set => _roadGrip = value;
+    }
 
     [JsonPropertyName("offroadgrip"), PluginVisible, TightPackOrder(27), AffectsGameplay]
-    public fix64? OffRoadGrip { get; set; }
+    public fix64? OffRoadGrip
+    {
+        get => _offRoadGrip;
+        set => _offRoadGrip = value;
+    }
 
     [JsonPropertyName("offtrackgrip"), PluginVisible, TightPackOrder(28), AffectsGameplay]
-    public fix64? OffTrackGrip { get; set; }
+    public fix64? OffTrackGrip
+    {
+        get => _offTrackGrip;
+        set => _offTrackGrip = value;
+    }
 
     [JsonPropertyName("turn"), PluginVisible, TightPackOrder(29), AffectsGameplay]
-    public fix64 Turn { get; init; }
+    public fix64 Turn
+    {
+        get => _turn;
+        init => _turn = value;
+    }
 
     [JsonPropertyName("class"), PluginVisible, TightPackOrder(30), NoGameplayEffect]
     public string? Class { get; init; }

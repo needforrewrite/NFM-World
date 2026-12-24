@@ -14,7 +14,8 @@ public sealed class LeaderboardsModel(
     TimeTrialStageTitles stageTitles,
     GameplayKeyIndex keyIndex,
     FileStorage storage,
-    IMemoryCache cache
+    IMemoryCache cache,
+    ArchiveOptions options
 )
     : ArchivePageModel(db)
 {
@@ -29,6 +30,11 @@ public sealed class LeaderboardsModel(
     [BindProperty(SupportsGet = true)] public string? CarKey { get; set; }
     [BindProperty(SupportsGet = true)] public string? Board { get; set; }
     [BindProperty(SupportsGet = true)] public string? Query { get; set; }
+    [BindProperty(SupportsGet = true)] public int? Replay { get; set; }
+
+    public bool CanPreview => AssetPreview.CanPreviewTimeTrials(options);
+
+    public bool CanWatch(TimeTrial entry) => CanPreview && SavedTimeTrial.IsPlayable(entry.ReplayVersion);
 
     public IReadOnlyList<StageGroup> Stages { get; private set; } = [];
     public IReadOnlyList<CarBoard> CarCategories { get; private set; } = [];
@@ -46,6 +52,9 @@ public sealed class LeaderboardsModel(
 
     public string CarName(TimeTrial entry)
         => _carNames.GetValueOrDefault(entry.CarKey ?? "") ?? ReadableName(entry.CarName);
+
+    /// <summary>Ranked, but set before times had to come from an official build.</summary>
+    public static bool IsBeforeAnticheat(TimeTrial entry) => !entry.IsVerified && entry.ReplayVersion < 18;
 
     public static string FormatTime(int ticks)
     {
@@ -197,7 +206,7 @@ public sealed class LeaderboardsModel(
             {
                 Key = g.Key,
                 StoredName = g.Min(t => t.CarName)!,
-                HasRankedRuns = g.Any(t => t.ReplayVersion == SavedTimeTrial.CURRENT_VERSION)
+                HasRankedRuns = g.Any(t => t.ReplayVersion >= SavedTimeTrial.OLDEST_RANKED_VERSION)
             })
             .ToListAsync(ct);
 
@@ -271,7 +280,7 @@ public sealed class LeaderboardsModel(
         var selectedTrials = selectedKeys.Length == 1
             ? stageTrials.Where(t => t.CarKey == selectedKeys[0])
             : stageTrials.Where(t => selectedKeys.Contains(t.CarKey!));
-        var current = selectedTrials.Where(t => t.ReplayVersion == SavedTimeTrial.CURRENT_VERSION);
+        var current = selectedTrials.Where(t => t.ReplayVersion >= SavedTimeTrial.OLDEST_RANKED_VERSION);
 
         // Equal times across cars use the earlier entry so each driver has one stable row.
         var ranked = selectedKeys.Length > 1
@@ -286,7 +295,7 @@ public sealed class LeaderboardsModel(
         RankedDrivers = await current.Select(t => t.UserId).Distinct().CountAsync(ct);
         Entries = await ranked.Include(t => t.User).OrderBy(t => t.TotalTicks).ThenBy(t => t.Id)
             .Take(BoardLimit).ToListAsync(ct);
-        OutdatedEntries = await selectedTrials.Where(t => t.ReplayVersion != SavedTimeTrial.CURRENT_VERSION)
+        OutdatedEntries = await selectedTrials.Where(t => t.ReplayVersion < SavedTimeTrial.OLDEST_RANKED_VERSION)
             .Include(t => t.User).OrderBy(t => t.TotalTicks).ThenBy(t => t.Id)
             .Take(BoardLimit).ToListAsync(ct);
 
@@ -296,6 +305,13 @@ public sealed class LeaderboardsModel(
             if (PersonalBest is null && Entries.Count == BoardLimit && RankedDrivers > BoardLimit)
                 PersonalBest = await ranked.FirstOrDefaultAsync(entry => entry.UserId == account.Id, ct);
         }
+
+        if (Replay is { } replayId
+            && Entries.Concat(OutdatedEntries).Any(entry => entry.Id == replayId
+                                                            && SavedTimeTrial.IsPlayable(entry.ReplayVersion)
+            )
+            && AssetPreview.TimeTrialRequest(options, replayId) is { } preview)
+            ViewData["Preview"] = preview;
 
         return Page();
     }

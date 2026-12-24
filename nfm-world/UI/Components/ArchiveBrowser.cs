@@ -4,6 +4,7 @@ using NFMWorld.Accounts;
 using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.DriverInterface.UI;
+using NFMWorld.Gameplay;
 using NFMWorld.Graphics;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
@@ -24,7 +25,20 @@ internal static class ArchiveBrowser
 #else
 internal sealed class ArchiveBrowser : IDisposable
 {
-    private static readonly string[] Types = ["All types", "Cars", "Stages", "Stage pieces", "Wheels", "Textures"];
+    private static readonly (string Label, AssetKind? Kind)[] Kinds =
+    [
+        ("All types", null),
+        ("Cars", AssetKind.Car),
+        ("Stages", AssetKind.Stage),
+        ("Stage pieces", AssetKind.StagePiece),
+        ("Wheels", AssetKind.Wheel),
+        ("Textures", AssetKind.Texture),
+        ("Gamemodes", AssetKind.Gamemode),
+        ("AI", AssetKind.Ai),
+        ("Campaigns", AssetKind.Campaign)
+    ];
+
+    private static readonly string[] Types = [.. Kinds.Select(kind => kind.Label)];
     private static readonly string[] Sorts = ["Most Recent", "Recently Updated", "Most Popular", "Top Rated All Time",
         "Most Votes"];
 
@@ -63,6 +77,7 @@ internal sealed class ArchiveBrowser : IDisposable
     private readonly SemaphoreSlim _thumbnailRequests = new(4);
     private readonly bool _fixedType;
     private readonly Action? _changed;
+    private readonly ArchiveReviewQueue? _review;
     private bool _dirty;
     private bool _mutating;
     private bool _disposed;
@@ -75,20 +90,43 @@ internal sealed class ArchiveBrowser : IDisposable
     public static void Open(AssetKind? type = null, Action? changed = null)
         => GameSparker.UiRenderer?.OpenArchiveBrowser(new ArchiveBrowser(type, changed));
 
-    private ArchiveBrowser(AssetKind? type, Action? changed)
+    internal static void OpenReview(ArchiveReviewLocation? location = null)
     {
-        _fixedType = type.HasValue;
-        if (type is { } kind)
-            _type.Value = (int)kind + 1;
-        _changed = changed;
+        if (Account.ActiveAccount?.IsStaff == true)
+            GameSparker.UiRenderer?.OpenArchiveBrowser(new ArchiveBrowser(null, null, new ArchiveReviewQueue(location)));
+        else
+            Open();
     }
 
-    public void Start() => _ = LoadAsync(1);
+    private ArchiveBrowser(AssetKind? type, Action? changed, ArchiveReviewQueue? review = null)
+    {
+        _fixedType = type.HasValue;
+        if (type is not null)
+            _type.Value = Math.Max(0, Array.FindIndex(Kinds, kind => kind.Kind == type));
+        _changed = changed;
+        _review = review;
+    }
+
+    public void Start()
+    {
+        if (_review is not null)
+            _review.Start();
+        else
+            _ = LoadAsync(1);
+    }
 
     public void Close()
     {
         if (_mutating)
             return;
+
+        if (_review is not null)
+        {
+            Open();
+
+            return;
+        }
+
         GameSparker.UiRenderer?.CloseArchiveBrowser();
         if (_dirty)
             _changed?.Invoke();
@@ -117,21 +155,39 @@ internal sealed class ArchiveBrowser : IDisposable
                 style: () => Sx.Styles(alignItems: Align.Center, gapColumn: 14, flexShrink: 0),
                 children:
                 [
-                    MenuButton.Create(() => "BACK", Close, size: ButtonSize.Sm),
+                    MenuButton.Create(
+                        () => "BACK",
+                        Close,
+                        size: ButtonSize.Sm,
+                        style: () => Sx.Styles(flexShrink: 0)
+                    ),
                     Sx.Text(
                         style: () => Sx.TextStyles(
                             fontFamily: FontFamily.Adventure,
                             fontSize: 28,
                             foregroundColor: Theme.MenuBlue
                         ),
-                        text: () => "ARCHIVE BROWSER"
+                        text: () => _review is null ? "ARCHIVE BROWSER" : "PENDING VERIFICATION"
+                    ),
+                    Sx.Show(
+                        () => _review is null && !_fixedType && Account.ActiveAccount?.IsStaff == true,
+                        () => MenuButton.Create(
+                            () => "PENDING VERIFICATION",
+                            () =>
+                            {
+                                if (!_mutating)
+                                    OpenReview();
+                            },
+                            size: ButtonSize.Sm
+                        )
                     )
                 ]
             ),
-            Sx.View(
-                style: () => Sx.Styles(gapColumn: 16, flexGrow: 1, minHeight: 0),
-                children: [Filters(), Results()]
-            )
+            _review?.Build()
+                     ?? Sx.View(
+                         style: () => Sx.Styles(gapColumn: 16, flexGrow: 1, minHeight: 0),
+                         children: [Filters(), Results()]
+                     )
         ]
     );
 
@@ -316,7 +372,7 @@ internal sealed class ArchiveBrowser : IDisposable
                     children:
                     [
                         Sx.Show(
-                            () => entry.Asset.Eligible && entry.Asset.Type is "Car" or "Stage" or "StagePiece",
+                            () => entry.Asset.Eligible && entry.Asset.Type is "Car" or "Stage" or "StagePiece" or "Campaign",
                             () => BrowserButton(
                                 () => card.Saved.Value ? "UNSAVE" : "SAVE",
                                 () => _ = ToggleSavedAsync(card),
@@ -325,7 +381,8 @@ internal sealed class ArchiveBrowser : IDisposable
                             )
                         ),
                         Sx.Show(
-                            () => entry.Asset.Type is "Car" or "Stage" or "StagePiece" or "Wheel",
+                            () => entry.Asset
+                                .Type is "Car" or "Stage" or "StagePiece" or "Wheel" or "Gamemode" or "Ai" or "Campaign",
                             () => BrowserButton(
                                 () => "VIEW ONLINE",
                                 () => ViewOnline(entry),
@@ -455,7 +512,7 @@ internal sealed class ArchiveBrowser : IDisposable
         {
             var result = await Account.BrowseAssetsAsync(
                 _submittedQuery,
-                type == 0 ? null : AssetKinds.Name((byte)(type - 1)),
+                Kinds[type].Kind is { } kind ? AssetKinds.Name((byte)kind) : null,
                 SortKeys[_sort.Value],
                 TimeKeys[_time.Value],
                 page,
@@ -567,6 +624,7 @@ internal sealed class ArchiveBrowser : IDisposable
     public void Dispose()
     {
         _disposed = true;
+        _review?.Dispose();
         _lifetime.Cancel();
         _request?.Dispose();
         _lifetime.Dispose();

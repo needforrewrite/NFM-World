@@ -65,6 +65,13 @@ public class UsernamePolicyTests
         => Assert.IsFalse(UsernamePolicy.TryValidate("not alice", out _));
 
     [TestMethod]
+    [DataRow("alice@example.com")]
+    [DataRow("@alice")]
+    [DataRow("ｆｏｏ＠ｅｘａｍｐｌｅ.com")]
+    public void TryValidate_RejectsNamesContainingAnAtSign(string name)
+        => Assert.IsFalse(UsernamePolicy.TryValidate(name, out _));
+
+    [TestMethod]
     public void Normalize_FoldsCaseAndFullWidth()
     {
         Assert.AreEqual(UsernamePolicy.Normalize("Alice"), UsernamePolicy.Normalize("alice"));
@@ -75,6 +82,19 @@ public class UsernamePolicyTests
 [TestClass]
 public class AuthEndpointTests
 {
+    [TestMethod]
+    [DataRow("alice@example.com")]
+    [DataRow("@alice")]
+    public async Task Register_RejectsAnEmailAddress(string username)
+    {
+        using var factory = new ArchiveAppFactory();
+        using var client = factory.CreateClient();
+
+        var register = await client.PostAsJsonAsync("/auth/register", ArchiveAppFactory.Registration(username));
+
+        Assert.AreEqual(HttpStatusCode.BadRequest, register.StatusCode);
+    }
+
     [TestMethod]
     [DataRow("alice")]
     [DataRow("ab")]

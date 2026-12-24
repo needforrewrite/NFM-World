@@ -48,6 +48,24 @@ public class Mesh : IDisposable
 
     public byte PolyFixState = 0;
 
+    /// <summary>Paint finishes and outline style.</summary>
+    public CarCosmetics? Cosmetics;
+
+    /// <summary>The part of <paramref name="car"/> that applies to its wheels: outlines, without the gradient.</summary>
+    internal static CarCosmetics? WheelCosmetics(CarCosmetics? car)
+        => car is null
+            ? null
+            : new CarCosmetics
+            {
+                Stonecold = car.Stonecold,
+                OutlineColor = car.OutlineColor,
+                SpeedColors = car.SpeedColors
+            };
+
+    /// <summary>Model-space bounds of the undamaged polygons, for <see cref="Cosmetics"/> gradients.</summary>
+    internal Vector3 BoundsCenter { get; private set; }
+    internal Vector3 BoundsHalfSize { get; private set; }
+
     /// <summary>Editor-only overlay pipeline selection - see <see cref="PolyOverlayMode"/>. Ignored in the shadow pass.</summary>
     public PolyOverlayMode OverlayMode { get; set; } = PolyOverlayMode.None;
 
@@ -58,6 +76,7 @@ public class Mesh : IDisposable
         Polys = rad.Polys.Select(static poly => poly.SafeClone()).ToArray();
         GroundAt = rad.Wheels.FirstOrDefault().Ground;
 
+        ComputeBounds();
         BuildMesh();
 
         FileName = rad.FileName;
@@ -71,6 +90,8 @@ public class Mesh : IDisposable
         Polys = Array.ConvertAll(baseMesh.Polys, static poly => poly.SafeClone());
         GroundAt = baseMesh.GroundAt;
 
+        BoundsCenter = baseMesh.BoundsCenter;
+        BoundsHalfSize = baseMesh.BoundsHalfSize;
         BuildMesh();
 
         FileName = baseMesh.FileName;
@@ -89,7 +110,7 @@ public class Mesh : IDisposable
     {
         var polygons = rad.Polys.Select(static poly => poly.SafeClone()).ToArray();
 
-        return new(rad, polygons, BuildData(polygons));
+        return new(rad, polygons, BuildData(polygons, rad.Polys));
     }
 
     internal Mesh(Prepared prepared)
@@ -101,7 +122,28 @@ public class Mesh : IDisposable
         FileName = rad.FileName;
         MaxRadius = rad.MaxRadius;
         CastsShadow = rad.CastsShadow;
+        ComputeBounds();
         Upload(prepared.Data);
+    }
+
+    private void ComputeBounds()
+    {
+        var min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+        var max = -min;
+
+        foreach (var poly in Polys)
+
+        foreach (var point in poly.Points)
+        {
+            min = Vector3.Min(min, point);
+            max = Vector3.Max(max, point);
+        }
+
+        if (min.X > max.X)
+            min = max = default;
+
+        BoundsCenter = (min + max) * 0.5f;
+        BoundsHalfSize = Vector3.Max((max - min) * 0.5f, new Vector3(1f, 1f, 1f));
     }
 
     [MemberNotNull(nameof(Submeshes), nameof(LineMeshes))]
@@ -123,11 +165,23 @@ public class Mesh : IDisposable
             }
         }
 
-        Upload(BuildData(Polys));
+        Upload(BuildData(Polys, OriginalPolys));
     }
 
-    private static MeshData BuildData(Rad3dPoly[] polygons)
+    private static MeshData BuildData(Rad3dPoly[] polygons, IReadOnlyList<Rad3dPoly>? originals)
     {
+        // The pristine colour of each paint slot: a poly burnt away from it loses its finish.
+        Span<Color3?> slotColors = stackalloc Color3?[CarPaint.SlotCount];
+
+        if (originals is not null)
+        {
+            foreach (var poly in originals)
+            {
+                if (poly.ColNum is >= 0 and < CarPaint.SlotCount)
+                    slotColors[poly.ColNum.Value] ??= poly.Color;
+            }
+        }
+
         var submeshes = new (
             List<VertexPositionNormalColorCentroid> Data,
             List<uint> Indices
@@ -159,6 +213,7 @@ public class Mesh : IDisposable
 
             var baseIndex = (uint)data.Count;
             float decalOffset = poly.DecalOffset; // Use the decal offset value from polygon
+            var slot = PaintSlot(poly, slotColors);
 
             foreach (var point in poly.Points)
             {
@@ -170,7 +225,8 @@ public class Mesh : IDisposable
                         poly.Centroid,
                         color,
                         decalOffset,
-                        poly.Shiny ? new Vector2(poly.ShinyStrength, poly.ShinyBrightness) : Vector2.Zero
+                        poly.Shiny ? new Vector2(poly.ShinyStrength, poly.ShinyBrightness) : Vector2.Zero,
+                        slot
                     )
                 );
             }
@@ -196,6 +252,25 @@ public class Mesh : IDisposable
         }
 
         return new(submeshes, lines.Select(line => line.Count == 0 ? null : LineMesh.Prepare(line)).ToArray());
+    }
+
+    private static float PaintSlot(Rad3dPoly poly, ReadOnlySpan<Color3?> slotColors)
+    {
+        if (poly.ColNum is not (>= 0 and < CarPaint.SlotCount))
+            return -1;
+
+        var slot = poly.ColNum.Value;
+
+        // The tolerance absorbs the HSB round trip damage applies to every hit polygon.
+        const int tolerance = 8;
+
+        if (slotColors[slot] is { } original
+            && (Math.Abs(original.R - poly.Color.R) > tolerance
+                || Math.Abs(original.G - poly.Color.G) > tolerance
+                || Math.Abs(original.B - poly.Color.B) > tolerance))
+            return -1;
+
+        return slot;
     }
 
     [MemberNotNull(nameof(Submeshes), nameof(LineMeshes))]
@@ -257,12 +332,13 @@ public class Mesh : IDisposable
         Vector3 Centroid,
         Color Color,
         float DecalOffset,
-        Vector2 Shiny
+        Vector2 Shiny,
+        float Slot
     )
     {
         /// <summary>
         /// Position/Normal/Centroid float3s, Color as a packed byte4 despite HLSL's
-        /// "float3 Color : COLOR0", DecalOffset float1 and Shiny float2 - matches Poly.fx's <c>VertexShaderInput</c>,
+        /// "float3 Color : COLOR0", DecalOffset float1, Shiny float2 and Slot float1 - matches Poly.fx's <c>VertexShaderInput</c>,
         /// expressed against the graphics abstraction for <see cref="Graphics.PipelineDesc.VertexLayouts"/>.
         ///
         /// The list is written in Poly.fx's <em>declaration</em> order, not this struct's memory
@@ -288,8 +364,9 @@ public class Mesh : IDisposable
                 new VertexAttributeDesc("POSITION", 1, 24, VertexAttributeFormat.Float3),
                 new VertexAttributeDesc("TEXCOORD", 0, 40, VertexAttributeFormat.Float1),
                 new VertexAttributeDesc("TEXCOORD", 1, 44, VertexAttributeFormat.Float2),
+                new VertexAttributeDesc("TEXCOORD", 2, 52, VertexAttributeFormat.Float1),
             ],
-            StrideInBytes: 52
+            StrideInBytes: 56
         );
     }
 

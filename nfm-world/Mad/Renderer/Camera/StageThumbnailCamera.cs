@@ -59,13 +59,13 @@ internal static class StageThumbnailCamera
                 if (area > bestArea)
                 {
                     bestArea = area;
-                    center = position + Vector3.TransformNormal(polygon.Centroid, rotation);
+                    center = position + Vector3.TransformNormal(polygon.Centroid * piece.Scale, rotation);
                 }
             }
 
             var road = piece.NodeKind is AiNodeKind.Road or AiNodeKind.Turn or AiNodeKind.Ramp;
-            if (bestArea >= 120_000 || road)
-                surfaces.Add(new Surface(center, along, model.MaxRadius, road));
+            if (bestArea * piece.Scale * piece.Scale >= 120_000 || road)
+                surfaces.Add(new Surface(center, along, model.MaxRadius * piece.Scale, road));
         }
 
         if (surfaces.Count == 0)

@@ -1,8 +1,8 @@
 using Maxine.Extensions;
 using NFMWorld.DriverInterface;
 using NFMWorld.Reactor;
+using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
-using NFMWorldLibrary.Collision;
 using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Rad;
 
@@ -36,6 +36,139 @@ public partial class StageEditorPhase
         return true;
     }
 
+    private void MoveGizmoSelection(StageEditorTab tab, Vector2 mouseDelta, bool shiftKey)
+    {
+        var direction = _gizmoDragging switch
+        {
+            GizmoAxis.X => f64Vector3.UnitX,
+            GizmoAxis.Y => -f64Vector3.UnitY,
+            GizmoAxis.Z => f64Vector3.UnitZ,
+            _ => f64Vector3.Zero
+        };
+        var pivot = (Vector3)_gizmoPivot;
+        var arrowLength = Debug.ComputeGizmoMetrics(pivot, activeCamera).ArrowLength;
+
+        if (!Debug.WorldToScreen(pivot, out var start, activeCamera)
+            || !Debug.WorldToScreen(pivot + (Vector3)direction * arrowLength, out var end, activeCamera))
+            return;
+
+        var screenArrow = end - start;
+        var screenLength = screenArrow.Length();
+
+        if (screenLength <= 1f)
+            return;
+
+        var worldDelta = Vector2.Dot(mouseDelta, screenArrow / screenLength) * (arrowLength / screenLength);
+        TranslateGizmoSelection(tab, direction, (fix64)worldDelta, shiftKey);
+    }
+
+    private PieceGizmo.SnapPoints? _dragSnapPoints;
+
+    private static PieceGizmo.SnapPoints CollectSnapPoints(StageEditorTab tab)
+    {
+        var points = new PieceGizmo.SnapPoints();
+        foreach (var piece in tab.ScenePieces)
+            points.Add(piece.PiecePlacement, tab.SelectedPieceIds.Contains(piece.Id));
+
+        return points;
+    }
+
+    private void SnapSelection()
+    {
+        if (ActiveTab is not { } tab)
+            return;
+
+        if (CollectSnapPoints(tab).FindTranslation(f64Vector3.Zero) is not { } delta)
+        {
+            GameSparker.MessageWindow.ShowMessage(
+                "No nearby attachment",
+                "Move the pieces within 500 units of each other. Both pieces need attachment points."
+            );
+
+            return;
+        }
+
+        if (delta == f64Vector3.Zero)
+            return;
+        PushUndoSnapshot();
+        foreach (var id in tab.SelectedPieceIds)
+            if (tab.ScenePieces.GetValueOrDefault(id) is { } piece)
+                piece.Position += delta;
+        tab.HasUnsavedChanges = true;
+        RecreatePolys(boundsOnly: true);
+        Touch();
+    }
+
+    private void TranslateGizmoSelection(StageEditorTab tab, f64Vector3 direction, fix64 distance, bool shiftKey)
+    {
+        var delta = direction * distance;
+
+        if (distance != 0 && _dragSnapPoints?.FindTranslation(delta) is { } snapped)
+            delta = snapped;
+        else if (distance != 0 && shiftKey != _gridSnapEnabled && _gridSnapSize > 0f)
+        {
+            var grid = (fix64)_gridSnapSize;
+            var origin = _gizmoDragStarts.Count == 1 ? f64Vector3.Dot(_gizmoPivot, direction) : fix64.Zero;
+            distance = fix64.Round((origin + distance) / grid) * grid - origin;
+            delta = direction * distance;
+        }
+
+        foreach (var (id, start) in _gizmoDragStarts)
+        {
+            var position = start.Position + delta;
+
+            if (tab.ScenePieces.GetValueOrDefault(id) is { } piece && piece.Position != position)
+            {
+                piece.Position = position;
+                tab.HasUnsavedChanges = true;
+            }
+        }
+    }
+
+    private void RotateGizmoSelection(StageEditorTab tab, float mouseDeltaX, bool shiftKey)
+    {
+        var angle = (fix64)(mouseDeltaX * 0.5f);
+
+        if (shiftKey && angle != 0)
+        {
+            var origin = _gizmoDragStarts.Count == 1
+                ? PieceGizmo.Degrees(_gizmoDragStarts.Values.First().Rotation, _gizmoDragging)
+                : fix64.Zero;
+            angle = fix64.Round((origin + angle) / 15) * 15 - origin;
+        }
+        else
+        {
+            angle = fix64.Round(angle);
+        }
+
+        angle %= 360;
+        ApplyGizmoTransform(
+            tab,
+            start => PieceGizmo.Rotate(
+                start,
+                _gizmoPivot,
+                _gizmoDragging,
+                angle,
+                _gizmoDragStarts.Count > 1
+            )
+        );
+    }
+
+    private void ApplyGizmoTransform(StageEditorTab tab, Func<PiecePlacement, PiecePlacement> transform)
+    {
+        foreach (var (id, start) in _gizmoDragStarts)
+        {
+            if (tab.ScenePieces.GetValueOrDefault(id) is not { } piece)
+                continue;
+            var placement = transform(start);
+
+            if (piece.PiecePlacement == placement)
+                continue;
+            piece.PiecePlacement = placement;
+            tab.HasUnsavedChanges = true;
+        }
+    }
+
     public override void MouseMoved(
         int x,
         int y,
@@ -52,6 +185,31 @@ public partial class StageEditorPhase
             return;
 
         _cursorPosition.Value = (x, y);
+
+        if (_islandDrag != null)
+        {
+            if (buttons.HasFlag(MouseButtons.Primary))
+                MoveIslandEdge(x, y, shiftKey, false);
+            else
+                _islandDrag = null;
+
+            return;
+        }
+
+        if (_paintingTab != null)
+        {
+            if (TerrainEditing && _paintingTab == ActiveTab && buttons.HasFlag(MouseButtons.Primary))
+            {
+                if (CanUseViewport(x, y, imguiWantsMouse))
+                    PaintTerrain(x, y);
+                else
+                    _lastStamp = null;
+
+                return;
+            }
+
+            EndTerrainStroke();
+        }
 
         if (_startingGridDrag is { } startingGridDrag)
         {
@@ -70,163 +228,25 @@ public partial class StageEditorPhase
 
             if (selectedPiece != null)
             {
-                int dx = x - _gizmoDragStartX;
-                int dy = y - _gizmoDragStartY;
+                var mouseDelta = new Vector2(x - _gizmoDragStartX, y - _gizmoDragStartY);
 
-                if (_gizmoDragging == GizmoAxis.X)
+                if (_gizmoDragging is GizmoAxis.RotX or GizmoAxis.RotY or GizmoAxis.RotZ)
+                    RotateGizmoSelection(ActiveTab, mouseDelta.X, shiftKey);
+                else if (_gizmoDragging == GizmoAxis.Scale)
                 {
-                    // Project the gizmo arrow from the centroid to get pixels-per-world-unit ratio
-                    var piecePos = new Vector3(_gizmoCentroidX, _gizmoCentroidY, _gizmoCentroidZ);
-                    var gizmoMetrics = Debug.ComputeGizmoMetrics(piecePos, activeCamera);
-
-                    if (Debug.WorldToScreen(piecePos, out var ss0, activeCamera)
-                        && Debug.WorldToScreen(piecePos + new Vector3(gizmoMetrics.ArrowLength, 0, 0), out var ss1, activeCamera))
-                    {
-                        var screenArrow = ss1 - ss0;
-                        float screenLen = screenArrow.Length();
-
-                        if (screenLen > 1f)
-                        {
-                            var axisDir = screenArrow / screenLen;
-                            float pixelDelta = Vector2.Dot(new Vector2(dx, dy), axisDir);
-                            float worldDelta = pixelDelta * (gizmoMetrics.ArrowLength / screenLen);
-
-                            // Apply delta to every selected piece using its own start position
-
-                            foreach (var (sid, spos) in _gizmoDragStartPositions)
-                            {
-                                var sp = ActiveTab.ScenePieces.GetValueOrDefault(sid);
-
-                                if (sp == null)
-                                    continue;
-                                float newX = (float)spos.X + worldDelta;
-                                if (_isShiftPressed != _gridSnapEnabled && _gridSnapSize > 0f)
-                                    newX = MathF.Round(newX / _gridSnapSize) * _gridSnapSize;
-                                sp.Position = new f64Vector3((fix64)newX, spos.Y, spos.Z);
-                            }
-
-                            ActiveTab.HasUnsavedChanges = true;
-                        }
-                    }
+                    var factor = MathF.Pow(2, Math.Clamp((mouseDelta.X - mouseDelta.Y) / 150f, -8f, 8f));
+                    if (shiftKey)
+                        factor = MathF.Max(0.1f, MathF.Round(factor * 10) / 10);
+                    ApplyGizmoTransform(ActiveTab, start => PieceGizmo.Scale(start, _gizmoPivot, factor));
                 }
-                else if (_gizmoDragging == GizmoAxis.Y)
-                {
-                    // Y axis: project the upward arrow (world -Y direction) to screen
-                    var piecePos = new Vector3(_gizmoCentroidX, _gizmoCentroidY, _gizmoCentroidZ);
-                    var gizmoMetrics = Debug.ComputeGizmoMetrics(piecePos, activeCamera);
-
-                    if (Debug.WorldToScreen(piecePos, out var ss0, activeCamera)
-                        && Debug.WorldToScreen(
-                            piecePos + new Vector3(0, -gizmoMetrics.ArrowLength, 0),
-                            out var ss1,
-                            activeCamera
-                        ))
-                    {
-                        var screenArrow = ss1 - ss0;
-                        float screenLen = screenArrow.Length();
-
-                        if (screenLen > 1f)
-                        {
-                            var axisDir = screenArrow / screenLen;
-                            float pixelDelta = Vector2.Dot(new Vector2(dx, dy), axisDir);
-                            // Moving up on screen decreases world Y (camera is flipped), so negate
-                            float worldDelta = -pixelDelta * (gizmoMetrics.ArrowLength / screenLen);
-
-                            foreach (var (sid, spos) in _gizmoDragStartPositions)
-                            {
-                                var sp = ActiveTab.ScenePieces.GetValueOrDefault(sid);
-
-                                if (sp == null)
-                                    continue;
-                                float newY = (float)spos.Y + worldDelta;
-                                if (_isShiftPressed != _gridSnapEnabled && _gridSnapSize > 0f)
-                                    newY = MathF.Round(newY / _gridSnapSize) * _gridSnapSize;
-                                sp.Position = new f64Vector3(spos.X, (fix64)newY, spos.Z);
-                            }
-
-                            ActiveTab.HasUnsavedChanges = true;
-                        }
-                    }
-                }
-                else if (_gizmoDragging == GizmoAxis.Z)
-                {
-                    var piecePos = new Vector3(_gizmoCentroidX, _gizmoCentroidY, _gizmoCentroidZ);
-                    var gizmoMetrics = Debug.ComputeGizmoMetrics(piecePos, activeCamera);
-
-                    if (Debug.WorldToScreen(piecePos, out var ss0, activeCamera)
-                        && Debug.WorldToScreen(piecePos + new Vector3(0, 0, gizmoMetrics.ArrowLength), out var ss1, activeCamera))
-                    {
-                        var screenArrow = ss1 - ss0;
-                        float screenLen = screenArrow.Length();
-
-                        if (screenLen > 1f)
-                        {
-                            var axisDir = screenArrow / screenLen;
-                            float pixelDelta = Vector2.Dot(new Vector2(dx, dy), axisDir);
-                            float worldDelta = pixelDelta * (gizmoMetrics.ArrowLength / screenLen);
-
-                            foreach (var (sid, spos) in _gizmoDragStartPositions)
-                            {
-                                var sp = ActiveTab.ScenePieces.GetValueOrDefault(sid);
-
-                                if (sp == null)
-                                    continue;
-                                float newZ = (float)spos.Z + worldDelta;
-                                if (_isShiftPressed != _gridSnapEnabled && _gridSnapSize > 0f)
-                                    newZ = MathF.Round(newZ / _gridSnapSize) * _gridSnapSize;
-                                sp.Position = new f64Vector3(spos.X, spos.Y, (fix64)newZ);
-                            }
-
-                            ActiveTab.HasUnsavedChanges = true;
-                        }
-                    }
-                }
-                else if (_gizmoDragging == GizmoAxis.RotY)
-                {
-                    // Angle delta based on horizontal drag
-                    float angleDelta = dx * 0.5f; // degrees per pixel
-                    float radians = angleDelta * MathF.PI / 180f;
-                    float cosA = MathF.Cos(radians);
-                    float sinA = MathF.Sin(radians);
-
-                    // Rotate every selected piece's position around the centroid and its own yaw
-
-                    foreach (var (sid, startPos) in _gizmoDragStartPositions)
-                    {
-                        var sp = ActiveTab.ScenePieces.GetValueOrDefault(sid);
-
-                        if (sp == null)
-                            continue;
-                        float relX = (float)startPos.X - _gizmoCentroidX;
-                        float relZ = (float)startPos.Z - _gizmoCentroidZ;
-                        float newRelX = relX * cosA - relZ * sinA;
-                        float newRelZ = relX * sinA + relZ * cosA;
-                        sp.Position = new f64Vector3(
-                            (fix64)(_gizmoCentroidX + newRelX),
-                            startPos.Y,
-                            (fix64)(_gizmoCentroidZ + newRelZ)
-                        );
-                        float startRot = _gizmoDragStartRotations.TryGetValue(sid, out var r) ? r : 0f;
-
-                        fix64 rot = (fix64)((startRot + angleDelta) % 360f);
-
-                        if (_isShiftPressed)
-                        {
-                            // snap to 15deg
-                            rot = fix64.Round(rot / 15) * 15;
-                        }
-
-                        sp.Rotation = new f64Euler(f64AngleSingle.FromDegrees(rot), sp.Rotation.Pitch, sp.Rotation.Roll);
-                    }
-
-                    ActiveTab.HasUnsavedChanges = true;
-                }
+                else
+                    MoveGizmoSelection(ActiveTab, mouseDelta, shiftKey);
             }
-            else if (_gizmoDeathZoneStart is { } start && SelectedDeathZone() is { } zone)
+            else if (_gizmoTriggerStart is { } start)
             {
                 int dx = x - _gizmoDragStartX;
                 int dy = y - _gizmoDragStartY;
-                var center = new Vector3(_gizmoCentroidX, _gizmoCentroidY, _gizmoCentroidZ);
+                var center = (Vector3)_gizmoPivot;
                 var gizmoMetrics = Debug.ComputeGizmoMetrics(center, activeCamera);
 
                 if (_gizmoDragging == GizmoAxis.X
@@ -241,8 +261,7 @@ public partial class StageEditorPhase
                         var axisDir = screenArrow / screenLen;
                         var worldDelta = Vector2.Dot(new Vector2(dx, dy), axisDir)
                                          * (gizmoMetrics.ArrowLength / screenLen);
-                        zone.X = (int)(start.X + worldDelta);
-                        SyncDeathZones();
+                        MoveSelectedTrigger(start with { X = (int)(start.X + worldDelta) });
                     }
                 }
                 else if (_gizmoDragging == GizmoAxis.Y
@@ -257,8 +276,7 @@ public partial class StageEditorPhase
                         var axisDir = screenArrow / screenLen;
                         var worldDelta = -Vector2.Dot(new Vector2(dx, dy), axisDir)
                                          * (gizmoMetrics.ArrowLength / screenLen);
-                        zone.Y = (int)(start.Y + worldDelta);
-                        SyncDeathZones();
+                        MoveSelectedTrigger(start with { Y = (int)(start.Y + worldDelta) });
                     }
                 }
                 else if (_gizmoDragging == GizmoAxis.Z
@@ -273,8 +291,7 @@ public partial class StageEditorPhase
                         var axisDir = screenArrow / screenLen;
                         var worldDelta = Vector2.Dot(new Vector2(dx, dy), axisDir)
                                          * (gizmoMetrics.ArrowLength / screenLen);
-                        zone.Z = (int)(start.Z + worldDelta);
-                        SyncDeathZones();
+                        MoveSelectedTrigger(start with { Z = (int)(start.Z + worldDelta) });
                     }
                 }
             }
@@ -302,96 +319,7 @@ public partial class StageEditorPhase
         {
             if (CanUseViewport(x, y, imguiWantsMouse))
             {
-                _hasValidPlacementPos = TryGetGroundPositionAtMouse(x, y, out var groundPos);
-
-                if (_hasValidPlacementPos)
-                {
-                    float gx = groundPos.X;
-                    float gz = groundPos.Z;
-
-                    if (_gridSnapEnabled && _gridSnapSize > 0f)
-                    {
-                        gx = MathF.Round(gx / _gridSnapSize) * _gridSnapSize;
-                        gz = MathF.Round(gz / _gridSnapSize) * _gridSnapSize;
-                    }
-
-                    if (_snapEnabled && ActiveTab != null && _pendingPlacementPartIndex >= 0)
-                    {
-                        foreach (var piece in ActiveTab.ScenePieces)
-                        {
-                            if (piece.Rad.AtLines is { } atLines)
-                            {
-                                foreach (var (direction, offset) in atLines)
-                                {
-                                    // Check if the line is close enough to snap to
-                                    var lineDir = direction == AttachmentLineDirection.X
-                                        ? new Vector2(1, 0).RotateXz(piece.Rotation.Xz.Degrees)
-                                        : new Vector2(0, 1).RotateXz(piece.Rotation.Xz.Degrees);
-                                    var linePoint = new Vector2(
-                                        (float)piece.Position.X + (lineDir.X == 0 ? 0 : (float)offset),
-                                        (float)piece.Position.Z + (lineDir.Y == 0 ? 0 : (float)offset)
-                                    );
-                                    var toPoint = new Vector2(gx, gz) - linePoint;
-                                    float projLen = Vector2.Dot(toPoint, lineDir);
-                                    var closestPoint = linePoint + lineDir * projLen;
-                                    float dist = Vector2.Distance(new Vector2(gx, gz), closestPoint);
-
-                                    if (dist < 500) // snap threshold in world units
-                                    {
-                                        gx = closestPoint.X;
-                                        gz = closestPoint.Y;
-
-                                        if (_gridSnapEnabled && _gridSnapSize > 0f)
-                                        {
-                                            gx = MathF.Round(gx / _gridSnapSize) * _gridSnapSize;
-                                            gz = MathF.Round(gz / _gridSnapSize) * _gridSnapSize;
-                                        }
-                                    }
-                                }
-                            }
-
-                            foreach (var atp in piece.Rad.Atp)
-                            {
-                                // Check if the hitbox is close enough to snap to
-                                var hbCenter = new Vector2((float)piece.Position.X, (float)piece.Position.Z)
-                                               + new Vector2((float)atp.X, (float)atp.Y).RotateXz(piece.Rotation.Xz.Degrees);
-                                float dist = Vector2.Distance(new Vector2(gx, gz), hbCenter);
-
-                                if (dist < 500) // snap threshold in world units
-                                {
-                                    gx = hbCenter.X;
-                                    gz = hbCenter.Y;
-
-                                    goto snapped;
-                                }
-
-                                foreach (var ownAtp in _availableParts[_pendingPlacementPartIndex].Atp)
-                                {
-                                    // try to attach the two points together
-
-                                    var ownHbCenter = new Vector2(gx, gz)
-                                                      + new Vector2((float)ownAtp.X, (float)ownAtp.Y).RotateXz(
-                                                          (fix64)_pendingPlacementYaw
-                                                      );
-
-                                    dist = Vector2.Distance(ownHbCenter, hbCenter);
-
-                                    if (dist < 500) // snap threshold in world units
-                                    {
-                                        gx += hbCenter.X - ownHbCenter.X;
-                                        gz += hbCenter.Y - ownHbCenter.Y;
-
-                                        goto snapped;
-                                    }
-                                }
-                            }
-
-                            snapped: ;
-                        }
-                    }
-
-                    _pendingPlacementPos = new f64Vector3((fix64)gx, (fix64)groundPos.Y + _pendingPlacementYOff, (fix64)gz);
-                }
+                UpdatePlacementPosition(x, y);
             }
             else
             {
@@ -491,6 +419,24 @@ public partial class StageEditorPhase
             // Left-click
             _isLeftButtonDown = true;
 
+            if (TerrainEditing)
+            {
+                _paintingTab = ActiveTab;
+                _lastStamp = null;
+                _strokeStarted = false;
+                PaintTerrain(x, y);
+
+                return;
+            }
+
+            if (IslandHandlesEnabled && ActiveTab is { } islandTab)
+            {
+                _islandDrag = IslandHandles(islandTab, new Vector2(x, y), default, out _);
+
+                if (_islandDrag != null)
+                    return;
+            }
+
             if (_bottomTab == BottomTab.StartingGrid && ActiveTab is { } startingGridTab)
             {
                 BeginStartingGridDrag(startingGridTab, x, y);
@@ -499,6 +445,20 @@ public partial class StageEditorPhase
             }
 
             // Check if clicking a gizmo handle first
+
+            if (ActiveTab is { ActivePieceId: >= 0 } tab)
+            {
+                var pivot = (Vector3)ComputeSelectionCentroid();
+                Debug.UpdateGizmoHover(
+                    pivot,
+                    Debug.ComputeGizmoMetrics(pivot, activeCamera),
+                    ref _gizmoDragging,
+                    ref _gizmoHovered,
+                    activeCamera,
+                    new Vector2(x, y),
+                    PieceGizmoFrame(tab)
+                );
+            }
 
             if (_gizmoHovered != GizmoAxis.None && ActiveTab != null)
             {
@@ -512,46 +472,26 @@ public partial class StageEditorPhase
                     _gizmoDragging = _gizmoHovered;
                     _gizmoDragStartX = x;
                     _gizmoDragStartY = y;
-                    _gizmoDragStartRotY = (float)piece.Rotation.Yaw.Degrees;
-                    // Compute centroid of the whole selection as pivot
-                    var centroid = ComputeSelectionCentroid();
-                    _gizmoCentroidX = centroid.X;
-                    _gizmoCentroidY = centroid.Y;
-                    _gizmoCentroidZ = centroid.Z;
-                    _gizmoDragStartPosX = centroid.X;
-                    _gizmoDragStartPosY = centroid.Y;
-                    _gizmoDragStartPosZ = centroid.Z;
-                    // Capture start positions of all selected pieces for group drag
-                    _gizmoDragStartPositions.Clear();
-                    _gizmoDragStartRotations.Clear();
+                    _gizmoPivot = ComputeSelectionCentroid();
+                    _dragSnapPoints = _snapEnabled && _gizmoDragging is GizmoAxis.X or GizmoAxis.Y or GizmoAxis.Z
+                        ? CollectSnapPoints(ActiveTab) : null;
+                    _gizmoDragStarts.Clear();
 
                     foreach (var selId in ActiveTab.SelectedPieceIds)
                     {
-                        var selP = ActiveTab.ScenePieces.GetValueOrDefault(selId);
-
-                        if (selP != null)
-                        {
-                            _gizmoDragStartPositions[selId] = selP.Position;
-                            _gizmoDragStartRotations[selId] = (float)selP.Rotation.Yaw.Degrees;
-                        }
+                        if (ActiveTab.ScenePieces.GetValueOrDefault(selId) is { } selected)
+                            _gizmoDragStarts.Add(selId, selected.PiecePlacement);
                     }
                 }
-                else if (SelectedDeathZone() is { } zone)
+                else if (SelectedTriggerPosition() is { } at)
                 {
                     PushUndoSnapshot();
                     _gizmoDragging = _gizmoHovered;
                     _gizmoDragStartX = x;
                     _gizmoDragStartY = y;
-                    _gizmoDeathZoneStart = (zone.X, zone.Y, zone.Z);
-                    var centroid = ComputeSelectionCentroid();
-                    _gizmoCentroidX = centroid.X;
-                    _gizmoCentroidY = centroid.Y;
-                    _gizmoCentroidZ = centroid.Z;
-                    _gizmoDragStartPosX = centroid.X;
-                    _gizmoDragStartPosY = centroid.Y;
-                    _gizmoDragStartPosZ = centroid.Z;
-                    _gizmoDragStartPositions.Clear();
-                    _gizmoDragStartRotations.Clear();
+                    _gizmoTriggerStart = at;
+                    _gizmoPivot = ComputeSelectionCentroid();
+                    _gizmoDragStarts.Clear();
                 }
             }
             else if (IsMouseInViewport(x, y)
@@ -575,6 +515,7 @@ public partial class StageEditorPhase
             if (_pendingPlacementPartIndex >= 0)
             {
                 _pendingPlacementYaw = (_pendingPlacementYaw + 90) % 360f;
+                UpdatePlacementPosition(x, y);
             }
         }
     }
@@ -610,12 +551,14 @@ public partial class StageEditorPhase
             if (_isShiftPressed)
             {
                 _pendingPlacementYOff = (int)(_pendingPlacementYOff + (delta / 120f) * 50f);
+                UpdatePlacementPosition(x, y);
 
                 return;
             }
             else if (_isCtrlPressed)
             {
                 _pendingPlacementYaw = (_pendingPlacementYaw + (delta / 120f) * 15f) % 360f;
+                UpdatePlacementPosition(x, y);
 
                 return;
             }
@@ -686,6 +629,20 @@ public partial class StageEditorPhase
         {
             _isLeftButtonDown = false;
 
+            if (_islandDrag != null)
+            {
+                MoveIslandEdge(x, y, shiftKey, true);
+
+                return;
+            }
+
+            if (_paintingTab != null)
+            {
+                EndTerrainStroke();
+
+                return;
+            }
+
             if (_startingGridDrag is not null)
             {
                 CompleteStartingGridDrag(x, y, shiftKey);
@@ -697,8 +654,12 @@ public partial class StageEditorPhase
 
             if (_gizmoDragging != GizmoAxis.None)
             {
+                if (_gizmoDragStarts.Count > 0)
+                    RecreatePolys(boundsOnly: true);
                 _gizmoDragging = GizmoAxis.None;
-                _gizmoDeathZoneStart = null;
+                _dragSnapPoints = null;
+                _gizmoDragStarts.Clear();
+                _gizmoTriggerStart = null;
 
                 return;
             }
@@ -755,7 +716,8 @@ public partial class StageEditorPhase
 
             if (CanUseViewport(x, y, imguiWantsMouse))
             {
-                // Placement mode: spawn the part or special entity at the hovered ground position
+                if (_pendingPlacementPartIndex >= 0 || _pendingSpecialPlacement != SpecialPlacementKind.None)
+                    UpdatePlacementPosition(x, y);
 
                 if (_pendingSpecialPlacement != SpecialPlacementKind.None)
                 {
@@ -777,7 +739,7 @@ public partial class StageEditorPhase
                         );
                         var newMesh = StageObject.CreateDefaultObject(
                             pendingPart,
-                            _pendingPlacementPos + new f64Vector3(0, _pendingPlacementYOff, 0),
+                            _pendingPlacementPos,
                             placementRot
                         );
                         var instance = new StagePieceInstance(newMesh, ActiveTab.GetNextPieceId());
@@ -799,6 +761,14 @@ public partial class StageEditorPhase
 
                 if (ActiveTab?.Stage != null)
                 {
+                    // Camp markers stand on road pieces, so they are tried first.
+                    if (!_isCtrlPressed && !_isSwapMode && PickCampSpot(ActiveTab, x, y))
+                    {
+                        Touch();
+
+                        return;
+                    }
+
                     var pickedPieceId = PerformRayPicking(x, y);
 
                     if (pickedPieceId >= 0)

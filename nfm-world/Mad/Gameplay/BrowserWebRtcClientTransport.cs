@@ -43,6 +43,7 @@ public sealed partial class BrowserWebRtcClientTransport : BaseMultiplayerClient
     private volatile bool _failSignaled;
 
     public BrowserWebRtcClientTransport(IMultiplayerClientTransport lobbyTransport, Guid joinToken, uint sessionId)
+        : base(new TransportSecurity(lobbyTransport.IsSecured, joinToken))
     {
         _lobbyTransport = lobbyTransport;
         _joinToken = joinToken;

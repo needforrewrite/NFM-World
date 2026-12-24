@@ -83,6 +83,11 @@ public sealed class LocalRaceHost : IRaceHost
         for (var i = 0; i < parameters.Players.Count; i++)
         {
             var player = parameters.Players[i];
+
+            // Nobody picks a team in singleplayer.
+            if (factory.Teams > 0 && player.Team == 0)
+                player.Team = i % factory.Teams + 1;
+
             ids.Add(
                 new ServerSidePlayerInfo
                 {
@@ -92,7 +97,9 @@ public sealed class LocalRaceHost : IRaceHost
                     Color = player.Color,
                     CarColors = player.CarColors,
                     Wheels = player.Wheels,
+                    Cosmetics = player.Cosmetics,
                     IsBot = player.IsBot,
+                    Team = (byte)player.Team,
                     OwnerId = player.IsBot ? ownerId : Guid.Empty
                 }
             );

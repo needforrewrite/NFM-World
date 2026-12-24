@@ -21,6 +21,10 @@ public sealed class PluginClientCallbacks(IClientCallbacks callbacks) : IClientC
         new PluginCarCallbacks(callbacks.GetClientCarCallbacks(car));
 
     [PluginVisible]
+    public RankedRunTicket? RequestRankedRun(StageLoader stage, NFMWorldLibrary.Rad.Rad3d car)
+        => callbacks.RequestRankedRun(stage, car);
+
+    [PluginVisible]
     public void TimeTrialCompleted(TimeTrialCompletion completion) => callbacks.TimeTrialCompleted(completion);
 
     [PluginVisible]

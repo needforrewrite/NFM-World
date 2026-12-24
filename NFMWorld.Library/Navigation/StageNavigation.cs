@@ -595,7 +595,8 @@ public sealed class StageNavigation
         _stage.RetrieveStaticCollidables(collidables, x, z);
         var grip = fix64.One;
         var bumpy = false;
-        result.Add(new NavSupport((fix64)World.Ground, -1, (fix64)0.55f, false, HazardAt(x, z, (fix64)World.Ground)));
+        var ground = GroundAt(x, z, out var drowns);
+        result.Add(new NavSupport(ground, -1, (fix64)0.55f, false, HazardAt(x, z, ground)));
 
         var collidableSpan = CollectionsMarshal.AsSpan(collidables);
 
@@ -633,6 +634,14 @@ public sealed class StageNavigation
             }
             else if (c.TryGetValue(out ShapeRamp ramp))
             {
+                if (ramp.Surface is { } tilted)
+                {
+                    if (tilted.SurfaceY(x, z) is { } y)
+                        AddSupport(result, new NavSupport(y, ownerIdx, c.TractionMultiplier * grip, false, HazardAt(x, z, y)));
+
+                    continue;
+                }
+
                 if (!ramp.CoversXz(new f64Vector3(x, 0, z)))
                     continue;
                 var centreY = ramp.TrackersPosition.Y + ramp.GameObjectPosition.Y;
@@ -714,11 +723,25 @@ public sealed class StageNavigation
         }
 
         MarkBlocked(result, collidables, x, z);
+        if (drowns)
+            result[0] = result[0] with { Blocked = true };
         RemoveShadowedGround(result);
         if (bumpy)
             for (var i = 0; i < result.Count; i++)
                 result[i] = result[i] with { Bumpy = true };
         result.Sort(static (a, b) => a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.OwnerIndex.CompareTo(b.OwnerIndex));
+    }
+
+    // Sculpted land, or the sea bed around an island; a car drowns on ground below the water line.
+    private fix64 GroundAt(fix64 x, fix64 z, out bool drowns)
+    {
+        var land = _stage.StageLoader;
+        fix64 y = land.OutsideIsland(x, z) ? land.OffshoreY(x, z, out _)
+            : land.Terrain.Count > 0 ? land.Terrain.SurfaceYWithoutNormal(x, z)
+            : World.Ground;
+        drowns = land.WaterY is { } water && y >= water;
+
+        return y;
     }
 
     private static void RemoveShadowedGround(List<NavSupport> result)
@@ -1326,6 +1349,8 @@ public sealed class StageNavigation
             if (o is StageObject so)
             {
                 Mix((int)so.Kind);
+                if (so.Scale != 1)
+                    Mix(BitConverter.SingleToInt32Bits(so.Scale));
                 foreach (var box in so.Rad.Boxes)
                     Mix((int)box.SurfaceType);
                 foreach (var c in so.FileName ?? "")
@@ -1342,6 +1367,15 @@ public sealed class StageNavigation
         foreach (var c in _stage.Checkpoints)
             MixObject(c);
         Mix(_stage.Nlaps);
+        var land = _stage.StageLoader;
+
+        if (land.WaterY is not null || land.Terrain.Count > 0)
+        {
+            using var terrain = new StringWriter();
+            land.WriteTerrain(terrain);
+            foreach (var c in terrain.ToString())
+                Mix(c);
+        }
 
         return $"{CacheFormat}|{MinX},{MaxX},{MinZ},{MaxZ}|{_stage.Pieces.Count},{_stage.Nodes.Count},{_stage.Checkpoints.Count}|{h:x16}";
     }

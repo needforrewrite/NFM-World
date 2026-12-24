@@ -13,12 +13,14 @@ namespace NFMWorldLibrary.Backend;
 public partial class BackendCar : BackendGameObject
 {
     [PluginVisible] public int GroundAt { get; }
+    internal readonly f64Vector3 BodyMin, BodyMax;
     [PluginVisible] public int MaxRadius { get; }
     [PluginVisible] public f64Euler WheelAngle { get; set; }
     [PluginVisible] public f64Euler TurningWheelAngle { get; set; }
     [PluginVisible] public IReadOnlyList<Rad3dWheelDef> Wheels { get; }
     public IReadOnlyList<Rad3dWheelDef> CollisionWheels { get; }
     public RemotePose? RemoteCollisionPose { get; set; }
+    internal RemotePosePredictor? RemotePrediction { get; set; }
 
     [PluginVisible] public CarPhysics CarPhysics { get; }
     [PluginVisible] public Control Control { get; }
@@ -72,6 +74,10 @@ public partial class BackendCar : BackendGameObject
 
     [PluginVisible] public ClientSidePlayerInfo Player { get; }
 
+    /// <summary>Visual extras; the client's renderer reads them when it builds or refreshes the car.</summary>
+    [PluginVisible]
+    public CarCosmetics Cosmetics { get; set; } = new();
+
     private bool _fixing;
     [PluginVisible] public bool IsFixing => _fixing;
     private byte _fixTimer;
@@ -94,7 +100,13 @@ public partial class BackendCar : BackendGameObject
 
     [PluginVisible]
     public BackendCar(ClientSidePlayerInfo player, int im, fix64 x, fix64 z) : this(
-        CarPaint.CreateInstance(BackendGameSparker.GetCar(player.CarName).Rad!, player.CarColors, player.Wheels),
+        CarPaint.CreateInstance(
+            BackendGameSparker.GetCar(player.CarName).Rad!,
+            player.CarColors,
+            player.Wheels,
+            player.Cosmetics?.WheelAsset,
+            player.Cosmetics?.Skin
+        ),
         im,
         x,
         z,
@@ -102,6 +114,7 @@ public partial class BackendCar : BackendGameObject
     )
     {
         Player = player;
+        Cosmetics = CarCosmetics.Normalize(player.Cosmetics);
     }
 
     [PluginVisible]
@@ -111,6 +124,23 @@ public partial class BackendCar : BackendGameObject
         Stats = CarStats.ValidateStats(rad.Stats, "hogan rewish");
 
         MaxRadius = rad.MaxRadius;
+        var min = new Vector3(float.MaxValue);
+        var max = new Vector3(float.MinValue);
+
+        foreach (var poly in rad.Polys)
+
+        foreach (var point in poly.Points)
+        {
+            min = Vector3.Min(min, point);
+            max = Vector3.Max(max, point);
+        }
+
+        if (min.Y < max.Y)
+        {
+            BodyMin = f64Vector3.FromDouble(min.X, min.Y, min.Z);
+            BodyMax = f64Vector3.FromDouble(max.X, max.Y, max.Z);
+        }
+
         Wheels = rad.Wheels;
         CollisionWheels = SelectCollisionWheels(rad.Wheels);
         GroundAt = rad.Wheels.Length > 4 ? CollisionWheels.Max(wheel => wheel.Ground) : rad.Wheels.FirstOrDefault().Ground;
@@ -241,6 +271,18 @@ public partial class BackendCar : BackendGameObject
         PlacementRevision++;
     }
 
+    /// <summary>
+    /// <see cref="PlaceAt"/> for callers that run every tick: a car already there is left alone, since each
+    /// placement reads as a respawn and drops its trail.
+    /// </summary>
+    public void KeepAt(StartTransform start)
+    {
+        var position = new f64Vector3(start.Position.X, start.Position.Y - GroundAt, start.Position.Z);
+
+        if (Position != position || Rotation != start.Rotation)
+            PlaceAt(start);
+    }
+
     [PluginVisible]
     public void Fix()
     {
@@ -259,6 +301,7 @@ public partial class BackendCar : BackendGameObject
         CarPhysics.FinishedFix();
         Position = new f64Vector3(Position.X, fix64.Min(Position.Y, World.Ground - GroundAt), Position.Z);
         Rotation = new f64Euler(Rotation.Xz, f64AngleSingle.ZeroAngle, f64AngleSingle.ZeroAngle);
+        CarPhysics.SeedStartPose(Rotation);
         _fixing = false;
         _fixTick = _fixTimer = 0;
         PlacementRevision++;

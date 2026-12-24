@@ -1,0 +1,66 @@
+<Project>
+    <!-- Stable releases only (NfmwOfficial): hides the strings in the game's own assemblies, after trimming and
+         before ReadyToRun. Names stay: crash reports need them, and the source is public anyway. -->
+    <PropertyGroup>
+        <NfmwObfuscarVersion>3.0.5</NfmwObfuscarVersion>
+        <NfmwIlVerifyVersion>11.0.1</NfmwIlVerifyVersion>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(NfmwOfficial)' == 'true'">
+        <PackageDownload Include="Obfuscar.GlobalTool" Version="[$(NfmwObfuscarVersion)]" />
+        <PackageDownload Include="dotnet-ilverify" Version="[$(NfmwIlVerifyVersion)]" />
+    </ItemGroup>
+
+    <!-- The stamp is compared with the linker's own: the linked files are changed in place, so running twice
+         over one linker run would obfuscate the obfuscated output. -->
+    <Target Name="ObfuscateLinkedAssemblies" AfterTargets="ILLink"
+            Condition="'$(NfmwOfficial)' == 'true' and '$(PublishTrimmed)' == 'true'"
+            Inputs="$(_LinkSemaphore)" Outputs="$(IntermediateOutputPath)obfuscated.stamp">
+        <PropertyGroup>
+            <_ObfuscarIn>$([System.IO.Path]::GetFullPath('$(IntermediateLinkDir)'))</_ObfuscarIn>
+            <_ObfuscarOut>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)obfuscated'))</_ObfuscarOut>
+            <_ObfuscarConfig>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)obfuscar.xml'))</_ObfuscarConfig>
+            <_ObfuscarTool>$(NuGetPackageRoot)obfuscar.globaltool/$(NfmwObfuscarVersion)/tools/net10.0/any/GlobalTools.dll</_ObfuscarTool>
+            <_IlVerifyTool>$(NuGetPackageRoot)dotnet-ilverify/$(NfmwIlVerifyVersion)/tools/net11.0/any/ILVerify.dll</_IlVerifyTool>
+            <_ObfuscarProject><![CDATA[<Obfuscator>
+  <Var name="InPath" value="$(_ObfuscarIn)" />
+  <Var name="OutPath" value="$(_ObfuscarOut)" />
+  <Var name="KeepPublicApi" value="true" />
+  <Var name="HidePrivateApi" value="false" />
+  <Var name="RenameFields" value="false" />
+  <Var name="RenameProperties" value="false" />
+  <Var name="RenameEvents" value="false" />
+  <Var name="RegenerateDebugInfo" value="true" />
+  <Var name="HideStrings" value="true" />
+  <AssemblySearchPath path="$(_ObfuscarIn)" />
+  <Module file="$(_ObfuscarIn)/NFMWorld.dll" />
+  <Module file="$(_ObfuscarIn)/NFMWorld.Game.dll" />
+  <Module file="$(_ObfuscarIn)/NFMWorld.Multiplayer.Base.dll" />
+</Obfuscator>]]></_ObfuscarProject>
+        </PropertyGroup>
+        <RemoveDir Directories="$(_ObfuscarOut)" />
+        <WriteLinesToFile File="$(_ObfuscarConfig)" Lines="$(_ObfuscarProject)" Overwrite="true" />
+        <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; exec --roll-forward Major &quot;$(_ObfuscarTool)&quot; &quot;$(_ObfuscarConfig)&quot;"
+              WorkingDirectory="$(MSBuildProjectDirectory)" />
+        <Copy SourceFiles="$(_ObfuscarOut)/NFMWorld.dll;$(_ObfuscarOut)/NFMWorld.Game.dll;$(_ObfuscarOut)/NFMWorld.Multiplayer.Base.dll"
+              DestinationFolder="$(_ObfuscarIn)" />
+        <!-- A bad rewrite only fails when the code runs, so look for references to nothing. -->
+        <ItemGroup>
+            <_ObfuscatedAssembly Include="NFMWorld;NFMWorld.Game;NFMWorld.Multiplayer.Base" />
+        </ItemGroup>
+        <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; exec --roll-forward Major &quot;$(_IlVerifyTool)&quot; &quot;$(_ObfuscarIn)%(_ObfuscatedAssembly.Identity).dll&quot; -r &quot;$(_ObfuscarIn)*.dll&quot; -s System.Private.CoreLib"
+              IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low"
+              CustomErrorRegularExpression="Error \[(Missing|ClassLoad)" />
+        <Touch Files="$(IntermediateOutputPath)obfuscated.stamp" AlwaysCreate="true" />
+    </Target>
+
+    <!-- Obfuscar cannot embed debug info, and crash reports take their line numbers from it. -->
+    <Target Name="PublishObfuscatedSymbols" BeforeTargets="_ComputeFilesToBundle"
+            Condition="'$(NfmwOfficial)' == 'true' and '$(PublishTrimmed)' == 'true'">
+        <ItemGroup>
+            <_ObfuscatedSymbols Include="$(IntermediateOutputPath)obfuscated/*.pdb" />
+            <ResolvedFileToPublish Include="@(_ObfuscatedSymbols)" RelativePath="%(Filename)%(Extension)"
+                                   CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+        </ItemGroup>
+    </Target>
+</Project>

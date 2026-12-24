@@ -1,7 +1,10 @@
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 COPY . .
-RUN dotnet publish NFMWorld.Archive/NFMWorld.Archive.csproj -c Release -o /app
+# Stable releases put the anti-cheat server module in server-guard/ and pass NFMW_OFFICIAL=true.
+ARG NFMW_OFFICIAL=false
+RUN dotnet publish NFMWorld.Archive/NFMWorld.Archive.csproj -c Release -o /app -p:NfmwOfficial=$NFMW_OFFICIAL
+RUN if [ "$NFMW_OFFICIAL" = true ]; then cp server-guard/libnfmw_server_guard.so /app/; fi
 # Uploads and time trials are validated out of process; publish it beside the app.
 RUN dotnet publish NFMWorld.Archive.Validator/NFMWorld.Archive.Validator.csproj -c Release -o /validator
 

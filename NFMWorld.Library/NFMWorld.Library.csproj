@@ -26,11 +26,14 @@
         <TimeTrialStockStage Include="data/stages/**/*.txt;data/stages/**/*.radpack"
                              Exclude="data/stages/user/**;data/stages/example.txt"/>
         <AssemblyMetadata Include="NfmwArchiveEndpoint" Value="$(ArchiveEndpoint)"/>
+        <AssemblyMetadata Include="NfmwOfficial" Value="true" Condition="'$(NfmwOfficial)' == 'true'"/>
         <AssemblyMetadata Include="NfmwTimeTrialStages" Value="@(TimeTrialStockStage, '|')"/>
     </ItemGroup>
 
     <ItemGroup>
         <InternalsVisibleTo Include="NFMWorld.Library.Test"/>
+        <InternalsVisibleTo Include="NFMWorld.Archive.Test"/>
+        <InternalsVisibleTo Include="LagPredictionBenchmark"/>
     </ItemGroup>
 
     <ItemGroup>

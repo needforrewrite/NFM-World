@@ -82,3 +82,11 @@ gamemode.deps.json
 /tools/release_gui.py
 /tools/test_release_gui.py
 /.facts/car-stats-extractor.md
+
+# Local plugin SDK packages
+artifacts/
+
+# Private anti-cheat module, cloned here by the release workflow.
+/anticheat/
+/server-guard/
+/guard-web/

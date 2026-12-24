@@ -3,6 +3,9 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using NFMWorldLibrary.Accounts;
+using NFMWorldLibrary.Anticheat;
+using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Files;
 using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Util;
 
@@ -103,18 +106,38 @@ public sealed partial class AccountManager
         if (recording.Length > RadpackLimits.MaxTimeTrialBytes)
             return new RequestResult("The recording is too large to submit.", false);
 
+        if (SavedTimeTrial.Load(recording) is not { } replay)
+            return new RequestResult(
+                SavedTimeTrial.IsSealed(recording) ? SavedTimeTrial.SealedError : "That recording could not be read.",
+                false
+            );
+
+        if (replay.RunId is not { } runId)
+            return new RequestResult("This replay was not recorded on a ranked run.", false);
+
         try
         {
             using var form = new MultipartFormDataContent();
             var file = new ByteArrayContent(recording);
             file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
             form.Add(file, "file", "run.timetrial");
+            form.Add(new StringContent(runId), "runId");
 
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, "tt/upload"))
             {
                 Content = form
             };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", account.Token);
+
+            if (await AddGuardProofAsync(
+                request,
+                account,
+                ProofPurpose.TimeTrialUpload,
+                runId,
+                ContentHashes
+                    .Of(recording)
+            ) is { } refused)
+                return new RequestResult(refused, false);
 
             using var response = await _http.SendAsync(request);
 

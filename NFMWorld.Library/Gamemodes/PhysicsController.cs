@@ -1,5 +1,6 @@
 ﻿using NFMWorld.PluginSystem;
 using NFMWorldLibrary.Gamemodes;
+using Maxine.Extensions.Collections;
 using NFMWorldLibrary.Util;
 using NFMWorldLibrary.Navigation;
 
@@ -10,18 +11,40 @@ namespace NFMWorldLibrary.Backend.Gamemodes;
 public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, BackendStage stage)
 {
     private int _newTick = 0;
+    private HashSet<(int, int)>? _reportedPairs;
+
+    private bool _applyingCorrection;
+    private bool _inBeforeCollisionPass;
 
     [PluginVisible] public bool CarCollisionsEnabled { get; set; } = true;
 
     // Remote cars supply contact geometry but never take speculative damage or drive locally.
     [PluginVisible] public bool SuppressRemoteSimulation { get; set; }
 
-    public Action<BackendCar, BackendCar, bool, bool>? CollisionReported { get; set; }
-    public Action? BeforeCollisionPass { get; set; }
-    private HashSet<(int, int)>? _reportedPairs;
+    public struct WheelImpulse
+    {
+        public SafeInlineArray4<fix64> X, Z;
 
-    private bool _applyingCorrection;
-    private bool _inBeforeCollisionPass;
+        internal static WheelImpulse Since(CarPhysics car, SafeInlineArray4<fix64> x, SafeInlineArray4<fix64> z)
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                x[i] = car.Scx[i] - x[i];
+                z[i] = car.Scz[i] - z[i];
+            }
+
+            return new WheelImpulse { X = x, Z = z };
+        }
+    }
+
+    public readonly record struct PredictedImpact(int Points, uint RepairRevision, WheelImpulse? Impulse = null)
+    {
+        internal bool TranslationOnly { get; init; }
+        internal int? CreditBefore { get; init; }
+    }
+
+    public Action<BackendCar, BackendCar, bool, PredictedImpact>? CollisionReported { get; set; }
+    public Action? BeforeCollisionPass { get; set; }
 
     private readonly struct PlayerEnumerable(IReadOnlyList<ClientSidePlayer> players)
     {
@@ -173,13 +196,31 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
                 {
                     var localCar = localLeft ? leftCar : rightCar;
                     var damageBefore = localCar.CarPhysics.DamagePoints;
+                    var creditBefore = localCar.CarPhysics.LastDamageFrom;
+                    var xBefore = localCar.CarPhysics.Scx;
+                    var zBefore = localCar.CarPhysics.Scz;
                     var contact = leftCar.CarPhysics.CollideLocalSide(leftCar, rightCar, stage, localLeft);
 
                     if (contact && CollisionReported is { } handler)
                     {
                         var remoteCar = localLeft ? rightCar : leftCar;
+
                         if ((_reportedPairs ??= []).Add((localCar.CarPhysics.Im, remoteCar.CarPhysics.Im)))
-                            handler(localCar, remoteCar, localLeft, localCar.CarPhysics.DamagePoints > damageBefore);
+                        {
+                            handler(
+                                localCar,
+                                remoteCar,
+                                localLeft,
+                                new PredictedImpact(
+                                    localCar.CarPhysics.DamagePoints - damageBefore,
+                                    localCar.CarPhysics.RepairRevision,
+                                    WheelImpulse.Since(localCar.CarPhysics, xBefore, zBefore)
+                                )
+                                {
+                                    CreditBefore = creditBefore
+                                }
+                            );
+                        }
                     }
                 }
             }
@@ -209,7 +250,7 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
         in CarFrame localFrame,
         in CarFrame remoteFrame,
         bool localDominant,
-        bool damageOnly = false
+        PredictedImpact? prediction = null
     )
     {
         if (!CarCollisionsEnabled || !SuppressRemoteSimulation || !_inBeforeCollisionPass || _applyingCorrection)
@@ -229,7 +270,7 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
                 remoteFrame,
                 localDominant,
                 stage,
-                damageOnly
+                prediction
             );
         }
         finally

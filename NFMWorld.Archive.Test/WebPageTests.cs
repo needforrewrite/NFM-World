@@ -1007,6 +1007,13 @@ public class WebPageTests
         Assert.AreEqual(HttpStatusCode.OK, (await owner.GetAsync($"/assets/{hash}")).StatusCode);
         StringAssert.Contains(await owner.GetStringAsync("/assets/search?query=Pending"), hash);
 
+        var moderatorPage = await moderator.GetStringAsync($"/asset/{id}");
+        StringAssert.Contains(moderatorPage, "Verified by");
+        StringAssert.Contains(moderatorPage, "reviewer");
+        var ownerAssetPage = await owner.GetStringAsync($"/asset/{id}");
+        Assert.IsFalse(ownerAssetPage.Contains("Verified by", StringComparison.Ordinal));
+        Assert.IsFalse(ownerAssetPage.Contains("reviewer", StringComparison.Ordinal));
+
         Assert.AreEqual(HttpStatusCode.Redirect, (await Review(moderator, moderatorToken, "Reject", hash)).StatusCode);
         Assert.AreEqual(HttpStatusCode.NotFound, (await owner.GetAsync($"/assets/{hash}")).StatusCode);
         Assert.IsFalse((await owner.GetStringAsync("/assets/search?query=Pending")).Contains(hash));

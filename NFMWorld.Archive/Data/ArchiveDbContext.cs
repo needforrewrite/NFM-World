@@ -39,8 +39,15 @@ public sealed class ArchiveDbContext(
     public DbSet<Match> Matches => Set<Match>();
     public DbSet<MatchParticipant> MatchParticipants => Set<MatchParticipant>();
     public DbSet<TimeTrial> TimeTrials => Set<TimeTrial>();
+    public DbSet<TimeTrialRun> TimeTrialRuns => Set<TimeTrialRun>();
     public DbSet<ModerationAction> ModerationActions => Set<ModerationAction>();
     public DbSet<ArchiveSettings> Settings => Set<ArchiveSettings>();
+    public DbSet<CosmeticDefinition> CosmeticItems => Set<CosmeticDefinition>();
+    public DbSet<InventoryEntry> InventoryItems => Set<InventoryEntry>();
+    public DbSet<CosmeticAccount> CosmeticAccounts => Set<CosmeticAccount>();
+    public DbSet<UserStat> UserStats => Set<UserStat>();
+    public DbSet<Donation> Donations => Set<Donation>();
+    public DbSet<DropLog> DropLog => Set<DropLog>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
@@ -327,6 +334,55 @@ public sealed class ArchiveDbContext(
                 e.HasIndex(t => new { t.UserId, t.StageKey, t.CarKey }).IsUnique();
                 e.HasIndex(t => new { t.StageKey, t.CarKey, t.TotalTicks });
                 e.HasOne(t => t.User).WithMany(u => u.TimeTrials).OnDelete(DeleteBehavior.Cascade);
+            }
+        );
+
+        model.Entity<TimeTrialRun>(e =>
+            {
+                e.HasIndex(r => r.RunId).IsUnique();
+                e.HasIndex(r => new { r.UserId, r.IssuedAtUnixMs });
+                e.HasOne(r => r.User).WithMany().OnDelete(DeleteBehavior.Cascade);
+            }
+        );
+
+        model.Entity<CosmeticDefinition>(e =>
+            {
+                e.ToTable("CosmeticItems");
+                e.HasIndex(i => i.SeedKey).IsUnique();
+                e.Property(i => i.Name).HasMaxLength(80);
+                e.Property(i => i.Kind).HasConversion<string>();
+                e.Property(i => i.Rarity).HasConversion<string>();
+                e.Property(i => i.Source).HasConversion<string>();
+            }
+        );
+
+        model.Entity<InventoryEntry>(e =>
+            {
+                e.ToTable("InventoryItems");
+                e.HasKey(entry => new { entry.UserId, entry.ItemId });
+                e.Property(entry => entry.Source).HasConversion<string>();
+                e.HasOne(entry => entry.Item).WithMany().HasForeignKey(entry => entry.ItemId)
+                .OnDelete(DeleteBehavior.Cascade);
+                e.HasOne<User>().WithMany().HasForeignKey(entry => entry.UserId).OnDelete(DeleteBehavior.Cascade);
+            }
+        );
+
+        model.Entity<CosmeticAccount>(e =>
+            {
+                e.HasKey(a => a.UserId);
+                e.Property(a => a.UserId).ValueGeneratedNever();
+                e.HasIndex(a => a.SupporterCode).IsUnique();
+            }
+        );
+
+        model.Entity<UserStat>(e => { e.HasKey(s => new { s.UserId, s.Key }); });
+
+        model.Entity<Donation>(e => { e.HasIndex(d => d.TransactionId).IsUnique(); });
+
+        model.Entity<DropLog>(e =>
+            {
+                e.ToTable("DropLog");
+                e.HasIndex(d => new { d.UserId, d.GrantedAtUnixMs });
             }
         );
 

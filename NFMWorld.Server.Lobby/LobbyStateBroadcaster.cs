@@ -49,6 +49,7 @@ public class LobbyStateBroadcaster(
                     Color = client.Color,
                     CarColors = client.CarColors,
                     Wheels = client.Wheels,
+                    Cosmetics = client.Cosmetics,
                     Role = client.Role
                 }
             );

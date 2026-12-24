@@ -10,6 +10,7 @@ using NFMWorldLibrary;
 using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
+using NFMWorldLibrary.Util;
 using SignalsDotnet;
 using static NFMWorld.UI.Components.EditorPalette;
 using static NFMWorld.UI.Components.EditorControls;
@@ -37,7 +38,7 @@ public sealed class ModelEditorView
     private readonly Signal<bool> _loadOpen = new(false);
     private readonly Signal<bool> _copyStatsOpen = new(false);
     private readonly ArchivePublishDialog _publish = new();
-    private readonly Signal<bool> _newIsCar = new(true);
+    private readonly Signal<ModelEditorTab.ModelTypeEnum> _newType = new(ModelEditorTab.ModelTypeEnum.Car);
     private readonly Signal<string> _newName = new("");
     private int _newModelSession;
     private readonly Signal<bool> _newModelFileImporting = new(false);
@@ -382,6 +383,9 @@ public sealed class ModelEditorView
         ClearHistory();
         _copyStatsOpen.Value = false;
         _activeTab.Value = _phase.ActiveTab;
+        if (_phase.ActiveTab is { ModelType: ModelEditorTab.ModelTypeEnum.Wheel }
+            && _bottomTab.Value is BottomTab.Wheels or BottomTab.Stats or BottomTab.Physics or BottomTab.TestDrive)
+            _bottomTab.Value = BottomTab.Controls;
         _contentVersion.Value++;
         _polygonVersion.Value++;
         _scaleStateVersion.Value++;
@@ -1001,10 +1005,10 @@ public sealed class ModelEditorView
                     BottomTabButton("RENDER", BottomTab.Render),
                     BottomTabButton("COLOR EDIT", BottomTab.Color),
                     BottomTabButton("SCALE & ALIGN", BottomTab.Scale),
-                    BottomTabButton("WHEELS", BottomTab.Wheels),
-                    BottomTabButton("STATS & CLASS", BottomTab.Stats),
-                    BottomTabButton("PHYSICS", BottomTab.Physics),
-                    BottomTabButton("TEST DRIVE", BottomTab.TestDrive),
+                    Sx.Show(IsNotWheelDocument, () => BottomTabButton("WHEELS", BottomTab.Wheels)),
+                    Sx.Show(IsNotWheelDocument, () => BottomTabButton("STATS & CLASS", BottomTab.Stats)),
+                    Sx.Show(IsNotWheelDocument, () => BottomTabButton("PHYSICS", BottomTab.Physics)),
+                    Sx.Show(IsNotWheelDocument, () => BottomTabButton("TEST DRIVE", BottomTab.TestDrive)),
                     Sx.View(style: () => Sx.Styles(flexGrow: 1)),
                     Sx.View(
                         style: () => Sx.Styles(alignSelf: Align.Center),
@@ -1028,6 +1032,13 @@ public sealed class ModelEditorView
             )
         ]
     );
+
+    private bool IsNotWheelDocument()
+    {
+        _ = _revision.Value;
+
+        return _phase.ActiveTab is not { ModelType: ModelEditorTab.ModelTypeEnum.Wheel };
+    }
 
     private Node BottomTabButton(string label, BottomTab tab)
     {
@@ -2997,6 +3008,7 @@ public sealed class ModelEditorView
                         style: () => Sx.Styles(flexShrink: 0)
                     ),
                     StepButton("FLIP SIDE", () => FlipWheelSide(index), minWidth: 72),
+                    StepButton("PUBLISH THIS WHEEL", () => PublishWheel(index), minWidth: 128),
                     Button.Create(
                         () => "MIRROR",
                         () => _mirrorWheelEdit.Value = !_mirrorWheelEdit.Value,
@@ -3347,9 +3359,9 @@ public sealed class ModelEditorView
             ),
             new HsbColorPicker(
                 () => new Color3(
-                    (short)RimChannel(_rimR),
-                    (short)RimChannel(_rimG),
-                    (short)RimChannel(_rimB)
+                    RimChannel(_rimR),
+                    RimChannel(_rimG),
+                    RimChannel(_rimB)
                 ),
                 color =>
                 {
@@ -3385,24 +3397,19 @@ public sealed class ModelEditorView
         ]
     );
 
-    private static double RimChannel(Signal<string> signal)
-        => int.TryParse(signal.Value, out var value) ? Math.Clamp(value, 0, 255) : 0;
+    private static short RimChannel(Signal<string> signal)
+        => BracketParser.TryParseColorChannel(signal.Value, out var value) ? value : (short)0;
 
     private Color RimSwatchColor()
-    {
-        static int Component(Signal<string> signal)
-            => int.TryParse(signal.Value, out var value) ? Math.Clamp(value, 0, 255) : 0;
-
-        return new Color(Component(_rimR), Component(_rimG), Component(_rimB));
-    }
+        => new((byte)RimChannel(_rimR), (byte)RimChannel(_rimG), (byte)RimChannel(_rimB));
 
     private void ApplyRims(bool live = false)
     {
         _rimApplyPending = false;
 
-        if (!int.TryParse(_rimR.Value, out var r)
-            || !int.TryParse(_rimG.Value, out var g)
-            || !int.TryParse(_rimB.Value, out var b)
+        if (!BracketParser.TryParseColorChannel(_rimR.Value, out var r)
+            || !BracketParser.TryParseColorChannel(_rimG.Value, out var g)
+            || !BracketParser.TryParseColorChannel(_rimB.Value, out var b)
             || !int.TryParse(_rimSize.Value, out var size)
             || !int.TryParse(_rimDepth.Value, out var depth))
         {
@@ -3536,6 +3543,44 @@ public sealed class ModelEditorView
         _newModelOpen.Value = true;
     }
 
+    private void PublishWheel(int index)
+    {
+        if (_phase.ActiveTab is not { } tab)
+            return;
+
+        if (_rimApplyPending && ReferenceEquals(tab, _rimApplyTab))
+        {
+            _rimApplyPending = false;
+            ApplyRims(live: true);
+        }
+
+        Rad3d wheel;
+        string name;
+
+        try
+        {
+            var car = ModelEditorPhase.ParseEditedModel(tab.TextContent, tab.ModelType, tab.ModelPath ?? "editing");
+
+            if (index >= car.Wheels.Length)
+            {
+                ShowError("Publish", "Wheel not found.");
+
+                return;
+            }
+
+            name = $"{System.IO.Path.GetFileNameWithoutExtension(tab.ModelPath) ?? tab.GetDisplayName()} wheel";
+            wheel = ModelEditorPhase.ExtractWheel(car, index, name);
+        }
+        catch (Exception ex)
+        {
+            ShowError("Publish", $"The model could not be read: {ex.Message}");
+
+            return;
+        }
+
+        OpenPublishDialog(wheel, AssetKind.Wheel, name);
+    }
+
     private bool IsNewModelSession(int session) => _phase.IsOpen && _newModelOpen.Value && _newModelSession == session;
 
     private void OpenModelFilePicker()
@@ -3578,12 +3623,18 @@ public sealed class ModelEditorView
         }
 
         var session = ++_newModelSession;
-        var isCar = _newIsCar.Value;
+        var type = _newType.Value;
         var openInNewTab = _newOpenInTab.Value;
-        ConfirmModelReplacement(openInNewTab, () => _ = ImportModelFileAsync(sourcePath, name, isCar, openInNewTab, session));
+        ConfirmModelReplacement(openInNewTab, () => _ = ImportModelFileAsync(sourcePath, name, type, openInNewTab, session));
     }
 
-    private async Task ImportModelFileAsync(string sourcePath, string name, bool isCar, bool openInNewTab, int session)
+    private async Task ImportModelFileAsync(
+        string sourcePath,
+        string name,
+        ModelEditorTab.ModelTypeEnum type,
+        bool openInNewTab,
+        int session
+    )
     {
         bool IsCurrent() => IsNewModelSession(session);
 
@@ -3595,7 +3646,7 @@ public sealed class ModelEditorView
 
         try
         {
-            await _phase.ImportModelFileAsync(sourcePath, name, isCar, openInNewTab, IsCurrent);
+            await _phase.ImportModelFileAsync(sourcePath, name, type, openInNewTab, IsCurrent);
             if (IsCurrent())
                 _newModelOpen.Value = false;
         }
@@ -3689,8 +3740,9 @@ public sealed class ModelEditorView
                     style: () => Sx.Styles(flexDirection: FlexDirection.Row, gapColumn: 8),
                     children:
                         [
-                            TypeButton("CAR", true),
-                            TypeButton("STAGE SCENERY", false)
+                            TypeButton("CAR", ModelEditorTab.ModelTypeEnum.Car, "Model type Car"),
+                            TypeButton("STAGE SCENERY", ModelEditorTab.ModelTypeEnum.Stage, "Model type Scenery"),
+                            TypeButton("WHEEL", ModelEditorTab.ModelTypeEnum.Wheel, "Model type Wheel")
                         ]
                 ),
                 Sx.Text(
@@ -3707,13 +3759,16 @@ public sealed class ModelEditorView
                     () => _newOpenInTab.Value = !_newOpenInTab.Value,
                     () => "Open in new tab"
                 ),
-                Controls.Checkbox(
-                    () => _newImport.Value,
-                    () => _newImport.Value = !_newImport.Value,
-                    () => "Import reference model"
+                Sx.Show(
+                    () => _newType.Value != ModelEditorTab.ModelTypeEnum.Wheel,
+                    () => Controls.Checkbox(
+                        () => _newImport.Value,
+                        () => _newImport.Value = !_newImport.Value,
+                        () => "Import reference model"
+                    )
                 ),
                 Sx.Show(
-                    when: () => _newImport.Value,
+                    when: () => _newImport.Value && _newType.Value != ModelEditorTab.ModelTypeEnum.Wheel,
                     then: () => Sx.View(
                         style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 6),
                         children:
@@ -3723,7 +3778,9 @@ public sealed class ModelEditorView
                                     text: () => "REFERENCE"
                                 ),
                                 Controls.Dropdown(
-                                    options: () => _newIsCar.Value ? BackendGameSparker.CarRads : BackendGameSparker.StageRads,
+                                    options: () => _newType.Value == ModelEditorTab.ModelTypeEnum.Car
+                                        ? BackendGameSparker.CarRads
+                                        : BackendGameSparker.StageRads,
                                     value: () => _newReference.Value,
                                     onSelect: index => _newReference.Value = index
                                 )
@@ -3738,7 +3795,12 @@ public sealed class ModelEditorView
                         OwnedAssetImport.Build(
                             () => _newModelOpen.Value && _phase.IsOpen && !_newModelFileImporting.Value,
                             () => _newModelSession,
-                            () => _newIsCar.Value ? "Car" : "StagePiece",
+                            () => _newType.Value switch
+                            {
+                                ModelEditorTab.ModelTypeEnum.Car => "Car",
+                                ModelEditorTab.ModelTypeEnum.Wheel => "Wheel",
+                                _ => "StagePiece"
+                            },
                             () => _newName.Value,
                             _phase.ImportOwnedModelAsync,
                             () => { _newModelOpen.Value = false; Refresh(); },
@@ -3781,19 +3843,19 @@ public sealed class ModelEditorView
         name: () => "Model editor new cancel"
     );
 
-    private Node TypeButton(string label, bool car)
+    private Node TypeButton(string label, ModelEditorTab.ModelTypeEnum type, string name)
     {
         return Button.Create(
             () => label,
             () =>
             {
-                _newIsCar.Value = car;
+                _newType.Value = type;
                 _newReference.Value = 0;
             },
-            active: () => _newIsCar.Value == car,
+            active: () => _newType.Value == type,
             size: ButtonSize.Sm,
             style: () => Sx.Styles(minWidth: 100),
-            name: () => car ? "Model type Car" : "Model type Scenery"
+            name: () => name
         );
     }
 
@@ -3804,7 +3866,7 @@ public sealed class ModelEditorView
 
         if (_phase.CreateNewModel(
             _newName.Value,
-            _newIsCar.Value,
+            _newType.Value,
             _newImport.Value,
             _newReference.Value,
             _newOpenInTab.Value
@@ -4198,18 +4260,36 @@ public sealed class ModelEditorView
             return;
         }
 
-        var kind = tab.ModelType == ModelEditorTab.ModelTypeEnum.Car ? AssetKind.Car : AssetKind.StagePiece;
+        var kind = tab.ModelType switch
+        {
+            ModelEditorTab.ModelTypeEnum.Car => AssetKind.Car,
+            ModelEditorTab.ModelTypeEnum.Wheel => AssetKind.Wheel,
+            _ => AssetKind.StagePiece
+        };
+
+        if (kind == AssetKind.Wheel
+            && parsed.Polys.Length == 0
+            && !parsed.Wheels.Any(wheel => wheel.Polys is { Length: > 0 }))
+        {
+            ShowError("Publish", "This wheel has no polygons.");
+
+            return;
+        }
+
         var statsName = parsed.Stats.Name?.Trim();
         var name = kind == AssetKind.Car && statsName is { Length: > 0 } && statsName != RadParser.DefaultName
             ? statsName
             : System.IO.Path.GetFileNameWithoutExtension(tab.ModelPath) ?? tab.GetDisplayName();
-        _publish.Open(
+        OpenPublishDialog(parsed, kind, name);
+    }
+
+    private void OpenPublishDialog(Rad3d model, AssetKind kind, string name)
+        => _publish.Open(
             kind,
             name,
-            publication => ArchivePublisher.PublishModelAsync(parsed, kind, publication),
-            exportName => ArchivePublisher.ExportLocalModel(parsed, kind, exportName)
+            publication => ArchivePublisher.PublishModelAsync(model, kind, publication),
+            exportName => ArchivePublisher.ExportLocalModel(model, kind, exportName)
         );
-    }
 
     private void ShowError(string title, string message) => _error.Value = new ErrorRequest(title, message);
 }

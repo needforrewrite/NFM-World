@@ -28,7 +28,7 @@ public static partial class GameSparker
 
     public static IGraphicsDevice GraphicsDevice = null!;
     public static readonly string version = GetVersionString();
-    public const string ApplicationVersion = "v0.7.84";
+    public const string ApplicationVersion = "v0.7.91"; // PLEASE DON'T FORGET TO BUMP THIS OR FIND A WAY TO AUTOMATE IT.
     public static readonly string ExeVersion = ApplicationVersion
                                                + "."
                                                + (BuildInformation.Read(
@@ -58,7 +58,6 @@ public static partial class GameSparker
 
     public static bool devRenderTrackers = false;
     public static int AiNavSelection = -1;
-
 
     public static DevConsole devConsole = new();
 
@@ -509,6 +508,10 @@ public static partial class GameSparker
     {
         // A failure dialog belongs to the asset that is going away.
         MessageWindow.Close();
+
+        // Changing what a previewed car wears keeps the car and the camera.
+        if (Phases.Root is ArchivePreviewPhase running && running.TryWear(request))
+            return;
         Phases.SetRoot(new ArchivePreviewPhase(request));
     }
 
@@ -526,6 +529,11 @@ public static partial class GameSparker
     public static void StartStageEditor()
     {
         PushPhase(new StageEditorPhase(GraphicsDevice));
+    }
+
+    public static void StartCampaignEditor()
+    {
+        PushPhase(new CampaignEditorPhase());
     }
 
     public static void ReturnToMainMenu()

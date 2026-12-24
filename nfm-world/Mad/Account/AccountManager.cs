@@ -5,6 +5,7 @@ using NFMWorld.Gameplay;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Accounts;
 using NFMWorldLibrary.Multiplayer;
+using NFMWorldLibrary.Util;
 
 namespace NFMWorld.Accounts;
 
@@ -30,6 +31,9 @@ public sealed partial class AccountManager : IDisposable
         // and a rejected token simply behaves as signed out.
         if (AccountStore.Load() is { } stored)
             ActiveAccount = new Account(stored.Token, stored.Username, stored.Role, stored.DeletionPendingUntil);
+
+        CosmeticInventory.Use(ActiveAccount);
+        CarCosmeticsStore.Restriction = CosmeticInventory.Restrict;
     }
 
     public Account? ActiveAccount { get; private set; }
@@ -41,7 +45,11 @@ public sealed partial class AccountManager : IDisposable
     private void SetActive(Account? account)
     {
         ActiveAccount = account;
+        CosmeticInventory.Use(account);
         ActiveAccountChanged?.Invoke(account);
+
+        if (account is not null)
+            _ = CosmeticInventory.RefreshAsync(this);
     }
 
     /// <summary>Confirms the stored token still works and refreshes the username.</summary>
@@ -89,6 +97,8 @@ public sealed partial class AccountManager : IDisposable
     public RequestResult OpenAccountSecurity() => OpenBrowserPage(AccountSecurityUrl);
 
     public RequestResult OpenDownloadPage() => OpenBrowserPage(new Uri(_baseUri, "download"));
+
+    public RequestResult OpenUploadPage() => OpenBrowserPage(new Uri(_baseUri, "upload"));
 
     private RequestResult OpenBrowserPage(Uri url)
     {

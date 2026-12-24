@@ -45,6 +45,10 @@ public static class MainMenuView
         Action Account,
         Action Multiplayer,
         Action MyContent,
+        Action<string> Campaign,
+        Action Community,
+        Action CampaignEditor,
+        Action Achievements,
         Action? CheckForUpdates = null,
         Action? DownloadGame = null
     );
@@ -67,7 +71,7 @@ public static class MainMenuView
             new("GARAGE", "Customize and inspect your vehicles in the garage.", actions.Garage),
             new("WORKSHOP", "Build your own models and stages.", () => PushPage(BuildWorkshopMenu(actions))),
             new("SETTINGS", "Adjust game settings.", () => SettingsOpen.Value = true),
-            new("EXTRAS", "View credits, statistics and replays.", () => PushPage(BuildExtrasMenu(actions))),
+            new("EXTRAS", "View credits, statistics, achievements and replays.", () => PushPage(BuildExtrasMenu(actions))),
             new(
                 "QUIT",
                 "Exit the game.",
@@ -443,14 +447,9 @@ public static class MainMenuView
     private static MenuPage BuildSpMenu(Actions actions) => new(
         "SINGLEPLAYER",
         [
-            new("NFM1", "Play the original NFM1 singleplayer campaign.", () => actions.Unavailable("playNfm1"), enabled: false),
-            new("NFM2", "Play the original NFM2 singleplayer campaign.", () => actions.Unavailable("playNfm2"), enabled: false),
-            new(
-                "COMMUNITY",
-                "Play custom experiences crafted by the community.",
-                () => actions.Unavailable("playCommunity"),
-                enabled: false
-            ),
+            new("NFM1", "Play the original NFM1 singleplayer campaign.", () => actions.Campaign("nfm1")),
+            new("NFM2", "Play the original NFM2 singleplayer campaign.", () => actions.Campaign("nfm2")),
+            new("COMMUNITY", "Play custom experiences crafted by the community.", actions.Community),
             new("FREE PLAY", "Play a customizable casual game.", actions.Play),
             new("BACK", "Return to the previous menu.", PopPage),
         ]
@@ -463,7 +462,7 @@ public static class MainMenuView
             new("STAGE EDITOR", "Design your own stages.", actions.StageEditor),
             new("ARCHIVE", "Browse user generated content.", () => ArchiveBrowser.Open()),
             new("MY CONTENT", "Manage your published content.", actions.MyContent),
-            new("CAMPAIGN EDITOR", "Craft custom experiences.", () => actions.Unavailable("campaignEditor"), enabled: false),
+            new("CAMPAIGN EDITOR", "Craft custom experiences.", actions.CampaignEditor),
             new("BACK", "Return to the previous menu.", PopPage),
         ]
     );
@@ -473,6 +472,7 @@ public static class MainMenuView
         [
             new("CREDITS", "View game credits.", () => actions.Unavailable("credits"), enabled: false),
             new("STATS", "View your gameplay statistics.", () => actions.Unavailable("stats"), enabled: false),
+            new("ACHIEVEMENTS", "Goals to reach, and the items they give.", actions.Achievements),
             new("REPLAYS", "Browse and watch saved replays.", actions.Replays),
             .. (actions.CheckForUpdates is { } check
                 ? new[] { new MenuItem("CHECK FOR UPDATES", "Look for a new stable release.", check) }

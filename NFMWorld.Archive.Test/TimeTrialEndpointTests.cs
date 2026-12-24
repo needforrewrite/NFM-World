@@ -44,6 +44,15 @@ public class TimeTrialEndpointTests
         return form;
     }
 
+    private static async Task<HttpResponseMessage> UploadRunAsync(ArchiveAppFactory factory, HttpClient client, byte[] recording)
+    {
+        await AddRunAsync(factory, recording);
+        var form = Upload(recording);
+        form.Add(new StringContent(SavedTimeTrial.Load(recording)!.RunId!), "runId");
+
+        return await client.PostAsync("/tt/upload", form);
+    }
+
     private static async Task<string> ErrorOf(HttpResponseMessage response)
         => (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString()!;
 
@@ -80,7 +89,10 @@ public class TimeTrialEndpointTests
         using var factory = new ArchiveAppFactory();
         using var client = await SignedInClient(factory);
 
-        var form = Upload(Replay(Stage(), Car()));
+        var recording = Replay(Stage(), Car());
+        await AddRunAsync(factory, recording);
+        var form = Upload(recording);
+        form.Add(new StringContent(SavedTimeTrial.Load(recording)!.RunId!), "runId");
         form.Add(new StringContent(Hash('a')), "stageHash");
         form.Add(new StringContent(Hash('b')), "carHash");
         form.Add(new StringContent("nfmm/road"), "stageName");
@@ -102,7 +114,7 @@ public class TimeTrialEndpointTests
         using (var scope = factory.Services.CreateScope())
             await AddUploadAsync(scope.ServiceProvider, AssetType.Car, "Test Car", CarBytes(Car()));
 
-        var response = await client.PostAsync("/tt/upload", Upload(Replay(Stage(), Car())));
+        var response = await UploadRunAsync(factory, client, Replay(Stage(), Car()));
 
         Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.AreEqual("This stage is not an archived stage.", await ErrorOf(response));
@@ -118,7 +130,7 @@ public class TimeTrialEndpointTests
         using (var scope = factory.Services.CreateScope())
             await AddUploadAsync(scope.ServiceProvider, AssetType.Stage, "Archive Stage", StageBytes(Stage()));
 
-        var response = await client.PostAsync("/tt/upload", Upload(Replay(Stage(), Car())));
+        var response = await UploadRunAsync(factory, client, Replay(Stage(), Car()));
 
         Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.AreEqual("This car is not an archived car.", await ErrorOf(response));
@@ -140,7 +152,7 @@ public class TimeTrialEndpointTests
         // A replay cannot choose its course: one extra lap is a different stage, however it is named.
         var longer = Stage();
         longer.nlaps = 9;
-        var response = await client.PostAsync("/tt/upload", Upload(Replay(longer, Car())));
+        var response = await UploadRunAsync(factory, client, Replay(longer, Car()));
 
         Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.AreEqual("This stage is not an archived stage.", await ErrorOf(response));
@@ -167,7 +179,7 @@ public class TimeTrialEndpointTests
         Assert.AreEqual(StageKey(archivedStage), StageKey(embeddedStage));
         Assert.AreEqual(CarKey(archivedCar), CarKey(embeddedCar));
 
-        var response = await client.PostAsync("/tt/upload", Upload(Replay(embeddedStage, embeddedCar)));
+        var response = await UploadRunAsync(factory, client, Replay(embeddedStage, embeddedCar));
 
         // The recording has no real run in it, so the simulation refuses it; what matters is that the
         // stage and car both resolved to the archive's assets first.
@@ -191,10 +203,7 @@ public class TimeTrialEndpointTests
         using var factory = new ArchiveAppFactory();
         using var client = await SignedInClient(factory);
 
-        var response = await client.PostAsync(
-            "/tt/upload",
-            Upload(Replay(Stage(), Car(), SavedTimeTrial.CURRENT_VERSION - 1))
-        );
+        var response = await UploadRunAsync(factory, client, Replay(Stage(), Car(), SavedTimeTrial.CURRENT_VERSION - 1));
 
         Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
         StringAssert.Contains(await ErrorOf(response), "another version");
@@ -207,9 +216,13 @@ public class TimeTrialEndpointTests
         using var factory = new ArchiveAppFactory();
         using var client = await SignedInClient(factory);
 
-        var response = await client.PostAsync(
-            "/tt/upload",
-            Upload(new SavedTimeTrial("custom/car", "custom/stage", null!, null!).ToBytes())
+        var response = await UploadRunAsync(
+            factory,
+            client,
+            new SavedTimeTrial("custom/car", "custom/stage", null!, null!)
+            {
+                RunId = "bare", RunSeed = 1
+            }.ToBytes()
         );
 
         Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
@@ -267,7 +280,7 @@ public class TimeTrialEndpointTests
         foreach (var (name, ticks, version) in new[]
                  {
                      ("current", 2000, SavedTimeTrial.CURRENT_VERSION),
-                     ("outdated", 1000, SavedTimeTrial.CURRENT_VERSION - 1)
+                     ("outdated", 1000, SavedTimeTrial.OLDEST_RANKED_VERSION - 1)
                  })
         {
             db.TimeTrials.Add(new TimeTrial
@@ -677,7 +690,7 @@ public class TimeTrialEndpointTests
         // Three builds of one stage and car by the same driver: only the best current one may keep the keys.
         var slow = await Row(racer, Replay(Stage("Build A"), Car()), 3000);
         var best = await Row(racer, Replay(Stage("Build B", fog: 9), Car("Build B car")), 2000);
-        var outdated = await Row(racer, Replay(Stage("Build C", fog: 3), Car()), 1000, SavedTimeTrial.CURRENT_VERSION - 1);
+        var outdated = await Row(racer, Replay(Stage("Build C", fog: 3), Car()), 1000, SavedTimeTrial.OLDEST_RANKED_VERSION - 1);
         var elsewhere = await Row(other, Replay(Stage("Build A"), Car()), 4000);
         var garbage = await Row(other, new byte[] { 9, 9, 9, 9 }, 10);
         await db.SaveChangesAsync();
@@ -931,7 +944,7 @@ public class TimeTrialEndpointTests
             await db.SaveChangesAsync();
         }
 
-        var response = await client.PostAsync("/tt/upload", Upload(Replay(stage, Car())));
+        var response = await UploadRunAsync(factory, client, Replay(stage, Car()));
 
         Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
         StringAssert.Contains(await ErrorOf(response), "has been updated");

@@ -22,6 +22,10 @@ public abstract class PluginAi(ClientSidePlayer player, string aiId, BaseClientG
 {
     [PluginVisible] public string AiId { get; } = aiId;
 
+    /// <summary>The settings the roster gave this bot.</summary>
+    [PluginVisible]
+    public Dictionary<string, string> Parameters { get; internal set; } = [];
+
     /// <summary>The player this bot drives.</summary>
     [PluginVisible]
     public ClientSidePlayer Player { get; } = player;

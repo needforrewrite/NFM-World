@@ -7,6 +7,7 @@ using NFMWorld.UI;
 using NFMWorld.UI.Components;
 using NFMWorld.UI.Routes;
 using NFMWorld.UI.ViewModels;
+using NFMWorldLibrary.Campaigns;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Radpack;
@@ -112,6 +113,10 @@ public class MainMenuPhase : BaseStageRenderingPhase
                         Account: _account.Open,
                         Multiplayer: OnMultiplayerClicked,
                         MyContent: OpenMyContent,
+                        Campaign: OpenCampaign,
+                        Community: () => GameSparker.PushPhase(new CommunityCampaignsPhase()),
+                        CampaignEditor: GameSparker.StartCampaignEditor,
+                        Achievements: OpenAchievements,
                         CheckForUpdates: GameSparker.CheckForDesktopUpdates,
                         DownloadGame: () => GameSparker.AccountManager.OpenDownloadPage()
                     ),
@@ -166,6 +171,14 @@ public class MainMenuPhase : BaseStageRenderingPhase
         _ = GameSparker.AccountManager.RefreshAsync();
         WarnIfDeletionPending();
         base.Enter();
+    }
+
+    internal override void ExitTo(BasePhase next)
+    {
+        if (next is ArchivePreviewPhase)
+            ExitStage(keepMusicPlaying: true);
+        else
+            base.ExitTo(next);
     }
 
     internal bool TryTakeLastPlayedRace(RacePhase race, bool enteringMenu)
@@ -227,7 +240,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
     {
         if (_menuCar is not { } car || CurrentStage is null)
             return;
-        car.PlaceAt(CurrentStage.Backend.GetStartTransform(0, 1));
+        car.KeepAt(CurrentStage.Backend.GetStartTransform(0, 1));
     }
 
     protected override (string Path, double Tempo, double Frequency)? GetMusicTrack()
@@ -432,6 +445,12 @@ public class MainMenuPhase : BaseStageRenderingPhase
         UiState.MainMenu.GarageOpen.Value = true;
     }
 
+    private void OpenAchievements()
+    {
+        OnGarageClicked();
+        _garage?.ShowAchievements();
+    }
+
     private void CloseGarage(bool commit)
     {
         _garageCamera.Release(MouseButton.Primary);
@@ -443,6 +462,19 @@ public class MainMenuPhase : BaseStageRenderingPhase
         _garage = null;
         _garageEntryCar = null;
         UiState.MainMenu.GarageOpen.Value = false;
+    }
+
+    private static void OpenCampaign(string id)
+    {
+        try
+        {
+            GameSparker.PushPhase(new CampaignPhase(CampaignDefinition.Load(id), CampaignProgress.Load()));
+        }
+        catch (Exception ex)
+        {
+            Logging.Error($"Could not open the campaign: {ex}");
+            GameSparker.MessageWindow.ShowMessage("Campaign unavailable", ex.Message);
+        }
     }
 
     private void OnTTClicked()
@@ -559,7 +591,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
                     garageBlend: Smooth(_garageBlend),
                     garageAngle: _garageCamera.Angle,
                     garageHeight: _garageCamera.Height,
-                    garageFraming: MenuCameraDirector.GarageFraming
+                    garageFraming: MenuCameraDirector.GarageFraming + _garageCamera.PanelShift
                 );
                 _settingsCamera.Update(Camera, _menuCar, NFMWorld.UI.Components.SettingsView.CameraPreviewActive);
 

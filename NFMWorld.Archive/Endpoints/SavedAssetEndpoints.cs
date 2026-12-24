@@ -127,7 +127,7 @@ public static class SavedAssetEndpoints
              SELECT {account.Id}, "Id", '' FROM "Assets"
              WHERE "Id" = {id} AND "IsPublic" AND NOT "IsTakedown" AND "IsValidated"
                AND "ReviewStatus" IN ({verified}, {legacy})
-               AND "Type" IN ({AssetKinds.Car}, {AssetKinds.Stage}, {AssetKinds.StagePiece}, {AssetKinds.Wheel}, {AssetKinds.Texture})
+               AND "Type" IN ({AssetKinds.Car}, {AssetKinds.Stage}, {AssetKinds.StagePiece}, {AssetKinds.Wheel}, {AssetKinds.Texture}, {AssetKinds.Campaign})
                AND EXISTS (SELECT 1 FROM "Users" WHERE "Id" = {account.Id} AND "DeletedAt" IS NULL)
              ON CONFLICT ("UserId", "AssetId") DO NOTHING
              """,

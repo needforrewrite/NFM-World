@@ -6,7 +6,9 @@ using FixedMathSharp;
 using FixedMathSharp.Random;
 using Maxine.Extensions.Collections;
 using NFMWorld.PluginSystem;
+using NFMWorldLibrary.Anticheat;
 using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Collision;
 using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Hud;
@@ -51,6 +53,10 @@ public partial class CarPhysics
     private readonly Dictionary<int, int> _lastStageImpact = [];
     private int _stageCollisionTick;
     private int _deathZoneTick;
+    private int _waterSubmergedTicks;
+    private int _waterDamage;
+    private int _waterEntryDamage;
+    private int _waterHealAccumulator;
 
     private int _rampGripTicks;
     private static readonly fix64 _tickRate = Physics.PHYSICS_MULTIPLIER_F64;
@@ -98,6 +104,13 @@ public partial class CarPhysics
 
     [PluginVisible] public bool Wasted;
 
+    /// <summary>True when the current wasted state came from staying submerged past the stage grace period.</summary>
+    [PluginVisible] public bool Drowned;
+
+    public float WaterDamageFraction => Stat.Maxmag > 0
+        ? Math.Clamp((float)_waterDamage / Stat.Maxmag, 0f, 1f)
+        : 0f;
+
     [PluginVisible] public readonly UnlimitedArray<bool> _dominate = [];
 
     [PluginVisible] public readonly fix64 _drag = fix64.Half;
@@ -115,7 +128,14 @@ public partial class CarPhysics
     /// <summary>Any wheel touched the world ground plane this tick (as opposed to a track piece).</summary>
     [PluginVisible] public bool OnGroundPlane;
 
-    [PluginVisible] public int DamagePoints;
+    private MaskedInt _damagePoints;
+
+    [PluginVisible]
+    public int DamagePoints
+    {
+        get => _damagePoints;
+        set => _damagePoints = value;
+    }
 
     [PluginVisible] public int Im;
 
@@ -148,7 +168,7 @@ public partial class CarPhysics
 
     internal void RecordDamageSource(int sourceCar)
     {
-        if (Wasted || Cntdest > 0)
+        if (_replayingPrediction || Wasted || Cntdest > 0)
             return;
         sourceCar = _crashContact?.OtherCar ?? sourceCar;
 
@@ -225,7 +245,14 @@ public partial class CarPhysics
 
     [PluginVisible] public int Point;
 
-    [PluginVisible] public fix64 Power = 98;
+    private MaskedFixed _power = (fix64)98;
+
+    [PluginVisible]
+    public fix64 Power
+    {
+        get => _power;
+        set => _power = value;
+    }
 
     [PluginVisible] public fix64 Powerup;
 
@@ -256,7 +283,14 @@ public partial class CarPhysics
 
     [PluginVisible] public sbyte Skid;
 
-    [PluginVisible] public fix64 Speed;
+    private MaskedFixed _speed;
+
+    [PluginVisible]
+    public fix64 Speed
+    {
+        get => _speed;
+        set => _speed = value;
+    }
 
     [PluginVisible] public int RoofDamage;
 
@@ -298,7 +332,8 @@ public partial class CarPhysics
     internal const int DamageSamplesPerImpact = DamageSampleGroups * DamageSamplesPerGroup;
 
     private CrashContactContext? _crashContact;
-    private bool _damageOnlyReplay;
+    private bool _replayingPrediction;
+    internal uint RepairRevision { get; private set; }
 
     // Stats with the stage's physics overrides and the current damage applied, refreshed once
     // per tick. Cleared when the stage changes.
@@ -488,6 +523,8 @@ public partial class CarPhysics
         Scz[0] + Scz[1] + Scz[2] + Scz[3]
     );
 
+    // Ordered wheel pairs on the dominant car, excluding historical replays.
+    internal event Action<int, int, fix64, fix64, fix64, fix64>? WheelContact;
     public event EventHandler<CrashSoundEvent>? SfxPlayCrash;
     public event EventHandler<(SurfaceType i, float f)>? SfxPlaySkid;
     public event EventHandler<(int i, int i2, int i3)>? SfxPlayScrape;
@@ -533,7 +570,7 @@ public partial class CarPhysics
 
     private void EmitCrashSound(int point, float strength, int kind, ContO car, int surface = -1, Vector3? position = null)
     {
-        if (_damageOnlyReplay)
+        if (_replayingPrediction)
             return;
         var contact = _crashContact is { } pair
             ? CrashSoundContact.Cars(Im, point, pair.OtherCar, pair.OtherPoint)
@@ -593,6 +630,20 @@ public partial class CarPhysics
         IsClientPlayer = isClientPlayer;
     }
 
+    private int? _statSeed;
+    private CarStats? _variedRecharged;
+
+    /// <summary>
+    /// Applies a ranked run's stat variation. Call it once, before the first drive, for the player's
+    /// car and for a ghost of a seeded run.
+    /// </summary>
+    [PluginVisible]
+    public void VaryStats(int seed)
+    {
+        _statSeed = seed;
+        Stat = StatVariation.Apply(Stat, seed);
+    }
+
     public EffectiveStats Effective => _effective;
 
     private EffectiveStats GetEffective(BackendStage stage)
@@ -631,13 +682,19 @@ public partial class CarPhysics
     {
         ContO conto = new ContO(self);
         ContO otherconto = new ContO(other);
-        static RemotePose ContactPose(BackendCar car, in ContO body, bool local)
-            => !local && car.RemoteCollisionPose is { } predicted
-                ? predicted
-                : new RemotePose(body.X, body.Y, body.Z, body.Xz, body.Xy, body.Zy);
 
-        var left = ContactPose(self, conto, applyToSelf && !historical);
-        var right = ContactPose(other, otherconto, applyToOther && !historical);
+        static RemotePose ContactPose(BackendCar car, in ContO body, bool local, bool historical)
+        {
+            if (historical)
+                return car.RemoteCollisionPose!.Value;
+            if (!local && car.RemoteCollisionPose is { } shown)
+                return car.RemotePrediction?.ContactPose(shown) ?? shown;
+
+            return new RemotePose(body.X, body.Y, body.Z, body.Xz, body.Xy, body.Zy);
+        }
+
+        var left = ContactPose(self, conto, applyToSelf, historical);
+        var right = ContactPose(other, otherconto, applyToOther, historical);
 
         var random = new DeterministicRandom(
             (ulong)(left.X.rawValue
@@ -723,8 +780,12 @@ public partial class CarPhysics
             // branches use one value (mirrors the original's constant Stat.Revlift).
             var liftY = ownStats.Revlift * recoil;
             // Subsequent wheel contacts see the preceding impulses, even on the read-only side.
+            var prediction = historical ? null : !applyToSelf ? self.RemotePrediction
+                : !applyToOther ? other.RemotePrediction : null;
             var remoteX = !applyToSelf ? Scx : !applyToOther ? othermad.Scx : default;
             var remoteZ = !applyToSelf ? Scz : !applyToOther ? othermad.Scz : default;
+            prediction?.GetContactWheels(ref remoteX, ref remoteZ);
+            var remoteLift = fix64.Zero;
             ref var ownX = ref (applyToSelf ? ref Scx : ref remoteX);
             ref var ownZ = ref (applyToSelf ? ref Scz : ref remoteZ);
             ref var otherX = ref (applyToOther ? ref othermad.Scx : ref remoteX);
@@ -735,8 +796,8 @@ public partial class CarPhysics
             // from wheels actually on a surface. Do not gate these per wheel: a gate caps the
             // kick at 1x, and the per-tick vertical traction (grip) erases a 1x kick before it
             // lifts, which read as "cars glued to the ground".
-            var a = (Scz[0] - othermad.Scz[0] + Scz[1] - othermad.Scz[1] + Scz[2] - othermad.Scz[2] + Scz[3] - othermad.Scz[3]);
-            var b = (Scx[0] - othermad.Scx[0] + Scx[1] - othermad.Scx[1] + Scx[2] - othermad.Scx[2] + Scx[3] - othermad.Scx[3]);
+            var a = ownZ[0] - otherZ[0] + ownZ[1] - otherZ[1] + ownZ[2] - otherZ[2] + ownZ[3] - otherZ[3];
+            var b = ownX[0] - otherX[0] + ownX[1] - otherX[1] + ownX[2] - otherX[2] + ownX[3] - otherX[3];
             var impactMagnitude = (int)((a * a + b * b) / 16);
             const int impactExtraRdius = 7000;
 
@@ -754,6 +815,15 @@ public partial class CarPhysics
                     )
                         < (impactMagnitude + impactExtraRdius) * (othermad.Stat.Comprad + Stat.Comprad))
                     {
+                        if (!historical)
+                            WheelContact?.Invoke(
+                                wheel,
+                                otherwheel,
+                                ownX[wheel] * ownStats.Moment,
+                                otherX[otherwheel] * otherStats.Moment,
+                                ownZ[wheel] * ownStats.Moment,
+                                otherZ[otherwheel] * otherStats.Moment
+                            );
                         // Both cars and damage axes report the same contact to the audio queue.
                         using var soundContact = new CrashContactScope(
                             this,
@@ -829,8 +899,13 @@ public partial class CarPhysics
                                 totalOwnDamage += Regx(wheel, -f130 * ownStats.Moment, conto, random);
                                 Scy[wheel] -= liftY;
                             }
+                            else
+                                remoteLift += liftY;
 
-                            if (applyToOther)
+                            // The skipped spark still consumes a draw before the next wheel pair.
+                            if (!applyToOther)
+                                random.Next(2);
+                            else
                             {
                                 if (IsClientPlayer)
                                 {
@@ -850,7 +925,7 @@ public partial class CarPhysics
                                     othermad._collidingWithClientPlayer = false;
                                 }
 
-                                if (random.Next(2) == 0 && !othermad._damageOnlyReplay)
+                                if (random.Next(2) == 0 && !othermad._replayingPrediction)
                                 {
                                     otherconto.Spark(
                                         (wheelx[wheel] + otherwheelx[otherwheel]) * fix64.Half,
@@ -929,8 +1004,13 @@ public partial class CarPhysics
                                 totalOwnDamage += Regz(wheel, -f132 * ownStats.Moment, conto, random);
                                 Scy[wheel] -= liftY;
                             }
+                            else
+                                remoteLift += liftY;
 
-                            if (applyToOther)
+                            // The skipped spark still consumes a draw before the next wheel pair.
+                            if (!applyToOther)
+                                random.Next(2);
+                            else
                             {
                                 if (IsClientPlayer)
                                 {
@@ -950,7 +1030,7 @@ public partial class CarPhysics
                                     othermad._collidingWithClientPlayer = false;
                                 }
 
-                                if (random.Next(2) == 0 && !othermad._damageOnlyReplay)
+                                if (random.Next(2) == 0 && !othermad._replayingPrediction)
                                 {
                                     otherconto.Spark(
                                         (wheelx[wheel] + otherwheelx[otherwheel]) * fix64.Half,
@@ -979,12 +1059,23 @@ public partial class CarPhysics
                         contact |= ownStats.Lift != 0;
                         if (applyToOther)
                             othermad.Scy[otherwheel] -= ownStats.Lift;
+                        else
+                            remoteLift += ownStats.Lift;
 
                         if (applyToOther && impactMagnitude >= 100 && ownStats.Lift != 0)
                             othermad.RecordDamageSource(Im);
                     }
                 }
             }
+
+            if (contact && prediction != null)
+                prediction.RecordImpact(
+                    remoteX,
+                    remoteZ,
+                    remoteLift,
+                    applyToSelf ? othermad : this,
+                    applyToSelf ? otherStats.Grip : ownStats.Grip
+                );
         }
 
         return contact;
@@ -1024,7 +1115,7 @@ public partial class CarPhysics
             }
         }
 
-        public void Restore(in CarFrame frame, bool damageOnly = false)
+        public void Restore(in CarFrame frame, bool preserveVelocity = false)
         {
             var p = car.CarPhysics;
             car.RemoteCollisionPose = _pose;
@@ -1033,7 +1124,7 @@ public partial class CarPhysics
             p.Mtouch = _touch;
             p.BadLanding = _landing;
 
-            if (damageOnly)
+            if (preserveVelocity)
             {
                 p.Scx = _x;
                 p.Scy = _y;
@@ -1058,28 +1149,168 @@ public partial class CarPhysics
         in CarFrame remoteFrame,
         bool localDominant,
         BackendStage stage,
-        bool damageOnly = false
+        PhysicsController.PredictedImpact? prediction = null
     )
     {
         var localInputs = new CollisionInputs(local);
         var remoteInputs = new CollisionInputs(remote);
+        var before = DamagePoints;
+        var effects = (RoofDamage, _numRoofDamage, Shakedam, Lastcolido);
+        bool contact;
+        int confirmed;
+        var residual = default(PhysicsController.WheelImpulse);
 
         try
         {
             localInputs.Load(localFrame, stage);
             remoteInputs.Load(remoteFrame, stage);
-            _damageOnlyReplay = damageOnly;
-
-            return localDominant
+            _replayingPrediction = prediction.HasValue;
+            contact = localDominant
                 ? CollideInternal(local, remote.CarPhysics, remote, stage, false, true, historical: true)
                 : remote.CarPhysics.CollideInternal(remote, this, local, stage, true, false, historical: true);
+            confirmed = DamagePoints - before;
+
+            if (contact && prediction?.Impulse.HasValue == true)
+                residual = PhysicsController.WheelImpulse.Since(
+                    this,
+                    localFrame.WheelVelocities.Scx,
+                    localFrame.WheelVelocities.Scz
+                );
         }
         finally
         {
-            _damageOnlyReplay = false;
-            localInputs.Restore(localFrame, damageOnly);
+            _replayingPrediction = false;
+            localInputs.Restore(localFrame, prediction.HasValue);
             remoteInputs.Restore(remoteFrame);
+
+            if (prediction.HasValue)
+            {
+                (RoofDamage, _numRoofDamage, Shakedam, Lastcolido) = effects;
+                DamagePoints = before;
+            }
         }
+
+        if (prediction is not { } predicted)
+            return contact;
+
+        if (!contact)
+        {
+            // The owner confirmed the report with frames that contain no wheel contact.
+            // Undo the speculative damage and wheel impulse; never reapply them later.
+            var reverted = false;
+
+            if (predicted.Impulse is { } rejected)
+            {
+                for (var i = 0; i < 4; i++)
+                {
+                    Scx[i] -= rejected.X[i];
+                    Scz[i] -= rejected.Z[i];
+                    reverted |= rejected.X[i] != 0 || rejected.Z[i] != 0;
+                }
+            }
+
+            if (predicted.Points != 0)
+            {
+                DamagePoints = Math.Max(0, DamagePoints - predicted.Points);
+                reverted = true;
+            }
+
+            if (DamagePoints < Stat.Maxmag && !Wasted)
+                Cntdest = 0;
+            if (predicted.CreditBefore is int credit && LastDamageFrom == remote.CarPhysics.Im)
+                LastDamageFrom = credit;
+
+            return reverted;
+        }
+
+        var corrected = predicted.Impulse is { } impulse
+                        && ApplyResidual(
+                            ref residual,
+                            ref impulse,
+                            predicted.TranslationOnly,
+                            fix64.Max(1, GetEffective(stage).Grip)
+                        );
+
+        DamagePoints += confirmed - predicted.Points;
+        if (DamagePoints < Stat.Maxmag && !Wasted)
+            Cntdest = 0;
+        if (predicted.Points == 0 && DamagePoints > before)
+            RecordDamageSource(remote.CarPhysics.Im);
+
+        return DamagePoints != before || corrected;
+    }
+
+    private bool ApplyResidual(
+        ref PhysicsController.WheelImpulse actual,
+        ref PhysicsController.WheelImpulse predicted,
+        bool translationOnly,
+        fix64 limit
+    )
+    {
+        static fix64 Mean(ref SafeInlineArray4<fix64> wheels)
+            => (wheels[0] + wheels[1] + wheels[2] + wheels[3]) * fix64.Quarter;
+
+        var x = Mean(ref actual.X) - Mean(ref predicted.X);
+        var z = Mean(ref actual.Z) - Mean(ref predicted.Z);
+        var largest = fix64.Max(fix64.Abs(x), fix64.Abs(z));
+        var scale = largest > limit ? limit / largest : fix64.One;
+        var meanX = x * scale;
+        var meanZ = z * scale;
+
+        // Preserve the bounded translation. Use the remaining grip for the differences
+        // between wheels, scaling all four together so they don't add a second shove.
+        var twist = translationOnly ? fix64.Zero : fix64.One;
+        var roomX = fix64.Max(0, limit - fix64.Abs(meanX));
+        var roomZ = fix64.Max(0, limit - fix64.Abs(meanZ));
+
+        for (var i = 0; i < 4; i++)
+        {
+            actual.X[i] -= predicted.X[i] + x;
+            actual.Z[i] -= predicted.Z[i] + z;
+            var dx = fix64.Abs(actual.X[i]);
+            var dz = fix64.Abs(actual.Z[i]);
+            if (dx > roomX)
+                twist = fix64.Min(twist, roomX / dx);
+            if (dz > roomZ)
+                twist = fix64.Min(twist, roomZ / dz);
+        }
+
+        var changed = false;
+
+        for (var i = 0; i < 4; i++)
+        {
+            var dx = meanX + actual.X[i] * twist;
+            var dz = meanZ + actual.Z[i] * twist;
+            Scx[i] += dx;
+            Scz[i] += dz;
+            changed |= dx != 0 || dz != 0;
+        }
+
+        return changed;
+    }
+
+    internal fix64 WheelYawStep(ref SafeInlineArray4<fix64> x, ref SafeInlineArray4<fix64> z)
+        => _tickRate
+           * _forca
+           * (z[0] * _nmlt - z[1] * _pmlt + z[2] * _pmlt - z[3] * _nmlt
+              + x[0] * _pmlt
+              + x[1] * _nmlt
+              - x[2] * _nmlt
+              - x[3] * _pmlt);
+
+    internal static fix64 ClampWheelSpeeds(ref SafeInlineArray4<fix64> wheels)
+    {
+        var mean = (wheels[0] + wheels[1] + wheels[2] + wheels[3]) * fix64.Quarter;
+
+        for (var i = 0; i < 4; i++)
+        {
+            if (wheels[i] - mean > 200)
+                wheels[i] = mean + 200;
+            else if (wheels[i] - mean < -200)
+                wheels[i] = mean - 200;
+        }
+
+        return (wheels[0] + wheels[1] + wheels[2] + wheels[3]) * fix64.Quarter;
     }
 
     private int GetWheelGround(CarPhysics carPhysics, ContO conto, fix64 bottomy)
@@ -1170,6 +1401,77 @@ public partial class CarPhysics
             Scy[wi] = (fix64)(-1) * Scy[wi] * (rebound - fix64.One);
     }
 
+    // One tick of wheel steering and spin.
+    private void AdvanceWheelAngles(ContO conto, Control control)
+    {
+        var spin20 = 20 * Speed / (154 * Stat.Simag);
+
+        if (spin20 > 20)
+        {
+            spin20 = 20;
+        }
+
+        conto.Wzy -= (spin20 * _tickRate); // maxine: remove int cast. i dont think it belongs here
+
+        if (control.Right)
+        {
+            conto.WheelXz -= ((fix64)Stat.Turn * _tickRate);
+
+            if (-Stat.TurnRadius > conto.WheelXz)
+            {
+                conto.WheelXz = -Stat.TurnRadius;
+            }
+        }
+
+        if (control.Left)
+        {
+            conto.WheelXz += ((fix64)Stat.Turn * _tickRate);
+
+            if (conto.WheelXz > Stat.TurnRadius)
+            {
+                conto.WheelXz = Stat.TurnRadius;
+            }
+        } //
+
+        if (conto.WheelXz != 0 && !control.Left && !control.Right)
+        {
+            if (10 > fix64.Abs(Speed))
+            {
+                if (fix64.Abs(conto.WheelXz) == 1)
+                {
+                    conto.WheelXz = 0;
+                }
+
+                if (conto.WheelXz > 0)
+                {
+                    conto.WheelXz--; // tick rate for this stuff?
+                }
+
+                if (0 > conto.WheelXz)
+                {
+                    conto.WheelXz++;
+                }
+            }
+            else
+            {
+                if (Stat.Turn * 2 > fix64.Abs(conto.WheelXz))
+                {
+                    conto.WheelXz = 0;
+                }
+
+                if (conto.WheelXz > 0)
+                {
+                    conto.WheelXz -= ((fix64)Stat.Turn * 2 * _tickRate);
+                }
+
+                if (0 > conto.WheelXz)
+                {
+                    conto.WheelXz += ((fix64)Stat.Turn * 2 * _tickRate);
+                }
+            }
+        } //
+    }
+
     public void Drive(Control control, BackendCar car, BackendStage stage)
     {
         if (DepartureReason.HasValue)
@@ -1186,10 +1488,16 @@ public partial class CarPhysics
 
         // stats(): a stage with recharged stats swaps every car to its second stat set.
 
-        if (stage.Physics.RechargedStats && Car?.Rad.RechargedStats is { } recharged && Stat != recharged)
+        if (stage.Physics.RechargedStats && Car?.Rad.RechargedStats is { } recharged)
         {
-            Stat = recharged;
-            Car.Stats = recharged;
+            if (_statSeed is { } seed)
+                recharged = _variedRecharged ??= StatVariation.Apply(recharged, seed);
+
+            if (Stat != recharged)
+            {
+                Stat = recharged;
+                Car.Stats = recharged;
+            }
         }
 
         var gravity = (fix64)stage.Physics.Gravity;
@@ -1202,6 +1510,7 @@ public partial class CarPhysics
         FrameTrace.AddMessage(
             $"Travxz: {TotalStuntXz:0.00}, Travxy: {TotalStuntXy:0.00}, Travzy: {TotalStuntZy:0.00}, Surfing: {Surfing}"
         );
+        bool wasGrounded = Gtouch;
         OnGroundPlane = false;
         IsGroundScraping = false;
 
@@ -1702,82 +2011,7 @@ public partial class CarPhysics
             }
         }
 
-        var f20 = 20 * Speed / (154 * Stat.Simag);
-
-        if (f20 > 20)
-        {
-            f20 = 20;
-        }
-
-        conto.Wzy -= (f20 * _tickRate); // maxine: remove int cast. i dont think it belongs here
-
-        // commented out in phys physics
-        //        if (conto.Wzy < -30)
-        //        {
-        //            conto.Wzy += 30;
-        //        }
-        //        if (conto.Wzy > 30)
-        //        {
-        //            conto.Wzy -= 30;
-        //        }
-
-        if (control.Right)
-        {
-            conto.WheelXz -= ((fix64)Stat.Turn * _tickRate);
-
-            if (conto.WheelXz < -Stat.TurnRadius)
-            {
-                conto.WheelXz = -Stat.TurnRadius;
-            }
-        }
-
-        if (control.Left)
-        {
-            conto.WheelXz += ((fix64)Stat.Turn * _tickRate);
-
-            if (conto.WheelXz > Stat.TurnRadius)
-            {
-                conto.WheelXz = Stat.TurnRadius;
-            }
-        } //
-
-        if (conto.WheelXz != 0 && !control.Left && !control.Right)
-        {
-            if (fix64.Abs(Speed) < 10)
-            {
-                if (fix64.Abs(conto.WheelXz) == 1)
-                {
-                    conto.WheelXz = 0;
-                }
-
-                if (conto.WheelXz > 0)
-                {
-                    conto.WheelXz--; // tick rate for this stuff?
-                }
-
-                if (conto.WheelXz < 0)
-                {
-                    conto.WheelXz++;
-                }
-            }
-            else
-            {
-                if (fix64.Abs(conto.WheelXz) < Stat.Turn * 2)
-                {
-                    conto.WheelXz = 0;
-                }
-
-                if (conto.WheelXz > 0)
-                {
-                    conto.WheelXz -= ((fix64)Stat.Turn * 2 * _tickRate);
-                }
-
-                if (conto.WheelXz < 0)
-                {
-                    conto.WheelXz += ((fix64)Stat.Turn * 2 * _tickRate);
-                }
-            }
-        } //
+        AdvanceWheelAngles(conto, control);
 
         var speedSquared = Speed * Speed;
         var i21 = speedSquared != 0 ? (int)(3600 / speedSquared) : int.MaxValue;
@@ -1867,31 +2101,11 @@ public partial class CarPhysics
         UMath.Rot(wheely, wheelz, conto.Y, conto.Z, Pzy, 4);
         UMath.Rot(wheelx, wheelz, conto.X, conto.Z, conto.Xz, 4);
         var wasMtouch = false;
-        var i26 = ((Scx[0] + Scx[1] + Scx[2] + Scx[3]) * fix64.Quarter);
-        var i27 = ((Scz[0] + Scz[1] + Scz[2] + Scz[3]) * fix64.Quarter);
+        var moveX = ClampWheelSpeeds(ref Scx) * _tickRate;
+        var moveZ = ClampWheelSpeeds(ref Scz) * _tickRate;
 
         for (var wheelid = 0; wheelid < 4; wheelid++)
         {
-            if (Scx[wheelid] - i26 > 200)
-            {
-                Scx[wheelid] = 200 + i26;
-            }
-
-            if (Scx[wheelid] - i26 < -200)
-            {
-                Scx[wheelid] = i26 - 200;
-            }
-
-            if (Scz[wheelid] - i27 > 200)
-            {
-                Scz[wheelid] = 200 + i27;
-            }
-
-            if (Scz[wheelid] - i27 < -200)
-            {
-                Scz[wheelid] = i27 - 200;
-            }
-
             FrameTrace.AddMessage(
                 $"Scx[{wheelid}]: {Scx[wheelid]:0.00}, Scz[{wheelid}]: {Scz[wheelid]:0.00}, Scy[{wheelid}]: {Scy[wheelid]:0.00}"
             );
@@ -1900,8 +2114,8 @@ public partial class CarPhysics
         for (var i29 = 0; i29 < 4; i29++)
         {
             wheely[i29] += Scy[i29] * _tickRate;
-            wheelx[i29] += (Scx[0] + Scx[1] + Scx[2] + Scx[3]) * fix64.Quarter * _tickRate;
-            wheelz[i29] += (Scz[0] + Scz[1] + Scz[2] + Scz[3]) * fix64.Quarter * _tickRate;
+            wheelx[i29] += moveX;
+            wheelz[i29] += moveZ;
         } //
 
         SurfaceType? trackSurface = null;
@@ -1909,7 +2123,14 @@ public partial class CarPhysics
 
         foreach (var collidable in stage.RetrievePointCollidables(conto.X, conto.Z))
         {
-            if (collidable.TryGetValue(out ShapeRoad boxRoad))
+            if (collidable.TryGetValue(out ShapeRamp placedRamp)
+                && placedRamp.Surface is { } surface
+                && surface.Contains(new f64Vector3(conto.X, conto.Y, conto.Z)))
+            {
+                trackSurface = collidable.SurfaceType;
+                surfaceTracMul = collidable.TractionMultiplier;
+            }
+            else if (collidable.TryGetValue(out ShapeRoad boxRoad))
             {
                 // bumps don't have rady defined so it is 0
                 // the collision check that was here only checks x and z and allows y to be anything
@@ -2194,15 +2415,30 @@ public partial class CarPhysics
         var isWheelGrounded = new InlineArray4<bool>();
         var wheelContactNormal = new InlineArray4<f64Vector3>();
         fix64 groundY = 250 + wheelGround;
+        var land = stage.StageLoader;
+        bool shaped = land.Terrain.Count > 0;
+        bool onSlope = false;
         fix64 wheelYThreshold = (fix64)5f;
         fix64 f48 = 0;
 
         for (var i49 = 0; i49 < 4; i49++)
         {
             isWheelGrounded[i49] = false;
+            var groundNormal = Up;
+            groundY = land.OutsideIsland(wheelx[i49], wheelz[i49])
+                ? land.OffshoreY(wheelx[i49], wheelz[i49], out groundNormal)
+                : shaped ? land.Terrain.SurfaceY(wheelx[i49], wheelz[i49], out groundNormal) : 250;
+            groundY += wheelGround;
 
-            if (wheely[i49] > (groundY - (fix64)5))
+            bool slope = !BadLanding
+                         && groundNormal.Y < (fix64)(-0.7f)
+                         && (groundNormal.X != 0 || groundNormal.Z != 0);
+            var drop = slope ? -(moveX * groundNormal.X + moveZ * groundNormal.Z) / groundNormal.Y : fix64.Zero;
+            var follow = wasGrounded && Scy[i49] >= -5 ? fix64.Clamp(drop, 0, 30) : fix64.Zero;
+
+            if (wheely[i49] > groundY - 5 - follow)
             {
+                onSlope |= slope;
                 OnGroundPlane = true;
                 nGroundedWheels++;
                 Wtouch = true;
@@ -2244,9 +2480,24 @@ public partial class CarPhysics
                 wheely[i49] = groundY;
                 f48 += wheely[i49] - groundY;
                 isWheelGrounded[i49] = true;
-                wheelContactNormal[i49] = Up;
+                wheelContactNormal[i49] = groundNormal;
 
                 GroundScrape(conto, i49, wheelx[i49], wheely[i49], wheelz[i49], wheelGround, surfaceType);
+
+                // Only velocity into the slope contributes to a landing impact.
+                var alongSlope = drop * _oneOverTickRate;
+
+                if (slope)
+                {
+                    if (wasGrounded && Scy[i49] - alongSlope < 20 && Scy[i49] >= fix64.Min(-5, alongSlope - 5))
+                    {
+                        Scy[i49] = alongSlope;
+
+                        continue;
+                    }
+
+                    Scy[i49] -= alongSlope;
+                }
 
                 bounceRebound(
                     i49,
@@ -2254,6 +2505,7 @@ public partial class CarPhysics
                     random,
                     soundPosition: new Vector3((float)wheelx[i49], (float)wheely[i49], (float)wheelz[i49])
                 );
+                Scy[i49] += alongSlope;
             }
         }
 
@@ -2310,17 +2562,7 @@ public partial class CarPhysics
             _nmlt = fix64.Abs(i) > 90 ? 1 : -1;
         }
 
-        // I think this line, among other things, is responsible for causing flatspins after glitching on the edge of a ramp
-        conto.Xz += _tickRate
-                    * _forca
-                    * (Scz[0] * _nmlt
-                       - Scz[1] * _pmlt
-                       + Scz[2] * _pmlt
-                       - Scz[3] * _nmlt
-                       + Scx[0] * _pmlt
-                       + Scx[1] * _nmlt
-                       - Scx[2] * _nmlt
-                       - Scx[3] * _pmlt);
+        conto.Xz += WheelYawStep(ref Scx, ref Scz);
 
         // maxine: angle assist to make hypergliding easier
 
@@ -2520,7 +2762,9 @@ public partial class CarPhysics
         _dbgPzy = Pzy;
         _dbgXz = conto.Xz;
 
-        if (nGroundedWheels == 4)
+        if (onSlope && nGroundedWheels == 4)
+            Mtouch = true;
+        else if (nGroundedWheels == 4)
         {
             int i_86 = 0;
 
@@ -2745,6 +2989,61 @@ public partial class CarPhysics
             conto.Xy += (int)((random.NextFixed6401() * 4 * Speed / Stat.Swits[2] - 2 * Speed / Stat.Swits[2])
                               * (Stat.Bounce - (fix64)0.3f));
         } // CHK15
+
+        if (!Wasted)
+        {
+            var submerged = land.WaterY is { } water
+                            && conto.Y + car.MaxRadius >= water
+                            && StageTerrain.Submerged(car.Position, car.Rotation, car.BodyMin, car.BodyMax, water)
+                            && land.TerrainSurfaceY((float)car.Position.X, (float)car.Position.Z) >= water;
+            var grace = land.WaterGraceSeconds ?? StageLoader.DefaultWaterGraceSeconds;
+            var graceTicks = Math.Max(0, (int)MathF.Ceiling(grace * Physics.TargetTps));
+
+            if (submerged)
+            {
+                if (_waterSubmergedTicks == 0)
+                    _waterEntryDamage = _waterDamage;
+                _waterSubmergedTicks++;
+                _waterHealAccumulator = 0;
+
+                if (graceTicks == 0)
+                {
+                    _waterDamage = Stat.Maxmag;
+                    DamagePoints = Stat.Maxmag;
+                    Cntdest = 7;
+                    Drowned = true;
+                }
+                else
+                {
+                    var progress = Math.Min(_waterSubmergedTicks, graceTicks);
+                    var remaining = Math.Max(0, Stat.Maxmag - _waterEntryDamage);
+                    _waterDamage = _waterEntryDamage + (int)((long)remaining * progress / graceTicks);
+
+                    if (_waterSubmergedTicks >= graceTicks)
+                    {
+                        _waterDamage = Stat.Maxmag;
+                        DamagePoints = Stat.Maxmag;
+                        Cntdest = 7;
+                        Drowned = true;
+                    }
+                }
+            }
+            else
+            {
+                _waterSubmergedTicks = 0;
+
+                if (_waterDamage > 0)
+                {
+                    var recoverTicks = Math.Max(1, graceTicks);
+                    _waterHealAccumulator += Stat.Maxmag;
+                    var heal = _waterHealAccumulator / recoverTicks;
+                    _waterHealAccumulator %= recoverTicks;
+                    _waterDamage = Math.Max(0, _waterDamage - heal);
+                    if (_waterDamage == 0)
+                        _waterHealAccumulator = 0;
+                }
+            }
+        }
 
         if (DamagePoints >= Stat.Maxmag && !Wasted)
         {
@@ -3385,7 +3684,10 @@ public partial class CarPhysics
             {
                 FrameTrace.AddMessage("start wheel");
                 var collidables = stage.RetrievePointCollidables(wheelx[k], wheelz[k]);
-                var (supportIndex, boostDirection) = FindBoxContacts(collidables, position, velocity);
+                var loader = stage.StageLoader;
+                bool raisedRoad = loader.OutsideIsland(wheelx[k], wheelz[k])
+                                  || loader.Terrain.Count > 0 && loader.Terrain.SurfaceYWithoutNormal(wheelx[k], wheelz[k]) > 250;
+                var (supportIndex, boostDirection) = FindBoxContacts(collidables, position, velocity, raisedRoad);
                 var supportOwner = supportIndex >= 0 ? collidables[supportIndex].Owner : null;
                 var hitBoxSupport = false;
                 var hitBoxWall = false;
@@ -3605,7 +3907,7 @@ public partial class CarPhysics
                     }
                     else if (collidable.TryGetValue(out ShapeRoad boxRoad))
                     {
-                        if (candidate == supportIndex && boxRoad.ResolveCollision(position) is { } collision)
+                        if (candidate == supportIndex && boxRoad.ResolveCollision(position, raisedRoad) is { } collision)
                         {
                             RecordStageSurfaceImpact(collidable, velocity, Up);
                             touching |= 1 << k;
@@ -3657,7 +3959,7 @@ public partial class CarPhysics
                     else if (collidable.TryGetValue(out ShapeWall boxWall))
                     {
                         if (boxWall.ResolveCollision(position, velocity) is { } collision
-                            && !stage.IsJoinedHalfpipeEnd(collidable.Owner, boxWall))
+                            && (boxWall.Surface != null || !stage.IsJoinedHalfpipeEnd(collidable.Owner, boxWall)))
                         {
                             RecordStageImpact(collidable, collision.impactComponent, velocity);
 
@@ -3732,7 +4034,8 @@ public partial class CarPhysics
                             {
                                 isWheelGrounded[k] = true;
                                 // Rotate the ramp's local surface normal into world space.
-                                wheelContactNormal[k] = new f64Vector3(fix64.Zero, fix64.Zero, (fix64)(-1))
+                                wheelContactNormal[k] = boxRamp.Surface?.Normal
+                                                        ?? new f64Vector3(fix64.Zero, fix64.Zero, (fix64)(-1))
                                     .RotateZy((boxRamp.TrackersZy + 90))
                                     .RotateXz(boxRamp.TrackersXz)
                                     .RotateXz(boxRamp.GameObjectXz);
@@ -3846,7 +4149,8 @@ public partial class CarPhysics
     private static (int SupportIndex, f64Vector3 BoostDirection) FindBoxContacts(
         ReadOnlySpan<CollisionShapeRef> collidables,
         in f64Vector3 position,
-        in f64Vector3 velocity
+        in f64Vector3 velocity,
+        bool terrain
     )
     {
         var index = -1;
@@ -3870,7 +4174,7 @@ public partial class CarPhysics
 
             fix64 surfaceY;
 
-            if (shape.TryGetValue(out ShapeRoad road) && road.ResolveCollision(position) is { } roadHit)
+            if (shape.TryGetValue(out ShapeRoad road) && road.ResolveCollision(position, terrain) is { } roadHit)
                 surfaceY = roadHit.newY;
             else if (shape.TryGetValue(out ShapeRamp ramp) && ramp.ResolveCollision(position) is { SupportsWheel: true } rampHit)
                 surfaceY = rampHit.newPosition.Y;
@@ -3931,7 +4235,8 @@ public partial class CarPhysics
 
     private int Regx(int i, fix64 f, ContO conto, DeterministicRandom random, int sourceCar = -1)
     {
-        conto.DamageX(i, f);
+        if (!_replayingPrediction)
+            conto.DamageX(i, f);
 
         var i110 = 0;
         var abool = true;
@@ -3987,7 +4292,8 @@ public partial class CarPhysics
         int sourceCar = -1
     )
     {
-        conto.DamageY(i, f, Mtouch, _numRoofDamage, RoofDamage);
+        if (!_replayingPrediction)
+            conto.DamageY(i, f, Mtouch, _numRoofDamage, RoofDamage);
         var i97 = 0;
         var abool = true;
         /*if (XTGraphics.Multion == 1 && XTGraphics.Im != Im)
@@ -4126,7 +4432,8 @@ public partial class CarPhysics
         int sourceCar = -1
     )
     {
-        conto.DamageZ(i, f);
+        if (!_replayingPrediction)
+            conto.DamageZ(i, f);
         var i114 = 0;
         var abool = true;
         /*if (XTGraphics.Multion == 1 && XTGraphics.Im != Im)
@@ -4261,9 +4568,15 @@ public partial class CarPhysics
         //CheckPoints.Dested[Im] = 0;
         RoofDamage = 0;
         _numRoofDamage = 0;
+        RepairRevision++;
         DamagePoints = 0;
         Cntdest = 0;
         Wasted = false;
+        Drowned = false;
+        _waterSubmergedTicks = 0;
+        _waterDamage = 0;
+        _waterEntryDamage = 0;
+        _waterHealAccumulator = 0;
         Newcar = false;
 
         if ( /*Im == XTGraphics.Im*/Im == 0)
@@ -4304,6 +4617,14 @@ public partial class CarPhysics
         _dbgPxy = Pxy;
         _dbgPzy = Pzy;
         _dbgXz = rotation.Yaw.Degrees;
+        SeedCameraHeading(rotation.Yaw);
+    }
+
+    internal void SeedCameraHeading(f64AngleSingle yaw)
+    {
+        Cxz = yaw.Degrees;
+        Mxz = Cxz;
+        StaticCameraXz = Cxz;
     }
 
     public void FinishedFix()
@@ -4312,11 +4633,17 @@ public partial class CarPhysics
             return;
         ResetDamageCredit();
         _deathZoneTick = 0;
+        _waterSubmergedTicks = 0;
+        _waterDamage = 0;
+        _waterEntryDamage = 0;
+        _waterHealAccumulator = 0;
         RoofDamage = 0;
         _numRoofDamage = 0;
+        RepairRevision++;
         DamagePoints = 0;
         Cntdest = 0;
         Wasted = false;
+        Drowned = false;
         Newcar = true;
 
         if (_fixes > 0)

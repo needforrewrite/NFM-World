@@ -227,6 +227,19 @@
         </EmccExtraLDFlags>
     </PropertyGroup>
 
+    <!-- The anti-cheat module of a stable release (anticheat/tools/guard_build.py client
+         rid browser-wasm). Other builds have none and run without it. -->
+    <PropertyGroup Condition="'$(NfmwGuardArchive)' != ''">
+        <EmccExtraLDFlags>$(EmccExtraLDFlags)
+            -Wl,--export=nfmw_guard_init -Wl,--export=nfmw_guard_build_id -Wl,--export=nfmw_guard_flags
+            -Wl,--export=nfmw_guard_memory_key -Wl,--export=nfmw_guard_prove -Wl,--export=nfmw_guard_derive_key
+            -Wl,--export=nfmw_guard_seal -Wl,--export=nfmw_guard_open -Wl,--export=nfmw_guard_web_manifest
+        </EmccExtraLDFlags>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(NfmwGuardArchive)' != ''">
+        <NativeFileReference Include="$(NfmwGuardArchive)" />
+    </ItemGroup>
+
     <!-- No Microsoft.NET.Sdk.WebAssembly.Pack reference: the nightly SDK ships that SDK in the
          dotnet/sdk directory, so the pin the GA-era build needed (the 11.0.0-rc.3 package, whose
          Mono-era props the 12.0 workload manifest would shadow anyway) is gone. -->

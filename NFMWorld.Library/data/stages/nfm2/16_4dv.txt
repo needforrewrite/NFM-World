@@ -15,6 +15,12 @@ nlaps(2)
 soundtrack(nfm2,stage16.radq)
 soundtrackremaster(nfm2,stage16remastered.opus)
 
+campspot(masheen,1,-5600,8000,-7350,-4550,14832)
+campspot(masheen,4,-12700,14000,-31000,1050,10488)
+campspot(masheen,14,-35350,6650,-48300,54950,10488)
+campspot(masheen,17,-42700,41000,-40950,49350,8366)
+campspot(masheen,21,-1750,-15750,-25900,-14000,10488)
+
 set(47,0,0,0)p
 set(23,0,2800,180)p
 set(32,0,2800,0)

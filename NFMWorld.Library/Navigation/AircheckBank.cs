@@ -11,7 +11,7 @@ namespace NFMWorldLibrary.Navigation;
 internal sealed partial class AircheckBank
 {
     // Bump whenever probe physics or the trial set changes what a passing jump means.
-    internal const string ProbeVersion = "v2";
+    internal const string ProbeVersion = "v3";
 
     public string Key = "";
     public Dictionary<string, AirLinkResult> Results = new();

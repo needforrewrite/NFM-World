@@ -1,0 +1,119 @@
+@using NFMWorld.Archive.Data
+@using NFMWorldLibrary.Cosmetics
+@model NFMWorld.Archive.Pages.CosmeticForm
+@{
+    var options = (NFMWorld.Archive.Pages.CosmeticFormOptions)ViewData[NFMWorld.Archive.Pages.CosmeticFormOptions.ViewDataKey]!;
+    string Words(string name) => NFMWorld.Archive.Pages.CosmeticFormOptions.Words(name);
+}
+
+<div class="cosmetic-fields" data-cosmetic-form>
+    @if (options.PreviewFrame is { } frame && options.Cars.Count > 0)
+    {
+        <section class="cosmetic-viewer" data-viewer data-frame="@frame" data-archive="@options.ArchiveUrl">
+            <iframe title="The item on a car" referrerpolicy="no-referrer" loading="lazy"></iframe>
+            <div class="form-fields">
+                <label>Preview on
+                    @* No name: it is not part of the item. *@
+                    <select data-viewer-car>
+                        @foreach (var car in options.Cars)
+                        {
+                            <option value="@car.Value" data-car="@car.Group" selected="@(car.Group == "nfmm/2000tornados")">@car.Label</option>
+                        }
+                    </select>
+                </label>
+            </div>
+            <p class="muted">Drag to turn the car, scroll to zoom. Changes below show here before you save.</p>
+        </section>
+    }
+    <div class="form-fields">
+        <label>Name<input name="Form.Name" value="@Model.Name" maxlength="80" required /></label>
+        <label>Kind
+            <select name="Form.Kind">
+                @foreach (var kind in Enum.GetValues<CosmeticKind>())
+                {
+                    <option value="@kind" selected="@(kind == Model.Kind)">@Words(kind.ToString())</option>
+                }
+            </select>
+        </label>
+        <label data-field="value">Value
+            <select name="Form.Value">
+                @foreach (var group in options.Values.GroupBy(v => v.Group))
+                {
+                    <optgroup label="@Words(group.Key)" data-kind="@group.Key">
+                        @foreach (var option in group)
+                        {
+                            <option value="@option.Value" selected="@(group.Key == Model.Kind.ToString() && option.Value == Model.Value)">@option.Label</option>
+                        }
+                    </optgroup>
+                }
+            </select>
+        </label>
+    </div>
+    <p class="muted" data-empty-value hidden>Nothing to choose yet for this kind: upload a wheel, or declare a skin() on a bundled car.</p>
+
+    <fieldset data-field="colors">
+        <legend>Colours</legend>
+        <div class="form-fields">
+            <label data-field="lock-start"><input type="checkbox" name="Form.LockStart" value="true" checked="@Model.LockStart" /> Set the first stop (otherwise the car's paint colour)</label>
+            <label data-field="start"><span>First stop</span><input type="color" name="Form.StartColor" value="@Model.StartColor" /></label>
+            <label data-field="color1"><span data-color-label="1">Colour 1</span><input type="color" name="Form.Color1" value="@Model.Color1" /></label>
+            <label data-field="color2"><span data-color-label="2">Colour 2</span><input type="color" name="Form.Color2" value="@Model.Color2" /></label>
+        </div>
+        <div class="cosmetic-preview" data-preview hidden></div>
+        <label><input type="checkbox" name="Form.Dyeable" value="true" checked="@Model.Dyeable" /> Dyeable (the owner picks colours)</label>
+    </fieldset>
+
+    <div class="form-fields">
+        <label>Rarity
+            <select name="Form.Rarity">
+                @foreach (var rarity in Enum.GetValues<ItemRarity>())
+                {
+                    <option value="@rarity" selected="@(rarity == Model.Rarity)">@Words(rarity.ToString())</option>
+                }
+            </select>
+        </label>
+        <label>Obtained by
+            <select name="Form.Source">
+                @foreach (var source in Enum.GetValues<CosmeticSource>())
+                {
+                    <option value="@source" selected="@(source == Model.Source)">@Words(source.ToString())</option>
+                }
+            </select>
+        </label>
+        <label><input type="checkbox" name="Form.Enabled" value="true" checked="@Model.Enabled" /> Enabled</label>
+    </div>
+
+    <div class="form-fields">
+        <label data-source="Achievement">Achievement name<input name="Form.AchievementName" maxlength="80" value="@Model.AchievementName" /></label>
+        <label data-source="Achievement">Achievement stat
+            <select name="Form.AchievementStat">
+                @foreach (var group in options.Stats.GroupBy(s => s.Group))
+                {
+                    <optgroup label="@group.Key">
+                        @foreach (var option in group)
+                        {
+                            <option value="@option.Value" selected="@(option.Value == Model.AchievementStat)">@option.Label</option>
+                        }
+                    </optgroup>
+                }
+                @if (Model.AchievementStat is { Length: > 0 } current && options.Stats.All(s => s.Value != current))
+                {
+                    <option value="@current" selected>@current</option>
+                }
+            </select>
+        </label>
+        <label data-source="Achievement">Threshold<input type="number" min="0" name="Form.AchievementThreshold" value="@Model.AchievementThreshold" /></label>
+        <label data-source="Campaign">Campaign
+            <select name="Form.CampaignKey">
+                @foreach (var option in options.Campaigns)
+                {
+                    <option value="@option.Value" selected="@(option.Value == Model.CampaignKey)">@option.Label</option>
+                }
+            </select>
+        </label>
+        <label data-source="Event">Event start (UTC)<input type="datetime-local" name="Form.EventStart" value="@Model.EventStart?.ToString("yyyy-MM-ddTHH:mm")" /></label>
+        <label data-source="Event">Event end (UTC)<input type="datetime-local" name="Form.EventEnd" value="@Model.EventEnd?.ToString("yyyy-MM-ddTHH:mm")" /></label>
+    </div>
+    <p class="muted" data-summary hidden></p>
+</div>
+<script src="~/js/cosmetic-form.js" asp-append-version="true" defer></script>

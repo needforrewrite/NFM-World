@@ -104,6 +104,37 @@ public class RadParserTests
     }
 
     [TestMethod]
+    public void ModelColors_ClampBeforeMatchingPaintSlots()
+    {
+        var model = RadParser.ParseRad(
+            """
+            1stColor(255,0,127)
+            <p>
+            c(2147483647,2147483647,2147483647)
+            lightF
+            gr(-40)
+            p(20,-8,133)
+            p(34,-10,130)
+            p(40,-20,110)
+            p(22,-20,110)
+            </p>
+            <p>
+            c(+99999999999999999999,-99999999999999999999,127)
+            p(0,0,0)
+            p(40,0,0)
+            p(0,0,40)
+            </p>
+            rims(256,-1,64,20,-30,1)
+            """
+        );
+
+        Assert.AreEqual(new Color3(255, 255, 255), model.Polys[0].Color);
+        Assert.AreEqual(new Color3(255, 0, 127), model.Polys[1].Color);
+        Assert.AreEqual<int?>(0, model.Polys[1].ColNum);
+        Assert.AreEqual<Rad3dRimsDef?>(new Rad3dRimsDef(new Color3(255, 0, 64), 20, -30, true), model.Rims);
+    }
+
+    [TestMethod]
     public void MissingPolygonColors_InheritLastDefinedRgbAndPaintSlot()
     {
         const string triangle = "p(0,0,0)\np(40,0,0)\np(0,0,40)";

@@ -17,9 +17,12 @@ internal static class PluginPaths
     public static string For(string kind, string id, string fileName)
         => $"data/{kind}/{id}/{fileName}";
 
-    /// <summary>Package form of a gamemode's assembly, used when no loose DLL is installed.</summary>
+    /// <summary>
+    /// Package form of a plugin, used when no loose DLL is installed. An <c>archive/&lt;sha256&gt;</c>
+    /// id is its own package, served by the content cache.
+    /// </summary>
     public static string PackageFor(string kind, string id, string fileName)
-        => $"data/{kind}/{id}/{fileName}";
+        => RadpackReader.IsArchiveId(id) ? id : $"data/{kind}/{id}/{fileName}";
 }
 
 /// <summary>
@@ -80,7 +83,12 @@ public sealed class PluginAssembly
     /// cannot release the first, so there the load happens once per id and is reused.
     /// </remarks>
     [RequiresUnreferencedCode("Loads an assembly into a collectible context.")]
-    public static PluginAssembly? Load(string id, string path, string? packagePath = null)
+    public static PluginAssembly? Load(
+        string id,
+        string path,
+        string? packagePath = null,
+        RadpackType packageType = RadpackType.GamemodePackage
+    )
     {
         byte[] assemblyBytes;
 
@@ -100,10 +108,12 @@ public sealed class PluginAssembly
                     $"Plugin package '{id}' cannot be loaded: the plugin sandbox is unavailable on this platform."
                 );
 
-            if (RadpackReader.Read(packagePath, RadpackType.GamemodePackage) is not RadpackGamemode gamemodePackage)
-                throw new InvalidDataException($"'{packagePath}' is not a gamemode package.");
-
-            assemblyBytes = gamemodePackage.Assembly;
+            assemblyBytes = RadpackReader.Read(packagePath, packageType) switch
+            {
+                RadpackGamemode gamemode => gamemode.Assembly,
+                RadpackAiPlugin ai => ai.Assembly,
+                _ => throw new InvalidDataException($"'{packagePath}' is not a plugin package.")
+            };
             path = packagePath;
         }
         else

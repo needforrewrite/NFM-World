@@ -19,8 +19,8 @@ def asset(tag, path):
             "browser_download_url": f"https://github.com/{release.REPO}/releases/download/{tag}/{path.name}"}
 
 
-def record(tag, prerelease=False, draft=False, files=(), sha=""):
-    return {"tag_name": tag, "draft": draft, "prerelease": prerelease, "target_commitish": sha,
+def record(tag, prerelease=False, draft=False, files=(), sha="", id=0):
+    return {"id": id, "tag_name": tag, "draft": draft, "prerelease": prerelease, "target_commitish": sha,
             "assets": [asset(tag, path) for path in files]}
 
 
@@ -29,8 +29,24 @@ class GitHubFixture:
 
     def __init__(self, records=()):
         self.records = {item["tag_name"]: item for item in records}
+        for index, item in enumerate(self.records.values(), start=1):
+            item.setdefault("id", index)
+            if not item["id"]:
+                item["id"] = index
+        self._next_id = len(self.records) + 1
         self.latest_tag = "v1.9.0"
         self.commands = []
+
+    def create_release(self, tag, sha, title, notes_path, *, prerelease):
+        self.commands.append("create")
+        item = record(tag, prerelease, True, sha=sha, id=self._next_id)
+        self._next_id += 1
+        item["body"] = Path(notes_path).read_text(encoding="utf-8")
+        self.records[tag] = item
+        return item["id"]
+
+    def release_by_id(self, release_id):
+        return next(item for item in self.records.values() if item["id"] == release_id)
 
     def releases(self):
         return list(self.records.values())
@@ -148,6 +164,17 @@ class DesktopReleaseTests(unittest.TestCase):
         self.assertEqual(github.latest_tag, "v1.9.0")
         self.assertFalse((self.state / "release.json").exists())
 
+    def test_dev_publishes_when_draft_is_invisible_to_the_releases_list(self):
+        self.downloads(release.CORE)
+        github = GitHubFixture([record("v1.9.0")])
+        listed = github.releases
+        github.releases = lambda: [item for item in listed() if not item["draft"]]
+        args = self.args("dev")
+        self.assertFalse(release.publish(args, github, self.state))
+        self.assertTrue(github.records[args.tag]["prerelease"])
+        self.assertFalse(github.records[args.tag]["draft"])
+        self.assertEqual(github.commands, ["create"] + ["upload"] * 2 + ["edit"])
+
     def test_missing_stable_asset_does_not_create_draft(self):
         self.downloads(release.CORE)
         github = GitHubFixture()
@@ -246,8 +273,8 @@ class DesktopReleaseTests(unittest.TestCase):
     def test_stable_package_inventories_payload_without_user_data(self):
         root = self.root / "game"
         names = ["NFMWorld.exe", "NFMWorld.CrashReporter.exe", "NFMWorld.Updater.exe", "data/images/logo.svg",
-                 "wgpu_native.dll"]
-        for name in names + ["mods/settings.txt", "data/cfg/config.cfg", "data/music/custom/user.ogg"]:
+                 "wgpu_native.dll", "libs/anticheat/win-x64/nfmw_guard.dll", "nfmworld.manifest"]
+        for name in names + ["mods/settings.txt", "data/cfg/config.cfg", "data/music/custom/user.ogg", "data/campaigns/user/mine.txt"]:
             path = root / name
             path.parent.mkdir(exist_ok=True, parents=True)
             path.write_bytes(name.encode())
@@ -257,6 +284,15 @@ class DesktopReleaseTests(unittest.TestCase):
             self.assertCountEqual(archive.namelist(), names + [release.MANIFEST])
             manifest = json.loads(archive.read(release.MANIFEST))
             self.assertEqual(manifest["files"], {name: release.digest(root / name) for name in names})
+
+    def test_stable_package_rejects_missing_anticheat(self):
+        root = self.root / "game"
+        for name in ["NFMWorld.exe", "NFMWorld.CrashReporter.exe", "NFMWorld.Updater.exe", "data/images/logo.svg", "wgpu_native.dll"]:
+            path = root / name
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_bytes(b"content")
+        with self.assertRaisesRegex(ValueError, "nfmw_guard.dll"):
+            release.package(root, "win-x64", self.root / "game.zip", "v1.10.0")
 
     def test_package_rejects_missing_webgpu_library(self):
         root = self.root / "game"
@@ -273,6 +309,9 @@ class DesktopReleaseTests(unittest.TestCase):
         (root / "data/images").mkdir(parents=True)
         (root / "data/images/logo.svg").write_bytes(b"logo")
         (root / "libwgpu_native.so").write_bytes(b"native")
+        (root / "nfmworld.manifest").write_bytes(b"signed")
+        (root / "libs/anticheat/linux-x64").mkdir(parents=True)
+        (root / "libs/anticheat/linux-x64/libnfmw_guard.so").write_bytes(b"native")
         names = ["NFMWorld", "NFMWorld.CrashReporter", "NFMWorld.Updater"]
         for name in names:
             path = root / name

@@ -51,10 +51,16 @@ public sealed partial class ClassicAi
         // A jump the probe validated to a gate is flown without one, as the probe flew it.
         var lowAirs = !EffectiveWasting && car.Stats.Airs < (fix64)0.5 && car.Stats.Airs > 0;
         var tabletopNeed = Math.Max(TabletopAirTicks, TabletopAirTicks * 0.5 / Math.Max((double)car.Stats.Airs, 0.1));
-        var worthIt = !_navDriver.FlyingValidatedJump && (mad.Power < (fix64)95 || _navDriver.LapHasAircheck);
+        var worthIt = !_navDriver.FlyingValidatedJump
+                      && (mad.Power < (fix64)95
+                          || _navDriver.LapHasAircheck
+                          || Settings.Stunts == StuntStyle.Always
+                          || Settings.StuntCautionMax is { } caution && Sim() > caution);
         var kind = !worthIt ? StuntKind.None
             : lowAirs ? airTicks >= tabletopNeed ? StuntKind.Tabletop : StuntKind.None
             : raceRule ? PickStunt(airTicks) : StuntKind.Flip;
+        kind = StyledStunt(kind, airTicks, lowAirs);
+        ChooseLandingHabits(car);
         var canStunt = canAirStunt
                        && kind != StuntKind.None
                        && (!EffectiveWasting || CanWastingStunt(car, height, lift));
@@ -128,6 +134,28 @@ public sealed partial class ClassicAi
     private const double FlipAirTicks = 95;
     private const double TabletopAirTicks = 60;
 
+    /// <summary>Keeps to the stunts the settings ask for. A flip still needs the air to finish it.</summary>
+    private StuntKind StyledStunt(StuntKind kind, double airTicks, bool lowAirs)
+        => kind == StuntKind.None ? kind : Settings.Stunts switch
+        {
+            StuntStyle.None => StuntKind.None,
+            StuntStyle.Rolls => StuntKind.Tabletop,
+            StuntStyle.Backflips or StuntStyle.Frontflips or StuntStyle.Flips when !lowAirs =>
+                airTicks >= FlipAirTicks ? StuntKind.Flip : StuntKind.None,
+            _ => kind
+        };
+
+    private void ChooseLandingHabits(BackendCar car)
+    {
+        // Evenly between always and never correcting, so -1 and 1 are the two ends.
+        _driver.LandingSloppiness = (fix64)0.5f + Settings.LandingSloppiness * fix64.Half;
+        _driver.LandsPerfectly = Settings.PerfectLanding == Choice.On;
+        // The setting's 2 is the normal margin.
+        _driver.LandingMargin = (fix64)30;
+        if (PlayerGap(car) > 0)
+            _driver.LandingMargin *= Settings.LandingMargin * fix64.Half;
+    }
+
     private static double PredictAirTicks(fix64 summedWheelVelocityY) => 11 + 0.235 * -(double)summedWheelVelocityY;
 
     /// <summary>
@@ -153,7 +181,13 @@ public sealed partial class ClassicAi
 
             if (kind == StuntKind.Flip)
             {
-                _driver.Flip = EffectiveWasting ? -1 : 1;
+                _driver.Flip = Settings.Stunts switch
+                {
+                    StuntStyle.Backflips => -1,
+                    StuntStyle.Frontflips => 1,
+                    StuntStyle.Flips => Sim() > (fix64)0.5f ? 1 : -1,
+                    _ => EffectiveWasting ? -1 : 1
+                };
             }
             else
             {

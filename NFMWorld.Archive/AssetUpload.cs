@@ -1,4 +1,5 @@
-﻿using NFMWorld.Archive.Data;
+﻿using System.Text.Json;
+using NFMWorld.Archive.Data;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Validation;
@@ -195,7 +196,7 @@ public static class AssetUpload
         var extension = Path.GetExtension(fileName ?? "");
         var path = Path.Combine(storage.Root, relative);
 
-        var error = await ValidateAsync(validator, path, extension, kind, ct);
+        var error = await ValidateAsync(validator, db, path, extension, kind, ct);
         if (error is not null)
             await storage.DeleteIfUnreferencedAsync(relative, db, ct);
 
@@ -224,7 +225,7 @@ public static class AssetUpload
         // The format is decided by the bytes, not by the name: a radpack that fails as a radpack
         // must not be retried as text, or a wrong-kind package would be read as a legacy model.
         var radpack = await IsRadpackAsync(path, ct);
-        var error = await ValidateAsync(validator, path, radpack ? ".radpack" : ".rad", kind, ct);
+        var error = await ValidateAsync(validator, db, path, radpack ? ".radpack" : ".rad", kind, ct);
 
         if (error is not null)
             await storage.DeleteIfUnreferencedAsync(relative, db, ct);
@@ -249,6 +250,7 @@ public static class AssetUpload
     /// </summary>
     private static async Task<string?> ValidateAsync(
         ValidatorRunner validator,
+        ArchiveDbContext db,
         string path,
         string extension,
         byte kind,
@@ -277,6 +279,24 @@ public static class AssetUpload
             && validated.GetString() is { } validatedKind
             && !string.Equals(validatedKind, AssetKinds.Name(kind), StringComparison.OrdinalIgnoreCase))
             return $"The asset is a {validatedKind}, not a {AssetKinds.Name(kind)}.";
+
+        return kind == AssetKinds.Campaign ? await CheckReferencesAsync(db, result.Output, ct) : null;
+    }
+
+    /// <summary>A campaign downloads what it names, so each reference has to be publicly listed.</summary>
+    private static async Task<string?> CheckReferencesAsync(ArchiveDbContext db, JsonElement? output, CancellationToken ct)
+    {
+        if (output is not { } value || !value.TryGetProperty("references", out var references))
+            return "The campaign's references could not be read.";
+
+        foreach (var reference in references.EnumerateArray())
+        {
+            var type = (AssetType)reference.GetProperty("kind").GetByte();
+            var hash = reference.GetProperty("hash").GetString()!;
+
+            if (!await db.Assets.Listed().AnyAsync(a => a.ContentHash == hash && a.Type == type, ct))
+                return $"{AssetKinds.Name((byte)type)} {hash} is not published and verified.";
+        }
 
         return null;
     }

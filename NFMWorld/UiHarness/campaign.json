@@ -1,0 +1,14 @@
+{
+  "width": 1280,
+  "height": 480,
+  "scale": 1,
+  "output": "../../.git/sx-campaign-captures",
+  "view": "campaign",
+  "steps": [
+    { "action": "capture", "capture": "campaign" },
+    { "action": "assert-visible", "target": "Campaign stage 8" },
+    { "action": "assert-visible", "target": "Campaign PLAY" },
+    { "action": "assert-vertical-scroll", "target": "Campaign stage list" },
+    { "action": "click", "target": "Campaign stage 9", "capture": "selected" }
+  ]
+}

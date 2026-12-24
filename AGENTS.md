@@ -139,7 +139,7 @@ Key characteristics:
   with the same query), no menus/ImGui/dev console/audio/plugins/HTTP client, one font, and shader bundles
   that carry only the browser's WGSL. Build it with `-p:NfmwBrowser=true -p:NfmwPreview=true`; `NfmwPreview`
   defines `NFMW_PREVIEW` in the game project (compile-time cuts at the roots that named the cut subsystems) and
-  switches the shader compiler to its browser-only flavour. Clean publish is ~6.9 MB gzip of `_framework` plus
+  switches the shader compiler to its browser-only flavour. `?preview=timetrial&replay=<id>&archive=<url>` downloads `/tt/replay/{id}` and plays it in `ReplayViewerPhase` as the root phase (BACK restarts it, there is no phase to pop to); the full head takes the same query. Clean publish is ~6.9 MB gzip of `_framework` plus
   a 1 MB data zip, against ~31 MB gzip for the full build's composite and native module alone. The page starts
   the runtime, the WebGPU device, the data zip **and the radpack fetch** together; `PreviewFetch` hands the
   game the response the page already has. It also answers the archive's `thumbnail=1` capture and
@@ -212,6 +212,27 @@ does.
 |Menu is viewport-anchored|`TextArea` is a scroll container, and an absolutely positioned child of one both slides with the content and adds its height to the scroll extent. The menu sets `Component.IgnoresScrollOffset`, which makes paint use the unscrolled origin and drops it from `UpdateScrollExtent`. **The off-screen cull in `PaintChildren` must use that same origin** — testing against the scrolled one culls the popup as soon as the container scrolls, and every layout assertion still passes while nothing paints (`IgnoresScrollOffset_PopupStaysPaintedAfterScrolling` covers it)|
 |Menu enabled state|is recomputed every frame while open (`GameTick`), so it tracks typing and selection. A disabled row still swallows the press|
 |Right-click keeps the selection|the caret only moves when nothing is selected, so Cut/Copy act on what the user had, and Paste lands at the click point otherwise|
+
+### Emoji in chat (Twemoji)
+
+Rendered chat lines (lobby room/match chat, race chat, sender names) go through `EmojiText.Build`
+(`nfm-world/UI/Components/EmojiText.cs`): `EmojiSegmenter` splits the string into text runs and emoji
+grapheme clusters (graphemes plus a merge pass for ZWJ, skin tones, keycaps, tags and regional-indicator
+pairs; a bare © stays text, ©️ is emoji). Emoji become inline Twemoji images (1.25em) in a wrapping
+row of word tokens; plain text keeps the single wrapping `Sx.Text` it had before. Word tokens carry their
+space as `marginRight` because the text layout trims a trailing space per element.
+
+|Gotcha|Rule|
+|---|---|
+|Artwork is fetched, not shipped|`EmojiImages` downloads the pinned `@17.0.3` PNGs from jsDelivr at 72x72 (the URL scheme twemoji.js uses) and caches per grapheme in memory; offline or a 404 on both spellings leaves the original text. Attribution for the CC-BY graphics lives in `data/images/emoji/CREDITS.txt`|
+|File names|code points as unpadded lowercase hex joined with '-'; the first candidate drops only a trailing U+FE0F (and a U+FE0F before U+20E3), the second drops every U+FE0F — some assets keep a mid-sequence U+FE0F (`2764-fe0f-200d-1f525`), others do not (`1f441-200d-1f5e8`)|
+|Load completion marshals to the game thread|bytes decode via `G.LoadImage` only after `await LoadingWork.NextFrame`, like the archive thumbnails; the per-grapheme signal then swaps placeholder → image (or → text if missing)|
+|Inputs render emoji too|chat `TextInput`s set `InlineImageSegments` (`EmojiText.AttachToInput`): the framework lays out `InlineImageNode` leaves at a reserved size and swaps the Twemoji in when `EmojiImages.Loaded` fires `RefreshInlineImages`. Caret/selection math in `TextInput` and the scissor-clipped `InputText` already work in laid-out pixels, so image widths (not glyph widths) drive them — see the `InlineSize` branches in `ComplexTextMetrics`/`TextInput`. A `Size == default` segment is plain text|
+|Shortcodes convert on send|`:smile:` and `::tada::` in either chat input become unicode emoji via `EmojiShortcodes.Convert` (gemoji alias table, generated into `EmojiShortcodeData.cs`) in the send paths only — the draft keeps the code while typing, like Discord. Unknown codes and ordinary colons pass through|
+|Custom smilies|the 87 codes from the supplied smilies pack (`data/images/smilies/`, alt text is the code: `:D`, `:shock:`, `xd`, `¬_¬`, ...) segment like emoji in both display and inputs — longest match at word boundaries only, so `a:)b` and `boxd` stay text. `SmilieData.CodeToFile` is the map; a smilie code is exempt from gemoji shortcode conversion or `:cat:` would become the unicode cat. GIFs decode with the hand-written `GifDecoder` (disposal handling, delay 0 = 100ms) into an `IAnimatedImage`; the two draw sites (`Text` inline images, `Image`) resolve `FrameAt(TickCount64)` per frame. Box size keeps the image aspect (height 1.25em)|
+|Premultiplied alpha|the 2D batch blends premultiplied (`AlphaBlend` = ONE, ONE_MINUS_SRC_ALPHA) but stb/GIF decode to straight alpha, so a transparent pixel's RGB adds straight into the framebuffer — twemoji's palette index 0 is green (71,112,76), which showed as a green box. `EmojiImages.Premultiply` runs on every emoji/smilie decode (zeroing RGB at alpha 0). `TextureLoader` has the same mismatch for any PNG whose transparent RGB is not black; fix there only with a visual check of its other callers|
+|Long words in emoji lines|word tokens `flexShrink: 1` with a character-break style overlay, so a token wider than the pane shrinks and wraps inside itself instead of overflowing the row (the harness fixtures carry 68- and 200-char tokens to prove it)|
+|`EmojiSegmenterTests`/`EmojiShortcodeTests`/`GifDecoderTests` pin segmentation, asset naming, conversion and GIF compositing/animation timing; harness views `lobby-room` and `race-chat` show it (emoji arrive a few frames in, so capture late steps; `race-chat` types an emoji into its input)||
 
 ## Fine-Grained Reactive UI (Sx)
 
@@ -315,6 +336,21 @@ the affected function against upstream before debugging the tree. Two that were 
   The prompt PNGs it loads (`wwwroot/touch/`) are copied at publish from
   `data/images/prompts/touch/` — one source copy. The preview head has no overlay.
 
+## Campaigns
+
+`data/campaigns/{id}.txt` are the bundled ones (`CampaignDefinition.Load`); the player's are
+`data/campaigns/user/*.txt` and Archive ones are `RadpackCampaign` packages holding the same text. A file with `id(guid)`
+is custom: it may be an incomplete draft, its progress is keyed `custom:<guid>` and it earns no rewards.
+`CampaignValidator` decides what is playable; `References` lists what is not shipped, and a published campaign may only
+reference listed `archive/<sha256>` assets (checked by the Archive against the validator's output).
+
+- `CampaignDefinition.Serialize` is the only writer. A new directive needs the parser, the writer and the editor.
+- `name`, `description` and `stagename` take the raw text between the outer parentheses; ids cannot contain commas.
+- UI: `CampaignPhase` (play; `testDrive` unlocks everything and saves nothing), `CommunityCampaignsPhase`,
+  `CampaignEditorPhase` (`Mad/UI/CampaignEditor/`, harness views `campaign-editor` and `community`).
+- AI and gamemode plugins are published on the website only; `PluginPackage` wraps a `.dll`. An `archive/<hash>`
+  plugin id is its own package path. Multiplayer does not accept community gamemodes.
+
 ## Gamemodes (plugins only)
 
 - **Destructible stage pieces** — `BackendStage.Destruction.cs` keeps damage by original piece index;
@@ -354,6 +390,18 @@ Deathmatch uses its configured delay.
   (+1 checkpoint exactly, corroborated against the relayed position), `BuildStandings` (winner, then running
   cars by position, then DNFs newest-death first) and `RaceProgress.TrackWasted`. PvP's server gamemode and the
   Rocket one both sit on these; keep new gamemodes on them rather than re-deriving the rules.
+- **Minimum players and teams** — `[assembly: Gamemode(MinPlayers = …, Teams = …)]`, read by `GamemodeInfo.Read`
+  from assembly metadata without loading the plugin, so the lobby server can do it for an untrusted upload.
+  `MinPlayers` counts people, not bots; above one the mode is refused in singleplayer
+  (`GamemodeCatalog.SingleplayerRefusal`) and the lobby will not start short of it. With `Teams` (2–4) the lobby
+  puts each new slot on the smallest team (`SessionManager.SlotTeams`), players change theirs with `C2S_SetTeam` and
+  the host moves bots; the gamemode reads `Team` (1-based) on both player infos. `LocalRaceHost` deals the
+  singleplayer roster round. A shipped mode that declares either must also be told to `GamemodeCatalog.StockInfo`,
+  because the lobby has no plugin files; `GamemodeTeamsTests` fails otherwise.
+- **Archive gamemodes** — an `archive/<sha256>` id works in free play, campaigns and the lobby (`ContentPicker`).
+  The lobby downloads it to read its attributes, and the race preparation sends it to every member and the game
+  master, where it runs in the race worker. The lobby reports no result to the archive for one, since a community
+  mode decides its own winner: no rating, drops or achievements.
 - **Generic car inputs** — `Control.GamemodeActions` holds ten held booleans (`GamemodeAction(0..9)` /
   `SetGamemodeAction`), written each tick by `RaceInputController` from the "Gamemode Action 1..10" bindings
   and relayed through `CarFrame.TheBitFlags` bits 17–26 (indexed `TheBitFlags[i]`), so remote cars press what
@@ -438,8 +486,8 @@ coverage is `CarPhysicsArcadeHookTests` and `RocketArcadeBehaviourTests`.
   Entering a race remembers only its stage; test drives and dev commands must not overwrite the garage choice.
   The ONLINE list shows each public car's publisher (`CarStatsViewModel.Author`, from the archive
   search result) instead of the collection name; it is remembered while that car is previewed.
-- The garage is three pages (`UiState.Garage.Page`): home menu (`CHANGE CAR` / `CUSTOMIZE CAR` / `MANAGE INVENTORY`
-  disabled / `BACK`), the car browser and the paint editor. The UI is two floating panels over the live stage, not a
+- The garage is four pages (`UiState.Garage.Page`): home menu (`CHANGE CAR` / `CUSTOMIZE CAR` / `INVENTORY`
+  / `SHOP` / `BACK`), the car browser, the paint editor and the inventory. The UI is two floating panels over the live stage, not a
   full-height column: the menu is anchored at `PanelInset` and sizes to the home rows (height-capped only on the list
   pages, which is what lets those lists scroll), and the stats card is anchored to the **opposite** edge so the car is
   framed in the gap between them. The browser is a two-column card grid (`CardWidth` is (menu content − gap) / 2; keep
@@ -465,7 +513,7 @@ coverage is `CarPhysicsArcadeHookTests` and `RocketArcadeBehaviourTests`.
   per instance before the first rewrite, so changing or resetting an override restores them. The preview's
   `CarVisual` copied its polys at construction, so a live paint change copies the colours into that mesh and rebuilds
   it. Overrides persist in `data/cfg/car-colors.json`.
-- The lobby offers PvP and Rocket League through `MultiplayerContentPolicy.Gamemodes`; config controls follow the
+- The lobby offers the shipped modes in `MultiplayerContentPolicy.Gamemodes` plus any archive gamemode; config controls follow the
   selected mode. **Time Trial is deliberately absent**: it is singleplayer-only and competes through archive leaders,
   not a hosted race. The `nfmm/timetrial` server gamemode exists only for the archive validator's simulation.
   Real remote racers in PvP remain roster players, not `IsFake` replay ghosts; they are drawn translucent and driven
@@ -889,6 +937,41 @@ from `PhysicsController.GameTick`. Two ship:
 
 ---
 
+### Plugin SDK and templates
+
+- `templates/gamemode` and `templates/ai` are submodules of the GitHub template repos
+  `needforrewrite/NFM-World-{Gamemode,AI}-Template`. A change to the plugin API must keep them building.
+- `NFMWorld.PluginSdk` packs reference assemblies of everything built from this repo, the TightPack generator and the
+  deploy target. `.github/workflows/plugin-sdk.yml` publishes it with nuget.org trusted publishing: a prerelease per
+  `master` push, a stable version per `v*` tag. It needs the `NUGET_USER` repository variable.
+- Check a template against local changes: `dotnet pack NFMWorld.PluginSdk -c Release -p:PackageVersion=0.0.1-local
+  -o artifacts`, then `dotnet build templates/<kind> -p:NfmWorldSdkVersion=0.0.1-local
+  -p:RestoreAdditionalProjectSources=<repo>/artifacts`.
+- Console commands `gamemode <id>` and `ai <id>` (`DevPluginCommands`) race a locally built plugin and reload it on
+  each run.
+
+### AI parameters and archive AIs
+
+- A plugin declares settings with `[assembly: AiParameter(name)]` and reads `PluginAi.Parameters`. `Values` (an array)
+  makes a dropdown in the campaign editor; `Min` and `Max` make a slider with `Increment` steps resting at `Default`.
+  `CampSpots = true` lists the stage's camp spot ids to choose from.
+  Ranges only shape the editor: a file may hold any value, so the AI still parses defensively. A roster entry
+  picks the AI and settings with `ClientSidePlayerInfo.Ai` (`AiSpec`); `AttachBot` honours it over the gamemode's id.
+- `ClassicAi.Style.cs` applies the settings on top of the navigation driver, and a bot without settings must drive exactly
+  as it decides. `hunt` and `camp` become `NavigationIntent.Destination*`; `roadFollow` and `ramps` become route styles;
+  aim lag, steering tolerance, turn style and gas pauses bend the finished decision, never during a jump run-up or a
+  recovery. A hunt that has started ignores the power minimums, because driving backwards earns little power.
+  `NFMW_BENCH_CAMPAIGN=1` runs the navigation benchmark with each campaign stage's settings; its player never moves, so
+  rubber-banded bots wait and hunters turn back.
+- `StageNavigation` reads sculpted terrain, the sea (blocked, cars drown there) and pitched, rolled or scaled pieces.
+- `ClassicSettings` holds the original `Control.java` stage/car flags; defaults leave the driver alone. Stage
+  node-index route rewrites were not ported.
+- Campaign stages use `ai(id)`, `aiparam(key,value)`, `carai(car,id)` and `carparam(car,key,value)`.
+- An AI id `archive/<sha256>` is a `RadpackType.AiPackage` (website upload of `.dll` or `.radpack`, sandboxed on
+  load). `CampaignPhase` downloads it before the race.
+
+---
+
 ## Car damage visuals
 
 - `MeshDamage` (`nfm-world/Mad/Renderer/Renderable/Mesh/Utils/`) deforms a car's mesh on collision events and
@@ -910,6 +993,77 @@ from `PhysicsController.GameTick`. Two ship:
 - Sharding changes the polygon count, so `CarVisual.Bfase` is reallocated with `Mesh.Polys`.
   `MeshDamage.NewCar` restores both and calls `GlassDamage.ResetAfterRepair`; `Chips` and `Flames` size
   their buffers from `GlassDamage.MaxPolyCount` (`GlassShatter.MaxPolygonCount` per window).
+
+## Car cosmetics
+
+Visual only: `CarCosmetics` (`NFMWorld.Library/Util/CarCosmetics.cs`), saved per car in
+`data/cfg/car-cosmetics.json`, carried on `BackendCar.Cosmetics`, the identity packet, the race roster and
+ghosts. Every value from a file or the network goes through `CarCosmetics.Normalize`. A replay stores it
+*after* the `SavedTimeTrial` body, so older files still load.
+
+- **Ownership** — `CosmeticEntitlements.Restrict` (`NFMWorld.Library/Cosmetics/`) says what a player may wear.
+  `CarCosmeticsStore.Get` returns the restricted cosmetics (the client's `CosmeticInventory`, cached in
+  `data/cfg/inventory.json`); `GetSaved` returns the raw choices and is only for editing, so a locked choice is
+  not erased. CUSTOMIZE CAR edits paint colours only; everything else is in the garage's INVENTORY page,
+  which also edits the paint of the slot being finished, because a gradient starts from it.
+- **INVENTORY page** — `UI/Routes/GarageView.Inventory.cs` draws `SectionControls`: tiles first (`GarageControlKind.Tile`),
+  then the option rows (paint slot, colours, previews).
+  SHOP (garage home) and ACHIEVEMENTS (main menu EXTRAS, `GarageController.ShowAchievements`) are the same page on a
+  tab outside `UiState.Garage.WearingItems`, without the tab row. `GarageController.AddTiles` makes one tile per
+  option; activating the worn one returns to option 0. Item id 0 is a style everybody has. Owned items without a tile
+  are added dimmed by `AddUnusable`. Pictures: `CarThumbnails.RequestItem` bakes paint and outlines on a sample ball and
+  skins on their car; `CosmeticIcon` draws trails, skids, dust and wrecks, so a new `TrailStyle`/`WastedStyle` needs an
+  icon there. Harness views: `garage` (fixture) and `garage-inventory-live` (the real controller).
+- **Admin preview** — the item form (`_CosmeticFields.cshtml`, `cosmetic-form.js`) frames the preview build at
+  `?preview=cosmetic&hash=<stock car>&item=<kind;RRGGBB,…;value>` and posts later changes as `{type:'preview',
+  mode:'cosmetic', …}`; `ArchivePreviewPhase.Cosmetic.cs` changes the car in place. `CosmeticPreview` parses the item
+  and decides what it looks like, for this and the inventory's thumbnails, so a new `CosmeticKind` needs a case there.
+  A wheel awaiting review is not public, so the form sends its bytes along (`file`/`fileHash`); only the preview head
+  reads those. Skins come from `/assets/stock-skin`, because that head ships no car models.
+- **Items** — the catalog, grants, drops, Madness Points shop, stats, achievements and Ko-fi webhook are in the
+  archive (`NFMWorld.Archive/Inventory/`, `/admin/cosmetics`; settings in `ops/README.md`). The lobby restricts
+  every identity against `/inventory/account/{id}` before relaying it, so never relay what a client sent.
+  Drops are multiplayer only; every `GM_HMAC_KEYS` id is trusted for them unless `LOBBY_DROP_KEY_IDS` narrows it.
+  A wheel is wearable only once an admin creates an item for it. No trading.
+- **Earned items** — `InventoryItems.Seen` is false until the owner leaves the inventory page (`POST /inventory/seen`);
+  a purchase is granted as seen. `GET /inventory` carries `Owned` (how it was obtained, new or not), and the client
+  announces the difference from its cached inventory (`InventoryRewards.Between`), so any refresh can announce.
+  `CosmeticInventory.CheckAfterRaceAsync` refreshes twice after an online race, because the lobby reports it
+  meanwhile. `GET /inventory/achievements` is the tab's progress; `AchievementStats` words the stat keys.
+- **Achievements** — the list is `CosmeticCatalog` (name, stat, threshold, reward item); every one counts a `UserStats`
+  key, and only races with two signed-in humans add any, apart from campaign runs. `RaceStatsTracker.Observe` finds
+  `RaceFeat`s from relayed car states on the game master, the lobby forwards them by name, and the archive stores
+  known ones as `feat:<name>`. Conditions on a whole race (car, stage, time) are `RaceGoals`, stored as `goal:<key>`;
+  word a new one in `AchievementStats.Goals`. Campaign run feats (`CampaignSave.CarsUsed`/`Kills`) are the client's
+  own claim, like the completion itself. A gamemode must report a real `RaceDuration`: zero blocks drops and times.
+- **Inventory layout** — the menu holds only the item grid; the highlighted item and every option (`SectionControls`
+  that are not tiles) are in `GarageView.InventoryPanel` beside it. The car moves over by `GarageView.PanelShift`,
+  eased in `GarageCameraControls`, so a panel that changes width needs no camera change.
+- **Inventory clicks** — `GarageController.ClickTile`: one click selects, a double-click wears or takes off, and Enter
+  toggles. Pairs are matched by tile id because tiles are rebuilt between clicks. Finishes are per paint slot, so a
+  tile stays ticked while any slot wears it and names those slots; activating it changes only the edited slot.
+- **Campaigns** (NFM1/NFM2) are `NFMWorld.Library/data/campaigns/*.txt`, parsed by `Campaigns/CampaignDefinition`
+  (same directive format as stages). `CampaignLineup` ports the original `sortcars`: weighted random picks bounded
+  by the furthest unlocked stage, with boss and guarantees from the stage raced. Progress is
+  `data/cfg/campaign.json`. A completed run is queued and posted to `POST /campaign/complete`, which applies
+  `CampaignRewards` with a per-campaign cooldown; it is unverified until anticheat exists.
+
+- **Finishes** — per paint slot gradient, pattern and coat (shiny, flake), evaluated in `Poly.fx` from
+  model-space position (`Mesh.Cosmetics`); no UVs. `FinishPattern` values are the shader's numbers: append
+  only. A garage change must call `CarThumbnails.Invalidate`.
+- **Outlines** — stonecold, custom colour and gradient restyle only `LineType.Flat` lines (`LineMesh`,
+  `Line.fx`); a polygon's own outline style and the fix flash win.
+- **Skins** — bundled cars only: `skin(Name,skins/file.rad)` in the car's .rad, relative to
+  `data/models/nfmm/cars`. The skin file is a full copy of the car (keep its `w()` lines, or it is not
+  re-centred the same way); only polygons, colours, rims and wheel art are used. `Rad3d.CollisionRadius`
+  keeps the stock size, and replays record the stock body (`CarSkins.Recorded`/`Dress`) so gameplay keys hold.
+- **Trails and wasted effects** — `CarEffect` subclasses created by `CarTrail.Create` / `WreckEffect.Create`
+  in `CarVisual.RefreshCosmetics`. `TintedFire` is the stock `Flames` recoloured.
+- **Wheel swapping** — `WheelSwap.Apply` replaces only `Rad3dWheelDef.Polys` with a cached archive `Wheel`
+  asset (its custom wheel mesh, else its body polygons, axle along X, outer face +X), so physics and gameplay
+  keys do not move. It runs after `CarWheels.Apply`, which restores stock art; call `CarPaint.Apply` rather
+  than `CarWheels.Apply` alone. `WheelPrefetch` downloads other players' wheels best-effort: they are not part
+  of the race preparation handshake, and a missing wheel shows the car's own.
 
 ## Race HUD
 
@@ -1088,7 +1242,7 @@ from `PhysicsController.GameTick`. Two ship:
   |---|---|
   |The Metal view is SDL's|`SDL_Metal_CreateView` adds a subview SDL owns and clears `SDL_WINDOW_OPENGL`/`SDL_WINDOW_VULKAN` on the window, so `SdlWindow` creates it lazily — on the first `NativeHandles` read, never at window creation, where the GL arms share the class — and destroys it before `SDL_DestroyWindow`|
   |`PlatformTarget` follows the RID|wgpu-native ships arm64 for Linux and macOS as well as Windows, so the backend's pin is `arm64` when `$(RuntimeIdentifier)` names arm64 and `x64` otherwise (a fixed `x64` is NETSDK1032 for `-r osx-arm64`). The pinned projects' assemblies stay IL-only, so the machine field does not gate loading either way|
-  |The native copy falls back to the build host|`WgpuNativeLayout` (in the submodule) and `AngleNativeLayout` resolve `$(WgpuNativeRid)`/`$(AngleNativeRid)` → `$(RuntimeIdentifier)` → `$(NETCoreSdkRuntimeIdentifier)`, but a head build leaves only the last: the SDK strips `RuntimeIdentifier` from the invocation that collects a referenced project's copy-to-output items (`GetCopyToPublishDirectoryItems` depends on it too), and `AdditionalProperties` is honoured only by the reference's *build* pass. So `dotnet publish NFMWorld -r linux-x64` on Windows produces `libEGL.dll`/`libGLESv2.dll`/`vulkan-1.dll` and no `.so` at all — a cross-RID publish from a foreign host is not a runnable artifact. Passing `-p:WgpuNativeRid=linux-x64 -p:AngleNativeRid=linux-x64` adds the target's files *beside* the host's, which is enough to inspect or stage them but leaves both sets in the bundle, so it is a diagnostic, not a fix. `release.yml` publishes each RID on its own OS runner, where host and target agree — with one exception worth knowing: `osx-x64` and `osx-arm64` ship the **same** `libwgpu_native.dylib` name, so building Intel on an arm64 runner would put arm64 bytes in that artifact|
+  |The native copy falls back to the build host|`WgpuNativeLayout` (in the submodule) and `AngleNativeLayout` resolve `$(WgpuNativeRid)`/`$(AngleNativeRid)` → `$(RuntimeIdentifier)` → `$(NETCoreSdkRuntimeIdentifier)`, but a head build leaves only the last: the SDK strips `RuntimeIdentifier` from the invocation that collects a referenced project's copy-to-output items (`GetCopyToPublishDirectoryItems` depends on it too), and `AdditionalProperties` is honoured only by the reference's *build* pass. So `dotnet publish NFMWorld -r linux-x64` on Windows produces `libEGL.dll`/`libGLESv2.dll`/`vulkan-1.dll` and no `.so` at all — a cross-RID publish from a foreign host is not a runnable artifact. `desktop_release.py build` passes `-p:WgpuNativeRid=<rid> -p:AngleNativeRid=<rid>` and, for macOS, overwrites the published `libwgpu_native.dylib` from the submodule's `runtimes/<rid>/native` copy: the native layout target also sees a host-fallback pass, and on a macOS host both passes write the same `libwgpu_native.dylib` name, so without the overwrite an arm64 build on an Intel runner carries Intel bytes. `release.yml` publishes Windows and Linux on their own OS runners; the single macOS `macos-15-intel` job builds `osx-arm64` and `osx-x64` in parallel from two checkout copies, relying on Xcode's x64/arm64 toolchains and NativeAOT's same-OS cross-architecture support|
 
   **The bindings are ours.** `Silk.NET.WebGPU` 2.23.0 is gone: its structs predate `WGPUStringView` labels (which
   shift every descriptor by 8 bytes) and its native package ships 250 exports against the header's 206 declared
@@ -1301,6 +1455,7 @@ reference it) but **no NFMWorld code uses it** — treat any MemoryPack referenc
 
 - Branch builds remain GitHub prereleases. Push an explicit `vMAJOR.MINOR.PATCH` tag on the intended commit to publish stable. Tag in version and ancestry order. The stable job makes the release latest only after verifying all four desktop archives. Use `artifacts_only` on a manual workflow run to build without releasing.
 - `tools/release_gui.py` drives that flow locally: it shows the pending commits, refuses a dirty tree / a tag that is not newer than the current stable / a commit that does not descend from it, creates the annotated tag, pushes the branch when needed, then follows the Actions run and verifies the published release is GitHub's latest with all four assets and their SHA-256 digests. `--check` prints the same preflight without side effects; `--dry-run` opens the window with tag and delete disabled. CI still publishes through `tools/desktop_release.py`.
+- A stable tag builds the desktop packages, the server images (`server-images.yml`) and the web build (`web.yml`) in one run, because all of them share that run's anti-cheat key. The release is published only after all three succeed; then the images' `stable` tag moves and the web build is deployed. play.nfmw.net therefore updates only with stable releases. Deploy the production servers with every release (see `NFMWorld.Archive/ops/README.md`). To rebuild only the web page, run `web.yml` from the tag with the release run's ID.
 - Clients read only `releases/latest`: the update appears after the stable workflow promotes a non-draft, non-prerelease release whose expected RID asset is uploaded with a `sha256:` digest. A pushed tag whose build failed stays invisible to them, and its tag can be deleted before retrying.
 - Enter curated Markdown in the release GUI's **Release notes** field. The GUI saves it in the annotated tag body and CI uses it as the GitHub release body. A manually pushed tag with no annotation body falls back to commit subjects. Set `DISCORD_RELEASE_WEBHOOK_URL` in repository Actions secrets to announce newly published stable releases with platform links and the same release notes. A failed webhook warns without changing the release.
 - Install the first stable package in a fresh writable folder. **Extras → Check for updates** is available in stable desktop builds only. The temp NativeAOT helper verifies `nfmworld-install.json` and the GitHub asset's SHA-256, then waits for clean game shutdown before replacing managed files. `data/cfg/`, `data/music/custom/`, `mods/` and unmanaged files are preserved.
@@ -1314,16 +1469,17 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
 - **New-upload announcements.** `Archive__DiscordWebhookUrl` posts one embed the first time an
   upload becomes publicly listed (auto-verified at upload, or staff verification later); the
   embed links `/asset/{id}` using `Archive__PublicSiteUrl` (falling back to `Archive__PublicBaseUrl`).
-  `Asset.AnnouncedAt` is the at-most-once guard and is claimed only after Discord accepts the post,
-  so a failure is retried by the next change to the row. The `20261209110000_AssetAnnouncedAt`
+  `Asset.AnnouncedAt` is set after Discord accepts the post. Failed posts remain eligible for a retry
+  on the next change to the row or thumbnail worker pass. The `20261209110000_AssetAnnouncedAt`
   migration marks rows that were already listed, so enabling the webhook does not replay the
   archive, while pending or hidden uploads still announce on their first real listing.
-  Announcements run inline after the database write, like the Cloudflare purge, and never fail it.
+  Inline announcements run after the database write and never fail it.
   A message's thumbnail is permanent, so a **stage** waits until its author or an administrator
   saves a custom image on `/asset/{id}/thumbnail`; `StageThumbnailModel.OnPostSaveAsync` releases
   the announcement. That editor is a web page, so the save necessarily happens after the upload
-  is listed; the save is the only thing that posts a deferred stage. Cars, stage pieces and wheels
-  announce at listing with the render the thumbnail worker has (or the share icon). Without
+  is listed; the save is the only thing that posts a deferred stage. The thumbnail worker announces
+  cars, stage pieces and wheels once an image is stored. If thumbnail generation is disabled, they
+  announce at listing using the share icon when no image is available. Without
   `Archive__GamePreviewUrl` the stage thumbnail page cannot capture an image, so stages announce
   at listing too.
 - **Time-trial announcements.** `Archive__DiscordTimeTrialWebhookUrl` (`TimeTrialAnnouncements`) posts one
@@ -1519,7 +1675,7 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   `AccountManager.ListOwnedAssetsAsync` and renames, hides/re-lists and deletes through the same endpoints. The
   controller owns the list, the rename modal and the delete prompt (always `MessageWindow.ShowYesNo`), and
   `MainMenuPhase` only pushes it and routes keys — the same shape as `ReplayBrowserController`. It is deliberately
-  *not* in the garage: the garage's INVENTORY row is a separate, still-disabled feature. The editors use
+  *not* in the garage, whose INVENTORY page lists owned cosmetic items. The editors use
   `ArchivePublishDialog` to publish a new upload or replace an owned upload explicitly selected by ID.
   `/assets/publish` supports initial visibility, and `/assets/{id}/publication` saves replacement bytes and metadata together.
 - **Validation is out of process** (`NFMWorld.Archive.Validator`). `TimeTrialSimulator` is synchronous and cannot be
@@ -1691,24 +1847,49 @@ palette). One lobby; whether a race is rated is chosen per race, not by a menu p
   remote physics must not overwrite it. Watched progress owns checkpoint sounds and model glow while spectating.
 - **Optional lag prediction.** Lobby race creation offers Lag prediction, off by default; the
   reserved `nfmw_lag_prediction` parameter reaches drivers and spectators. When enabled,
-  `RemotePosePredictor` buffers remote snapshots and bounds extrapolation to 100 ms; spectators
+  `RemotePosePredictor` buffers remote snapshots. Wheel-based prediction allows up to 100 ms of
+  transit plus 100 ms of jitter before holding the last predicted position; spectators
   use a 100 ms interpolation delay. Estimated snapshot age advances the presentation timeline;
   RTT-based clock estimates cannot distinguish asymmetric upstream and downstream delays.
   `RacePhase` applies the sampled pose to the car visual, not its gameplay state. The spectator
   camera, radar and target arrow follow that visual. `PhysicsController` skips remote drives;
-  all pairs sample contact depth and resolve impacts on the same 21 Hz pass. Remote contacts use
-  the displayed pose and apply impulses and damage only to the local car. A discontinuity clears
+  all pairs sample contact depth and resolve impacts on the same 21 Hz pass. Contact projects
+  remote positions and wheels to the pre-drive tick without the visual easing offset. Only the
+  local car takes the impulse and damage. A discontinuity clears
   the previous contact pose before physics runs.
   With prediction enabled, owners report impulses once per pair and collision tick, not mere
   wheel overlap. The local crash queue includes the remote car's horizontal impact sound even
   when the local car takes no recoil damage. The GM
   matches reports one-to-one within 48 ms and returns validated impact frames to both owners.
-  A predicted impulse with zero local damage rechecks damage without repeating the shove;
-  a missed impulse gets the full response. The client deduplicates by encounter ID and local report before applying the historical
+  Matched hits replace just that hit's predicted damage without repeating the shove or effects.
+  Within 180 ms, a correction also adds the horizontal impulse difference at each wheel. The
+  mean gets priority within one contact interval's grip; wheel differences can correct spin
+  without adding a second shove. No rewind or repeated lift. Repairs invalidate earlier
+  predictions. A missed impulse gets the full response. Contact projects each wheel's speed
+  independently when the last two frames show steady acceleration: the struck axle can be
+  slowing while the other accelerates. The predicted car turns from its post-hit wheel speeds
+  until a newer owner frame takes over. While grounded it pulls those wheels toward the
+  owner's rolling speed at grip rate; an airborne or lifted car keeps them. When a confirmed
+  report replays no contact, its predicted damage and horizontal wheel impulses are removed
+  instead of left on the car.
+  `dotnet run --project tools/LagPredictionBenchmark` compares singleplayer, damage-only,
+  mean impulse, per-wheel impulse, wheel speed projection and impact yaw with identical delays
+  and losses (`-- --quick` for 79 ms only). `-- --scenario OffsetRear --seed 23 --trace`
+  writes per-pass wheel pairs (car A:B), signed momenta, heading, velocity and damage to stderr;
+  `-- --every-tick` adds non-pass ticks, and `-- --events` logs collision reports and apply outcomes.
+  CSV reports both cars' mean horizontal position and velocity error in the first second after
+  singleplayer contact, victim damage at tick 250, signed damage bias, outstanding local
+  prediction reports/damage and damage excluding them, presentation error and lap outcomes.
+  Summary means distinguish absolute damage error from signed bias and settled damage.
+  Delay is end-to-end in 63 Hz ticks; -1 means 3–7 ticks with 2% state loss.
+  The client deduplicates by encounter ID and local report before applying the historical
   impulse and damage at the next collision pass. Movement is still client-authoritative: these
   checks are not a substitute for server simulation. Clients, lobby and GM must update together.
-  Motion uses sender tick intervals, not packet spacing, including batched ticks. Locally owned cars and
-  bots retain their normal simulation. An off race keeps the original path.
+  Sample once per physics tick, including catch-up ticks. Project X/Z from the owner's mean wheel
+  velocity and ease out prediction errors, not the car's steady motion. After contact the remote
+  wheels and displayed pose carry the solver's response until a post-impact capture replaces it;
+  never write speculative impulses to the owner's gameplay state. Local cars and bots retain their
+  normal simulation. An off race keeps the original path.
   Clock exchanges map each sender and receiver onto the GM's monotonic clock; state packets carry
   capture time and stream/reset sequences. Reconnect and car placement reset prediction without
   replaying an old pose. Built-in gamemodes register their `PhysicsController` with
@@ -1731,6 +1912,39 @@ palette). One lobby; whether a race is rated is chosen per race, not by a menu p
 | Child collections | `Sx` flattens a nested `IEnumerable` child, but an unsupported child throws inside an effect — and the signal machinery swallows it, so the subtree silently fails to mount. Keep the flattened case covered (`SxRendererTests`) |
 | WebSocket sends are serialized | a `WebSocket` allows one outstanding `SendAsync`; a second throws `InvalidOperationException` and that packet is lost. `WsClient` (server) and the client transport chain sends per connection, and the server's close is chained behind them so a refusal sent just before a disconnect still arrives |
 | Archive outage vs rejection | `ArchiveClient.ValidateTokenAsync` returns `Unavailable` for anything it cannot read — HTML from a proxy, a bad charset, a timeout. Only `401` is `Rejected`, because only that may clear the player's saved token |
+
+## Anti-cheat
+
+Only stable `v*` releases carry a native guard module. It lives in the private `needforrewrite/nfmw-anticheat`
+repository, which CI clones into the git-ignored `anticheat/`; its README covers building and testing. Everything
+here builds and tests without it, using `NFMWorld.Library.Test/Anticheat/FakeGuard.cs`.
+
+- **Contract** — `NFMWorld.Library/Anticheat/`. `AnticheatRuntime.Client`/`.Server` hold the module or
+  `UnavailableAnticheat`. A server whose module loads is *verified*: it admits only clients of the same release. An
+  official server without its module refuses to start unless `NFMW_ANTICHEAT=disabled`; every other server admits all
+  builds. The guard raises effort, it does not prove honesty: anything that must hold against an attacker cannot rest on
+  the build key alone, because every client contains it.
+- **Flags** — only `GuardFlags.Blocking` may refuse anyone. The others are logged for staff, because OBS, antivirus and
+  overlays trigger them. The flags are always inside the proven message.
+- **Handshake** — a verified server answers `C2S_Handshake` with a challenge and sends a heartbeat every 5 s
+  (`TransportSecurity.cs`). ENet game-master traffic is AES-GCM (`SecureChannel.cs`), keyed from the build key **and**
+  the player's join token, which only travels over the lobby's TLS connection. Lobby ↔ game-master HTTP bodies always go
+  through `SecureHttpBody`, dev included. A failed check or an undecryptable packet is fatal: no retry, no plaintext.
+- **Ranked time trials** — each attempt, including R, gets its own run and seed from `POST /tt/run`. `StatVariation`
+  shifts the car's `[AffectsGameplay] fix64` stats by up to ±0.01% from that seed, so inputs recorded on one run do not
+  finish another (999 of 1000 measured playbacks failed). Apply it wherever a run is simulated: the player's car, the
+  validator, and each ghost from *its own* replay's seed. Never apply it to the `Rad3d`; that would move its gameplay
+  key. Replays 17..18 rank (`SavedTimeTrial.IsRanked`); boards mark runs without a verified run "Before anticheat".
+- **Saved recordings** are sealed on disk by official builds. `Digest()` covers the plain bytes; the archive stores and
+  serves them plain.
+- **Masked stats** — `CarStats` numbers and `CarPhysics.Power`/`DamagePoints`/`Speed` are backed by `Masked<T>`. They are
+  properties, so they cannot be passed by `ref`.
+- **Hidden strings** — `Obfuscation.targets` runs Obfuscar on `NFMWorld`, `NFMWorld.Game` and `NFMWorld.Multiplayer.Base`
+  between trimming and ReadyToRun when `NfmwOfficial=true` (desktop only). It hides strings and renames nothing:
+  GlitchTip cannot translate Obfuscar's names, and scrambled ones would split issues per release. `ilverify` then fails
+  the build on references to missing members. The three assemblies' `.pdb` files ship beside the game, because Obfuscar
+  cannot embed them and crash reports take their line numbers from them.
+- **Adding a member to a serialized type** — `SerializedLayoutTests` fails on duplicate `TightPackOrder` values.
 
 ## Wire protocol version
 
@@ -1786,6 +2000,16 @@ both Windows (`C:\...`) and Unix (`/...`) absolute override; normalization conve
 
 **Rules:** always normalize `\` to `/` in game and test code; replicate `Path.Combine`'s absolute-path semantics
 exactly. Never read files with `System.IO` directly — the browser's MEMFS has nothing in it.
+
+**Async:** the game-facing `VirtualFS` (`NFMWorld.PhysicsFS`, `TheVFS.VFS`) has `ReadAllBytesAsync` /
+`ReadAllTextAsync` / `ReadAllLinesAsync` / `WriteAllBytesAtomicAsync` (all with `CancellationToken`) on top of the
+existing `OpenReadAsync`, which is the only path that can serve the network mounts (`FetchFileSystem` refuses the
+synchronous read where it must). Use them from async code (smilie loading, content preparation) instead of blocking
+sync reads on a continuation thread; genuinely synchronous loaders (stage/car parsing on the game thread) keep the
+sync forms. The async methods cannot take `out` parameters, hence tuple results where needed. `ContentCache.PrepareAsync`
+publishes and re-reads prepared assets with async file IO for the same reason. In `Maxine.VFS`, the base
+`ReadAllBytesAsync`/`ReadAllLinesAsync` now go through `OpenReadAsync` (they used to call the sync `OpenRead`, which
+for `HttpFileSystem` is a sync-over-async block).
 
 ---
 
@@ -2101,11 +2325,16 @@ Added with the archive/content work; read this before touching content loading, 
   uses the embedded `StageLoader`/`Rad3d` when present, and drives `RaceCameraDirector` itself.
   Frames are snapshots, not resumable checkpoints. Both views are overlays — the browser is a
   centred panel, the viewer a top-centre band — so neither hides the scene behind it. A frame
-  carries `CameraAngles` (`Cxz`/`StaticXz`) so the replay's follow and follow-static cameras point
-  where they did while recording; `ApplyToCar` writes them to `CarPhysics`. `CarFrame` is a
-  fixed-layout unmanaged snapshot, so adding a field changes both the recording and the
-  `PlayerState` wire layout: bump `SavedTimeTrial.CURRENT_VERSION` **and**
-  `OLDEST_PLAYABLE_VERSION`. A physics-only change bumps just `CURRENT_VERSION`: older recordings
+  carries `CameraAngles` (`Cxz`/`StaticXz`) and `WheelAngle`/`TurningWheelAngle`; `ApplyToCar`
+  writes them to the car (no runtime wheel-angle derivation). `CarFrame.BitFlags` is
+  `GenerateType.VersionTolerant` and serializes only `Values` — its bool properties are
+  `[TightPackIgnore]` views over the bitfield — so new bits never change the schema. `CarFrame`
+  itself is a sequential snapshot (header 15 since wheel angles were added); recordings written
+  with the old 13-member layout and its sequential 18- or 19-member BitFlags are converted once
+  on load by `TimeTrialFormatMigration` (`SavedTimeTrial.Load` rewrites local files in place;
+  migrated frames get zero wheel angles). The `PlayerState` wire layout changed with both steps:
+  bump `Protocol.Version` for multiplayer. A physics-only change bumps
+  `SavedTimeTrial.CURRENT_VERSION` and raises `OLDEST_RANKED_VERSION` to it: older recordings
   still play from their frames, but `SavedTimeTrial.IsOutdated` marks them — a warning in the
   browser rows and the viewer band, no UPLOAD. The archive validator refuses non-current uploads;
   rows already stored at an older `ReplayVersion` stay in `/tt/replays` and `/tt/replay/{id}` but
@@ -2202,6 +2431,10 @@ Added with the archive/content work; read this before touching content loading, 
     discs. The stage editor's TRIGGERS tab arms mouse placement; the inspector edits position,
     radius, height, damage, interval, fire, particles and colour, and the zone appears in the
     hierarchy. `StageCode` writes the directive for both the editor and the code view.
+  - **`campspot(id,checkpoint,x,z,areaX,areaZ,areaRadius)`** — ours, not phy's: where an AI told to use `id` (its
+    `camp` setting) waits once the player has crossed `checkpoint` gates in total, until the player enters the area.
+    Spots sharing an id are one driver's tour, in file order. TRIGGERS places it with two clicks (spot, then area) and
+    both ends have a gizmo (`StageEditorPhase.CampSpots.cs`). It is `[NoGameplayEffect]` because time trials have no AI.
   - **`fset`/`fchk`** — phy's float-compat ordering: the *absolute* height is index 3 and the angle
     index 4, where `set`/`chk` put the angle first and offset the height from the ground plane.
   - **`pile(seed,w,h,x,z)`** — a procedural pile. `StagePileBuilder` ports phy's seeded blob
@@ -2229,7 +2462,7 @@ Added with the archive/content work; read this before touching content loading, 
 - **Bottom dock tabs** — `StageEditorPhase.Properties.cs`. The dock the parts library lives in is
   tabbed: PARTS plus STAGE/ATMOSPHERE/GROUND/SCENERY/MUSIC/PHYSICS/TRIGGERS. The property tabs
   edit the `StageEditorTab` fields live (no apply button) and `BuildStageText` writes every one of
-  them: `nlaps`, the spawn overrides, `pulsegrnd`, the flame palette, `deathzone` hazards, the
+  them: `nlaps`, the spawn overrides, `pulsegrnd`, the flame palette, `deathzone` hazards, `campspot`s, the
   `soundtrack*` group, `density`, `lightson`/`lightdir`, `aerial`, `mountaincoverage` and the
   phy-addons physics directives. Anything the tabs do not expose stays in
   `PreservedDirectives` (`_preservedDirectivePrefixes`), so a save never drops it — remove a prefix

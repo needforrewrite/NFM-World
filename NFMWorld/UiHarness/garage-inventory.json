@@ -1,0 +1,30 @@
+{
+  "width": 1280,
+  "height": 720,
+  "scale": 1,
+  "output": "../../.git/sx-garage-inventory-captures",
+  "view": "garage",
+  "steps": [
+    { "action": "click", "target": "Garage home INVENTORY" },
+    { "action": "frames", "value": 50, "capture": "all" },
+    { "action": "assert-size", "target": "Garage menu", "width": 460 },
+    { "action": "assert-vertical-scroll", "target": "Garage inventory list" },
+    { "action": "assert-no-horizontal-scroll", "target": "Garage inventory list" },
+    { "action": "hover", "target": "Garage cosmetic Item 7", "capture": "hover" },
+    { "action": "scroll", "target": "Garage inventory list", "delta": -2000, "capture": "all-end" },
+    { "action": "click", "target": "Garage inventory tab Paint", "capture": "paint" },
+    { "action": "assert-visible", "target": "Garage cosmetic Finish slot" },
+    { "action": "assert-no-horizontal-scroll", "target": "Garage inventory options" },
+    { "action": "click", "target": "Garage inventory tab Outline", "capture": "outline" },
+    { "action": "click", "target": "Garage inventory tab Trail", "capture": "trail" },
+    { "action": "click", "target": "Garage inventory tab Wreck", "capture": "wreck" },
+    { "action": "click", "target": "Garage inventory tab Wheels", "capture": "wheels" },
+    { "action": "assert-visible", "target": "Garage cosmetic Item 26" },
+    { "action": "click", "target": "Garage back link" },
+    { "action": "click", "target": "Garage home SHOP", "capture": "shop" },
+    { "action": "assert-count", "prefix": "Garage inventory tab", "count": 0 },
+    { "action": "assert-visible", "target": "Garage shop header" },
+    { "action": "click", "target": "Garage back link", "capture": "back-home" },
+    { "action": "assert-visible", "target": "Garage home INVENTORY" }
+  ]
+}

@@ -1,10 +1,28 @@
 ﻿using Maxine.Extensions;
 using NFMWorldLibrary;
+using NFMWorldLibrary.FixedMath;
 
 namespace NFMWorld.UI;
 
 public partial class StageEditorPhase
 {
+    private static f64Euler? PieceGizmoFrame(StageEditorTab tab)
+    {
+        if (tab.SelectedPieceIds.Count == 0)
+            return null;
+        var frame = f64Euler.Identity;
+
+        foreach (var id in tab.SelectedPieceIds)
+        {
+            if (tab.ScenePieces.GetValueOrDefault(id) is not { } piece || !PieceGizmo.SupportsTransform(piece.PiecePlacement))
+                return null;
+            if (tab.SelectedPieceIds.Count == 1)
+                frame = piece.Rotation;
+        }
+
+        return frame;
+    }
+
     public override void Render(NFMWorld.Graphics.ICommandBuffer cb, float alpha)
     {
         if (!_isOpen || ActiveTab?.Stage is null)
@@ -62,7 +80,6 @@ public partial class StageEditorPhase
         {
             if (ActiveTab.ViewMode == StageEditorTab.ViewModeEnum.TopDown)
             {
-                // Top-down view: with lighting, no sky/ground/polys/clouds/mountains
                 var oldGround = ActiveTab?.StageRenderer.ground;
                 var oldSky = ActiveTab?.StageRenderer.sky;
                 var oldPolys = ActiveTab?.StageRenderer.polys;
@@ -75,9 +92,11 @@ public partial class StageEditorPhase
                     : Math.Max(10_000, (int)MathF.Ceiling(requestedFade));
 
                 // Temporarily remove environment elements and suppress fog
-                ActiveTab?.StageRenderer.ground = null!;
+                if (!TerrainEditing && oldGround?.Sculpted != true && ActiveTab.Stage.StageLoader.WaterY == null)
+                    ActiveTab?.StageRenderer.ground = null!;
                 ActiveTab?.StageRenderer.sky = null!;
-                ActiveTab?.StageRenderer.polys = null;
+                if (!TerrainEditing && oldGround?.Sculpted != true)
+                    ActiveTab?.StageRenderer.polys = null;
                 ActiveTab?.StageRenderer.clouds = null;
                 ActiveTab?.StageRenderer.mountains = null;
                 World.FadeFrom = Math.Max(oldFadeFrom, topDownFadeFrom);
@@ -99,6 +118,10 @@ public partial class StageEditorPhase
                 ActiveTab?.Scene.Render(cb, alpha, false);
             }
 
+            if (_bottomTab == BottomTab.Ground && ActiveTab is { Stage.StageLoader.FlatIsland: true } islandTab)
+                RenderIslandOutline(cb, islandTab);
+            if (TerrainEditing)
+                RenderTerrainBrush(cb);
             if (_showAiPaths)
                 RenderAiPaths(cb, ActiveTab!);
 
@@ -121,8 +144,10 @@ public partial class StageEditorPhase
         RenderSelectionHighlights(cb, ActiveTab);
         RenderSelectedWallHighlight(cb, ActiveTab);
 
+        RenderCampSpots(cb, ActiveTab);
+
         if (SelectedDeathZone() is { } selectedZone)
-            RenderDeathZoneOutline(
+            RenderCylinderOutline(
                 cb,
                 new Vector3(selectedZone.X, selectedZone.Y, selectedZone.Z),
                 selectedZone.Radius,
@@ -130,23 +155,26 @@ public partial class StageEditorPhase
                 new Color(0.35f, 0.9f, 1f, 1f)
             );
 
-        if (ActiveTab.ActivePieceId >= 0 || SelectedDeathZone() is not null)
+        if (!TerrainEditing && (ActiveTab.ActivePieceId >= 0 || SelectedTriggerPosition() is not null))
         {
             var selectedPiece = ActiveTab.ActivePieceId >= 0
                 ? ActiveTab.ScenePieces.GetValueOrDefault(ActiveTab.ActivePieceId)
                 : null;
 
-            if (selectedPiece?.Obj != null || SelectedDeathZone() is not null)
+            if (selectedPiece?.Obj != null || SelectedTriggerPosition() is not null)
                 Debug.RenderGizmo(
                     cb,
                     GameSparker.GraphicsDevice,
-                    ComputeSelectionCentroid(),
+                    (Vector3)ComputeSelectionCentroid(),
                     activeCamera,
                     ref _gizmoHovered,
                     ref _gizmoDragging,
-                    new Vector2(_mouseX, _mouseY)
+                    new Vector2(_mouseX, _mouseY),
+                    selectedPiece is null ? null : PieceGizmoFrame(ActiveTab)
                 );
         }
+        else
+            _gizmoHovered = GizmoAxis.None;
 
         // Render placement ghost if in placement mode and mouse is over viewport
         if (_hasValidPlacementPos)
@@ -183,10 +211,14 @@ public partial class StageEditorPhase
         }
 
         if (_pendingSpecialPlacement == SpecialPlacementKind.DeathZone)
-            RenderDeathZoneOutline(cb, floor, 600f, 600f, new Color(0.1f, 0.9f, 1f, 1f));
+            RenderCylinderOutline(cb, floor, 600f, 600f, new Color(0.1f, 0.9f, 1f, 1f));
+        else if (_pendingSpecialPlacement == SpecialPlacementKind.CampSpot)
+            RenderCylinderOutline(cb, floor, CampMarkerRadius, CampMarkerHeight, CampColor);
+        else if (_pendingSpecialPlacement == SpecialPlacementKind.CampArea && ActiveTab?.ActiveCampSpot is { Spot: var camp })
+            RenderCampArea(cb, camp with { AreaX = (int)floor.X, AreaZ = (int)floor.Z }, CampSelectedColor);
     }
 
-    private void RenderDeathZoneOutline(
+    private void RenderCylinderOutline(
         NFMWorld.Graphics.ICommandBuffer cb,
         Vector3 floor,
         float radius,

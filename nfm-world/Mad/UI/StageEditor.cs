@@ -201,6 +201,13 @@ public class StageEditorTab
     // Associated stage and scene
     public BackendStage? Stage { get; set; }
     public ClientStageRenderer? StageRenderer { get; set; }
+    internal (int X, int Width, int Z, int Depth, int BeachExtension)? PolyBounds;
+    internal StageTerrain? PackedTerrainSource;
+    internal int PackedTerrainRevision = -1;
+    internal int[]? PackedTerrainData;
+    internal StageTerrain? PackedSandSource;
+    internal int PackedSandRevision = -1;
+    internal int[]? PackedSandData;
     public Scene? Scene { get; set; }
     public string? StageFileName { get; set; }
     public bool HasUnsavedChanges { get; set; } = false;
@@ -216,6 +223,7 @@ public class StageEditorTab
     public Color3 GroundColor { get; set; } = new(100, 200, 100);
     public Color3 PolysColor { get; set; } = new(215, 210, 210);
     public bool PolysEnabled { get; set; } = false;
+    internal int EditingIsland { get; set; }
     public bool CloudsEnabled { get; set; } = false;
     public Color3 CloudsColor { get; set; } = new(210, 210, 210);
     public int CloudsParam4 { get; set; } = 1;
@@ -256,8 +264,34 @@ public class StageEditorTab
     /// <summary>Stage <c>deathzone</c> hazards, in file order.</summary>
     public List<EditorDeathZone> DeathZones { get; set; } = [];
 
-    /// <summary>Selected death zone in the inspector, or -1.</summary>
-    public int ActiveDeathZoneId { get; set; } = -1;
+    /// <summary>Selected death zone in the inspector, or -1. Any change also deselects the camp spot.</summary>
+    public int ActiveDeathZoneId
+    {
+        get;
+        set
+        {
+            field = value;
+            ActiveCampSpot = null;
+        }
+    } = -1;
+
+    /// <summary>AI <c>campspot</c>s, in file order.</summary>
+    public List<EditorCampSpot> CampSpots { get; set; } = [];
+
+    public EditorCampSpot? ActiveCampSpot { get; private set; }
+
+    /// <summary>The gizmo moves the selected spot's trigger area instead of the spot itself.</summary>
+    public bool CampAreaSelected { get; private set; }
+
+    public void SelectCampSpot(EditorCampSpot spot, bool area = false)
+    {
+        ActiveDeathZoneId = -1;
+        ActivePieceId = -1;
+        SelectedWallId = -1;
+        SelectedPieceIds.Clear();
+        ActiveCampSpot = spot;
+        CampAreaSelected = area;
+    }
 
     private int _nextDeathZoneId;
 
@@ -336,6 +370,12 @@ public sealed class EditorDeathZone
         => new(X, Y, Z, Radius, Height, Damage, IntervalTicks, Fire, FireParticles, FireColor);
 }
 
+/// <summary>One <c>campspot</c>, edited in place.</summary>
+public sealed class EditorCampSpot(CampSpot spot)
+{
+    public CampSpot Spot { get; set; } = spot;
+}
+
 public partial class StageEditorPhase : BasePhase
 {
     private bool _editorDisposed;
@@ -399,6 +439,8 @@ public partial class StageEditorPhase : BasePhase
     {
         None,
         DeathZone,
+        CampSpot,
+        CampArea,
         Pile
     }
 
@@ -487,19 +529,9 @@ public partial class StageEditorPhase : BasePhase
     private GizmoAxis _gizmoDragging = GizmoAxis.None;
     private int _gizmoDragStartX;
     private int _gizmoDragStartY;
-    private float _gizmoDragStartPosX;
-    private float _gizmoDragStartPosY;
-    private float _gizmoDragStartPosZ;
-
-    private float _gizmoDragStartRotY;
-
-    // Centroid of the selection at drag start (used for rotation pivot and axis projection)
-    private float _gizmoCentroidX, _gizmoCentroidY, _gizmoCentroidZ;
-    private (int X, int Y, int Z)? _gizmoDeathZoneStart;
-
-    // Start positions of ALL selected pieces at gizmo drag start (id -> position/rotY)
-    private Dictionary<int, f64Vector3> _gizmoDragStartPositions = new();
-    private Dictionary<int, float> _gizmoDragStartRotations = new();
+    private f64Vector3 _gizmoPivot;
+    private (int X, int Y, int Z)? _gizmoTriggerStart;
+    private readonly Dictionary<int, PiecePlacement> _gizmoDragStarts = new();
     private const float WALL_SEGMENT_SPACING = 4800f;
     private const float WALL_SEGMENT_HALF_LENGTH = WALL_SEGMENT_SPACING * 0.5f;
     private const float WALL_SEGMENT_HALF_WIDTH = 450f;
@@ -507,6 +539,15 @@ public partial class StageEditorPhase : BasePhase
 
     // Undo / Redo
     private readonly record struct PieceSnapshot(PiecePlacement Piece, StageObject Obj, int Id);
+
+    private readonly record struct GroupSnapshot(int Id, string Name, int[] PieceIds, bool IsExpanded)
+    {
+        public GroupSnapshot(HierarchyGroup group)
+            : this(group.Id, group.Name, group.PieceIds.ToArray(), group.IsExpanded)
+        {
+        }
+    }
+
 
     private readonly record struct WallSnapshot(int Id, WallDirection Direction, int Count, int Position, int Offset);
 
@@ -517,7 +558,10 @@ public partial class StageEditorPhase : BasePhase
     private sealed record GeometrySnapshot(
         List<PieceSnapshot> Pieces,
         List<WallSnapshot> Walls,
-        List<DeathZoneSnapshot> DeathZones
+        List<DeathZoneSnapshot> DeathZones,
+        CampSpot[] CampSpots,
+        GroupSnapshot[] Groups,
+        int UngroupedOrderIndex
     ) : EditorSnapshot;
 
     private sealed record StartingGridSnapshot(StageStart[] Starts) : EditorSnapshot;
@@ -548,12 +592,8 @@ public partial class StageEditorPhase : BasePhase
         "amodel("
     ];
 
-    private readonly record struct ClipboardPiece(
-        PiecePlacement Placement,
-        f64Vector3 RelativePosition
-    );
-
-    private List<ClipboardPiece> _clipboard = new();
+    private (int Id, PiecePlacement Placement, WeakReference<StagePieceInstance> Source)[] _clipboardPieces = [];
+    private GroupSnapshot[] _clipboardGroups = [];
 
     public StageEditorPhase(NFMWorld.Graphics.IGraphicsDevice graphicsDevice)
     {
@@ -641,8 +681,14 @@ public partial class StageEditorPhase : BasePhase
         }
     }
 
-    private static void DisposeStageTab(StageEditorTab tab)
+    private void DisposeStageTab(StageEditorTab tab)
     {
+        foreach (var part in Enum.GetValues<EnvironmentPart>())
+        {
+            if (_environmentRequests.Remove((tab, part), out var request))
+                request.Cancel();
+        }
+
         foreach (var wall in tab.WallMeshes)
             wall.Mesh.Dispose();
 
@@ -651,6 +697,7 @@ public partial class StageEditorPhase : BasePhase
         tab.StageRenderer = null;
         tab.Scene?.Dispose();
         tab.Scene = null;
+        _editorHistories.Remove(tab);
     }
 
     public override void Enter()
@@ -664,11 +711,13 @@ public partial class StageEditorPhase : BasePhase
         _testDriveLaunched = false;
 
         // The garage and race reset World for their own copy of the stage; put this document back.
-
+        // The preserved renderer still holds this document's baked meshes, so only the world values
+        // (and any terrain refresh deferred while buried) need restoring.
         if (returningFromTestDrive && ActiveTab is not null)
         {
             ApplyTabWorldValuesToWorld();
-            RecreateEnvironment();
+            if (_needsDrape || _groundRefreshPending is not null)
+                QueueGroundRefresh();
         }
 
         // Wipe the shadow cascades, as the pre-migration editor did on entry: the editor's own Scene

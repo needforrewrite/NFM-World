@@ -14,13 +14,18 @@ namespace NFMWorldLibrary.Multiplayer;
 /// </summary>
 public static class Protocol
 {
-    public const int Version = 32;
+    public const int Version = 37;
 
     /// <summary>Opcode of <c>C2S_Handshake</c>. The transactions are in separate number spaces.</summary>
     public const sbyte ClientHandshakeOpcode = 14;
 
     /// <summary>Opcode of <c>S2C_Handshake</c>.</summary>
     public const sbyte ServerHandshakeOpcode = -12;
+
+    public const sbyte HandshakeResponseOpcode = 25;
+    public const sbyte GuardHeartbeatOpcode = 26;
+    public const sbyte HandshakeChallengeOpcode = -28;
+    public const sbyte GuardChallengeOpcode = -29;
 
     /// <summary>Header carrying <see cref="Version"/> on the lobby-to-game-master HTTP API.</summary>
     public const string HeaderName = "X-Nfmw-Protocol";

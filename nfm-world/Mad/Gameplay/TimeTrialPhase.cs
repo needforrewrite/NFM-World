@@ -375,7 +375,13 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             return;
 
         FocusManager.ClearFocus();
-        var current = _selectedCar is { } car ? new BackendCar(CarPaint.CreateInstance(car), 0, 0, 0, true) : null;
+        var current = _selectedCar is { } car ? new BackendCar(
+            CarPaint.CreateInstance(car, skin: CarCosmeticsStore.Get(car.FileName).Skin),
+            0,
+            0,
+            0,
+            true
+        ) : null;
         _carPicker = new GarageController(
             [],
             current,
@@ -450,7 +456,7 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             // An older recording's inputs no longer reproduce, so it cannot stand in as "Your best".
             var currentBest = local is not null
                               && local.TickCount > 0
-                              && (local.Version ?? 0) == SavedTimeTrial.CURRENT_VERSION;
+                              && SavedTimeTrial.IsRanked(local.Version ?? 0);
             _localReplay = currentBest ? local : null;
             _localSelected = _localReplay is not null;
             PublishRows();
@@ -590,7 +596,7 @@ public sealed class TimeTrialPhase : StageSelectionPhase
                     if (_disposed)
                         return;
 
-                    if (replay is null || (replay.Version ?? 0) != SavedTimeTrial.CURRENT_VERSION)
+                    if (replay is null || !SavedTimeTrial.IsRanked(replay.Version ?? 0))
                         throw new InvalidDataException("that replay is not this build's physics version.");
 
                     ghosts.Add(replay);
@@ -605,6 +611,13 @@ public sealed class TimeTrialPhase : StageSelectionPhase
                     return;
                 }
             }
+
+            await WheelPrefetch.PrepareAsync(
+                ghosts.Select(ghost => ghost.Cosmetics)
+                    .Append(_localSelected ? _localReplay?.Cosmetics : null)
+                    .Append(CarCosmeticsStore.Get(identity))
+            );
+            await LoadingWork.NextFrame;
 
             if (_disposed)
                 return;
@@ -622,7 +635,8 @@ public sealed class TimeTrialPhase : StageSelectionPhase
             [
                 new("MadPlayer", identity, default, false, true)
                 {
-                    CarColors = CarPaint.SavedColors(identity), Wheels = CarWheels.Get(identity)
+                    CarColors = CarPaint.SavedColors(identity), Wheels = CarWheels.Get(identity),
+                    Cosmetics = CarCosmeticsStore.Get(identity)
                 }
             ];
 

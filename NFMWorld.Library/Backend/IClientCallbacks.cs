@@ -83,6 +83,12 @@ public interface IClientCallbacks
     IReadOnlyList<GamemodeHudWidget>? GetHudWidgets() => null;
 
     /// <summary>
+    /// Asks for a ranked run on this stage and car. Every attempt needs its own. Null where runs are
+    /// never ranked.
+    /// </summary>
+    RankedRunTicket? RequestRankedRun(StageLoader stage, NFMWorldLibrary.Rad.Rad3d car) => null;
+
+    /// <summary>
     /// Called once for each run that actually reached the finish. The host decides whether it can
     /// be submitted; headless validation and replay playback keep the no-op default.
     /// </summary>
@@ -93,7 +99,7 @@ public interface IClientCallbacks
     /// <summary>Takes ownership of a finished recording that will no longer receive ticks.</summary>
     void TimeTrialCompleted(NFMWorldLibrary.Files.SavedTimeTrial recording, bool saveBest)
     {
-        var bytes = recording.ToBytes();
+        var bytes = NFMWorldLibrary.Files.SavedTimeTrial.Protect(recording.ToBytes());
         if (saveBest)
             TheVFS.VFS.WriteAllBytesAtomic(
                 NFMWorldLibrary.Files.SavedTimeTrial.GetPathName(recording.CarName, recording.StageName),

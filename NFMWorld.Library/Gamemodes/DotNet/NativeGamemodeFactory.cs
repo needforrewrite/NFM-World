@@ -20,6 +20,7 @@ public class NativeGamemodeFactory(GamemodePlugin plugin, Dictionary<string, obj
     // it, and the plugin holds the load context that keeps the assembly resident.
     private readonly string _gamemodeId = plugin.Id;
     private readonly bool _hasServerGamemode = plugin.HasServerGamemode;
+    private readonly int _teams = plugin.Info.Teams;
     private readonly WeakReference _assembly = new(plugin.Assembly);
 
     private GamemodePlugin? _plugin = plugin;
@@ -37,6 +38,8 @@ public class NativeGamemodeFactory(GamemodePlugin plugin, Dictionary<string, obj
                                     );
 
     public override string GamemodeId => _gamemodeId;
+
+    public override int Teams => _teams;
 
     public override bool HasServerGamemode => _hasServerGamemode;
 

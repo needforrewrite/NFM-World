@@ -72,6 +72,20 @@ public class CarStartPoseTests
     }
 
     [TestMethod]
+    public void PlaceAt_SeedsFollowCameraHeading()
+    {
+        var car = CreateCar();
+        car.PlaceAt(StartPose() with
+        {
+            Rotation = new f64Euler(f64AngleSingle.FromDegrees((fix64)180), default, default)
+        });
+
+        Assert.AreEqual(180.0, (double)car.CarPhysics.Cxz, 0.1, "camera heading");
+        Assert.AreEqual(180.0, (double)car.CarPhysics.Mxz, 0.1, "wheel heading");
+        Assert.AreEqual(180.0, (double)car.CarPhysics.StaticCameraXz, 0.1, "static camera heading");
+    }
+
+    [TestMethod]
     public void Drive_KeepsRunningWithoutInput()
     {
         var stage = CreateStage();

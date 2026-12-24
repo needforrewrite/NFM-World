@@ -10,7 +10,8 @@ namespace NFMWorldLibrary.Navigation;
 internal sealed partial class AirLinkResult
 {
     [TightPackOrder(0)] public bool Success;
-    [TightPackOrder(1)] public double Lo, Hi;
+    [TightPackOrder(1)] public double Lo;
+    [TightPackOrder(15)] public double Hi;
     [TightPackOrder(2)] public bool Stunt;
     [TightPackOrder(3)] public List<(float X, float Y, float Z)> Arc = [];
     [TightPackOrder(4)] public bool HasApproach;
@@ -18,8 +19,11 @@ internal sealed partial class AirLinkResult
     [TightPackOrder(6)] public bool SustainBoost;
     [TightPackOrder(7)] public int FirstTouchdownOwner = -1;
     [TightPackOrder(8)] public int WrongOwnerTouchdown = -1;
-    [TightPackOrder(9)] public float LeadX, LeadY, LeadZ;
-    [TightPackOrder(10)] public double LeadTanX, LeadTanZ;
+    [TightPackOrder(9)] public float LeadX;
+    [TightPackOrder(16)] public float LeadY;
+    [TightPackOrder(17)] public float LeadZ;
+    [TightPackOrder(10)] public double LeadTanX;
+    [TightPackOrder(18)] public double LeadTanZ;
     [TightPackOrder(11)] public float ArcSpeed;
     [TightPackOrder(12)] public List<(float X, float Y, float Z)> Path = [];
     [TightPackOrder(13)] public List<float> PathSpeed = [];

@@ -64,7 +64,9 @@ public static class RaceHudView
                                 () => HudSkinRegistry.UsesClassicSkin(race.Skin.Value),
                                 () => race.StageSnap.Value
                             ),
+                            new WaterDrownBar(race),
                             new RaceMessages(race),
+                            new VoiceIndicator(race),
                             Sx.Show(
                                 () =>
                                 {

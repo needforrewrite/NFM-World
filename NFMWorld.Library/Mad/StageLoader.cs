@@ -43,6 +43,9 @@ public readonly partial record struct PiecePlacement(
 {
     [TightPackIgnore] public PlacementText? TextSource { get; init; }
     [TightPackOrder(11), AffectsGameplay] public StageTriggerBounds? TriggerBounds { get; init; }
+    [TightPackOrder(12), AffectsGameplay] public float? UniformScale { get; init; }
+    [TightPackOrder(13), AffectsGameplay] public bool LegacyModel { get; init; }
+    public float Scale => UniformScale is > 0 and <= float.MaxValue ? UniformScale.Value : 1f;
 
     public bool HasTrigger => Type is PiecePlacementType.CheckPoint or PiecePlacementType.FixHoop;
     public StageTriggerBounds? CustomTriggerBounds => HasTrigger && TriggerBounds is { IsValid: true } bounds
@@ -196,9 +199,6 @@ public partial class StageLoader
     [TightPackOrder(7), PluginVisible, NoGameplayEffect]
     public int indexOffset = 10;
 
-    [TightPackIgnore] public bool SwapYAndRotation { get; private set; }
-    [TightPackIgnore] public bool ReverseCheckpointY { get; private set; }
-
     // left
     [TightPackOrder(8), PluginVisible, AffectsGameplay]
     public int Sx;
@@ -270,10 +270,6 @@ public partial class StageLoader
     [TightPackOrder(38), PluginVisible, AffectsGameplay]
     public bool Aerial;
 
-    /// <summary>Per-stage physics overrides (phy-addons stage properties).</summary>
-    [TightPackOrder(39), PluginVisible, AffectsGameplay]
-    public StagePhysics Physics { get; set; } = new StagePhysics();
-
     [TightPackOrder(40), PluginVisible, AffectsGameplay]
     public UnlimitedArray<StageWall> wallDefs = [];
 
@@ -324,11 +320,6 @@ public partial class StageLoader
     [TightPackOrder(51), PluginVisible, AffectsGameplay]
     public UnlimitedArray<DeathZone> DeathZones = [];
 
-    [TightPackOrder(52), PluginVisible, NoGameplayEffect]
-    public NavCacheData? NavigationCache { get; set; }
-
-    [TightPackOrder(53), NoGameplayEffect] public IReadOnlyDictionary<string, byte[]>? EmbeddedMusic { get; set; }
-
     public static readonly Color3 DefaultRainColor = new(178, 204, 232);
     public static readonly Color3 DefaultSnowColor = new(255, 255, 255);
 
@@ -336,8 +327,377 @@ public partial class StageLoader
     [TightPackIgnore] private readonly Dictionary<string, Rad3d> _embeddedModels = new(StringComparer.OrdinalIgnoreCase);
     [TightPackIgnore] private readonly Func<string, int, Rad3d?>? _resolveModel;
 
+    /// <summary>
+    /// The wall-piece count from a <c>maxr/l/t/b</c> line, clamped. The value comes from a
+    /// user-editable file and drives a loop that allocates one piece per iteration.
+    /// </summary>
+    private const int MaxWallCount = 10_000;
+
+    /// <summary>phy's <c>xt.desc</c> holds five briefing lines; anything past that was dropped.</summary>
+    [PluginVisible] public const int MaxDescriptionLines = 5;
+
+    [TightPackIgnore] public bool SwapYAndRotation { get; private set; }
+    [TightPackIgnore] public bool ReverseCheckpointY { get; private set; }
+
+    /// <summary>Per-stage physics overrides (phy-addons stage properties).</summary>
+    [TightPackOrder(39), PluginVisible, AffectsGameplay]
+    public StagePhysics Physics { get; set; } = new StagePhysics();
+
+    [TightPackOrder(67), PluginVisible, NoGameplayEffect]
+    public NavCacheData? NavigationCache { get; set; }
+
+    [TightPackOrder(68), NoGameplayEffect] public IReadOnlyDictionary<string, byte[]>? EmbeddedMusic { get; set; }
+
+    /// <summary>Where computer drivers may wait (<c>campspot</c>). Time trials have none, so no board depends on it.</summary>
+    [TightPackOrder(66), PluginVisible, NoGameplayEffect]
+    public UnlimitedArray<CampSpot> CampSpots = [];
+
+    [TightPackOrder(52), AffectsGameplay] public bool FlatIsland;
+
+    [TightPackOrder(57), AffectsGameplay] public bool Beach;
+    [TightPackOrder(58), AffectsGameplay] public int BeachExtension;
+    [TightPackOrder(59), AffectsGameplay] public int BeachAngle;
+    [TightPackOrder(60), NoGameplayEffect] public Color3? SandColor;
+    [TightPackOrder(61), AffectsGameplay] public bool OceanOnly;
+    [TightPackOrder(62), AffectsGameplay] public int[]? Islands;
+    public static readonly Color3 DefaultSandColor = new(226, 198, 139);
+
+    [TightPackOrder(53), AffectsGameplay] public int? SeaLevel;
+
+    /// <summary>Seconds a car may stay fully submerged before it drowns (<c>watergrace</c>).</summary>
+    [TightPackOrder(64), PluginVisible, AffectsGameplay]
+    public float? WaterGraceSeconds;
+
+    /// <summary>Ocean clearness, 0 opaque to 1 fully transparent (<c>watertransparency</c>).</summary>
+    [TightPackOrder(65), PluginVisible, NoGameplayEffect]
+    public float? WaterTransparency;
+
+    [TightPackOrder(55), NoGameplayEffect] public Color3? ShallowWater;
+    [TightPackOrder(56), NoGameplayEffect] public Color3? DeepWater;
+    public const float DefaultWaterGraceSeconds = 10f;
+    public const float DefaultWaterTransparency = 0.55f;
+    public static readonly Color3 DefaultShallowWater = new(87, 191, 194);
+    public static readonly Color3 DefaultDeepWater = new(31, 74, 130);
+    [TightPackIgnore] public StageTerrain Terrain { get; private set; } = new();
+    [TightPackIgnore] public StageTerrain SandMap { get; private set; } = new();
+
+    [TightPackOrder(63), NoGameplayEffect]
+    public int[]? SandMapData
+    {
+        get => SandMap.Count == 0 ? null : SandMap.Pack();
+        set => SandMap = StageTerrain.Unpack(value);
+    }
+
+    public bool BrushTerrain(TerrainBrush brush, float x, float z, int radius, int strength, int target)
+    {
+        if (brush is TerrainBrush.Sand or TerrainBrush.Ground or TerrainBrush.Reset)
+            return SandMap.Sculpt(brush, x, z, radius, Math.Min(200, strength * 2), 0);
+
+        return Terrain.Sculpt(brush, x, z, radius, strength, target, FlatIsland && Beach ? TerrainSurfaceY : null);
+    }
+
+    [TightPackOrder(54), AffectsGameplay]
+    public int[]? TerrainData
+    {
+        get => Terrain.Count == 0 ? null : Terrain.Pack();
+        set => Terrain = StageTerrain.Unpack(value);
+    }
+
+    private System.Numerics.Vector4? _automaticBounds;
+    [TightPackIgnore] public int? WaterY => SeaLevel.HasValue || FlatIsland || OceanOnly ? 250 - (SeaLevel ?? -350) : null;
+    [TightPackIgnore] public int IslandCount => FlatIsland ? (Islands?.Length ?? 0) / 4 : 0;
+
+    public System.Numerics.Vector4 IslandAt(int index)
+    {
+        int i = index * 4;
+
+        return new(Islands![i], Islands[i + 1], Islands[i + 2], Islands[i + 3]);
+    }
+
+    private bool ValidIsland(int left, int bottom, int right, int top, int skip = -1)
+    {
+        if (left >= right
+            || bottom >= top
+            || left < -900000
+            || bottom < -900000
+            || right > 900000
+            || top > 900000)
+            return false;
+
+        for (int i = 0; i < (Islands?.Length ?? 0); i += 4)
+            if (i / 4 != skip && left < Islands![i + 2] && right > Islands[i] && bottom < Islands[i + 3] && top > Islands[i + 1])
+                return false;
+
+        return true;
+    }
+
+    public bool ResizeIsland(int index, int left, int bottom, int right, int top)
+    {
+        if (!FlatIsland
+            || index < 0
+            || index >= Math.Max(1, IslandCount)
+            || !ValidIsland(left, bottom, right, top, index))
+            return false;
+        int[] resized = IslandCount == 0 ? new int[4] : (int[])Islands!.Clone();
+        int offset = index * 4;
+        resized[offset] = left;
+        resized[offset + 1] = bottom;
+        resized[offset + 2] = right;
+        resized[offset + 3] = top;
+        Islands = resized;
+
+        return true;
+    }
+
+    public bool AddIsland(int left, int bottom, int right, int top)
+    {
+        if (Islands?.Length >= 128 || !ValidIsland(left, bottom, right, top))
+            return false;
+        Islands = [.. Islands ?? [], left, bottom, right, top];
+        FlatIsland = true;
+        OceanOnly = false;
+
+        return true;
+    }
+
+    public fix64 OffshoreY(fix64 x, fix64 z, out f64Vector3 normal)
+    {
+        normal = new(0, -1, 0);
+        int sea = WaterY ?? 600;
+
+        if (!Beach || OceanOnly)
+            return sea + 2000;
+        fix64? floor = null;
+        var floorY = (fix64)StageBeach.FloorY(sea);
+
+        for (int i = 0; i < Math.Max(1, IslandCount); i++)
+        {
+            var bounds = IslandCount == 0 ? LandBounds() : IslandAt(i);
+            var shore = new StageBeach(Terrain, bounds, sea, BeachExtension, BeachAngle);
+
+            if (!shore.Contains(x, z))
+                continue;
+            var y = shore.SurfaceY(x, z, out var n, floorY);
+
+            if (floor.HasValue && y >= floor.Value)
+                continue;
+            normal = n;
+            floor = y;
+        }
+
+        return floor ?? floorY;
+    }
+
+    public StageLoader CloneForTerrainBuild()
+    {
+        var clone = (StageLoader)MemberwiseClone();
+        clone.Terrain = Terrain.Clone();
+        clone.SandMap = SandMap.Clone();
+        clone.Islands = (int[]?)Islands?.Clone();
+
+        return clone;
+    }
+
+    private float OffshoreY(float x, float z)
+    {
+        int sea = WaterY ?? 600;
+
+        if (!Beach || OceanOnly)
+            return sea + 2000;
+        float? floor = null;
+        var floorY = StageBeach.FloorY(sea);
+
+        for (int i = 0; i < Math.Max(1, IslandCount); i++)
+        {
+            var bounds = IslandCount == 0 ? LandBounds() : IslandAt(i);
+            var shore = new StageBeach(Terrain, bounds, sea, BeachExtension, BeachAngle);
+
+            if (!shore.ContainsFloat(x, z))
+                continue;
+            var y = shore.SurfaceYFloat(x, z, floorY);
+
+            if (floor.HasValue && y >= floor.Value)
+                continue;
+            floor = y;
+        }
+
+        return floor ?? floorY;
+    }
+
+    public float TerrainSurfaceY(float x, float z) =>
+        OutsideIslandFloat(x, z) ? OffshoreY(x, z) : Terrain.SurfaceY(x, z);
+
+    private bool OutsideIslandFloat(float x, float z)
+    {
+        if (OceanOnly)
+            return true;
+
+        if (IslandCount > 0)
+        {
+            for (int i = 0; i < IslandCount * 4; i += 4)
+                if (x >= Islands![i] && z >= Islands[i + 1] && x <= Islands[i + 2] && z <= Islands[i + 3])
+                    return false;
+
+            return true;
+        }
+
+        if (!FlatIsland)
+            return false;
+        if (maxl < maxr && maxb < maxt)
+            return x < maxl || x > maxr || z < maxb || z > maxt;
+        var bounds = LandBounds();
+
+        return x < bounds.X || x > bounds.Z || z < bounds.Y || z > bounds.W;
+    }
+
+    public bool OutsideIsland(fix64 x, fix64 z)
+    {
+        if (OceanOnly)
+            return true;
+
+        if (IslandCount > 0)
+        {
+            for (int i = 0; i < IslandCount * 4; i += 4)
+                if (x >= Islands![i] && z >= Islands[i + 1] && x <= Islands[i + 2] && z <= Islands[i + 3])
+                    return false;
+
+            return true;
+        }
+
+        if (!FlatIsland)
+            return false;
+        if (maxl < maxr && maxb < maxt)
+            return x < maxl || x > maxr || z < maxb || z > maxt;
+        var bounds = LandBounds();
+
+        return x < (fix64)bounds.X || x > (fix64)bounds.Z || z < (fix64)bounds.Y || z > (fix64)bounds.W;
+    }
+
+    public void WriteTerrain(TextWriter writer)
+    {
+        if (OceanOnly)
+            writer.WriteLine("scenery(ocean)");
+        else if (FlatIsland)
+            writer.WriteLine(
+                !Beach ? "scenery(island)" : BeachAngle > 0
+                    ? $"scenery(island,beach,{BeachExtension},{BeachAngle})" : BeachExtension == 0
+                        ? "scenery(island,beach)" : $"scenery(island,beach,{BeachExtension})"
+            );
+        for (int i = 0; i < IslandCount * 4; i += 4)
+            writer.WriteLine($"island({Islands![i]},{Islands[i+1]},{Islands[i+2]},{Islands[i+3]})");
+        if (SeaLevel.HasValue)
+            writer.WriteLine($"sealevel({SeaLevel.Value})");
+        if (WaterGraceSeconds is { } waterGrace)
+            writer.WriteLine($"watergrace({waterGrace.ToString("R", CultureInfo.InvariantCulture)})");
+        if (WaterTransparency is { } waterTransparency)
+            writer.WriteLine($"watertransparency({waterTransparency.ToString("R", CultureInfo.InvariantCulture)})");
+        if (SandColor is { } sand)
+            writer.WriteLine($"sandcolor({sand.R},{sand.G},{sand.B})");
+        if (ShallowWater is { } shallow)
+            writer.WriteLine($"shallowwater({shallow.R},{shallow.G},{shallow.B})");
+        if (DeepWater is { } deep)
+            writer.WriteLine($"deepwater({deep.R},{deep.G},{deep.B})");
+        Terrain.Write(writer);
+        SandMap.Write(writer, "sandmap");
+    }
+
+    public (int Sx, int Ncx, int Sz, int Ncz) PolysBounds() =>
+        PolysBounds(maxl, maxr, maxb, maxt, pieces);
+
+    public (int Sx, int Ncx, int Sz, int Ncz) PolysBounds(
+        int left,
+        int right,
+        int bottom,
+        int top,
+        IEnumerable<PiecePlacement> placements
+    )
+    {
+        if (FlatIsland)
+        {
+            var land = LandBounds(left, right, bottom, top, placements);
+
+            return ((int)land.X, (int)(land.Z - land.X), (int)land.Y, (int)(land.W - land.Y));
+        }
+
+        bool hasX = left < right, hasZ = bottom < top;
+
+        foreach (var piece in placements)
+        {
+            if (piece.IsWall)
+                continue;
+            double radius = piece.Object.MaxRadius * (double)piece.Scale;
+            double x = (double)piece.Position.X, z = (double)piece.Position.Z;
+            int lowX = (int)Math.Floor(Math.Clamp(x - radius, -1000000, 1000000));
+            int highX = (int)Math.Ceiling(Math.Clamp(x + radius, -1000000, 1000000));
+            int lowZ = (int)Math.Floor(Math.Clamp(z - radius, -1000000, 1000000));
+            int highZ = (int)Math.Ceiling(Math.Clamp(z + radius, -1000000, 1000000));
+            left = hasX ? Math.Min(left, lowX) : lowX;
+            right = hasX ? Math.Max(right, highX) : highX;
+            bottom = hasZ ? Math.Min(bottom, lowZ) : lowZ;
+            top = hasZ ? Math.Max(top, highZ) : highZ;
+            hasX = hasZ = true;
+        }
+
+        return (left, right - left, bottom, top - bottom);
+    }
+
+    public System.Numerics.Vector4 LandBounds() => LandBounds(maxl, maxr, maxb, maxt);
+
+    public System.Numerics.Vector4 LandBounds(
+        int left,
+        int right,
+        int bottom,
+        int top,
+        IEnumerable<PiecePlacement>? placements = null
+    )
+    {
+        if (!FlatIsland)
+            return default;
+
+        if (IslandCount > 0)
+        {
+            var union = IslandAt(0);
+
+            for (int i = 1; i < IslandCount; i++)
+            {
+                var b = IslandAt(i);
+                union = new(Math.Min(union.X, b.X), Math.Min(union.Y, b.Y), Math.Max(union.Z, b.Z), Math.Max(union.W, b.W));
+            }
+
+            return union;
+        }
+
+        if (left < right && bottom < top)
+            return new(left, bottom, right, top);
+
+        if (_automaticBounds is not { } extents || placements != null)
+        {
+            extents = new(-10000, -10000, 10000, 10000);
+
+            foreach (var piece in placements ?? pieces)
+            {
+                var x = (int)piece.Position.X;
+                var z = (int)piece.Position.Z;
+                extents.X = Math.Min(extents.X, x - 4000);
+                extents.Y = Math.Min(extents.Y, z - 4000);
+                extents.Z = Math.Max(extents.Z, x + 4000);
+                extents.W = Math.Max(extents.W, z + 4000);
+            }
+
+            if (placements == null)
+                _automaticBounds = extents;
+        }
+
+        return new(
+            left < right ? left : extents.X,
+            bottom < top ? bottom : extents.Y,
+            left < right ? right : extents.Z,
+            bottom < top ? top : extents.W
+        );
+    }
+
     public StageLoader(string stageName)
-        : this(stageName, stageName, null)
+    : this(stageName, stageName, null)
     {
     }
 
@@ -778,6 +1138,7 @@ public partial class StageLoader
                     }
 
                     var rotPlace = absoluteY ? 4 : 3;
+                    var (pitch, roll, scale) = ReadPieceTransform(line);
 
                     var obj = new PiecePlacement(
                         PiecePlacementType.CollisionObject,
@@ -789,10 +1150,10 @@ public partial class StageLoader
                         ),
                         new f64Euler(
                             f64AngleSingle.FromDegrees(Utility.GetInt(setPrefix, line, rotPlace)),
-                            f64AngleSingle.ZeroAngle,
-                            f64AngleSingle.ZeroAngle
+                            f64AngleSingle.FromDegrees((fix64)pitch),
+                            f64AngleSingle.FromDegrees((fix64)roll)
                         )
-                    );
+                    ) { UniformScale = scale };
 
                     if (line.Contains(")p")) //AI tags
                     {
@@ -1105,6 +1466,11 @@ public partial class StageLoader
                 {
                     Physics = Physics with { Lava = Utility.GetFloat("lava(", line, 0) };
                 }
+                else if (line.StartsWith(CampSpot.Directive))
+                {
+                    if (CampSpot.TryParse(line, out var campSpot))
+                        CampSpots.Add(campSpot);
+                }
                 else if (line.StartsWith("deathzone("))
                 {
                     var particlesArg = Utility.GetString("deathzone(", line, 8);
@@ -1181,6 +1547,64 @@ public partial class StageLoader
                 {
                     Name = Utility.GetString("name(", line, 0).Replace('|', ',');
                 }
+                else if (line.StartsWith("terrain("))
+                {
+                    Terrain.ReadRow(line);
+                }
+                else if (line.StartsWith("sandmap("))
+                    SandMap.ReadRow(line);
+                else if (line.StartsWith("sandcolor("))
+                    SandColor = ParseWeatherColor("sandcolor", line);
+                else if (line.StartsWith("shallowwater("))
+                    ShallowWater = ParseWeatherColor("shallowwater", line);
+                else if (line.StartsWith("deepwater("))
+                    DeepWater = ParseWeatherColor("deepwater", line);
+                else if (line.StartsWith("sealevel("))
+                {
+                    SeaLevel = Math.Clamp(Utility.GetInt("sealevel", line, 0), -30000, 30000);
+                }
+                else if (line.StartsWith("watergrace("))
+                {
+                    float seconds = Utility.GetFloat("watergrace", line, 0);
+                    if (float.IsFinite(seconds))
+                        WaterGraceSeconds = Math.Clamp(seconds, 0f, 600f);
+                }
+                else if (line.StartsWith("watertransparency("))
+                {
+                    float transparency = Utility.GetFloat("watertransparency", line, 0);
+                    if (float.IsFinite(transparency))
+                        WaterTransparency = Math.Clamp(transparency, 0f, 1f);
+                }
+                else if (line.StartsWith("island("))
+                {
+                    if (!AddIsland(
+                        Utility.GetInt("island", line, 0),
+                        Utility.GetInt("island", line, 1),
+                        Utility.GetInt("island", line, 2),
+                        Utility.GetInt("island", line, 3)
+                    ))
+                        throw new FormatException("Invalid or overlapping island bounds.");
+                }
+                else if (line.StartsWith("scenery("))
+                {
+                    OceanOnly = Utility.GetString("scenery", line, 0).Trim().Equals("ocean", StringComparison.OrdinalIgnoreCase);
+                    if (OceanOnly)
+                        Islands = null;
+                    FlatIsland = Utility.GetString("scenery", line, 0).Trim().Equals(
+                        "island",
+                        StringComparison
+                            .OrdinalIgnoreCase
+                    );
+                    Beach = FlatIsland
+                            && Utility.GetString("scenery", line, 1).Trim().Equals(
+                                "beach",
+                                StringComparison.OrdinalIgnoreCase
+                            );
+                    BeachExtension = Beach && int.TryParse(Utility.GetString("scenery", line, 2), out int extra)
+                        ? Math.Clamp(extra, 0, StageBeach.MaxExtension) : 0;
+                    BeachAngle = Beach && int.TryParse(Utility.GetString("scenery", line, 3), out int degrees)
+                        ? Math.Clamp(degrees, 0, 75) : 0;
+                }
                 else if (line.StartsWith("aerial("))
                 {
                     Aerial = true;
@@ -1207,7 +1631,9 @@ public partial class StageLoader
                 {
                     // phy-addons free-placed model: model(label,x,y,z,xy,xz,zy)
 
-                    if (!TryGetPieceToPlace(Utility.GetString("model", line, 0), out var model))
+                    var modelId = Utility.GetString("model", line, 0);
+
+                    if (!TryGetPieceToPlace(modelId, out var model))
                         continue;
 
                     var obj = new PiecePlacement(
@@ -1223,7 +1649,11 @@ public partial class StageLoader
                             f64AngleSingle.FromDegrees(Utility.GetInt("model", line, 6)),
                             f64AngleSingle.FromDegrees(Utility.GetInt("model", line, 4))
                         )
-                    );
+                    )
+                    {
+                        LegacyModel = true,
+                        TextSource = ReadPlacementText(PiecePlacementType.CollisionObject, modelId, line, false)
+                    };
                     pieces.Add(obj);
                     currentGroup.Pieces.Add(obj);
                 }
@@ -1465,16 +1895,8 @@ public partial class StageLoader
         WallCentres ??= [];
         Description ??= [];
         DeathZones ??= [];
+        CampSpots ??= [];
     }
-
-    /// <summary>
-    /// The wall-piece count from a <c>maxr/l/t/b</c> line, clamped. The value comes from a
-    /// user-editable file and drives a loop that allocates one piece per iteration.
-    /// </summary>
-    private const int MaxWallCount = 10_000;
-
-    /// <summary>phy's <c>xt.desc</c> holds five briefing lines; anything past that was dropped.</summary>
-    [PluginVisible] public const int MaxDescriptionLines = 5;
 
     /// <summary>
     /// Reads <c>desc()</c> in both of phy's spellings: <c>desc(index,text)</c> sets one line, and
@@ -1594,6 +2016,30 @@ public partial class StageLoader
             // A stage's embedded model is untrusted input; it must not take the stage down.
             Logging.Error($"Could not parse embedded stage model '{label}': {ex.Message}");
         }
+    }
+
+    private static (float Pitch, float Roll, float? Scale) ReadPieceTransform(string line)
+    {
+        int end = line.IndexOf(')');
+
+        if (end < 0)
+            return default;
+
+        var args = line.AsSpan(0, end);
+        Span<Range> fields = stackalloc Range[9];
+        int count = args.Split(fields, ',');
+
+        if (count is < 6 or > 8)
+            return default;
+
+        static float Number(ReadOnlySpan<char> field) =>
+            float.TryParse(field, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            && float.IsFinite(value) ? value : 0;
+
+        float scale = count == 8 ? Number(args[fields[7]]) : 1;
+
+        return (Number(args[fields[5]]) % 360, count >= 7 ? Number(args[fields[6]]) % 360 : 0,
+            scale > 0 && scale != 1 ? scale : null);
     }
 
     private static bool HasPlacementHeight(string line)

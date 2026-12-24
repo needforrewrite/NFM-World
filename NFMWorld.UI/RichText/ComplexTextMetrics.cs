@@ -28,7 +28,9 @@ public static class ComplexTextMetrics
                     &&
                     // ReSharper disable once CompareOfFloatsByEqualityOperator
                     previous.Value.FontSize == element.FontSize
-                    && previous.Value.FontStyle == element.FontStyle)
+                    && previous.Value.FontStyle == element.FontStyle
+                    && previous.Value.InlineSize == default
+                    && element.InlineSize == default)
                 {
                     previous = previous.Value with { Text = previous.Value.Text + element.Text };
                 }
@@ -70,7 +72,9 @@ public static class ComplexTextMetrics
                     FontFamily: element.FontFamily ?? parentFontFamily,
                     FontSize: element.FontSize ?? parentFontSize,
                     FontStyle: element.FontStyle ?? parentFontStyle,
-                    Text: leaf.Text
+                    Text: leaf.Text,
+                    InlineImage: leaf.InlineImage,
+                    InlineSize: leaf.InlineSize
                 );
             }
             else if (element is IRichTextContainer container)
@@ -129,6 +133,29 @@ public static class ComplexTextMetrics
                 );
 
                 var spaceWidth = ftm.MeasureText(" ").X;
+
+                if (element.InlineSize != default)
+                {
+                    var imageSize = element.InlineSize * scaleMul;
+                    lineHeight = Math.Max(lineHeight, imageSize.Y);
+
+                    if (lineWidth + imageSize.X > bounds.X
+                        && (textHeight + (imageSize.Y * 2) < bounds.Y || overflowBehavior == OverflowBehavior.ContinueVertically))
+                    {
+                        sb.Append('\n');
+                        textHeight += lineHeight;
+                        lineWidth = 0.0f;
+                        lineHeight = 0.0f;
+                    }
+
+                    sb.Append(element.Text).Append(' ');
+                    lineWidth += imageSize.X + spaceWidth;
+
+                    yield return element with { Text = sb.TrimEnd().ToString() };
+                    sb.Clear();
+
+                    continue;
+                }
 
                 foreach (var wordRange in element.Text.AsSpan().Split(' '))
                 {
@@ -204,6 +231,67 @@ public static class ComplexTextMetrics
             var foreground = element.Foreground;
             var background = element.Background;
             var stroke = element.Stroke;
+
+            if (element.InlineSize != default)
+            {
+                var imageMetrics = G.GetFontMetrics(font);
+                var imageSize = element.InlineSize * scaleMul;
+                var placed = false;
+                var first = true;
+
+                foreach (var range in element.Text.AsSpan().Split('\n'))
+                {
+                    if (!first)
+                    {
+                        cursor.X = 0;
+                        cursor.Y += currentLineHeight;
+                    }
+
+                    first = false;
+                    var segment = element.Text.AsSpan(range);
+
+                    if (!placed && segment.Length > 0)
+                    {
+                        positionedElements.Add(
+                            new PositionedRichText(
+                                cursor,
+                                imageSize,
+                                background,
+                                foreground,
+                                stroke,
+                                font,
+                                segment.ToString(),
+                                element.InlineImage,
+                                element.InlineSize
+                            )
+                        );
+                        cursor.X += imageSize.X;
+                        currentLineHeight = Math.Max(currentLineHeight, imageSize.Y);
+                        placed = true;
+                    }
+                    else if (segment.Length > 0)
+                    {
+                        var segmentSize = imageMetrics.MeasureText(segment);
+                        positionedElements.Add(
+                            new PositionedRichText(
+                                cursor,
+                                segmentSize,
+                                background,
+                                foreground,
+                                stroke,
+                                font,
+                                segment.ToString()
+                            )
+                        );
+                        cursor.X += segmentSize.X;
+                        currentLineHeight = Math.Max(currentLineHeight, imageMetrics.LineHeight);
+                    }
+
+                    totalWidth = Math.Max(totalWidth, cursor.X);
+                }
+
+                continue;
+            }
 
             if (element is IRichTextLeaf leaf && !string.IsNullOrEmpty(leaf.Text))
             {
@@ -304,7 +392,9 @@ public static class ComplexTextMetrics
         FontFamily? FontFamily,
         float? FontSize,
         FontStyle? FontStyle,
-        string Text
+        string Text,
+        IImage? InlineImage = null,
+        Vector2 InlineSize = default
     ) : IRichTextLeaf
     {
         public static implicit operator FlattenedRichText(string plainText)
@@ -318,7 +408,9 @@ public static class ComplexTextMetrics
         Color? Foreground,
         Color? Stroke,
         Font Font,
-        string Text
+        string Text,
+        IImage? InlineImage = null,
+        Vector2 InlineSize = default
     ) : IRichTextElement
     {
         public FontFamily? FontFamily => Font.FontFamily;
