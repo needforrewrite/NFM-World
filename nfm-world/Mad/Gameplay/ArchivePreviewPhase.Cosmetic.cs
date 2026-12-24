@@ -67,7 +67,7 @@ public sealed partial class ArchivePreviewPhase
 
         if (item is { Kind: CosmeticKind.Wheel } && ContentHashes.TryResolve(item.Value, out var wheel))
         {
-            var bytes = await FetchAssetAsync(wheel);
+            var bytes = RadpackCipher.Plain(await FetchAssetAsync(wheel));
 
             if (ContentHashes.Of(bytes) != wheel
                 || RadpackReader.Read(

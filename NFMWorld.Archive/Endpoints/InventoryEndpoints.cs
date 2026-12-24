@@ -72,12 +72,15 @@ public static class InventoryEndpoints
 
         var account = await CosmeticInventory.AccountAsync(db, user.Id, ct);
         var items = await db.CosmeticItems.AsNoTracking()
-            .Where(i => i.Enabled && i.Source == CosmeticSource.Drop)
+            .Where(i => i.Enabled && (i.Source == CosmeticSource.Drop || i.Source == CosmeticSource.Donator))
             .OrderBy(i => i.Id)
             .Select(i => new { Item = i, Owned = db.InventoryItems.Any(e => e.UserId == user.Id && e.ItemId == i.Id) })
             .ToListAsync(ct);
         var entries = items
-            .Select(i => new ShopEntry(i.Item.ToItem(), CosmeticInventory.Price(i.Item.Rarity), i.Owned))
+            .Select(i => i.Item.Source == CosmeticSource.Donator
+                ? new ShopEntry(i.Item.ToItem(), 0, i.Owned || account.Supporter, Donator: true)
+                : new ShopEntry(i.Item.ToItem(), CosmeticInventory.Price(i.Item.Rarity), i.Owned)
+            )
             .ToArray();
 
         http.Response.Headers.CacheControl = "private, no-store";

@@ -39,7 +39,10 @@ public enum PaintCoat : byte
 {
     Standard,
     Shiny,
-    Flake
+    Flake,
+
+    /// <summary>Speed Edition's HSB/overflow colour pass.</summary>
+    Speed
 }
 
 public enum TrailStyle : byte
@@ -135,7 +138,9 @@ public sealed partial class CarCosmetics
     [TightPackOrder(13)]
     public CarFinish? OutlineGradient { get; set; }
 
-    /// <summary>Uses the Speed Edition HSB/overflow colour pass for paint.</summary>
+    /// <summary>
+    /// Only set in old saves and recordings; <see cref="Normalize"/> turns it into <see cref="PaintCoat.Speed"/>.
+    /// </summary>
     [TightPackOrder(14)]
     public bool SpeedColors { get; set; }
 
@@ -148,6 +153,16 @@ public sealed partial class CarCosmetics
             return result;
 
         result.Finishes = source.Finishes?.Take(CarPaint.SlotCount).Select(NormalizeFinish).ToArray();
+
+        if (source.SpeedColors)
+        {
+            var finishes = result.Finishes ?? [];
+            Array.Resize(ref finishes, CarPaint.SlotCount);
+            foreach (ref var finish in finishes.AsSpan())
+                (finish ??= new CarFinish()).Coat = PaintCoat.Speed;
+            result.Finishes = finishes;
+        }
+
         result.Trail = Enum.IsDefined(source.Trail) ? source.Trail : TrailStyle.None;
         result.TrailColor = CarPaint.ClampColor(source.TrailColor);
         result.TrailColor2 = CarPaint.ClampColor(source.TrailColor2);
@@ -161,7 +176,6 @@ public sealed partial class CarCosmetics
         result.Stonecold = source.Stonecold;
         result.OutlineColor = source.OutlineColor is { } outline ? CarPaint.ClampColor(outline) : null;
         result.OutlineGradient = NormalizeFinish(source.OutlineGradient);
-        result.SpeedColors = source.SpeedColors;
 
         return result;
     }

@@ -45,7 +45,18 @@ builder.Services.AddSingleton(options);
 builder.Services.AddScoped<NFMWorld.Archive.Moderation.ModerationService>();
 builder.Services.AddHostedService<NFMWorld.Archive.Moderation.DeletionSweeper>();
 builder.Services.AddHostedService<RaceAssetLeaseSweeper>();
-builder.Services.AddSingleton(new FileStorage(options.StorageRoot));
+builder.Services.AddSingleton(new FileStorage(options.StorageRoot, options.EncryptAssets));
+
+if (options.EncryptAssets)
+{
+    if (NFMWorldLibrary.Anticheat.AnticheatRuntime.Assets is null)
+        throw new InvalidOperationException(
+            "Archive:EncryptAssets needs the anti-cheat server module, which only stable images have."
+        );
+
+    builder.Services.AddHostedService<NFMWorld.Archive.AssetEncryptionMigration>();
+}
+
 builder.Services.AddSingleton<AssetThumbnails>();
 builder.Services.AddSingleton<TimeTrialStageTitles>();
 builder.Services.AddSingleton<ThumbnailQueue>();

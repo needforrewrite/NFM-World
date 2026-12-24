@@ -66,7 +66,9 @@ internal sealed partial class GarageController
     private bool _painting;
     private long _lastPaintChange;
     private readonly Dictionary<string, Rad3d> _changedCarThumbnails = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<(string Id, bool Original), Rad3d> _changedWheelThumbnails = new();
+    private IReadOnlyList<UiState.GarageColorSlot> _wheelSlots = [];
+    private bool _hasCustomWheels;
+    private bool _originalWheels;
     private readonly KeyboardNavigation _quickCategoryNavigation = new();
     private readonly KeyboardNavigation _paintPresetNavigation = new();
 
@@ -201,7 +203,7 @@ internal sealed partial class GarageController
         var interval = shift ? 10 : 40;
         var steps = Math.Min(8, (int)((now - _nextColorScrubAt) / interval) + 1);
         for (var step = 0; step < steps; step++)
-            AdjustColor(direction);
+            SelectedControl()?.Adjust?.Invoke(direction);
         _nextColorScrubAt += steps * interval;
     }
 
@@ -337,6 +339,8 @@ internal sealed partial class GarageController
 
         if (key == Key.Tab)
         {
+            if (!state.HasTabs)
+                return;
             MoveSection(1, wrap: true);
             state.CustomizeTabsFocused.Value = true;
 
@@ -363,84 +367,56 @@ internal sealed partial class GarageController
         {
             state.CustomizeTabsFocused.Value = false;
 
-            if (key == Key.Up)
-            {
-                state.ActiveColorSlot.Value = state.LastCustomizeControl;
-                state.ActiveColorChannel.Value = 2;
-            }
-            else
-            {
-                state.ActiveColorSlot.Value = state.FirstCustomizeControl;
-                state.ActiveColorChannel.Value = 0;
-            }
+            state.ControlCursor.Value = key == Key.Up ? state.LastCustomizeControl : state.FirstCustomizeControl;
+            SyncSlot();
 
             return;
         }
 
-        if (state.Section.Value == GarageCustomizeSection.Body)
+        if (key == Key.Escape)
         {
-            int count = state.PaintPresets.Value.Count;
-
-            if (state.ActiveColorSlot.Value == UiState.GarageState.PaintPresetControl
-                && key is (Key.Left or Key.Right or Key.Enter)
-                && count > 0)
-            {
-                int index = state.PaintPresetIndex.Value;
-                int step = key == Key.Left ? -1 : key == Key.Right ? 1 : 0;
-                ApplyPaintPreset(index < 0 ? (step < 0 ? count - 1 : 0) : (index + count + step) % count);
-
-                return;
-            }
-
-            if (state.ActiveColorSlot.Value == UiState.GarageState.SavePaintPresetControl && key == Key.Enter)
-            {
-                state.NamingPaintPreset.Value = true;
-
-                return;
-            }
-        }
-
-        if (state.EditingWheels
-            && state.ActiveColorSlot.Value == -1
-            && key is (Key.Left or Key.Right or Key.Enter))
-        {
-            var original = !state.HasCustomWheels.Value
-                           || key == Key.Right
-                           || key == Key.Enter && state.OriginalWheels.Value;
-            SetWheelStyle(original);
-            state.ActiveColorSlot.Value = -1;
+            if (_openSlot is not null)
+                CloseSlot();
+            else if (_slot is not { } slot || state.ControlCursor.Value < state.MainControlCount || !SelectControl(slot))
+                SetPage(_quickSelect ? GaragePage.Cars : GaragePage.Home);
 
             return;
         }
+
+        if (state.ControlCursor.Value >= 0)
+        {
+            ControlKey(key);
+            if (key is (Key.Left or Key.Right) && CanAdjustSelectedColor())
+                StartColorScrub(key == Key.Left ? -1 : 1, keys.ShiftKey);
+
+            return;
+        }
+
+        var presets = state.PaintPresets.Value.Count;
 
         switch (key)
         {
-            case Key.Enter:
-                if (state.EditingSlots.Count > 0
-                    && state.ActiveColorSlot.Value == state.EditingSlots.Count)
-                    ResetColors();
+            case Key.Down:
+                SetCursor(state.ControlCursor.Value + 1);
+
+                break;
+            case Key.Up when state.ControlCursor.Value == UiState.GarageState.PaintPresetControl:
+                state.CustomizeTabsFocused.Value = true;
 
                 break;
             case Key.Up:
-                MoveColorSlot(-1);
+                state.ControlCursor.Value--;
 
                 break;
-            case Key.Down:
-                MoveColorSlot(1);
+            case Key.Enter when state.ControlCursor.Value == UiState.GarageState.SavePaintPresetControl:
+                state.NamingPaintPreset.Value = true;
 
                 break;
-            case Key.Left:
-                AdjustColor(-1);
-                StartColorScrub(-1, keys.ShiftKey);
-
-                break;
-            case Key.Right:
-                AdjustColor(1);
-                StartColorScrub(1, keys.ShiftKey);
-
-                break;
-            case Key.Escape:
-                SetPage(_quickSelect ? GaragePage.Cars : GaragePage.Home);
+            case Key.Left or Key.Right or Key.Enter
+                when presets > 0 && state.ControlCursor.Value == UiState.GarageState.PaintPresetControl:
+                var index = state.PaintPresetIndex.Value;
+                var step = key == Key.Left ? -1 : key == Key.Right ? 1 : 0;
+                ApplyPaintPreset(index < 0 ? (step < 0 ? presets - 1 : 0) : (index + presets + step) % presets);
 
                 break;
         }
@@ -457,18 +433,12 @@ internal sealed partial class GarageController
             OnlineSearch: SearchOnline,
             Navigate: SetPage,
             ActivateHome: ActivateHome,
-            SetColorChannel: SetColorChannel,
-            ResetColors: ResetColors,
             ApplyPaintPreset: ApplyPaintPreset,
             SavePaintPreset: SavePaintPreset,
             CustomizeTab: SetCustomizeTab,
-            SetCosmeticCursor: index =>
-            {
-                UiState.Garage.CustomizeTabsFocused.Value = false;
-                UiState.Garage.ActiveColorSlot.Value = index;
-            },
+            SetCosmeticCursor: SetCursor,
+            CloseSlot: CloseSlot,
             ClickTile: ClickTile,
-            WheelStyle: SetWheelStyle,
             InventoryTab: SetInventoryTab,
             PaintInteraction: active =>
             {
@@ -501,7 +471,7 @@ internal sealed partial class GarageController
         _selectionReady = true;
         UiState.Garage.Page.Value = _quickSelect ? GaragePage.Cars : GaragePage.Home;
         UiState.Garage.HomeCursor.Value = 0;
-        UiState.Garage.Section.Value = GarageCustomizeSection.Body;
+        UiState.Garage.Section.Value = GarageCustomizeSection.Paint;
         UiState.Garage.InventoryTab.Value = GarageInventoryTab.All;
         UiState.Garage.InventoryStatus.Value = "";
         _confirmBuy = null;
@@ -608,12 +578,16 @@ internal sealed partial class GarageController
             GarageDataRequested();
 
         if (page == GaragePage.Colors)
+        {
             PushColorSlots();
+            SetCustomizeTab(UiState.Garage.Section.Value);
+            _ = RefreshInventoryAsync();
+        }
         else if (page == GaragePage.Inventory)
         {
+            // Wheel pictures are drawn on the current car.
             if (_backendCar == null)
                 SetupCurrentCar();
-            PushColorSlots();
             SetInventoryTab(UiState.Garage.InventoryTab.Value);
             _ = RefreshInventoryAsync();
         }
@@ -666,7 +640,7 @@ internal sealed partial class GarageController
 
                 break;
             case GarageHomeAction.Inventory:
-                OpenInventory(UiState.Garage.WearingItems ? UiState.Garage.InventoryTab.Value : GarageInventoryTab.All);
+                OpenInventory(UiState.Garage.ListingItems ? UiState.Garage.InventoryTab.Value : GarageInventoryTab.All);
 
                 break;
             case GarageHomeAction.Shop:
@@ -1072,19 +1046,16 @@ internal sealed partial class GarageController
 
     private void MoveSection(int delta, bool wrap)
     {
-        var sections = UiState.Garage.Sections;
-        var index = sections.ToList().IndexOf(UiState.Garage.Section.Value) + delta;
-        index = wrap ? (index + sections.Count) % sections.Count : Math.Clamp(index, 0, sections.Count - 1);
-        SetCustomizeTab(sections[index]);
+        var count = (int)GarageCustomizeSection.Wheels + 1;
+        var index = (int)UiState.Garage.Section.Value + delta;
+        SetCustomizeTab((GarageCustomizeSection)(wrap ? (index + count) % count : Math.Clamp(index, 0, count - 1)));
     }
 
     private void SetCustomizeTab(GarageCustomizeSection section)
     {
         var state = UiState.Garage;
-
-        if (!state.Sections.Contains(section))
-            return;
         _painting = false;
+        SetPreview(false, false);
         FlushThumbnailChanges();
         FlushSaves();
         if (state.NamingPaintPreset.Value
@@ -1093,13 +1064,17 @@ internal sealed partial class GarageController
         state.NamingPaintPreset.Value = false;
         state.Section.Value = section;
         state.CustomizeTabsFocused.Value = false;
-        PushWheelSlots();
+        state.InventoryStatus.Value = SignedOutStatus;
+        _slot = _openSlot = null;
+        UpdateWheelSlots();
         PushSectionControls();
-        state.ActiveColorSlot.Value = section == GarageCustomizeSection.Body ? 0 : state.FirstCustomizeControl;
-        state.ActiveColorChannel.Value = 0;
+        state.ControlCursor.Value = 0;
+
+        if (section == GarageCustomizeSection.Wheels)
+            _ = PrefetchWheelsAsync(CosmeticInventory.Items);
     }
 
-    private void PushWheelSlots()
+    private void UpdateWheelSlots()
     {
         if (_backendCar is not { } car || CurrentIdentity() is not { } id)
             return;
@@ -1107,15 +1082,15 @@ internal sealed partial class GarageController
         // Swapped wheel assets replace the car's wheels, so there is nothing of the stock set to edit.
         if (car.Cosmetics.WheelAsset is { } asset && ContentCache.IsPrepared(asset))
         {
-            UiState.Garage.HasCustomWheels.Value = false;
-            UiState.Garage.WheelColorSlots.Value = [];
+            _hasCustomWheels = false;
+            _wheelSlots = [];
 
             return;
         }
 
         var style = CarWheels.Get(id);
-        UiState.Garage.HasCustomWheels.Value = CarWheels.HasCustomMeshes(car.Rad);
-        UiState.Garage.OriginalWheels.Value = style.OriginalWheels || !CarWheels.HasCustomMeshes(car.Rad);
+        _hasCustomWheels = CarWheels.HasCustomMeshes(car.Rad);
+        _originalWheels = style.OriginalWheels || !_hasCustomWheels;
         var slots = CarWheels.Slots(car.Rad).Select(slot => new UiState.GarageColorSlot(slot.Slot, slot.Color)).ToList();
         var rims = CarWheels.RimSlots(car.Rad);
         slots.AddRange(
@@ -1126,15 +1101,7 @@ internal sealed partial class GarageController
                 )
         )
         );
-        UiState.Garage.WheelColorSlots.Value = slots;
-
-        if (UiState.Garage.Page.Value == GaragePage.Colors
-            && UiState.Garage.EditingWheels
-            && UiState.Garage.HasCustomWheels.Value)
-        {
-            CarThumbnails.RequestWheel(id, car.Rad, true);
-            CarThumbnails.RequestWheel(id, car.Rad, false);
-        }
+        _wheelSlots = slots;
     }
 
     private void SetWheelStyle(bool original)
@@ -1144,17 +1111,8 @@ internal sealed partial class GarageController
         var style = CarWheels.Get(id);
         style.OriginalWheels = original && CarWheels.HasCustomMeshes(car.Rad);
         CarWheels.Set(id, style);
-        RefreshWheelPaint(car, id, paintChanged: false);
-        PushWheelSlots();
-        UiState.Garage.CustomizeTabsFocused.Value = false;
-        UiState.Garage.ActiveColorSlot.Value = -1;
-    }
-
-    private void RefreshWheelPaint(BackendCar car, string id, bool paintChanged = true)
-    {
         RefreshWheelMeshes(car, id);
-        if (paintChanged && CarWheels.HasCustomMeshes(car.Rad))
-            _changedWheelThumbnails[(id, UiState.Garage.OriginalWheels.Value)] = car.Rad;
+        UpdateWheelSlots();
     }
 
     private void PushColorSlots()
@@ -1170,19 +1128,9 @@ internal sealed partial class GarageController
             ? CarPaint.GetPresets(identity) : [];
         UiState.Garage.PaintPresetIndex.Value = -1;
 
-        PushWheelSlots();
-
-        if (!UiState.Garage.Sections.Contains(UiState.Garage.Section.Value))
-            UiState.Garage.Section.Value = GarageCustomizeSection.Wheels;
-        if (UiState.Garage.Page.Value != GaragePage.Inventory)
-            _finishSlot = 0;
+        UpdateWheelSlots();
         PushSectionControls();
-
-        if (!UiState.Garage.HasBodyColors)
-            UiState.Garage.CustomizeTabsFocused.Value = false;
-        UiState.Garage.ActiveColorSlot.Value = UiState.Garage.Section.Value == GarageCustomizeSection.Body
-            ? 0 : UiState.Garage.FirstCustomizeControl;
-        UiState.Garage.ActiveColorChannel.Value = 0;
+        UiState.Garage.ControlCursor.Value = 0;
     }
 
     private void ApplyPaintPreset(int index)
@@ -1200,7 +1148,7 @@ internal sealed partial class GarageController
         foreach (var color in CarPaint.Slots(car.Rad))
             state.ColorSlots.Value.First(slot => slot.Slot == color.Slot).Set(color.Color);
         state.CustomizeTabsFocused.Value = false;
-        state.ActiveColorSlot.Value = UiState.GarageState.PaintPresetControl;
+        state.ControlCursor.Value = UiState.GarageState.PaintPresetControl;
         state.PaintPresetIndex.Value = index;
         RefreshPreviewPaint(car);
         MarkCarThumbnailChanged(car, identity);
@@ -1217,54 +1165,36 @@ internal sealed partial class GarageController
         state.PaintPresets.Value = CarPaint.GetPresets(identity);
         state.PaintPresetIndex.Value = state.PaintPresets.Value.Count - 1;
         state.NamingPaintPreset.Value = false;
-        state.ActiveColorSlot.Value = 0;
+        state.ControlCursor.Value = 0;
         FocusManager.ClearFocus();
 
         return null;
     }
 
-    private void SetColorChannel(int slot, int channel, double value)
+    private void SetWheelColor(BackendCar car, string id, int slot, Color3 color)
     {
-        if (_backendCar is not { } car || CurrentIdentity() is not { Length: > 0 } identity)
-            return;
+        var style = CarWheels.Get(id);
 
-        var entry = UiState.Garage.EditingSlots.FirstOrDefault(candidate => candidate.Slot == slot);
-
-        if (entry is null)
-            return;
-
-        entry.SetChannel(channel, value);
-        var color = entry.Color;
-
-        if (UiState.Garage.EditingWheels)
+        if (slot >= CarPaint.SlotCount)
         {
-            var style = CarWheels.Get(identity);
-
-            if (slot >= CarPaint.SlotCount)
-            {
-                var group = slot - CarPaint.SlotCount;
-                var colors = style.RimColors ?? [];
-                if (group >= colors.Length)
-                    Array.Resize(ref colors, group + 1);
-                colors[group] = color;
-                style.RimColors = colors;
-            }
-            else
-            {
-                var colors = new Color3?[CarPaint.SlotCount];
-                if (style.Colors is { } saved)
-                    Array.Copy(saved, colors, Math.Min(saved.Length, colors.Length));
-                colors[slot] = color;
-                style.Colors = colors;
-            }
-
-            CarWheels.Set(identity, style);
-            RefreshWheelPaint(car, identity);
-
-            return;
+            var group = slot - CarPaint.SlotCount;
+            var colors = style.RimColors ?? [];
+            if (group >= colors.Length)
+                Array.Resize(ref colors, group + 1);
+            colors[group] = color;
+            style.RimColors = colors;
+        }
+        else
+        {
+            var colors = new Color3?[CarPaint.SlotCount];
+            if (style.Colors is { } saved)
+                Array.Copy(saved, colors, Math.Min(saved.Length, colors.Length));
+            colors[slot] = color;
+            style.Colors = colors;
         }
 
-        SetBodyColor(car, identity, slot, color);
+        CarWheels.Set(id, style);
+        RefreshWheelMeshes(car, id);
     }
 
     private void SetBodyColor(BackendCar car, string identity, int slot, Color3 color)
@@ -1284,7 +1214,7 @@ internal sealed partial class GarageController
         if (UiState.Garage.EditingWheels)
         {
             var style = CarWheels.Get(identity);
-            if (!UiState.Garage.OriginalWheels.Value)
+            if (!_originalWheels)
                 style.Colors = [];
 
             if (CarWheels.RimSlots(car.Rad).Count > 0)
@@ -1294,19 +1224,15 @@ internal sealed partial class GarageController
             }
 
             CarWheels.Set(identity, style);
-            RefreshWheelPaint(car, identity);
-            PushWheelSlots();
-            UiState.Garage.ActiveColorSlot.Value = UiState.Garage.EditingSlots.Count;
+            RefreshWheelMeshes(car, identity);
+            UpdateWheelSlots();
 
             return;
         }
 
         CarPaint.Reset(identity);
         CarPaint.Apply(car.Rad, identity);
-        var resetSelected = UiState.Garage.ActiveColorSlot.Value == UiState.Garage.ColorSlots.Value.Count;
         PushColorSlots();
-        if (resetSelected)
-            UiState.Garage.ActiveColorSlot.Value = UiState.Garage.ColorSlots.Value.Count;
         RefreshPreviewPaint(car);
         MarkCarThumbnailChanged(car, identity);
     }
@@ -1327,17 +1253,6 @@ internal sealed partial class GarageController
         }
 
         _changedCarThumbnails.Clear();
-
-        foreach (var (key, rad) in _changedWheelThumbnails)
-        {
-            CarThumbnails.Invalidate(CarThumbnails.WheelKey(key.Id, key.Original));
-            if (UiState.Garage.Page.Value == GaragePage.Colors
-                && UiState.Garage.EditingWheels
-                && CurrentIdentity() == key.Id)
-                CarThumbnails.RequestWheel(key.Id, rad, key.Original);
-        }
-
-        _changedWheelThumbnails.Clear();
     }
 
     public void FinishPaintInteraction()
@@ -1355,7 +1270,7 @@ internal sealed partial class GarageController
         if (System.Environment.TickCount64 - _lastPaintChange >= 150)
             FlushThumbnailChanges();
 
-        if (_changedCarThumbnails.Count > 0 || _changedWheelThumbnails.Count > 0)
+        if (_changedCarThumbnails.Count > 0)
             return;
         var previewIdentity = _quickSelect && _visualOf is null && UiState.Garage.Page.Value == GaragePage.Colors
             ? CurrentIdentity() : null;
@@ -1377,103 +1292,36 @@ internal sealed partial class GarageController
 
             CarThumbnails.RenderPending(cb, shown.Contains);
         }
-        else if (UiState.Garage.Page.Value == GaragePage.Colors
-                 && UiState.Garage.EditingWheels
-                 && _backendCar is { } wheelCar
-                 && CurrentIdentity() is { } id)
+        else if (ShowingItems && _backendCar is { } itemCar)
         {
-            if (UiState.Garage.HasCustomWheels.Value)
-            {
-                CarThumbnails.RequestWheel(id, wheelCar.Rad, true);
-                CarThumbnails.RequestWheel(id, wheelCar.Rad, false);
-            }
+            foreach (var control in UiState.Garage.SectionControls.Value)
+                if (control.Item is { Kind: CosmeticKind.Wheel } wheel)
+                    CarThumbnails.RequestWheelAsset(wheel.Value, itemCar.Rad);
 
             CarThumbnails.RenderPending(
                 cb,
                 key => key == previewIdentity
-                       || key == CarThumbnails.WheelKey(id, true)
-                       || key == CarThumbnails.WheelKey(id, false)
+                       || CarThumbnails.IsWheelAssetKey(key)
+                       || CarThumbnails.IsItemKey(key)
             );
-        }
-        else if (UiState.Garage.Page.Value == GaragePage.Inventory && _backendCar is { } inventoryCar)
-        {
-            foreach (var control in UiState.Garage.SectionControls.Value)
-                if (control.Item is { Kind: CosmeticKind.Wheel } wheel)
-                    CarThumbnails.RequestWheelAsset(wheel.Value, inventoryCar.Rad);
-
-            CarThumbnails.RenderPending(cb, key => CarThumbnails.IsWheelAssetKey(key) || CarThumbnails.IsItemKey(key));
         }
         else
             CarThumbnails.RenderPending(cb, key => key == previewIdentity);
     }
 
-    private void MoveColorSlot(int delta)
+    private static GarageControl? SelectedControl()
     {
         var state = UiState.Garage;
-        var count = state.EditingSlots.Count;
-        var minimum = state.FirstCustomizeControl;
-        var slot = state.ActiveColorSlot.Value;
-        var channel = state.ActiveColorChannel.Value;
+        var index = state.ControlCursor.Value;
 
-        if (slot >= 0 && slot < count)
-        {
-            channel += delta;
-
-            if (channel is >= 0 and <= 2)
-            {
-                state.ActiveColorChannel.Value = channel;
-
-                return;
-            }
-
-            slot += delta;
-            state.ActiveColorChannel.Value = delta > 0 ? 0 : 2;
-        }
-        else
-        {
-            slot += delta;
-            if (slot >= 0 && slot < count)
-                state.ActiveColorChannel.Value = delta > 0 ? 0 : 2;
-        }
-
-        if (slot < minimum || slot > state.LastCustomizeControl)
-        {
-            state.CustomizeTabsFocused.Value = state.HasBodyColors;
-
-            return;
-        }
-
-        state.ActiveColorSlot.Value = slot;
-    }
-
-    private void AdjustColor(int delta)
-    {
-        var slots = UiState.Garage.EditingSlots;
-
-        if (slots.Count == 0
-            || UiState.Garage.ActiveColorSlot.Value < 0
-            || UiState.Garage.ActiveColorSlot.Value
-            >= slots
-            .Count)
-            return;
-
-        var slot = slots[Math.Clamp(UiState.Garage.ActiveColorSlot.Value, 0, slots.Count - 1)];
-        var channel = Math.Clamp(UiState.Garage.ActiveColorChannel.Value, 0, 2);
-        SetColorChannel(slot.Slot, channel, slot.Channel(channel) + delta / 255.0);
+        return index >= 0 && index < state.SectionControls.Value.Count ? state.SectionControls.Value[index] : null;
     }
 
     private static bool CanAdjustSelectedColor()
-    {
-        var state = UiState.Garage;
-
-        return !state.NamingPaintPreset.Value
-               && !state.CustomizeTabsFocused.Value
-               && state.ActiveColorSlot.Value >= 0
-               && state.ActiveColorSlot.Value < state.EditingSlots.Count
-               && FocusManager.FocusedNode is not Component
-                   { Name: "Garage paint preset dropdown" }
-               && FocusManager.FocusedNode is not TextInput or TextArea;
-    }
+        => !UiState.Garage.CustomizeTabsFocused.Value
+           && SelectedControl()?.Kind
+           == GarageControlKind.Channel
+           && FocusManager.FocusedNode is not (TextInput or TextArea);
 
     private void StartColorScrub(int direction, bool shift)
     {

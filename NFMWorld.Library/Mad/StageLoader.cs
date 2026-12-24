@@ -374,11 +374,11 @@ public partial class StageLoader
     public float? WaterTransparency;
 
     /// <summary>Ocean floor depth below the water surface (<c>seabed</c>).</summary>
-    [TightPackOrder(67), PluginVisible, AffectsGameplay]
+    [TightPackOrder(68), PluginVisible, AffectsGameplay]
     public int? SeabedDepth;
 
     /// <summary>Depth below the water surface where cars start drowning (<c>drowndepth</c>).</summary>
-    [TightPackOrder(68), PluginVisible, AffectsGameplay]
+    [TightPackOrder(67), PluginVisible, AffectsGameplay]
     public int? DrownDepth;
 
     [TightPackOrder(55), NoGameplayEffect] public Color3? ShallowWater;

@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -340,7 +340,7 @@ public sealed class ArchiveContentClient : IDisposable
         );
         response.EnsureSuccessStatusCode();
 
-        if (response.Content.Headers.ContentLength is { } length && length > maxBytes)
+        if (response.Content.Headers.ContentLength is { } length && length > maxBytes + RadpackCipher.Overhead)
             throw new InvalidDataException($"Asset is larger than {maxBytes} bytes.");
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
@@ -350,13 +350,13 @@ public sealed class ArchiveContentClient : IDisposable
 
         while ((read = await stream.ReadAsync(chunk, ct)) > 0)
         {
-            if (buffer.Length + read > maxBytes)
+            if (buffer.Length + read > maxBytes + RadpackCipher.Overhead)
                 throw new InvalidDataException($"Asset is larger than {maxBytes} bytes.");
             buffer.Write(chunk, 0, read);
         }
 
         var bytes = buffer.ToArray();
-        var actual = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        var actual = ContentHashes.Of(RadpackCipher.Plain(bytes));
 
         if (!string.Equals(actual, normalized, StringComparison.Ordinal))
             throw new InvalidDataException("The downloaded asset's hash does not match the requested one.");
@@ -783,7 +783,20 @@ public static class ContentCache
             return false;
         }
 
-        if (!string.Equals(ContentHashes.Of(bytes), hash, StringComparison.Ordinal))
+        byte[] plain;
+
+        try
+        {
+            plain = RadpackCipher.Plain(bytes);
+        }
+        catch (InvalidDataException ex)
+        {
+            error = ex.Message;
+
+            return false;
+        }
+
+        if (!string.Equals(ContentHashes.Of(plain), hash, StringComparison.Ordinal))
         {
             error = "The asset's hash does not match the requested one.";
 

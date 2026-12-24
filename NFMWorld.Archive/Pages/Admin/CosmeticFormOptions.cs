@@ -28,7 +28,7 @@ public sealed record CosmeticFormOptions(
         var values = new List<FormOption>();
 
         AddNames<FinishPattern>(values, CosmeticKind.Pattern, FinishPattern.None);
-        values.Add(new FormOption(nameof(CosmeticKind.Coat), nameof(PaintCoat.Flake), "Flake"));
+        AddNames<PaintCoat>(values, CosmeticKind.Coat, PaintCoat.Standard, PaintCoat.Shiny);
         AddNames<TrailStyle>(values, CosmeticKind.Trail, TrailStyle.None, TrailStyle.Ribbon);
         AddNames<WastedStyle>(values, CosmeticKind.Wasted, WastedStyle.Fire);
 

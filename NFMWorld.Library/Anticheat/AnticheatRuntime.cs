@@ -41,6 +41,15 @@ public static class AnticheatRuntime
         internal set => Volatile.Write(ref _server, value);
     }
 
+    // Servers read and seal assets even with client checks disabled, so this ignores that setting.
+    private static readonly Lazy<IServerAnticheat?> AssetModule = new(
+        () => OperatingSystem.IsBrowser() ? null : NativeServerAnticheat.TryLoad(out _)
+    );
+
+    /// <summary>The server module for encrypted assets, or null in a game client or an unofficial build.</summary>
+    public static IServerAnticheat? Assets
+        => Volatile.Read(ref _server) is { Available: true } server ? server : AssetModule.Value;
+
     /// <summary>
     /// Loads the server module at startup. False when an official server has none: running it
     /// would silently admit unverified clients.

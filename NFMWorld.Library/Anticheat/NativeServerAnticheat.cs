@@ -67,6 +67,30 @@ internal sealed unsafe partial class NativeServerAnticheat : IServerAnticheat
             return nfmw_server_open(d, data.Length, o, output.Length) == output.Length ? output : null;
     }
 
+    public byte[] SealAsset(ReadOnlySpan<byte> plain)
+    {
+        var output = new byte[plain.Length + ReplaySeal.Overhead];
+
+        fixed (byte* p = plain)
+        fixed (byte* o = output)
+            if (nfmw_server_seal_asset(p, plain.Length, o, output.Length) is var result && result != output.Length)
+                throw new InvalidOperationException($"The anti-cheat server module failed ({result}).");
+
+        return output;
+    }
+
+    public byte[]? OpenAsset(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < ReplaySeal.Overhead)
+            return null;
+
+        var output = new byte[data.Length - ReplaySeal.Overhead];
+
+        fixed (byte* d = data)
+        fixed (byte* o = output)
+            return nfmw_server_open_asset(d, data.Length, o, output.Length) == output.Length ? output : null;
+    }
+
     [LibraryImport(NativeGuardLibrary.Server)]
     private static partial int nfmw_server_init();
 
@@ -78,4 +102,10 @@ internal sealed unsafe partial class NativeServerAnticheat : IServerAnticheat
 
     [LibraryImport(NativeGuardLibrary.Server)]
     private static partial int nfmw_server_open(byte* data, int length, byte* output, int capacity);
+
+    [LibraryImport(NativeGuardLibrary.Server)]
+    private static partial int nfmw_server_open_asset(byte* data, int length, byte* output, int capacity);
+
+    [LibraryImport(NativeGuardLibrary.Server)]
+    private static partial int nfmw_server_seal_asset(byte* plain, int length, byte* output, int capacity);
 }

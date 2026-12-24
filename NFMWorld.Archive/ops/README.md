@@ -46,6 +46,10 @@ read-only deploy key on the private `nfmw-anticheat` repository), `NFMW_ANTICHEA
 derived from it) and `NFMW_REPLAY_KEY`. Never change `NFMW_REPLAY_KEY`: recordings players saved on disk
 are encrypted with it.
 
+`ARCHIVE_ENCRYPT_ASSETS=true` in `.env` encrypts uploaded radpacks, including the existing ones at the next
+start. Turn it on only after a stable release with encryption support is out, and back up the volume first:
+setting it back to `false` does not decrypt anything.
+
 To test a release without publishing one, run **Build and Release** by hand with `dry_run` on. It builds the desktop
 packages, images and web page with throwaway keys and checks that each server refuses to run without its module.
 

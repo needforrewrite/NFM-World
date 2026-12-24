@@ -346,7 +346,7 @@ public static class Program
             if (new FileInfo(path).Length > RadpackLimits.MaxCompressedBytes)
                 throw new InvalidDataException("A referenced stage piece exceeds the package size limit.");
 
-            var bytes = File.ReadAllBytes(path);
+            var bytes = RadpackCipher.Plain(File.ReadAllBytes(path));
             var part = bytes.AsSpan().StartsWith("RAD"u8)
                 ? (RadpackReader.Read(
                     bytes,

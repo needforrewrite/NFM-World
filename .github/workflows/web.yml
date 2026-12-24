@@ -190,7 +190,9 @@ jobs:
           dotnet publish NFMWorld.Browser.Preview/NFMWorld.Browser.Preview.csproj \
             -c Release \
             -p:NfmwBrowser=true \
-            -p:NfmwPreview=true
+            -p:NfmwPreview=true \
+            -p:NfmwOfficial=true \
+            -p:NfmwGuardArchive="$(cygpath -m "$PWD/guard-web/nfmw_guard.a")"
 
       # Pages serves a directory, and the SDK's publish output nests it under publish/wwwroot.
       - name: Collect site

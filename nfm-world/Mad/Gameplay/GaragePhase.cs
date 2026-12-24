@@ -64,6 +64,8 @@ public class GaragePhase : BaseStageRenderingPhase
 
     public override Node BuildUi() => _garage.BuildUi();
 
+    internal override Action<NFMWorldLibrary.Cosmetics.CosmeticItem> CustomizeItem => _garage.CustomizeWith;
+
     protected override void OnStageLoaded()
     {
         PositionPreviewCar();

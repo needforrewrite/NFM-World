@@ -33,6 +33,9 @@ public interface IAnticheat
     /// <summary>Null when the data was changed or sealed with another key.</summary>
     byte[]? OpenReplay(ReadOnlySpan<byte> data);
 
+    /// <summary>Opens an encrypted asset. Null when it was changed or sealed with another key.</summary>
+    byte[]? OpenAsset(ReadOnlySpan<byte> data);
+
     /// <summary>Odd per-process key for values masked in memory; 1 leaves them as they are.</summary>
     ulong MemoryKey { get; }
 }
@@ -41,6 +44,11 @@ public interface IAnticheat
 public interface IServerAnticheat
 {
     bool Available { get; }
+
+    byte[] SealAsset(ReadOnlySpan<byte> plain);
+
+    /// <summary>Null when it was changed or sealed with another key.</summary>
+    byte[]? OpenAsset(ReadOnlySpan<byte> data);
 
     bool Verify(string buildId, string purpose, ReadOnlySpan<byte> message, ReadOnlySpan<byte> proof);
 

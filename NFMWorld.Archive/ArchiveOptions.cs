@@ -11,6 +11,12 @@ public sealed class ArchiveOptions
     /// <summary>Directory holding uploaded files. Files are the source of truth; the database indexes them.</summary>
     public string StorageRoot { get; set; } = "storage";
 
+    /// <summary>
+    /// Stores and serves uploaded radpacks encrypted, sealing existing ones at startup. Only official
+    /// builds can read them, and turning this off does not decrypt them again.
+    /// </summary>
+    public bool EncryptAssets { get; set; }
+
     /// <summary>Public origin uploaded files are served from. Must differ from this app's origin.</summary>
     public string PublicBaseUrl { get; set; } = "http://localhost:5288";
 

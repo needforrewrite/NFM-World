@@ -48,6 +48,8 @@ services:
       # The image publishes the validator beside the app; uploads and time trials are refused
       # when this is missing.
       Archive__ValidatorPath: "/validator/NFMWorld.Archive.Validator"
+      # Stores and serves uploads encrypted. Stable images only.
+      Archive__EncryptAssets: ${ARCHIVE_ENCRYPT_ASSETS:-false}
       Archive__DiscordClientId: ${DISCORD_CLIENT_ID:-}
       Archive__DiscordClientSecret: ${DISCORD_CLIENT_SECRET:-}
       Archive__DiscordRedirectUri: ${DISCORD_REDIRECT_URI:-}

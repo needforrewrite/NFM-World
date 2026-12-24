@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Data;
+using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.Archive;
 
@@ -9,7 +10,7 @@ namespace NFMWorld.Archive;
 /// collapse to one file and there is nothing in a path that came from user input: no traversal,
 /// no encoding surprises, no length tricks.
 /// </summary>
-public sealed class FileStorage(string root)
+public sealed class FileStorage(string root, bool encryptAssets = false)
 {
     private readonly string _root = Path.GetFullPath(root);
     private readonly object _thumbnailLock = new();
@@ -86,6 +87,53 @@ public sealed class FileStorage(string root)
         using var stream = new MemoryStream(data.ToArray(), writable: false);
 
         return await PutAsync(stream, data.Length, ct);
+    }
+
+    /// <summary>
+    /// Encrypts a stored radpack in place when the archive is set to. The file keeps its name, the
+    /// hash of the plain bytes. False when nothing changed.
+    /// </summary>
+    public async Task<bool> SealAssetAsync(string relativePath, CancellationToken ct)
+    {
+        if (!encryptAssets)
+            return false;
+
+        var full = Resolve(relativePath);
+        byte[] plain;
+
+        try
+        {
+            plain = await File.ReadAllBytesAsync(full, ct);
+        }
+        catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
+        }
+
+        // Legacy .rad text stays as it is.
+        if (!plain.AsSpan().StartsWith("RAD"u8))
+            return false;
+
+        var temp = full + "." + Guid.NewGuid().ToString("N");
+
+        try
+        {
+            await File.WriteAllBytesAsync(temp, RadpackCipher.Seal(plain), ct);
+
+            lock (_thumbnailLock)
+            {
+                if (!File.Exists(full))
+                    return false;
+
+                File.Move(temp, full, overwrite: true);
+
+                return true;
+            }
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
     }
 
     public Stream? OpenRead(string relativePath)

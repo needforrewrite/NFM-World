@@ -42,4 +42,20 @@ public class InventoryNoticeTests
     [TestMethod]
     public void DuplicateDrops_AnnounceTheirPoints()
         => CollectionAssert.AreEqual(new[] { "Duplicate drop" }, Titles(Inventory(10), Inventory(35)));
+
+    [TestMethod]
+    public void DuplicateDrops_NameTheItem_OnlyWhenItExplainsThePoints()
+    {
+        var item = new CosmeticItem(7, "Item 7", CosmeticKind.Pattern, "Stars", [], false, ItemRarity.Uncommon);
+        InventoryResponse After(int points) => Inventory(points) with { LastDuplicate = new DuplicateDrop(item, 25) };
+
+        var notice = InventoryRewards.Between(Inventory(10), After(35)).Single();
+        Assert.AreEqual("Duplicate drop: Item 7", notice.Title);
+        Assert.AreEqual(item, notice.Item);
+        Assert.IsFalse(notice.IsNew);
+
+        CollectionAssert.AreEqual(new[] { "Duplicate drop" }, Titles(Inventory(10), After(95)));
+        Assert.IsEmpty(Titles(After(35), After(35)));
+        Assert.IsEmpty(Titles(null, After(35)));
+    }
 }

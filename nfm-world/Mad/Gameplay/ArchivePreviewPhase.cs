@@ -309,6 +309,7 @@ public sealed partial class ArchivePreviewPhase : BaseStageRenderingPhase
 #else
             : await Downloader($"assets/{hash}", _request.ArchiveUrl, _cancellation.Token));
 #endif
+            bytes = RadpackCipher.Plain(bytes);
 
 #if !NFMW_PREVIEW
 

@@ -487,7 +487,7 @@ coverage is `CarPhysicsArcadeHookTests` and `RocketArcadeBehaviourTests`.
   The ONLINE list shows each public car's publisher (`CarStatsViewModel.Author`, from the archive
   search result) instead of the collection name; it is remembered while that car is previewed.
 - The garage is four pages (`UiState.Garage.Page`): home menu (`CHANGE CAR` / `CUSTOMIZE CAR` / `INVENTORY`
-  / `SHOP` / `BACK`), the car browser, the paint editor and the inventory. The UI is two floating panels over the live stage, not a
+  / `SHOP` / `BACK`), the car browser, the customizer and the inventory. The UI is two floating panels over the live stage, not a
   full-height column: the menu is anchored at `PanelInset` and sizes to the home rows (height-capped only on the list
   pages, which is what lets those lists scroll), and the stats card is anchored to the **opposite** edge so the car is
   framed in the gap between them. The browser is a two-column card grid (`CardWidth` is (menu content − gap) / 2; keep
@@ -1004,14 +1004,17 @@ ghosts. Every value from a file or the network goes through `CarCosmetics.Normal
 - **Ownership** — `CosmeticEntitlements.Restrict` (`NFMWorld.Library/Cosmetics/`) says what a player may wear.
   `CarCosmeticsStore.Get` returns the restricted cosmetics (the client's `CosmeticInventory`, cached in
   `data/cfg/inventory.json`); `GetSaved` returns the raw choices and is only for editing, so a locked choice is
-  not erased. CUSTOMIZE CAR edits paint colours only; everything else is in the garage's INVENTORY page,
-  which also edits the paint of the slot being finished, because a gradient starts from it.
-- **INVENTORY page** — `UI/Routes/GarageView.Inventory.cs` draws `SectionControls`: tiles first (`GarageControlKind.Tile`),
-  then the option rows (paint slot, colours, previews).
+  not erased. The INVENTORY page only lists what is owned; everything is worn and edited in CUSTOMIZE CAR.
+- **CUSTOMIZE CAR and INVENTORY** — both draw `UiState.Garage.SectionControls`: `MainControlCount` controls in the menu,
+  then the options for the side panel. `ControlCursor` indexes that list; negative values are the paint presets.
+  CUSTOMIZE CAR has a tab per `GarageCustomizeSection`, each a list of slots (`GarageController.AddSlot`): what is worn,
+  its colours as swatches, and the options of the selected slot in the panel. Opening a slot (`_openSlot`) replaces the
+  list with the tiles of that slot's items. Every change rebuilds the list, so find controls by id. Activating an
+  INVENTORY tile opens the slot it is worn in (`CustomizeWith`).
   SHOP (garage home) and ACHIEVEMENTS (main menu EXTRAS, `GarageController.ShowAchievements`) are the same page on a
-  tab outside `UiState.Garage.WearingItems`, without the tab row. `GarageController.AddTiles` makes one tile per
-  option; activating the worn one returns to option 0. Item id 0 is a style everybody has. Owned items without a tile
-  are added dimmed by `AddUnusable`. Pictures: `CarThumbnails.RequestItem` bakes paint and outlines on a sample ball and
+  tab outside `UiState.Garage.ListingItems`, without the tab row. `GarageController.AddTiles` makes one tile per
+  option; activating the worn one returns to option 0. Item id 0 is a style everybody has. Items the
+  car cannot wear have no tile there. Pictures: `CarThumbnails.RequestItem` bakes paint and outlines on a sample ball and
   skins on their car; `CosmeticIcon` draws trails, skids, dust and wrecks, so a new `TrailStyle`/`WastedStyle` needs an
   icon there. Harness views: `garage` (fixture) and `garage-inventory-live` (the real controller).
 - **Admin preview** — the item form (`_CosmeticFields.cshtml`, `cosmetic-form.js`) frames the preview build at
@@ -1028,6 +1031,8 @@ ghosts. Every value from a file or the network goes through `CarCosmetics.Normal
 - **Earned items** — `InventoryItems.Seen` is false until the owner leaves the inventory page (`POST /inventory/seen`);
   a purchase is granted as seen. `GET /inventory` carries `Owned` (how it was obtained, new or not), and the client
   announces the difference from its cached inventory (`InventoryRewards.Between`), so any refresh can announce.
+  `CosmeticInventory.Show` is the popup: its picture is drawn in any phase (`CarThumbnails.RenderNotices`), and
+  CUSTOMIZE needs the current phase to override `BasePhase.CustomizeItem`.
   `CosmeticInventory.CheckAfterRaceAsync` refreshes twice after an online race, because the lobby reports it
   meanwhile. `GET /inventory/achievements` is the tab's progress; `AchievementStats` words the stat keys.
 - **Achievements** — the list is `CosmeticCatalog` (name, stat, threshold, reward item); every one counts a `UserStats`
@@ -1036,12 +1041,12 @@ ghosts. Every value from a file or the network goes through `CarCosmetics.Normal
   known ones as `feat:<name>`. Conditions on a whole race (car, stage, time) are `RaceGoals`, stored as `goal:<key>`;
   word a new one in `AchievementStats.Goals`. Campaign run feats (`CampaignSave.CarsUsed`/`Kills`) are the client's
   own claim, like the completion itself. A gamemode must report a real `RaceDuration`: zero blocks drops and times.
-- **Inventory layout** — the menu holds only the item grid; the highlighted item and every option (`SectionControls`
-  that are not tiles) are in `GarageView.InventoryPanel` beside it. The car moves over by `GarageView.PanelShift`,
+- **Item panel layout** — the menu holds the slots or the item grid; the details and every option (`SectionControls`
+  after `MainControlCount`) are in `GarageView.InventoryPanel` beside it. The car moves over by `GarageView.PanelShift`,
   eased in `GarageCameraControls`, so a panel that changes width needs no camera change.
 - **Inventory clicks** — `GarageController.ClickTile`: one click selects, a double-click wears or takes off, and Enter
-  toggles. Pairs are matched by tile id because tiles are rebuilt between clicks. Finishes are per paint slot, so a
-  tile stays ticked while any slot wears it and names those slots; activating it changes only the edited slot.
+  toggles (in INVENTORY both open CUSTOMIZE CAR). Pairs are matched by tile id because
+  tiles are rebuilt between clicks.
 - **Campaigns** (NFM1/NFM2) are `NFMWorld.Library/data/campaigns/*.txt`, parsed by `Campaigns/CampaignDefinition`
   (same directive format as stages). `CampaignLineup` ports the original `sortcars`: weighted random picks bounded
   by the furthest unlocked stage, with boss and guarantees from the stage raced. Progress is
@@ -1604,6 +1609,12 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   until they reconnect.
 - **Sessions** are opaque tokens stored as `selector.SHA256(secret)`; the plaintext is only in the response and the
   client. A security stamp on the user revokes every session at once.
+- **Encrypted radpacks.** `RadpackCipher` (`RAE`, version byte, sealed radpack; the body is deflated before sealing)
+  is what the archive stores and serves when `Archive__EncryptAssets=true` (off by default). The content hash stays the
+  plain radpack's, so hash a download only after `RadpackCipher.Plain`; `RadpackSerializer.Deserialize` opens sealed
+  input itself. The key is in the guard module (derived from the replay key), so only stable releases and stable server
+  images read them: dev, source and pre-guard builds cannot, and turning the setting on seals existing uploads for good
+  (`AssetEncryptionMigration`). Legacy `.rad` uploads, stock packages, avatars and recordings are not sealed.
 - **Content-addressed storage.** Every upload is stored under its own SHA-256 (`FileStorage`), so a re-upload of the
   same bytes resolves to the same path — never delete a rejected upload without checking no row still references the
   hash.

@@ -94,8 +94,8 @@ public sealed class CosmeticForm
                 break;
             case CosmeticKind.Coat:
 
-                if (value != nameof(PaintCoat.Flake))
-                    return "The only coat item is Flake.";
+                if (!IsName(value, PaintCoat.Standard, PaintCoat.Shiny))
+                    return "The value must be a coat other than Standard or Shiny.";
 
                 break;
             case CosmeticKind.Trail:

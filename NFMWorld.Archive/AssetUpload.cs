@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+﻿using System.Security.Cryptography;
+using System.Text.Json;
 using NFMWorld.Archive.Data;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
@@ -196,9 +197,13 @@ public static class AssetUpload
         var extension = Path.GetExtension(fileName ?? "");
         var path = Path.Combine(storage.Root, relative);
 
-        var error = await ValidateAsync(validator, db, path, extension, kind, ct);
+        var error = await RefuseEncryptedAsync(path, ct)
+                    ?? await ValidateAsync(validator, db, path, extension, kind, ct);
+
         if (error is not null)
             await storage.DeleteIfUnreferencedAsync(relative, db, ct);
+        else
+            await storage.SealAssetAsync(relative, ct);
 
         return new StoredUpload(hash, relative, size, error);
     }
@@ -225,22 +230,47 @@ public static class AssetUpload
         // The format is decided by the bytes, not by the name: a radpack that fails as a radpack
         // must not be retried as text, or a wrong-kind package would be read as a legacy model.
         var radpack = await IsRadpackAsync(path, ct);
-        var error = await ValidateAsync(validator, db, path, radpack ? ".radpack" : ".rad", kind, ct);
+        var error = await RefuseEncryptedAsync(path, ct)
+                    ?? await ValidateAsync(validator, db, path, radpack ? ".radpack" : ".rad", kind, ct);
 
         if (error is not null)
             await storage.DeleteIfUnreferencedAsync(relative, db, ct);
+        else
+            await storage.SealAssetAsync(relative, ct);
 
         return new StoredUpload(hash, relative, size, error);
     }
 
-    /// <summary>Whether the stored file begins with the radpack magic (<c>RAD&lt;type&gt;</c>).</summary>
+    /// <summary>
+    /// An encrypted upload would be filed under the wrong hash. The file is named by its own bytes,
+    /// so a stored asset sealed in place never matches this.
+    /// </summary>
+    private static async Task<string?> RefuseEncryptedAsync(string path, CancellationToken ct)
+    {
+        var head = new byte[3];
+        await using var stream = File.OpenRead(path);
+        var read = await stream.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, ct);
+
+        if (!RadpackCipher.IsEncrypted(head.AsSpan(0, read)))
+            return null;
+
+        stream.Position = 0;
+
+        // Re-uploading the plain bytes of a sealed asset lands on the sealed file.
+        return Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct)) == Path.GetFileName(path)
+            ? "Encrypted packages cannot be uploaded."
+            : null;
+    }
+
+    /// <summary>Whether the stored file begins with the radpack magic (<c>RAD&lt;type&gt;</c>, or sealed).</summary>
     private static async Task<bool> IsRadpackAsync(string path, CancellationToken ct)
     {
         var head = new byte[3];
         await using var stream = File.OpenRead(path);
         var read = await stream.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, ct);
 
-        return read == head.Length && head[0] == 'R' && head[1] == 'A' && head[2] == 'D';
+        // RAE is a plain radpack uploaded again onto its sealed file.
+        return read == head.Length && head[0] == 'R' && head[1] == 'A' && head[2] is (byte)'D' or (byte)'E';
     }
 
     /// <summary>

@@ -549,6 +549,7 @@ public static partial class GameSparker
 
     public static void Render(ICommandBuffer cb, float alpha)
     {
+        CarThumbnails.RenderNotices(cb);
         CurrentPhase.Render(cb, alpha);
     }
 
