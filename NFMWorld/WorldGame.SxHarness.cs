@@ -7,6 +7,7 @@ using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Gameplay;
 using NFMWorld.Graphics;
 using NFMWorld.Reactor;
+using NFMWorld.Reactor.CodeEditing;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI;
 using NFMWorld.UI.Hud;
@@ -92,6 +93,10 @@ public partial class WorldGame
             ),
             "text-input" => new FixturePhase(TextInputFixture),
             "text-area" => new FixturePhase(TextAreaFixture),
+            "code-editor" => new FixturePhase(() => CodeEditorFixture(
+                    config.TryGetProperty("language", out var language) ? language.GetString()! : "stage"
+                )
+            ),
             "replay-browser" => new FixturePhase(ReplayBrowserFixture),
             "replay-browser-local" => ReplayBrowserLocalFixture(),
             "replay-browser-upload-rejected" => ReplayBrowserUploadFixture(),
@@ -236,6 +241,9 @@ public partial class WorldGame
 
         Component Find(string name) => Nodes(ui.ActiveRoot!).Single(node => node.Name == name);
 
+        static bool Flag(JsonElement step, string name)
+            => step.TryGetProperty(name, out var flag) && flag.GetBoolean();
+
         Vector2 Point(JsonElement step)
         {
             if (step.TryGetProperty("target", out var name))
@@ -254,6 +262,7 @@ public partial class WorldGame
             LoadingWork.Update();
             ui.Notifications.Update();
             NFMWorld.Reactor.Sx.Renderer.Flush();
+            ui.ActiveRoot?.Update();
             var cb = game._device.AcquireCommandBuffer();
 
             // Bakes the car pictures; the phase draws nothing else.
@@ -362,8 +371,19 @@ public partial class WorldGame
                                         && button.GetString() == "secondary";
                         var pressed = secondary ? MouseButton.Secondary : MouseButton.Primary;
                         var held = secondary ? MouseButtons.Secondary : MouseButtons.Primary;
-                        ui.HandleMousePressed((int)point.X, (int)point.Y, pressed, held, false, false, false);
-                        ui.HandleMouseReleased((int)point.X, (int)point.Y, pressed, MouseButtons.None, false, false, false);
+                        var clickCtrl = Flag(step, "ctrl");
+                        var clickShift = Flag(step, "shift");
+                        var clickAlt = Flag(step, "alt");
+                        ui.HandleMousePressed((int)point.X, (int)point.Y, pressed, held, clickCtrl, clickShift, clickAlt);
+                        ui.HandleMouseReleased(
+                            (int)point.X,
+                            (int)point.Y,
+                            pressed,
+                            MouseButtons.None,
+                            clickCtrl,
+                            clickShift,
+                            clickAlt
+                        );
 
                         if (step.TryGetProperty("double", out var twice) && twice.GetBoolean())
                         {
@@ -383,8 +403,13 @@ public partial class WorldGame
                     var key = Enum.Parse<Key>(step.GetProperty("value").GetString()!);
                     // Modifiers are how the editing shortcuts are reached; without them the
                     // step can only exercise plain navigation keys.
-                    var ctrl = step.TryGetProperty("ctrl", out var ctrlProp) && ctrlProp.GetBoolean();
-                    var heldKeys = ctrl ? default(Keys) | Key.LControlKey : default(Keys);
+                    var heldKeys = default(Keys);
+                    if (Flag(step, "ctrl"))
+                        heldKeys |= Key.LControlKey;
+                    if (Flag(step, "shift"))
+                        heldKeys |= Key.LShiftKey;
+                    if (Flag(step, "alt"))
+                        heldKeys |= Key.LMenu;
                     if (!NFMWorld.UI.Components.SettingsView.HandleKeyPressed(ui.ActiveRoot, key))
                         ui.HandleKeyPressed(key, heldKeys);
                     ui.HandleKeyReleased(key, heldKeys);
@@ -1982,6 +2007,38 @@ public partial class WorldGame
                     onchange: _ => { }
                 )
             )
+        );
+    }
+
+    /// <summary>The stage or .rad code editor over a shipped file, as the game's editors build it.</summary>
+    private static Node CodeEditorFixture(string language)
+    {
+        var rad = language == "rad";
+        var source = VFS.ReadAllText(rad ? "data/models/nfmm/cars/2000tornados.rad" : "data/stages/nfm2/10_ghosts.txt")
+            .ReplaceLineEndings("\n");
+        GameCodeLanguages.Register(static () => ["nfmm/road", "nfmm/froad", "nfmm/twister", "nfmm/start"]);
+        var catalog = rad ? RadLanguage.Catalog : StageLanguage.Catalog;
+        var editor = CodeEditorSx.CodeEditor(
+            style: () => Sx.Styles(flexGrow: 1, minHeight: 0),
+            text: () => source,
+            language: rad ? RadLanguage.Id : StageLanguage.Id,
+            theme: () => CodeEditorTheme.Nfmw
+        );
+        editor.Name = "Code editor";
+        editor.Analyzer = rope => DirectiveDiagnostics.Analyze(rope, catalog);
+
+        return Sx.View(
+            style: () => Sx.Styles(
+                width: 100.Percent(),
+                height: 100.Percent(),
+                flexDirection: FlexDirection.Column,
+                paddingTop: 16,
+                paddingBottom: 16,
+                paddingLeft: 16,
+                paddingRight: 16,
+                backgroundColor: new Color(12, 18, 30)
+            ),
+            children: editor
         );
     }
 

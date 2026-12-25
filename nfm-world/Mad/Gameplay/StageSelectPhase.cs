@@ -445,7 +445,7 @@ public class StageSelectPhase : StageSelectionPhase
             else if (key == Key.Escape)
                 CloseFreePlaySetup();
             else if (key == Key.Enter
-                     && FocusManager.FocusedNode is not TextInput and not TextArea
+                     && !FocusManager.IsEditingText
                      && (FocusManager.FocusedNode is null
                          || FocusManager.FocusedNode is Component { Name: FreePlaySetupView.StartButtonName }))
                 StartFreePlay();

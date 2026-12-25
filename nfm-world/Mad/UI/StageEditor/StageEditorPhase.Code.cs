@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using NFMWorld.Reactor.CodeEditing;
 using NFMWorldLibrary;
 
 namespace NFMWorld.UI;
@@ -44,6 +45,7 @@ public partial class StageEditorPhase
             if (_editorDisposed || ActiveTab is not { } saved)
                 return;
 
+            _stageCodeArea?.SetMarkers("load", []);
             saved.CodeDraftBaseline = saved.SourceBaseline;
             _codeDocument = saved;
             _stageCode.Value = source;
@@ -52,9 +54,13 @@ public partial class StageEditorPhase
         catch (Exception ex)
         {
             if (!_editorDisposed)
+            {
                 _stageCodeError.Value = ex is StageLoadException parse
                     ? $"Line {parse.LineNumber}: {parse.InnerException?.Message ?? parse.Message}"
                     : ex.Message;
+                if (ex is StageLoadException failed)
+                    MarkLoadError(failed);
+            }
 
             return;
         }
@@ -68,6 +74,26 @@ public partial class StageEditorPhase
 
         if (preview)
             HideStageCode();
+    }
+
+    private void MarkLoadError(StageLoadException error)
+    {
+        if (_stageCodeArea is not { } editor)
+            return;
+
+        var rope = editor.Model.Rope;
+        var row = Math.Clamp(error.LineNumber - 1, 0, rope.LineCount - 1);
+        editor.SetMarkers(
+            "load",
+            [
+                new Marker
+                {
+                    Severity = MarkerSeverity.Error,
+                    Message = error.InnerException?.Message ?? error.Message,
+                    Range = new TextRange(new TextPosition(row, 0), new TextPosition(row, rope.LineLength(row)))
+            }
+            ]
+        );
     }
 
     private void RequestDiscardStageCode()

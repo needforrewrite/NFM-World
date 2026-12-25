@@ -5,8 +5,13 @@ using NFMWorld.ClayDom.Events;
 
 namespace NFMWorld.Reactor;
 
+/// <summary>A node that takes typed text, so hosts must not treat keys as shortcuts.</summary>
+public interface ITextEditingNode;
+
 public static class FocusManager
 {
+    public static bool IsEditingText => FocusedNode is ITextEditingNode;
+
     public static Node? FocusedNode
     {
         get;

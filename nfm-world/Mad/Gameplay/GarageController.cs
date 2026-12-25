@@ -122,7 +122,7 @@ internal sealed partial class GarageController
         // away. A text field really does own the keys; anything else does not, or clicking
         // a slider would kill the garage's navigation.
 
-        if (imguiWantsKeyboard && FocusManager.FocusedNode is TextInput or TextArea)
+        if (imguiWantsKeyboard && FocusManager.IsEditingText)
             return;
 
         switch (UiState.Garage.Page.Value)
@@ -294,7 +294,7 @@ internal sealed partial class GarageController
             return;
         }
 
-        if (FocusManager.FocusedNode is TextInput or TextArea)
+        if (FocusManager.IsEditingText)
         {
             if (key == Key.Escape)
             {
@@ -1321,7 +1321,7 @@ internal sealed partial class GarageController
         => !UiState.Garage.CustomizeTabsFocused.Value
            && SelectedControl()?.Kind
            == GarageControlKind.Channel
-           && FocusManager.FocusedNode is not (TextInput or TextArea);
+           && !FocusManager.IsEditingText;
 
     private void StartColorScrub(int direction, bool shift)
     {

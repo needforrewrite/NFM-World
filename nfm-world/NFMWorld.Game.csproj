@@ -114,6 +114,7 @@
         <ProjectReference Include="..\NFMWorld.Audio.FAudio\NFMWorld.Audio.FAudio.csproj"/>
         <ProjectReference Include="..\NFMWorld.Graphics.OpenGL\NFMWorld.Graphics.OpenGL.csproj"/>
         <ProjectReference Include="..\NFMWorld.Library\NFMWorld.Library.csproj"/>
+        <ProjectReference Include="..\NFMWorld.UI.CodeEditor\NFMWorld.UI.CodeEditor.csproj"/>
         <ProjectReference Include="..\NFMWorld.Multiplayer.Base\NFMWorld.Multiplayer.Base.csproj"/>
         <ProjectReference Include="..\NFMWorld.NativeLibs\NFMWorld.NativeLibs.csproj"/>
         <ProjectReference Include="..\SDL3-CS\SDL3\SDL3.Core.csproj" Aliases="SDL3New"/>

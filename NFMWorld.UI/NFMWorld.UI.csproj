@@ -18,6 +18,10 @@
         <ProjectReference Include="..\NFMWorld.Reactor.ObservableCollections\NFMWorld.Reactor.ObservableCollections.csproj"/>
     </ItemGroup>
 
+    <ItemGroup>
+        <InternalsVisibleTo Include="NFMWorld.UI.CodeEditor"/>
+    </ItemGroup>
+
     <!-- LuaCATS definition file output -->
     <ItemGroup>
         <CompilerVisibleProperty Include="LuaSourceGenerator_LuaCATSOutputDirectory"/>

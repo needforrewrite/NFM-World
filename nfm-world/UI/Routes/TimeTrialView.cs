@@ -60,7 +60,7 @@ public static class TimeTrialView
 
     public static bool HandleKey(TimeTrialState state, Actions actions, Key key)
     {
-        if (FocusManager.FocusedNode is TextInput or TextArea)
+        if (FocusManager.IsEditingText)
         {
             if (key != Key.Escape)
                 return false;

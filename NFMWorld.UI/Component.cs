@@ -1539,6 +1539,7 @@ public abstract partial class Component : Node, IAnimationCallback
     {
         var chain = _scrollDispatchChain ??= [];
         FocusManager.HitTestChain(this, @event.Position, chain);
+        var dispatch = new MouseEventDispatch();
 
         for (var i = chain.Count - 1; i >= 0; i--)
         {
@@ -1557,14 +1558,15 @@ public abstract partial class Component : Node, IAnimationCallback
                 CtrlKey: @event.CtrlKey,
                 MetaKey: @event.MetaKey,
                 ShiftKey: @event.ShiftKey,
-                RelativePosition: @event.Position - node.LayoutPaddingPosition
+                RelativePosition: @event.Position - node.LayoutPaddingPosition,
+                Dispatch: dispatch
             );
             var left = node.ScrollLeft;
             var top = node.ScrollTop;
             node.MouseScrolled?.Invoke(relativeEvent);
             node.OnMouseScrolled(relativeEvent);
 
-            if (node.ScrollLeft != left || node.ScrollTop != top)
+            if (dispatch.Stopped || node.ScrollLeft != left || node.ScrollTop != top)
                 return true;
         }
 

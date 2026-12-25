@@ -347,7 +347,7 @@ public static partial class GameSparker
 
         // Global so the toggle works in menus too; a focused text field owns its keys.
         if (!imguiWantsKeyboard
-            && FocusManager.FocusedNode is not TextInput
+            && !FocusManager.IsEditingText
             && SettingsMenu.KeyBindings.KeyMatches(key, bindings.ToggleMusic, bindings.PadToggleMusic))
             SettingsMenu.ToggleMusicMute();
 
@@ -374,7 +374,7 @@ public static partial class GameSparker
             SettingsMenu.Bindings.ToggleDevConsole,
             SettingsMenu.Bindings.PadToggleDevConsole
         )
-            || FocusManager.FocusedNode is TextInput or TextArea)
+            || FocusManager.IsEditingText)
             return false;
 
         devConsole.Toggle();
@@ -410,7 +410,7 @@ public static partial class GameSparker
         if (UiRenderer?.ArchiveBrowserOpen == true)
         {
             if (key is Key.Up or Key.Down or Key.Left or Key.Right
-                || (FocusManager.FocusedNode is TextInput or TextArea && key is Key.Back or Key.Delete))
+                || (FocusManager.IsEditingText && key is Key.Back or Key.Delete))
                 UiRenderer.HandleKeyPressed(key, keys);
 
             return;
@@ -435,7 +435,7 @@ public static partial class GameSparker
 
         // SDL reports a held key as repeated key events only, so without this a focused
         // editor sees a single Backspace however long it is held.
-        if (FocusManager.FocusedNode is TextInput or TextArea)
+        if (FocusManager.IsEditingText)
             UiRenderer?.HandleKeyPressed(key, keys);
     }
 

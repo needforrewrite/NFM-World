@@ -17,7 +17,7 @@ namespace NFMWorld.Reactor;
 /// newlines; the caret and selection are drawn by an overlay child positioned from that
 /// same layout, so they cannot drift from the glyphs.
 /// </remarks>
-public partial class TextArea : View
+public partial class TextArea : View, ITextEditingNode
 {
     private readonly EditableText _text;
     private readonly TextEditContextMenu _contextMenu;
@@ -35,7 +35,6 @@ public partial class TextArea : View
     // Only scroll to the caret when it actually moved; doing it every layout would fight
     // wheel scrolling while the editor is focused.
     private bool _scrollCaretIntoView = true;
-    private bool _revealCaretWhenUnfocused;
     private bool _wasFocused;
     private List<LineInfo>? _lineCache;
     private float _lineCacheWidth;
@@ -73,38 +72,11 @@ public partial class TextArea : View
     private Func<string>? ResolveGetClipboard => GetClipboardText ?? TextInput.DefaultGetClipboardText;
     private Action<string>? ResolveSetClipboard => SetClipboardText ?? TextInput.DefaultSetClipboardText;
 
-    /// <summary>Raised just before a user edit changes the text. The host can snapshot it.</summary>
-    public Action? EditStarted { get; set; }
-
-    /// <summary>
-    /// When false, the control keeps no undo stack of its own; the host owns the document
-    /// history. Used by the model editor's code view so structural edits share one stack.
-    /// </summary>
-    public bool UseLocalHistory { get; set; } = true;
     public bool ReadOnly { get; set; }
 
     public string Value => _value;
     public int CursorIndex => _cursor;
     public int? SelectionAnchor => _selectionAnchor;
-
-    public void SetCaret(int index, int? anchor, bool revealWhenUnfocused = false)
-    {
-        _cursor = Math.Clamp(index, 0, _value.Length);
-        _selectionAnchor = anchor is { } a ? Math.Clamp(a, 0, _value.Length) : null;
-        _scrollCaretIntoView = true;
-        _revealCaretWhenUnfocused = revealWhenUnfocused;
-        _lastEditWasTyping = false;
-        ResetBlink();
-    }
-
-    public void ApplyEdit(string text)
-    {
-        if (ReadOnly || _value == text)
-            return;
-
-        PushHistory(typing: false);
-        SetValueFromUser(text);
-    }
 
     private TextStyles _textStyles = new()
     {
@@ -198,8 +170,6 @@ public partial class TextArea : View
         if (_value == text)
             return;
 
-        EditStarted?.Invoke();
-
         _value = text;
         _text.TextContent = text;
         _lineCache = null;
@@ -279,7 +249,7 @@ public partial class TextArea : View
 
     private void PushHistory(bool typing)
     {
-        if (_suppressHistory || !UseLocalHistory)
+        if (_suppressHistory)
             return;
 
         var now = Environment.TickCount64;
@@ -686,17 +656,17 @@ public partial class TextArea : View
 
                 break;
             case Key.Z when ctrl && shift:
-                if (!ReadOnly && UseLocalHistory)
+                if (!ReadOnly)
                     Redo();
 
                 break;
             case Key.Z when ctrl:
-                if (!ReadOnly && UseLocalHistory)
+                if (!ReadOnly)
                     Undo();
 
                 break;
             case Key.Y when ctrl:
-                if (!ReadOnly && UseLocalHistory)
+                if (!ReadOnly)
                     Redo();
 
                 break;
@@ -1023,10 +993,9 @@ public partial class TextArea : View
             _scrollCaretIntoView = true;
         _wasFocused = IsFocused;
 
-        if (_scrollCaretIntoView && (IsFocused || _revealCaretWhenUnfocused))
+        if (_scrollCaretIntoView && IsFocused)
         {
             _scrollCaretIntoView = false;
-            _revealCaretWhenUnfocused = false;
             EnsureCaretVisible();
         }
 

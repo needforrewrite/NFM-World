@@ -26,6 +26,7 @@ directory. Remove outdated facts when they become irrelevant.
 | `NFMWorld.Browser.Preview/` | The asset-preview head, deployed at `/preview/`: `NFMWorld.Browser` cut down to WebGPU + one radpack. See its README and **Preview head** under Build / run. |
 | `NFMWorld.Library/` | Backend/game systems: gamemodes, physics (`Mad/`), stages, HUD data, VFS (`TheVFS`), plugin loader/sandbox. AOT-compiled shared library for the native hosts (except `browser-wasm`). |
 | `NFMWorld.Library.Base`, `NFMWorld.Math` | Small shared primitives (logging, arrays, fixed-point helpers). |
+|`NFMWorld.UI.CodeEditor/`|`CodeEditor`, a C# port of gpui-monaco (Monaco-like editing, Monarch highlighting). See **Code editor** under Text fields.|
 | `NFMWorld.UI/` | The UI framework itself: Yoga-backed `Component`/`Node`, `Styles`, Sx (`Sx/`), focus/keyboard/mouse, `NodeDebugger`. |
 | `NFMWorld.DriverInterface/` | `IGraphics`, `IGraphics3D`, keys, `TheGraphics`, `DummyBackend`. The platform-neutral surface the game draws against. |
 | `NFMWorld.Graphics.Abstraction` | Backend-neutral GPU API (`IGraphicsDevice`, `ICommandBuffer`, pipelines, buffers). |
@@ -212,6 +213,16 @@ does.
 |Menu is viewport-anchored|`TextArea` is a scroll container, and an absolutely positioned child of one both slides with the content and adds its height to the scroll extent. The menu sets `Component.IgnoresScrollOffset`, which makes paint use the unscrolled origin and drops it from `UpdateScrollExtent`. **The off-screen cull in `PaintChildren` must use that same origin** — testing against the scrolled one culls the popup as soon as the container scrolls, and every layout assertion still passes while nothing paints (`IgnoresScrollOffset_PopupStaysPaintedAfterScrolling` covers it)|
 |Menu enabled state|is recomputed every frame while open (`GameTick`), so it tracks typing and selection. A disabled row still swallows the press|
 |Right-click keeps the selection|the caret only moves when nothing is selected, so Cut/Copy act on what the user had, and Paste lands at the click point otherwise|
+
+### Code editor
+
+Stage code and model `.rad` code use `CodeEditor` (`NFMWorld.UI.CodeEditor/`, namespace
+`NFMWorld.Reactor.CodeEditing`); `TextArea` stays for plain multiline fields. It is its own assembly because
+`PluginTypes.linker.xml` roots all of `NFMWorld.UI`; don't move it there. The directive grammars, completion,
+hover, signature help and diagnostics are in `nfm-world/UI/CodeEditing/`, which must not depend on the rest of the
+game (the test project links it). Hosts call `ConsumeHandledKey` before acting on Escape, because a phase sees every
+key after the UI does. A new stage or `.rad` directive needs a `DirectiveCatalog` entry, or the editor flags it as
+unknown.
 
 ### Emoji in chat (Twemoji)
 
@@ -2362,8 +2373,9 @@ Added with the archive/content work; read this before touching content loading, 
   stages with their real `name(...)` labels), `stage-select-compact` (the compact selector in a plain
   dialog), `stage-select-preview` (the live preview overlay with a `desc()` briefing floating over it), `text-input` (a dialog with one `TextInput`, for the editing shortcuts and its right-click
   menu — the harness installs an in-memory clipboard, since it never runs `WorldGame.Initialize`),
-  `text-area` (a code editor holding more lines than it shows, for the multiline editor's menu and
-  its scroll behaviour),
+  `text-area` (a `TextArea` holding more lines than it shows, for its menu and scroll behaviour),
+  `code-editor` with `"language": "stage"|"rad"` (the `CodeEditor` over a shipped file;
+  `code-editor-stage.json`/`code-editor-rad.json`; `key` and `click` steps take `ctrl`, `shift`, `alt`),
   `lobby-room` (the room's players rail, games table and room chat), `lobby-match` (a created game's
   slot grid, status and match chat), `lobby-match-live` (live order in the status panel plus the Stage
   hover preview/rules popovers), `lobby-match-finished` (final placings and the close countdown), and

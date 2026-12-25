@@ -1,0 +1,156 @@
+{
+  "width": 1100,
+  "height": 640,
+  "scale": 1,
+  "output": "../../.git/sx-code-editor-captures/stage",
+  "view": "code-editor",
+  "language": "stage",
+  "steps": [
+    {
+      "action": "frames",
+      "value": 30,
+      "capture": "01-first"
+    },
+    {
+      "action": "click",
+      "x": 200,
+      "y": 160
+    },
+    {
+      "action": "key",
+      "value": "End"
+    },
+    {
+      "action": "key",
+      "value": "Down",
+      "ctrl": true,
+      "alt": true
+    },
+    {
+      "action": "text",
+      "value": " //x",
+      "capture": "02-two-cursors"
+    },
+    {
+      "action": "key",
+      "value": "Escape"
+    },
+    {
+      "action": "key",
+      "value": "F",
+      "ctrl": true
+    },
+    {
+      "action": "text",
+      "value": "set",
+      "capture": "03-find"
+    },
+    {
+      "action": "key",
+      "value": "Escape"
+    },
+    {
+      "action": "key",
+      "value": "Home",
+      "ctrl": true
+    },
+    {
+      "action": "key",
+      "value": "Return"
+    },
+    {
+      "action": "key",
+      "value": "Up"
+    },
+    {
+      "action": "text",
+      "value": "se",
+      "capture": "04-suggest"
+    },
+    {
+      "action": "key",
+      "value": "Escape"
+    },
+    {
+      "action": "key",
+      "value": "Home"
+    },
+    {
+      "action": "key",
+      "value": "Delete",
+      "ctrl": true
+    },
+    {
+      "action": "text",
+      "value": "fooo(1)"
+    },
+    {
+      "action": "key",
+      "value": "Return"
+    },
+    {
+      "action": "text",
+      "value": "fog(1,2,3)"
+    },
+    {
+      "action": "frames",
+      "value": 30,
+      "capture": "05-squiggle"
+    },
+    {
+      "action": "key",
+      "value": "F8",
+      "capture": "06-marker-zone"
+    },
+    {
+      "action": "key",
+      "value": "Escape"
+    },
+    {
+      "action": "key",
+      "value": "Home"
+    },
+    {
+      "action": "key",
+      "value": "Right"
+    },
+    {
+      "action": "key",
+      "value": "K",
+      "ctrl": true
+    },
+    {
+      "action": "key",
+      "value": "I",
+      "ctrl": true
+    },
+    {
+      "action": "key",
+      "value": "Down"
+    },
+    {
+      "action": "key",
+      "value": "Home"
+    },
+    {
+      "action": "key",
+      "value": "Right"
+    },
+    {
+      "action": "frames",
+      "value": 10,
+      "capture": "07-hover"
+    },
+    {
+      "action": "key",
+      "value": "Escape"
+    },
+    {
+      "action": "scroll",
+      "x": 500,
+      "y": 400,
+      "delta": -1200,
+      "capture": "08-scrolled"
+    }
+  ]
+}

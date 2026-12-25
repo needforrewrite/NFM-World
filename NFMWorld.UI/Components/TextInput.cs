@@ -19,7 +19,7 @@ namespace NFMWorld.Reactor;
 public readonly record struct InlineImageSegment(string Text, IImage? Image, Vector2 Size);
 
 [PluginVisible]
-public partial class TextInput : Component
+public partial class TextInput : Component, ITextEditingNode
 {
     // ── Internal children ──────────────────────────────────────────
 

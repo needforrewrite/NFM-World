@@ -3,6 +3,7 @@ using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Platform.SDL3;
 using NFMWorld.Reactor;
+using NFMWorld.Reactor.CodeEditing;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI.Components;
 using NFMWorld.Accounts;
@@ -106,9 +107,10 @@ public sealed class ModelEditorView
     private bool _historySuspended;
     private bool _lastHistoryCoalesced;
     private long _lastHistoryAt;
-    private TextArea? _codeEditor;
+    private CodeEditor? _codeEditor;
+    private CodeEditor? _polygonEditor;
 
-    private sealed record TextSnapshot(string Text, int Caret, int? Anchor);
+    private sealed record TextSnapshot(string Text, IReadOnlyList<Selection> Selections);
 
     private const int MaxHistoryEntries = 200;
     private const long HistoryCoalesceMs = 700;
@@ -302,20 +304,14 @@ public sealed class ModelEditorView
         var text = _phase.ActiveTab?.TextContent ?? "";
         var editor = LiveCodeEditor();
 
-        return new TextSnapshot(text, editor?.CursorIndex ?? 0, editor?.SelectionAnchor);
+        return new TextSnapshot(text, editor?.Selections.ToArray() ?? []);
     }
 
     private void ScrollCodeToStart()
-    {
-        if (LiveCodeEditor() is not { } editor)
-            return;
-
-        editor.ScrollTop = 0;
-        editor.ScrollLeft = 0;
-    }
+        => LiveCodeEditor()?.SetSelections([new Selection(default, default)], reveal: true);
 
     /// <summary>The code editor only exists while its panel is mounted.</summary>
-    private TextArea? LiveCodeEditor()
+    private CodeEditor? LiveCodeEditor()
     {
         var tab = _phase.ActiveTab;
 
@@ -356,8 +352,9 @@ public sealed class ModelEditorView
 
             if (LiveCodeEditor() is { } editor)
             {
-                editor.SetTextExternal(entry.Text);
-                editor.SetCaret(entry.Caret, entry.Anchor);
+                editor.SetTextExternal(entry.Text, preserveScroll: true);
+                if (entry.Selections.Count > 0)
+                    editor.SetSelections(entry.Selections);
             }
 
             if (_phase.ReloadActiveTabFromText() is { } error)
@@ -411,6 +408,11 @@ public sealed class ModelEditorView
     /// <summary>Escape: close the topmost dialog, else report false so the phase can exit.</summary>
     public bool HandleEscape()
     {
+        if (_codeEditor?.ConsumeHandledKey(Key.Escape) == true
+            || _polygonEditor?.ConsumeHandledKey(Key.Escape)
+            == true)
+            return true;
+
         if (_error.Value is not null)
         {
             _error.Value = null;
@@ -838,7 +840,7 @@ public sealed class ModelEditorView
                         paddingRight: 8,
                         paddingBottom: 8
                     ),
-                    children: CreateTextArea(
+                    children: CreateCodeEditor(
                         () => Sx.Styles(flexGrow: 1, minHeight: 0),
                         () =>
                         {
@@ -861,34 +863,33 @@ public sealed class ModelEditorView
         )
     );
 
-    private TextArea CreateTextArea(
+    private CodeEditor CreateCodeEditor(
         Func<Styles> style,
         Func<string?> text,
         Action<string> onchange,
         bool localHistory = true
     )
     {
-        var area = Sx.TextArea(
+        GameCodeLanguages.Register();
+        var editor = CodeEditorSx.CodeEditor(
             style: style,
-            // RobotoMono's baked fields render inverted through this text pipeline (light
-            // glyph boxes with dark counters), so the editor uses the readable UI font.
-            textStyle: () => Sx.TextStyles(
-                fontFamily: FontFamily.NotoSans,
-                fontSize: 12,
-                foregroundColor: new Color(220, 232, 255)
-            ),
             text: text,
-            onchange: onchange
+            onchange: onchange,
+            language: RadLanguage.Id,
+            theme: () => CodeEditorTheme.Nfmw
         );
-        area.UseLocalHistory = localHistory;
+        editor.Analyzer = rope => DirectiveDiagnostics.Analyze(rope, RadLanguage.Catalog);
+        editor.UseLocalHistory = localHistory;
 
-        if (!localHistory)
+        if (localHistory)
+            _polygonEditor = editor;
+        else
         {
-            _codeEditor = area;
-            area.EditStarted = () => PushHistory(coalesce: true);
+            _codeEditor = editor;
+            editor.EditStarted = () => PushHistory(coalesce: true);
         }
 
-        return area;
+        return editor;
     }
 
     private static View CodeAction(string label, Action action)
@@ -3964,7 +3965,7 @@ public sealed class ModelEditorView
                         paddingLeft: 8,
                         paddingRight: 8
                     ),
-                    children: CreateTextArea(
+                    children: CreateCodeEditor(
                         () => Sx.Styles(flexGrow: 1, minHeight: 0),
                         () =>
                         {

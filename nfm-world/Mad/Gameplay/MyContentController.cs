@@ -53,7 +53,7 @@ internal sealed class MyContentController : IDisposable
             return;
         }
 
-        if (FocusManager.FocusedNode is TextInput or TextArea)
+        if (FocusManager.IsEditingText)
             return;
 
         switch (key)

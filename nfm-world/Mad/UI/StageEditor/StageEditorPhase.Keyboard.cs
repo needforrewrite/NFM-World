@@ -50,15 +50,9 @@ public partial class StageEditorPhase
         {
             if (key == Key.Escape)
             {
-                if (_stageCodeSearch is { IsOpen: true } search)
-                    search.Close();
-                else
+                if (_stageCodeArea?.ConsumeHandledKey(Key.Escape) != true)
                     HideStageCode();
             }
-            else if (keys.ControlKey && key is Key.F or Key.H)
-                _stageCodeSearch?.Open(replace: key == Key.H);
-            else if (key == Key.F3 && _stageCodeSearch is { IsOpen: true } activeSearch)
-                activeSearch.Find(backwards: keys.ShiftKey);
             else if (key == Key.S && keys.ControlKey)
                 SaveStageCode(preview: false);
 

@@ -6,6 +6,7 @@ using NFMWorld.ClayDom.Events;
 using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
+using NFMWorld.Reactor.CodeEditing;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI.Components;
 using NFMWorldLibrary;
@@ -68,8 +69,7 @@ public partial class StageEditorPhase
     private readonly Signal<bool> _openStageInNewTab = new(true);
     private readonly Signal<IReadOnlyList<string>> _availableStages = new([]);
     private StageEditorTab? _codeDocument;
-    private TextArea? _stageCodeArea;
-    private StageCodeSearch? _stageCodeSearch;
+    private CodeEditor? _stageCodeArea;
 
     // Hierarchy drag/context state. Rows are rebuilt from _uiRevision, so plain fields are enough.
     private readonly List<int> _hierDragPieceIds = [];
@@ -2846,12 +2846,9 @@ public partial class StageEditorPhase
             return;
 
         FocusManager.ClearFocus();
-        if (_stageCodeArea is { } area)
-            area.SetTextExternal("");
         _stageCode.Value = null;
         _codeDocument = null;
         _stageCodeArea = null;
-        _stageCodeSearch = null;
         Touch();
     }
 
@@ -2860,25 +2857,24 @@ public partial class StageEditorPhase
         () => DialogPanel(
             () =>
             {
-                var editor = _stageCodeArea = Sx.TextArea(
+                GameCodeLanguages.Register(() => _availableParts.Select(part => part.FileName));
+                var editor = _stageCodeArea = CodeEditorSx.CodeEditor(
                     style: () => Sx.Styles(flexGrow: 1, height: 0, minHeight: 0),
-                    textStyle: () => Sx.TextStyles(
-                        fontFamily: FontFamily.NotoSans,
-                        fontSize: 12,
-                        foregroundColor: EditorPalette.TextBlue
-                    ),
                     text: () => _stageCode.Value,
-                    onchange: text =>
-                    {
-                        if (_codeDocument is not { } tab)
-                            return;
-                        tab.CodeDraft = text;
-                        _stageCode.Value = text;
-                        _stageCodeError.Value = null;
-                    }
+                    language: StageLanguage.Id,
+                    theme: () => CodeEditorTheme.Nfmw
                 );
+                editor.Analyzer = rope => DirectiveDiagnostics.Analyze(rope, StageLanguage.Catalog);
+                editor.TextChanged = text =>
+            {
+                if (_codeDocument is not { } tab)
+                    return;
+                tab.CodeDraft = text;
+                _stageCode.Value = text;
+                _stageCodeError.Value = null;
+                editor.SetMarkers("load", []);
+            };
                 editor.ReadOnly = _savingStageCode.Value;
-                var search = _stageCodeSearch = new StageCodeSearch(editor, () => _stageCode.Value);
 
                 return [
                     Sx.View(
@@ -2895,8 +2891,8 @@ public partial class StageEditorPhase
                                 text: () => "STAGE CODE",
                                 layout: () => Sx.Styles(flexGrow: 1)
                             ),
-                            ActionButton("FIND", () => search.Open(replace: false)),
-                            ActionButton("FIND & REPLACE", () => search.Open(replace: true)),
+                            ActionButton("FIND", () => editor.ExecuteCommand(EditorCommand.StartFind)),
+                            ActionButton("FIND & REPLACE", () => editor.ExecuteCommand(EditorCommand.StartFindReplace)),
                             Sx.Text(
                                 style: () => Sx.TextStyles(fontSize: 11, foregroundColor: new Color(255, 200, 100)),
                                 text: () =>
@@ -2925,7 +2921,6 @@ public partial class StageEditorPhase
                             ActionButton("HIDE", HideStageCode)
                         ]
                     ),
-                    search.Build(),
                     Sx.Show(
                         () => _stageCodeError.Value is not null,
                         () => Sx.Text(

@@ -133,5 +133,10 @@ public readonly partial record struct MouseWheelEvent(
     [property: PluginVisible] bool CtrlKey,
     [property: PluginVisible] bool MetaKey,
     [property: PluginVisible] bool ShiftKey,
-    [property: PluginVisible] Vector2 RelativePosition
-);
+    [property: PluginVisible] Vector2 RelativePosition,
+    [property: PluginVisible] MouseEventDispatch? Dispatch = null
+)
+{
+    /// <summary>Stops this event bubbling to ancestor nodes, scrolled or not.</summary>
+    public void StopPropagation() => Dispatch?.StopPropagation();
+}

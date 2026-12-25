@@ -119,7 +119,7 @@ public static class StageSelectView
 
     public static bool HandleKey(StageSelectState state, Actions actions, Key key)
     {
-        if (FocusManager.FocusedNode is TextInput or TextArea)
+        if (FocusManager.IsEditingText)
         {
             if (key == Key.Escape)
             {
@@ -252,7 +252,7 @@ public static class StageSelectView
 
     public static bool HandlePreviewKey(StageSelectState state, Actions actions, Key key)
     {
-        if (FocusManager.FocusedNode is TextInput or TextArea)
+        if (FocusManager.IsEditingText)
             return HandleKey(state, actions, key);
 
         if (HandlePreviewNavigation(state, actions, key))

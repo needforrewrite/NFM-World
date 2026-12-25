@@ -43,7 +43,7 @@ public partial class RacePhase
                 SettingsMenu.Bindings.OpenChat,
                 SettingsMenu.Bindings.PadOpenChat
             )
-            || FocusManager.FocusedNode is TextInput or TextArea)
+            || FocusManager.IsEditingText)
             return false;
         _input.Reset(ClientCar?.Control);
         _chat.Open.Value = true;

@@ -112,7 +112,7 @@ internal sealed class MenuStagePicker : IDisposable
 
     public bool HandleKey(Key key)
     {
-        if (FocusManager.FocusedNode is not (TextInput or TextArea))
+        if (!FocusManager.IsEditingText)
         {
             if (key == Key.PageUp)
             {

@@ -1803,7 +1803,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
 
             _voiceService.Processor.PushToTalkHeld = !IsPaused
                                                      && !_chat.Open.Value
-                                                     && FocusManager.FocusedNode is not TextInput and not TextArea
+                                                     && !FocusManager.IsEditingText
                                                      && _input.PushToTalkHeld;
             _voiceService.Pump();
         }

@@ -128,6 +128,7 @@
   <Project Path="TightPack/src/TightPack.Generator/TightPack.Generator.csproj" />
   <Project Path="TightPack/tests/TightPack.Tests/TightPack.Tests.csproj" />
   <Project Path="NFMWorld.UI/NFMWorld.UI.csproj" />
+  <Project Path="NFMWorld.UI.CodeEditor/NFMWorld.UI.CodeEditor.csproj" />
   <Project Path="NFMWorld/NFMWorld.csproj" />
   <Project Path="SDL3-CS/SDL3/SDL3.Core.csproj" />
   <Project Path="SoundTouch.Net.NAudioSupport/SoundTouch.Net.NAudioSupport.csproj" />
