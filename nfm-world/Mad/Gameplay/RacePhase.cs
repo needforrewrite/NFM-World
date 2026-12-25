@@ -981,6 +981,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     {
         if (_host is not LocalRaceHost localHost)
             return;
+        CurrentStage!.Backend.ResetDestruction();
         localHost.Restart();
         _kills.Reset();
         RaceResults = null;
