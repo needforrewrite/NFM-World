@@ -276,7 +276,9 @@ internal static class Program
             // The outline is the letter grown by its width, so it is drawn off alpha, the true
             // distance. The median is only exact near the edge: further out it follows each edge's
             // line past the end of the edge, and reads near a letter that is not there - at every
-            // corner, and elsewhere. Neither shows in plain text, which only reads the zero crossing.
+            // corner, and elsewhere. In a narrow gap that reads as a faint false edge in plain
+            // text, so the bake copies the true distance into all three channels far from the
+            // outline and both readings have to agree here.
             //
             // The counter's 1px outline at 16px inks everything the field puts within the band plus
             // its fade of the edge. The bound below is a generous 1.75px, which is 5.25 texels at 48
@@ -315,8 +317,8 @@ internal static class Program
             }
 
             Check(
-                measured > 0 && badAlpha == 0,
-                $"alpha reads no texel beyond the outline as inside it ({badAlpha} of {measured}; the median reads {badMedian})"
+                measured > 0 && badAlpha == 0 && badMedian == 0,
+                $"no texel beyond the outline reads as inside it (alpha {badAlpha}, median {badMedian} of {measured})"
             );
         }
 
