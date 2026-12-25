@@ -38,12 +38,12 @@ public class StageSourceMergeTests
         Assert.IsFalse(Load(StageSourceMerge.Apply(merged, enabled, baseline)).SpeedColors);
 
         var buffer = new ArrayBufferWriter<byte>();
-        RadpackSerializer.Serialize(new RadpackTrack
+        RadpackSerializer.Serialize(new RadpackStage
         {
             Metadata = new RadpackMetadata { Name = "test", CreationDate = default, Type = RadpackType.Track },
             Stage = stage
         }, buffer);
-        var packed = ((RadpackTrack)RadpackSerializer.Deserialize(buffer.WrittenSpan)).Stage;
+        var packed = ((RadpackStage)RadpackSerializer.Deserialize(buffer.WrittenSpan)).Stage;
         Assert.IsTrue(packed.SpeedColors);
         Assert.IsTrue(Load(StageCode.Reconstruct(packed).Text).SpeedColors);
     }
@@ -65,12 +65,12 @@ public class StageSourceMergeTests
             (_, _) => mesh
         );
         var buffer = new ArrayBufferWriter<byte>();
-        RadpackSerializer.Serialize(new RadpackTrack
+        RadpackSerializer.Serialize(new RadpackStage
         {
             Metadata = new RadpackMetadata { Name = "test", CreationDate = default, Type = RadpackType.Track },
             Stage = stage
         }, buffer);
-        var packed = ((RadpackTrack)RadpackSerializer.Deserialize(buffer.WrittenSpan)).Stage;
+        var packed = ((RadpackStage)RadpackSerializer.Deserialize(buffer.WrittenSpan)).Stage;
         var faces = packed.pieces[0].Object.Polys;
         Assert.AreEqual(faces[1].Color, faces[0].Color);
         Assert.AreEqual(PolyType.PaintedFlat, faces[0].PolyType);
