@@ -74,6 +74,8 @@ struct VertexShaderInput
 	float DecalOffset : TEXCOORD0;
 	float2 Shiny : TEXCOORD1; // x: strength, y: brightness
 	float Slot : TEXCOORD2;   // paint slot, -1 if unpainted
+	float4 ShadeEdge0 : TEXCOORD9;  // see PolygonShade
+	float4 ShadeEdge1 : TEXCOORD10;
 };
 
 struct VertexShaderOutput
@@ -160,7 +162,10 @@ VertexShaderOutput MainVS(
     output.NormalWorld = normalize(mul(float4(input.Normal, 0), world).xyz);
     float3 centroidWorld = mul(float4(input.Centroid, 1), world).xyz;
     output.Lit = (!StageSpeedColors && !IsFullbright && !isFullbright) ? 1.0f : 0.0f;
-    output.Diffuse = ComputePolygonDiffuse(centroidWorld, output.NormalWorld, LightDirection, CameraPosition);
+    float shadowable;
+    output.Diffuse = PolygonShade(input.ShadeEdge0, input.ShadeEdge1, world, centroidWorld, output.NormalWorld,
+        LightDirection, CameraPosition, EnvironmentLight, shadowable);
+    output.GetsShadowed *= shadowable;
     output.Shiny = input.Shiny;
 
     if (StageSpeedColors)
@@ -403,9 +408,9 @@ float4 MainPS(VertexShaderOutput input) : SV_TARGET
         if (pattern == 12.0)
             diff = floor(diff * 2.0 + 0.5) * 0.5;
 
-        // Apply the combined diffuse exactly once, then snap.
-        ApplyDiffuseFactor(color, diff, EnvironmentLight);
+        // Snap clamps, so it has to come before the shade as it did in the original.
         VS_Snap(color, SnapColor);
+        ApplyDiffuseFactor(color, diff, EnvironmentLight);
     }
 
     if (coat == 2.0 || glitter > 0.0 || pattern == 11.0 || pattern == 12.0)

@@ -209,7 +209,7 @@ public sealed partial class ArchivePreviewPhase
                     null,
                     0,
                     [new (-half, y, -half), new (half, y, -half), new (half, y, half), new (-half, y, half)]
-                )
+                ) { Shade = PolyShade.Plain }
             ],
             false,
             "previewFloor"

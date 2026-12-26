@@ -167,7 +167,7 @@ public static class GlassShatter
                         Triangles: null,
                         Centroid: (p0 + p1 + tip) / 3f,
                         Normal: source.Normal
-                    )
+                    ) { Shade = source.Shade, ShadeEdges = PolyShading.Edges(source.Points) }
                 );
             }
         }

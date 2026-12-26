@@ -331,6 +331,11 @@ public sealed partial class Rad3d(
                 return false;
             if (!x.Polys.SequenceEqual(y.Polys))
                 return false;
+
+            for (var i = 0; i < x.Polys.Length; i++)
+                if (x.Polys[i].Shade != y.Polys[i].Shade)
+                    return false;
+
             if (x.CastsShadow != y.CastsShadow)
                 return false;
 

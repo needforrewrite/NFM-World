@@ -1131,7 +1131,7 @@ internal static unsafe class Program
         StrideInBytes: PositionColorStride
     );
 
-    private const int PolyStride = 56;
+    private const int PolyStride = 88;
 
     private static VertexLayoutDesc PolyLayout => new(
         Attributes:
@@ -1143,6 +1143,8 @@ internal static unsafe class Program
             new VertexAttributeDesc("TEXCOORD", 0, 40, VertexAttributeFormat.Float1),
             new VertexAttributeDesc("TEXCOORD", 1, 44, VertexAttributeFormat.Float2),
             new VertexAttributeDesc("TEXCOORD", 2, 52, VertexAttributeFormat.Float1),
+            new VertexAttributeDesc("TEXCOORD", 9, 56, VertexAttributeFormat.Float4),
+            new VertexAttributeDesc("TEXCOORD", 10, 72, VertexAttributeFormat.Float4),
         ],
         StrideInBytes: PolyStride
     );

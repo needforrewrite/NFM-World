@@ -91,7 +91,9 @@ public partial class RadParser
     }
 
     private bool _stonecold;
+    private bool _newstone;
     private bool _noOutline;
+    private PolyShade _stoneShade;
     private fix64 idiv = (fix64)1f, iwid = (fix64)1f, scaleX = (fix64)1f, scaleY = (fix64)1f, scaleZ = (fix64)1f;
 
     private Dictionary<Color3, int> _colors = new();
@@ -336,7 +338,10 @@ public partial class RadParser
         }
 
         if (line.StartsWith("stonecold") || line.StartsWith("newstone"))
+        {
             _stonecold = true;
+            _newstone |= line.StartsWith("newstone");
+        }
         else if (line.StartsWith("road"))
             _road = true;
         else if (line.StartsWith("notroad"))
@@ -697,11 +702,27 @@ public partial class RadParser
             _hasPolyColor = false;
             _inPoly = true;
             _noOutline = false;
+            _stoneShade = PolyShade.Stone;
             _phyAddonsWheelId = null;
         }
 
         if (_inPoly)
         {
+            if (line.StartsWith("gr("))
+                _stoneShade = line switch
+                {
+                    _ when line.StartsWith("gr(-4)") => PolyShade.Gr4,
+                    _ when line.StartsWith("gr(-5)") => PolyShade.Gr5,
+                    _ when line.StartsWith("gr(-6)") => PolyShade.Gr6,
+                    _ when line.StartsWith("gr(-7)") => PolyShade.StoneTwoSided,
+                    _ when line.StartsWith("gr(-8)") => PolyShade.Marking,
+                    _ when line.StartsWith("gr(-9)") => PolyShade.Gr9,
+                    _ when line.StartsWith("gr(-11)") => PolyShade.Gr11,
+                    _ when line.StartsWith("gr(-14)") => PolyShade.Marking,
+                    _ when line.StartsWith("gr(-15)") => PolyShade.Marking,
+                    _ => _stoneShade
+                };
+
             if (line.StartsWith("c(g)")) // SRC extension
             {
                 _hasPolyColor = true;
@@ -834,7 +855,10 @@ public partial class RadParser
                     };
                 }
 
-                _currentPoly = _currentPoly.WithPoints(_points.ToArray(), _tris.Count > 0 ? _tris.ToImmutableArray() : null);
+                _currentPoly = _currentPoly.WithPoints(_points.ToArray(), _tris.Count > 0 ? _tris.ToImmutableArray() : null) with
+                {
+                    Shade = _stonecold && !_newstone && !_noOutline ? _stoneShade : PolyShade.Plain
+                };
                 _points.Clear();
                 _tris.Clear();
 
