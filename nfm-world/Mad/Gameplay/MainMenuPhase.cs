@@ -10,6 +10,7 @@ using NFMWorld.UI.ViewModels;
 using NFMWorldLibrary.Campaigns;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
@@ -92,6 +93,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
 
         // Subscribe to account changes via the CLR event directly
         GameSparker.AccountManager.ActiveAccountChanged += OnActiveAccountChanged;
+        CosmeticInventory.Changed += OnInventoryChanged;
     }
 
     /// <summary>The menu's items, wired straight to this phase's handlers.</summary>
@@ -227,9 +229,35 @@ public class MainMenuPhase : BaseStageRenderingPhase
         if (car is not { } chosen)
             return;
         CarsInRace.Clear();
-        _menuCar = new BackendCar(chosen, 0, 0, 0, true);
+        _menuCar = new BackendCar(chosen, 0, 0, 0, true)
+        {
+            Cosmetics = CarCosmeticsStore.Get(chosen.FileName)
+        };
         CarsInRace.Add(_menuCar);
         PlaceMenuCar();
+        _ = PrepareMenuWheelsAsync(_menuCar);
+    }
+
+    private async Task PrepareMenuWheelsAsync(BackendCar car)
+    {
+        if (car.Cosmetics.WheelAsset is not { } asset || ContentCache.IsPrepared(asset))
+            return;
+
+        await WheelPrefetch.PrepareAsync([car.Cosmetics]);
+        await LoadingWork.NextFrame;
+
+        // An open garage prepares the wheels of the car it shows.
+        if (_menuCar != car || _garage is not null || !ContentCache.IsPrepared(asset))
+            return;
+
+        CarPaint.Apply(car.Rad, car.Rad.FileName);
+        CurrentStage?.GetCarVisual(car).RebuildWheels();
+    }
+
+    private void OnInventoryChanged()
+    {
+        if (_menuVisible && _garage is null && ReferenceEquals(GameSparker.CurrentPhase, this))
+            SetupMenuCar();
     }
 
     /// <summary>
@@ -306,6 +334,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
             StopAttractDrive();
             _account.Close();
             GameSparker.AccountManager.ActiveAccountChanged -= OnActiveAccountChanged;
+            CosmeticInventory.Changed -= OnInventoryChanged;
             (_logo as IDisposable)?.Dispose();
         }
 
