@@ -72,6 +72,8 @@ struct VertexShaderInput
 	float4 Color : COLOR0;
 	float3 Centroid : POSITION2;
 	float DecalOffset : TEXCOORD1;
+	float4 ShadeEdge0 : TEXCOORD9;  // see PolygonShade
+	float4 ShadeEdge1 : TEXCOORD10;
 };
 
 struct VertexShaderOutput
@@ -257,7 +259,10 @@ VertexShaderOutput MainVS(
     // the shadow map fold into one darkening pass.
     output.NormalWorld = normalize(mul(float4(input.Normal, 0), world).xyz);
     output.Lit = (!speedRoad && !IsFullbright && !isFullbright && !glow) ? 1.0f : 0.0f;
-    output.Diffuse = ComputePolygonDiffuse(worldCentroid, output.NormalWorld, LightDirection, CameraPosition);
+    float shadowable;
+    output.Diffuse = PolygonShade(input.ShadeEdge0, input.ShadeEdge1, world, worldCentroid, output.NormalWorld,
+        LightDirection, CameraPosition, EnvironmentLight, shadowable);
+    output.GetsShadowed *= shadowable;
 
     // Ship the UNLIT color; diffuse application + snap + fog happen in PS.
     output.Color = float4(color, min(alphaOverride, Alpha));
@@ -321,9 +326,9 @@ float4 MainPS(VertexShaderOutput input) : SV_TARGET
             diff = 0.0;
         }
 
-        // Apply the combined diffuse exactly once, then snap.
-        ApplyDiffuseFactor(color, diff, EnvironmentLight);
+        // Same order as Poly.fx.
         VS_Snap(color, SnapColor);
+        ApplyDiffuseFactor(color, diff, EnvironmentLight);
     }
 
     // Charged line blink overrides the color (matches original ordering).

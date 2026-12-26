@@ -67,6 +67,9 @@ public class LineMesh : IInstancedRenderElement, IDisposable
             }
 
             LineMeshHelpers.CreateLineMesh(p0, p1, data.Count, normal, centroid, color, 0.0f, in verts, in inds);
+            var (shadeEdge0, shadeEdge1) = PolyShading.Encode(poly);
+            foreach (ref var vert in verts)
+                vert = vert with { ShadeEdge0 = shadeEdge0, ShadeEdge1 = shadeEdge1 };
             indices.AddRange(inds);
             data.AddRange(verts);
         }
@@ -284,15 +287,18 @@ public class LineMesh : IInstancedRenderElement, IDisposable
         Vector3 Normal,
         Vector3 Centroid,
         Color Color,
-        float DecalOffset
+        float DecalOffset,
+        Vector4 ShadeEdge0 = default,
+        Vector4 ShadeEdge1 = default
     )
     {
-        public const int Stride = 60;
+        public const int Stride = 92;
 
         /// <summary>
-        /// Same field layout as this struct's own memory layout (<see cref="Stride"/> = 60 bytes:
+        /// Same field layout as this struct's own memory layout (<see cref="Stride"/> = 92 bytes:
         /// PositionA/B float3 pairs, Side float1, Normal float3, Centroid float3, Color as a packed
-        /// normalized byte4 (A stores road shading), then DecalOffset float1), expressed against
+        /// normalized byte4 (A stores road shading), DecalOffset float1, then the
+        /// <see cref="PolyShading.Encode"/> float4s), expressed against
         /// the new graphics abstraction for <see cref="Graphics.PipelineDesc.VertexLayouts"/>.
         ///
         /// Written in Line.fx's <em>declaration</em> order rather than this struct's memory order,
@@ -313,6 +319,8 @@ public class LineMesh : IInstancedRenderElement, IDisposable
                 new VertexAttributeDesc("COLOR", 0, 52, VertexAttributeFormat.Byte4Normalized),
                 new VertexAttributeDesc("POSITION", 2, 40, VertexAttributeFormat.Float3),
                 new VertexAttributeDesc("TEXCOORD", 1, 56, VertexAttributeFormat.Float1),
+                new VertexAttributeDesc("TEXCOORD", 9, 60, VertexAttributeFormat.Float4),
+                new VertexAttributeDesc("TEXCOORD", 10, 76, VertexAttributeFormat.Float4),
             ],
             StrideInBytes: Stride
         );

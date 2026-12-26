@@ -67,6 +67,14 @@ public readonly partial record struct Rad3dPoly
     public PolygonTriangulator.TriangulationAlgorithm TriangulationAlgorithm { get; init; } =
         PolygonTriangulator.TriangulationAlgorithm.Libtess;
 
+    /// <summary>Set by the parser; not serialized, since packages are addressed by their hash.</summary>
+    [JsonIgnore, TightPackIgnore]
+    public PolyShade Shade { get; init; }
+
+    /// <summary>The uncut polygon's <see cref="PolyShading.Edges"/>, for one that was cut into pieces.</summary>
+    [JsonIgnore, TightPackIgnore]
+    public (Vector3 First, Vector3 Second)? ShadeEdges { get; init; }
+
     private readonly int _hashCode;
 
     [TightPackConstructor]
@@ -235,7 +243,8 @@ public readonly partial record struct Rad3dPoly
             Points = verts,
             Triangles = tris ?? Triangulate(verts),
             Centroid = PolygonTriangulator.ComputeCentroid(verts),
-            Normal = GetNormal(verts, PolygonTriangulator.ComputeCentroid(verts))
+            Normal = GetNormal(verts, PolygonTriangulator.ComputeCentroid(verts)),
+            ShadeEdges = null
         };
     }
 

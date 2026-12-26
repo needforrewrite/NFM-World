@@ -15,6 +15,7 @@ internal static class StageSurfaceOverlaps
             return polygons;
         var normalMatrix = Matrix.Transpose(inverse);
         List<Rad3dPoly>? result = null;
+        var outlined = Array.Exists(polygons, static p => p.LineType == LineType.Flat);
 
         for (var i = 0; i < polygons.Length; i++)
         {
@@ -51,6 +52,8 @@ internal static class StageSurfaceOverlaps
                     result.Add(polygons[j]);
             }
 
+            var shadeEdges = PolyShading.Edges(poly.Points);
+
             if (surface.Triangles.Length > 0)
             {
                 for (var j = 0; j < surface.Points.Length; j++)
@@ -69,7 +72,7 @@ internal static class StageSurfaceOverlaps
                         Shiny: poly.Shiny,
                         ShinyStrength: poly.ShinyStrength,
                         ShinyBrightness: poly.ShinyBrightness
-                    )
+                    ) { Shade = PolyShading.Resolve(poly, outlined), ShadeEdges = shadeEdges }
                 );
             }
 
@@ -94,7 +97,7 @@ internal static class StageSurfaceOverlaps
                         Shiny: poly.Shiny,
                         ShinyStrength: poly.ShinyStrength,
                         ShinyBrightness: poly.ShinyBrightness
-                    )
+                    ) { Shade = PolyShading.Resolve(poly, outlined), ShadeEdges = shadeEdges }
                 );
             }
         }

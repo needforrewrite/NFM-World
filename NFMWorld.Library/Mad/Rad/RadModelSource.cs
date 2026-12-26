@@ -85,6 +85,7 @@ public static class RadModelSource
             Add($"atline({line.Direction.ToString().ToLowerInvariant()},{(double)line.Offset:R})");
 
         text.AppendLine("idiv(1)");
+        var stonecold = false;
         foreach (var polygon in model.Polys)
             Polygon(polygon, null);
         for (var i = 0; i < model.Wheels.Length; i++)
@@ -98,6 +99,14 @@ public static class RadModelSource
 
         void Polygon(Rad3dPoly polygon, int? wheel)
         {
+            var stone = polygon.Shade is not (PolyShade.Unspecified or PolyShade.Plain);
+
+            if (stone && !stonecold)
+            {
+                text.AppendLine("stonecold");
+                stonecold = true;
+            }
+
             text.AppendLine("<p>");
             if (wheel is { } index)
                 Add($"wheel({index})");
@@ -128,11 +137,25 @@ public static class RadModelSource
                 LineType.BrightColored => "gr(-10)",
                 LineType.Charged => "gr(-18)",
                 LineType.Colored => "proad",
-                null => "noOutline",
                 _ => null
             };
             if (outline is not null)
                 text.AppendLine(outline);
+            if (!stone && (stonecold || polygon.LineType is null))
+                text.AppendLine("noOutline");
+            var shade = polygon.Shade switch
+            {
+                PolyShade.StoneTwoSided => "gr(-7)",
+                PolyShade.Marking => "gr(-14)",
+                PolyShade.Gr4 => "gr(-4)",
+                PolyShade.Gr5 => "gr(-5)",
+                PolyShade.Gr6 => "gr(-6)",
+                PolyShade.Gr9 => "gr(-9)",
+                PolyShade.Gr11 => "gr(-11)",
+                _ => null
+            };
+            if (shade is not null)
+                text.AppendLine(shade);
             if (polygon.DecalOffset != 0)
                 Add($"decal({polygon.DecalOffset:R})");
             foreach (var vertex in polygon.Points)

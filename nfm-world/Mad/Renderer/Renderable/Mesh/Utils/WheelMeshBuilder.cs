@@ -53,7 +53,7 @@ public class WheelMeshBuilder
         }
         else
         {
-            _planes = wheelDef.Polys.ToList();
+            _planes = wheelDef.Polys.Select(poly => poly with { Shade = PolyShading.Wheel(poly.Points) }).ToList();
         }
     }
 

@@ -119,7 +119,7 @@ internal sealed class GlassDamage
             window.Source.Triangles,
             centroid,
             window.Source.Normal
-        );
+        ) { Shade = window.Source.Shade };
     }
 
     // Invisible polygon that carries the window outline through body deformation. No triangles and

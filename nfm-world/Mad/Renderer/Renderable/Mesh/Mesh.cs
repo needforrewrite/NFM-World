@@ -205,9 +205,12 @@ public class Mesh : IDisposable
             >(LineEqualityComparer.Instance);
         }
 
+        var outlined = Array.Exists(polygons, static p => p.LineType == LineType.Flat);
+
         for (var i = 0; i < polygons.Length; i++)
         {
-            var poly = polygons[i];
+            var poly = polygons[i] with { Shade = PolyShading.Resolve(polygons[i], outlined) };
+            var (shadeEdge0, shadeEdge1) = PolyShading.Encode(poly);
 
             var painted = poly.PolyType == PolyType.PaintedFlat;
             var (data, indices) = submeshes[(int)(painted ? PolyType.Flat : poly.PolyType)];
@@ -228,7 +231,9 @@ public class Mesh : IDisposable
                         color,
                         decalOffset,
                         poly.Shiny ? new Vector2(poly.ShinyStrength, poly.ShinyBrightness) : Vector2.Zero,
-                        slot
+                        slot,
+                        shadeEdge0,
+                        shadeEdge1
                     )
                 );
             }
@@ -355,12 +360,15 @@ public class Mesh : IDisposable
         Color Color,
         float DecalOffset,
         Vector2 Shiny,
-        float Slot
+        float Slot,
+        Vector4 ShadeEdge0,
+        Vector4 ShadeEdge1
     )
     {
         /// <summary>
         /// Position/Normal/Centroid float3s, Color as a packed byte4 (A selects Speed Edition brightness),
-        /// DecalOffset float1, Shiny float2 and Slot float1 - matches Poly.fx's <c>VertexShaderInput</c>,
+        /// DecalOffset float1, Shiny float2, Slot float1 and the <see cref="PolyShading.Encode"/> float4s -
+        /// matches Poly.fx's <c>VertexShaderInput</c>,
         /// expressed against the graphics abstraction for <see cref="Graphics.PipelineDesc.VertexLayouts"/>.
         ///
         /// The list is written in Poly.fx's <em>declaration</em> order, not this struct's memory
@@ -387,8 +395,10 @@ public class Mesh : IDisposable
                 new VertexAttributeDesc("TEXCOORD", 0, 40, VertexAttributeFormat.Float1),
                 new VertexAttributeDesc("TEXCOORD", 1, 44, VertexAttributeFormat.Float2),
                 new VertexAttributeDesc("TEXCOORD", 2, 52, VertexAttributeFormat.Float1),
+                new VertexAttributeDesc("TEXCOORD", 9, 56, VertexAttributeFormat.Float4),
+                new VertexAttributeDesc("TEXCOORD", 10, 72, VertexAttributeFormat.Float4),
             ],
-            StrideInBytes: 56
+            StrideInBytes: 88
         );
     }
 

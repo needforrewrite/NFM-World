@@ -2038,7 +2038,7 @@ internal static class Program
     /// not the GLSL's location order, so this is the interesting case: the layout is written in
     /// location order, and the semantic indices only label the registers the HLSL used.
     /// </summary>
-    private const int LineGeometryStride = 60;
+    private const int LineGeometryStride = 92;
 
     private static VertexLayoutDesc LineGeometryLayout => new(
         Attributes:
@@ -2050,6 +2050,8 @@ internal static class Program
             new VertexAttributeDesc("POSITION", 2, 40, VertexAttributeFormat.Float3), // location 4
             new VertexAttributeDesc("COLOR", 0, 52, VertexAttributeFormat.Byte4Normalized), // location 5
             new VertexAttributeDesc("TEXCOORD", 1, 56, VertexAttributeFormat.Float1), // location 6
+            new VertexAttributeDesc("TEXCOORD", 9, 60, VertexAttributeFormat.Float4), // location 7
+            new VertexAttributeDesc("TEXCOORD", 10, 76, VertexAttributeFormat.Float4), // location 8
         ],
         StrideInBytes: LineGeometryStride
     );

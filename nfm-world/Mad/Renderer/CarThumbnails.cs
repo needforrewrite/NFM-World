@@ -323,7 +323,7 @@ internal static class CarThumbnails
             points.Add(Point(ring + 1, segment + 1));
             if (ring < rings - 1)
                 points.Add(Point(ring + 1, segment));
-            polys.Add(new Rad3dPoly(color, 0, PolyType.Flat, lines, 0, points.ToArray()));
+            polys.Add(new Rad3dPoly(color, 0, PolyType.Flat, lines, 0, points.ToArray()) { Shade = PolyShade.Plain });
         }
 
         return new Rad3d(polys.ToArray(), false, "cosmeticSample");

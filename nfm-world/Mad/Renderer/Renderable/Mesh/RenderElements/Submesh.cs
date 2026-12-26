@@ -118,7 +118,7 @@ public class Submesh : IInstancedRenderElement, IDisposable
             && _supermesh.IsStagePiece
             && World.SpeedColors
         );
-        p.BaseColor.SetValue(cb, PolyType is PolyType.CGround ? World.GroundColor : World.Sky);
+        p.BaseColor.SetValue(cb, PolyType is PolyType.CGround ? (Vector3)World.GroundColor : GlassColor());
         p.SkyColor.SetValue(cb, World.Sky.Snap(World.Snap));
         p.GroundColor.SetValue(cb, World.GroundColor.Snap(World.Snap));
         p.FogColor.SetValue(cb, World.Fog.Snap(World.Snap));
@@ -145,24 +145,9 @@ public class Submesh : IInstancedRenderElement, IDisposable
             const float hsb0 = 0.57F;
             const float hsb2 = 0.8F;
             const float hsb1 = 0.8F;
-            var color = Color3.FromHSB(hsb0, hsb1, hsb2);
-            var r = (short)(color.R + color.R * (World.Snap[0] / 100.0F));
-            if (r > 255)
-                r = 255;
-            if (r < 0)
-                r = 0;
-            var g = (short)(color.G + color.G * (World.Snap[1] / 100.0F));
-            if (g > 255)
-                g = 255;
-            if (g < 0)
-                g = 0;
-            var b = (short)(color.B + color.B * (World.Snap[2] / 100.0F));
-            if (b > 255)
-                b = 255;
-            if (b < 0)
-                b = 0;
+            // The shader applies the snap.
             p.UseBaseColor.SetValue(cb, true);
-            p.BaseColor.SetValue(cb, new Color3(r, g, b));
+            p.BaseColor.SetValue(cb, Color3.FromHSB(hsb0, hsb1, hsb2));
         }
 
         // Shadow-map depth bias - the shader's own default (0.0005) is an order of magnitude too
@@ -176,6 +161,10 @@ public class Submesh : IInstancedRenderElement, IDisposable
 
         cb.DrawIndexedInstanced(baseVertex: 0, startIndex: 0, primitiveCount: _triangleCount, instanceCount: instanceCount);
     }
+
+    // Glass reflects the sky, hazier the closer the fog is.
+    private static Vector3 GlassColor()
+        => Vector3.Lerp((Vector3)World.Sky, (Vector3)World.Fog, 3000f / (World.FadeFrom * 2f + 3000f));
 
     private void SetFinishes(ICommandBuffer cb, PolyBasicParameters p, IReadOnlyList<CarFinish?>? finishes)
     {

@@ -153,25 +153,51 @@ float3 CosmeticGradient(float3 base, float4 middle, float4 end, float3 n)
     return lerp(lerp(base, mid, saturate(t * 2.0)), end.rgb, saturate(t * 2.0 - 1.0));
 }
 
-// Returns the geometric diffuse factor in [0..1]. Returns 0 when the camera is
-// on the opposite side of the face from the light (a "max shadow" situation),
-// otherwise the angle-based term abs(dot(n, L)).
-float ComputePolygonDiffuse(
-    in float3 CentroidWorld,
-    in float3 NormalWorld,
-    in float3 LightDirection,
-    in float3 CameraPosition
+// Squared length of an edge seen along the light over its squared length.
+float EdgeFlatness(float3 edge, float3 light)
+{
+    float lengthSq = dot(edge, edge);
+    float along = dot(edge, light);
+    return lengthSq > 0.0 ? 1.0 - along * along / lengthSq : 1.0;
+}
+
+// NFMM's polygon brightness (Plane.d's projf / deltaf + 0.3), as the diffuse factor that
+// ApplyDiffuseFactor turns back into it. It is not a dot(n, L): it goes by the first triangle's
+// edges, and is clamped by the model's kind. Edges and modes come from PolyShading.Encode.
+float PolygonShade(
+    in float4 edge0,
+    in float4 edge1,
+    in float4x4 world,
+    in float3 centroidWorld,
+    in float3 normalWorld,
+    in float3 lightDirection,
+    in float3 cameraPosition,
+    in float2 environmentLight,
+    out float shadowable
 )
 {
-    float3 c = CentroidWorld;
-    float3 n = NormalWorld;
-    float diff = 0.0;
-    // phy original
-    if (sign(dot(n, LightDirection)) == sign(dot(n, c - CameraPosition)))
-    {
-        diff = abs(dot(n, LightDirection));
-    }
-    return diff;
+    float mode = edge0.w; // 0 plain, 1 stonecold, 2 stonecold and the same from below, 3 unshadowed
+    float3 light = normalize(lightDirection);
+    float facing = dot(normalWorld, light);
+    bool below = abs(facing) > 0.01
+        && sign(facing) != sign(dot(normalWorld, centroidWorld - cameraPosition));
+    // The unlit side always lies in its own shadow, and edge-on faces flicker.
+    shadowable = !below && abs(facing) >= 0.05 && mode < 2.5 ? 1.0 : 0.0;
+
+    float3 a = mul(float4(edge0.xyz, 0), world).xyz;
+    float3 b = mul(float4(edge1.xyz, 0), world).xyz;
+    float shade = EdgeFlatness(a, light) * EdgeFlatness(b, light) * EdgeFlatness(b - a, light) + 0.3;
+
+    if (mode < 0.5)
+        shade = clamp(shade, 0.6, 1.0);
+    else
+        shade = max(min(shade, 1.0) * (shade >= 1.27 ? 0.89 : 0.86), 0.37);
+    if (edge1.w > 0.0)
+        shade = edge1.w;
+    if (below && mode < 1.5)
+        shade = mode < 0.5 ? 0.6 : 0.32;
+
+    return saturate((shade - environmentLight.x) / max(environmentLight.y, 0.0001));
 }
 
 // Applies a diffuse factor to color exactly once (ambient + directional term).
@@ -182,19 +208,6 @@ void ApplyDiffuseFactor(
 )
 {
     color = (EnvironmentLight.x + EnvironmentLight.y * diff) * color;
-}
-
-void VS_ApplyPolygonDiffuse(
-    inout float3 color,
-    in float3 CentroidWorld,
-    in float3 NormalWorld,
-    in float3 LightDirection,
-    in float3 CameraPosition,
-    in float2 EnvironmentLight
-)
-{
-    float diff = ComputePolygonDiffuse(CentroidWorld, NormalWorld, LightDirection, CameraPosition);
-    ApplyDiffuseFactor(color, diff, EnvironmentLight);
 }
 
 // FogLogDensity is log2 of the fog density, normalized on the CPU (see World.FogLogDensity).
