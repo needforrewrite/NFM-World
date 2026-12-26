@@ -1923,20 +1923,6 @@ public sealed class StageNavigation
         var scz = CellOf(sz);
         var gcx = CellOf(gx);
         var gcz = CellOf(gz);
-        var supCache = new Dictionary<long, List<NavSupport>>();
-
-        List<NavSupport> Supports(int cx, int cz)
-        {
-            var key = CellKey(cx, cz);
-
-            if (!supCache.TryGetValue(key, out var list))
-            {
-                list = GetSupports(cx, cz);
-                supCache[key] = list;
-            }
-
-            return list;
-        }
 
         NavSupport? PickSupport(int cx, int cz, fix64 y, fix64 tol)
         {
@@ -1945,7 +1931,7 @@ public sealed class StageNavigation
             var bestD = fix64.MaxValue;
             var ownedD = fix64.MaxValue;
 
-            foreach (var s in Supports(cx, cz))
+            foreach (var s in GetSupports(cx, cz))
             {
                 if (s.Blocked)
                     continue;
@@ -1996,7 +1982,7 @@ public sealed class StageNavigation
                 if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r)
                     continue;
 
-                foreach (var s in Supports(scx + dx, scz + dz))
+                foreach (var s in GetSupports(scx + dx, scz + dz))
                 {
                     if (s.Blocked)
                         continue;
@@ -2016,9 +2002,17 @@ public sealed class StageNavigation
 
         if (startSup is null)
             return result;
-        bool NearY(int cx, int cz, fix64 y, fix64 tol) => PickSupport(cx, cz, y, tol) is not null;
-        var gs = new Dictionary<RouteKey, double>();
-        var came = new Dictionary<RouteKey, RouteKey>();
+
+        bool NearY(int cx, int cz, fix64 y, fix64 tol)
+        {
+            foreach (var s in GetSupports(cx, cz))
+                if (!s.Blocked && fix64.Abs(s.Y - y) <= tol)
+                    return true;
+
+            return false;
+        }
+
+        var reached = new Dictionary<RouteKey, (double Cost, RouteKey Previous, bool HasPrevious)>();
         var open = new PriorityQueue<RouteKey, double>();
         // Without a corridor most of the way may be off-road ground (21x cost); a road-scaled heuristic floods the budget.
         var hWeight = corridor is null ? 21.0 : 1.8;
@@ -2027,23 +2021,23 @@ public sealed class StageNavigation
         void Seed(NavSupport s)
         {
             var key = new RouteKey(scx, scz, (int)(s.Y / 50));
-            if (gs.TryAdd(key, 0))
+            if (reached.TryAdd(key, default))
                 open.Enqueue(key, H(scx, scz));
         }
 
         Seed(startSup.Value);
         if (anyStartHeight)
-            foreach (var s in Supports(scx, scz))
+            foreach (var s in GetSupports(scx, scz))
                 if (!s.Blocked)
                     Seed(s);
         RouteKey? found = null;
         var expansions = 0;
         const double goalTol = 500;
 
-        while (open.Count > 0 && expansions < maxExpansions)
+        while (expansions < maxExpansions && open.TryDequeue(out var cur, out var curP))
         {
-            if (!open.TryDequeue(out var cur, out var curP) || !gs.TryGetValue(cur, out var curG))
-                continue;
+            var curG = reached[cur].Cost;
+
             if (curP > curG + H(cur.Cx, cur.Cz) + 0.01)
                 continue;
             expansions++;
@@ -2060,9 +2054,9 @@ public sealed class StageNavigation
 
             var curOwner = -999;
 
-            foreach (var cs in Supports(cur.Cx, cur.Cz))
+            foreach (var cs in GetSupports(cur.Cx, cur.Cz))
 
-                if (!cs.Blocked && (int)(cs.Y / 50) == cur.Yq)
+                if (!cs.Blocked && cs.HeightStep == cur.Yq)
                 {
                     curOwner = cs.OwnerIndex;
 
@@ -2083,7 +2077,7 @@ public sealed class StageNavigation
                 if (dx != 0 && dz != 0 && (!NearY(cur.Cx + dx, cur.Cz, curY, 420) || !NearY(cur.Cx, cur.Cz + dz, curY, 420)))
                     continue;
 
-                foreach (var ns in Supports(ncx, ncz))
+                foreach (var ns in GetSupports(ncx, ncz))
                 {
                     if (ns.Blocked)
                         continue;
@@ -2092,13 +2086,7 @@ public sealed class StageNavigation
 
                     if (!drop && fix64.Abs(ns.Y - curY) > 300)
                         continue;
-                    if (ClimbsFace(curX, curZ, curY, CellCenter(ncx), CellCenter(ncz), ns.Y))
-                        continue;
-                    if (!drop
-                        && ns.OwnerIndex != curOwner
-                        && !StepClear(curX, curZ, curY, CellCenter(ncx), CellCenter(ncz), ns.Y))
-                        continue;
-                    var nKey = new RouteKey(ncx, ncz, (int)(ns.Y / 50));
+                    var nKey = new RouteKey(ncx, ncz, ns.HeightStep);
                     var stepLen = dx != 0 && dz != 0 ? 141.4 : 100.0;
                     var slope = (double)fix64.Abs(ns.Y - curY);
                     var slopeCost = slope > 250 ? 1.0 + (slope / 250.0) * (slope / 250.0) * 0.6 : 1.0 + slope / 2000.0;
@@ -2108,10 +2096,23 @@ public sealed class StageNavigation
                     if (drop)
                         ng += stepLen * 30.0;
 
-                    if (gs.TryGetValue(nKey, out var old) && old <= ng)
+                    ref var known = ref CollectionsMarshal.GetValueRefOrNullRef(reached, nKey);
+
+                    if (!Unsafe.IsNullRef(ref known) && known.Cost <= ng)
                         continue;
-                    gs[nKey] = ng;
-                    came[nKey] = cur;
+
+                    // Probed last: most neighbours are already reached more cheaply.
+                    if (ClimbsFace(curX, curZ, curY, CellCenter(ncx), CellCenter(ncz), ns.Y))
+                        continue;
+                    if (!drop
+                        && ns.OwnerIndex != curOwner
+                        && !StepClear(curX, curZ, curY, CellCenter(ncx), CellCenter(ncz), ns.Y))
+                        continue;
+
+                    if (Unsafe.IsNullRef(ref known))
+                        reached.Add(nKey, (ng, cur, true));
+                    else
+                        known = (ng, cur, true);
                     open.Enqueue(nKey, ng + H(ncx, ncz));
                 }
             }
@@ -2123,9 +2124,9 @@ public sealed class StageNavigation
         var node = found.Value;
         path.Add(node);
 
-        while (came.TryGetValue(node, out var prev))
+        while (reached[node] is { HasPrevious: true, Previous: var previous })
         {
-            node = prev;
+            node = previous;
             path.Add(node);
         }
 

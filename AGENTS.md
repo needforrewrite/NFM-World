@@ -919,6 +919,10 @@ from `PhysicsController.GameTick`. Two ship:
   checkpoint. Expansion caps are
   `clamp(distanceCells × 40, 5000, 60000)` (intercept 40000); `TryPlanSlice` drops work above those limits and
   reports `Unreachable` rather than spinning.
+  The search reopens nodes (4 expansions a node on average, 22 at worst) because its heuristic is weighted. Do not
+  "fix" that casually: closing nodes, limiting reopening, raising the cell budget and a shared cost field per gate were
+  all measured over 1872 races. Each changed the routes and brought back 2-17 gate misses, and the field cost more CPU
+  than it saved, since bots mostly follow the cached gate routes. Speed it up without changing which routes it finds.
   `NavigationFreePlay_EvilClownRacersClearAirchecksOnFirstLaunch` is tagged `Slow` (about 60 s) and uses a loose
   35% first-try bar; the sample is 14-20 launches and swings a lot.
 - **Stock benchmark** — `NavigationBenchmarkTests.StockAndComplexStages_Benchmark` (`Benchmark` category, about

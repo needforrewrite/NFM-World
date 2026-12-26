@@ -3982,15 +3982,60 @@ public sealed partial class NavigationDriver
         public bool HasPrevious;
     }
 
+    // Nearly every cell has nodes at one height only; the rest go in a list.
     private struct SearchCell
     {
         public List<NavSupport>? Supports;
         public double Heuristic;
         public int HeuristicEpoch;
+        public bool Reached;
+        public int Step;
+        public NodeState Node;
+        public List<(int Step, NodeState Node)>? OtherNodes;
     }
 
-    private Dictionary<NodeKey, NodeState>? _sNodes;
     private readonly CellTiles<SearchCell> _sCells = new();
+
+    /// <summary>A null reference while the search has not reached the node.</summary>
+    private ref NodeState FindNode(NodeKey key)
+    {
+        ref var cell = ref _sCells.Slot(key.Cx, key.Cz);
+
+        if (cell.Reached && cell.Step == key.Yq)
+            return ref cell.Node;
+
+        if (cell.OtherNodes is not null)
+            foreach (ref var other in CollectionsMarshal.AsSpan(cell.OtherNodes))
+                if (other.Step == key.Yq)
+                    return ref other.Node;
+
+        return ref Unsafe.NullRef<NodeState>();
+    }
+
+    private void SetNode(NodeKey key, in NodeState state)
+    {
+        ref var known = ref FindNode(key);
+
+        if (!Unsafe.IsNullRef(ref known))
+        {
+            known = state;
+
+            return;
+        }
+
+        ref var cell = ref _sCells.Slot(key.Cx, key.Cz);
+
+        if (cell.Reached)
+        {
+            (cell.OtherNodes ??= []).Add((key.Yq, state));
+
+            return;
+        }
+
+        cell.Reached = true;
+        cell.Step = key.Yq;
+        cell.Node = state;
+    }
 
     // Cached heuristics from an earlier epoch were for another goal. Cleared cells hold zero, so it starts at one.
     private int _sHeurEpoch = 1;
@@ -4937,7 +4982,7 @@ public sealed partial class NavigationDriver
                 continue;
             var ok = false;
 
-            foreach (var s in sups)
+            foreach (ref readonly var s in CollectionsMarshal.AsSpan(sups))
             {
                 if (!s.Blocked && fix64.Abs(s.Y - y) <= 300)
                 {
@@ -4961,7 +5006,7 @@ public sealed partial class NavigationDriver
         if (supports is null)
             return true;
 
-        foreach (var s in supports)
+        foreach (ref readonly var s in CollectionsMarshal.AsSpan(supports))
             if (!s.Blocked && fix64.Abs(s.Y - curY) <= 420)
                 return true;
 
@@ -5276,8 +5321,6 @@ public sealed partial class NavigationDriver
 
         _sOpen ??= new PriorityQueue<NodeKey, double>();
         _sOpen.Clear();
-        _sNodes ??= new Dictionary<NodeKey, NodeState>();
-        _sNodes.Clear();
         _sCells.Clear();
         _sExpansions = 0;
         _sStartX = StageNavigation.CellCenter(startCx);
@@ -5425,7 +5468,7 @@ public sealed partial class NavigationDriver
         _sHeurGoalZ = _goalZ;
         _sHeurGoalY = _goalY;
         var startKey = new NodeKey(startCx, startCz, (int)(startSupport.Value.Y / 50));
-        _sNodes[startKey] = default;
+        SetNode(startKey, default);
         _sOpen.Enqueue(startKey, Heuristic(startCx, startCz, car));
         _sKey = SearchKeyOf();
         var pkey = SearchKeyText(_sKey)
@@ -5706,7 +5749,6 @@ public sealed partial class NavigationDriver
     private bool TryPlanSlice(BackendCar car, NavigationIntent intent)
     {
         var open = _sOpen!;
-        var nodes = _sNodes!;
         // A car lost behind a wall may need tens of thousands of cells; at the moving pace it drives off meanwhile.
         var stationary = Math.Abs((double)car.CarPhysics.Speed) < 50
                          || !_hasRoute && (_searchGrowth > 1 || _sExpansions > 1200);
@@ -5802,9 +5844,7 @@ public sealed partial class NavigationDriver
             if (!open.TryDequeue(out var cur, out var curPrio))
                 break;
 
-            if (!nodes.TryGetValue(cur, out var curState))
-                continue;
-            var curG = curState.Cost;
+            var curG = FindNode(cur).Cost;
 
             if (curPrio > curG + Heuristic(cur.Cx, cur.Cz, car) + 0.01)
                 continue;
@@ -5847,13 +5887,17 @@ public sealed partial class NavigationDriver
                     continue;
                 if (dx != 0 && dz != 0 && CornerBlocked(cur.Cx, cur.Cz, dx, dz, curY))
                     continue;
-                var nsupports = SearchSupports(ncx, ncz);
 
-                foreach (var ns in nsupports)
+                foreach (ref readonly var ns in CollectionsMarshal.AsSpan(SearchSupports(ncx, ncz)))
                 {
                     if (ns.Blocked || fix64.Abs(ns.Y - curY) > 300)
                         continue;
                     var nKey = new NodeKey(ncx, ncz, ns.HeightStep);
+                    ref var reached = ref FindNode(nKey);
+
+                    // Every step costs something, so a node cheaper than this one is out without working out how much.
+                    if (!Unsafe.IsNullRef(ref reached) && reached.Cost <= curG)
+                        continue;
                     var stepLen = (dx != 0 && dz != 0) ? 141.4 : 100.0;
                     var hazardCost = ns.TravelCost;
                     var slopeDelta = (double)fix64.Abs(ns.Y - curY);
@@ -5883,10 +5927,7 @@ public sealed partial class NavigationDriver
                     else if (ncx < bx0 + 10 || ncx > bx1 - 10 || ncz < bz0 + 10 || ncz > bz1 - 10)
                         ng *= 1.05;
 
-                    ref var reached = ref CollectionsMarshal.GetValueRefOrNullRef(nodes, nKey);
-                    var isNew = Unsafe.IsNullRef(ref reached);
-
-                    if (!isNew && reached.Cost <= ng)
+                    if (!Unsafe.IsNullRef(ref reached) && reached.Cost <= ng)
                         continue;
 
                     // Probed last: most neighbours are already reached more cheaply.
@@ -5909,18 +5950,14 @@ public sealed partial class NavigationDriver
                             ns.Y
                         ))
                         continue;
-                    var state = new NodeState { Cost = ng, Previous = cur, HasPrevious = true };
-                    if (isNew)
-                        nodes.Add(nKey, state);
-                    else
-                        reached = state;
+                    SetNode(nKey, new NodeState { Cost = ng, Previous = cur, HasPrevious = true });
                     open.Enqueue(nKey, ng + Heuristic(ncx, ncz, car));
                 }
             }
 
             if (_jumpCooldown <= 0 && !intent.Wasting)
             {
-                if (TryAirStep(cur, curY, car, nodes, open, ref found))
+                if (TryAirStep(cur, curY, car, open, ref found))
                 {
                     if (found is not null)
                         break;
@@ -5970,9 +6007,9 @@ public sealed partial class NavigationDriver
         var node = found.Value;
         path.Add(node);
 
-        while (nodes.TryGetValue(node, out var reachedBy) && reachedBy.HasPrevious)
+        while (FindNode(node) is { HasPrevious: true, Previous: var previous })
         {
-            node = reachedBy.Previous;
+            node = previous;
             path.Add(node);
         }
 
@@ -6018,7 +6055,7 @@ public sealed partial class NavigationDriver
             _route[_route.Count - 1] = (_goalX, lastPt.Y, _goalZ);
         }
 
-        _routeCost = nodes.TryGetValue(found.Value, out var end) ? end.Cost : 0;
+        _routeCost = FindNode(found.Value).Cost;
         _hasRoute = true;
         _progressSeg = 0;
         _unreachable = false;
@@ -6052,7 +6089,6 @@ public sealed partial class NavigationDriver
         NodeKey cur,
         fix64 curY,
         BackendCar car,
-        Dictionary<NodeKey, NodeState> nodes,
         PriorityQueue<NodeKey, double> open,
         ref NodeKey? found
     )
@@ -6073,12 +6109,12 @@ public sealed partial class NavigationDriver
         if (!ok)
             return false;
         var dist = DistXZ(cand.Lip.X, cand.Lip.Z, cand.Point.X, cand.Point.Z);
-        var baseCost = nodes.TryGetValue(cur, out var from) ? from.Cost : 0;
-        var ng = baseCost + dist + 500;
+        var ng = FindNode(cur).Cost + dist + 500;
+        ref var old = ref FindNode(landKey);
 
-        if (nodes.TryGetValue(landKey, out var old) && old.Cost <= ng)
+        if (!Unsafe.IsNullRef(ref old) && old.Cost <= ng)
             return true;
-        nodes[landKey] = new NodeState { Cost = ng, Previous = cur, HasPrevious = true };
+        SetNode(landKey, new NodeState { Cost = ng, Previous = cur, HasPrevious = true });
         open.Enqueue(landKey, ng + Heuristic(landCx, landCz, car));
         if (_sGoalTest is not null && _sGoalTest(landKey))
             found = landKey;

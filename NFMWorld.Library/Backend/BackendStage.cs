@@ -558,7 +558,9 @@ public partial class StageObject(Rad3d rad) : BackendGameObject, IAiNode, IColli
     public int DestructionId { get; internal set; } = -1;
     public int Damage { get; internal set; }
     public f64Vector3 Deformation { get; internal set; }
-    public bool IsDestroyed => Durability > 0 && Damage >= Durability;
+
+    // Undamaged first: every collision probe asks, and reading the durability copies the model's whole stats.
+    public bool IsDestroyed => Damage > 0 && Durability is > 0 and var durability && Damage >= durability;
     public int Durability => OriginalPlacement.Type == PiecePlacementType.CollisionObject && Rad.Stats.HasMaxmag
         ? Math.Max(0, Rad.Stats.Maxmag) : 0;
 
