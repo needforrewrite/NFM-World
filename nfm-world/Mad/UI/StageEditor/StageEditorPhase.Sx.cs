@@ -38,24 +38,6 @@ public partial class StageEditorPhase
     private const float PartPreviewWidth = 96;
     private const float PartPreviewHeight = 54;
 
-    private readonly record struct PartKey(int Index, string FileName);
-
-    private bool CommandMenuOpen
-    {
-        get
-        {
-            _ = _uiRevision.Value;
-
-            return _openEditorMenu.Value is not null || _contextMenuOpen;
-        }
-    }
-
-    private void DismissPropertyDropdowns()
-    {
-        if (GameSparker.UiRenderer?.ActiveRoot is View root)
-            Controls.DismissDropdowns(root, new Vector2(-1, -1));
-    }
-
     // Built once. Slots read the live editor fields; Touch() republishes them after an action.
     private readonly Signal<int> _uiRevision = new(0);
     private readonly Signal<(int X, int Y)> _cursorPosition = new((0, 0));
@@ -83,6 +65,52 @@ public partial class StageEditorPhase
     private HierarchyRowVm? _contextRow;
     private float _contextMenuX;
     private float _contextMenuY;
+
+    private readonly Signal<string?> _openEditorMenu = new(null);
+    private readonly Signal<bool> _showHotkeys = new(false);
+    private bool _dismissedEditorOverlay;
+    private readonly Dictionary<string, View> _editorMenuTriggers = new();
+
+    private int _newStageSession;
+    private bool _importingStageFile;
+    private string _stageFileImportError = "";
+
+    private readonly Signal<StagePieceInstance?> _paintTarget = new(null);
+
+    private static readonly Styles PartTileStyle = Sx.Styles(
+        position: Position.Relative,
+        width: PartTileWidth,
+        height: PartTileHeight,
+        flexShrink: 0,
+        flexDirection: FlexDirection.Column,
+        alignItems: Align.Center,
+        gapRow: 2,
+        paddingTop: 4,
+        paddingBottom: 2,
+        paddingLeft: 3,
+        paddingRight: 3,
+        borderRadius: 4,
+        overflow: Overflow.Hidden,
+        backgroundColor: new Color(22, 42, 80, 120)
+    );
+
+    private readonly record struct PartKey(Rad3d Part, string? Label = null, string? Paint = null);
+
+    private bool CommandMenuOpen
+    {
+        get
+        {
+            _ = _uiRevision.Value;
+
+            return _openEditorMenu.Value is not null || _contextMenuOpen;
+        }
+    }
+
+    private void DismissPropertyDropdowns()
+    {
+        if (GameSparker.UiRenderer?.ActiveRoot is View root)
+            Controls.DismissDropdowns(root, new Vector2(-1, -1));
+    }
 
     private void Touch() => _uiRevision.Value = _uiRevision.Value + 1;
 
@@ -139,6 +167,12 @@ public partial class StageEditorPhase
                             CenterViewport(),
                             RightPanel(),
                             BottomPanel(),
+                            Sx.For<StagePieceInstance>(
+                                () => _paintTarget.Value is { } target
+                                      && ReferenceEquals(target, SelectedPiece())
+                                      && target.PiecePlacement.Type != PiecePlacementType.Pile ? [target] : [],
+                                (target, _) => PiecePaintWindow(target)
+                            ),
                             EditorShow(() => TerrainEditing && !_showHotkeys.Value, SculptPalette),
                             EditorShow(() => _showHotkeys.Value, HotkeysOverlay)
                         },
@@ -212,11 +246,6 @@ public partial class StageEditorPhase
 
         return slash < 0 ? name : name[(slash + 1)..];
     }
-
-    private readonly Signal<string?> _openEditorMenu = new(null);
-    private readonly Signal<bool> _showHotkeys = new(false);
-    private bool _dismissedEditorOverlay;
-    private readonly Dictionary<string, View> _editorMenuTriggers = new();
 
     private Node TopBar()
         => Sx.View(
@@ -468,10 +497,6 @@ public partial class StageEditorPhase
         );
     }
 
-    private int _newStageSession;
-    private bool _importingStageFile;
-    private string _stageFileImportError = "";
-
     private void OpenNewStage()
     {
         _newStageSession++;
@@ -528,6 +553,8 @@ public partial class StageEditorPhase
 
         CancelStartingGridDrag();
         _islandDrag = null;
+        PendingPart = null;
+        _isSwapMode = false;
         _activeTabIndex = index;
         StopMusicPreview(notify: false);
         UpdateCameraPosition();
@@ -1706,8 +1733,8 @@ public partial class StageEditorPhase
 
         var snap = _snapEnabled ? "Snap: ON" : "Snap: OFF";
         var grid = _gridSnapEnabled ? $"Grid: {_gridSnapSize:0}" : "Grid: OFF";
-        var placement = _pendingPlacementPartIndex >= 0 && _pendingPlacementPartIndex < _availableParts.Count
-            ? $"  ·  Placing {ShortName(_availableParts[_pendingPlacementPartIndex].FileName, _availableParts[_pendingPlacementPartIndex].Stats.Name)}  [Q/E] rotate  [LMB] place  [Esc] cancel"
+        var placement = PendingPart is not null
+            ? $"  ·  Placing {ShortName(PendingPart!.FileName, PendingPart!.Stats.Name)}  [Q/E] rotate  [LMB] place  [Esc] cancel"
             : _pendingSpecialPlacement == SpecialPlacementKind.DeathZone
                 ? "  ·  Placing Death Zone  [LMB] place  [Esc] cancel"
                 : _pendingSpecialPlacement == SpecialPlacementKind.CampSpot
@@ -1898,21 +1925,256 @@ public partial class StageEditorPhase
                 ),
                 EditorShow(
                     () => piece.PiecePlacement.Type != PiecePlacementType.Pile,
-                    () => RevisionButton(
-                        () => _isSwapMode ? "CANCEL SWAP" : "SWAP PIECE…",
-                        () =>
-                        {
-                            _isSwapMode = !_isSwapMode;
-                            _pendingPlacementPartIndex = -1;
-                            _pendingSpecialPlacement = SpecialPlacementKind.None;
-                            _pendingSpecialPreview = null;
-                            _hasValidPlacementPos = false;
-                            Touch();
-                        }
+                    () => Sx.View(
+                        style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 4, flexShrink: 0),
+                        children: [
+                            RevisionButton(
+                                () => "SELECT ALL OF SAME MODEL",
+                                () =>
+                                {
+                                    if (ActiveTab is not { } tab)
+                                        return;
+                                    tab.SelectedPieceIds.Clear();
+                                    foreach (var other in tab.ScenePieces)
+                                        if (SamePart(piece, other))
+                                            tab.SelectedPieceIds.Add(other.Id);
+                                    Touch();
+                                }
+                            ),
+                            RevisionButton(
+                                () => _isSwapMode ? "CANCEL SWAP" : "SWAP PIECE…",
+                                () =>
+                                {
+                                    _isSwapMode = !_isSwapMode;
+                                    PendingPart = null;
+                                    _pendingSpecialPlacement = SpecialPlacementKind.None;
+                                    _pendingSpecialPreview = null;
+                                    _hasValidPlacementPos = false;
+
+                                    if (_isSwapMode)
+                                    {
+                                        _paintTarget.Value = null;
+                                        SelectBottomTab(BottomTab.Parts);
+                                    }
+
+                                    Touch();
+                                }
+                            ),
+                            RevisionButton(
+                                () => ReferenceEquals(_paintTarget.Value, piece) ? "HIDE PIECE COLORS" : "PIECE COLORS…",
+                                () => _paintTarget.Value = ReferenceEquals(_paintTarget.Value, piece) ? null : piece
+                            )
+                        ]
                     )
                 )
             ]
         );
+    }
+
+    private static bool SamePart(StagePieceInstance a, StagePieceInstance b)
+        => b.PiecePlacement.Type != PiecePlacementType.Pile && string.Equals(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+
+    private Node PiecePaintWindow(StagePieceInstance piece)
+    {
+        var tab = ActiveTab!;
+        var name = "";
+
+        void Save()
+        {
+            var key = name.Trim();
+
+            if (key.Length == 0 || key.IndexOfAny(['\n', '\r', '=']) >= 0 || piece.Rad.StagePaint is not { } paint)
+            {
+                GameSparker.MessageWindow.ShowMessage("Save palette", "Change a color and enter a palette name without '='.");
+
+                return;
+            }
+
+            if (!ReferenceEquals(tab, ActiveTab))
+                return;
+            tab.Prefabs[key] = (piece.Name, paint);
+            tab.HasUnsavedChanges = true;
+            _partsCategory = ModifiedPartsCategory;
+            _partsSearch = "";
+            SelectBottomTab(BottomTab.Parts);
+        }
+
+        void Apply(string? paint)
+        {
+            PushUndoSnapshot();
+            PaintSelection(piece, paint);
+        }
+
+        return Sx.View(
+            name: () => "Stage piece colors",
+            style: () =>
+            {
+                _ = _uiRevision.Value;
+                var scale = Math.Max(TheGraphics.G.Scale, 0.01f);
+                var width = GameSparker.Game.Window.Width / scale;
+                var right = width >= InspectorWidth + 328 ? InspectorWidth + 8 : 8;
+
+                return Sx.Styles(
+                    position: Position.Absolute,
+                    right: right,
+                    top: ChromeTop + 8,
+                    width: Math.Min(360, Math.Max(0, width - right - 8)),
+                    bottom: BottomPanelHeight + 8,
+                    maxHeight: 560,
+                    flexDirection: FlexDirection.Column,
+                    gapRow: 8,
+                    paddingTop: 10,
+                    paddingBottom: 10,
+                    paddingLeft: 12,
+                    paddingRight: 12,
+                    backgroundColor: Panel,
+                    borderColor: Border,
+                    borderRadius: 8,
+                    borderTop: 1,
+                    borderBottom: 1,
+                    borderLeft: 1,
+                    borderRight: 1,
+                    pointerEvents: !CommandMenuOpen
+                );
+            },
+            children: [
+                Sx.View(
+                    style: () => Sx.Styles(alignItems: Align.Center, flexShrink: 0, gapColumn: 8),
+                    children: [
+                        EditorText(
+                            style: () => Sx.TextStyles(fontSize: 14, foregroundColor: Blue),
+                            text: () => "PIECE COLORS",
+                            layout: () => Sx.Styles(flexGrow: 1)
+                        ),
+                        CompactButton(() => "CLOSE", () => _paintTarget.Value = null)
+                    ]
+                ),
+                EditorText(
+                    text: () => $"{ShortName(piece.Name, piece.Rad.Stats.Name)} · {InspectedPieces(piece).Count(p => SamePart(piece, p))} selected"
+                ),
+                RevisionButton(() => "RESET COLORS", () => Apply(null)),
+                Sx.View(
+                    name: () => "Piece color controls",
+                    style: () => Sx.Styles(
+                        flexDirection: FlexDirection.Column,
+                        flexGrow: 1,
+                        minHeight: 0,
+                        overflow: Overflow.Scroll,
+                        paddingRight: 8,
+                        paddingBottom: 8
+                    ),
+                    children: Sx.View(
+                        style: () => Sx.Styles(
+                            width: 100.Percent(),
+                            flexDirection: FlexDirection.Column,
+                            flexShrink: 0,
+                            gapRow: 8
+                        ),
+                        children: [
+                            Sx.For<Color3>(Observe(() => piece.Rad.PaintColors().ToArray()), (source, _) =>
+                        PieceColorField(piece, source)),
+                            EditorField(() => name, value => name = value, () => "Palette name"),
+                            RevisionButton(() => "SAVE / UPDATE PREFAB", Save),
+                            Sx.For<string>(
+                                Observe(() => tab.Prefabs.Keys.Order().ToArray()),
+                                (key, _) =>
+                        Sx.View(
+                            name: () => "Piece prefab " + key,
+                            style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0),
+                            children: RevisionButton(() => "APPLY COLORS · " + key, () => Apply(tab.Prefabs[key].Paint))
+                        )
+                            )
+                        ]
+                    )
+                )
+            ]
+        );
+    }
+
+    private Node PieceColorField(StagePieceInstance piece, Color3 source)
+    {
+        string? lastPaint = null;
+        var current = source;
+
+        Color3 Read()
+        {
+            if (lastPaint != piece.Rad.StagePaint)
+            {
+                lastPaint = piece.Rad.StagePaint;
+                current = Rad3d.DecodePaint(lastPaint).GetValueOrDefault(source, source);
+            }
+
+            return current;
+        }
+
+        void Write(Color3 color)
+        {
+            var map = Rad3d.DecodePaint(piece.Rad.StagePaint);
+            map[source] = color;
+            PaintSelection(piece, Rad3d.EncodePaint(map));
+        }
+
+        string? draft = null;
+
+        return Sx.View(
+            style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 2, flexShrink: 0),
+            children: [
+                EditorField(
+                    () => draft ?? HexOf(Read()),
+                    value =>
+                    {
+                        draft = value;
+                        var hex = value.Trim().TrimStart('#');
+
+                        if (hex.Length != 6 || !hex.All(char.IsAsciiHexDigit))
+                            return;
+                        var rgb = Convert.FromHexString(hex);
+                        var color = new Color3(rgb[0], rgb[1], rgb[2]);
+                        draft = null;
+
+                        if (color == Read())
+                            return;
+                        PushUndoSnapshot();
+                        Write(color);
+                    }
+                ),
+                ColorField(
+                    HexOf(source),
+                    Read,
+                    color =>
+                    {
+                        draft = null;
+                        Write(color);
+                    },
+                    () => PushUndoSnapshot()
+                )
+            ]
+        );
+    }
+
+    private void PaintSelection(StagePieceInstance primary, string? paint)
+    {
+        if (ActiveTab is not { Stage: { } stage } tab || !ReferenceEquals(primary, SelectedPiece()))
+            return;
+        var painted = primary.Rad.WithStagePaint(paint);
+
+        foreach (var piece in InspectedPieces(primary))
+        {
+            if (!SamePart(primary, piece))
+                continue;
+            var index = stage.Pieces.IndexOf(piece.Obj);
+            var placement = piece.PiecePlacement with { Object = painted };
+            piece.ReplaceObject(new StageObject(painted, placement.Position, placement.Rotation, placement));
+            if (index >= 0)
+                stage.Pieces[index] = piece.Obj;
+        }
+
+        tab.HasUnsavedChanges = true;
+        if (tab.StageRenderer is { } renderer && !_rendererRequests.ContainsKey(tab))
+            renderer.SyncPieceVisuals(colorsOnly: true);
+        else
+            RebuildClientRenderer();
+        Touch();
     }
 
     private Node DeathZoneInspector()
@@ -2339,7 +2601,7 @@ public partial class StageEditorPhase
             [
                 PartsToolbar(),
                 EditorShow(
-                    when: () => _partsCategory == OnlinePartsCategory,
+                    when: () => { _ = _uiRevision.Value; return _partsCategory == OnlinePartsCategory; },
                     then: SavedPartsContent,
                     otherwise: () => PartsGrid(includeLocal: true)
                 )
@@ -2362,6 +2624,11 @@ public partial class StageEditorPhase
                 ModeButton(() => "ALL", () => _partsCategory == 0, () => { _partsCategory = 0; Touch(); }),
                 ModeButton(() => "NFMM", () => _partsCategory == 1, () => { _partsCategory = 1; Touch(); }),
                 ModeButton(() => "USER", () => _partsCategory == 3, () => { _partsCategory = 3; Touch(); }),
+                ModeButton(
+                    () => "MODIFIED",
+                    () => _partsCategory == ModifiedPartsCategory,
+                    () => { _partsCategory = ModifiedPartsCategory; Touch(); }
+                ),
                 ModeButton(
                     () => "SAVED",
                     () => _partsCategory == OnlinePartsCategory,
@@ -2405,7 +2672,7 @@ public partial class StageEditorPhase
                     )
                 ),
                 EditorShow(
-                    when: () => { _ = _uiRevision.Value; return _pendingPlacementPartIndex >= 0; },
+                    when: () => { _ = _uiRevision.Value; return PendingPart is not null; },
                     then: () => Sx.View(
                         style: () => Sx.Styles(flexDirection: FlexDirection.Row, alignItems: Align.Center, gapColumn: 4),
                         children:
@@ -2466,6 +2733,29 @@ public partial class StageEditorPhase
         var query = _partsSearch.Trim();
         var result = new List<PartKey>();
 
+        if (_partsCategory == ModifiedPartsCategory)
+        {
+            if (ActiveTab is not { } tab)
+                return result;
+
+            foreach (var (label, prefab) in tab.Prefabs.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                var part = _availableParts.GetValueOrDefault(prefab.Model)
+                           ?? tab.ScenePieces.FirstOrDefault(p => p.Name == prefab.Model)?.Rad;
+
+                if (part is null)
+                    continue;
+                if (query.Length > 0
+                    && !label.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    && !prefab.Model.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    && !ShortName(prefab.Model, part.Stats.Name).Contains(query, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                result.Add(new PartKey(part.PaintSource ?? part, label, prefab.Paint));
+            }
+
+            return result;
+        }
+
         for (var i = 0; i < _availableParts.Count; i++)
         {
             var part = _availableParts[i];
@@ -2487,7 +2777,7 @@ public partial class StageEditorPhase
             if (_partsCategory != 0 && category != _partsCategory)
                 continue;
 
-            result.Add(new PartKey(i, name));
+            result.Add(new PartKey(part));
         }
 
         return result;
@@ -2495,27 +2785,27 @@ public partial class StageEditorPhase
 
     private Node PartButton(PartKey key)
     {
-        if (_availableParts.GetValueOrDefault(key.FileName) is not { } part)
-            return Sx.View();
-
-        var name = ShortName(part.FileName, part.Stats.Name);
+        var part = key.Paint is null ? key.Part : key.Part.WithStagePaint(key.Paint);
+        var name = key.Label ?? ShortName(part.FileName, part.Stats.Name);
+        var previewKey = key.Paint is null ? part.FileName : $"{part.FileName}\0{key.Paint}";
         var hovered = new Signal<bool>(false);
-        var active = () => { _ = _uiRevision.Value; return _pendingPlacementPartIndex == key.Index; };
+        var active = () => { _ = _uiRevision.Value; return ReferenceEquals(PendingPart, part); };
         var swapTarget = () =>
         {
             _ = _uiRevision.Value;
 
             return _isSwapMode
                    && ActiveTab is { ActivePieceId: >= 0 } tab
-                   && tab.ScenePieces.GetValueOrDefault(tab.ActivePieceId)?.Name
-                   == part.FileName;
+                   && tab.ScenePieces.GetValueOrDefault(tab.ActivePieceId) is { } selected
+                   && selected.Name == part.FileName
+                   && selected.Rad.StagePaint == part.StagePaint;
         };
-        var previewReady = PartPreviewSignal(part.FileName);
+        var previewReady = PartPreviewSignal(previewKey);
         var preview = () =>
         {
             _ = previewReady.Value;
 
-            return _partPreviews.TryGetValue(part.FileName, out var stored) ? stored.Image : null;
+            return _partPreviews.TryGetValue(previewKey, out var stored) ? stored.Image : null;
         };
 
         return Sx.View(
@@ -2556,7 +2846,7 @@ public partial class StageEditorPhase
             },
             children:
             [
-                new VisiblePartTileView(() => QueuePartPreview(part.FileName, part))
+                new VisiblePartTileView(() => QueuePartPreview(previewKey, part))
                 {
                     Styles = Sx.Styles(
                         position: Position.Absolute,
@@ -2593,23 +2883,6 @@ public partial class StageEditorPhase
         );
     }
 
-    private static readonly Styles PartTileStyle = Sx.Styles(
-        position: Position.Relative,
-        width: PartTileWidth,
-        height: PartTileHeight,
-        flexShrink: 0,
-        flexDirection: FlexDirection.Column,
-        alignItems: Align.Center,
-        gapRow: 2,
-        paddingTop: 4,
-        paddingBottom: 2,
-        paddingLeft: 3,
-        paddingRight: 3,
-        borderRadius: 4,
-        overflow: Overflow.Hidden,
-        backgroundColor: new Color(22, 42, 80, 120)
-    );
-
     private static Node PartTileLabel(string name, Func<bool> active) => Sx.Text(
         style: () => Sx.WrappingText(
             fontSize: 9,
@@ -2625,12 +2898,7 @@ public partial class StageEditorPhase
         if (!HasActiveStage)
             return;
 
-        var index = _availableParts.IndexOf(part);
-
-        if (index < 0)
-            return;
-
-        _pendingPlacementPartIndex = index;
+        PendingPart = part;
         _pendingSpecialPlacement = SpecialPlacementKind.None;
         _pendingSpecialPreview = null;
         _hasValidPlacementPos = false;
@@ -2683,7 +2951,7 @@ public partial class StageEditorPhase
             {
                 var part = _availableParts.GetValueOrDefault(reference)!;
 
-                return PartButton(new PartKey(_availableParts.IndexOf(part), part.FileName));
+                return PartButton(new PartKey(part));
             },
             otherwise: () => RemotePartTile(asset, reference)
         );
@@ -2766,15 +3034,13 @@ public partial class StageEditorPhase
             // StageObject.Rad is immutable and the renderer caches by object, so the piece's
             // stage object has to be replaced, not just its placement record.
             var old = piece.Obj;
-            var replaced = StageObject.CreateDefaultObject(
+            var placement = piece.PiecePlacement with { Object = replacement };
+            var replaced = new StageObject(
                 replacement,
                 piece.Position,
                 piece.Rotation,
-                piece.PiecePlacement.Type,
-                piece.PiecePlacement.NodeKind,
-                piece.PiecePlacement.IsSpecial,
-                piece.PiecePlacement.IsWall
-            );
+                placement
+            ) { Kind = old.Kind, IsSpecial = old.IsSpecial };
 
             if (tab.Stage is { } stage)
             {

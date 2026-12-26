@@ -235,7 +235,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
     private Environment.GenerationSettings CaptureGenerationSettings()
     {
         var saved = (World.HasTexture, World.HasClouds, World.HasPolys, World.CloudCoverage,
-            World.MountainCoverage, World.LightsOn, World.DrawClouds, World.DrawMountains, World.DrawStars,
+            World.MountainCoverage, World.LightsOn, World.DrawClouds, World.DrawMountains, World.DrawStars, World.SpeedColors,
             World.DrawPolys, World.MountainSeed, World.FogDensity, World.LightDirection, World.Snap, World.Fog,
             World.Sky, World.GroundColor, World.GroundPolysColor, World.FadeFrom, World.Clouds, World.CloudColor,
             World.Texture);
@@ -250,7 +250,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
         finally
         {
             (World.HasTexture, World.HasClouds, World.HasPolys, World.CloudCoverage,
-                World.MountainCoverage, World.LightsOn, World.DrawClouds, World.DrawMountains, World.DrawStars,
+                World.MountainCoverage, World.LightsOn, World.DrawClouds, World.DrawMountains, World.DrawStars, World.SpeedColors,
                 World.DrawPolys, World.MountainSeed, World.FogDensity, World.LightDirection, World.Snap, World.Fog,
                 World.Sky, World.GroundColor, World.GroundPolysColor, World.FadeFrom, World.Clouds, World.CloudColor,
                 World.Texture) = saved;
@@ -339,20 +339,26 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                         )
                     ) : null;
                     var resolver = resolveSurfaceOverlaps ? new CoplanarSurfaceResolver() : null;
-                    var pieces = new List<(StageObject Object, Mesh.Prepared? Replacement)>();
+                    var pieces = new (StageObject Object, Mesh.Prepared? Replacement)[objects.Length];
                     var meshes = new Dictionary<Rad3d, Mesh.Prepared>(Rad3d.VisualEqualityComparer.Instance);
 
-                    foreach (var entry in objects)
+                    // Earlier surfaces win. Keep draw order independent of clipping priority.
+                    var order = Enumerable.Range(0, objects.Length);
+                    if (resolver is not null)
+                        order = StageSurfaceOverlaps.PaintFirst(order, i => objects[i].Polys);
+
+                    foreach (var index in order)
                     {
                         token.ThrowIfCancellationRequested();
+                        var entry = objects[index];
                         var rad = entry.Object.Rad;
                         if (!cachedModels.Contains(rad) && !meshes.ContainsKey(rad))
                             meshes.Add(rad, Mesh.Prepare(rad));
                         var polygons = resolver is null || entry.Object.Durability > 0 ? entry.Polys
-                            : StageSurfaceOverlaps.Resolve(resolver, pieces.Count, entry.Polys, entry.World);
+                            : StageSurfaceOverlaps.Resolve(resolver, index, entry.Polys, entry.World);
                         var replacement = ReferenceEquals(polygons, entry.Polys) ? null
                         : Mesh.Prepare(new Rad3d(polygons, rad.CastsShadow, rad.FileName));
-                        pieces.Add((entry.Object, replacement));
+                        pieces[index] = (entry.Object, replacement);
                     }
 
                     return (groundPolys, clouds, mountains, pieces, meshes, groundData, draped, beachDrape, waterFoam);
@@ -444,8 +450,6 @@ public partial class ClientStageRenderer : GameObject, IDisposable
 
     public void DetectChanges(bool updateEnvironment = false)
     {
-        var seenObjects = new List<StageObject>();
-
         var stageLoader = backendStage.StageLoader;
 
         (bool drawPolys, int sx, int ncx, int sz, int ncz) polysKey;
@@ -512,6 +516,12 @@ public partial class ClientStageRenderer : GameObject, IDisposable
             _mountainsKey = mountainsKey;
         }
 
+        SyncPieceVisuals(colorsOnly: false);
+    }
+
+    internal void SyncPieceVisuals(bool colorsOnly)
+    {
+        var seenObjects = new HashSet<StageObject>(StageObjectVisualComparer.Instance);
         var geometryChanged = false;
 
         foreach (var piece in backendStage.Pieces)
@@ -581,7 +591,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
 
         if (_resolveSurfaceOverlaps && (geometryChanged || objsToRemove.Count > 0))
             ResolveSurfaceOverlaps();
-        if (geometryChanged || objsToRemove.Count > 0)
+        if (!colorsOnly && (geometryChanged || objsToRemove.Count > 0))
             RebuildWaterFoam();
         var neededModels = new HashSet<Rad3d>(_cachedObjects.Keys.Select(obj => obj.Rad), Rad3d.VisualEqualityComparer.Instance);
 
@@ -592,10 +602,77 @@ public partial class ClientStageRenderer : GameObject, IDisposable
         }
     }
 
+    private readonly Dictionary<StageObject, (f64Vector3 Position, f64Euler Rotation, float Scale)> _editorTransforms =
+        new(StageObjectVisualComparer.Instance);
+
+    private bool _editorOverlapsPending;
+
+    internal void UpdateEditorOverlaps(bool speedColors)
+    {
+        if (_resolveSurfaceOverlaps || _disposed)
+            return;
+
+        if (!speedColors)
+        {
+            if (_editorTransforms.Count != 0)
+            {
+                RestoreEditorMeshes();
+                _editorTransforms.Clear();
+            }
+
+            _editorOverlapsPending = false;
+
+            return;
+        }
+
+        var changed = _editorTransforms.Count != _cachedObjects.Count;
+
+        if (!changed)
+        {
+            foreach (var obj in _cachedObjects.Keys)
+            {
+                if (!_editorTransforms.TryGetValue(obj, out var previous)
+                    || !previous.Equals((obj.Position, obj.Rotation, obj.Scale)))
+                {
+                    changed = true;
+
+                    break;
+                }
+            }
+        }
+
+        if (changed)
+        {
+            // A moving piece must not carry a cutout from its previous position.
+            RestoreEditorMeshes();
+            _editorTransforms.Clear();
+            foreach (var obj in _cachedObjects.Keys)
+                _editorTransforms.Add(obj, (obj.Position, obj.Rotation, obj.Scale));
+            _editorOverlapsPending = true;
+        }
+        else if (_editorOverlapsPending)
+        {
+            ResolveSurfaceOverlaps();
+            _editorOverlapsPending = false;
+        }
+    }
+
+    private void RestoreEditorMeshes()
+    {
+        if (_resolvedMeshes.Count == 0)
+            return;
+        foreach (var (obj, visual) in _cachedObjects)
+            visual.Mesh = GetStageMesh(obj.Rad);
+        foreach (var mesh in _resolvedMeshes)
+            mesh.Dispose();
+        _resolvedMeshes.Clear();
+    }
+
     private void ResolveSurfaceOverlaps()
     {
         var resolver = new CoplanarSurfaceResolver();
-        var entries = _cachedObjects.OrderBy(entry => entry.Value.Layer ?? 0).ToArray();
+        var layers = _cachedObjects.OrderBy(entry => entry.Value.Layer ?? 0);
+        var entries = StageSurfaceOverlaps.PaintFirst(layers, entry => entry.Key.Rad.Polys).ToArray();
         var replacements = new List<(StageObjectGameObject Visual, Mesh Mesh)>();
         var owned = new List<Mesh>();
 
@@ -611,7 +688,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
 
                 if (!ReferenceEquals(polygons, obj.Rad.Polys))
                 {
-                    mesh = new Mesh(new Rad3d(polygons, obj.Rad.CastsShadow, obj.Rad.FileName));
+                    mesh = new Mesh(new Rad3d(polygons, obj.Rad.CastsShadow, obj.Rad.FileName)) { IsStagePiece = true };
                     owned.Add(mesh);
                 }
 
@@ -709,6 +786,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
 
         World.DrawMountains = backendStage.StageLoader.DrawMountains;
         World.DrawStars = backendStage.StageLoader.DrawStars;
+        World.SpeedColors = backendStage.StageLoader.SpeedColors;
 
         if (backendStage.StageLoader.MountainSeed is { } mountainSeed)
         {

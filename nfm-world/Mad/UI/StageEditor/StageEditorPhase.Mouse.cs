@@ -315,7 +315,7 @@ public partial class StageEditorPhase
 
         // Update placement preview position while hovering over the viewport
 
-        if (_pendingPlacementPartIndex >= 0 || _pendingSpecialPlacement != SpecialPlacementKind.None)
+        if (PendingPart is not null || _pendingSpecialPlacement != SpecialPlacementKind.None)
         {
             if (CanUseViewport(x, y, imguiWantsMouse))
             {
@@ -495,7 +495,7 @@ public partial class StageEditorPhase
                 }
             }
             else if (IsMouseInViewport(x, y)
-                     && _pendingPlacementPartIndex < 0
+                     && PendingPart is null
                      && _pendingSpecialPlacement == SpecialPlacementKind.None
                      && !_isSwapMode)
             {
@@ -512,7 +512,7 @@ public partial class StageEditorPhase
         {
             // In placement mode
 
-            if (_pendingPlacementPartIndex >= 0)
+            if (PendingPart is not null)
             {
                 _pendingPlacementYaw = (_pendingPlacementYaw + 90) % 360f;
                 UpdatePlacementPosition(x, y);
@@ -546,7 +546,7 @@ public partial class StageEditorPhase
 
         // In placement mode
 
-        if (_pendingPlacementPartIndex >= 0)
+        if (PendingPart is not null)
         {
             if (_isShiftPressed)
             {
@@ -619,7 +619,7 @@ public partial class StageEditorPhase
             {
                 _isRightDragging = false;
             }
-            else if (_pendingPlacementPartIndex >= 0 || _pendingSpecialPlacement != SpecialPlacementKind.None)
+            else if (PendingPart is not null || _pendingSpecialPlacement != SpecialPlacementKind.None)
             {
                 // Right-click cancels placement mode
                 CancelPlacement();
@@ -716,7 +716,7 @@ public partial class StageEditorPhase
 
             if (CanUseViewport(x, y, imguiWantsMouse))
             {
-                if (_pendingPlacementPartIndex >= 0 || _pendingSpecialPlacement != SpecialPlacementKind.None)
+                if (PendingPart is not null || _pendingSpecialPlacement != SpecialPlacementKind.None)
                     UpdatePlacementPosition(x, y);
 
                 if (_pendingSpecialPlacement != SpecialPlacementKind.None)
@@ -727,11 +727,11 @@ public partial class StageEditorPhase
                     return; // Don't do ray picking while in placement mode
                 }
 
-                if (_pendingPlacementPartIndex >= 0)
+                if (PendingPart is not null)
                 {
                     if (_hasValidPlacementPos && ActiveTab?.Stage != null)
                     {
-                        var pendingPart = _availableParts[_pendingPlacementPartIndex];
+                        var pendingPart = PendingPart!;
                         var placementRot = new f64Euler(
                             f64AngleSingle.FromDegrees((fix64)_pendingPlacementYaw),
                             f64AngleSingle.ZeroAngle,

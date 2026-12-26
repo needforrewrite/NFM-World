@@ -101,7 +101,13 @@ public partial class StageEditorPhase
                         break;
                 }
 
-                ActiveTab.WallMeshes.Add(new MeshedGameObject(new Mesh(wallPart.Rad), position, rotation));
+                ActiveTab.WallMeshes.Add(
+                    new MeshedGameObject(
+                        new Mesh(wallPart.Rad) { IsStagePiece = true },
+                        position,
+                        rotation
+                    )
+                );
             }
         }
 
@@ -242,9 +248,8 @@ public partial class StageEditorPhase
     /// </summary>
     private void RenderPlacementPreview(NFMWorld.Graphics.ICommandBuffer cb)
     {
-        if (_pendingPlacementPartIndex < 0 || _pendingPlacementPartIndex >= _availableParts.Count)
+        if (PendingPart is not { } part)
             return;
-        var part = _availableParts[_pendingPlacementPartIndex];
 
         var pos = new Vector3(
             (float)_pendingPlacementPos.X,
@@ -294,7 +299,7 @@ public partial class StageEditorPhase
            || _startingGridDrag is not null
            || _islandDrag is not null
            || _paintingTab is not null
-           || _pendingPlacementPartIndex >= 0
+           || PendingPart is not null
            || _pendingSpecialPlacement != SpecialPlacementKind.None
            || _moveForward
            || _moveBackward
@@ -408,7 +413,7 @@ public partial class StageEditorPhase
                     ray.HitTerrain(land.Terrain, land.IslandAt(i));
         }
 
-        var placingPart = _pendingPlacementPartIndex >= 0 && _pendingPlacementPartIndex < _availableParts.Count;
+        var placingPart = PendingPart is not null;
 
         if (_snapEnabled && placingPart && ActiveTab is { } tab)
         {
@@ -417,7 +422,7 @@ public partial class StageEditorPhase
                     ray.Hit(piece.Rad, (Vector3)piece.Position, piece.Obj.LocalTransform);
 
             var yaw = Matrix.CreateRotationY(-_pendingPlacementYaw * MathF.PI / 180f);
-            var pending = _availableParts[_pendingPlacementPartIndex];
+            var pending = PendingPart!;
             foreach (var piece in tab.ScenePieces)
                 if (PieceGizmo.SupportsTransform(piece.PiecePlacement)
                     && (piece.Rad.Atp.Length > 0 || piece.Rad.AtLines is { Count: > 0 }))

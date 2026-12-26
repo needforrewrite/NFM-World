@@ -15,6 +15,7 @@ float4x4 ViewProj;
 float3 SnapColor;
 bool IsFullbright;
 bool UseBaseColor;
+bool StageSpeedColors;
 float3 BaseColor;
 // Fake reflection: the sky/ground colours a shiny poly's reflected view ray is tinted by.
 float3 SkyColor;
@@ -58,30 +59,6 @@ float4 FinishInk1;
 float4 FinishInk2;
 float4 FinishInk3;
 
-float MergeByte(float low, float high)
-{
-    float result = low;
-    float bit = 1.0;
-    for (int i = 0; i < 4; i++)
-    {
-        float highBit = floor(high / bit) - 2.0 * floor(high / (2.0 * bit));
-        float lowBit = floor(low / bit) - 2.0 * floor(low / (2.0 * bit));
-        result += bit * highBit * (1.0 - lowBit);
-        bit *= 2.0;
-    }
-    return result;
-}
-
-// Speed Edition's Plane.d converted paint with an overflowing HSB value and Java's
-// byte-packed RGB result; reproduce the channel wrap without integer bit operations.
-float3 SpeedPack(float3 rgb)
-{
-    float3 xi = floor(rgb * 255.0 + 0.5);
-    float3 hi = floor(xi / 256.0);
-    float3 lo = xi - hi * 256.0;
-    return saturate(float3(MergeByte(lo.r, hi.g), MergeByte(lo.g, hi.b), lo.b) / 255.0);
-}
-
 float3 SpeedPaint(float3 color)
 {
     float3 hsb = rgb2hsv(saturate(color + color * (SnapColor * 255.0 / 100.0)));
@@ -92,7 +69,7 @@ struct VertexShaderInput
 {
 	float3 Position : POSITION0;
 	float3 Normal : NORMAL0;
-	float3 Color : COLOR0;
+	float4 Color : COLOR0;
 	float3 Centroid : POSITION1;
 	float DecalOffset : TEXCOORD0;
 	float2 Shiny : TEXCOORD1; // x: strength, y: brightness
@@ -157,7 +134,7 @@ VertexShaderOutput MainVS(
     float3 axis = abs(input.Normal);
     output.FinishUv = axis.y >= axis.x && axis.y >= axis.z ? local.xz : (axis.x >= axis.z ? local.zy : local.xy);
 
-	float3 color = input.Color;
+	float3 color = input.Color.rgb;
 
     // Apply base color
     color = lerp(color, BaseColor, UseBaseColor ? 1.0 : 0.0);
@@ -167,6 +144,10 @@ VertexShaderOutput MainVS(
     // Nudge polys away from the camera so outlines render on top of the geometry they outline
     // We used to nudge the outline towards instead, but that was introducing ever so slight Z-fighting with unrelated geometry so let's try the other way around
     output.Position.z += Projection._44 == 0 ? 0.1 : 0.0000002;
+    // The editor keeps overlapping pieces intact while moving them.
+    bool paintedFace = abs(input.Color.a - 0.5) < 0.25;
+    if (paintedFace)
+        output.Position.z -= output.Position.w * 0.0000008;
     
     if (Darken < 1.0f)
     {
@@ -178,9 +159,12 @@ VertexShaderOutput MainVS(
     // diffuse and the shadow map fold into a single darkening pass.
     output.NormalWorld = normalize(mul(float4(input.Normal, 0), world).xyz);
     float3 centroidWorld = mul(float4(input.Centroid, 1), world).xyz;
-    output.Lit = (IsFullbright == false && isFullbright == false) ? 1.0f : 0.0f;
+    output.Lit = (!StageSpeedColors && !IsFullbright && !isFullbright) ? 1.0f : 0.0f;
     output.Diffuse = ComputePolygonDiffuse(centroidWorld, output.NormalWorld, LightDirection, CameraPosition);
     output.Shiny = input.Shiny;
+
+    if (StageSpeedColors)
+        color = StageSpeedRgb(color, SnapColor, input.Color.a);
 
     // Ship the UNLIT color; diffuse application + snap + fog happen in PS.
     output.Color = float4(color, min(alphaOverride, Alpha));

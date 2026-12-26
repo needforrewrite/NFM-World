@@ -241,6 +241,7 @@ public class GameplayIdentityTests
         Assert.AreEqual(key, GameplayIdentity.Stage(Stage(s => s.FogDensity = 40)));
         Assert.AreEqual(key, GameplayIdentity.Stage(Stage(s => s.LightsOn = true)));
         Assert.AreEqual(key, GameplayIdentity.Stage(Stage(s => s.DrawStars = true)));
+        Assert.AreEqual(key, GameplayIdentity.Stage(Stage(s => s.SpeedColors = true)));
         Assert.AreEqual(key, GameplayIdentity.Stage(Stage(s => s.RainEnabled = true)));
         Assert.AreEqual(key, GameplayIdentity.Stage(Stage(s => s.SnowColor = new Color3(255, 255, 255))));
         Assert.AreEqual(key, GameplayIdentity.Stage(Stage(s => s.Description.Add("A briefing"))));

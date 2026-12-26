@@ -6,6 +6,41 @@ void VS_UnpackParameters(in float4 parameters, out bool getsShadowed, out float 
     glow = parameters.w > 0.0f;
 }
 
+float MergeByte(float low, float high)
+{
+    float result = low;
+    float bit = 1.0;
+    for (int i = 0; i < 4; i++)
+    {
+        float highBit = floor(high / bit) - 2.0 * floor(high / (2.0 * bit));
+        float lowBit = floor(low / bit) - 2.0 * floor(low / (2.0 * bit));
+        result += bit * highBit * (1.0 - lowBit);
+        bit *= 2.0;
+    }
+    return result;
+}
+
+// Speed Edition's Plane.d converted paint with an overflowing HSB value and Java's
+// byte-packed RGB result; reproduce the channel wrap without integer bit operations.
+float3 SpeedPack(float3 rgb)
+{
+    float3 xi = floor(rgb * 255.0 + 0.5);
+    float3 hi = floor(xi / 256.0);
+    float3 lo = xi - hi * 256.0;
+    return saturate(float3(MergeByte(lo.r, hi.g), MergeByte(lo.g, hi.b), lo.b) / 255.0);
+}
+
+float3 StageSpeedRgb(float3 color, float3 snap, float faceFlag)
+{
+    if (abs(faceFlag - 0.5) < 0.25)
+        return color;
+
+    float3 rgb = floor(color * 255.0 + 0.5);
+    rgb = clamp(floor(rgb + rgb * (snap * 255.0 / 100.0)), 0.0, 255.0);
+    float factor = faceFlag > 0.5 ? 10.89 : 10.86;
+    return SpeedPack(rgb * (factor / 255.0));
+}
+
 // All components are in the range [0…1], including hue.
 float3 rgb2hsv(float3 c)
 {

@@ -181,7 +181,7 @@ public partial class StageEditorPhase
         // Render placement ghost if in placement mode and mouse is over viewport
         if (_hasValidPlacementPos)
         {
-            if (_pendingPlacementPartIndex >= 0)
+            if (PendingPart is not null)
                 RenderPlacementPreview(cb);
             else if (_pendingSpecialPlacement != SpecialPlacementKind.None)
                 RenderSpecialPlacementPreview(cb);

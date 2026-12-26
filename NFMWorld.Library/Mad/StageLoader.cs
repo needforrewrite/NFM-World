@@ -284,6 +284,9 @@ public partial class StageLoader
     [TightPackOrder(42), PluginVisible, NoGameplayEffect]
     public bool DrawStars;
 
+    [TightPackOrder(71), PluginVisible, NoGameplayEffect]
+    public bool SpeedColors;
+
     /// <summary>Start-position/angle overrides (<c>xstart</c>/<c>ystart</c>/<c>xzstart</c>/…).</summary>
     [TightPackOrder(43), PluginVisible, AffectsGameplay]
     public UnlimitedArray<StageStart> Starts = [];
@@ -1070,6 +1073,14 @@ public partial class StageLoader
                     LightsOn = true;
                 }
 
+                else if (line.StartsWith("speedcolors("))
+                {
+                    SpeedColors = !Utility.GetString("speedcolors", line, 0).Trim().Equals(
+                        "false",
+                        StringComparison.OrdinalIgnoreCase
+                    );
+                }
+
                 else if (line.StartsWith("stars("))
                 {
                     DrawStars = !line.Contains("false", StringComparison.OrdinalIgnoreCase);
@@ -1143,7 +1154,7 @@ public partial class StageLoader
                     var setPrefix = line.StartsWith("fset") ? "fset" : "set";
                     var setModel = Utility.GetString(setPrefix, line, 0);
 
-                    if (!TryGetPieceToPlace(setModel, out var set))
+                    if (!TryGetPieceToPlace(setModel, ref line, out var set))
                         continue;
 
                     // phy marks a handful of part ids as candidates for the converging-wall centre.
@@ -1270,7 +1281,7 @@ public partial class StageLoader
 
                     var chkModel = Utility.GetString(chkPrefix, line, 0);
 
-                    if (!TryGetPieceToPlace(chkModel, out var mesh))
+                    if (!TryGetPieceToPlace(chkModel, ref line, out var mesh))
                         continue;
 
                     if (mesh.FileName == "nfmm/aircheckpoint")
@@ -1351,7 +1362,7 @@ public partial class StageLoader
                 {
                     var fixModel = Utility.GetString("fix", line, 0);
 
-                    if (!TryGetPieceToPlace(fixModel, out var mesh))
+                    if (!TryGetPieceToPlace(fixModel, ref line, out var mesh))
                         continue;
 
                     var fix = new PiecePlacement(
@@ -1682,7 +1693,7 @@ public partial class StageLoader
 
                     var modelId = Utility.GetString("model", line, 0);
 
-                    if (!TryGetPieceToPlace(modelId, out var model))
+                    if (!TryGetPieceToPlace(modelId, ref line, out var model))
                         continue;
 
                     var obj = new PiecePlacement(
@@ -2134,6 +2145,29 @@ public partial class StageLoader
             end < 0 ? "" : line[(end + 1)..],
             floatHeight
         );
+    }
+
+    [TightPackIgnore] private readonly Dictionary<Rad3d, Dictionary<string, Rad3d>> _painted = new(
+        ReferenceEqualityComparer.Instance
+    );
+
+    private bool TryGetPieceToPlace(string setstring, ref string line, out Rad3d mesh)
+    {
+        if (!TryGetPieceToPlace(setstring, out mesh))
+            return false;
+        var marker = line.LastIndexOf(" @paint=", StringComparison.Ordinal);
+
+        if (marker < 0)
+            return true;
+        var paint = line[(marker + 8)..];
+        line = line[..marker];
+        var source = mesh;
+        if (!_painted.TryGetValue(source, out var variants))
+            _painted[source] = variants = new(StringComparer.OrdinalIgnoreCase);
+        if (!variants.TryGetValue(paint, out mesh!))
+            variants[paint] = mesh = source.WithStagePaint(paint);
+
+        return true;
     }
 
     private bool TryGetPieceToPlace(string setstring, out Rad3d mesh)
