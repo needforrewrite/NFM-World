@@ -195,11 +195,15 @@ public class CheckPointHelper
 
         var lastCheckpoint = currentStage.Checkpoints[lastIndex];
 
-        if (lastCheckpoint.Position.Y >= (fix64)World.Ground - AerialGroundTolerance)
+        var loader = currentStage.StageLoader;
+        var floorY = loader.OceanOnly ? loader.SeabedFloorY ?? World.Ground : World.Ground;
+        var threshold = (fix64)floorY - AerialGroundTolerance;
+
+        if (lastCheckpoint.Position.Y >= threshold)
             return false;
 
         if (car.CurrentCheckpoint < currentStage.Checkpoints.Count
-            && currentStage.Checkpoints[car.CurrentCheckpoint].Position.Y >= (fix64)World.Ground - AerialGroundTolerance)
+            && currentStage.Checkpoints[car.CurrentCheckpoint].Position.Y >= threshold)
             return false;
 
         car.CarPhysics.Reseto(car.CarPhysics.Im, car);
