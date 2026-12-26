@@ -839,7 +839,10 @@ from `PhysicsController.GameTick`. Two ship:
   aims off the gate's centre only as far as it must: always taking the widest circle left cars off line for
   the next ramp (Evil Clown 15 → 12 gates). For powered cars with top speed ≥ 295 on a near-straight
   approach (`approachDot > 0.92`) with a clear line, the arc targets the gate centre and caps to the
-  centre-circle radius instead of choosing an off-centre opening. The benchmark's `gateMisses` counts one missed
+  centre-circle radius instead of choosing an off-centre opening. A grounded car that arms in the gate mouth
+  then recedes 800 past a closest approach more than 500 from the centre starts a fresh approach when that
+  approach was under 1.25 km or the car is still moving above 225 speed; a close-approach recovery drifting
+  away slowly beyond 3.5 km turns around on a tighter radius. The benchmark's `gateMisses` counts one missed
   checkpoint per owed gate total: the car enters the gate mouth envelope (within 4 km horizontally, and vertically
   within `Height/2 + 1000` when inside `Width/2 + 200`, or `Height/2 + 300` when within `Width/2 + 700`) and
   then leaves beyond 8 km without registering it, mirroring `RaceAnnouncer`'s checkpoint-missed rule. Incidental
@@ -973,7 +976,15 @@ from `PhysicsController.GameTick`. Two ship:
   aim lag, steering tolerance, turn style and gas pauses bend the finished decision, never during a jump run-up or a
   recovery. A hunt that has started ignores the power minimums, because driving backwards earns little power.
   `NFMW_BENCH_CAMPAIGN=1` runs the navigation benchmark with each campaign stage's settings; its player never moves, so
-  rubber-banded bots wait and hunters turn back.
+  rubber-banded bots wait and hunters turn back. `NFMW_BENCH_PLAYER=drive` has an AI drive the player's car,
+  `NFMW_BENCH_CONSTRAINT=both` allows attacks, `NFMW_BENCH_MISSES=1` (or `path`) prints what a bot did when it missed a
+  gate, and `NFMW_BENCH_AI_DROP=roadFollow,…` leaves settings out. `nonRacingPasses` counts gates passed while wrecking,
+  hunting, attacking, wasted or after the player finished. `knockedPast` counts contact-affected approaches: a hit
+  during the approach or within five seconds before it began; this flag lasts until the gate is crossed. Neither
+  category is an unforced `gateMisses` failure. Contact attribution uses damage credit, not proof that contact caused
+  the miss; stalls and incomplete races remain visible. Compare whole runs: any change reshuffles these races, so a single
+  miss appearing or going proves nothing.
+- `NavigationIntent.Waiting` tells the driver a bot is off the gas on purpose, so stuck recovery leaves it alone.
 - `StageNavigation` reads sculpted terrain, the sea (blocked, cars drown there) and pitched, rolled or scaled pieces.
 - `ClassicSettings` holds the original `Control.java` stage/car flags; defaults leave the driver alone. Stage
   node-index route rewrites were not ported.

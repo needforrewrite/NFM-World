@@ -672,6 +672,40 @@ public sealed partial class NavigationDriver
             }
         }
 
+        TrackOvershoot(car, intent);
+
+        // Knocked into a spin: steering does nothing until the car has slowed down.
+        var yaw = (double)car.Rotation.Xz.Degrees;
+        var spin = Math.Abs(yaw - _lastYaw);
+        _lastYaw = yaw;
+
+        if (mad.DamagePoints > _lastDamage)
+        {
+            _damagedTick = _tick;
+            if (mad.LastDamageFrom >= 0)
+                _hitTick = _tick;
+        }
+
+        _lastDamage = mad.DamagePoints;
+
+        if (grounded && !intent.Wasting && _tick - _hitTick < 200 && spin > 6 && spin < 90 && Math.Abs((double)mad.Speed) > 40)
+        {
+            _status = NavigationStatus.Recovering;
+
+            return new NavigationDecision(
+                mad.Speed < 0,
+                mad.Speed > 0,
+                false,
+                false,
+                false,
+                NavigationStatus.Recovering,
+                false,
+                false,
+                _gateMissed,
+                HasPowerRoute(car, intent)
+            );
+        }
+
         if (_reverseTicks > 0)
         {
             _reverseTicks--;
@@ -696,26 +730,31 @@ public sealed partial class NavigationDriver
         var climbing = _climbing;
         _climbing = false;
 
-        if ((((_hasRoute || climbing) && _status == NavigationStatus.Driving)
-             || (_status == NavigationStatus.ApproachingJump && !_jumpActive && Math.Abs((double)mad.Speed) < 50)
-             || (_unreachable
-                 && _unreachSince >= 0
-                 && (intent.Wasting || _stage.Checkpoints.Count > 0)
-                 && _tick - _unreachSince > (intent.Wasting ? 1800 : 120))
-             || (_status
-                 == NavigationStatus
-                 .Building
-                 && _buildingSince
-                 > 0
-                 && _tick
-                 - _buildingSince
-                 > 120
-                 && !_launchHoldActive
-                 && !_jumpActive
-                 && Math
-                 .Abs((double)mad.Speed)
-                 < 50))
-            && TrackStuck(car))
+        if (intent.Waiting)
+        {
+            _stuckSamples = _stuckCount = _slowCount = _slow2Count = 0;
+            _slowTick = _slow2Tick = 0;
+        }
+        else if ((((_hasRoute || climbing) && _status == NavigationStatus.Driving)
+                  || (_status == NavigationStatus.ApproachingJump && !_jumpActive && Math.Abs((double)mad.Speed) < 50)
+                  || (_unreachable
+                      && _unreachSince >= 0
+                      && (intent.Wasting || _stage.Checkpoints.Count > 0)
+                      && _tick - _unreachSince > (intent.Wasting ? 1800 : 120))
+                  || (_status
+                      == NavigationStatus
+                      .Building
+                      && _buildingSince
+                      > 0
+                      && _tick
+                      - _buildingSince
+                      > 120
+                      && !_launchHoldActive
+                      && !_jumpActive
+                      && Math
+                      .Abs((double)mad.Speed)
+                      < 50))
+                 && TrackStuck(car))
         {
             if (_recoverActive)
             {
@@ -1384,6 +1423,25 @@ public sealed partial class NavigationDriver
                     if (_buildingSince <= 0)
                         _buildingSince = _tick;
 
+                    // Without a route to the ramp yet, the car only drives in the jump's direction, wherever its gate is.
+                    if (_planToLip
+                        && _jumpActive
+                        && !_jumpAirborne
+                        && _goalKind == GoalKind.Gate
+                        && fix64.Abs(_goalY - World.Ground) <= 100
+                        && _tick - _buildingSince > 45
+                        && Math.Abs(AngleDiff(CourseDeg(car), AimDegTo(car, _goalX, _goalZ))) > 25
+                        && DistXZ(car.Position.X, car.Position.Z, _goalX, _goalZ) < 9000)
+                    {
+                        _jumpActive = _planToLip = _jumpBoost = false;
+                        _hasRoute = false;
+                        _sFinished = true;
+                        _jumpCooldown = 378;
+                        _buildingSince = 0;
+
+                        return BrakeDecision(car, intent);
+                    }
+
                     if (!_planToLip && !_recoverActive && !intent.Wasting && TryDriveClearApproach(car, out var approach))
                         return approach;
 
@@ -1689,6 +1747,9 @@ public sealed partial class NavigationDriver
             if (_stage.Pieces[ramp.OwnerIndex] is not StageObject piece || piece.IsDestroyed)
                 continue;
             var risesToGate = _goalY < World.Ground - 100 && ramp.Point.Y <= _goalY + 100;
+
+            if (LaunchesOverGate(ramp))
+                continue;
 
             if (!risesToGate && _rampStyle == NavigationRampStyle.Avoid)
                 continue;
@@ -2324,6 +2385,249 @@ public sealed partial class NavigationDriver
 
     private long _launchRevision;
 
+    private double _lastYaw;
+    private int _wedgedTicks, _roundPostUntil;
+    private int _lastDamage, _hitTick = -10000, _damagedTick = -10000;
+    private bool _besideGate;
+
+    // Off the racing line because something hit the car, or it hit something, not by its own choice.
+    private bool KnockedAbout => _tick - _damagedTick < 900;
+
+    private int _overshotGate = -1, _overshotUntil;
+    private bool _gateArmed;
+    private int _armedGateTotal = -1;
+    private double _armedMin;
+    private int _wrongSideTicks, _wrongSideUntil;
+
+    /// <summary>The car went past its gate beside the opening and is still coming back for it.</summary>
+    [PluginVisible]
+    public bool Overshot => _tick < _overshotUntil;
+
+    private void TrackOvershoot(BackendCar car, NavigationIntent intent)
+    {
+        if (_overshotGate != car.TotalCheckpoint)
+        {
+            _overshotGate = car.TotalCheckpoint;
+            _overshotUntil = 0;
+            _besideGate = false;
+            _wedgedTicks = _roundPostUntil = 0;
+        }
+
+        if (intent.Wasting || intent.DestinationId != 0 || (uint)car.CurrentCheckpoint >= (uint)_stage.Checkpoints.Count)
+        {
+            _gateArmed = false;
+
+            return;
+        }
+
+        var gate = _stage.Checkpoints[car.CurrentCheckpoint];
+
+        if (fix64.Abs(gate.Position.Y - World.Ground) > 100)
+        {
+            _gateArmed = false;
+
+            return;
+        }
+
+        var bounds = gate.OriginalPlacement.CustomTriggerBounds ?? StageTriggerBounds.CheckpointDefault;
+        var yaw = (double)gate.Rotation.Xz.Degrees * Math.PI / 180;
+        var dx = (double)(car.Position.X - gate.Position.X);
+        var dz = (double)(car.Position.Z - gate.Position.Z);
+        var distance = Math.Sqrt(dx * dx + dz * dz);
+        var lateral = Math.Abs(dx * Math.Cos(yaw) + dz * Math.Sin(yaw));
+
+        if (distance < 4000 && lateral < bounds.Width * 0.5 + 700)
+            _besideGate = true;
+
+        if (_armedGateTotal != car.TotalCheckpoint)
+        {
+            _armedGateTotal = car.TotalCheckpoint;
+            _gateArmed = false;
+        }
+
+        var vertical = Math.Abs((double)car.Position.Y - ((double)gate.Position.Y + bounds.OffsetY));
+        var inMouth = lateral <= bounds.Width * 0.5 + 200
+            ? vertical <= bounds.Height * 0.5 + 1000
+            : lateral <= bounds.Width * 0.5 + 700 && vertical <= bounds.Height * 0.5 + 300;
+
+        if (!_gateArmed && car.CarPhysics.Mtouch && distance < 4000 && inMouth)
+        {
+            _gateArmed = true;
+            _armedMin = distance;
+        }
+
+        if (_gateArmed)
+        {
+            _armedMin = Math.Min(_armedMin, distance);
+            var escape = (_goalX - car.Position.X) * (car.Position.X - _lastX)
+                         + (_goalZ - car.Position.Z) * (car.Position.Z - _lastZ);
+
+            // After actually entering the mouth, a car that breaks off beyond the min gap needs a fresh run.
+            if (escape < 0
+                && _armedMin > 500
+                && (_armedMin < 1250 || Math.Abs((double)car.CarPhysics.Speed) > 225)
+                && distance > _armedMin + 800)
+            {
+                _overshotUntil = _tick + 900;
+                _hasRoute = false;
+            }
+        }
+
+        // With bends still to come, passing beside the gate is part of the route.
+        if (!_besideGate
+            || !KnockedAbout
+            || distance < 3000
+            || Overshot
+            || _hasRoute && _progressSeg < _route.Count - 2)
+            return;
+        var speed = Math.Abs((double)car.CarPhysics.Speed);
+        var course = (CourseDeg(car) + 90) * Math.PI / 180;
+        var away = (Math.Cos(course) * dx + Math.Sin(course) * dz) / distance;
+        var profile = NavigationProbe.ProfileFor(car);
+        var stop = speed * speed * profile.DispPerStat / (2 * Math.Max(profile.BrakeDecelStatPerTick, 0.001));
+
+        if (away > 0.5 && distance + stop * away > OvershotLimit)
+        {
+            _overshotUntil = _tick + 600;
+            _hasRoute = false;
+        }
+    }
+
+    private const double OvershotLimit = 6500;
+
+    // A tall ramp right before a gate on the ground throws the car over it; the road goes round.
+    private bool LaunchesOverGate(LaunchCandidate ramp)
+    {
+        var x = (double)(_goalX - ramp.Lip.X);
+        var z = (double)(_goalZ - ramp.Lip.Z);
+
+        return World.Ground - _goalY < 100
+               && World.Ground - ramp.Lip.Y > 400
+               && x * (double)ramp.DX + z * (double)ramp.DZ is > 1000 and < 4500
+               && Math.Abs(x * (double)ramp.DZ - z * (double)ramp.DX) < 1000;
+    }
+
+    private void AimBesideRamp(BackendCar car, ref fix64 tx, ref fix64 tz)
+    {
+        if (_goalKind != GoalKind.Gate
+            || Nav.LaunchCandidates is not { } ramps
+            || Nav.LaunchRevision != Nav.Revision
+            || fix64.Abs(ApproxPosSpaceY(car) - World.Ground) > 100
+            || DistXZ(car.Position.X, car.Position.Z, _goalX, _goalZ) > 12000)
+            return;
+
+        foreach (var ramp in ramps)
+        {
+            double dx = (double)ramp.DX, dz = (double)ramp.DZ;
+            var rx = (double)(ramp.Lip.X - car.Position.X);
+            var rz = (double)(ramp.Lip.Z - car.Position.Z);
+
+            if (rx * dx + rz * dz is < 800 or > 7000 || !LaunchesOverGate(ramp))
+                continue;
+            // Off the ramp's centre line, positive to its left.
+            var gateSide = (double)(_goalX - ramp.Lip.X) * -dz + (double)(_goalZ - ramp.Lip.Z) * dx;
+            var side = Math.Abs(gateSide) > 150 ? Math.Sign(gateSide) : rx * dz - rz * dx > 0 ? 1 : -1;
+
+            if ((-rx * -dz + -rz * dx) * side > 550)
+                continue;
+            var ax = ramp.Lip.X + (fix64)(-dz * side * 650 - dx * 400);
+            var az = ramp.Lip.Z + (fix64)(dx * side * 650 - dz * 400);
+
+            if (!SegmentClear(
+                (car.Position.X, ApproxPosSpaceY(car), car.Position.Z),
+                (ax, ApproxPosSpaceY(car), az),
+                car,
+                probeUncached: true
+            ))
+                continue;
+            tx = ax;
+            tz = az;
+
+            return;
+        }
+    }
+
+    // Level with the gate and beside it, its post is in the way: drive out in front of the opening first.
+    private void AimRoundPost(BackendCar car, ref fix64 tx, ref fix64 tz)
+    {
+        if (fix64.Abs(_goalY - World.Ground) > 100
+            || fix64.Abs(ApproxPosSpaceY(car) - World.Ground) > 100
+            || DistXZ(car.Position.X, car.Position.Z, _goalX, _goalZ) > 2500)
+            return;
+        var yaw = (double)_stage.Checkpoints[_goalIndex].Rotation.Xz.Degrees * Math.PI / 180;
+        double nx = -Math.Sin(yaw), nz = Math.Cos(yaw);
+        var x = (double)(car.Position.X - _goalX);
+        var z = (double)(car.Position.Z - _goalZ);
+        var along = x * nx + z * nz;
+        var across = x * nz - z * nx;
+
+        if (Math.Abs(across) < 600 || Math.Abs(along) > Math.Abs(across) * 0.8)
+            return;
+
+        // Only once it has been pushing against something there for a while.
+        if (KnockedAbout && Math.Abs((double)car.CarPhysics.Speed) < 70 && ++_wedgedTicks > 90)
+        {
+            _wedgedTicks = 0;
+            _roundPostUntil = _tick + 240;
+        }
+
+        if (_tick >= _roundPostUntil)
+            return;
+
+        for (var i = 0; i < 2; i++)
+        {
+            var side = along >= 0 == (i == 0) ? 1 : -1;
+            // First clear of the post, then across to the middle.
+            var beyond = along * side > 700;
+            var outX = _goalX + (fix64)(nx * side * 1400 + nz * across * (beyond ? 0.2 : 1.05));
+            var outZ = _goalZ + (fix64)(nz * side * 1400 - nx * across * (beyond ? 0.2 : 1.05));
+            var midX = _goalX + (fix64)(nx * side * 1400);
+            var midZ = _goalZ + (fix64)(nz * side * 1400);
+
+            if (BarrierBetween(outX, outZ, midX, midZ, World.Ground, probe: true)
+                || BarrierBetween(car.Position.X, car.Position.Z, outX, outZ, World.Ground, probe: true))
+                continue;
+            tx = outX;
+            tz = outZ;
+
+            return;
+        }
+    }
+
+    // Brake and handbrake together stop a car in a third of the distance.
+    private bool RunningPastGate(BackendCar car)
+        => Overshot
+           && _goalKind == GoalKind.Gate
+           && !_jumpActive
+           && car.CarPhysics.Speed > (fix64)100
+           && Math.Abs(AngleDiff(CourseDeg(car), AimDegTo(car, _goalX, _goalZ))) > 100;
+
+    // The slower the car, the tighter it comes round.
+    private double OvershotSpeed(BackendCar car, NavProfile profile)
+    {
+        var off = Math.Abs(AngleDiff(CourseDeg(car), AimDegTo(car, _goalX, _goalZ)));
+        var distance = DistXZ(car.Position.X, car.Position.Z, _goalX, _goalZ);
+
+        if (off < 40 || distance > 9000)
+            return double.MaxValue;
+        var radius = Math.Max(distance, 1200) / (2 * Math.Sin(Math.Min(off, 90) * Math.PI / 180));
+
+        var tighten = _gateArmed
+                      && _armedMin > 600
+                      && distance > 3500
+                      && (double)car.CarPhysics.Speed > 0
+                      && (double)car.CarPhysics.Speed < 150;
+
+        return Math.Max(
+            Math.Sqrt(Math.Max(profile.LatAccelDisp, 0.05) * ArcGrip * Math.Min(radius, tighten ? 600 : 2500))
+            / Math.Max(
+                profile.DispPerStat,
+                0.001
+            ),
+            MaxSpeed(car) * 0.25
+        );
+    }
+
     private bool TryDriveClearApproach(BackendCar car, out NavigationDecision decision)
     {
         decision = default;
@@ -2340,6 +2644,8 @@ public sealed partial class NavigationDriver
 
         var heading = HeadingDeg(car) * Math.PI / 180;
         var turning = off > 25;
+        if (Overshot)
+            top = Math.Min(top, OvershotSpeed(car, profile));
         var x = car.Position.X + (fix64)(look * (turning ? -Math.Sin(heading) : (double)(_goalX - car.Position.X) / distance));
         var z = car.Position.Z + (fix64)(look * (turning ? Math.Cos(heading) : (double)(_goalZ - car.Position.Z) / distance));
         var y = ApproxPosSpaceY(car);
@@ -3065,7 +3371,6 @@ public sealed partial class NavigationDriver
 
     private NavigationDecision BrakeDecision(BackendCar car, NavigationIntent intent)
     {
-        var speed = Math.Abs((double)car.CarPhysics.Speed);
         var down = (double)car.CarPhysics.Speed > 50;
 
         return new NavigationDecision(
@@ -3615,8 +3920,7 @@ public sealed partial class NavigationDriver
                 > (double)World.Ground - 400)
                 continue;
             if (NavigationProbe.TryGetCachedJump(_stage, car, candLip, candLanding, livePower, out var known, out _)
-                && !known
-                .Success)
+                && !known.Success)
                 continue;
             lip = candLip;
             landing = candLanding;
@@ -4734,7 +5038,7 @@ public sealed partial class NavigationDriver
             : null;
     }
 
-    private bool BarrierBetween(fix64 x, fix64 z, fix64 endX, fix64 endZ, fix64 y)
+    private bool BarrierBetween(fix64 x, fix64 z, fix64 endX, fix64 endZ, fix64 y, bool probe = false)
     {
         var dx = (double)(endX - x);
         var dz = (double)(endZ - z);
@@ -4745,10 +5049,13 @@ public sealed partial class NavigationDriver
             var blocked = false;
             var open = false;
 
-            foreach (var support in Nav.GetSupports(
-                StageNavigation.CellOf(x + (fix64)(dx * i / steps)),
-                StageNavigation.CellOf(z + (fix64)(dz * i / steps))
-            ))
+            var px = x + (fix64)(dx * i / steps);
+            var pz = z + (fix64)(dz * i / steps);
+
+            // Cached cells change how far later searches get, so a check that can do without leaves none behind.
+            foreach (var support in probe
+                ? Nav.ProbeSupportsAt(px, pz)
+                : Nav.GetSupports(StageNavigation.CellOf(px), StageNavigation.CellOf(pz)))
             {
                 if (fix64.Abs(support.Y - y) > 300)
                     continue;
@@ -6174,9 +6481,7 @@ public sealed partial class NavigationDriver
         }
 
         if (radius <= 0
-            || radius > ArcStart * tightest
-            || !hairpin
-            && !ClearRunoff(car.Position.X, car.Position.Z, (fix64)aimX, (fix64)aimZ, World.Ground, car.MaxRadius))
+            || radius > ArcStart * tightest)
             return double.MaxValue;
         var gateNx = -Math.Sin(yaw);
         var gateNz = Math.Cos(yaw);
@@ -6184,6 +6489,10 @@ public sealed partial class NavigationDriver
         var carRelZ = (double)car.Position.Z - (double)_goalZ;
         var toward = carRelX * gateNx + carRelZ * gateNz;
         var approachDot = toward >= 0 ? -(cx * gateNx + cz * gateNz) : cx * gateNx + cz * gateNz;
+
+        if (!hairpin
+            && !ClearRunoff(car.Position.X, car.Position.Z, (fix64)aimX, (fix64)aimZ, World.Ground, car.MaxRadius))
+            return double.MaxValue;
 
         if (approachDot > 0.92
             && car.CarPhysics.Power >= (fix64)75
@@ -6723,6 +7032,27 @@ public sealed partial class NavigationDriver
             }
         }
 
+        // Sliding along the outside of a walled road, the route inside it looks close by and never gets nearer.
+        if (_goalKind == GoalKind.Gate
+            && !intent.Wasting
+            && !_jumpActive
+            && !laneTargeted
+            && _tick - _hitTick < 1500
+            && absSpeed < 90
+            && _tick >= _wrongSideUntil
+            && fix64.Abs(ApproxPosSpaceY(car) - World.Ground) <= 100
+            && BarrierBetween(car.Position.X, car.Position.Z, tx, tz, World.Ground, probe: true))
+        {
+            if (++_wrongSideTicks > 120)
+            {
+                _wrongSideTicks = 0;
+                _wrongSideUntil = _tick + 300;
+                _hasRoute = false;
+            }
+        }
+        else
+            _wrongSideTicks = 0;
+
         var avoidCap = hoopCap;
         var hdgRadA = HeadingDeg(car) * Math.PI / 180;
         var fwdAx = -Math.Sin(hdgRadA);
@@ -6743,6 +7073,23 @@ public sealed partial class NavigationDriver
             && !(Nav.TryGetSupportNear(car.Position.X, car.Position.Z, ApproxPosSpaceY(car), out var under)
                  && under.OwnerIndex < 0
                  && BarrierBetween(car.Position.X, car.Position.Z, _goalX, _goalZ, under.Y)))
+        {
+            tx = _goalX;
+            tz = _goalZ;
+        }
+
+        if (!takingRamp && !laneTargeted && !_jumpActive && !intent.Wasting)
+            AimBesideRamp(car, ref tx, ref tz);
+
+        if (_goalKind == GoalKind.Gate && !_jumpActive && !_recoverActive && !intent.Wasting && !laneTargeted && absSpeed < 120)
+        {
+            AimRoundPost(car, ref tx, ref tz);
+        }
+
+        if (Overshot
+            && _goalKind == GoalKind.Gate
+            && !_jumpActive
+            && ClearRunoff(car.Position.X, car.Position.Z, _goalX, _goalZ, World.Ground, car.MaxRadius))
         {
             tx = _goalX;
             tz = _goalZ;
@@ -7024,6 +7371,8 @@ public sealed partial class NavigationDriver
 
         if (avoidCap < desired)
             desired = Math.Max(0, avoidCap);
+        if (Overshot && _goalKind == GoalKind.Gate && !_jumpActive)
+            desired = Math.Min(desired, OvershotSpeed(car, profR));
         if (_goalKind == GoalKind.Gate
             && !intent.Wasting
             && UpriseGateCap(car) is var upCap
@@ -7166,6 +7515,9 @@ public sealed partial class NavigationDriver
                 up = false;
         }
 
+        if (RunningPastGate(car))
+            (up, down, handb) = (false, true, true);
+
         var nearGate = false;
 
         if (_goalKind == GoalKind.Gate)
@@ -7176,8 +7528,14 @@ public sealed partial class NavigationDriver
             nearGate = gd < absSpeed * 25 + 1200;
             if (_gateMinDist < 4000 && gd > _gateMinDist + 3000)
                 _gateMissed = true;
+
             if (_gateMissed && _progressSeg >= _route.Count - 2 && gd > 4000)
+            {
                 _hasRoute = false;
+                // The replacement route must get a fresh approach before it can be missed.
+                _gateMinDist = gd;
+                _gateMissed = false;
+            }
         }
 
         _status = _jumpActive && _planToLip ? NavigationStatus.ApproachingJump : NavigationStatus.Driving;

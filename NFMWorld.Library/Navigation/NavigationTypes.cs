@@ -30,7 +30,9 @@ public readonly record struct NavigationIntent(
     NavigationRoadStyle Road = NavigationRoadStyle.Auto,
     NavigationRampStyle Ramps = NavigationRampStyle.Auto,
     // Scales how far ahead of an attack target to aim.
-    double LeadScale = 1
+    double LeadScale = 1,
+    // The bot is off the gas on purpose, so standing still is not being stuck.
+    bool Waiting = false
 );
 
 [PluginVisible]

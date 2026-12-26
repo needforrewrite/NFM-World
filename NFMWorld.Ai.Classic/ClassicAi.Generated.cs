@@ -287,7 +287,8 @@ public sealed partial class ClassicAi
                 RampStyle.Approach => NavigationRampStyle.Approach,
                 _ => NavigationRampStyle.Auto
             },
-            LeadScale: (double)Settings.AttackLeadMax
+            LeadScale: (double)Settings.AttackLeadMax,
+            Waiting: _waiting
         );
     }
 

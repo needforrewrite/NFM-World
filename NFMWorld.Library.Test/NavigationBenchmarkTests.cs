@@ -313,7 +313,16 @@ public class NavigationBenchmarkTests
             );
         }
 
-        // NFMW_BENCH_CAMPAIGN=1 gives each bot the settings its campaign stage sets for that car.
+        // NFMW_BENCH_CAMPAIGN=1 gives each bot the settings its campaign stage sets for that car;
+        // NFMW_BENCH_AI_DROP=roadFollow,ramps leaves those out. NFMW_BENCH_PLAYER=drive has an AI without settings
+        // drive the player's car, which otherwise stays on the grid. NFMW_BENCH_CONSTRAINT=both allows attacks and
+        // hunts. NFMW_BENCH_MISSES=1 prints what each bot was doing when it missed a gate.
+        var dropped = Environment.GetEnvironmentVariable("NFMW_BENCH_AI_DROP")?.Split(',') ?? [];
+        var constraint = racing ? Environment.GetEnvironmentVariable("NFMW_BENCH_CONSTRAINT") ?? mode : mode;
+        // =path also prints where every bot was each 20 ticks.
+        var missSetting = Environment.GetEnvironmentVariable("NFMW_BENCH_MISSES");
+        var missTrace = missSetting is "1" or "path";
+        var pathEvery = int.TryParse(Environment.GetEnvironmentVariable("NFMW_BENCH_PATH_EVERY"), out var every) ? every : 20;
         var campaignStage = Environment.GetEnvironmentVariable("NFMW_BENCH_CAMPAIGN") == "1"
             ? NFMWorldLibrary.Campaigns.CampaignDefinition.Load(stageId.Split('/')[0])
                 .Stages.FirstOrDefault(s => s.Stage == stageId)
@@ -322,12 +331,16 @@ public class NavigationBenchmarkTests
 
         for (var i = firstBot; i < models.Length; i++)
         {
+            var spec = campaignStage?.Drivers.For($"nfmm/{models[i]}");
+            foreach (var key in dropped)
+                spec?.Parameters.Remove(key);
+
             players.Add(
                 new ClientSidePlayerInfo
                 {
                     Id = Guid.NewGuid(),
                     PlayerName = racing ? "Bot" : models[i],
-                    Ai = campaignStage?.Drivers.For($"nfmm/{models[i]}"),
+                    Ai = spec,
                     CarName = carNames[models[i]],
                     Color = default,
                     IsClientPlayer = false,
@@ -340,7 +353,7 @@ public class NavigationBenchmarkTests
         var game = plugin.CreateClient(
             new ClientGamemodeParameters { Players = players.ToArray() },
             new BenchContext(initialStage: stage),
-            new Dictionary<string, object> { ["constraint"] = mode }
+            new Dictionary<string, object> { ["constraint"] = constraint }
         );
         BaseClientGamemode? started = null;
 
@@ -348,6 +361,11 @@ public class NavigationBenchmarkTests
         {
             started = game;
             game.Begin();
+
+            if (racing && Environment.GetEnvironmentVariable("NFMW_BENCH_PLAYER") == "drive")
+                typeof(BaseClientGamemode)
+                    .GetMethod("AttachBot", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                    .Invoke(game, ["classic", game.Players.Single(p => !p.Info.IsBot)]);
 
             if (racing && stage.Checkpoints.Any(g => World.Ground - g.Position.Y > 1200))
             {
@@ -496,7 +514,25 @@ public class NavigationBenchmarkTests
             var lastMissedCheckpoint = new int[game.Players.Count];
             Array.Fill(lastMissedCheckpoint, -1);
             var gateMisses = 0;
+            // Gates passed by bots that were wrecking, hunting or attacking instead of racing, wasted, or driving on after the
+            // player had finished the race.
+            var nonRacingPasses = 0;
+            var racingSinceArmed = new bool[game.Players.Count];
+            // Contact during an approach makes it unsuitable for measuring unforced racing misses.
+            const int KnockTicks = 315;
+            var contactSinceArmed = new bool[game.Players.Count];
+            var knockedPast = 0;
+            var lastKnock = new int[game.Players.Count];
+            var knockDamage = new int[game.Players.Count];
+            Array.Fill(lastKnock, -KnockTicks - 1);
             var missLog = new List<string>();
+            var approach = new Dictionary<string, int>[game.Players.Count];
+            var approachFrom = new (int Tick, string Text)[game.Players.Count];
+            var openMiss = new string?[game.Players.Count];
+            var nearestPlayer = new double[game.Players.Count];
+            var path = new Queue<string>[game.Players.Count];
+            var pathAfter = new int[game.Players.Count];
+            var raceOver = -1;
             var tickTimes = new List<long>();
             if (timingMode == "phases")
                 NFMWorldLibrary.Util.FrameProfile.Start(Math.Min(tickLimit, 10000));
@@ -862,6 +898,50 @@ public class NavigationBenchmarkTests
                         if (game.Players[i].Car is not { } car || !game.Players[i].Info.IsBot)
                             continue;
 
+                        if (car.CarPhysics.DamagePoints > knockDamage[i] && car.CarPhysics.LastDamageFrom >= 0)
+                        {
+                            lastKnock[i] = tick;
+                            if (checkpointArmed[i])
+                                contactSinceArmed[i] = true;
+                        }
+
+                        knockDamage[i] = car.CarPhysics.DamagePoints;
+
+                        if (missTrace)
+                        {
+                            var ahead = game.Players[0].Car!;
+                            var apart = Dist2(
+                                (double)car.Position.X,
+                                (double)car.Position.Z,
+                                (double)ahead.Position.X,
+                                (double)ahead.Position.Z
+                            );
+                            if (raceOver < 0 && stage.Checkpoints.Count > 0 && ahead.TotalCheckpoint >= required)
+                                raceOver = tick;
+                            nearestPlayer[i] = checkpointArmed[i] ? Math.Min(nearestPlayer[i], apart) : apart;
+
+                            if (tick % pathEvery == 0 && (openMiss[i] is null || pathAfter[i] > 0 || missSetting == "path"))
+                            {
+                                stage.Navigation.Snapshots.TryGetValue(i, out var at);
+                                var sample =
+                                    $"  t={tick} ({(double)car.Position.X:0},{(double)car.Position.Y:0},{(double)car.Position.Z:0}) yaw={(double)car.Rotation.Xz.Degrees:0} sp={(double)car.CarPhysics.Speed:0} {(car.Control.Up ? "U" : "")}{(car.Control.Down ? "D" : "")}{(car.Control.Left ? "L" : "")}{(car.Control.Right ? "R" : "")}{(car.Control.Handb ? "H" : "")} air={!car.CarPhysics.Mtouch} dmg={car.CarPhysics.DamagePoints} player={apart:0} want={at?.TargetSpeed:0} {at?.Status}:{at?.Target} r={string.Join(">", (at?.Route ?? []).Take(5).Select(p => $"{p.X / 100:0},{p.Z / 100:0}"))}";
+
+                                if (missSetting == "path" && raceOver < 0)
+                                    Console.WriteLine($"FULL{i} {stageId} g={car.TotalCheckpoint}{sample}");
+                                else if (openMiss[i] is not null && missSetting != "path")
+                                {
+                                    pathAfter[i]--;
+                                    Console.WriteLine($"PATH{i}{sample}");
+                                }
+                                else
+                                {
+                                    (path[i] ??= new Queue<string>()).Enqueue(sample);
+                                    if (path[i].Count > 25)
+                                        path[i].Dequeue();
+                                }
+                            }
+                        }
+
                         if (car.TotalCheckpoint == lastGate[i] && stage.Checkpoints.Count > 0)
                         {
                             var gate = stage.Checkpoints[Math.Min((int)car.CurrentCheckpoint, stage.Checkpoints.Count - 1)];
@@ -882,26 +962,90 @@ public class NavigationBenchmarkTests
                             if (car.CarPhysics.Mtouch
                                 && distanceSq < 4000.0 * 4000.0
                                 && inMouth)
+                            {
+                                if (missTrace && !checkpointArmed[i])
+                                {
+                                    approach[i] = [];
+                                    approachFrom[i] = (tick,
+                                        $"lateral={lateral:0}/{halfWidth:0} dist={Math.Sqrt(distanceSq):0} sp={(double)car.CarPhysics.Speed:0} pow={(double)car.CarPhysics.Power:0} dmg={(int)(100 * car.CarPhysics.DamagePoints / car.CarPhysics.Stat.Maxmag)}");
+                                }
+
+                                if (!checkpointArmed[i])
+                                {
+                                    racingSinceArmed[i] = true;
+                                    contactSinceArmed[i] = tick - lastKnock[i] <= KnockTicks;
+                                }
+
                                 checkpointArmed[i] = true;
+                            }
+
+                            var wrecking = game.Players[i].Bot?.GetType()
+                                .GetField(
+                                    "_wastingOptIn",
+                                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic
+                                )
+                                ?.GetValue(game.Players[i].Bot) is true;
+                            if (wrecking
+                                || car.Wasted
+                                || !allBots && stage.Checkpoints.Count > 0 && game.Players[0].Car!.TotalCheckpoint >= required
+                                || stage.Navigation.Snapshots.TryGetValue(i, out var goalSnap)
+                                && (goalSnap.Target.StartsWith("destination", StringComparison.Ordinal)
+                                    || goalSnap.Target.StartsWith("intercept", StringComparison.Ordinal)))
+                                racingSinceArmed[i] = false;
+
+                            if (missTrace
+                                && checkpointArmed[i]
+                                && openMiss[i] is null
+                                && stage.Navigation.Snapshots.TryGetValue(i, out var aimSnap))
+                            {
+                                var doing = $"{aimSnap.Status}:{aimSnap.Target}";
+                                approach[i][doing] = approach[i].GetValueOrDefault(doing) + 1;
+                            }
 
                             if (checkpointArmed[i]
                                 && distanceSq > 8000.0 * 8000.0
                                 && lastMissedCheckpoint[i] != car.TotalCheckpoint)
                             {
                                 lastMissedCheckpoint[i] = car.TotalCheckpoint;
-                                gateMisses++;
+                                var knocked = contactSinceArmed[i];
+                                if (!racingSinceArmed[i])
+                                    nonRacingPasses++;
+                                else if (knocked)
+                                    knockedPast++;
+                                else
+                                    gateMisses++;
                                 missLog.Add($"{lastGate[i]}:{Math.Sqrt(distanceSq):0}");
+
+                                if (missTrace)
+                                {
+                                    Console.WriteLine(
+                                        $"PATHFOR stage={stageId} gate={lastGate[i]} at=({(double)gate.Position.X:0},{(double)gate.Position.Y:0},{(double)gate.Position.Z:0}) yaw={(double)gate.Rotation.Xz.Degrees:0}\n"
+                                        + string.Join('\n', path[i] ?? [])
+                                    );
+                                    pathAfter[i] = 25;
+                                }
+
+                                if (missTrace)
+                                    openMiss[i] =
+                                        $"MISS stage={stageId} car={players[i].CarName.Split('/')[^1]} slot={i} gate={lastGate[i]} t={approachFrom[i].Tick}->{tick} {approachFrom[i].Text} "
+                                        + $"playerGates={game.Players[0].Car?.TotalCheckpoint} wasted={car.Wasted} "
+                                        + $"racing={racingSinceArmed[i]} knocked={knocked} sinceKnock={tick - lastKnock[i]} "
+                                        + $"playerNearest={nearestPlayer[i]:0} did=[{string.Join(", ", approach[i].OrderByDescending(d => d.Value).Take(5).Select(d => $"{d.Key} {d.Value}"))}]";
                             }
                         }
 
                         if (car.TotalCheckpoint > lastGate[i])
                         {
+                            if (openMiss[i] is { } missed)
+                                Console.WriteLine($"{missed} lost={tick - approachFrom[i].Tick}");
+                            openMiss[i] = null;
                             if (lastGate[i] == 0 && gateTicks.Count == 0)
                                 gateTicks.Add(0);
                             for (var g = lastGate[i] + 1; g <= car.TotalCheckpoint; g++)
                                 gateTicks.Add(tick);
                             lastGate[i] = car.TotalCheckpoint;
                             checkpointArmed[i] = false;
+                            contactSinceArmed[i] = false;
                         }
 
                         bestGates = Math.Max(bestGates, car.TotalCheckpoint);
@@ -931,6 +1075,12 @@ public class NavigationBenchmarkTests
                 }
             }
 
+            foreach (var missed in openMiss)
+            {
+                if (missed is not null)
+                    Console.WriteLine($"{missed} lost=never playerFinished={raceOver}");
+            }
+
             var parts = new List<string>
             {
                 $"stage={stageId}",
@@ -956,6 +1106,8 @@ public class NavigationBenchmarkTests
                 $"noRouteTicks={noRouteTicks}",
                 $"maxNoRouteRun={maxNoRouteRun}",
                 $"gateMisses={gateMisses}",
+                $"nonRacingPasses={nonRacingPasses}",
+                $"knockedPast={knockedPast}",
                 $"repairs={repairs}",
                 $"missedBy={string.Join(',', missLog)}",
                 $"stunts={stuntsDone}",

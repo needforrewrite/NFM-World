@@ -19,6 +19,7 @@ public sealed partial class ClassicAi
     // Beyond this the held aim is dropped: late steering, not driving into a wall.
     private static readonly fix64 AimLagLimit = (fix64)30;
 
+    private bool _waiting;
     private ClassicSettings? _settings;
     private BackendStage? _startStage;
 
@@ -271,14 +272,22 @@ public sealed partial class ClassicAi
                 Steer(control, off, tolerance);
             AvoidPlayer(car);
 
-            if (FixedMath.Abs(off) > (fix64)50 && car.CarPhysics.Speed > car.Stats.Swits.X)
+            if (_navDriver.Overshot)
+            {
+                // Coming back for a missed gate takes the tightest turn, whatever the style.
+            }
+            else if (FixedMath.Abs(off) > (fix64)50 && car.CarPhysics.Speed > car.Stats.Swits.X)
                 TakeSharpTurn(control);
             else if (Settings.GasInTurns == Choice.On && !control.Down)
                 control.Up = true;
 
-            if (_driver.AttackTicks == 0 && !GasCycle())
+            // Off the gas, a car knocked backwards would roll on for hundreds of ticks.
+            _waiting = _driver.AttackTicks == 0 && !GasCycle() && car.CarPhysics.Speed > -(fix64)10;
+            if (_waiting)
                 control.Up = false;
         }
+        else
+            _waiting = false;
 
         if (_driver.HoldTicks > 0)
             control.Left = control.Right = control.Handb = false;
