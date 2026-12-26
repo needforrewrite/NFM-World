@@ -463,6 +463,32 @@ public class EditorTests
     }
 
     [TestMethod]
+    public void FindWidget_StaysInsideANarrowEditor()
+    {
+        var host = Make("set(1, 2, 3)", width: 420f, height: 300f);
+        host.Stroke("secondary-f");
+        host.Pump();
+        Assert.IsTrue(host.Editor.IsFindVisible);
+        var bounds = host.Editor.LayoutForTests!.WidgetBounds.Single();
+        Assert.IsGreaterThanOrEqualTo(0f, bounds.X);
+        Assert.IsLessThanOrEqualTo(host.Width, bounds.Right + 0.01f);
+    }
+
+    [TestMethod]
+    public void OverlayWidget_IsRightAlignedToTheFrame()
+    {
+        var host = Make("", width: 600f, height: 300f);
+        var widget = new View
+        {
+            Styles = new Styles { Width = 120f, Height = 20f, MarginRight = 14f },
+        };
+        host.Editor.AddOverlayWidget(new OverlayWidget { Position = OverlayPosition.TopRight, View = widget });
+        host.Pump();
+        var bounds = host.Editor.LayoutForTests!.Bounds;
+        Assert.AreEqual(bounds.Right - 14f - 120f - bounds.X, widget.Styles.Left.PointValue!.Value, 0.01f);
+    }
+
+    [TestMethod]
     public void EscapeInEditorClosesFind()
     {
         var host = Make("foo bar foo");

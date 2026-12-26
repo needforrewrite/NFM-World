@@ -1018,22 +1018,25 @@ public sealed partial class CodeEditor
         {
             var width = widget.View.LayoutWidth;
             var height = widget.View.LayoutHeight;
+            // Anchored to the editor's frame, not the text area: the minimap and scrollbar would
+            // otherwise push a wide widget (the find bar) past the left edge on narrow panels.
+            var right = bounds.Right - widget.View.LayoutMarginRight;
             float x, y;
 
             switch (widget.Position.Kind)
             {
                 case OverlayPositionKind.TopRight:
-                    x = textBounds.Right - width;
+                    x = right - width;
                     y = bounds.Y;
 
                     break;
                 case OverlayPositionKind.BottomRight:
-                    x = textBounds.Right - width;
+                    x = right - width;
                     y = bounds.Bottom - height;
 
                     break;
                 case OverlayPositionKind.TopCenter:
-                    x = textBounds.X + (textWidth - width) / 2f;
+                    x = bounds.X + (bounds.Width - width) / 2f;
                     y = bounds.Y;
 
                     break;
@@ -1043,6 +1046,9 @@ public sealed partial class CodeEditor
 
                     break;
             }
+
+            x = Math.Clamp(x, bounds.X, Math.Max(bounds.X, bounds.Right - width));
+            y = Math.Clamp(y, bounds.Y, Math.Max(bounds.Y, bounds.Bottom - height));
 
             layoutChanged |= PlaceWidget(
                 widget.View,
