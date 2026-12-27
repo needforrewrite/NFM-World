@@ -359,10 +359,13 @@ public abstract class BaseStageRenderingPhase : BasePhase
         if (CurrentStage == null)
             return;
 
+        var center = Interp.Interpolation.InterpolateCoord(Camera.Position, Camera.PreviousState.Position, alpha);
+
         foreach (var lightCamera in LightCameras)
         {
-            lightCamera.Position = Camera.Position + new Vector3(0, -5000, 0);
-            lightCamera.LookAt = Camera.Position + new Vector3(1f, 0, 0);
+            lightCamera.Position = center - Vector3.UnitY * 5000;
+            lightCamera.LookAt = center;
+            lightCamera.Up = Vector3.UnitX;
         }
 
         Camera.Fov = FovOverride ?? Camera.Fov;

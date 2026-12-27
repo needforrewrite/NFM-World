@@ -290,178 +290,62 @@ float DepthBias = 0.0005f;
 float NumCascades = 3;
 float3 LightDirection;
 
+float CascadeShadow(
+    float4 worldPos,
+    float4x4 lightViewProj,
 #if SM6
-void applyShadowingSingle(
-    in float4 worldPos,
-    in float4x4 lightViewProj,
-    in Texture2D shadowMapTexture,
-    in SamplerState shadowMapSampler,
-    out bool isInLight,
-    out bool isShadowed
-)
-{
-    isShadowed = false;
-
-    // Find the position of this pixel in light space
-    float4 lightingPosition = mul(worldPos, lightViewProj);
-
-    // Find the position in the shadow map for this pixel
-    float2 shadowTexCoord = 0.5 * lightingPosition.xy /
-                            lightingPosition.w + float2( 0.5, 0.5 );
-    shadowTexCoord.y = 1.0f - shadowTexCoord.y;
-
-    // Only apply shadows if we're inside the light's view frustum
-    if (shadowTexCoord.x >= 0.0 && shadowTexCoord.x <= 1.0 &&
-        shadowTexCoord.y >= 0.0 && shadowTexCoord.y <= 1.0 &&
-        lightingPosition.z > 0.0)
-    {
-        // Get the current depth stored in the shadow map
-        float shadowdepth = shadowMapTexture.Sample(shadowMapSampler, shadowTexCoord).r;
-
-        // Calculate the current pixel depth
-        // The bias is used to prevent floating point errors that occur when
-        // the pixel of the occluder is being drawn
-        float ourdepth = (lightingPosition.z / lightingPosition.w);
-
-        // Slope-scaled bias from light-space depth derivatives
-        float dzdx = ddx(ourdepth);
-        float dzdy = ddy(ourdepth);
-        float slopeFactor = sqrt(dzdx * dzdx + dzdy * dzdy);
-        float bias = DepthBias + clamp(slopeFactor * 1.0, 0.0, 0.01); // slope-scaled add-on (0 .. 0.01)
-
-        ourdepth -= bias;
-
-        // Check to see if this pixel is in front or behind the value in the shadow map
-        if (shadowdepth < ourdepth)
-        {
-            // This pixel is occluded from the light
-            isShadowed = true;
-        }
-
-        isInLight = true;
-    } else {
-        isInLight = false;
-    }
-}
+    Texture2D shadowMapTexture,
+    SamplerState shadowMapSampler,
 #else
-void applyShadowingSingle(
-    in float4 worldPos,
-    in float4x4 lightViewProj,
-    in sampler shadowMapSampler,
-    out bool isInLight,
-    out bool isShadowed
-)
-{
-    isShadowed = false;
-
-    // Find the position of this pixel in light space
-    float4 lightingPosition = mul(worldPos, lightViewProj);
-
-    // Find the position in the shadow map for this pixel
-    float2 shadowTexCoord = 0.5 * lightingPosition.xy /
-                            lightingPosition.w + float2( 0.5, 0.5 );
-    shadowTexCoord.y = 1.0f - shadowTexCoord.y;
-
-    // Only apply shadows if we're inside the light's view frustum
-    if (shadowTexCoord.x >= 0.0 && shadowTexCoord.x <= 1.0 &&
-        shadowTexCoord.y >= 0.0 && shadowTexCoord.y <= 1.0 &&
-        lightingPosition.z > 0.0)
-    {
-        // Get the current depth stored in the shadow map
-        float shadowdepth = tex2D(shadowMapSampler, shadowTexCoord).r;
-
-        // Calculate the current pixel depth
-        // The bias is used to prevent floating point errors that occur when
-        // the pixel of the occluder is being drawn
-        float ourdepth = (lightingPosition.z / lightingPosition.w);
-
-        // Slope-scaled bias from light-space depth derivatives
-        float dzdx = ddx(ourdepth);
-        float dzdy = ddy(ourdepth);
-        float slopeFactor = sqrt(dzdx * dzdx + dzdy * dzdy);
-        float bias = DepthBias + clamp(slopeFactor * 1.0, 0.0, 0.01); // slope-scaled add-on (0 .. 0.01)
-
-        ourdepth -= bias;
-
-        // Check to see if this pixel is in front or behind the value in the shadow map
-        if (shadowdepth < ourdepth)
-        {
-            // This pixel is occluded from the light
-            isShadowed = true;
-        }
-
-        isInLight = true;
-    } else {
-        isInLight = false;
-    }
-}
+    sampler shadowMapSampler,
 #endif
-
-bool PS_IsShadowed(
-    in float4 worldPos,
-    in float3 faceNormal
+    float bias,
+    inout float remaining
 )
 {
-    if (NumCascades > 0)
-    {
-        // How much does this surface face the light?
-        // LightDirection points TOWARD the light (e.g. (0,1,0) = light above).
-        // A dot product near 0 means the surface is parallel to the light rays
-        // — these are the surfaces that flicker. Skip shadowing for them.
-        float NdotL = abs(dot(faceNormal, LightDirection));
+    // Orthographic cascades share a centre. Hand off over the outer 15% of each half-width.
+    float3 light = mul(worldPos, lightViewProj).xyz;
+    float edge = max(abs(light.x), abs(light.y));
+    if (edge >= 1.0 || light.z <= 0.0 || light.z >= 1.0)
+        return 0.0;
 
-        // Threshold below which we consider the surface too parallel to shadow reliably.
-        // 0.1 ≈ surfaces within ~84° of the light direction are excluded.
-        if (NdotL >= 0.05)
-        {
-            bool isInLight0 = false;
-            bool isShadowed0 = false;
-            #if SM6
-            applyShadowingSingle(worldPos, LightViewProj0, ShadowMap0, ShadowMapSampler0, isInLight0, isShadowed0);
-            #else
-            applyShadowingSingle(worldPos, LightViewProj0, ShadowMapSampler0, isInLight0, isShadowed0);
-            #endif
-            if (isInLight0) return isShadowed0;
-
-            if (NumCascades > 1)
-            {
-                bool isInLight1 = false;
-                bool isShadowed1 = false;
-                #if SM6
-                applyShadowingSingle(worldPos, LightViewProj1, ShadowMap1, ShadowMapSampler1, isInLight1, isShadowed1);
-                #else
-                applyShadowingSingle(worldPos, LightViewProj1, ShadowMapSampler1, isInLight1, isShadowed1);
-                #endif
-                if (isInLight1) return isShadowed1;
-
-                if (NumCascades > 2)
-                {
-                    bool isInLight2 = false;
-                    bool isShadowed2 = false;
-                    #if SM6
-                    applyShadowingSingle(worldPos, LightViewProj2, ShadowMap2, ShadowMapSampler2, isInLight2, isShadowed2);
-                    #else
-                    applyShadowingSingle(worldPos, LightViewProj2, ShadowMapSampler2, isInLight2, isShadowed2);
-                    #endif
-                    if (isInLight2) return isShadowed2;
-                }
-            }
-        }
-    }
-
-    return false;
+    float weight = remaining * (1.0 - smoothstep(0.85, 1.0, edge));
+    remaining -= weight;
+    float2 uv = light.xy * float2(0.5, -0.5) + 0.5;
+#if SM6
+    float depth = shadowMapTexture.SampleLevel(shadowMapSampler, uv, 0).r;
+#else
+    float depth = tex2D(shadowMapSampler, uv).r;
+#endif
+    return depth < light.z - bias ? weight : 0.0;
 }
 
-// Legacy path for fullbright shaders (terrain) with no diffuse term: darken
-// the color once where the pixel is shadowed. Used by Ground.fx / Mountains.fx.
-void PS_ApplyShadowing(
-    inout float3 diffuse,
-    in float4 worldPos,
-    in float3 faceNormal
-)
+float PS_ShadowAmount(float4 worldPos, float3 faceNormal)
 {
-    if (PS_IsShadowed(worldPos, faceNormal))
-    {
-        diffuse = diffuse * float3(0.5, 0.5, 0.5);
-    }
+    if (NumCascades < 1 || abs(dot(faceNormal, LightDirection)) < 0.05)
+        return 0.0;
+
+    // All cascades share the depth axis. Take derivatives before splitting at their edges.
+    float z = mul(worldPos, LightViewProj0).z;
+    float bias = DepthBias + min(length(float2(ddx(z), ddy(z))), 0.01);
+    float remaining = 1.0;
+#if SM6
+    float shadow = CascadeShadow(worldPos, LightViewProj0, ShadowMap0, ShadowMapSampler0, bias, remaining);
+    if (remaining > 0 && NumCascades > 1)
+        shadow += CascadeShadow(worldPos, LightViewProj1, ShadowMap1, ShadowMapSampler1, bias, remaining);
+    if (remaining > 0 && NumCascades > 2)
+        shadow += CascadeShadow(worldPos, LightViewProj2, ShadowMap2, ShadowMapSampler2, bias, remaining);
+#else
+    float shadow = CascadeShadow(worldPos, LightViewProj0, ShadowMapSampler0, bias, remaining);
+    if (remaining > 0 && NumCascades > 1)
+        shadow += CascadeShadow(worldPos, LightViewProj1, ShadowMapSampler1, bias, remaining);
+    if (remaining > 0 && NumCascades > 2)
+        shadow += CascadeShadow(worldPos, LightViewProj2, ShadowMapSampler2, bias, remaining);
+#endif
+    return shadow;
+}
+
+void PS_ApplyShadowing(inout float3 diffuse, float4 worldPos, float3 faceNormal)
+{
+    diffuse *= 1.0 - 0.5 * PS_ShadowAmount(worldPos, faceNormal);
 }
