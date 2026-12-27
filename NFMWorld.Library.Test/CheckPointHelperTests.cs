@@ -18,6 +18,28 @@ public class CheckPointHelperTests
     private static readonly string CarName = $"checkpoint-helper/{Guid.NewGuid():N}";
 
     [TestMethod]
+    [DataRow(true, 51, true)]
+    [DataRow(true, 50, false)]
+    [DataRow(false, 51, false)]
+    public void AerialFallUsesOceanFloorForCheckpointClearance(bool oceanOnly, int depth, bool respawn)
+    {
+        var stage = new BackendStage("checkpoint-helper", new StageLoader
+        {
+            Aerial = true, OceanOnly = oceanOnly, SeaLevel = 0, SeabedDepth = depth
+        });
+        var last = Checkpoint(1000);
+        stage.Checkpoints.Add(last);
+        stage.Checkpoints.Add(Checkpoint(2000));
+        var car = Player(0, last.Rad, 1).Car!;
+        car.CurrentCheckpoint = 1;
+        car.CarPhysics.OnGroundPlane = true;
+
+        Assert.AreEqual(respawn, CheckPointHelper.HandleAerialFall(stage, car));
+        if (respawn)
+            Assert.AreEqual(last.Position.X, car.Position.X);
+    }
+
+    [TestMethod]
     public void RotatedCheckpointUsesEditedBoundsForCrossingAndServerValidation()
     {
         var stage = new BackendStage("checkpoint-helper", new StageLoader { nlaps = 4 });
