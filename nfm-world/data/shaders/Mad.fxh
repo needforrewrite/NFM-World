@@ -80,6 +80,11 @@ float VS_GroundDistance(float3 position, float4x4 world, float4 parameters2)
     return parameters2.y + parameters2.z * mul(float4(position, 1), world).y;
 }
 
+float PolygonDepthOffset(float projection44)
+{
+    return projection44 == 0 ? 0.1 : 0.0000002;
+}
+
 void VS_DecalOffset(
     inout float3 position,
     in float3 normal,
