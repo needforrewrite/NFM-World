@@ -192,6 +192,28 @@ namespace NFMWorld.Library.Test
         }
 
         [TestMethod]
+        public void OffScreenCasterDrawsOnlyInShadowPass()
+        {
+            using var device = new RecordingDevice();
+            using var queue = new RenderQueue(device);
+            var camera = new TestCamera();
+            var cascade = new TestCamera(Matrix.CreateScale(0.1f));
+            var caster = new RecordingElement();
+            var bounds = new BoundingSphere(new Vector3(5, 0, 0.5f), 1);
+
+            queue.Begin(camera, new Lighting { CascadeLightCamera = cascade });
+            queue.AddInstanced(caster, new InstanceData(Matrix.Identity), Key, bounds);
+            queue.Flush(device.Commands);
+            CollectionAssert.AreEqual(new[] { 1 }, caster.Counts);
+
+            queue.Clear(beginFrame: false);
+            queue.Begin(camera, new Lighting());
+            queue.AddInstanced(caster, new InstanceData(Matrix.Identity), Key, bounds);
+            queue.Flush(device.Commands);
+            CollectionAssert.AreEqual(new[] { 1 }, caster.Counts);
+        }
+
+        [TestMethod]
         public void ShadowCascadeRejectsOutsideCastersButKeepsIntersectingSpheres()
         {
             using var device = new RecordingDevice();
