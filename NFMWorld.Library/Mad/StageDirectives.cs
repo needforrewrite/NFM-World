@@ -42,6 +42,20 @@ public readonly partial record struct GroundPulse(
 );
 
 /// <summary>
+/// <c>soundtrackloop(start,end)</c>: where the soundtrack loops, in seconds of the original track. It plays
+/// from the beginning, and jumps back to <c>Start</c> whenever it reaches <c>End</c>.
+/// </summary>
+[TightPackable(GenerateType.VersionTolerant), PluginVisible]
+public readonly partial record struct MusicLoop(
+    [property: TightPackOrder(0), PluginVisible] double Start,
+    [property: TightPackOrder(1), PluginVisible] double End
+)
+{
+    public static MusicLoop? Create(double start, double end)
+        => start >= 0 && end > start && double.IsFinite(end) ? new MusicLoop(start, end) : null;
+}
+
+/// <summary>
 /// <c>deathzone(x,y,z,radius,height,damage,interval,fire,particles[,r,g,b])</c>: a cylindrical
 /// hazard. <c>Y</c> is the floor height, <c>Height</c> reaches upward from it, and <c>Damage</c>
 /// is applied once every <c>IntervalTicks</c> simulation ticks. <c>fire</c> selects the permanent

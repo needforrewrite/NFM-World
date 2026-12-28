@@ -51,7 +51,38 @@ public class ModelEditorTab
     public float CameraPitch { get; set; } = -10f;
 
     // Selection state
-    public int SelectedPolygonIndex { get; set; } = -1;
+    private readonly SortedSet<int> _selectedPolygons = [];
+    private int _selectedPolygon = -1;
+
+    /// <summary>The primary body polygon, or -1. Setting it selects that polygon alone.</summary>
+    public int SelectedPolygonIndex
+    {
+        get => _selectedPolygon;
+        set => SelectPolygons(value < 0 ? [] : [value]);
+    }
+
+    /// <summary>Every selected body polygon, the primary one included.</summary>
+    internal IReadOnlySet<int> SelectedPolygons => _selectedPolygons;
+
+    internal void SelectPolygons(IEnumerable<int> polygons)
+    {
+        int[] selected = [.. polygons];
+        _selectedPolygons.Clear();
+        _selectedPolygons.UnionWith(selected);
+        _selectedPolygon = selected.Length == 0 ? -1 : selected[0];
+    }
+
+    internal void TogglePolygon(int index)
+    {
+        if (_selectedPolygons.Add(index))
+            _selectedPolygon = index;
+        else
+        {
+            _selectedPolygons.Remove(index);
+            if (_selectedPolygon == index)
+                _selectedPolygon = _selectedPolygons.Count == 0 ? -1 : _selectedPolygons.Min;
+        }
+    }
 
     // Wheel polygon selection
     public int SelectedWheelIndex { get; set; } = -1;
@@ -80,6 +111,9 @@ public class ModelEditorTab
 
     /// <summary>Source text before the current align edits, for the Align Reset button.</summary>
     public string? AlignBaseline { get; set; }
+
+    /// <summary>The line the parser rejected when <see cref="TextContent"/> was last read, or null.</summary>
+    internal int? ParseErrorLine { get; set; }
 
     /// <summary>Text as last loaded/saved, so undo can clear the dirty marker again.</summary>
     public string? SavedText { get; set; }
@@ -183,7 +217,6 @@ public class ModelEditorPhase : BasePhase
 
     private MeshedGameObject? _selectionOverlay;
     private EditorObject? _selectionOverlayOwner;
-    private int _selectionOverlayPolygon = -1;
     private int _selectionOverlayGeometryHash = -1;
 
     private MeshedGameObject? _wheelSelectionOverlay;
@@ -519,24 +552,33 @@ public class ModelEditorPhase : BasePhase
         if (ActiveTab is not { } tab)
             return "No model open.";
 
+        var polygons = tab.Object?.Mesh.Polys.Length;
+
         try
         {
             tab.Object = new EditorObject(ParseEditedModel(tab.TextContent, tab.ModelType));
+            tab.ParseErrorLine = null;
         }
         catch (Exception ex)
         {
             SentrySdk.CaptureException(ex);
             Logging.Error($"Error parsing model after history step: {ex.Message}");
+            tab.ParseErrorLine = ErrorLine(ex);
 
             return ex.Message;
         }
 
+        // Adding or removing polygons moves the ones behind them.
+        if (tab.Object.Mesh.Polys.Length != polygons)
+            tab.SelectedPolygonIndex = -1;
         RefreshPolygonEditorAfterTextChange(tab);
         _view?.OnContentChanged();
         _view?.Refresh();
 
         return null;
     }
+
+    private static int? ErrorLine(Exception exception) => (exception as RadParseException)?.LineNumber;
 
     /// <summary>Writes a tab's text back to disk and reparses it. Returns an error message, if any.</summary>
     internal string? SaveTab(ModelEditorTab tab, bool collapseEditor = false)
@@ -573,6 +615,7 @@ public class ModelEditorPhase : BasePhase
             }
 
             tab.Object = new EditorObject(model);
+            tab.ParseErrorLine = null;
             if (collapseEditor)
                 tab.TextEditorExpanded = false;
             _view?.Refresh();
@@ -583,6 +626,7 @@ public class ModelEditorPhase : BasePhase
         {
             SentrySdk.CaptureException(ex);
             Logging.Error($"Error saving/reloading model: {ex.Message}");
+            tab.ParseErrorLine = ErrorLine(ex);
 
             return ex.Message;
         }
@@ -721,15 +765,33 @@ public class ModelEditorPhase : BasePhase
             openInNewTab,
             () =>
             {
-                if (!string.Equals(Path.GetExtension(sourcePath), ".rad", StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("Choose a .rad model file.");
+                var extension = Path.GetExtension(sourcePath);
+                var isObj = string.Equals(extension, ".obj", StringComparison.OrdinalIgnoreCase);
 
-                var text = ReadModelText(sourcePath);
+                if (!isObj && !string.Equals(extension, ".rad", StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("Choose a .rad or .obj model file.");
+
+                // The path comes from the OS dialog, so it is a real file on every platform that has one.
+                var text = isObj ? File.ReadAllText(sourcePath) : ReadModelText(sourcePath);
 
                 if (string.IsNullOrWhiteSpace(text))
                     throw new IOException("The model file is empty.");
 
-                return text;
+                return isObj
+                    ? WavefrontObj.Import(
+                        text,
+                        file =>
+                        {
+                            // A material file is only looked for beside the model.
+                            var material = Path.Combine(
+                                Path.GetDirectoryName(sourcePath) ?? "",
+                                Path.GetFileName(file.Replace('\\', '/'))
+                            );
+
+                            return File.Exists(material) ? File.ReadAllText(material) : null;
+                        }
+                    )
+                    : text;
             },
             isCurrent
         );
@@ -797,7 +859,7 @@ public class ModelEditorPhase : BasePhase
         RefreshUserModels();
         _modelLoadGeneration++;
 
-        if (OpenModelTab(path, source, prepared, null, openInNewTab) is { } error)
+        if (OpenModelTab(path, source, prepared, null, null, openInNewTab) is { } error)
             throw new InvalidOperationException(error);
     }
 
@@ -923,7 +985,13 @@ public class ModelEditorPhase : BasePhase
     {
         var error = await LoadModelAsync(filePath, openInNewTab);
         await LoadingWork.NextFrame;
-        if (_isOpen && error is not null)
+
+        if (!_isOpen || error is null)
+            return;
+
+        if (_view is { } view && ActiveTab is { ParseErrorLine: { } line } tab && tab.ModelPath == filePath)
+            view.ShowError("Could not load model", error, line);
+        else
             GameSparker.MessageWindow.ShowMessage("Could not load model", error);
     }
 
@@ -957,12 +1025,14 @@ public class ModelEditorPhase : BasePhase
                         return (Mesh: (Mesh.Prepared?)Mesh.Prepare(
                             ParseEditedModel(radContent, ModelTypeForPath(filePath), filePath)
                         ),
-                            Error: (string?)null);
+                            Error: (string?)null,
+                            Line: (int?)null);
                     }
                     catch (Exception ex)
                     {
                         return (Mesh: (Mesh.Prepared?)null,
-                            Error: $"Error parsing model: {ex.Message}\n\nFile loaded in text editor for correction.");
+                            Error: $"Error parsing model: {ex.Message}\n\nFile loaded in text editor for correction.",
+                            Line: ErrorLine(ex));
                     }
                 }
             );
@@ -976,7 +1046,7 @@ public class ModelEditorPhase : BasePhase
                         || target.TextContent != targetText)))
                 return null;
 
-            return OpenModelTab(filePath, radContent, parsed.Mesh, parsed.Error, openInNewTab);
+            return OpenModelTab(filePath, radContent, parsed.Mesh, parsed.Error, parsed.Line, openInNewTab);
         }
         catch (Exception ex)
         {
@@ -997,6 +1067,7 @@ public class ModelEditorPhase : BasePhase
         string source,
         Mesh.Prepared? prepared,
         string? parseError,
+        int? parseErrorLine,
         bool openInNewTab
     )
     {
@@ -1010,6 +1081,7 @@ public class ModelEditorPhase : BasePhase
         }
 
         var error = LoadModelIntoTab(tab, filePath, source, prepared, parseError);
+        tab.ParseErrorLine = parseErrorLine;
         _view?.OnActiveTabChanged();
         _view?.Refresh();
 
@@ -1710,11 +1782,7 @@ public class ModelEditorPhase : BasePhase
 
         tab.AlignBaseline ??= tab.TextContent;
 
-        return ApplyEditedText(
-            tab,
-            TransformPoints(tab.TextContent, axis, 0, rotate: true),
-            clearAlignBaseline: false
-        );
+        return AlignPoints(tab, axis, 0, rotate: true);
     }
 
     internal string? OffsetModel(int axis, int delta)
@@ -1724,12 +1792,103 @@ public class ModelEditorPhase : BasePhase
 
         tab.AlignBaseline ??= tab.TextContent;
 
+        return AlignPoints(tab, axis, delta, rotate: false);
+    }
+
+    /// <summary>Turns or moves the selected polygons in place, or the whole model when none are selected.</summary>
+    private string? AlignPoints(ModelEditorTab tab, int axis, int delta, bool rotate)
+    {
+        var text = tab.TextContent;
+
+        if (tab.SelectedPolygons.Count == 0)
+            return ApplyEditedText(tab, TransformPoints(text, axis, delta, rotate, default), clearAlignBaseline: false);
+        if (StaleSourceError(tab) is { } stale)
+            return stale;
+
+        var blocks = RadPolygonSource.BodyBlocks(text);
+        var points = tab.SelectedPolygons
+            .SelectMany(index => RadPolygonSource.Points(text[blocks[index].Start..blocks[index].End]))
+            .ToArray();
+
+        if (points.Length == 0)
+            return null;
+
+        static int Centre(IEnumerable<int> values) => (int)Math.Round((values.Min() + values.Max()) / 2.0);
+
+        var pivot = new Int3(
+            Centre(points.Select(point => point.X)),
+            Centre(points.Select(point => point.Y)),
+            Centre(points.Select(point => point.Z))
+        );
+
         return ApplyEditedText(
             tab,
-            TransformPoints(tab.TextContent, axis, delta, rotate: false),
+            RadPolygonSource.Rewrite(
+                text,
+                tab.SelectedPolygons,
+                block => TransformPoints(block, axis, delta, rotate, pivot)
+            ),
             clearAlignBaseline: false
         );
     }
+
+    /// <summary>Block n is polygon n only while the text is what the 3D view was built from.</summary>
+    private static string? StaleSourceError(ModelEditorTab tab)
+        => tab.Object is { } model
+           && RadPolygonSource.BodyBlocks(tab.TextContent) is var blocks
+           && blocks.Count == model.Mesh.Polys.Length
+           && tab.SelectedPolygons.All(index => index < blocks.Count)
+            ? null
+            : "The code has changes that the 3D view does not show yet. Save the model first.";
+
+    internal string? DeleteSelectedPolygons()
+        => ActiveTab is { SelectedPolygons.Count: > 0 } tab
+            ? StaleSourceError(tab)
+              ?? EditPolygons(tab, RadPolygonSource.Delete(tab.TextContent, tab.SelectedPolygons), [])
+            : null;
+
+    /// <summary>Adds mirrored copies of the selected polygons and selects them.</summary>
+    internal string? MirrorSelectedPolygons(int axis)
+    {
+        if (ActiveTab is not { SelectedPolygons.Count: > 0 } tab)
+            return null;
+        if (StaleSourceError(tab) is { } stale)
+            return stale;
+
+        var (text, first, count) = RadPolygonSource.Mirror(tab.TextContent, tab.SelectedPolygons, axis);
+
+        return EditPolygons(tab, text, Enumerable.Range(first, count));
+    }
+
+    internal string? RecolorPolygons(IReadOnlySet<int> polygons, Color3 color)
+        => ActiveTab is { } tab
+            ? StaleSourceError(tab)
+              ?? ApplyEditedText(tab, RadPolygonSource.Recolor(tab.TextContent, polygons, color), clearAlignBaseline: true)
+            : null;
+
+    private string? EditPolygons(ModelEditorTab tab, string text, IEnumerable<int> selection)
+    {
+        int[] before = [tab.SelectedPolygonIndex, .. tab.SelectedPolygons];
+        tab.SelectPolygons(selection);
+
+        if (ApplyEditedText(tab, text, clearAlignBaseline: true) is not { } error)
+            return null;
+        tab.SelectPolygons(before);
+
+        return error;
+    }
+
+    /// <summary>Writes raw <c>rad*</c>/<c>t*</c> values of one collision box.</summary>
+    internal string? SetCollisionBox(int index, IReadOnlyDictionary<string, int> values)
+        => ActiveTab is { } tab && CollisionSourceMatches(tab, index)
+            ? ApplyEditedText(tab, RadPolygonSource.SetTrackValues(tab.TextContent, index, values), clearAlignBaseline: true)
+            : null;
+
+    internal static bool CollisionSourceMatches(ModelEditorTab tab, int index)
+        => tab.Object is { } model
+           && index >= 0
+           && index < model.Boxes.Count
+           && RadPolygonSource.TrackBlocks(tab.TextContent).Count == model.Boxes.Count;
 
     internal string? ResetAlignment()
     {
@@ -1758,6 +1917,7 @@ public class ModelEditorPhase : BasePhase
         }
 
         tab.TextContent = text;
+        tab.ParseErrorLine = null;
         if (clearAlignBaseline)
             tab.AlignBaseline = null;
         tab.TextEditorDirty = true;
@@ -1852,67 +2012,32 @@ public class ModelEditorPhase : BasePhase
                + text[insertion..];
     }
 
-    private static string TransformPoints(string text, int axis, int delta, bool rotate)
-    {
-        var lines = text.Split('\n');
-
-        for (var i = 0; i < lines.Length; i++)
-        {
-            var raw = lines[i];
-            var carriageReturn = raw.EndsWith('\r');
-            var line = carriageReturn ? raw[..^1] : raw;
-            var trimmed = line.TrimStart();
-
-            if (!TryParsePointCall(trimmed, out var x, out var y, out var z))
-                continue;
-
-            if (rotate)
+    private static string TransformPoints(string text, int axis, int delta, bool rotate, Int3 pivot)
+        => RadPolygonSource.MapPoints(
+            text,
+            point =>
             {
+                var (x, y, z) = point;
+
+                if (!rotate)
+                    return axis switch
+                    {
+                        0 => new Int3(x + delta, y, z),
+                        1 => new Int3(x, y + delta, z),
+                        _ => new Int3(x, y, z + delta)
+                    };
+
+                (x, y, z) = (x - pivot.X, y - pivot.Y, z - pivot.Z);
                 (x, y, z) = axis switch
                 {
                     0 => (x, z, -y),
                     1 => (-z, y, x),
                     _ => (y, -x, z)
                 };
+
+                return new Int3(x + pivot.X, y + pivot.Y, z + pivot.Z);
             }
-            else
-            {
-                switch (axis)
-                {
-                    case 0: x += delta; break;
-                    case 1: y += delta; break;
-                    default: z += delta; break;
-                }
-            }
-
-            var indent = line[..^trimmed.Length];
-            var close = trimmed.IndexOf(')');
-            var rest = close >= 0 ? trimmed[(close + 1)..] : "";
-            lines[i] = $"{indent}p({x},{y},{z}){rest}{(carriageReturn ? "\r" : "")}";
-        }
-
-        return string.Join("\n", lines);
-    }
-
-    private static bool TryParsePointCall(string trimmedLine, out int x, out int y, out int z)
-    {
-        x = y = z = 0;
-
-        if (!trimmedLine.StartsWith("p(", StringComparison.Ordinal))
-            return false;
-
-        var close = trimmedLine.IndexOf(')', 2);
-
-        if (close < 0)
-            return false;
-
-        var parts = trimmedLine[2..close].Split(',');
-
-        return parts.Length == 3
-               && int.TryParse(parts[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out x)
-               && int.TryParse(parts[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out y)
-               && int.TryParse(parts[2].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out z);
-    }
+        );
 
     // ── Wheels ─────────────────────────────────────────────────────────
 
@@ -2188,35 +2313,48 @@ public class ModelEditorPhase : BasePhase
         return (idiv * iwid * scaleX, idiv * scaleY, idiv * scaleZ);
     }
 
-    private void UpdateWheelGizmo(ModelEditorTab tab)
+    private void UpdateTransformGizmo(ModelEditorTab tab)
     {
-        if (_view is not { WheelsTabActive: true } || tab.Object is null)
+        if (_view is null || tab.Object is null)
         {
-            _view?.HideWheelGizmo();
+            _view?.HideTransformGizmo();
 
             return;
         }
 
-        var index = _view.HighlightedWheelIndex;
-
-        if (index < 0 || index >= tab.Object.Wheels.Count || index >= tab.Object.WheelObjects.Count)
-        {
-            _view.HideWheelGizmo();
-
-            return;
-        }
-
-        // The raw wheel data is in model space; the rendered wheel's world matrix
-        // already carries the model transform, so project from that instead.
-        var wheelObject = tab.Object.WheelObjects[index];
-        var world = wheelObject.MatrixWorld.Translation;
         var modelMatrix = tab.Object.MatrixWorld;
+        var wheel = _view.WheelsTabActive;
+        var index = wheel ? _view.HighlightedWheelIndex : tab.SelectedCollisionIndex;
+        Vector3 world;
+        Rad3dBoxDef? box = null;
+
+        if (wheel && index >= 0 && index < tab.Object.Wheels.Count && index < tab.Object.WheelObjects.Count)
+        {
+            // The raw wheel data is in model space; the rendered wheel's world matrix
+            // already carries the model transform, so project from that instead.
+            world = tab.Object.WheelObjects[index].MatrixWorld.Translation;
+        }
+        else if (!wheel
+                 && tab.EditMode == ModelEditorTab.EditModeEnum.Collision
+                 && index >= 0
+                 && index < tab.Object.Boxes.Count)
+        {
+            box = tab.Object.Boxes[index];
+            world = Vector3.Transform((Vector3)box.Value.Translation, modelMatrix);
+        }
+        else
+        {
+            _view.HideTransformGizmo();
+
+            return;
+        }
+
         var axisX = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitX, modelMatrix));
         var axisY = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitY, modelMatrix));
         var axisZ = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, modelMatrix));
 
         var factors = GetWheelRawFactors(tab);
-        var mainWheel = index < 4 && tab.Object.Wheels.Count >= 4;
+        var mainWheel = wheel && index < 4 && tab.Object.Wheels.Count >= 4;
         var xScale = factors.X * (mainWheel ? 0.75f : 1f);
         var zScale = factors.Z * (mainWheel ? 0.75f : 1f);
         var viewProjection = camera.ViewMatrix * camera.ProjectionMatrix;
@@ -2234,12 +2372,32 @@ public class ModelEditorPhase : BasePhase
 
         if (origin is not { } o || xEnd is not { } ex || yEnd is not { } ey || zEnd is not { } ez)
         {
-            _view.HideWheelGizmo();
+            _view.HideTransformGizmo();
 
             return;
         }
 
-        _view.UpdateWheelGizmo(true, o, (ex - o) / 10f, (ey - o) / 10f, (ez - o) / 10f);
+        _view.UpdateTransformGizmo(
+            wheel ? ModelEditorView.GizmoTarget.Wheel : ModelEditorView.GizmoTarget.Box,
+            o,
+            (ex - o) / 10f,
+            (ey - o) / 10f,
+            (ez - o) / 10f
+        );
+
+        if (box is not { } selected)
+            return;
+
+        var radius = (Vector3)selected.Radius;
+        Face(0, axisX * radius.X);
+        Face(1, axisY * radius.Y);
+        Face(2, axisZ * radius.Z);
+
+        void Face(int axis, Vector3 offset)
+        {
+            _view.SetGizmoFace(axis, 1, ProjectToScreen(world + offset, viewProjection, width, height));
+            _view.SetGizmoFace(axis, -1, ProjectToScreen(world - offset, viewProjection, width, height));
+        }
     }
 
     private static Vector2? ProjectToScreen(Vector3 world, Matrix viewProjection, int width, int height)
@@ -2547,8 +2705,7 @@ public class ModelEditorPhase : BasePhase
         if (GameSparker.UiRenderer?.WantsKeyboard == true || _view?.ModalOpen == true)
             return;
 
-        var keyboardKeys = SdlWindow.GetKeyboardState();
-        bool isShiftPressed = keyboardKeys[Key.LShiftKey] || keyboardKeys[Key.RShiftKey];
+        var isShiftPressed = keys.ShiftKey;
 
         switch (key)
         {
@@ -2604,6 +2761,10 @@ public class ModelEditorPhase : BasePhase
             case Key.OemMinus:
             case Key.Subtract:
                 _zoomOutAlt = true;
+
+                break;
+            case Key.Delete:
+                _view?.DeleteSelectedPolygons();
 
                 break;
         }
@@ -2690,7 +2851,7 @@ public class ModelEditorPhase : BasePhase
         if (!_isOpen)
             return;
 
-        _view?.WheelGizmoMouseMoved(x, y);
+        _view?.TransformGizmoMouseMoved(x, y, ctrlKey, shiftKey);
 
         var tab = ActiveTab;
 
@@ -2771,14 +2932,9 @@ public class ModelEditorPhase : BasePhase
 
         if (tab != null)
         {
-            // Check which button was pressed
-            var (mouseButtons, _, _) = SdlWindow.GetMouseState();
-            _isLeftButtonDown = mouseButtons.HasFlag(MouseButtons.Primary);
-            _isRightButtonDown = mouseButtons.HasFlag(MouseButtons.Secondary);
-
-            // Check shift state
-            var keyboardKeys = SdlWindow.GetKeyboardState();
-            _isShiftPressed = keyboardKeys[Key.LShiftKey] || keyboardKeys[Key.RShiftKey];
+            _isLeftButtonDown = buttons.HasFlag(MouseButtons.Primary);
+            _isRightButtonDown = buttons.HasFlag(MouseButtons.Secondary);
+            _isShiftPressed = shiftKey;
 
             // Start dragging for camera control with left or right mouse button
 
@@ -2844,7 +3000,7 @@ public class ModelEditorPhase : BasePhase
     {
         base.MouseReleased(x, y, imguiWantsMouse, button, buttons, ctrlKey, shiftKey, altKey);
 
-        _view?.EndWheelGizmoDrag();
+        _view?.EndTransformGizmoDrag();
 
         var tab = ActiveTab;
 
@@ -2862,10 +3018,8 @@ public class ModelEditorPhase : BasePhase
             // Stop dragging
             tab.IsDragging = false;
 
-            // Update button states
-            var (mouseButtons, _, _) = SdlWindow.GetMouseState();
-            _isLeftButtonDown = mouseButtons.HasFlag(MouseButtons.Primary);
-            _isRightButtonDown = mouseButtons.HasFlag(MouseButtons.Secondary);
+            _isLeftButtonDown = buttons.HasFlag(MouseButtons.Primary);
+            _isRightButtonDown = buttons.HasFlag(MouseButtons.Secondary);
 
             // Process click for polygon/collision selection only if it was a simple click, not a drag
 
@@ -2874,8 +3028,26 @@ public class ModelEditorPhase : BasePhase
                 if (tab.EditMode == ModelEditorTab.EditModeEnum.Polygon)
                 {
                     var result = PerformRayPicking(x, y, tab);
+                    var body = result.WheelIndex < 0 && result.PolygonIndex >= 0;
 
-                    if (result.WheelIndex >= 0)
+                    if (_view is { PaintModeActive: true } painter)
+                    {
+                        if (body && button == MouseButton.Primary)
+                            painter.PaintPolygon(result.PolygonIndex, pickColor: ctrlKey);
+                    }
+                    else if (ctrlKey)
+                    {
+                        // Unapplied polygon code belongs to one polygon, so it blocks selecting more.
+                        if (body && tab is not { ShowPolygonEditor: true, PolygonEditorDirty: true })
+                        {
+                            tab.SelectedWheelIndex = -1;
+                            tab.SelectedWheelPolygonIndex = -1;
+                            tab.TogglePolygon(result.PolygonIndex);
+                            if (tab.SelectedPolygons.Count != 1)
+                                tab.ShowPolygonEditor = false;
+                        }
+                    }
+                    else if (result.WheelIndex >= 0)
                     {
                         // Wheel polygon was picked
                         tab.SelectedPolygonIndex = -1;
@@ -3292,44 +3464,6 @@ public class ModelEditorPhase : BasePhase
         return true;
     }
 
-    private void FlipSelectedPolygonVertexOrder()
-    {
-        var tab = ActiveTab;
-
-        if (tab == null || tab.SelectedPolygonIndex < 0 || tab.Object == null)
-            return;
-
-        var poly = tab.Object.Mesh.Polys[tab.SelectedPolygonIndex];
-        Array.Reverse(poly.Points);
-
-        // Rebuild the mesh with the flipped polygon
-        tab.Object.Mesh.RebuildMesh();
-
-        // Update the text content to reflect the change
-        UpdateTextContentFromModel(tab);
-    }
-
-    private void RemoveSelectedPolygon()
-    {
-        var tab = ActiveTab;
-
-        if (tab == null || tab.SelectedPolygonIndex < 0 || tab.Object == null)
-            return;
-
-        var polyList = tab.Object.Mesh.Polys.ToList();
-        polyList.RemoveAt(tab.SelectedPolygonIndex);
-        tab.Object.Mesh.Polys = polyList.ToArray();
-
-        // Rebuild the mesh
-        tab.Object.Mesh.RebuildMesh();
-
-        // Update the text content to reflect the change
-        UpdateTextContentFromModel(tab);
-
-        // Clear selection
-        tab.SelectedPolygonIndex = -1;
-    }
-
     internal void JumpToSelectedPolygonInText()
     {
         var tab = ActiveTab;
@@ -3349,10 +3483,10 @@ public class ModelEditorPhase : BasePhase
         if (tab.SelectedPolygonIndex < 0)
             return;
 
-        // Body polys can be written as <p>…</p> or [p]…[/p], often mixed in one
-        // file, and wheel blocks are not part of the body index. Count only the
-        // body blocks, in source order.
-        var (selectionStart, selectionEnd) = FindBodyPolygonBlock(tab.TextContent, tab.SelectedPolygonIndex);
+        var blocks = RadPolygonSource.BodyBlocks(tab.TextContent);
+        var (selectionStart, selectionEnd) = tab.SelectedPolygonIndex < blocks.Count
+            ? blocks[tab.SelectedPolygonIndex]
+            : (-1, -1);
 
         // Store selection range for future use (currently just for debugging)
         tab.TextEditorSelectionStart = selectionStart;
@@ -3380,76 +3514,6 @@ public class ModelEditorPhase : BasePhase
 
         _view?.OnPolygonContentChanged();
         _view?.Refresh();
-    }
-
-    /// <summary>Finds the nth body polygon block, supporting &lt;p&gt; and [p] and skipping wheels.</summary>
-    private static (int Start, int End) FindBodyPolygonBlock(string text, int index)
-    {
-        if (index < 0)
-            return (-1, -1);
-
-        var count = 0;
-        var i = 0;
-
-        while (i + 3 <= text.Length)
-        {
-            if (i + 6 <= text.Length && text.AsSpan(i).StartsWith("<wheel", StringComparison.Ordinal))
-            {
-                var wheelEnd = text.IndexOf("</wheel>", i, StringComparison.Ordinal);
-                i = wheelEnd < 0 ? text.Length : wheelEnd + 8;
-
-                continue;
-            }
-
-            var isAngle = text.AsSpan(i).StartsWith("<p>", StringComparison.Ordinal);
-            var isSquare = !isAngle && text.AsSpan(i).StartsWith("[p]", StringComparison.Ordinal);
-
-            if (!isAngle && !isSquare)
-            {
-                i++;
-
-                continue;
-            }
-
-            var openLength = 3;
-            var closeTag = isAngle ? "</p>" : "[/p]";
-            var close = text.IndexOf(closeTag, i + openLength, StringComparison.Ordinal);
-            var end = close < 0 ? -1 : close + closeTag.Length;
-
-            if (end < 0)
-            {
-                var nextAngle = text.IndexOf("<p>", i + openLength, StringComparison.Ordinal);
-                var nextSquare = text.IndexOf("[p]", i + openLength, StringComparison.Ordinal);
-                var next = nextAngle < 0 ? nextSquare
-                    : nextSquare < 0 ? nextAngle
-                    : Math.Min(nextAngle, nextSquare);
-                end = next < 0 ? text.Length : next;
-            }
-
-            if (!BlockLooksLikeWheel(text, i, end))
-            {
-                if (count == index)
-                    return (i, end);
-                count++;
-            }
-
-            i = end;
-        }
-
-        return (-1, -1);
-    }
-
-    private static bool BlockLooksLikeWheel(string text, int start, int end)
-    {
-        foreach (var raw in text[start..Math.Min(end, text.Length)].Split('\n'))
-        {
-            var line = raw.Trim();
-
-            if (line.Equals("wheel", StringComparison.Ordinal) || line.StartsWith("wheel(", StringComparison.Ordinal))
-                return true;
-        }
-
-        return false;
     }
 
     internal void JumpToSelectedWheelPolygonInText()
@@ -3767,67 +3831,10 @@ public class ModelEditorPhase : BasePhase
         if (tab == null || tab.SelectedCollisionIndex < 0 || tab.Object == null)
             return;
 
-        // Find the collision box in the text by searching for <track> tags and counting
-        int collisionCount = 0;
-        int selectionStart = -1;
-        int selectionEnd = -1;
-
-        for (int i = 0; i < tab.TextContent.Length; i++)
-        {
-            // Check if we're at the start of a <track> tag
-
-            if (i + 7 <= tab.TextContent.Length && tab.TextContent.Substring(i, 7) == "<track>")
-            {
-                if (collisionCount == tab.SelectedCollisionIndex)
-                {
-                    // Found the start of our target collision
-                    selectionStart = i;
-
-                    // Now find the closing </track> tag
-                    int searchPos = i + 7;
-
-                    while (searchPos + 8 <= tab.TextContent.Length)
-                    {
-                        if (tab.TextContent.Substring(searchPos, 8) == "</track>")
-                        {
-                            selectionEnd = searchPos + 8; // Include the closing tag
-
-                            break;
-                        }
-
-                        searchPos++;
-                    }
-
-                    // If we didn't find a closing tag, select until the next <track> or end of file
-
-                    if (selectionEnd == -1)
-                    {
-                        searchPos = i + 7;
-
-                        while (searchPos + 7 <= tab.TextContent.Length)
-                        {
-                            if (tab.TextContent.Substring(searchPos, 7) == "<track>")
-                            {
-                                selectionEnd = searchPos;
-
-                                break;
-                            }
-
-                            searchPos++;
-                        }
-
-                        if (selectionEnd == -1)
-                        {
-                            selectionEnd = tab.TextContent.Length;
-                        }
-                    }
-
-                    break;
-                }
-
-                collisionCount++;
-            }
-        }
+        var blocks = RadPolygonSource.TrackBlocks(tab.TextContent);
+        var (selectionStart, selectionEnd) = tab.SelectedCollisionIndex < blocks.Count
+            ? blocks[tab.SelectedCollisionIndex]
+            : (-1, -1);
 
         // Store selection range for future use
         tab.TextEditorSelectionStart = selectionStart;
@@ -3855,38 +3862,6 @@ public class ModelEditorPhase : BasePhase
 
         _view?.OnPolygonContentChanged();
         _view?.Refresh();
-    }
-
-    private void UpdateTextContentFromModel(ModelEditorTab tab)
-    {
-        if (tab.Object == null)
-            return;
-
-        // Don't regenerate from scratch - this would lose comments and formatting
-        // Instead, this method should only be called when we've done structural changes
-        // like removing/flipping polygons, and we accept losing the original formatting
-
-        var sb = new StringBuilder();
-        sb.AppendLine("// Modified in Model Editor");
-        sb.AppendLine();
-
-        foreach (var poly in tab.Object.Mesh.Polys)
-        {
-            sb.AppendLine("<p>");
-            sb.AppendLine($"c({poly.Color.R},{poly.Color.G},{poly.Color.B})");
-            sb.AppendLine();
-
-            foreach (var point in poly.Points)
-            {
-                sb.AppendLine($"p({point.X:F0},{point.Y:F0},{point.Z:F0})");
-            }
-
-            sb.AppendLine("</p>");
-            sb.AppendLine();
-        }
-
-        tab.TextContent = sb.ToString();
-        tab.TextEditorDirty = true;
     }
 
     public override void GameTick()
@@ -4092,6 +4067,7 @@ public class ModelEditorPhase : BasePhase
         try
         {
             tab.Object = new EditorObject(ParseEditedModel(tab.TextContent, tab.ModelType));
+            tab.ParseErrorLine = null;
             tab.PolygonEditorDirty = false;
 
             if (removeElement)
@@ -4162,6 +4138,7 @@ public class ModelEditorPhase : BasePhase
             SentrySdk.CaptureException(ex);
             var err = $"Error parsing updated code:\n{ex.Message}";
             Logging.Error(err);
+            tab.ParseErrorLine = ErrorLine(ex);
 
             return err;
         }
@@ -4180,7 +4157,7 @@ public class ModelEditorPhase : BasePhase
 
         if (!_isOpen || tab == null || tab.Object == null)
         {
-            _view?.HideWheelGizmo();
+            _view?.HideTransformGizmo();
 
             return;
         }
@@ -4213,7 +4190,7 @@ public class ModelEditorPhase : BasePhase
 
         // Render main model first
         scene.Render(cb, 1, false);
-        UpdateWheelGizmo(tab);
+        UpdateTransformGizmo(tab);
 
         // Render reference car overlay with transparency (rendered separately after main model)
 
@@ -4263,7 +4240,7 @@ public class ModelEditorPhase : BasePhase
             {
                 RenderWheelSelectionOverlay(cb, tab);
             }
-            else if (tab.SelectedPolygonIndex >= 0 && tab.SelectedPolygonIndex < tab.Object.Mesh.Polys.Length)
+            else if (tab.SelectedPolygons.Count > 0)
             {
                 RenderSelectionOverlay(cb, tab);
             }
@@ -4337,30 +4314,41 @@ public class ModelEditorPhase : BasePhase
 
     private void RenderSelectionOverlay(NFMWorld.Graphics.ICommandBuffer cb, ModelEditorTab tab)
     {
-        if (tab.Object == null
-            || tab.SelectedPolygonIndex < 0
-            || tab.SelectedPolygonIndex >= tab.Object.Mesh.Polys.Length)
+        if (tab.Object is not { } obj)
             return;
 
-        var obj = tab.Object;
-        var index = tab.SelectedPolygonIndex;
-        var selectedPoly = obj.Mesh.Polys[index];
-        var geometryHash = SelectionGeometryHash(selectedPoly);
+        var polys = obj.Mesh.Polys;
+        var hash = new HashCode();
+        var any = false;
+
+        foreach (var index in tab.SelectedPolygons)
+        {
+            if (index >= polys.Length)
+                continue;
+            any = true;
+            hash.Add(index);
+            hash.Add(SelectionGeometryHash(polys[index]));
+        }
+
+        if (!any)
+            return;
+
+        var geometryHash = hash.ToHashCode();
 
         if (_selectionOverlay is null
             || _selectionOverlayOwner != obj
-            || _selectionOverlayPolygon != index
             || _selectionOverlayGeometryHash != geometryHash)
         {
             DisposeSelectionOverlay();
 
-            _selectionOverlay = new MeshedGameObject(CreateSelectionMesh(selectedPoly))
+            _selectionOverlay = new MeshedGameObject(
+                CreateSelectionMesh(tab.SelectedPolygons.Where(index => index < polys.Length).Select(index => polys[index]))
+            )
             {
                 Glow = true
             };
             _selectionOverlay.Mesh.OverlayMode = PolyOverlayMode.DepthRead;
             _selectionOverlayOwner = obj;
-            _selectionOverlayPolygon = index;
             _selectionOverlayGeometryHash = geometryHash;
         }
 
@@ -4383,7 +4371,6 @@ public class ModelEditorPhase : BasePhase
 
         _selectionOverlay = null;
         _selectionOverlayOwner = null;
-        _selectionOverlayPolygon = -1;
         _selectionOverlayGeometryHash = -1;
     }
 
@@ -4403,35 +4390,37 @@ public class ModelEditorPhase : BasePhase
     /// marked Glow, which makes both the polygon and line shaders fullbright and
     /// brightens the line.
     /// </summary>
-    private static Mesh CreateSelectionMesh(Rad3dPoly selectedPoly)
+    private static Mesh CreateSelectionMesh(IEnumerable<Rad3dPoly> selected)
     {
         // One pair offset each way along the normal. A single offset is in front only
         // on the side its normal points at; from the back the original surface hides it.
-        Rad3dPoly Fill(float decalOffset) => selectedPoly with
+        static Rad3dPoly Fill(Rad3dPoly poly, float offset) => poly with
         {
             Color = new Color3(110, 0, 0),
             PolyType = PolyType.Flat,
             LineType = null,
-            DecalOffset = decalOffset
+            DecalOffset = poly.DecalOffset + offset
         };
 
-        Rad3dPoly Outline(float decalOffset) => selectedPoly with
+        static Rad3dPoly Outline(Rad3dPoly poly, float offset) => poly with
         {
             Color = new Color3(255, 0, 0),
             PolyType = PolyType.Flat,
             LineType = LineType.BrightColored,
             Triangles = [],
-            DecalOffset = decalOffset
+            DecalOffset = poly.DecalOffset + offset
         };
 
         return new Mesh(
             new Rad3d(
-                [
-                    Fill(selectedPoly.DecalOffset - 0.1f),
-                    Fill(selectedPoly.DecalOffset + 0.1f),
-                    Outline(selectedPoly.DecalOffset - 0.1f),
-                    Outline(selectedPoly.DecalOffset + 0.1f)
-                ],
+                selected.SelectMany(poly => new[]
+                    {
+                        Fill(poly, -0.1f),
+                        Fill(poly, 0.1f),
+                        Outline(poly, -0.1f),
+                        Outline(poly, 0.1f)
+                    }
+                ).ToArray(),
                 false,
                 "selectionOverlay"
             )
@@ -4461,7 +4450,7 @@ public class ModelEditorPhase : BasePhase
         {
             DisposeWheelSelectionOverlay();
 
-            _wheelSelectionOverlay = new MeshedGameObject(CreateSelectionMesh(selectedPoly))
+            _wheelSelectionOverlay = new MeshedGameObject(CreateSelectionMesh([selectedPoly]))
             {
                 Position = f64Vector3.Zero,
                 Parent = wheelObj,

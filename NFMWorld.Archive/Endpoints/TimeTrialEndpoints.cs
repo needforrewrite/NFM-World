@@ -235,6 +235,20 @@ public static class TimeTrialEndpoints
                 if (!await UseRunAsync(db, run, now, ct))
                     return Results.Ok(new { status = "already recorded", totalTicks });
 
+                // Read before the write: a replaced row still holds its old time on the board.
+                var board = (await db.TimeTrials
+                    .AsNoTracking()
+                    .Where(t => t.StageKey == stageKey
+                                && t.CarKey == carKey
+                                && t.IsValid
+                                && t.ReplayVersion >= SavedTimeTrial.OLDEST_RANKED_VERSION
+                    )
+                    .Select(t => new { t.Id, t.User.Username, t.TotalTicks })
+                    .ToListAsync(ct))
+                    .Select(t => new TimeTrialBoardRow(t.Id, t.Username, t.TotalTicks))
+                    .ToList();
+                var standing = TimeTrialStanding.For(board, existing?.Id, totalTicks);
+
                 string? replaced = null;
                 TimeTrial saved;
                 int? previousTicks = null;
@@ -289,15 +303,6 @@ public static class TimeTrialEndpoints
                 if (replaced is not null)
                     await storage.DeleteIfUnreferencedAsync(replaced, db, ct);
 
-                var isBoardRecord = !await db.TimeTrials.AnyAsync(
-                    t => t.Id != saved.Id
-                         && t.StageKey == stageKey
-                         && t.CarKey == carKey
-                         && t.IsValid
-                         && t.ReplayVersion >= SavedTimeTrial.OLDEST_RANKED_VERSION
-                         && t.TotalTicks < totalTicks,
-                    ct
-                );
                 await announcements.AnnounceAsync(
                     new TimeTrialAnnouncement(
                         user.Username,
@@ -307,7 +312,10 @@ public static class TimeTrialEndpoints
                         carKey,
                         totalTicks,
                         previousTicks,
-                        isBoardRecord
+                        standing.IsBoardRecord,
+                        standing.Position,
+                        standing.Total,
+                        standing.DisplacedUsername
                     ),
                     ct
                 );

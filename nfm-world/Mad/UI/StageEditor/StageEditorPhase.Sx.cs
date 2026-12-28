@@ -121,6 +121,7 @@ public partial class StageEditorPhase
                                        || _showExitWarningDialog
                                        || _showCloseTabWarningDialog
                                        || _showRenameGroupDialog
+                                       || _showSavePrefabDialog
                                        || _showTestDriveSaveDialog
                                        || _stageCode.Value is not null;
 
@@ -173,6 +174,7 @@ public partial class StageEditorPhase
                                       && target.PiecePlacement.Type != PiecePlacementType.Pile ? [target] : [],
                                 (target, _) => PiecePaintWindow(target)
                             ),
+                            RouteOrderBar(),
                             EditorShow(() => TerrainEditing && !_showHotkeys.Value, SculptPalette),
                             EditorShow(() => _showHotkeys.Value, HotkeysOverlay)
                         },
@@ -425,7 +427,10 @@ public partial class StageEditorPhase
                             MenuAction("Undo", "Ctrl+Z", PerformUndo),
                             MenuAction("Redo", "Ctrl+Y", PerformRedo),
                             MenuAction("Delete selection", "Delete", DeleteSelection),
-                            MenuAction("Group selection", "", CreateGroupFromSelection)
+                            MenuAction("Group selection", "", CreateGroupFromSelection),
+                            MenuAction("Copy selection as code", "Ctrl+Shift+C", CopySelectionAsCode),
+                            MenuAction("Save selection as prefab…", "", OpenSavePrefab),
+                            MenuAction("Set driving order…", "", BeginRouteOrder)
                         },
                         _ => new object[]
                         {
@@ -434,7 +439,10 @@ public partial class StageEditorPhase
                                 "",
                                 () => _showHotkeys.Value = !_showHotkeys.Value
                             ),
-                            MenuAction(_showAiPaths ? "Hide AI paths" : "Show AI paths", "", () => _showAiPaths = !_showAiPaths)
+                            MenuAction(_showAiPaths ? "Hide AI paths" : "Show AI paths", "", () => _showAiPaths = !_showAiPaths),
+                            MenuAction("Frame selection", "F", FrameSelection),
+                            MenuAction("Go to start line", "Home", GoToStartLine),
+                            MenuAction("Go to last checkpoint", "End", GoToLastCheckpoint)
                         }
                     }
                         )
@@ -553,7 +561,8 @@ public partial class StageEditorPhase
 
         CancelStartingGridDrag();
         _islandDrag = null;
-        PendingPart = null;
+        CancelPlacement();
+        _middlePan = null;
         _isSwapMode = false;
         _activeTabIndex = index;
         StopMusicPreview(notify: false);
@@ -1238,6 +1247,7 @@ public partial class StageEditorPhase
         switch (row.Kind)
         {
             case HierarchyRowKind.Piece:
+                rows.Add(new MenuRowVm("FIND IN CODE", "findcode", row.PieceId, -1));
                 if (row.GroupId >= 0)
                     rows.Add(new MenuRowVm("REMOVE FROM GROUP", "ungroup", row.PieceId, -1));
                 foreach (var group in tab.HierarchyGroups)
@@ -1316,6 +1326,11 @@ public partial class StageEditorPhase
                 break;
             case "selectall":
                 SelectGroup(tab, row.GroupId);
+
+                break;
+            case "findcode":
+                if (tab.ScenePieces.GetValueOrDefault(row.PieceId) is { } piece)
+                    FindInCode(piece);
 
                 break;
             case "rename":
@@ -1579,8 +1594,10 @@ public partial class StageEditorPhase
                         [
                             ("W A S D", "Pan"),
                             ("Shift + W A S D", "Pan 3× faster"),
+                            ("Middle mouse drag", "Pan"),
                             ("Mouse wheel", "Zoom in / out"),
-                            ("Shift + mouse wheel", "Zoom 3× faster")
+                            ("Shift + mouse wheel", "Zoom 3× faster"),
+                            ..NavigationHotkeys
                         ]
                     ),
                     SharedSelectionHotkeys(),
@@ -1597,7 +1614,8 @@ public partial class StageEditorPhase
                             ("Space / Q", "Move up / down"),
                             ("Right mouse drag", "Look around"),
                             ("Mouse wheel", "Move closer / farther"),
-                            ("Shift + mouse wheel", "Move 3× faster")
+                            ("Shift + mouse wheel", "Move 3× faster"),
+                            ..NavigationHotkeys
                         ]
                     ),
                     SharedSelectionHotkeys(),
@@ -1605,6 +1623,13 @@ public partial class StageEditorPhase
                     SharedPlacementHotkeys()
                 ]
         );
+
+    private static readonly (string Key, string Action)[] NavigationHotkeys =
+    [
+        ("F", "Frame selection / whole stage"),
+        ("Home", "Go to start line"),
+        ("End", "Go to last checkpoint")
+    ];
 
     private Node SharedSelectionHotkeys()
         => HotkeySection(
@@ -1623,7 +1648,9 @@ public partial class StageEditorPhase
             "EDIT",
             [
                 ("Ctrl + C", "Copy selection"),
-                ("Ctrl + V", "Paste selection"),
+                ("Ctrl + V", "Carry a copy"),
+                ("Ctrl + Shift + V", "Paste in place"),
+                ("Ctrl + Shift + C", "Copy selection as code"),
                 ("Shift + LMB", "Add hierarchy range to selection"),
                 ("Ctrl + Z", "Undo"),
                 ("Ctrl + Y / Ctrl + Shift + Z", "Redo"),
@@ -1643,7 +1670,7 @@ public partial class StageEditorPhase
                 ("Shift + mouse wheel", "Adjust height"),
                 ("R", "Reset rotation"),
                 ("G", "Toggle grid snap"),
-                ("Esc", "Cancel placement")
+                ("Esc / right-click", "Cancel placement")
             ]
         );
 
@@ -1735,6 +1762,12 @@ public partial class StageEditorPhase
         var grid = _gridSnapEnabled ? $"Grid: {_gridSnapSize:0}" : "Grid: OFF";
         var placement = PendingPart is not null
             ? $"  ·  Placing {ShortName(PendingPart!.FileName, PendingPart!.Stats.Name)}  [Q/E] rotate  [LMB] place  [Esc] cancel"
+            : _carried is { } carried
+                ? $"  ·  Placing {carried.Pieces.Length} {(carried.Pieces.Length == 1 ? "piece" : "pieces")}  [Q/E] rotate  [LMB] place  [Esc] cancel"
+            : _pickingMirrorPoint
+                ? "  ·  Click a piece to mirror around it  [Esc] cancel"
+            : _routeOrder is not null
+                ? "  ·  Click pieces in driving order  [Backspace] undo last  [Enter] apply  [Esc] cancel"
             : _pendingSpecialPlacement == SpecialPlacementKind.DeathZone
                 ? "  ·  Placing Death Zone  [LMB] place  [Esc] cancel"
                 : _pendingSpecialPlacement == SpecialPlacementKind.CampSpot
@@ -1923,6 +1956,8 @@ public partial class StageEditorPhase
                     () => ActiveTab?.SelectedPieceIds.Count > 1 ? "DELETE ALL SELECTED" : "DELETE PIECE",
                     DeleteSelection
                 ),
+                ActionButton("FIND IN CODE", () => FindInCode(piece)),
+                EditorShow(CanSavePrefab, () => ActionButton("SAVE AS PREFAB…", OpenSavePrefab)),
                 EditorShow(
                     () => piece.PiecePlacement.Type != PiecePlacementType.Pile,
                     () => Sx.View(
@@ -1946,10 +1981,7 @@ public partial class StageEditorPhase
                                 () =>
                                 {
                                     _isSwapMode = !_isSwapMode;
-                                    PendingPart = null;
-                                    _pendingSpecialPlacement = SpecialPlacementKind.None;
-                                    _pendingSpecialPreview = null;
-                                    _hasValidPlacementPos = false;
+                                    CancelPlacement();
 
                                     if (_isSwapMode)
                                     {
@@ -2074,7 +2106,7 @@ public partial class StageEditorPhase
                             Sx.For<Color3>(Observe(() => piece.Rad.PaintColors().ToArray()), (source, _) =>
                         PieceColorField(piece, source)),
                             EditorField(() => name, value => name = value, () => "Palette name"),
-                            RevisionButton(() => "SAVE / UPDATE PREFAB", Save),
+                            RevisionButton(() => "SAVE / UPDATE PALETTE", Save),
                             Sx.For<string>(
                                 Observe(() => tab.Prefabs.Keys.Order().ToArray()),
                                 (key, _) =>
@@ -2601,12 +2633,73 @@ public partial class StageEditorPhase
             [
                 PartsToolbar(),
                 EditorShow(
+                    () => _partsCategory == PrefabsCategory && PrefabNames().Length == 0,
+                    () => PartsHint("No prefabs yet. Select two or more pieces and use Edit > Save selection as prefab.")
+                ),
+                EditorShow(
+                    () => _partsCategory == FavoritePartsCategory && _preferences.FavoriteParts.Count == 0,
+                    () => PartsHint("No favorites yet. Point at a part and click its star.")
+                ),
+                EditorShow(
                     when: () => { _ = _uiRevision.Value; return _partsCategory == OnlinePartsCategory; },
                     then: SavedPartsContent,
                     otherwise: () => PartsGrid(includeLocal: true)
                 )
             ]
         );
+
+    private Node PartsHint(string text) => EditorText(
+        style: () => Sx.TextStyles(fontSize: 10, foregroundColor: new Color(185, 211, 255, 180)),
+        layout: () => Sx.Styles(flexShrink: 0, marginLeft: 2),
+        text: () => text
+    );
+
+    private Node[] MirrorControls() =>
+    [
+        ModeButton(
+            () => "MIRROR X",
+            () => ActiveTab?.MirrorX == true,
+            () => { if (ActiveTab is { } tab) tab.MirrorX = !tab.MirrorX; StopMirrorPick(); }
+        ),
+        ModeButton(
+            () => "MIRROR Z",
+            () => ActiveTab?.MirrorZ == true,
+            () => { if (ActiveTab is { } tab) tab.MirrorZ = !tab.MirrorZ; StopMirrorPick(); }
+        ),
+        EditorShow(
+            () => ActiveTab is { } tab && (tab.MirrorX || tab.MirrorZ),
+            () => ModeButton(
+                () => "SET MIRROR POINT",
+                () => _pickingMirrorPoint,
+                () =>
+                {
+                    CancelPlacement();
+                    _pickingMirrorPoint = true;
+                    Touch();
+                }
+            )
+        ),
+        EditorShow(
+            () => ActiveTab is { } tab && (tab.MirrorX || tab.MirrorZ) && tab.MirrorOrigin != Vector2.Zero,
+            () => ModeButton(
+                () => "RESET POINT",
+                () => false,
+                () =>
+                {
+                    if (ActiveTab is { } tab)
+                        tab.MirrorOrigin = Vector2.Zero;
+                    Touch();
+                }
+            )
+        )
+    ];
+
+    private void StopMirrorPick()
+    {
+        if (ActiveTab is not ( { MirrorX: true } or { MirrorZ: true }))
+            _pickingMirrorPoint = false;
+        Touch();
+    }
 
     private Node PartsToolbar()
         => Sx.View(
@@ -2622,12 +2715,27 @@ public partial class StageEditorPhase
             children:
             [
                 ModeButton(() => "ALL", () => _partsCategory == 0, () => { _partsCategory = 0; Touch(); }),
+                ModeButton(
+                    () => "FAVORITES",
+                    () => _partsCategory == FavoritePartsCategory,
+                    () => { _partsCategory = FavoritePartsCategory; Touch(); }
+                ),
                 ModeButton(() => "NFMM", () => _partsCategory == 1, () => { _partsCategory = 1; Touch(); }),
                 ModeButton(() => "USER", () => _partsCategory == 3, () => { _partsCategory = 3; Touch(); }),
                 ModeButton(
                     () => "MODIFIED",
                     () => _partsCategory == ModifiedPartsCategory,
                     () => { _partsCategory = ModifiedPartsCategory; Touch(); }
+                ),
+                ModeButton(
+                    () => "PREFABS",
+                    () => _partsCategory == PrefabsCategory,
+                    () =>
+                    {
+                        _partsCategory = PrefabsCategory;
+                        _prefabNames = null;
+                        Touch();
+                    }
                 ),
                 ModeButton(
                     () => "SAVED",
@@ -2671,8 +2779,9 @@ public partial class StageEditorPhase
                         width: 90
                     )
                 ),
+                MirrorControls(),
                 EditorShow(
-                    when: () => { _ = _uiRevision.Value; return PendingPart is not null; },
+                    when: () => { _ = _uiRevision.Value; return IsPlacingPieces; },
                     then: () => Sx.View(
                         style: () => Sx.Styles(flexDirection: FlexDirection.Row, alignItems: Align.Center, gapColumn: 4),
                         children:
@@ -2723,7 +2832,8 @@ public partial class StageEditorPhase
             children:
             [
                 includeLocal ? Sx.For(each: FilteredParts, row: (part, _) => PartButton(part)) : null,
-                Sx.For(each: FilteredSavedParts, row: (asset, _) => OnlinePartTile(asset))
+                Sx.For(each: FilteredSavedParts, row: (asset, _) => OnlinePartTile(asset)),
+                includeLocal ? Sx.For(each: FilteredPrefabs, row: (prefab, _) => PrefabTile(prefab)) : null
             ]
         );
 
@@ -2732,6 +2842,11 @@ public partial class StageEditorPhase
         _ = _uiRevision.Value;
         var query = _partsSearch.Trim();
         var result = new List<PartKey>();
+
+        if (_partsCategory == PrefabsCategory)
+            return result;
+
+        var favorites = _partsCategory == FavoritePartsCategory;
 
         if (_partsCategory == ModifiedPartsCategory)
         {
@@ -2761,7 +2876,7 @@ public partial class StageEditorPhase
             var part = _availableParts[i];
             var name = part.FileName;
 
-            if (RadpackReader.IsArchiveId(name))
+            if (favorites ? !_preferences.IsFavorite(name) : RadpackReader.IsArchiveId(name))
                 continue;
             var displayName = ShortName(name, part.Stats.Name);
 
@@ -2774,7 +2889,7 @@ public partial class StageEditorPhase
                 : name.StartsWith("nfmw/", StringComparison.OrdinalIgnoreCase)
                   || name.StartsWith("vendor/", StringComparison.OrdinalIgnoreCase) ? 2 : 3;
 
-            if (_partsCategory != 0 && category != _partsCategory)
+            if (_partsCategory != 0 && !favorites && category != _partsCategory)
                 continue;
 
             result.Add(new PartKey(part));
@@ -2878,9 +2993,59 @@ public partial class StageEditorPhase
                         )
                     )
                 ),
-                PartTileLabel(name, active)
+                PartTileLabel(name, active),
+                key.Paint is null ? FavoriteStar(part.FileName, hovered) : null
             ]
         );
+    }
+
+    private Node FavoriteStar(string part, Signal<bool> tileHovered) => EditorShow(
+        () => tileHovered.Value || _preferences.IsFavorite(part),
+        () => new StarView(() => _preferences.IsFavorite(part))
+        {
+            Name = $"Favorite stage part {part}",
+            Styles = Sx.Styles(position: Position.Absolute, top: 2, right: 2, width: 14, height: 14),
+            MousePressed = e =>
+        {
+            if (e.Button != MouseButton.Primary)
+                return;
+
+            e.StopPropagation();
+            _preferences.Toggle(part);
+
+            try
+            {
+                _preferences.Save();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Logging.Warning($"Could not save the stage editor preferences: {ex.Message}");
+            }
+
+            Touch();
+        }
+        }
+    );
+
+    private sealed class StarView(Func<bool> filled) : View
+    {
+        protected override void RenderContent(System.Numerics.Vector2 position, System.Numerics.Vector2 size)
+        {
+            Span<int> x = stackalloc int[10];
+            Span<int> y = stackalloc int[10];
+            var center = position + size / 2;
+
+            for (var i = 0; i < 10; i++)
+            {
+                var radius = size.X / 2 * (i % 2 == 0 ? 1f : 0.45f);
+                var (sin, cos) = MathF.SinCos(i * MathF.PI / 5);
+                x[i] = (int)MathF.Round(center.X + sin * radius);
+                y[i] = (int)MathF.Round(center.Y - cos * radius);
+            }
+
+            G.SetColor(filled() ? new Color(255, 200, 60) : new Color(150, 160, 180));
+            G.FillPolygon(x, y, 10);
+        }
     }
 
     private static Node PartTileLabel(string name, Func<bool> active) => Sx.Text(
@@ -2898,10 +3063,8 @@ public partial class StageEditorPhase
         if (!HasActiveStage)
             return;
 
+        CancelPlacement();
         PendingPart = part;
-        _pendingSpecialPlacement = SpecialPlacementKind.None;
-        _pendingSpecialPreview = null;
-        _hasValidPlacementPos = false;
         _pendingPlacementYaw = 0;
         _pendingPlacementYOff = 0;
         Touch();
@@ -3070,6 +3233,7 @@ public partial class StageEditorPhase
                 CloseTabDialog(),
                 StageCodeDialog(),
                 RenameGroupDialog(),
+                SavePrefabDialog(),
                 _publish.Build(),
                 TestDriveSaveDialog()
             ]

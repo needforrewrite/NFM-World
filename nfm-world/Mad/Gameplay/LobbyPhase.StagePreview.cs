@@ -166,7 +166,10 @@ public partial class LobbyPhase
             }
         }
 
-        private async Task PlaySoundtrackAsync((string Path, double Tempo, double Frequency) track, byte[]? embedded)
+        private async Task PlaySoundtrackAsync(
+            (string Path, double Tempo, double Frequency, MusicLoop? Loop) track,
+            byte[]? embedded
+        )
         {
             _soundtrackState.Value = SoundtrackState.Loading;
             State.Status.Value = "";
@@ -174,7 +177,7 @@ public partial class LobbyPhase
 
             try
             {
-                music = await MusicLoader.LoadAsync(track.Path, track.Tempo, embedded);
+                music = await MusicLoader.LoadAsync(track.Path, track.Tempo, embedded, track.Loop);
                 await LoadingWork.NextFrame;
 
                 if (_disposed)

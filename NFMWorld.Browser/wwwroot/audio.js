@@ -108,7 +108,7 @@ export function startBuffer(buffer, volume, rate, loop) {
     return startBufferAt(buffer, volume, rate, loop, 0);
 }
 
-export function startBufferAt(buffer, volume, rate, loop, offset, loopStart = 0) {
+export function startBufferAt(buffer, volume, rate, loop, offset, loopStart = 0, loopEnd = 0) {
     const c = context();
     const b = buffers.get(buffer);
     if (!c || !b) return 0;
@@ -122,7 +122,8 @@ export function startBufferAt(buffer, volume, rate, loop, offset, loopStart = 0)
         // A looping track that should already be partway through starts at that point instead of
         // from the beginning, which is what makes a late-started track feel continuous.
         node.loopStart = loopStart >= 0 && loopStart < b.duration ? loopStart : 0;
-        offset = wrapLoopPosition(offset, b.duration, node.loopStart);
+        node.loopEnd = loopEnd > node.loopStart && loopEnd <= b.duration ? loopEnd : b.duration;
+        offset = wrapLoopPosition(offset, node.loopEnd, node.loopStart);
     }
     node.playbackRate.value = rate > 0 ? rate : 1;
     node.playbackOffset = loop ? offset : 0;
@@ -260,12 +261,12 @@ export function setSourceRate(id, rate) {
 function playbackPositionAt(node, time) {
     const position = node.playbackOffset + (time - node.playbackTime) * node.playbackRate.value;
     return node.loop
-        ? wrapLoopPosition(position, node.buffer.duration, node.loopStart)
+        ? wrapLoopPosition(position, node.loopEnd, node.loopStart)
         : Math.min(position, node.buffer.duration);
 }
 
-function wrapLoopPosition(position, duration, loopStart) {
-    return position < duration ? position : loopStart + (position - duration) % (duration - loopStart);
+function wrapLoopPosition(position, loopEnd, loopStart) {
+    return position < loopEnd ? position : loopStart + (position - loopEnd) % (loopEnd - loopStart);
 }
 
 export function sourcePlaybackPosition(id) {

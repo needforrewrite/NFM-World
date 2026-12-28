@@ -217,7 +217,7 @@ internal static class PieceGizmo
     }
 
     // Invert Matrix.CreateFromEuler, folding roll into yaw at vertical pitch.
-    private static f64Euler FromMatrix(Matrix4x4 m)
+    internal static f64Euler FromMatrix(Matrix4x4 m)
     {
         static f64AngleSingle Angle(double radians) =>
             f64AngleSingle.FromDegrees((Fixed64)Math.Round(radians * 180 / Math.PI, 4));

@@ -220,6 +220,8 @@ public partial class StageEditorPhase
             writer.WriteLine($"soundtrackfreqmul({Fmt(ActiveTab.MusicFreqMul)})");
         if (ActiveTab.MusicTempoMul != 1.0d)
             writer.WriteLine($"soundtracktempomul({Fmt(ActiveTab.MusicTempoMul)})");
+        if (ActiveTab.MusicLoop is { } loop)
+            writer.WriteLine($"soundtrackloop({Fmt(loop.Start)},{Fmt(loop.End)})");
 
         WriteStagePhysics(writer, ActiveTab.Physics);
         StageCode.WriteDeathZones(writer, ActiveTab.DeathZones.Select(zone => zone.ToDeathZone()));
@@ -1162,6 +1164,8 @@ public partial class StageEditorPhase
             tab.RemasteredMusicPath = stageLoader.remasteredMusicPath;
             tab.MusicFreqMul = stageLoader.musicFreqMul;
             tab.MusicTempoMul = stageLoader.musicTempoMul;
+            tab.MusicLoopStart = stageLoader.musicLoop?.Start ?? 0;
+            tab.MusicLoopEnd = stageLoader.musicLoop?.End ?? 0;
             tab.FogDensity = stageLoader.FogDensity is { } fogDensity ? Math.Max(0, (fogDensity - 1) / 2) : null;
             tab.LightsOn = stageLoader.LightsOn;
             tab.SpeedColors = stageLoader.SpeedColors;
@@ -1250,10 +1254,7 @@ public partial class StageEditorPhase
                 DisposeStageTab(replaced);
                 _editorHistories.Remove(replaced);
                 StopMusicPreview(notify: false);
-                PendingPart = null;
-                _pendingSpecialPlacement = SpecialPlacementKind.None;
-                _pendingSpecialPreview = null;
-                _hasValidPlacementPos = false;
+                CancelPlacement();
                 UpdateCameraPosition();
             }
 

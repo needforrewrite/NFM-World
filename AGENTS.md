@@ -1524,9 +1524,13 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   embed when `/tt/upload` records a time: a first entry, or a faster replacement (with an
   "Improved by" field against the previous ranked time); a slower retry that keeps the existing
   time announces nothing. A run nobody had beaten is titled as the new board record. The embed
-  links `/leaderboards?stageKey=…&carKey=…`. Empty disables it independently of the upload
-  webhook above; there is no announced-at column, because the call site is the single save in the
-  upload endpoint and a failed post is simply lost, never retried.
+  shows the entry's "Position" (`#N of M`, ranked by time then id like the page) and, when it
+  pushed another driver down a place, a "Displaced" field naming that driver; a last-place run
+  or an improvement that keeps its place has no Displaced field. `TimeTrialStanding.For` computes
+  both from the board as it stood before the write. The embed links
+  `/leaderboards?stageKey=…&carKey=…`. Empty disables it independently of the upload webhook
+  above; there is no announced-at column, because the call site is the single save in the upload
+  endpoint and a failed post is simply lost, never retried.
 - **Asset pages.** `Pages/AssetDetail.cshtml` is the human-readable page for one upload at `/asset/{id}`
   (name, kind, description, creator, upload date, size, downloads, SHA-256, action button, and the creator's other
   public uploads). `/browse` and the account page link there; `/assets/{hash}` stays the download endpoint the game
@@ -2387,7 +2391,7 @@ Added with the archive/content work; read this before touching content loading, 
 - **Sx visual harness** — run `dotnet run --project NFMWorld -- --backend=d3d11 --sx-harness=NFMWorld/UiHarness/stage-editor-menu.json`
   from the repo root. It mounts the actual editor Sx tree with the real Apos/font renderer, sends
   direct UI events (never OS input), renders offscreen, and writes PNGs plus measured node/hover JSON
-  under `.git/sx-menu-captures`. The script supports named-target or pixel `click`/`hover`, `text`,
+  to the script's `output` folder. The script supports named-target or pixel `click`/`hover`, `text`,
   `key` (with an optional `"ctrl": true`), `scroll`, `capture`, `assert-hover`, `assert-visible`,
   `assert-aligned`, and `assert-vertical-scroll` (the target must have scrollable content); a `click`
   takes `"button": "secondary"` for the right-click paths. `view` selects
@@ -2396,6 +2400,7 @@ Added with the archive/content work; read this before touching content loading, 
   dialog), `stage-select-preview` (the live preview overlay with a `desc()` briefing floating over it), `text-input` (a dialog with one `TextInput`, for the editing shortcuts and its right-click
   menu — the harness installs an in-memory clipboard, since it never runs `WorldGame.Initialize`),
   `text-area` (a `TextArea` holding more lines than it shows, for its menu and scroll behaviour),
+  (a `model-editor` script takes `modelTab`, `modelSource` with `.rad` text and `selectedPolygons`),
   `code-editor` with `"language": "stage"|"rad"` (the `CodeEditor` over a shipped file;
   `code-editor-stage.json`/`code-editor-rad.json`; `key` and `click` steps take `ctrl`, `shift`, `alt`),
   `lobby-room` (the room's players rail, games table and room chat), `lobby-match` (a created game's
@@ -2410,8 +2415,23 @@ Added with the archive/content work; read this before touching content loading, 
   script opens the page, the rename dialog and the delete prompt; `main-menu-workshop.json` asserts the WORKSHOP
   page carries the MY CONTENT row (main-menu rows are named `Main menu item <label>`).
   `--sx-scale=1.25` repeats at a different UI scale.
-  This is a UI-only fixture: no gameplay, network, audio, populated stage or scene rendering; writes
-  go to an output-local sandbox. Inspect captures with `view_image` and assertions before reporting
+  By default this is a UI-only fixture: no gameplay, network, audio, populated stage or scene rendering; writes
+  go to an output-local sandbox. In a worktree, where `.git` is a file, captures go to that worktree's git directory.
+- **3D scenes in the harness** — `"scene": true` (`WorldGame.SxHarness.Scene.cs`) puts the real editor phase on the
+  phase stack, ticks and draws it, and sends input through `GameSparker` as the game loop does, still inside the
+  process. Use it for anything in the viewport; `stage-editor-scene.json`, `stage-editor-tools-scene.json` and
+  `model-editor-scene.json` are the examples. The size must be 1280x720. `stageSource` opens a stage from text,
+  `files` writes files into the sandbox.
+  - A step points with `target`, `label` (visible text; fails when it cannot be clicked), `piece` (a spot that picks
+    it), `polygon`, `world`, or `screen` (a `Vector2` field), plus `shiftBy`. `drag` takes `to` or `by`; `button` is
+    `primary`, `secondary` or `middle`.
+  - `assert-state`/`wait-state` read private members by path (`ActiveTab.ScenePieces[^1].Position.X`) and check
+    `value`, `not`, `contains`, `min`, `max`; `remember` with `same`/`changed` compares two moments, and `print-state`
+    shows a value while writing a script. `assert-diff` counts pixels changed since a named capture, `assert-file`
+    reads the sandbox, and `dialog` answers the next OS file dialog.
+  - Music plays at volume zero. Check that a new assertion fails without the change it covers.
+- The harness is headless: its window is created hidden and never presented, so it can run while the machine is in use.
+  Inspect captures with `view_image` and assertions before reporting
   visual fixes. Menu rows must be keyed by menu identity (`Sx.For`), not constructed in a reactive
   slot that accidentally subscribes to their hover signals and replaces them on every hover.
 - **Stage editor UI** — the Sx tree lives in `StageEditorPhase.Sx.cs` and mirrors values through
@@ -2535,6 +2555,21 @@ Added with the archive/content work; read this before touching content loading, 
   land inside the originals have their surfaces culled by the coplanar resolver and look missing.
   The parts grid needs enough vertical room that the second tile row (and its label, the part users
   click) is inside the scroller's clip, or those presses are rejected.
+- **Placing copies** (`StageEditorPhase.Carry.cs`) — Ctrl+V carries the copy under the cursor, Ctrl+Shift+V pastes in
+  place. Test `IsPlacingPieces`, not `PendingPart`, to ask whether something is being placed; `CancelPlacement()` ends
+  every viewport tool. `PendingCopies()` feeds both the ghost and the click, mirrored copies included. Models cannot be
+  flipped, so `StageMirror` finds the part and quarter turn that look most like the reflection.
+- **Prefabs** are placement lines in `data/cfg/stage-prefabs/*.txt`, not under `data/stages`, which stage discovery
+  scans. The colour palettes in PIECE COLORS (`StageEditorTab.Prefabs`, `#editor_prefab`) are something else.
+  Favourite parts are in `data/cfg/stage-editor.json`.
+- **Driving order** (Edit > Set driving order, `StageRouteOrder`) — computer drivers follow file order and the file
+  follows hierarchy groups, so applying it moves the picked pieces into a first group named `Driving order`.
+- **`soundtrackloop(start,end)`** — seconds in the original track, before any tempo change; the remaster ignores it.
+  `ISeekableMusic.SetLoop` applies it in both audio backends.
+- **Model editor edits rewrite the source text** through `RadPolygonSource` and reparse. Block n is `Mesh.Polys[n]`
+  only while the text is what was last parsed, so check the block count before editing by index. A `<p>` without
+  `c(..)` takes the colour above it: use `WithExplicitColors` before moving, deleting or recolouring blocks.
+  `RadParseException.LineNumber` is what the error dialog's GO TO LINE uses.
 - **Test drive** — `StageEditorPhase.TestDrive.cs`. The TEST DRIVE tab picks Solo / With AI cars
   (`FreePlayRoster.Create`, shared with the main menu's free play) and pushes a `GaragePhase` in
   `PhaseManager.Groups.Event` for the tab's **saved** stage (`user/<StageFileName>`); `CarSelected`

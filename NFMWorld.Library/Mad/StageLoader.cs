@@ -287,6 +287,10 @@ public partial class StageLoader
     [TightPackOrder(71), PluginVisible, NoGameplayEffect]
     public bool SpeedColors;
 
+    /// <summary>The <c>soundtrackloop</c> directive. It applies to the original soundtrack only.</summary>
+    [TightPackOrder(72), PluginVisible, NoGameplayEffect]
+    public MusicLoop? musicLoop;
+
     /// <summary>Start-position/angle overrides (<c>xstart</c>/<c>ystart</c>/<c>xzstart</c>/…).</summary>
     [TightPackOrder(43), PluginVisible, AffectsGameplay]
     public UnlimitedArray<StageStart> Starts = [];
@@ -1748,6 +1752,19 @@ public partial class StageLoader
                 {
                     float mul = Utility.GetFloat("soundtracktempomul", line, 0);
                     musicTempoMul = mul;
+                }
+                else if (line.StartsWith("soundtrackloop("))
+                {
+                    double Seconds(int index) => double.TryParse(
+                        Utility.GetString("soundtrackloop", line, index),
+                        NumberStyles.Float,
+                        CultureInfo.InvariantCulture,
+                        out var value
+                    ) ? value : double.NaN;
+
+                    musicLoop = MusicLoop.Create(Seconds(0), Seconds(1));
+                    if (musicLoop is null)
+                        Logging.Error("soundtrackloop() needs a start time and a later end time, in seconds");
                 }
                 else if (line.StartsWith("soundtrackremaster"))
                 {

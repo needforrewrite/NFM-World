@@ -161,6 +161,9 @@ public sealed class SdlWindow : IDisposable
         return CreateCore(title, width, height, resizable, highPixelDensity, (SDL.SDL_WindowFlags)extraFlagsRaw);
     }
 
+    /// <summary>Creates windows that are never shown, for scripted runs that only draw offscreen.</summary>
+    public static bool Headless { get; set; }
+
     private static SdlWindow CreateCore(
         string title,
         int width,
@@ -174,6 +177,8 @@ public sealed class SdlWindow : IDisposable
             flags |= SDL.SDL_WindowFlags.SDL_WINDOW_RESIZABLE;
         if (highPixelDensity)
             flags |= SDL.SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY;
+        if (Headless)
+            flags |= SDL.SDL_WindowFlags.SDL_WINDOW_HIDDEN;
 
         var window = SDL.SDL_CreateWindow(title, width, height, flags);
 

@@ -1,0 +1,31 @@
+{
+  "view": "stage-editor",
+  "width": 1280,
+  "height": 720,
+  "scale": 1,
+  "pieceCount": 2,
+  "stockParts": true,
+  "output": "../../scratch/sx-menu-captures",
+  "steps": [
+    { "action": "click", "target": "Parts category MIRROR X", "capture": "stage-qol-mirror" },
+    { "action": "assert-visible", "target": "Parts category SET MIRROR POINT" },
+    { "action": "click", "target": "Parts category MIRROR X" },
+    { "action": "click", "target": "Parts category PREFABS", "capture": "stage-qol-prefabs" },
+    { "action": "click", "target": "Parts category ALL" },
+    { "action": "hover", "x": 62, "y": 600 },
+    { "action": "click", "target": "Favorite stage part nfmm/road", "capture": "stage-qol-favorite" },
+    { "action": "click", "target": "Parts category FAVORITES", "capture": "stage-qol-favorites" },
+    { "action": "assert-count", "prefix": "Favorite stage part ", "count": 1 },
+    { "action": "click", "target": "Favorite stage part nfmm/road", "capture": "stage-qol-favorites-empty" },
+    { "action": "assert-count", "prefix": "Favorite stage part ", "count": 0 },
+    { "action": "click", "target": "Editor menu View", "capture": "stage-qol-view-menu" },
+    { "action": "assert-visible", "target": "Editor menu item Frame selection" },
+    { "action": "click", "target": "Editor menu Edit", "capture": "stage-qol-edit-menu" },
+    { "action": "click", "target": "Editor menu item Set driving order…", "capture": "stage-qol-driving-order" },
+    { "action": "assert-visible", "target": "Stage driving order bar" },
+    { "action": "click", "target": "Editor action CANCEL" },
+    { "action": "assert-count", "prefix": "Stage driving order bar", "count": 0 },
+    { "action": "click", "target": "Stage editor tab MUSIC", "capture": "stage-qol-music" },
+    { "action": "assert-visible", "target": "Clear soundtrack loop" }
+  ]
+}

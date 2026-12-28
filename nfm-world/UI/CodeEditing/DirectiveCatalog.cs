@@ -524,6 +524,7 @@ public sealed class DirectiveCatalog
             D("startheight", "Sets the spawn height offset applied to every car.", S, F("value")),
             D("soundtrackfreqmul", "Multiplies the soundtrack frequency.", S, F("value")),
             D("soundtracktempomul", "Multiplies the soundtrack tempo.", S, F("value")),
+            D("soundtrackloop", "Loops the soundtrack between two times, in seconds.", S, F("start"), F("end")),
             D("density", "Sets fog density.", S, I("value")),
             D("fadefrom", "Sets the distance where fog starts fading.", S, I("value")),
             D("distfog", "Sets the fog fade distance.", S, I("value")),

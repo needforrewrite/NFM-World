@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using NFMWorld.Reactor;
 using NFMWorld.Reactor.CodeEditing;
 using NFMWorldLibrary;
 
@@ -83,6 +84,7 @@ public partial class StageEditorPhase
 
         var rope = editor.Model.Rope;
         var row = Math.Clamp(error.LineNumber - 1, 0, rope.LineCount - 1);
+        SelectRow(editor, row);
         editor.SetMarkers(
             "load",
             [
@@ -94,6 +96,61 @@ public partial class StageEditorPhase
             }
             ]
         );
+    }
+
+    private int? _pendingCodeRow;
+
+    private static void SelectRow(CodeEditor editor, int row)
+        => editor.SetSelections(
+            [new Selection(new TextPosition(row, 0), new TextPosition(row, editor.Model.Rope.LineLength(row)))]
+        );
+
+    /// <summary>Opens the code at the line of a piece. The editor exists only once the dialog is mounted.</summary>
+    private void FindInCode(StagePieceInstance piece)
+    {
+        if (ActiveTab is not { } tab)
+            return;
+
+        OpenStageCode();
+
+        if (_stageCode.Value is not { } text)
+            return;
+
+        var pieces = PieceGroupsInSaveOrder(tab).SelectMany(group => group.Pieces).ToList();
+        var row = StagePieceSource.FindLine(text, pieces.ConvertAll(other => other.PiecePlacement), pieces.IndexOf(piece));
+
+        if (row >= 0)
+            _pendingCodeRow = row;
+        else
+            GameSparker.MessageWindow.ShowMessage("Find in code", "This piece is not in the current code draft.");
+    }
+
+    private void SelectPendingCodeRow()
+    {
+        if (_pendingCodeRow is not { } row)
+            return;
+
+        if (_stageCode.Value is not { } text)
+            _pendingCodeRow = null;
+        else if (_stageCodeArea is { } editor && editor.Value == text)
+        {
+            _pendingCodeRow = null;
+            SelectRow(editor, Math.Min(row, editor.Model.Rope.LineCount - 1));
+        }
+    }
+
+    private void CopySelectionAsCode()
+    {
+        if (ActiveTab is not { Stage.StageLoader: { } loader, SelectedPieceIds.Count: > 0 } tab)
+            return;
+
+        using var text = new StringWriter();
+        var writer = new StagePlacementWriter(text, loader.SwapYAndRotation, loader.ReverseCheckpointY);
+        foreach (var piece in PieceGroupsInSaveOrder(tab).SelectMany(group => group.Pieces))
+            if (tab.SelectedPieceIds.Contains(piece.Id))
+                writer.Write(piece.PiecePlacement);
+        writer.SetModelOffset(10);
+        TextInput.DefaultSetClipboardText?.Invoke(text.ToString());
     }
 
     private void RequestDiscardStageCode()

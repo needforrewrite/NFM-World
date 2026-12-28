@@ -271,9 +271,9 @@ public class MainMenuPhase : BaseStageRenderingPhase
         car.KeepAt(CurrentStage.Backend.GetStartTransform(0, 1));
     }
 
-    protected override (string Path, double Tempo, double Frequency)? GetMusicTrack()
+    protected override (string Path, double Tempo, double Frequency, MusicLoop? Loop)? GetMusicTrack()
         => MenuPreferences.ResolveMusic(TheVFS.VFS, SettingsMenu.MenuMusic) is { } path
-            ? (path, 1d, 1d)
+            ? (path, 1d, 1d, null)
             : base.GetMusicTrack();
 
     private void ApplyMenuPreferences(bool checkHistory = false)

@@ -219,6 +219,11 @@ public class StageEditorTab
     internal string? CodeDraftBaseline { get; set; }
     internal bool IsDirty => HasUnsavedChanges || CodeDraft is not null;
 
+    // Placement mirror, for this session only. The origin is a world X and Z.
+    internal bool MirrorX { get; set; }
+    internal bool MirrorZ { get; set; }
+    internal Vector2 MirrorOrigin { get; set; }
+
     // Stage properties (stored per tab)
     public Color3 SkyColor { get; set; } = new(135, 206, 235);
     public Color3 FogColor { get; set; } = new(135, 206, 235);
@@ -245,6 +250,9 @@ public class StageEditorTab
     public string RemasteredMusicPath { get; set; } = "";
     public double MusicFreqMul { get; set; } = 1.0d;
     public double MusicTempoMul { get; set; } = 1.0d;
+    public double MusicLoopStart { get; set; }
+    public double MusicLoopEnd { get; set; }
+    public MusicLoop? MusicLoop => NFMWorldLibrary.MusicLoop.Create(MusicLoopStart, MusicLoopEnd);
 
     /// <summary>Argument of <c>density()</c>; null when the stage has no fog directive.</summary>
     public int? FogDensity { get; set; }
@@ -513,8 +521,11 @@ public partial class StageEditorPhase : BasePhase
     // Parts library state
     private const int OnlinePartsCategory = 4;
     private const int ModifiedPartsCategory = 5;
+    private const int PrefabsCategory = 6;
+    private const int FavoritePartsCategory = 7;
     private string _partsSearch = "";
-    private int _partsCategory = 0; // 0=All, 1=nfmm, 2=vendor, 3=user, 4=online
+    private int _partsCategory = 0; // 0=All, 1=nfmm, 2=vendor, 3=user, then the constants above
+    private readonly StageEditorPreferences _preferences = StageEditorPreferences.Load();
 
     // Online parts: archive search results, the parts they downloaded into, and their names.
     private List<RemoteAsset> _onlinePartResults = [];
@@ -607,7 +618,7 @@ public partial class StageEditorPhase : BasePhase
         "amodel("
     ];
 
-    private (int Id, PiecePlacement Placement, WeakReference<StagePieceInstance> Source)[] _clipboardPieces = [];
+    private (int Id, PiecePlacement Placement, WeakReference<StagePieceInstance>? Source)[] _clipboardPieces = [];
     private GroupSnapshot[] _clipboardGroups = [];
 
     public StageEditorPhase(NFMWorld.Graphics.IGraphicsDevice graphicsDevice)
@@ -682,8 +693,7 @@ public partial class StageEditorPhase : BasePhase
             }
             else
             {
-                PendingPart = null;
-                _hasValidPlacementPos = false;
+                CancelPlacement();
                 _isSwapMode = false;
                 _isRectSelecting = false;
                 _onlinePartPlacementRequests.Clear();
@@ -790,6 +800,7 @@ public partial class StageEditorPhase : BasePhase
         base.Exit();
         _isOpen = false;
         CancelStartingGridDrag();
+        _middlePan = null;
         StopMusicPreview(notify: false);
 
         // A test drive pushed the garage/race above us; the documents have to survive that.

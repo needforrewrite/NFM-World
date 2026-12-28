@@ -17,8 +17,15 @@ public class TimeTrialAnnouncementTests
     private static readonly string CarKey = new('b', 64);
 
     // 3780 ticks at 63 tps is exactly one minute.
-    private static TimeTrialAnnouncement Announcement(int ticks = 3780, int? previous = null, bool record = true)
-        => new("racer", "Coast", "Radical One", StageKey, CarKey, ticks, previous, record);
+    private static TimeTrialAnnouncement Announcement(
+        int ticks = 3780,
+        int? previous = null,
+        bool record = true,
+        int position = 1,
+        int total = 1,
+        string? displaced = null
+    )
+        => new("racer", "Coast", "Radical One", StageKey, CarKey, ticks, previous, record, position, total, displaced);
 
     [TestMethod]
     public async Task AnnounceAsync_RecordedTrial_PostsEmbedLinkingTheBoard()
@@ -44,7 +51,9 @@ public class TimeTrialAnnouncementTests
         Assert.AreEqual("racer", fields[0].GetProperty("value").GetString());
         Assert.AreEqual("Radical One", fields[1].GetProperty("value").GetString());
         Assert.AreEqual("1:00.000", fields[2].GetProperty("value").GetString());
-        Assert.AreEqual(3, fields.GetArrayLength());
+        Assert.AreEqual("Position", fields[3].GetProperty("name").GetString());
+        Assert.AreEqual("#1 of 1", fields[3].GetProperty("value").GetString());
+        Assert.AreEqual(4, fields.GetArrayLength());
     }
 
     [TestMethod]
@@ -60,8 +69,42 @@ public class TimeTrialAnnouncementTests
         Assert.AreEqual("New time trial on Coast", embed.GetProperty("title").GetString());
 
         var fields = embed.GetProperty("fields");
-        Assert.AreEqual("Improved by", fields[3].GetProperty("name").GetString());
-        Assert.AreEqual("0:01.000", fields[3].GetProperty("value").GetString());
+        Assert.AreEqual("Position", fields[3].GetProperty("name").GetString());
+        Assert.AreEqual("Improved by", fields[4].GetProperty("name").GetString());
+        Assert.AreEqual("0:01.000", fields[4].GetProperty("value").GetString());
+    }
+
+    [TestMethod]
+    public async Task AnnounceAsync_NotLast_NamesTheDisplacedDriver()
+    {
+        var handler = new RecordingHandler(HttpStatusCode.NoContent);
+
+        await Service(handler)
+            .AnnounceAsync(
+                Announcement(previous: 3843, record: false, position: 3, total: 10, displaced: "rival"),
+                CancellationToken.None
+            );
+
+        using var payload = JsonDocument.Parse(handler.Bodies.Single());
+        var fields = payload.RootElement.GetProperty("embeds")[0].GetProperty("fields");
+        Assert.AreEqual("Position", fields[3].GetProperty("name").GetString());
+        Assert.AreEqual("#3 of 10", fields[3].GetProperty("value").GetString());
+        Assert.AreEqual("Displaced", fields[4].GetProperty("name").GetString());
+        Assert.AreEqual("rival", fields[4].GetProperty("value").GetString());
+        Assert.AreEqual("Improved by", fields[5].GetProperty("name").GetString());
+    }
+
+    [TestMethod]
+    public async Task AnnounceAsync_Last_HasNoDisplacedField()
+    {
+        var handler = new RecordingHandler(HttpStatusCode.NoContent);
+
+        await Service(handler).AnnounceAsync(Announcement(position: 4, total: 4), CancellationToken.None);
+
+        using var payload = JsonDocument.Parse(handler.Bodies.Single());
+        var fields = payload.RootElement.GetProperty("embeds")[0].GetProperty("fields");
+        Assert.AreEqual("#4 of 4", fields[3].GetProperty("value").GetString());
+        Assert.AreEqual(4, fields.GetArrayLength());
     }
 
     [TestMethod]

@@ -6,6 +6,7 @@ using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Gameplay;
 using NFMWorld.Graphics;
+using NFMWorld.Platform.SDL3;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.CodeEditing;
 using NFMWorld.Reactor.Sx;
@@ -46,9 +47,29 @@ public partial class WorldGame
         );
         if (scaleOverride is not null)
             output = Path.Combine(output, "scale-" + scale.ToString(CultureInfo.InvariantCulture));
+        output = ResolveHarnessOutput(output);
         Directory.CreateDirectory(output);
+        var sceneMode = config.TryGetProperty("scene", out var sceneFlag) && sceneFlag.GetBoolean();
+        var sandbox = Path.Combine(output, "sandbox");
+        // A scene run edits and saves real documents, so it starts from nothing each time.
+        if (sceneMode && Directory.Exists(sandbox))
+            Directory.Delete(sandbox, recursive: true);
         VFS.MountDirectory(AppContext.BaseDirectory);
-        VFS.MountWriteDestination(Path.Combine(output, "sandbox"));
+        VFS.MountWriteDestination(sandbox);
+
+        if (config.TryGetProperty("files", out var files))
+        {
+            Directory.CreateDirectory(sandbox);
+            foreach (var file in files.EnumerateObject())
+                File.WriteAllText(Path.Combine(sandbox, Path.GetFileName(file.Name)), HarnessText(file.Value));
+        }
+
+        // Long file contents read better in a script as an array of lines.
+        static string HarnessText(JsonElement value) => value.ValueKind == JsonValueKind.Array
+            ? string.Join('\n', value.EnumerateArray().Select(line => line.GetString()))
+            : value.GetString()!;
+
+        SdlWindow.Headless = true;
         using var game = new WorldGame();
         GameSparker.Game = game;
         GameSparker.GraphicsDevice = game._device;
@@ -65,8 +86,11 @@ public partial class WorldGame
         NFMWorld.Reactor.TextInput.DefaultGetClipboardText = () => harnessClipboard;
         NFMWorld.Reactor.TextInput.DefaultSetClipboardText = value => harnessClipboard = value;
 
+        if (sceneMode)
+            game.PrepareHarnessScene(width, height, sandbox);
+
         var viewName = config.TryGetProperty("view", out var view) ? view.GetString() : "stage-editor";
-        using NFMWorld.Gameplay.BasePhase phase = viewName switch
+        NFMWorld.Gameplay.BasePhase phase = viewName switch
         {
             "stage-editor" => new StageEditorPhase(game._device),
             "model-editor" => new ModelEditorPhase(game._device),
@@ -108,6 +132,8 @@ public partial class WorldGame
             "race-hud" => new FixturePhase(() => RaceHudFixture(config)),
             _ => throw new InvalidOperationException($"Unknown harness view: {viewName}")
         };
+        // A scene's phase is on the phase stack, which disposes it.
+        using var ownedPhase = sceneMode ? null : phase;
 
         if (config.TryGetProperty("pieceCount", out var count))
         {
@@ -168,6 +194,17 @@ public partial class WorldGame
                     }
                 );
             modelEditor.SetActiveTab(0);
+
+            if (config.TryGetProperty("modelSource", out var modelSource))
+            {
+                var model = modelEditor.ActiveTab!;
+                model.TextContent = model.SavedText = HarnessText(modelSource);
+
+                if (modelEditor.ReloadActiveTabFromText() is { } error)
+                    throw new InvalidOperationException(error);
+                if (config.TryGetProperty("selectedPolygons", out var selected))
+                    model.SelectPolygons(selected.EnumerateArray().Select(index => index.GetInt32()));
+            }
         }
 
         if (config.TryGetProperty("stockParts", out var stockParts) && stockParts.GetBoolean())
@@ -233,12 +270,15 @@ public partial class WorldGame
         }
 
         // Popups ask the current phase what it can do.
-        if (phase is GarageInventoryPhase)
+        if (sceneMode || phase is GarageInventoryPhase)
             GameSparker.Phases.SetRoot(phase);
         else
             ui.ShowPhase(phase);
         using var target = game._device.CreateRenderTarget(new RenderTargetDesc(width, height, TextureFormat.Rgba8));
         var pixels = new byte[checked(width * height * 4)];
+        var captures = new Dictionary<string, byte[]>();
+        var remembered = new Dictionary<string, string>();
+        var pressedKeys = new HashSet<Key>();
 
         IEnumerable<Component> Nodes(Component parent)
         {
@@ -251,22 +291,143 @@ public partial class WorldGame
                 yield return node;
         }
 
-        Component Find(string name) => Nodes(ui.ActiveRoot!).Single(node => node.Name == name);
+        Component Find(string name)
+        {
+            var found = Nodes(ui.ActiveRoot!).Where(node => node.Name == name).ToArray();
+
+            return found.Length == 1
+                ? found[0]
+                : throw new InvalidOperationException($"Expected one node named '{name}', found {found.Length}.");
+        }
+
+        static string TextOf(Component node)
+            => string.Concat(node.VisualChildren.OfType<TextNode>().Select(child => child.Text));
+
+        // The middle of the control showing this text. A control that is covered or scrolled away is an error.
+        Vector2 LabelPoint(string text)
+        {
+            var found = Nodes(ui.ActiveRoot!).Where(node => node.IsDisplayed && TextOf(node) == text).ToArray();
+
+            if (found.Length != 1)
+                throw new InvalidOperationException($"Expected one control labelled '{text}', found {found.Length}.");
+            var middle = found[0].LayoutBorderPosition + found[0].LayoutBorderSize / 2;
+
+            if (!FocusManager.HitTestChain(ui.ActiveRoot!, middle)
+                .Any(hit => ReferenceEquals(hit, found[0]) || ReferenceEquals(hit, found[0].VisualParent)))
+                throw new InvalidOperationException($"'{text}' cannot be clicked at {middle}.");
+
+            return middle;
+        }
 
         static bool Flag(JsonElement step, string name)
             => step.TryGetProperty(name, out var flag) && flag.GetBoolean();
 
         Vector2 Point(JsonElement step)
         {
+            Vector2 at;
+
             if (step.TryGetProperty("target", out var name))
             {
                 var node = Find(name.GetString()!);
-
-                return node.LayoutBorderPosition + node.LayoutBorderSize / 2;
+                at = node.LayoutBorderPosition + node.LayoutBorderSize / 2;
             }
+            else if (step.TryGetProperty("label", out var labelled))
+                at = LabelPoint(labelled.GetString()!);
+            else if (step.TryGetProperty("screen", out var path))
+                at = (Vector2)(ReadHarnessState(GameSparker.CurrentPhase, path.GetString()!)
+                               ?? throw new InvalidOperationException($"No position there: {step}"));
+            else if (HarnessScenePoint(phase, step) is { } scenePoint)
+                at = scenePoint;
+            else
+                at = new Vector2(step.GetProperty("x").GetSingle(), step.GetProperty("y").GetSingle());
 
-            return new Vector2(step.GetProperty("x").GetSingle(), step.GetProperty("y").GetSingle());
+            if (step.TryGetProperty("shiftBy", out var shiftBy))
+                at += new Vector2(shiftBy[0].GetSingle(), shiftBy[1].GetSingle());
+
+            return at;
         }
+
+        Keys HeldKeys()
+        {
+            var held = default(Keys);
+            foreach (var held1 in pressedKeys)
+                held |= held1;
+
+            return held;
+        }
+
+        void KeyDown(Key pressed)
+        {
+            pressedKeys.Add(pressed);
+            GameSparker.KeyPressed(pressed, HeldKeys(), false);
+        }
+
+        void KeyUp(Key released)
+        {
+            pressedKeys.Remove(released);
+            GameSparker.KeyReleased(released, HeldKeys(), false);
+        }
+
+        // Editors follow the modifier keys themselves, so a scene run presses them like a keyboard does.
+        void WithModifiers(JsonElement step, Action action)
+        {
+            Key[] modifiers =
+            [
+                .. Flag(step, "ctrl") ? [Key.LControlKey] : Array.Empty<Key>(),
+                .. Flag(step, "shift") ? [Key.LShiftKey] : Array.Empty<Key>(),
+                .. Flag(step, "alt") ? [Key.LMenu] : Array.Empty<Key>()
+            ];
+            if (sceneMode)
+                foreach (var modifier in modifiers)
+                    KeyDown(modifier);
+            action();
+            if (sceneMode)
+                foreach (var modifier in modifiers)
+                    KeyUp(modifier);
+        }
+
+        void MovePointer(Vector2 at, MouseButtons held, JsonElement step)
+        {
+            if (sceneMode)
+                GameSparker.MouseMoved(
+                    (int)at.X,
+                    (int)at.Y,
+                    false,
+                    held,
+                    Flag(step, "ctrl"),
+                    Flag(step, "shift"),
+                    Flag(step, "alt")
+                );
+            else
+                ui.HandleMouseMoved((int)at.X, (int)at.Y, held, false, false, false);
+            NFMWorld.Reactor.Sx.Renderer.Flush();
+        }
+
+        void Press(Vector2 at, MouseButton pressed, MouseButtons held, bool ctrl, bool shift, bool alt)
+        {
+            if (sceneMode)
+                GameSparker.MousePressed((int)at.X, (int)at.Y, false, pressed, held, ctrl, shift, alt);
+            else
+                ui.HandleMousePressed((int)at.X, (int)at.Y, pressed, held, ctrl, shift, alt);
+        }
+
+        void Release(Vector2 at, MouseButton pressed, bool ctrl, bool shift, bool alt)
+        {
+            if (sceneMode)
+                GameSparker.MouseReleased((int)at.X, (int)at.Y, false, pressed, MouseButtons.None, ctrl, shift, alt);
+            else
+                ui.HandleMouseReleased((int)at.X, (int)at.Y, pressed, MouseButtons.None, ctrl, shift, alt);
+        }
+
+        // A step may ask for another button, which is how a context menu opens.
+        static (MouseButton Pressed, MouseButtons Held) ButtonOf(JsonElement step)
+            => (step.TryGetProperty("button", out var button) ? button.GetString() : "primary") switch
+            {
+                "secondary" => (MouseButton.Secondary, MouseButtons.Secondary),
+                "middle" => (MouseButton.Middle, MouseButtons.Middle),
+                "primary" => (MouseButton.Primary, MouseButtons.Primary),
+                var other => throw new InvalidOperationException($"Unknown mouse button: {other}")
+            };
 
         void Render()
         {
@@ -275,7 +436,20 @@ public partial class WorldGame
             ui.Notifications.Update();
             NFMWorld.Reactor.Sx.Renderer.Flush();
             ui.ActiveRoot?.Update();
-            var cb = game._device.AcquireCommandBuffer();
+
+            if (sceneMode)
+            {
+                GameSparker.CurrentPhase.BeginGameTick();
+                GameSparker.GameTick();
+                GameSparker.CurrentPhase.GameTick();
+                GameSparker.CurrentPhase.EndGameTick();
+                NFMWorld.Reactor.Sx.Renderer.Flush();
+                ui.ActiveRoot?.Update();
+            }
+
+            GameSparker.Phases.FlushDisposals();
+            var recording = game._device.AcquireCommandBuffer();
+            ICommandBuffer cb = sceneMode ? new HarnessCommandBuffer(recording, target) : recording;
 
             // Bakes the car pictures; the phase draws nothing else.
             if (phase is CampaignEditorPhase)
@@ -291,9 +465,71 @@ public partial class WorldGame
             cb.SetScissorRect(new ScissorRect(0, 0, width, height));
             cb.Clear(ClearOptions.Color | ClearOptions.Depth, new ColorRgba(0.12f, 0.16f, 0.22f, 1));
             graphics.BeginFrame(cb);
+
+            if (sceneMode)
+            {
+                GameSparker.CurrentPhase.Render(cb, 1);
+                GameSparker.CurrentPhase.Render3DOverlays(cb);
+            }
+
             ui.Render();
             graphics.Render();
-            game._device.Submit(cb);
+            game._device.Submit(recording);
+        }
+
+        void ReadFrame()
+        {
+            game._device.ReadTexture(target.ColorTexture, 0, 0, width, height, pixels);
+
+            if (!game._device.HasBottomLeftFramebufferOrigin)
+                return;
+            var stride = width * 4;
+            var row = new byte[stride];
+
+            for (var y = 0; y < height / 2; y++)
+            {
+                pixels.AsSpan(y * stride, stride).CopyTo(row);
+                pixels.AsSpan((height - 1 - y) * stride, stride).CopyTo(pixels.AsSpan(y * stride, stride));
+                row.CopyTo(pixels.AsSpan((height - 1 - y) * stride, stride));
+            }
+        }
+
+        // How many pixels of a region differ from an earlier capture.
+        int ChangedPixels(JsonElement step)
+        {
+            ReadFrame();
+            var before = captures[step.GetProperty("from").GetString()!];
+            var (left, top, right, bottom) = (0, 0, width, height);
+
+            if (step.TryGetProperty("target", out var within))
+            {
+                var node = Find(within.GetString()!);
+                (left, top) = ((int)node.LayoutBorderPosition.X, (int)node.LayoutBorderPosition.Y);
+                (right, bottom) = (left + (int)node.LayoutBorderSize.X, top + (int)node.LayoutBorderSize.Y);
+            }
+            else if (step.TryGetProperty("region", out var region))
+            {
+                (left, top) = (region[0].GetInt32(), region[1].GetInt32());
+                (right, bottom) = (left + region[2].GetInt32(), top + region[3].GetInt32());
+            }
+
+            var changed = 0;
+
+            for (var y = Math.Max(0, top); y < Math.Min(height, bottom); y++)
+
+            for (var x = Math.Max(0, left); x < Math.Min(width, right); x++)
+            {
+                var i = (y * width + x) * 4;
+                if (Math.Abs(pixels[i] - before[i])
+                    + Math.Abs(pixels[i + 1] - before[i + 1])
+                    + Math.Abs(
+                        pixels[i + 2] - before[i + 2]
+                    )
+                    > 24)
+                    changed++;
+            }
+
+            return changed;
         }
 
         void WaitUntil(Func<bool> ready)
@@ -313,20 +549,8 @@ public partial class WorldGame
         {
             if (Path.GetFileName(name) != name)
                 throw new InvalidOperationException("Capture names must be plain file names.");
-            game._device.ReadTexture(target.ColorTexture, 0, 0, width, height, pixels);
-
-            if (game._device.HasBottomLeftFramebufferOrigin)
-            {
-                var stride = width * 4;
-                var row = new byte[stride];
-
-                for (var y = 0; y < height / 2; y++)
-                {
-                    pixels.AsSpan(y * stride, stride).CopyTo(row);
-                    pixels.AsSpan((height - 1 - y) * stride, stride).CopyTo(pixels.AsSpan(y * stride, stride));
-                    row.CopyTo(pixels.AsSpan((height - 1 - y) * stride, stride));
-                }
-            }
+            ReadFrame();
+            captures[name] = pixels.ToArray();
 
             using (var stream = File.Create(Path.Combine(output, name + ".png")))
                 PngCodec.Encode(stream, pixels, width, height);
@@ -366,6 +590,16 @@ public partial class WorldGame
 
         Render();
 
+        if (config.TryGetProperty("stageSource", out var stageSource))
+        {
+            if (!sceneMode || phase is not StageEditorPhase opened)
+                throw new InvalidOperationException("stageSource requires the stage-editor view with \"scene\": true.");
+            var loading = OpenHarnessStage(opened, HarnessText(stageSource));
+            WaitUntil(() => loading.IsCompleted);
+            loading.GetAwaiter().GetResult();
+            Render();
+        }
+
         foreach (var step in config.GetProperty("steps").EnumerateArray())
         {
             switch (step.GetProperty("action").GetString())
@@ -373,37 +607,128 @@ public partial class WorldGame
                 case "click":
                 case "hover":
                     var point = Point(step);
-                    ui.HandleMouseMoved((int)point.X, (int)point.Y, MouseButtons.None, false, false, false);
-                    NFMWorld.Reactor.Sx.Renderer.Flush();
 
-                    if (step.GetProperty("action").GetString() == "click")
+                    if (step.GetProperty("action").GetString() == "hover")
                     {
-                        // A step may ask for the secondary button, which is how a context menu opens.
-                        var secondary = step.TryGetProperty("button", out var button)
-                                        && button.GetString() == "secondary";
-                        var pressed = secondary ? MouseButton.Secondary : MouseButton.Primary;
-                        var held = secondary ? MouseButtons.Secondary : MouseButtons.Primary;
-                        var clickCtrl = Flag(step, "ctrl");
-                        var clickShift = Flag(step, "shift");
-                        var clickAlt = Flag(step, "alt");
-                        ui.HandleMousePressed((int)point.X, (int)point.Y, pressed, held, clickCtrl, clickShift, clickAlt);
-                        ui.HandleMouseReleased(
-                            (int)point.X,
-                            (int)point.Y,
-                            pressed,
-                            MouseButtons.None,
-                            clickCtrl,
-                            clickShift,
-                            clickAlt
-                        );
+                        MovePointer(point, MouseButtons.None, step);
 
-                        if (step.TryGetProperty("double", out var twice) && twice.GetBoolean())
-                        {
-                            Render();
-                            ui.HandleMousePressed((int)point.X, (int)point.Y, pressed, held, false, false, false);
-                            ui.HandleMouseReleased((int)point.X, (int)point.Y, pressed, MouseButtons.None, false, false, false);
-                        }
+                        break;
                     }
+
+                    WithModifiers(
+                        step,
+                        () =>
+                        {
+                            var (pressed, held) = ButtonOf(step);
+                            var (ctrl, shift, alt) = (Flag(step, "ctrl"), Flag(step, "shift"), Flag(step, "alt"));
+                            MovePointer(point, MouseButtons.None, step);
+                            // The viewport picks its gizmo handle while drawing.
+                            if (sceneMode)
+                                Render();
+                            Press(point, pressed, held, ctrl, shift, alt);
+                            Release(point, pressed, ctrl, shift, alt);
+
+                            if (!Flag(step, "double"))
+                                return;
+                            Render();
+                            Press(point, pressed, held, false, false, false);
+                            Release(point, pressed, false, false, false);
+                        }
+                    );
+
+                    break;
+                case "drag":
+                    var from = Point(step);
+                    var to = step.TryGetProperty("to", out var destination)
+                        ? Point(destination)
+                        : from + new Vector2(step.GetProperty("by")[0].GetSingle(), step.GetProperty("by")[1].GetSingle());
+                    WithModifiers(
+                        step,
+                        () =>
+                        {
+                            const int moves = 8;
+                            var (pressed, held) = ButtonOf(step);
+                            var (ctrl, shift, alt) = (Flag(step, "ctrl"), Flag(step, "shift"), Flag(step, "alt"));
+                            MovePointer(from, MouseButtons.None, step);
+                            Render();
+                            Press(from, pressed, held, ctrl, shift, alt);
+
+                            for (var move = 1; move <= moves; move++)
+                            {
+                                var at = Vector2.Lerp(from, to, move / (float)moves);
+                                MovePointer(at, held, step);
+                                if (sceneMode && pressed == MouseButton.Primary)
+                                    GameSparker.MouseDragged(
+                                        (int)at.X,
+                                        (int)at.Y,
+                                        (int)from.X,
+                                        (int)from.Y,
+                                        pressed,
+                                        held,
+                                        ctrl,
+                                        shift,
+                                        alt
+                                    );
+                                Render();
+                            }
+
+                            if (step.TryGetProperty("dragging", out var during))
+                                Save(during.GetString()!);
+                            Release(to, pressed, ctrl, shift, alt);
+                        }
+                    );
+
+                    break;
+                case "dialog":
+                    // What the next OS file dialog returns: a file in the sandbox, or null to cancel it.
+                    var chosen = step.GetProperty("file").GetString();
+                    SdlFileDialog.Answer = _ => chosen is null ? null : Path.Combine(sandbox, chosen);
+
+                    break;
+                case "remember":
+                    remembered[step.GetProperty("as").GetString()!] =
+                        DescribeHarnessState(ReadHarnessState(GameSparker.CurrentPhase, step.GetProperty("path").GetString()!));
+
+                    break;
+                case "print-state":
+                    Console.WriteLine(
+                        $"SX HARNESS: {step.GetProperty("path")} = "
+                        + DescribeHarnessState(ReadHarnessState(GameSparker.CurrentPhase, step.GetProperty("path").GetString()!))
+                    );
+
+                    break;
+                case "assert-state":
+                    var actual = ReadHarnessState(GameSparker.CurrentPhase, step.GetProperty("path").GetString()!);
+
+                    if (!MatchesHarnessState(actual, step)
+                        || (step.TryGetProperty("same", out var same)
+                            && remembered[same.GetString()!] != DescribeHarnessState(actual))
+                        || (step.TryGetProperty("changed", out var changed)
+                            && remembered[changed.GetString()!] == DescribeHarnessState(actual)))
+                        throw new InvalidOperationException($"Unexpected state {DescribeHarnessState(actual)}: {step}");
+
+                    break;
+                case "wait-state":
+                    WaitUntil(() => MatchesHarnessState(
+                            ReadHarnessState(GameSparker.CurrentPhase, step.GetProperty("path").GetString()!),
+                            step
+                        )
+                    );
+
+                    break;
+                case "assert-file":
+                    var fileText = File.ReadAllText(Path.Combine(sandbox, step.GetProperty("file").GetString()!));
+
+                    if (!MatchesHarnessState(fileText, step))
+                        throw new InvalidOperationException($"Unexpected file content: {step}\n{fileText}");
+
+                    break;
+                case "assert-diff":
+                    var changedPixels = ChangedPixels(step);
+
+                    if (!MatchesHarnessState(changedPixels, step))
+                        throw new InvalidOperationException($"{changedPixels} pixels changed: {step}");
+                    Console.WriteLine($"SX HARNESS: {changedPixels} pixels differ from {step.GetProperty("from")}");
 
                     break;
                 case "text":
@@ -413,6 +738,14 @@ public partial class WorldGame
                     break;
                 case "key":
                     var key = Enum.Parse<Key>(step.GetProperty("value").GetString()!);
+
+                    if (sceneMode)
+                    {
+                        WithModifiers(step, () => { KeyDown(key); Render(); KeyUp(key); });
+
+                        break;
+                    }
+
                     // Modifiers are how the editing shortcuts are reached; without them the
                     // step can only exercise plain navigation keys.
                     var heldKeys = default(Keys);
@@ -545,6 +878,10 @@ public partial class WorldGame
                     );
 
                     break;
+                case "assert-visible" when step.TryGetProperty("label", out var shownLabel):
+                    LabelPoint(shownLabel.GetString()!);
+
+                    break;
                 case "assert-visible":
 
                     if (!Find(step.GetProperty("target").GetString()!).IsDisplayed)
@@ -571,6 +908,26 @@ public partial class WorldGame
                     break;
                 case "scroll":
                     var scrollPoint = Point(step);
+
+                    if (sceneMode)
+                    {
+                        WithModifiers(
+                            step,
+                            () => GameSparker.MouseScrolled(
+                                (int)scrollPoint.X,
+                                (int)scrollPoint.Y,
+                                step.GetProperty("delta").GetInt32(),
+                                false,
+                                MouseButtons.None,
+                                Flag(step, "ctrl"),
+                                Flag(step, "shift"),
+                                Flag(step, "alt")
+                            )
+                        );
+
+                        break;
+                    }
+
                     ui.HandleMouseScrolled(
                         (int)scrollPoint.X,
                         (int)scrollPoint.Y,
@@ -595,6 +952,7 @@ public partial class WorldGame
                 Save(capture.GetString()!);
         }
 
+        SdlFileDialog.Answer = null;
         GameSparker.UiRenderer = null;
     }
 
@@ -724,6 +1082,8 @@ public partial class WorldGame
 
         var logo = TheGraphics.G.LoadImage("data/images/logo.svg");
         var messages = new MessageWindow();
+        // The game picks a stage first; the rules panel is the same.
+        var freePlay = new FreePlaySetupState();
 
         void OfferUpdate() => messages.ShowYesNo(
             "Update available",
@@ -741,7 +1101,7 @@ public partial class WorldGame
             [
                 MainMenuView.Build(
                     new MainMenuView.Actions(
-                        Play: static () => { },
+                        Play: () => freePlay.Open("fixture/stage", "Fixture stage"),
                         Garage: static () => { },
                         ModelEditor: static () => { },
                         StageEditor: static () => { },
@@ -781,6 +1141,7 @@ public partial class WorldGame
                     () => deletionPending
                 ),
                 NFMWorld.UI.Routes.MainMenuView.SettingsOverlay(),
+                FreePlaySetupView.Build(freePlay, static () => { }, freePlay.Close, static () => { }),
                 messages.BuildUi()
             ]
         );
@@ -2054,7 +2415,7 @@ public partial class WorldGame
         );
     }
 
-    private static ReplayBrowserPhase ReplayBrowserLocalFixture()
+    private static ReplayBrowserPhase ReplayBrowserLocalFixture(string? runId = null)
     {
         NFMWorldLibrary.Content.ContentCache.MountAt(Path.Combine(VFS.WriteRoot!, "archive-cache"));
         using (var cached = VFS.OpenWrite("archive-cache/" + new string('a', 64)))
@@ -2069,7 +2430,7 @@ public partial class WorldGame
             "harness/stage",
             new StageLoader(),
             new NFMWorldLibrary.Rad.Rad3d([], false, "harness/car")
-        );
+        ) { RunId = runId };
         using (var file = VFS.OpenWrite("data/tts/harness-valid.timetrial"))
             file.Write(recording.ToBytes());
         using (var file = VFS.OpenWrite("data/tts/pending/harness-duplicate.timetrial"))
@@ -2080,7 +2441,7 @@ public partial class WorldGame
 
     private static ReplayBrowserPhase ReplayBrowserUploadFixture()
     {
-        var phase = ReplayBrowserLocalFixture();
+        var phase = ReplayBrowserLocalFixture("harness-run");
         var recording = VFS.ReadAllBytes("data/tts/harness-valid.timetrial");
         NFMWorldLibrary.Content.TimeTrialSubmissions.Record(
             new NFMWorldLibrary.Backend.TimeTrialCompletion(
@@ -2103,11 +2464,6 @@ public partial class WorldGame
             .SetValue(account, new NFMWorld.Accounts.Account("harness-token", "harness"));
         GameSparker.AccountManager = account;
 
-        var content = (Lazy<NFMWorldLibrary.Content.ArchiveContentClient>)typeof(NFMWorld.Accounts.TimeTrialUploader)
-            .GetField("Content", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
-            .GetValue(null)!;
-        typeof(NFMWorldLibrary.Content.ArchiveContentClient).GetField("_http", fields)!.SetValue(content.Value, http);
-
         return phase;
     }
 
@@ -2115,18 +2471,11 @@ public partial class WorldGame
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            if (request.RequestUri!.AbsolutePath.StartsWith("/assets/meta/", StringComparison.Ordinal))
+            // A server that does not verify clients answers without a nonce.
+            if (request.RequestUri!.AbsolutePath == "/anticheat/challenge")
                 return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
                 {
-                    Content = new StringContent(
-                        JsonSerializer.Serialize(new
-                    {
-                        id = 1, name = "harness", type = "Stage", contentHash = request.RequestUri.Segments[^1],
-                        sizeBytes = 3, eligible = true
-                    }),
-                        System.Text.Encoding.UTF8,
-                        "application/json"
-                    )
+                    Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json")
                 });
             if (request.RequestUri.AbsolutePath == "/tt/upload")
                 return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.BadRequest)

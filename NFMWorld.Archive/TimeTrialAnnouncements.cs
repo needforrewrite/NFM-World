@@ -4,7 +4,8 @@ using NFMWorld.Archive.Pages;
 namespace NFMWorld.Archive;
 
 /// <summary>One recorded time trial to announce. <see cref="PreviousTicks"/> is the driver's previous
-/// ranked time on the same board when this upload replaced it, otherwise null.</summary>
+/// ranked time on the same board when this upload replaced it, otherwise null.
+/// <see cref="DisplacedUsername"/> is the driver who held the new position before this upload.</summary>
 public sealed record TimeTrialAnnouncement(
     string Username,
     string StageName,
@@ -13,7 +14,10 @@ public sealed record TimeTrialAnnouncement(
     string CarKey,
     int TotalTicks,
     int? PreviousTicks,
-    bool IsBoardRecord
+    bool IsBoardRecord,
+    int Position,
+    int TotalEntries,
+    string? DisplacedUsername
 );
 
 /// <summary>
@@ -39,8 +43,12 @@ public sealed class TimeTrialAnnouncements(
             {
                 new { name = "Driver", value = Truncate(announcement.Username, 256), inline = true },
                 new { name = "Car", value = Truncate(announcement.CarName, 256), inline = true },
-                new { name = "Time", value = LeaderboardsModel.FormatTime(announcement.TotalTicks), inline = true }
+                new { name = "Time", value = LeaderboardsModel.FormatTime(announcement.TotalTicks), inline = true },
+                new { name = "Position", value = $"#{announcement.Position} of {announcement.TotalEntries}", inline = true }
             };
+
+            if (announcement.DisplacedUsername is { } displaced)
+                fields.Add(new { name = "Displaced", value = Truncate(displaced, 256), inline = true });
 
             if (announcement.PreviousTicks is { } previous && previous > announcement.TotalTicks)
                 fields.Add(

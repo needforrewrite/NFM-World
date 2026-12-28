@@ -21,7 +21,9 @@ public sealed class FaudioMusic : ISeekableMusic
 {
     private readonly DecodeResult _decoded;
     private readonly float _normalizationGain = 1f;
-    private readonly uint _loopStartFrame;
+    private readonly uint _trackLoopStartFrame;
+    private uint _loopStartFrame;
+    private uint _loopEndFrame;
     private float _volume = IRadicalMusic.CurrentVolume;
 
     /// <summary>
@@ -115,11 +117,13 @@ public sealed class FaudioMusic : ISeekableMusic
 
             if (result.LoopStartFrame > 0 && playbackFrames > 0)
             {
-                _loopStartFrame = Math.Min(
+                _loopStartFrame = _trackLoopStartFrame = Math.Min(
                     playbackFrames - 1,
                     (uint)Math.Round((double)result.LoopStartFrame * playbackFrames / result.FrameCount)
                 );
             }
+
+            _loopEndFrame = playbackFrames;
 
             loudness.AddPcm16(pcm.AsSpan(0, pcm.Count));
             _normalizationGain = loudness.GetGain();
@@ -208,23 +212,50 @@ public sealed class FaudioMusic : ISeekableMusic
 
     public double DurationSeconds => _readable ? (double)FrameCount / _decoded.SampleRate : 0;
 
-    public double PositionSeconds
+    public double SourceDurationSeconds => _readable ? (double)_decoded.FrameCount / _decoded.SampleRate : 0;
+
+    public double PositionSeconds => _readable ? (double)PositionFrame / _decoded.SampleRate : 0;
+
+    private uint PositionFrame
     {
         get
         {
-            var frames = FrameCount;
-
-            if (frames == 0 || _voice == IntPtr.Zero)
+            if (FrameCount == 0 || _voice == IntPtr.Zero)
                 return 0;
 
             FAudio.FAudioSourceVoice_GetState(_voice, out var state, 0);
 
             var position = _startFrame + state.SamplesPlayed;
-            if (position >= frames)
-                position = _loopStartFrame + (position - frames) % (frames - _loopStartFrame);
+            if (position >= _loopEndFrame)
+                position = _loopStartFrame + (position - _loopEndFrame) % (_loopEndFrame - _loopStartFrame);
 
-            return (double)position / _decoded.SampleRate;
+            return (uint)position;
         }
+    }
+
+    public void SetLoop(MusicLoop? loop)
+    {
+        var frames = FrameCount;
+
+        if (frames == 0)
+            return;
+
+        var position = PositionFrame;
+        _loopStartFrame = _trackLoopStartFrame;
+        _loopEndFrame = frames;
+
+        if (loop is { } range)
+        {
+            var framesPerSecond = frames / SourceDurationSeconds;
+            var start = range.Start * framesPerSecond;
+            var end = Math.Min(range.End * framesPerSecond, frames);
+
+            if ((uint)Math.Min(start, frames) < (uint)end)
+                (_loopStartFrame, _loopEndFrame) = ((uint)start, (uint)end);
+        }
+
+        if (_voice != IntPtr.Zero)
+            PlayFrom(position < _loopEndFrame ? position : _loopStartFrame);
     }
 
     public void Play()
@@ -241,7 +272,7 @@ public sealed class FaudioMusic : ISeekableMusic
         if (frames == 0 || !double.IsFinite(seconds))
             return;
 
-        var frame = (uint)Math.Clamp(seconds * _decoded.SampleRate, 0, frames - 1);
+        var frame = (uint)Math.Clamp(seconds * _decoded.SampleRate, 0, _loopEndFrame - 1);
         PlayFrom(frame);
     }
 
@@ -302,7 +333,7 @@ public sealed class FaudioMusic : ISeekableMusic
             PlayBegin = frame,
             PlayLength = frames - frame,
             LoopBegin = _loopStartFrame,
-            LoopLength = frames - _loopStartFrame,
+            LoopLength = _loopEndFrame - _loopStartFrame,
             LoopCount = FAudio.FAUDIO_LOOP_INFINITE,
             pContext = IntPtr.Zero,
         };

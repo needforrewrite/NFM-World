@@ -6,7 +6,7 @@ using SDL3New::SDL3;
 namespace NFMWorld.Platform.SDL3;
 
 /// <summary>
-/// SDL3's native open-file dialog. Its filter array and result list are UTF-8 pointer
+/// SDL3's native file dialogs. Their filter array and result list are UTF-8 pointer
 /// structures, and the callback can arrive on a worker thread, so the marshalling and the
 /// hand-off back to the main thread live here instead of every caller.
 /// </summary>
@@ -19,6 +19,12 @@ public static class SdlFileDialog
         public string[] Files = [];
         public GCHandle Self;
     }
+
+    /// <summary>
+    /// Answers dialogs instead of the OS, for scripted runs. It gets whether this is a save dialog and returns the
+    /// chosen path, or null to cancel.
+    /// </summary>
+    public static Func<bool, string?>? Answer { get; set; }
 
     private static PendingDialog? _pending;
     private static SDL.SDL_DialogFileCallback? _dialogCallback;
@@ -34,7 +40,35 @@ public static class SdlFileDialog
         string? defaultLocation,
         Action<IReadOnlyList<string>> onFiles
     )
+        => Show(parentWindow, filters, defaultLocation, onFiles, save: false);
+
+    /// <summary>
+    /// Shows the OS save dialog. <paramref name="onFile"/> runs on the main thread with the chosen
+    /// path, or null when cancelled. The path may lack the filter's extension.
+    /// </summary>
+    public static void SaveFile(
+        IntPtr parentWindow,
+        IReadOnlyList<(string Name, string Pattern)> filters,
+        string? defaultLocation,
+        Action<string?> onFile
+    )
+        => Show(parentWindow, filters, defaultLocation, files => onFile(files.FirstOrDefault()), save: true);
+
+    private static void Show(
+        IntPtr parentWindow,
+        IReadOnlyList<(string Name, string Pattern)> filters,
+        string? defaultLocation,
+        Action<IReadOnlyList<string>> onFiles,
+        bool save
+    )
     {
+        if (Answer is { } answer)
+        {
+            onFiles(answer(save) is { } path ? [path] : []);
+
+            return;
+        }
+
         if (_pending is not null)
             return;
 
@@ -62,8 +96,16 @@ public static class SdlFileDialog
 
         SDL.SDL_ClearError();
 
-        unsafe
-        {
+        if (save)
+            SDL.SDL_ShowSaveFileDialog(
+                dialogCallback,
+                GCHandle.ToIntPtr(state.Self),
+                parentWindow,
+                nativeFilters.AsSpan(),
+                nativeFilters.Length,
+                defaultLocation ?? ""
+            );
+        else
             SDL.SDL_ShowOpenFileDialog(
                 dialogCallback,
                 GCHandle.ToIntPtr(state.Self),
@@ -73,7 +115,6 @@ public static class SdlFileDialog
                 defaultLocation ?? "",
                 false
             );
-        }
 
         if (SDL.SDL_GetError() is { Length: > 0 } error)
         {

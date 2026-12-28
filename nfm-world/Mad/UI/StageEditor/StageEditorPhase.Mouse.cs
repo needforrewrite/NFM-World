@@ -313,9 +313,12 @@ public partial class StageEditorPhase
             _rectSelectEndY = y;
         }
 
+        if (buttons.HasFlag(MouseButtons.Middle) && PanTopDown(x, y))
+            return;
+
         // Update placement preview position while hovering over the viewport
 
-        if (PendingPart is not null || _pendingSpecialPlacement != SpecialPlacementKind.None)
+        if (IsPlacingPieces || _pendingSpecialPlacement != SpecialPlacementKind.None)
         {
             if (CanUseViewport(x, y, imguiWantsMouse))
             {
@@ -419,6 +422,10 @@ public partial class StageEditorPhase
             // Left-click
             _isLeftButtonDown = true;
 
+            // These tools only pick pieces, on release.
+            if (_routeOrder is not null || _pickingMirrorPoint)
+                return;
+
             if (TerrainEditing)
             {
                 _paintingTab = ActiveTab;
@@ -495,7 +502,7 @@ public partial class StageEditorPhase
                 }
             }
             else if (IsMouseInViewport(x, y)
-                     && PendingPart is null
+                     && !IsPlacingPieces
                      && _pendingSpecialPlacement == SpecialPlacementKind.None
                      && !_isSwapMode)
             {
@@ -512,11 +519,13 @@ public partial class StageEditorPhase
         {
             // In placement mode
 
-            if (PendingPart is not null)
+            if (IsPlacingPieces)
             {
                 _pendingPlacementYaw = (_pendingPlacementYaw + 90) % 360f;
                 UpdatePlacementPosition(x, y);
             }
+            else if (ActiveTab is { ViewMode: StageEditorTab.ViewModeEnum.TopDown } panTab)
+                _middlePan = (new Vector2(x, y), panTab.TopDownPanPosition);
         }
     }
 
@@ -546,7 +555,7 @@ public partial class StageEditorPhase
 
         // In placement mode
 
-        if (PendingPart is not null)
+        if (IsPlacingPieces)
         {
             if (_isShiftPressed)
             {
@@ -609,21 +618,20 @@ public partial class StageEditorPhase
         base.MouseReleased(x, y, imguiWantsMouse, button, buttons, ctrlKey, shiftKey, altKey);
         Touch();
 
+        if (button == MouseButton.Middle)
+            _middlePan = null;
+
         // Check if it's right mouse button
 
         if (button == MouseButton.Secondary && _isRightButtonDown)
         {
             _isRightButtonDown = false;
+            var clicked = !_isRightDragging || (Math.Abs(x - _rightDragStartX) <= 4 && Math.Abs(y - _rightDragStartY) <= 4);
+            _isRightDragging = false;
 
-            if (_isRightDragging)
-            {
-                _isRightDragging = false;
-            }
-            else if (PendingPart is not null || _pendingSpecialPlacement != SpecialPlacementKind.None)
-            {
-                // Right-click cancels placement mode
+            // Right-click cancels placement mode
+            if (clicked && (IsPlacingPieces || _pickingMirrorPoint || _pendingSpecialPlacement != SpecialPlacementKind.None))
                 CancelPlacement();
-            }
         }
         else if (button == MouseButton.Primary && _isLeftButtonDown)
         {
@@ -716,7 +724,21 @@ public partial class StageEditorPhase
 
             if (CanUseViewport(x, y, imguiWantsMouse))
             {
-                if (PendingPart is not null || _pendingSpecialPlacement != SpecialPlacementKind.None)
+                if (_routeOrder is not null)
+                {
+                    PickRoutePiece(x, y);
+
+                    return;
+                }
+
+                if (_pickingMirrorPoint)
+                {
+                    SetMirrorPoint(x, y);
+
+                    return;
+                }
+
+                if (IsPlacingPieces || _pendingSpecialPlacement != SpecialPlacementKind.None)
                     UpdatePlacementPosition(x, y);
 
                 if (_pendingSpecialPlacement != SpecialPlacementKind.None)
@@ -727,34 +749,11 @@ public partial class StageEditorPhase
                     return; // Don't do ray picking while in placement mode
                 }
 
-                if (PendingPart is not null)
+                if (IsPlacingPieces)
                 {
-                    if (_hasValidPlacementPos && ActiveTab?.Stage != null)
-                    {
-                        var pendingPart = PendingPart!;
-                        var placementRot = new f64Euler(
-                            f64AngleSingle.FromDegrees((fix64)_pendingPlacementYaw),
-                            f64AngleSingle.ZeroAngle,
-                            f64AngleSingle.ZeroAngle
-                        );
-                        var newMesh = StageObject.CreateDefaultObject(
-                            pendingPart,
-                            _pendingPlacementPos,
-                            placementRot
-                        );
-                        var instance = new StagePieceInstance(newMesh, ActiveTab.GetNextPieceId());
-                        PushUndoSnapshot();
-                        ActiveTab.ScenePieces.Add(instance);
-                        ActiveTab.Stage.Pieces[ActiveTab.Stage.StagePartCount] = newMesh;
-                        ActiveTab.ActivePieceId = instance.Id;
-                        ActiveTab.SelectedPieceIds.Clear();
-                        ActiveTab.SelectedPieceIds.Add(instance.Id);
-                        ActiveTab.SelectedWallId = -1;
-                        ActiveTab.ActiveDeathZoneId = -1;
-                        ActiveTab.HasUnsavedChanges = true;
-                        RebuildClientRenderer();
-                        // Stay in placement mode so the user can keep placing the same part
-                    }
+                    // Stay in placement mode so the user can keep placing the same pieces.
+                    if (_hasValidPlacementPos)
+                        PlacePending();
 
                     return; // Don't do ray picking while in placement mode
                 }

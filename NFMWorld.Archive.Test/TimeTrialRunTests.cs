@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using NFMWorld.Archive.Data;
+using NFMWorld.Archive.Pages;
 using NFMWorld.Archive.Validation;
 using NFMWorld.Library.Test.Anticheat;
 using NFMWorldLibrary;
@@ -91,7 +92,12 @@ public class TimeTrialRunTests
             return await client.SendAsync(request);
         }
 
-        public Task<HttpResponseMessage> RunAsync(string? stage = null, string? car = null, IAnticheat? guard = null)
+        public Task<HttpResponseMessage> RunAsync(
+            string? stage = null,
+            string? car = null,
+            IAnticheat? guard = null,
+            HttpClient? client = null
+        )
         {
             stage ??= StageKey(Stage);
             car ??= CarKey(Car);
@@ -101,7 +107,8 @@ public class TimeTrialRunTests
                 ProofPurpose.TimeTrialRun,
                 JsonContent.Create(new { stageKey = stage, carKey = car }),
                 [stage, car],
-                guard: guard
+                client,
+                guard
             );
         }
 
@@ -335,6 +342,76 @@ public class TimeTrialRunTests
     }
 
     [TestMethod]
+    public async Task Upload_Announcement_NamesThePositionAndTheDisplacedDriver()
+    {
+        if (ArchiveAppFactory.ValidatorPath is null)
+            Assert.Inconclusive("The validator executable was not built beside the tests.");
+
+        var handler = new WebhookHandler();
+        using var rig = new Rig(verifies: false);
+        rig.Factory.DiscordTimeTrialWebhookUrl = "https://discord.test/webhook";
+        rig.Factory.DiscordWebhookHandler = handler;
+        await rig.StartAsync(addAssets: false);
+        var (stage, car, stageFile, carFile) = await AddDrivableAsync(rig);
+        using var faster = await rig.SignInAsync("faster");
+        using var slower = await rig.SignInAsync("slower");
+        var (runId, ticks, plain) = await DriveAndFinishAsync(rig, rig.Client, stage, car, stageFile, carFile);
+
+        using (var scope = rig.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            db.TimeTrials.AddRange(
+                BoardRow(db, "faster", stage, car, ticks - 10),
+                BoardRow(db, "slower", stage, car, ticks + 10)
+            );
+            await db.SaveChangesAsync();
+        }
+
+        var uploaded = await rig.UploadAsync(runId, plain);
+        Assert.AreEqual(HttpStatusCode.OK, uploaded.StatusCode, await uploaded.Content.ReadAsStringAsync());
+
+        using var payload = JsonDocument.Parse(handler.Bodies.Single());
+        var fields = payload.RootElement.GetProperty("embeds")[0].GetProperty("fields");
+        Assert.AreEqual("#2 of 3", FieldValue(fields, "Position"));
+        Assert.AreEqual("slower", FieldValue(fields, "Displaced"));
+    }
+
+    [TestMethod]
+    public async Task Upload_Announcement_Improvement_ShowsTheNewPositionAndDisplacedDriver()
+    {
+        if (ArchiveAppFactory.ValidatorPath is null)
+            Assert.Inconclusive("The validator executable was not built beside the tests.");
+
+        var handler = new WebhookHandler();
+        using var rig = new Rig(verifies: false);
+        rig.Factory.DiscordTimeTrialWebhookUrl = "https://discord.test/webhook";
+        rig.Factory.DiscordWebhookHandler = handler;
+        await rig.StartAsync(addAssets: false);
+        var (stage, car, stageFile, carFile) = await AddDrivableAsync(rig);
+        using var rival = await rig.SignInAsync("rival");
+        var (runId, ticks, plain) = await DriveAndFinishAsync(rig, rig.Client, stage, car, stageFile, carFile);
+
+        using (var scope = rig.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            db.TimeTrials.AddRange(
+                BoardRow(db, "rival", stage, car, ticks + 20),
+                BoardRow(db, "racer", stage, car, ticks + 100, "test/old")
+            );
+            await db.SaveChangesAsync();
+        }
+
+        var uploaded = await rig.UploadAsync(runId, plain);
+        Assert.AreEqual(HttpStatusCode.OK, uploaded.StatusCode, await uploaded.Content.ReadAsStringAsync());
+
+        using var payload = JsonDocument.Parse(handler.Bodies.Single());
+        var fields = payload.RootElement.GetProperty("embeds")[0].GetProperty("fields");
+        Assert.AreEqual("#1 of 2", FieldValue(fields, "Position"));
+        Assert.AreEqual("rival", FieldValue(fields, "Displaced"));
+        Assert.AreEqual(LeaderboardsModel.FormatTime(100), FieldValue(fields, "Improved by"));
+    }
+
+    [TestMethod]
     public async Task Leaderboard_TimesFromBeforeAnticheat_StayRankedAndAreMarked()
     {
         using var rig = await new Rig().StartAsync();
@@ -356,6 +433,75 @@ public class TimeTrialRunTests
         );
         Assert.AreEqual(1, board.GetArrayLength());
         Assert.Contains("Before anticheat", await rig.Client.GetStringAsync("/leaderboards"));
+    }
+
+    private static async Task<(string RunId, int Ticks, byte[] Plain)> DriveAndFinishAsync(
+        Rig rig,
+        HttpClient client,
+        StageLoader stage,
+        Rad3d car,
+        string stageFile,
+        string carFile
+    )
+    {
+        var started = await rig.RunAsync(StageKey(stage), CarKey(car), client: client);
+        Assert.AreEqual(HttpStatusCode.OK, started.StatusCode, await started.Content.ReadAsStringAsync());
+        var run = await started.Content.ReadFromJsonAsync<JsonElement>();
+        var runId = run.GetProperty("runId").GetString()!;
+        var seed = run.GetProperty("seed").GetInt32();
+        var ticks = await DriveAsync(rig, stage, car, seed, stageFile, carFile);
+        var plain = Recording(stage, car, ticks, runId, seed).ToBytes();
+        rig.Clock.Now += TimeSpan.FromSeconds(ticks / 63.0 + 4);
+        var finished = await rig.FinishAsync(runId, ticks, ContentHashes.Of(plain), client);
+        Assert.AreEqual(HttpStatusCode.OK, finished.StatusCode, await finished.Content.ReadAsStringAsync());
+
+        return (runId, ticks, plain);
+    }
+
+    private static TimeTrial BoardRow(
+        ArchiveDbContext db,
+        string username,
+        StageLoader stage,
+        Rad3d car,
+        int ticks,
+        string? storage = null
+    )
+        => new()
+        {
+            User = db.Users.Single(u => u.UsernameNormalized == username),
+            StageHash = Hash('1'),
+            CarHash = Hash('2'),
+            StageKey = StageKey(stage),
+            CarKey = CarKey(car),
+            StageName = stage.Name,
+            CarName = car.Stats.Name,
+            StoragePath = storage ?? "test/" + username,
+            TotalTicks = ticks,
+            ReplayVersion = SavedTimeTrial.CURRENT_VERSION
+        };
+
+    private static string? FieldValue(JsonElement fields, string name)
+    {
+        foreach (var field in fields.EnumerateArray())
+            if (field.GetProperty("name").GetString() == name)
+                return field.GetProperty("value").GetString();
+
+        return null;
+    }
+
+    private sealed class WebhookHandler : HttpMessageHandler
+    {
+        public List<string> Bodies { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken
+        )
+        {
+            Bodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        }
     }
 
     private static SavedTimeTrial Recording(StageLoader stage, Rad3d car, int ticks, string runId, int seed)

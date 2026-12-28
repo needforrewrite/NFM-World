@@ -2,6 +2,7 @@
   "width": 1280,
   "height": 720,
   "scale": 1,
+  "pieceCount": 1,
   "output": "../../.git/sx-menu-captures",
   "steps": [
     { "action": "capture", "capture": "closed" },
@@ -17,8 +18,8 @@
     { "action": "assert-hover", "target": "Editor menu item Undo" },
     { "action": "click", "target": "Editor menu View", "capture": "view" },
     { "action": "assert-aligned", "target": "Editor menu popup", "anchor": "Editor menu View" },
-    { "action": "hover", "target": "Editor menu item Top down", "capture": "view-hover" },
-    { "action": "assert-hover", "target": "Editor menu item Top down" },
+    { "action": "hover", "target": "Editor menu item Frame selection", "capture": "view-hover" },
+    { "action": "assert-hover", "target": "Editor menu item Frame selection" },
     { "action": "click", "target": "Editor menu File" },
     { "action": "click", "target": "Editor menu item New stage…", "capture": "new-stage" }
   ]

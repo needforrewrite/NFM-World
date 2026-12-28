@@ -14,6 +14,14 @@ public class RadParserTests
                                           """;
 
     [TestMethod]
+    public void MalformedLine_ReportsItsNumber()
+    {
+        var error = Assert.ThrowsExactly<RadParseException>(() => RadParser.ParseRad("<p>\nc(1,2,3)\np(1,oops,3)\n</p>", "test"));
+
+        Assert.AreEqual(3, error.LineNumber);
+    }
+
+    [TestMethod]
     public void LegacyCustomCarStats_MatchNfmmAndRoundTripAsNativeStats()
     {
         const string geometry = """

@@ -7,6 +7,7 @@
 
 using System.Diagnostics;
 using NFMWorld.DriverInterface.DriverInterface;
+using NFMWorldLibrary;
 #if WEB_AUDIO
 using Maxine.Extensions.Collections;
 using System.Runtime.InteropServices.JavaScript;
@@ -32,7 +33,15 @@ public static partial class WebAudioBackend
     internal static double GetBufferDuration(int buffer) => 0;
     internal static double GetSourcePlaybackPosition(int source) => 0;
     internal static int StartBuffer(int buffer, double volume, double rate, bool loop) => 0;
-    internal static int StartBufferAt(int buffer, double volume, double rate, bool loop, double offset, double loopStart) => 0;
+    internal static int StartBufferAt(
+        int buffer,
+        double volume,
+        double rate,
+        bool loop,
+        double offset,
+        double loopStart,
+        double loopEnd
+    ) => 0;
 
     internal static void StopSource(int source)
     {
@@ -216,7 +225,15 @@ public static partial class WebAudioBackend
     /// <summary>Starts <paramref name="buffer"/> after <paramref name="offset"/> seconds, so a
     /// looping track can be started at the point it should already be at.</summary>
     [JSImport("startBufferAt", Module)]
-    internal static partial int StartBufferAt(int buffer, double volume, double rate, bool loop, double offset, double loopStart);
+    internal static partial int StartBufferAt(
+        int buffer,
+        double volume,
+        double rate,
+        bool loop,
+        double offset,
+        double loopStart,
+        double loopEnd
+    );
 
     [JSImport("stopSource", Module)]
     internal static partial void StopSource(int source);
@@ -449,7 +466,11 @@ public sealed class WebAudioMusic : ISeekableMusic
 {
     private readonly int _buffer;
     private readonly float _normalizationGain = 1f;
-    private readonly double _loopStartSeconds;
+    private readonly double _trackLoopStart;
+    private double _loopStart;
+
+    /// <summary>Zero plays to the end of the track before looping.</summary>
+    private double _loopEnd;
 
     private int _source;
     private float _volume = IRadicalMusic.CurrentVolume;
@@ -526,12 +547,13 @@ public sealed class WebAudioMusic : ISeekableMusic
     {
         _buffer = buffer;
         _normalizationGain = normalizationGain;
-        _loopStartSeconds = loopStartSeconds;
+        _loopStart = _trackLoopStart = loopStartSeconds;
         _rate = tempomul;
         DurationSeconds = WebAudioBackend.GetBufferDuration(buffer);
     }
 
     public double DurationSeconds { get; }
+    public double SourceDurationSeconds => DurationSeconds;
     public double PositionSeconds => _source == 0 ? _offsetSeconds : WebAudioBackend.GetSourcePlaybackPosition(_source);
 
     public void Play()
@@ -574,6 +596,31 @@ public sealed class WebAudioMusic : ISeekableMusic
             StartSource();
     }
 
+    public void SetLoop(MusicLoop? loop)
+    {
+        if (_disposed || _buffer == 0)
+            return;
+
+        var position = PositionSeconds;
+        var end = Math.Min(loop?.End ?? 0, DurationSeconds);
+        var start = loop?.Start ?? 0;
+        (_loopStart, _loopEnd) = start < end ? (start, end) : (_trackLoopStart, 0);
+
+        if (_loopEnd > 0 && position >= _loopEnd)
+            position = _loopStart;
+
+        if (_source == 0 && !_paused)
+            return;
+
+        _offsetSeconds = position;
+
+        if (_source != 0)
+        {
+            StopSource();
+            StartSource();
+        }
+    }
+
     public void SetVolume(float vol)
     {
         _volume = vol;
@@ -607,7 +654,8 @@ public sealed class WebAudioMusic : ISeekableMusic
             _rate,
             loop: true,
             offset: _offsetSeconds,
-            loopStart: _loopStartSeconds
+            loopStart: _loopStart,
+            loopEnd: _loopEnd
         );
 
     private void StopSource()

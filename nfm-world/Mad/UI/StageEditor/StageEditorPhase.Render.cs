@@ -122,8 +122,12 @@ public partial class StageEditorPhase
                 RenderIslandOutline(cb, islandTab);
             if (TerrainEditing)
                 RenderTerrainBrush(cb);
-            if (_showAiPaths)
+            if (_routeOrder is { } route)
+                RenderRouteOrder(cb, ActiveTab!, route);
+            else if (_showAiPaths)
                 RenderAiPaths(cb, ActiveTab!);
+            if (_bottomTab == BottomTab.Parts && ActiveTab is { } mirrorTab && (mirrorTab.MirrorX || mirrorTab.MirrorZ))
+                RenderMirrorLines(cb, mirrorTab);
             if (ActiveTab is { } drownTab)
                 RenderDrownDepthBoundary(cb, drownTab);
 
@@ -181,7 +185,7 @@ public partial class StageEditorPhase
         // Render placement ghost if in placement mode and mouse is over viewport
         if (_hasValidPlacementPos)
         {
-            if (PendingPart is not null)
+            if (IsPlacingPieces)
                 RenderPlacementPreview(cb);
             else if (_pendingSpecialPlacement != SpecialPlacementKind.None)
                 RenderSpecialPlacementPreview(cb);

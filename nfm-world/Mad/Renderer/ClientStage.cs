@@ -60,6 +60,7 @@ public class ClientStage : IDisposable
     public string RemasteredMusicPath { get; }
     public double MusicFreqMul { get; }
     public double MusicTempoMul { get; }
+    public MusicLoop? MusicLoop { get; }
 
     public ClientStage(
         string stageName,
@@ -108,6 +109,7 @@ public class ClientStage : IDisposable
         RemasteredMusicPath = RadpackReader.IsArchiveId(Backend.Path) ? "" : Backend.StageLoader.remasteredMusicPath;
         MusicFreqMul = Backend.StageLoader.musicFreqMul;
         MusicTempoMul = Backend.StageLoader.musicTempoMul;
+        MusicLoop = Backend.StageLoader.musicLoop;
 
         if (string.IsNullOrEmpty(MusicPath))
             Logging.Error("No music is defined for this stage!");

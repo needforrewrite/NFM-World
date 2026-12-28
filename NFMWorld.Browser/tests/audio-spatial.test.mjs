@@ -174,6 +174,16 @@ test('a tracker intro plays once and the preview wraps to the authored loop', ()
     audio.releaseBuffer(track);
 });
 
+test('a track jumps back at the authored loop end', () => {
+    const track = audio.createBuffer(new Uint8Array(20 * 8000 * 2), 8000, 1);
+    const preview = audio.startBufferAt(track, 1, 1, true, 0, 2, 5);
+    assert.equal(context.sources.at(-1).loopEnd, 5);
+    context.currentTime += 6;
+    assert.equal(audio.sourcePlaybackPosition(preview), 3);
+    audio.stopSource(preview);
+    audio.releaseBuffer(track);
+});
+
 test('finished one-shots release their panner and leave other playback alone', () => {
     const effect = audio.startBuffer(buffer, 0.5, 1, false);
     audio.setSourcePosition(effect, 1, 2, 3);

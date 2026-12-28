@@ -525,7 +525,10 @@ public partial class WorldGame : IDisposable, IGameHost
     private int _yogaDebugPage = -1;
 
     /// <summary>Whether the window currently has input focus. Replaces FNA's <c>Game.IsActive</c>.</summary>
-    public bool IsActive => Window.HasFocus;
+    public bool IsActive => _ignoreFocus || Window.HasFocus;
+
+    // Set by the harness, whose window is never focused.
+    private bool _ignoreFocus = false;
 
     /// <summary>
     /// Pushes <see cref="GraphicsSettingsShim.SynchronizeWithVerticalRetrace"/> onto whichever

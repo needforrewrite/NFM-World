@@ -242,31 +242,6 @@ public partial class StageEditorPhase
         );
     }
 
-    /// <summary>
-    /// Renders a translucent ghost preview of the pending placement part at _pendingPlacementPos.
-    /// Shows semi-transparent filled polygons plus a bright wireframe outline.
-    /// </summary>
-    private void RenderPlacementPreview(NFMWorld.Graphics.ICommandBuffer cb)
-    {
-        if (PendingPart is not { } part)
-            return;
-
-        var pos = new Vector3(
-            (float)_pendingPlacementPos.X,
-            (float)_pendingPlacementPos.Y,
-            (float)_pendingPlacementPos.Z
-        );
-        float yawRad = -_pendingPlacementYaw * (float)Math.PI / 180f; // negate to match engine convention
-        var rotMatrix = Matrix.CreateRotationY(yawRad);
-
-        var worldMatrix = rotMatrix * Matrix.CreateTranslation(pos);
-
-        var fillColor = new Color(0.3f, 0.8f, 1.0f, 0.35f);
-        var wireColor = new Color(0.1f, 0.9f, 1.0f, 1.0f);
-
-        Debug.RenderGhost(cb, GameSparker.GraphicsDevice, part, worldMatrix, fillColor, wireColor, activeCamera);
-    }
-
     private f64Vector3 ComputeSelectionCentroid()
     {
         if (ActiveTab == null)
@@ -299,7 +274,8 @@ public partial class StageEditorPhase
            || _startingGridDrag is not null
            || _islandDrag is not null
            || _paintingTab is not null
-           || PendingPart is not null
+           || IsPlacingPieces
+           || _middlePan is not null
            || _pendingSpecialPlacement != SpecialPlacementKind.None
            || _moveForward
            || _moveBackward
@@ -413,16 +389,13 @@ public partial class StageEditorPhase
                     ray.HitTerrain(land.Terrain, land.IslandAt(i));
         }
 
-        var placingPart = PendingPart is not null;
-
-        if (_snapEnabled && placingPart && ActiveTab is { } tab)
+        if (_snapEnabled && PendingPart is { } pending && ActiveTab is { } tab)
         {
             foreach (var piece in tab.ScenePieces)
                 if (PieceGizmo.SupportsTransform(piece.PiecePlacement))
                     ray.Hit(piece.Rad, (Vector3)piece.Position, piece.Obj.LocalTransform);
 
             var yaw = Matrix.CreateRotationY(-_pendingPlacementYaw * MathF.PI / 180f);
-            var pending = PendingPart!;
             foreach (var piece in tab.ScenePieces)
                 if (PieceGizmo.SupportsTransform(piece.PiecePlacement)
                     && (piece.Rad.Atp.Length > 0 || piece.Rad.AtLines is { Count: > 0 }))
@@ -431,11 +404,16 @@ public partial class StageEditorPhase
 
         _hasValidPlacementPos = ray.Resolve(
             _gridSnapEnabled ? _gridSnapSize : 0,
-            placingPart ? _pendingPlacementYOff : 0,
+            IsPlacingPieces ? _pendingPlacementYOff : 0,
             out var position
         );
-        if (_hasValidPlacementPos)
-            _pendingPlacementPos = f64Vector3.FromDouble(position.X, position.Y, position.Z);
+
+        if (!_hasValidPlacementPos)
+            return;
+
+        _pendingPlacementPos = f64Vector3.FromDouble(position.X, position.Y, position.Z);
+        if (_snapEnabled && _carried is { } carried && ActiveTab is { } target)
+            SnapCarried(target, carried);
     }
 
     private int PerformRayPicking(int screenX, int screenY)

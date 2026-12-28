@@ -325,17 +325,34 @@ public partial class StageEditorPhase
             center += (Vector3)start.Position;
         center /= grid.Length;
         var radius = grid.Max(start => Vector3.Distance((Vector3)start.Position, center));
-        var distance = 4f * radius + 1800f;
+        FrameView(tab, center, 4f * radius + 1800f);
+    }
+
+    private void FrameView(StageEditorTab tab, Vector3 center, float distance)
+    {
+        // The panels leave the visible part of the view off the window's centre.
+        SyncViewportBounds();
+        var window = new Vector2(GameSparker.Game.Window.Width, GameSparker.Game.Window.Height);
+        var offCentre = _viewportMax.Y > _viewportMin.Y ? window / 2 - (_viewportMin + _viewportMax) / 2 : Vector2.Zero;
+        float UnitsPerPixel(float depth) => 2 * depth * MathF.Tan(perspectiveCamera.Fov * MathF.PI / 360f) / window.Y;
 
         if (tab.ViewMode == StageEditorTab.ViewModeEnum.TopDown)
         {
-            tab.TopDownPanPosition = center;
             tab.TopDownHeight = MathF.Max(500f, distance - center.Y);
+            var shift = offCentre * UnitsPerPixel(tab.TopDownHeight + center.Y);
+            tab.TopDownPanPosition = center + new Vector3(shift.X, 0, -shift.Y);
         }
         else
         {
-            var forward = Vector3.Normalize(activeCamera.LookAt - activeCamera.Position);
-            tab.CameraPosition = center - forward * distance;
+            // Backing away while looking level or up would end below the ground.
+            tab.CameraPitch = MathF.Max(tab.CameraPitch, 20f);
+            var (sinYaw, cosYaw) = MathF.SinCos(tab.CameraYaw * MathF.PI / 180f);
+            var (sinPitch, cosPitch) = MathF.SinCos(tab.CameraPitch * MathF.PI / 180f);
+            var shift = offCentre * UnitsPerPixel(distance);
+            tab.CameraPosition = center
+                                 - new Vector3(cosPitch * sinYaw, sinPitch, cosPitch * cosYaw) * distance
+                                 + new Vector3(cosYaw, 0, -sinYaw) * shift.X
+                                 + new Vector3(-sinPitch * sinYaw, cosPitch, -sinPitch * cosYaw) * shift.Y;
         }
 
         UpdateCameraPosition();

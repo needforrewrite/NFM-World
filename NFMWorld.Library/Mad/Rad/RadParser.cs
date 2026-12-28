@@ -185,7 +185,11 @@ public partial class RadParser
             }
             catch (Exception ex)
             {
-                throw new InvalidOperationException($"Error parsing line {lineNumber}: '{line.ToString()}'\n{ex.Message}", ex);
+                throw new RadParseException(
+                    lineNumber,
+                    $"Error parsing line {lineNumber}: '{line.ToString()}'\n{ex.Message}",
+                    ex
+                );
             }
         }
 

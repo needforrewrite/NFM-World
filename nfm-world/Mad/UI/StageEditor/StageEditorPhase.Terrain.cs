@@ -368,7 +368,7 @@ public partial class StageEditorPhase
                                          && !TerrainEditing
                                          && ActiveTab?.Stage?.StageLoader.FlatIsland
                                          == true
-                                         && PendingPart is null
+                                         && !IsPlacingPieces
                                          && _pendingSpecialPlacement == SpecialPlacementKind.None;
 
     private Vector4 PreviewBounds(StageEditorTab tab) =>

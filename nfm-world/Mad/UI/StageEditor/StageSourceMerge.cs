@@ -149,7 +149,7 @@ internal static class StageSourceMerge
         return groups;
     }
 
-    private static string DirectiveLine(string raw)
+    internal static string DirectiveLine(string raw)
     {
         var line = raw.Trim();
         if (line.StartsWith("ds:", StringComparison.Ordinal))
@@ -181,6 +181,7 @@ internal static class StageSourceMerge
                 or "speedcolors" or "#editor_prefab"
                 or "rain" or "snow" or "scenery" or "island" or "sealevel" or "watergrace" or "watertransparency" or "seabed" or "drowndepth" or "terrain" or "sandmap" or "shallowwater" or "deepwater" or "sandcolor"
                 or "aerial" or "soundtrack" or "soundtrackremaster" or "soundtrackfreqmul" or "soundtracktempomul"
+                or "soundtrackloop"
                 or "stats" or "gravity" or "grip" or "powerloss" or "dam" or "lava" or "maxhit" or "recoil" or "rage"
                 or "noarrow" or "deathzone" or "campspot" or "#editor_ungrouped_order" => directive,
             _ => null

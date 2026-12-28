@@ -1,0 +1,22 @@
+{
+  "view": "model-editor",
+  "modelTab": "car",
+  "modelSource": "<p>\nc(200,40,40)\np(-50,0,0)\np(50,0,0)\np(0,-80,0)\n</p>\n<p>\nc(40,40,200)\np(-50,0,40)\np(50,0,40)\np(0,-80,40)\n</p>\n",
+  "selectedPolygons": [0, 1],
+  "width": 1280,
+  "height": 720,
+  "scale": 1,
+  "output": "../../scratch/sx-menu-captures",
+  "steps": [
+    { "action": "capture", "capture": "model-qol-selection" },
+    { "action": "assert-visible", "target": "Model editor EXPORT OBJ" },
+    { "action": "assert-visible", "target": "Model piece MIRROR Z" },
+    { "action": "click", "target": "Model editor tab COLOR EDIT", "capture": "model-qol-color" },
+    { "action": "assert-visible", "target": "Model paint card" },
+    { "action": "click", "target": "Model PAINT SELECTED" },
+    { "action": "click", "target": "Model paint mode", "capture": "model-qol-paint-mode" },
+    { "action": "click", "target": "Model piece MIRROR X", "capture": "model-qol-mirrored" },
+    { "action": "click", "target": "Model piece DELETE", "capture": "model-qol-deleted" },
+    { "action": "assert-count", "prefix": "Model piece ", "count": 0 }
+  ]
+}

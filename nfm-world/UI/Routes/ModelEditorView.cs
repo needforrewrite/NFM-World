@@ -38,6 +38,7 @@ public sealed class ModelEditorView
     private readonly Signal<bool> _newModelOpen = new(false);
     private readonly Signal<bool> _loadOpen = new(false);
     private readonly Signal<bool> _copyStatsOpen = new(false);
+    private readonly Signal<bool> _copyOnlyMissing = new(false);
     private readonly ArchivePublishDialog _publish = new();
     private readonly Signal<ModelEditorTab.ModelTypeEnum> _newType = new(ModelEditorTab.ModelTypeEnum.Car);
     private readonly Signal<string> _newName = new("");
@@ -84,10 +85,31 @@ public sealed class ModelEditorView
     private readonly Signal<Vector2> _gizmoY = new(Vector2.Zero);
     private readonly Signal<Vector2> _gizmoZ = new(Vector2.Zero);
 
+    /// <summary>Box face centres on screen: -X, +X, -Y, +Y, -Z, +Z. Null while hidden.</summary>
+    private readonly Signal<Vector2?>[] _gizmoFaces =
+        Enumerable.Range(0, 6).Select(_ => new Signal<Vector2?>(null)).ToArray();
+
+    public enum GizmoTarget
+    {
+        Wheel,
+        Box
+    }
+
+    private GizmoTarget _gizmoTarget;
     private int _gizmoAxis = -1;
+
+    /// <summary>The dragged box face, -1 or 1, or 0 while an arrow is dragged.</summary>
+    private int _gizmoFace;
     private Vector2 _gizmoDragStart;
     private Vector2 _gizmoAxisVector;
     private ModelEditorPhase.WheelSpec _gizmoStartSpec;
+    private int _gizmoStartRadius;
+    private int _gizmoStartOffset;
+    private (int Radius, int Offset) _gizmoBoxValue;
+
+    private readonly Signal<Color3> _paintColor = new(new Color3(200, 30, 30));
+    private readonly Signal<bool> _paintMode = new(false);
+    private (int Line, string Message)? _pendingErrorLine;
 
     private bool _rimApplyPending;
     private long _rimApplyDue;
@@ -134,7 +156,7 @@ public sealed class ModelEditorView
 
     private sealed record ConfirmAction(string Label, Action Run);
 
-    private sealed record ErrorRequest(string Title, string Message);
+    private sealed record ErrorRequest(string Title, string Message, int? Line = null);
 
 
     private static readonly Styles BarStyle = new()
@@ -221,27 +243,49 @@ public sealed class ModelEditorView
 
     public int HighlightedWheelIndex => _selectedWheelIndex.Value;
 
+    /// <summary>Clicks in the viewport paint polygons instead of selecting them.</summary>
+    public bool PaintModeActive => _paintMode.Value && _bottomTab.Value == BottomTab.Color;
+
     public void Refresh() => _revision.Value = _revision.Value + 1;
 
-    /// <summary>Screen-space gizmo update from the 3D pass. Axis vectors are per raw w() unit.</summary>
-    public void UpdateWheelGizmo(bool visible, Vector2 origin, Vector2 axisX, Vector2 axisY, Vector2 axisZ)
+    /// <summary>Screen-space gizmo update from the 3D pass. Axis vectors are per raw source unit.</summary>
+    public void UpdateTransformGizmo(GizmoTarget target, Vector2 origin, Vector2 axisX, Vector2 axisY, Vector2 axisZ)
     {
-        _gizmoVisible.Value = visible;
+        if (_gizmoTarget != target)
+        {
+            _gizmoTarget = target;
+            _gizmoAxis = -1;
+            HideGizmoFaces();
+        }
 
-        if (!visible)
-            return;
-
+        _gizmoVisible.Value = true;
         _gizmoOrigin.Value = origin;
         _gizmoX.Value = axisX;
         _gizmoY.Value = axisY;
         _gizmoZ.Value = axisZ;
     }
 
-    public void HideWheelGizmo() => _gizmoVisible.Value = false;
+    public void SetGizmoFace(int axis, int side, Vector2? position)
+        => _gizmoFaces[FaceIndex(axis, side)].Value = position;
+
+    public void HideTransformGizmo()
+    {
+        _gizmoVisible.Value = false;
+        HideGizmoFaces();
+    }
+
+    private void HideGizmoFaces()
+    {
+        foreach (var face in _gizmoFaces)
+            face.Value = null;
+    }
+
+    private static int FaceIndex(int axis, int side) => axis * 2 + (side > 0 ? 1 : 0);
 
     /// <summary>Applies debounced edits that outlive the Wheels tab being unmounted.</summary>
     private void TickLiveEdits()
     {
+        SelectPendingErrorLine();
         var now = System.Environment.TickCount64;
 
         if (_statsApplyPending && now >= _statsApplyDue)
@@ -358,7 +402,7 @@ public sealed class ModelEditorView
             }
 
             if (_phase.ReloadActiveTabFromText() is { } error)
-                ShowError("Undo", error);
+                ShowError("Undo", error, tab.ParseErrorLine);
 
             tab.TextEditorDirty = !string.Equals(tab.TextContent, tab.SavedText, StringComparison.Ordinal);
 
@@ -379,6 +423,7 @@ public sealed class ModelEditorView
     {
         ClearHistory();
         _copyStatsOpen.Value = false;
+        _pendingErrorLine = null;
         _activeTab.Value = _phase.ActiveTab;
         if (_phase.ActiveTab is { ModelType: ModelEditorTab.ModelTypeEnum.Wheel }
             && _bottomTab.Value is BottomTab.Wheels or BottomTab.Stats or BottomTab.Physics or BottomTab.TestDrive)
@@ -494,8 +539,8 @@ public sealed class ModelEditorView
                         CodePanel(),
                         BottomPanel(),
                         PolygonEditorDialog(),
-                        WheelGizmoOverlay(),
-                        WheelGizmoHandles()
+                        TransformGizmoOverlay(),
+                        TransformGizmoHandles()
                     }
             ),
             NewModelDialog(),
@@ -551,6 +596,15 @@ public sealed class ModelEditorView
             ),
             ToolbarButton("NEW", OpenNewModelDialog, ButtonVariant.Primary, name: "Model editor NEW"),
             ToolbarButton("OPEN", OpenLoadDialog, name: "Model editor OPEN"),
+            Sx.Show(
+                () =>
+                {
+                    _ = _revision.Value;
+
+                    return !OperatingSystem.IsBrowser() && _phase.ActiveTab?.Object is not null;
+                },
+                () => ToolbarButton("EXPORT .OBJ", ExportObj, name: "Model editor EXPORT OBJ")
+            ),
             Sx.Show(() => HasDocument, () => ToolbarButton("PUBLISH", PublishActiveModel, name: "Model editor PUBLISH")),
             Sx.Show(
                 () => { _ = _revision.Value; return ModelEditorPhase.GetLocalModelFile(_phase.ActiveTab) is not null; },
@@ -665,11 +719,11 @@ public sealed class ModelEditorView
                     text: SelectionText
                 ),
                 Sx.View(
-                    style: () => Sx.Styles(flexDirection: FlexDirection.Row, gapColumn: 8, gapRow: 8),
+                    style: () => Sx.Styles(flexDirection: FlexDirection.Row, flexWrap: Wrap.Wrap, gapColumn: 8, gapRow: 8),
                     children:
                     [
                         Sx.Show(
-                            () => HasSelection(),
+                            () => HasSelection() && SelectedBodyCount() < 2,
                             then: () => Button.Create(
                                 () => _phase.ActiveTab?.EditMode == ModelEditorTab.EditModeEnum.Collision
                                     ? "EDIT COLLISION"
@@ -678,6 +732,16 @@ public sealed class ModelEditorView
                                 ButtonVariant.Primary,
                                 size: ButtonSize.Sm
                             )
+                        ),
+                        Sx.Show(
+                            () => SelectedBodyCount() > 0,
+                            then: () => new[]
+                            {
+                                PieceButton("DELETE", DeleteSelectedPolygons),
+                                PieceButton("MIRROR X", () => MirrorSelectedPolygons(0)),
+                                PieceButton("MIRROR Y", () => MirrorSelectedPolygons(1)),
+                                PieceButton("MIRROR Z", () => MirrorSelectedPolygons(2))
+                            }
                         ),
                         Sx.Show(
                             () => HasSelection(),
@@ -693,6 +757,64 @@ public sealed class ModelEditorView
             ]
         )
     );
+
+    private static Node PieceButton(string label, Action action)
+        => Button.Create(() => label, action, size: ButtonSize.Sm, name: () => "Model piece " + label);
+
+    private int SelectedBodyCount()
+    {
+        _ = _revision.Value;
+
+        return _phase.ActiveTab is { Object: not null, EditMode: ModelEditorTab.EditModeEnum.Polygon } tab
+            ? tab.SelectedPolygons.Count
+            : 0;
+    }
+
+    public void DeleteSelectedPolygons()
+    {
+        if (SelectedBodyCount() == 0)
+            return;
+        PushHistory(coalesce: false);
+        if (_phase.DeleteSelectedPolygons() is { } error)
+            ShowError("Delete", error);
+    }
+
+    private void MirrorSelectedPolygons(int axis)
+    {
+        PushHistory(coalesce: false);
+        if (_phase.MirrorSelectedPolygons(axis) is { } error)
+            ShowError("Mirror", error);
+    }
+
+    private void PaintPolygons(IReadOnlySet<int> polygons)
+    {
+        var color = _paintColor.Value;
+
+        if (_phase.ActiveTab?.Object is not { } model
+            || polygons.All(index => index < model.Mesh.Polys.Length
+                                     && model.Mesh.Polys[index] is { PolyType: not PolyType.CGround } poly
+                                     && poly.Color == color
+            ))
+            return;
+
+        PushHistory(coalesce: false);
+        if (_phase.RecolorPolygons(polygons, color) is { } error)
+            ShowError("Paint", error);
+    }
+
+    public void PaintPolygon(int index, bool pickColor)
+    {
+        if (pickColor)
+            PickPaintColor(index);
+        else
+            PaintPolygons(new HashSet<int> { index });
+    }
+
+    private void PickPaintColor(int index)
+    {
+        if (_phase.ActiveTab?.Object is { } model && index >= 0 && index < model.Mesh.Polys.Length)
+            _paintColor.Value = model.Mesh.Polys[index].Color;
+    }
 
     private bool HasSelection()
     {
@@ -720,11 +842,15 @@ public sealed class ModelEditorView
                 var box = tab.Object.Boxes[tab.SelectedCollisionIndex];
 
                 return $"[ Collision {tab.SelectedCollisionIndex + 1} of {tab.Object.Boxes.Count} selected ]\n"
-                       + $"Angle: xy={box.Xy:F0}° zy={box.Zy:F0}°   Radius: [{box.Radius.X:F0}, {box.Radius.Y:F0}, {box.Radius.Z:F0}]   Offset: [{box.Translation.X:F0}, {box.Translation.Y:F0}, {box.Translation.Z:F0}]";
+                       + $"Angle: xy={box.Xy:F0}° zy={box.Zy:F0}°   Radius: [{box.Radius.X:F0}, {box.Radius.Y:F0}, {box.Radius.Z:F0}]   Offset: [{box.Translation.X:F0}, {box.Translation.Y:F0}, {box.Translation.Z:F0}]\n"
+                       + "Drag arrows to move, squares to resize. Ctrl: both sides. Shift: steps of 10.";
             }
 
             return "Click a collision box in the 3D view to select it.";
         }
+
+        if (PaintModeActive)
+            return "Paint mode: click a polygon to paint it. Ctrl+click picks its color.";
 
         if (tab.SelectedWheelIndex >= 0
             && tab.SelectedWheelPolygonIndex >= 0
@@ -736,8 +862,11 @@ public sealed class ModelEditorView
                 $"[ Wheel {tab.SelectedWheelIndex + 1} of {tab.Object.WheelObjects.Count}, Piece {tab.SelectedWheelPolygonIndex + 1} of {wheel.Mesh.Polys.Length} selected ]";
         }
 
+        if (tab.SelectedPolygons.Count > 1)
+            return $"[ {tab.SelectedPolygons.Count} pieces selected ]\nCtrl+click adds more.";
+
         if (tab.SelectedPolygonIndex >= 0 && tab.SelectedPolygonIndex < tab.Object.Mesh.Polys.Length)
-            return $"[ Piece {tab.SelectedPolygonIndex + 1} of {tab.Object.Mesh.Polys.Length} selected ]";
+            return $"[ Piece {tab.SelectedPolygonIndex + 1} of {tab.Object.Mesh.Polys.Length} selected ]\nCtrl+click adds more.";
 
         return "Click a polygon in the 3D view to select it.";
     }
@@ -854,6 +983,7 @@ public sealed class ModelEditorView
                                 return;
                             tab.TextContent = value;
                             tab.TextEditorDirty = true;
+                            _codeEditor?.SetMarkers("load", []);
                             Refresh();
                         },
                         localHistory: false
@@ -948,7 +1078,7 @@ public sealed class ModelEditorView
 
         if (_phase.SaveTab(tab, preview) is { } error)
         {
-            ShowError("Save Failed", error);
+            ShowSaveError(tab, error);
 
             return;
         }
@@ -1046,6 +1176,7 @@ public sealed class ModelEditorView
         var hovered = new Signal<bool>(false);
 
         return Sx.View(
+            name: () => "Model editor tab " + label,
             style: () => Sx.Styles(
                 position: Position.Relative,
                 paddingTop: 6,
@@ -1096,7 +1227,7 @@ public sealed class ModelEditorView
                 "MOUSE",
                 [
                     "Drag: Orbit camera", "Shift+Drag: Pan model", "Scroll: Zoom in/out",
-                    "Click: Select polygon"
+                    "Click: Select polygon", "Ctrl+Click: Select more"
                 ]
             ),
             Sx.View(
@@ -1267,25 +1398,133 @@ public sealed class ModelEditorView
 
     // ── Polygon colours ────────────────────────────────────────────────
 
-    private Node ColorTab() => Sx.Show(
-        when: () =>
-        {
-            _ = _revision.Value;
+    private Node ColorTab() => Sx.View(
+        style: () => Sx.Styles(flexGrow: 1, minHeight: 0, flexDirection: FlexDirection.Row),
+        children:
+        [
+            PaintCard(),
+            Sx.Show(
+                when: () =>
+                {
+                    _ = _revision.Value;
 
-            return _phase.ActiveTab is { ModelType: ModelEditorTab.ModelTypeEnum.Car };
+                    return _phase.ActiveTab is { ModelType: ModelEditorTab.ModelTypeEnum.Car };
+                },
+                then: ColorSlots
+            )
+        ]
+    );
+
+    private Node PaintCard() => Sx.View(
+        name: () => "Model paint card",
+        style: () => new Styles
+        {
+            Width = 430,
+            FlexShrink = 0,
+            AlignSelf = Align.FlexStart,
+            FlexDirection = FlexDirection.Row,
+            GapColumn = 10,
+            MarginTop = 6,
+            MarginLeft = 10,
+            PaddingTop = 6,
+            PaddingBottom = 6,
+            PaddingLeft = 8,
+            PaddingRight = 8,
+            BackgroundColor = PanelSoft,
+            BorderTop = 1,
+            BorderBottom = 1,
+            BorderLeft = 1,
+            BorderRight = 1,
+            BorderColor = Border,
+            BorderRadius = 8,
         },
-        then: () => Sx.View(
-            style: () => Sx.Styles(
-                flexGrow: 1,
-                flexDirection: FlexDirection.Column,
-                gapRow: 4,
-                paddingTop: 6,
-                paddingBottom: 6,
-                paddingLeft: 10,
-                paddingRight: 10,
-                overflow: Overflow.Scroll
+        children:
+        [
+            Sx.View(
+                style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 4, width: 254, flexShrink: 0),
+                children:
+                [
+                    Sx.View(
+                        style: () => Sx.Styles(alignItems: Align.Center, gapColumn: 8, height: 16),
+                        children:
+                        [
+                            Sx.Text(
+                                style: () => Sx.TextStyles(
+                                    fontSize: 12,
+                                    fontFamily: FontFamily.Adventure,
+                                    fontStyle: FontStyle.Bold,
+                                    foregroundColor: Blue
+                                ),
+                                text: () => "PAINT"
+                            ),
+                            Sx.View(
+                                style: () => Sx.Styles(
+                                    width: 28,
+                                    height: 12,
+                                    flexShrink: 0,
+                                    borderRadius: 3,
+                                    borderTop: 1,
+                                    borderBottom: 1,
+                                    borderLeft: 1,
+                                    borderRight: 1,
+                                    borderColor: new Color(255, 255, 255, 70),
+                                    backgroundColor: _paintColor.Value
+                                )
+                            )
+                        ]
+                    ),
+                    new HsbColorPicker(() => _paintColor.Value, color => _paintColor.Value = color)
+                ]
             ),
-            children:
+            Sx.View(
+                style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 4, flexGrow: 1, minWidth: 0),
+                children:
+                [
+                    CompactButton(
+                        () => _paintMode.Value ? "PAINT MODE: ON" : "PAINT MODE: OFF",
+                        () => { _paintMode.Value = !_paintMode.Value; Refresh(); },
+                        active: () => _paintMode.Value,
+                        name: () => "Model paint mode"
+                    ),
+                    PaintAction(
+                        "PICK FROM SELECTED",
+                        () => SelectedBodyCount() == 1,
+                        () => PickPaintColor(_phase.ActiveTab?.SelectedPolygonIndex ?? -1)
+                    ),
+                    PaintAction(
+                        "PAINT SELECTED",
+                        () => SelectedBodyCount() > 0,
+                        () => { if (_phase.ActiveTab is { } tab) PaintPolygons(tab.SelectedPolygons); }
+                    )
+                ]
+            )
+        ]
+    );
+
+    private static View PaintAction(string label, Func<bool> enabled, Action action) => CompactButton(
+        () => label,
+        () => { if (enabled()) action(); },
+        textStyle: () => Sx.TextStyles(
+            fontSize: 10,
+            fontStyle: FontStyle.Bold,
+            foregroundColor: enabled() ? TextBlue : new Color(255, 255, 255, 70)
+        ),
+        name: () => "Model " + label
+    );
+
+    private Node ColorSlots() => Sx.View(
+        style: () => Sx.Styles(
+            flexGrow: 1,
+            minWidth: 0,
+            flexDirection: FlexDirection.Column,
+            gapRow: 4,
+            paddingTop: 6,
+            paddingBottom: 6,
+            paddingLeft: 10,
+            paddingRight: 10,
+            overflow: Overflow.Scroll
+        ),
+        children:
             [
                 Sx.View(
                     style: () => Sx.Styles(
@@ -1327,8 +1566,6 @@ public sealed class ModelEditorView
                     )
                 )
             ]
-        ),
-        otherwise: () => PlaceholderTab("Color editing is available for car models.")
     );
 
     private List<int> DefinedColorSlots()
@@ -1854,7 +2091,7 @@ public sealed class ModelEditorView
             Sx.Text(
                 style: () => Sx.TextStyles(fontSize: 10, fontStyle: FontStyle.Bold, foregroundColor: Blue),
                 layout: () => Sx.Styles(height: 14, flexShrink: 0),
-                text: () => "ALIGN"
+                text: () => SelectedBodyCount() is > 0 and var count ? $"ALIGN · {count} SELECTED" : "ALIGN"
             ),
             AlignRow("X", 0),
             AlignRow("Y", 1),
@@ -2359,7 +2596,7 @@ public sealed class ModelEditorView
         ),
         children:
         [
-            StepButton("COPY FROM NFMM", () => _copyStatsOpen.Value = true),
+            StepButton("COPY FROM NFMM", () => { _copyOnlyMissing.Value = false; _copyStatsOpen.Value = true; }),
             StepButton("APPLY", ApplyStatsNow, minWidth: 72),
             StepButton("REVERT", RevertStats, minWidth: 72),
             Sx.Text(
@@ -2386,6 +2623,11 @@ public sealed class ModelEditorView
             return DialogPanel(
                 () => [
                     DialogTitle("COPY NFMM STATS", "Choose a car to replace this model's stats and physics settings."),
+                    Controls.Checkbox(
+                        () => _copyOnlyMissing.Value,
+                        () => _copyOnlyMissing.Value = !_copyOnlyMissing.Value,
+                        () => "Only fill in missing stats"
+                    ),
                     Sx.View(
                         style: () => Sx.Styles(
                             flexGrow: 1,
@@ -2438,7 +2680,13 @@ public sealed class ModelEditorView
         if (name.Length == 0 || name == RadParser.DefaultName)
             name = System.IO.Path.GetFileNameWithoutExtension(tab.ModelPath) ?? name;
 
+        var before = _copyOnlyMissing.Value
+            ? _statFields.Where(field => field.Key != "name" && field.Value.Value.Trim().Length > 0)
+                .ToDictionary(field => field.Key, field => field.Value.Value)
+            : [];
         SetStatFields(source with { Name = name });
+        foreach (var (key, value) in before)
+            SetStat(key, value);
         ApplyStatsNow();
         _statsStateVersion.Value++;
     }
@@ -3127,11 +3375,15 @@ public sealed class ModelEditorView
         return edits;
     }
 
-    // ── Wheel gizmo ────────────────────────────────────────────────────
+    // ── Wheel and collision box gizmo ──────────────────────────────────
 
     private const float GizmoAxisLength = 64f;
+    private const float GizmoFaceSize = 10f;
 
-    private Node WheelGizmoOverlay() => Sx.View(
+    private static readonly Color[] GizmoColors = [new(235, 80, 80), new(80, 210, 120), new(80, 140, 255)];
+    private static readonly string[] GizmoAxisNames = ["x", "y", "z"];
+
+    private Node TransformGizmoOverlay() => Sx.View(
         style: () => Sx.Styles(
             position: Position.Absolute,
             left: 0,
@@ -3141,11 +3393,17 @@ public sealed class ModelEditorView
             pointerEvents: false,
             zIndex: 5
         ),
-        children: new WheelGizmoCanvas(this)
+        children: new TransformGizmoCanvas(this)
     );
 
-    private IEnumerable<object?> WheelGizmoHandles() =>
+    private IEnumerable<object?> TransformGizmoHandles() =>
     [
+        FaceHandle(0, -1),
+        FaceHandle(0, 1),
+        FaceHandle(1, -1),
+        FaceHandle(1, 1),
+        FaceHandle(2, -1),
+        FaceHandle(2, 1),
         GizmoHandle(0, _gizmoX, 0.55f),
         GizmoHandle(0, _gizmoX, 1f),
         GizmoHandle(1, _gizmoY, 0.55f),
@@ -3163,13 +3421,46 @@ public sealed class ModelEditorView
             Width = 26f / UiScale,
             Height = 26f / UiScale,
             BackgroundColor = Color.Transparent,
-            ZIndex = 6,
+            ZIndex = 7,
             Display = GizmoHandleVisible(vector.Value) ? Display.Flex : Display.None,
         },
         onmousedown: e =>
         {
             e.StopPropagation();
-            BeginGizmoDrag(axis, e.Position, vector.Value);
+            BeginGizmoDrag(axis, 0, e.Position, vector.Value);
+        }
+    );
+
+    private Signal<Vector2> GizmoAxisSignal(int axis) => axis switch { 0 => _gizmoX, 1 => _gizmoY, _ => _gizmoZ };
+
+    private Vector2? GizmoFacePosition(int axis, int side)
+        => _gizmoFaces[FaceIndex(axis, side)].Value is { } position && GizmoHandleVisible(GizmoAxisSignal(axis).Value)
+            ? position
+            : null;
+
+    private Node FaceHandle(int axis, int side) => Sx.View(
+        style: () =>
+        {
+            var position = GizmoFacePosition(axis, side);
+            const float size = GizmoFaceSize + 4;
+
+            return new Styles
+            {
+                Position = Position.Absolute,
+                Left = ((position?.X ?? 0) - size / 2) / UiScale,
+                Top = ((position?.Y ?? 0) - size / 2) / UiScale,
+                Width = size / UiScale,
+                Height = size / UiScale,
+                BackgroundColor = Color.Transparent,
+                // Above the arrows, which would otherwise cover the squares of a box about their own length.
+                ZIndex = 8,
+                Display = position is null ? Display.None : Display.Flex,
+            };
+        },
+        onmousedown: e =>
+        {
+            e.StopPropagation();
+            BeginGizmoDrag(axis, side, e.Position, GizmoAxisSignal(axis).Value);
         }
     );
 
@@ -3188,11 +3479,11 @@ public sealed class ModelEditorView
         return (position - new Vector2(13f, 13f)) / UiScale;
     }
 
-    private sealed class WheelGizmoCanvas : Component
+    private sealed class TransformGizmoCanvas : Component
     {
         private readonly ModelEditorView _view;
 
-        public WheelGizmoCanvas(ModelEditorView view)
+        public TransformGizmoCanvas(ModelEditorView view)
         {
             _view = view;
             Styles = Sx.Styles(width: "100%", height: "100%", pointerEvents: false);
@@ -3204,9 +3495,8 @@ public sealed class ModelEditorView
                 return;
 
             var origin = _view._gizmoOrigin.Value;
-            DrawAxis(origin, _view._gizmoX.Value, new Color(235, 80, 80));
-            DrawAxis(origin, _view._gizmoY.Value, new Color(80, 210, 120));
-            DrawAxis(origin, _view._gizmoZ.Value, new Color(80, 140, 255));
+            for (var axis = 0; axis < 3; axis++)
+                DrawAxis(origin, _view.GizmoAxisSignal(axis).Value, GizmoColors[axis]);
 
             var left = (int)MathF.Round(origin.X - 7f);
             var top = (int)MathF.Round(origin.Y - 7f);
@@ -3214,6 +3504,25 @@ public sealed class ModelEditorView
             G.FillRect(left, top, 14, 14);
             G.SetColor(new Color(20, 25, 35));
             G.DrawRect(left, top, 14, 14);
+
+            for (var axis = 0; axis < 3; axis++)
+            {
+                DrawFace(_view.GizmoFacePosition(axis, -1), GizmoColors[axis]);
+                DrawFace(_view.GizmoFacePosition(axis, 1), GizmoColors[axis]);
+            }
+        }
+
+        private static void DrawFace(Vector2? position, Color color)
+        {
+            if (position is not { } center)
+                return;
+
+            var left = (int)MathF.Round(center.X - GizmoFaceSize / 2);
+            var top = (int)MathF.Round(center.Y - GizmoFaceSize / 2);
+            G.SetColor(color);
+            G.FillRect(left, top, (int)GizmoFaceSize, (int)GizmoFaceSize);
+            G.SetColor(new Color(20, 25, 35));
+            G.DrawRect(left, top, (int)GizmoFaceSize, (int)GizmoFaceSize);
         }
 
         private static void DrawAxis(Vector2 origin, Vector2 axis, Color color)
@@ -3252,12 +3561,30 @@ public sealed class ModelEditorView
         }
     }
 
-    private void BeginGizmoDrag(int axis, Vector2 position, Vector2 axisVector)
+    private void BeginGizmoDrag(int axis, int face, Vector2 position, Vector2 axisVector)
     {
         _ = _revision.Value;
 
         if (_phase.ActiveTab is not { } tab)
             return;
+
+        if (_gizmoTarget == GizmoTarget.Box)
+        {
+            var box = tab.SelectedCollisionIndex;
+
+            if (!ModelEditorPhase.CollisionSourceMatches(tab, box))
+                return;
+
+            _gizmoAxis = axis;
+            _gizmoFace = face;
+            _gizmoDragStart = position;
+            _gizmoAxisVector = axisVector;
+            _gizmoStartRadius = RadPolygonSource.TrackValue(tab.TextContent, box, "rad" + GizmoAxisNames[axis]);
+            _gizmoStartOffset = RadPolygonSource.TrackValue(tab.TextContent, box, "t" + GizmoAxisNames[axis]);
+            _gizmoBoxValue = (_gizmoStartRadius, _gizmoStartOffset);
+
+            return;
+        }
 
         var specs = _phase.GetWheelSpecs(tab);
         var index = _selectedWheelIndex.Value;
@@ -3271,11 +3598,55 @@ public sealed class ModelEditorView
         _gizmoStartSpec = specs[index];
     }
 
-    public void WheelGizmoMouseMoved(int x, int y) => UpdateGizmoDrag(new Vector2(x, y));
+    public void TransformGizmoMouseMoved(int x, int y, bool ctrl, bool shift)
+    {
+        if (_gizmoTarget == GizmoTarget.Box)
+            UpdateBoxDrag(new Vector2(x, y), ctrl, shift);
+        else
+            UpdateWheelDrag(new Vector2(x, y));
+    }
 
-    public void EndWheelGizmoDrag() => _gizmoAxis = -1;
+    public void EndTransformGizmoDrag() => _gizmoAxis = -1;
 
-    private void UpdateGizmoDrag(Vector2 position)
+    private void UpdateBoxDrag(Vector2 position, bool ctrl, bool shift)
+    {
+        if (_gizmoAxis < 0 || _phase.ActiveTab is not { } tab || _gizmoAxisVector.LengthSquared() < 0.0001f)
+            return;
+
+        var raw = Vector2.Dot(position - _gizmoDragStart, _gizmoAxisVector) / _gizmoAxisVector.LengthSquared();
+        var delta = shift ? (int)MathF.Round(raw / 10) * 10 : (int)MathF.Round(raw);
+        var (radius, offset) = (_gizmoStartRadius, _gizmoStartOffset);
+
+        if (_gizmoFace == 0)
+            offset += delta;
+        else
+        {
+            var outward = delta * _gizmoFace;
+
+            if (ctrl)
+                radius = Math.Max(0, radius + outward);
+            else
+            {
+                // The opposite face stays where it is, so the centre moves half as far as the dragged one.
+                var half = Math.Max((int)MathF.Round(outward / 2f), -radius);
+                radius += half;
+                offset += half * _gizmoFace;
+            }
+        }
+
+        if (_gizmoBoxValue == (radius, offset))
+            return;
+
+        _gizmoBoxValue = (radius, offset);
+        PushHistory(coalesce: true);
+        var axis = GizmoAxisNames[_gizmoAxis];
+        _phase.SetCollisionBox(
+            tab.SelectedCollisionIndex,
+            new Dictionary<string, int> { ["rad" + axis] = radius, ["t" + axis] = offset }
+        );
+    }
+
+    private void UpdateWheelDrag(Vector2 position)
     {
         if (_gizmoAxis < 0 || _phase.ActiveTab is not { } tab)
             return;
@@ -3482,7 +3853,7 @@ public sealed class ModelEditorView
                     {
                         if (_phase.SaveTab(tab) is { } error)
                         {
-                            ShowError("Save Failed", error);
+                            ShowSaveError(tab, error);
 
                             return;
                         }
@@ -3520,7 +3891,7 @@ public sealed class ModelEditorView
 
                             if (_phase.SaveTab(tab) is { } error)
                             {
-                                ShowError("Save Failed", error);
+                                ShowSaveError(tab, error);
 
                                 return;
                             }
@@ -3595,7 +3966,7 @@ public sealed class ModelEditorView
         {
             SdlFileDialog.OpenFile(
                 GameSparker.Game.Window.Handle,
-                [("RAD model files", "rad")],
+                [("Model files", "rad;obj")],
                 null,
                 files =>
                 {
@@ -3687,7 +4058,7 @@ public sealed class ModelEditorView
             var error = await _phase.LoadModelAsync(path, openInNewTab);
             await LoadingWork.NextFrame;
             if (_phase.IsOpen && error is not null)
-                ShowError("Parse Error", error);
+                ShowError("Parse Error", error, _phase.ActiveTab is { } tab && tab.ModelPath == path ? tab.ParseErrorLine : null);
         }
 
         ConfirmModelReplacement(openInNewTab, Load);
@@ -3712,7 +4083,7 @@ public sealed class ModelEditorView
                     {
                         if (_phase.SaveTab(tab) is { } error)
                         {
-                            ShowError("Save Failed", error);
+                            ShowSaveError(tab, error);
 
                             return;
                         }
@@ -3792,7 +4163,7 @@ public sealed class ModelEditorView
                     () => !_newModelFileImporting.Value,
                     () => new Node?[]
                     {
-                        OperatingSystem.IsBrowser() ? null : Button.Create(() => "IMPORT .RAD FILE", OpenModelFilePicker),
+                        OperatingSystem.IsBrowser() ? null : Button.Create(() => "IMPORT .RAD / .OBJ", OpenModelFilePicker),
                         OwnedAssetImport.Build(
                             () => _newModelOpen.Value && _phase.IsOpen && !_newModelFileImporting.Value,
                             () => _newModelSession,
@@ -4091,7 +4462,7 @@ public sealed class ModelEditorView
     {
         PushHistory(coalesce: false);
         if (_phase.ApplyPolygonEditorChanges(removeElement) is { } error)
-            ShowError("Parse Error", error);
+            ShowError("Parse Error", error, _phase.ActiveTab?.ParseErrorLine);
     }
 
     private void RequestClosePolygonEditor()
@@ -4205,13 +4576,28 @@ public sealed class ModelEditorView
                     text: () => _error.Value?.Message ?? ""
                 ),
                 Sx.View(
-                    style: () => Sx.Styles(flexDirection: FlexDirection.Row, justifyContent: Justify.FlexEnd),
-                    children: Button.Create(
-                        () => "OK",
-                        () => _error.Value = null,
-                        ButtonVariant.Primary,
-                        style: () => Sx.Styles(minWidth: 100)
-                    )
+                    style: () => Sx.Styles(
+                        flexDirection: FlexDirection.Row,
+                        justifyContent: Justify.FlexEnd,
+                        gapColumn: 10
+                    ),
+                    children:
+                    [
+                        Sx.Show(
+                            () => _error.Value?.Line is not null,
+                            () => Button.Create(
+                                () => $"GO TO LINE {_error.Value?.Line}",
+                                GoToErrorLine,
+                                name: () => "Model editor go to error line"
+                            )
+                        ),
+                        Button.Create(
+                            () => "OK",
+                            () => _error.Value = null,
+                            ButtonVariant.Primary,
+                            style: () => Sx.Styles(minWidth: 100)
+                        )
+                    ]
                 )
             ],
             style: () => Sx.Styles(width: 500, borderColor: new Color(255, 120, 120, 160))
@@ -4256,7 +4642,7 @@ public sealed class ModelEditorView
         }
         catch (Exception ex)
         {
-            ShowError("Publish", $"The model could not be read: {ex.Message}");
+            ShowError("Publish", $"The model could not be read: {ex.Message}", (ex as RadParseException)?.LineNumber);
 
             return;
         }
@@ -4292,5 +4678,98 @@ public sealed class ModelEditorView
             exportName => ArchivePublisher.ExportLocalModel(model, kind, exportName)
         );
 
-    private void ShowError(string title, string message) => _error.Value = new ErrorRequest(title, message);
+    internal void ShowError(string title, string message, int? line = null)
+        => _error.Value = new ErrorRequest(title, message, line);
+
+    private void ShowSaveError(ModelEditorTab tab, string error)
+        => ShowError("Save Failed", error, ReferenceEquals(tab, _phase.ActiveTab) ? tab.ParseErrorLine : null);
+
+    private void GoToErrorLine()
+    {
+        if (_error.Value is not { Line: { } line, Message: var message })
+            return;
+
+        _error.Value = null;
+
+        if (_phase.ActiveTab is not { } tab)
+            return;
+
+        // A closed panel leaves its old editor behind; the selection must wait for the new one.
+        if (LiveCodeEditor() is null)
+            _codeEditor = null;
+        tab.ShowPolygonEditor = false;
+        tab.TextEditorExpanded = true;
+        _pendingErrorLine = (line, message);
+        Refresh();
+    }
+
+    private void SelectPendingErrorLine()
+    {
+        if (_pendingErrorLine is not { } pending
+            || _phase.ActiveTab is not { } tab
+            || LiveCodeEditor() is not { } editor
+            || editor.Value != tab.TextContent)
+            return;
+
+        _pendingErrorLine = null;
+        var rope = editor.Model.Rope;
+        var row = Math.Clamp(pending.Line - 1, 0, rope.LineCount - 1);
+        var range = (Start: new TextPosition(row, 0), End: new TextPosition(row, rope.LineLength(row)));
+        editor.SetSelections([new Selection(range.Start, range.End)]);
+        editor.SetMarkers(
+            "load",
+            [
+                new Marker
+                {
+                    Severity = MarkerSeverity.Error,
+                    Message = pending.Message,
+                    Range = new TextRange(range.Start, range.End)
+                }
+            ]
+        );
+    }
+
+    private void ExportObj()
+    {
+        if (OperatingSystem.IsBrowser() || _phase.ActiveTab is not { Object: { } model } tab)
+            return;
+
+        var polys = model.Mesh.Polys;
+
+        try
+        {
+            SdlFileDialog.SaveFile(
+                GameSparker.Game.Window.Handle,
+                [("Wavefront OBJ", "obj")],
+                (Path.GetFileNameWithoutExtension(tab.ModelPath) ?? "model") + ".obj",
+                path =>
+                {
+                    if (path is not null)
+                        WriteObj(path, polys);
+                }
+            );
+        }
+        catch (InvalidOperationException ex)
+        {
+            ShowError("Export OBJ", ex.Message);
+        }
+    }
+
+    private void WriteObj(string path, Rad3dPoly[] polys)
+    {
+        if (!path.EndsWith(".obj", StringComparison.OrdinalIgnoreCase))
+            path += ".obj";
+
+        try
+        {
+            var materialPath = Path.ChangeExtension(path, ".mtl");
+            var (obj, mtl) = WavefrontObj.Export(polys, Path.GetFileName(materialPath));
+            File.WriteAllText(path, obj);
+            File.WriteAllText(materialPath, mtl);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowError("Export OBJ", ex.Message);
+        }
+    }
 }

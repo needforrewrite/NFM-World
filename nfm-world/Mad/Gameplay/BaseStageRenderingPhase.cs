@@ -238,13 +238,13 @@ public abstract class BaseStageRenderingPhase : BasePhase
 
 #if NFMW_PREVIEW
     // The preview plays nothing, so no decoder is linked: see NullAudio.
-    protected virtual (string Path, double Tempo, double Frequency)? GetMusicTrack() => null;
+    protected virtual (string Path, double Tempo, double Frequency, MusicLoop? Loop)? GetMusicTrack() => null;
 
     protected virtual void LoadStageMusic(bool reloadIfLoaded = false)
     {
     }
 #else
-    protected virtual (string Path, double Tempo, double Frequency)? GetMusicTrack()
+    protected virtual (string Path, double Tempo, double Frequency, MusicLoop? Loop)? GetMusicTrack()
         => MusicLoader.GetStageTrack(CurrentStage);
 
     protected virtual void LoadStageMusic(bool reloadIfLoaded = false)
@@ -268,7 +268,7 @@ public abstract class BaseStageRenderingPhase : BasePhase
 
     private static async Task CompleteMusicLoadAsync(
         MusicRequest request,
-        (string Path, double Tempo, double Frequency) track,
+        (string Path, double Tempo, double Frequency, MusicLoop? Loop) track,
         byte[]? embedded
     )
     {
@@ -276,7 +276,7 @@ public abstract class BaseStageRenderingPhase : BasePhase
 
         try
         {
-            music = await MusicLoader.LoadAsync(track.Path, track.Tempo, embedded);
+            music = await MusicLoader.LoadAsync(track.Path, track.Tempo, embedded, track.Loop);
             await LoadingWork.NextFrame;
             var owner = request.Owner;
 

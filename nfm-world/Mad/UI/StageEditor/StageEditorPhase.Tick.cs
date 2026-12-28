@@ -18,6 +18,7 @@ public partial class StageEditorPhase
         if (_paintTarget.Value is { } target && !ReferenceEquals(target, SelectedPiece()))
             _paintTarget.Value = null;
         UpdateMusicPreview();
+        SelectPendingCodeRow();
 
         if (ActiveTab == null)
             return;

@@ -75,6 +75,8 @@ public sealed record StageCode(string Text, IReadOnlyDictionary<string, Rad3d> M
             writer.WriteLine($"soundtrackfreqmul({Number(stage.musicFreqMul)})");
         if (stage.musicTempoMul != 1)
             writer.WriteLine($"soundtracktempomul({Number(stage.musicTempoMul)})");
+        if (stage.musicLoop is { } loop)
+            writer.WriteLine($"soundtrackloop({Number(loop.Start)},{Number(loop.End)})");
         WritePhysics(writer, stage.Physics);
         WriteDeathZones(writer, stage.DeathZones);
         WriteCampSpots(writer, stage.CampSpots);
@@ -165,6 +167,7 @@ public sealed record StageCode(string Text, IReadOnlyDictionary<string, Rad3d> M
             edited.remasteredMusicPath = original.remasteredMusicPath;
             edited.musicFreqMul = original.musicFreqMul;
             edited.musicTempoMul = original.musicTempoMul;
+            edited.musicLoop = original.musicLoop;
         }
 
         return edited;
@@ -192,7 +195,7 @@ public sealed record StageCode(string Text, IReadOnlyDictionary<string, Rad3d> M
             or "maxr" or "maxl" or "maxt" or "maxb" or "modeloffset" or "swapRotY" or "reverseChkY";
 
     private static bool IsMusicDirective(string name)
-        => name is "soundtrack" or "soundtrackremaster" or "soundtrackfreqmul" or "soundtracktempomul";
+        => name is "soundtrack" or "soundtrackremaster" or "soundtrackfreqmul" or "soundtracktempomul" or "soundtrackloop";
 
     private static string Number(double value) => value.ToString("R", CultureInfo.InvariantCulture);
     private static string Number(float value) => value.ToString("R", CultureInfo.InvariantCulture);

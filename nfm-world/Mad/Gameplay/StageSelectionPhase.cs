@@ -1,3 +1,5 @@
+using NFMWorldLibrary;
+
 namespace NFMWorld.Gameplay;
 
 public abstract class StageSelectionPhase : BaseStageRenderingPhase
@@ -10,8 +12,8 @@ public abstract class StageSelectionPhase : BaseStageRenderingPhase
         LoadStageMusic();
     }
 
-    protected override (string Path, double Tempo, double Frequency)? GetMusicTrack()
-        => ("data/music/nfm1/stageselectremastered.opus", 1, 1);
+    protected override (string Path, double Tempo, double Frequency, MusicLoop? Loop)? GetMusicTrack()
+        => ("data/music/nfm1/stageselectremastered.opus", 1, 1, null);
 
     protected override void OnStageLoaded()
     {

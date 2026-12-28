@@ -78,31 +78,32 @@
       "capture": "gamemode-open"
     },
     {
+      "action": "assert-count",
+      "prefix": "Time Trial",
+      "count": 0
+    },
+    {
       "action": "hover",
-      "target": "Time Trial",
+      "target": "Deathmatch",
       "capture": "gamemode-hover"
     },
     {
       "action": "assert-hover",
-      "target": "Time Trial"
+      "target": "Deathmatch"
     },
     {
       "action": "click",
-      "target": "Time Trial",
-      "capture": "time-trial"
+      "target": "Deathmatch",
+      "capture": "deathmatch"
     },
     {
       "action": "click",
       "target": "Lobby create game rules",
-      "capture": "time-trial-rules"
-    },
-    {
-      "action": "assert-visible",
-      "target": "Lobby create no editable rules"
+      "capture": "deathmatch-rules"
     },
     {
       "action": "assert-count",
-      "prefix": "Gamemode config ",
+      "prefix": "Gamemode config constraint",
       "count": 0
     },
     {
@@ -136,7 +137,7 @@
     {
       "action": "assert-count",
       "prefix": "Gamemode config ",
-      "count": 4
+      "count": 7
     },
     {
       "action": "click",

@@ -3,6 +3,7 @@
   "width": 1280,
   "height": 720,
   "scale": 1,
+  "pieceCount": 1,
   "output": "../../.git/sx-menu-captures",
   "steps": [
     { "action": "capture", "capture": "stage-editor-closed" },

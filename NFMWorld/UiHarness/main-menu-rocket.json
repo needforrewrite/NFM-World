@@ -10,6 +10,12 @@
     { "action": "assert-visible", "target": "Main menu item SINGLEPLAYER" },
     { "action": "click", "target": "Main menu item SINGLEPLAYER", "capture": "singleplayer" },
     { "action": "assert-visible", "target": "Main menu item FREE PLAY" },
-    { "action": "assert-visible", "target": "Main menu item ROCKET MADNESS" }
+    { "action": "click", "target": "Main menu item FREE PLAY", "capture": "free-play" },
+    { "action": "assert-visible", "target": "Free play rules panel" },
+    { "action": "click", "target": "Free play gamemode" },
+    { "action": "click", "target": "Rocket Madness", "capture": "rocket" },
+    { "action": "assert-visible", "label": "Rocket Madness" },
+    { "action": "click", "target": "Free play setup back" },
+    { "action": "assert-count", "prefix": "Free play rules panel", "count": 0 }
   ]
 }

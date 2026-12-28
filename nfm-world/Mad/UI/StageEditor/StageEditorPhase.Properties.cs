@@ -54,6 +54,8 @@ public partial class StageEditorPhase
             _sculpt = false;
         }
 
+        if (tab != BottomTab.Parts)
+            _pickingMirrorPoint = false;
         _bottomTab = tab;
         Touch();
     }
@@ -1064,8 +1066,100 @@ public partial class StageEditorPhase
                 ),
                 46
             )
+        ),
+        PropertySection(
+            "LOOP",
+            250,
+            // The fields keep their own drafts, so a value set by a button mounts new ones.
+            Sx.For(
+                each: () => new[] { _musicLoopRevision.Value },
+                row: (_, _) => Sx.View(
+                    style: () => Sx.Styles(gapColumn: 10, flexShrink: 0),
+                    children:
+                    [
+                        PropertyRow(
+                            "Start (s)",
+                            PropertyDoubleField(
+                                () => tab.MusicLoopStart,
+                                value => SetMusicLoop(tab, value, tab.MusicLoopEnd),
+                                60
+                            ),
+                            46
+                        ),
+                        PropertyRow(
+                            "End (s)",
+                            PropertyDoubleField(
+                                () => tab.MusicLoopEnd,
+                                value => SetMusicLoop(tab, tab.MusicLoopStart, value),
+                                60
+                            ),
+                            40
+                        )
+                    ]
+                )
+            ),
+            Sx.View(
+                style: () => Sx.Styles(gapColumn: 4, gapRow: 4, flexWrap: Wrap.Wrap, flexShrink: 0),
+                children:
+                [
+                    EditorShow(
+                        () => _previewMusic is not null,
+                        () => new object?[]
+                        {
+                            CompactButton(
+                                () => "START = PLAYHEAD",
+                                () =>
+                                {
+                                    var start = MusicPlayhead();
+                                    MarkMusicLoop(
+                                        tab,
+                                        start,
+                                        tab.MusicLoopEnd == 0 ? _previewMusic?.SourceDurationSeconds ?? 0 : tab.MusicLoopEnd
+                                    );
+                                }
+                            ),
+                            CompactButton(() => "END = PLAYHEAD", () => MarkMusicLoop(tab, tab.MusicLoopStart, MusicPlayhead()))
+                        }
+                ),
+                CompactButton(() => "CLEAR", () => MarkMusicLoop(tab, 0, 0), name: () => "Clear soundtrack loop")
+            ]
+        ),
+        EditorText(
+            style: () => Sx.TextStyles(
+                fontSize: 9,
+                foregroundColor: MusicLoopInvalid(tab) ? new Color(255, 160, 160) : new Color(255, 255, 255, 110)
+            ),
+            text: () => MusicLoopInvalid(tab) ? "End must be after start." : "Not used by the remastered soundtrack."
         )
-    ];
+    )
+        ];
+
+    private readonly Signal<int> _musicLoopRevision = new(0);
+
+    private static bool MusicLoopInvalid(StageEditorTab tab)
+        => tab.MusicLoop is null && (tab.MusicLoopStart != 0 || tab.MusicLoopEnd != 0);
+
+    /// <summary>The preview's position in the original track, which a tempo change stretches.</summary>
+    private double MusicPlayhead()
+        => _previewMusic is { DurationSeconds: > 0 } music
+            ? Math.Round(music.PositionSeconds * music.SourceDurationSeconds / music.DurationSeconds, 2)
+            : 0;
+
+    private void SetMusicLoop(StageEditorTab tab, double start, double end)
+    {
+        var before = tab.MusicLoop;
+        (tab.MusicLoopStart, tab.MusicLoopEnd) = (start, end);
+        StagePropertyChanged();
+        // Setting the loop restarts the voice, so skip keystrokes that change nothing.
+        if (tab.MusicLoop != before)
+            _previewMusic?.SetLoop(tab.MusicLoop);
+    }
+
+    private void MarkMusicLoop(StageEditorTab tab, double start, double end)
+    {
+        SetMusicLoop(tab, start, Math.Round(end, 2));
+        _musicLoopRevision.Value++;
+    }
 
     private void SetMusicPath(StageEditorTab tab, string path)
     {
@@ -1076,7 +1170,7 @@ public partial class StageEditorPhase
 
         StopMusicPreview(notify: false);
         tab.MusicPath = path;
-        StagePropertyChanged();
+        MarkMusicLoop(tab, 0, 0);
     }
 
     private Node MusicPreviewControls()
@@ -1322,7 +1416,7 @@ public partial class StageEditorPhase
 
         try
         {
-            var music = await MusicLoader.LoadAsync(vfsPath, tempo);
+            var music = await MusicLoader.LoadAsync(vfsPath, tempo, loop: tab.MusicLoop);
             await LoadingWork.NextFrame;
 
             if (_editorDisposed || generation != _musicPreviewGeneration || !ReferenceEquals(ActiveTab, tab))
@@ -1333,6 +1427,7 @@ public partial class StageEditorPhase
             }
 
             music.SetFreqMultiplier(frequency);
+            music.SetLoop(tab.MusicLoop);
             _previewMusic = music;
             _previewMusicPath = path;
             _musicBeforePreview = GameSparker.CurrentMusic;
@@ -1462,10 +1557,10 @@ public partial class StageEditorPhase
 
     private void BeginSpecialPlacement(SpecialPlacementKind kind)
     {
-        PendingPart = null;
+        var stop = _pendingSpecialPlacement == kind;
+        CancelPlacement();
         _isSwapMode = false;
-        _hasValidPlacementPos = false;
-        _pendingSpecialPlacement = _pendingSpecialPlacement == kind ? SpecialPlacementKind.None : kind;
+        _pendingSpecialPlacement = stop ? SpecialPlacementKind.None : kind;
         UpdateSpecialPlacementPreview();
         Touch();
     }
@@ -1493,9 +1588,13 @@ public partial class StageEditorPhase
         _pendingSpecialPreview = StagePileBuilder.Build(seed, 4, 4, World.GroundColor, World.GroundPolysColor);
     }
 
+    /// <summary>Ends whichever viewport tool is active: placing, carrying, mirror picking or the driving order.</summary>
     private void CancelPlacement()
     {
         PendingPart = null;
+        _carried = null;
+        _pickingMirrorPoint = false;
+        _routeOrder = null;
         _pendingSpecialPlacement = SpecialPlacementKind.None;
         _pendingSpecialPreview = null;
         _hasValidPlacementPos = false;

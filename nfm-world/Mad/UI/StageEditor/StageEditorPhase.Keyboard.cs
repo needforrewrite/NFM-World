@@ -1,5 +1,6 @@
 using Maxine.Extensions;
 using NFMWorld.DriverInterface;
+using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 
 namespace NFMWorld.UI;
@@ -35,6 +36,13 @@ public partial class StageEditorPhase
         if (key == Key.Escape && _publish.IsOpen)
         {
             _publish.Close();
+
+            return;
+        }
+
+        if (key == Key.Escape && _showSavePrefabDialog && !GameSparker.MessageWindow.IsOpen)
+        {
+            CloseSavePrefab();
 
             return;
         }
@@ -87,9 +95,38 @@ public partial class StageEditorPhase
         if (!_isOpen)
             return;
 
+        if (_routeOrder is not null && key is Key.Enter or Key.Back)
+        {
+            if (key == Key.Enter)
+                ApplyRouteOrder();
+            else
+                UndoRoutePick();
+
+            return;
+        }
+
+        if (!keys.ControlKey)
+        {
+            switch (key)
+            {
+                case Key.F:
+                    FrameSelection();
+
+                    return;
+                case Key.Home:
+                    GoToStartLine();
+
+                    return;
+                case Key.End:
+                    GoToLastCheckpoint();
+
+                    return;
+            }
+        }
+
         // In placement mode
 
-        if (PendingPart is not null)
+        if (IsPlacingPieces)
         {
             // Q/E rotate the pending piece by 45°. Q is also the camera-down key so we handle rotation first and skip the camera binding.
 
@@ -226,11 +263,13 @@ public partial class StageEditorPhase
                 SaveStage();
         }
 
-        if (key == Key.C && keys.ControlKey && ActiveTab is { } sourceTab && sourceTab.SelectedPieceIds.Count > 0)
+        if (key == Key.C && keys is { ControlKey: true, ShiftKey: true })
+            CopySelectionAsCode();
+        else if (key == Key.C && keys.ControlKey && ActiveTab is { } sourceTab && sourceTab.SelectedPieceIds.Count > 0)
         {
             _clipboardPieces = sourceTab.ScenePieces
                 .Where(piece => sourceTab.SelectedPieceIds.Contains(piece.Id))
-                .Select(piece => (piece.Id, piece.PiecePlacement, new WeakReference<StagePieceInstance>(piece)))
+                .Select(piece => (piece.Id, piece.PiecePlacement, (WeakReference<StagePieceInstance>?)new(piece)))
                 .ToArray();
             var copiedIds = _clipboardPieces.Select(piece => piece.Id).ToHashSet();
             _clipboardGroups = sourceTab.HierarchyGroups
@@ -239,61 +278,15 @@ public partial class StageEditorPhase
                 .ToArray();
         }
 
-        if (key == Key.V && keys.ControlKey && ActiveTab is { Stage: not null } targetTab && _clipboardPieces.Length > 0)
+        if (key == Key.V && keys.ControlKey)
         {
-            PushUndoSnapshot();
-            targetTab.SelectedPieceIds.Clear();
-            targetTab.SelectedWallId = -1;
-            targetTab.ActiveDeathZoneId = -1;
-            var pastedIds = new Dictionary<int, int>(_clipboardPieces.Length);
-            var nextId = targetTab.GetNextPieceId();
-
-            var sources = _clipboardPieces
-                .Where(p => p.Source.TryGetTarget(out var original)
-                            && ReferenceEquals(targetTab.ScenePieces.GetValueOrDefault(p.Id), original)
-                )
-                .Select(p => p.Id).ToHashSet();
-            int insertAt = HierarchyOrder.AfterSources(targetTab.ScenePieces.Select(p => p.Id), sources);
-
-            foreach (var (sourceId, copiedPlacement, _) in _clipboardPieces)
-            {
-                var placement = copiedPlacement with { IsWall = false, WallSide = null };
-                var mesh = new StageObject(placement.Object, placement.Position, placement.Rotation, placement);
-                var instance = new StagePieceInstance(mesh, nextId++);
-                targetTab.ScenePieces.Insert(insertAt++, instance);
-                targetTab.SelectedPieceIds.Add(instance.Id);
-                targetTab.ActivePieceId = instance.Id;
-                pastedIds.Add(sourceId, instance.Id);
-            }
-
-            var wholeGroups = _clipboardGroups.SelectMany(g => g.PieceIds).ToHashSet();
-
-            foreach (var group in targetTab.HierarchyGroups)
-            {
-                var members = group.PieceIds.Where(id => sources.Contains(id) && !wholeGroups.Contains(id)).ToArray();
-                if (members.Length > 0)
-                    group.PieceIds.InsertRange(group.PieceIds.IndexOf(members[^1]) + 1, members.Select(id => pastedIds[id]));
-            }
-
-            foreach (var group in _clipboardGroups)
-            {
-                int index = group.PieceIds.Any(sources.Contains)
-                    ? HierarchyGroupIndex(targetTab, group.Id) : -1;
-                int position = index < 0 ? targetTab.HierarchyGroups.Count : index + 1;
-                if (index >= 0 && position <= targetTab.UngroupedOrderIndex)
-                    targetTab.UngroupedOrderIndex++;
-                targetTab.HierarchyGroups.Insert(position, new HierarchyGroup
-                {
-                    Id = targetTab.GetNextGroupId(),
-                    Name = group.Name,
-                    PieceIds = group.PieceIds.Select(id => pastedIds[id]).ToList(),
-                    IsExpanded = group.IsExpanded
-                });
-            }
-
-            SyncStagePieceOrder(targetTab);
-            targetTab.HasUnsavedChanges = true;
-            RebuildClientRenderer();
+            if (keys.ShiftKey)
+                InsertPieces(
+                    new CarriedGroup(_clipboardPieces, _clipboardGroups, f64Vector3.Zero, null),
+                    [_clipboardPieces.Select(piece => (PiecePlacement?)piece.Placement).ToArray()]
+                );
+            else
+                BeginCarry(_clipboardPieces, _clipboardGroups, null);
         }
 
         if (key == Key.Z && _isCtrlPressed && !_isShiftPressed)
