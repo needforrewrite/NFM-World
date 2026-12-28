@@ -120,11 +120,8 @@ public static class ReplayBrowserView
                 paddingBottom: 20,
                 paddingLeft: 20,
                 paddingRight: 20,
-                borderRadius: 10,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
+                border: 3,
+                cutTopRight: 16,
                 borderColor: Theme.MenuBorder,
                 backgroundColor: Theme.MenuPanel
             ),
@@ -138,7 +135,7 @@ public static class ReplayBrowserView
                 Selection(state, actions),
                 Footer(state, actions),
                 Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 10, foregroundColor: Theme.TextFaint),
+                    style: () => SignUi.Hint,
                     layout: () => Sx.Styles(flexShrink: 0),
                     text: () => "↑ ↓ navigate · ← → choose control · Enter play / select · Esc back"
                 )
@@ -150,15 +147,7 @@ public static class ReplayBrowserView
             style: () => Sx.Styles(alignItems: Align.Center, justifyContent: Justify.SpaceBetween, flexShrink: 0),
             children:
             [
-                Sx.Text(
-                    style: () => Sx.TextStyles(
-                        fontSize: 32,
-                        fontStyle: FontStyle.Bold,
-                        fontFamily: FontFamily.Adventure,
-                        foregroundColor: Theme.MenuBlue
-                    ),
-                    text: () => "REPLAYS"
-                ),
+                SignUi.Title(() => "REPLAYS", 44),
                 MenuButton.Create(
                     label: () => "BACK",
                     onPress: actions.Back,
@@ -219,13 +208,9 @@ public static class ReplayBrowserView
                 paddingBottom: 8,
                 paddingLeft: 12,
                 paddingRight: 12,
-                backgroundColor: new Color(255, 255, 255, 18),
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: Theme.MenuBorder,
-                borderRadius: 6,
+                backgroundColor: SignPalette.Field,
+                border: 2,
+                borderColor: SignPalette.Board,
                 flexShrink: 0
             ),
             text: () => state.SearchDraft.Value,
@@ -307,26 +292,18 @@ public static class ReplayBrowserView
     {
         var hovered = new Signal<bool>(false);
         var focused = new Signal<bool>(false);
+        bool Selected() => state.SelectedId.Value == entry.Id;
         var node = Sx.View(
             name: () => "Replay row " + entry.Id,
-            style: () => Sx.Styles(
-                flexShrink: 0,
-                flexDirection: FlexDirection.Row,
-                alignItems: Align.Center,
-                justifyContent: Justify.SpaceBetween,
-                gapColumn: 12,
-                paddingTop: 8,
-                paddingBottom: 8,
-                paddingLeft: 12,
-                paddingRight: 12,
-                borderRadius: 6,
-                borderTop: 1,
-                borderBottom: 1,
-                borderRight: 1,
-                borderLeft: 1,
-                borderColor: focused.Value ? new Color(205, 227, 255) : Theme.MenuBorder,
-                backgroundColor: state.SelectedId.Value == entry.Id ? Theme.MenuHighlight
-                    : hovered.Value ? Theme.SurfaceHover : Theme.MenuFill
+            style: () => SignUi.RowBoard(Selected(), hovered.Value).Over(
+                Sx.Styles(
+                    flexShrink: 0,
+                    alignItems: Align.Center,
+                    justifyContent: Justify.SpaceBetween,
+                    gapColumn: 12,
+                    padding: (8, 14),
+                    borderColor: focused.Value ? Color.White : SignPalette.Ink
+                )
             ),
             onmousedown: _ => state.SelectedId.Value = entry.Id,
             onmouseenter: _ => hovered.Value = true,
@@ -339,19 +316,15 @@ public static class ReplayBrowserView
                     [
                         Sx.Text(
                             layout: () => Sx.Styles(width: 100.Percent()),
-                            style: () => Sx.WrappingText(
-                                fontSize: 16,
-                                fontStyle: FontStyle.Bold,
-                                fontFamily: FontFamily.Adventure,
-                                foregroundColor: Theme.MenuBlue
-                            ),
+                            style: () => Sx.WrappingText().Over(UiThemes.Lettering(20, Selected())),
                             text: () => entry.Stage
                         ),
                         Sx.Text(
                             layout: () => Sx.Styles(width: 100.Percent()),
                             style: () => Sx.WrappingText(
-                                fontSize: 11,
-                                foregroundColor: entry.Compatible && !entry.Outdated ? Theme.MenuDim : Theme.Warning
+                                fontSize: 12,
+                                foregroundColor: Selected() ? SignPalette.Ink
+                                    : entry.Compatible && !entry.Outdated ? Theme.MenuTextBlue : Theme.Warning
                             ),
                             text: () => $"{entry.Car}  ·  {StatusLabel(entry)}"
                         )
@@ -367,15 +340,14 @@ public static class ReplayBrowserView
                     children:
                     [
                         Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 17,
-                                fontStyle: FontStyle.Bold,
-                                foregroundColor: Theme.MenuTextBlue
-                            ),
+                            style: () => UiThemes.Lettering(20, Selected()),
                             text: () => entry.Time
                         ),
                         Sx.Text(
-                            style: () => Sx.TextStyles(fontSize: 10, foregroundColor: Theme.MenuDim),
+                            style: () => Sx.TextStyles(
+                                fontSize: 11,
+                                foregroundColor: Selected() ? SignPalette.Ink : Theme.MenuDim
+                            ),
                             text: () => DateLabel(entry, state.Online.Value)
                         )
                     ]
@@ -423,8 +395,9 @@ public static class ReplayBrowserView
                 paddingBottom: 10,
                 paddingLeft: 12,
                 paddingRight: 12,
-                backgroundColor: Theme.Surface,
-                borderRadius: 6
+                backgroundColor: SignPalette.Field,
+                border: 2,
+                borderColor: SignPalette.Ink
             ),
             children:
             [
@@ -507,7 +480,7 @@ public static class ReplayBrowserView
                     right: 0,
                     alignItems: Align.Center,
                     justifyContent: Justify.Center,
-                    backgroundColor: new Color(3, 8, 20, 180),
+                    backgroundColor: new Color(8, 16, 44, 170),
                     zIndex: 30
                 ),
                 onmousedown: _ => Cancel(),
@@ -521,28 +494,18 @@ public static class ReplayBrowserView
                         paddingBottom: 28,
                         paddingLeft: 28,
                         paddingRight: 28,
-                        backgroundColor: new Color(12, 22, 42, 250),
-                        borderTop: 1,
-                        borderBottom: 1,
-                        borderLeft: 1,
-                        borderRight: 1,
-                        borderColor: Theme.MenuBlue,
-                        borderRadius: 10
+                        backgroundColor: SignPalette.Panel,
+                        border: 3,
+                        borderColor: SignPalette.Ink,
+                        cutTopRight: 16
                     ),
                     onmousedown: e => e.StopPropagation(),
                     children:
                 [
-                    Sx.Text(
-                        style: () => Sx.TextStyles(
-                            fontSize: 26,
-                            fontFamily: FontFamily.Adventure,
-                            foregroundColor: Theme.MenuBlue
-                        ),
-                        text: () => "DELETE REPLAY?"
-                    ),
+                    SignUi.Title(() => "DELETE REPLAY?", 34),
                     Sx.Text(
                         layout: () => Sx.Styles(width: 100.Percent()),
-                        style: () => Sx.WrappingText(fontSize: 14, foregroundColor: new Color(185, 211, 255)),
+                        style: () => Sx.WrappingText(fontSize: 14, foregroundColor: Theme.MenuTextBlue),
                         text: () => "Are you sure you want to delete this replay?"
                     ),
                     Sx.View(
@@ -554,7 +517,8 @@ public static class ReplayBrowserView
                             paddingLeft: 12,
                             paddingRight: 12,
                             backgroundColor: Theme.MenuFill,
-                            borderRadius: 6
+                            border: 2,
+                            borderColor: SignPalette.Ink
                         ),
                         children:
                         [

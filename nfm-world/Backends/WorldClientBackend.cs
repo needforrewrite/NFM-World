@@ -449,9 +449,15 @@ internal sealed class WorldClientBackend(ShapeBatch sb, ImmediateBatch3D batch3D
                 _font.Size,
                 _color,
                 outline * _alpha,
-                outlineWidth
+                FittedOutline(outlineWidth)
             );
         }
+
+        /// <summary>
+        /// The baked glyph fields reach a sixth of an em past the outline. A wider stroke, with its soft edge,
+        /// would fill the glyph's whole quad.
+        /// </summary>
+        private float FittedOutline(float width) => Math.Clamp(width, 0, MathF.Max(0, _font.Size / 6 - 0.75f));
 
         public void DrawStringOutlinedAligned(
             ReadOnlySpan<char> text,
@@ -477,7 +483,7 @@ internal sealed class WorldClientBackend(ShapeBatch sb, ImmediateBatch3D batch3D
                 _font.Size,
                 _color,
                 outline * _alpha,
-                outlineWidth
+                FittedOutline(outlineWidth)
             );
         }
 

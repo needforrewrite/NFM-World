@@ -16,10 +16,12 @@
         <ProjectReference Include="..\NFMWorld.DriverInterface\NFMWorld.DriverInterface.csproj"/>
         <ProjectReference Include="..\NFMWorld.Library.Base\NFMWorld.Library.Base.csproj"/>
         <ProjectReference Include="..\NFMWorld.Reactor.ObservableCollections\NFMWorld.Reactor.ObservableCollections.csproj"/>
+        <ProjectReference Include="..\NFMWorld.UI.StyleGenerator\NFMWorld.UI.StyleGenerator.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer"/>
     </ItemGroup>
 
     <ItemGroup>
         <InternalsVisibleTo Include="NFMWorld.UI.CodeEditor"/>
+        <InternalsVisibleTo Include="NFMWorld.Library.Test"/>
     </ItemGroup>
 
     <!-- LuaCATS definition file output -->

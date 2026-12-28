@@ -84,7 +84,9 @@ internal sealed class VoiceIndicator : Component
         var height = (Padding * 2 + _entries.Count * RowHeight) * scale;
         var bounds = HudSafeZone.Bounds(position, size);
         var x = bounds.X + bounds.Width - width - Margin * scale;
-        var y = bounds.Y + bounds.Height - BottomOffset * scale - height;
+        // World's speed reaches higher than the other skins' bottom-right gadgets.
+        var bottom = _race.Skin.Value == "world" ? 128 * G.Scale * SettingsMenu.HudScale : BottomOffset * scale;
+        var y = bounds.Y + bounds.Height - bottom - height;
 
         static double Fade(double age) => age <= FadeStartSeconds ? 1 : Math.Clamp(
             1 - (age - FadeStartSeconds) / (VisibleSeconds - FadeStartSeconds),
@@ -93,12 +95,10 @@ internal sealed class VoiceIndicator : Component
         );
 
         var panelAlpha = (byte)(206 * _entries.Max(e => Fade(now - e.LastSeen)));
-        G.SetColor(new Color(8, 18, 36, panelAlpha));
-        G.FillRoundedRect((int)x, (int)y, (int)width, (int)height, 8, 8, 8, 8);
-        var border = Theme.MenuBorder;
-        G.SetColor(new Color(border.R, border.G, border.B, (byte)(border.A * (panelAlpha / 206f))));
-        G.SetStrokeWidth(MathF.Max(1, scale));
-        G.DrawRoundedRect((int)x, (int)y, (int)width, (int)height, 8, 8, 8, 8);
+        var corner = new Vector2(MathF.Round(x), MathF.Round(y));
+        var panel = new Vector2(MathF.Round(width), MathF.Round(height));
+        CutBox.Fill(corner, panel, 0, 8 * scale, 2 * scale, SignPalette.Panel with { A = panelAlpha });
+        CutBox.Stroke(corner, panel, 0, 8 * scale, 2 * scale, SignPalette.Ink with { A = panelAlpha });
 
         G.SetFont(font);
 

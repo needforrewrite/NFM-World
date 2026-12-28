@@ -91,11 +91,8 @@ public static class MyContentView
                 paddingBottom: 20,
                 paddingLeft: 20,
                 paddingRight: 20,
-                borderRadius: 10,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
+                border: 3,
+                cutTopRight: 16,
                 borderColor: Theme.MenuBorder,
                 backgroundColor: Theme.MenuPanel
             ),
@@ -106,7 +103,7 @@ public static class MyContentView
                 List(),
                 Selection(actions),
                 Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 10, foregroundColor: Theme.TextFaint),
+                    style: () => SignUi.Hint,
                     layout: () => Sx.Styles(flexShrink: 0),
                     text: () => "↑ ↓ navigate · Enter edit · H hide/show · Delete remove · Esc back"
                 )
@@ -119,15 +116,7 @@ public static class MyContentView
             style: () => Sx.Styles(alignItems: Align.Center, justifyContent: Justify.SpaceBetween, flexShrink: 0),
             children:
             [
-                Sx.Text(
-                    style: () => Sx.TextStyles(
-                        fontSize: 32,
-                        fontStyle: FontStyle.Bold,
-                        fontFamily: FontFamily.Adventure,
-                        foregroundColor: MenuBlue
-                    ),
-                    text: () => "MY CONTENT"
-                ),
+                SignUi.Title(() => "MY CONTENT", 44),
                 Sx.View(
                     style: () => Sx.Styles(flexDirection: FlexDirection.Row, gapColumn: 8, flexShrink: 0),
                     children:
@@ -217,23 +206,8 @@ public static class MyContentView
 
         return Sx.View(
             name: () => "My content row " + item.Id,
-            style: () => Sx.Styles(
-                flexShrink: 0,
-                flexDirection: FlexDirection.Row,
-                alignItems: Align.Center,
-                gapColumn: 12,
-                paddingTop: 8,
-                paddingBottom: 8,
-                paddingLeft: 12,
-                paddingRight: 12,
-                borderRadius: 6,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: selected() ? new Color(205, 227, 255) : Theme.MenuBorder,
-                backgroundColor: selected() ? Theme.MenuHighlight
-                    : hovered.Value ? Theme.SurfaceHover : Theme.MenuFill
+            style: () => SignUi.RowBoard(selected(), hovered.Value).Over(
+                Sx.Styles(flexShrink: 0, alignItems: Align.Center, gapColumn: 12, padding: (8, 14))
             ),
             onmousedown: e =>
             {
@@ -262,26 +236,22 @@ public static class MyContentView
                     [
                         Sx.Text(
                             layout: () => Sx.Styles(width: 100.Percent()),
-                            style: () => Sx.WrappingText(
-                                fontSize: 16,
-                                fontStyle: FontStyle.Bold,
-                                fontFamily: FontFamily.Adventure,
-                                foregroundColor: MenuBlue
-                            ),
+                            style: () => Sx.WrappingText().Over(UiThemes.Lettering(20, selected())),
                             text: () => item.Name
                         ),
                         Sx.Text(
                             layout: () => Sx.Styles(width: 100.Percent()),
                             style: () => Sx.WrappingText(
-                                fontSize: 11,
-                                foregroundColor: item.IsTakedown ? Theme.Danger : MenuDim
+                                fontSize: 12,
+                                foregroundColor: selected() ? SignPalette.Ink
+                                    : item.IsTakedown ? Theme.Danger : Theme.MenuTextBlue
                             ),
                             text: () => $"{item.Type}  ·  {StateLabel(item)}  ·  {item.DownloadCount} download(s)"
                         )
                     ]
                 ),
                 Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 10, foregroundColor: MenuDim),
+                    style: () => Sx.TextStyles(fontSize: 12, foregroundColor: selected() ? SignPalette.Ink : MenuDim),
                     layout: () => Sx.Styles(flexShrink: 0),
                     text: () => item.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd")
                 )
@@ -309,8 +279,9 @@ public static class MyContentView
                     paddingBottom: 10,
                     paddingLeft: 12,
                     paddingRight: 12,
-                    backgroundColor: Theme.Surface,
-                    borderRadius: 6
+                    backgroundColor: SignPalette.Field,
+                    border: 2,
+                    borderColor: SignPalette.Ink
                 ),
                 children:
                 [
@@ -385,8 +356,7 @@ public static class MyContentView
             size: ButtonSize.Sm,
             disabled: UiState.MyContent.Busy.Value,
             name: () => name,
-            style: () => Sx.Styles(opacity: UiState.MyContent.Busy.Value ? 0.5f : 1),
-            textStyle: () => Sx.TextStyles(fontSize: 13)
+            style: () => Sx.Styles(opacity: UiState.MyContent.Busy.Value ? 0.5f : 1)
         );
 
     private static string FormatSize(long bytes)
@@ -419,7 +389,7 @@ public static class MyContentView
                 zIndex: 40,
                 alignItems: Align.Center,
                 justifyContent: Justify.Center,
-                backgroundColor: new Color(3, 8, 20, 190)
+                backgroundColor: new Color(8, 16, 44, 170)
             )
         };
         root.AddChild(
@@ -436,25 +406,15 @@ public static class MyContentView
                     paddingLeft: 22,
                     paddingRight: 22,
                     overflow: Overflow.Scroll,
-                    backgroundColor: new Color(12, 22, 42, 250),
-                    borderTop: 1,
-                    borderBottom: 1,
-                    borderLeft: 1,
-                    borderRight: 1,
-                    borderColor: MenuBlue,
-                    borderRadius: 10
+                    backgroundColor: SignPalette.Panel,
+                    border: 3,
+                    borderColor: SignPalette.Ink,
+                    cutTopRight: 16
                 ),
                 onmousedown: e => e.StopPropagation(),
                 children:
                 [
-                    Sx.Text(
-                        style: () => Sx.TextStyles(
-                            fontSize: 24,
-                            fontFamily: FontFamily.Adventure,
-                            foregroundColor: MenuBlue
-                        ),
-                        text: () => "EDIT UPLOAD"
-                    ),
+                    SignUi.Title(() => "EDIT UPLOAD", 34),
                     Field("NAME", UiState.MyContent.EditName, multiline: false),
                     Field("DESCRIPTION", UiState.MyContent.EditDescription, multiline: true),
                     KeyboardNavigation.Row(
@@ -523,13 +483,9 @@ public static class MyContentView
             paddingBottom: 8,
             paddingLeft: 10,
             paddingRight: 10,
-            backgroundColor: new Color(255, 255, 255, 16),
-            borderTop: 1,
-            borderBottom: 1,
-            borderLeft: 1,
-            borderRight: 1,
-            borderColor: focused.Value ? new Color(205, 227, 255) : new Color(128, 170, 255, 90),
-            borderRadius: 6
+            backgroundColor: SignPalette.Field,
+            border: 2,
+            borderColor: focused.Value ? SignPalette.Selected : SignPalette.Board
         );
 
         Node input = multiline
@@ -556,7 +512,7 @@ public static class MyContentView
                 style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 4, flexShrink: 0),
                 children:
                 [
-                    Sx.Text(style: () => Sx.TextStyles(fontSize: 10, foregroundColor: MenuDim), text: () => label),
+                    Sx.Text(style: () => Signs.Label(16, MenuBlue, 1.5f), text: () => label),
                     input
                 ]
             )
@@ -573,17 +529,11 @@ public static class MyContentView
                 width: 18,
                 height: 18,
                 flexShrink: 0,
-                borderRadius: 4,
                 alignItems: Align.Center,
                 justifyContent: Justify.Center,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: hovered.Value ? new Color(205, 227, 255) : Theme.MenuBorder,
-                backgroundColor: UiState.MyContent.EditPublic.Value
-                    ? Theme.MenuHighlight
-                    : new Color(255, 255, 255, 14)
+                border: 2,
+                borderColor: hovered.Value ? SignPalette.SelectedTop : Theme.MenuBorder,
+                backgroundColor: UiState.MyContent.EditPublic.Value ? SignPalette.Selected : SignPalette.Field
             ),
             onmouseenter: _ => hovered.Value = true,
             onmouseleave: _ => hovered.Value = false,
@@ -597,7 +547,7 @@ public static class MyContentView
                 Sx.Show(
                     when: () => UiState.MyContent.EditPublic.Value,
                     then: () => Sx.Text(
-                        style: () => Sx.TextStyles(fontSize: 12, foregroundColor: new Color(235, 244, 255)),
+                        style: () => Sx.TextStyles(fontSize: 12, foregroundColor: SignPalette.Ink),
                         text: () => "✓"
                     )
                 )

@@ -1,12 +1,9 @@
-using NFMWorld.DriverInterface;
-using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
-using SignalsDotnet;
 
 namespace NFMWorld.UI.Components;
 
-/// <summary>The menu palette and keyboard focus treatment for the shared button.</summary>
+/// <summary>The menus' button, which the keyboard can reach.</summary>
 public static class MenuButton
 {
     public static View Create(
@@ -22,57 +19,29 @@ public static class MenuButton
         bool keyboardNavigation = true
     )
     {
-        var focused = new Signal<bool>(false);
-        var hovered = new Signal<bool>(false);
-        var node = Button.Create(
-            label,
+        var theme = UiTheme.Current;
+
+        return Sx.Pressable(
             onPress,
-            variant,
-            active,
-            size,
-            disabled: disabled,
-            name: name,
-            style: () =>
+            state =>
             {
-                var defaults = Sx.Styles(
-                    backgroundColor: focused.Value || hovered.Value || active?.Invoke() == true ? Theme.MenuHighlight : Theme
-                        .MenuFill,
-                    borderColor: focused.Value || hovered.Value ? new Color(205, 227, 255)
-                        : variant == ButtonVariant.Danger ? Theme.DangerBorder : Theme.MenuBorder,
-                    opacity: disabled ? 0.5f : 1
-                );
+                var result = Button.Layout(size).Over(theme.MenuButton(variant, state));
 
-                return style is null ? defaults : defaults.Over(style());
+                return style is null ? result : result.Over(style());
             },
-            textStyle: () =>
-            {
-                var defaults = Sx.TextStyles(
-                    fontSize: 15,
-                    fontFamily: FontFamily.NotoSans,
-                    fontStyle: FontStyle.Plain,
-                    foregroundColor: focused.Value || hovered.Value ? new Color(235, 244, 255) : Theme.MenuBlue
-                );
+            state => Sx.Text(
+                style: () =>
+                {
+                    var result = theme.MenuButtonText(variant, state);
 
-                return textStyle is null ? defaults : defaults.Over(textStyle());
-            }
-        );
-        node.MouseEntered += _ => hovered.Value = !disabled;
-        node.MouseLeft += _ => hovered.Value = false;
-
-        if (disabled || !keyboardNavigation)
-            return node;
-
-        return KeyboardNavigation.Bind(
-            node,
-            key =>
-            {
-                if (key is not (Key.Enter or Key.Space))
-                    return false;
-                onPress();
-
-                return true;
-            },
-            value => focused.Value = value
+                    return textStyle is null ? result : result.Over(textStyle());
+                },
+                text: label
+            ),
+            name,
+            selected: active,
+            disabled: disabled ? static () => true : null,
+            focusable: keyboardNavigation && !disabled
         );
     }
 }

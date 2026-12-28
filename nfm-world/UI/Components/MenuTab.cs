@@ -1,12 +1,10 @@
 using NFMWorld.DriverInterface;
-using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
-using SignalsDotnet;
 
 namespace NFMWorld.UI.Components;
 
-/// <summary>An underlined menu tab, with local hover and optional host-owned navigation.</summary>
+/// <summary>A menu tab, with optional host-owned navigation.</summary>
 public static class MenuTab
 {
     public static View Create(
@@ -21,77 +19,47 @@ public static class MenuTab
         Func<Key, bool>? handleKey = null
     )
     {
-        var hovered = new Signal<bool>(false);
-        var focused = new Signal<bool>(false);
-        var node = Sx.View(
-            name: name,
-            style: () =>
-            {
-                var defaults = Sx.Styles(
-                    position: Position.Relative,
-                    paddingTop: 14,
-                    paddingBottom: 14,
-                    paddingLeft: 24,
-                    paddingRight: 24,
-                    minWidth: 110,
-                    alignItems: Align.Center,
-                    justifyContent: Justify.Center,
-                    backgroundColor: active() ? new Color(22, 42, 80, 220)
-                        : hovered.Value || focused.Value ? new Color(22, 42, 80, 130) : Theme.Transparent
-                );
+        var theme = UiTheme.Current;
 
-                return style is null ? defaults : defaults.Over(style());
+        return Sx.Pressable(
+            onPress,
+            state =>
+            {
+                var result = Sx.Styles(
+                    position: Position.Relative,
+                    alignItems: Align.Center,
+                    justifyContent: Justify.Center
+                ).Over(theme.Tab(state));
+
+                return style is null ? result : result.Over(style());
             },
-            onmouseenter: _ => hovered.Value = true,
-            onmouseleave: _ => hovered.Value = false,
-            onmousedown: _ => onPress(),
-            children:
-            [
+            state => new object?[]
+            {
                 Sx.Text(
                     text: label,
                     style: () =>
                     {
-                        var defaults = Sx.TextStyles(
-                            fontSize: 14,
-                            fontStyle: FontStyle.Bold,
-                            foregroundColor: active() ? new Color(205, 227, 255)
-                                : hovered.Value ? new Color(185, 211, 255) : new Color(130, 155, 195)
-                        );
+                        var result = theme.TabText(state);
 
-                        return textStyle is null ? defaults : defaults.Over(textStyle());
+                        return textStyle is null ? result : result.Over(textStyle());
                     }
                 ),
                 Sx.View(
                     style: () => Sx.Styles(
                         position: Position.Absolute,
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
+                        inset: (null, 0, 0, 0),
                         height: 3,
-                        backgroundColor: focused.Value || highlighted?.Invoke() == true ? new Color(230, 240, 255)
-                            : active() ? new Color(128, 170, 255) : Theme.Transparent,
+                        backgroundColor: theme.TabMarker(state, state.Focused || highlighted?.Invoke() == true),
                         pointerEvents: false
                     )
                 )
-            ]
-        );
-
-        return keyboardNavigation
-            ? KeyboardNavigation.Bind(
-                node,
-                key =>
-                {
-                    if (handleKey?.Invoke(key) == true)
-                        return true;
-                    if (key is not (Key.Enter or Key.Space))
-                        return false;
-                    onPress();
-
-                    return true;
-                },
-                value => focused.Value = value,
-                active
-            )
-            : node;
+            },
+            name,
+            selected: active,
+            focusable: keyboardNavigation,
+            routing: PressRouting.Bubble,
+            handleKey: handleKey,
+            preferred: active
+            );
     }
 }

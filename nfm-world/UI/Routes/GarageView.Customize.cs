@@ -170,9 +170,7 @@ public static partial class GarageView
                 flexDirection: FlexDirection.Row,
                 flexShrink: 0,
                 marginTop: 12,
-                backgroundColor: new Color(7, 14, 28, 180),
-                borderBottom: 1,
-                borderColor: Theme.MenuBorder
+                gap: 4
             ),
             children:
             [
@@ -186,57 +184,19 @@ public static partial class GarageView
             section.ToString(),
             () => UiState.Garage.Section.Value == section,
             () => actions.CustomizeTab?.Invoke(section),
-            fontSize: 13
+            fontSize: 15
         );
 
-    private static Node TabButton(string name, string label, Func<bool> active, Action press, float fontSize = 14)
-    {
-        var hovered = new Signal<bool>(false);
-
-        return Sx.View(
-            name: () => name,
-            style: () => Sx.Styles(
-                position: Position.Relative,
-                paddingLeft: 4,
-                paddingRight: 4,
-                height: 36,
-                flexGrow: 1,
-                minWidth: 0,
-                flexShrink: 1,
-                alignItems: Align.Center,
-                justifyContent: Justify.Center,
-                backgroundColor: active() ? new Color(22, 42, 80, 220)
-                    : hovered.Value ? new Color(22, 42, 80, 130) : Theme.Transparent
-            ),
-            onmousedown: _ => press(),
-            onmouseenter: _ => hovered.Value = true,
-            onmouseleave: _ => hovered.Value = false,
-            children:
-            [
-                Sx.Text(
-                    style: () => Sx.TextStyles(
-                        fontSize: fontSize,
-                        fontFamily: FontFamily.NotoSans,
-                        fontStyle: FontStyle.Bold,
-                        horizontalAlignment: TextHorizontalAlignment.Center,
-                        foregroundColor: active() ? RowBorderActive : Theme.MenuDim
-                    ),
-                    text: () => label
-                ),
-                Sx.View(style: () => Sx.Styles(
-                        position: Position.Absolute,
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        height: 3,
-                        pointerEvents: false,
-                        backgroundColor: active() ? UiState.Garage.CustomizeTabsFocused.Value
-                            ? RowBorderActive : Theme.MenuBlue : Theme.Transparent
-                    )
-                )
-            ]
-        );
-    }
+    private static Node TabButton(string name, string label, Func<bool> active, Action press, float fontSize) => MenuTab.Create(
+        () => label,
+        active,
+        press,
+        () => name,
+        highlighted: () => active() && UiState.Garage.CustomizeTabsFocused.Value,
+        keyboardNavigation: false,
+        style: () => Sx.Styles(padding: 0, height: 34, flexGrow: 1, minWidth: 0, flexShrink: 1),
+        textStyle: () => Sx.TextStyles(fontSize: fontSize)
+    );
 
     private static Node CosmeticControl(GarageControl control, int index, Actions actions)
     {
@@ -261,11 +221,10 @@ public static partial class GarageView
                 },
                 paddingLeft: 8,
                 paddingRight: 8,
-                borderRadius: 4,
-                borderLeft: 2,
-                borderColor: control.Selected ? RowBorderActive : Theme.MenuBorder,
-                backgroundColor: active() ? Theme.MenuHighlight
-                    : hovered.Value ? Theme.MenuFill : new Color(255, 255, 255, 12)
+                borderLeft: 3,
+                borderColor: control.Selected ? SignPalette.Selected : Theme.MenuBorder,
+                backgroundColor: active() ? SignPalette.Board
+                    : hovered.Value ? SignPalette.QuietTop : SignPalette.Row
             ),
             onmousedown: _ =>
             {
@@ -312,18 +271,12 @@ public static partial class GarageView
                         width: 26,
                         height: 14,
                         flexShrink: 0,
-                        borderRadius: 3,
+                        border: 2,
+                        borderColor: SignPalette.Ink,
                         backgroundColor: new Color((byte)color.R.Value, (byte)color.G.Value, (byte)color.B.Value)
                     )
                 ),
-                Sx.Text(
-                    style: () => Sx.TextStyles(
-                        fontSize: 13,
-                        fontFamily: FontFamily.Adventure,
-                        foregroundColor: MenuBlue
-                    ),
-                    text: () => control.Header
-                )
+                SignUi.Heading(() => control.Header ?? "", 17)
             ]
         );
 
@@ -355,8 +308,9 @@ public static partial class GarageView
                 flexShrink: 0,
                 alignItems: Align.Center,
                 justifyContent: Justify.Center,
-                backgroundColor: Theme.MenuFill,
-                borderRadius: 4
+                backgroundColor: SignPalette.BoardTop,
+                border: 2,
+                borderColor: SignPalette.Ink
             ),
             onmousedown: _ => control.Adjust?.Invoke(delta),
             children:
@@ -412,12 +366,8 @@ public static partial class GarageView
                 minWidth: 14,
                 flexGrow: slot.Value.Length == 0 ? 1 : 0,
                 flexShrink: 0,
-                borderRadius: 3,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: new Color(255, 255, 255, 70),
+                border: 2,
+                borderColor: SignPalette.Ink,
                 backgroundColor: new Color((byte)color.R.Value, (byte)color.G.Value, (byte)color.B.Value)
             ),
             onmousedown: e =>
@@ -447,13 +397,9 @@ public static partial class GarageView
                     gapColumn: 8,
                     paddingLeft: 8,
                     paddingRight: 8,
-                    borderTop: 1,
-                    borderBottom: 1,
-                    borderLeft: 1,
-                    borderRight: 1,
-                    borderRadius: 4,
-                    borderColor: Theme.MenuBorder,
-                    backgroundColor: Theme.MenuFill
+                    border: 2,
+                    borderColor: SignPalette.Ink,
+                    backgroundColor: SignPalette.Field
                 ),
                 children:
                     [

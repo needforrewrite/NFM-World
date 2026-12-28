@@ -1,121 +1,156 @@
-using NFMWorld.DriverInterface;
-using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
-using NFMWorld.Reactor.Sx;
 using NFMWorldLibrary.Hud;
 
 namespace NFMWorld.UI.Hud.WorldSkin;
 
-/// <summary>Circular radar: the stage (or checkpoint loop) rotated into the client car's frame, with racers as blips.</summary>
-internal sealed class WorldRadar : Component
+/// <summary>
+/// The logo's globe as a radar: the stage (or checkpoint loop) rotated into the client car's
+/// frame, with racers as blips. With radial meters, power and damage wrap around it.
+/// </summary>
+internal sealed class WorldRadar(IHudData race) : WorldGadget(race)
 {
-    public const float Size = 164;
+    private const float Radius = 96;
+    private const float Size = 2 * Radius;
+
+    // The meter arcs run up each side, leaving a gap at the bottom and top.
+    private const float ArcInner = Radius + 9;
+    private const float ArcOuter = Radius + 25;
+    private const float ArcStart = 2.98f;
+    private const float ArcSweep = 2.82f;
+    private const int ArcSteps = 32;
+
+    private static readonly Color Ocean = new(94, 137, 219);
+    private static readonly Color OceanDark = new(80, 122, 204);
+    private static readonly Color Lattice = SignPalette.Board with { A = 120 };
+    private static readonly Color Road = new(236, 243, 255);
+
+    private static readonly TextStyles PowerLabel = Signs.Label(22, SignPalette.PowerLight, 3);
+    private static readonly TextStyles DamageLabel = Signs.Label(22, SignPalette.DamageLight, 3);
+
+    private static readonly Vector2[] Gate = [new(-8, 6), new(-8, -4), new(-4, -8), new(4, -8), new(8, -4), new(8, 6)];
+    private static readonly Vector2[] Nose = [new(0, -12), new(10, 10), new(0, 5), new(-10, 10)];
+
     private static float Range => RadarZoom.Range;
 
-    private readonly IHudData _race;
+    /// <summary>How far up from the bottom of the canvas the radar reaches.</summary>
+    public static float Reach => Radial ? 142 + ArcOuter + 4 : 126 + Radius + 7;
 
-    public WorldRadar(IHudData race)
+    public override void Draw(in Canvas canvas)
     {
-        _race = race;
-        Styles = Sx.Styles(width: Size, height: Size, flexShrink: 0, pointerEvents: false);
+        var x = Radial ? 142f : 126f;
+        var y = canvas.Height - (Radial ? 142 : 126);
+
+        if (Radial)
+            DrawMeters(canvas, x, y);
+
+        canvas.FillEllipse(x, y, Radius + 7, Radius + 7, SignPalette.Ink);
+
+        using (canvas.Clip(x - Radius, y - Radius, Size, Size, Radius))
+        {
+            canvas.Checker(x - Radius, y - Radius, 8, 8, Radius / 4, 1, Ocean, OceanDark);
+
+            foreach (var share in (ReadOnlySpan<float>)[0.38f, 0.74f])
+            {
+                canvas.StrokeEllipse(x, y, Radius * share, Radius, Lattice, 4);
+                canvas.StrokeEllipse(x, y, Radius, Radius * share, Lattice, 4);
+            }
+
+            if (Race.ClientPosition is { } client)
+                DrawContents(canvas, client, new Vector2(x, y));
+        }
+
+        canvas.StrokeEllipse(x, y, Radius, Radius, SignPalette.Board, 8);
     }
 
-    protected override void RenderContent(Vector2 position, Vector2 size)
+    private void DrawContents(in Canvas canvas, (float X, float Y, float Z) client, Vector2 center)
     {
-        var w = MathF.Min(size.X, size.Y);
-
-        if (w <= 0)
-            return;
-        var scale = w / Size;
-
-        G.SaveState();
-
-        try
-        {
-            G.IntersectScissor(position.X, position.Y, w, w, w / 2);
-            G.SetColor(new Color(3, 8, 20, 120));
-            G.FillOval((int)position.X, (int)position.Y, (int)w, (int)w);
-
-            if (_race.ClientPosition is { } client)
-                DrawContents(client, position.X, position.Y, w, scale);
-
-            G.ResetScissor();
-            G.SetColor(Theme.MenuBorder);
-            G.SetStrokeWidth(MathF.Max(1, scale));
-            G.DrawOval((int)position.X, (int)position.Y, (int)w, (int)w);
-        }
-        finally
-        {
-            G.RestoreState();
-        }
-    }
-
-    private void DrawContents((float X, float Y, float Z) client, float x, float y, float w, float scale)
-    {
-        var sin = MathF.Sin(_race.ClientHeading);
-        var cos = MathF.Cos(_race.ClientHeading);
-        var center = w / 2;
+        var (sin, cos) = MathF.SinCos(Race.ClientHeading);
 
         Vector2 ToRadar(float worldX, float worldZ)
-            => RadarMap.ToRadar(worldX, worldZ, client.X, client.Z, sin, cos, center, center, w, Range);
+            => RadarMap.ToRadar(worldX, worldZ, client.X, client.Z, sin, cos, center.X, center.Y, Size, Range);
+
+        var middle = canvas.ToScreen(center.X, center.Y);
 
         if (!RadarPolygons.Draw(
-            _race.MapPolygons,
+            Race.MapPolygons,
             client.X,
             client.Z,
             sin,
             cos,
-            x + center,
-            y + center,
-            w,
-            Range
-        ))
+            middle.X,
+            middle.Y,
+            Size * canvas.Scale,
+            Range,
+            Road
+        )
+            && Race.Checkpoints.Count > 1)
         {
-            G.SetColor(new Color(185, 211, 255, 150));
-            G.SetStrokeWidth(MathF.Max(1, 1.5f * scale));
-            var checkpoints = _race.Checkpoints;
-
-            for (var i = 0; i < checkpoints.Count; i++)
-            {
-                var a = ToRadar(checkpoints[i].X, checkpoints[i].Z);
-                var b = ToRadar(checkpoints[(i + 1) % checkpoints.Count].X, checkpoints[(i + 1) % checkpoints.Count].Z);
-                G.DrawLine((int)(x + a.X), (int)(y + a.Y), (int)(x + b.X), (int)(y + b.Y));
-            }
+            var loop = new Vector2[Race.Checkpoints.Count];
+            for (var i = 0; i < loop.Length; i++)
+                loop[i] = ToRadar(Race.Checkpoints[i].X, Race.Checkpoints[i].Z);
+            canvas.StrokePolygon(loop, SignPalette.Ink, 7);
+            canvas.StrokePolygon(loop, Road, 4);
         }
 
-        if (_race.TargetCheckpoint is { } target)
-        {
-            var p = ToRadar(target.X, target.Z);
-            G.SetColor(Theme.Warning);
-            var r = 3.5f * scale;
-            G.FillOval((int)(x + p.X - r), (int)(y + p.Y - r), (int)(r * 2), (int)(r * 2));
-        }
+        if (Race.TargetCheckpoint is { } target)
+            Icon(canvas, Gate, ToRadar(target.X, target.Z), new Color(255, 198, 46));
 
-        foreach (var marker in _race.Markers)
+        foreach (var marker in Race.Markers)
         {
             if (marker.Wasted || marker.IsClient)
                 continue;
-            var p = ToRadar(marker.X, marker.Z);
-            G.SetColor(new Color(244, 90, 70));
-            var r = 3 * scale;
-            G.FillOval((int)(x + p.X - r), (int)(y + p.Y - r), (int)(r * 2), (int)(r * 2));
+            var at = ToRadar(marker.X, marker.Z);
+            canvas.FillEllipse(at.X, at.Y, 7, 7, SignPalette.Ink);
+            canvas.FillEllipse(at.X, at.Y, 5, 5, marker.FirstColor is { } paint ? (Color)paint : SignPalette.DamageDark);
         }
 
         // The client is always dead centre, nose up.
-        Span<int> px = stackalloc int[3];
-        Span<int> py = stackalloc int[3];
-        var cx = x + center;
-        var cy = y + center;
-        px[0] = (int)cx;
-        py[0] = (int)(cy - 7 * scale);
-        px[1] = (int)(cx - 5 * scale);
-        py[1] = (int)(cy + 5 * scale);
-        px[2] = (int)(cx + 5 * scale);
-        py[2] = (int)(cy + 5 * scale);
-        G.SetColor(Theme.MenuBlue);
-        G.FillPolygon(px, py, 3);
-        G.SetColor(Theme.TextPrimary);
-        G.SetStrokeWidth(MathF.Max(1, scale));
-        G.DrawPolygon(px, py, 3);
+        Icon(canvas, Nose, center, Theme.TextPrimary);
+    }
+
+    private static void Icon(in Canvas canvas, Vector2[] shape, Vector2 at, Color fill)
+    {
+        Span<Vector2> points = stackalloc Vector2[shape.Length];
+        for (var i = 0; i < shape.Length; i++)
+            points[i] = shape[i] + at;
+        canvas.StrokePolygon(points, SignPalette.Ink, 4);
+        canvas.FillPolygon(points, fill);
+    }
+
+    private void DrawMeters(in Canvas canvas, float x, float y)
+    {
+        Arc(canvas, x, y, -1, Race.PowerFraction, SignPalette.PowerDark, SignPalette.PowerLight);
+        Arc(canvas, x, y, 1, Race.DamageFraction, SignPalette.DamageDark, SignPalette.DamageLight);
+        canvas.Text($"POWER {Percent(Race.PowerFraction)}", x + 130, y + 76, PowerLabel);
+        canvas.Text($"DAMAGE {Percent(Race.DamageFraction)}", x + 116, y + 104, DamageLabel);
+    }
+
+    private static int Percent(float fraction) => (int)MathF.Round(Math.Clamp(fraction, 0, 1) * 100);
+
+    private static void Arc(in Canvas canvas, float x, float y, int side, float fraction, Color dark, Color light)
+    {
+        Sector(canvas, 1, ArcInner - 4, ArcOuter + 4, 0.035f, SignPalette.Ink);
+        Sector(canvas, 1, ArcInner, ArcOuter, 0, SignPalette.EmptyLight);
+        fraction = Math.Clamp(fraction, 0, 1);
+
+        if (fraction <= 0.005f)
+            return;
+        Sector(canvas, fraction, ArcInner, ArcOuter, 0, dark);
+        Sector(canvas, fraction, ArcOuter - 6, ArcOuter, 0, light);
+
+        void Sector(in Canvas canvas, float share, float inner, float outer, float overhang, Color color)
+        {
+            Span<Vector2> points = stackalloc Vector2[2 * (ArcSteps + 1)];
+
+            for (var i = 0; i <= ArcSteps; i++)
+            {
+                var angle = ArcStart + overhang - (ArcSweep * share + 2 * overhang) * i / ArcSteps;
+                var (sin, cos) = MathF.SinCos(angle);
+                points[i] = new Vector2(x + side * outer * sin, y - outer * cos);
+                points[^(i + 1)] = new Vector2(x + side * inner * sin, y - inner * cos);
+            }
+
+            canvas.FillPolygon(points, color);
+        }
     }
 }

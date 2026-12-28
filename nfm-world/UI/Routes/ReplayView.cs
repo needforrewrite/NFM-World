@@ -69,13 +69,10 @@ public static class ReplayView
                 paddingBottom: 8,
                 paddingLeft: 12,
                 paddingRight: 12,
-                borderRadius: 10,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
+                border: 2,
+                cutTopRight: 12,
                 borderColor: Theme.MenuBorder,
-                backgroundColor: new Color(6, 14, 30, 210)
+                backgroundColor: SignPalette.Panel with { A = 235 }
             ),
             children:
             [
@@ -134,7 +131,7 @@ public static class ReplayView
                     size: ButtonSize.Sm
                 ),
                 Button.Create(
-                    label: () => "← BACK",
+                    label: () => "BACK",
                     onPress: actions.Back,
                     variant: ButtonVariant.Ghost,
                     size: ButtonSize.Sm,

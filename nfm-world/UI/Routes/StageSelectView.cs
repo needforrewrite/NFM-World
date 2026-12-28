@@ -99,12 +99,11 @@ public static class StageSelectView
 
     // Row surfaces sit over the live stage preview, so they carry enough alpha for the label to
     // stay readable against a bright sky without hiding the course behind them.
-    private static readonly Color RowIdle = new(16, 30, 58, 170);
-    private static readonly Color RowHover = new(34, 58, 100, 185);
-    private static readonly Color RowLabel = new(232, 242, 255);
-    private static readonly Color DividerColor = new(128, 170, 255, 55);
-    private static readonly Color ContentScrim = new(4, 10, 22, 105);
-    private static readonly Color FieldFill = new(8, 18, 36, 165);
+    private static readonly Color RowIdle = SignPalette.Row with { A = 225 };
+    private static readonly Color RowHover = SignPalette.Board;
+    private static readonly Color DividerColor = SignPalette.Board;
+    private static readonly Color ContentScrim = new(12, 28, 61, 120);
+    private static readonly Color FieldFill = SignPalette.Field;
 
     /// <summary>Empties the search box. Returns false when it was already empty.</summary>
     public static bool ClearSearch()
@@ -241,7 +240,7 @@ public static class StageSelectView
                 width: 100.Percent(),
                 height: 100.Percent(),
                 flexDirection: FlexDirection.Row,
-                backgroundColor: new Color(3, 8, 20, 120)
+                backgroundColor: new Color(10, 18, 48, 90)
             )
         };
         root.AddChild(Sidebar(state, actions, title));
@@ -403,12 +402,7 @@ public static class StageSelectView
             )
         );
         var title = Sx.Text(
-            style: () => Sx.WrappingText(
-                fontSize: 30,
-                fontFamily: FontFamily.Adventure,
-                foregroundColor: Color.White,
-                horizontalAlignment: TextHorizontalAlignment.Center
-            ).Over(Sx.TextStyles(strokeColor: Color.Black, strokeWidth: 3)),
+            style: () => Sx.WrappingText().Over(Signs.Title(46, TextHorizontalAlignment.Center)),
             layout: () => Sx.Styles(
                 position: Position.Absolute,
                 top: 16,
@@ -508,7 +502,7 @@ public static class StageSelectView
                 minHeight: 0,
                 alignItems: Align.Center,
                 justifyContent: Justify.Center,
-                backgroundColor: new Color(6, 14, 30, 255),
+                backgroundColor: SignPalette.Field,
                 overflow: Overflow.Hidden
             ),
             children:
@@ -595,18 +589,18 @@ public static class StageSelectView
         => Sx.Show(
             when: () => index < state.DescriptionLines.Value.Count,
             then: () => Sx.Text(
-                style: () => Sx.WrappingText(
-                    fontSize: 15,
-                    fontFamily: FontFamily.Adventure,
-                    foregroundColor: Color.White,
-                    horizontalAlignment: centered ? TextHorizontalAlignment.Center : TextHorizontalAlignment.Left
-                )
-                    .Over(Sx.TextStyles(strokeColor: Color.Black, strokeWidth: 2)),
+                style: () => Sx.WrappingText().Over(
+                    Signs.Label(
+                        18,
+                        outline: 2,
+                        align: centered ? TextHorizontalAlignment.Center : TextHorizontalAlignment.Left
+                    )
+                ),
                 layout: () => Sx.Styles(
                     width: 100.Percent(),
                     maxWidth: centered ? 560 : null,
-                    height: centered ? null : 20,
-                    minHeight: 20,
+                    height: centered ? null : 24,
+                    minHeight: 24,
                     flexShrink: 0
                 ),
                 text: () => state.DescriptionLines.Value[index]
@@ -631,7 +625,7 @@ public static class StageSelectView
                         flexShrink: 0,
                         flexDirection: FlexDirection.Column,
                         gapRow: 8,
-                        borderRight: 1
+                        borderRight: 3
                     )
                 );
             },
@@ -640,14 +634,14 @@ public static class StageSelectView
                 Sx.Show(
                     () => state.BrowserOpen.Value,
                     () => Sx.Text(
-                        style: () => Sx.TextStyles(
-                            fontSize: 18,
-                            fontFamily: FontFamily.Adventure,
-                            foregroundColor: Theme.MenuBlue,
-                            horizontalAlignment: TextHorizontalAlignment.Center
+                        style: () => Signs.Label(
+                            22,
+                            SignPalette.LogoLight,
+                            1.5f,
+                            TextHorizontalAlignment.Center
                         ),
                         layout: () => Sx.Styles(flexShrink: 0),
-                        text: () => "Select Stage"
+                        text: () => "SELECT STAGE"
                     )
                 ),
                 Sx.View(
@@ -681,7 +675,7 @@ public static class StageSelectView
             paddingBottom: 8,
             paddingLeft: 8,
             paddingRight: 8,
-            backgroundColor: new Color(12, 22, 42, 247),
+            backgroundColor: SignPalette.Panel,
             borderColor: Theme.MenuBorder
         );
 
@@ -706,7 +700,7 @@ public static class StageSelectView
                     gapRow: 4,
                     paddingTop: 5,
                     paddingBottom: 5,
-                    borderTop: 1
+                    borderTop: 3
                 )
             ),
             children:
@@ -798,8 +792,8 @@ public static class StageSelectView
                 flexDirection: FlexDirection.Column,
                 flexShrink: 0,
                 gapRow: 14,
-                backgroundColor: new Color(6, 14, 30, 215),
-                borderRight: 1,
+                backgroundColor: SignPalette.Panel,
+                borderRight: 3,
                 borderColor: Theme.MenuBorder
             ),
             children:
@@ -808,16 +802,7 @@ public static class StageSelectView
                     style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0, gapRow: 2),
                     children:
                     [
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 30,
-                                fontFamily: FontFamily.Adventure,
-                                fontStyle: FontStyle.Bold,
-                                foregroundColor: Theme.MenuBlue
-                            ),
-                            layout: () => Sx.Styles(flexShrink: 0),
-                            text: () => title
-                        ),
+                        SignUi.Title(() => title.ToUpperInvariant(), title.Length > 12 ? 32 : 38),
                         Sx.Text(
                             style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.MenuDim),
                             layout: () => Sx.Styles(flexShrink: 0),
@@ -848,11 +833,7 @@ public static class StageSelectView
                                 paddingBottom: 12,
                                 paddingLeft: 14,
                                 paddingRight: 14,
-                                borderRadius: 8,
-                                borderTop: 1,
-                                borderBottom: 1,
-                                borderLeft: 1,
-                                borderRight: 1,
+                                border: 2,
                                 borderColor: Theme.MenuBorder,
                                 backgroundColor: FieldFill,
                                 gapRow: 4
@@ -867,7 +848,7 @@ public static class StageSelectView
                 ),
                 Divider(),
                 Button.Create(
-                    label: () => "← Back",
+                    label: () => "BACK",
                     onPress: actions.Back,
                     variant: ButtonVariant.Ghost,
                     fullWidth: true,
@@ -918,16 +899,7 @@ public static class StageSelectView
                 () => actions.SourceSelected(online),
                 active: () => state.OnlineSource.Value == online,
                 size: ButtonSize.Sm,
-                style: () => Sx.Styles(
-                    flexGrow: 1,
-                    paddingTop: 7,
-                    paddingBottom: 7,
-                    borderRadius: tabs ? 0 : null,
-                    borderTop: tabs ? 0 : null,
-                    borderLeft: tabs ? 0 : null,
-                    borderRight: tabs ? 0 : null,
-                    borderBottom: tabs ? 2 : null
-                ),
+                style: () => Sx.Styles(flexGrow: 1, paddingTop: 5, paddingBottom: 5),
                 name: () => name
             );
     }
@@ -974,12 +946,9 @@ public static class StageSelectView
                 paddingBottom: 9,
                 paddingLeft: sideBySide ? 6 : 12,
                 paddingRight: sideBySide ? 4 : 10,
-                borderRadius: 6,
                 borderLeft: 3,
-                borderColor: active() ? state.BrowsingCollections.Value ? Color.White : Theme.Accent : Theme.Transparent,
-                backgroundColor: active()
-                    ? Theme.MenuHighlight
-                    : hovered.Value ? new Color(255, 255, 255, 22) : Theme.Transparent
+                borderColor: active() && state.BrowsingCollections.Value ? Color.White : Theme.Transparent,
+                backgroundColor: active() ? SignPalette.Selected : hovered.Value ? SignPalette.Board : Theme.Transparent
             ),
             onmousedown: _ =>
             {
@@ -991,11 +960,9 @@ public static class StageSelectView
             onmouseleave: _ => hovered.Value = false,
             children: Sx.Text(
                 style: () => Sx.TextStyles(
-                    fontSize: sideBySide ? 12 : 13,
+                    fontSize: sideBySide ? 13 : 14,
                     fontStyle: FontStyle.Bold,
-                    foregroundColor: active()
-                        ? RowLabel
-                        : hovered.Value ? Theme.MenuTextBlue : Theme.MenuDim
+                    foregroundColor: active() ? SignPalette.Ink : hovered.Value ? Color.White : Theme.MenuTextBlue
                 ),
                 text: () => collection
             )
@@ -1052,11 +1019,7 @@ public static class StageSelectView
                     children:
                     [
                         Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 9,
-                                fontStyle: FontStyle.Bold,
-                                foregroundColor: Theme.TextFaint
-                            ),
+                            style: () => SignUi.Caption(10),
                             layout: () => Sx.Styles(height: 14, flexShrink: 0),
                             text: () => Overline(state)
                         ),
@@ -1070,15 +1033,12 @@ public static class StageSelectView
                         paddingBottom: 3,
                         paddingLeft: 10,
                         paddingRight: 10,
-                        borderRadius: 999,
-                        borderTop: 1,
-                        borderBottom: 1,
-                        borderLeft: 1,
-                        borderRight: 1,
-                        borderColor: Theme.MenuBorder
+                        border: 2,
+                        borderColor: Theme.MenuBorder,
+                        backgroundColor: SignPalette.Quiet
                     ),
                     children: Sx.Text(
-                        style: () => Sx.TextStyles(fontSize: 10, foregroundColor: Theme.MenuDim),
+                        style: () => Sx.TextStyles(fontSize: 12, foregroundColor: Theme.MenuTextBlue),
                         text: () => state.Stages.Value.Count == 1 ? "1 stage" : $"{state.Stages.Value.Count} stages"
                     )
                 )
@@ -1088,20 +1048,17 @@ public static class StageSelectView
     private sealed class StageHeading : View
     {
         private readonly StageSelectState _state;
-        private readonly Signal<float> _fontSize = new(22);
+        private const float FullSize = 32;
+        private readonly Signal<float> _fontSize = new(FullSize);
 
         public StageHeading(StageSelectState state)
         {
             _state = state;
-            Styles = Sx.Styles(width: 100.Percent(), height: 32, flexShrink: 0, overflow: Overflow.Hidden);
+            Styles = Sx.Styles(width: 100.Percent(), height: 38, flexShrink: 0, overflow: Overflow.Hidden);
             AddChild(
                 Sx.Text(
-                    style: () => Sx.TextStyles(
-                        fontSize: _fontSize.Value,
-                        fontFamily: FontFamily.Adventure,
-                        fontStyle: FontStyle.Bold,
-                        verticalAlignment: TextVerticalAlignment.Center,
-                        foregroundColor: Theme.MenuTextBlue
+                    style: () => Signs.Label(_fontSize.Value, outline: 2).Over(
+                        Sx.TextStyles(verticalAlignment: TextVerticalAlignment.Center)
                     ),
                     layout: () => Sx.Styles(width: 100.Percent(), height: 100.Percent(), flexShrink: 0),
                     text: () => Heading(state)
@@ -1112,10 +1069,10 @@ public static class StageSelectView
         protected override bool OnPostLayout()
         {
             var scale = Math.Max(TheGraphics.G.Scale, 0.01f);
-            var width = TheGraphics.G.GetFontMetrics(new Font(FontFamily.Adventure, FontStyle.Bold, 22 * scale))
+            var width = TheGraphics.G.GetFontMetrics(new Font(FontFamily.Adventure, FontStyle.Bold, FullSize * scale))
                 .MeasureText(Heading(_state)).X;
             if (width > 0 && LayoutContentSize.X > 0)
-                _fontSize.Value = Math.Clamp(22 * (LayoutContentSize.X - 2 * scale) / width, 1, 22);
+                _fontSize.Value = Math.Clamp(FullSize * (LayoutContentSize.X - 4 * scale) / width, 1, FullSize);
 
             return base.OnPostLayout();
         }
@@ -1171,12 +1128,8 @@ public static class StageSelectView
                 paddingLeft: compact ? 8 : 14,
                 paddingRight: compact ? 8 : 14,
                 backgroundColor: FieldFill,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: Theme.MenuBorder,
-                borderRadius: 8,
+                border: 2,
+                borderColor: SignPalette.Board,
                 flexShrink: 0
             ),
             text: () => SearchDraft.Value,
@@ -1308,14 +1261,9 @@ public static class StageSelectView
                 paddingLeft: card ? 10 : 14,
                 paddingRight: card ? 10 : 14,
                 overflow: card && !fullWidth ? Overflow.Hidden : null,
-                borderRadius: 8,
                 borderLeft: 3,
-                borderColor: active()
-                    ? card || state.BrowsingCollections.Value ? Theme.Accent : Color.White
-                    : Theme.Transparent,
-                backgroundColor: active()
-                    ? Theme.MenuHighlight
-                    : hovered.Value ? RowHover : RowIdle
+                borderColor: active() && !card && !state.BrowsingCollections.Value ? Color.White : Theme.Transparent,
+                backgroundColor: active() ? SignPalette.Selected : hovered.Value ? RowHover : RowIdle
             ),
             onmousedown: _ =>
             {
@@ -1330,12 +1278,12 @@ public static class StageSelectView
                     style: () => card
                         ? Sx.WrappingText(
                             fontSize: 12,
-                            foregroundColor: active() || hovered.Value ? RowLabel : Theme.MenuTextBlue
+                            foregroundColor: active() ? SignPalette.Ink : Color.White
                         )
                         : Sx.TextStyles(
-                            fontSize: 14,
+                            fontSize: 15,
                             fontStyle: FontStyle.Bold,
-                            foregroundColor: active() || hovered.Value ? RowLabel : Theme.MenuTextBlue
+                            foregroundColor: active() ? SignPalette.Ink : Color.White
                         ),
                     layout: () => Sx.Styles(flexShrink: 1, minWidth: 0),
                     text: () => stage.Label
@@ -1353,8 +1301,14 @@ public static class StageSelectView
                             when: () => stage.Subtitle is { Length: > 0 },
                             then: () => Sx.Text(
                                 style: () => card
-                                    ? Sx.WrappingText(fontSize: 10, foregroundColor: Theme.MenuDim)
-                                    : Sx.TextStyles(fontSize: 11, foregroundColor: Theme.MenuDim),
+                                    ? Sx.WrappingText(
+                                        fontSize: 10,
+                                        foregroundColor: active() ? SignPalette.Ink : Theme.MenuTextBlue
+                                    )
+                                    : Sx.TextStyles(
+                                        fontSize: 12,
+                                        foregroundColor: active() ? SignPalette.Ink : Theme.MenuTextBlue
+                                    ),
                                 layout: () => Sx.Styles(minWidth: 0, flexShrink: 1),
                                 text: () => stage.Subtitle ?? ""
                             )
@@ -1362,7 +1316,7 @@ public static class StageSelectView
                         Sx.Show(
                             when: () => !card && active(),
                             then: () => Sx.Text(
-                                style: () => Sx.TextStyles(fontSize: 16, foregroundColor: Theme.Accent),
+                                style: () => Sx.TextStyles(fontSize: 16, foregroundColor: SignPalette.Ink),
                                 text: () => "›"
                             )
                         )
@@ -1384,9 +1338,7 @@ public static class StageSelectView
                 justifyContent: Justify.SpaceBetween,
                 flexShrink: 0,
                 gapColumn: 12,
-                paddingTop: 14,
-                borderTop: 1,
-                borderColor: DividerColor
+                paddingTop: 6
             ),
             children:
             [

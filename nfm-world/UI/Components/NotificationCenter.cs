@@ -218,7 +218,7 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
                 borderRight: 1,
                 borderBottom: 1,
                 borderLeft: 1,
-                borderColor: Color.Lerp(notice.Accent ?? Theme.MenuBorder, Color.White, notice.Flash.Value)
+                borderColor: Color.Lerp(notice.Accent ?? UiTheme.Current.Border, Color.White, notice.Flash.Value)
             ),
             onmousedown: e => e.StopPropagation(),
             children:
@@ -261,7 +261,9 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
                                     style: () => Sx.WrappingText(
                                         fontSize: 14,
                                         fontStyle: FontStyle.Bold,
-                                        foregroundColor: notice.Flash.Value > 0.45f ? CardFill : notice.Accent ?? Theme.MenuBlue
+                                        foregroundColor: notice.Flash.Value > 0.45f ? CardFill : notice.Accent
+                                                                                                 ?? UiTheme.Current
+                                            .Accent
                                     ),
                                     layout: () => Sx.Styles(width: 100.Percent()),
                                     text: () => notice.Title
@@ -269,7 +271,7 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
                                 Sx.Text(
                                     style: () => Sx.WrappingText(
                                         fontSize: 12,
-                                        foregroundColor: notice.Flash.Value > 0.45f ? CardFill : Theme.MenuTextBlue
+                                        foregroundColor: notice.Flash.Value > 0.45f ? CardFill : UiTheme.Current.Text
                                     ),
                                     layout: () => Sx.Styles(width: 100.Percent()),
                                     text: () => notice.Message
@@ -281,7 +283,7 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
                 Sx.Show(
                     () => notice.Action is not null && !notice.ActionAvailable.Value,
                     () => Sx.Text(
-                        style: () => Sx.WrappingText(fontSize: 11, foregroundColor: Theme.MenuDim),
+                        style: () => Sx.WrappingText(fontSize: 11, foregroundColor: UiTheme.Current.TextMuted),
                         text: () => notice.Action?.UnavailableMessage
                     )
                 ),

@@ -134,6 +134,8 @@ public partial class StageEditorPhase
         return HashCode.Combine(tab?.ActivePieceId ?? -1, tab?.SelectedWallId ?? -1, tab?.SelectedPieceIds.Count ?? 0);
     }
 
+    public override UiTheme UiTheme => UiThemes.Editor;
+
     public override Node? BuildUi() => Sx.View(
         style: () => Sx.Styles(width: 100.Percent(), height: 100.Percent(), flexDirection: FlexDirection.Column),
         onmount: view => view.MouseReleased = _ => CommitHierarchyDrag(),

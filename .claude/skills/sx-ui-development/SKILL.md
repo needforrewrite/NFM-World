@@ -16,7 +16,8 @@ Read the project's `AGENTS.md` UI/Sx sections, then inspect the current APIs bef
 | Element and flow API | `NFMWorld.UI/Sx/Sx.cs` |
 | Mounting and effect ownership | `NFMWorld.UI/Sx/Renderer.cs`, `RenderScope.cs`, `Node.cs` |
 | Frame scheduling | `NFMWorld.UI/Sx/UiScheduler.cs` |
-| Named styles | `NFMWorld.UI/Sx/Styled.cs` |
+| Control states and pressables | `NFMWorld.UI/Sx/Interaction.cs` |
+| Themes and the menu look | `nfm-world/UI/UiTheme.cs`, `nfm-world/UI/UiThemes.World.cs`, `nfm-world/UI/Components/SignUi.cs` |
 | Layout/defaults/rendering | `NFMWorld.UI/Component.cs`, `Styles.cs`, `TextStyles.cs` |
 | Input and keyboard navigation | `NFMWorld.UI/FocusManager.cs`, `KeyboardNavigation.cs`, `Events/Events.cs` |
 | Phase mounting and input forwarding | `nfm-world/UI/UiRenderer.cs`, `nfm-world/Mad/Gameplay/BasePhase.cs`, `GameSparker.cs` |
@@ -41,7 +42,7 @@ Write a short inventory in the task plan, not a new documentation file:
 - For an editor, explicitly separate viewport input from panels, toolbars, dialogs, and overlays.
 - Define measurable acceptance criteria: aligned field edges, popup-to-trigger alignment, minimum control heights, correct selection after switching, no effects after close, no input through overlays.
 
-Use the existing visual language unless asked otherwise: reuse `Theme`, `Controls`, `Button`, card/panel conventions, and Settings-style tabs. Avoid replacing every familiar control with a custom one.
+Use the existing visual language unless asked otherwise: reuse `Controls`, `Button`, `MenuButton`, `MenuTab`, card/panel conventions, and Settings-style tabs. Shared controls look like the `UiTheme` of their subtree, so restyle them with `UiTheme.Provide`, not with literals. Avoid replacing every familiar control with a custom one.
 
 ## 3. Assign state and ownership
 
@@ -93,6 +94,8 @@ Do not copy changing data into a local at construction and expect the local to u
 
 Yoga uses web defaults. Important defaults are row direction, stretch alignment, border-box sizing, and `flexShrink: 1`. `Styles` fields are nullable for merge semantics: unset is not the same as an explicit zero/default. Merge using `Styles.Over` / `TextStyles.Over`, not field-by-field copies.
 
+`null` leaves a property alone; `overlay.Unset(Styles.Property.X)` removes it from the style below. Prefer the shorthands: `padding: (8, 12)`, `border: 1`, `inset: 0`, `gap: 6`.
+
 Set column direction explicitly for vertical panels. Flow helpers insert `Display.Contents` hosts: they contribute no box. Padding, backgrounds, dimensions, and clipping belong on a real surrounding View, not the flow host.
 
 ### Decide which box absorbs pressure
@@ -115,6 +118,7 @@ Wrapped parts/toolbars need non-shrinking header rows, row/column gaps, and a co
 - Anchor popups to the trigger's **measured** bounds, never guessed offsets based on label length.
 - `LayoutBorderPosition`/`LayoutBorderSize` are pixel measurements. Styles are scaled by `G.Scale`; convert pixel coordinates back to style units when placing an absolute popup, and account for the parent's origin.
 - Measure after layout. Check resizing and another UI scale; a correct value at scale 1 may double-scale elsewhere.
+- Nodes that draw themselves override `Paint(in Canvas canvas)`, which is already in style units with text on a baseline. Use `RenderContent` only when you need raw pixels.
 - Editor viewport bounds come from its measured node, not a second copy of panel-width arithmetic. Use those bounds consistently for scissoring, picking, and gizmos.
 
 If Yoga returns absurd dimensions, first compare the affected layout algorithm with upstream rather than compensating in application styles. Existing shrink-residual and percentage-cache regression tests document prior port bugs.
@@ -124,8 +128,8 @@ If Yoga returns absurd dimensions, first compare the affected layout algorithm w
 Use restrained hierarchy: clear panel headings, consistent padding/gaps, subdued secondary hints, prominent primary actions, and visible focus/selection. Avoid styling selected, hovered, and focused states identically when they mean different things.
 
 - Use `Button.Create` and `Controls` where possible. Verify the actual signatures; not every Sx element accepts the same parameters.
-- Current reusable named-style API is `Styled.StyleView(...)` / `Styled.StyleText(...)`, not the stale `Sx.Styled` XML example.
-- Custom hover belongs in a local signal, read by that node's style/text effects. Do not rebuild a row to change its color.
+- A reusable look is a static `Styles`/`TextStyles` or a function returning one, laid under local changes with `Over`.
+- For anything pressable use `Sx.Pressable`, which hands its style and content accessors an `Interaction` (hovered, focused, pressed, selected, disabled). Do not wire hover/focus signals by hand, and do not rebuild a row to change its color.
 - Tabs should have stable identity, a visible active treatment (e.g. Settings underline), readable dirty state, keyboard activation, and a close action that does not activate the tab underneath.
 - Menus need measured anchoring, individual row hover/focus, outside-click dismissal, Escape, action execution, and correct switching between triggers.
 - Give interactive components stable, unique `Name` values for harness targeting. Do not use duplicate display names as identity.

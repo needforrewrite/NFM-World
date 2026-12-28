@@ -383,7 +383,7 @@ public sealed partial class CampaignEditorPhase
         float fieldWidth = 140
     ) => Sx.View(
         style: () => (changed()
-            ? Box(new Color(38, 68, 126, 130), Theme.MenuBlue, 7)
+            ? Box(new Color(38, 68, 126, 130), UiThemes.EditorBlue, 7)
             : Box(new Color(22, 42, 80, 70), new Color(128, 170, 255, 25), 7)).Over(
                 Sx.Styles(
                     width: 380,

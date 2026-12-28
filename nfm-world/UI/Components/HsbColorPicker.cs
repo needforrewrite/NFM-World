@@ -58,18 +58,18 @@ internal sealed class HsbColorPicker : View
                         flexShrink: 0,
                         alignItems: Align.Center,
                         gapColumn: 4,
-                        backgroundColor: focused.Value ? Theme.MenuHighlight : Theme.Transparent
+                        backgroundColor: focused.Value ? UiThemes.EditorHighlight : Theme.Transparent
                     ),
                     children:
                 [
                     Sx.Text(
-                        style: () => Sx.TextStyles(fontSize: 9, foregroundColor: Theme.MenuTextBlue),
+                        style: () => Sx.TextStyles(fontSize: 9, foregroundColor: UiThemes.EditorText),
                         layout: () => Sx.Styles(width: 56, flexShrink: 0),
                         text: () => labels[channel]
                     ),
                     slider,
                     Sx.Text(
-                        style: () => Sx.TextStyles(fontSize: 9, foregroundColor: Theme.MenuDim),
+                        style: () => Sx.TextStyles(fontSize: 9, foregroundColor: UiThemes.EditorDim),
                         layout: () => Sx.Styles(width: 28, flexShrink: 0),
                         text: () => channel == 0 ? $"{Math.Round(_state.Hue.Value * 360)}°"
                             : $"{Math.Round(_state.Channel(channel) * 100)}%"

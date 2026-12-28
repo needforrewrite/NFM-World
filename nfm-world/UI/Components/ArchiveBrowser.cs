@@ -162,11 +162,7 @@ internal sealed class ArchiveBrowser : IDisposable
                         style: () => Sx.Styles(flexShrink: 0)
                     ),
                     Sx.Text(
-                        style: () => Sx.TextStyles(
-                            fontFamily: FontFamily.Adventure,
-                            fontSize: 28,
-                            foregroundColor: Theme.MenuBlue
-                        ),
+                        style: () => UiTheme.Current.DialogTitle.Over(Sx.TextStyles(fontSize: 28)),
                         text: () => _review is null ? "ARCHIVE BROWSER" : "PENDING VERIFICATION"
                     ),
                     Sx.Show(
@@ -270,7 +266,7 @@ internal sealed class ArchiveBrowser : IDisposable
                     Sx.Text(
                         style: () => Sx.TextStyles(
                             fontSize: 12,
-                            foregroundColor: Theme.MenuTextBlue,
+                            foregroundColor: UiTheme.Current.Text,
                             horizontalAlignment: TextHorizontalAlignment.Center
                         ),
                         text: () => $"Page {_page.Value.Page} of {_page.Value.Pages}",
@@ -346,7 +342,7 @@ internal sealed class ArchiveBrowser : IDisposable
                 borderBottom: 1,
                 borderLeft: 1,
                 borderRight: 1,
-                borderColor: _selected.Value?.Asset.Id == entry.Asset.Id ? Theme.MenuBlue : Theme.MenuBorder
+                borderColor: _selected.Value?.Asset.Id == entry.Asset.Id ? UiTheme.Current.Accent : UiTheme.Current.Border
             ),
             onmousedown: _ => _selected.Value = entry,
             children:
@@ -440,7 +436,7 @@ internal sealed class ArchiveBrowser : IDisposable
         style: () => Sx.WrappingText(
             fontSize: title ? 15 : 12,
             fontStyle: title ? FontStyle.Bold : FontStyle.Plain,
-            foregroundColor: title ? Theme.TextPrimary : Theme.MenuDim
+            foregroundColor: title ? Theme.TextPrimary : UiTheme.Current.TextMuted
         ),
         layout: () => Sx.Styles(width: 100.Percent(), flexShrink: 0),
         text: text
@@ -458,7 +454,7 @@ internal sealed class ArchiveBrowser : IDisposable
             borderBottom: 1,
             borderLeft: 1,
             borderRight: 1,
-            borderColor: Theme.MenuBorder,
+            borderColor: UiTheme.Current.Border,
             borderRadius: 4,
             flexShrink: 0
         ),

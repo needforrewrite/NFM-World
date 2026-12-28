@@ -1,7 +1,6 @@
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
-using SignalsDotnet;
 
 namespace NFMWorld.UI.Components;
 
@@ -24,10 +23,6 @@ public enum ButtonSize
 /// <summary>
 /// The base button shared by game views; menu-specific styling lives in MenuButton.
 /// </summary>
-/// <remarks>
-/// Hover is a signal local to each button, so moving the mouse re-styles the hovered
-/// button only - not its parent, and not its siblings.
-/// </remarks>
 public static class Button
 {
     public static View Create(
@@ -44,91 +39,47 @@ public static class Button
         bool consumeGesture = false
     )
     {
-        var hovered = new Signal<bool>(false);
+        var theme = UiTheme.Current;
 
-        var (padTop, padBottom, padLeft, padRight) = size switch
-        {
-            ButtonSize.Lg => (14, 14, 24, 24),
-            ButtonSize.Sm => (4, 4, 10, 10),
-            _ => (8, 8, 20, 20)
-        };
-
-        return Sx.View(
-            name: name,
-            style: () =>
+        return Sx.Pressable(
+            onPress,
+            state =>
             {
-                var isActive = active?.Invoke() ?? false;
-                var hover = hovered.Value && !disabled;
-
-                var (background, border) = variant switch
-                {
-                    ButtonVariant.Primary => (hover ? Theme.AccentSoftStrong : Theme.Surface, Theme.AccentBorder),
-                    ButtonVariant.Danger => (hover ? Theme.DangerSoftStrong : Theme.DangerSoft, Theme.DangerBorder),
-                    ButtonVariant.Warning => (hover ? Theme.WarningSoftStrong : Theme.WarningSoft, Theme.WarningBorder),
-                    _ when isActive => (hover ? Theme.AccentSoftStrong : Theme.AccentSoft, Theme.AccentBorder),
-                    ButtonVariant.Ghost => (hover ? Theme.SurfaceHover : Theme.Transparent, Theme.Transparent),
-                    _ => (hover ? Theme.SurfaceHover : Theme.Surface, Theme.SurfaceBorder)
-                };
-
-                var result = Sx.Styles(
-                    flexDirection: FlexDirection.Row,
-                    alignItems: Align.Center,
-                    justifyContent: Justify.Center,
-                    gapColumn: 6,
-                    gapRow: 6,
-                    paddingTop: padTop,
-                    paddingBottom: padBottom,
-                    paddingLeft: padLeft,
-                    paddingRight: padRight,
-                    backgroundColor: background,
-                    borderTop: 1,
-                    borderBottom: 1,
-                    borderLeft: 1,
-                    borderRight: 1,
-                    borderColor: border,
-                    borderRadius: 6,
-                    width: fullWidth ? 100.Percent() : MeasurementWidthHeight.Undefined
-                );
+                var result = Layout(size).Over(theme.Button(variant, state));
+                if (fullWidth)
+                    result = result.Over(Sx.Styles(width: 100.Percent()));
 
                 // Over only applies what the caller set, so an override that mentions
                 // only, say, MinWidth keeps the variant's padding and border.
-                return style?.Invoke() is { } overrides ? result.Over(overrides) : result;
+                return style is null ? result : result.Over(style());
             },
-            onmousedown: e =>
-            {
-                // Handled here: a modal backdrop behind the button must not also see it.
-                if (consumeGesture)
-                    e.ConsumeGesture();
-                else
-                    e.StopPropagation();
-                if (!disabled)
-                    onPress();
-            },
-            onmouseenter: _ => hovered.Value = true,
-            onmouseleave: _ => hovered.Value = false,
-            children:
-            [
-                Sx.Text(
-                    style: () => TextFor(variant, active?.Invoke() ?? false, disabled, textStyle?.Invoke()),
-                    text: label
-                )
-            ]
+            state => Sx.Text(
+                style: () =>
+                {
+                    var result = theme.ButtonText(variant, state);
+
+                    return textStyle is null ? result : result.Over(textStyle());
+                },
+                text: label
+            ),
+            name,
+            selected: active,
+            disabled: disabled ? static () => true : null,
+            focusable: false,
+            routing: consumeGesture ? PressRouting.Consume : PressRouting.Stop
         );
     }
 
-    private static TextStyles TextFor(ButtonVariant variant, bool active, bool disabled, TextStyles? overrides)
-    {
-        var color = disabled
-            ? Theme.TextFaint
-            : variant switch
-            {
-                ButtonVariant.Warning when active => Theme.Warning,
-                ButtonVariant.Ghost when !active => Theme.TextSecondary,
-                _ => Theme.TextPrimary
-            };
-
-        var result = Sx.TextStyles(fontSize: 13, fontStyle: FontStyle.Bold, foregroundColor: color);
-
-        return overrides is { } over ? result.Over(over) : result;
-    }
+    internal static Styles Layout(ButtonSize size) => Sx.Styles(
+        flexDirection: FlexDirection.Row,
+        alignItems: Align.Center,
+        justifyContent: Justify.Center,
+        gap: 6,
+        padding: size switch
+        {
+            ButtonSize.Lg => (14, 24),
+            ButtonSize.Sm => (4, 10),
+            _ => (8, 20)
+        }
+    );
 }

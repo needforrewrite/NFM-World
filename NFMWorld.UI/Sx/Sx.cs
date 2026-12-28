@@ -16,168 +16,14 @@ namespace NFMWorld.Reactor.Sx;
 ///
 /// Children may be a node, a <c>Func</c> returning one (a reactive slot), or a string.
 /// </remarks>
-public static class Sx
+public static partial class Sx
 {
     // ── Style helpers ──────────────────────────────────────────────────
     //
-    // Object-initialiser terse form, so a style reads like the rest of the tree:
-    //   Sx.View(style: Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 8))
-    // Every parameter is optional; an omitted one stays null, i.e. "not set", so the
-    // result still merges correctly through Styles.Over.
-
-    public static Styles Styles(
-        Visibility? visibility = null,
-        float? opacity = null,
-        Direction? direction = null,
-        FlexDirection? flexDirection = null,
-        Justify? justifyContent = null,
-        Align? alignItems = null,
-        Align? alignSelf = null,
-        Align? alignContent = null,
-        Position? position = null,
-        Wrap? flexWrap = null,
-        Overflow? overflow = null,
-        Display? display = null,
-        BoxSizing? boxSizing = null,
-        float? flex = null,
-        float? flexGrow = null,
-        float? flexShrink = null,
-        MeasurementWidthHeight? minWidth = null,
-        MeasurementWidthHeight? minHeight = null,
-        MeasurementWidthHeight? maxWidth = null,
-        MeasurementWidthHeight? maxHeight = null,
-        float? aspectRatio = null,
-        MeasurementWidthHeight? width = null,
-        MeasurementWidthHeight? height = null,
-        MeasurementMarginPosition? top = null,
-        MeasurementMarginPosition? right = null,
-        MeasurementMarginPosition? bottom = null,
-        MeasurementMarginPosition? left = null,
-        MeasurementGap? gapRow = null,
-        MeasurementGap? gapColumn = null,
-        MeasurementPadding? paddingTop = null,
-        MeasurementPadding? paddingBottom = null,
-        MeasurementPadding? paddingLeft = null,
-        MeasurementPadding? paddingRight = null,
-        MeasurementMarginPosition? marginTop = null,
-        MeasurementMarginPosition? marginBottom = null,
-        MeasurementMarginPosition? marginLeft = null,
-        MeasurementMarginPosition? marginRight = null,
-        Pixels? borderTop = null,
-        Pixels? borderBottom = null,
-        Pixels? borderLeft = null,
-        Pixels? borderRight = null,
-        Color? backgroundColor = null,
-        Color? borderColor = null,
-        CornerRadius? borderRadius = null,
-        bool? pointerEvents = null,
-        int? zIndex = null
-    )
-        => new()
-        {
-            Visibility = visibility,
-            Opacity = opacity,
-            Direction = direction,
-            FlexDirection = flexDirection,
-            JustifyContent = justifyContent,
-            AlignItems = alignItems,
-            AlignSelf = alignSelf,
-            AlignContent = alignContent,
-            Position = position,
-            FlexWrap = flexWrap,
-            Overflow = overflow,
-            Display = display,
-            BoxSizing = boxSizing,
-            Flex = flex,
-            FlexGrow = flexGrow,
-            FlexShrink = flexShrink,
-            MinWidth = minWidth.ToMeasurementWidthHeight(),
-            MinHeight = minHeight.ToMeasurementWidthHeight(),
-            MaxWidth = maxWidth.ToMeasurementWidthHeight(),
-            MaxHeight = maxHeight.ToMeasurementWidthHeight(),
-            AspectRatio = aspectRatio,
-            Width = width.ToMeasurementWidthHeight(),
-            Height = height.ToMeasurementWidthHeight(),
-            Top = top.ToMeasurementMarginPosition(),
-            Right = right.ToMeasurementMarginPosition(),
-            Bottom = bottom.ToMeasurementMarginPosition(),
-            Left = left.ToMeasurementMarginPosition(),
-            GapRow = gapRow.ToMeasurementGap(),
-            GapColumn = gapColumn.ToMeasurementGap(),
-            PaddingTop = paddingTop.ToMeasurementPadding(),
-            PaddingBottom = paddingBottom.ToMeasurementPadding(),
-            PaddingLeft = paddingLeft.ToMeasurementPadding(),
-            PaddingRight = paddingRight.ToMeasurementPadding(),
-            MarginTop = marginTop.ToMeasurementMarginPosition(),
-            MarginBottom = marginBottom.ToMeasurementMarginPosition(),
-            MarginLeft = marginLeft.ToMeasurementMarginPosition(),
-            MarginRight = marginRight.ToMeasurementMarginPosition(),
-            BorderTop = borderTop,
-            BorderBottom = borderBottom,
-            BorderLeft = borderLeft,
-            BorderRight = borderRight,
-            BackgroundColor = backgroundColor,
-            BorderColor = borderColor,
-            BorderRadius = borderRadius,
-            PointerEvents = pointerEvents,
-            ZIndex = zIndex,
-        };
-
-    private static MeasurementWidthHeight ToMeasurementWidthHeight(this MeasurementWidthHeight? v)
-        => v ?? MeasurementWidthHeight.Undefined;
-
-    private static MeasurementWidthHeight ToMeasurementWidthHeight(this float? v)
-        => v ?? MeasurementWidthHeight.Undefined;
-
-    private static MeasurementMarginPosition ToMeasurementMarginPosition(this MeasurementMarginPosition? v)
-        => v ?? MeasurementMarginPosition.Undefined;
-
-    private static MeasurementGap ToMeasurementGap(this MeasurementGap? v)
-        => v ?? MeasurementGap.Undefined;
-
-    private static MeasurementPadding ToMeasurementPadding(this MeasurementPadding? v)
-        => v ?? MeasurementPadding.Undefined;
-
-    private static MeasurementMarginPosition ToMeasurementMarginPosition(this float? v)
-        => v ?? MeasurementMarginPosition.Undefined;
-
-    public static TextStyles TextStyles(
-        Color? foregroundColor = null,
-        Color? strokeColor = null,
-        FontFamily? fontFamily = null,
-        float? fontSize = null,
-        FontStyle? fontStyle = null,
-        BreakType? breakType = null,
-        OverflowBehavior? overflowBehavior = null,
-        TextHorizontalAlignment? horizontalAlignment = null,
-        TextVerticalAlignment? verticalAlignment = null,
-        float? strokeWidth = null
-    )
-        => new()
-        {
-            ForegroundColor = foregroundColor,
-            StrokeColor = strokeColor,
-            StrokeWidth = strokeWidth,
-            FontFamily = fontFamily,
-            FontSize = fontSize,
-            FontStyle = fontStyle,
-            BreakType = breakType,
-            OverflowBehavior = overflowBehavior,
-            HorizontalAlignment = horizontalAlignment,
-            VerticalAlignment = verticalAlignment,
-        };
-
-    public static NFMWorld.Reactor.TextInputStyles TextInputStyles(
-        Color? cursorColor = null,
-        Color? selectionColor = null,
-        Color? placeholderColor = null
-    )
-        => new()
-        {
-            CursorColor = cursorColor,
-            SelectionColor = selectionColor,
-            PlaceholderColor = placeholderColor,
-        };
+    // Sx.Styles, Sx.TextStyles and Sx.TextInputStyles are generated from the style structs, one
+    // optional parameter per field plus the shorthands declared on the struct:
+    //   Sx.View(style: () => Sx.Styles(flexDirection: FlexDirection.Column, gap: 8, padding: (8, 12)))
+    // An omitted parameter stays "not set", so the result still merges through Styles.Over.
 
     /// <summary>
     /// Text style that wraps inside its box. <see cref="BreakType.Word"/> alone does nothing:
@@ -371,7 +217,7 @@ public static class Sx
             branchScope?.Dispose();
             Clear(host);
 
-            var next = new RenderScope();
+            var next = new RenderScope(scope.Context);
             branchScope = next;
 
             var content = Renderer.RunInScope(next, () => condition ? then() : otherwise?.Invoke());
@@ -431,7 +277,7 @@ public static class Sx
                 if (rows.ContainsKey(item))
                     continue;
 
-                var rowScope = new RenderScope();
+                var rowScope = new RenderScope(scope.Context);
                 var node = Materialize(Renderer.RunInScope(rowScope, () => row(item, i)));
                 scope.Adopt(rowScope);
                 rows[item] = (node, rowScope);
@@ -517,7 +363,7 @@ public static class Sx
             currentScope?.Dispose();
             Clear(host);
 
-            var scope = new RenderScope();
+            var scope = new RenderScope(owner.Context);
             currentScope = scope;
             currentKey = nextKey;
             mounted = true;
@@ -623,7 +469,7 @@ public static class Sx
         // whole subtree twice per mount.
         (RenderScope Scope, object? Content) Build()
         {
-            var next = new RenderScope();
+            var next = new RenderScope(scope.Context);
 
             return (next, Renderer.RunInScope(next, slot));
         }

@@ -1,0 +1,10 @@
+{
+  "width": 1280,
+  "height": 720,
+  "scale": 1,
+  "output": "../../.git/sx-race-results-captures",
+  "view": "race-results",
+  "steps": [
+    { "action": "capture", "capture": "race-results" }
+  ]
+}

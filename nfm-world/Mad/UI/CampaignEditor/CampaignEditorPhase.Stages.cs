@@ -85,7 +85,7 @@ public sealed partial class CampaignEditorPhase
                 [
                     Sx.View(
                         style: () => Sx.Styles(flexGrow: 1),
-                        children: Label("#" + (index + 1), 12, Theme.MenuBlue, bold: true)
+                        children: Label("#" + (index + 1), 12, UiThemes.EditorBlue, bold: true)
                     ),
                     Icon("▲", () => MoveCar(index, -1), "Campaign car up " + index),
                     Icon("▼", () => MoveCar(index, 1), "Campaign car down " + index),
@@ -221,7 +221,7 @@ public sealed partial class CampaignEditorPhase
                 [
                     Sx.View(
                         style: () => Sx.Styles(flexGrow: 1),
-                        children: Label("STAGES", 13, Theme.MenuBlue, bold: true)
+                        children: Label("STAGES", 13, UiThemes.EditorBlue, bold: true)
                     ),
                     Icon("▲", () => MoveStage(-1), "Campaign stage up"),
                     Icon("▼", () => MoveStage(1), "Campaign stage down"),
@@ -275,7 +275,7 @@ public sealed partial class CampaignEditorPhase
             "Campaign stage " + index,
             Sx.View(
                 style: () => Sx.Styles(width: 20, flexShrink: 0, justifyContent: Justify.Center),
-                children: Label((index + 1).ToString(CultureInfo.InvariantCulture), 14, Theme.MenuBlue, bold: true)
+                children: Label((index + 1).ToString(CultureInfo.InvariantCulture), 14, UiThemes.EditorBlue, bold: true)
             ),
             Sx.View(
                 style: () => Sx.Styles(

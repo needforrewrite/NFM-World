@@ -75,11 +75,10 @@ public static class LobbyView
 
     private static readonly Color Blue = Theme.MenuBlue;
     private static readonly Color TextBlue = Theme.MenuTextBlue;
-    private static readonly Color PanelColor = Theme.MenuPanel;
     private static readonly Color Border = Theme.MenuBorder;
-    private static readonly Color FieldFill = new(255, 255, 255, 16);
-    private static readonly Color RowIdle = new(22, 42, 80, 110);
-    private static readonly Color RowHover = new(34, 58, 100, 185);
+
+    /// <summary>The padding of the panels, which their title boards reach across.</summary>
+    private static readonly (float, float) PanelPadding = (10, 12);
 
     private static readonly Signal<string> ChatInput = new("");
 
@@ -130,7 +129,7 @@ public static class LobbyView
                 top: 0,
                 right: 0,
                 bottom: 0,
-                backgroundColor: new Color(3, 8, 20, 170),
+                backgroundColor: new Color(10, 18, 48, 130),
                 alignItems: Align.Center,
                 justifyContent: Justify.Center
             ),
@@ -139,22 +138,12 @@ public static class LobbyView
                 Sx.View(
                     name: () => "Lobby window",
                     style: () => Sx.Styles(
-                        width: 96.Percent(),
+                        width: 100.Percent(),
                         maxWidth: 2400,
-                        height: 92.Percent(),
+                        height: 100.Percent(),
                         flexDirection: FlexDirection.Column,
-                        backgroundColor: PanelColor,
-                        borderTop: 1,
-                        borderBottom: 1,
-                        borderLeft: 1,
-                        borderRight: 1,
-                        borderColor: Border,
-                        borderRadius: 12,
-                        paddingTop: 16,
-                        paddingBottom: 14,
-                        paddingLeft: 20,
-                        paddingRight: 20,
-                        gapRow: 12
+                        padding: (16, 22),
+                        gapRow: 14
                     ),
                     children:
                     [
@@ -311,19 +300,10 @@ public static class LobbyView
                     style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexGrow: 1, minWidth: 0),
                     children:
                     [
+                        SignUi.Title(() => "MULTIPLAYER", 58),
                         Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 30,
-                                fontFamily: FontFamily.Adventure,
-                                fontStyle: FontStyle.Bold,
-                                foregroundColor: Blue
-                            ),
-                            text: () => "MULTIPLAYER"
-                        ),
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 12,
-                                foregroundColor: lobby.Connected.Value ? TextBlue : Theme.Danger
+                            style: () => SignUi.Caption(14).Over(
+                                Sx.TextStyles(foregroundColor: lobby.Connected.Value ? null : Theme.Danger)
                             ),
                             text: () => lobby.Status.Value.Length > 0 ? lobby.Status.Value : "Connecting..."
                         ),
@@ -331,7 +311,7 @@ public static class LobbyView
                         Sx.Show(
                             () => lobby.Disconnected.Value,
                             () => Sx.Text(
-                                style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.Danger),
+                                style: () => SignUi.Caption(12).Over(Sx.TextStyles(foregroundColor: Theme.Danger)),
                                 text: () => "Could not reconnect. Press BACK and try again."
                             )
                         )
@@ -384,39 +364,14 @@ public static class LobbyView
                 paddingBottom: 10,
                 paddingLeft: 12,
                 paddingRight: 12,
-                backgroundColor: new Color(22, 42, 80, 90),
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: new Color(128, 170, 255, 70),
-                borderRadius: 8
+                backgroundColor: SignPalette.Panel,
+                border: 2,
+                borderColor: SignPalette.Ink,
+                cutTopRight: 12
             ),
             children:
             [
-                Sx.View(
-                    style: () => Sx.Styles(
-                        flexDirection: FlexDirection.Row,
-                        alignItems: Align.Center,
-                        flexShrink: 0,
-                        gapColumn: 8
-                    ),
-                    children:
-                    [
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 11,
-                                fontStyle: FontStyle.Bold,
-                                foregroundColor: Blue
-                            ),
-                            text: () => "ROOM PLAYERS"
-                        ),
-                        Sx.Text(
-                            style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.MenuDim),
-                            text: () => $"{lobby.Players.Value.Count}"
-                        )
-                    ]
-                ),
+                SignUi.Header(() => $"ROOM PLAYERS {lobby.Players.Value.Count}", bleed: PanelPadding),
                 Sx.View(
                     name: () => "Lobby player list",
                     style: () => Sx.Styles(
@@ -442,16 +397,8 @@ public static class LobbyView
         var hovered = new Signal<bool>(false);
 
         return Sx.View(
-            style: () => Sx.Styles(
-                flexDirection: FlexDirection.Column,
-                flexShrink: 0,
-                paddingTop: 6,
-                paddingBottom: 6,
-                paddingLeft: 8,
-                paddingRight: 8,
-                gapRow: 2,
-                borderRadius: 6,
-                backgroundColor: hovered.Value ? Theme.MenuHighlight : new Color(128, 170, 255, 20)
+            style: () => SignUi.RowBoard(player.IsSelf, hovered.Value).Over(
+                Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0, padding: (6, 12), gapRow: 1)
             ),
             onmousedown: e =>
             {
@@ -476,14 +423,17 @@ public static class LobbyView
                             style: () => Sx.TextStyles(
                                 fontSize: 14,
                                 fontStyle: FontStyle.Bold,
-                                foregroundColor: player.IsSelf ? Blue : TextBlue
+                                foregroundColor: player.IsSelf ? SignPalette.Ink : Theme.TextPrimary
                             ),
                             text: () => player.Name
                         ),
                         Sx.Show(
                             () => player.Role >= NFMWorldLibrary.Multiplayer.UserRole.Moderator,
                             () => Sx.Text(
-                                style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.MenuDim),
+                                style: () => Sx.TextStyles(
+                                    fontSize: 11,
+                                    foregroundColor: player.IsSelf ? SignPalette.Ink : Theme.MenuDim
+                                ),
                                 text: () => player.Role == NFMWorldLibrary.Multiplayer.UserRole.Admin
                                     ? "[ADMIN]"
                                     : "[MOD]"
@@ -508,7 +458,10 @@ public static class LobbyView
                     ]
                 ),
                 Sx.Text(
-                    style: () => Sx.WrappingText(fontSize: 11, foregroundColor: Theme.MenuDim),
+                    style: () => Sx.WrappingText(
+                        fontSize: 12,
+                        foregroundColor: player.IsSelf ? SignPalette.Ink : TextBlue
+                    ),
                     text: () => player.Car
                 )
             ]
@@ -531,52 +484,24 @@ public static class LobbyView
                 paddingBottom: 10,
                 paddingLeft: 12,
                 paddingRight: 12,
-                backgroundColor: new Color(22, 42, 80, 90),
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: new Color(128, 170, 255, 70),
-                borderRadius: 8
+                backgroundColor: SignPalette.Panel,
+                border: 2,
+                borderColor: SignPalette.Ink,
+                cutTopRight: 12
             ),
             children:
             [
-                Sx.View(
-                    style: () => Sx.Styles(
-                        flexDirection: FlexDirection.Row,
-                        alignItems: Align.Center,
-                        flexShrink: 0,
-                        gapColumn: 10
+                SignUi.Header(
+                    () => $"GAMES {lobby.Sessions.Value.Count}",
+                    ActionButton(
+                        "CREATE GAME",
+                        actions.OpenCreate,
+                        primary: true,
+                        small: true,
+                        disabled: () => !lobby.Connected.Value,
+                        name: () => "Lobby create game"
                     ),
-                    children:
-                    [
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 11,
-                                fontStyle: FontStyle.Bold,
-                                foregroundColor: Blue
-                            ),
-                            text: () => "GAMES"
-                        ),
-                        Sx.Text(
-                            style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.MenuDim),
-                            text: () => lobby.Sessions.Value.Count switch
-                            {
-                                0 => "",
-                                1 => "1 game",
-                                var count => $"{count} games"
-                            }
-                        ),
-                        Sx.View(style: () => Sx.Styles(flexGrow: 1)),
-                        ActionButton(
-                            "CREATE GAME",
-                            actions.OpenCreate,
-                            primary: true,
-                            small: true,
-                            disabled: () => !lobby.Connected.Value,
-                            name: () => "Lobby create game"
-                        )
-                    ]
+                    PanelPadding
                 ),
                 GameColumns(),
                 Sx.View(
@@ -630,16 +555,16 @@ public static class LobbyView
             ),
             children:
             [
-                ColumnLabel("STAGE", flexGrow: 1),
-                ColumnLabel("PLAYERS", width: 76),
-                ColumnLabel("STATUS", width: 96),
-                Sx.View(style: () => Sx.Styles(width: 62))
+                ColumnLabel("Stage", flexGrow: 1),
+                ColumnLabel("Players", width: 110),
+                ColumnLabel("Status", width: 110),
+                Sx.View(style: () => Sx.Styles(width: 78))
             ]
         );
 
     private static Node ColumnLabel(string label, float? width = null, float? flexGrow = null)
         => Sx.Text(
-            style: () => Sx.TextStyles(fontSize: 10, foregroundColor: Theme.MenuDim),
+            style: () => Sx.TextStyles(fontSize: 13, foregroundColor: TextBlue),
             layout: () => Sx.Styles(width: width, flexGrow: flexGrow, flexShrink: width is null ? null : 0f),
             text: () => label
         );
@@ -653,19 +578,8 @@ public static class LobbyView
         // the style accessor: selection changes without the record changing.
         return Sx.View(
             name: () => $"Lobby game {session.Id}",
-            style: () => Sx.Styles(
-                flexDirection: FlexDirection.Row,
-                alignItems: Align.Center,
-                flexShrink: 0,
-                gapColumn: 10,
-                paddingTop: 8,
-                paddingBottom: 8,
-                paddingLeft: 10,
-                paddingRight: 10,
-                borderRadius: 6,
-                backgroundColor: lobby.SelectedSessionId.Value == session.Id
-                    ? Theme.MenuHighlight
-                    : hovered.Value ? RowHover : RowIdle
+            style: () => SignUi.RowBoard(false, hovered.Value || lobby.SelectedSessionId.Value == session.Id).Over(
+                Sx.Styles(alignItems: Align.Center, flexShrink: 0, gapColumn: 10, padding: (8, 14))
             ),
             onmousedown: e =>
             {
@@ -688,15 +602,15 @@ public static class LobbyView
                     [
                         Sx.Text(
                             style: () => Sx.WrappingText(
-                                fontSize: 14,
+                                fontSize: 16,
                                 fontStyle: FontStyle.Bold,
-                                foregroundColor: TextBlue
+                                foregroundColor: Theme.TextPrimary
                             ),
                             layout: () => Sx.Styles(width: 100.Percent()),
                             text: () => session.StageName
                         ),
                         Sx.Text(
-                            style: () => Sx.WrappingText(fontSize: 11, foregroundColor: Theme.MenuDim),
+                            style: () => Sx.WrappingText(fontSize: 12, foregroundColor: TextBlue),
                             layout: () => Sx.Styles(width: 100.Percent()),
                             text: () => session.IsMember
                                 ? $"{session.GamemodeLabel} · {session.CreatorName} · your game"
@@ -704,14 +618,13 @@ public static class LobbyView
                         )
                     ]
                 ),
-                Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 12, foregroundColor: TextBlue),
-                    layout: () => Sx.Styles(width: 76, flexShrink: 0),
-                    text: () => $"{session.PlayerCount}/{session.MaxPlayers}"
+                Sx.View(
+                    style: () => Sx.Styles(width: 110, flexShrink: 0),
+                    children: SignUi.Places(session.PlayerCount, session.MaxPlayers)
                 ),
                 Sx.View(
                     style: () => Sx.Styles(
-                        width: 96,
+                        width: 110,
                         flexShrink: 0,
                         flexDirection: FlexDirection.Column,
                         alignItems: Align.FlexStart
@@ -719,11 +632,7 @@ public static class LobbyView
                     children:
                     [
                         Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 11,
-                                fontStyle: FontStyle.Bold,
-                                foregroundColor: StateColor(session.State)
-                            ),
+                            style: () => Signs.Label(18, StateColor(session.State), 1.5f),
                             text: () => StateLabel(session.State)
                         ),
                         Sx.Show(
@@ -731,7 +640,7 @@ public static class LobbyView
                             () => Sx.View(
                                 name: () => $"Lobby game {session.Id} countdown",
                                 children: Sx.Text(
-                                    style: () => Sx.TextStyles(fontSize: 10, foregroundColor: Theme.MenuDim),
+                                    style: () => Sx.TextStyles(fontSize: 12, foregroundColor: TextBlue),
                                     text: () => CountdownShort(session)
                                 )
                             )
@@ -739,7 +648,7 @@ public static class LobbyView
                     ]
                 ),
                 Sx.View(
-                    style: () => Sx.Styles(width: 62, flexShrink: 0, alignItems: Align.FlexEnd),
+                    style: () => Sx.Styles(width: 78, flexShrink: 0, justifyContent: Justify.FlexEnd),
                     children: ActionButton(
                         () => "VIEW",
                         () => actions.OpenSession(session.Id),
@@ -756,7 +665,7 @@ public static class LobbyView
         SessionState.Started => Theme.Success,
         SessionState.WaitingToLoad => Theme.Warning,
         SessionState.Finished => Theme.MenuDim,
-        _ => Theme.MenuDim
+        _ => Theme.TextPrimary
     };
 
     private static string StateLabel(SessionState state) => state switch
@@ -803,17 +712,12 @@ public static class LobbyView
                             children:
                             [
                                 Sx.Text(
-                                    style: () => Sx.WrappingText(
-                                        fontSize: 22,
-                                        fontFamily: FontFamily.Adventure,
-                                        fontStyle: FontStyle.Bold,
-                                        foregroundColor: Blue
-                                    ),
+                                    style: () => Sx.WrappingText().Over(Signs.Label(30, outline: 2)),
                                     layout: () => Sx.Styles(width: 100.Percent()),
                                     text: () => Session()?.StageName ?? "GAME"
                                 ),
                                 Sx.Text(
-                                    style: () => Sx.WrappingText(fontSize: 11, foregroundColor: Theme.MenuDim),
+                                    style: () => Sx.WrappingText().Over(SignUi.Caption(12)),
                                     layout: () => Sx.Styles(width: 100.Percent()),
                                     text: () => Session() is { } session
                                         ? $"{session.GamemodeLabel} · hosted by {session.CreatorName} · {StateLabel(session.State)}"
@@ -975,40 +879,18 @@ public static class LobbyView
                 paddingBottom: 10,
                 paddingLeft: 12,
                 paddingRight: 12,
-                backgroundColor: new Color(22, 42, 80, 90),
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: new Color(128, 170, 255, 70),
-                borderRadius: 8
+                backgroundColor: SignPalette.Panel,
+                border: 2,
+                borderColor: SignPalette.Ink,
+                cutTopRight: 12
             ),
             children:
             [
-                Sx.View(
-                    style: () => Sx.Styles(
-                        flexDirection: FlexDirection.Row,
-                        alignItems: Align.Center,
-                        flexShrink: 0,
-                        gapColumn: 8
-                    ),
-                    children:
-                    [
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 11,
-                                fontStyle: FontStyle.Bold,
-                                foregroundColor: Blue
-                            ),
-                            text: () => session()?.State == SessionState.Finished ? "PARTICIPANTS" : "PLAYERS"
-                        ),
-                        Sx.Text(
-                            style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.MenuDim),
-                            text: () => session() is { } s
-                                ? s.State == SessionState.Finished ? s.Slots.Count.ToString() : $"{s.PlayerCount}/{s.MaxPlayers}"
-                                : ""
-                        )
-                    ]
+                SignUi.Header(
+                    () => session() is not { } s ? "PLAYERS"
+                        : s.State == SessionState.Finished ? $"PARTICIPANTS {s.Slots.Count}"
+                        : $"PLAYERS {s.PlayerCount}/{s.MaxPlayers}",
+                    bleed: PanelPadding
                 ),
                 Sx.Show(
                     () => session() is { Teams: > 0, IsMember: true, State: SessionState.NotStarted },
@@ -1052,20 +934,14 @@ public static class LobbyView
     {
         return Sx.View(
             name: () => $"Lobby match slot {slot.Slot + 1}",
-            style: () => Sx.Styles(
-                flexDirection: FlexDirection.Row,
-                alignItems: Align.Center,
-                flexShrink: 0,
-                gapColumn: 10,
-                paddingTop: 8,
-                paddingBottom: 8,
-                paddingLeft: 10,
-                paddingRight: 10,
-                borderRadius: 6,
-                backgroundColor: slot.IsEmpty
-                    ? new Color(128, 170, 255, 10)
-                    : slot.IsSelf ? Theme.MenuHighlight : new Color(128, 170, 255, 24),
-                opacity: slot.IsEmpty ? 0.65f : 1f
+            style: () => SignUi.RowBoard(slot.IsSelf, false).Over(
+                Sx.Styles(
+                    alignItems: Align.Center,
+                    flexShrink: 0,
+                    gapColumn: 10,
+                    padding: (6, 12),
+                    opacity: slot.IsEmpty ? 0.65f : 1f
+                )
             ),
             onmousedown: e =>
             {
@@ -1081,8 +957,8 @@ public static class LobbyView
             children:
             [
                 Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.MenuDim),
-                    layout: () => Sx.Styles(width: 18),
+                    style: () => Signs.Label(18, slot.IsSelf ? SignPalette.Ink : SignPalette.LogoLight),
+                    layout: () => Sx.Styles(width: 18, flexShrink: 0),
                     text: () => (slot.Slot + 1).ToString()
                 ),
                 Sx.View(
@@ -1093,12 +969,16 @@ public static class LobbyView
                             style: () => Sx.TextStyles(
                                 fontSize: 14,
                                 fontStyle: FontStyle.Bold,
-                                foregroundColor: slot.IsEmpty ? Theme.MenuDim : slot.IsSelf ? Blue : TextBlue
+                                foregroundColor: slot.IsEmpty ? Theme.MenuDim
+                                    : slot.IsSelf ? SignPalette.Ink : Theme.TextPrimary
                             ),
                             text: () => slot.Name
                         ),
                         Sx.Text(
-                            style: () => Sx.WrappingText(fontSize: 11, foregroundColor: Theme.MenuDim),
+                            style: () => Sx.WrappingText(
+                                fontSize: 12,
+                                foregroundColor: slot.IsSelf ? SignPalette.Ink : TextBlue
+                            ),
                             text: () => slot.Car
                         )
                     ]
@@ -1107,14 +987,16 @@ public static class LobbyView
                 Sx.Show(
                     () => slot.IsBot,
                     () => Sx.Text(
-                        style: () => Sx.TextStyles(fontSize: 10, foregroundColor: Theme.Warning),
+                        style: () => Signs.Label(15, Theme.Warning, 1.5f),
                         text: () => "BOT"
                     )
                 ),
                 Sx.Show(
                     () => !slot.IsEmpty && !slot.IsBot && session()?.State == SessionState.NotStarted,
                     () => Sx.Text(
-                        style: () => Sx.TextStyles(fontSize: 10, foregroundColor: slot.IsReady ? Theme.Success : Theme.MenuDim),
+                        style: () => slot.IsSelf
+                            ? Signs.Label(15, SignPalette.Ink)
+                            : Signs.Label(15, slot.IsReady ? Theme.Success : Theme.MenuDim, 1.5f),
                         layout: () => Sx.Styles(flexShrink: 0),
                         text: () => slot.IsReady ? "READY" : "NOT READY"
                     )
@@ -1184,12 +1066,9 @@ public static class LobbyView
                 paddingBottom: 7,
                 justifyContent: Justify.Center,
                 backgroundColor: TeamColor(team, Self()?.Team == team ? (byte)150 : (byte)40),
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
+                border: 2,
                 borderColor: TeamColor(team),
-                borderRadius: 6
+                cutTopRight: 8
             ),
             onmousedown: _ =>
             {
@@ -1218,12 +1097,8 @@ public static class LobbyView
                 paddingLeft: 6,
                 paddingRight: 6,
                 backgroundColor: TeamColor(slot.Team, 70),
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: TeamColor(slot.Team),
-                borderRadius: 4
+                border: 1,
+                borderColor: TeamColor(slot.Team)
             ),
             onmousedown: e =>
             {
@@ -1286,47 +1161,21 @@ public static class LobbyView
                 height: 0,
                 minHeight: 0,
                 gapRow: 8,
-                paddingTop: 12,
-                paddingBottom: 12,
-                paddingLeft: 14,
-                paddingRight: 14,
-                backgroundColor: new Color(22, 42, 80, 120),
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: new Color(128, 170, 255, 110),
-                borderRadius: 8
+                padding: (10, 12),
+                backgroundColor: SignPalette.Panel,
+                border: 2,
+                borderColor: SignPalette.Ink,
+                cutTopRight: 12
             ),
             children:
             [
-                Sx.View(
-                    style: () => Sx.Styles(
-                        flexDirection: FlexDirection.Row,
-                        alignItems: Align.Center,
-                        flexShrink: 0,
-                        gapColumn: 8
+                SignUi.Header(
+                    () => "STATUS",
+                    Sx.Text(
+                        style: () => Signs.Label(18, StatusHeadingColor(session()?.State), 1.5f),
+                        text: () => session() is { } current ? StateLabel(current.State) : "—"
                     ),
-                    children:
-                    [
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 11,
-                                fontStyle: FontStyle.Bold,
-                                foregroundColor: Blue
-                            ),
-                            text: () => "STATUS"
-                        ),
-                        Sx.View(style: () => Sx.Styles(flexGrow: 1)),
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 11,
-                                fontStyle: FontStyle.Bold,
-                                foregroundColor: StatusHeadingColor(session()?.State)
-                            ),
-                            text: () => session() is { } current ? StateLabel(current.State) : "—"
-                        )
-                    ]
+                    PanelPadding
                 ),
                 Sx.Show(
                     () => session() is { State: SessionState.Started, LiveStandings.Count: > 0 },
@@ -1366,7 +1215,7 @@ public static class LobbyView
         SessionState.Started => Theme.Success,
         SessionState.Finished => Blue,
         SessionState.WaitingToLoad => Theme.Warning,
-        _ => Theme.MenuDim
+        _ => Theme.TextPrimary
     };
 
     private static string StatusDetail(UiState.LobbySession? session)
@@ -1460,8 +1309,7 @@ public static class LobbyView
                 flexShrink: 0,
                 paddingTop: 4,
                 paddingBottom: 4,
-                borderRadius: 4,
-                backgroundColor: new Color(128, 170, 255, 14)
+                backgroundColor: SignPalette.Row
             ),
             children:
             [
@@ -1551,34 +1399,20 @@ public static class LobbyView
     private static Node StandingMeter(byte? percent, string name, bool damage = false)
     {
         var fraction = Math.Min((percent ?? 0) / 100f, 1f);
-        var fill = damage ? RaceMeterColors.Damage(fraction) : RaceMeterColors.Power(fraction);
-        var track = new StandingMeterTrack(fraction, fill)
-        {
-            Name = name + " track",
-            Styles = Sx.Styles(
-                width: 100.Percent(),
-                height: 14,
-                alignItems: Align.Center,
-                justifyContent: Justify.Center,
-                backgroundColor: new Color(8, 17, 36, 190),
-                borderRadius: 3,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: Border
-            )
-        };
+        var track = SignUi.Meter(() => fraction, 18, damage);
+        track.Name = name + " track";
         track.AddChild(
-            Sx.Text(
-                style: () => Sx.TextStyles(
-                    fontSize: 9,
-                    fontStyle: FontStyle.Bold,
-                    foregroundColor: Color.White,
-                    strokeColor: Color.Black,
-                    strokeWidth: 1
+            Sx.View(
+                style: () => Sx.Styles(
+                    position: Position.Absolute,
+                    inset: 0,
+                    alignItems: Align.Center,
+                    justifyContent: Justify.Center
                 ),
-                text: () => percent is { } value ? $"{value}%" : "—"
+                children: Sx.Text(
+                    style: () => SignUi.Caption(11),
+                    text: () => percent is { } value ? $"{value}%" : "—"
+                )
             )
         );
 
@@ -1587,25 +1421,6 @@ public static class LobbyView
             style: () => Sx.Styles(width: 20.Percent(), minWidth: 0, paddingLeft: 3, paddingRight: 3),
             children: track
         );
-    }
-
-    private sealed class StandingMeterTrack(float fraction, Color fill) : View
-    {
-        protected override void RenderContent(Vector2 position, Vector2 size)
-        {
-            var left = (int)MathF.Ceiling(position.X);
-            var top = (int)MathF.Ceiling(position.Y);
-            var width = (int)MathF.Floor(position.X + size.X * fraction) - left;
-            var height = (int)MathF.Floor(position.Y + size.Y) - top;
-
-            if (width <= 0 || height <= 0)
-                return;
-
-            G.SaveState();
-            G.SetColor(fill);
-            G.FillRect(left, top, width, height);
-            G.RestoreState();
-        }
     }
 
     private static Node StageCard(Func<UiState.LobbySession?> session, Action<uint> previewStage, Action showRules)
@@ -1623,25 +1438,14 @@ public static class LobbyView
                 paddingBottom: 8,
                 paddingLeft: 12,
                 paddingRight: 12,
-                backgroundColor: new Color(22, 42, 80, 90),
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: new Color(128, 170, 255, 70),
-                borderRadius: 8
+                backgroundColor: SignPalette.Panel,
+                border: 2,
+                borderColor: SignPalette.Ink,
+                cutTopRight: 12
             ),
             children:
             [
-                Sx.Text(
-                    style: () => Sx.TextStyles(
-                        fontSize: 11,
-                        fontStyle: FontStyle.Bold,
-                        foregroundColor: Blue
-                    ),
-                    layout: () => Sx.Styles(width: 52, flexShrink: 0),
-                    text: () => "STAGE"
-                ),
+                SignUi.Heading(() => "STAGE", 20),
                 Sx.View(
                     style: () => Sx.Styles(
                         position: Position.Relative,
@@ -1691,13 +1495,9 @@ public static class LobbyView
                                     paddingBottom: 6,
                                     paddingLeft: 6,
                                     paddingRight: 6,
-                                    backgroundColor: new Color(10, 20, 40, 250),
-                                    borderTop: 1,
-                                    borderBottom: 1,
-                                    borderLeft: 1,
-                                    borderRight: 1,
-                                    borderColor: Border,
-                                    borderRadius: 7
+                                    backgroundColor: SignPalette.Field,
+                                    border: 2,
+                                    borderColor: Border
                                 ),
                                 onmousedown: e => e.StopPropagation(),
                                 children:
@@ -1736,11 +1536,7 @@ public static class LobbyView
             onPress,
             size: ButtonSize.Sm,
             fullWidth: true,
-            style: () => Sx.Styles(
-                justifyContent: Justify.FlexStart,
-                borderColor: new Color(128, 170, 255, 80)
-            ),
-            textStyle: () => Sx.TextStyles(fontSize: 11, foregroundColor: TextBlue),
+            style: () => Sx.Styles(justifyContent: Justify.FlexStart),
             name: name
         );
 
@@ -1786,7 +1582,7 @@ public static class LobbyView
                 right: 0,
                 bottom: 0,
                 zIndex: 2000,
-                backgroundColor: new Color(3, 8, 20, 210),
+                backgroundColor: new Color(8, 16, 44, 190),
                 alignItems: Align.Center,
                 justifyContent: Justify.Center
             ),
@@ -1808,13 +1604,10 @@ public static class LobbyView
                         paddingLeft: 18,
                         paddingRight: stagePreview ? 18 : 28,
                         overflow: stagePreview ? Overflow.Hidden : Overflow.Scroll,
-                        backgroundColor: PanelColor,
-                        borderTop: 1,
-                        borderBottom: 1,
-                        borderLeft: 1,
-                        borderRight: 1,
+                        backgroundColor: SignPalette.Panel,
+                        border: 3,
                         borderColor: Border,
-                        borderRadius: 10
+                        cutTopRight: 16
                     ),
                     onmousedown: e => e.StopPropagation(),
                     onmount: view => view.ClipOnlyWhenScrollable = allowDropdownOverflow,
@@ -1830,12 +1623,7 @@ public static class LobbyView
                             children:
                             [
                                 Sx.Text(
-                                    style: () => Sx.WrappingText(
-                                        fontSize: 20,
-                                        fontFamily: FontFamily.Adventure,
-                                        fontStyle: FontStyle.Bold,
-                                        foregroundColor: Blue
-                                    ),
+                                    style: () => Sx.WrappingText().Over(Signs.Title(28)),
                                     layout: () => Sx.Styles(flexGrow: 1, minWidth: 0),
                                     text: title
                                 ),
@@ -2005,17 +1793,9 @@ public static class LobbyView
                             style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexGrow: 1, minWidth: 0),
                             children:
                             [
+                                Sx.Text(style: () => Signs.Label(30, outline: 2), text: () => "CREATE GAME"),
                                 Sx.Text(
-                                    style: () => Sx.TextStyles(
-                                        fontSize: 24,
-                                        fontFamily: FontFamily.Adventure,
-                                        fontStyle: FontStyle.Bold,
-                                        foregroundColor: Blue
-                                    ),
-                                    text: () => "CREATE GAME"
-                                ),
-                                Sx.Text(
-                                    style: () => Sx.WrappingText(fontSize: 11, foregroundColor: Theme.MenuDim),
+                                    style: () => Sx.WrappingText().Over(SignUi.Caption(12)),
                                     layout: () => Sx.Styles(width: 100.Percent()),
                                     text: () => "Pick a stage and rules. Shipped stages and public archive stages work online."
                                 )
@@ -2059,40 +1839,25 @@ public static class LobbyView
                                 paddingBottom: 10,
                                 paddingLeft: 12,
                                 paddingRight: 12,
-                                backgroundColor: new Color(22, 42, 80, 90),
-                                borderTop: 1,
-                                borderBottom: 1,
-                                borderLeft: 1,
-                                borderRight: 1,
-                                borderColor: new Color(128, 170, 255, 70),
-                                borderRadius: 8
+                                backgroundColor: SignPalette.Panel,
+                                border: 2,
+                                borderColor: SignPalette.Ink,
+                                cutTopRight: 12
                             ),
                             children:
                             [
-                                Sx.View(
-                                    style: () => Sx.Styles(
-                                        flexDirection: FlexDirection.Row,
-                                        alignItems: Align.Center,
-                                        flexShrink: 0,
-                                        gapColumn: 8
-                                    ),
-                                    children:
-                                    [
-                                        Sx.Text(
-                                            style: () => Sx.TextStyles(
-                                                fontSize: 11,
-                                                fontStyle: FontStyle.Bold,
-                                                foregroundColor: Blue
-                                            ),
-                                            text: () => "STAGE"
+                                SignUi.Header(
+                                    () => "STAGE",
+                                    Sx.Text(
+                                        style: () => Sx.WrappingText(
+                                            fontSize: 13,
+                                            fontStyle: FontStyle.Bold,
+                                            foregroundColor: Theme.TextPrimary
                                         ),
-                                        Sx.View(style: () => Sx.Styles(flexGrow: 1)),
-                                        Sx.Text(
-                                            style: () => Sx.WrappingText(fontSize: 11, foregroundColor: TextBlue),
-                                            layout: () => Sx.Styles(maxWidth: 70.Percent()),
-                                            text: () => SelectedStageLabel()
-                                        )
-                                    ]
+                                        layout: () => Sx.Styles(maxWidth: 70.Percent()),
+                                        text: () => SelectedStageLabel()
+                                    ),
+                                    PanelPadding
                                 ),
                                 StageSelectView.Compact(
                                     lobby.CreateStages,
@@ -2132,13 +1897,10 @@ public static class LobbyView
                                 paddingRight: 28,
                                 overflow: Overflow.Scroll,
                                 gapRow: 10,
-                                backgroundColor: new Color(22, 42, 80, 90),
-                                borderTop: 1,
-                                borderBottom: 1,
-                                borderLeft: 1,
-                                borderRight: 1,
-                                borderColor: new Color(128, 170, 255, 70),
-                                borderRadius: 8
+                                backgroundColor: SignPalette.Panel,
+                                border: 2,
+                                borderColor: SignPalette.Ink,
+                                cutTopRight: 12
                             ),
                             children:
                             [
@@ -2211,14 +1973,12 @@ public static class LobbyView
                                         flexDirection: FlexDirection.Column,
                                         flexShrink: 0,
                                         gapRow: 3,
-                                        paddingTop: 8,
-                                        borderTop: 1,
-                                        borderColor: new Color(128, 170, 255, 40)
+                                        paddingTop: 8
                                     ),
                                     children:
                                     [
                                         Sx.Text(
-                                            style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.MenuDim),
+                                            style: () => Signs.Label(18, SignPalette.LogoLight, 1.5f),
                                             text: () => "SUMMARY"
                                         ),
                                         Sx.Text(
@@ -2284,7 +2044,7 @@ public static class LobbyView
 
     private static Node FieldLabel(string label)
         => Sx.Text(
-            style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.MenuDim),
+            style: () => Signs.Label(18, SignPalette.LogoLight, 1.5f),
             layout: () => Sx.Styles(flexShrink: 0),
             text: () => label
         );
@@ -2470,13 +2230,9 @@ public static class LobbyView
                 paddingBottom: 6,
                 paddingLeft: 10,
                 paddingRight: 10,
-                backgroundColor: Theme.Surface,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: invalid.Value ? Theme.Danger : Border,
-                borderRadius: 6
+                backgroundColor: SignPalette.Field,
+                border: 2,
+                borderColor: invalid.Value ? Theme.Danger : SignPalette.Board
             )
         );
         input.Name = name;
@@ -2560,25 +2316,15 @@ public static class LobbyView
                         paddingBottom: 10,
                         paddingLeft: 12,
                         paddingRight: 12,
-                        backgroundColor: new Color(22, 42, 80, 90),
-                        borderTop: 1,
-                        borderBottom: 1,
-                        borderLeft: 1,
-                        borderRight: 1,
-                        borderColor: new Color(128, 170, 255, 70),
-                        borderRadius: 8
+                        gapRow: 8,
+                        backgroundColor: SignPalette.Panel,
+                        border: 2,
+                        borderColor: SignPalette.Ink,
+                        cutTopRight: 12
                     ),
                     children:
                     [
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 11,
-                                fontStyle: FontStyle.Bold,
-                                foregroundColor: Blue
-                            ),
-                            layout: () => Sx.Styles(flexShrink: 0),
-                            text: () => title
-                        ),
+                        SignUi.Header(() => title, bleed: PanelPadding),
                         new PanelList(() => Lines().LastOrDefault()?.Id ?? 0)
                         {
                             Name = name + " list",
@@ -2611,13 +2357,9 @@ public static class LobbyView
                                 paddingBottom: 6,
                                 paddingLeft: 8,
                                 paddingRight: 8,
-                                backgroundColor: FieldFill,
-                                borderTop: 1,
-                                borderBottom: 1,
-                                borderLeft: 1,
-                                borderRight: 1,
-                                borderColor: Border,
-                                borderRadius: 6
+                                backgroundColor: SignPalette.Field,
+                                border: 2,
+                                borderColor: SignPalette.Board
                             ),
                             text: () => ChatInput.Value,
                             onchange: value => ChatInput.Value = value,
@@ -2679,7 +2421,7 @@ public static class LobbyView
                     // wrapped onto two lines and painted centred against the message,
                     // instead of sitting on its first line.
                     () => Sx.WrappingText(
-                        fontSize: 12,
+                        fontSize: 14,
                         fontStyle: FontStyle.Bold,
                         foregroundColor: line.IsSystem ? Theme.MenuDim : line.Color
                     )
@@ -2695,8 +2437,8 @@ public static class LobbyView
                 EmojiText.Build(
                     line.Message,
                     () => Sx.WrappingText(
-                        fontSize: 12,
-                        foregroundColor: line.IsSystem ? Theme.MenuDim : TextBlue
+                        fontSize: 14,
+                        foregroundColor: line.IsSystem ? Theme.MenuDim : Theme.TextPrimary
                     ),
                     () => Sx.Styles(flexGrow: 1, flexShrink: 1, minWidth: 0)
                 )
@@ -2789,15 +2531,8 @@ public static class LobbyView
             size: small ? ButtonSize.Sm : ButtonSize.Md,
             // Evaluated per style pass, so it follows the connection state. The press guard in
             // the handler is what actually stops the action.
-            style: () => Sx.Styles(
-                opacity: disabled?.Invoke() == true ? 0.4f : 1f,
-                borderColor: primary ? Theme.AccentBorder : new Color(128, 170, 255, 170)
-            ),
-            textStyle: () => Sx.TextStyles(
-                fontSize: small ? 11 : 13,
-                fontStyle: FontStyle.Bold,
-                foregroundColor: Blue
-            ),
+            style: () => Sx.Styles(opacity: disabled?.Invoke() == true ? 0.4f : 1f),
+            textStyle: () => Sx.TextStyles(fontSize: small ? 16 : 20),
             name: name
         );
     }

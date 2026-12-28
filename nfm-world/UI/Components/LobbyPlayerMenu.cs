@@ -83,10 +83,9 @@ internal static class LobbyPlayerMenu
                     top: position.Y,
                     width: 170,
                     flexDirection: FlexDirection.Column,
-                    paddingTop: 4,
-                    paddingBottom: 4,
-                    backgroundColor: Theme.MenuPanel,
-                    borderRadius: 6
+                    border: 2,
+                    borderColor: SignPalette.Ink,
+                    backgroundColor: SignPalette.Field
                 ),
                 onmousedown: e => e.StopPropagation(),
                 children: items
@@ -104,13 +103,7 @@ internal static class LobbyPlayerMenu
                 flexShrink: 0,
                 alignItems: Align.Center,
                 justifyContent: Justify.Center,
-                backgroundColor: hovered.Value ? Theme.MenuHighlight : Theme.Surface,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: hovered.Value ? Theme.MenuBlue : Theme.MenuBorder,
-                borderRadius: 4
+                backgroundColor: hovered.Value ? SignPalette.Board : Theme.Transparent
             ),
             onmouseenter: _ => hovered.Value = true,
             onmouseleave: _ => hovered.Value = false,
@@ -122,7 +115,7 @@ internal static class LobbyPlayerMenu
             },
             children: [Sx.Text(
                 style: () => Sx.TextStyles(
-                    fontSize: 11,
+                    fontSize: 13,
                     fontStyle: FontStyle.Bold,
                     foregroundColor: hovered.Value ? new Color(255, 255, 255) : Theme.MenuBlue
                 ),

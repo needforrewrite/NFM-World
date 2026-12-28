@@ -46,7 +46,7 @@ public static class CommunityCampaignsView
             paddingBottom: 20,
             alignItems: Align.Center,
             justifyContent: Justify.Center,
-            backgroundColor: new Color(3, 8, 20)
+            backgroundColor: SignPalette.Field
         ),
         children: Sx.View(
             style: () => Sx.Styles(
@@ -61,11 +61,8 @@ public static class CommunityCampaignsView
                 paddingBottom: 20,
                 paddingLeft: 20,
                 paddingRight: 20,
-                borderRadius: 10,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
+                border: 3,
+                cutTopRight: 16,
                 borderColor: Theme.MenuBorder,
                 backgroundColor: Theme.MenuPanel
             ),
@@ -75,20 +72,12 @@ public static class CommunityCampaignsView
                     style: () => Sx.Styles(alignItems: Align.Center, justifyContent: Justify.SpaceBetween, flexShrink: 0),
                     children:
                     [
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 32,
-                                fontStyle: FontStyle.Bold,
-                                fontFamily: FontFamily.Adventure,
-                                foregroundColor: Theme.MenuBlue
-                            ),
-                            text: () => "COMMUNITY CAMPAIGNS"
-                        ),
+                        SignUi.Title(() => "COMMUNITY CAMPAIGNS", 44),
                         MenuButton.Create(() => "BACK", actions.Back, size: ButtonSize.Sm, name: () => "Community back")
                     ]
                 ),
                 Sx.View(
-                    style: () => Sx.Styles(flexShrink: 0),
+                    style: () => Sx.Styles(flexShrink: 0, gapColumn: 6),
                     children:
                     [
                         Tab(state, actions, CommunityTab.Local, "LOCAL"),
@@ -106,8 +95,9 @@ public static class CommunityCampaignsView
                             paddingBottom: 7,
                             paddingLeft: 12,
                             paddingRight: 12,
-                            backgroundColor: Theme.MenuFill,
-                            borderRadius: 4
+                            backgroundColor: SignPalette.Field,
+                            border: 2,
+                            borderColor: SignPalette.Board
                         ),
                         text: () => state.Query.Value,
                         onchange: text => state.Query.Value = text,
@@ -175,16 +165,8 @@ public static class CommunityCampaignsView
 
         return Sx.View(
             name: () => "Community row " + row.Name,
-            style: () => Sx.Styles(
-                flexShrink: 0,
-                alignItems: Align.Center,
-                gapColumn: 12,
-                paddingTop: 8,
-                paddingBottom: 8,
-                paddingLeft: 12,
-                paddingRight: 12,
-                borderRadius: 6,
-                backgroundColor: Selected() ? Theme.MenuHighlight : Theme.MenuFill
+            style: () => SignUi.RowBoard(Selected(), false).Over(
+                Sx.Styles(flexShrink: 0, alignItems: Align.Center, gapColumn: 12, padding: (8, 14))
             ),
             onmousedown: _ =>
             {
@@ -202,17 +184,15 @@ public static class CommunityCampaignsView
                     [
                         Sx.Text(
                             layout: () => Sx.Styles(width: 100.Percent()),
-                            style: () => Sx.WrappingText(
-                                fontSize: 16,
-                                fontStyle: FontStyle.Bold,
-                                fontFamily: FontFamily.Adventure,
-                                foregroundColor: Theme.MenuBlue
-                            ),
+                            style: () => Sx.WrappingText().Over(UiThemes.Lettering(20, Selected())),
                             text: () => row.Name
                         ),
                         Sx.Text(
                             layout: () => Sx.Styles(width: 100.Percent()),
-                            style: () => Sx.WrappingText(fontSize: 11, foregroundColor: Theme.MenuDim),
+                            style: () => Sx.WrappingText(
+                                fontSize: 12,
+                                foregroundColor: Selected() ? SignPalette.Ink : Theme.MenuTextBlue
+                            ),
                             text: () => row.Detail
                         )
                     ]

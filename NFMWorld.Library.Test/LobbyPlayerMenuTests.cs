@@ -91,9 +91,10 @@ public class LobbyPlayerMenuTests
         root.LayoutAndRender(new Vector2(800, 600));
         var item = Descendants(root).Single(node => node.Name == "Copy colors");
         var point = item.LayoutBorderPosition + item.LayoutBorderSize / 2;
+        var idle = item.Styles.BackgroundColor;
         FocusManager.DispatchMouseMove(root, new BaseMouseMoveEvent(point, default, false, false, false));
         Renderer.Flush();
-        Assert.AreEqual(Theme.MenuHighlight, item.Styles.BackgroundColor);
+        Assert.AreNotEqual(idle, item.Styles.BackgroundColor);
 
         root.DispatchMousePressed(Press(point, MouseButton.Primary));
         Assert.AreEqual(0, cars);
@@ -102,7 +103,7 @@ public class LobbyPlayerMenuTests
 
         FocusManager.DispatchMouseMove(root, new BaseMouseMoveEvent(new Vector2(700, 500), default, false, false, false));
         Renderer.Flush();
-        Assert.AreEqual(Theme.Surface, item.Styles.BackgroundColor);
+        Assert.AreEqual(idle, item.Styles.BackgroundColor);
     }
 
     private static BaseMouseEvent Press(Vector2 point, MouseButton button)

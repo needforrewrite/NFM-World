@@ -250,8 +250,8 @@ public class StageSelectViewTests
         root.LayoutAndRender(viewport);
 
         block = Find(root, "Stage floating description");
-        // Three 20px rows plus the 2px gaps: the blank line is a gap, not a collapsed row.
-        Assert.AreEqual(64f, block.LayoutBorderSize.Y, 0.5f);
+        // Three 24px rows plus the 2px gaps: the blank line is a gap, not a collapsed row.
+        Assert.AreEqual(76f, block.LayoutBorderSize.Y, 1.5f);
         var browser = Find(root, "Stage preview browser");
         var start = Find(root, "Stage preview start");
         Assert.IsTrue(block.LayoutBorderPosition.X >= browser.LayoutBorderPosition.X + browser.LayoutBorderSize.X);

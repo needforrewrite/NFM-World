@@ -139,21 +139,7 @@ public static class TimeTrialView
     }
 
     private static Styles Panel()
-        => Sx.Styles(
-            flexDirection: FlexDirection.Column,
-            gapRow: 6,
-            paddingTop: 10,
-            paddingBottom: 10,
-            paddingLeft: 12,
-            paddingRight: 12,
-            borderTop: 1,
-            borderBottom: 1,
-            borderLeft: 1,
-            borderRight: 1,
-            borderRadius: 4,
-            backgroundColor: Theme.MenuPanel,
-            borderColor: Theme.MenuBorder
-        );
+        => SignUi.PanelStyle.Over(Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 6, padding: (10, 12)));
 
     private static Node StageBrowser(TimeTrialState state, Actions actions)
         => Sx.View(
@@ -165,7 +151,7 @@ public static class TimeTrialView
                     style: () => Sx.Styles(alignItems: Align.Center, justifyContent: Justify.SpaceBetween, flexShrink: 0),
                     children:
                     [
-                        Title(() => "Choose stage", 16),
+                        Title(() => "CHOOSE STAGE", 20),
                         Button.Create(
                             () => "Close",
                             () => ShowStagePicker(state, false),
@@ -204,9 +190,9 @@ public static class TimeTrialView
                     style: () => Sx.Styles(alignItems: Align.Center, justifyContent: Justify.SpaceBetween),
                     children:
                     [
-                        Title(() => "Time trials", 15),
+                        SignUi.Title(() => "TIME TRIALS", 38),
                         Button.Create(
-                            () => "← Back",
+                            () => "BACK",
                             actions.Back,
                             variant: ButtonVariant.Ghost,
                             size: ButtonSize.Sm,
@@ -214,7 +200,7 @@ public static class TimeTrialView
                         )
                     ]
                 ),
-                Title(() => state.StageName.Value.Length > 0 ? state.StageName.Value : "Choose a stage", 25),
+                Title(() => state.StageName.Value.Length > 0 ? state.StageName.Value : "Choose a stage", 26),
                 Sx.Show(
                     () => state.StageLoading.Value || state.StageReady.Value || state.StageAuthor.Value.Length > 0,
                     () => Note(() => StageDetails(state))
@@ -288,13 +274,8 @@ public static class TimeTrialView
                             actions.Play();
                     },
                     variant: ButtonVariant.Primary,
-                    size: ButtonSize.Sm,
-                    style: () => Sx.Styles(
-                        minHeight: 30,
-                        backgroundColor: state.CanRace ? Theme.MenuHighlight : Theme.Surface,
-                        borderColor: state.CanRace ? Theme.MenuBlue : Theme.SurfaceBorder
-                    ),
-                    textStyle: () => Sx.TextStyles(foregroundColor: state.CanRace ? Theme.TextPrimary : Theme.MenuDim),
+                    style: () => Sx.Styles(minHeight: 42, opacity: state.CanRace ? 1f : 0.45f),
+                    textStyle: () => Sx.TextStyles(fontSize: 22),
                     name: () => "Time trial race"
                 ),
                 Note(() => "↑↓ Category / Online  ·  ←→ Stage  ·  Tab Browse  ·  C Car")
@@ -308,7 +289,7 @@ public static class TimeTrialView
             [
                 Note(() => label),
                 Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 17, fontStyle: FontStyle.Bold, foregroundColor: Theme.TextPrimary),
+                    style: () => Signs.Label(20, outline: 1.5f),
                     text: () => value() ?? "—"
                 )
             ]
@@ -369,7 +350,7 @@ public static class TimeTrialView
             ),
             children:
             [
-                Title(() => "Leaderboard", 17),
+                SignUi.Header(() => "LEADERBOARD", bleed: (8, 12)),
                 Sx.Show(
                     () => state.Ghosts.Value.Count > 0,
                     () => Sx.View(
@@ -403,9 +384,9 @@ public static class TimeTrialView
                 paddingBottom: 3,
                 paddingLeft: 6,
                 paddingRight: 6,
-                borderLeft: 2,
-                borderColor: ghost.Selected ? Theme.MenuBlue : Theme.Transparent,
-                backgroundColor: ghost.Selected ? Theme.MenuFill : Theme.Surface
+                borderLeft: 3,
+                borderColor: ghost.Selected ? SignPalette.Selected : Theme.Transparent,
+                backgroundColor: ghost.Selected ? SignPalette.Board : SignPalette.Row
             ),
             children:
             [
@@ -445,19 +426,21 @@ public static class TimeTrialView
                     children:
                     [
                         Button.Create(
-                            () => ghost.Selected ? "✓ Ghost" : "+ Ghost",
+                            () => ghost.Selected ? "RACING" : "RACE",
                             () => actions.ToggleGhost(ghost.Id),
                             active: () => ghost.Selected,
                             size: ButtonSize.Sm,
-                            textStyle: () => Sx.TextStyles(fontSize: 10),
+                            style: () => Sx.Styles(padding: (1, 8)),
+                            textStyle: () => Sx.TextStyles(fontSize: 13),
                             name: () => "Time trial toggle ghost " + ghost.Id
                         ),
                         Button.Create(
-                            () => "Watch",
+                            () => "WATCH",
                             () => actions.WatchGhost(ghost.Id),
                             variant: ButtonVariant.Ghost,
                             size: ButtonSize.Sm,
-                            textStyle: () => Sx.TextStyles(fontSize: 10),
+                            style: () => Sx.Styles(padding: (1, 8)),
+                            textStyle: () => Sx.TextStyles(fontSize: 13),
                             name: () => "Time trial watch ghost " + ghost.Id
                         )
                     ]
@@ -467,14 +450,14 @@ public static class TimeTrialView
 
     private static Node Title(Func<string> text, float size)
         => Sx.Text(
-            style: () => Sx.WrappingText(fontSize: size, fontFamily: FontFamily.Adventure, foregroundColor: Theme.MenuBlue),
+            style: () => Sx.WrappingText().Over(Signs.Label(size, outline: 1.5f)),
             layout: () => Sx.Styles(flexShrink: 0),
             text: text
         );
 
     private static Node Note(Func<string> text, Color? color = null)
         => Sx.Text(
-            style: () => Sx.WrappingText(fontSize: 10, foregroundColor: color ?? Theme.MenuDim),
+            style: () => Sx.WrappingText(fontSize: 11, foregroundColor: color ?? Theme.MenuTextBlue),
             layout: () => Sx.Styles(flexShrink: 0),
             text: text
         );

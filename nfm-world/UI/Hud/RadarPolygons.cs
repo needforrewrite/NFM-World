@@ -18,7 +18,8 @@ internal static class RadarPolygons
         float centerX,
         float centerY,
         float size,
-        float range
+        float range,
+        Color? tint = null
     )
     {
         if (polygons.Count == 0)
@@ -58,6 +59,14 @@ internal static class RadarPolygons
                 continue;
 
             var color = new Color(polygon.R, polygon.G, polygon.B, 255);
+
+            if (tint is { } flat)
+            {
+                // One colour, with just enough of the surface's own brightness left to tell them apart.
+                var shade = 0.82f + 0.18f * (polygon.R + polygon.G + polygon.B) / 765f;
+                color = new Color((byte)(flat.R * shade), (byte)(flat.G * shade), (byte)(flat.B * shade), (byte)255);
+            }
+
             batch.Colors.AsSpan(count, 3).Fill(color);
             count += 3;
         }

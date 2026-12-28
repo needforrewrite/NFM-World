@@ -130,13 +130,15 @@ public class UiRenderer : IDisposable
         // node's effects in a per-node pending scope that only the root's is adopted
         // from, so the rest would never be disposed - and would keep re-running for a
         // tree that is no longer on screen.
-        _mounted = NFMWorld.Reactor.Sx.Renderer.Mount(() =>
-            {
-                _phaseRoot = basePhase.BuildUi() ?? new View();
+        _mounted = NFMWorld.Reactor.Sx.Renderer.Mount(() => UiTheme.Provide(
+                basePhase.UiTheme,
+                () =>
+                {
+                    _phaseRoot = basePhase.BuildUi() ?? new View();
 
-                return Sx.View(
-                    style: () => Sx.Styles(width: 100.Percent(), height: 100.Percent()),
-                    children:
+                    return Sx.View(
+                        style: () => Sx.Styles(width: 100.Percent(), height: 100.Percent()),
+                        children:
                 [
                     Sx.View(
                         style: () => Sx.Styles(
@@ -157,8 +159,9 @@ public class UiRenderer : IDisposable
                     ),
                     Notifications.BuildUi()
                 ]
-                );
-            }
+                    );
+                }
+            )
         );
         ActiveRoot = (View)_mounted.Root;
     }
