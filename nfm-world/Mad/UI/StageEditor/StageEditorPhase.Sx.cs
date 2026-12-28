@@ -2505,6 +2505,7 @@ public partial class StageEditorPhase
     )
     {
         (StagePieceInstance Piece, PiecePlacement Start)[]? starts = null;
+        PiecePlacement[]? edits = null;
         var pivot = f64Vector3.Zero;
 
         void Apply(float value)
@@ -2520,12 +2521,21 @@ public partial class StageEditorPhase
             {
                 starts = InspectedPieces(primary).Select(p => (p, p.PiecePlacement)).ToArray();
                 pivot = starts.Length == 1 ? primary.Position : ComputeSelectionCentroid();
-                PushUndoSnapshot();
+                edits = null;
             }
 
             var reference = starts[0].Start;
-            foreach (var (piece, start) in starts)
-                piece.PiecePlacement = PieceGizmo.EditField(start, reference, pivot, axis, value);
+            var pending = edits ?? new PiecePlacement[starts.Length];
+
+            for (var i = 0; i < starts.Length; i++)
+                if (!PieceGizmo.TryEditField(starts[i].Start, reference, pivot, axis, value, out pending[i]))
+                    return;
+
+            if (edits == null)
+                PushUndoSnapshot();
+            edits = pending;
+            for (var i = 0; i < starts.Length; i++)
+                starts[i].Piece.PiecePlacement = pending[i];
             tab.HasUnsavedChanges = true;
             RecreatePolys(boundsOnly: true);
         }
