@@ -71,6 +71,10 @@ public readonly partial record struct Rad3dPoly
     [JsonIgnore, TightPackIgnore]
     public PolyShade Shade { get; init; }
 
+    /// <summary>A <c>detail()</c> polygon, which a stage can hide per piece. Not serialized, like <see cref="Shade"/>.</summary>
+    [JsonIgnore, TightPackIgnore]
+    public bool Detail { get; init; }
+
     /// <summary>The uncut polygon's <see cref="PolyShading.Edges"/>, for one that was cut into pieces.</summary>
     [JsonIgnore, TightPackIgnore]
     public (Vector3 First, Vector3 Second)? ShadeEdges { get; init; }

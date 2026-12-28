@@ -2555,6 +2555,10 @@ Added with the archive/content work; read this before touching content loading, 
   land inside the originals have their surfaces culled by the coplanar resolver and look missing.
   The parts grid needs enough vertical room that the second tile row (and its label, the part users
   click) is inside the scroller's clip, or those presses are rejected.
+- **Piece variants** (`StagePaint.cs`) — a placement line ends in `@nodetail` (its `detail()` polygons are hidden) and
+  `@paint=…`; each gives the piece a copy of the model with `PaintSource` pointing at the original. A published stage
+  stores the resolved copy. `Rad3dPoly.Detail` is not serialized, because that would change every stock package hash, so
+  a part downloaded from the Archive has no detail to hide.
 - **Placing copies** (`StageEditorPhase.Carry.cs`) — Ctrl+V carries the copy under the cursor, Ctrl+Shift+V pastes in
   place. Test `IsPlacingPieces`, not `PendingPart`, to ask whether something is being placed; `CancelPlacement()` ends
   every viewport tool. `PendingCopies()` feeds both the ghost and the click, mirrored copies included. Models cannot be

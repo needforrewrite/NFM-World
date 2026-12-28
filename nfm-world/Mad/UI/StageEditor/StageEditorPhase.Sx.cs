@@ -1952,6 +1952,14 @@ public partial class StageEditorPhase
                     () => piece.PiecePlacement.HasTrigger,
                     () => TriggerBoundsInspector(piece)
                 ),
+                EditorShow(
+                    () => DetailPieces(piece).Any(),
+                    () => EditorCheckbox(
+                        () => DetailPieces(piece).All(p => !p.Rad.DetailHidden),
+                        () => ToggleDetail(piece),
+                        () => "Show markings and lights"
+                    )
+                ),
                 RevisionButton(
                     () => ActiveTab?.SelectedPieceIds.Count > 1 ? "DELETE ALL SELECTED" : "DELETE PIECE",
                     DeleteSelection
@@ -2185,25 +2193,51 @@ public partial class StageEditorPhase
     }
 
     private void PaintSelection(StagePieceInstance primary, string? paint)
-    {
-        if (ActiveTab is not { Stage: { } stage } tab || !ReferenceEquals(primary, SelectedPiece()))
-            return;
-        var painted = primary.Rad.WithStagePaint(paint);
+        => ReplaceModels(
+            InspectedPieces(primary).Where(piece => SamePart(primary, piece)),
+            rad => rad.WithStagePaint(paint),
+            colorsOnly: true
+        );
 
-        foreach (var piece in InspectedPieces(primary))
+    private IEnumerable<StagePieceInstance> DetailPieces(StagePieceInstance primary)
+        => InspectedPieces(primary).Where(piece => piece.Rad.HasDetail());
+
+    private void ToggleDetail(StagePieceInstance primary)
+    {
+        var pieces = DetailPieces(primary).ToArray();
+
+        if (pieces.Length == 0)
+            return;
+        var visible = pieces.Any(piece => piece.Rad.DetailHidden);
+        PushUndoSnapshot();
+        ReplaceModels(pieces, rad => rad.WithDetail(visible), colorsOnly: false);
+    }
+
+    private void ReplaceModels(IEnumerable<StagePieceInstance> pieces, Func<Rad3d, Rad3d> edit, bool colorsOnly)
+    {
+        if (ActiveTab is not { Stage: { } stage } tab)
+            return;
+        var models = new Dictionary<(Rad3d Source, string? Paint, bool DetailHidden), Rad3d>();
+
+        foreach (var piece in pieces)
         {
-            if (!SamePart(primary, piece))
-                continue;
+            var edited = edit(piece.Rad);
+            var key = (edited.PaintSource ?? edited, edited.StagePaint, edited.DetailHidden);
+            if (!models.TryAdd(key, edited))
+                edited = models[key];
             var index = stage.Pieces.IndexOf(piece.Obj);
-            var placement = piece.PiecePlacement with { Object = painted };
-            piece.ReplaceObject(new StageObject(painted, placement.Position, placement.Rotation, placement));
+            var placement = piece.PiecePlacement with { Object = edited };
+            piece.ReplaceObject(new StageObject(edited, placement.Position, placement.Rotation, placement));
             if (index >= 0)
                 stage.Pieces[index] = piece.Obj;
         }
 
+        if (models.Count == 0)
+            return;
+
         tab.HasUnsavedChanges = true;
         if (tab.StageRenderer is { } renderer && !_rendererRequests.ContainsKey(tab))
-            renderer.SyncPieceVisuals(colorsOnly: true);
+            renderer.SyncPieceVisuals(colorsOnly);
         else
             RebuildClientRenderer();
         Touch();

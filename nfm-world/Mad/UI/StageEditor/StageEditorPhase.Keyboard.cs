@@ -1,5 +1,6 @@
 using Maxine.Extensions;
 using NFMWorld.DriverInterface;
+using NFMWorld.Reactor;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 
@@ -90,9 +91,20 @@ public partial class StageEditorPhase
             return;
         }
 
-        if (imguiWantsKeyboard || UiWantsKeyboard() || EditorModalOpen())
-            return;
         if (!_isOpen)
+            return;
+
+        // Tracked even while a control has focus, so the next viewport click sees them.
+        if (key is Key.LControlKey or Key.RControlKey)
+            _isCtrlPressed = true;
+        else if (key is Key.LShiftKey or Key.RShiftKey)
+            _isShiftPressed = true;
+
+        // A focused button or slider only needs plain keys; a text field needs the Ctrl shortcuts too.
+        if (imguiWantsKeyboard
+            || EditorModalOpen()
+            || FocusManager.IsEditingText
+            || UiWantsKeyboard() && !_isCtrlPressed)
             return;
 
         if (_routeOrder is not null && key is Key.Enter or Key.Back)
@@ -186,16 +198,6 @@ public partial class StageEditorPhase
                 break;
             case Key.Q:
                 _moveDown = true;
-
-                break;
-            case Key.LShiftKey:
-            case Key.RShiftKey:
-                _isShiftPressed = true;
-
-                break;
-            case Key.LControlKey:
-            case Key.RControlKey:
-                _isCtrlPressed = true;
 
                 break;
         }

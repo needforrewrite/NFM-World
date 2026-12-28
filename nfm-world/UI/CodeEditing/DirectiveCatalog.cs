@@ -904,7 +904,7 @@ public sealed class DirectiveCatalog
             D("grounded", "Read but ignored by the rad parser.", R, Opt(T("value"))),
             D("tracks", "Read but ignored by the rad parser.", R, Opt(T("value"))),
             D("decorative", "Read but ignored by the rad parser.", R, Opt(T("value"))),
-            D("detail", "Read but ignored by the rad parser.", R, Opt(T("value"))),
+            D("detail", "Marks the current polygon as detail, which the stage editor can hide on a piece.", R),
             D("author", "Read but ignored by the rad parser.", R, Opt(T("value"))),
             D("desc", "Read but ignored by the rad parser.", R, Opt(T("value"))),
         };

@@ -2164,7 +2164,10 @@ public partial class StageLoader
         );
     }
 
-    [TightPackIgnore] private readonly Dictionary<Rad3d, Dictionary<string, Rad3d>> _painted = new(
+    /// <summary>Follows a placement whose <c>detail()</c> polygons are hidden.</summary>
+    internal const string NoDetailTag = " @nodetail";
+
+    [TightPackIgnore] private readonly Dictionary<Rad3d, Dictionary<string, Rad3d>> _variants = new(
         ReferenceEqualityComparer.Instance
     );
 
@@ -2172,17 +2175,22 @@ public partial class StageLoader
     {
         if (!TryGetPieceToPlace(setstring, out mesh))
             return false;
+        var hideDetail = line.Contains(NoDetailTag, StringComparison.Ordinal);
+        if (hideDetail)
+            line = line.Replace(NoDetailTag, "", StringComparison.Ordinal);
         var marker = line.LastIndexOf(" @paint=", StringComparison.Ordinal);
 
-        if (marker < 0)
+        if (marker < 0 && !hideDetail)
             return true;
-        var paint = line[(marker + 8)..];
-        line = line[..marker];
+        var paint = marker < 0 ? "" : line[(marker + 8)..];
+        if (marker >= 0)
+            line = line[..marker];
         var source = mesh;
-        if (!_painted.TryGetValue(source, out var variants))
-            _painted[source] = variants = new(StringComparer.OrdinalIgnoreCase);
-        if (!variants.TryGetValue(paint, out mesh!))
-            variants[paint] = mesh = source.WithStagePaint(paint);
+        if (!_variants.TryGetValue(source, out var variants))
+            _variants[source] = variants = new(StringComparer.OrdinalIgnoreCase);
+        var key = hideDetail ? paint + NoDetailTag : paint;
+        if (!variants.TryGetValue(key, out mesh!))
+            variants[key] = mesh = source.WithStagePaint(paint).WithDetail(!hideDetail);
 
         return true;
     }

@@ -158,6 +158,8 @@ public static class RadModelSource
                 text.AppendLine(shade);
             if (polygon.DecalOffset != 0)
                 Add($"decal({polygon.DecalOffset:R})");
+            if (polygon.Detail)
+                text.AppendLine("detail()");
             foreach (var vertex in polygon.Points)
                 Add($"p({Q(vertex.X)},{Q(vertex.Y)},{Q(vertex.Z)})");
             for (var i = 0; i + 2 < polygon.Triangles.Length; i += 3)

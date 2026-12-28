@@ -100,6 +100,78 @@ public class StageSourceMergeTests
     }
 
     [TestMethod]
+    [DataRow("set(10,0,0,0)pr @nodetail", 147)]
+    [DataRow("set(10,0,0,0)pr @nodetail @paint=939393FF0000", 255)]
+    [DataRow("set(10,0,0,0)pr @paint=939393FF0000 @nodetail", 255)]
+    [DataRow("chk(10,0,0,0) @nodetail", 147)]
+    [DataRow("fix(10,0,0,0,0)s @nodetail", 147)]
+    public void HiddenDetailRoundTripsWithoutChangingSharedModel(string source, int red)
+    {
+        var mesh = RadParser.ParseRad(
+            """
+            <p>
+            c(147,147,147)
+            p(0,0,0)
+            p(100,0,0)
+            p(100,0,100)
+            </p>
+            <p>
+            c(9,9,9)
+            detail()
+            p(0,0,0)
+            p(50,0,0)
+            p(50,0,50)
+            </p>
+            """,
+            "road"
+        );
+        StageLoader Load(string text) => StageLoader.FromLines("test", text.Split('\n'), (_, _) => mesh);
+
+        var text = source + "\nset(10,9,0,0)";
+
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var stage = Load(text);
+            var hidden = stage.pieces[0].Object;
+            Assert.AreEqual(red, (int)hidden.Polys.Single().Color.R);
+            Assert.AreSame(mesh, stage.pieces[1].Object);
+            Assert.HasCount(2, hidden.WithDetail(true).Polys);
+            Assert.AreEqual(hidden.StagePaint, hidden.WithDetail(true).StagePaint);
+            Assert.IsTrue(hidden.WithStagePaint(null).DetailHidden);
+            Assert.AreEqual(source.Contains(")pr") ? AiNodeKind.Ramp : stage.pieces[0].NodeKind, stage.pieces[0].NodeKind);
+            Assert.AreEqual(source.Contains(")s"), stage.pieces[0].IsSpecial);
+
+            using var output = new StringWriter();
+            var writer = new StagePlacementWriter(output, false, false);
+            foreach (var piece in stage.pieces)
+                writer.Write(piece);
+            text = output.ToString();
+            Assert.AreEqual(1, text.Split("@nodetail").Length - 1);
+        }
+
+        var buffer = new ArrayBufferWriter<byte>();
+        RadpackSerializer.Serialize(new RadpackStage
+        {
+            Metadata = new RadpackMetadata { Name = "test", CreationDate = default, Type = RadpackType.Track },
+            Stage = Load(text)
+        }, buffer);
+        var packed = ((RadpackStage)RadpackSerializer.Deserialize(buffer.WrittenSpan)).Stage;
+        Assert.HasCount(1, packed.pieces[0].Object.Polys);
+        Assert.HasCount(2, packed.pieces[1].Object.Polys);
+    }
+
+    [TestMethod]
+    public void HidingDetailKeepsEveryStockPartsSize()
+    {
+        StockStageParts.Load();
+        var tagged = BackendGameSparker.StageRads.Select(StockStageParts.Read).Where(part => part.HasDetail()).ToArray();
+
+        Assert.IsNotEmpty(tagged);
+        foreach (var part in tagged)
+            Assert.AreEqual(part.MaxRadius, part.WithDetail(false).MaxRadius, part.FileName);
+    }
+
+    [TestMethod]
     public void FlatIslandUsesWallPositionsAndCanBeRemoved()
     {
         const string walls = "maxl(1,-9000,0)\nmaxr(1,12000,0)\nmaxb(1,-5000,0)\nmaxt(1,7000,0)";

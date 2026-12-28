@@ -39,7 +39,10 @@ internal static class StageMirror
                 (best, score, turns) = (model, candidateScore, candidateTurns);
             }
 
-        return new Match(ReferenceEquals(best, source) ? part : best.WithStagePaint(part.StagePaint), turns);
+        return new Match(
+            ReferenceEquals(best, source) ? part : best.WithStagePaint(part.StagePaint).WithDetail(!part.DetailHidden),
+            turns
+        );
     }
 
     internal static PiecePlacement Reflect(PiecePlacement piece, bool x, bool z, Vector2 origin, Match match)

@@ -8,6 +8,18 @@ public sealed partial class Rad3d
     [JsonIgnore, TightPackIgnore] public Rad3d? PaintSource { get; private set; }
     [JsonIgnore, TightPackIgnore] public string? StagePaint { get; private set; }
 
+    /// <summary>Whether this is a copy without its <c>detail()</c> polygons.</summary>
+    [JsonIgnore, TightPackIgnore]
+    public bool DetailHidden { get; private set; }
+
+    /// <summary>Whether hiding the <c>detail()</c> polygons would change the model and leave something to draw.</summary>
+    public bool HasDetail()
+    {
+        var polys = (PaintSource ?? this).Polys;
+
+        return polys.Any(p => p.Detail) && polys.Any(p => !p.Detail);
+    }
+
     public IEnumerable<Color3> PaintColors()
     {
         var source = PaintSource ?? this;
@@ -44,14 +56,22 @@ public sealed partial class Rad3d
         return colors;
     }
 
-    public Rad3d WithStagePaint(string? text)
+    public Rad3d WithStagePaint(string? text) => Variant(text, DetailHidden);
+
+    public Rad3d WithDetail(bool visible) => Variant(StagePaint, !visible);
+
+    private Rad3d Variant(string? text, bool hideDetail)
     {
         var source = PaintSource ?? this;
 
         if (string.IsNullOrEmpty(text))
+            text = null;
+
+        if (text is null && !hideDetail)
             return source;
         var colors = DecodePaint(text);
-        var polys = source.Polys.Select(p => colors.TryGetValue(p.Color, out var color)
+        var visible = hideDetail && source.HasDetail() ? source.Polys.Where(p => !p.Detail) : source.Polys;
+        var polys = visible.Select(p => colors.TryGetValue(p.Color, out var color)
             ? new Rad3dPoly(
                 color,
                 p.ColNum,
@@ -66,7 +86,7 @@ public sealed partial class Rad3d
                 p.Shiny,
                 p.ShinyStrength,
                 p.ShinyBrightness
-            ) { TriangulationVersion = p.TriangulationVersion, Shade = p.Shade }
+            ) { TriangulationVersion = p.TriangulationVersion, Shade = p.Shade, Detail = p.Detail }
             : p).ToArray();
         var boxes = source.Boxes.Select(b => b with { Color = colors.GetValueOrDefault(b.Color, b.Color) }).ToArray();
 
@@ -88,7 +108,8 @@ public sealed partial class Rad3d
         {
             ArchivePieceName = source.ArchivePieceName,
             PaintSource = source,
-            StagePaint = text
+            StagePaint = text,
+            DetailHidden = hideDetail
         };
     }
 }

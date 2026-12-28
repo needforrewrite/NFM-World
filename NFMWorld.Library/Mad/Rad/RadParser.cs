@@ -837,6 +837,9 @@ public partial class RadParser
             else if (line.StartsWith("noOutline"))
                 _noOutline = true;
 
+            else if (line.StartsWith("detail"))
+                _currentPoly = _currentPoly with { Detail = true };
+
             else if (line.StartsWith("wheel(")) // Phy-addons extension
             {
                 _phyAddonsWheelId = BracketParser.GetNumber<int>(line);
