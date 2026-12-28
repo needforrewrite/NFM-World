@@ -1,16 +1,12 @@
-﻿using NFMWorld.Interp;
-
-namespace NFMWorld;
+﻿namespace NFMWorld;
 
 public class OrthoLightCamera : OrthoCamera
 {
     public override void OnBeforeRender(float alpha)
     {
         ProjectionMatrix = Matrix.CreateOrthographic(Width, Height, Near, Far);
-        var interpolatedPosition = Interpolation.InterpolateCoord(Position, PreviousState.Position, alpha);
-        var interpolatedLookAt = Interpolation.InterpolateCoord(LookAt, PreviousState.LookAt, alpha);
-        var interpolatedUp = Interpolation.InterpolateCoord(Up, PreviousState.Up, alpha);
-        ViewMatrix = Matrix.CreateLookAt(interpolatedPosition, interpolatedLookAt, interpolatedUp);
+        // The cascade already follows the interpolated view camera.
+        ViewMatrix = Matrix.CreateLookAt(Position, LookAt, Up);
 
         // Snap the light camera to shadow map texel boundaries to prevent
         // shadow "swimming" / shimmer when the main camera moves.

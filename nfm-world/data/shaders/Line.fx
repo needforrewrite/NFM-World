@@ -188,7 +188,8 @@ VertexShaderOutput MainVS(
     // center, hiding it. Pull it along the view ray (screen position unchanged) by a few pixels'
     // worth of depth: a slope-scaled bias for faces up to ~75 degrees off the view direction.
     float pixelFootprint = -viewPos.z * 2.0 / (Resolution.y * abs(Projection._22));
-    viewPos.xyz *= 1.0 - PixelOutlineMask * 4.0 * pixelFootprint / max(length(viewPos.xyz), 0.0001);
+    if (RoadMode < 0.5)
+        viewPos.xyz *= 1.0 - PixelOutlineMask * 4.0 * pixelFootprint / max(length(viewPos.xyz), 0.0001);
 
     // Transform both endpoints to clip space for screen-space line direction
     float4 clipA = mul(mul(float4(positionA, 1), world), ViewProj);
@@ -232,6 +233,26 @@ VertexShaderOutput MainVS(
     color = lerp(color, BaseColor, UseBaseColor ? 1.0 : 0.0);
 
     output.Position = clipPos + float4(offset * clipPos.w, 0, 0);
+
+    if (RoadMode > 0.5)
+    {
+        // Follow the road plane across the quad, one depth step ahead of its fill.
+        float3 roadNormal = mul(mul(float4(input.Normal, 0), world), View).xyz;
+        float2 rayOffset = offset / float2(Projection._11, Projection._22);
+        float tilt = dot(roadNormal.xy, rayOffset);
+        float fillOffset = PolygonDepthOffset(Projection._44);
+        float planeOffset = 0.0;
+        if (Projection._44 == 0)
+        {
+            float facing = dot(roadNormal, viewPos.xyz);
+            if (abs(facing) > 0.0001)
+                planeOffset = (Projection._43 + fillOffset) * tilt * clipPos.w / facing;
+        }
+        else if (abs(roadNormal.z) > 0.0001)
+            planeOffset = -Projection._33 * tilt / roadNormal.z;
+
+        output.Position.z += fillOffset + planeOffset - 0.00000006 * clipPos.w;
+    }
 
     // Collapse hidden line quads outside clip space without a pixel-shader discard.
     output.Position = lerp(output.Position, float4(2.0, 2.0, 0.0, 1.0), hideLine);
@@ -319,12 +340,8 @@ float4 MainPS(VertexShaderOutput input) : SV_TARGET
         // Pre-computed in vertex shader (per-face value, same for all pixels).
         float diff = input.Diffuse;
 
-        // Shadow map: if occluded, force the SAME factor to its minimum.
-        // This is what stops pixels being shadowed twice.
-        if (input.GetsShadowed > 0.0 && PS_IsShadowed(input.WorldPos, input.NormalWorld))
-        {
-            diff = 0.0;
-        }
+        if (input.GetsShadowed > 0.0)
+            diff *= 1.0 - PS_ShadowAmount(input.WorldPos, input.NormalWorld);
 
         // Same order as Poly.fx.
         VS_Snap(color, SnapColor);

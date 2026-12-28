@@ -145,7 +145,7 @@ VertexShaderOutput MainVS(
     
     // Nudge polys away from the camera so outlines render on top of the geometry they outline
     // We used to nudge the outline towards instead, but that was introducing ever so slight Z-fighting with unrelated geometry so let's try the other way around
-    output.Position.z += Projection._44 == 0 ? 0.1 : 0.0000002;
+    output.Position.z += PolygonDepthOffset(Projection._44);
     // The editor keeps overlapping pieces intact while moving them.
     bool paintedFace = abs(input.Color.a - 0.5) < 0.25;
     if (paintedFace)
@@ -398,12 +398,8 @@ float4 MainPS(VertexShaderOutput input) : SV_TARGET
         // Pre-computed in vertex shader (per-face value, same for all pixels).
         float diff = input.Diffuse;
 
-        // Shadow map: if occluded, force the SAME factor to its minimum.
-        // This is what stops pixels being shadowed twice.
-        if (input.GetsShadowed > 0.0 && PS_IsShadowed(input.WorldPos, input.NormalWorld))
-        {
-            diff = 0.0;
-        }
+        if (input.GetsShadowed > 0.0)
+            diff *= 1.0 - PS_ShadowAmount(input.WorldPos, input.NormalWorld);
 
         if (pattern == 12.0)
             diff = floor(diff * 2.0 + 0.5) * 0.5;

@@ -249,7 +249,10 @@ public class Sparks : IDisposable, IImmediateRenderElement
 
                 if (lineLenSq < 0.01f)
                 {
-                    // Console.WriteLine("Degenerate line!!!");
+                    // Velocity only decays, so this spark can never become visible again.
+                    _rtg[i] = 0;
+                    _sparkCount--;
+
                     continue;
                 }
 
@@ -273,7 +276,7 @@ public class Sparks : IDisposable, IImmediateRenderElement
 
                 for (var t = 0; t < LineMeshHelpers.IndicesPerLine; t++)
                 {
-                    _lineIndices[_triangleCount * 3 + t] = _vertexCount + inds[t];
+                    _lineIndices[_triangleCount * 3 + t] = inds[t];
                 }
 
                 _vertexCount += LineMeshHelpers.VerticesPerLine;
@@ -328,6 +331,7 @@ public class Sparks : IDisposable, IImmediateRenderElement
         p.UseBaseColor.SetValue(cb, false);
         p.BaseColor.SetValue(cb, new Vector3(0, 0, 0));
         p.ChargedBlinkAmount.SetValue(cb, 0.0f);
+        p.OutlineBase.SetValue(cb, Vector4.Zero);
         p.HalfThickness.SetValue(cb, World.OutlineThickness);
         p.PixelOutlineMask.SetValue(cb, World.PixelOutlines ? 1f : 0f);
         p.PixelOriginBottomLeft.SetValue(cb, GameSparker.GraphicsDevice.HasBottomLeftFramebufferOrigin ? 1f : 0f);

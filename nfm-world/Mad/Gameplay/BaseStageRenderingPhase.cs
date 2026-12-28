@@ -29,22 +29,22 @@ public abstract class BaseStageRenderingPhase : BasePhase
     ];
 
     public ClientStage? CurrentStage;
-    public ObservableUnlimitedArray<BackendCar> CarsInRace { get; protected set; } = [];
 
     private IRadicalMusic? _stageMusic;
-    protected IRadicalMusic? StageMusic => _stageMusic;
     private CancellationTokenSource? _stageCancellation;
     private MusicRequest? _musicRequest;
     private bool _disposed;
     private bool _active;
+
+    public string? StageName;
+    public ObservableUnlimitedArray<BackendCar> CarsInRace { get; protected set; } = [];
+    protected IRadicalMusic? StageMusic => _stageMusic;
     protected bool IsStageLoading { get; private set; }
 
     private sealed class MusicRequest(BaseStageRenderingPhase owner)
     {
         public BaseStageRenderingPhase Owner = owner;
     }
-
-    public string? StageName;
 
     // please don't pass null stage names except for stage select
     protected BaseStageRenderingPhase(
@@ -359,10 +359,13 @@ public abstract class BaseStageRenderingPhase : BasePhase
         if (CurrentStage == null)
             return;
 
+        var center = Interp.Interpolation.InterpolateCoord(Camera.Position, Camera.PreviousState.Position, alpha);
+
         foreach (var lightCamera in LightCameras)
         {
-            lightCamera.Position = Camera.Position + new Vector3(0, -5000, 0);
-            lightCamera.LookAt = Camera.Position + new Vector3(1f, 0, 0);
+            lightCamera.Position = center - Vector3.UnitY * 5000;
+            lightCamera.LookAt = center;
+            lightCamera.Up = Vector3.UnitX;
         }
 
         Camera.Fov = FovOverride ?? Camera.Fov;

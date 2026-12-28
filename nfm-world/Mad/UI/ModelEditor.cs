@@ -33,6 +33,7 @@ public class ModelEditorTab
                 return;
             var previous = field;
             field = value;
+            LastPolygonPick = null;
             previous?.Dispose();
         }
     }
@@ -51,6 +52,8 @@ public class ModelEditorTab
     public float CameraPitch { get; set; } = -10f;
 
     // Selection state
+    internal (int X, int Y)? LastPolygonPick;
+
     private readonly SortedSet<int> _selectedPolygons = [];
     private int _selectedPolygon = -1;
 
@@ -3027,7 +3030,8 @@ public class ModelEditorPhase : BasePhase
             {
                 if (tab.EditMode == ModelEditorTab.EditModeEnum.Polygon)
                 {
-                    var result = PerformRayPicking(x, y, tab);
+                    // Cycling would toggle or paint a polygon hidden behind the one clicked.
+                    var result = PerformRayPicking(x, y, tab, cycle: _view is not { PaintModeActive: true } && !ctrlKey);
                     var body = result.WheelIndex < 0 && result.PolygonIndex >= 0;
 
                     if (_view is { PaintModeActive: true } painter)
@@ -3157,7 +3161,7 @@ public class ModelEditorPhase : BasePhase
         return result;
     }
 
-    private RayPickResult PerformRayPicking(int screenX, int screenY, ModelEditorTab tab)
+    private RayPickResult PerformRayPicking(int screenX, int screenY, ModelEditorTab tab, bool cycle = true)
     {
         if (tab.Object == null)
             return new RayPickResult(-1, -1);
@@ -3213,14 +3217,13 @@ public class ModelEditorPhase : BasePhase
         var rayDirection = Vector3.Normalize(farPoint - nearPoint);
 
         // Test against all body polygons
-        float closestBodyDistance = float.MaxValue;
-        int closestBodyPolyIndex = -1;
+        var hits = new List<(RayPickResult Piece, float Distance)>();
 
         for (int i = 0; i < tab.Object.Mesh.Polys.Length; i++)
         {
             var poly = tab.Object.Mesh.Polys[i];
 
-            // Test each triangle in this polygon
+            float nearest = float.MaxValue;
 
             for (int t = 0; t < poly.Triangles.Length; t += 3)
             {
@@ -3235,20 +3238,15 @@ public class ModelEditorPhase : BasePhase
 
                 if (RayIntersectsTriangle(rayOrigin, rayDirection, v0, v1, v2, out float distance))
                 {
-                    if (distance < closestBodyDistance)
-                    {
-                        closestBodyDistance = distance;
-                        closestBodyPolyIndex = i;
-                    }
+                    nearest = Math.Min(nearest, distance);
                 }
             }
+
+            if (nearest < float.MaxValue)
+                hits.Add((new RayPickResult(i, -1), nearest));
         }
 
         // Test against all wheel polygons
-        float closestWheelDistance = float.MaxValue;
-        int closestWheelIndex = -1;
-        int closestWheelPolyIndex = -1;
-
         var wheelObjects = tab.Object.WheelObjects;
 
         for (int wi = 0; wi < wheelObjects.Count; wi++)
@@ -3259,6 +3257,7 @@ public class ModelEditorPhase : BasePhase
             for (int pi = 0; pi < wheelObj.Mesh.Polys.Length; pi++)
             {
                 var poly = wheelObj.Mesh.Polys[pi];
+                float nearest = float.MaxValue;
 
                 for (int t = 0; t < poly.Triangles.Length; t += 3)
                 {
@@ -3272,25 +3271,45 @@ public class ModelEditorPhase : BasePhase
 
                     if (RayIntersectsTriangle(rayOrigin, rayDirection, v0, v1, v2, out float distance))
                     {
-                        if (distance < closestWheelDistance)
-                        {
-                            closestWheelDistance = distance;
-                            closestWheelIndex = wi;
-                            closestWheelPolyIndex = pi;
-                        }
+                        nearest = Math.Min(nearest, distance);
                     }
                 }
+
+                if (nearest < float.MaxValue)
+                    hits.Add((new RayPickResult(pi, wi), nearest));
             }
         }
 
-        // Return the closest hit: prefer wheel if closer, otherwise body
-
-        if (closestWheelIndex >= 0 && (closestBodyPolyIndex < 0 || closestWheelDistance < closestBodyDistance))
+        if (hits.Count == 0)
         {
-            return new RayPickResult(closestWheelPolyIndex, closestWheelIndex);
+            tab.LastPolygonPick = null;
+
+            return new RayPickResult(-1, -1);
         }
 
-        return new RayPickResult(closestBodyPolyIndex, -1);
+        var closest = hits.MinBy(hit => hit.Distance);
+
+        if (!cycle)
+            return closest.Piece;
+
+        if (tab.LastPolygonPick is { } last
+            && Math.Abs(screenX - last.X) < 5
+            && Math.Abs(screenY - last.Y) < 5)
+        {
+            // Keep mesh order stable across rounding differences on coplanar faces.
+            hits.RemoveAll(hit => hit.Distance > closest.Distance + 1f);
+            var selected = tab.SelectedWheelIndex >= 0
+                ? new RayPickResult(tab.SelectedWheelPolygonIndex, tab.SelectedWheelIndex)
+                : new RayPickResult(tab.SelectedPolygonIndex, -1);
+            int current = hits.FindIndex(hit => hit.Piece == selected);
+
+            if (current >= 0)
+                return hits[(current + 1) % hits.Count].Piece;
+        }
+
+        tab.LastPolygonPick = (screenX, screenY);
+
+        return closest.Piece;
     }
 
     // Möller–Trumbore ray-triangle intersection algorithm

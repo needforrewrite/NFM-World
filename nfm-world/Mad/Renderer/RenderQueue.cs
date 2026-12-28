@@ -86,15 +86,13 @@ public class RenderQueue(IGraphicsDevice graphicsDevice) : IDisposable
     {
         CheckBegin();
 
-        if (!_camera.Frustum.Intersects(sphere))
-            return false;
-        if (Vector3.DistanceSquared(_camera.Position, sphere.Center)
-            > CameraSettings.RenderDistanceSqr + sphere.Radius * sphere.Radius)
-            return false;
+        // Off-screen casters can shadow visible ground. Mesh radii round down to whole units.
+        if (_lighting?.CascadeLightCamera is { } cascade)
+            return cascade.Frustum.Intersects(new BoundingSphere(sphere.Center, sphere.Radius + 1));
 
-        // Mesh radii are rounded down to whole units.
-        return _lighting?.CascadeLightCamera is not { } cascade
-               || cascade.Frustum.Intersects(new BoundingSphere(sphere.Center, sphere.Radius + 1));
+        return _camera.Frustum.Intersects(sphere)
+               && Vector3.DistanceSquared(_camera.Position, sphere.Center)
+               <= CameraSettings.RenderDistanceSqr + sphere.Radius * sphere.Radius;
     }
 
     /// <summary>

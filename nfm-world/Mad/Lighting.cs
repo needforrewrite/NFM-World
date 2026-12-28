@@ -76,8 +76,7 @@ public class Lighting
         // correction cannot disturb the pass that produced the map.
         //
         // The correction is one sign, and it is needed because the shaders are shared across backends
-        // whose framebuffer origins differ. applyShadowingSingle does
-        // `shadowTexCoord.y = 1.0f - shadowTexCoord.y`, which is right for a top-left origin (D3D,
+        // whose framebuffer origins differ. CascadeShadow flips Y for a top-left origin (D3D,
         // Metal, and FNA - whose MojoShader flipped Y in the vertex shader so that its GL targets came
         // out top-down too) and mirrored for a bottom-left one (our GL backends, which have no
         // equivalent flip in the emitted GLSL). Negating the second *column* negates
@@ -105,7 +104,7 @@ public class Lighting
                 ShadowSampleMatrix(LightCameras[2].ViewProjectionMatrix, flipShadowSampleV)
             );
 
-        // NumCascades gates shadow-map *sampling* in Mad.fxh's PS_IsShadowed. It must only be
+        // NumCascades gates shadow-map *sampling* in Mad.fxh's PS_ShadowAmount. It must only be
         // non-zero when the cascade textures are actually bound - a shader sampling an unbound
         // sampler gets D3D11's zero-fill, i.e. "the shadow map is empty, everything is in shadow",
         // halving the brightness of anything inside the light frustum (PS_ApplyShadowing) and
