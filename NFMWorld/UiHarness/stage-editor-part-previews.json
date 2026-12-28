@@ -1,0 +1,34 @@
+{
+  "view": "stage-editor",
+  "scene": true,
+  "width": 1280,
+  "height": 720,
+  "scale": 1,
+  "output": "../../.git/sx-stage-part-previews-captures",
+  "stageSource": [
+    "name(Previews)",
+    "nlaps(2)",
+    "snap(0,0,0)",
+    "sky(150,190,230)",
+    "ground(120,130,110)",
+    "polys(110,120,100)",
+    "fog(170,190,210)",
+    "set(nfmm/road,0,5600,0)"
+  ],
+  "steps": [
+    { "action": "frames", "value": 40 },
+    { "action": "assert-state", "path": "_previewQueue.Count", "value": 0 },
+
+    { "action": "click", "target": "Stage part NormalRoad" },
+    { "action": "scroll", "x": 300, "y": 600, "delta": -200 },
+    { "action": "frames", "value": 40, "capture": "scrolled-while-placing" },
+    { "action": "assert-state", "path": "PendingPart.FileName", "value": "nfmm/road" },
+    { "action": "assert-state", "path": "_previewQueue.Count", "value": 0 },
+    { "action": "assert-state", "path": "_partPreviews.Count", "min": 40 },
+
+    { "action": "scroll", "x": 300, "y": 600, "delta": -2000 },
+    { "action": "frames", "value": 40, "capture": "end-while-placing" },
+    { "action": "assert-state", "path": "_previewQueue.Count", "value": 0 },
+    { "action": "assert-state", "path": "_partPreviews.Count", "min": 50 }
+  ]
+}

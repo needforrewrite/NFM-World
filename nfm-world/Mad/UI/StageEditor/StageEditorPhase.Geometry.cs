@@ -264,6 +264,7 @@ public partial class StageEditorPhase
         );
     }
 
+    // Placement modes are not listed: they last until cancelled, and the parts grid is browsed meanwhile.
     private bool DeferPreviewThumbnails()
         => EditorModalOpen()
            || GameSparker.MessageWindow.IsOpen
@@ -274,9 +275,7 @@ public partial class StageEditorPhase
            || _startingGridDrag is not null
            || _islandDrag is not null
            || _paintingTab is not null
-           || IsPlacingPieces
            || _middlePan is not null
-           || _pendingSpecialPlacement != SpecialPlacementKind.None
            || _moveForward
            || _moveBackward
            || _moveLeft
