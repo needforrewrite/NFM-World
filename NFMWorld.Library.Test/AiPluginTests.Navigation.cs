@@ -1267,7 +1267,8 @@ public partial class AiPluginTests
 
         try
         {
-            var stage = new BackendStage(id, loader);
+            // Not the shipped path, whose baked results would leave nothing to simulate.
+            var stage = new BackendStage("uncached", loader);
             AircheckBank.Prepare(stage, [car, car], storage);
             var results = stage.Navigation.AirCache;
             Assert.IsTrue(results.Values.Any(r => r.Success && r.Hi >= r.Lo && r.Lo > 0));
@@ -1282,7 +1283,7 @@ public partial class AiPluginTests
             var cache = stage.Navigation.ExportCache()!;
             cache.Airchecks = [bank];
             loader.NavigationCache = TightPackSerializer.Deserialize<NavCacheData>(TightPackSerializer.Serialize(cache));
-            var imported = new BackendStage(id, loader);
+            var imported = new BackendStage("uncached", loader);
             AircheckBank.Prepare(imported, [car], new NFMWorld.PhysicsFS.VirtualFS());
             var baked = imported.Navigation.BakedAirchecks!.Single();
 
@@ -1298,7 +1299,7 @@ public partial class AiPluginTests
             }
 
             loader.NavigationCache = null;
-            var fresh = new BackendStage(id, loader);
+            var fresh = new BackendStage("uncached", loader);
             AircheckBank.Prepare(fresh, [car], storage);
             CollectionAssert.AreEquivalent(results.Keys.ToArray(), fresh.Navigation.AirCache.Keys.ToArray());
         }
@@ -1326,8 +1327,10 @@ public partial class AiPluginTests
         Assert.IsNotNull(cache);
         Assert.AreEqual(4, cache.GateRoutes.Count, "every gate's route is packaged");
 
-        var fresh = new BackendStage(id, Load()).Navigation;
+        // Another path, so the shipped cache of this stage is not picked up.
+        var fresh = new BackendStage("uncached", Load()).Navigation;
         fresh.WarmUpBlocking();
+        Assert.IsTrue(fresh.CellsBuilt > 0);
         var imported = new BackendStage(id, loaded).Navigation;
         Assert.IsNotNull(imported.GateRoutes, "routes come from the cache, before any warm-up");
         for (var g = 0; g < 4; g++)
@@ -1342,6 +1345,38 @@ public partial class AiPluginTests
             new NFMWorldLibrary.Navigation.StageNavigation(stage).GateRoutes,
             "a moved node must not import stale routes"
         );
+    }
+
+    [TestMethod, DoNotParallelize]
+    public void StockNavigation_BakedFileMatchesFreshBuildAndRejectsOtherStageText()
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        CarPhysicsRampTests.Init(null!);
+        const string id = "nfm2/10_ghosts";
+        var text = TheVFS.VFS.ReadAllText($"data/stages/{id}.txt").Replace("\r", "");
+        var file = StockNavigation.Bake("uncached", text, "cars");
+
+        var fresh = new BackendStage("uncached", StageLoader.FromLines(id, text.Split('\n'))).Navigation;
+        fresh.WarmUpBlocking();
+        var expected = fresh.ExportCache()!;
+        var baked = StockNavigation.Read(file, text.Replace("\n", "\r\n"));
+        Assert.IsNotNull(baked, "line endings must not invalidate a cache");
+        Assert.AreEqual(expected.Key, baked.Key);
+        static string[] Cells(NavCacheData data)
+            => data.Cells.OrderBy(c => c.Cz).ThenBy(c => c.Cx).Select(c => Convert.ToBase64String(TightPackSerializer.Serialize(c))).ToArray();
+
+        CollectionAssert.AreEqual(Cells(expected), Cells(baked));
+        static byte[] Routes(NavCacheData data)
+            => TightPackSerializer.Serialize(new NavCacheData { Launches = data.Launches, GateRoutes = data.GateRoutes });
+
+        CollectionAssert.AreEqual(Routes(expected), Routes(baked));
+
+        Assert.IsTrue(StockNavigation.IsCurrent(file, text, "cars"));
+        Assert.IsFalse(StockNavigation.IsCurrent(file, text, "other cars"));
+        Assert.IsFalse(StockNavigation.IsCurrent(file, text + "\n", "cars"));
+        Assert.IsNull(StockNavigation.Read(file, text + "\n"), "an edited stage must not use the old cache");
+        file["NFMWNAV1 ".Length] ^= 1;
+        Assert.IsNull(StockNavigation.Read(file, text), "a cache from other navigation code must not be used");
     }
 
     [TestMethod]

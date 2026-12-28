@@ -109,8 +109,8 @@ public sealed class StageNavigation
     {
         _stage = stage;
         ComputeBounds();
-        if (_stage.StageLoader.NavigationCache is { } cacheBytes)
-            ImportCache(cacheBytes);
+        if ((_stage.StageLoader.NavigationCache ?? StockNavigation.Find(_stage.Path)) is { } cache)
+            ImportCache(cache);
     }
 
     public fix64 MinX { get; private set; }

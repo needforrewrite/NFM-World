@@ -41,7 +41,8 @@ internal sealed partial class AircheckBank
         return lanes;
     }
 
-    internal static List<AircheckBank>? Bake(BackendStage stage)
+    /// <summary>Simulates every shipped car, starting from the results already in <paramref name="known"/>.</summary>
+    internal static List<AircheckBank>? Bake(BackendStage stage, List<AircheckBank>? known = null)
     {
         var lanes = Lanes(stage);
 
@@ -63,7 +64,7 @@ internal sealed partial class AircheckBank
 
                 if (banks.Any(b => b.Key == key))
                     continue;
-                var bank = new AircheckBank { Key = key };
+                var bank = known?.Find(b => b.Key == key) ?? new AircheckBank { Key = key };
                 bank.Fill(stage, new BackendCar(model, 99, 0, 0, false), lanes);
                 banks.Add(bank);
             }

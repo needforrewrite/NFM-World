@@ -1,0 +1,49 @@
+<Project>
+
+    <!-- Bakes the shipped stages' navigation (map cells, gate routes, jump results) into
+         NFMWorld.Library/data/navcache, so a race with bots loads it instead of simulating it.
+
+         The caches are checked in, like the font atlases. The stamp only skips work the file times
+         already rule out; after a fresh checkout the tool compares content hashes and bakes nothing
+         that is still current. Pass -p:NfmwBakeNavigation=false to leave stale caches alone: the game
+         ignores those and builds the navigation at load. -->
+
+    <Import Project="NFMWorld.NavCache.props"/>
+
+    <PropertyGroup>
+        <_NavCacheTool>$([System.IO.Path]::Combine('$(MSBuildThisFileDirectory)', 'NFMWorld.NavCache.Tool'))/</_NavCacheTool>
+        <_NavCacheStamp>$(_NavCacheTool)obj/$(Configuration)/navcache.stamp</_NavCacheStamp>
+        <_NavCacheAssemblies>$(_NavCacheTool)obj/$(Configuration)/assemblies.txt</_NavCacheAssemblies>
+        <!-- What a publish puts on the command line; the tool runs on the build host. -->
+        <_NavCacheDropped>TargetFramework;RuntimeIdentifier;SelfContained;PublishSingleFile;PublishReadyToRun;PublishTrimmed</_NavCacheDropped>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <_NavCacheInput Include="@(NavigationFingerprintSource)"/>
+        <_NavCacheInput Include="$(_NavCacheLibrary)data/stages/**/*.txt" Exclude="$(_NavCacheLibrary)data/stages/user/**"/>
+        <_NavCacheInput Include="$(_NavCacheLibrary)data/models/nfmm/cars/*.rad"/>
+        <_NavCacheInput Include="$(_NavCacheLibrary)Navigation/StockNavigationBaker.cs;$(_NavCacheTool)Program.cs"/>
+    </ItemGroup>
+
+    <!-- The launcher is built inside the skipped target, so an up-to-date build pays nothing. It loads the
+         library this build has just resolved, which is why this runs as late as CoreCompile. -->
+    <Target Name="BakeNavigationCaches"
+            BeforeTargets="CoreCompile"
+            Condition="'$(MSBuildRuntimeType)' == 'Core' AND '$(DesignTimeBuild)' != 'true' AND '$(NfmwBakeNavigation)' != 'false'"
+            Inputs="@(_NavCacheInput)"
+            Outputs="$(_NavCacheStamp)">
+        <MSBuild Projects="$(_NavCacheTool)NFMWorld.NavCache.Tool.csproj"
+                 Targets="Restore"
+                 RemoveProperties="$(_NavCacheDropped)"
+                 Properties="Configuration=$(Configuration);ExcludeRestorePackageImports=true"/>
+        <MSBuild Projects="$(_NavCacheTool)NFMWorld.NavCache.Tool.csproj"
+                 Targets="Build"
+                 RemoveProperties="$(_NavCacheDropped)"
+                 Properties="Configuration=$(Configuration)"/>
+        <WriteLinesToFile File="$(_NavCacheAssemblies)" Lines="@(ReferenceCopyLocalPaths->'%(FullPath)');@(RuntimeCopyLocalItems->'%(FullPath)')" Overwrite="true"/>
+        <Exec Command="dotnet &quot;$(_NavCacheTool)bin/$(Configuration)/net11.0/NFMWorld.NavCache.Tool.dll&quot; &quot;$(_NavCacheAssemblies)&quot; &quot;$(_NavCacheLibrary.TrimEnd('/'))&quot;"
+              StandardOutputImportance="high"/>
+        <Touch Files="$(_NavCacheStamp)" AlwaysCreate="true"/>
+    </Target>
+
+</Project>

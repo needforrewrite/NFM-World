@@ -114,26 +114,7 @@ public static class BackendGameSparker
         if (!OperatingSystem.IsBrowser())
             ArchiveMount.MountIfConfigured(ArchiveEndpoint.Url);
 
-        cars.Add(Collection.NFMM, []);
-        LoadModelDirectory(
-            "./data/models/nfmm/cars",
-            CarRads,
-            RadpackType.Car,
-            "nfmm/",
-            (id, result) => cars[Collection.NFMM][id] = result,
-            null,
-            tolerant: false
-        );
-
-        LoadModelDirectory(
-            "./data/models/nfmm/stage",
-            StageRads,
-            RadpackType.TrackPiece,
-            "nfmm/",
-            (id, result) => stage_parts[id] = result,
-            null,
-            tolerant: false
-        );
+        LoadStockModels();
 
         cars.Add(Collection.World, []);
         LoadModelDirectory(
@@ -258,6 +239,31 @@ public static class BackendGameSparker
         error_mesh = RadParser.ParseRad(
             Encoding.UTF8.GetString(VFS.ReadAllBytes("./data/models/error.rad")),
             "error.rad"
+        );
+    }
+
+    /// <summary>Loads the shipped cars and stage parts at the indices stage files refer to them by.</summary>
+    public static void LoadStockModels()
+    {
+        cars.Add(Collection.NFMM, []);
+        LoadModelDirectory(
+            "./data/models/nfmm/cars",
+            CarRads,
+            RadpackType.Car,
+            "nfmm/",
+            (id, result) => cars[Collection.NFMM][id] = result,
+            null,
+            tolerant: false
+        );
+
+        LoadModelDirectory(
+            "./data/models/nfmm/stage",
+            StageRads,
+            RadpackType.TrackPiece,
+            "nfmm/",
+            (id, result) => stage_parts[id] = result,
+            null,
+            tolerant: false
         );
     }
 

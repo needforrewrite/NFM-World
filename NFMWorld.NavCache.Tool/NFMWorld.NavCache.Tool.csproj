@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Starts the navigation baker in NFMWorld.Library. It references nothing: the library is built by
+         whatever build runs NFMWorld.NavCache.targets, in an output folder that depends on that build's
+         runtime identifier, so the launcher is handed the paths of the assemblies instead. -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <RootNamespace>NFMWorld.NavCacheBuild</RootNamespace>
+        <InvariantGlobalization>true</InvariantGlobalization>
+        <TieredPGO>false</TieredPGO>
+    </PropertyGroup>
+
+</Project>

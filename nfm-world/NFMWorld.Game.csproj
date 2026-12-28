@@ -145,6 +145,9 @@
          copy rule. -->
     <Import Project="..\NFMWorld.MsdfCache.targets"/>
 
+    <!-- Bakes the shipped stages' navigation when the code or stages behind it change. -->
+    <Import Project="..\NFMWorld.NavCache.targets"/>
+
     <ItemGroup>
         <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="SourceItemGroup"/>
     </ItemGroup>
