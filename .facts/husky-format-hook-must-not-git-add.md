@@ -11,6 +11,11 @@ then shows as a deleted file) and stages the unstaged hunks that Husky's `update
 leaving the just-committed file listed as modified. `husky run --no-partial` is not a workaround: it
 only runs `update-index -g`, which does not stage the reformat.
 
+`.husky/lint-staged.sh` (`csharp-lint --fix`, runs first) is the opposite: it takes no `${staged}` and does its
+own `git add`. `csharp-lint` loads the whole project from disk, so Husky's temp copy duplicates every type in the
+file and the "safe" fixes then delete used fields or add `= default` (12 of 25 sampled files). It therefore skips
+partially staged files, and only `git add`s fully staged ones.
+
 Line endings: `csharp-format` preserves the EOL it finds, and the repo had no `.gitattributes` with
 `core.autocrlf=true`, so 269 `.cs` blobs were CRLF in the index and any formatter pass rewrote the
 whole file to LF. `.gitattributes` now pins `*.cs`/`*.csproj` to `text eol=lf`; those blobs were

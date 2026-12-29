@@ -2,6 +2,13 @@
    "$schema": "https://alirezanet.github.io/Husky.Net/schema.json",
    "tasks": [
       {
+         "name": "lint-staged-csharp",
+         "group": "pre-commit",
+         "command": "sh",
+         "args": [ ".husky/lint-staged.sh" ],
+         "output": "always"
+      },
+      {
          "name": "reformat-staged-csharp",
          "group": "pre-commit",
          "command": "sh",

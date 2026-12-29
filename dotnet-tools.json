@@ -15,6 +15,13 @@
         "csharp-format"
       ],
       "rollForward": false
+    },
+    "csharp-lint": {
+      "version": "0.1.0",
+      "commands": [
+        "csharp-lint"
+      ],
+      "rollForward": false
     }
   }
 }
