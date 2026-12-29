@@ -746,7 +746,8 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         if (CurrentStage.Backend.Physics.NoArrow)
             return null;
 
-        if (client.Control.Arrace && targetCar is not null)
+        // A watched car's Arrace is not relayed, so a spectator's car camera always aims at cars.
+        if ((WatchingPlayers || client.Control.Arrace) && targetCar is not null)
         {
             var position = HasRemotePrediction(targetCar)
                 ? CurrentStage.GetCarVisual(targetCar).Position : targetCar.Position;
@@ -841,24 +842,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         if (LockTargetHelper.LockedCar(opponents, client.Control.ArrowLock) is { } locked)
             return locked;
 
-        BackendCar? best = null;
-        var nearest = double.PositiveInfinity;
-
-        foreach (var player in opponents)
-        {
-            if (player.Car is not { Wasted: false } car)
-                continue;
-            var dx = (double)(car.Position.X - client.Position.X);
-            var dz = (double)(car.Position.Z - client.Position.Z);
-            var distance = dx * dx + dz * dz;
-
-            if (distance >= nearest)
-                continue;
-            nearest = distance;
-            best = car;
-        }
-
-        return best;
+        return LockTargetHelper.NearestCar(opponents, client);
     }
 
     /// <summary>Opponent count in sidebar order, the number of lockable slots.</summary>
@@ -1757,7 +1741,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         if ((watchingPlayers ? SpectateCar() : ClientCar) is { } car)
         {
             var carCamHeld = !IsPaused && _input.CarCamHeld;
-            if (carCamHeld && !watchingPlayers && car.Control.Arrace)
+            if (carCamHeld && (watchingPlayers || car.Control.Arrace))
                 _carCamOpponent = TargetCarFor(car);
             _cameraDirector.Navigation = _input.Navigation;
             _cameraDirector.Update(

@@ -13,8 +13,8 @@ namespace NFMWorld.Library.Test;
 [TestClass]
 public class LockTargetTests
 {
-    private static BackendCar CreateCar()
-        => new(new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], "lock-test"), 0, 0, 0, false);
+    private static BackendCar CreateCar(int x = 0)
+        => new(new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], "lock-test"), 0, x, 0, false);
 
     private static ClientSidePlayer Player(int index, BackendCar? car)
     {
@@ -59,5 +59,26 @@ public class LockTargetTests
             LockTargetHelper.LockedCar(opponents, 1),
             "a wasted car cannot be followed - the lock must fall through to a live car"
         );
+    }
+
+    [TestMethod]
+    public void NearestCar_SkipsTheWatchedCarAndWastedCars()
+    {
+        var watched = CreateCar();
+        var wasted = CreateCar(100);
+        wasted.CarPhysics.Wasted = true;
+        var near = CreateCar(500);
+        var far = CreateCar(5000);
+        var players = new[] { Player(0, watched), Player(1, wasted), Player(2, far), Player(3, near) };
+
+        Assert.AreSame(near, LockTargetHelper.NearestCar(players, watched));
+    }
+
+    [TestMethod]
+    public void NearestCar_IsNullWhenTheWatchedCarIsTheOnlyOneLeft()
+    {
+        var watched = CreateCar();
+
+        Assert.IsNull(LockTargetHelper.NearestCar([Player(0, watched)], watched));
     }
 }

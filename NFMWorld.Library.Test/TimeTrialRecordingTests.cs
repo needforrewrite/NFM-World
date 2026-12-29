@@ -97,6 +97,35 @@ public class TimeTrialRecordingTests
     }
 
     [TestMethod]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
+    public void RecordingOmitsPackagedDataWithoutChangingTheRunningStage(bool audio, bool navigation)
+    {
+        var silent = Recording(3);
+        silent.StageData!.musicPath = "custom/track.mod";
+        var recording = Recording(3);
+        var stage = recording.StageData!;
+        stage.musicPath = "custom/track.mod";
+        stage.EmbeddedMusic = audio ? new Dictionary<string, byte[]> { [stage.musicPath] = [1, 2, 3] } : null;
+        stage.NavigationCache = navigation ? new NFMWorldLibrary.Navigation.NavCacheData() : null;
+        var music = stage.EmbeddedMusic;
+        var cache = stage.NavigationCache;
+
+        CollectionAssert.AreEqual(silent.ToBytes(), recording.ToBytes());
+        recording.Save();
+        var loaded = SavedTimeTrial.Load("test/car", "test/stage")!;
+
+        Assert.IsNull(loaded.StageData!.EmbeddedMusic);
+        Assert.IsNull(loaded.StageData.NavigationCache);
+        Assert.AreEqual("custom/track.mod", loaded.StageData.musicPath);
+        Assert.AreEqual(3, loaded.TickCount);
+        Assert.AreSame(stage, recording.StageData);
+        Assert.AreSame(music, stage.EmbeddedMusic);
+        Assert.AreSame(cache, stage.NavigationCache);
+    }
+
+    [TestMethod]
     public void LegacyRecordingsFromBothBitFlagsFormatsAreMigrated()
     {
         foreach (var fixture in new[] { LegacyFixtureWithDrowned, LegacyFixtureBeforeDrowned })
