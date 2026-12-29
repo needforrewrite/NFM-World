@@ -21,7 +21,7 @@ public class InventoryNoticeTests
     {
         // Item 1 is still marked new, but was already announced.
         CollectionAssert.AreEqual(
-            new[] { "New item: Item 3" },
+            new[] { "Item 3" },
             Titles(Inventory(0, (1, true), (2, false)), Inventory(0, (1, true), (2, false), (3, true)))
         );
     }
@@ -34,9 +34,24 @@ public class InventoryNoticeTests
     public void ManyItems_OrAFirstLookOnThisDevice_AreSummarised()
     {
         var many = Inventory(0, (1, true), (2, true), (3, true), (4, true));
-        CollectionAssert.AreEqual(new[] { "New items" }, Titles(Inventory(0), many));
-        CollectionAssert.AreEqual(new[] { "New items" }, Titles(null, Inventory(50, (1, true), (2, false))));
+        CollectionAssert.AreEqual(new[] { "4 new items" }, Titles(Inventory(0), many));
+        CollectionAssert.AreEqual(new[] { "1 new item" }, Titles(null, Inventory(50, (1, true), (2, false))));
         Assert.IsEmpty(Titles(null, Inventory(50, (2, false))));
+    }
+
+    [TestMethod]
+    public void AnAchievement_IsNamedAndTellsItsReward()
+    {
+        var after = Inventory(0, (1, true)) with
+        {
+            Owned = [new OwnedItemInfo(1, "Scrapper (Cars wasted: 50)", true, new AchievementInfo("Scrapper", "Cars wasted: 50"))]
+        };
+
+        var notice = InventoryRewards.Between(Inventory(0), after).Single();
+        Assert.IsTrue(notice.IsAchievement);
+        Assert.AreEqual("Scrapper", notice.Title);
+        StringAssert.Contains(notice.Message, "Item 1");
+        Assert.IsNull(InventoryRewards.Between(Inventory(10), Inventory(35)).Single().Unlocked);
     }
 
     [TestMethod]

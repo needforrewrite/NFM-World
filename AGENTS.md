@@ -27,7 +27,8 @@ directory. Remove outdated facts when they become irrelevant.
 | `NFMWorld.Library/` | Backend/game systems: gamemodes, physics (`Mad/`), stages, HUD data, VFS (`TheVFS`), plugin loader/sandbox. AOT-compiled shared library for the native hosts (except `browser-wasm`). |
 | `NFMWorld.Library.Base`, `NFMWorld.Math` | Small shared primitives (logging, arrays, fixed-point helpers). |
 |`NFMWorld.UI.CodeEditor/`|`CodeEditor`, a C# port of gpui-monaco (Monaco-like editing, Monarch highlighting). See **Code editor** under Text fields.|
-| `NFMWorld.UI/` | The UI framework itself: Yoga-backed `Component`/`Node`, `Styles`, Sx (`Sx/`), focus/keyboard/mouse, `NodeDebugger`. |
+|`NFMWorld.UI/`|The UI framework itself: Yoga-backed `Component`/`Node`, `Styles`, Sx (`Sx/`), focus/keyboard/mouse, `NodeDebugger`.|
+|`NFMWorld.UI.StyleGenerator/`|Source generator for `[Style]` structs: `Over`, `Unset`, `Resolved`, equality and the `Sx.Styles`/`Sx.TextStyles` parameters.|
 | `NFMWorld.DriverInterface/` | `IGraphics`, `IGraphics3D`, keys, `TheGraphics`, `DummyBackend`. The platform-neutral surface the game draws against. |
 | `NFMWorld.Graphics.Abstraction` | Backend-neutral GPU API (`IGraphicsDevice`, `ICommandBuffer`, pipelines, buffers). |
 | `NFMWorld.Graphics.OpenGL` | ANGLE/GLES backend (the non-Windows default). `NFMWorld.Graphics.DesktopGL` — desktop core GL. `NFMWorld.Graphics.D3D11` — the Windows default. `NFMWorld.Graphics.WebGPU` — wgpu-native v29 through `Maxine.Silk.WebGPU` on Windows/macOS/Linux, Dawn's `emdawnwebgpu` in the browser (default there when the page has a device). Each has a `.Smoke` harness. |
@@ -250,9 +251,10 @@ space as `marginRight` because the text layout trims a trailing space per elemen
 SolidJS-style: signals, per-slot effects, **no vnode and no diffing**. Backed by `SignalsDotnet`.
 
 - **Where**: `NFMWorld.UI/Sx/` — `Sx.cs` (component API), `Renderer.cs` (mount), `RenderScope.cs` (ownership),
-  `Styled.cs` (named styles), `UiScheduler.cs` (frame batching).
+  `Interaction.cs` (control states, `Pressable`), `SxContext.cs` (values for a subtree), `UiScheduler.cs` (frame
+  batching).
 - **Shared game components**: `nfm-world/UI/Components/` owns styled controls; keep document/controller behavior in
-  the caller. `MenuButton` supplies menu colours and keyboard focus; `MenuTab` supplies underlined tabs. Garage
+  the caller. `MenuButton` supplies menu colours and keyboard focus; `MenuTab` supplies tabs. Garage
   tabs use `keyboardNavigation: false` because their controller owns navigation, with `highlighted` for its cursor.
   `EditorControls` and `EditorPalette` share editor buttons, document tabs, fields, sections and lazy modal shells.
   Pass live accessors (`Sx.TextInput` also accepts `textStyle`) and construct dialog content in its factory;
@@ -263,9 +265,31 @@ SolidJS-style: signals, per-slot effects, **no vnode and no diffing**. Backed by
   `key` prop), `Sx.Switch(signal, branches, fallback)`. There is **no `Index`** — `For` is the only list helper. All of
   them mount their content under a fresh `RenderScope` and use a **flow host** (`Display.Contents`, dropped from the
   layout pass) as their anchor.
+- **Themes**: the shared controls (`Button`, `MenuButton`, `MenuTab`, `Controls`, `MessageDialog`) take their look from
+  `UiTheme.Current` (`nfm-world/UI/UiTheme.cs`). `UiTheme.Provide(theme, () => ...)` gives a subtree another theme;
+  build the nodes inside the callback. `BasePhase.UiTheme` picks a phase's theme, dialogs and notices included:
+  `UiThemes.World` unless overridden, and the stage, model and campaign editors return `UiThemes.Editor`, whose colours
+  are its own so that menu changes cannot reach them. A new look for shared controls is a new `UiTheme`, not literals
+  in the control. `SxContext<T>` is the mechanism, for any other value a subtree should share.
+- **Menu look** (`UiThemes.World.cs`, `SignPalette`, `Signs`, `Components/SignUi.cs`): navy signboards with an ink outline
+  and one cut corner, light blue for what is selected (with ink text), checkered fills, and Adventure lettering for titles,
+  labels and buttons. Body text and names stay in NotoSans. Build screens from `SignUi`: `Row` (menu rows from the left
+  screen edge), `Title`, `Heading`, `Panel`/`PanelStyle`/`Header`, `RowBoard` (list rows), `Meter`, `Places`. Adventure has
+  no arrows or tick marks; the fallback glyphs look oversized beside it.
+- **Control states**: `Sx.Pressable(onPress, state => styles, state => children)` handles hover, focus, pressed,
+  selected, disabled, Enter/Space and press routing. Don't wire `hovered`/`focused` signals by hand; a control that
+  cannot be a `Pressable` uses an `Interaction` with `Track` and `SetFocused`. `StateStyles<T>` holds a style per state.
+- **Style properties**: add a field to `Styles`, `TextStyles` or `TextInputStyles` and the generator does the rest;
+  `[StyleDefault]` sets its `Resolved` value. Shorthands: `padding`, `margin`, `border` and `inset` take `8`,
+  `(vertical, horizontal)` or `(top, right, bottom, left)`, plus `gap` and `borderRadius`. A single property wins over
+  its shorthand. `null` means "leave it alone"; to remove something from the style below, use
+  `overlay.Unset(Styles.Property.BackgroundTopColor)`.
+- **Custom drawing**: override `Component.Paint(in Canvas canvas)`. It works in style units from the content box's
+  corner, and `canvas.Text` takes a baseline and a `TextStyles`. `RenderContent` is the raw pixel version.
+- **Diagnostics** (`UiDiagnostics`, logged once as `[UI]`): an accessor that throws, and in DEBUG a press that lands on a
+  handler under a `pointerEvents: false` ancestor, or a control in a tree that another component only paints
+  (`HudScaleHost` content gets no input).
 - **Styles**: `Sx.Styles(...)` builds a `Styles`; every field is nullable and `Styles.Over` leaves unset fields alone.
-  Named/reusable styles are `Styled.StyleView(baseStyle: ..., hoverStyle: ...)` (`NFMWorld.UI/Sx/Styled.cs`), which
-  wires hover as a local signal so hovering restyles that node only — see `MainMenuView.ItemRow`.
 - **Scheduler**: `UiScheduler.Instance` (installed on first `UiRenderer` construction) replaces
   `Effect.DefaultScheduler`, so every write made during a frame coalesces into **one effect pass** at end of frame.
   Nothing in the UI fires timers itself.
@@ -1070,6 +1094,8 @@ ghosts. Every value from a file or the network goes through `CarCosmetics.Normal
 - **Earned items** — `InventoryItems.Seen` is false until the owner leaves the inventory page (`POST /inventory/seen`);
   a purchase is granted as seen. `GET /inventory` carries `Owned` (how it was obtained, new or not), and the client
   announces the difference from its cached inventory (`InventoryRewards.Between`), so any refresh can announce.
+  A notice with an `Unlocked` heading gets the flourish (`UnlockFlourish`: slide, rays, confetti by rarity) and
+  `data/sound/ui/unlock.wav`; `OwnedItemInfo.Achievement` names the achievement. Harness: `garage-unlocks`.
   `CosmeticInventory.Show` is the popup: its picture is drawn in any phase (`CarThumbnails.RenderNotices`), and
   CUSTOMIZE needs the current phase to override `BasePhase.CustomizeItem`.
   `CosmeticInventory.CheckAfterRaceAsync` refreshes twice after an online race, because the lobby reports it
@@ -1115,11 +1141,11 @@ ghosts. Every value from a file or the network goes through `CarCosmetics.Normal
   `UI/Routes/RaceHudView.cs` mounts the selected entry. Pause/settings stay outside the skin subtree.
 - Settings > Game > HUD stores `hud_skin <id>` (default `classic`, from `HudSkinId.Default`); old `Classic`/`World`
   values migrate. Missing skins fall back without losing the saved ID.
-- World (`nfm-world/UI/Hud/WorldSkin/`) is Sx in the main-menu blue (`Theme.Menu*`): stats top-left, destination
-  arrow top-centre, standings right, radar bottom-left, speed bottom-centre. It draws its own radar (`WorldRadar`), so
-  `RaceOverlays` skips the shared one for it (`RaceHudView` passes `race.Skin.Value == "world"`). Racers/arrow are
-  plain lists; slots re-read them off `UiState.RaceState.PresentationRevision`, bumped once per frame after
-  `RacePhase.UpdateHudPresentation`.
+- World (`nfm-world/UI/Hud/WorldSkin/`) is the logo's lettering and stage signboards (`SignPalette`, `Signs`): place, lap
+  and standings top-left, arrow top-centre, power and damage top-right, radar bottom-left, speed bottom-right. Each is a
+  `WorldGadget` that paints itself on a `Canvas`; `WorldHud` only lists them. `hud_world_meters` (`bars`/`radial`) moves
+  power and damage around the radar. The standings fill the left edge, so World places the chat, the ghost list, the voice
+  list and `TopLeft` gamemode widgets elsewhere. It draws its own radar, so `RaceOverlays` skips the shared one.
 - **Gadget skins** (`nfm-world/UI/Hud/GadgetSkin/`) are a port of phy-angled-physics's DS-addons HUD pack: `dsmod2`,
   `blackfusion`, `digital7`, `s7`, each a whole-set replacement drawn in phy's 800×450 frame (speedometer, position,
   damage/power, guidance arrow, opponent list, radar, chronometer, track visor). `GadgetHud` applies the safe zone and
@@ -2422,7 +2448,8 @@ Added with the archive/content work; read this before touching content loading, 
   `lobby-create` (the full-area create page over the shipped
   stage list; its script switches LOCAL→ONLINE→pick→LOCAL, and the ONLINE rows are a fixed fixture set
   because the archive search is network work),
-  `replay-browser`, `replay-viewer` or `replay-camera`
+  `race-hud` (`skin`, `worldMeters`, `timeTrial`, `chat` and `paused` in the script set it up), `race-results`, `time-trial`,
+  `free-play`, `quick-select`, `replay-browser`, `replay-viewer` or `replay-camera`
   (applies recorded headings through `RaceCameraDirector` and prints the resulting camera).
   `my-content.json` drives MY CONTENT: its rows are a fixed fixture (the archive is network work) and its
   script opens the page, the rename dialog and the delete prompt; `main-menu-workshop.json` asserts the WORKSHOP

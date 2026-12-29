@@ -82,6 +82,12 @@
         <Compile Include="..\nfm-world\UI\Components\MessageDialog.cs" Link="MessageDialog.cs"/>
         <Compile Include="..\nfm-world\Mad\UI\MessageWindow.cs" Link="MessageWindow.cs"/>
         <Compile Include="..\nfm-world\UI\Theme.cs" Link="Theme.cs"/>
+        <Compile Include="..\nfm-world\UI\UiTheme.cs" Link="UiTheme.cs"/>
+        <Compile Include="..\nfm-world\UI\UiThemes.World.cs" Link="UiThemes.World.cs"/>
+        <Compile Include="..\nfm-world\UI\SignPalette.cs" Link="SignPalette.cs"/>
+        <Compile Include="..\nfm-world\UI\Signs.cs" Link="Signs.cs"/>
+        <Compile Include="..\nfm-world\UI\Components\SignUi.cs" Link="SignUi.cs"/>
+        <Compile Include="..\nfm-world\UI\Components\UnlockFlourish.cs" Link="UnlockFlourish.cs"/>
         <Compile Include="..\nfm-world\Util\PngCodec.cs" Link="PngCodec.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\Renderable\Environment\TerrainDrape.cs" Link="Rendering\TerrainDrape.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\RenderQueue.cs" Link="Rendering\RenderQueue.cs"/>

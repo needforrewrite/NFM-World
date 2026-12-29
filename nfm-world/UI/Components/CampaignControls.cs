@@ -10,7 +10,7 @@ namespace NFMWorld.UI.Components;
 internal static class CampaignControls
 {
     public static readonly Color Bright = new(205, 227, 255);
-    public static readonly Color Dim = Theme.MenuDim;
+    public static readonly Color Dim = UiThemes.EditorDim;
     public static readonly Color CardBorder = new(128, 170, 255, 50);
     private static readonly Color Idle = new(22, 42, 80, 110);
     private static readonly Color IdleHover = new(34, 58, 104, 190);
@@ -30,7 +30,7 @@ internal static class CampaignControls
     /// <summary>Background and border of anything that can be switched on.</summary>
     public static Styles Toggled(bool on, bool hot, float radius) => Box(
         on ? hot ? SelectedHover : Selected : hot ? IdleHover : Idle,
-        hot ? Bright : on ? Theme.MenuBlue : CardBorder,
+        hot ? Bright : on ? UiThemes.EditorBlue : CardBorder,
         radius
     );
 
@@ -89,7 +89,7 @@ internal static class CampaignControls
     public static Node Command(string label, Action press, string? name = null, bool primary = false) => Pressable(
         press,
         hot => (primary
-            ? Box(hot ? new Color(92, 140, 235) : new Color(62, 106, 200), hot ? Bright : Theme.MenuBlue, 6)
+            ? Box(hot ? new Color(92, 140, 235) : new Color(62, 106, 200), hot ? Bright : UiThemes.EditorBlue, 6)
             : Toggled(false, hot, 6)).Over(
                 Sx.Styles(
                     height: 28,
@@ -154,7 +154,7 @@ internal static class CampaignControls
                                 flexDirection: FlexDirection.Column,
                                 gapRow: 2
                             ),
-                            children: [Label(title, 13, Theme.MenuBlue, bold: true), hint is null ? null : Paragraph(hint)]
+                            children: [Label(title, 13, UiThemes.EditorBlue, bold: true), hint is null ? null : Paragraph(hint)]
                         ),
                         action
                     ]

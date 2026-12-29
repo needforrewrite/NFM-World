@@ -1,6 +1,7 @@
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
+using NFMWorld.UI.Hud;
 using NFMWorld.UI.ViewModels;
 using NFMWorldLibrary.Multiplayer;
 using SignalsDotnet;
@@ -9,15 +10,24 @@ namespace NFMWorld.UI.Components;
 
 internal static class RaceChatView
 {
-    public static Node Build(RaceChatState chat, Func<bool> classic, Action<string> send, Action close)
+    public static Node Build(
+        RaceChatState chat,
+        Func<bool> classic,
+        Func<bool> world,
+        Action<string> send,
+        Action close
+    )
         => Sx.View(
             name: () => "Race chat",
             style: () => Sx.Styles(
                 position: Position.Absolute,
                 left: ((1 - SettingsMenu.HudSafeZoneHorizontal) * 50).Percent(),
-                marginLeft: (classic() ? 8 : 16) * SettingsMenu.HudScale * RadarScale(classic()),
+                marginLeft: (classic() ? 8 : world() ? 280 : 16) * SettingsMenu.HudScale * RadarScale(classic()),
                 bottom: ((1 - SettingsMenu.HudSafeZoneVertical) * 50).Percent(),
-                marginBottom: 190 * SettingsMenu.HudScale * RadarScale(classic()),
+                // World's standings and radar fill the left edge, so its chat sits beside the radar.
+                marginBottom: (world() ? SettingsMenu.WorldMeters == WorldMeterStyle.Radial ? 100 : 20 : 190)
+                * SettingsMenu.HudScale
+                * RadarScale(classic()),
                 width: 340 * SettingsMenu.HudScale,
                 maxWidth: 46.Percent(),
                 maxHeight: 45.Percent(),
@@ -25,13 +35,11 @@ internal static class RaceChatView
                 flexDirection: FlexDirection.Column,
                 backgroundColor: chat.Open.Value
                     ? classic() ? new Color(22, 32, 42, 205) : Theme.MenuPanel : null,
-                borderTop: chat.Open.Value ? 1 : 0,
-                borderBottom: chat.Open.Value ? 1 : 0,
-                borderLeft: chat.Open.Value ? 1 : 0,
-                borderRight: chat.Open.Value ? 1 : 0,
+                border: !chat.Open.Value ? 0 : classic() ? 1 : 2,
                 borderColor: !chat.Open.Value ? Color.Transparent
                     : classic() ? new Color(155, 215, 230, 200) : Theme.MenuBorder,
-                borderRadius: classic() ? 3 : 8,
+                borderRadius: classic() ? 3 : 0,
+                cutTopRight: classic() ? 0 : 12,
                 paddingLeft: chat.Open.Value ? 8 : 0,
                 paddingRight: chat.Open.Value ? 8 : 0,
                 paddingTop: chat.Open.Value ? 6 : 0,
@@ -46,11 +54,13 @@ internal static class RaceChatView
                         style: () => Sx.Styles(flexDirection: FlexDirection.Row, flexShrink: 0),
                         children: [
                             Sx.Text(
-                                style: () => Sx.TextStyles(
-                                    fontSize: 12,
-                                    fontFamily: classic() ? FontFamily.Adventure : FontFamily.NotoSans,
-                                    foregroundColor: classic() ? new Color(190, 245, 255) : Theme.MenuBlue
-                                ),
+                                style: () => classic()
+                                    ? Sx.TextStyles(
+                                        fontSize: 12,
+                                        fontFamily: FontFamily.Adventure,
+                                        foregroundColor: new Color(190, 245, 255)
+                                    )
+                                    : Signs.Label(18, Theme.MenuBlue, 1.5f),
                                 text: () => "Chat"
                             ),
                             Sx.View(style: () => Sx.Styles(flexGrow: 1)),
@@ -154,16 +164,13 @@ internal static class RaceChatView
             )
         );
 
+    private static float ChatOutlineWidth() => 1.5f * SettingsMenu.HudScale;
+
     private static float ChatOutlinePadding()
-        => MathF.Ceiling(ChatOutlineWidth() + 1) / Math.Max(G.Scale, 0.01f);
-
-    private static float ChatOutlineWidth()
     {
-        var scale = SettingsMenu.HudScale * Math.Max(G.Scale, 0.01f);
-        // Keep the outline and its antialiasing inside the glyph's distance field.
-        var available = Math.Max(0, 13 * scale / 6 - 0.75f);
+        var scale = Math.Max(G.Scale, 0.01f);
 
-        return Math.Min(1.5f * scale, available);
+        return MathF.Ceiling(ChatOutlineWidth() * scale + 1) / scale;
     }
 
     private static Node Input(RaceChatState chat, Func<bool> classic, Action<string> send)
@@ -178,8 +185,8 @@ internal static class RaceChatView
                 paddingRight: 6,
                 paddingTop: 4,
                 paddingBottom: 4,
-                backgroundColor: classic() ? new Color(0, 10, 20, 160) : Theme.MenuFill,
-                borderRadius: classic() ? 2 : 5
+                backgroundColor: classic() ? new Color(0, 10, 20, 160) : SignPalette.Field,
+                borderRadius: classic() ? 2 : 0
             ),
             text: () => chat.Draft.Value,
             onchange: value =>

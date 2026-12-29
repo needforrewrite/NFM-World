@@ -315,15 +315,20 @@ public class Text : Component, IRichTextContainer, IReceivesTextInvalidation
                 continue;
             }
 
-            G.SetColor(element.Foreground ?? resolved.ForegroundColor!.Value);
+            var foreground = element.Foreground ?? resolved.ForegroundColor!.Value;
+            var stroke = element.Stroke ?? resolved.StrokeColor;
+            var strokeWidth = resolved.StrokeWidth!.Value * G.Scale;
 
-            if ((element.Stroke ?? resolved.StrokeColor) is { } stroke)
-            {
-                G.DrawStringOutlined(element.Text, x, y, stroke, resolved.StrokeWidth!.Value);
-            }
+            if (resolved.LowerColor is { } lower)
+                SplitText.Draw(element.Text, x, y, foreground, lower, stroke, strokeWidth);
             else
             {
-                G.DrawString(element.Text, x, y);
+                G.SetColor(foreground);
+
+                if (stroke is { } outline)
+                    G.DrawStringOutlined(element.Text, x, y, outline, strokeWidth);
+                else
+                    G.DrawString(element.Text, x, y);
             }
         }
     }

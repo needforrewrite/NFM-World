@@ -18,6 +18,19 @@ public class PieceGizmoTests
     );
 
     [TestMethod]
+    [DataRow(GizmoAxis.X)]
+    [DataRow(GizmoAxis.Y)]
+    [DataRow(GizmoAxis.Z)]
+    [DataRow(GizmoAxis.Scale)]
+    public void InspectorRejectsOverflowingPaste(GizmoAxis axis)
+    {
+        Assert.IsFalse(PieceGizmo.TryEditField(Start, Start, Start.Position, axis, 5794646016f, out var result));
+        Assert.AreEqual(Start, result);
+        Assert.IsTrue(PieceGizmo.TryEditField(Start, Start, Start.Position, axis, 2, out result));
+        Assert.AreNotEqual(Start, result);
+    }
+
+    [TestMethod]
     [DataRow(GizmoAxis.RotX)]
     [DataRow(GizmoAxis.RotY)]
     [DataRow(GizmoAxis.RotZ)]

@@ -37,19 +37,12 @@ public static partial class GarageView
                 flexDirection: FlexDirection.Column,
                 gapRow: 8,
                 backgroundColor: Theme.MenuPanel,
-                borderRight: 1,
+                borderRight: 3,
                 borderColor: Theme.MenuBorder
             ),
             children:
             [
-                Sx.Text(
-                    style: () => Sx.TextStyles(
-                        fontSize: 18,
-                        fontFamily: FontFamily.Adventure,
-                        foregroundColor: MenuBlue
-                    ),
-                    text: () => "CHOOSE YOUR CAR"
-                ),
+                SignUi.Heading(() => "CHOOSE YOUR CAR", 19),
                 SelectedCarHeading(QuickSidebarWidth - 28),
                 Sx.View(
                     style: () => Sx.Styles(
@@ -63,8 +56,9 @@ public static partial class GarageView
                 Button.Create(
                     () => confirmLabel,
                     actions.Confirm,
-                    size: ButtonSize.Sm,
+                    ButtonVariant.Primary,
                     fullWidth: true,
+                    textStyle: () => Sx.TextStyles(fontSize: 22),
                     name: () => "Quick car confirm"
                 ),
                 Button.Create(
@@ -129,7 +123,7 @@ public static partial class GarageView
                 gapRow: 8,
                 flexDirection: FlexDirection.Column,
                 backgroundColor: Theme.MenuPanel,
-                borderTop: 1,
+                borderTop: 3,
                 borderColor: Theme.MenuBorder
             ),
             children:
@@ -145,7 +139,7 @@ public static partial class GarageView
                     children:
                 [
                     Sx.Text(
-                        style: () => Sx.TextStyles(fontSize: 10, foregroundColor: TextBlue),
+                        style: () => SignUi.Hint,
                         layout: () => Sx.Styles(flexGrow: 1, minWidth: 0),
                         text: () => HasCategoryChoice()
                             ? $"← → car  ·  ↑ ↓ category  ·  Enter {confirmLabel.ToLowerInvariant()}  ·  C customize  ·  I items  ·  Esc back"

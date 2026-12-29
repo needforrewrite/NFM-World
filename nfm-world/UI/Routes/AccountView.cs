@@ -2,6 +2,7 @@ using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
+using NFMWorld.UI.Components;
 using SignalsDotnet;
 
 namespace NFMWorld.UI.Routes;
@@ -94,27 +95,14 @@ public sealed class AccountView
                 paddingLeft: 22,
                 paddingRight: 22,
                 gapRow: 10,
-                backgroundColor: new Color(14, 28, 56, 235),
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: new Color(128, 170, 255, 195),
-                borderRadius: 10
+                backgroundColor: SignPalette.Panel,
+                border: 3,
+                borderColor: SignPalette.Ink,
+                cutTopRight: 16
             )
         };
 
-        root.AddChild(
-            Sx.Text(
-                style: () => Sx.TextStyles(
-                    fontSize: 20,
-                    fontFamily: FontFamily.Adventure,
-                    fontStyle: FontStyle.Bold,
-                    foregroundColor: MenuBlue
-                ),
-                text: () => signedIn() ? "ACCOUNT" : "SIGN IN"
-            )
-        );
+        root.AddChild(SignUi.Title(() => signedIn() ? "ACCOUNT" : "SIGN IN", 36));
 
         // Signed in: show who it is and offer sign out.
         root.AddChild(
@@ -258,13 +246,9 @@ public sealed class AccountView
                 paddingBottom: 8,
                 paddingLeft: 10,
                 paddingRight: 10,
-                backgroundColor: new Color(255, 255, 255, 16),
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: focused.Value ? new Color(205, 227, 255) : new Color(128, 170, 255, 90),
-                borderRadius: 6
+                backgroundColor: SignPalette.Field,
+                border: 2,
+                borderColor: focused.Value ? SignPalette.Selected : SignPalette.Board
             ),
             text: () => value.Value,
             onchange: v => value.Value = v,
@@ -280,7 +264,7 @@ public sealed class AccountView
                 style: () => Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 4),
                 children:
                 [
-                    Sx.Text(style: () => Sx.TextStyles(fontSize: 11, foregroundColor: MenuBlue), text: () => label),
+                    Sx.Text(style: () => Signs.Label(16, MenuBlue, 1.5f), text: () => label),
                     input
                 ]
             )
@@ -295,21 +279,8 @@ public sealed class AccountView
 
         var button = Sx.View(
             name: () => name,
-            style: () => Sx.Styles(
-                paddingTop: 8,
-                paddingBottom: 8,
-                paddingLeft: 12,
-                paddingRight: 12,
-                alignItems: Align.Center,
-                backgroundColor: primary
-                    ? lit() ? new Color(70, 115, 190, 230) : new Color(50, 90, 160, 220)
-                    : lit() ? new Color(55, 90, 150, 190) : new Color(22, 42, 80, 160),
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: lit() ? new Color(205, 227, 255) : new Color(128, 170, 255, 170),
-                borderRadius: 6
+            style: () => UiThemes.ButtonBoard(primary, lit()).Over(
+                Sx.Styles(padding: (8, 12), flexGrow: 1, alignItems: Align.Center, justifyContent: Justify.Center)
             ),
             onmouseenter: _ => hovered.Value = true,
             onmouseleave: _ => hovered.Value = false,
@@ -321,11 +292,7 @@ public sealed class AccountView
             children:
             [
                 Sx.Text(
-                    style: () => Sx.TextStyles(
-                        fontSize: 13,
-                        fontStyle: FontStyle.Bold,
-                        foregroundColor: lit() ? new Color(205, 227, 255) : MenuBlue
-                    ),
+                    style: () => UiThemes.Lettering(16, primary),
                     text: label
                 )
             ]

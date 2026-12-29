@@ -19,8 +19,7 @@ namespace NFMWorld.UI.Routes;
 /// </remarks>
 public static class MainMenuView
 {
-    private const int ItemHeight = 36;
-    private const int ItemGap = 11;
+    private const int RowsTop = 262;
     private const int MenuRows = 6;
 
     public sealed class MenuItem(string label, string description, Action action, bool enabled = true)
@@ -59,7 +58,6 @@ public static class MainMenuView
     public static bool HasBlockingOverlay => SettingsOpen.Value || QuitOpen.Value;
     private static readonly Signal<int> QuitChoice = new(0);
     private static readonly Signal<string> Description = new("Choose your next drive.");
-    private static readonly Color MenuBlue = new(128, 170, 255);
     private static readonly Signal<int> SelectedIndex = new(0);
     private static Func<MenuPage>? _currentPage;
 
@@ -84,74 +82,6 @@ public static class MainMenuView
         ]
     );
 
-    // ── Styles ────────────────────────────────────────────────────────
-
-    private static readonly StyledView ItemRow =
-        Styled.StyleView(
-            baseStyle: Sx.Styles(
-                flexDirection: FlexDirection.Column,
-                alignItems: Align.FlexStart,
-                paddingTop: 3,
-                paddingBottom: 3,
-                paddingLeft: 12,
-                paddingRight: 12,
-                backgroundColor: new Color(22, 42, 80, 145),
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: new Color(128, 170, 255, 195),
-                borderRadius: 6
-            ),
-            hoverStyle: Sx.Styles(
-                backgroundColor: new Color(55, 90, 150, 190),
-                borderColor: new Color(205, 227, 255)
-            )
-        );
-
-    private static readonly StyledText ItemLabel =
-        Styled.StyleText(
-            textStyle: Sx.TextStyles(
-                fontSize: 22,
-                fontFamily: FontFamily.Adventure,
-                fontStyle: FontStyle.Bold,
-                foregroundColor: MenuBlue
-            )
-        );
-
-    private static readonly StyledView AccountChipRow =
-        Styled.StyleView(
-            baseStyle: Sx.Styles(
-                flexDirection: FlexDirection.Row,
-                alignItems: Align.Center,
-                paddingTop: 4,
-                paddingBottom: 4,
-                paddingLeft: 11,
-                paddingRight: 11,
-                backgroundColor: new Color(22, 42, 80, 145),
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: new Color(128, 170, 255, 195),
-                borderRadius: 6
-            ),
-            hoverStyle: Sx.Styles(
-                backgroundColor: new Color(55, 90, 150, 190),
-                borderColor: new Color(205, 227, 255)
-            )
-        );
-
-    private static readonly StyledText AccountChipLabel =
-        Styled.StyleText(
-            textStyle: Sx.TextStyles(
-                fontSize: 14,
-                fontFamily: FontFamily.Adventure,
-                fontStyle: FontStyle.Bold,
-                foregroundColor: MenuBlue
-            )
-        );
-
     public static Node Build(Actions actions, Node logo, string exeVersion = "")
     {
         // Built once, not per read: the items hold lambdas that capture `actions`, so a
@@ -175,93 +105,53 @@ public static class MainMenuView
             style: () => Sx.Styles(
                 visibility: SettingsOpen.Value ? Visibility.Hidden : Visibility.Visible,
                 position: Position.Absolute,
-                left: "7%",
-                bottom: "8%",
-                width: "36%",
-                maxWidth: 460,
+                left: 0,
+                top: RowsTop,
                 flexDirection: FlexDirection.Column,
-                alignItems: Align.Stretch,
-                justifyContent: Justify.FlexEnd
+                alignItems: Align.FlexStart
             ),
             children:
             [
                 Sx.View(
                     style: () => Sx.Styles(
                         position: Position.Absolute,
-                        bottom: 100.Percent(),
-                        width: 100.Percent(),
-                        maxWidth: 370,
-                        marginBottom: 60,
+                        left: 40,
+                        top: 14 - RowsTop,
+                        // Leaves room for the page title between it and the rows.
+                        width: PageStack.Value.Count > 0 ? 290 : 345,
                         pointerEvents: false
                     ),
                     children: [logo]
                 ),
                 Sx.Show(
                     () => PageStack.Value.Count > 0,
-                    () => Sx.Text(
-                        style: () => Sx.TextStyles(
-                            fontSize: 28,
-                            fontFamily: FontFamily.Adventure,
-                            fontStyle: FontStyle.Bold,
-                            foregroundColor: MenuBlue
-                        ),
-                        layout: () => Sx.Styles(
-                            position: Position.Absolute,
-                            bottom: 100.Percent(),
-                            height: 40,
-                            marginBottom: 8
-                        ),
-                        text: () => CurrentPage().Title
+                    () => SignUi.Title(
+                        () => CurrentPage().Title,
+                        38,
+                        () => Sx.Styles(position: Position.Absolute, bottom: 100.Percent(), left: SignUi.Inset - 4)
                     )
                 ),
-
                 Sx.View(
                     style: () => Sx.Styles(
                         flexDirection: FlexDirection.Column,
-                        height: ItemHeight * MenuRows + ItemGap * (MenuRows - 1),
+                        height: MenuRows * (SignUi.RowHeight + SignUi.RowGap),
                         flexShrink: 0,
-                        width: "68%",
-                        minWidth: 230,
-                        maxWidth: 330,
-                        gapRow: ItemGap,
-                        alignItems: Align.Stretch,
-                        alignContent: Align.Stretch
+                        gapRow: SignUi.RowGap,
+                        alignItems: Align.FlexStart
                     ),
                     children: Sx.For(
                         each: () => CurrentPage().Items,
                         row: (item, index) => ItemButton(item, index)
                     )
                 ),
-
-                Sx.View(
-                    style: () => Sx.Styles(
-                        width: "78%",
-                        minWidth: 250,
-                        maxWidth: 370,
-                        height: 29,
-                        flexShrink: 0,
-                        marginTop: 13,
-                        paddingLeft: 12,
-                        paddingRight: 12,
-                        paddingTop: 6,
-                        paddingBottom: 6,
-                        backgroundColor: new Color(3, 8, 20, 135),
-                        borderRadius: 14
-                    ),
-                    children:
-                    [
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 12,
-                                foregroundColor: new Color(185, 211, 255)
-                            ),
-                            text: () => Description.Value
-                        )
-                    ]
+                Sx.Text(
+                    style: () => SignUi.Caption(),
+                    layout: () => Sx.Styles(marginTop: 8, marginLeft: SignUi.Inset),
+                    text: () => Description.Value
                 ),
                 Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 11, foregroundColor: MenuBlue),
-                    layout: () => Sx.Styles(marginTop: 8),
+                    style: () => SignUi.Caption(13).Over(Sx.TextStyles(foregroundColor: SignPalette.Pale)),
+                    layout: () => Sx.Styles(marginTop: 10, marginLeft: SignUi.Inset),
                     text: () => UiState.MainMenu.StageName.Value
                 )
             ]
@@ -285,10 +175,10 @@ public static class MainMenuView
                     () => DownloadChip(actions.DownloadGame!)
                 ),
                 Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.MenuTextBlue),
+                    style: () => SignUi.Caption(11),
                     layout: () => Sx.Styles(
                         position: Position.Absolute,
-                        left: 16,
+                        left: SignUi.Inset,
                         bottom: 12,
                         pointerEvents: false
                     ),
@@ -300,138 +190,60 @@ public static class MainMenuView
 
     /// <summary>The signed-in name (or SIGN IN) in the corner, outside the page list.</summary>
     private static Node AccountChip(Actions actions)
-    {
-        var label = AccountChipLabel(
-            text: () => UiState.MainMenu.IsLoggedIn.Value
-                ? UiState.MainMenu.PlayerName.Value
-                : "SIGN IN"
+        => CornerBoard(
+            () => UiState.MainMenu.IsLoggedIn.Value ? UiState.MainMenu.PlayerName.Value : "SIGN IN",
+            actions.Account,
+            "Main menu account",
+            () => Sx.Styles(top: 20)
         );
-        label.Name = "Main menu account label";
-
-        return AccountChipRow(
-            style: () => Sx.Styles(
-                position: Position.Absolute,
-                top: 20,
-                right: 24,
-                visibility: SettingsOpen.Value ? Visibility.Hidden : Visibility.Visible
-            ),
-            name: "Main menu account",
-            onmousedown: e =>
-            {
-                e.StopPropagation();
-                actions.Account();
-            },
-            children: [label]
-        );
-    }
 
     /// <summary>Web only: the browser build has no installer, so offer the desktop download instead.</summary>
     private static Node DownloadChip(Action download)
-    {
-        return AccountChipRow(
-            style: () => Sx.Styles(
+        => CornerBoard(() => "DOWNLOAD GAME", download, "Main menu download game", () => Sx.Styles(bottom: 20));
+
+    /// <summary>A board standing out from the right edge of the screen.</summary>
+    private static Node CornerBoard(Func<string> label, Action onPress, string name, Func<Styles> place) => Sx.Pressable(
+        onPress,
+        state => UiThemes.Board(
+            state.Hot ? SignPalette.SelectedTop : SignPalette.BoardTop,
+            state.Hot ? SignPalette.Selected : SignPalette.Board
+        ).Unset(Styles.Property.CutTopRight).Over(
+            Sx.Styles(
                 position: Position.Absolute,
-                right: 24,
-                bottom: 20,
+                right: -4,
+                height: 42,
+                alignItems: Align.Center,
+                padding: (0, 32, 0, 30),
+                cutTopLeft: 10,
                 visibility: SettingsOpen.Value ? Visibility.Hidden : Visibility.Visible
-            ),
-            name: "Main menu download game",
-            onmousedown: e =>
-            {
-                e.StopPropagation();
-                download();
-            },
-            children: [AccountChipLabel(text: () => "DOWNLOAD GAME")]
-        );
-    }
+            )
+        ).Over(place()),
+        state =>
+        {
+            var text = Sx.Text(style: () => UiThemes.Lettering(20, state.Hot), text: label);
+            text.Name = name + " label";
 
-    private static View ItemButton(MenuItem item, int index)
-    {
-        if (!item.Enabled)
-            return Sx.View(
-                name: () => "Main menu unavailable " + item.Label,
-                style: () => Sx.Styles(
-                    height: ItemHeight,
-                    flexShrink: 0,
-                    alignItems: Align.Center,
-                    paddingLeft: 12,
-                    paddingRight: 12,
-                    gapColumn: 8,
-                    backgroundColor: new Color(22, 42, 80, 145),
-                    borderTop: 1,
-                    borderBottom: 1,
-                    borderLeft: 1,
-                    borderRight: 1,
-                    borderColor: new Color(128, 170, 255, 195),
-                    borderRadius: 6,
-                    opacity: 0.62f
-                ),
-                children:
-                [
-                    Sx.Text(
-                        style: () => Sx.TextStyles(
-                            fontSize: 22,
-                            fontFamily: FontFamily.Adventure,
-                            fontStyle: FontStyle.Bold,
-                            foregroundColor: MenuBlue
-                        ),
-                        layout: () => Sx.Styles(flexGrow: 1, flexShrink: 1, minWidth: 0),
-                        text: () => item.Label
-                    ),
-                    Sx.View(
-                        style: () => Sx.Styles(
-                            paddingLeft: 8,
-                            paddingRight: 8,
-                            paddingTop: 2,
-                            paddingBottom: 2,
-                            borderRadius: 9,
-                            backgroundColor: new Color(255, 179, 0, 60),
-                            flexShrink: 0
-                        ),
-                        children:
-                        [
-                            Sx.Text(
-                                style: () => Sx.TextStyles(
-                                    fontSize: 10,
-                                    fontStyle: FontStyle.Bold,
-                                    foregroundColor: Theme.Warning
-                                ),
-                                text: () => "SOON"
-                            )
-                        ]
-                    )
-                ]
-            );
+            return text;
+        },
+        () => name,
+        focusable: false
+    );
 
-        return Sx.View(
-            name: () => "Main menu item " + item.Label,
-            style: () => Sx.Styles(
-                flexDirection: FlexDirection.Column,
-                alignItems: Align.Stretch,
-                height: ItemHeight,
-                flexShrink: 0
-            ),
-            onmouseenter: _ =>
-            {
-                SelectedIndex.Value = index;
-                Description.Value = item.Description;
-            },
-            children:
-            [
-                ItemRow(
-                    style: () => SelectedIndex.Value == index
-                        ? Sx.Styles(
-                            height: 100.Percent(),
-                            backgroundColor: new Color(55, 90, 150, 190),
-                            borderColor: new Color(205, 227, 255)
-                        )
-                        : Sx.Styles(height: 100.Percent()),
-                    onmousedown: _ => item.Action(),
-                    children: [ItemLabel(text: () => item.Label)]
-                )
-            ]
-        );
-    }
+    private static View ItemButton(MenuItem item, int index) => SignUi.Row(
+        () => item.Label,
+        () => SelectedIndex.Value == index,
+        item.Action,
+        () =>
+        {
+            if (!item.Enabled)
+                return;
+            SelectedIndex.Value = index;
+            Description.Value = item.Description;
+        },
+        (item.Enabled ? "Main menu item " : "Main menu unavailable ") + item.Label,
+        !item.Enabled,
+        item.Enabled ? null : Sx.Text(style: () => Signs.Label(17, Theme.Warning, 1.5f), text: () => "SOON")
+    );
 
     private static MenuPage BuildPlayMenu(Actions actions) => new(
         "PLAY",
@@ -597,77 +409,14 @@ public static class MainMenuView
 
     public static Node QuitOverlay() => Sx.Show(
         () => QuitOpen.Value,
-        () => Sx.View(
-            style: () => Sx.Styles(
-                position: Position.Absolute,
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                alignItems: Align.Center,
-                justifyContent: Justify.Center,
-                backgroundColor: new Color(3, 8, 20, 180),
-                zIndex: 30
-            ),
-            children: Sx.View(
-                style: () => Sx.Styles(
-                    width: "90%",
-                    maxWidth: 420,
-                    flexDirection: FlexDirection.Column,
-                    paddingTop: 28,
-                    paddingBottom: 28,
-                    paddingLeft: 28,
-                    paddingRight: 28,
-                    backgroundColor: new Color(12, 22, 42, 250),
-                    borderTop: 1,
-                    borderBottom: 1,
-                    borderLeft: 1,
-                    borderRight: 1,
-                    borderColor: MenuBlue,
-                    borderRadius: 10,
-                    gapRow: 18
-                ),
-                children:
-                [
-                    Sx.Text(
-                        style: () => Sx.TextStyles(
-                            fontSize: 26,
-                            fontFamily: FontFamily.Adventure,
-                            foregroundColor: MenuBlue
-                        ),
-                        text: () => "QUIT NFM WORLD?"
-                    ),
-                    Sx.Text(
-                        style: () => Sx.TextStyles(fontSize: 14, foregroundColor: new Color(185, 211, 255)),
-                        text: () => "Are you sure you want to quit the game?"
-                    ),
-                    Sx.View(
-                        style: () => Sx.Styles(
-                            flexDirection: FlexDirection.Row,
-                            justifyContent: Justify.FlexEnd,
-                            gapColumn: 12
-                        ),
-                        children:
-                        [
-                            QuitButton("Cancel", 0, () => QuitOpen.Value = false),
-                            QuitButton("Quit", 1, () => GameSparker.Game.Window.RequestClose())
-                        ]
-                    )
-                ]
-            )
-        )
-    );
-
-    private static Node QuitButton(string label, int index, Action action) => Sx.View(
-        onmouseenter: _ => QuitChoice.Value = index,
-        children: Button.Create(
-            () => label,
-            action,
-            style: () => Sx.Styles(
-                minWidth: 110,
-                backgroundColor: QuitChoice.Value == index ? new Color(55, 90, 150, 190) : new Color(22, 42, 80),
-                borderColor: QuitChoice.Value == index ? new Color(205, 227, 255) : MenuBlue
-            )
+        () => MessageDialog.Build(
+            "QUIT NFM WORLD?",
+            "Are you sure you want to quit the game?",
+            [
+                new("CANCEL", () => QuitOpen.Value = false),
+                new("QUIT", () => GameSparker.Game.Window.RequestClose())
+            ],
+            QuitChoice
         )
     );
 }

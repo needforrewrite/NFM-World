@@ -40,6 +40,8 @@ public sealed partial class CampaignEditorPhase : BasePhase
     private CampaignDefinition _draft = NewCampaign();
     private bool _disposed;
 
+    public override UiTheme UiTheme => UiThemes.Editor;
+
     public override Node BuildUi() => Sx.View(
         name: () => "Campaign editor",
         style: () => Sx.Styles(
@@ -390,10 +392,10 @@ public sealed partial class CampaignEditorPhase : BasePhase
                     ),
                     children: Column(
                         [
-                            Label("START FROM AN ORIGINAL", 11, Theme.MenuBlue, bold: true),
+                            Label("START FROM AN ORIGINAL", 11, UiThemes.EditorBlue, bold: true),
                             ListButton("Copy NFM 1", () => OpenCopy("nfm1")),
                             ListButton("Copy NFM 2", () => OpenCopy("nfm2")),
-                            Label("YOUR CAMPAIGNS", 11, Theme.MenuBlue, bold: true),
+                            Label("YOUR CAMPAIGNS", 11, UiThemes.EditorBlue, bold: true),
                             .. CampaignDefinition.LocalFiles().Select(file => ListButton(file, () => OpenLocal(file))),
                             CampaignDefinition.LocalFiles().Any() ? null : Paragraph("Nothing saved yet.")
                         ]

@@ -49,13 +49,15 @@ internal sealed class RaceGhosts : Component
         var width = PanelWidth * scale;
         var height = (HeaderHeight + rows * RowHeight + Padding * 2 + (ghosts.Count > MaxRows ? RowHeight : 0)) * scale;
         var x = position.X + size.X - width - Margin * scale;
-        var y = position.Y + size.Y - height - Margin * scale;
+        // World keeps its speed in that corner, so the list goes under the meters there.
+        var y = _race.Skin.Value == "world"
+            ? position.Y + 112 * G.Scale
+            : position.Y + size.Y - height - Margin * scale;
 
-        G.SetColor(new Color(8, 18, 36, 206));
-        G.FillRoundedRect((int)x, (int)y, (int)width, (int)height, 8, 8, 8, 8);
-        G.SetColor(Theme.MenuBorder);
-        G.SetStrokeWidth(MathF.Max(1, scale));
-        G.DrawRoundedRect((int)x, (int)y, (int)width, (int)height, 8, 8, 8, 8);
+        var corner = new Vector2(MathF.Round(x), MathF.Round(y));
+        var panel = new Vector2(MathF.Round(width), MathF.Round(height));
+        CutBox.Fill(corner, panel, 0, 10 * scale, 2 * scale, SignPalette.Panel with { A = 225 });
+        CutBox.Stroke(corner, panel, 0, 10 * scale, 2 * scale, Theme.MenuBorder);
 
         var title = new Font(FontFamily.Adventure, FontStyle.Bold, 15 * scale);
         G.SetFont(title);

@@ -898,10 +898,27 @@ public abstract partial class Component : Node, IAnimationCallback
         return false;
     }
 
+    private bool HasCutCorner => Styles.CutTopLeft > 0 || Styles.CutTopRight > 0;
+
     protected virtual void RenderBackground(Vector2 position, Vector2 size)
     {
         if (Styles.BackgroundColor is { } backgroundColor && backgroundColor != Color.Transparent)
         {
+            if (HasCutCorner)
+            {
+                CutBox.Fill(
+                    LayoutBorderPosition,
+                    LayoutBorderSize,
+                    (Styles.CutTopLeft ?? 0) * G.Scale,
+                    (Styles.CutTopRight ?? 0) * G.Scale,
+                    LayoutBorderTop,
+                    backgroundColor,
+                    Styles.BackgroundTopColor
+                );
+
+                return;
+            }
+
             G.SetColor(backgroundColor);
             G.FillVariableBorderRect(
                 position.X - LayoutBorderLeft, // FillVariableBorderRect expects the whole size not the inner size
@@ -924,6 +941,20 @@ public abstract partial class Component : Node, IAnimationCallback
     {
         if (Styles.BorderColor is { } borderColor && borderColor != Color.Transparent)
         {
+            if (HasCutCorner)
+            {
+                CutBox.Stroke(
+                    position,
+                    size,
+                    (Styles.CutTopLeft ?? 0) * G.Scale,
+                    (Styles.CutTopRight ?? 0) * G.Scale,
+                    LayoutBorderTop,
+                    borderColor
+                );
+
+                return;
+            }
+
             G.SetColor(borderColor);
             G.DrawVariableBorderRect(
                 position.X,
@@ -942,7 +973,13 @@ public abstract partial class Component : Node, IAnimationCallback
         }
     }
 
-    protected virtual void RenderContent(Vector2 position, Vector2 size)
+    /// <summary>
+    /// Draws the content in screen pixels. Override <see cref="Paint"/> instead unless that is what you need.
+    /// </summary>
+    protected virtual void RenderContent(Vector2 position, Vector2 size) => Paint(new Canvas(position, size, G.Scale));
+
+    /// <summary>Draws the content in style units, below the children.</summary>
+    protected virtual void Paint(in Canvas canvas)
     {
     }
 
@@ -1266,7 +1303,32 @@ public abstract partial class Component : Node, IAnimationCallback
     {
     }
 
+    /// <summary>How many trees are being laid out and painted right now; more than one means one paints another.</summary>
+    [ThreadStatic] private static int _rendering;
+
+    private bool _checkedDetached;
+
     public void LayoutAndRender(Vector2 availableSize, Vector2? origin = null)
+    {
+        if (_rendering > 0 && !_checkedDetached)
+        {
+            _checkedDetached = true;
+            UiDiagnostics.RenderedDetached(this);
+        }
+
+        _rendering++;
+
+        try
+        {
+            LayoutAndRenderCore(availableSize, origin);
+        }
+        finally
+        {
+            _rendering--;
+        }
+    }
+
+    private void LayoutAndRenderCore(Vector2 availableSize, Vector2? origin)
     {
         NotifyUiScaleChanged();
         using (FrameProfile.Measure(FrameProfilePhase.Layout))
@@ -1429,6 +1491,9 @@ public abstract partial class Component : Node, IAnimationCallback
         var chain = _pressDispatchChain ??= [];
         FocusManager.HitTestChain(this, @event.Position, chain);
         var dispatch = new MouseEventDispatch();
+
+        if (!chain.Exists(static node => node.MousePressed is not null))
+            UiDiagnostics.PressWentNowhere(this, @event.Position);
 
         for (var i = chain.Count - 1; i >= 0; i--)
         {

@@ -1,0 +1,19 @@
+{
+  "width": 1280,
+  "height": 720,
+  "scale": 1,
+  "output": "../../.git/sx-garage-unlocks-captures",
+  "view": "garage-unlocks",
+  "steps": [
+    { "action": "assert-count", "prefix": "Notification picture", "count": 2, "capture": "start" },
+    { "action": "frames", "value": 60, "capture": "early" },
+    { "action": "frames", "value": 30, "capture": "burst" },
+    { "action": "frames", "value": 30, "capture": "flying" },
+    { "action": "frames", "value": 60, "capture": "falling" },
+    { "action": "frames", "value": 400, "capture": "settled" },
+    { "action": "assert-visible", "target": "Notification Scrapper" },
+    { "action": "assert-visible", "target": "Notification Stonecold" },
+    { "action": "assert-visible", "target": "Notification 4 new items" },
+    { "action": "assert-count", "prefix": "Notification action", "count": 2 }
+  ]
+}

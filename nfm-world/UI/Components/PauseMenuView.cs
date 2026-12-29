@@ -2,18 +2,23 @@ using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
+using NFMWorld.UI.Hud;
 using NFMWorld.UI.Routes;
 using NFMWorld.UI.ViewModels;
+using NFMWorldLibrary.Hud;
 using SignalsDotnet;
 
 namespace NFMWorld.UI.Components;
 
 public static class PauseMenuView
 {
-    private static readonly Color Blue = new(128, 170, 255);
-    private static readonly Color TextBlue = new(185, 211, 255);
-    private static readonly Color Panel = new(12, 22, 42, 245);
-    private static readonly Color Border = new(128, 170, 255, 140);
+    private const float RowsTop = 230;
+    private static readonly Signal<Page> CurrentPage = new(Page.Menu);
+
+    private static readonly Signal<bool> HudPreview = new(false);
+
+    /// <summary>The menu takes the HUD's place, except while the settings preview it.</summary>
+    public static bool CoversHud => CurrentPage.Value != Page.Settings || !HudPreview.Value;
 
     private enum Page
     {
@@ -44,7 +49,8 @@ public static class PauseMenuView
 
     public static Node Build(RaceHudView.Actions actions)
     {
-        var page = new Signal<Page>(Page.Menu);
+        var page = CurrentPage;
+        page.Value = Page.Menu;
         var selected = new Signal<int>(0);
         var race = UiState.Race;
 
@@ -102,51 +108,19 @@ public static class PauseMenuView
         }
 
         Node Menu() => Overlay(
-            Card(
-                [
-                    Heading("PAUSED"),
-                    RaceInfo(race),
-                    .. items.Select((item, index) => MenuButton(item.Label, index, selected, Activate)),
-                    Sx.View(
-                        style: () => Sx.Styles(
-                            marginTop: 8,
-                            paddingTop: 8,
-                            paddingBottom: 8,
-                            paddingLeft: 12,
-                            paddingRight: 12,
-                            backgroundColor: new Color(3, 8, 20, 170),
-                            borderRadius: 6
-                        ),
-                        children: Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 12,
-                                foregroundColor: TextBlue,
-                                horizontalAlignment: TextHorizontalAlignment.Center
-                            ),
-                            text: () => items[Math.Clamp(selected.Value, 0, items.Count - 1)].Description
-                        )
-                    )
-                ]
-            )
+            "PAUSED",
+            [.. items.Select((item, index) => MenuRow(item.Label, index, selected, Activate))],
+            () => items[Math.Clamp(selected.Value, 0, items.Count - 1)].Description,
+            RaceInfo(race)
         );
 
         Node Confirmation(bool restart) => Overlay(
-            Card(
-                [
-                    Heading(restart ? "RESTART RUN?" : "LEAVE GAME?"),
-                    Sx.Text(
-                        style: () => Sx.TextStyles(
-                            fontSize: 14,
-                            foregroundColor: TextBlue,
-                            horizontalAlignment: TextHorizontalAlignment.Center
-                        ),
-                        layout: () => Sx.Styles(marginBottom: 22),
-                        text: () => restart ? "Your current run will be reset." : "Your current game progress will be lost."
-                    ),
-                    MenuButton("CANCEL", 0, selected, Activate),
-                    MenuButton(restart ? "RESTART" : "LEAVE GAME", 1, selected, Activate)
-                ]
-            )
+            restart ? "RESTART RUN?" : "LEAVE GAME?",
+            [
+                MenuRow("CANCEL", 0, selected, Activate),
+                MenuRow(restart ? "RESTART" : "LEAVE GAME", 1, selected, Activate)
+            ],
+            () => restart ? "Your current run will be reset." : "Your current game progress will be lost."
         );
 
         var root = new InputView(HandleKey)
@@ -166,7 +140,7 @@ public static class PauseMenuView
                 new Dictionary<Page, Func<Node>>
                 {
                     [Page.Menu] = Menu,
-                    [Page.Settings] = () => SettingsView.Build(() => Open(Page.Menu)),
+                    [Page.Settings] = () => SettingsView.Build(() => Open(Page.Menu), hudPreview: HudPreview),
                     [Page.ConfirmQuit] = () => Confirmation(false),
                     [Page.ConfirmRestart] = () => Confirmation(true)
                 }
@@ -175,143 +149,91 @@ public static class PauseMenuView
         return root;
     }
 
-    private static View Overlay(Node content) => Sx.View(
+    private static View Overlay(string title, Node[] rows, Func<string> description, Node? side = null) => Sx.View(
         style: () => Sx.Styles(
             position: Position.Absolute,
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            alignItems: Align.Center,
-            justifyContent: Justify.Center,
-            backgroundColor: new Color(3, 8, 20, 145)
-        ),
-        children: content
-    );
-
-    private static View Card(object?[] children) => Sx.View(
-        style: () => Sx.Styles(
-            width: "90%",
-            maxWidth: 430,
-            paddingTop: 20,
-            paddingBottom: 20,
-            paddingLeft: 28,
-            paddingRight: 28,
-            flexDirection: FlexDirection.Column,
-            alignItems: Align.Stretch,
-            gapRow: 8,
-            backgroundColor: Panel,
-            borderTop: 1,
-            borderBottom: 1,
-            borderLeft: 1,
-            borderRight: 1,
-            borderColor: Border,
-            borderRadius: 10
-        ),
-        onmousedown: e => e.StopPropagation(),
-        children: children
-    );
-
-    private static Text Heading(string text) => Sx.Text(
-        style: () => Sx.TextStyles(
-            fontSize: 32,
-            fontFamily: FontFamily.Adventure,
-            fontStyle: FontStyle.Bold,
-            foregroundColor: Blue,
-            horizontalAlignment: TextHorizontalAlignment.Center
-        ),
-        text: () => text
-    );
-
-    private static View RaceInfo(UiState.RaceState race) => Sx.View(
-        style: () => Sx.Styles(
-            flexDirection: FlexDirection.Row,
-            alignItems: Align.Center,
-            justifyContent: Justify.Center,
-            gapColumn: 20,
-            paddingTop: 8,
-            paddingBottom: 8,
-            marginBottom: 4,
-            borderTop: 1,
-            borderBottom: 1,
-            borderLeft: 0,
-            borderRight: 0,
-            borderColor: Border
+            inset: 0,
+            backgroundColor: new Color(10, 18, 48, 130)
         ),
         children:
         [
-            Sx.Show(() => race.TotalLaps.Value > 0, () => InfoItem("LAP", () => $"{race.Lap.Value} / {race.TotalLaps.Value}")),
-            InfoItem("POSITION", () => $"{race.Position.Value} / {race.TotalRacers.Value}")
+            SignUi.Title(
+                () => title,
+                78,
+                () => Sx.Styles(position: Position.Absolute, left: SignUi.Inset - 4, top: RowsTop - 108)
+            ),
+            Sx.View(
+                style: () => Sx.Styles(
+                    position: Position.Absolute,
+                    left: 0,
+                    top: RowsTop,
+                    flexDirection: FlexDirection.Column,
+                    alignItems: Align.FlexStart,
+                    gapRow: SignUi.RowGap
+                ),
+                children:
+                [
+                    .. rows,
+                    Sx.Text(
+                        style: () => SignUi.Caption(),
+                        layout: () => Sx.Styles(marginTop: 10, marginLeft: SignUi.Inset),
+                        text: description
+                    )
+                ]
+            ),
+            side
+        ]
+    );
+
+    private static View RaceInfo(UiState.RaceState race) => SignUi.Panel(
+        () => "THIS RACE",
+        () => Sx.Styles(position: Position.Absolute, right: -4, top: 148, width: 326, paddingBottom: 12),
+        children:
+        [
+            Sx.Show(() => race.TotalLaps.Value > 0, () => InfoItem("Lap", () => $"{race.Lap.Value} / {race.TotalLaps.Value}")),
+            Sx.Show(
+                () => ((IHudData)race).HasPosition,
+                () => InfoItem("Position", () => $"{race.Position.Value} / {race.TotalRacers.Value}")
+            ),
+            Sx.Show(() => race.TimeTrial, () => InfoItem("Lap time", () => HudText.FormatTime(race.LapTimeMs.Value))),
+            Sx.Show(
+                () => race.Racers.Count > 1,
+                () => InfoItem(
+                    "Wasted",
+                    () =>
+                    {
+                        _ = race.PresentationRevision.Value;
+
+                        return $"{race.Racers.Count(racer => racer.Wasted)} of {race.Racers.Count}";
+                    }
+                )
+            )
         ]
     );
 
     private static View InfoItem(string label, Func<string> value) => Sx.View(
         style: () => Sx.Styles(
-            flexDirection: FlexDirection.Column,
-            alignItems: Align.Stretch,
-            flexGrow: 1,
-            width: 0,
-            minWidth: 0,
-            gapRow: 3
+            alignItems: Align.Center,
+            justifyContent: Justify.SpaceBetween,
+            height: 37,
+            padding: (0, 20)
         ),
         children:
         [
-            Sx.Text(
-                style: () => Sx.TextStyles(
-                    fontSize: 11,
-                    foregroundColor: TextBlue,
-                    horizontalAlignment: TextHorizontalAlignment.Center
-                ),
-                text: () => label
-            ),
-            Sx.Text(
-                style: () => Sx.TextStyles(
-                    fontSize: 20,
-                    fontStyle: FontStyle.Bold,
-                    foregroundColor: Blue,
-                    horizontalAlignment: TextHorizontalAlignment.Center
-                ),
-                text: value
-            )
+            Sx.Text(style: () => Sx.TextStyles(fontSize: 15, foregroundColor: SignPalette.Pale), text: () => label),
+            Sx.Text(style: () => Signs.Label(21, outline: 1.5f), text: value)
         ]
     );
 
-    private static View MenuButton(string label, int index, Signal<int> selected, Action activate) => Sx.View(
-        style: () => Sx.Styles(
-            height: 38,
-            flexShrink: 0,
-            flexDirection: FlexDirection.Row,
-            alignItems: Align.Center,
-            justifyContent: Justify.Center,
-            paddingLeft: 14,
-            paddingRight: 14,
-            backgroundColor: selected.Value == index ? new Color(55, 90, 150, 220) : new Color(22, 42, 80, 170),
-            borderColor: selected.Value == index ? new Color(205, 227, 255) : Border,
-            borderTop: 1,
-            borderBottom: 1,
-            borderLeft: 1,
-            borderRight: 1,
-            borderRadius: 6
-        ),
-        onmouseenter: _ => selected.Value = index,
-        onmousedown: e =>
+    private static View MenuRow(string label, int index, Signal<int> selected, Action activate) => SignUi.Row(
+        () => label,
+        () => selected.Value == index,
+        () =>
         {
-            e.StopPropagation();
-
-            if (e.Button != MouseButton.Primary)
-                return;
             selected.Value = index;
             activate();
         },
-        children: Sx.Text(
-            style: () => Sx.TextStyles(
-                fontSize: 23,
-                fontFamily: FontFamily.Adventure,
-                fontStyle: FontStyle.Bold,
-                foregroundColor: Blue,
-                horizontalAlignment: TextHorizontalAlignment.Center
-            ),
-            text: () => label
-        )
+        () => selected.Value = index,
+        "Pause menu item " + label
     );
 }

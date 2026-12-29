@@ -96,7 +96,7 @@ public static class FreePlaySetupView
                     paddingBottom: 24,
                     paddingLeft: 24,
                     paddingRight: 24,
-                    backgroundColor: new Color(2, 6, 14, 190),
+                    backgroundColor: new Color(10, 18, 48, 130),
                     zIndex: 1000
                 ),
                 children:
@@ -115,27 +115,20 @@ public static class FreePlaySetupView
                             paddingLeft: 18,
                             paddingRight: 12,
                             backgroundColor: Theme.MenuPanel,
-                            borderTop: 1,
-                            borderBottom: 1,
-                            borderLeft: 1,
-                            borderRight: 1,
-                            borderColor: new Color(128, 170, 255, 150),
-                            borderRadius: 10,
+                            border: 3,
+                            borderColor: Theme.MenuBorder,
+                            cutTopRight: 16,
                             overflow: Overflow.Scroll
                         ),
                         children:
                         [
+                            SignUi.Title(() => "FREE PLAY", 42),
                             Sx.Text(
                                 style: () => Sx.TextStyles(
-                                    fontSize: 24,
-                                    fontFamily: FontFamily.Adventure,
+                                    fontSize: 14,
                                     fontStyle: FontStyle.Bold,
-                                    foregroundColor: Theme.MenuTextBlue
+                                    foregroundColor: Theme.TextPrimary
                                 ),
-                                text: () => "FREE PLAY"
-                            ),
-                            Sx.Text(
-                                style: () => Sx.TextStyles(fontSize: 13, foregroundColor: Theme.MenuDim),
                                 text: () => state.StageLabel.Value
                             ),
                             Row(
@@ -230,13 +223,9 @@ public static class FreePlaySetupView
                 paddingBottom: 6,
                 paddingLeft: 10,
                 paddingRight: 10,
-                backgroundColor: Theme.Surface,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: invalid.Value ? Theme.Danger : Theme.SurfaceBorder,
-                borderRadius: 6
+                backgroundColor: SignPalette.Field,
+                border: 2,
+                borderColor: invalid.Value ? Theme.Danger : SignPalette.Board
             )
         );
         input.Name = "Free play rule " + field.Name;
@@ -291,7 +280,7 @@ public static class FreePlaySetupView
             children:
             [
                 Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 12, foregroundColor: Theme.MenuDim),
+                    style: () => Sx.TextStyles(fontSize: 14, foregroundColor: Theme.MenuTextBlue),
                     layout: () => Sx.Styles(width: 180, flexShrink: 0),
                     text: () => label
                 ),

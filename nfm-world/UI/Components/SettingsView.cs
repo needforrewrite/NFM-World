@@ -171,10 +171,13 @@ public static class SettingsView
         return false;
     }
 
-    private static readonly Color Blue = new(128, 170, 255);
-    private static readonly Color TextBlue = new(185, 211, 255);
-    private static readonly Color Panel = new(12, 22, 42, 245);
-    private static readonly Color Border = new(128, 170, 255, 100);
+    private static readonly Color Blue = Theme.MenuBlue;
+    private static readonly Color TextBlue = Theme.MenuTextBlue;
+
+    /// <summary>The previews' panels, which leave most of the screen free.</summary>
+    private static readonly Styles PreviewPanel = SignUi.PanelStyle.Over(
+        Sx.Styles(position: Position.Absolute, bottom: "3%", padding: (14, 18))
+    );
 
     private static readonly string[] DistantOutlineBehaviours =
     [
@@ -193,7 +196,8 @@ public static class SettingsView
         Game
     }
 
-    public static Node Build(Action onClose, bool menuPreviewAvailable = false)
+    /// <param name="hudPreview">Set while the HUD preview is open, for a host that draws the HUD itself.</param>
+    public static Node Build(Action onClose, bool menuPreviewAvailable = false, Signal<bool>? hudPreview = null)
     {
         SettingsMenu.RefreshSupportedResolutions();
         var tab = new Signal<Tab>(Tab.Video);
@@ -242,7 +246,8 @@ public static class SettingsView
         var cameraPreview = new Signal<bool>(false);
         var menuPreview = new Signal<bool>(false);
         var stagePicker = new Signal<MenuStagePicker?>(null);
-        var hudPreview = new Signal<bool>(false);
+        hudPreview ??= new Signal<bool>(false);
+        hudPreview.Value = false;
         var previewData = new UiState.RaceState();
         previewData.IsPreview = true;
         previewData.ArrowAngle = 0;
@@ -422,38 +427,34 @@ public static class SettingsView
                 height: 90.Percent(),
                 minHeight: 0,
                 flexDirection: FlexDirection.Column,
-                backgroundColor: Theme.MenuPanel,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: Theme.MenuBorder,
-                borderRadius: 10
+                backgroundColor: SignPalette.Panel,
+                border: 3,
+                borderColor: SignPalette.Ink,
+                cutTopRight: 18
             ),
             children:
             [
-                Sx.Text(
-                    style: () => Sx.TextStyles(
-                        fontSize: 32,
-                        fontFamily: FontFamily.Adventure,
-                        fontStyle: FontStyle.Bold,
-                        foregroundColor: Blue
+                Sx.View(
+                    style: () => Sx.Styles(
+                        flexShrink: 0,
+                        flexWrap: Wrap.Wrap,
+                        alignItems: Align.Center,
+                        justifyContent: Justify.SpaceBetween,
+                        padding: (14, 36, 8, 26),
+                        gap: 8
                     ),
-                    layout: () => Sx.Styles(marginTop: 16, marginLeft: 20, marginBottom: 2, flexShrink: 0),
-                    text: () => "SETTINGS"
-                ),
-                Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 11, foregroundColor: TextBlue),
-                    layout: () => Sx.Styles(marginLeft: 20, marginBottom: 10, flexShrink: 0),
-                    text: () => "Controls, display, audio and gameplay."
-                ),
-                TabBar(
-                    tab,
-                    next =>
-                    {
-                        capturing.Value = null;
-                        tab.Value = next;
-                    }
+                    children:
+                    [
+                        SignUi.Title(() => "SETTINGS", 54),
+                        TabBar(
+                            tab,
+                            next =>
+                            {
+                                capturing.Value = null;
+                                tab.Value = next;
+                            }
+                        )
+                    ]
                 ),
                 Sx.Switch(
                     tab,
@@ -635,7 +636,7 @@ public static class SettingsView
                 () => label,
                 () => tab.Value == value,
                 () => selectTab(value),
-                name: () => $"Settings tab {label}",
+                name: () => $"Settings tab {value}",
                 handleKey: key =>
                 {
                     if (key is not (Key.Left or Key.Right))
@@ -660,21 +661,15 @@ public static class SettingsView
                 style: () => Sx.Styles(
                     flexDirection: FlexDirection.Row,
                     justifyContent: Justify.FlexStart,
-                    gapColumn: 0,
-                    gapRow: 0,
-                    paddingLeft: 24,
-                    paddingRight: 24,
-                    backgroundColor: new Color(7, 14, 28, 180),
-                    borderBottom: 1,
-                    borderColor: Border,
+                    gap: 6,
                     flexShrink: 0
                 ),
                 children:
                 [
-                    CreateTab(Tab.Keyboard, "Keyboard"),
-                    CreateTab(Tab.Video, "Video"),
-                    CreateTab(Tab.Audio, "Audio"),
-                    CreateTab(Tab.Game, "Game")
+                    CreateTab(Tab.Keyboard, "KEYBOARD"),
+                    CreateTab(Tab.Video, "VIDEO"),
+                    CreateTab(Tab.Audio, "AUDIO"),
+                    CreateTab(Tab.Game, "GAME")
                 ]
             )
         );
@@ -716,30 +711,25 @@ public static class SettingsView
     {
         var hovered = new Signal<bool>(false);
         var focused = new Signal<bool>(false);
-        var feedback = new FeedbackView { Styles = Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0) };
+        var feedback = new FeedbackView
+        {
+            Name = "Settings button " + label,
+            Styles = Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0)
+        };
         feedback.AddChild(
             Sx.View(
-                style: () => Sx.Styles(
-                    paddingTop: feedback.Pressed.Value ? 5 : 4,
-                    paddingBottom: feedback.Pressed.Value ? 3 : 4,
-                    paddingLeft: 12,
-                    paddingRight: 12,
-                    minWidth: 80,
-                    minHeight: 28,
-                    flexShrink: 0,
-                    alignItems: Align.Center,
-                    justifyContent: Justify.Center,
-                    borderTop: 1,
-                    borderBottom: 1,
-                    borderLeft: 1,
-                    borderRight: 1,
-                    borderRadius: 6,
-                    borderColor: feedback.Pressed.Value ? new Color(230, 240, 255)
-                    : hovered.Value || focused.Value ? new Color(205, 227, 255)
-                    : isActive?.Invoke() == true ? Blue : Border,
-                    backgroundColor: feedback.Pressed.Value ? new Color(80, 125, 205)
-                    : hovered.Value || focused.Value ? new Color(55, 90, 150, 190)
-                    : isActive?.Invoke() == true ? new Color(42, 68, 115) : new Color(22, 42, 80, 145)
+                style: () => UiThemes.ButtonBoard(
+                    isActive?.Invoke() == true || feedback.Pressed.Value,
+                    hovered.Value || focused.Value
+                ).Over(
+                    Sx.Styles(
+                        padding: feedback.Pressed.Value ? (6, 16, 4, 16) : (5, 16),
+                        minWidth: 96,
+                        minHeight: 36,
+                        flexShrink: 0,
+                        alignItems: Align.Center,
+                        justifyContent: Justify.Center
+                    )
                 ),
                 onmouseenter: _ => hovered.Value = true,
                 onmouseleave: _ =>
@@ -754,12 +744,7 @@ public static class SettingsView
                     feedback.Release();
                 },
                 children: Sx.Text(
-                    style: () => Sx.TextStyles(
-                        fontSize: 13,
-                        fontFamily: FontFamily.NotoSans,
-                        fontStyle: FontStyle.Plain,
-                        foregroundColor: hovered.Value ? new Color(205, 227, 255) : TextBlue
-                    ),
+                    style: () => UiThemes.Lettering(17, isActive?.Invoke() == true || feedback.Pressed.Value),
                     text: () => feedbackLabel?.Invoke() ?? label
                 )
             )
@@ -789,13 +774,7 @@ public static class SettingsView
                 justifyContent: Justify.FlexEnd,
                 gapColumn: 12,
                 gapRow: 12,
-                paddingTop: 10,
-                paddingBottom: 12,
-                paddingLeft: 20,
-                paddingRight: 20,
-                borderTop: 1,
-                borderColor: Border,
-                backgroundColor: Theme.Transparent,
+                padding: (10, 26, 16, 26),
                 flexShrink: 0
             ),
             children:
@@ -909,23 +888,16 @@ public static class SettingsView
                     () => Sx.View(
                         style: () => Sx.Styles(
                             width: 220,
-                            paddingTop: 2,
-                            paddingBottom: 2,
-                            paddingLeft: 12,
-                            paddingRight: 12,
-                            borderTop: 1,
-                            borderBottom: 1,
-                            borderLeft: 1,
-                            borderRight: 1,
-                            borderColor: new Color(128, 170, 255, 45),
-                            borderRadius: 6,
-                            backgroundColor: new Color(22, 42, 80, 80),
+                            padding: (4, 12),
+                            border: 2,
+                            borderColor: SignPalette.Ink,
+                            backgroundColor: SignPalette.Quiet,
                             pointerEvents: false
                         ),
                         children: Sx.Text(
                             style: () => Sx.TextStyles(
                                 fontSize: 13,
-                                foregroundColor: new Color(130, 155, 195)
+                                foregroundColor: Theme.MenuDim
                             ),
                             text: () => $"{config.Value!.BorderlessResolution} (Native)"
                         )
@@ -1264,6 +1236,10 @@ public static class SettingsView
                 style: () => Sx.Styles(alignSelf: Align.FlexStart, flexShrink: 0, marginBottom: 8),
                 children: SettingsButton("Preview HUD", previewHud)
             ),
+            Sx.Show(
+                () => config.Value?.HudSkin == "world",
+                () => Row("Power and Damage", WorldMetersDropdown(config, set))
+            ),
             Row(
                 "Speedometer/Chronometer",
                 Controls.Checkbox(() => config.Value?.HudClassicMeters ?? true, onToggle1, null)
@@ -1339,41 +1315,39 @@ public static class SettingsView
         );
     }
 
+    private static Node WorldMetersDropdown(Signal<SettingsSnapshot?> config, Action<string, object?, string?> set)
+        => Controls.Dropdown(
+            () => ["Bars", "Radial"],
+            () => (int)(config.Value?.WorldMeters ?? WorldMeterStyle.Bars),
+            index => set("worldMeters", (WorldMeterStyle)index, null),
+            width: 220,
+            compact: true,
+            name: "Settings World meters"
+        );
+
     private static Node HudPreviewPanel(
         Signal<SettingsSnapshot?> config,
         Signal<AvailableOptions?> options,
         Action<string, object?, string?> set,
         Action back
     ) => Sx.View(
-        style: () => Sx.Styles(
-            position: Position.Absolute,
-            left: "3%",
-            bottom: "3%",
-            width: "36%",
-            minWidth: 280,
-            maxWidth: 420,
-            flexDirection: FlexDirection.Column,
-            flexShrink: 0,
-            gapRow: 10,
-            paddingTop: 12,
-            paddingBottom: 12,
-            paddingLeft: 16,
-            paddingRight: 16,
-            backgroundColor: new Color(12, 22, 42, 220),
-            borderColor: Border,
-            borderRadius: 10,
-            borderTop: 1,
-            borderBottom: 1,
-            borderLeft: 1,
-            borderRight: 1
+        style: () => PreviewPanel.Over(
+            Sx.Styles(
+                // Clear of the radars and gauges, which sit in the corners.
+                left: "32%",
+                width: "36%",
+                minWidth: 280,
+                maxWidth: 420,
+                flexDirection: FlexDirection.Column,
+                flexShrink: 0,
+                gapRow: 10
+            )
         ),
         children:
         [
-            Sx.Text(
-                style: () => Sx.TextStyles(fontSize: 18, fontFamily: FontFamily.Adventure, foregroundColor: Blue),
-                text: () => "HUD PREVIEW"
-            ),
+            SignUi.Heading(() => "HUD PREVIEW", 24),
             HudSkinDropdown(config, options, set),
+            Sx.Show(() => config.Value?.HudSkin == "world", () => WorldMetersDropdown(config, set)),
             HudPreviewSlider(
                 "HUD Scale",
                 () => config.Value?.HudScale ?? HudScaleSettings.Default,
@@ -1476,39 +1450,20 @@ public static class SettingsView
         Action chooseStage,
         Action back
     ) => Sx.View(
-        style: () => Sx.Styles(
-            position: Position.Absolute,
-            left: "3%",
-            right: "3%",
-            bottom: "3%",
-            flexDirection: FlexDirection.Row,
-            alignItems: Align.Center,
-            justifyContent: Justify.SpaceBetween,
-            flexWrap: Wrap.Wrap,
-            gapColumn: 16,
-            gapRow: 12,
-            paddingTop: 12,
-            paddingBottom: 12,
-            paddingLeft: 18,
-            paddingRight: 18,
-            backgroundColor: new Color(12, 22, 42, 220),
-            borderTop: 1,
-            borderBottom: 1,
-            borderLeft: 1,
-            borderRight: 1,
-            borderColor: Border,
-            borderRadius: 10
+        style: () => PreviewPanel.Over(
+            Sx.Styles(
+                left: "3%",
+                right: "3%",
+                alignItems: Align.Center,
+                justifyContent: Justify.SpaceBetween,
+                flexWrap: Wrap.Wrap,
+                gapColumn: 16,
+                gapRow: 12
+            )
         ),
         children:
         [
-            Sx.Text(
-                style: () => Sx.TextStyles(
-                    fontSize: 18,
-                    fontFamily: FontFamily.Adventure,
-                    foregroundColor: Blue
-                ),
-                text: () => "MENU PREVIEW"
-            ),
+            SignUi.Heading(() => "MENU PREVIEW", 24),
             Sx.View(
                 style: () => Sx.Styles(
                     flexDirection: FlexDirection.Row,
@@ -1621,24 +1576,8 @@ public static class SettingsView
         Func<string?>? label = () => "Smooth FOV";
 
         return Sx.View(
-            style: () => Sx.Styles(
-                position: Position.Absolute,
-                left: "3%",
-                right: "3%",
-                bottom: "3%",
-                flexDirection: FlexDirection.Column,
-                gapRow: 12,
-                paddingTop: 12,
-                paddingBottom: 16,
-                paddingLeft: 18,
-                paddingRight: 18,
-                backgroundColor: new Color(12, 22, 42, 220),
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: Border,
-                borderRadius: 10
+            style: () => PreviewPanel.Over(
+                Sx.Styles(left: "3%", right: "3%", flexDirection: FlexDirection.Column, gapRow: 12)
             ),
             children:
             [
@@ -1653,14 +1592,7 @@ public static class SettingsView
                     ),
                     children:
                     [
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 18,
-                                fontFamily: FontFamily.Adventure,
-                                foregroundColor: Blue
-                            ),
-                            text: () => "CAMERA PREVIEW"
-                        ),
+                        SignUi.Heading(() => "CAMERA PREVIEW", 24),
                         Sx.View(
                             style: () => Sx.Styles(
                                 flexDirection: FlexDirection.Row,
@@ -1782,22 +1714,14 @@ public static class SettingsView
                 backgroundColor: new Color(3, 8, 20, 150)
             ),
             children: Sx.View(
-                style: () => Sx.Styles(
-                    width: "90%",
-                    maxWidth: 520,
-                    paddingTop: 24,
-                    paddingBottom: 24,
-                    paddingLeft: 24,
-                    paddingRight: 24,
-                    backgroundColor: Panel,
-                    borderColor: Border,
-                    borderTop: 1,
-                    borderBottom: 1,
-                    borderLeft: 1,
-                    borderRight: 1,
-                    borderRadius: 10,
-                    flexDirection: FlexDirection.Column,
-                    gapRow: 14
+                style: () => SignUi.PanelStyle.Over(
+                    Sx.Styles(
+                        width: "90%",
+                        maxWidth: 520,
+                        padding: 24,
+                        flexDirection: FlexDirection.Column,
+                        gapRow: 14
+                    )
                 ),
                 children:
                 [
@@ -2084,18 +2008,12 @@ public static class SettingsView
                 justifyContent: Justify.Center,
                 gapColumn: 6,
                 minWidth: 150,
-                paddingTop: 8,
-                paddingBottom: 8,
-                paddingLeft: 12,
-                paddingRight: 12,
-                borderRadius: 6,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                backgroundColor: capturing.Value == captureKey ? Theme.AccentSoft : hovered.Value ? Theme.SurfaceHover : Theme
-                    .Surface,
-                borderColor: focused.Value ? Blue : Theme.SurfaceBorder
+                minHeight: 38,
+                padding: (4, 12),
+                border: 2,
+                backgroundColor: capturing.Value == captureKey ? SignPalette.Board
+                : hovered.Value ? SignPalette.QuietTop : SignPalette.Quiet,
+                borderColor: focused.Value ? SignPalette.SelectedTop : SignPalette.Ink
             ),
             onmousedown: e =>
             {
@@ -2140,118 +2058,71 @@ public static class SettingsView
     // ── Primitives ────────────────────────────────────────────────────
 
     private static Node Description(Func<string> text) => Sx.Text(
-        style: () => Sx.TextStyles(fontSize: 11, foregroundColor: TextBlue),
+        style: () => Sx.TextStyles(fontSize: 12, foregroundColor: TextBlue),
         layout: () => Sx.Styles(flexShrink: 0, marginTop: 4, marginBottom: 8),
         text: text
     );
 
-    private static Node Section(string label) => Sx.Text(
-        style: () => Sx.TextStyles(
-            fontSize: 14,
-            fontFamily: FontFamily.Adventure,
-            fontStyle: FontStyle.Bold,
-            foregroundColor: Blue
-        ),
-        layout: () => Sx.Styles(marginBottom: 6, flexShrink: 0),
-        text: () => label
+    private static Node Section(string label) => SignUi.Heading(
+        () => label.ToUpperInvariant(),
+        22,
+        () => Sx.Styles(marginBottom: 6)
     );
 
-    private static Node Row(string label, params object?[] controls) => KeyboardNavigation.Row(
-        Sx.View(
-            style: () => Sx.Styles(
-                flexDirection: FlexDirection.Row,
-                alignItems: Align.Center,
-                justifyContent: Justify.SpaceBetween,
-                gapColumn: 12,
-                gapRow: 8,
-                paddingTop: 6,
-                paddingBottom: 6,
-                paddingLeft: 10,
-                paddingRight: 10,
-                marginBottom: 3,
-                backgroundColor: new Color(22, 42, 80, 80),
-                borderRadius: 6,
-                flexShrink: 0
-            ),
-            children:
-            [
-                Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 13, foregroundColor: TextBlue),
-                    layout: () => Sx.Styles(minWidth: 145, flexShrink: 0),
-                    text: () => label
-                ),
-                Sx.View(
-                    style: () => Sx.Styles(
-                        flexDirection: FlexDirection.Row,
-                        flexGrow: 1,
-                        minWidth: 0,
-                        maxWidth: 420,
-                        alignItems: Align.Center,
-                        justifyContent: Justify.FlexEnd,
-                        gapColumn: 12
-                    ),
-                    children: controls
-                )
-            ]
-        )
-    );
+    private static Node Row(string label, params object?[] controls) => BindingRow(label, null, controls);
 
-    private static Node BindingRow(string label, string name, params object?[] controls) => KeyboardNavigation.Row(
-        Sx.View(
-            name: () => name,
-            style: () => Sx.Styles(
-                flexDirection: FlexDirection.Row,
-                alignItems: Align.Center,
-                justifyContent: Justify.SpaceBetween,
-                gapColumn: 12,
-                gapRow: 8,
-                paddingTop: 6,
-                paddingBottom: 6,
-                paddingLeft: 10,
-                paddingRight: 10,
-                marginBottom: 3,
-                backgroundColor: new Color(22, 42, 80, 80),
-                borderRadius: 6,
-                flexShrink: 0
-            ),
-            children:
-            [
-                Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 13, foregroundColor: TextBlue),
-                    layout: () => Sx.Styles(minWidth: 145, flexShrink: 0),
-                    text: () => label
+    private static Node BindingRow(string label, string? name, params object?[] controls)
+    {
+        var state = new Interaction();
+
+        return KeyboardNavigation.Row(
+            Sx.View(
+                name: () => name,
+                style: () => Sx.Styles(
+                    alignItems: Align.Center,
+                    justifyContent: Justify.SpaceBetween,
+                    gap: 12,
+                    minHeight: 42,
+                    padding: (4, 12, 4, 16),
+                    marginBottom: 3,
+                    backgroundColor: state.Hovered ? SignPalette.Board : SignPalette.Row,
+                    flexShrink: 0
                 ),
-                Sx.View(
-                    style: () => Sx.Styles(
-                        flexDirection: FlexDirection.Row,
-                        flexGrow: 1,
-                        minWidth: 0,
-                        maxWidth: 420,
-                        alignItems: Align.Center,
-                        justifyContent: Justify.FlexEnd,
-                        gapColumn: 12
+                onmount: state.Track,
+                children:
+                [
+                    Sx.Text(
+                        style: () => Sx.TextStyles(
+                            fontSize: 15,
+                            fontStyle: FontStyle.Bold,
+                            foregroundColor: Theme.TextPrimary
+                        ),
+                        layout: () => Sx.Styles(minWidth: 145, flexShrink: 0),
+                        text: () => label
                     ),
-                    children: controls
-                )
-            ]
-        )
-    );
+                    Sx.View(
+                        style: () => Sx.Styles(
+                            flexGrow: 1,
+                            minWidth: 0,
+                            maxWidth: 420,
+                            alignItems: Align.Center,
+                            justifyContent: Justify.FlexEnd,
+                            gapColumn: 12
+                        ),
+                        children: controls
+                    )
+                ]
+            )
+        );
+    }
 
     private static Node Value(Func<string> text) => Sx.Text(
-        style: () => Sx.TextStyles(fontSize: 12, foregroundColor: TextBlue),
+        style: () => Sx.TextStyles(fontSize: 14, fontStyle: FontStyle.Bold, foregroundColor: Theme.TextPrimary),
         layout: () => Sx.Styles(minWidth: 65, flexShrink: 0, marginLeft: 8),
         text: text
     );
 
-    private static Node Divider() => Sx.View(
-        style: () => Sx.Styles(
-            height: 1,
-            marginTop: 8,
-            marginBottom: 8,
-            flexShrink: 0,
-            backgroundColor: Border
-        )
-    );
+    private static Node Divider() => Sx.View(style: () => Sx.Styles(height: 14, flexShrink: 0));
 
     private static Node ResetLink(string label, Action onPress)
     {
@@ -2295,8 +2166,9 @@ public static class SettingsView
             active: capturing,
             style: () => Sx.Styles(
                 minWidth: 160,
-                justifyContent: Justify.Center,
-                borderColor: focused.Value ? Blue : Theme.SurfaceBorder
+                minHeight: 38,
+                padding: (4, 12),
+                borderColor: focused.Value ? SignPalette.SelectedTop : SignPalette.Ink
             )
         );
         var press = node.MousePressed;
@@ -2350,29 +2222,17 @@ public static class SettingsView
                 // press inside the dialog never reaches this cancel.
                 onmousedown: _ => onCancel(),
                 children: Sx.View(
-                    style: () => Sx.Styles(
-                        backgroundColor: Panel,
-                        borderTop: 1,
-                        borderBottom: 1,
-                        borderLeft: 1,
-                        borderRight: 1,
-                        borderColor: Border,
-                        borderRadius: 10,
-                        paddingTop: 24,
-                        paddingBottom: 24,
-                        paddingLeft: 28,
-                        paddingRight: 28,
-                        minWidth: 320,
-                        alignItems: Align.Center,
-                        flexDirection: FlexDirection.Column
+                    style: () => SignUi.PanelStyle.Over(
+                        Sx.Styles(
+                            padding: (24, 28),
+                            minWidth: 320,
+                            alignItems: Align.Center,
+                            flexDirection: FlexDirection.Column
+                        )
                     ),
                     children:
                     [
-                        Sx.Text(
-                            style: () => Sx.TextStyles(fontSize: 16, fontStyle: FontStyle.Bold, foregroundColor: Blue),
-                            layout: () => Sx.Styles(marginBottom: 8),
-                            text: title
-                        ),
+                        SignUi.Title(title, 28, () => Sx.Styles(marginBottom: 8)),
                         Sx.Text(
                             style: () => Sx.TextStyles(
                                 fontSize: 13,

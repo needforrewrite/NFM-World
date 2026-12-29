@@ -99,13 +99,25 @@ public static class CosmeticInventory
             .ToListAsync(ct);
     }
 
-    private static string From(InventoryEntry entry) => entry.Source switch
+    private static OwnedItemInfo Owned(InventoryEntry entry)
     {
-        CosmeticSource.Achievement =>
-            $"{entry.Item.AchievementName ?? "Achievement"} ({AchievementStats.Goal(
-                entry.Item.AchievementStat,
-                entry.Item.AchievementThreshold
-            )})",
+        var achievement = entry.Source == CosmeticSource.Achievement
+            ? new AchievementInfo(
+                entry.Item.AchievementName ?? "Achievement",
+                AchievementStats.Goal(entry.Item.AchievementStat, entry.Item.AchievementThreshold)
+            )
+            : null;
+
+        return new OwnedItemInfo(
+            entry.ItemId,
+            achievement is null ? From(entry.Source) : $"{achievement.Name} ({achievement.Goal})",
+            !entry.Seen,
+            achievement
+        );
+    }
+
+    private static string From(CosmeticSource source) => source switch
+    {
         CosmeticSource.Campaign => "Campaign reward",
         CosmeticSource.Donator => "Supporter item",
         CosmeticSource.Event => "Event drop",
@@ -159,7 +171,7 @@ public static class CosmeticInventory
             account.MadnessPoints,
             account.Supporter,
             account.SupporterCode,
-            [.. entries.Select(entry => new OwnedItemInfo(entry.ItemId, From(entry), !entry.Seen))],
+            [.. entries.Select(Owned)],
             duplicate is null ? null : new DuplicateDrop(duplicate.Item.ToItem(), duplicate.Points)
         );
     }

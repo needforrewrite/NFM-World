@@ -12,6 +12,24 @@ public static class Renderer
 {
     private static RenderScope? _current;
 
+    /// <summary>What the <see cref="SxContext{T}"/>s around the code running right now provide.</summary>
+    internal static ContextFrame? CurrentContext { get; private set; }
+
+    internal static T RunInContext<T>(ContextFrame? context, Func<T> build)
+    {
+        var previous = CurrentContext;
+        CurrentContext = context;
+
+        try
+        {
+            return build();
+        }
+        finally
+        {
+            CurrentContext = previous;
+        }
+    }
+
     /// <summary>
     /// The scope a node being built right now belongs to, or null outside a mount.
     /// </summary>
@@ -25,7 +43,7 @@ public static class Renderer
 
         try
         {
-            return build();
+            return RunInContext(scope.Context, build);
         }
         finally
         {

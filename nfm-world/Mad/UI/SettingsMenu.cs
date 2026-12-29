@@ -479,6 +479,9 @@ public class SettingsMenu()
     /// <summary>Blinking HUD text and warning flashes; off for motion/photosensitivity safety.</summary>
     public static bool HudFlash { get; private set; } = true;
 
+    /// <summary>Whether the World HUD shows power and damage as bars or around the radar.</summary>
+    public static WorldMeterStyle WorldMeters { get; private set; }
+
     public static string MenuStage { get; private set; } = MenuPreferences.LastPlayedStage;
     public static string MenuMusic { get; private set; } = MenuPreferences.StageSoundtrack;
     public static bool EarlyBuildWarningDismissed { get; private set; }
@@ -1009,6 +1012,7 @@ public class SettingsMenu()
         sw.WriteLine($"hud_nametags {(HudNameTags ? 1 : 0)}");
         sw.WriteLine($"show_other_cosmetics {(ShowOtherCosmetics ? 1 : 0)}");
         sw.WriteLine($"hud_flash {(HudFlash ? 1 : 0)}");
+        sw.WriteLine($"hud_world_meters {(WorldMeters == WorldMeterStyle.Radial ? "radial" : "bars")}");
         sw.WriteLine($"menu_stage {MenuStage}");
         sw.WriteLine($"menu_music {MenuMusic}");
         sw.WriteLine($"menu_early_build_warning_dismissed {(EarlyBuildWarningDismissed ? 1 : 0)}");
@@ -1090,6 +1094,7 @@ public class SettingsMenu()
         HudOpponents = true;
         HudNameTags = true;
         HudFlash = true;
+        WorldMeters = WorldMeterStyle.Bars;
         MenuStage = MenuPreferences.LastPlayedStage;
         MenuMusic = MenuPreferences.StageSoundtrack;
         EarlyBuildWarningDismissed = false;
@@ -1295,6 +1300,10 @@ public class SettingsMenu()
                     break;
                 case "hud_flash":
                     HudFlash = int.Parse(value) != 0;
+
+                    break;
+                case "hud_world_meters":
+                    WorldMeters = value == "radial" ? WorldMeterStyle.Radial : WorldMeterStyle.Bars;
 
                     break;
                 case "lock_mouse_in_game":
@@ -1667,6 +1676,7 @@ public class SettingsMenu()
         HudOpponents = true;
         HudNameTags = true;
         HudFlash = true;
+        WorldMeters = WorldMeterStyle.Bars;
         MenuStage = MenuPreferences.LastPlayedStage;
         MenuMusic = MenuPreferences.StageSoundtrack;
         EarlyBuildWarningDismissed = false;
@@ -1858,6 +1868,7 @@ public class SettingsMenu()
             HudNameTags = HudNameTags,
             ShowOtherCosmetics = ShowOtherCosmetics,
             HudFlash = HudFlash,
+            WorldMeters = WorldMeters,
             MenuMusic = MenuMusic,
             KeyBindings = keyBindings
         };
@@ -2108,6 +2119,11 @@ public class SettingsMenu()
             case "hudFlash":
                 if (value is bool flash)
                     HudFlash = flash;
+
+                break;
+            case "worldMeters":
+                if (value is WorldMeterStyle meters)
+                    WorldMeters = meters;
 
                 break;
             case "menuStage":

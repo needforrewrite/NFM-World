@@ -2,6 +2,7 @@ using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI.Components;
 using NFMWorld.UI.Routes;
+using NFMWorld.UI.ViewModels;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Hud;
@@ -41,9 +42,9 @@ public static class HudSkinRegistry
                 "world",
                 "World",
                 "NeedForRewrite Team",
-                "Blue glass HUD with radar, standings and a destination arrow."
+                "Signboards and lettering from the NFM World logo, with a globe for a radar."
             ),
-            data => new HudScaleHost(new WorldSkin.WorldHud(data).Build())
+            data => new HudScaleHost(new WorldSkin.WorldHud(data))
         );
 
         Register(
@@ -149,24 +150,30 @@ public static class HudSkinRegistry
             children:
             [
                 skin(),
-                AnchoredWidget(GamemodeHudWidgets.Build(data, GamemodeHudAnchor.TopLeft), Sx.Styles(top: 232, left: 16)),
+                AnchoredWidget(
+                    GamemodeHudWidgets.Build(data, GamemodeHudAnchor.TopLeft),
+                    // World's standings fill the left edge.
+                    () => (data as UiState.RaceState)?.Skin.Value == "world"
+                        ? Sx.Styles(top: 20, left: 300)
+                        : Sx.Styles(top: 232, left: 16)
+                ),
                 AnchoredWidget(
                     GamemodeHudWidgets.Build(data, GamemodeHudAnchor.TopCenter),
-                    Sx.Styles(top: 120, left: 0, right: 0, alignItems: Align.Center)
+                    () => Sx.Styles(top: 120, left: 0, right: 0, alignItems: Align.Center)
                 ),
                 AnchoredWidget(
                     GamemodeHudWidgets.Build(data, GamemodeHudAnchor.TopRight),
-                    Sx.Styles(top: 300, right: 16, alignItems: Align.End)
+                    () => Sx.Styles(top: 300, right: 16, alignItems: Align.End)
                 ),
                 AnchoredWidget(
                     GamemodeHudWidgets.Build(data, GamemodeHudAnchor.BottomCenter),
-                    Sx.Styles(bottom: 120, left: 0, right: 0, alignItems: Align.Center)
+                    () => Sx.Styles(bottom: 120, left: 0, right: 0, alignItems: Align.Center)
                 )
             ]
         );
 
-    private static Node AnchoredWidget(Node widget, Styles placement) => Sx.View(
-        style: () => placement.Over(Sx.Styles(position: Position.Absolute, flexShrink: 0)),
+    private static Node AnchoredWidget(Node widget, Func<Styles> placement) => Sx.View(
+        style: () => placement().Over(Sx.Styles(position: Position.Absolute, flexShrink: 0)),
         children: [widget]
     );
 

@@ -94,7 +94,7 @@ internal static class RaceFinishView
                 top: 0,
                 right: 0,
                 bottom: 0,
-                backgroundColor: new Color(62, 42, 18, 195),
+                backgroundColor: new Color(10, 18, 48, 190),
                 flexDirection: FlexDirection.Column,
                 alignItems: Align.Center,
                 zIndex: 600
@@ -112,41 +112,28 @@ internal static class RaceFinishView
                     ),
                     children: [
                         Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontFamily: FontFamily.Adventure,
-                                fontSize: 42,
-                                fontStyle: FontStyle.Bold | FontStyle.Italic,
-                                foregroundColor: new Color(255, 222, 164),
-                                strokeColor: new Color(152, 72, 12),
-                                horizontalAlignment: TextHorizontalAlignment.Center
-                            ),
+                            style: () => Signs.Title(84, TextHorizontalAlignment.Center),
                             layout: () => Sx.Styles(width: 100.Percent()),
                             text: () => finish.Won.Value ? "CONGRATULATIONS!" : finish.Lost.Value ? "GAME OVER!" : "RACE FINISHED"
                         ),
                         Sx.Text(
-                            style: () => Sx.WrappingText(
-                                fontSize: 18,
-                                fontStyle: FontStyle.Bold,
-                                foregroundColor: new Color(255, 213, 147),
-                                horizontalAlignment: TextHorizontalAlignment.Center
+                            style: () => Sx.WrappingText().Over(
+                                Signs.Label(30, outline: 2.5f, align: TextHorizontalAlignment.Center)
                             ),
                             layout: () => Sx.Styles(width: 100.Percent()),
                             text: () => finish.Won.Value ? "You won!" : finish.Lost.Value ? "You lost this race." : "Race over."
                         ),
                         Sx.Text(
-                            style: () => Sx.WrappingText(
-                                fontSize: 20,
-                                fontStyle: FontStyle.Bold,
-                                foregroundColor: new Color(255, 151, 40),
-                                horizontalAlignment: TextHorizontalAlignment.Center
+                            style: () => Sx.WrappingText().Over(
+                                Signs.Label(26, SignPalette.LogoLight, 2, TextHorizontalAlignment.Center)
                             ),
                             layout: () => Sx.Styles(width: 100.Percent()),
                             text: () => finish.StageName.Value
                         ),
                         Sx.Text(
                             style: () => Sx.WrappingText(
-                                fontSize: 14,
-                                foregroundColor: new Color(255, 235, 195),
+                                fontSize: 16,
+                                foregroundColor: SignPalette.Pale,
                                 horizontalAlignment: TextHorizontalAlignment.Center
                             ),
                             layout: () => Sx.Styles(width: 100.Percent()),
@@ -160,18 +147,9 @@ internal static class RaceFinishView
                         Button.Create(
                             () => "CONTINUE",
                             continueAction,
-                            style: () => Sx.Styles(
-                                backgroundColor: new Color(65, 70, 0, 235),
-                                borderColor: new Color(190, 205, 22),
-                                borderRadius: 12,
-                                paddingLeft: 20,
-                                paddingRight: 20
-                            ),
-                            textStyle: () => Sx.TextStyles(
-                                fontFamily: FontFamily.Adventure,
-                                fontSize: 24,
-                                foregroundColor: new Color(255, 224, 35)
-                            )
+                            ButtonVariant.Primary,
+                            style: () => Sx.Styles(padding: (8, 34)),
+                            textStyle: () => Sx.TextStyles(fontSize: 28)
                         )
                     ]
                 )

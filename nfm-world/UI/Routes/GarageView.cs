@@ -128,36 +128,24 @@ public static partial class GarageView
     private static readonly Color MenuBlue = Theme.MenuBlue;
     private static readonly Color TextBlue = Theme.MenuTextBlue;
     private static readonly Color MenuDim = Theme.MenuDim;
-    private static readonly Color RowBorder = new(128, 170, 255, 195);
-    private static readonly Color RowBorderActive = new(205, 227, 255);
+    private static readonly Color RowBorder = SignPalette.Ink;
+    private static readonly Color RowBorderActive = new(255, 255, 255);
 
-    private static readonly Styles CarCardSelected = CardStyle(Theme.MenuHighlight, RowBorderActive, 1);
+    private static readonly Styles CarCardSelected = CardStyle(SignPalette.Selected, RowBorderActive);
+    private static readonly Styles CarCardHover = CardStyle(SignPalette.Hot, SignPalette.SelectedTop);
+    private static readonly Styles CarCardIdle = CardStyle(SignPalette.Board, RowBorder);
 
-    private static readonly Styles CarCardHover = CardStyle(new Color(40, 62, 105, 200), RowBorder, 0.95f);
-
-    private static readonly Styles CarCardIdle = CardStyle(Theme.MenuFill, RowBorder, 0.82f);
-
-    private static Styles CardStyle(Color background, Color border, float opacity)
+    private static Styles CardStyle(Color background, Color border)
         => Sx.Styles(
             width: 0,
             flexGrow: 1,
             minWidth: 0,
             flexShrink: 0,
-            paddingTop: 4,
-            paddingBottom: 4,
-            paddingLeft: 4,
-            paddingRight: 4,
             flexDirection: FlexDirection.Column,
-            gapRow: 3,
             overflow: Overflow.Hidden,
-            borderTop: 1,
-            borderBottom: 1,
-            borderLeft: 1,
-            borderRight: 1,
-            borderRadius: 2,
+            border: 3,
             backgroundColor: background,
-            borderColor: border,
-            opacity: opacity
+            borderColor: border
         );
 
     /// <summary>Empties the search box. Returns false when it was already empty.</summary>
@@ -224,7 +212,7 @@ public static partial class GarageView
                 width: 100.Percent(),
                 height: 100.Percent(),
                 backgroundColor: UiState.Garage.Page.Value == GaragePage.Cars
-                    ? new Color(10, 18, 36, 245) : Theme.Transparent
+                    ? SignPalette.Panel : Theme.Transparent
             ),
             children: [
                 thumbnailPreview ? ThumbnailPreview(PreviewLeft) : null,
@@ -261,28 +249,21 @@ public static partial class GarageView
             style: () =>
             {
                 var browsing = UiState.Garage.Page.Value == GaragePage.Cars;
-                var bounded = UiState.Garage.Page.Value != GaragePage.Home;
+                var home = UiState.Garage.Page.Value == GaragePage.Home;
+                var bounded = !home;
 
-                return Sx.Styles(
-                    position: Position.Absolute,
-                    left: PanelInset,
-                    top: PanelInset,
-                    right: browsing ? DetailWidth + PanelInset + 20 : (MeasurementMarginPosition?)null,
-                    width: browsing ? MeasurementWidthHeight.Auto() : MenuWidth,
-                    bottom: bounded ? PanelInset : (MeasurementMarginPosition?)null,
-                    height: MeasurementWidthHeight.Auto(),
-                    paddingTop: browsing ? 14 : 24,
-                    paddingBottom: browsing ? 12 : 20,
-                    paddingLeft: browsing ? 14 : 22,
-                    paddingRight: browsing ? 14 : 22,
-                    flexDirection: FlexDirection.Column,
-                    backgroundColor: browsing ? Theme.Transparent : Theme.MenuPanel,
-                    borderTop: 1,
-                    borderBottom: 1,
-                    borderLeft: 1,
-                    borderRight: 1,
-                    borderColor: Theme.MenuBorder,
-                    borderRadius: 10
+                return (home || browsing ? default : SignUi.PanelStyle).Over(
+                    Sx.Styles(
+                        position: Position.Absolute,
+                        left: home ? 0 : PanelInset,
+                        top: home ? 90 : PanelInset,
+                        right: browsing ? DetailWidth + PanelInset + 20 : (MeasurementMarginPosition?)null,
+                        width: browsing ? MeasurementWidthHeight.Auto() : MenuWidth,
+                        bottom: bounded ? PanelInset : (MeasurementMarginPosition?)null,
+                        height: MeasurementWidthHeight.Auto(),
+                        padding: home || browsing ? 0 : 20,
+                        flexDirection: FlexDirection.Column
+                    )
                 );
             },
             children:
@@ -317,7 +298,7 @@ public static partial class GarageView
             children:
             [
                 Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.TextFaint),
+                    style: () => SignUi.Caption(12),
                     text: () => "Drag to orbit"
                 )
             ]
@@ -333,14 +314,15 @@ public static partial class GarageView
             ),
             children:
             [
-                PageHeader("GARAGE", "Personalize your ride."),
+                SignUi.Title(() => "GARAGE", 78, () => Sx.Styles(marginLeft: SignUi.Inset - 4)),
                 Sx.View(
                     name: () => "Garage home rows",
                     style: () => Sx.Styles(
                         flexDirection: FlexDirection.Column,
+                        alignItems: Align.FlexStart,
                         flexShrink: 0,
-                        gapRow: 8,
-                        marginTop: 18
+                        gapRow: SignUi.RowGap,
+                        marginTop: 14
                     ),
                     children:
                     [
@@ -350,82 +332,22 @@ public static partial class GarageView
                         )
                     ]
                 ),
-                DescriptionBar(() => HomeEntries[
-                    Math.Clamp(UiState.Garage.HomeCursor.Value, 0, HomeEntries.Count - 1)
-                ].Description),
-                Hint("↑ ↓ navigate · Enter select · Esc back")
-            ]
-        );
-
-    private static Node HomeRow(GarageHomeEntry entry, int index, Actions actions)
-    {
-        var selected = () => UiState.Garage.HomeCursor.Value == index;
-
-        var row = Sx.View(
-            name: () => "Garage home " + entry.Label,
-            style: () => Sx.Styles(
-                height: 46,
-                flexShrink: 0,
-                flexDirection: FlexDirection.Row,
-                alignItems: Align.Center,
-                gapColumn: 10,
-                paddingLeft: 14,
-                paddingRight: 14,
-                backgroundColor: selected()
-                    ? entry.Enabled ? Theme.MenuHighlight : new Color(40, 62, 105, 150)
-                    : Theme.MenuFill,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: selected() ? RowBorderActive : RowBorder,
-                borderRadius: 6,
-                opacity: entry.Enabled ? 1 : 0.62f
-            ),
-            onmouseenter: _ => UiState.Garage.HomeCursor.Value = index,
-            onmousedown: _ => actions.ActivateHome(index),
-            children:
-            [
                 Sx.Text(
-                    style: () => Sx.TextStyles(
-                        fontSize: 21,
-                        fontFamily: FontFamily.Adventure,
-                        fontStyle: FontStyle.Bold,
-                        foregroundColor: selected() ? new Color(235, 244, 255) : MenuBlue
-                    ),
-                    layout: () => Sx.Styles(flexGrow: 1, flexShrink: 1),
-                    text: () => entry.Label
-                ),
-                entry.Enabled
-                    ? null
-                : Sx.View(
-                    name: () => "Garage home badge " + entry.Label,
-                    style: () => Sx.Styles(
-                        paddingLeft: 8,
-                        paddingRight: 8,
-                        paddingTop: 2,
-                        paddingBottom: 2,
-                        borderRadius: 9,
-                        backgroundColor: new Color(255, 179, 0, 60),
-                        flexShrink: 0
-                    ),
-                    children:
-                        [
-                            Sx.Text(
-                                style: () => Sx.TextStyles(
-                                    fontSize: 10,
-                                    fontStyle: FontStyle.Bold,
-                                    foregroundColor: Theme.Warning
-                                ),
-                                text: () => "SOON"
-                            )
-                        ]
+                    style: () => SignUi.Caption(),
+                    layout: () => Sx.Styles(marginTop: 12, marginLeft: SignUi.Inset),
+                    text: () => HomeEntries[Math.Clamp(UiState.Garage.HomeCursor.Value, 0, HomeEntries.Count - 1)].Description
                 )
             ]
         );
 
-        return row;
-    }
+    private static Node HomeRow(GarageHomeEntry entry, int index, Actions actions) => SignUi.Row(
+        () => entry.Label,
+        () => UiState.Garage.HomeCursor.Value == index,
+        () => actions.ActivateHome(index),
+        () => UiState.Garage.HomeCursor.Value = index,
+        "Garage home " + entry.Label,
+        !entry.Enabled
+    );
 
     // ── Change car ────────────────────────────────────────────────────
 
@@ -450,15 +372,7 @@ public static partial class GarageView
                     children:
                     [
                         BackLink(() => actions.Navigate(GaragePage.Home)),
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 24,
-                                fontFamily: FontFamily.Adventure,
-                                foregroundColor: MenuBlue
-                            ),
-                            layout: () => Sx.Styles(flexGrow: 1, minWidth: 0),
-                            text: () => "CHANGE CAR"
-                        ),
+                        SignUi.Title(() => "CHANGE CAR", 44, () => Sx.Styles(flexGrow: 1, minWidth: 0)),
                         BrowseArchiveButton(actions),
                         SearchBox(actions)
                     ]
@@ -478,12 +392,8 @@ public static partial class GarageView
                 flexDirection: FlexDirection.Row,
                 flexWrap: Wrap.Wrap,
                 alignItems: Align.FlexStart,
-                gapRow: 0,
-                gapColumn: 0,
-                marginTop: 14,
-                backgroundColor: new Color(7, 14, 28, 180),
-                borderBottom: 1,
-                borderColor: RowBorder,
+                gap: 6,
+                marginTop: 12,
                 flexShrink: 0
             ),
             children:
@@ -507,8 +417,7 @@ public static partial class GarageView
             name: () => "Garage category " + category,
             highlighted: () => UiState.Garage.Category.Value == category && NavigatingCategories.Value,
             keyboardNavigation: false,
-            style: () => Sx.Styles(flexShrink: 0),
-            textStyle: () => Sx.TextStyles(fontFamily: FontFamily.NotoSans)
+            style: () => Sx.Styles(flexShrink: 0)
         );
 
     private static Node SearchBox(Actions actions, bool releaseFocus = false, bool compact = false)
@@ -520,13 +429,9 @@ public static partial class GarageView
                 paddingBottom: compact ? 8 : 9,
                 paddingLeft: 12,
                 paddingRight: 12,
-                backgroundColor: compact ? new Color(22, 42, 80, 145) : new Color(255, 255, 255, 18),
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: Theme.MenuBorder,
-                borderRadius: 6,
+                backgroundColor: SignPalette.Field,
+                border: 2,
+                borderColor: SignPalette.Board,
                 flexShrink: 0
             ),
             text: () => UiState.Garage.SearchQuery.Value,
@@ -668,25 +573,9 @@ public static partial class GarageView
                         style: () => Sx.Styles(
                             width: 100.Percent(),
                             flexShrink: 0,
-                            marginTop: 8,
-                            paddingTop: 10,
-                            paddingBottom: 10,
-                            paddingLeft: 12,
-                            paddingRight: 12,
-                            borderBottom: 1,
-                            borderColor: RowBorder
+                            marginTop: 8
                         ),
-                        children:
-                        [
-                            Sx.Text(
-                                style: () => Sx.TextStyles(
-                                    fontSize: 18,
-                                    fontFamily: FontFamily.Adventure,
-                                    foregroundColor: TextBlue
-                                ),
-                                text: () => collection.Id.ToUpperInvariant()
-                            )
-                        ]
+                        children: SignUi.Heading(() => collection.Id.ToUpperInvariant(), 24)
                     )
                 ),
                 Sx.For(
@@ -745,14 +634,8 @@ public static partial class GarageView
             [
                 CarThumbnail(car.FileName, RadpackReader.IsArchiveId(car.FileName) ? actions.RequestOnlineThumbnail : null),
                 Sx.Text(
-                    style: () => Sx.WrappingText(
-                        fontSize: 14,
-                        fontFamily: FontFamily.Adventure,
-                        fontStyle: FontStyle.Bold,
-                        horizontalAlignment: TextHorizontalAlignment.Center,
-                        foregroundColor: isSelected() ? new Color(235, 244, 255) : new Color(210, 226, 255)
-                    ),
-                    layout: () => Sx.Styles(width: 100.Percent(), height: 26),
+                    style: () => Sx.WrappingText().Over(UiThemes.Lettering(17, isSelected())),
+                    layout: () => Sx.Styles(width: 100.Percent(), height: 32, padding: (6, 10, 0, 10), overflow: Overflow.Hidden),
                     text: () => car.Name
                 )
             ]
@@ -901,8 +784,7 @@ public static partial class GarageView
                 Styles = Sx.Styles(
                     width: 100.Percent(),
                     aspectRatio: 2,
-                    flexShrink: 0,
-                    borderRadius: 4
+                    flexShrink: 0
                 )
             },
             otherwise: () =>
@@ -917,8 +799,7 @@ public static partial class GarageView
                         width: 100.Percent(),
                         aspectRatio: 2,
                         flexShrink: 0,
-                        borderRadius: 4,
-                        backgroundColor: new Color(255, 255, 255, 10)
+                        backgroundColor: SignPalette.QuietTop
                     )
                 };
             }
@@ -959,12 +840,7 @@ public static partial class GarageView
                 ),
                 Sx.Show(() => UiState.Garage.OpenSlot.Value.Length == 0, () => CustomizeTabs(actions)),
                 Sx.Text(
-                    style: () => Sx.TextStyles(
-                        fontSize: 18,
-                        fontFamily: FontFamily.Adventure,
-                        fontStyle: FontStyle.Bold,
-                        foregroundColor: TextBlue
-                    ),
+                    style: () => Signs.Label(22, outline: 1.5f),
                     layout: () => Sx.Styles(marginTop: 12, flexShrink: 0),
                     text: () => UiState.Garage.OpenSlot.Value is { Length: > 0 } slot
                         ? slot : UiState.Garage.CurrentCar.Value?.Name ?? "No car selected"
@@ -1021,18 +897,7 @@ public static partial class GarageView
                 top: PanelInset,
                 bottom: PanelInset,
                 width: DetailWidth,
-                paddingTop: 18,
-                paddingBottom: 16,
-                paddingLeft: 18,
-                paddingRight: 18,
                 flexDirection: FlexDirection.Column,
-                backgroundColor: Theme.MenuPanel,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: Theme.MenuBorder,
-                borderRadius: 2,
                 overflow: Overflow.Hidden,
                 visibility: UiState.Garage.Page.Value == GaragePage.Cars
                     ? Visibility.Visible
@@ -1040,11 +905,6 @@ public static partial class GarageView
             ),
             children:
             [
-                Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 10, foregroundColor: MenuDim),
-                    layout: () => Sx.Styles(flexShrink: 0),
-                    text: () => "SELECTED CAR"
-                ),
                 Sx.Show(
                     when: () => UiState.Garage.CurrentCar.Value is not null,
                     then: () => Sx.View(
@@ -1061,7 +921,9 @@ public static partial class GarageView
                                     width: 100.Percent(),
                                     flexShrink: 0,
                                     flexDirection: FlexDirection.Column,
-                                    backgroundColor: new Color(38, 55, 84)
+                                    border: 3,
+                                    borderColor: SignPalette.Ink,
+                                    backgroundColor: SignPalette.QuietTop
                                 ),
                                 children: [(Func<Node>)(() => CarThumbnail(UiState.Garage.CurrentCar.Value!.FileName))]
                             ),
@@ -1069,11 +931,7 @@ public static partial class GarageView
                         ]
                     ),
                     otherwise: () => Sx.Text(
-                        style: () => Sx.TextStyles(
-                            fontSize: 20,
-                            fontFamily: FontFamily.Adventure,
-                            foregroundColor: MenuBlue
-                        ),
+                        style: () => Signs.Label(22, MenuBlue),
                         layout: () => Sx.Styles(flexShrink: 0),
                         text: () => "Nothing selected"
                     )
@@ -1086,49 +944,40 @@ public static partial class GarageView
                     then: () => Button.Create(
                         label: () => "SELECT CAR",
                         onPress: actions.Confirm,
+                        variant: ButtonVariant.Primary,
                         fullWidth: true,
-                        style: () => Sx.Styles(
-                            paddingTop: 10,
-                            paddingBottom: 10,
-                            backgroundColor: Theme.MenuHighlight,
-                            borderColor: RowBorderActive
-                        ),
-                        textStyle: () => Sx.TextStyles(
-                            fontSize: 15,
-                            fontFamily: FontFamily.Adventure,
-                            foregroundColor: new Color(235, 244, 255)
-                        ),
+                        style: () => Sx.Styles(height: 54, flexShrink: 0),
+                        textStyle: () => Sx.TextStyles(fontSize: 27),
                         name: () => "Garage confirm"
                     )
                 )
             ]
         );
 
-    private static View SelectedCarHeading(float contentWidth = DetailWidth - 36)
+    private static View SelectedCarHeading(float contentWidth = DetailWidth)
         => Sx.View(
             name: () => "Garage selected car",
             style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0, gapRow: 2),
             children:
             [
                 Sx.Text(
-                    style: () => Sx.TextStyles(
-                        fontSize: FittedCarNameSize(contentWidth),
-                        fontFamily: FontFamily.Adventure,
-                        fontStyle: FontStyle.Bold,
-                        verticalAlignment: TextVerticalAlignment.Center,
-                        foregroundColor: MenuBlue
+                    style: () => Signs.Title(FittedCarNameSize(contentWidth)).Over(
+                        Sx.TextStyles(verticalAlignment: TextVerticalAlignment.Center)
                     ),
-                    layout: () => Sx.Styles(width: 100.Percent(), height: 30, flexShrink: 0, overflow: Overflow.Hidden),
+                    layout: () => Sx.Styles(width: 100.Percent(), height: 42, flexShrink: 0, overflow: Overflow.Hidden),
                     text: () => UiState.Garage.CurrentCar.Value?.Name ?? ""
                 ),
                 Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 11, foregroundColor: MenuDim),
+                    style: () => SignUi.Hint,
                     layout: () => Sx.Styles(height: 18, flexShrink: 0, overflow: Overflow.Hidden),
                     text: () => Subtitle(UiState.Garage.CurrentCar.Value)
                 ),
                 Sx.Text(
                     style: () => Sx.TextStyles(fontSize: 14, foregroundColor: TextBlue),
-                    layout: () => Sx.Styles(height: 22, flexShrink: 0, marginTop: 4),
+                    layout: () => Sx.Styles(
+                        flexShrink: 0,
+                        display: string.IsNullOrWhiteSpace(UiState.Garage.CurrentCar.Value?.Class) ? Display.None : Display.Flex
+                    ),
                     text: () => string.IsNullOrWhiteSpace(UiState.Garage.CurrentCar.Value?.Class)
                         ? "" : "Class " + UiState.Garage.CurrentCar.Value!.Class
                 )
@@ -1138,10 +987,13 @@ public static partial class GarageView
     private static float FittedCarNameSize(float contentWidth)
     {
         var name = UiState.Garage.CurrentCar.Value?.Name ?? "";
-        var width = TheGraphics.G.GetFontMetrics(new Font(FontFamily.Adventure, FontStyle.Bold, 22))
+        const float size = 34;
+        // The outline needs a little room on both sides.
+        contentWidth -= 8;
+        var width = TheGraphics.G.GetFontMetrics(new Font(FontFamily.Adventure, FontStyle.Bold, size))
             .MeasureText(name).X;
 
-        return width > contentWidth - 2 ? Math.Max(1, 22 * (contentWidth - 2) / width) : 22;
+        return width > contentWidth ? Math.Max(1, size * contentWidth / width) : size;
     }
 
     /// <summary>A row of paint chips, the one-glance answer to "what can I change".</summary>
@@ -1161,23 +1013,19 @@ public static partial class GarageView
                 children:
                 [
                     Sx.Text(
-                        style: () => Sx.TextStyles(fontSize: 10, foregroundColor: Theme.TextFaint),
-                        layout: () => Sx.Styles(marginRight: 2),
-                        text: () => "PAINT"
+                        style: () => Sx.TextStyles(fontSize: 13, foregroundColor: TextBlue),
+                        layout: () => Sx.Styles(marginRight: 4),
+                        text: () => "Paint"
                     ),
                     Sx.For(
                         each: () => UiState.Garage.ColorSlots.Value,
                         row: (slot, _) => Sx.View(
                             name: () => "Garage paint chip " + slot.Slot,
                             style: () => Sx.Styles(
-                                width: 18,
-                                height: 10,
-                                borderRadius: 2,
-                                borderTop: 1,
-                                borderBottom: 1,
-                                borderLeft: 1,
-                                borderRight: 1,
-                                borderColor: new Color(255, 255, 255, 60),
+                                width: 26,
+                                height: 18,
+                                border: 2,
+                                borderColor: SignPalette.Ink,
                                 backgroundColor: new Color(
                                     (byte)slot.R.Value,
                                     (byte)slot.G.Value,
@@ -1229,24 +1077,49 @@ public static partial class GarageView
             style: () => Sx.Styles(
                 width: 100.Percent(),
                 flexDirection: FlexDirection.Column,
-                gapRow: 6
+                gapRow: 4
             ),
             children:
             [
-                Stat("Top Speed", c => c.TopSpeed, new Color(255, 110, 64)),
-                Stat("Acceleration", c => c.Acceleration, new Color(255, 215, 64)),
-                Stat("Handling", c => c.Handling, new Color(105, 240, 174)),
-                Stat("Power Save", c => c.PowerSave, new Color(64, 196, 255)),
-                Stat("Strength", c => c.Strength, new Color(255, 64, 129)),
-                Stat("Max Health", c => c.MaxHealth, new Color(224, 64, 251)),
-                Stat("Stunting", c => c.Stunting, new Color(255, 110, 64)),
-                Stat("Hypergliding", c => c.Hypergliding, new Color(124, 77, 255)),
-                Stat("AB'ing", c => c.Abing, new Color(68, 138, 255))
+                Stat("Top Speed", c => c.TopSpeed),
+                Stat("Acceleration", c => c.Acceleration),
+                Stat("Handling", c => c.Handling),
+                Stat("Power Save", c => c.PowerSave),
+                Stat("Strength", c => c.Strength),
+                Stat("Max Health", c => c.MaxHealth),
+                Stat("Stunting", c => c.Stunting),
+                Stat("Hypergliding", c => c.Hypergliding),
+                Stat("AB'ing", c => c.Abing)
             ]
         );
 
-    private static View Stat(string label, Func<CarStatsViewModel, double> read, Color color)
-        => GlassCardUi.StatBar(label, () => UiState.Garage.CurrentCar.Value is { } car ? read(car) : 0, color, spacing: 0);
+    private static View Stat(string label, Func<CarStatsViewModel, double> read)
+    {
+        float Value() => UiState.Garage.CurrentCar.Value is { } car ? (float)Math.Clamp(read(car), 0, 1) : 0;
+
+        return Sx.View(
+            style: () => Sx.Styles(flexDirection: FlexDirection.Column, width: 100.Percent(), flexShrink: 0, gapRow: 2),
+            children:
+            [
+                Sx.View(
+                    style: () => Sx.Styles(justifyContent: Justify.SpaceBetween),
+                    children:
+                    [
+                        Sx.Text(style: () => Sx.TextStyles(fontSize: 13, foregroundColor: TextBlue), text: () => label),
+                        Sx.Text(
+                            style: () => Sx.TextStyles(
+                                fontSize: 13,
+                                fontStyle: FontStyle.Bold,
+                                foregroundColor: Theme.TextPrimary
+                            ),
+                            text: () => $"{MathF.Round(Value() * 100)}"
+                        )
+                    ]
+                ),
+                SignUi.Meter(Value, 13)
+            ]
+        );
+    }
 
     // ── Shell helpers ─────────────────────────────────────────────────
 
@@ -1268,84 +1141,30 @@ public static partial class GarageView
                         back is null
                             ? null
                         : BackLink(back),
-                        Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: back is null ? 34 : 26,
-                                fontFamily: FontFamily.Adventure,
-                                fontStyle: FontStyle.Bold,
-                                foregroundColor: MenuBlue
-                            ),
-                            layout: () => Sx.Styles(flexShrink: 0),
-                            text: () => title
-                        )
+                        SignUi.Title(() => title, 38)
                     ]
                 ),
                 Sx.Text(
-                    style: () => Sx.TextStyles(fontSize: 11, foregroundColor: MenuDim),
+                    style: () => SignUi.Hint,
                     layout: () => Sx.Styles(flexShrink: 0),
                     text: () => subtitle
                 )
             ]
         );
 
-    private static Node BackLink(Action back)
-    {
-        var link = Styled.StyleView(
-            baseStyle: Sx.Styles(
-                paddingLeft: 8,
-                paddingRight: 8,
-                paddingTop: 2,
-                paddingBottom: 2,
-                borderRadius: 4,
-                backgroundColor: Theme.MenuFill
-            ),
-            hoverStyle: Sx.Styles(backgroundColor: Theme.MenuHighlight)
-        );
-
-        return link(
-            null,
-            "Garage back link",
-            _ => back(),
-            Sx.Text(
-                style: () => Sx.TextStyles(
-                    fontSize: 16,
-                    fontFamily: FontFamily.Adventure,
-                    fontStyle: FontStyle.Bold,
-                    foregroundColor: TextBlue
-                ),
-                text: () => "‹"
-            )
-        );
-    }
-
-    private static Node DescriptionBar(Func<string?> text)
-        => Sx.View(
-            style: () => Sx.Styles(
-                width: 100.Percent(),
-                flexShrink: 0,
-                marginTop: 14,
-                paddingLeft: 12,
-                paddingRight: 12,
-                paddingTop: 7,
-                paddingBottom: 7,
-                backgroundColor: new Color(3, 8, 20, 135),
-                borderRadius: 10
-            ),
-            children:
-            [
-                Sx.Text(
-                    style: () => Sx.WrappingText(fontSize: 11, foregroundColor: new Color(185, 211, 255)),
-                    layout: () => Sx.Styles(width: 100.Percent()),
-                    text: text
-                )
-            ]
-        );
+    private static Node BackLink(Action back) => Button.Create(
+        () => "‹",
+        back,
+        style: () => Sx.Styles(padding: (2, 12), minHeight: 34, flexShrink: 0),
+        textStyle: () => Sx.TextStyles(fontSize: 22),
+        name: () => "Garage back link"
+    );
 
     private static Node Hint(string text) => Hint(() => text);
 
     private static Node Hint(Func<string> text)
         => Sx.Text(
-            style: () => Sx.TextStyles(fontSize: 10, foregroundColor: Theme.TextFaint),
+            style: () => SignUi.Hint,
             layout: () => Sx.Styles(marginTop: 8, flexShrink: 0),
             text: text
         );

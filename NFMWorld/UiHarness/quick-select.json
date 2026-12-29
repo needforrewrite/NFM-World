@@ -1,0 +1,10 @@
+{
+  "width": 1280,
+  "height": 720,
+  "scale": 1,
+  "output": "../../.git/sx-quick-select-captures",
+  "view": "quick-select",
+  "steps": [
+    { "action": "capture", "capture": "quick-select" }
+  ]
+}

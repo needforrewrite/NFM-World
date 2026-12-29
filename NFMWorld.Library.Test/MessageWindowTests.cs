@@ -69,12 +69,12 @@ public class MessageWindowTests
         root.LayoutAndRender(size);
 
         var button = Descendants(message.ActiveView!).Single(node => node.Name == "Message action OK");
-        Assert.AreEqual(Theme.MenuFill, button.Styles.BackgroundColor);
+        var (idle, border) = (button.Styles.BackgroundColor, button.Styles.BorderColor);
         Move(button.LayoutBorderPosition + button.LayoutBorderSize / 2);
-        Assert.AreEqual(Theme.MenuHighlight, button.Styles.BackgroundColor);
+        Assert.AreNotEqual(idle, button.Styles.BackgroundColor);
         Move(new Vector2(2, 2));
-        Assert.AreEqual(Theme.MenuFill, button.Styles.BackgroundColor);
-        Assert.AreEqual(Theme.MenuBorder, button.Styles.BorderColor);
+        Assert.AreEqual(idle, button.Styles.BackgroundColor);
+        Assert.AreEqual(border, button.Styles.BorderColor);
 
         message.HandleKey(Key.Enter);
         Assert.AreEqual(onlyOk ? MessageWindow.MessageResult.OK : MessageWindow.MessageResult.Cancel, result);

@@ -12,6 +12,16 @@ public sealed class RenderScope : IDisposable
     private RenderScope? _owner;
     private bool _disposed;
 
+    public RenderScope() : this(Renderer.CurrentContext)
+    {
+    }
+
+    /// <summary>A scope for content that mounts later than the code around it ran.</summary>
+    internal RenderScope(ContextFrame? context) => Context = context;
+
+    /// <summary>What the contexts around this scope provided when it was made.</summary>
+    internal ContextFrame? Context { get; }
+
     /// <summary>Whether this scope has been disposed; mounting into one is a bug.</summary>
     public bool IsDisposed => _disposed;
 
@@ -65,20 +75,31 @@ public sealed class RenderScope : IDisposable
     {
         var hasValue = false;
         var current = default(T)!;
+        var context = Renderer.CurrentContext;
 
         using var _ = Signal.UntrackedScope();
 
         return Own(
             new Effect(() =>
                 {
-                    var next = compute();
+                    try
+                    {
+                        var next = Renderer.RunInContext(context, compute);
 
-                    if (hasValue && EqualityComparer<T>.Default.Equals(next, current))
-                        return;
+                        if (hasValue && EqualityComparer<T>.Default.Equals(next, current))
+                            return;
 
-                    hasValue = true;
-                    current = next;
-                    apply(next);
+                        hasValue = true;
+                        current = next;
+                        apply(next);
+                    }
+                    catch (Exception exception) when (exception is not OperationCanceledException)
+                    {
+                        // The signal library swallows it from here.
+                        UiDiagnostics.Failed(exception);
+
+                        throw;
+                    }
                 }
             )
         );

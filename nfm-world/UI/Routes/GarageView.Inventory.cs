@@ -105,25 +105,17 @@ public static partial class GarageView
 
         return Sx.View(
             name: () => "Garage inventory panel",
-            style: () => Sx.Styles(
-                position: Position.Absolute,
-                left: InventoryPanelLeft,
-                top: PanelInset,
-                width: InventoryPanelWidth,
-                maxHeight: 90.Percent(),
-                display: state.ShowsItemPanel ? Display.Flex : Display.None,
-                flexDirection: FlexDirection.Column,
-                paddingTop: 16,
-                paddingBottom: 16,
-                paddingLeft: 16,
-                paddingRight: 16,
-                backgroundColor: Theme.MenuPanel,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: Theme.MenuBorder,
-                borderRadius: 10
+            style: () => SignUi.PanelStyle.Over(
+                Sx.Styles(
+                    position: Position.Absolute,
+                    left: InventoryPanelLeft,
+                    top: PanelInset,
+                    width: InventoryPanelWidth,
+                    maxHeight: 90.Percent(),
+                    display: state.ShowsItemPanel ? Display.Flex : Display.None,
+                    flexDirection: FlexDirection.Column,
+                    padding: 16
+                )
             ),
             children:
             [
@@ -193,12 +185,7 @@ public static partial class GarageView
                         flexDirection: FlexDirection.Row,
                         flexShrink: 0,
                         marginTop: 12,
-                        backgroundColor: new Color(7, 14, 28, 180),
-                        borderTop: 1,
-                        borderBottom: 1,
-                        borderLeft: 1,
-                        borderRight: 1,
-                        borderColor: Theme.MenuBorder
+                        gap: 4
                     ),
                     children: Enum.GetValues<GarageInventoryTab>()
                         .Where(tab => tab <= GarageInventoryTab.Wheels)
@@ -207,7 +194,7 @@ public static partial class GarageView
                                 tab.ToString(),
                                 () => state.InventoryTab.Value == tab,
                                 () => actions.InventoryTab?.Invoke(tab),
-                                fontSize: 12
+                                fontSize: 14
                             )
                         )
                         .ToArray()
@@ -223,12 +210,7 @@ public static partial class GarageView
                     children:
                     [
                         Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 18,
-                                fontFamily: FontFamily.Adventure,
-                                fontStyle: FontStyle.Bold,
-                                foregroundColor: TextBlue
-                            ),
+                            style: () => Signs.Label(20, outline: 1.5f),
                             text: () => !listing ? "" : $"{Tiles().Length} collected"
                         ),
                         Sx.Text(
@@ -343,17 +325,14 @@ public static partial class GarageView
                 paddingRight: 5,
                 overflow: Overflow.Hidden,
                 opacity: tile.Locked || tile.Progress < 1 ? 0.7f : 1,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: active() ? Color.White : tile.Selected ? RowBorderActive : new Color(
+                border: 2,
+                borderColor: active() ? Color.White : tile.Selected ? SignPalette.SelectedTop : new Color(
                     rarity.R,
                     rarity.G,
                     rarity.B,
                     (byte)110
                 ),
-                backgroundColor: tile.Selected ? Theme.MenuHighlight : Tint(active() ? 0.3f : 0.14f)
+                backgroundColor: tile.Selected ? SignPalette.Hot : Tint(active() ? 0.3f : 0.14f)
             ),
             onmousedown: _ => actions.ClickTile?.Invoke(index),
             onmouseenter: _ =>
@@ -428,7 +407,6 @@ public static partial class GarageView
                         left: 4,
                         paddingLeft: 5,
                         paddingRight: 5,
-                        borderRadius: 4,
                         backgroundColor: Theme.Warning,
                         pointerEvents: false
                     ),
@@ -451,10 +429,9 @@ public static partial class GarageView
                         right: 4,
                         width: 18,
                         height: 18,
-                        borderRadius: 9,
                         alignItems: Align.Center,
                         justifyContent: Justify.Center,
-                        backgroundColor: RowBorderActive,
+                        backgroundColor: SignPalette.SelectedTop,
                         pointerEvents: false
                     ),
                     children: Sx.Text(

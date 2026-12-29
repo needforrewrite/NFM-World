@@ -52,7 +52,7 @@
     {
       "action": "assert-size",
       "target": "Garage car Monster",
-      "width": 284.667
+      "width": 294
     },
     {
       "action": "assert-min-height",

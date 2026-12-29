@@ -1,170 +1,103 @@
-using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
-using NFMWorld.UI.Components;
-using NFMWorld.UI.ViewModels;
 using NFMWorldLibrary.Hud;
 
 namespace NFMWorld.UI.Hud.WorldSkin;
 
-/// <summary>
-/// The World race HUD, in the main menu's blue glass look: stats top-left, destination arrow top-centre,
-/// standings on the right, radar bottom-left, speed bottom-centre, position bottom-right.
-/// </summary>
-internal sealed class WorldHud(IHudData race)
+/// <summary>One instrument of the World HUD. It draws itself and knows where on the canvas it belongs.</summary>
+internal abstract class WorldGadget(IHudData race)
 {
-    private static readonly TextStyles Label = Sx.TextStyles(
-        fontSize: 12,
-        foregroundColor: Theme.MenuTextBlue,
-        strokeColor: new Color(0, 0, 0, 100)
-    );
+    protected readonly IHudData Race = race;
 
-    private static TextStyles Big(float size) => Sx.TextStyles(
-        fontSize: size,
-        fontFamily: FontFamily.Adventure,
-        fontStyle: FontStyle.Bold,
-        strokeColor: new Color(0, 0, 0)
-    );
+    protected static bool Radial => SettingsMenu.WorldMeters == WorldMeterStyle.Radial;
 
-    // Plain-list data (racers, arrow) has no signal of its own; reading this re-runs the slot once per frame.
-    private int Tick() => (race as UiState.RaceState)?.PresentationRevision.Value ?? 0;
+    public abstract void Draw(in Canvas canvas);
+}
 
-    public View Build() => Sx.View(
-        style: () => Sx.Styles(width: 100.Percent(), height: 100.Percent(), position: Position.Relative, pointerEvents: false),
-        children:
-        [
-            Anchored(
-                Sx.Styles(top: 16, left: 16, width: 190, flexDirection: FlexDirection.Column, gapRow: 8),
-                [
-                    Sx.Show(
-                        () => race.TotalLaps > 0,
-                        () => Panel(
-                            Sx.View(
-                                style: () => Sx.Styles(flexDirection: FlexDirection.Column),
-                                children:
-                            [
-                                Sx.Text(style: () => Label, text: () => $"LAP {race.Lap}/{race.TotalLaps}"),
-                                Sx.Show(
-                                    () => Tick() >= 0 && race.TimeTrial,
-                                    () => Sx.Text(style: () => Big(26), text: () => FormatTime(race.LapTimeMs))
-                                )
-                            ]
-                            )
-                        )
-                    ),
-                    Panel(
-                        GlassCardUi.StatBar("POWER", () => race.PowerFraction, Theme.MenuBlue, 8),
-                        GlassCardUi.StatBar("DAMAGE", () => race.DamageFraction, Theme.Danger, 8)
-                    )
-                ]
-            ),
+/// <summary>The World race HUD: the logo's lettering and stage signboards, one gadget per instrument.</summary>
+internal sealed class WorldHud : Component
+{
+    // Below this the gadgets would overlap, so a large HUD scale stops growing there.
+    private const float MinWidth = 960;
+    private const float MinHeight = 520;
 
-            Anchored(
-                Sx.Styles(top: 16, left: 0, right: 0, flexDirection: FlexDirection.Column, alignItems: Align.Center),
-                [Arrow()]
-            ),
+    private readonly WorldGadget[] _gadgets;
 
-            Anchored(Sx.Styles(top: 16, right: 16), [WorldSidebar.Build(race, Tick)]),
-
-            Anchored(Sx.Styles(bottom: 16, left: 16), [new WorldRadar(race)]),
-
-            Anchored(
-                Sx.Styles(bottom: 16, left: 0, right: 0, flexDirection: FlexDirection.Column, alignItems: Align.Center),
-                [
-                    Panel(
-                        Sx.View(
-                            style: () => Sx.Styles(flexDirection: FlexDirection.Column, alignItems: Align.Center),
-                            children:
-                            [
-                                Sx.Text(style: () => Big(48), text: () => $"{race.SpeedKmh}"),
-                                Sx.Text(style: () => Label, text: () => "KM/H")
-                            ]
-                        )
-                    )
-                ]
-            ),
-
-            Sx.Show(
-                () => race.HasPosition,
-                () => Anchored(
-                    Sx.Styles(bottom: 16, right: 16),
-                    [
-                        Panel(
-                            Sx.View(
-                                style: () => Sx.Styles(flexDirection: FlexDirection.Column, alignItems: Align.Center),
-                                children:
-                                [
-                                    Sx.Text(style: () => Big(32), text: () => $"{race.Position}/{race.TotalRacers}"),
-                                    Sx.Text(style: () => Label, text: () => "POSITION")
-                                ]
-                            )
-                        )
-                    ]
-                )
-            )
-        ]
-    );
-
-    private View Arrow() => Sx.View(
-        // Hidden while there is nothing to point at (no checkpoint, noarrow(), wasted). A
-        // spectating client has no heading to point from, but still needs the name of the car it
-        // is riding.
-        style: () => Tick() >= 0 && (race.ArrowAngle is not null || race.Spectating)
-            ? PanelStyle(Sx.Styles(alignItems: Align.Center))
-            : Sx.Styles(display: Display.None),
-        children:
-        [
-            // Draws nothing when ArrowAngle is null, which is the spectating case.
-            new WorldArrow(race, 44),
-            Sx.Text(
-                style: () => Label,
-                layout: () => Sx.Styles(marginTop: 4),
-                text: () => Tick() < 0 || race.ArrowTarget.Length == 0
-                    ? "CHECKPOINT"
-                    : race.Spectating ? $"Spectating: {race.ArrowTarget}"
-                    : race.ArrowAtCars
-                        ? race.ArrowTarget
-                        : "CHECKPOINT"
-            )
-        ]
-    );
-
-    private static View Anchored(Styles style, object?[] children) => Sx.View(
-        style: () => style.Over(Sx.Styles(position: Position.Absolute, flexShrink: 0)),
-        children: children
-    );
-
-    private static View Panel(params object?[] children) => Sx.View(style: () => PanelStyle(null), children: children);
-
-    private static Styles PanelStyle(Styles? extra)
+    public WorldHud(IHudData race)
     {
-        var style = Sx.Styles(
-            backgroundColor: Theme.MenuPanel,
-            borderColor: Theme.MenuBorder,
-            borderTop: 1,
-            borderBottom: 1,
-            borderLeft: 1,
-            borderRight: 1,
-            borderRadius: 10,
-            paddingTop: 10,
-            paddingBottom: 10,
-            paddingLeft: 14,
-            paddingRight: 14,
-            flexDirection: FlexDirection.Column
-        );
-
-        return extra is { } e ? style.Over(e) : style;
+        _gadgets =
+        [
+            new WorldStandings(race),
+            new WorldArrow(race),
+            new WorldMeterBars(race),
+            new WorldRadar(race),
+            new WorldSpeed(race)
+        ];
+        Styles = Sx.Styles(width: 100.Percent(), height: 100.Percent(), pointerEvents: false);
     }
 
-    private static string FormatTime(int ms)
+    protected override void Paint(in Canvas canvas)
     {
-        var minutes = ms / (1000 * 60);
-        var seconds = ms / 1000 % 60;
-        var millis = ms % 1000;
+        var fitted = canvas.AtLeast(MinWidth, MinHeight);
+        // Strokes and clips set here must not reach the nodes drawn next.
+        G.SaveState();
 
-        var prefix = minutes > 0 ? $"{minutes:00}:" : "";
+        try
+        {
+            foreach (var gadget in _gadgets)
+                gadget.Draw(fitted);
+        }
+        finally
+        {
+            G.RestoreState();
+        }
+    }
+}
 
-        return $"{prefix}{seconds:00}.{millis:000}";
+/// <summary>Power and damage as checkered bars. The radial variant is part of <see cref="WorldRadar"/>.</summary>
+internal sealed class WorldMeterBars(IHudData race) : WorldGadget(race)
+{
+    private const int Columns = 20;
+    private const float Cell = 9.6f;
+    private const float BoardWidth = 316;
+    private static readonly TextStyles Label = Signs.Label(22, outline: 2);
+
+    public override void Draw(in Canvas canvas)
+    {
+        if (Radial)
+            return;
+        Bar(canvas, 18, "POWER", Race.PowerFraction, SignPalette.PowerDark, SignPalette.PowerLight);
+        Bar(canvas, 60, "DAMAGE", Race.DamageFraction, SignPalette.DamageDark, SignPalette.DamageLight);
+    }
+
+    private static void Bar(in Canvas canvas, float y, string label, float fraction, Color dark, Color light)
+    {
+        var x = canvas.Width - BoardWidth;
+        // Runs past the edge, so only the free end shows an outline.
+        canvas.Board(x, y, BoardWidth + 6, 34, SignPalette.BoardTop, SignPalette.Board, cutLeft: true);
+        canvas.Text(label, x + 18, y + 26, Label);
+        canvas.Meter(x + 120, y + 7, Columns, Cell, fraction, dark, light);
+    }
+}
+
+internal sealed class WorldSpeed(IHudData race) : WorldGadget(race)
+{
+    private static readonly TextStyles Number = Signs.Title(104, TextHorizontalAlignment.Right);
+    private static readonly TextStyles Unit = Signs.Label(26, outline: 3);
+
+    private int _speed = -1;
+    private string _text = "";
+
+    public override void Draw(in Canvas canvas)
+    {
+        if (_speed != Race.SpeedKmh)
+        {
+            _speed = Race.SpeedKmh;
+            _text = _speed.ToString();
+        }
+
+        canvas.Text(_text, canvas.Width - 102, canvas.Height - 28, Number);
+        canvas.Text("KM/H", canvas.Width - 90, canvas.Height - 28, Unit);
     }
 }

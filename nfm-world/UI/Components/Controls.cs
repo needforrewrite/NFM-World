@@ -97,6 +97,7 @@ public static class Controls
         {
             private readonly Text _text = new();
             private readonly float _rowHeight, _fontSize;
+            private readonly UiTheme _theme = UiTheme.Current;
             private int _index = -1;
             private bool _selected;
             private bool _hovered;
@@ -159,15 +160,9 @@ public static class Controls
 
             private void UpdateColors()
             {
-                var style = Styles;
-                style.BackgroundColor = _selected ? Theme.AccentSoft
-                    : _hovered ? new Color(255, 255, 255, 20) : Theme.Transparent;
-                Styles = style;
-                _text.TextStyles = Sx.TextStyles(
-                    fontSize: _fontSize,
-                    foregroundColor: _selected ? Theme.Accent
-                    : _hovered ? new Color(255, 255, 255) : new Color(255, 255, 255, 204)
-                );
+                var (background, text) = _theme.DropdownOption(_selected, _hovered);
+                Styles = Styles with { BackgroundColor = background };
+                _text.TextStyles = Sx.TextStyles(fontSize: _fontSize, foregroundColor: text);
             }
         }
     }
@@ -210,84 +205,39 @@ public static class Controls
         Func<bool>? highlighted = null
     )
     {
-        var hovered = new Signal<bool>(false);
-        var focused = new Signal<bool>(false);
+        var theme = UiTheme.Current;
 
-        var node = Sx.View(
-            style: () => Sx.Styles(
-                flexDirection: FlexDirection.Row,
-                alignItems: Align.Center,
-                gapColumn: 8,
-                gapRow: 8
-            ),
-            onmousedown: _ => onToggle(),
-            onmouseenter: _ => hovered.Value = true,
-            onmouseleave: _ => hovered.Value = false,
-            children:
-            [
+        return Sx.Pressable(
+            onToggle,
+            _ => Sx.Styles(flexDirection: FlexDirection.Row, alignItems: Align.Center, gap: 8),
+            state => label is null && highlighted is null && theme.Switch is { } makeSwitch ? makeSwitch(state) : new object?[]
+            {
                 Sx.View(
                     style: () => Sx.Styles(
                         width: 16,
                         height: 16,
                         flexShrink: 0,
-                        borderTop: 1,
-                        borderBottom: 1,
-                        borderLeft: 1,
-                        borderRight: 1,
-                        borderColor: (highlighted?.Invoke() ?? focused.Value)
-                            ? new Color(205, 227, 255)
-                            : checkedValue()
-                                ? Theme.Accent
-                                : hovered.Value
-                                    ? new Color(255, 255, 255, 128)
-                                    : new Color(255, 255, 255, 64),
-                        backgroundColor: checkedValue()
-                            ? Theme.Accent
-                            : hovered.Value
-                                ? new Color(255, 255, 255, 41)
-                                : new Color(255, 255, 255, 20),
-                        borderRadius: 3,
                         alignItems: Align.Center,
                         justifyContent: Justify.Center
-                    ),
+                    ).Over(theme.Checkbox(state, highlighted?.Invoke() ?? state.Focused)),
                     children: Sx.Show(
                         when: checkedValue,
-                        then: () => Sx.Text(
-                            style: () => Sx.TextStyles(
-                                fontSize: 11,
-                                fontStyle: FontStyle.Bold,
-                                foregroundColor: new Color(20, 20, 40)
-                            ),
-                            text: () => "✓"
-                        )
+                        then: () => Sx.Text(style: () => theme.CheckMark, text: () => "✓")
                     )
                 ),
-                Sx.Show(
-                    when: () => label is not null,
-                    then: () => Sx.Text(
-                        style: () => Sx.TextStyles(
-                            fontSize: 13,
-                            foregroundColor: checkedValue() ? new Color(255, 255, 255) : new Color(255, 255, 255, 178)
-                        ),
-                        text: () => label?.Invoke()
-                    )
-                )
-            ]
-        );
-
-        return KeyboardNavigation.Bind(
-            node,
-            key =>
+                label is null ? null : Sx.Text(style: () => theme.CheckboxLabel(state), text: label)
+            },
+            selected: checkedValue,
+            routing: PressRouting.Bubble,
+            handleKey: key =>
             {
-                if (key is not (Key.Enter or Key.Space or Key.Left or Key.Right))
+                if (key is not (Key.Left or Key.Right))
                     return false;
-                if (key == Key.Left && !checkedValue() || key == Key.Right && checkedValue())
-                    return true;
-                onToggle();
+                if (key == Key.Right != checkedValue())
+                    onToggle();
 
                 return true;
-            },
-            value => focused.Value = value
+            }
         );
     }
 
@@ -320,12 +270,14 @@ public static class Controls
         Action<bool>? interactionChanged = null
     )
     {
-        var thumbWidth = compact ? 10f : 14f;
-        var thumbHeight = compact ? 10f : 14f;
-        var trackHeight = compact ? 3f : 4f;
-        var rowHeight = compact ? 16f : 20f;
+        var theme = UiTheme.Current;
+        var bar = theme.SliderMeter is not null;
+        var thumbWidth = bar || compact ? 10f : 14f;
+        var thumbHeight = bar ? 20f : compact ? 10f : 14f;
+        var trackHeight = bar ? 14f : compact ? 3f : 4f;
+        var rowHeight = bar ? 22f : compact ? 16f : 20f;
         View? row = null;
-        var focused = new Signal<bool>(false);
+        var state = new Interaction();
 
         double Progress()
         {
@@ -383,16 +335,21 @@ public static class Controls
         // side. Percentages on absolutely positioned children resolve against the parent's
         // padding box, so putting them here makes 0%..100% mean exactly the usable range -
         // the same range the pointer math below maps onto.
-        var fill = Sx.View(
-            style: () => Sx.Styles(
-                position: Position.Absolute,
-                left: 0,
-                top: 0,
-                width: ((float)(Progress() * 100)).Percent(),
-                height: 100.Percent(),
-                backgroundColor: Theme.Accent
-            )
-        );
+        var meter = theme.SliderMeter?.Invoke(() => (float)Progress());
+        if (meter is not null)
+            meter.Styles = Sx.Styles(position: Position.Absolute, inset: 0);
+        var fill = meter
+                   ?? Sx.View(
+                       style: () => theme.SliderFill.Over(
+                           Sx.Styles(
+                               position: Position.Absolute,
+                               left: 0,
+                               top: 0,
+                               width: ((float)(Progress() * 100)).Percent(),
+                               height: 100.Percent()
+                           )
+                       )
+                   );
 
         var thumb = Sx.View(
             style: () => Sx.Styles(
@@ -402,15 +359,9 @@ public static class Controls
                 top: (trackHeight - thumbHeight) / 2f,
                 width: thumbWidth,
                 height: thumbHeight,
-                backgroundColor: new Color(255, 255, 255),
-                borderTop: 2,
-                borderBottom: 2,
-                borderLeft: 2,
-                borderRight: 2,
-                borderColor: focused.Value ? new Color(255, 255, 255) : Theme.AccentBorder,
                 borderRadius: thumbWidth / 2,
                 zIndex: 1
-            )
+            ).Over(theme.SliderThumb(state))
         );
 
         var track = Sx.View(
@@ -420,10 +371,9 @@ public static class Controls
                 height: trackHeight,
                 left: thumbWidth / 2,
                 right: thumbWidth / 2,
-                backgroundColor: new Color(255, 255, 255, 38),
                 borderRadius: trackHeight / 2f,
                 overflow: Overflow.Hidden
-            ),
+            ).Over(theme.SliderTrack),
             children: new object?[] { fill, thumb }
             );
 
@@ -435,10 +385,8 @@ public static class Controls
                 minWidth: compact ? 50 : 160,
                 position: Position.Relative,
                 marginLeft: compact ? 2 : 8,
-                marginRight: compact ? 2 : 8,
-                backgroundColor: focused.Value ? Theme.AccentSoft : Theme.Transparent,
-                borderRadius: 4
-            ),
+                marginRight: compact ? 2 : 8
+            ).Over(theme.SliderRow(state)),
             onmousedown: e =>
             {
                 interactionChanged?.Invoke(true);
@@ -467,7 +415,7 @@ public static class Controls
 
                 return true;
             },
-            value => focused.Value = value
+            state.SetFocused
         );
     }
 
@@ -491,8 +439,8 @@ public static class Controls
         var open = new Signal<bool>(false);
         var opensAbove = new Signal<bool>(false);
         var popupHeight = new Signal<float>(200);
-        var hovered = new Signal<bool>(false);
-        var focused = new Signal<bool>(false);
+        var theme = UiTheme.Current;
+        var state = new Interaction(selected: () => open.Value);
         var cursor = new Signal<int>(0);
         IReadOnlyList<string> openOptions = [];
         View? root = null;
@@ -537,16 +485,9 @@ public static class Controls
                     width: 100.Percent(),
                     maxHeight: popupHeight.Value,
                     flexDirection: FlexDirection.Column,
-                    backgroundColor: new Color(20, 24, 32, 250),
-                    borderTop: 1,
-                    borderBottom: 1,
-                    borderLeft: 1,
-                    borderRight: 1,
-                    borderColor: new Color(255, 255, 255, 38),
-                    borderRadius: 6,
                     overflow: Overflow.Hidden,
                     zIndex: 1000
-                ),
+                ).Over(theme.DropdownPopup),
                 // The popup can extend outside its modal card; a click here belongs to
                 // the dropdown, not to the backdrop underneath it.
                 onmousedown: e => e.StopPropagation(),
@@ -582,41 +523,22 @@ public static class Controls
             Sx.View(
                 style: () => Sx.Styles(
                     width: 100.Percent(),
-                    paddingTop: compact ? 2 : 8,
-                    paddingBottom: compact ? 2 : 8,
-                    paddingLeft: compact ? 6 : 12,
-                    paddingRight: compact ? 6 : 12,
-                    backgroundColor: new Color(22, 42, 80, 145),
-                    borderTop: 1,
-                    borderBottom: 1,
-                    borderLeft: 1,
-                    borderRight: 1,
-                    borderColor: open.Value || focused.Value
-                        ? new Color(128, 170, 255)
-                        : hovered.Value
-                            ? new Color(205, 227, 255)
-                            : new Color(128, 170, 255, 100),
-                    borderRadius: 6,
+                    padding: compact ? (2, 6) : (8, 12),
                     flexDirection: FlexDirection.Row,
                     alignItems: Align.Center,
                     justifyContent: Justify.SpaceBetween,
-                    gapColumn: 8,
-                    gapRow: 8
-                ),
+                    gap: 8
+                ).Over(theme.Dropdown(state)),
                 onmousedown: _ => Toggle(),
-                onmouseenter: _ => hovered.Value = true,
-                onmouseleave: _ => hovered.Value = false,
+                onmount: state.Track,
                 children:
                 [
                     Sx.Text(
-                        style: () => Sx.TextStyles(
-                            fontSize: compact ? 10 : 13,
-                            foregroundColor: open.Value ? new Color(255, 255, 255) : new Color(255, 255, 255, 204)
-                        ),
+                        style: () => Sx.TextStyles(fontSize: compact ? 10 : 13).Over(theme.DropdownText(state)),
                         text: () => SelectedLabel(options(), value(), unselectedLabel)
                     ),
                     Sx.Text(
-                        style: () => Sx.TextStyles(fontSize: compact ? 9 : 12, foregroundColor: new Color(255, 255, 255, 128)),
+                        style: () => Sx.TextStyles(fontSize: compact ? 9 : 12).Over(theme.DropdownArrow),
                         text: () => "▾"
                     )
                 ]
@@ -671,7 +593,7 @@ public static class Controls
             },
             value =>
             {
-                focused.Value = value;
+                state.SetFocused(value);
                 if (!value)
                     open.Value = false;
             }
@@ -689,27 +611,15 @@ public static class Controls
         Func<string?>? placeholder = null
     )
     {
-        var focused = new Signal<bool>(false);
+        var theme = UiTheme.Current;
+        var state = new Interaction();
         var node = Sx.TextInput(
-            style: () => Sx.Styles(
-                paddingTop: 6,
-                paddingBottom: 6,
-                paddingLeft: 10,
-                paddingRight: 10,
-                backgroundColor: Theme.Surface,
-                borderTop: 1,
-                borderBottom: 1,
-                borderLeft: 1,
-                borderRight: 1,
-                borderColor: focused.Value ? Theme.AccentBorder : Theme.SurfaceBorder,
-                borderRadius: 6,
-                minWidth: 180
-            ),
+            style: () => Sx.Styles(padding: (6, 10), minWidth: 180).Over(theme.TextField(state)),
             text: value,
             onchange: onChange,
             placeholder: placeholder
         );
 
-        return KeyboardNavigation.Bind(node, _ => false, value => focused.Value = value);
+        return KeyboardNavigation.Bind(node, _ => false, state.SetFocused);
     }
 }

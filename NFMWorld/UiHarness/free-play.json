@@ -1,0 +1,10 @@
+{
+  "width": 1280,
+  "height": 720,
+  "scale": 1,
+  "output": "../../.git/sx-free-play-captures",
+  "view": "free-play",
+  "steps": [
+    { "action": "capture", "capture": "free-play" }
+  ]
+}

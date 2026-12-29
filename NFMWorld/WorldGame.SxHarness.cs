@@ -97,6 +97,7 @@ public partial class WorldGame
             "garage" => new FixturePhase(GarageFixture),
             "garage-inventory-live" => new GarageInventoryPhase(achievements: false),
             "garage-achievements" => new GarageInventoryPhase(achievements: true),
+            "garage-unlocks" => new GarageInventoryPhase(achievements: false, unlocks: true),
             "campaign" => new FixturePhase(CampaignFixture),
             "stage-select" => new FixturePhase(StageSelectFixture),
             "stage-select-preview" => new FixturePhase(StageSelectPreviewFixture),
@@ -130,6 +131,10 @@ public partial class WorldGame
             "replay-viewer" => new FixturePhase(ReplayViewerFixture),
             "replay-camera" => new FixturePhase(ReplayCameraFixture),
             "race-hud" => new FixturePhase(() => RaceHudFixture(config)),
+            "race-results" => new FixturePhase(RaceResultsFixture),
+            "time-trial" => new FixturePhase(TimeTrialFixture),
+            "free-play" => new FixturePhase(FreePlayFixture),
+            "quick-select" => new FixturePhase(QuickSelectFixture),
             _ => throw new InvalidOperationException($"Unknown harness view: {viewName}")
         };
         // A scene's phase is on the phase stack, which disposes it.
@@ -979,8 +984,9 @@ public partial class WorldGame
     private sealed class GarageInventoryPhase : NFMWorld.Gameplay.BasePhase
     {
         private readonly GarageController _garage;
+        private readonly bool _unlocks;
 
-        public GarageInventoryPhase(bool achievements)
+        public GarageInventoryPhase(bool achievements, bool unlocks = false)
         {
             var backend = NFMWorld.DriverInterface.DriverInterface.IBackend.Backend;
             BackendGameSparker.Load();
@@ -1010,6 +1016,7 @@ public partial class WorldGame
                     null,
                     new InventoryResponse(items, 340, false, "", [new OwnedItemInfo(9, "Achievement (Cars wasted: 50)", true)])
                 );
+            _unlocks = unlocks;
             CarCosmeticsStore.Set(car, new CarCosmetics());
 
             var backendCar = new NFMWorldLibrary.Backend.BackendCar(BackendGameSparker.GetCar(car).Rad!, 0, 0, 0, true);
@@ -1042,11 +1049,36 @@ public partial class WorldGame
         {
             base.Enter();
             var items = NFMWorld.Accounts.CosmeticInventory.Items;
+
+            if (_unlocks)
+            {
+                // Through the real comparison: one achievement, a drop, and several items at once.
+                var none = new InventoryResponse([], 0, false, "", []);
+                var one = none with
+                {
+                    Items = [items[8], items[3]],
+                    Owned =
+                    [
+                        new OwnedItemInfo(4, "Race drop", true),
+                        new OwnedItemInfo(9, "", true, new AchievementInfo("Scrapper", "Cars wasted: 50"))
+                    ]
+                };
+                var many = none with
+                {
+                    Items = [.. items], Owned = [.. items.Take(4).Select(i => new OwnedItemInfo(i.Id, "", true))]
+                };
+
+                foreach (var notice in InventoryRewards.Between(none, many).Concat(InventoryRewards.Between(none, one)))
+                    NFMWorld.Accounts.CosmeticInventory.Show(notice);
+
+                return;
+            }
+
             NFMWorld.Accounts.CosmeticInventory.Show(
                 new InventoryNotice("Duplicate drop: Cold Fire", "You already own it, so you got 25 Madness Points.", items[8])
             );
             NFMWorld.Accounts.CosmeticInventory.Show(
-                new InventoryNotice("New item: Crimson Checker", "Race drop", items[0], IsNew: true)
+                new InventoryNotice("Crimson Checker", "Race drop", items[0], IsNew: true, Unlocked: "New item")
             );
         }
 
@@ -1147,7 +1179,9 @@ public partial class WorldGame
         );
     }
 
-    private static Node GarageFixture()
+    private static Node GarageFixture() => GarageFixture(quickSelect: false);
+
+    private static Node GarageFixture(bool quickSelect)
     {
         var garage = UiState.Garage;
         CarStatsViewModel Car(string name, string collection, string fileName = "")
@@ -1205,99 +1239,99 @@ public partial class WorldGame
         garage.Section.Value = GarageCustomizeSection.Paint;
         garage.SectionControls.Value = [];
 
-        return GarageView.Build(
-            new GarageView.Actions(
-                CarSelected: (collection, fileName) =>
-                {
-                    IEnumerable<CarStatsViewModel> cars = collection == GarageView.SavedCategory ? saved
+        return quickSelect ? GarageView.BuildQuickSelect(Actions()) : GarageView.Build(Actions());
+
+        GarageView.Actions Actions() => new(
+            CarSelected: (collection, fileName) =>
+            {
+                IEnumerable<CarStatsViewModel> cars = collection == GarageView.SavedCategory ? saved
                         : collection == "User" ? user : local;
-                    if (cars.FirstOrDefault(car => car.FileName == fileName) is { } picked)
-                        garage.CurrentCar.Value = WithStats(picked);
-                },
-                Confirm: () => { },
-                Back: () => { },
-                CategorySelected: category =>
-                {
-                    garage.Category.Value = category;
-                    garage.Collections.Value = category == GarageView.SavedCategory
+                if (cars.FirstOrDefault(car => car.FileName == fileName) is { } picked)
+                    garage.CurrentCar.Value = WithStats(picked);
+            },
+            Confirm: () => { },
+            Back: () => { },
+            CategorySelected: category =>
+            {
+                garage.Category.Value = category;
+                garage.Collections.Value = category == GarageView.SavedCategory
                         ? [new CarCollectionViewModel("Race cars", saved.Take(2).ToArray()),
                             new CarCollectionViewModel("Uncategorized", saved.Skip(2).ToArray())]
                         : [new CarCollectionViewModel(category, category == "User" ? user : local)];
-                },
-                OnlineSearch: _ => { },
-                Navigate: page => garage.Page.Value = page,
-                ActivateHome: index =>
+            },
+            OnlineSearch: _ => { },
+            Navigate: page => garage.Page.Value = page,
+            ActivateHome: index =>
+            {
+                if (index < 0 || index >= GarageView.HomeEntries.Count)
+                    return;
+                garage.HomeCursor.Value = index;
+                var entry = GarageView.HomeEntries[index];
+
+                if (!entry.Enabled)
+                    return;
+
+                switch (entry.Action)
                 {
-                    if (index < 0 || index >= GarageView.HomeEntries.Count)
-                        return;
-                    garage.HomeCursor.Value = index;
-                    var entry = GarageView.HomeEntries[index];
+                    case GarageHomeAction.ChangeCar:
+                        garage.Page.Value = GaragePage.Cars;
 
-                    if (!entry.Enabled)
-                        return;
+                        break;
+                    case GarageHomeAction.CustomizeCar:
+                        ShowGarageSlots();
+                        garage.Page.Value = GaragePage.Colors;
 
-                    switch (entry.Action)
-                    {
-                        case GarageHomeAction.ChangeCar:
-                            garage.Page.Value = GaragePage.Cars;
+                        break;
+                    case GarageHomeAction.Inventory:
+                        ShowGarageInventoryTab(GarageInventoryTab.All);
+                        garage.Page.Value = GaragePage.Inventory;
 
-                            break;
-                        case GarageHomeAction.CustomizeCar:
-                            ShowGarageSlots();
-                            garage.Page.Value = GaragePage.Colors;
+                        break;
+                    case GarageHomeAction.Shop:
+                        ShowGarageInventoryTab(GarageInventoryTab.Shop);
+                        garage.Page.Value = GaragePage.Inventory;
 
-                            break;
-                        case GarageHomeAction.Inventory:
-                            ShowGarageInventoryTab(GarageInventoryTab.All);
-                            garage.Page.Value = GaragePage.Inventory;
-
-                            break;
-                        case GarageHomeAction.Shop:
-                            ShowGarageInventoryTab(GarageInventoryTab.Shop);
-                            garage.Page.Value = GaragePage.Inventory;
-
-                            break;
-                    }
-                },
-                InventoryTab: tab => ShowGarageInventoryTab(tab),
-                CustomizeTab: section => garage.Section.Value = section,
-                SetCosmeticCursor: index =>
-                {
-                    garage.CustomizeTabsFocused.Value = false;
-                    garage.ControlCursor.Value = index;
-                },
-                ClickTile: index => garage.ControlCursor.Value = index,
-                ApplyPaintPreset: index =>
-                {
-                    var colors = garage.PaintPresets.Value[index].Colors;
-                    foreach (var slot in garage.ColorSlots.Value)
-                        if (slot.Slot < colors.Count && colors[slot.Slot] is { } color)
-                            slot.Set(color);
-                    garage.PaintPresetIndex.Value = index;
-                },
-                SavePaintPreset: name =>
-                {
-                    name = name.Trim();
-
-                    if (name.Length == 0
-                        || garage.PaintPresets.Value.Any(
-                            preset => preset.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
-                        ))
-                        return "Choose a new preset name.";
-
-                    var colors = new Color3?[CarPaint.SlotCount];
-                    foreach (var slot in garage.ColorSlots.Value)
-                        colors[slot.Slot] = slot.Color;
-                    garage.PaintPresetIndex.Value = garage.PaintPresets.Value.Count;
-                    garage.PaintPresets.Value = [.. garage.PaintPresets.Value, new CarPaintPreset(name, colors)];
-                    garage.NamingPaintPreset.Value = false;
-                    garage.ControlCursor.Value = 0;
-                    FocusManager.ClearFocus();
-
-                    return null;
+                        break;
                 }
-        )
-            );
+            },
+            InventoryTab: tab => ShowGarageInventoryTab(tab),
+            CustomizeTab: section => garage.Section.Value = section,
+            SetCosmeticCursor: index =>
+            {
+                garage.CustomizeTabsFocused.Value = false;
+                garage.ControlCursor.Value = index;
+            },
+            ClickTile: index => garage.ControlCursor.Value = index,
+            ApplyPaintPreset: index =>
+            {
+                var colors = garage.PaintPresets.Value[index].Colors;
+                foreach (var slot in garage.ColorSlots.Value)
+                    if (slot.Slot < colors.Count && colors[slot.Slot] is { } color)
+                        slot.Set(color);
+                garage.PaintPresetIndex.Value = index;
+            },
+            SavePaintPreset: name =>
+            {
+                name = name.Trim();
+
+                if (name.Length == 0
+                    || garage.PaintPresets.Value.Any(
+                        preset => preset.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
+                    ))
+                    return "Choose a new preset name.";
+
+                var colors = new Color3?[CarPaint.SlotCount];
+                foreach (var slot in garage.ColorSlots.Value)
+                    colors[slot.Slot] = slot.Color;
+                garage.PaintPresetIndex.Value = garage.PaintPresets.Value.Count;
+                garage.PaintPresets.Value = [.. garage.PaintPresets.Value, new CarPaintPreset(name, colors)];
+                garage.NamingPaintPreset.Value = false;
+                garage.ControlCursor.Value = 0;
+                FocusManager.ClearFocus();
+
+                return null;
+            }
+        );
     }
 
     /// <summary>The colour slots of the fixture car; garage-inventory-live has the real ones.</summary>
@@ -1619,6 +1653,9 @@ public partial class WorldGame
     /// line forwarded out of the race.
     /// </summary>
     private static Node RaceChatFixture()
+        => RaceChatView.Build(SeedRaceChat(), () => false, () => false, _ => { }, () => { });
+
+    private static RaceChatState SeedRaceChat()
     {
         var chat = new RaceChatState();
         chat.Open.Value = true;
@@ -1632,7 +1669,7 @@ public partial class WorldGame
         chat.Receive("maxine", "nice one \U0001F600\U0001F525 :shock: :D", new Color(255, 170, 50));
         chat.Receive("tiki", ":bounce: :lol: xd \u00AC_\u00AC", new Color(0, 128, 255));
 
-        return RaceChatView.Build(chat, () => false, _ => { }, () => { });
+        return chat;
     }
 
     private static Node LobbyMatchFixture(uint? sessionId = null, int teams = 0)
@@ -2230,11 +2267,62 @@ public partial class WorldGame
         );
     }
 
-    /// <summary>
-    /// A dialog with a text field and its right-click menu, for captures of the editing
-    /// shortcuts and the context menu. The field is near the bottom so the menu's placement
-    /// clamp is exercised by the same fixture.
-    /// </summary>
+    private static Node RaceResultsFixture()
+    {
+        var finish = new RaceFinishState();
+        finish.Won.Value = true;
+        finish.StageName.Value = "The Introductory Stage";
+        finish.Description.Value = "You finished first in 2:14.503.";
+
+        return RaceFinishView.Summary(finish, () => { });
+    }
+
+    private static Node FreePlayFixture()
+    {
+        var state = new FreePlaySetupState();
+        state.Open("nfm1/1", "The Introductory Stage");
+
+        return FreePlaySetupView.Build(state, () => { }, () => { }, () => { });
+    }
+
+    private static Node QuickSelectFixture()
+    {
+        var quick = GarageFixture(quickSelect: true);
+        UiState.Garage.Page.Value = GaragePage.Cars;
+
+        return quick;
+    }
+
+    private static Node TimeTrialFixture()
+    {
+        var state = new TimeTrialState();
+        state.StageName.Value = "The Introductory Stage";
+        state.StageAuthor.Value = "omar";
+        state.Laps.Value = 3;
+        state.StageReady.Value = true;
+        state.CarName.Value = "Tornado Shark";
+        state.WorldRecord.Value = 5120;
+        state.Ghosts.Value =
+        [
+            new TimeTrialGhostRow(0, "Your best", 5412, true, Local: true),
+            .. Enumerable.Range(1, 8).Select(rank =>
+                new TimeTrialGhostRow(rank, "driver_" + rank, 5000 + 120 * rank, rank == 2, Rank: rank))
+        ];
+        state.SelectedGhosts.Value = 2;
+
+        return TimeTrialView.Build(
+            state,
+            new TimeTrialView.Actions(
+                new StageSelectView.Actions(_ => { }, _ => { }, _ => { }, () => { }, () => { }),
+                ChangeCar: () => { },
+                ToggleGhost: _ => { },
+                WatchGhost: _ => { },
+                Play: () => { },
+                Back: () => { }
+            )
+        );
+    }
+
     /// <summary>
     /// The live stage-select overlay (the phase's view) with a phy <c>desc()</c> briefing over the
     /// preview, so the floating text's placement and legibility can be captured.
@@ -2275,6 +2363,11 @@ public partial class WorldGame
         );
     }
 
+    /// <summary>
+    /// A dialog with a text field and its right-click menu, for captures of the editing
+    /// shortcuts and the context menu. The field is near the bottom so the menu's placement
+    /// clamp is exercised by the same fixture.
+    /// </summary>
     private static Node TextInputFixture()
     {
         var text = new SignalsDotnet.Signal<string>("hello world");
@@ -2833,6 +2926,9 @@ public partial class WorldGame
         race.Skin.Value = HudSkinId.Normalize(skin);
         HudSkinRegistry.Refresh();
 
+        if (config.TryGetProperty("worldMeters", out var meters))
+            SettingsMenu.ApplySetting("worldMeters", Enum.Parse<WorldMeterStyle>(meters.GetString()!));
+
         race.IsPreview = !config.TryGetProperty("preview", out var preview) || preview.GetBoolean();
         race.TimeTrial = config.TryGetProperty("timeTrial", out var tt) && tt.GetBoolean();
         race.Speed.Value = 3401f;
@@ -2923,15 +3019,16 @@ public partial class WorldGame
                 Resume: () => { },
                 Restart: () => { },
                 Quit: () => { },
-                Chat: null,
-                SendChat: null,
-                CloseChat: null,
+                Chat: config.TryGetProperty("chat", out _) ? SeedRaceChat() : null,
+                SendChat: _ => { },
+                CloseChat: () => { },
                 Finish: null,
                 ContinueFinish: null
             )
         );
         // BuildHud resets the skin from the saved setting; the fixture picks one after mount.
         race.Skin.Value = HudSkinId.Normalize(skin);
+        race.Paused.Value = config.TryGetProperty("paused", out _);
 
         return node;
     }

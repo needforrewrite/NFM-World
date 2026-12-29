@@ -61,14 +61,7 @@ public static class MainMenuIntroView
                                 children:
                                 [
                                     Sx.Text(
-                                        style: () => Sx.TextStyles(
-                                            fontSize: 28,
-                                            fontFamily: FontFamily.Adventure,
-                                            fontStyle: FontStyle.Bold,
-                                            foregroundColor: new Color(185, 211, 255),
-                                            strokeColor: new Color(12, 12, 80),
-                                            horizontalAlignment: TextHorizontalAlignment.Center
-                                        ),
+                                        style: () => Signs.Title(34, TextHorizontalAlignment.Center),
                                         text: () => "PRESS ANY BUTTON"
                                     )
                                 ]
@@ -86,17 +79,6 @@ public static class MainMenuIntroView
                         ),
                         children:
                         [
-                            new MenuShade
-                            {
-                                Styles = Sx.Styles(
-                                    position: Position.Absolute,
-                                    left: 0,
-                                    top: 0,
-                                    width: "68%",
-                                    height: 100.Percent(),
-                                    pointerEvents: false
-                                )
-                            },
                             Sx.Show(
                                 () => !state.GarageOpen.Value && !replaysOpen() && !myContentOpen(),
                                 () => menu(Logo(logo))
@@ -131,23 +113,4 @@ public static class MainMenuIntroView
         ImageData = logo,
         Styles = Sx.Styles(width: 100.Percent(), aspectRatio: (float)logo.Width / logo.Height, flexShrink: 0)
     };
-
-    private sealed class MenuShade : Component
-    {
-        protected override void RenderContent(Vector2 position, Vector2 size)
-        {
-            if (NFMWorld.UI.Components.SettingsView.ScenePreviewActive)
-                return;
-
-            G.SetLinearGradient(
-                (int)position.X,
-                (int)position.Y,
-                (int)size.X,
-                0,
-                [new Color(3, 8, 20, 205), new Color(3, 8, 20, 0)],
-                null
-            );
-            G.FillRect((int)position.X, (int)position.Y, (int)size.X, (int)size.Y);
-        }
-    }
 }

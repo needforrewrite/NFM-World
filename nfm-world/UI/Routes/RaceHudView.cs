@@ -48,7 +48,14 @@ public static class RaceHudView
                 Sx.Show(
                     () => actions.HudVisible?.Value != false,
                     () => Sx.View(
-                        style: () => Sx.Styles(width: 100.Percent(), height: 100.Percent(), position: Position.Absolute),
+                        style: () => Sx.Styles(
+                            width: 100.Percent(),
+                            height: 100.Percent(),
+                            position: Position.Absolute,
+                            visibility: race.Paused.Value && PauseMenuView.CoversHud
+                                ? Visibility.Hidden
+                                : Visibility.Visible
+                        ),
                         children: [
                             HudSkinRegistry.BuildWithGamemodeWidgets(
                                 race,
@@ -112,6 +119,7 @@ public static class RaceHudView
                     () => RaceChatView.Build(
                         actions.Chat!,
                         () => HudSkinRegistry.UsesClassicSkin(race.Skin.Value),
+                        () => race.Skin.Value == "world",
                         actions.SendChat!,
                         actions.CloseChat!
                     )

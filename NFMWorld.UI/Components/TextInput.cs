@@ -965,51 +965,15 @@ public partial class TextInput : Component, ITextEditingNode
 /// Input chrome. Nullable like <see cref="TextStyles"/>: null is "not set", and the
 /// defaults are applied where the colours are drawn.
 /// </summary>
-public struct TextInputStyles() : IEquatable<TextInputStyles>
+[Style]
+public partial struct TextInputStyles()
 {
+    [StyleDefault("new Maxine.Extensions.Mathematics.Color(255, 255, 255, 255)")]
     public Color? CursorColor;
+
+    [StyleDefault("new Maxine.Extensions.Mathematics.Color(100, 180, 255, 128)")]
     public Color? SelectionColor;
+
+    [StyleDefault("new Maxine.Extensions.Mathematics.Color(128, 128, 128, 255)")]
     public Color? PlaceholderColor;
-
-    /// <summary>Defaults for every field this style leaves null.</summary>
-    public readonly TextInputStyles Resolved => new()
-    {
-        CursorColor = CursorColor ?? new Color(255, 255, 255, 255),
-        SelectionColor = SelectionColor ?? new Color(100, 180, 255, 128),
-        PlaceholderColor = PlaceholderColor ?? new Color(128, 128, 128, 255),
-    };
-
-    public readonly TextInputStyles Over(TextInputStyles overlay) => new()
-    {
-        CursorColor = overlay.CursorColor ?? CursorColor,
-        SelectionColor = overlay.SelectionColor ?? SelectionColor,
-        PlaceholderColor = overlay.PlaceholderColor ?? PlaceholderColor,
-    };
-
-    public readonly bool Equals(TextInputStyles other)
-    {
-        return Nullable.Equals(CursorColor, other.CursorColor)
-               && Nullable.Equals(SelectionColor, other.SelectionColor)
-               && Nullable.Equals(PlaceholderColor, other.PlaceholderColor);
-    }
-
-    public override readonly bool Equals(object? obj)
-    {
-        return obj is TextInputStyles other && Equals(other);
-    }
-
-    public override readonly int GetHashCode()
-    {
-        return HashCode.Combine(CursorColor, SelectionColor, PlaceholderColor);
-    }
-
-    public static bool operator ==(TextInputStyles left, TextInputStyles right)
-    {
-        return left.Equals(right);
-    }
-
-    public static bool operator !=(TextInputStyles left, TextInputStyles right)
-    {
-        return !left.Equals(right);
-    }
 }

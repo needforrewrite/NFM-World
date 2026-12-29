@@ -406,6 +406,8 @@ public class ModelEditorPhase : BasePhase
         }
     }
 
+    public override UiTheme UiTheme => UiThemes.Editor;
+
     public override NFMWorld.Reactor.Node BuildUi()
     {
         _view ??= new ModelEditorView(this);

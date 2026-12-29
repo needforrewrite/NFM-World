@@ -18,6 +18,9 @@ public abstract class BasePhase : IDisposable
     /// </summary>
     public virtual NFMWorld.Reactor.Node? BuildUi() => null;
 
+    /// <summary>How the shared controls look in <see cref="BuildUi"/>, and in dialogs and notices over it.</summary>
+    public virtual NFMWorld.UI.UiTheme UiTheme => NFMWorld.UI.UiThemes.World;
+
     /// <summary>Opens the garage on an item to wear, or null while this phase cannot.</summary>
     internal virtual Action<NFMWorldLibrary.Cosmetics.CosmeticItem>? CustomizeItem => null;
 

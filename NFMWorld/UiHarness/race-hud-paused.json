@@ -1,0 +1,19 @@
+{
+  "width": 1280,
+  "height": 720,
+  "scale": 1,
+  "output": "../../.git/sx-race-hud-paused-captures",
+  "view": "race-hud",
+  "skin": "world",
+  "preview": false,
+  "timeTrial": true,
+  "paused": true,
+  "steps": [
+    { "action": "capture", "capture": "paused" },
+    { "action": "click", "target": "Pause menu item LEAVE GAME", "capture": "leave" },
+    { "action": "click", "target": "Pause menu item CANCEL", "capture": "back" },
+    { "action": "click", "target": "Pause menu item SETTINGS", "capture": "settings" },
+    { "action": "click", "target": "Settings tab Game" },
+    { "action": "click", "target": "Settings button Preview HUD", "capture": "hud-preview" }
+  ]
+}

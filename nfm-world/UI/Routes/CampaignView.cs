@@ -67,7 +67,15 @@ public static class CampaignView
                             minHeight: 0
                         )
                     ),
-                    children: [Label(() => state.Title.Value, 25, Theme.TextPrimary), list]
+                    children:
+                    [
+                        Sx.Text(
+                            style: () => Sx.WrappingText().Over(Signs.Title(38)),
+                            layout: () => Sx.Styles(flexShrink: 0),
+                            text: () => state.Title.Value
+                        ),
+                        list
+                    ]
                 ),
                 Sx.View(
                     name: () => "Campaign stage details",
@@ -82,7 +90,10 @@ public static class CampaignView
                     ),
                     children:
                     [
-                        Label(() => Current(state)?.Name ?? "", 22, Theme.TextPrimary),
+                        Sx.Text(
+                            style: () => Sx.WrappingText().Over(Signs.Label(26, outline: 2)),
+                            text: () => Current(state)?.Name ?? ""
+                        ),
                         Label(() => $"{state.Opponents.Value} opponents  ·  {state.CarName.Value}", 12, Theme.MenuTextBlue),
                         Sx.Show(
                             () => state.Unlocks.Value.Length > 0,
@@ -145,21 +156,7 @@ public static class CampaignView
         => state.Stages.Value.FirstOrDefault(row => row.Id == state.Selected.Value);
 
     private static Styles Panel()
-        => Sx.Styles(
-            flexDirection: FlexDirection.Column,
-            gapRow: 6,
-            paddingTop: 10,
-            paddingBottom: 10,
-            paddingLeft: 12,
-            paddingRight: 12,
-            borderTop: 1,
-            borderBottom: 1,
-            borderLeft: 1,
-            borderRight: 1,
-            borderRadius: 4,
-            backgroundColor: Theme.MenuPanel,
-            borderColor: Theme.MenuBorder
-        );
+        => SignUi.PanelStyle.Over(Sx.Styles(flexDirection: FlexDirection.Column, gapRow: 6, padding: (10, 12)));
 
     private static Node Label(Func<string?> text, int size, Color color)
         => Sx.Text(style: () => Sx.WrappingText(fontSize: size, foregroundColor: color), text: text);
@@ -167,7 +164,7 @@ public static class CampaignView
     private static Node StageRow(CampaignState state, Actions actions, CampaignStageRow row)
     {
         return MenuButton.Create(
-            () => $"{row.Number}. {(row.Unlocked ? row.Name : "Locked")}{(row.Won ? "  ✓" : "")}",
+            () => $"{row.Number}. {(row.Unlocked ? row.Name : "Locked")}{(row.Won ? "  -  WON" : "")}",
             () =>
             {
                 if (row.Unlocked)
@@ -176,7 +173,12 @@ public static class CampaignView
             active: () => state.Selected.Value == row.Id,
             size: ButtonSize.Sm,
             name: () => "Campaign stage " + row.Number,
-            style: () => Sx.Styles(flexShrink: 0, minHeight: 28, opacity: row.Unlocked ? 1f : 0.45f),
+            style: () => Sx.Styles(
+                flexShrink: 0,
+                minHeight: 34,
+                justifyContent: Justify.FlexStart,
+                opacity: row.Unlocked ? 1f : 0.45f
+            ),
             keyboardNavigation: false
         );
     }

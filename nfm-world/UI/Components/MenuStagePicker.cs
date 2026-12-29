@@ -89,12 +89,8 @@ internal sealed class MenuStagePicker : IDisposable
                     width: 94.Percent(),
                     height: 90.Percent(),
                     backgroundColor: Theme.MenuPanel,
-                    borderTop: 1,
-                    borderBottom: 1,
-                    borderLeft: 1,
-                    borderRight: 1,
+                    border: 3,
                     borderColor: Theme.MenuBorder,
-                    borderRadius: 8,
                     overflow: Overflow.Hidden
                 ),
                 children: StageSelectView.Build(_state, _actions, "Menu Background")
