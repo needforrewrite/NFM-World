@@ -53,6 +53,13 @@
                 <option value="false" selected="@(Model.Takedown == false)">Not taken down</option>
             </select>
         </label>
+        <label>Visibility
+            <select name="listed">
+                <option value="">Any</option>
+                <option value="true" selected="@(Model.Listed == true)">Listed</option>
+                <option value="false" selected="@(Model.Listed == false)">Unlisted</option>
+            </select>
+        </label>
         <div class="asset-filter-actions">
             <button type="submit">Search</button>
             <a asp-page="/Moderation/Assets" asp-route-removed="@(Model.RemovedOnly ? "true" : null)">Clear</a>

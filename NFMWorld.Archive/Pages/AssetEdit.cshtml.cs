@@ -284,7 +284,7 @@ public sealed class AssetEditModel(
         var ct = HttpContext.RequestAborted;
         var references = StageLoader.ReferencedArchiveModels(StageSource.Split('\n'))
             .Select(name => name[RadpackReader.ArchivePrefix.Length..]).ToArray();
-        var parts = await Db.Assets.Listed().AsNoTracking()
+        var parts = await Db.Assets.Servable().AsNoTracking()
             .Where(part => part.Type == AssetType.StagePiece && part.IsValidated && references.Contains(part.ContentHash))
             .Select(part => new { part.ContentHash, part.StoragePath }).ToListAsync(ct);
         var partFiles = parts.DistinctBy(part => part.ContentHash).ToDictionary(
@@ -409,7 +409,7 @@ public sealed class AssetEditModel(
 
         // A published, content-locked asset keeps its current bytes; the replacement waits as a
         // pending version until staff verify it.
-        if (!staffEdit && asset.IsContentLocked && asset.IsListed)
+        if (!staffEdit && asset.IsContentLocked && asset.IsServable)
         {
             if (await AssetUpload.StagePendingReplacementAsync(
                 Db,
@@ -503,7 +503,7 @@ public sealed class AssetEditModel(
         await HttpContext.PurgeAssetsAsync([previousHash]);
 
         if (staffEdit)
-            return Redirect(asset.IsListed ? $"/asset/{asset.Id}" : $"/asset/{asset.Id}/edit");
+            return Redirect(asset.IsServable ? $"/asset/{asset.Id}" : $"/asset/{asset.Id}/edit");
 
         Message = review == AssetReviewStatus.Pending
             ? "The replacement is awaiting verification. Time trials recorded against the old file stay on an Old board."

@@ -4,6 +4,10 @@
 {
     <span class="asset-badge asset-badge-protected" role="img" aria-label="Protected" title="Protected">★</span>
 }
+@if (!Model.IsPublic)
+{
+    <span class="asset-badge" title="Not browsable; downloads by ID only">Unlisted</span>
+}
 @if (Model.IsAiGenerated)
 {
     <span class="asset-badge asset-badge-ai" title="Made with generative AI">AI</span>

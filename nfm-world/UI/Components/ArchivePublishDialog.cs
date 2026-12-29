@@ -239,7 +239,7 @@ internal sealed class ArchivePublishDialog
     private Node UploadRow(Document document, OwnedAsset asset)
     {
         var hovered = new Signal<bool>(false);
-        var visibility = asset.IsTakedown ? "Taken down" : asset.IsPublic ? "Public" : "Hidden";
+        var visibility = asset.IsTakedown ? "Taken down" : asset.IsPublic ? "Public" : "Unlisted";
         if (!asset.IsTakedown && asset.ReviewStatus is "Pending" or "Rejected")
             visibility = asset.ReviewLabel!;
 
@@ -294,6 +294,7 @@ internal sealed class ArchivePublishDialog
                 () => { if (!_busy.Value) _public.Value = !_public.Value; },
                 () => "List publicly"
             ),
+            Label(() => "Unlisted uploads can still be downloaded by anyone who has their ID.", 12, Theme.TextSecondary),
             Label(() => "The upload includes unsaved editor changes.", 12, Theme.TextSecondary),
             Label(() => _uploadLimit.Value, 12, Theme.TextSecondary),
             Sx.Show(

@@ -72,8 +72,8 @@ public sealed class ArchiveDbContext(
     }
 
     /// <summary>
-    /// Starts the background work of an asset that became public or changed. Saving does this itself,
-    /// except inside a transaction: call it after the commit.
+    /// Starts the background work of an asset that became downloadable or changed. Saving does this itself,
+    /// except inside a transaction: call it after the commit. Unlisted assets get navigation but no thumbnail.
     /// </summary>
     internal void EnqueuePublishedWork(int assetId)
     {
@@ -124,7 +124,7 @@ public sealed class ArchiveDbContext(
             }
 
             if (notify
-                && entry.Entity.IsListed
+                && entry.Entity.IsServable
                 && AssetPreview.Mode(entry.Entity.Type) is not null
                 && (entry.State == EntityState.Added
                     || entry.State == EntityState.Modified

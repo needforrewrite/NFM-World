@@ -218,7 +218,7 @@ internal sealed class MyContentController : IDisposable
 
         state.Busy.Value = false;
         state.Status.Value = result.Success
-            ? asset.IsPublic ? "Upload hidden." : "Upload listed publicly."
+            ? asset.IsPublic ? "Upload unlisted. Anyone with its ID can still download it." : "Upload listed publicly."
             : result.Message ?? "The archive refused the change.";
         if (result.Success)
             await RefreshAsync();

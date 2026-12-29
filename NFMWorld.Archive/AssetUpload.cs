@@ -313,7 +313,7 @@ public static class AssetUpload
         return kind == AssetKinds.Campaign ? await CheckReferencesAsync(db, result.Output, ct) : null;
     }
 
-    /// <summary>A campaign downloads what it names, so each reference has to be publicly listed.</summary>
+    /// <summary>A campaign downloads what it names, so each reference has to be downloadable; it may be unlisted.</summary>
     private static async Task<string?> CheckReferencesAsync(ArchiveDbContext db, JsonElement? output, CancellationToken ct)
     {
         if (output is not { } value || !value.TryGetProperty("references", out var references))
@@ -324,7 +324,7 @@ public static class AssetUpload
             var type = (AssetType)reference.GetProperty("kind").GetByte();
             var hash = reference.GetProperty("hash").GetString()!;
 
-            if (!await db.Assets.Listed().AnyAsync(a => a.ContentHash == hash && a.Type == type, ct))
+            if (!await db.Assets.Servable().AnyAsync(a => a.ContentHash == hash && a.Type == type, ct))
                 return $"{AssetKinds.Name((byte)type)} {hash} is not published and verified.";
         }
 

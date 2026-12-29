@@ -5,6 +5,7 @@ using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI.Components;
 using NFMWorld.UI.ViewModels;
+using NFMWorldLibrary.Radpack;
 using SignalsDotnet;
 
 namespace NFMWorld.UI.Routes;
@@ -105,7 +106,7 @@ public static class MyContentView
                 Sx.Text(
                     style: () => SignUi.Hint,
                     layout: () => Sx.Styles(flexShrink: 0),
-                    text: () => "↑ ↓ navigate · Enter edit · H hide/show · Delete remove · Esc back"
+                    text: () => "↑ ↓ navigate · Enter edit · H unlist/list · Delete remove · Esc back"
                 )
             ]
         );
@@ -262,7 +263,7 @@ public static class MyContentView
     private static string StateLabel(OwnedAsset item)
         => item.IsTakedown ? "Removed by moderation"
             : item.ReviewStatus is "Pending" or "Rejected" ? item.ReviewLabel!
-            : !item.IsPublic ? "Hidden"
+            : !item.IsPublic ? "Unlisted"
             : item.ReviewLabel ?? "Listed";
 
     private static Node Selection(Actions actions)
@@ -317,7 +318,7 @@ public static class MyContentView
                             Sx.Show(
                                 when: () => UiState.MyContent.Selected is { IsTakedown: false },
                                 then: () => ActionButton(
-                                    () => UiState.MyContent.Selected is { IsPublic: true } ? "HIDE" : "RE-LIST",
+                                    () => UiState.MyContent.Selected is { IsPublic: true } ? "UNLIST" : "RE-LIST",
                                     () =>
                                     {
                                         if (UiState.MyContent.Selected is { } item)
@@ -325,6 +326,10 @@ public static class MyContentView
                                     },
                                     "My content visibility"
                                 )
+                            ),
+                            Sx.Show(
+                                when: () => UiState.MyContent.Selected is { IsTakedown: false },
+                                then: () => ActionButton(() => "COPY ARCHIVE ID", CopyArchiveId, "My content copy id")
                             ),
                             ActionButton(
                                 () => "DELETE",
@@ -342,6 +347,15 @@ public static class MyContentView
                 ]
             )
         );
+
+    private static void CopyArchiveId()
+    {
+        if (UiState.MyContent.Selected is not { } item)
+            return;
+
+        TextInput.DefaultSetClipboardText?.Invoke(RadpackReader.ArchivePrefix + item.ContentHash);
+        UiState.MyContent.Status.Value = $"Copied the archive ID of \"{item.Name}\".";
+    }
 
     private static View ActionButton(
         Func<string> label,
@@ -433,7 +447,7 @@ public static class MyContentView
                                 Sx.Text(
                                     style: () => Sx.TextStyles(fontSize: 12, foregroundColor: TextBlue),
                                     layout: () => Sx.Styles(flexShrink: 1),
-                                    text: () => "Listed publicly"
+                                    text: () => "Listed publicly (unlisted uploads still download by ID)"
                                 )
                             ]
                         )
@@ -488,7 +502,7 @@ public static class MyContentView
             borderColor: focused.Value ? SignPalette.Selected : SignPalette.Board
         );
 
-        Node input = multiline
+        Component input = multiline
             ? Sx.TextArea(
                 style: () => fieldStyle.Over(Sx.Styles(minHeight: 76)),
                 text: () => value.Value,
@@ -501,8 +515,9 @@ public static class MyContentView
                 onchange: text => value.Value = text
             );
 
+        input.Name = "My content editor " + label.ToLowerInvariant();
         KeyboardNavigation.Bind(
-            (Component)input,
+            input,
             _ => false,
             isFocused => focused.Value = isFocused
         );

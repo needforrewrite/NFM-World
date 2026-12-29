@@ -152,6 +152,46 @@ public class AssetCrudTests
     }
 
     [TestMethod]
+    [DataRow(false, AssetReviewStatus.Verified, HttpStatusCode.OK)]
+    [DataRow(false, AssetReviewStatus.Legacy, HttpStatusCode.OK)]
+    [DataRow(false, AssetReviewStatus.Pending, HttpStatusCode.NotFound)]
+    [DataRow(false, AssetReviewStatus.Rejected, HttpStatusCode.NotFound)]
+    [DataRow(true, AssetReviewStatus.Verified, HttpStatusCode.NotFound)]
+    public async Task UnlistedUpload_DownloadsByHashOnlyWhileReviewedAndNotTakenDown(
+        bool takedown,
+        AssetReviewStatus review,
+        HttpStatusCode expected
+    )
+    {
+        using var factory = new ArchiveAppFactory();
+        using var anonymous = factory.CreateClient();
+        var id = await SeedAssetAsync(factory, "artist", "secret", AssetType.Car, isPublic: false, takedown: takedown);
+        byte[] bytes = [1, 2, 3];
+        string hash;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var stored = await scope.ServiceProvider.GetRequiredService<FileStorage>().PutAsync(bytes, CancellationToken.None);
+            var asset = db.Assets.Single(a => a.Id == id);
+            asset.StoragePath = stored.RelativePath;
+            asset.ContentHash = hash = stored.Hash;
+            asset.ReviewStatus = review;
+            await db.SaveChangesAsync();
+        }
+
+        using var download = await anonymous.GetAsync($"/assets/{hash}");
+        Assert.AreEqual(expected, download.StatusCode);
+        Assert.AreEqual(expected, (await anonymous.GetAsync($"/assets/meta/{hash}")).StatusCode);
+        if (expected == HttpStatusCode.OK)
+            CollectionAssert.AreEqual(bytes, await download.Content.ReadAsByteArrayAsync());
+
+        Assert.IsFalse((await anonymous.GetStringAsync("/assets/search?query=secret")).Contains(hash));
+        Assert.IsFalse((await anonymous.GetStringAsync("/browse")).Contains("secret"));
+        Assert.AreEqual(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/asset/{id}")).StatusCode);
+    }
+
+    [TestMethod]
     public async Task Mine_RequiresSignIn()
     {
         using var factory = new ArchiveAppFactory();
@@ -232,15 +272,18 @@ public class AssetCrudTests
         var unchangedAsset = (await unchanged.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("asset");
         Assert.AreEqual(edited, unchangedAsset.GetProperty("updatedAt").GetDateTimeOffset());
 
-        // Hidden means gone from every public surface, but still the owner's.
-        Assert.AreEqual(HttpStatusCode.NotFound, (await client.GetAsync($"/assets/meta/{Hash('a')}")).StatusCode);
+        // Unlisted means gone from search, but still resolvable by hash and still the owner's.
+        var search = await client.GetFromJsonAsync<JsonElement>("/assets/search");
+        Assert.AreEqual(0, search.GetProperty("items").GetArrayLength());
+        Assert.AreEqual(HttpStatusCode.OK, (await client.GetAsync($"/assets/meta/{Hash('a')}")).StatusCode);
         var mine = await client.GetFromJsonAsync<JsonElement>("/assets/mine");
         Assert.AreEqual("new name", mine.GetProperty("items")[0].GetProperty("name").GetString());
         Assert.AreEqual(edited, mine.GetProperty("items")[0].GetProperty("updatedAt").GetDateTimeOffset());
 
         var relist = await client.PatchAsJsonAsync($"/assets/{id}", new { IsPublic = true });
         Assert.AreEqual(HttpStatusCode.OK, relist.StatusCode);
-        Assert.AreEqual(HttpStatusCode.OK, (await client.GetAsync($"/assets/meta/{Hash('a')}")).StatusCode);
+        search = await client.GetFromJsonAsync<JsonElement>("/assets/search");
+        Assert.AreEqual(1, search.GetProperty("items").GetArrayLength());
     }
 
     [TestMethod]
@@ -548,7 +591,8 @@ public class AssetCrudTests
         var hiddenAsset = (await hidden.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("asset");
         Assert.AreEqual(updatedHash, hiddenAsset.GetProperty("contentHash").GetString());
         Assert.IsFalse(hiddenAsset.GetProperty("isPublic").GetBoolean());
-        Assert.AreEqual(HttpStatusCode.NotFound, (await client.GetAsync($"/assets/meta/{updatedHash}")).StatusCode);
+        var search = await client.GetFromJsonAsync<JsonElement>("/assets/search");
+        Assert.AreEqual(0, search.GetProperty("items").GetArrayLength());
     }
 
     private static MultipartFormDataContent PublicationForm(byte[] bytes, string name, string description, bool isPublic)

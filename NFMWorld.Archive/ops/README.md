@@ -277,8 +277,8 @@ the database write for:
 - `DELETE /assets/{id}` and the website's delete — the asset's hash;
 - `PUT /assets/{id}/content` and the website's replace — the **previous** hash;
 - `PATCH /assets/{id}` (name, description, `isPublic`, `isTakedown`) and the edit page's save — the
-  hash, because the download's `Content-Disposition` carries the name and a hidden row must stop
-  answering;
+  hash, because the download's `Content-Disposition` carries the name and a taken-down row must stop
+  answering (an unlisted one, `isPublic: false`, keeps answering by hash);
 - moderation takedown/restore and the bulk `unlist`/`relist` — every hash the account owns.
 
 A purge failure is logged (`[Cache] Cloudflare refused …`) and never fails the action.
