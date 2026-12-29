@@ -2622,6 +2622,9 @@ Added with the archive/content work; read this before touching content loading, 
   only while the text is what was last parsed, so check the block count before editing by index. A `<p>` without
   `c(..)` takes the colour above it: use `WithExplicitColors` before moving, deleting or recolouring blocks.
   `RadParseException.LineNumber` is what the error dialog's GO TO LINE uses.
+- **Attachment points** (`ModelEditor.Attachments.cs`, stage pieces only) — the ATTACHMENTS edit mode shows and edits
+  `atp`/`atline`. `RadAttachment` numbers the points first and then the lines. Their values ignore the model's scale
+  lines, unlike every other coordinate in the file.
 - **Test drive** — `StageEditorPhase.TestDrive.cs`. The TEST DRIVE tab picks Solo / With AI cars
   (`FreePlayRoster.Create`, shared with the main menu's free play) and pushes a `GaragePhase` in
   `PhaseManager.Groups.Event` for the tab's **saved** stage (`user/<StageFileName>`); `CarSelected`

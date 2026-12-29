@@ -9,7 +9,49 @@ using NFMWorldLibrary.Util;
 namespace NFMWorld.UI;
 
 /// <summary>
-/// Finds and edits polygon and collision blocks in <c>.rad</c> text, leaving the rest of the file alone. It reads
+/// A spot where stage pieces snap together: a point, or a line along one axis, which has no position on that axis.
+/// </summary>
+internal readonly record struct RadAttachment(AttachmentLineDirection? Line, float X, float Z)
+{
+    internal Vector3 Position => new(X, 0, Z);
+
+    internal static int Count(Rad3d model) => model.Atp.Length + (model.AtLines?.Count ?? 0);
+
+    /// <summary>Counts the model's points first and then its lines. Null when the index is outside both.</summary>
+    internal static RadAttachment? Get(Rad3d model, int index)
+    {
+        if (index < 0 || index >= Count(model))
+            return null;
+        if (index < model.Atp.Length)
+            return new RadAttachment(null, model.Atp[index].X, model.Atp[index].Y);
+
+        var (direction, offset) = model.AtLines![index - model.Atp.Length];
+
+        return direction == AttachmentLineDirection.X
+            ? new RadAttachment(direction, 0, (float)offset)
+            : new RadAttachment(direction, (float)offset, 0);
+    }
+
+    internal bool CanMove(int axis) => axis switch
+    {
+        0 => Line != AttachmentLineDirection.X,
+        2 => Line != AttachmentLineDirection.Z,
+        _ => false
+    };
+
+    // Adding zero turns -0 into 0.
+    internal static string Format(float value) => (value + 0f).ToString("0.####", CultureInfo.InvariantCulture);
+
+    internal string ToSource() => Line switch
+    {
+        AttachmentLineDirection.X => $"atline(x,{Format(Z)})",
+        AttachmentLineDirection.Z => $"atline(z,{Format(X)})",
+        _ => $"atp({Format(X)},{Format(Z)})"
+    };
+}
+
+/// <summary>
+/// Finds and edits polygon, collision and attachment lines in <c>.rad</c> text, leaving the rest of the file alone. It reads
 /// lines the way <see cref="RadParser"/> does, so block n is polygon n of the parsed model.
 /// </summary>
 internal static class RadPolygonSource
@@ -232,6 +274,56 @@ internal static class RadPolygonSource
         }
 
         return string.Concat(text.AsSpan(0, start), block, text.AsSpan(end));
+    }
+
+    /// <summary>
+    /// The <c>atp</c> calls and then the <c>atline</c> calls, the order <see cref="RadAttachment.Get"/> counts in.
+    /// </summary>
+    internal static List<(int Start, int End)> AttachmentLines(string text)
+    {
+        var points = new List<(int, int)>();
+        var lines = new List<(int, int)>();
+
+        foreach (var (at, end) in Lines(text))
+        {
+            var line = text.AsSpan(at, end - at);
+            if (IsCall(line, "atp"))
+                points.Add((at, end));
+            else if (IsCall(line, "atline"))
+                lines.Add((at, end));
+        }
+
+        points.AddRange(lines);
+
+        return points;
+    }
+
+    internal static string SetAttachment(string text, int index, RadAttachment attachment)
+    {
+        var (start, end) = AttachmentLines(text)[index];
+
+        return $"{text.AsSpan(0, start)}{attachment.ToSource()}{text.AsSpan(text.IndexOf(')', start, end - start) + 1)}";
+    }
+
+    /// <summary>Adds an attachment behind every other one, or at the end of a file without any.</summary>
+    internal static string AddAttachment(string text, RadAttachment attachment)
+    {
+        var newline = Newline(text);
+        var existing = AttachmentLines(text);
+
+        if (existing.Count > 0)
+            return text.Insert(existing.Max(line => line.End), newline + attachment.ToSource());
+
+        return text + (text.Length == 0 || text.EndsWith('\n') ? "" : newline) + attachment.ToSource() + newline;
+    }
+
+    internal static string DeleteAttachment(string text, int index)
+    {
+        var (start, end) = AttachmentLines(text)[index];
+        start = text.LastIndexOf('\n', start) + 1;
+        var next = text.IndexOf('\n', end);
+
+        return text.Remove(start, (next < 0 ? text.Length : next + 1) - start);
     }
 
     private static string MirrorBlock(string block, int axis)

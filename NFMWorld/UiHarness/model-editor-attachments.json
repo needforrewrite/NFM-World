@@ -1,0 +1,66 @@
+{
+  "view": "model-editor",
+  "scene": true,
+  "modelTab": "stage",
+  "width": 1280,
+  "height": 720,
+  "scale": 1,
+  "output": "../../.git/sx-model-attachment-captures",
+  "modelSource": [
+    "<p>", "c(90,90,90)", "p(-155,0,-200)", "p(155,0,-200)", "p(155,0,200)", "p(-155,0,200)", "</p>",
+    "atp(0,200)", "atline(z,60)"
+  ],
+  "steps": [
+    { "action": "drag", "x": 300, "y": 300, "by": [60, -100] },
+    { "action": "click", "label": "ATTACHMENTS" },
+    { "action": "frames", "value": 2 },
+    { "action": "capture", "capture": "mode" },
+    { "action": "assert-state", "path": "_view.AttachmentMarkers.Count", "value": 2 },
+    { "action": "click", "world": [0, 0, 200] },
+    { "action": "frames", "value": 2 },
+    { "action": "assert-state", "path": "ActiveTab.SelectedAttachmentIndex", "value": 0, "capture": "point" },
+    { "action": "assert-state", "path": "_view._gizmoVisible.Value", "value": true },
+    { "action": "assert-state", "path": "_view._attachmentZ.Value", "value": "200" },
+
+    { "action": "remember", "path": "ActiveTab.CameraPosition", "as": "camera" },
+    { "action": "drag", "target": "Model gizmo handle x", "by": [60, 0], "capture": "dragged" },
+    { "action": "assert-state", "path": "ActiveTab.Object.Rad.Atp[0].X", "min": 20 },
+    { "action": "assert-state", "path": "ActiveTab.Object.Rad.Atp[0].Y", "value": 200 },
+    { "action": "assert-state", "path": "ActiveTab.CameraPosition", "same": "camera" },
+    { "action": "drag", "target": "Model gizmo handle x", "by": [60, 0], "ctrl": true },
+    { "action": "assert-state", "path": "ActiveTab.Object.Rad.Atp[0].X", "value": 155 },
+    { "action": "frames", "value": 2 },
+    { "action": "assert-state", "path": "_view._attachmentX.Value", "value": "155" },
+
+    { "action": "click", "target": "Model attachment field X" },
+    { "action": "key", "value": "A", "ctrl": true },
+    { "action": "text", "value": "-12.5" },
+    { "action": "frames", "value": 2 },
+    { "action": "assert-state", "path": "ActiveTab.Object.Rad.Atp[0].X", "value": -12.5, "capture": "typed" },
+    { "action": "assert-state", "path": "_view._attachmentX.Value", "value": "-12.5" },
+    { "action": "assert-state", "path": "ActiveTab.TextContent", "contains": "atp(-12.5,200)" },
+
+    { "action": "click", "world": [60, 0, -100] },
+    { "action": "frames", "value": 2 },
+    { "action": "assert-state", "path": "ActiveTab.SelectedAttachmentIndex", "value": 1, "capture": "line" },
+    { "action": "click", "target": "Model attachment DELETE" },
+    { "action": "assert-state", "path": "ActiveTab.Object.Rad.AtLines", "value": null },
+    { "action": "key", "value": "Z", "ctrl": true },
+    { "action": "assert-state", "path": "ActiveTab.Object.Rad.AtLines.Length", "value": 1 },
+
+    { "action": "click", "target": "Model attachment ADD X LINE" },
+    { "action": "assert-state", "path": "ActiveTab.SelectedAttachmentIndex", "value": 2 },
+    { "action": "click", "target": "Model attachment ADD POINT" },
+    { "action": "frames", "value": 2 },
+    { "action": "assert-state", "path": "ActiveTab.SelectedAttachmentIndex", "value": 1, "capture": "added" },
+    { "action": "key", "value": "Delete" },
+    { "action": "assert-state", "path": "ActiveTab.Object.Rad.Atp.Length", "value": 1 },
+    { "action": "click", "x": 300, "y": 300 },
+    { "action": "assert-state", "path": "ActiveTab.SelectedAttachmentIndex", "value": -1 },
+
+    { "action": "scroll", "x": 640, "y": 300, "delta": -12000 },
+    { "action": "click", "world": [-12.5, 0, 200] },
+    { "action": "frames", "value": 2 },
+    { "action": "assert-visible", "target": "Model gizmo handle x", "capture": "far" }
+  ]
+}
