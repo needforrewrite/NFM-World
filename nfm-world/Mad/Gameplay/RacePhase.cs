@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using NFMWorldLibrary.Navigation;
+using NFMWorldLibrary.Content;
 using NFMWorld.Accounts;
 using NFMWorld.Interp;
 using NFMWorld.DriverInterface;
@@ -219,6 +220,12 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
 
         try
         {
+            if (CurrentStage is { } current)
+                await ContentCache.PrepareNavigationAsync(GarageController.ContentClient, current.Backend.Path);
+
+            if (_raceDisposed || CurrentStage is null)
+                return;
+
             if (_host is LocalRaceHost local)
             {
                 var stage = CurrentStage!.Backend;

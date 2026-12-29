@@ -9,7 +9,8 @@ namespace NFMWorld.Archive.Data;
 public sealed class ArchiveDbContext(
     DbContextOptions<ArchiveDbContext> options,
     ThumbnailQueue? thumbnailQueue = null,
-    GameplayKeyIndex? keyIndex = null
+    GameplayKeyIndex? keyIndex = null,
+    StageNavigationQueue? navigationQueue = null
 ) : DbContext(options)
 {
     /// <summary>The application's gameplay key index; null on a context built by hand.</summary>
@@ -51,9 +52,9 @@ public sealed class ArchiveDbContext(
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        var thumbnails = UpdateAssetMetadata();
+        var published = UpdateAssetMetadata();
         var count = base.SaveChanges(acceptAllChangesOnSuccess);
-        EnqueueThumbnails(thumbnails);
+        EnqueuePublishedWork(published);
 
         return count;
     }
@@ -63,25 +64,33 @@ public sealed class ArchiveDbContext(
         CancellationToken cancellationToken = default
     )
     {
-        var thumbnails = UpdateAssetMetadata();
+        var published = UpdateAssetMetadata();
         var count = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
-        EnqueueThumbnails(thumbnails);
+        EnqueuePublishedWork(published);
 
         return count;
     }
 
-    internal void EnqueueThumbnail(int assetId) => thumbnailQueue?.Enqueue(assetId);
+    /// <summary>
+    /// Starts the background work of an asset that became public or changed. Saving does this itself,
+    /// except inside a transaction: call it after the commit.
+    /// </summary>
+    internal void EnqueuePublishedWork(int assetId)
+    {
+        thumbnailQueue?.Enqueue(assetId);
+        navigationQueue?.Enqueue(assetId);
+    }
 
-    private void EnqueueThumbnails(List<Asset>? assets)
+    private void EnqueuePublishedWork(List<Asset>? assets)
     {
         if (assets is not null)
             foreach (var asset in assets)
-                EnqueueThumbnail(asset.Id);
+                EnqueuePublishedWork(asset.Id);
     }
 
     private List<Asset>? UpdateAssetMetadata()
     {
-        List<Asset>? thumbnails = null;
+        List<Asset>? published = null;
         var notify = thumbnailQueue is not null && Database.CurrentTransaction is null;
 
         foreach (var entry in ChangeTracker.Entries<Asset>())
@@ -123,10 +132,10 @@ public sealed class ArchiveDbContext(
                         || hashChanged
                         || entry.Property(a => a.ReviewStatus).IsModified
                         || entry.Property(a => a.IsTakedown).IsModified)))
-                (thumbnails ??= []).Add(entry.Entity);
+                (published ??= []).Add(entry.Entity);
         }
 
-        return thumbnails;
+        return published;
     }
 
     protected override void OnModelCreating(ModelBuilder model)

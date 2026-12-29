@@ -109,8 +109,12 @@ public sealed class StageNavigation
     {
         _stage = stage;
         ComputeBounds();
-        if (_stage.StageLoader.NavigationCache is { } cacheBytes)
-            ImportCache(cacheBytes);
+
+        // A baked file comes from this very navigation code; the package's own cache may be older.
+        if (StockNavigation.Find(_stage.Path) is { } baked && ImportCache(baked))
+            return;
+        if (_stage.StageLoader.NavigationCache is { } packaged)
+            ImportCache(packaged);
     }
 
     public fix64 MinX { get; private set; }

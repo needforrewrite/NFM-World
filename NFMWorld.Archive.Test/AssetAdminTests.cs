@@ -458,7 +458,7 @@ public class AssetAdminTests
         if (ArchiveAppFactory.ValidatorPath is null)
             Assert.Inconclusive("The validator executable was not built beside the tests.");
 
-        using var factory = new ArchiveAppFactory();
+        using var factory = new ArchiveAppFactory { BakeNavigation = true };
         var (owner, _) = await BearerAsync(factory, "artist");
         using var admin = Browser(factory);
         await SignUpAsync(admin, "boss");
@@ -496,6 +496,8 @@ public class AssetAdminTests
             Assert.AreEqual(AssetReviewStatus.Verified, asset.ReviewStatus);
             Assert.IsNull(asset.PendingVersion);
         }
+
+        await StageNavigationTests.WaitForFileAsync(admin, pendingHash);
 
         using var promotedDownload = await factory.CreateClient().GetAsync($"/assets/{pendingHash}");
         Assert.AreEqual(HttpStatusCode.OK, promotedDownload.StatusCode);

@@ -94,7 +94,7 @@ public sealed class StageThumbnailModel(
 
         thumbnails.ResetCustomStage(Stage);
         if (Stage.IsListed)
-            Db.EnqueueThumbnail(Stage.Id);
+            Db.EnqueuePublishedWork(Stage.Id);
 
         return new NoContentResult();
     }

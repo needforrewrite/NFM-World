@@ -473,7 +473,7 @@ public sealed class AssetEditModel(
 
             await TimeTrialInvalidation.RefreshKeysAfterReplacementAsync(Db, HttpContext.RequestAborted);
             await transaction.CommitAsync(HttpContext.RequestAborted);
-            Db.EnqueueThumbnail(asset.Id);
+            Db.EnqueuePublishedWork(asset.Id);
         }
         else
         {

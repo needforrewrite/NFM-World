@@ -27,6 +27,9 @@ public class ArchiveAppFactory : WebApplicationFactory<Program>
     public bool IndexStockAssets { get; set; }
     public bool EncryptAssets { get; set; }
 
+    /// <summary>Bake the navigation of uploaded stages in the background. Off, so other tests start no extra processes.</summary>
+    public bool BakeNavigation { get; set; }
+
     /// <summary>Set to make this Archive verify its clients.</summary>
     public IServerAnticheat? Guard { get; set; }
     public TimeProvider? Clock { get; set; }
@@ -111,6 +114,8 @@ public class ArchiveAppFactory : WebApplicationFactory<Program>
         builder.UseSetting("Archive:GamePreviewUrl", GamePreviewUrl);
         builder.UseSetting("Archive:IndexStockAssets", IndexStockAssets.ToString());
         builder.UseSetting("Archive:EncryptAssets", EncryptAssets.ToString());
+        if (!BakeNavigation)
+            builder.UseSetting("Archive:NavigationWorkers", "0");
         builder.UseSetting("Archive:DiscordWebhookUrl", DiscordWebhookUrl);
         builder.UseSetting("Archive:DiscordTimeTrialWebhookUrl", DiscordTimeTrialWebhookUrl);
         builder.UseSetting("Archive:PublicSiteUrl", "https://archive.test");

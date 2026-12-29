@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using NFMWorld.PhysicsFS;
 using NFMWorldLibrary;
+using NFMWorldLibrary.Navigation;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
 
@@ -362,6 +363,23 @@ public sealed class ArchiveContentClient : IDisposable
             throw new InvalidDataException("The downloaded asset's hash does not match the requested one.");
 
         return bytes;
+    }
+
+    /// <summary>The bot navigation the archive baked for a stage, or null when it has none for this build.</summary>
+    public async Task<byte[]?> DownloadNavigationAsync(string hash, CancellationToken ct)
+    {
+        using var response = await _http.GetAsync(
+            new Uri(_baseUri, $"assets/{ContentHashes.Normalize(hash)}/navigation/{StockNavigation.Fingerprint}"),
+            HttpCompletionOption.ResponseHeadersRead,
+            ct
+        );
+
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
+        response.EnsureSuccessStatusCode();
+        await response.Content.LoadIntoBufferAsync(StockNavigation.MaxFileBytes, ct);
+
+        return await response.Content.ReadAsByteArrayAsync(ct);
     }
 
     public void Dispose()
@@ -747,7 +765,7 @@ public static class ContentCache
 
             try
             {
-                await PublishAsync(normalized, bytes, ct);
+                await PublishAsync(PathFor(normalized), bytes, ct);
             }
             catch (IOException ex)
             {
@@ -761,6 +779,55 @@ public static class ContentCache
             gate.Release();
         }
     }
+
+    /// <summary>
+    /// Fetches the archive's baked navigation for a published stage. Best effort: without it the game
+    /// builds the navigation itself, so a slow or missing archive only costs the timeout.
+    /// </summary>
+    public static async Task PrepareNavigationAsync(ArchiveContentClient client, string stage)
+    {
+        if (_root is null || !RadpackReader.IsArchiveId(stage) || !ContentHashes.TryResolve(stage, out var hash))
+            return;
+
+        if (ReadNavigation(stage) is { } cached && StockNavigation.IsUsable(cached, hash))
+            return;
+
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+            if (await client.DownloadNavigationAsync(hash, timeout.Token) is not { } file
+                || !StockNavigation.IsUsable(
+                    file,
+                    hash
+                ))
+                return;
+            Directory.CreateDirectory(Path.GetDirectoryName(NavigationPathFor(hash))!);
+            await PublishAsync(NavigationPathFor(hash), file, timeout.Token);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException)
+        {
+            Logging.Info($"No baked navigation for '{stage}': {ex.Message}");
+        }
+    }
+
+    internal static byte[]? ReadNavigation(string stage)
+    {
+        if (_root is null || !ContentHashes.TryResolve(stage, out var hash))
+            return null;
+
+        try
+        {
+            return File.Exists(NavigationPathFor(hash)) ? File.ReadAllBytes(NavigationPathFor(hash)) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static string NavigationPathFor(string normalizedHash)
+        => Path.Combine(_root!, "navigation", normalizedHash + StockNavigation.Extension);
 
     /// <summary>Removes a cached asset so the next prepare fetches it again.</summary>
     public static void Invalidate(string reference)
@@ -887,10 +954,8 @@ public static class ContentCache
     /// Writes through a temporary file in the cache directory and renames over the final name, so
     /// a reader never observes a partially written asset.
     /// </summary>
-    private static async Task PublishAsync(string normalizedHash, byte[] bytes, CancellationToken ct)
+    private static async Task PublishAsync(string destination, byte[] bytes, CancellationToken ct)
     {
-        var destination = PathFor(normalizedHash);
-
         // A per-attempt name: two processes (a game and a game master under one account) can
         // download the same asset at once, and a fixed ".tmp" would make one of them fail.
         var temporary = $"{destination}.{Guid.NewGuid():N}.tmp";

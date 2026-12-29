@@ -845,6 +845,19 @@ from `PhysicsController.GameTick`. Two ship:
    Missing results, including custom cars and older stages, are simulated at load and saved under
   `cache/airchecks` in the VFS write root. `AircheckBank` keys on stage and model gameplay identities,
   replay physics version and the explicit `AircheckBank.ProbeVersion`; bump `ProbeVersion` when probe semantics change.
+- **Shipped stages' navigation is baked** into `NFMWorld.Library/data/navcache/*.nav` (cells, gate routes, launches,
+  stock-car airchecks) by `NFMWorld.NavCache.targets`, so web does not simulate it at load. The files are checked in:
+  commit them with the change that rebaked them, and rebuild to resolve a merge conflict. A bake runs only when the
+  stage, a car, or a file in `NFMWorld.NavCache.props` changed. Those files are hashed into the library, which ignores
+  a cache baked from other sources. A new file that affects cells, routes or probes must be added there; the rest of
+  `NavigationDriver` is left out on purpose, so the baked code may only use `NavigationDriver.Launches.cs` from it.
+  `-p:NfmwBakeNavigation=false` skips baking.
+- **Published stages** get the same file from the archive: `StageNavigationBaker` bakes missing and outdated ones after
+  every start, and a stage when it is published, through `validator navigation` in low-priority processes, into
+  `navigation/` under the storage root. It must stay outside the radpack, because a stage's id is the hash of its bytes. `RacePhase` fetches it with
+  `ContentCache.PrepareNavigationAsync` from `/assets/{hash}/navigation/{fingerprint}`; a game with another fingerprint
+  gets a 404 and builds its own. `ArchiveDbContext` queues a newly public asset on save; code that saves inside a
+  transaction must call `EnqueuePublishedWork` after the commit.
 - **Lift above an air gate** — boosted flights hold AB while an air gate is owed, but only while the car
   is below the gate (`belowAirGate`). A Radical One whose angles had flipped after a capsize recovery
   (`Pxy`≈180) left the reverse ramp at a validated 169 and, held in lift, passed 1300 over the gate and off

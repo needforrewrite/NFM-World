@@ -233,7 +233,7 @@ public static class StockCatalog
                 cache = nav.ExportCache();
 
                 if (cache is not null)
-                    cache.Airchecks = Navigation.AircheckBank.Bake(tmp);
+                    cache.Airchecks = Navigation.AircheckBank.Bake(tmp, nav.BakedAirchecks);
             }
             catch
             {

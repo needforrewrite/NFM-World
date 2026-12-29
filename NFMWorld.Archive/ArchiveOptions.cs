@@ -107,6 +107,15 @@ public sealed class ArchiveOptions
     /// <summary>Hard wall clock for one validation. The validator is killed when it expires.</summary>
     public TimeSpan ValidationTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// How many stages have their bot navigation baked at once at startup. Unset uses half the
+    /// processors; 0 turns baking off, for new uploads too.
+    /// </summary>
+    public int? NavigationWorkers { get; set; }
+
+    /// <summary>Hard wall clock for baking one stage's navigation. Generous, because it runs at low priority.</summary>
+    public TimeSpan NavigationTimeout { get; set; } = TimeSpan.FromMinutes(15);
+
     /// <summary>Grace between a deletion request and the sweep that erases the account.</summary>
     public TimeSpan DeletionGracePeriod { get; set; } = TimeSpan.FromDays(30);
 

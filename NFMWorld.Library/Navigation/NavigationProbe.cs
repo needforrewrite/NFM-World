@@ -252,7 +252,7 @@ internal static class NavigationProbe
         private bool _gateCrossed;
         private bool _tookOff;
         private int _takeoffOwner = -99;
-        private int _lastGroundOwner = -99;
+        private readonly List<f64Vector3> _groundTrack = [];
         private fix64 _prevX, _prevZ;
         private double _crestSpeed = -1;
         private double _takeoffCrest = -1;
@@ -749,6 +749,7 @@ internal static class NavigationProbe
                 f64AngleSingle.ZeroAngle,
                 f64AngleSingle.ZeroAngle
             );
+            car.CarPhysics.SeedStartPose(car.Rotation);
             _car = car;
             _tick = 0;
             _wasGrounded = true;
@@ -760,7 +761,7 @@ internal static class NavigationProbe
             _gateCrossed = false;
             _tookOff = false;
             _takeoffOwner = -99;
-            _lastGroundOwner = -99;
+            _groundTrack.Clear();
             Result.FirstTouchdownOwner = -1;
             _crestSpeed = -1;
             _takeoffCrest = -1;
@@ -959,15 +960,15 @@ internal static class NavigationProbe
             var alongT = (double)(car.Position.X - _lip.X) * _dirX + (double)(car.Position.Z - _lip.Z) * _dirZ;
             if (grounded && alongT > -1000 && alongT < 150)
                 _crestSpeed = (double)mad.Speed;
-            if (grounded && nav.TryGetSupportNear(car.Position.X, car.Position.Z, car.Position.Y + car.GroundAt, out var gs))
-                _lastGroundOwner = gs.OwnerIndex;
+            if (grounded && !_tookOff)
+                _groundTrack.Add(car.Position);
 
             if (!grounded && _wasGrounded)
             {
                 if (!_tookOff)
                 {
                     _tookOff = true;
-                    _takeoffOwner = _lastGroundOwner;
+                    _takeoffOwner = LastGroundOwner(car.GroundAt);
                 }
 
                 if (_airTicks == 0)
@@ -1120,6 +1121,20 @@ internal static class NavigationProbe
             _tick++;
             if (_tick >= 300 + (int)(trial.Pts.Count * 4))
                 NextTrial();
+        }
+
+        // The surface under the last grounded tick that had an open one.
+        private int LastGroundOwner(fix64 groundAt)
+        {
+            for (var i = _groundTrack.Count - 1; i >= 0; i--)
+            {
+                var at = _groundTrack[i];
+
+                if (_stage.Navigation.TryGetSupportNear(at.X, at.Z, at.Y + groundAt, out var support))
+                    return support.OwnerIndex;
+            }
+
+            return -99;
         }
 
         private void SucceedTrial(Trial trial)

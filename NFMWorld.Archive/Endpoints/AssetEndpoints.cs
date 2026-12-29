@@ -846,6 +846,29 @@ public static class AssetEndpoints
                 : Results.NotFound()
         );
 
+        assets.MapGet(
+            "/{hash}/navigation/{fingerprint}",
+            async (
+                string hash, string fingerprint, ArchiveDbContext db, StageNavigationBaker navigation, HttpContext http,
+                CancellationToken ct
+            ) =>
+            {
+                if (!IsHash(hash))
+                    return Results.BadRequest();
+                hash = hash.ToLowerInvariant();
+                // Not baked yet is a temporary answer.
+                http.Response.Headers.CacheControl = "no-store";
+
+                if (!await db.Assets.Listed().AnyAsync(a => a.ContentHash == hash && a.Type == AssetType.Stage, ct)
+                    || await navigation.ReadAsync(hash, fingerprint, ct) is not { } file)
+                    return Results.NotFound();
+                // A day, not forever: a changed stock car rebakes the file under the same address.
+                http.Response.Headers.CacheControl = "public, max-age=86400";
+
+                return Results.File(file, "application/octet-stream");
+            }
+        );
+
         // Fetched by hash so a client can verify what it got and cache immutably. Unlisted uploads
         // are served too: knowing the hash is what grants access to them.
         assets.MapGet(
