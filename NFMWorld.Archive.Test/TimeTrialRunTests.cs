@@ -412,7 +412,7 @@ public class TimeTrialRunTests
     }
 
     [TestMethod]
-    public async Task Leaderboard_TimesFromBeforeAnticheat_StayRankedAndAreMarked()
+    public async Task Leaderboard_TimesFromBeforeAnticheat_AreListedAsOutdated()
     {
         using var rig = await new Rig().StartAsync();
 
@@ -431,8 +431,8 @@ public class TimeTrialRunTests
         var board = await rig.Client.GetFromJsonAsync<JsonElement>(
             $"/tt/leaderboard?stageKey={StageKey(rig.Stage)}&carKey={CarKey(rig.Car)}"
         );
-        Assert.AreEqual(1, board.GetArrayLength());
-        Assert.Contains("Before anticheat", await rig.Client.GetStringAsync("/leaderboards"));
+        Assert.AreEqual(0, board.GetArrayLength());
+        Assert.Contains("Replays from earlier physics versions", await rig.Client.GetStringAsync("/leaderboards"));
     }
 
     private static async Task<(string RunId, int Ticks, byte[] Plain)> DriveAndFinishAsync(

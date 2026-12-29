@@ -17,7 +17,7 @@ Three things read those bytes:
 - `PlayerState.CarFrame` — the `S2C_PlayerState` multiplayer packet.
 - `TimeTrialSimulator` / `NFMWorld.Archive.Validator`, which replay a recording tick by tick.
 
-`SavedTimeTrial.CURRENT_VERSION` gates physics compatibility. It is **17**, and 7..17 share one
+`SavedTimeTrial.CURRENT_VERSION` gates physics compatibility. It is **19**, and 7..19 share one
 recorded trajectory (physics-only bumps stay playable-but-outdated): 7 was the MemoryPack →
 TightPack migration, so a MemoryPack recording is refused rather than misparsed. Serialization
 layout changes are migrated on load instead: `TimeTrialFormatMigration` converts the old

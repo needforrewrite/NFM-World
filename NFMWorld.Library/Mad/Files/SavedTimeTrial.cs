@@ -27,16 +27,17 @@ public partial class SavedTimeTrial
     /// 17 caps boost acceleration and resolves overlapping box contacts.
     /// 18 adds the ranked run a recording belongs to and the seed its stats were varied with. Physics
     /// without a seed is the same as in 17.
+    /// 19 stops rounding from tilting and turning a car in the air that is level at 180 or on an axis.
     /// Serialization-only layout changes (BitFlags tolerance, CarFrame wheel angles) are migrated on load
     /// by TimeTrialFormatMigration rather than bumping this.
     /// </summary>
-    [PluginVisible] public const int CURRENT_VERSION = 18;
+    [PluginVisible] public const int CURRENT_VERSION = 19;
 
     /// <summary>
     /// The oldest version whose inputs still reproduce on this build. Raise it with any physics change;
     /// a change to the file alone leaves it, so existing times stay on the boards.
     /// </summary>
-    [PluginVisible] public const int OLDEST_RANKED_VERSION = 17;
+    [PluginVisible] public const int OLDEST_RANKED_VERSION = 19;
 
     /// <summary>
     /// The oldest version this build can still read and play from its frames. 7 introduced the

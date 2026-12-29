@@ -2,6 +2,7 @@ using NFMWorld.Sentry;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Rad;
+using fix64 = FixedMathSharp.Fixed64;
 
 namespace NFMWorld.Library.Test;
 
@@ -127,5 +128,49 @@ public class CarPhysicsStuntTests
             0.01,
             "the prior rotation must remain in the combo total"
         );
+    }
+
+    /// <summary>
+    /// Hypergliding: held near vertical with Up and Down. The roll axis can be level at 0 or, after
+    /// landing flipped over both axes, at 180. Rounding used to walk a level car at 180 off it.
+    /// </summary>
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(90)]
+    [DataRow(180)]
+    [DataRow(-180)]
+    [DataRow(270)]
+    [DataRow(37)]
+    public void Drive_Hyperglide_KeepsRollAndHeadingOnBothAxes(int heading)
+    {
+        foreach (var (roll, pitch) in new[] { (0, -92), (180, 268), (180, 292), (360, 268) })
+        {
+            // A leftover of a released roll key is less than one step and must not turn the car either.
+            foreach (var leftover in new[] { 0f, -0.4f })
+            {
+                var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/2000tornados.rad"), "2000tornados");
+                var stage = new BackendStage("hyperglide", new StageLoader(), throwOnError: true);
+                var car = new BackendCar(rad, 0, 0, 0, isClientPlayer: false);
+                ContO conto = car;
+                conto.Y = -20000;
+                conto.Xz = heading;
+                var physics = car.CarPhysics;
+                physics.Pxy = roll;
+                physics.Pzy = pitch;
+                physics.StuntState = 2;
+                physics.LeftComponent = (fix64)leftover;
+                physics.UpComponent = physics.DownComponent = 20;
+                car.Control.Up = car.Control.Down = true;
+
+                for (var tick = 0; tick < 150; tick++)
+                {
+                    FrameTrace.ClearMessages();
+                    car.Drive(stage);
+                    var at = $"heading {heading}, roll {roll}, pitch {pitch}, leftover {leftover}, tick {tick}";
+                    Assert.AreEqual(roll, (double)physics.Pxy, 0.05, at);
+                    Assert.AreEqual(heading, (double)conto.Xz, 0.05, at);
+                }
+            }
+        }
     }
 }
