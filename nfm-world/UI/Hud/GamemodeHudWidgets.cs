@@ -73,12 +73,19 @@ public static class GamemodeHudWidgets
                         text: () => widget.Label
                     ),
                     Sx.Text(
-                        style: () => Sx.TextStyles(
-                            fontSize: 18,
-                            fontStyle: FontStyle.Bold,
-                            strokeColor: Color.Black,
-                            strokeWidth: 3
-                        ),
+                        style: () =>
+                        {
+                            if (widget.Tint is not null)
+                                _ = (race as UiState.RaceState)?.PresentationRevision.Value;
+
+                            return Sx.TextStyles(
+                                fontSize: 18,
+                                fontStyle: FontStyle.Bold,
+                                foregroundColor: widget.Tint?.Invoke() is { } tint ? (Color)tint : Color.White,
+                                strokeColor: Color.Black,
+                                strokeWidth: 3
+                            );
+                        },
                         text: () =>
                         {
                             _ = (race as UiState.RaceState)?.PresentationRevision.Value;

@@ -118,6 +118,12 @@ public readonly record struct MinimapPolygon(
     byte B
 );
 
+/// <summary>The side a racer is on, wherever the HUD shows that racer.</summary>
+/// <param name="Name">The side, e.g. "Zombies".</param>
+/// <param name="Member">One of its members, for the name tags; the side's name when null.</param>
+[PluginVisible(Visible.IncludingAllMembersOfType)]
+public sealed record HudTeam(string Name, Color3 Color, string? Member = null);
+
 /// <param name="LockSlot">
 /// The digit that locks this racer, 1 through 10, or 0 for the client and for opponents past the
 /// last key. Opponents are numbered in sidebar order.
@@ -134,7 +140,8 @@ public readonly record struct HudRacer(
     int AccountId = 0,
     bool Speaking = false,
     bool VoiceMutedByMe = false,
-    bool ServerMuted = false
+    bool ServerMuted = false,
+    HudTeam? Team = null
 );
 
 /// <param name="Heading">World yaw in radians, the same angle <see cref="IHudData.ClientHeading"/> uses.</param>
@@ -150,7 +157,8 @@ public readonly record struct HudRacerMarker(
     bool Wasted,
     float Heading = 0,
     Color3? FirstColor = null,
-    Color3? SecondColor = null
+    Color3? SecondColor = null,
+    HudTeam? Team = null
 );
 
 /// <summary>

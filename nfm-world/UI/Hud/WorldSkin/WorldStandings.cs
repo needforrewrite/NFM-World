@@ -88,7 +88,14 @@ internal sealed class WorldStandings(IHudData race) : WorldGadget(race)
         var ink = racer.IsClient ? SignPalette.Ink : Theme.TextPrimary;
         var name = racer.Speaking ? racer.IsClient ? new Color(0, 90, 50) : Theme.Success
             : racer.Wasted && !racer.IsClient ? new Color(170, 180, 200) : ink;
-        canvas.Text(racer.Position.ToString(), 12, y + 21, Signs.Label(20, ink));
+        if (racer.Team is { } team)
+            canvas.FillRect(0, y + 2, 33, RowHeight - 4, (Color)team.Color);
+        canvas.Text(
+            racer.Position.ToString(),
+            12,
+            y + 21,
+            racer.Team is null ? Signs.Label(20, ink) : Signs.Label(20, Theme.TextPrimary, 2)
+        );
         canvas.Text(Fit(canvas, racer.Name), 38, y + 21, Name with { ForegroundColor = name });
 
         if (racer.Wasted)

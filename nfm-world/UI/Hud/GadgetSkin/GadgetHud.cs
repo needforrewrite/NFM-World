@@ -187,6 +187,13 @@ internal abstract class GadgetHud(IHudData race) : Component
         return G.GetFontMetrics().MeasureText(text).X / _scale;
     }
 
+    /// <summary>The team colour along the left edge of the slanted opponent rows.</summary>
+    protected void TeamStripe(in NFMWorldLibrary.Hud.HudRacer racer, float y)
+    {
+        if (racer.Team is { } team)
+            Polygon((Color)team.Color, [676, 682, 676, 670], [y, y, y + 25, y + 25]);
+    }
+
     protected void Polygon(Color color, ReadOnlySpan<float> x, ReadOnlySpan<float> y)
     {
         if (x.Length < 3 || x.Length != y.Length)

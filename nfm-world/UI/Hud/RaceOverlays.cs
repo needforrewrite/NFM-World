@@ -161,10 +161,11 @@ public sealed class RaceOverlays : Component
                 continue;
             }
 
+            // White for the client among teams, whose colours the usual blue and red could be.
             if (marker.IsClient)
-                G.SetColor(new Color(90, 195, 255, 255));
+                G.SetColor(marker.Team is null ? new Color(90, 195, 255, 255) : Color.White);
             else
-                G.SetColor(new Color(244, 90, 70, 255));
+                G.SetColor(marker.Team is { } team ? (Color)team.Color : new Color(244, 90, 70, 255));
             var r = (marker.IsClient ? 4 : 3) * scale;
             G.FillOval((int)(x + p.X - r), (int)(y + p.Y - r), (int)(r * 2), (int)(r * 2));
         }
@@ -177,7 +178,7 @@ public sealed class RaceOverlays : Component
 
     /// <summary>
     /// A pointy blip for the classic radar: filled with the car's 1stColor, outlined with its
-    /// 2ndColor, nose pointing along the car's heading in the client's frame.
+    /// 2ndColor, nose pointing along the car's heading in the client's frame. Teams use their colour.
     /// </summary>
     private void DrawBlipTriangle(HudRacerMarker marker, float cx, float cy, float scale)
     {
@@ -201,6 +202,13 @@ public sealed class RaceOverlays : Component
 
         var fill = marker.FirstColor is { } first ? (Color)first : new Color(90, 195, 255);
         var outline = marker.SecondColor is { } second ? (Color)second : new Color(20, 20, 20);
+
+        if (marker.Team is { } team)
+        {
+            fill = (Color)team.Color;
+            outline = marker.IsClient ? Color.White : new Color(20, 20, 20);
+        }
+
         G.SetColor(fill);
         G.FillPolygon(px, py, 3);
         G.SetColor(outline);
@@ -236,6 +244,14 @@ public sealed class RaceOverlays : Component
                 continue;
 
             var tagScale = hudScale * Math.Clamp(TagFullSizeDepth / depth, TagSmallestScale, 1f);
+
+            if (marker.Team is { } team)
+            {
+                DrawTeamTag(marker.Name, team, screen, tagScale);
+
+                continue;
+            }
+
             var font = new Font(FontFamily.DroidSans, FontStyle.Bold, TagFontSize * tagScale);
             G.SetFont(font);
             var metrics = G.GetFontMetrics();
@@ -281,6 +297,51 @@ public sealed class RaceOverlays : Component
                 G.DrawString(marker.Name, (int)x, (int)(textTop + height));
             }
         }
+    }
+
+    /// <summary>A plate in the team's colour, with the side in words above the name.</summary>
+    private static void DrawTeamTag(string name, HudTeam team, Vector2 tip, float scale)
+    {
+        var side = (team.Member ?? team.Name).ToUpperInvariant();
+        var sideFont = new Font(FontFamily.DroidSans, FontStyle.Bold, TagFontSize * 0.6f * scale);
+        var nameFont = new Font(FontFamily.DroidSans, FontStyle.Bold, TagFontSize * scale);
+        G.SetFont(sideFont);
+        var sideMetrics = G.GetFontMetrics();
+        var sideWidth = sideMetrics.MeasureText(side).X;
+        var sideHeight = sideMetrics.LineHeight;
+        G.SetFont(nameFont);
+        var nameMetrics = G.GetFontMetrics();
+        var nameWidth = nameMetrics.MeasureText(name).X;
+        var nameHeight = nameMetrics.LineHeight;
+
+        var pointer = 7 * scale;
+        var width = MathF.Max(sideWidth, nameWidth) + 12 * scale;
+        var height = sideHeight + nameHeight + 4 * scale;
+        var bottom = tip.Y - 2 * scale - pointer;
+        var top = bottom - height;
+        var plate = (Color)team.Color with { A = 225 };
+        var corner = (int)MathF.Max(2, 4 * scale);
+
+        G.SetColor(plate);
+        G.FillRoundedRect(
+            (int)(tip.X - width / 2),
+            (int)top,
+            (int)width,
+            (int)height,
+            corner,
+            corner,
+            corner,
+            corner
+        );
+        Span<int> px = [(int)(tip.X - pointer), (int)(tip.X + pointer), (int)tip.X];
+        Span<int> py = [(int)top + (int)height, (int)top + (int)height, (int)(bottom + pointer)];
+        G.FillPolygon(px, py, 3);
+
+        var light = plate.R * 0.299f + plate.G * 0.587f + plate.B * 0.114f > 140;
+        G.SetColor(light ? new Color(10, 14, 24) : Color.White);
+        G.DrawString(name, (int)(tip.X - nameWidth / 2), (int)(top + 2 * scale + sideHeight + nameHeight));
+        G.SetFont(sideFont);
+        G.DrawString(side, (int)(tip.X - sideWidth / 2), (int)(top + 2 * scale + sideHeight));
     }
 
     private bool Project(Vector3 world, out Vector2 screen, out float depth, Vector2 position, Vector2 size)

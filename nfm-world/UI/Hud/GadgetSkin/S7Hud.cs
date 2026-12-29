@@ -140,6 +140,7 @@ internal sealed class S7Hud(IHudData race) : GadgetHud(race)
             Span<float> xs = [682, 793, 787, 676];
             Span<float> ys = [y, y, y + 25, y + 25];
             Polygon(Snap(50, 50, 50, 220), xs, ys);
+            TeamStripe(racer, y);
 
             TextRight($"{row + 1}", 768, y + 22, 23, white, FontFamily.Adventure, false);
 

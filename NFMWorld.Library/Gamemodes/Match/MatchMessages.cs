@@ -52,6 +52,10 @@ public sealed partial class MatchRacerState
     /// <summary>Seconds a wasted car waits before it is back, or -1 when it stays wasted.</summary>
     [TightPackOrder(9)]
     public int RespawnSeconds { get; set; } = -1;
+
+    /// <summary>Seconds the car is still held in place, or 0 when it may drive.</summary>
+    [TightPackOrder(10)]
+    public int HeldSeconds { get; set; }
 }
 
 /// <summary>

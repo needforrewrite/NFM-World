@@ -34,6 +34,9 @@ public sealed class MatchRacer
     /// <summary>Seconds before a wasted car is back, or -1 when being wasted ends the player's match.</summary>
     public int RespawnSeconds { get; set; } = -1;
 
+    /// <summary>Seconds the car is still held in place, or 0 when it may drive.</summary>
+    public int HeldSeconds { get; internal set; }
+
     public bool Out { get; internal set; }
     public bool Forfeited { get; internal set; }
 

@@ -50,6 +50,10 @@ public abstract class PluginAi(ClientSidePlayer player, string aiId, BaseClientG
     [PluginVisible]
     public bool MayAttack(ClientSidePlayer target) => gamemode.BotMayAttack(Player, target);
 
+    /// <summary>Whether the gamemode allows that player to go after this bot.</summary>
+    [PluginVisible]
+    public bool IsHuntedBy(ClientSidePlayer other) => gamemode.BotMayAttack(other, Player);
+
     [PluginVisible]
     public NavigationDriver CreateNavigationDriver() => new(CurrentStage, Player);
 

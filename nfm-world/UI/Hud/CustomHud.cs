@@ -175,6 +175,12 @@ internal sealed class CustomHud : Component
                 G.FillRect((int)x, (int)y, (int)width, (int)rowHeight);
             }
 
+            if (racer.Team is { } team)
+            {
+                G.SetColor((Color)team.Color);
+                G.FillRect((int)(x - 8 * scale), (int)y, Math.Max(2, (int)(5 * scale)), (int)rowHeight);
+            }
+
             DrawText($"{racer.Position}. {racer.Name}", element, x, y, width, scale);
             y += rowHeight;
         }

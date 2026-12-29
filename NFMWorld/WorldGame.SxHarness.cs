@@ -3098,6 +3098,13 @@ public partial class WorldGame
                 ]
             );
 
+        if (config.TryGetProperty("teams", out _))
+            for (var i = 0; i < race.Racers.Count; i++)
+                race.Racers[i] = race.Racers[i] with
+                {
+                    Team = NFMWorldLibrary.Gamemodes.GamemodeTeams.Hud(i % 4 + 1)
+                };
+
         race.ClientHeading = 0.35f;
         race.Markers.Clear();
 
@@ -3119,7 +3126,8 @@ public partial class WorldGame
                     racer.Wasted,
                     racer.IsClient ? race.ClientHeading : angle,
                     first,
-                    new Color3(20, 20, 20)
+                    new Color3(20, 20, 20),
+                    racer.Team
                 )
             );
         }

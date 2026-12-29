@@ -97,6 +97,11 @@ public class GauntletGamemode(
 {
     public override bool Racing => true;
 
+    private static readonly HudTeam Hunter = new("Hunter", new Color3(255, 60, 45));
+    private static readonly HudTeam Racers = new("Racers left", new Color3(70, 150, 255), "Racer");
+
+    public override HudTeam? TeamFor(ClientSidePlayer player) => Races(player.Index) ? Racers : Hunter;
+
     public override bool Races(int slot) => RoleOf(slot) != GauntletRules.Hunter;
 
     public override Color3? HighlightFor(int slot) => Races(slot) ? null : new Color3(255, 40, 30);
@@ -106,7 +111,7 @@ public class GauntletGamemode(
 
     public override IEnumerable<GamemodeHudWidget> BuildWidgets() => new[]
     {
-        Readout("YOU ARE", () => ClientPlayer is not { } player ? "WATCHING" : Races(player.Index) ? "A RACER" : "THE HUNTER"),
-        Readout("RACERS LEFT", () => $"{Players.Count(player => Races(player.Index) && StateOf(player.Index) is { Out: false })}")
+        OwnReadout("YOU ARE", () => ClientPlayer is not { } player ? "WATCHING" : Races(player.Index) ? "A RACER" : "THE HUNTER"),
+        CountReadout(Racers)
     };
 }

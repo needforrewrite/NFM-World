@@ -85,8 +85,20 @@ public abstract class MatchGamemode : PluginGamemode
     public virtual IEnumerable<GamemodeHudWidget> BuildWidgets() => [];
 
     /// <summary>A line of text in the HUD, for <see cref="BuildWidgets"/>.</summary>
-    public static GamemodeHudWidget Readout(string label, Func<string> text)
-        => new(GamemodeHudAnchor.TopLeft, label, static () => 0) { Readout = text };
+    public static GamemodeHudWidget Readout(string label, Func<string> text, Func<Color3?>? tint = null)
+        => new(GamemodeHudAnchor.TopLeft, label, static () => 0) { Readout = text, Tint = tint };
+
+    /// <summary>A readout about the local player, in the colour of their side.</summary>
+    public GamemodeHudWidget OwnReadout(string label, Func<string> text)
+        => Readout(label, text, () => ClientPlayer is { } player ? TeamFor(player)?.Color : null);
+
+    /// <summary>How many of a side are still in, in its colour.</summary>
+    public GamemodeHudWidget CountReadout(HudTeam team)
+        => Readout(
+            team.Name.ToUpperInvariant(),
+            () => $"{Players.Count(player => TeamFor(player) == team && StateOf(player.Index) is { Out: false })}",
+            () => team.Color
+        );
 
     public static string Clock(int seconds) => seconds < 0 ? "" : $"{seconds / 60}:{seconds % 60:00}";
 
@@ -212,6 +224,7 @@ public abstract class MatchGamemode : PluginGamemode
         if (_carRevisions[slot] == racer.CarRevision)
         {
             old.SetModifiers(modifiers);
+            ApplyHalt(old, slot);
             Highlight(old, slot, created: false);
 
             return;
@@ -226,6 +239,7 @@ public abstract class MatchGamemode : PluginGamemode
         );
         car.SetModifiers(modifiers);
         car.TakeOver(old, racer.Repaired);
+        ApplyHalt(car, slot);
         _stunts[slot] = 0;
 
         if (racer.Repaired)
@@ -240,6 +254,12 @@ public abstract class MatchGamemode : PluginGamemode
         Highlight(car, slot, created: true);
         player.Car = car;
     }
+
+    private void ApplyHalt(BackendCar car, int slot)
+        => car.CarPhysics.Halted = State is { } state
+                                   && (state.Phase == MatchPhase.Finished
+                                       || (uint)slot < (uint)state.Racers.Length
+                                       && state.Racers[slot].HeldSeconds > 0);
 
     private void Highlight(BackendCar car, int slot, bool created)
     {
@@ -317,6 +337,18 @@ public abstract class MatchGamemode : PluginGamemode
 
         if (car.HasLeftRace || StateOf(slot) is not { } racer)
             return;
+
+        if (racer.HeldSeconds > 0)
+        {
+            // Held at the start: physics freezes the car in place, and the speed it built up is dropped so it
+            // does not leave at full throttle the moment it is let go.
+            car.CarPhysics.Halted = true;
+            car.CarPhysics.Speed = 0;
+            car.CarPhysics.Mxz = 0;
+            car.CarPhysics.Cxz = 0;
+
+            return;
+        }
 
         if (racer.Out)
         {

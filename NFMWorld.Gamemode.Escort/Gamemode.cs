@@ -151,6 +151,7 @@ public class EscortGamemode(
 
     public override IEnumerable<GamemodeHudWidget> BuildWidgets() => new[]
     {
+        OwnReadout("YOUR TEAM", () => GamemodeTeams.Name(ClientPlayer?.Info.Team ?? 0).ToUpperInvariant()),
         Readout("YOU ARE", () => ClientPlayer is not { } player ? "WATCHING"
             : RoleOf(player.Index) == EscortRules.Escorted ? "ESCORTED" : "AN ESCORT"),
         Readout("BRING HOME", BringHome)

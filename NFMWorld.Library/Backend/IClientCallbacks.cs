@@ -38,6 +38,10 @@ public sealed record GamemodeHudWidget(
     /// </summary>
     [PluginVisible]
     public Func<string>? Readout { get; init; }
+
+    /// <summary>Colour of the <see cref="Readout"/>, white when null.</summary>
+    [PluginVisible]
+    public Func<Color3?>? Tint { get; init; }
 }
 
 /// <summary>The anchor positions the default HUD skins offer a gamemode widget.</summary>

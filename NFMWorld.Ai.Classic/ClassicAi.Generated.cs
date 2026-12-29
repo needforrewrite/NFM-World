@@ -69,10 +69,11 @@ public sealed partial class ClassicAi
         if (_originalTick)
         {
             _tickCounter = 0;
-            _objective = Objective;
+            var objective = Objective;
             // A target picked under the old objective is nobody's concern any more.
-            if (_objective is BotObjective.Race or BotObjective.Stunt)
+            if (objective != _objective || objective is BotObjective.Race or BotObjective.Stunt)
                 _driver.AttackTicks = 0;
+            _objective = objective;
             if (_driver.HoldTicks > 0)
                 _driver.HoldTicks--;
             if (_driver.ReverseTicks > 0)
@@ -193,6 +194,9 @@ public sealed partial class ClassicAi
         else if (_driver.AttackTicks == 0 && _originalTick && !RacingOnly && !camping)
             ChooseWhomToAttack(car);
 
+        if (_objective == BotObjective.Flee && _originalTick)
+            ConsiderRamming(car);
+
         var intent = BuildIntent(car, ride: true, stage, players);
 
         if (camping)
@@ -211,6 +215,8 @@ public sealed partial class ClassicAi
         control.Right = decision.Right;
         control.Handb = decision.Handb;
         ApplyStyle(car, decision);
+        if (_objective == BotObjective.Flee && decision.Status == NavigationStatus.Driving)
+            Dodge(car);
         AvoidEdge(car);
 
         _driver.Missed = decision.MissedGate;

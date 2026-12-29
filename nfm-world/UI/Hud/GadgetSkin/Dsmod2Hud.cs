@@ -107,6 +107,8 @@ internal sealed class Dsmod2Hud(IHudData race) : GadgetHud(race)
                 Text($"{racer.LockSlot % 10}", 679, y + 17, 11, Snap(0, 0, 0));
             }
 
+            if (racer.Team is { } team)
+                Rect((Color)team.Color, 670, y, 7, 25);
             Text(Ordinal(racer.Position), 685, y + 17, 11, Snap(30, 70, 150));
             TextCenter(racer.Name, 747, y + 12, 11, Snap(0, 0, 0));
             var barWidth = 60 * Math.Clamp(racer.Damage, 0, 1);

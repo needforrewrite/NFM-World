@@ -135,6 +135,10 @@ public abstract class BaseClientGamemode : IGamemode
         => _physicsController?.ApplyCollisionCorrection(local, remote, localFrame, remoteFrame, localDominant, prediction)
            ?? false;
 
+    /// <summary>The side the HUD shows a player on, or null. The lobby's teams unless the gamemode has its own.</summary>
+    [PluginVisible]
+    public virtual NFMWorldLibrary.Hud.HudTeam? TeamFor(ClientSidePlayer player) => GamemodeTeams.Hud(player.Info.Team);
+
     // Whether this client simulates the player's car itself, by the same rule
     // as PhysicsController.IsLocallySimulated: own car and owned (including
     // ownerless) bots are local, no bot is local for a spectator.

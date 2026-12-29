@@ -627,6 +627,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             var slot = player.Info.IsClientPlayer ? 0 : ++lockSlot;
             // The player's name, not the car's: every car in a race can be the same model.
             var name = player.Info.PlayerName;
+            var team = gm.TeamFor(player);
             var racerFrags = player.Index < gm.HudState.RacerFrags.Count
                 ? gm.HudState.RacerFrags[player.Index]
                 : -1;
@@ -644,7 +645,8 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
                     Speaking: _voiceService?.IsSpeaking(player.Info.Id) ?? false,
                     VoiceMutedByMe: VoiceService.IsMutedByMe(player.Info.Id, player.Info.AccountId),
                     ServerMuted: player.Info.Muted
-                    || (player.Info.IsClientPlayer && _voiceService?.ServerMuted == true)
+                    || (player.Info.IsClientPlayer && _voiceService?.ServerMuted == true),
+                    Team: team
                 )
             );
             var bodyColors = CarPaint.BodyColors(car.Rad);
@@ -663,7 +665,8 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
                         (float)car.Rotation.Zy.Degrees * MathF.PI / 180f
                     ),
                     bodyColors.First,
-                    bodyColors.Second
+                    bodyColors.Second,
+                    team
                 )
             );
 

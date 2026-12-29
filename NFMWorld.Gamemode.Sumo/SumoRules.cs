@@ -67,9 +67,24 @@ public abstract class SumoClientRules(
 
     public override BotObjective BotObjectiveFor(ClientSidePlayer player) => BotObjective.Attack;
 
-    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => new[]
+    public override IEnumerable<GamemodeHudWidget> BuildWidgets()
     {
-        Readout("PLATFORM SHRINKS IN", () => State is { FuseSeconds: >= 0 } state ? $"{state.FuseSeconds} s" : "-"),
-        Readout("STILL ON IT", () => $"{Players.Count(player => StateOf(player.Index) is { Out: false })}")
-    };
+        yield return Readout(
+            "PLATFORM SHRINKS IN",
+            () => State is { FuseSeconds: >= 0 } state ? $"{state.FuseSeconds} s" : "-"
+        );
+        var teams = Players.Select(TeamFor).OfType<HudTeam>().Distinct().ToArray();
+
+        if (teams.Length == 0)
+        {
+            yield return Readout("STILL ON IT", () => $"{Players.Count(player => StateOf(player.Index) is { Out: false })}");
+
+            yield break;
+        }
+
+        yield return OwnReadout("YOUR TEAM", () => GamemodeTeams.Name(ClientPlayer?.Info.Team ?? 0).ToUpperInvariant());
+
+        foreach (var team in teams)
+            yield return CountReadout(team);
+    }
 }

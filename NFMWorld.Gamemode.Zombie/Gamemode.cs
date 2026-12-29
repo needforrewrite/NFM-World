@@ -24,6 +24,12 @@ using NFMWorldLibrary.Util;
 [assembly: GamemodeConfigPropertyOption("minutes", Label = "5", Value = "5")]
 [assembly: GamemodeConfigPropertyOption("minutes", Label = "1", Value = "1")]
 [assembly: GamemodeConfigPropertyOption("minutes", Label = "15", Value = "15")]
+[assembly: GamemodeConfigProperty(Name = "headstart", Type = typeof(int), Label = "Survivor head start (seconds)", Description =
+    "How long the zombies are held at the start.")]
+[assembly: GamemodeConfigPropertyOption("headstart", Label = "5", Value = "5")]
+[assembly: GamemodeConfigPropertyOption("headstart", Label = "3", Value = "3")]
+[assembly: GamemodeConfigPropertyOption("headstart", Label = "10", Value = "10")]
+[assembly: GamemodeConfigPropertyOption("headstart", Label = "0", Value = "0")]
 
 namespace NFMWorld.Gamemode.Zombie;
 
@@ -42,6 +48,10 @@ public class ZombieServerGamemode(
     Dictionary<string, object>? config = null
 ) : MatchServerGamemode(parameters, context, gamemodeId, config)
 {
+    private int _holdEndsAt = -1;
+    private int _heldShown;
+    private MatchRacer[] _held = [];
+
     public override int DurationSeconds => Option("minutes", 5, 1, 15) * 60;
 
     public override void OnPrepare()
@@ -78,6 +88,17 @@ public class ZombieServerGamemode(
 
     public override void OnStart()
     {
+        var headStart = Option("headstart", 5, 0, 10);
+        _held = [.. Racers.Where(IsZombie)];
+
+        if (headStart > 0 && _held.Length > 0)
+        {
+            _holdEndsAt = Tick + headStart * TicksInSecond;
+            _heldShown = headStart;
+            foreach (var racer in _held)
+                Hold(racer, headStart);
+        }
+
         if (Racers.FirstOrDefault(IsZombie) is { } zombie)
             Notice(
                 $"{zombie.Name} is a zombie. Stay away!",
@@ -104,8 +125,27 @@ public class ZombieServerGamemode(
         );
     }
 
+    private void TickHold()
+    {
+        if (_holdEndsAt < 0)
+            return;
+        var remaining = Math.Max(0, (int)Math.Ceiling((_holdEndsAt - Tick) / (double)TicksInSecond));
+
+        if (remaining == _heldShown)
+            return;
+        _heldShown = remaining;
+        foreach (var racer in _held)
+            Hold(racer, remaining);
+
+        if (remaining > 0)
+            return;
+        _holdEndsAt = -1;
+        Notice("The zombies are loose!", HudMessageKind.Warning, alarm: true);
+    }
+
     public override void OnTick()
     {
+        TickHold();
         var left = StillIn();
 
         if (left.Length < 2 || !left.All(IsZombie))
@@ -142,27 +182,37 @@ public class ZombieGamemode(
     Dictionary<string, object>? config = null
 ) : MatchGamemode(parameters, context, gamemodeId, config)
 {
+    private static readonly HudTeam Zombies = new("Zombies", new Color3(120, 210, 60), "Zombie");
+    private static readonly HudTeam Survivors = new("Survivors", new Color3(70, 150, 255), "Survivor");
+
     public override bool ShowsClock => true;
+
+    public override HudTeam? TeamFor(ClientSidePlayer player) => IsZombie(player.Index) ? Zombies : Survivors;
 
     private bool IsZombie(int slot) => RoleOf(slot) == ZombieRules.Zombie;
 
     public override BotObjective BotObjectiveFor(ClientSidePlayer player)
-        => IsZombie(player.Index) ? BotObjective.Attack : BotObjective.Race;
+        => IsZombie(player.Index) ? BotObjective.Attack : BotObjective.Flee;
 
-    public override bool BotMayAttack(ClientSidePlayer player, ClientSidePlayer target) => !IsZombie(target.Index);
+    public override bool BotMayAttack(ClientSidePlayer player, ClientSidePlayer target)
+        => IsZombie(player.Index) && !IsZombie(target.Index);
 
     public override IEnumerable<GamemodeHudWidget> BuildWidgets() => new[]
     {
-        Readout(
+        OwnReadout(
             "YOU ARE",
             () => ClientPlayer is not { } player ? "WATCHING" : IsZombie(
                 player
                     .Index
             ) ? "A ZOMBIE" : "A SURVIVOR"
         ),
+        CountReadout(Survivors),
+        CountReadout(Zombies),
         Readout(
-            "SURVIVORS",
-            () => $"{Players.Count(player => !IsZombie(player.Index) && StateOf(player.Index) is { Out: false })}"
+            "HEAD START",
+            () => State is { } state && state.Racers.Any(racer => racer.HeldSeconds > 0)
+                ? $"{state.Racers.Max(racer => racer.HeldSeconds)} s"
+                : "-"
         )
     };
 }

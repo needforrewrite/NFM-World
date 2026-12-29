@@ -101,7 +101,13 @@ internal sealed class WorldRadar(IHudData race) : WorldGadget(race)
                 continue;
             var at = ToRadar(marker.X, marker.Z);
             canvas.FillEllipse(at.X, at.Y, 7, 7, SignPalette.Ink);
-            canvas.FillEllipse(at.X, at.Y, 5, 5, marker.FirstColor is { } paint ? (Color)paint : SignPalette.DamageDark);
+            canvas.FillEllipse(
+                at.X,
+                at.Y,
+                5,
+                5,
+                (marker.Team?.Color ?? marker.FirstColor) is { } paint ? (Color)paint : SignPalette.DamageDark
+            );
         }
 
         // The client is always dead centre, nose up.

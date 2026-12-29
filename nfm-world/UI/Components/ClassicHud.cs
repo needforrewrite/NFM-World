@@ -156,9 +156,24 @@ public sealed class ClassicHud(IHudData race) : Component
                     if (y + 29 * opponentScale > opponentBottom)
                         break;
 
-                    if (racer.IsClient)
+                    if (racer.Team is { } team)
                     {
-                        G.SetColor(Snap(new Color(90, 195, 255, 60)));
+                        G.SetColor((Color)team.Color);
+                        G.FillRect(
+                            (int)(opponentRight - 142 * opponentScale),
+                            (int)y,
+                            Math.Max(2, (int)(6 * opponentScale)),
+                            (int)(24 * opponentScale)
+                        );
+                    }
+
+                    if (racer.IsClient || racer.Team is not null)
+                    {
+                        G.SetColor(
+                            racer.Team is { } side
+                                ? (Color)side.Color with { A = racer.IsClient ? (byte)170 : (byte)75 }
+                                : Snap(new Color(90, 195, 255, 60))
+                        );
                         G.FillRect(
                             (int)(opponentRight - 136 * opponentScale),
                             (int)y,

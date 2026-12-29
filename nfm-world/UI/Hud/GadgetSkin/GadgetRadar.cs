@@ -57,7 +57,11 @@ internal static class GadgetRadar
             if (marker.Wasted || marker.IsClient)
                 continue;
             var p = ToRadar(marker.X, marker.Z);
-            hud.ScreenIcon(p, GadgetHud.Snap(159, 80, 0), GadgetHud.Snap(50, 50, 50));
+            hud.ScreenIcon(
+                p,
+                marker.Team is { } team ? (Color)team.Color : GadgetHud.Snap(159, 80, 0),
+                GadgetHud.Snap(50, 50, 50)
+            );
         }
 
         // The client, dead centre and nose up.

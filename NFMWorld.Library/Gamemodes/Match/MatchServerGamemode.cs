@@ -198,6 +198,13 @@ public abstract class MatchServerGamemode(
         Changed();
     }
 
+    /// <summary>Holds a player's car in place for this many seconds; 0 lets it drive again.</summary>
+    public void Hold(MatchRacer racer, int seconds)
+    {
+        racer.HeldSeconds = seconds;
+        Changed();
+    }
+
     /// <summary>Puts a player out of the match and wrecks their car.</summary>
     public void Eliminate(MatchRacer racer)
     {
@@ -542,7 +549,8 @@ public abstract class MatchServerGamemode(
                 Repaired = racer.Repaired,
                 Modifiers = racer.Modifiers == CarModifiers.None ? null : racer.Modifiers,
                 Paint = racer.Paint,
-                RespawnSeconds = racer.RespawnSeconds
+                RespawnSeconds = racer.RespawnSeconds,
+                HeldSeconds = racer.HeldSeconds
             };
         }
 

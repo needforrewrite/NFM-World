@@ -130,6 +130,7 @@ internal sealed class BlackFusionHud(IHudData race) : GadgetHud(race)
             Span<float> xs = [682, 793, 787, 676];
             Span<float> ys = [y, y, y + 25, y + 25];
             Polygon(shell, xs, ys);
+            TeamStripe(racer, y);
             TextCenter(racer.Name, 735, y + 12, 11, white);
             Text($"{row + 1}", 769, y + 22, 23, white);
             var barWidth = Math.Clamp(racer.Damage, 0, 1) * 60;

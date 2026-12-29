@@ -145,7 +145,10 @@ public class MatchGamemodeRunTests
             );
 
             if (teams[slot] > 0)
+            {
                 Assert.AreEqual(GamemodeTeams.Color(teams[slot]), race.Gamemode.Players[slot].Info.Livery);
+                Assert.AreEqual(GamemodeTeams.Color(teams[slot]), race.Gamemode.TeamFor(race.Gamemode.Players[slot])!.Color);
+            }
         }
 
         race.Seconds(20);
@@ -203,11 +206,68 @@ public class MatchGamemodeRunTests
         using var race = new Race(DefaultGamemodes.Zombie, "nfm1/1_introductory", 3);
         var victim = race.Gamemode.RoleOf(0) == 0 ? 0 : 1;
         var weak = race.Car(victim).Stats.Maxmag;
+        var widgets = race.Gamemode.GetHudWidgets();
+        string Shown(string label) => widgets.Single(widget => widget.Label == label).Readout!();
+        Assert.AreEqual("Survivors", race.Gamemode.TeamFor(race.Gamemode.Players[victim])!.Name);
+        Assert.AreEqual(("2", "1"), (Shown("SURVIVORS"), Shown("ZOMBIES")));
         race.Waste(victim);
         Assert.AreEqual(1, race.Gamemode.RoleOf(victim));
+        Assert.AreEqual("Zombies", race.Gamemode.TeamFor(race.Gamemode.Players[victim])!.Name);
+        Assert.AreEqual(("1", "2"), (Shown("SURVIVORS"), Shown("ZOMBIES")));
         Assert.IsFalse(race.Car(victim).CarPhysics.Wasted, "back at once");
         Assert.IsNotNull(race.Gamemode.StateOf(victim)!.Paint);
         Assert.IsGreaterThan(weak, race.Car(victim).Stats.Maxmag);
+    }
+
+    [TestMethod]
+    public void Zombie_ZombiesWaitForTheHeadStart()
+    {
+        using var race = new Race(DefaultGamemodes.Zombie, "nfm1/1_introductory", 3);
+        var zombie = race.Gamemode.Players.Single(player => race.Gamemode.RoleOf(player.Index) == 1);
+        var survivor = race.Gamemode.Players.First(player => player.Index > 0 && race.Gamemode.RoleOf(player.Index) == 0);
+        Assert.AreEqual(5, race.Gamemode.StateOf(zombie.Index)!.HeldSeconds);
+        var zombieStart = race.Car(zombie.Index).Position;
+        var survivorStart = race.Car(survivor.Index).Position;
+        race.Seconds(3);
+        Assert.IsTrue((race.Car(zombie.Index).Position - zombieStart).Magnitude < 5, "held in place");
+        Assert.IsGreaterThan(500, (race.Car(survivor.Index).Position - survivorStart).Magnitude, "survivors get away");
+        race.Seconds(3);
+        Assert.AreEqual(0, race.Gamemode.StateOf(zombie.Index)!.HeldSeconds);
+        Assert.IsFalse(race.Car(zombie.Index).CarPhysics.Halted, "let go");
+        // The test roster's first slot has no driver, so only a bot zombie drives off.
+        if (zombie.Index > 0)
+            Assert.IsGreaterThan(500, (race.Car(zombie.Index).Position - zombieStart).Magnitude, "and drives off");
+    }
+
+    [TestMethod]
+    public void Zombie_BotsOnlyTheZombiesHunt()
+    {
+        using var race = new Race(DefaultGamemodes.Zombie, "nfm1/1_introductory", 3);
+        var zombie = race.Gamemode.Players.Single(player => race.Gamemode.RoleOf(player.Index) == 1);
+        var survivor = race.Gamemode.Players.First(player => race.Gamemode.RoleOf(player.Index) == 0);
+        Assert.AreEqual(BotObjective.Attack, race.Gamemode.BotObjectiveFor(zombie));
+        Assert.AreEqual(BotObjective.Flee, race.Gamemode.BotObjectiveFor(survivor));
+        Assert.IsTrue(race.Gamemode.BotMayAttack(zombie, survivor));
+        Assert.IsFalse(race.Gamemode.BotMayAttack(survivor, zombie));
+        Assert.IsFalse(race.Gamemode.BotMayAttack(survivor, race.Gamemode.Players.First(p => p != survivor && p != zombie)));
+    }
+
+    [TestMethod]
+    public void Juggernaut_BotsChaseTheJuggernautWhichFleesAndRams()
+    {
+        using var race = new Race(DefaultGamemodes.Juggernaut, "nfm1/1_introductory", 3);
+        var focus = race.Gamemode.State!.Focus;
+        Assert.AreEqual(BotObjective.Flee, race.Gamemode.BotObjectiveFor(race.Gamemode.Players[focus]));
+        Assert.IsTrue(
+            race.Gamemode.Players.All(
+                player => player.Index == focus || race.Gamemode.BotObjectiveFor(player) == BotObjective.Attack
+            )
+        );
+        race.Seconds(20);
+        Assert.IsTrue(
+            Enumerable.Range(0, 3).Any(slot => race.Car(slot).CarPhysics.DamagePoints > 0),
+            "the juggernaut rams the cars chasing it"
+        );
     }
 
     [TestMethod]

@@ -16,5 +16,11 @@ public enum BotObjective
     Attack,
 
     /// <summary>Drive the course and stunt off every jump, whatever the power meter says.</summary>
-    Stunt
+    Stunt,
+
+    /// <summary>
+    /// Stay away from whoever <c>BotMayAttack</c> lets hunt this bot and keep the power up. Rams at speed when the
+    /// bot may attack somebody itself.
+    /// </summary>
+    Flee
 }

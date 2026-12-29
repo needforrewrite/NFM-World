@@ -122,6 +122,8 @@ internal sealed class Digital7Hud(IHudData race) : GadgetHud(race)
                 break;
             var y = 58 + 30 * row;
             RoundedRect(Snap(0, 0, 0, 100), 684, y, 111, 25, 8);
+            if (racer.Team is { } team)
+                Rect((Color)team.Color, 678, y, 6, 25);
             if (racer.LockSlot is > 0 and <= 10)
                 Rect(Snap(0, 0, 0, 150), 684, y, 36, 25);
             Text($"{row + 1}", 690, y + 22, 28, accent, FontFamily.Digital7, false);

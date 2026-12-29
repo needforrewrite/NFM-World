@@ -149,11 +149,16 @@ public class JuggernautGamemode(
     Dictionary<string, object>? config = null
 ) : MatchGamemode(parameters, context, gamemodeId, config)
 {
+    private static readonly HudTeam Juggernaut = new("Juggernaut", JuggernautRules.Gold);
+
     public override bool ShowsClock => true;
+
+    public override HudTeam? TeamFor(ClientSidePlayer player) => State?.Focus == player.Index ? Juggernaut : null;
 
     public override Color3? HighlightFor(int slot) => State?.Focus == slot ? JuggernautRules.Gold : null;
 
-    public override BotObjective BotObjectiveFor(ClientSidePlayer player) => BotObjective.Attack;
+    public override BotObjective BotObjectiveFor(ClientSidePlayer player)
+        => State?.Focus == player.Index ? BotObjective.Flee : BotObjective.Attack;
 
     public override bool BotMayAttack(ClientSidePlayer player, ClientSidePlayer target)
         => State?.Focus == player.Index || State?.Focus == target.Index;
@@ -161,7 +166,7 @@ public class JuggernautGamemode(
     public override IEnumerable<GamemodeHudWidget> BuildWidgets() => new[]
     {
         Readout("JUGGERNAUT", () => State is not { Focus: >= 0 } state ? "-"
-            : state.Focus == ClientPlayer?.Index ? "YOU!" : NameOf(state.Focus)),
+            : state.Focus == ClientPlayer?.Index ? "YOU!" : NameOf(state.Focus), () => JuggernautRules.Gold),
         Readout("YOUR REIGN", () => Clock(Own?.Score ?? 0))
     };
 }

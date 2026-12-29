@@ -16,7 +16,7 @@ public sealed partial class ClassicAi
     private bool? _racingOnly;
     private BotObjective _objective;
 
-    private bool RacingOnly => _objective is BotObjective.Race or BotObjective.Stunt
+    private bool RacingOnly => _objective is BotObjective.Race or BotObjective.Stunt or BotObjective.Flee
                                || (_racingOnly ??= GamemodeId == "nfmm/pvp"
                                    && !RaceConstraint.From(GamemodeConfig).Wasting);
 

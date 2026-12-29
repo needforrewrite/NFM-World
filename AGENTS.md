@@ -458,11 +458,22 @@ Knockout, Bomb, Stunts, Gauntlet, Escort, Sumo, TeamSumo, Zombie, Random and Jug
   `[assembly: GamemodeCarRole]` tells the menus (`GamemodeAbout`), read from metadata like `GamemodeInfo`.
 - **Team colours** — `ClientSidePlayerInfo.Dressed` paints a car in its team or role colour and drops finishes, skin and
   outline gradient. `BaseClientGamemode` does this for every mode with teams.
+- **Teams in the HUD** — `BaseClientGamemode.TeamFor` gives a player's `HudTeam` (name, colour, word for one member). It
+  defaults to the lobby team; modes with their own sides (Zombie, Gauntlet, Juggernaut) override it. Name tags, radars and
+  the standings of every skin show it, so a new skin has to draw `HudRacer.Team`. `OwnReadout` and `CountReadout` are the
+  coloured readouts.
 - **Arenas** — `Gamemode(Arena = "arenas/…")` locks a mode to a shipped stage. The lobby server enforces it and stage
   pickers do not list `data/stages/arenas`. Sumo's tiles are pieces with `maxmag(2147483647)`, which cars cannot break;
   `BackendStage.CollapseArena(radius)` breaks those further out.
-- **Bots** — `BotObjectiveFor` (race, attack, stunt) and `BotMayAttack` steer the Classic AI. `Default` leaves it as it was.
-  With an objective it also brakes before driving into the sea (`ClassicAi.Edges.cs`).
+- **Bots** — `BotObjectiveFor` (race, attack, stunt, flee) and `BotMayAttack` steer the Classic AI. `Default` leaves it
+  as it was. With an objective it also brakes before driving into the sea (`ClassicAi.Edges.cs`). `Flee` (Zombie's
+  survivors, the Juggernaut) drives the course, since that keeps speed and power up, dodges a car that will pass within
+  `DodgeWidth` in the next `DodgeTicks`, and rams at speed when `MayAttack` allows it (`ClassicAi.Flee.cs`). `IsHuntedBy`
+  is `BotMayAttack` the other way round. Leaving the course for open ground or a power ramp was measured worse than
+  staying on it. In Zombie only zombies hunt: `BotMayAttack` requires a zombie attacker and a survivor target.
+- **Head start** — `MatchRacerState.HeldSeconds` holds a car in place (`CarPhysics.Halted`, speed dropped each tick)
+  until the server lets it go. Zombie's `headstart` option (default 5 s) holds the initial zombie so survivors leave
+  the grid first; the HUD shows the countdown.
 - `MatchGamemodeTests` plays the rules by reporting events; `MatchGamemodeRunTests` drives real cars and bots through both
   sides in the sandbox. Harness: `local-race.json` (`"gamemode"` picks the mode) and `gamemode-about.json`.
 
