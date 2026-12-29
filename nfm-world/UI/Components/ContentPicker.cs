@@ -99,7 +99,7 @@ internal sealed class ContentPicker
                     ),
                     text: () => _query.Value,
                     onchange: text => _query.Value = text,
-                    placeholder: () => _archive.Value ? "Search, then Enter" : "Filter",
+                    placeholder: () => _archive.Value ? "Search or paste an archive ID, then Enter" : "Filter",
                     onsubmit: _ =>
                     {
                         if (_archive.Value)
@@ -234,7 +234,17 @@ internal sealed class ContentPicker
         try
         {
             using var client = new ArchiveContentClient(ArchiveEndpoint.Url);
-            var page = await client.SearchAsync(_query.Value, AssetKinds.Name((byte)kind), 100, null, CancellationToken.None);
+            var kindName = AssetKinds.Name((byte)kind);
+            IReadOnlyList<RemoteAsset> assets;
+
+            // Unlisted uploads are in no search result; their ID is the only way to pick them.
+            if (ContentHashes.TryResolve(_query.Value, out var hash))
+                assets = await client.MetadataAsync(hash, CancellationToken.None) is { } asset && asset.Type == kindName
+                    ? [asset]
+                    : [];
+            else
+                assets = (await client.SearchAsync(_query.Value, kindName, 100, null, CancellationToken.None)).Items;
+
             await LoadingWork.NextFrame;
 
             if (generation != _generation)
@@ -242,14 +252,14 @@ internal sealed class ContentPicker
 
             _choices.Value =
             [
-                .. page.Items.Select(asset => new Choice(
+                .. assets.Select(asset => new Choice(
                         RadpackReader.ArchivePrefix + asset.ContentHash,
                         asset.Name,
                         asset.AuthorByline ?? ""
                     )
                 )
             ];
-            _status.Value = page.Items.Count == 0 ? "Nothing matched." : "";
+            _status.Value = assets.Count == 0 ? "Nothing matched." : "";
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException)
         {

@@ -61,7 +61,7 @@ else
                 {
                     <tr>
                         <td>
-                            @if (asset.IsListed)
+                            @if (asset.IsServable)
                             {
                                 <a href="/asset/@asset.Id">@asset.Name</a>
                             }
@@ -87,7 +87,7 @@ else
                             }
                             else if (!asset.IsPublic)
                             {
-                                <span class="muted">Hidden</span>
+                                <span class="muted">Unlisted</span>
                             }
                             else
                             {

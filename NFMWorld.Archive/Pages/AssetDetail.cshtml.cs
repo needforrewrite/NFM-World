@@ -77,11 +77,13 @@ public sealed class AssetDetailModel(
     {
         await ResolveAccountAsync();
 
-        Asset = await Db.Assets.Listed()
+        Asset = await Db.Assets.Servable()
             .Include(a => a.Owner)
             .FirstOrDefaultAsync(a => a.Id == id);
 
-        if (Asset is null)
+        // Ids are guessable and the page shows the hash, so an unlisted upload's page is not public.
+        if (Asset is null
+            || !Asset.IsListed && (Account is null || Asset.OwnerId != Account.Id && !Account.IsModerator))
             return NotFound();
 
         SaveCount = await Db.SavedAssets.CountAsync(entry => entry.AssetId == id, HttpContext.RequestAborted);
@@ -89,7 +91,7 @@ public sealed class AssetDetailModel(
         CanDownload = Account is not null && (Asset.OwnerId == Account.Id || Account.IsModerator);
         if (Account?.IsModerator == true && Asset.ReviewStatus == AssetReviewStatus.Verified)
             VerifiedBy = await ResolveVerifiedByAsync(Asset, HttpContext.RequestAborted);
-        SupportsSaving = CanBeSaved(Asset);
+        SupportsSaving = Asset.IsListed && CanBeSaved(Asset);
         IsSaved = SupportsSaving
                   && Account is not null
                   && await Db.SavedAssets.AnyAsync(
@@ -100,7 +102,7 @@ public sealed class AssetDetailModel(
         if (Asset.Type == AssetType.Stage)
             Stage = await soundtracks.GetDetailsAsync(Asset, HttpContext.RequestAborted);
 
-        ShareThumbnailPath = thumbnails.Url(Asset);
+        ShareThumbnailPath = Asset.IsListed ? thumbnails.Url(Asset) : null;
         ShareDescription = DescribeForSharing(Asset);
         ViewData["Title"] = Asset.Name;
         ViewData["Preview"] = Preview;
@@ -127,7 +129,8 @@ public sealed class AssetDetailModel(
 
         Lists = lists.Select(list => (list.PublicId, list.Name)).ToArray();
 
-        ArchiveCommentsEnabled = await ArchiveSettings.ReadCommentsEnabledAsync(Db, HttpContext.RequestAborted);
+        ArchiveCommentsEnabled = Asset.IsListed
+                                 && await ArchiveSettings.ReadCommentsEnabledAsync(Db, HttpContext.RequestAborted);
         var now = DateTimeOffset.UtcNow;
         CanManageComments = ArchiveCommentsEnabled && Account is not null && (Asset.OwnerId == Account.Id || Account.IsModerator);
         CanComment = ArchiveCommentsEnabled

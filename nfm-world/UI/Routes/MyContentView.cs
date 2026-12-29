@@ -105,7 +105,7 @@ public static class MyContentView
                 Sx.Text(
                     style: () => SignUi.Hint,
                     layout: () => Sx.Styles(flexShrink: 0),
-                    text: () => "↑ ↓ navigate · Enter edit · H hide/show · Delete remove · Esc back"
+                    text: () => "↑ ↓ navigate · Enter edit · H unlist/list · Delete remove · Esc back"
                 )
             ]
         );
@@ -262,7 +262,7 @@ public static class MyContentView
     private static string StateLabel(OwnedAsset item)
         => item.IsTakedown ? "Removed by moderation"
             : item.ReviewStatus is "Pending" or "Rejected" ? item.ReviewLabel!
-            : !item.IsPublic ? "Hidden"
+            : !item.IsPublic ? "Unlisted"
             : item.ReviewLabel ?? "Listed";
 
     private static Node Selection(Actions actions)
@@ -317,7 +317,7 @@ public static class MyContentView
                             Sx.Show(
                                 when: () => UiState.MyContent.Selected is { IsTakedown: false },
                                 then: () => ActionButton(
-                                    () => UiState.MyContent.Selected is { IsPublic: true } ? "HIDE" : "RE-LIST",
+                                    () => UiState.MyContent.Selected is { IsPublic: true } ? "UNLIST" : "RE-LIST",
                                     () =>
                                     {
                                         if (UiState.MyContent.Selected is { } item)
@@ -433,7 +433,7 @@ public static class MyContentView
                                 Sx.Text(
                                     style: () => Sx.TextStyles(fontSize: 12, foregroundColor: TextBlue),
                                     layout: () => Sx.Styles(flexShrink: 1),
-                                    text: () => "Listed publicly"
+                                    text: () => "Listed publicly (unlisted uploads still download by ID)"
                                 )
                             ]
                         )

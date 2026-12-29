@@ -377,7 +377,8 @@ the affected function against upstream before debugging the tree. Two that were 
 `data/campaigns/user/*.txt` and Archive ones are `RadpackCampaign` packages holding the same text. A file with `id(guid)`
 is custom: it may be an incomplete draft, its progress is keyed `custom:<guid>` and it earns no rewards.
 `CampaignValidator` decides what is playable; `References` lists what is not shipped, and a published campaign may only
-reference listed `archive/<sha256>` assets (checked by the Archive against the validator's output).
+reference downloadable `archive/<sha256>` assets, which may be unlisted (checked by the Archive against the validator's
+output). `ContentPicker` accepts a pasted ID, because unlisted assets are in no search.
 
 - `CampaignDefinition.Serialize` is the only writer. A new directive needs the parser, the writer and the editor.
 - `name`, `description` and `stagename` take the raw text between the outer parentheses; ids cannot contain commas.
@@ -1560,7 +1561,8 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
 - **Asset pages.** `Pages/AssetDetail.cshtml` is the human-readable page for one upload at `/asset/{id}`
   (name, kind, description, creator, upload date, size, downloads, SHA-256, action button, and the creator's other
   public uploads). `/browse` and the account page link there; `/assets/{hash}` stays the download endpoint the game
-  fetches, so the page renders only rows that endpoint would serve (`IsPublic && !IsTakedown`, otherwise 404). No
+  fetches, so the page renders only rows that endpoint would serve. An unlisted row's page is for its owner and staff
+  only (404 for anyone else), because ids are guessable and the page shows the hash. No
   schema change: it reads the existing `Assets` row. The **Download** button is only for the uploader and staff;
   everyone gets the same **Save/Unsave** toggle the game client has, writing `SavedAssets` through the page's
   `Save` handler (signed-out visitors are sent to sign in), so the uploader and staff see both actions.
@@ -2303,7 +2305,10 @@ Added with the archive/content work; read this before touching content loading, 
   browser's unsandboxed path is only for shipped DLLs.
 - **Archive API** — `/assets/search` is keyset paged (`after`, stable id order, `nextCursor`); types
   are validated and kind names come from `AssetKinds`. `/assets/meta/{hash}` feeds eligibility.
-  Visibility is one rule: `IsPublic && !IsTakedown`; eligibility additionally requires
+  Visibility is two rules (`AssetCatalog`): `Servable()` (reviewed, not taken down) is what anyone can
+  fetch by hash (`/assets/{hash}`, its metadata, race leases, campaign references), and `Listed()` adds
+  `IsPublic` for everything that enumerates or ranks. Never use `Servable()` where a response reveals a
+  hash the caller did not send. Eligibility additionally requires
   `IsValidated`. Legacy `.rad` uploads are validated out of process (`validator rad`), cannot claim
   Stage, and old rows are not trusted for multiplayer.
 - **Asset hashtags** — descriptions retain their text; Unicode `#tags` are extracted on save and

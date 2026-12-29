@@ -96,13 +96,14 @@ public static class AssetEndpoints
                     return Results.BadRequest();
 
                 var requested = hashes.Select(ContentHashes.Normalize).ToHashSet(StringComparer.Ordinal);
-                var listed = db.Assets.Listed();
+                var servable = db.Assets.Servable();
                 var replacements = await db.AssetRevisions
                     .Where(revision => requested.Contains(revision.ContentHash)
-                                       && !listed.Any(asset => asset.ContentHash == revision.ContentHash)
+                                       && !servable.Any(asset => asset.ContentHash == revision.ContentHash)
                     )
                     .Join(
-                        listed.Where(asset => asset.Type == AssetType.Car || asset.Type == AssetType.Stage),
+                        // Listed only: an old public hash must not reveal an unlisted upload's new one.
+                        db.Assets.Listed().Where(asset => asset.Type == AssetType.Car || asset.Type == AssetType.Stage),
                         revision => revision.AssetId,
                         asset => asset.Id,
                         (revision, asset) => new { Previous = revision.ContentHash, Latest = asset.ContentHash }
@@ -408,7 +409,7 @@ public static class AssetEndpoints
                 if (!IsHash(hash))
                     return Results.BadRequest(new { error = "Not a content hash." });
 
-                var asset = await db.Assets.Listed().Include(a => a.Owner)
+                var asset = await db.Assets.Servable().Include(a => a.Owner)
                     .FirstOrDefaultAsync(a => a.ContentHash == hash, ct);
 
                 if (asset is not null)
@@ -651,7 +652,7 @@ public static class AssetEndpoints
                 // A published, content-locked asset keeps serving its current bytes. The
                 // replacement waits in a pending version and replaces the row only when staff
                 // verify it.
-                if (asset.IsContentLocked && asset.IsListed)
+                if (asset.IsContentLocked && asset.IsServable)
                 {
                     // Metadata rides with the staged version in the helper's single save; a
                     // refusal there saves neither, so the live row is untouched.
@@ -774,7 +775,7 @@ public static class AssetEndpoints
                 if (!IsHash(hash))
                     return Results.BadRequest();
 
-                var asset = await db.Assets.Listed()
+                var asset = await db.Assets.Servable()
                     .FirstOrDefaultAsync(a => a.ContentHash == hash && a.Type == AssetType.Stage, ct);
 
                 if (asset is null || await soundtracks.PreviewAsync(asset, ct) is not { } preview)
@@ -845,7 +846,8 @@ public static class AssetEndpoints
                 : Results.NotFound()
         );
 
-        // Fetched by hash so a client can verify what it got and cache immutably.
+        // Fetched by hash so a client can verify what it got and cache immutably. Unlisted uploads
+        // are served too: knowing the hash is what grants access to them.
         assets.MapGet(
             "/{hash}",
             async (
@@ -855,7 +857,7 @@ public static class AssetEndpoints
                 if (!IsHash(hash))
                     return Results.BadRequest();
 
-                var asset = await db.Assets.Listed().FirstOrDefaultAsync(a => a.ContentHash == hash, ct);
+                var asset = await db.Assets.Servable().FirstOrDefaultAsync(a => a.ContentHash == hash, ct);
                 var stock = asset is null
                     ? await db.StockAssets.AsNoTracking().FirstOrDefaultAsync(a =>
                         a.ContentHash == hash && a.IsListed && a.Type != AssetType.Stage, ct)
@@ -907,7 +909,6 @@ public static class AssetEndpoints
         );
     }
 
-    /// <summary>The one visibility rule every read surface applies.</summary>
     private static IResult UploadTooLarge(int maxBytes) => Results.Json(
         new { error = AssetUpload.SizeLimitMessage(maxBytes), maxUploadBytes = maxBytes },
         statusCode: StatusCodes.Status413PayloadTooLarge

@@ -205,7 +205,7 @@ using (var scope = app.Services.CreateScope())
 
     if (edge.IsConfigured)
     {
-        var uploads = db.Assets.Listed();
+        var uploads = db.Assets.Servable();
         var stockStageHashes = await db.StockAssets.Where(stage => stage.Type == AssetType.Stage
                                                                    && !uploads.Any(
                                                                        upload => upload.ContentHash == stage.ContentHash

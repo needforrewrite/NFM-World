@@ -18,6 +18,7 @@ public sealed class AssetsModel(ArchiveDbContext db, FileStorage storage) : Arch
     [BindProperty(SupportsGet = true)] public AssetType? Type { get; set; }
     [BindProperty(SupportsGet = true)] public AssetReviewStatus? Status { get; set; }
     [BindProperty(SupportsGet = true)] public bool? Takedown { get; set; }
+    [BindProperty(SupportsGet = true)] public bool? Listed { get; set; }
 
     [BindProperty(Name = "pending", SupportsGet = true)]
     public bool PendingOnly { get; set; }
@@ -74,6 +75,8 @@ public sealed class AssetsModel(ArchiveDbContext db, FileStorage storage) : Arch
             q = q.Where(a => a.ReviewStatus == status);
         if (Takedown is { } takedown)
             q = q.Where(a => a.IsTakedown == takedown);
+        if (Listed is { } listed)
+            q = q.Where(a => a.IsPublic == listed);
         if (After is { } cursor)
             q = q.Where(a => a.Id < cursor);
 
@@ -106,6 +109,8 @@ public sealed class AssetsModel(ArchiveDbContext db, FileStorage storage) : Arch
 
         if (Takedown is { } takedown)
             route["takedown"] = takedown ? "true" : "false";
+        if (Listed is { } listed)
+            route["listed"] = listed ? "true" : "false";
         if (id is { } assetId)
             route["id"] = assetId.ToString(CultureInfo.InvariantCulture);
 

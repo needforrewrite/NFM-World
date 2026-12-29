@@ -31,7 +31,10 @@
 
 @if (!asset.IsPublic)
 {
-    <p class="muted">This upload is hidden: it is not listed, searched or downloadable until you publish it again.</p>
+    <p class="muted">
+        This upload is unlisted: it cannot be browsed or searched, but once verified anyone with its ID
+        (<code class="asset-hash">archive/@asset.ContentHash</code>) can download it. Delete it to stop that.
+    </p>
 }
 
 @if (Model.CanEditStats && Model.StatsVersion is not null)
@@ -157,7 +160,7 @@
 
     @if (Model.IsOwner)
     {
-        @if (asset.IsContentLocked && asset.IsListed)
+        @if (asset.IsContentLocked && asset.IsServable)
         {
             <p class="muted">
                 This upload is content-locked: a replacement is held for verification while the

@@ -93,8 +93,8 @@ internal static class RaceAssetEndpoints
                 ? Results.NoContent()
                 : Results.Conflict();
 
-        var uploads = await db.Assets.Listed().Where(asset => hashes.Contains(asset.ContentHash)
-                                                              && (asset.Type == AssetType.Car || asset.Type == AssetType.Stage)
+        var uploads = await db.Assets.Servable().Where(asset => hashes.Contains(asset.ContentHash)
+                                                                && (asset.Type == AssetType.Car || asset.Type == AssetType.Stage)
         ).ToListAsync(ct);
         var stock = await db.StockAssets.Where(asset => hashes.Contains(asset.ContentHash)
                                                         && asset.IsListed
@@ -135,7 +135,6 @@ internal static class RaceAssetEndpoints
                                                && row.ExpiresAtUnixMs > now
                                                && (db.Assets.Any(
                                                    asset => asset.Id == row.AssetId
-                                                            && asset.IsPublic
                                                             && !asset.IsTakedown
                                                             && asset.ReviewStatus != AssetReviewStatus.Rejected
                                                )

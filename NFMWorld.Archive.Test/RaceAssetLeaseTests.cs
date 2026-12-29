@@ -116,12 +116,25 @@ public class RaceAssetLeaseTests
         await db.SaveChangesAsync();
 
         Assert.AreEqual(HttpStatusCode.NoContent, await Lease(firstRace, [original.Hash]));
+        // An unlisted car can be raced by its hash.
+        asset.IsPublic = false;
+        await db.SaveChangesAsync();
         Assert.AreEqual(HttpStatusCode.NoContent, await Lease(secondRace, [original.Hash]));
+        asset.IsPublic = true;
+        await db.SaveChangesAsync();
         asset.ContentHash = replacement.Hash;
         asset.StoragePath = replacement.RelativePath;
         asset.SizeBytes = replacement.Size;
         await db.SaveChangesAsync();
         await storage.DeleteIfUnreferencedAsync(original.RelativePath, db, default);
+
+        asset.IsPublic = false;
+        await db.SaveChangesAsync();
+        using (var unlisted = await http.PostAsJsonAsync("/assets/replacements", new[] { original.Hash }))
+            Assert.AreEqual("{}", await unlisted.Content.ReadAsStringAsync(), "the new hash is not public");
+        Assert.AreEqual(HttpStatusCode.OK, (await http.GetAsync($"/assets/{original.Hash}")).StatusCode);
+        asset.IsPublic = true;
+        await db.SaveChangesAsync();
 
         using var updates = await http.PostAsJsonAsync("/assets/replacements", new[] { original.Hash, replacement.Hash });
         Assert.AreEqual(HttpStatusCode.OK, updates.StatusCode);

@@ -413,7 +413,7 @@ public class WebPageTests
         StringAssert.Contains(removed, "<dd>0 players</dd>");
     }
 
-    /// <summary>A page is only rendered for a row the download endpoint would also serve.</summary>
+    /// <summary>A visitor only gets a page for a listed row.</summary>
     [TestMethod]
     public async Task AssetPage_IsNotFoundForAHiddenOrMissingRow()
     {
@@ -756,14 +756,27 @@ public class WebPageTests
         Assert.AreEqual(HttpStatusCode.NotFound, (await stranger.GetAsync($"/asset/{id}/edit")).StatusCode);
     }
 
-    /// <summary>Hiding an upload removes it from every public surface but keeps it editable.</summary>
+    /// <summary>An unlisted upload keeps its page for the owner and staff, and for nobody else.</summary>
     [TestMethod]
-    public async Task EditPage_CanHideAnUploadAndStillReachIt()
+    public async Task EditPage_CanUnlistAnUploadAndStillReachIt()
     {
         using var factory = new ArchiveAppFactory();
         using var client = Browser(factory);
+        using var stranger = Browser(factory);
+        using var moderator = Browser(factory);
         await SignUpAsync(client, "artist");
+        await SignUpAsync(stranger, "intruder");
+        await SignUpAsync(moderator, "reviewer");
         var id = await SeedOwnedAsync(factory, "artist", "visible");
+        string hash;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            db.Users.Single(user => user.UsernameNormalized == "reviewer").Role = UserRole.Moderator;
+            await db.SaveChangesAsync();
+            hash = db.Assets.Single(asset => asset.Id == id).ContentHash;
+        }
 
         var token = ExtractAntiforgery(await client.GetStringAsync($"/asset/{id}/edit"));
         await client.PostAsync(
@@ -778,11 +791,23 @@ public class WebPageTests
             )
         );
 
-        Assert.AreEqual(HttpStatusCode.NotFound, (await client.GetAsync($"/asset/{id}")).StatusCode);
+        Assert.AreEqual(HttpStatusCode.NotFound, (await stranger.GetAsync($"/asset/{id}")).StatusCode);
         Assert.AreEqual(HttpStatusCode.OK, (await client.GetAsync($"/asset/{id}/edit")).StatusCode);
 
+        foreach (var viewer in new[] { client, moderator })
+        {
+            var page = await viewer.GetStringAsync($"/asset/{id}");
+            StringAssert.Contains(page, $"archive/{hash}");
+            StringAssert.Contains(page, "Download Stage");
+            Assert.IsFalse(page.Contains("Save Stage"));
+            Assert.IsFalse(page.Contains("Report this upload"));
+        }
+
+        StringAssert.Contains(await moderator.GetStringAsync("/moderation/assets?listed=false"), $"/asset/{id}/edit");
+        Assert.IsFalse((await moderator.GetStringAsync("/moderation/assets?listed=true")).Contains($"/asset/{id}/edit"));
+
         var account = await client.GetStringAsync("/");
-        StringAssert.Contains(account, "Hidden");
+        StringAssert.Contains(account, "Unlisted");
     }
 
     [TestMethod]

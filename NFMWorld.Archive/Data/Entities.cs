@@ -240,7 +240,10 @@ public sealed class Asset
 
     public long SizeBytes { get; set; }
 
-    /// <summary>Whether the owner wants the asset listed publicly.</summary>
+    /// <summary>
+    /// Whether the owner wants the asset listed publicly. An unlisted asset is on no public page,
+    /// but still downloads for anyone who has its hash.
+    /// </summary>
     public bool IsPublic { get; set; }
 
     /// <summary>
@@ -253,10 +256,10 @@ public sealed class Asset
     public AssetReviewStatus ReviewStatus { get; set; } = AssetReviewStatus.Pending;
 
     [NotMapped]
-    public bool IsListed => IsPublic
-                            && !IsTakedown
-                            && ReviewStatus is AssetReviewStatus.Verified or AssetReviewStatus
-        .Legacy;
+    public bool IsServable => !IsTakedown
+                              && ReviewStatus is AssetReviewStatus.Verified or AssetReviewStatus.Legacy;
+
+    [NotMapped] public bool IsListed => IsPublic && IsServable;
 
     /// <summary>Set by moderation; a taken-down asset is never served.</summary>
     public bool IsTakedown { get; set; }
@@ -431,11 +434,15 @@ public enum AssetReviewStatus
 
 public static class AssetCatalog
 {
-    public static IQueryable<Asset> Listed(this IQueryable<Asset> assets) => assets.Where(asset =>
-        asset.IsPublic
-        && !asset.IsTakedown
+    /// <summary>What can be fetched by hash: reviewed and not taken down, listed or not.</summary>
+    public static IQueryable<Asset> Servable(this IQueryable<Asset> assets) => assets.Where(asset =>
+        !asset.IsTakedown
         && (asset.ReviewStatus == AssetReviewStatus.Verified || asset.ReviewStatus == AssetReviewStatus.Legacy)
     );
+
+    /// <summary>What browsing, searching and ranking show.</summary>
+    public static IQueryable<Asset> Listed(this IQueryable<Asset> assets)
+        => assets.Servable().Where(asset => asset.IsPublic);
 
     public static string ReviewLabel(this AssetReviewStatus status) => status switch
     {

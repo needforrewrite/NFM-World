@@ -106,5 +106,14 @@ public class CampaignAssetTests
         Assert.AreEqual(1, await CountOf(client, "Ai"));
         Assert.AreEqual(1, await CountOf(client, "Gamemode"));
         Assert.AreEqual(1, await CountOf(client, "Campaign"));
+
+        using (var scope = factory.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<ArchiveDbContext>().Assets
+                .Where(asset => asset.Type == AssetType.Ai)
+                .ExecuteUpdateAsync(set => set.SetProperty(asset => asset.IsPublic, false));
+
+        var secret = await Upload(client, Campaign("nfmm/formula7", "archive/" + ContentHashes.Of(ai)), "secret", "Campaign");
+        Assert.IsTrue(secret.IsSuccessStatusCode, await secret.Content.ReadAsStringAsync());
+        Assert.AreEqual(0, await CountOf(client, "Ai"));
     }
 }
