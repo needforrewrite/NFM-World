@@ -51,4 +51,14 @@ public static class DefaultGamemodes
     public const string Deathmatch = "nfmm/deathmatch";
     public const string TimeTrial = "nfmm/timetrial";
     public const string Rocket = "nfmm/rocket";
+    public const string Knockout = "nfmm/knockout";
+    public const string Bomb = "nfmm/bomb";
+    public const string Stunts = "nfmm/stunts";
+    public const string Gauntlet = "nfmm/gauntlet";
+    public const string Escort = "nfmm/escort";
+    public const string Sumo = "nfmm/sumo";
+    public const string TeamSumo = "nfmm/teamsumo";
+    public const string Zombie = "nfmm/zombie";
+    public const string RandomRaces = "nfmm/random";
+    public const string Juggernaut = "nfmm/juggernaut";
 }

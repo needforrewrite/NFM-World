@@ -137,13 +137,16 @@ public partial class BackendCar : BackendGameObject
     {
         Player = player;
         Cosmetics = CarCosmetics.Normalize(player.Cosmetics);
+        // A car that declares no paint slots can still show its team.
+        if (player.Livery is { } livery && !Rad.Polys.Any(poly => poly.ColNum is not null))
+            Cosmetics.OutlineColor = livery;
     }
 
     [PluginVisible]
     public BackendCar(Rad3d rad, int im, fix64 x, fix64 z, bool isClientPlayer)
     {
         Rad = rad;
-        Stats = CarStats.ValidateStats(rad.Stats, "hogan rewish");
+        Stats = _ownStats = CarStats.ValidateStats(rad.Stats, "hogan rewish");
 
         MaxRadius = rad.MaxRadius;
         var min = new Vector3(float.MaxValue);
@@ -262,11 +265,68 @@ public partial class BackendCar : BackendGameObject
     }
 
     [PluginVisible]
-    public void Collide(BackendCar otherCar, BackendStage stage)
+    public void Collide(BackendCar otherCar, BackendStage stage) => CollideWith(otherCar, stage);
+
+    internal bool CollideWith(BackendCar otherCar, BackendStage stage)
     {
         var transaction = SentrySdk.StartTransaction("BackendCar.Collide", "car-collide");
-        CarPhysics.Collide(this, otherCar.CarPhysics, otherCar, stage);
+        var contact = CarPhysics.CollideBoth(this, otherCar, stage);
         transaction.Finish();
+
+        return contact;
+    }
+
+    private readonly CarStats _ownStats;
+
+    /// <summary>What the gamemode changed about this car.</summary>
+    [PluginVisible]
+    public CarModifiers Modifiers { get; private set; } = CarModifiers.None;
+
+    /// <summary>Replaces the car's modifiers, keeping the share of damage it has taken.</summary>
+    [PluginVisible]
+    public void SetModifiers(CarModifiers? modifiers)
+    {
+        modifiers ??= CarModifiers.None;
+
+        if (modifiers == Modifiers)
+            return;
+        Modifiers = modifiers;
+        Stats = modifiers.Apply(_ownStats);
+        CarPhysics.SetModifiers(modifiers, Stats);
+    }
+
+    /// <summary>
+    /// Continues the race of the car this one replaces, at the same place, speed and progress.
+    /// </summary>
+    /// <param name="previous">The car being replaced.</param>
+    /// <param name="repaired">Start undamaged and at full power, even if the old car was wasted.</param>
+    [PluginVisible]
+    public void TakeOver(BackendCar previous, bool repaired)
+    {
+        // Stand on the same ground; the two cars' wheels reach differently far down.
+        Position = new f64Vector3(
+            previous.Position.X,
+            previous.Position.Y + previous.GroundAt - GroundAt,
+            previous.Position.Z
+        );
+        Rotation = previous.Rotation;
+        CarPhysics.TakeOver(previous.CarPhysics, repaired);
+        CurrentCheckpoint = previous.CurrentCheckpoint;
+        CurrentLap = previous.CurrentLap;
+        TotalCheckpoint = previous.TotalCheckpoint;
+        LastCheckpointNode = previous.LastCheckpointNode;
+        LastCheckpointRotation = previous.LastCheckpointRotation;
+        LastCheckpointPxy = previous.LastCheckpointPxy;
+        LastCheckpointPzy = previous.LastCheckpointPzy;
+        Placement = previous.Placement;
+        Control.Up = previous.Control.Up;
+        Control.Down = previous.Control.Down;
+        Control.Left = previous.Control.Left;
+        Control.Right = previous.Control.Right;
+        Control.Handb = previous.Control.Handb;
+        Control.Arrace = previous.Control.Arrace;
+        Control.ArrowLock = previous.Control.ArrowLock;
+        PlacementRevision++;
     }
 
     [PluginVisible]
@@ -384,6 +444,8 @@ public partial class BackendCar : BackendGameObject
     /// <param name="amount">The amount of damage in hit points</param>
     public void DamageX(int wheelnum, fix64 amount)
     {
+        if (CarPhysics.IsInvulnerable)
+            return;
         DamagedX?.Invoke(Stats, wheelnum, amount);
     }
 
@@ -397,6 +459,8 @@ public partial class BackendCar : BackendGameObject
     /// <param name="squash">Roof squash physics parameter</param>
     public void DamageY(int wheelnum, fix64 amount, bool mtouch, int nbsq, int squash)
     {
+        if (CarPhysics.IsInvulnerable)
+            return;
         DamagedY?.Invoke(Stats, wheelnum, amount, mtouch, nbsq, squash);
     }
 
@@ -407,6 +471,8 @@ public partial class BackendCar : BackendGameObject
     /// <param name="amount">The amount of damage in hit points</param>
     public void DamageZ(int wheelnum, fix64 amount)
     {
+        if (CarPhysics.IsInvulnerable)
+            return;
         DamagedZ?.Invoke(Stats, wheelnum, amount);
     }
 

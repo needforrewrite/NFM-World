@@ -72,6 +72,8 @@ public sealed class RaceReplayViewerPhase : ReplayPlaybackPhase
         for (var i = 0; i < playback.Racers.Count; i++)
         {
             var racer = playback.Racers[i];
+            if (racer.SelectCar(frame))
+                CarsInRace[i] = racer.Car;
             for (ref var next = ref _nextHit[i]; next < racer.Damage.Length && racer.Damage[next].Tick <= frame; next++)
                 RaceReplayPlayback.Hit(racer, racer.Damage[next]);
         }
@@ -88,10 +90,14 @@ public sealed class RaceReplayViewerPhase : ReplayPlaybackPhase
         for (var i = 0; i < playback.Racers.Count; i++)
         {
             var racer = playback.Racers[i];
+            var swapped = racer.SelectCar(frame);
+            if (swapped)
+                CarsInRace[i] = racer.Car;
             var visual = stage.GetCarVisual(racer.Car);
             var hits = CountUntil(racer.Damage, static hit => hit.Tick, frame);
 
-            if (hits != _nextHit[i]
+            if (swapped
+                || hits != _nextHit[i]
                 || (_shown >= 0
                     && (racer.DamageAt(frame) < racer.DamageAt(_shown) || racer.WastedAt(frame) != racer.WastedAt(_shown))))
             {

@@ -1,0 +1,7 @@
+{ "view": "local-race", "scene": true, "gamemode": "nfmm/teamsumo", "width": 1280, "height": 720, "scale": 1, "output": "../../.git/sx-local-race-teamsumo",
+  "steps": [
+    { "action": "wait-state", "path": "RaceState", "value": "InProgress", "capture": "start" },
+    { "action": "wait-state", "path": "_ticks", "min": 200, "capture": "a" },
+    { "action": "wait-state", "path": "_ticks", "min": 420, "capture": "b" },
+    { "action": "wait-state", "path": "_ticks", "min": 800, "capture": "c" }
+  ] }

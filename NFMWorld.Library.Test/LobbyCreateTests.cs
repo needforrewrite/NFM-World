@@ -70,10 +70,16 @@ public class LobbyCreateTests
     }
 
     [TestMethod]
-    public void MultiplayerGamemodes_OfferPvpDeathmatchAndRocket()
+    public void MultiplayerGamemodes_OfferEveryModeButTimeTrial()
     {
         CollectionAssert.AreEqual(
-            new[] { DefaultGamemodes.PvP, DefaultGamemodes.Deathmatch, DefaultGamemodes.Rocket },
+            new[]
+            {
+                DefaultGamemodes.PvP, DefaultGamemodes.Deathmatch, DefaultGamemodes.Rocket, DefaultGamemodes.Knockout,
+                DefaultGamemodes.RandomRaces, DefaultGamemodes.Gauntlet, DefaultGamemodes.Escort, DefaultGamemodes.Juggernaut,
+                DefaultGamemodes.Zombie, DefaultGamemodes.Bomb, DefaultGamemodes.Sumo, DefaultGamemodes.TeamSumo,
+                DefaultGamemodes.Stunts
+            },
             MultiplayerContentPolicy.Gamemodes.ToArray()
         );
     }

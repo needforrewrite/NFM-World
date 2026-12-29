@@ -1333,7 +1333,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport, string ho
             return;
         }
 
-        var stage = Lobby.SelectedStage.Value;
+        // The chosen stage is kept for when the player goes back to a gamemode that uses it.
+        var stage = GamemodeCatalog.Info(Lobby.SelectedGamemode.Value)?.Arena ?? Lobby.SelectedStage.Value;
 
         if (string.IsNullOrEmpty(stage))
         {

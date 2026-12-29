@@ -69,6 +69,38 @@ public class RaceReplayTests
     }
 
     [TestMethod]
+    public void CarsHandedOutDuringTheRace_AreSwappedInPlayback()
+    {
+        var player = Player(0, "2000tornados");
+        var replay = Parked(
+            Stage(),
+            player,
+            tick =>
+            {
+                if (tick is 200 or 300 or 400)
+                    player.Car = Player(0, tick == 300 ? "2000tornados" : "drmonster").Car;
+            }
+        );
+
+        Assert.HasCount(1, replay.Body.Cars[0].OtherModels, "each model is stored once");
+        var playback = new RaceReplayPlayback(replay);
+        var racer = playback.Racers[0];
+
+        string CarAt(int tick)
+        {
+            playback.Apply(tick, null);
+
+            return racer.Car.Rad.FileName;
+        }
+
+        Assert.AreEqual("2000tornados", CarAt(199));
+        Assert.AreEqual("drmonster", CarAt(200));
+        Assert.AreEqual("2000tornados", CarAt(300));
+        Assert.AreEqual("drmonster", CarAt(500));
+        Assert.AreEqual("2000tornados", CarAt(0), "and back when rewinding");
+    }
+
+    [TestMethod]
     public void RecordedRace_PlaysBackWhereEveryCarWas()
     {
         var stage = Stage();

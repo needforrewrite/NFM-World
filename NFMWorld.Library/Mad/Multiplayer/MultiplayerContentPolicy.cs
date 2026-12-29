@@ -18,7 +18,12 @@ public static class MultiplayerContentPolicy
     public const string DefaultCar = "nfmm/radicalone";
 
     public static IReadOnlyList<string> Gamemodes { get; } =
-        [DefaultGamemodes.PvP, DefaultGamemodes.Deathmatch, DefaultGamemodes.Rocket];
+    [
+        DefaultGamemodes.PvP, DefaultGamemodes.Deathmatch, DefaultGamemodes.Rocket, DefaultGamemodes.Knockout,
+        DefaultGamemodes.RandomRaces, DefaultGamemodes.Gauntlet, DefaultGamemodes.Escort, DefaultGamemodes.Juggernaut,
+        DefaultGamemodes.Zombie, DefaultGamemodes.Bomb, DefaultGamemodes.Sumo, DefaultGamemodes.TeamSumo,
+        DefaultGamemodes.Stunts
+    ];
 
     // Only NFMM cars ship locally now; the other collections are published archive content, so a
     // world/elo/football id names nothing a client can load.
@@ -48,16 +53,14 @@ public static class MultiplayerContentPolicy
     {
         var files = typeof(MultiplayerContentPolicy).Assembly
             .GetCustomAttributes<AssemblyMetadataAttribute>()
-            .FirstOrDefault(attribute => attribute.Key == "NfmwTimeTrialStages")?.Value;
+            .Where(attribute => attribute.Key is "NfmwTimeTrialStages" or "NfmwArenaStages")
+            .SelectMany(attribute => (attribute.Value ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries));
 
         var stages = new HashSet<string>(StringComparer.Ordinal);
 
-        if (string.IsNullOrEmpty(files))
-            return stages;
-
         const string prefix = "data/stages/";
 
-        foreach (var entry in files.Split('|', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var entry in files)
         {
             var path = entry.Replace('\\', '/');
 

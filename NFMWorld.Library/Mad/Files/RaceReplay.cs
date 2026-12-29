@@ -69,6 +69,26 @@ public sealed partial class RaceReplayCar
     /// <summary>One delta-encoded column per <see cref="RaceReplayChannel"/>.</summary>
     [TightPackOrder(6)]
     public required byte[][] Channels { get; set; }
+
+    /// <summary>Other cars the gamemode put this player in.</summary>
+    [TightPackOrder(7)]
+    public Rad3d[] OtherModels { get; set; } = [];
+
+    /// <summary>When the car changed, in order.</summary>
+    [TightPackOrder(8)]
+    public RaceReplaySwap[] Swaps { get; set; } = [];
+}
+
+[TightPackable]
+public sealed partial class RaceReplaySwap
+{
+    [TightPackOrder(0)] public required int Tick { get; set; }
+
+    /// <summary>0 for <see cref="RaceReplayCar.Model"/>, then <see cref="RaceReplayCar.OtherModels"/>.</summary>
+    [TightPackOrder(1)]
+    public required int Model { get; set; }
+
+    [TightPackOrder(2)] public CarCosmetics? Cosmetics { get; set; }
 }
 
 public enum RaceReplayDamageKind : byte

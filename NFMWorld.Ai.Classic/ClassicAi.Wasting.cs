@@ -14,13 +14,19 @@ public sealed partial class ClassicAi
 
     private bool? _wasting;
     private bool? _racingOnly;
-    private bool RacingOnly => _racingOnly ??= GamemodeId == "nfmm/pvp" && !RaceConstraint.From(GamemodeConfig).Wasting;
+    private BotObjective _objective;
+
+    private bool RacingOnly => _objective is BotObjective.Race or BotObjective.Stunt
+                               || (_racingOnly ??= GamemodeId == "nfmm/pvp"
+                                   && !RaceConstraint.From(GamemodeConfig).Wasting);
 
     /// <summary>Deathmatch, or PvP explicitly configured as a wasting-only race.</summary>
     private bool WastingMode
     {
         get
         {
+            if (_objective != BotObjective.Default)
+                return _objective == BotObjective.Attack;
             if (_wasting is { } cached)
                 return cached;
 

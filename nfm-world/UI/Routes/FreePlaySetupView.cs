@@ -132,7 +132,7 @@ public static class FreePlaySetupView
                                     fontStyle: FontStyle.Bold,
                                     foregroundColor: Theme.TextPrimary
                                 ),
-                                text: () => state.StageLabel.Value
+                                text: () => GamemodeAbout.ArenaName(state.Gamemode.Value) ?? state.StageLabel.Value
                             ),
                             Row(
                                 "Gamemode",
@@ -156,6 +156,7 @@ public static class FreePlaySetupView
                                     )
                                 )
                             ),
+                            GamemodeAbout.Build(() => state.Gamemode.Value),
                             Row(
                                 "Bots",
                                 Controls.Dropdown(

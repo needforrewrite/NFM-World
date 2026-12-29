@@ -8,6 +8,7 @@ using NFMWorld.UI;
 using NFMWorld.UI.Components;
 using NFMWorld.UI.Routes;
 using NFMWorld.UI.ViewModels;
+using NFMWorldLibrary.Plugins;
 using NFMWorldLibrary.Campaigns;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
@@ -593,7 +594,12 @@ public class MainMenuPhase : BaseStageRenderingPhase
                 throw;
             }
 
-            var race = new RacePhase(request.StageName, factory, players, host, stageSource: picker);
+            // A gamemode with its own arena is not raced on the stage behind the picker.
+            var arena = GamemodeCatalog.Info(request.Gamemode)?.Arena is not null;
+            var race = new RacePhase(request.StageName, factory, players, host, stageSource: arena ? null : picker)
+            {
+                RememberStage = !arena
+            };
             race.Exited += (_, _) => GameSparker.PopGroup(PhaseManager.Groups.Event);
             GameSparker.Phases.ReplaceGroup(race, PhaseManager.Groups.Event);
         };

@@ -56,7 +56,7 @@ public static class BackendGameSparker
         "riseroad", "sroad", "soffroad", "tside", "launchpad", "thenet", "speedramp", "offhill", "slider", "uphill",
         "roll1", "roll2", "roll3", "roll4", "roll5", "roll6", "opile1", "opile2", "aircheckpoint",
         "tree1", "tree2", "tree3", "tree4", "tree5", "tree6", "tree7", "tree8", "cac1", "cac2", "cac3",
-        "8sroad", "8soffroad"
+        "8sroad", "8soffroad", "sumotile"
     ];
 
     private static bool _loaded;

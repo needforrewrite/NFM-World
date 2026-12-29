@@ -42,8 +42,21 @@ public abstract class PluginAi(ClientSidePlayer player, string aiId, BaseClientG
     [PluginVisible]
     public string GamemodeId => gamemode.GamemodeId;
 
+    /// <summary>What the gamemode wants this bot to do. It can change during the race.</summary>
+    [PluginVisible]
+    public BotObjective Objective => gamemode.BotObjectiveFor(Player);
+
+    /// <summary>Whether the gamemode allows this bot to go after that player.</summary>
+    [PluginVisible]
+    public bool MayAttack(ClientSidePlayer target) => gamemode.BotMayAttack(Player, target);
+
     [PluginVisible]
     public NavigationDriver CreateNavigationDriver() => new(CurrentStage, Player);
+
+    /// <summary>Whether there is anything to land on at that place; water is not.</summary>
+    [PluginVisible]
+    public bool HasGroundAt(fix64 x, fix64 z)
+        => CurrentStage.Navigation.TryGetSupportNear(x, z, Car?.Position.Y ?? 0, out _);
 
     /// <summary>Called by the host during countdown to warm searches/profiles. Returns true when warm.</summary>
     [PluginVisible]

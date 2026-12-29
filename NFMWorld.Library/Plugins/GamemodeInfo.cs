@@ -6,16 +6,26 @@ using NFMWorldLibrary.Multiplayer;
 
 namespace NFMWorldLibrary.Plugins;
 
+/// <summary>Which cars a group of players gets. <paramref name="Cars"/> is a <see cref="GamemodeCars"/> pool.</summary>
+public sealed record GamemodeCarRole(string Name, string Cars, string Description);
+
+public sealed record GamemodeSummary(string Description, IReadOnlyList<GamemodeCarRole> CarRoles)
+{
+    public static readonly GamemodeSummary Empty = new("", []);
+}
+
 /// <summary>What <c>[assembly: Gamemode]</c> says about a gamemode, with the numbers in range.</summary>
 /// <param name="MinPlayers">People needed to start, not counting bots. Above one the mode is online only.</param>
 /// <param name="Teams">Zero without teams, else 2 to <see cref="GamemodeTeams.Max"/>.</param>
-public sealed record GamemodeInfo(string Name, int MinPlayers = 1, int Teams = 0)
+/// <param name="Arena">The shipped stage it is always played on, or null when the players choose.</param>
+public sealed record GamemodeInfo(string Name, int MinPlayers = 1, int Teams = 0, string? Arena = null)
 {
-    public static GamemodeInfo Create(string name, int minPlayers, int teams)
+    public static GamemodeInfo Create(string name, int minPlayers, int teams, string? arena = null)
         => new(
             name,
             Math.Clamp(minPlayers, 1, MatchGameplayInfo.MaxPlayers),
-            teams < 2 ? 0 : Math.Min(teams, GamemodeTeams.Max)
+            teams < 2 ? 0 : Math.Min(teams, GamemodeTeams.Max),
+            MultiplayerContentPolicy.IsStockStage(arena) ? arena : null
         );
 
     /// <summary>
@@ -24,6 +34,40 @@ public sealed record GamemodeInfo(string Name, int MinPlayers = 1, int Teams = 0
     /// </summary>
     public static GamemodeInfo? Read(byte[] assembly)
     {
+        foreach (var (_, values) in ReadAttributes(assembly, nameof(GamemodeAttribute)))
+            return Create(
+                values.GetValueOrDefault(nameof(GamemodeAttribute.Name)) as string ?? "",
+                values.GetValueOrDefault(nameof(GamemodeAttribute.MinPlayers)) as int? ?? 1,
+                values.GetValueOrDefault(nameof(GamemodeAttribute.Teams)) as int? ?? 0,
+                values.GetValueOrDefault(nameof(GamemodeAttribute.Arena)) as string
+            );
+
+        return null;
+    }
+
+    /// <summary>What the menus say about the gamemode, read the same way.</summary>
+    public static GamemodeSummary ReadSummary(byte[] assembly)
+        => new(
+            ReadAttributes(assembly, nameof(GamemodeAttribute))
+                .Select(attribute => attribute.Named.GetValueOrDefault(nameof(GamemodeAttribute.Description)) as string)
+                .FirstOrDefault()
+            ?? "",
+            [
+                .. ReadAttributes(assembly, nameof(GamemodeCarRoleAttribute))
+                .Select(attribute => new GamemodeCarRole(
+                        attribute.Fixed.FirstOrDefault() as string ?? "",
+                        attribute.Named.GetValueOrDefault(nameof(GamemodeCarRoleAttribute.Cars)) as string
+                        ?? GamemodeCars.Any,
+                        attribute.Named.GetValueOrDefault(nameof(GamemodeCarRoleAttribute.Description)) as string ?? ""
+                    )
+                )
+            ]
+        );
+
+    private static List<(object?[] Fixed, Dictionary<string, object?> Named)> ReadAttributes(byte[] assembly, string type)
+    {
+        var found = new List<(object?[], Dictionary<string, object?>)>();
+
         try
         {
             using var pe = new PEReader(new MemoryStream(assembly, writable: false));
@@ -39,26 +83,25 @@ public sealed record GamemodeInfo(string Name, int MinPlayers = 1, int Teams = 0
                 var parent = metadata.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent;
 
                 if (parent.Kind != HandleKind.TypeReference
-                    || metadata.GetString(metadata.GetTypeReference((TypeReferenceHandle)parent).Name)
-                    != nameof(GamemodeAttribute))
+                    || metadata.GetString(metadata.GetTypeReference((TypeReferenceHandle)parent).Name) != type)
                     continue;
 
-                var values = attribute.DecodeValue(new TypeNames()).NamedArguments
-                    .ToDictionary(argument => argument.Name ?? "", argument => argument.Value);
-
-                return Create(
-                    values.GetValueOrDefault(nameof(GamemodeAttribute.Name)) as string ?? "",
-                    values.GetValueOrDefault(nameof(GamemodeAttribute.MinPlayers)) as int? ?? 1,
-                    values.GetValueOrDefault(nameof(GamemodeAttribute.Teams)) as int? ?? 0
+                var value = attribute.DecodeValue(new TypeNames());
+                found.Add(
+                    (
+                        [.. value.FixedArguments.Select(argument => argument.Value)],
+                        value.NamedArguments.ToDictionary(argument => argument.Name ?? "", argument => argument.Value)
+                    )
                 );
             }
         }
         catch (Exception ex) when (ex is BadImageFormatException or InvalidOperationException or ArgumentException)
         {
             Logging.Info($"Could not read a gamemode's attributes: {ex.Message}");
+            found.Clear();
         }
 
-        return null;
+        return found;
     }
 
     private sealed class TypeNames : ICustomAttributeTypeProvider<string>

@@ -18,6 +18,22 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
 
     [PluginVisible] public bool CarCollisionsEnabled { get; set; } = true;
 
+    private readonly List<(int First, int Second)> _contacts = [];
+
+    /// <summary>
+    /// Player indices, smaller first, of every two cars that hit each other in the last <see cref="GameTick"/>
+    /// and of which this client simulates at least one.
+    /// </summary>
+    [PluginVisible]
+    public IReadOnlyList<(int First, int Second)> Contacts => _contacts;
+
+    private void AddContact(ClientSidePlayer left, ClientSidePlayer right)
+    {
+        var pair = (Math.Min(left.Index, right.Index), Math.Max(left.Index, right.Index));
+        if (!_contacts.Contains(pair))
+            _contacts.Add(pair);
+    }
+
     // Remote cars supply contact geometry but never take speculative damage or drive locally.
     [PluginVisible] public bool SuppressRemoteSimulation { get; set; }
 
@@ -158,6 +174,7 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
         }
 
         using var physicsProfile = FrameProfile.Measure(FrameProfilePhase.Physics);
+        _contacts.Clear();
 
         // Contact depth and dominance must be sampled on the same tick for every pair.
         if (CarCollisionsEnabled && ++_newTick == Physics.OriginalTicksPerNewTick)
@@ -191,7 +208,10 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
                 var localRight = !suppress || IsLocallySimulated(right, localPlayerId, spectating);
 
                 if (localLeft && localRight)
-                    leftCar.Collide(rightCar, stage);
+                {
+                    if (leftCar.CollideWith(rightCar, stage))
+                        AddContact(left, right);
+                }
                 else if (localLeft || localRight)
                 {
                     var localCar = localLeft ? leftCar : rightCar;
@@ -200,6 +220,8 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
                     var xBefore = localCar.CarPhysics.Scx;
                     var zBefore = localCar.CarPhysics.Scz;
                     var contact = leftCar.CarPhysics.CollideLocalSide(leftCar, rightCar, stage, localLeft);
+                    if (contact)
+                        AddContact(left, right);
 
                     if (contact && CollisionReported is { } handler)
                     {

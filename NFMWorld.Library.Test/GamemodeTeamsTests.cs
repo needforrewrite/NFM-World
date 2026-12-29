@@ -56,6 +56,28 @@ public class GamemodeTeamsTests
     }
 
     [TestMethod]
+    public void Arena_ReplacesTheChosenStageAndHasToBeShipped()
+    {
+        var (sessions, _) = Lobby(1);
+        var info = GamemodeCatalog.StockInfo(DefaultGamemodes.Sumo)!;
+        Assert.AreEqual(
+            "arenas/sumo",
+            sessions.CreateSession(1, "nfmm/road", 4, DefaultGamemodes.Sumo, gamemodeInfo: info)!.StageName
+        );
+        Assert.IsNull(GamemodeInfo.Create("one", 1, 0, "user/../secret").Arena);
+    }
+
+    [TestMethod]
+    public void CarRoles_AreReadForTheMenus()
+    {
+        StockModels.EnsureLoaded(null!);
+        var summary = GamemodeInfo.ReadSummary(Dll(DefaultGamemodes.Escort));
+        Assert.IsGreaterThan(0, summary.Description.Length);
+        Assert.HasCount(2, summary.CarRoles);
+        Assert.IsTrue(summary.CarRoles.All(role => NFMWorldLibrary.Gamemodes.GamemodeCars.Describe(role.Cars).Length > 0));
+    }
+
+    [TestMethod]
     public void NewPlayersAndBots_FillTheSmallestTeam_AndEveryonePicksTheirOwn()
     {
         var (sessions, players) = Lobby(3);

@@ -27,6 +27,7 @@ public sealed partial class ClassicAi
             return true;
         if (Car is not { } car)
             return false;
+        _objective = Objective;
         _navDriver ??= CreateNavigationDriver();
         _navDriverStage = CurrentStage;
         var intent = new NavigationIntent(EffectiveWasting, -1, 0, EffectiveWasting, true, WastingMode);
@@ -68,6 +69,10 @@ public sealed partial class ClassicAi
         if (_originalTick)
         {
             _tickCounter = 0;
+            _objective = Objective;
+            // A target picked under the old objective is nobody's concern any more.
+            if (_objective is BotObjective.Race or BotObjective.Stunt)
+                _driver.AttackTicks = 0;
             if (_driver.HoldTicks > 0)
                 _driver.HoldTicks--;
             if (_driver.ReverseTicks > 0)
@@ -206,6 +211,7 @@ public sealed partial class ClassicAi
         control.Right = decision.Right;
         control.Handb = decision.Handb;
         ApplyStyle(car, decision);
+        AvoidEdge(car);
 
         _driver.Missed = decision.MissedGate;
         if (EffectiveWasting && !_driver.WastingOpened && !decision.HasPowerRoute)
@@ -282,6 +288,7 @@ public sealed partial class ClassicAi
                 : _driver.FollowsRoad ? NavigationRoadStyle.Follow : NavigationRoadStyle.Cut,
             Ramps: Settings.Ramps switch
             {
+                _ when _objective == BotObjective.Stunt => NavigationRampStyle.Take,
                 RampStyle.Avoid => NavigationRampStyle.Avoid,
                 RampStyle.Take => NavigationRampStyle.Take,
                 RampStyle.Approach => NavigationRampStyle.Approach,

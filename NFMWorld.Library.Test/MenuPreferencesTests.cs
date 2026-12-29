@@ -12,6 +12,7 @@ public class MenuPreferencesTests
     {
         var fs = CreateFileSystem(
             "data/stages/custom/nested/track.txt",
+            "data/stages/arenas/sumo.txt",
             "data/stages/nfm1/10_stage.txt",
             "data/stages/nfm1/2_stage.txt",
             "data/stages/nfm1/2_stage.radpack",

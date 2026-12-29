@@ -201,7 +201,7 @@ public sealed partial class ClassicAi
             {
                 if (Players[i].Car is not { } other || ReferenceEquals(other, car))
                     continue;
-                if (Players[i].IsFake || other.Wasted || other.HasLeftRace)
+                if (Players[i].IsFake || other.Wasted || other.HasLeftRace || !MayChase(Players[i]))
                     continue;
 
                 var dx = (double)(other.Position.X - car.Position.X);
@@ -241,7 +241,7 @@ public sealed partial class ClassicAi
         {
             if (Players[i].Car is not { } other || ReferenceEquals(other, car))
                 continue;
-            if (Players[i].IsFake || other.Wasted)
+            if (Players[i].IsFake || other.Wasted || !MayChase(Players[i]))
                 continue;
 
             ConsiderAttacking(car, other);
@@ -317,7 +317,7 @@ public sealed partial class ClassicAi
         for (var i = 0; i < Players.Count; i++)
         {
             if (Players[i].Car is { } pc && pc.CarPhysics.Im == _driver.AttackedCar && !ReferenceEquals(Players[i], Player))
-                return pc.Wasted || pc.HasLeftRace;
+                return pc.Wasted || pc.HasLeftRace || !MayChase(Players[i]);
         }
 
         return true;

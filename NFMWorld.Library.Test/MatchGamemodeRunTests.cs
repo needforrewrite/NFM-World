@@ -1,0 +1,258 @@
+using NFMWorld.PluginSystem;
+using NFMWorldLibrary;
+using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.Backend.Gamemodes;
+using NFMWorldLibrary.Gamemodes;
+using NFMWorldLibrary.Gamemodes.Match;
+using NFMWorldLibrary.Gamemodes.RaceHost;
+using NFMWorldLibrary.Multiplayer;
+using NFMWorldLibrary.Plugins;
+using NFMWorldLibrary.Util;
+
+namespace NFMWorld.Library.Test;
+
+/// <summary>Both sides of each match gamemode, sandboxed as shipped, driving real cars.</summary>
+[TestClass]
+public class MatchGamemodeRunTests
+{
+    [ClassInitialize]
+    public static void Load(TestContext context) => StockModels.EnsureLoaded(context);
+
+    private sealed class Race : IGamemodeContext, IClientCallbacks, IDisposable
+    {
+        private readonly BaseGamemodeFactory _factory;
+        private readonly LocalRaceHost _host;
+
+        public MatchGamemode Gamemode { get; }
+        public BackendStage CurrentStage { get; }
+        public RaceState RaceState { get; private set; } = RaceState.WaitingToStart;
+        public IClientCallbacks ClientCallbacks => this;
+        public RaceResults? Results { get; private set; }
+
+        public Race(string gamemode, string stage, int players, params (string, string)[] options)
+        {
+            var parameters = new ClientGamemodeParameters
+            {
+                Players =
+                [
+                    .. Enumerable.Range(0, players).Select(slot => new ClientSidePlayerInfo
+                        {
+                            PlayerName = $"P{slot}", CarName = "nfmm/radicalone", Color = default,
+                            IsClientPlayer = slot == 0, IsBot = slot > 0
+                        }
+                    )
+                ]
+            };
+            CurrentStage = new BackendStage(stage);
+            _factory = GamemodeFactory.Create(gamemode, options.ToDictionary(option => option.Item1, option => option.Item2));
+            _host = LocalRaceHost.CreateDeferred(stage, _factory, parameters);
+            Gamemode = (MatchGamemode)_factory.CreateGameMode(parameters, this);
+            _host.ServerEventReceived += payload => Gamemode.OnServerEvent(payload.Span);
+            _host.ServerStateReceived += payload => Gamemode.OnServerState(payload.Span);
+            _host.GameFinished += results => Results = results;
+            _host.InitializeStage(CurrentStage);
+            Gamemode.Begin();
+            _host.Start();
+            while (Gamemode.State!.Phase != MatchPhase.InProgress)
+                _host.Update();
+            RaceState = RaceState.InProgress;
+        }
+
+        public BackendCar Car(int slot) => Gamemode.Players[slot].Car!;
+
+        public void Tick()
+        {
+            // The game loop clears it every frame.
+            FrameTrace.ClearMessages();
+            _host.Update();
+            Gamemode.GameTick();
+            for (var slot = 0; slot < Gamemode.Players.Count; slot++)
+                _host.SendPlayerStateForSlot(slot, PlayerState.CreateFrom(0, Car(slot)));
+        }
+
+        public void Seconds(double seconds)
+        {
+            for (var i = 0; i < seconds * 63 && Results is null; i++)
+                Tick();
+        }
+
+        public void Waste(int slot)
+        {
+            var car = Car(slot);
+            car.CarPhysics.DamagePoints = car.Stats.Maxmag + 1;
+            for (var i = 0; i < 63 && !car.CarPhysics.Wasted; i++)
+                Tick();
+            Tick();
+        }
+
+        public void SendServerEvent(ReadOnlySpan<byte> payload) => _host.SendServerEvent(payload.ToArray());
+
+        public void UpdatePlayers(IReadOnlyList<ClientSidePlayer> players)
+        {
+        }
+
+        public void ResetCheckpointGlow()
+        {
+        }
+
+        public void UpdateCheckpointGlow(ushort currentCheckpoint, bool isFinish)
+        {
+        }
+
+        public IClientCarCallbacks GetClientCarCallbacks(BackendCar car) => new CarCallbacks();
+
+        public void Dispose()
+        {
+            _host.Dispose();
+            Gamemode.End();
+            _factory.End();
+        }
+    }
+
+    private sealed class CarCallbacks : IClientCarCallbacks
+    {
+        public bool CastsShadow { get; set; }
+        public bool? GetsShadowed { get; set; }
+        public float? AlphaOverride { get; set; }
+        public bool? Glow { get; set; }
+        public bool? Finish { get; set; }
+    }
+
+    [TestMethod]
+    [DataRow(DefaultGamemodes.Knockout)]
+    [DataRow(DefaultGamemodes.Bomb)]
+    [DataRow(DefaultGamemodes.Stunts)]
+    [DataRow(DefaultGamemodes.Gauntlet)]
+    [DataRow(DefaultGamemodes.Escort)]
+    [DataRow(DefaultGamemodes.Sumo)]
+    [DataRow(DefaultGamemodes.TeamSumo)]
+    [DataRow(DefaultGamemodes.Zombie)]
+    [DataRow(DefaultGamemodes.RandomRaces)]
+    [DataRow(DefaultGamemodes.Juggernaut)]
+    public void EveryMode_RunsWithBots(string id)
+    {
+        using var race = new Race(id, GamemodeCatalog.Info(id)!.Arena ?? "nfm1/1_introductory", 4);
+        var starts = Enumerable.Range(0, 4).Select(slot => race.Car(slot).Position).ToArray();
+        var teams = race.Gamemode.Players.Select(player => player.Info.Team).ToArray();
+
+        for (var slot = 0; slot < 4; slot++)
+        {
+            var car = race.Gamemode.StateOf(slot)!.Car ?? "nfmm/radicalone";
+            Assert.AreEqual(
+                BackendGameSparker.GetCar(car).Rad.Stats.Name,
+                race.Car(slot).Stats.Name,
+                "the assigned car stands on the grid"
+            );
+
+            if (teams[slot] > 0)
+                Assert.AreEqual(GamemodeTeams.Color(teams[slot]), race.Gamemode.Players[slot].Info.Livery);
+        }
+
+        race.Seconds(20);
+        Assert.IsTrue(
+            Enumerable.Range(1, 3).All(slot => (race.Car(slot).Position - starts[slot]).Magnitude > 500),
+            "the bots play"
+        );
+        Assert.IsNotEmpty(race.Gamemode.GetHudWidgets().Select(widget => widget.Readout?.Invoke() ?? "").ToArray());
+    }
+
+    [TestMethod]
+    public void Sumo_BotsFightWithoutDrivingOffTheEdge()
+    {
+        using var race = new Race(DefaultGamemodes.Sumo, "arenas/sumo", 5, ("interval", "60"));
+        race.Seconds(5);
+        Assert.IsTrue(race.Gamemode.Players.All(player => player.Car!.Position.Y < -1900));
+        Assert.IsTrue(race.Gamemode.Players.Any(player => player.Car!.CarPhysics.DamagePoints > 0), "they do ram each other");
+    }
+
+    [TestMethod]
+    [DataRow(DefaultGamemodes.Knockout)]
+    [DataRow(DefaultGamemodes.TeamSumo)]
+    public void Bots_PlayAMatchToItsEnd(string id)
+    {
+        using var race = new Race(id, GamemodeCatalog.Info(id)!.Arena ?? "nfm1/1_introductory", 4);
+        race.Seconds(300);
+        Assert.IsNotNull(race.Results);
+        Assert.IsNotEmpty(race.Gamemode.State!.Winners);
+        Assert.HasCount(4, race.Results.Value.Standings);
+    }
+
+    [TestMethod]
+    public void SumoArena_HoldsCarsUntilItFallsAway()
+    {
+        using var race = new Race(DefaultGamemodes.Sumo, "arenas/sumo", 2, ("interval", "10"));
+        race.Seconds(1);
+        Assert.IsFalse(race.Car(0).CarPhysics.Wasted);
+        Assert.AreEqual(-2000, (double)race.Car(0).Position.Y, 200, "it stands on the platform");
+
+        race.CurrentStage.CollapseArena(1);
+        for (var i = 0; i < 63 * 10 && !race.Car(0).CarPhysics.Wasted; i++)
+            race.Tick();
+        Assert.IsTrue(race.Car(0).CarPhysics.Wasted, "fell in the sea");
+        race.Tick();
+        race.Tick();
+        Assert.IsTrue(race.Gamemode.StateOf(0)!.Out);
+
+        race.CurrentStage.ResetDestruction();
+        Assert.IsTrue(race.CurrentStage.Pieces.Count > 200, "a restart brings the platform back");
+    }
+
+    [TestMethod]
+    public void Zombie_VictimsComeBackAsZombiesInTheirCar()
+    {
+        using var race = new Race(DefaultGamemodes.Zombie, "nfm1/1_introductory", 3);
+        var victim = race.Gamemode.RoleOf(0) == 0 ? 0 : 1;
+        var weak = race.Car(victim).Stats.Maxmag;
+        race.Waste(victim);
+        Assert.AreEqual(1, race.Gamemode.RoleOf(victim));
+        Assert.IsFalse(race.Car(victim).CarPhysics.Wasted, "back at once");
+        Assert.IsNotNull(race.Gamemode.StateOf(victim)!.Paint);
+        Assert.IsGreaterThan(weak, race.Car(victim).Stats.Maxmag);
+    }
+
+    [TestMethod]
+    public void Gauntlet_HunterRespawnsAfterFiveSeconds()
+    {
+        using var race = new Race(DefaultGamemodes.Gauntlet, "nfm1/1_introductory", 3);
+        var hunter = Enumerable.Range(0, 3).Single(slot => race.Gamemode.RoleOf(slot) == 1);
+        race.Waste(hunter);
+        Assert.IsTrue(race.Car(hunter).CarPhysics.Wasted);
+        race.Seconds(4.5);
+        Assert.IsTrue(race.Car(hunter).CarPhysics.Wasted);
+        race.Seconds(1);
+        Assert.IsFalse(race.Car(hunter).CarPhysics.Wasted);
+    }
+
+    [TestMethod]
+    public void Invulnerable_CarsTakeNoDamageAndKeepFullPower()
+    {
+        using var race = new Race(DefaultGamemodes.Stunts, "nfm1/1_introductory", 2);
+        race.Car(0).CarPhysics.Power = 20;
+        race.Waste(0);
+        Assert.IsFalse(race.Car(0).CarPhysics.Wasted);
+        Assert.AreEqual(0, (int)race.Car(0).CarPhysics.DamagePoints);
+        Assert.IsGreaterThan(97, (float)race.Car(0).CarPhysics.Power);
+    }
+
+    [TestMethod]
+    public void SwappingCars_KeepsSpeedAndShareOfDamage()
+    {
+        using var race = new Race(DefaultGamemodes.RandomRaces, "nfm1/1_introductory", 2);
+        race.Seconds(6);
+        var before = race.Car(1);
+        before.CarPhysics.DamagePoints = (int)before.Stats.Maxmag / 2;
+        var after = new BackendCar(
+            new ClientSidePlayerInfo
+            {
+                PlayerName = "", CarName = "nfmm/masheen", Color = default, IsBot = false, IsClientPlayer = false
+            },
+            1,
+            0,
+            0
+        );
+        after.TakeOver(before, repaired: false);
+        Assert.AreEqual(before.Position.Y + before.GroundAt, after.Position.Y + after.GroundAt, "on the same ground");
+        Assert.AreEqual((double)before.CarPhysics.ForwardSpeed, (double)after.CarPhysics.ForwardSpeed, 1);
+        Assert.AreEqual(0.5, (double)after.CarPhysics.DamagePoints / after.Stats.Maxmag, 0.01);
+    }
+}

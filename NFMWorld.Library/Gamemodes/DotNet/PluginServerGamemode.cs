@@ -52,6 +52,11 @@ public class PluginServerGamemode(
     [PluginVisible]
     public bool? IsPlayerWasted(Guid playerId) => context.IsPlayerWasted(playerId);
 
+    /// <summary>Tells the host which car a player drives now; see <see cref="IServerGamemodeContext.SetPlayerCar"/>.</summary>
+    [PluginVisible]
+    public void ReportPlayerCar(Guid playerId, string carName, CarModifiers modifiers)
+        => context.SetPlayerCar(playerId, carName, modifiers);
+
     /// <summary>
     /// Broadcast a payload to all clients.
     /// </summary>

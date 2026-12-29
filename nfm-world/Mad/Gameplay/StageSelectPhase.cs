@@ -386,7 +386,7 @@ public class StageSelectPhase : StageSelectionPhase
             return;
 
         var request = new FreePlayRequest(
-            setup.StageName.Value,
+            GamemodeCatalog.Info(setup.Gamemode.Value)?.Arena ?? setup.StageName.Value,
             setup.Gamemode.Value,
             setup.BuildConfig(),
             setup.BotCount.Value

@@ -376,6 +376,12 @@ public sealed class RaceWorkerHost : IDisposable
                 case WorkerEventKind.RaceStarted:
 
                     break;
+                case WorkerEventKind.PlayerCar:
+
+                    if (item.Car is not { CarName.Length: <= 128, Modifiers: not null })
+                        return "malformed player car";
+
+                    break;
                 case WorkerEventKind.Finished:
 
                     if ((item.Results?.Standings?.Length ?? 0) > MatchGameplayInfo.MaxPlayers

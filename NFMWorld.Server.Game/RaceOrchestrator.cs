@@ -278,6 +278,22 @@ public class RaceOrchestrator : IDisposable
 
                 break;
 
+            case WorkerEventKind.PlayerCar when item.Car is { } car
+                                                && session.PlayerInfos.Values.Any(info => info.Id == car.PlayerId):
+
+                lock (session.ChatLock)
+                {
+                    if (!session.CarStats.TryGetValue(car.CarName, out var stats))
+                        session.CarStats[car.CarName] = stats = ReadCollisionStats(car.CarName);
+                    session.SetMaxDamage(
+                        car.PlayerId,
+                        (int)Math.Min(stats.MaxDamage * (double)car.Modifiers.Health, int.MaxValue)
+                    );
+                    session.Collisions?.SetMoment(car.PlayerId, stats.Moment * car.Modifiers.Strength);
+                }
+
+                break;
+
             case WorkerEventKind.Finished:
 
                 if (session.ResultsBroadcasted || item.Results is not { } results)
@@ -1761,6 +1777,8 @@ public class RaceOrchestrator : IDisposable
         public Dictionary<Guid, (byte Lap, ushort Checkpoint, byte Power, int Damage)> CarReadings { get; } = [];
 
         private readonly Dictionary<Guid, int> _maxDamage = [];
+
+        public void SetMaxDamage(Guid player, int damage) => _maxDamage[player] = damage;
 
         public int MaxDamageOf(Guid player)
         {

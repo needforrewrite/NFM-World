@@ -22,7 +22,7 @@ public sealed class CollisionReconciler
     private sealed class Player(Guid owner, double moment)
     {
         public readonly Guid Owner = owner;
-        public readonly double Moment = moment > 0 ? moment : 1;
+        public double Moment = moment > 0 ? moment : 1;
         public readonly Sample[] History = new Sample[HistorySize];
         public bool Departed;
         public ulong Generation;
@@ -102,6 +102,9 @@ public sealed class CollisionReconciler
     }
 
     public void MarkDeparted(Guid playerId) => _players[playerId].Departed = true;
+
+    /// <summary>The player drives another car now.</summary>
+    public void SetMoment(Guid playerId, double moment) => _players[playerId].Moment = moment > 0 ? moment : 1;
 
     public void RecordState(
         Guid playerId,

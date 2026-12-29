@@ -34,6 +34,10 @@ public static class RaceGoals
         bool wonByWasting
     )
     {
+        // Other modes hand out cars and extra health, so the result does not say what was driven.
+        if (match.Gamemode is not (DefaultGamemodes.PvP or DefaultGamemodes.Deathmatch or DefaultGamemodes.Rocket))
+            yield break;
+
         bool Did(RaceFeat feat) => player.Feats?.GetValueOrDefault(feat.ToString()) > 0;
 
         var car = player.CarName?.ToLowerInvariant() ?? "";

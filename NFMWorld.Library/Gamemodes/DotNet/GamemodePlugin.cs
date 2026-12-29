@@ -30,7 +30,7 @@ public sealed class GamemodePlugin
     private GamemodePlugin(string id, GamemodeAttribute attribute, PluginAssembly assembly)
     {
         Id = id;
-        Info = GamemodeInfo.Create(attribute.Name, attribute.MinPlayers, attribute.Teams);
+        Info = GamemodeInfo.Create(attribute.Name, attribute.MinPlayers, attribute.Teams, attribute.Arena);
         Description = attribute.Description;
         _assembly = assembly;
         ConfigProperties = ReadConfigProperties(assembly.Assembly);

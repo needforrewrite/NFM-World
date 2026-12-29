@@ -34,7 +34,7 @@ directory. Remove outdated facts when they become irrelevant.
 | `NFMWorld.Graphics.OpenGL` | ANGLE/GLES backend (the non-Windows default). `NFMWorld.Graphics.DesktopGL` — desktop core GL. `NFMWorld.Graphics.D3D11` — the Windows default. `NFMWorld.Graphics.WebGPU` — wgpu-native v29 through `Maxine.Silk.WebGPU` on Windows/macOS/Linux, Dawn's `emdawnwebgpu` in the browser (default there when the page has a device). Each has a `.Smoke` harness. |
 | `NFMWorld.Platform.SDL3`, `NFMWorld.Platform.WebGL`, `NFMWorld.Platform.WebGPU` | Window/input layer, plus the browser's WebGL2 shim and the browser's WebGPU shim (`net12.0`: Emscripten port library + `nfmw_*` C forwarders). |
 | `NFMWorld.ShaderCompiler*` | HLSL → SPIR-V → cross-compiled bundles, at build time. |
-| `NFMWorld.Gamemode.Pvp`, `.TimeTrial`, `.Hostile` | Gamemode **plugins** (see below). |
+|`NFMWorld.Gamemode.Pvp`, `.TimeTrial`, `.Hostile`, …|Gamemode **plugins** (see below).|
 | `NFMWorld.Ai.Classic`, `NFMWorld.Ai.ElStupido` | AI **plugins**. |
 | `NFMWorld.Server.Game`, `.Server.Lobby`, `.Server.SharedMemory` | Dedicated server, `RaceOrchestrator`. |
 | `NFMWorld.Archive`, `.Archive.Test`, `.Archive.Validator` | Account/asset server (ASP.NET Core + SQLite) and its out-of-process validator. See [Archive server](#archive-server). |
@@ -436,6 +436,35 @@ minutes:seconds match clock, and each opponent's frag count in the sidebar. Posi
 Gamemodes with respawns set `HudState.RespawnSeconds` for the local player while dead; Classic HUD draws
 "Respawning in... N" in Adventure text near the centre. PvP sets it only when its respawn rule is active;
 Deathmatch uses its configured delay.
+
+### Match gamemodes
+
+Knockout, Bomb, Stunts, Gauntlet, Escort, Sumo, TeamSumo, Zombie, Random and Juggernaut are thin plugins over
+`NFMWorld.Library/Gamemodes/Match/`. Start a new mode there unless it needs its own physics.
+
+- `MatchServerGamemode` holds every rule. A plugin overrides hooks (`OnPrepare`, `OnTick`, `OnWasted`, `OnContact`,
+  `OnStunt`, `OnCheckpoint`, `OnFinished`, `OnLeft`, `OnTimeUp`) and calls helpers (`Assign`, `SetModifiers`, `Eliminate`,
+  `SetFocus`, `SetFuse`, `ShrinkArena`, `Notice`, `EndMatch`). It ticks at 63 tps locally and 20 on the game master: use
+  `TicksInSecond`.
+- `MatchState` is always sent whole, on change and every second, so a late join or reconnect needs nothing more.
+  `MatchGamemode` applies it on the client, reports what its own cars did and builds the HUD readouts. `Racing` and
+  `Races` have to match on both sides.
+- **Cars** — `Assign` puts a player in another car mid-race (`BackendCar.TakeOver` keeps place, speed and share of
+  damage). `CarModifiers` changes health, strength, knockback, invulnerability and power, and every client has to apply the
+  same ones. `PluginServerGamemode.ReportPlayerCar` tells the game master, whose damage limits and collision checks need
+  it. Race replays record the swaps.
+- **Car roles** — a mode never refuses a pick. It hands a car out of a pool when the player's own does not fit
+  (`GamemodeCars.Pick`): `any`, a built-in restriction id such as `nfmm-a`, or a list of shipped cars.
+  `[assembly: GamemodeCarRole]` tells the menus (`GamemodeAbout`), read from metadata like `GamemodeInfo`.
+- **Team colours** — `ClientSidePlayerInfo.Dressed` paints a car in its team or role colour and drops finishes, skin and
+  outline gradient. `BaseClientGamemode` does this for every mode with teams.
+- **Arenas** — `Gamemode(Arena = "arenas/…")` locks a mode to a shipped stage. The lobby server enforces it and stage
+  pickers do not list `data/stages/arenas`. Sumo's tiles are pieces with `maxmag(2147483647)`, which cars cannot break;
+  `BackendStage.CollapseArena(radius)` breaks those further out.
+- **Bots** — `BotObjectiveFor` (race, attack, stunt) and `BotMayAttack` steer the Classic AI. `Default` leaves it as it was.
+  With an objective it also brakes before driving into the sea (`ClassicAi.Edges.cs`).
+- `MatchGamemodeTests` plays the rules by reporting events; `MatchGamemodeRunTests` drives real cars and bots through both
+  sides in the sandbox. Harness: `local-race.json` (`"gamemode"` picks the mode) and `gamemode-about.json`.
 
 ### Gamemode facilities in the host
 

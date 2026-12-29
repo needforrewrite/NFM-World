@@ -1,6 +1,7 @@
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Multiplayer;
+using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Util;
 
 namespace NFMWorldLibrary.Files;
@@ -21,13 +22,34 @@ public sealed class RaceReplayPlayback
         internal int[][] Channels = [];
         internal int FirstSample;
 
+        /// <summary>Every car this racer drove and the tick it got it.</summary>
+        internal (int Tick, BackendCar Car)[] Cars = [];
+
         /// <summary>This car's hits and repairs, in order.</summary>
         public required RaceReplayDamage[] Damage { get; init; }
 
         public required string Player { get; init; }
         public required bool IsLocal { get; init; }
         public required bool IsFake { get; init; }
-        public required BackendCar Car { get; init; }
+
+        /// <summary>The car it drives at the tick last given to <see cref="SelectCar"/>.</summary>
+        public required BackendCar Car { get; set; }
+
+        /// <returns>Whether that is another car than before.</returns>
+        public bool SelectCar(int tick)
+        {
+            var current = Cars[0].Car;
+
+            foreach (var (from, car) in Cars)
+                if (from <= tick)
+                    current = car;
+
+            if (ReferenceEquals(current, Car))
+                return false;
+            Car = current;
+
+            return true;
+        }
 
         internal int Value(RaceReplayChannel channel, int sample)
         {
@@ -77,11 +99,26 @@ public sealed class RaceReplayPlayback
             if (car.Channels.Length != (int)RaceReplayChannel.Count
                 || car.FirstSample < 0
                 || car.FirstSample >= samples
-                || !BackendCar.IsDrivable(car.Model))
+                || !BackendCar.IsDrivable(car.Model)
+                || !car.OtherModels.All(BackendCar.IsDrivable)
+                || car.Swaps.Any(swap => swap.Model < 0 || swap.Model > car.OtherModels.Length))
                 throw new InvalidDataException($"{car.Player}'s car is damaged in this race replay.");
             var index = i;
+            BackendCar Build(Rad3d model, CarCosmetics? cosmetics)
+                => new(model, index, 0, 0, false) { Cosmetics = CarCosmetics.Normalize(cosmetics) };
+
+            var first = Build(car.Model, car.Cosmetics);
             racers[i] = new Racer
             {
+                Cars =
+                [
+                    (0, first),
+                    .. car.Swaps.Select(swap => (
+                            swap.Tick,
+                            Build(swap.Model == 0 ? car.Model : car.OtherModels[swap.Model - 1], swap.Cosmetics)
+                        )
+                    )
+                ],
                 Player = car.Player,
                 IsLocal = car.IsLocal,
                 IsFake = car.IsFake,
@@ -91,7 +128,7 @@ public sealed class RaceReplayPlayback
                     column => RaceReplayColumn.Decode(column, samples - car.FirstSample)
                 ),
                 Damage = body.Damage.Where(hit => hit.Car == index && hit.Wheel is >= 0 and < 4).ToArray(),
-                Car = new BackendCar(car.Model, i, 0, 0, false) { Cosmetics = CarCosmetics.Normalize(car.Cosmetics) }
+                Car = first
             };
         }
 
@@ -105,8 +142,12 @@ public sealed class RaceReplayPlayback
         tick = Math.Clamp(tick, 0, Ticks - 1);
         var sample = tick / RaceReplay.SampleTicks;
         var part = tick % RaceReplay.SampleTicks / (double)RaceReplay.SampleTicks;
+
         foreach (var racer in Racers)
+        {
+            racer.SelectCar(tick);
             Apply(racer, sample, part);
+        }
 
         if (stage is null || _replay.Body.WallMinutes is not { } minutes)
             return;

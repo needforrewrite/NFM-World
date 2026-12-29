@@ -7,6 +7,7 @@ using NFMWorld.PluginSystem;
 namespace NFMWorldLibrary.Util;
 
 [TightPackable, PluginVisible]
+[method: PluginVisible]
 public partial record struct Color3(
     [property: JsonPropertyName("r"), PluginVisible]
     short R,

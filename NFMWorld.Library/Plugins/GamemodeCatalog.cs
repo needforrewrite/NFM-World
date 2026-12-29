@@ -41,17 +41,48 @@ public static class GamemodeCatalog
         DefaultGamemodes.Deathmatch => "Deathmatch",
         DefaultGamemodes.TimeTrial => "Time Trial",
         DefaultGamemodes.Rocket => "Rocket Madness",
+        DefaultGamemodes.Knockout => "Knockout Race",
+        DefaultGamemodes.Bomb => "Pass the Bomb",
+        DefaultGamemodes.Stunts => "Stunt Challenge",
+        DefaultGamemodes.Gauntlet => "Gauntlet",
+        DefaultGamemodes.Escort => "Escort",
+        DefaultGamemodes.Sumo => "Sumo",
+        DefaultGamemodes.TeamSumo => "Team Sumo",
+        DefaultGamemodes.Zombie => "Zombie",
+        DefaultGamemodes.RandomRaces => "Random Races",
+        DefaultGamemodes.Juggernaut => "Juggernaut",
         _ when RadpackReader.IsArchiveId(id) => Info(id)?.Name ?? "Archive gamemode",
         _ => id
     };
 
     // Shipped and archive gamemodes do not change while the game runs; a local one may be rebuilt.
     private static readonly ConcurrentDictionary<string, GamemodeInfo> KnownInfo = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, GamemodeSummary> KnownSummaries = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Name, minimum players and teams of a shipped gamemode, for a server that has no plugin files.
+    /// Name, minimum players, teams and arena of a shipped gamemode, for a server that has no plugin files.
     /// </summary>
-    public static GamemodeInfo StockInfo(string id) => new(DisplayName(id));
+    public static GamemodeInfo StockInfo(string id) => new(
+        DisplayName(id),
+        Teams: id is DefaultGamemodes.Escort or DefaultGamemodes.TeamSumo ? 2 : 0,
+        Arena: id is DefaultGamemodes.Sumo or DefaultGamemodes.TeamSumo ? "arenas/sumo" : null
+    );
+
+    /// <summary>The description and car roles of an installed or downloaded gamemode; empty when it is neither.</summary>
+    public static GamemodeSummary Summary(string id)
+    {
+        if (KnownSummaries.TryGetValue(id, out var known))
+            return known;
+
+        if (ReadAssembly(id) is not { } assembly)
+            return GamemodeSummary.Empty;
+
+        var summary = GamemodeInfo.ReadSummary(assembly);
+        if (MultiplayerContentPolicy.IsAcceptedGamemode(id))
+            KnownSummaries[id] = summary;
+
+        return summary;
+    }
 
     /// <summary>What an installed or already downloaded gamemode declares; null when it is neither.</summary>
     public static GamemodeInfo? Info(string id)
@@ -59,28 +90,32 @@ public static class GamemodeCatalog
         if (KnownInfo.TryGetValue(id, out var known))
             return known;
 
+        var info = ReadAssembly(id) is { } assembly ? GamemodeInfo.Read(assembly) : null;
+        if (info is not null && MultiplayerContentPolicy.IsAcceptedGamemode(id))
+            KnownInfo[id] = info;
+
+        return info;
+    }
+
+    private static byte[]? ReadAssembly(string id)
+    {
         var archive = RadpackReader.IsArchiveId(id);
         var path = PluginPaths.For("gamemodes", id, "gamemode.dll");
         var package = PluginPaths.PackageFor("gamemodes", id, "gamemode.radpack");
-        byte[]? assembly = null;
 
         try
         {
             if (!archive && VFS.FileExists(path))
-                assembly = VFS.ReadAllBytes(path);
-            else if (archive ? ContentCache.IsPrepared(id) : VFS.FileExists(package))
-                assembly = (RadpackReader.Read(package, RadpackType.GamemodePackage) as RadpackGamemode)?.Assembly;
+                return VFS.ReadAllBytes(path);
+            if (archive ? ContentCache.IsPrepared(id) : VFS.FileExists(package))
+                return (RadpackReader.Read(package, RadpackType.GamemodePackage) as RadpackGamemode)?.Assembly;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException)
         {
             Logging.Warning($"Could not read gamemode {id}: {ex.Message}");
         }
 
-        var info = assembly is null ? null : GamemodeInfo.Read(assembly);
-        if (info is not null && MultiplayerContentPolicy.IsAcceptedGamemode(id))
-            KnownInfo[id] = info;
-
-        return info;
+        return null;
     }
 
     /// <summary>Why a gamemode cannot be played alone, or null when it can.</summary>

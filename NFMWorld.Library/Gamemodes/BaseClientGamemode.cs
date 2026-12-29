@@ -164,7 +164,14 @@ public abstract class BaseClientGamemode : IGamemode
         GamemodeContext = gamemodeContext;
         Players = new ObservableUnlimitedArray<ClientSidePlayer>();
         foreach (var (parameters, idx) in clientGamemodeParameters.Players.Select((p, idx) => (p, idx)))
-            Players.Add(new ClientSidePlayer(parameters, idx));
+            Players.Add(
+                new ClientSidePlayer(
+                    parameters.Team > 0
+                        ? parameters.Dressed(parameters.CarName, GamemodeTeams.Color(parameters.Team))
+                        : parameters,
+                    idx
+                )
+            );
         // A spectator roster has no client player, so this cannot be Single: it was, and a
         // spectator threw on construction before it could watch anything.
         ClientPlayer = FirstClientPlayer(Players.ToArray());
@@ -266,6 +273,13 @@ public abstract class BaseClientGamemode : IGamemode
     public virtual bool UsesStandardRaceCompletion => false;
 
     public virtual bool RespawnsWastedCars => false;
+
+    /// <summary>What a bot of this gamemode should be doing at the moment.</summary>
+    public virtual BotObjective BotObjectiveFor(ClientSidePlayer player) => BotObjective.Default;
+
+    /// <summary>Whether a bot may pick the other player as a target. Players of one team never attack each other.</summary>
+    public virtual bool BotMayAttack(ClientSidePlayer player, ClientSidePlayer target)
+        => player.Info.Team == 0 || player.Info.Team != target.Info.Team;
 
     /// <summary>
     /// User-callable reset function that can be used to reset the gamemode state.

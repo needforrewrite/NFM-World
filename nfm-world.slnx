@@ -86,6 +86,16 @@
   <Project Path="NFMWorld.Gamemode.Pvp/NFMWorld.Gamemode.Pvp.csproj" />
   <Project Path="NFMWorld.Gamemode.Deathmatch/NFMWorld.Gamemode.Deathmatch.csproj" />
   <Project Path="NFMWorld.Gamemode.Rocket/NFMWorld.Gamemode.Rocket.csproj" />
+  <Project Path="NFMWorld.Gamemode.Knockout/NFMWorld.Gamemode.Knockout.csproj" />
+  <Project Path="NFMWorld.Gamemode.Bomb/NFMWorld.Gamemode.Bomb.csproj" />
+  <Project Path="NFMWorld.Gamemode.Stunts/NFMWorld.Gamemode.Stunts.csproj" />
+  <Project Path="NFMWorld.Gamemode.Gauntlet/NFMWorld.Gamemode.Gauntlet.csproj" />
+  <Project Path="NFMWorld.Gamemode.Escort/NFMWorld.Gamemode.Escort.csproj" />
+  <Project Path="NFMWorld.Gamemode.Sumo/NFMWorld.Gamemode.Sumo.csproj" />
+  <Project Path="NFMWorld.Gamemode.TeamSumo/NFMWorld.Gamemode.TeamSumo.csproj" />
+  <Project Path="NFMWorld.Gamemode.Zombie/NFMWorld.Gamemode.Zombie.csproj" />
+  <Project Path="NFMWorld.Gamemode.Random/NFMWorld.Gamemode.Random.csproj" />
+  <Project Path="NFMWorld.Gamemode.Juggernaut/NFMWorld.Gamemode.Juggernaut.csproj" />
   <Project Path="NFMWorld.Gamemode.TimeTrial/NFMWorld.Gamemode.TimeTrial.csproj" />
   <Project Path="NFMWorld.GenerateHmacKey/NFMWorld.GenerateHmacKey.csproj" />
   <Project Path="NFMWorld.Graphics.Abstraction/NFMWorld.Graphics.Abstraction.csproj" />

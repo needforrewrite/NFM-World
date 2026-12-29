@@ -149,7 +149,8 @@ public sealed class RaceReplayRecorder
         private readonly RaceReplayRecorder _owner;
         private readonly int _index;
         private readonly bool _isLocal;
-        private readonly Rad3d _model;
+        private readonly List<Rad3d> _models;
+        private readonly List<RaceReplaySwap> _swaps = [];
         private readonly CarCosmetics _cosmetics;
         private readonly RaceReplayColumn[] _columns = new RaceReplayColumn[(int)RaceReplayChannel.Count];
         private BackendCar? _car;
@@ -165,7 +166,7 @@ public sealed class RaceReplayRecorder
             _owner = owner;
             _index = index;
             _isLocal = player.Info.IsClientPlayer;
-            _model = car.Rad;
+            _models = [car.Rad];
             _cosmetics = car.Cosmetics;
             Player = player.Info.PlayerName;
             IsFake = player.IsFake;
@@ -188,8 +189,12 @@ public sealed class RaceReplayRecorder
                 old.DamagedZ -= OnDamagedZ;
                 old.Fixed -= OnFixed;
                 old.CarPhysics.SfxPlayCrash -= OnCrash;
+
                 if (car is not null)
+                {
+                    AddSwap(car);
                     OnFixed();
+                }
             }
 
             _car = car;
@@ -202,6 +207,25 @@ public sealed class RaceReplayRecorder
             car.Fixed += OnFixed;
             car.CarPhysics.SfxPlayCrash += OnCrash;
         }
+
+        private void AddSwap(BackendCar car)
+        {
+            // Every swap paints a new copy of the model, and the same few come back all the time.
+            var model = _models.FindIndex(known => LooksLike(known, car.Rad));
+
+            if (model < 0)
+            {
+                model = _models.Count;
+                _models.Add(car.Rad);
+            }
+
+            _swaps.Add(new RaceReplaySwap { Tick = _owner._tick, Model = model, Cosmetics = car.Cosmetics });
+        }
+
+        private static bool LooksLike(Rad3d a, Rad3d b)
+            => a.FileName == b.FileName
+               && a.Polys.Length == b.Polys.Length
+               && a.Polys.Select(static poly => poly.Color).SequenceEqual(b.Polys.Select(static poly => poly.Color));
 
         public void Sample(BackendCar car, f64Vector3 position, f64Euler rotation)
         {
@@ -225,7 +249,12 @@ public sealed class RaceReplayRecorder
             Add(RaceReplayChannel.Power, physics.Power, RaceReplayScale.Velocity);
             Add(RaceReplayChannel.WheelSpin, car.TurningWheelAngle.Zy.Degrees, RaceReplayScale.Angle);
             Add(RaceReplayChannel.WheelSteer, car.TurningWheelAngle.Xz.Degrees, RaceReplayScale.Angle);
-            _columns[(int)RaceReplayChannel.Damage].Add(physics.DamagePoints);
+            // Played back on the car's own stats, without what the gamemode added to them.
+            _columns[(int)RaceReplayChannel.Damage].Add(
+                car.Stats.Maxmag == car.Rad.Stats.Maxmag || car.Stats.Maxmag <= 0
+                    ? physics.DamagePoints
+                    : (int)Math.Min((double)physics.DamagePoints / car.Stats.Maxmag * car.Rad.Stats.Maxmag, int.MaxValue)
+            );
             _columns[(int)RaceReplayChannel.Flags].Add((int)Flags(car));
             _columns[(int)RaceReplayChannel.Lap].Add(car.CurrentLap);
             _columns[(int)RaceReplayChannel.Checkpoint].Add(car.CurrentCheckpoint);
@@ -246,7 +275,9 @@ public sealed class RaceReplayRecorder
         public RaceReplayCar ToCar() => new()
         {
             Player = Player,
-            Model = _model,
+            Model = _models[0],
+            OtherModels = [.. _models.Skip(1)],
+            Swaps = [.. _swaps],
             Cosmetics = _cosmetics,
             IsLocal = _isLocal,
             IsFake = IsFake,

@@ -368,6 +368,18 @@ public static class RaceWorkerRuntime
                 _warned = false;
             }
 
+            public void SetPlayerCar(Guid playerId, string carName, CarModifiers modifiers)
+            {
+                // Only the last car of a tick matters, which also bounds how many are sent.
+                items.RemoveAll(item => item.Car?.PlayerId == playerId);
+                items.Add(
+                    new WorkerEvent
+                    {
+                        Kind = WorkerEventKind.PlayerCar, Car = new WorkerPlayerCar(playerId, carName, modifiers)
+                    }
+                );
+            }
+
             public void BroadcastEvent(ReadOnlyMemory<byte> payload)
             {
                 if (payload.Length > WorkerProtocolLimits.MaxBroadcastBytes

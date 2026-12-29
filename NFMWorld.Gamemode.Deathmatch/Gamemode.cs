@@ -264,54 +264,11 @@ public class DeathmatchGamemode : PluginGamemode
 
     private void Respawn(BackendCar car)
     {
-        var slots = Math.Max(1, Players.Count);
-        var start = PickRespawnStart(car, slots);
+        var start = SpawnPicker.Pick(CurrentStage, Players, car);
         car.RespawnInPlace();
         car.PlaceAt(start);
         car.CurrentCheckpoint = 0;
         car.CurrentLap = 0;
-    }
-
-    private StartTransform PickRespawnStart(BackendCar respawning, int slots)
-    {
-        var offset = System.Random.Shared.Next(slots);
-        var fallback = CurrentStage.GetStartTransform(offset, slots);
-        var fallbackDistance = -1d;
-
-        for (var i = 0; i < slots; i++)
-        {
-            var start = CurrentStage.GetStartTransform((offset + i) % slots, slots);
-            var nearest = double.MaxValue;
-            var clearance = 0d;
-
-            foreach (var player in Players)
-            {
-                if (player.Car is not { } other
-                    || ReferenceEquals(other, respawning)
-                    || other.Wasted
-                    || other.HasLeftRace)
-                    continue;
-
-                var dx = (double)start.Position.X - (double)other.Position.X;
-                var dz = (double)start.Position.Z - (double)other.Position.Z;
-                var distance = (dx * dx) + (dz * dz);
-                nearest = Math.Min(nearest, distance);
-
-                var required = respawning.MaxRadius + other.MaxRadius + 250;
-                clearance = Math.Max(clearance, required * required);
-            }
-
-            if (nearest >= clearance)
-                return start;
-
-            if (nearest > fallbackDistance)
-            {
-                fallbackDistance = nearest;
-                fallback = start;
-            }
-        }
-
-        return fallback;
     }
 
     private void ApplyScores(int[] frags, int[] deaths)

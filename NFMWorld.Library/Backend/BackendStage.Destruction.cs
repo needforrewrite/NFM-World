@@ -31,8 +31,24 @@ public partial class BackendStage
         return (int)Math.Clamp((speed - 20) * 2, 0, 100_000);
     }
 
+    /// <summary>
+    /// Breaks every arena tile whose centre is farther than <paramref name="radius"/> from the origin along
+    /// either axis. A tile is a piece with the largest possible <c>maxmag</c>, which cars cannot damage.
+    /// </summary>
+    [NFMWorld.PluginSystem.PluginVisible]
+    public void CollapseArena(int radius)
+    {
+        foreach (var (id, obj) in _destructibles)
+
+            if (obj is { Durability: int.MaxValue, IsDestroyed: false }
+                && fix64.Max(fix64.Abs(obj.Position.X), fix64.Abs(obj.Position.Z)) > (fix64)radius)
+                ApplyPieceState(new StagePieceState { PieceId = id, Damage = int.MaxValue });
+    }
+
     public void ReportObjectHit(int carIndex, StageImpact impact)
     {
+        if (GetDestructible(impact.PieceId) is { Durability: int.MaxValue })
+            return;
         if (ObjectHit is { } report)
             report(carIndex, impact);
         else

@@ -69,4 +69,7 @@ public sealed class PluginCarCallbacks(IClientCarCallbacks callbacks) : IClientC
         get => callbacks.Finish;
         set => callbacks.Finish = value;
     }
+
+    [PluginVisible]
+    public void RefreshCosmetics() => callbacks.RefreshCosmetics();
 }

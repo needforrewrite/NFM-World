@@ -51,6 +51,46 @@ public partial class ClientSidePlayerInfo
     [PluginVisible]
     public int Team { get; set; }
 
+    /// <summary>The colour a team or role painted this car in, or null for the owner's own paint.</summary>
+    [PluginVisible]
+    public Color3? Livery { get; private init; }
+
+    /// <summary>The same player in another car, or in a livery that covers their own paint.</summary>
+    internal ClientSidePlayerInfo Dressed(string car, Color3? livery)
+    {
+        var own = string.Equals(car, CarName, StringComparison.OrdinalIgnoreCase);
+        var cosmetics = Cosmetics;
+
+        if (livery is { } color)
+            cosmetics = CarLivery.Cosmetics(cosmetics, color);
+
+        // A skin belongs to one model.
+        if (!own && cosmetics?.Skin is not null)
+        {
+            cosmetics = Util.CarCosmetics.Normalize(cosmetics);
+            cosmetics.Skin = null;
+        }
+
+        return new ClientSidePlayerInfo
+        {
+            PlayerName = PlayerName,
+            CarName = car,
+            Color = livery ?? Color,
+            CarColors = livery is { } paint ? CarLivery.Paint(paint) : CarColors,
+            Wheels = own && livery is null ? Wheels : null,
+            Cosmetics = cosmetics,
+            Livery = livery,
+            IsBot = IsBot,
+            IsClientPlayer = IsClientPlayer,
+            Id = Id,
+            OwnerId = OwnerId,
+            Ai = Ai,
+            Team = Team,
+            AccountId = AccountId,
+            Muted = Muted
+        };
+    }
+
     public int AccountId { get; init; }
 
     public bool Muted { get; init; }

@@ -134,6 +134,20 @@ public class RaceWorkerTests
     }
 
     [TestMethod]
+    public void HandedOutCars_ReachTheGameMasterBeforeTheStart()
+    {
+        using var host = StartWorker(gamemode: "nfmm/zombie");
+        host.QueueStartRace();
+
+        var events = Collect(host, TimeSpan.FromSeconds(10), e => e.Any(x => x.Kind == WorkerEventKind.RaceStarted));
+
+        var cars = events.Where(e => e.Kind == WorkerEventKind.PlayerCar).Select(e => e.Car!).ToArray();
+        CollectionAssert.AreEquivalent(Players.Select(player => player.Id).ToArray(), cars.Select(car => car.PlayerId).ToArray());
+        Assert.AreEqual(1, cars.Count(car => car.Modifiers.Health == 2), "one zombie");
+        Assert.IsTrue(cars.All(car => car.CarName.StartsWith("nfmm/")));
+    }
+
+    [TestMethod]
     public void SpinningGamemode_IsDetectedAndKilled_WithoutBlockingTheCaller()
     {
         var host = StartWorker("spin");

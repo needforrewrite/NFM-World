@@ -277,6 +277,16 @@ public partial class AiPluginTests
     [DataRow("nfmm/deathmatch")]
     [DataRow("nfmm/timetrial")]
     [DataRow("nfmm/rocket")]
+    [DataRow("nfmm/knockout")]
+    [DataRow("nfmm/bomb")]
+    [DataRow("nfmm/stunts")]
+    [DataRow("nfmm/gauntlet")]
+    [DataRow("nfmm/escort")]
+    [DataRow("nfmm/sumo")]
+    [DataRow("nfmm/teamsumo")]
+    [DataRow("nfmm/zombie")]
+    [DataRow("nfmm/random")]
+    [DataRow("nfmm/juggernaut")]
     public void CreateClient_PassesTheSandbox(string id)
     {
         NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);

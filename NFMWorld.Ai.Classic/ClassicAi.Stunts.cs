@@ -1,4 +1,5 @@
 using FixedMathSharp;
+using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 
@@ -53,6 +54,7 @@ public sealed partial class ClassicAi
         var tabletopNeed = Math.Max(TabletopAirTicks, TabletopAirTicks * 0.5 / Math.Max((double)car.Stats.Airs, 0.1));
         var worthIt = !_navDriver.FlyingValidatedJump
                       && (mad.Power < (fix64)95
+                          || _objective == BotObjective.Stunt
                           || _navDriver.LapHasAircheck
                           || Settings.Stunts == StuntStyle.Always
                           || Settings.StuntCautionMax is { } caution && Sim() > caution);

@@ -134,6 +134,7 @@ public partial class WorldGame
             "replay-viewer" => new FixturePhase(ReplayViewerFixture),
             "replay-camera" => new FixturePhase(ReplayCameraFixture),
             "race-replay" => OnlineRaceFixture(config.TryGetProperty("lagPrediction", out var lag) && lag.GetBoolean()),
+            "local-race" => LocalRaceFixture(config.GetProperty("gamemode").GetString()!),
             "race-hud" => new FixturePhase(() => RaceHudFixture(config)),
             "race-results" => new FixturePhase(RaceResultsFixture),
             "time-trial" => new FixturePhase(TimeTrialFixture),
@@ -2894,6 +2895,30 @@ public partial class WorldGame
                 backgroundColor: Theme.MenuPanel
             ),
             children: lines.Select(line => (Node)Sx.Text(style: () => Sx.TextStyles(fontSize: 16), text: () => line)).ToList()
+        );
+    }
+
+    /// <summary>A free-play race of a gamemode with six bots. Needs <c>"scene": true</c>.</summary>
+    private static NFMWorld.Gameplay.RacePhase LocalRaceFixture(string gamemode)
+    {
+        var backend = IBackend.Backend;
+        IBackend.Backend = new DummyBackend();
+        NFMWorld.Sfx.SfxLibrary.LoadSounds();
+        IBackend.Backend = backend;
+
+        var stage = GamemodeCatalog.Info(gamemode)?.Arena ?? "nfm1/1_introductory";
+        var players = FreePlayRoster.Create("nfmm/radicalone");
+        var factory = GamemodeFactory.Create(gamemode, new Dictionary<string, object>());
+
+        return new NFMWorld.Gameplay.RacePhase(
+            stage,
+            factory,
+            players,
+            NFMWorldLibrary.Gamemodes.RaceHost.LocalRaceHost.CreateDeferred(
+                stage,
+                factory,
+                new NFMWorldLibrary.Backend.Gamemodes.ClientGamemodeParameters { Players = players }
+            )
         );
     }
 

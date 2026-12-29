@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+        <GamemodeId>nfmm/sumo</GamemodeId>
+    </PropertyGroup>
+
+    <Import Project="..\Plugin.props"/>
+
+    <ItemGroup>
+        <ProjectReference Include="..\FixedMathSharp\src\FixedMathSharp\FixedMathSharp.csproj" Private="false" ExcludeAssets="runtime"/>
+        <ProjectReference Include="..\NFMWorld.DriverInterface\NFMWorld.DriverInterface.csproj" Private="false" ExcludeAssets="runtime"/>
+        <ProjectReference Include="..\NFMWorld.Math\NFMWorld.Math.csproj" Private="false" ExcludeAssets="runtime"/>
+        <ProjectReference Include="..\NFMWorld.Library\NFMWorld.Library.csproj" Private="false" ExcludeAssets="runtime"/>
+        <ProjectReference Include="..\TightPack\src\TightPack\TightPack.csproj" Private="false" ExcludeAssets="runtime"/>
+    </ItemGroup>
+
+</Project>

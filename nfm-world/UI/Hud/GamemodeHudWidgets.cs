@@ -64,11 +64,21 @@ public static class GamemodeHudWidgets
                 children:
                 [
                     Sx.Text(
-                        style: () => Sx.TextStyles(fontSize: 10, foregroundColor: Theme.MenuDim),
+                        style: () => Sx.TextStyles(
+                            fontSize: 11,
+                            foregroundColor: Color.White,
+                            strokeColor: Color.Black,
+                            strokeWidth: 2
+                        ),
                         text: () => widget.Label
                     ),
                     Sx.Text(
-                        style: () => Sx.TextStyles(fontSize: 18, fontStyle: FontStyle.Bold),
+                        style: () => Sx.TextStyles(
+                            fontSize: 18,
+                            fontStyle: FontStyle.Bold,
+                            strokeColor: Color.Black,
+                            strokeWidth: 3
+                        ),
                         text: () =>
                         {
                             _ = (race as UiState.RaceState)?.PresentationRevision.Value;

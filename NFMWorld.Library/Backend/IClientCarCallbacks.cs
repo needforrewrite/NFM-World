@@ -15,4 +15,9 @@ public interface IClientCarCallbacks
     float? AlphaOverride { get; set; }
     bool? Glow { get; set; }
     bool? Finish { get; set; }
+
+    /// <summary>Shows changes made to <see cref="BackendCar.Cosmetics"/> after the car was created.</summary>
+    void RefreshCosmetics()
+    {
+    }
 }

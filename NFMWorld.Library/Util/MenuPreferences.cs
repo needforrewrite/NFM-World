@@ -33,8 +33,10 @@ public static class MenuPreferences
             ? MusicDirectory + selection
             : null;
 
+    /// <summary>The stages a player can pick; arenas come with their gamemode.</summary>
     public static string[] GetStages(VirtualFS fs) => StageFiles(fs)
         .Select(StageIdOf)
+        .Where(id => !id.StartsWith("arenas/", StringComparison.OrdinalIgnoreCase))
         .Distinct(StringComparer.OrdinalIgnoreCase)
         .Order(Comparer<string>.Create(NaturalCompare.CompareNatural))
         .ToArray();

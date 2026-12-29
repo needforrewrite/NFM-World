@@ -143,6 +143,66 @@
             <PluginDirectory>gamemodes</PluginDirectory>
             <PluginFileName>gamemode</PluginFileName>
         </Plugin>
+        <Plugin Include="Knockout">
+            <Project>$(MSBuildThisFileDirectory)..\NFMWorld.Gamemode.Knockout\NFMWorld.Gamemode.Knockout.csproj</Project>
+            <PluginId>nfmm/knockout</PluginId>
+            <PluginDirectory>gamemodes</PluginDirectory>
+            <PluginFileName>gamemode</PluginFileName>
+        </Plugin>
+        <Plugin Include="Bomb">
+            <Project>$(MSBuildThisFileDirectory)..\NFMWorld.Gamemode.Bomb\NFMWorld.Gamemode.Bomb.csproj</Project>
+            <PluginId>nfmm/bomb</PluginId>
+            <PluginDirectory>gamemodes</PluginDirectory>
+            <PluginFileName>gamemode</PluginFileName>
+        </Plugin>
+        <Plugin Include="Stunts">
+            <Project>$(MSBuildThisFileDirectory)..\NFMWorld.Gamemode.Stunts\NFMWorld.Gamemode.Stunts.csproj</Project>
+            <PluginId>nfmm/stunts</PluginId>
+            <PluginDirectory>gamemodes</PluginDirectory>
+            <PluginFileName>gamemode</PluginFileName>
+        </Plugin>
+        <Plugin Include="Gauntlet">
+            <Project>$(MSBuildThisFileDirectory)..\NFMWorld.Gamemode.Gauntlet\NFMWorld.Gamemode.Gauntlet.csproj</Project>
+            <PluginId>nfmm/gauntlet</PluginId>
+            <PluginDirectory>gamemodes</PluginDirectory>
+            <PluginFileName>gamemode</PluginFileName>
+        </Plugin>
+        <Plugin Include="Escort">
+            <Project>$(MSBuildThisFileDirectory)..\NFMWorld.Gamemode.Escort\NFMWorld.Gamemode.Escort.csproj</Project>
+            <PluginId>nfmm/escort</PluginId>
+            <PluginDirectory>gamemodes</PluginDirectory>
+            <PluginFileName>gamemode</PluginFileName>
+        </Plugin>
+        <Plugin Include="Sumo">
+            <Project>$(MSBuildThisFileDirectory)..\NFMWorld.Gamemode.Sumo\NFMWorld.Gamemode.Sumo.csproj</Project>
+            <PluginId>nfmm/sumo</PluginId>
+            <PluginDirectory>gamemodes</PluginDirectory>
+            <PluginFileName>gamemode</PluginFileName>
+        </Plugin>
+        <Plugin Include="TeamSumo">
+            <Project>$(MSBuildThisFileDirectory)..\NFMWorld.Gamemode.TeamSumo\NFMWorld.Gamemode.TeamSumo.csproj</Project>
+            <PluginId>nfmm/teamsumo</PluginId>
+            <PluginDirectory>gamemodes</PluginDirectory>
+            <PluginFileName>gamemode</PluginFileName>
+        </Plugin>
+        <Plugin Include="Zombie">
+            <Project>$(MSBuildThisFileDirectory)..\NFMWorld.Gamemode.Zombie\NFMWorld.Gamemode.Zombie.csproj</Project>
+            <PluginId>nfmm/zombie</PluginId>
+            <PluginDirectory>gamemodes</PluginDirectory>
+            <PluginFileName>gamemode</PluginFileName>
+        </Plugin>
+        <Plugin Include="Random">
+            <Project>$(MSBuildThisFileDirectory)..\NFMWorld.Gamemode.Random\NFMWorld.Gamemode.Random.csproj</Project>
+            <PluginId>nfmm/random</PluginId>
+            <PluginDirectory>gamemodes</PluginDirectory>
+            <PluginFileName>gamemode</PluginFileName>
+        </Plugin>
+        <Plugin Include="Juggernaut">
+            <Project>$(MSBuildThisFileDirectory)..\NFMWorld.Gamemode.Juggernaut\NFMWorld.Gamemode.Juggernaut.csproj</Project>
+            <PluginId>nfmm/juggernaut</PluginId>
+            <PluginDirectory>gamemodes</PluginDirectory>
+            <PluginFileName>gamemode</PluginFileName>
+        </Plugin>
         <Plugin Include="ElStupido">
             <Project>$(MSBuildThisFileDirectory)..\NFMWorld.Ai.ElStupido\NFMWorld.Ai.ElStupido.csproj</Project>
             <PluginId>el_stupido</PluginId>

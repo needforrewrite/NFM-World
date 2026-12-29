@@ -11,6 +11,7 @@ using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Collision;
 using NFMWorldLibrary.FixedMath;
+using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Hud;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Util;
@@ -652,6 +653,56 @@ public partial class CarPhysics
         Stat = StatVariation.Apply(Stat, seed);
     }
 
+    private CarModifiers? _modifiers;
+    private CarStats? _modifiedRecharged;
+
+    /// <summary>True while only drowning can waste the car.</summary>
+    internal bool IsInvulnerable => _modifiers is { Invulnerable: true };
+
+    internal void SetModifiers(CarModifiers? modifiers, CarStats stat)
+    {
+        if (Stat.Maxmag > 0 && !Wasted)
+            DamagePoints = (int)Math.Min((double)DamagePoints / Stat.Maxmag * stat.Maxmag, stat.Maxmag);
+        _modifiers = modifiers;
+        _modifiedRecharged = null;
+        Stat = stat;
+        _hasEffective = false;
+    }
+
+    /// <summary>
+    /// Carries on from another car where it is: same speed, heading, tilt, power and share of damage.
+    /// </summary>
+    internal void TakeOver(CarPhysics previous, bool repaired)
+    {
+        Scx = previous.Scx;
+        Scy = previous.Scy;
+        Scz = previous.Scz;
+        Speed = previous.Speed;
+        Mxz = previous.Mxz;
+        Cxz = previous.Cxz;
+        StaticCameraXz = previous.StaticCameraXz;
+        Pxy = previous.Pxy;
+        Pzy = previous.Pzy;
+        _dbgPxy = Pxy;
+        _dbgPzy = Pzy;
+        _dbgXz = previous._dbgXz;
+        Mtouch = previous.Mtouch;
+        Wtouch = previous.Wtouch;
+        Gtouch = previous.Gtouch;
+
+        if (repaired)
+            return;
+        Power = previous.Power;
+        _xtpower = previous._xtpower;
+        Wasted = previous.Wasted;
+        Cntdest = previous.Cntdest;
+        Drowned = previous.Drowned;
+        LastDamageFrom = previous.LastDamageFrom;
+        DamagePoints = Wasted || previous.Stat.Maxmag <= 0
+            ? Wasted ? Stat.Maxmag : 0
+            : (int)((double)previous.DamagePoints / previous.Stat.Maxmag * Stat.Maxmag);
+    }
+
     public EffectiveStats Effective => _effective;
 
     private EffectiveStats GetEffective(BackendStage stage)
@@ -670,9 +721,11 @@ public partial class CarPhysics
     private static fix64 StageDamage(BackendStage stage) => (fix64)stage.Physics.Damage;
 
     public void Collide(BackendCar self, CarPhysics othermad, BackendCar other, BackendStage stage)
-    {
-        CollideInternal(self, othermad, other, stage, applyToOther: true);
-    }
+        => CollideBoth(self, other, stage);
+
+    /// <summary>Whether this car hit the other one, as opposed to being hit by it.</summary>
+    internal bool CollideBoth(BackendCar self, BackendCar other, BackendStage stage)
+        => CollideInternal(self, other.CarPhysics, other, stage, applyToOther: true);
 
     // Only the dominant direction can report an impact.
     internal bool CollideLocalSide(BackendCar self, BackendCar other, BackendStage stage, bool localLeft)
@@ -1490,6 +1543,9 @@ public partial class CarPhysics
         _hasEffective = true;
         _effectiveStage = stage;
 
+        if (_modifiers is { FullPower: true })
+            Power = 98;
+
         // A gamemode's per-tick arming point, before any physics runs: it can add impulses or
         // thrust from here and they are consumed by this very step.
         PreStep?.Invoke(this);
@@ -1500,6 +1556,8 @@ public partial class CarPhysics
         {
             if (_statSeed is { } seed)
                 recharged = _variedRecharged ??= StatVariation.Apply(recharged, seed);
+            if (_modifiers is { } modifiers)
+                recharged = _modifiedRecharged ??= modifiers.Apply(recharged);
 
             if (Stat != recharged)
             {
@@ -3048,6 +3106,12 @@ public partial class CarPhysics
                         _waterHealAccumulator = 0;
                 }
             }
+        }
+
+        if (IsInvulnerable && !Drowned)
+        {
+            DamagePoints = 0;
+            Cntdest = 0;
         }
 
         if (DamagePoints >= Stat.Maxmag && !Wasted)

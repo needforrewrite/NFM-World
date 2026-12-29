@@ -26,6 +26,14 @@ public interface IServerGamemodeContext
     bool? IsPlayerWasted(Guid playerId);
 
     /// <summary>
+    /// Reports that a gamemode gave a player another car or changed what it can take. The host settles
+    /// collisions between two clients' cars by their weight, so it has to know.
+    /// </summary>
+    void SetPlayerCar(Guid playerId, string carName, CarModifiers modifiers)
+    {
+    }
+
+    /// <summary>
     /// Broadcast a payload to all clients.
     /// </summary>
     /// <param name="payload">The payload.</param>

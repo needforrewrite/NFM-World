@@ -110,7 +110,7 @@ internal static class DevPluginCommands
 
     private static void Start(string gamemodeId, string? stage, Dictionary<string, object> config, ClientSidePlayerInfo[] players)
     {
-        stage ??= MenuHistory.Stage;
+        stage ??= GamemodeCatalog.Info(gamemodeId)?.Arena ?? MenuHistory.Stage;
 
         if (!TheVFS.VFS.FileExists($"data/stages/{stage}.txt") && !TheVFS.VFS.FileExists($"data/stages/{stage}.radpack"))
         {

@@ -1663,6 +1663,7 @@ public static class LobbyView
             children:
             [
                 DetailRow("Gamemode", () => session()?.GamemodeLabel ?? "—"),
+                GamemodeAbout.Build(() => session()?.Gamemode ?? ""),
                 DetailRow("Host", () => session()?.CreatorName ?? "—"),
                 DetailRow("Players", () => session() is { } s ? $"{s.PlayerCount}/{s.MaxPlayers}" : "—"),
                 DetailRow("Bots", () => session()?.Slots.Count(slot => slot.IsBot).ToString() ?? "0"),
@@ -1873,26 +1874,34 @@ public static class LobbyView
                                     ),
                                     PanelPadding
                                 ),
-                                StageSelectView.Compact(
-                                    lobby.CreateStages,
-                                    new StageSelectView.Actions(
-                                        CollectionSelected: _ => { },
-                                        StageSelected: actions.SetStage,
-                                        SearchChanged: actions.SetStageSearch,
-                                        Confirm: actions.Create,
-                                        Back: actions.CloseCreate,
-                                        SourceSelected: actions.SetStageSource,
-                                        OnlineSearch: actions.SearchStagesOnline,
-                                        BrowseArchive: () => ArchiveBrowser.Open(
-                                            AssetKind.Stage,
-                                            () =>
-                                            {
-                                                if (lobby.CreateStages.OnlineSource.Value)
-                                                    actions.SearchStagesOnline(lobby.CreateStages.Search.Value);
-                                                else
-                                                    actions.SetStageSource(true);
-                                            }
+                                Sx.Show(
+                                    () => GamemodeAbout.ArenaName(lobby.SelectedGamemode.Value) is null,
+                                    () => StageSelectView.Compact(
+                                        lobby.CreateStages,
+                                        new StageSelectView.Actions(
+                                            CollectionSelected: _ => { },
+                                            StageSelected: actions.SetStage,
+                                            SearchChanged: actions.SetStageSearch,
+                                            Confirm: actions.Create,
+                                            Back: actions.CloseCreate,
+                                            SourceSelected: actions.SetStageSource,
+                                            OnlineSearch: actions.SearchStagesOnline,
+                                            BrowseArchive: () => ArchiveBrowser.Open(
+                                                AssetKind.Stage,
+                                                () =>
+                                                {
+                                                    if (lobby.CreateStages.OnlineSource.Value)
+                                                        actions.SearchStagesOnline(lobby.CreateStages.Search.Value);
+                                                    else
+                                                        actions.SetStageSource(true);
+                                                }
+                                            )
                                         )
+                                    ),
+                                    () => Sx.Text(
+                                        style: () => Sx.WrappingText(fontSize: 13, foregroundColor: TextBlue),
+                                        layout: () => Sx.Styles(width: 100.Percent()),
+                                        text: () => $"{GamemodeCatalog.DisplayName(lobby.SelectedGamemode.Value)} is always played on this stage."
                                     )
                                 )
                             ]
@@ -1926,10 +1935,12 @@ public static class LobbyView
                                     width: 380,
                                     name: "Create gamemode"
                                 ),
+                                GamemodeAbout.Build(() => lobby.SelectedGamemode.Value),
                                 Sx.Show(
                                     () => GamemodeNeeds(lobby.SelectedGamemode.Value).Length > 0,
                                     () => Sx.Text(
                                         style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Theme.Warning),
+                                        layout: () => Sx.Styles(flexShrink: 0),
                                         text: () => GamemodeNeeds(lobby.SelectedGamemode.Value)
                                     )
                                 ),
@@ -2023,6 +2034,9 @@ public static class LobbyView
 
         string SelectedStageLabel()
         {
+            if (GamemodeAbout.ArenaName(lobby.SelectedGamemode.Value) is { } arena)
+                return arena;
+
             var selected = lobby.SelectedStage.Value;
 
             if (selected.Length == 0)
@@ -2545,7 +2559,7 @@ public static class LobbyView
             size: small ? ButtonSize.Sm : ButtonSize.Md,
             // Evaluated per style pass, so it follows the connection state. The press guard in
             // the handler is what actually stops the action.
-            style: () => Sx.Styles(opacity: disabled?.Invoke() == true ? 0.4f : 1f),
+            style: () => Sx.Styles(opacity: disabled?.Invoke() == true ? 0.4f : 1f, flexShrink: 0),
             textStyle: () => Sx.TextStyles(fontSize: small ? 16 : 20),
             name: name
         );

@@ -188,7 +188,7 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
                 Id = Interlocked.Increment(ref _maxSessionId),
                 CreatorId = creator.Id,
                 CreatorName = creator.Name,
-                StageName = stageName,
+                StageName = gamemodeInfo.Arena ?? stageName,
                 MaxPlayers = maxPlayers,
                 Gamemode = gamemode,
                 GamemodeInfo = gamemodeInfo,

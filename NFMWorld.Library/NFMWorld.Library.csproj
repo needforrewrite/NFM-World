@@ -24,10 +24,13 @@
     
     <ItemGroup>
         <TimeTrialStockStage Include="data/stages/**/*.txt;data/stages/**/*.radpack"
-                             Exclude="data/stages/user/**;data/stages/example.txt"/>
+                             Exclude="data/stages/user/**;data/stages/arenas/**;data/stages/example.txt"/>
+        <!-- Shipped, but without a course to set a time on. -->
+        <ArenaStage Include="data/stages/arenas/*.txt"/>
         <AssemblyMetadata Include="NfmwArchiveEndpoint" Value="$(ArchiveEndpoint)"/>
         <AssemblyMetadata Include="NfmwOfficial" Value="true" Condition="'$(NfmwOfficial)' == 'true'"/>
         <AssemblyMetadata Include="NfmwTimeTrialStages" Value="@(TimeTrialStockStage, '|')"/>
+        <AssemblyMetadata Include="NfmwArenaStages" Value="@(ArenaStage, '|')"/>
     </ItemGroup>
 
     <ItemGroup>

@@ -112,6 +112,9 @@ public enum WorkerEventKind : byte
 
     /// <summary>A fresh live order in <see cref="WorkerEvent.Standings"/>.</summary>
     Standings = 4,
+
+    /// <summary>The gamemode put a player in <see cref="WorkerEvent.Car"/>.</summary>
+    PlayerCar = 5,
 }
 
 [TightPackable]
@@ -122,7 +125,11 @@ public partial struct WorkerEvent
     [TightPackOrder(2)] public byte[]? Payload { get; set; }
     [TightPackOrder(3)] public RaceResults? Results { get; set; }
     [TightPackOrder(4)] public RaceLiveStanding[]? Standings { get; set; }
+    [TightPackOrder(5)] public WorkerPlayerCar? Car { get; set; }
 }
+
+[TightPackable]
+public sealed partial record WorkerPlayerCar(Guid PlayerId, string CarName, CarModifiers Modifiers);
 
 /// <summary>One per worker tick, empty or not: it is the heartbeat. Items are in emission order.</summary>
 [TightPackable]

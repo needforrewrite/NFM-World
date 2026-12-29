@@ -25,6 +25,30 @@ public class GamemodeAttribute : Attribute
     /// <c>Team</c> is then 1 up to this. See <see cref="GamemodeTeams"/> for names and colours.
     /// </summary>
     public int Teams { get; set; }
+
+    /// <summary>
+    /// The shipped stage this gamemode is always played on, or null when the players choose one.
+    /// </summary>
+    public string? Arena { get; set; }
+}
+
+/// <summary>
+/// Which cars one group of players gets, shown in the menus before the race. Handing them out is up to
+/// the server gamemode, through <see cref="GamemodeCars"/>.
+/// </summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
+[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)]
+[PluginVisible(Visible.IncludingAllMembersOfType)]
+public class GamemodeCarRoleAttribute(string name) : Attribute
+{
+    /// <summary>Who this is about, such as "Zombies".</summary>
+    public string Name { get; } = name;
+
+    /// <summary>A <see cref="GamemodeCars"/> pool.</summary>
+    public string Cars { get; set; } = GamemodeCars.Any;
+
+    /// <summary>What sets the role apart, such as "10x health".</summary>
+    public string Description { get; set; } = "";
 }
 
 [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
