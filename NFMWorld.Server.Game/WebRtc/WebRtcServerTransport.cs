@@ -152,10 +152,8 @@ public sealed class WebRtcServerTransport : BaseMultiplayerServerTransport, IDis
                 return null;
             }
 
-            using (var probe = new PeerConnection(options.ToPeerConnectionOptions()))
-            {
-                _ = probe.Id;
-            }
+            using var probe = new PeerConnection(options.ToPeerConnectionOptions());
+            _ = probe.Id;
         }
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException
                                    or EntryPointNotFoundException or DataChannelException
@@ -229,7 +227,7 @@ public sealed class WebRtcServerTransport : BaseMultiplayerServerTransport, IDis
 
             if (!_byToken.TryGetValue(joinToken, out var set))
             {
-                set = new HashSet<uint>();
+                set = [];
                 _byToken[joinToken] = set;
             }
 
@@ -334,7 +332,7 @@ public sealed class WebRtcServerTransport : BaseMultiplayerServerTransport, IDis
         lock (_gate)
         {
             _stopped = true;
-            peers = _peers.Values.ToArray();
+            peers = [.. _peers.Values];
         }
 
         foreach (var peer in peers)

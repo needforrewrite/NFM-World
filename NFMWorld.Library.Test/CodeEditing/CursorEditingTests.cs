@@ -282,7 +282,7 @@ public class CursorEditingTests
     {
         var editor = CursorTestEditor.LinesWithConfig(
             ["line1", "line2", "line3"],
-            Config(c => c.MultiCursorPaste = NFMWorld.Reactor.CodeEditing.MultiCursorPaste.Full)
+            Config(c => c.MultiCursorPaste = MultiCursorPaste.Full)
         );
         editor.SetSelections(Sel(1, 1, 1, 1), Sel(2, 1, 2, 1));
 

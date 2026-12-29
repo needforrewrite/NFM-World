@@ -1,4 +1,3 @@
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
@@ -519,12 +518,12 @@ public class NavigationBenchmarkTests
             var nonRacingPasses = 0;
             var racingSinceArmed = new bool[game.Players.Count];
             // Contact during an approach makes it unsuitable for measuring unforced racing misses.
-            const int KnockTicks = 315;
+            const int knockTicks = 315;
             var contactSinceArmed = new bool[game.Players.Count];
             var knockedPast = 0;
             var lastKnock = new int[game.Players.Count];
             var knockDamage = new int[game.Players.Count];
-            Array.Fill(lastKnock, -KnockTicks - 1);
+            Array.Fill(lastKnock, -knockTicks - 1);
             var missLog = new List<string>();
             var approach = new Dictionary<string, int>[game.Players.Count];
             var approachFrom = new (int Tick, string Text)[game.Players.Count];
@@ -576,7 +575,7 @@ public class NavigationBenchmarkTests
                                 $"HOOPPASS stage={stageId} t={tick} car={players[i].CarName} hoop={h} high={(double)(hoop.Position.Y - hc.Position.Y):0} "
                                 + $"side={lateral:0} sp={(double)hc.CarPhysics.Speed:0} pow={(double)hc.CarPhysics.Power:0} "
                                 + $"vy={(double)hc.CarPhysics.SummedWheelVelocity.Y:0} air={!hc.CarPhysics.Mtouch} stunt={hc.CarPhysics.StuntState == 2} fixed={hc.IsFixing} "
-                                + $"ckpt={(int)hc.TotalCheckpoint} dmg={(int)(100 * hc.CarPhysics.DamagePoints / hc.CarPhysics.Stat.Maxmag)}"
+                                + $"ckpt={hc.TotalCheckpoint} dmg={(100 * hc.CarPhysics.DamagePoints / hc.CarPhysics.Stat.Maxmag)}"
                             );
                         hoopSide[i, h] = side;
                     }
@@ -650,7 +649,7 @@ public class NavigationBenchmarkTests
                                 stage.Navigation.Snapshots.TryGetValue(i, out var ss);
                                 Console.WriteLine(
                                     $"STALL stage={stageId} t={tick} slot={i} car={players[i].CarName} pos=({(double)sc.Position.X:0},{(double)sc.Position.Y:0},{(double)sc.Position.Z:0}) "
-                                    + $"cp={(int)sc.TotalCheckpoint}/{sc.CurrentCheckpoint} sp={(double)sc.CarPhysics.Speed:0} pow={(double)sc.CarPhysics.Power:0} "
+                                    + $"cp={sc.TotalCheckpoint}/{sc.CurrentCheckpoint} sp={(double)sc.CarPhysics.Speed:0} pow={(double)sc.CarPhysics.Power:0} "
                                     + $"status={ss?.Status} target={ss?.Target} rej={ss?.RejectionReason} route={ss?.Route.Length} gateRoutes={stage.Navigation.GateRoutes?.Count(r => r.Count >= 2)}/{stage.Checkpoints.Count}"
                                 );
                             }
@@ -768,7 +767,7 @@ public class NavigationBenchmarkTests
                     stage.Navigation.Snapshots.TryGetValue(1, out var snap);
                     Console.WriteLine(
                         $"TRACE stage={stageId} t={tick} pos=({(double)car.Position.X:0},{(double)car.Position.Y:0},{(double)car.Position.Z:0}) "
-                        + $"sp={(double)car.CarPhysics.Speed:0} cp={(int)car.TotalCheckpoint}/{car.CurrentCheckpoint} "
+                        + $"sp={(double)car.CarPhysics.Speed:0} cp={car.TotalCheckpoint}/{car.CurrentCheckpoint} "
                         + $"status={snap?.Status} target={snap?.Target} rej={snap?.RejectionReason} route={snap?.Route.Length}"
                     );
                 }
@@ -967,13 +966,13 @@ public class NavigationBenchmarkTests
                                 {
                                     approach[i] = [];
                                     approachFrom[i] = (tick,
-                                        $"lateral={lateral:0}/{halfWidth:0} dist={Math.Sqrt(distanceSq):0} sp={(double)car.CarPhysics.Speed:0} pow={(double)car.CarPhysics.Power:0} dmg={(int)(100 * car.CarPhysics.DamagePoints / car.CarPhysics.Stat.Maxmag)}");
+                                        $"lateral={lateral:0}/{halfWidth:0} dist={Math.Sqrt(distanceSq):0} sp={(double)car.CarPhysics.Speed:0} pow={(double)car.CarPhysics.Power:0} dmg={(100 * car.CarPhysics.DamagePoints / car.CarPhysics.Stat.Maxmag)}");
                                 }
 
                                 if (!checkpointArmed[i])
                                 {
                                     racingSinceArmed[i] = true;
-                                    contactSinceArmed[i] = tick - lastKnock[i] <= KnockTicks;
+                                    contactSinceArmed[i] = tick - lastKnock[i] <= knockTicks;
                                 }
 
                                 checkpointArmed[i] = true;
@@ -1176,9 +1175,7 @@ public class NavigationBenchmarkTests
 
     private sealed class BenchContext(string stageName = "bench_stage", BackendStage? initialStage = null) : IGamemodeContext
     {
-        private readonly BackendStage? _stage = initialStage;
-
-        public BackendStage CurrentStage => _stage ?? new BackendStage(stageName);
+        public BackendStage CurrentStage => initialStage ?? new BackendStage(stageName);
 
         public RaceState RaceState => RaceState.InProgress;
 

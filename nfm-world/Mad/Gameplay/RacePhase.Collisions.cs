@@ -54,7 +54,7 @@ public partial class RacePhase
 
     private void ReceiveCollision(int local, int remote, S2C_CollisionResolution resolution)
     {
-        if (RaceState != RaceState.InProgress || _host is not NetworkRaceHost { HasClockEstimate: true } network)
+        if (RaceState != RaceState.InProgress || _host is not NetworkRaceHost { HasClockEstimate: true })
             return;
 
         (_pendingCollisions ??= new()).Enqueue((local, remote, resolution));

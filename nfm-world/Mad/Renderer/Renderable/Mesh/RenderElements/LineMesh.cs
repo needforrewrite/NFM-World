@@ -10,12 +10,10 @@ namespace NFMWorld;
 public class LineMesh : IInstancedRenderElement, IDisposable
 {
     private readonly Mesh _supermesh;
-    private readonly IGraphicsDevice _graphicsDevice;
     private readonly IBuffer _lineVertexBuffer;
     private readonly IBuffer _lineIndexBuffer;
     private readonly int _lineTriangleCount;
     private readonly LineType _lineType;
-    private readonly int _lineVertexCount;
 
     public LineMesh(
         Mesh supermesh,
@@ -99,11 +97,9 @@ public class LineMesh : IInstancedRenderElement, IDisposable
         var lineTriangleCount = indices.Count / 3;
 
         _supermesh = supermesh;
-        _graphicsDevice = graphicsDevice;
         _lineVertexBuffer = lineVertexBuffer;
         _lineIndexBuffer = lineIndexBuffer;
         _lineTriangleCount = lineTriangleCount;
-        _lineVertexCount = lineVertexCount;
     }
 
     ~LineMesh()

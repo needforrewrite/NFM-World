@@ -5,10 +5,10 @@ namespace NFMWorld.UI;
 
 public class DebugCameraWindow
 {
-    private bool _isOpen = false;
+    private bool _isOpen;
     private float _fov = 90.0f;
-    private int _followY = 0;
-    private int _followZ = 0;
+    private int _followY;
+    private int _followZ;
 
     public bool IsOpen => _isOpen;
 

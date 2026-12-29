@@ -88,14 +88,14 @@ public partial class WorldGame
         // The harness never runs WorldGame.Initialize, which is where the game wires the
         // process-wide clipboard, so an in-memory one stands in for captures.
         var harnessClipboard = "clipboard text";
-        NFMWorld.Reactor.TextInput.DefaultGetClipboardText = () => harnessClipboard;
-        NFMWorld.Reactor.TextInput.DefaultSetClipboardText = value => harnessClipboard = value;
+        TextInput.DefaultGetClipboardText = () => harnessClipboard;
+        TextInput.DefaultSetClipboardText = value => harnessClipboard = value;
 
         if (sceneMode)
             game.PrepareHarnessScene(width, height, sandbox);
 
         var viewName = config.TryGetProperty("view", out var view) ? view.GetString() : "stage-editor";
-        NFMWorld.Gameplay.BasePhase phase = viewName switch
+        BasePhase phase = viewName switch
         {
             "stage-editor" => new StageEditorPhase(game._device),
             "model-editor" => new ModelEditorPhase(game._device),
@@ -194,16 +194,16 @@ public partial class WorldGame
             const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance
                                                           | System.Reflection.BindingFlags
                 .NonPublic;
-            ((List<NFMWorld.UI.ModelEditorTab>)typeof(ModelEditorPhase).GetField("_tabs", fields)!.GetValue(modelEditor)!)
+            ((List<ModelEditorTab>)typeof(ModelEditorPhase).GetField("_tabs", fields)!.GetValue(modelEditor)!)
                 .Add(
-                    new NFMWorld.UI.ModelEditorTab
+                    new ModelEditorTab
                     {
                         ModelPath = $"./data/models/user/{(isStage ? "stage" : "cars")}/fixture.rad",
                         TextContent = "// fixture\n",
                         SavedText = "// fixture\n",
                         ModelType = isStage
-                            ? NFMWorld.UI.ModelEditorTab.ModelTypeEnum.Stage
-                            : NFMWorld.UI.ModelEditorTab.ModelTypeEnum.Car
+                            ? ModelEditorTab.ModelTypeEnum.Stage
+                            : ModelEditorTab.ModelTypeEnum.Car
                     }
                 );
             modelEditor.SetActiveTab(0);
@@ -231,7 +231,7 @@ public partial class WorldGame
                 )
                 .GetField("_availableParts", fields)!.GetValue(stageEditor)!;
 
-            foreach (var file in NFMWorldLibrary.BackendGameSparker.StageRads)
+            foreach (var file in BackendGameSparker.StageRads)
             {
                 var path = $"data/models/nfmm/stage/{file}.rad";
                 var rad = NFMWorldLibrary.Rad.RadParser.ParseRad(
@@ -563,7 +563,7 @@ public partial class WorldGame
             if (Path.GetFileName(name) != name)
                 throw new InvalidOperationException("Capture names must be plain file names.");
             ReadFrame();
-            captures[name] = pixels.ToArray();
+            captures[name] = [.. pixels];
 
             using (var stream = File.Create(Path.Combine(output, name + ".png")))
                 PngCodec.Encode(stream, pixels, width, height);
@@ -571,8 +571,8 @@ public partial class WorldGame
             {
                 node.Name,
                 Type = node.GetType().Name,
-                X = node.LayoutBorderPosition.X,
-                Y = node.LayoutBorderPosition.Y,
+                node.LayoutBorderPosition.X,
+                node.LayoutBorderPosition.Y,
                 Width = node.LayoutBorderSize.X,
                 Height = node.LayoutBorderSize.Y,
                 node.IsHovered,
@@ -781,7 +781,7 @@ public partial class WorldGame
                         heldKeys |= Key.LShiftKey;
                     if (Flag(step, "alt"))
                         heldKeys |= Key.LMenu;
-                    if (!NFMWorld.UI.Components.SettingsView.HandleKeyPressed(ui.ActiveRoot, key))
+                    if (!SettingsView.HandleKeyPressed(ui.ActiveRoot, key))
                         ui.HandleKeyPressed(key, heldKeys);
                     ui.HandleKeyReleased(key, heldKeys);
                     if (phase is GarageInventoryPhase)
@@ -791,8 +791,8 @@ public partial class WorldGame
                 case "assert-input-aligned":
                     var field = Find(step.GetProperty("target").GetString()!);
                     var otherField = Find(step.GetProperty("anchor").GetString()!);
-                    var input = field.VisualChildren.OfType<NFMWorld.Reactor.TextInput>().Single();
-                    var otherInput = otherField.VisualChildren.OfType<NFMWorld.Reactor.TextInput>().Single();
+                    var input = field.VisualChildren.OfType<TextInput>().Single();
+                    var otherInput = otherField.VisualChildren.OfType<TextInput>().Single();
 
                     if (Math.Abs(input.LayoutBorderPosition.X - otherInput.LayoutBorderPosition.X) > 1
                         || Math.Abs(input.LayoutBorderSize.X - otherInput.LayoutBorderSize.X) > 1)
@@ -1002,16 +1002,16 @@ public partial class WorldGame
     }
 
     /// <summary>The real garage controller over a shipped car and a set of owned items.</summary>
-    private sealed class GarageInventoryPhase : NFMWorld.Gameplay.BasePhase
+    private sealed class GarageInventoryPhase : BasePhase
     {
         private readonly GarageController _garage;
         private readonly bool _unlocks;
 
         public GarageInventoryPhase(bool achievements, bool unlocks = false, string? gamemode = null)
         {
-            var backend = NFMWorld.DriverInterface.DriverInterface.IBackend.Backend;
+            var backend = IBackend.Backend;
             BackendGameSparker.Load();
-            NFMWorld.DriverInterface.DriverInterface.IBackend.Backend = backend;
+            IBackend.Backend = backend;
             _ = GameSparker.AccountManager;
 
             const string car = "nfmm/2000tornados";
@@ -1032,7 +1032,7 @@ public partial class WorldGame
                 new(13, "Another Car's Skin", CosmeticKind.Skin, "nfmm/formula7|Fixture", [], false, ItemRarity.Rare),
                 new(14, "Speed Edition Paint", CosmeticKind.Coat, "Speed", [], false, ItemRarity.Rare)
             ];
-            typeof(NFMWorld.Accounts.CosmeticInventory).GetProperty("Current")!
+            typeof(CosmeticInventory).GetProperty("Current")!
                 .SetValue(
                     null,
                     new InventoryResponse(items, 340, false, "", [new OwnedItemInfo(9, "Achievement (Cars wasted: 50)", true)])
@@ -1047,7 +1047,7 @@ public partial class WorldGame
             else
             {
                 // The lobby's picker for a gamemode.
-                var summary = NFMWorldLibrary.Plugins.GamemodeCatalog.Summary(gamemode);
+                var summary = GamemodeCatalog.Summary(gamemode);
                 static Task<NFMWorldLibrary.Rad.Rad3d?> Read(string id, CancellationToken ct)
                     => Task.FromResult<NFMWorldLibrary.Rad.Rad3d?>(null);
 
@@ -1056,9 +1056,9 @@ public partial class WorldGame
                     backendCar,
                     quickSelect: true,
                     confirmLabel: "Select car",
-                    roleFilter: NFMWorldLibrary.Gamemodes.RoleCarFilter.Create(summary, null, Read),
-                    gamemodeName: NFMWorldLibrary.Plugins.GamemodeCatalog.DisplayName(gamemode),
-                    roles: NFMWorldLibrary.Gamemodes.RoleCarFilter.ForRoles(summary, null, Read)
+                    roleFilter: RoleCarFilter.Create(summary, null, Read),
+                    gamemodeName: GamemodeCatalog.DisplayName(gamemode),
+                    roles: RoleCarFilter.ForRoles(summary, null, Read)
                 );
             }
 
@@ -1089,7 +1089,7 @@ public partial class WorldGame
         public override void Enter()
         {
             base.Enter();
-            var items = NFMWorld.Accounts.CosmeticInventory.Items;
+            var items = CosmeticInventory.Items;
 
             if (_unlocks)
             {
@@ -1110,15 +1110,15 @@ public partial class WorldGame
                 };
 
                 foreach (var notice in InventoryRewards.Between(none, many).Concat(InventoryRewards.Between(none, one)))
-                    NFMWorld.Accounts.CosmeticInventory.Show(notice);
+                    CosmeticInventory.Show(notice);
 
                 return;
             }
 
-            NFMWorld.Accounts.CosmeticInventory.Show(
+            CosmeticInventory.Show(
                 new InventoryNotice("Duplicate drop: Cold Fire", "You already own it, so you got 25 Madness Points.", items[8])
             );
-            NFMWorld.Accounts.CosmeticInventory.Show(
+            CosmeticInventory.Show(
                 new InventoryNotice("Crimson Checker", "Race drop", items[0], IsNew: true, Unlocked: "New item")
             );
         }
@@ -1131,7 +1131,7 @@ public partial class WorldGame
             => _garage.KeyPressed(key, imguiWantsKeyboard, keys);
     }
 
-    private sealed class FixturePhase(Func<Node?> build) : NFMWorld.Gameplay.BasePhase
+    private sealed class FixturePhase(Func<Node?> build) : BasePhase
     {
         public override Node? BuildUi() => build();
     }
@@ -1213,7 +1213,7 @@ public partial class WorldGame
                     () => state.PlayerName.Value,
                     () => deletionPending
                 ),
-                NFMWorld.UI.Routes.MainMenuView.SettingsOverlay(),
+                MainMenuView.SettingsOverlay(),
                 FreePlaySetupView.Build(freePlay, static () => { }, freePlay.Close, static () => { }),
                 messages.BuildUi()
             ]
@@ -1522,7 +1522,7 @@ public partial class WorldGame
         {
             var search = state.Search.Value.Trim();
 
-            return ids
+            return [.. ids
                 .Where(id => id.StartsWith(collectionId + "/", StringComparison.OrdinalIgnoreCase))
                 .Where(id => search.Length == 0
                              || id.Contains(search, StringComparison.OrdinalIgnoreCase)
@@ -1533,8 +1533,7 @@ public partial class WorldGame
                         id,
                         names.TryGetValue(id, out var name) ? name : id[(id.LastIndexOf('/') + 1)..]
                     )
-                )
-                .ToArray();
+                )];
         }
 
         state.Collections.Value = collections;
@@ -1584,12 +1583,12 @@ public partial class WorldGame
         {
             // Mirrors LobbyPhase.OnSetGamemode: the phase publishes the schema, and the
             // defaults are what the dropdowns show.
-            var fields = NFMWorldLibrary.Plugins.GamemodeCatalog.ConfigFields(
+            var fields = GamemodeCatalog.ConfigFields(
                 state.SelectedGamemode.Value
             );
             state.GamemodeFields.Value = fields;
 
-            state.GamemodeConfig.Value = NFMWorldLibrary.Plugins.GamemodeCatalog.DefaultRules(fields);
+            state.GamemodeConfig.Value = GamemodeCatalog.DefaultRules(fields);
         }
 
         SeedGamemodeConfig(lobby);
@@ -1748,10 +1747,10 @@ public partial class WorldGame
         return LobbyView.Build(
             LobbyActions(lobby) with
             {
-                PreviewStage = id =>
+                PreviewStage = id2 =>
             {
                 soundtrackPlaying.Value = false;
-                previewName.Value = lobby.Sessions.Value.FirstOrDefault(candidate => candidate.Id == id)?.StageName;
+                previewName.Value = lobby.Sessions.Value.FirstOrDefault(candidate => candidate.Id == id2)?.StageName;
             }
             },
             Sx.Show(
@@ -1793,10 +1792,10 @@ public partial class WorldGame
             "The 45 Degree Gun Run",
             2,
             4,
-            NFMWorldLibrary.Multiplayer.SessionState.NotStarted,
+            SessionState.NotStarted,
             IsMember: true,
             IsCreator: true,
-            NFMWorldLibrary.Multiplayer.DefaultGamemodes.PvP,
+            DefaultGamemodes.PvP,
             "PvP",
             [
                 new UiState.LobbySessionSetting(
@@ -1856,10 +1855,10 @@ public partial class WorldGame
             "The Hall without a Wall",
             3,
             4,
-            NFMWorldLibrary.Multiplayer.SessionState.Started,
+            SessionState.Started,
             IsMember: false,
             IsCreator: false,
-            NFMWorldLibrary.Multiplayer.DefaultGamemodes.PvP,
+            DefaultGamemodes.PvP,
             "PvP",
             [
                 new UiState.LobbySessionSetting("Race constraint", "Racing"),
@@ -1913,10 +1912,10 @@ public partial class WorldGame
             "The Hall without a Wall",
             2,
             4,
-            NFMWorldLibrary.Multiplayer.SessionState.Finished,
+            SessionState.Finished,
             IsMember: false,
             IsCreator: false,
-            NFMWorldLibrary.Multiplayer.DefaultGamemodes.PvP,
+            DefaultGamemodes.PvP,
             "PvP",
             [
                 new UiState.LobbySessionSetting("Race constraint", "Racing"),
@@ -2015,7 +2014,7 @@ public partial class WorldGame
     {
         try
         {
-            lobby.SavedRulePresets.Value = NFMWorldLibrary.Plugins.PvpRulePresetConfig.WithPreset(
+            lobby.SavedRulePresets.Value = PvpRulePresetConfig.WithPreset(
                 lobby.SavedRulePresets.Value,
                 name,
                 previousName,
@@ -2131,7 +2130,7 @@ public partial class WorldGame
     /// a fixture only ever shows LOCAL; the compact fixture covers an online-shaped list.
     /// </summary>
     private static IReadOnlyList<StageOption> LobbyStageSelectionForHarness()
-        => NFMWorld.Gameplay.LobbyStageSelection.LocalStages(
+        => LobbyStageSelection.LocalStages(
             GameSparker.GetAvailableStages(),
             GameSparker.GetAvailableStageNames()
         );
@@ -2411,7 +2410,7 @@ public partial class WorldGame
     /// </summary>
     private static Node TextInputFixture()
     {
-        var text = new SignalsDotnet.Signal<string>("hello world");
+        var text = new Signal<string>("hello world");
 
         return Sx.View(
             style: () => Sx.Styles(
@@ -2592,10 +2591,10 @@ public partial class WorldGame
         const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance
                                                       | System.Reflection.BindingFlags
             .NonPublic;
-        var account = new NFMWorld.Accounts.AccountManager();
-        typeof(NFMWorld.Accounts.AccountManager).GetField("_http", fields)!.SetValue(account, http);
-        typeof(NFMWorld.Accounts.AccountManager).GetProperty("ActiveAccount")!
-            .SetValue(account, new NFMWorld.Accounts.Account("harness-token", "harness"));
+        var account = new AccountManager();
+        typeof(AccountManager).GetField("_http", fields)!.SetValue(account, http);
+        typeof(AccountManager).GetProperty("ActiveAccount")!
+            .SetValue(account, new Account("harness-token", "harness"));
         GameSparker.AccountManager = account;
 
         return phase;
@@ -2682,9 +2681,9 @@ public partial class WorldGame
     private static CampaignEditorPhase CampaignEditorFixture()
     {
         // Loading content installs the headless backend; put the drawing one back.
-        var backend = NFMWorld.DriverInterface.DriverInterface.IBackend.Backend;
-        NFMWorldLibrary.BackendGameSparker.Load();
-        NFMWorld.DriverInterface.DriverInterface.IBackend.Backend = backend;
+        var backend = IBackend.Backend;
+        BackendGameSparker.Load();
+        IBackend.Backend = backend;
         var phase = new CampaignEditorPhase();
         typeof(CampaignEditorPhase)
             .GetMethod("OpenCopy", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
@@ -2809,10 +2808,10 @@ public partial class WorldGame
             )
         ).ToArray();
 
-        local = local.Select((entry, index) => entry with
+        local = [.. local.Select((entry, index) => entry with
         {
             SavedAt = new DateTimeOffset(2026, 11, 12, 10, 30, 0, TimeSpan.Zero).AddHours(-index)
-        }).ToArray();
+        })];
         state.Entries.Value = local;
 
         return ReplayBrowserView.Build(
@@ -2857,7 +2856,7 @@ public partial class WorldGame
                 Back: () => { },
                 Delete: id =>
                 {
-                    local = local.Where(entry => entry.Id != id).ToArray();
+                    local = [.. local.Where(entry => entry.Id != id)];
                     state.Entries.Value = local;
                     state.SelectedId.Value = null;
                     state.Status.Value = "Replay deleted from this device.";
@@ -2872,11 +2871,11 @@ public partial class WorldGame
     /// RaceCameraDirector.Update, so a camera that ignored the recorded headings lands in the same
     /// place for every frame.
     /// </summary>
-    private static Node? ReplayCameraFixture()
+    private static Node ReplayCameraFixture()
     {
         var rad = new NFMWorldLibrary.Rad.Rad3d(
             [],
-            NFMWorldLibrary.CarStats.Default,
+            CarStats.Default,
             new NFMWorldLibrary.Rad.Rad3dWheelDef[4],
             null,
             [],
@@ -2907,10 +2906,10 @@ public partial class WorldGame
             // A fresh director per frame: the cameras carry smoothing state, so reusing one would
             // report the previous tick's easing rather than this frame's heading.
             var camera = new PerspectiveCamera();
-            new NFMWorld.Gameplay.RaceCameraDirector().Update(camera, car);
+            new RaceCameraDirector().Update(camera, car);
             var follow = $"follow ({camera.Position.X:0}, {camera.Position.Z:0})";
 
-            var staticDirector = new NFMWorld.Gameplay.RaceCameraDirector();
+            var staticDirector = new RaceCameraDirector();
             staticDirector.CycleViewMode();
             var staticCamera = new PerspectiveCamera();
             staticDirector.Update(staticCamera, car);
@@ -2931,7 +2930,7 @@ public partial class WorldGame
     }
 
     /// <summary>A free-play race of a gamemode with six bots. Needs <c>"scene": true</c>.</summary>
-    private static NFMWorld.Gameplay.RacePhase LocalRaceFixture(string gamemode)
+    private static RacePhase LocalRaceFixture(string gamemode)
     {
         var backend = IBackend.Backend;
         IBackend.Backend = new DummyBackend();
@@ -2942,14 +2941,14 @@ public partial class WorldGame
         var players = FreePlayRoster.Create("nfmm/radicalone");
         var factory = GamemodeFactory.Create(gamemode, new Dictionary<string, object>());
 
-        return new NFMWorld.Gameplay.RacePhase(
+        return new RacePhase(
             stage,
             factory,
             players,
             NFMWorldLibrary.Gamemodes.RaceHost.LocalRaceHost.CreateDeferred(
                 stage,
                 factory,
-                new NFMWorldLibrary.Backend.Gamemodes.ClientGamemodeParameters { Players = players }
+                new ClientGamemodeParameters { Players = players }
             )
         );
     }
@@ -2958,7 +2957,7 @@ public partial class WorldGame
     /// An online race with one other player and a bot, against a game master that repeats the bot's state as the
     /// other player's. Leaving it opens the replay browser. Needs <c>"scene": true</c>.
     /// </summary>
-    private static NFMWorld.Gameplay.RacePhase OnlineRaceFixture(bool lagPrediction)
+    private static RacePhase OnlineRaceFixture(bool lagPrediction)
     {
         // Cars play sounds; these make none.
         var backend = IBackend.Backend;
@@ -2987,14 +2986,14 @@ public partial class WorldGame
             }
         };
         var players = session.InSlotOrder().Select(player =>
-                new NFMWorldLibrary.Gamemodes.ClientSidePlayerInfo
+                new ClientSidePlayerInfo
                 {
                     PlayerName = player.PlayerName, CarName = player.CarName, Color = player.Color, IsBot = player.IsBot,
                     IsClientPlayer = player.Id == me, Id = player.Id, OwnerId = player.OwnerId
                 }
             )
             .ToArray();
-        var race = new NFMWorld.Gameplay.RacePhase(
+        var race = new RacePhase(
             session.StageName,
             GamemodeFactory.Create(session.Gamemode, session.Parameters),
             players,
@@ -3079,7 +3078,7 @@ public partial class WorldGame
     /// `skin` config key selects the skin; the defaults exercise the full gadget set: a moving
     /// needle, laps, an arrow target, opponents and a track outline.
     /// </summary>
-    private static Node? RaceHudFixture(JsonElement config)
+    private static Node RaceHudFixture(JsonElement config)
     {
         var race = UiState.Race;
         var skin = config.TryGetProperty("skin", out var s) ? s.GetString() : "classic";
@@ -3134,7 +3133,7 @@ public partial class WorldGame
             for (var i = 0; i < race.Racers.Count; i++)
                 race.Racers[i] = race.Racers[i] with
                 {
-                    Team = NFMWorldLibrary.Gamemodes.GamemodeTeams.Hud(i % 4 + 1)
+                    Team = GamemodeTeams.Hud(i % 4 + 1)
                 };
 
         race.ClientHeading = 0.35f;

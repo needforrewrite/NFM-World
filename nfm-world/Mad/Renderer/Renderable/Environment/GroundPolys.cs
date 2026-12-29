@@ -19,7 +19,6 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
     private readonly IBuffer _vertexBuffer;
     private readonly IBuffer _indexBuffer;
     private readonly int _triangleCount;
-    private readonly int _vertexCount;
     private readonly bool _applyFog;
     private readonly BoundingSphere _bounds;
     private readonly float _minY;
@@ -62,6 +61,7 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
         Vector4[]? regions = null
     )
     {
+        int vertexCount = default;
         _graphicsDevice = graphicsDevice;
         _applyFog = applyFog;
         _terrainWater = terrainWater;
@@ -82,7 +82,7 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
         );
 
         _triangleCount = prepared.Indices.Length / 3;
-        _vertexCount = prepared.Vertices.Length;
+        vertexCount = prepared.Vertices.Length;
         (_bounds, _minY, _maxY) = ComputeBounds(prepared.Vertices);
 
         if (regions is not null)
@@ -128,7 +128,7 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
 
     private bool IsVisible(Camera camera, in BoundingSphere sphere)
     {
-        if (!camera.Frustum.Intersects(sphere))
+        if (!camera.Frustum.Intersects(in sphere))
             return false;
 
         if (!_applyFog)
@@ -310,7 +310,7 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
         }
     }
 
-    private void ReleaseUnmanagedResources()
+    private static void ReleaseUnmanagedResources()
     {
     }
 

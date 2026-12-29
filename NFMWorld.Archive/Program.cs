@@ -42,8 +42,8 @@ if (string.IsNullOrWhiteSpace(options.ValidatorPath)
 }
 
 builder.Services.AddSingleton(options);
-builder.Services.AddScoped<NFMWorld.Archive.Moderation.ModerationService>();
-builder.Services.AddHostedService<NFMWorld.Archive.Moderation.DeletionSweeper>();
+builder.Services.AddScoped<ModerationService>();
+builder.Services.AddHostedService<DeletionSweeper>();
 builder.Services.AddHostedService<RaceAssetLeaseSweeper>();
 builder.Services.AddSingleton(new FileStorage(options.StorageRoot, options.EncryptAssets));
 
@@ -54,7 +54,7 @@ if (options.EncryptAssets)
             "Archive:EncryptAssets needs the anti-cheat server module, which only stable images have."
         );
 
-    builder.Services.AddHostedService<NFMWorld.Archive.AssetEncryptionMigration>();
+    builder.Services.AddHostedService<AssetEncryptionMigration>();
 }
 
 builder.Services.AddSingleton<AssetThumbnails>();
@@ -99,8 +99,8 @@ builder.Services.AddScoped<AssetAnnouncements>();
 builder.Services.AddScoped<TimeTrialAnnouncements>();
 // Pages carry a form that signs someone in, so the antiforgery token is validated, not just
 // rendered. The JSON endpoints are not covered by it (they are token/bearer based).
-builder.Services.AddRazorPages(options =>
-    options.Conventions.ConfigureFilter(new Microsoft.AspNetCore.Mvc.AutoValidateAntiforgeryTokenAttribute())
+builder.Services.AddRazorPages(options2 =>
+    options2.Conventions.ConfigureFilter(new Microsoft.AspNetCore.Mvc.AutoValidateAntiforgeryTokenAttribute())
 );
 
 // One policy, two kinds of caller: the standalone preview page, which fetches one asset by hash,
@@ -279,7 +279,7 @@ app.MapGet(
         if (avatar?.AvatarStoragePath is not { } path || storage.OpenRead(path) is not { } stream)
             return Results.NotFound();
 
-        http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        http.Response.Headers.XContentTypeOptions = "nosniff";
 
         var entityTag = avatar.AvatarHash is { } hash ? new EntityTagHeaderValue($"\"{hash}\"") : null;
 
@@ -312,7 +312,7 @@ app.Use(async (context, next) =>
         var frameSources = "frame-src https://challenges.cloudflare.com";
         if (AssetPreview.FrameOrigin(options) is { } previewOrigin)
             frameSources += " " + previewOrigin;
-        headers["Content-Security-Policy"] =
+        headers.ContentSecurityPolicy =
             "default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://cdn.jsdelivr.net; "
             + frameSources
             + "; worker-src 'self' blob:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
@@ -331,4 +331,3 @@ app.Run();
 return 0;
 
 /// <summary>Entry point marker so integration tests can host the real app.</summary>
-public partial class Program;

@@ -1,4 +1,3 @@
-using System.Numerics;
 using FixedMathSharp;
 using NFMWorld.PhysicsFS;
 using NFMWorldLibrary;

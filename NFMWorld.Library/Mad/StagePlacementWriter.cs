@@ -46,7 +46,7 @@ public sealed class StagePlacementWriter(TextWriter writer, bool swapYAndRotatio
             );
         else if (piece.Type == PiecePlacementType.FixHoop)
         {
-            var wasSpecial = suffix.AsSpan(0, TagLength(suffix)).SequenceEqual("s");
+            var wasSpecial = suffix.AsSpan(0, TagLength(suffix)) is "s";
             if (wasSpecial != piece.IsSpecial)
                 suffix = ReplaceTag(suffix, wasSpecial, piece.IsSpecial ? "s" : null);
         }

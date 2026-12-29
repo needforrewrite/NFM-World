@@ -85,7 +85,7 @@ public static class CosmeticInventory
     }
 
     public static async Task<CosmeticItem[]> OwnedAsync(ArchiveDbContext db, int userId, CancellationToken ct)
-        => (await EntriesAsync(db, userId, ct)).Select(entry => entry.Item.ToItem()).ToArray();
+        => [.. (await EntriesAsync(db, userId, ct)).Select(entry => entry.Item.ToItem())];
 
     private static async Task<List<InventoryEntry>> EntriesAsync(ArchiveDbContext db, int userId, CancellationToken ct)
     {

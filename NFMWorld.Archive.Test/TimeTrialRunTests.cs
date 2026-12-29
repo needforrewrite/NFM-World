@@ -81,7 +81,8 @@ public class TimeTrialRunTests
         )
         {
             client ??= Client;
-            using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = content };
+            using var request = new HttpRequestMessage(HttpMethod.Post, path);
+            request.Content = content;
             var challenge = await (await client.PostAsync("/anticheat/challenge", null)).Content.ReadFromJsonAsync<JsonElement>();
             if (challenge.GetProperty("nonce").GetString() is { } nonce)
                 request.Headers.Add(
@@ -202,10 +203,8 @@ public class TimeTrialRunTests
 
         async Task<HttpResponseMessage> Send(string header)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "/tt/run")
-            {
-                Content = JsonContent.Create(new { stageKey = stage, carKey = car })
-            };
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/tt/run");
+            request.Content = JsonContent.Create(new { stageKey = stage, carKey = car });
             request.Headers.Add(GuardHeader.Name, header);
 
             return await rig.Client.SendAsync(request);

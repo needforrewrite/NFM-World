@@ -1,7 +1,6 @@
 ﻿using System.Numerics;
 using System.Runtime.CompilerServices;
 using Maxine.Extensions;
-using Maxine.Extensions.Mathematics;
 using NFMWorldLibrary.FixedMath;
 using TightPack;
 

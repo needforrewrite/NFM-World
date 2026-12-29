@@ -254,7 +254,7 @@ public class FoldingTests
 
         var rope = new Rope(string.Join("\n", lines));
         var state = new FoldState();
-        state.SetRanges(FoldingRanges.ComputeIndentRanges(rope, 4, false, null), new TextBuffer("").Version);
+        state.SetRanges(FoldingRanges.ComputeIndentRanges(rope, 4, false), new TextBuffer("").Version);
 
         for (var row = 0; row < 402; row++)
         {

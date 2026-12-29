@@ -105,8 +105,7 @@ public static class GamemodeHudWidgets
 
                 return Math.Clamp((double)widget.Value(), 0, 1);
             },
-            Theme.Accent,
-            8
+            Theme.Accent
         );
 
         return Sx.View(

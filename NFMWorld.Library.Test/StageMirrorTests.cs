@@ -92,7 +92,7 @@ public class StageMirrorTests
     {
         var matrix = Matrix4x4.CreateFromEuler((Euler)piece.Rotation) * Matrix4x4.CreateTranslation((Vector3)piece.Position);
 
-        return piece.Object.Polys.SelectMany(poly => poly.Points).Distinct()
-            .Select(point => Vector3.Transform(point, matrix)).ToArray();
+        return [.. piece.Object.Polys.SelectMany(poly => poly.Points).Distinct()
+            .Select(point => Vector3.Transform(point, matrix))];
     }
 }

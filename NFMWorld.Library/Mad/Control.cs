@@ -69,7 +69,7 @@ public partial class Control
     /// <summary>
     /// Inverts the ZY angle. It is true if the AI axis is flipped.
     /// </summary>
-    [PluginVisible] public bool Zyinv = false;
+    [PluginVisible] public bool Zyinv;
 
     internal void Falseo(int i)
     {

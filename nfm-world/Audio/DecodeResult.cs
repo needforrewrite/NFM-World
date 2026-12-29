@@ -34,7 +34,7 @@ public struct DecodeResult(
 
     public void Dispose()
     {
-        if (pooled && PcmData.Array is { } arr)
+        if (pooled && PcmData.Array is { })
         {
             PcmData.Dispose();
         }

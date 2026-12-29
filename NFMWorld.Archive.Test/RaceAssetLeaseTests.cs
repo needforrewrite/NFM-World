@@ -59,10 +59,8 @@ public class RaceAssetLeaseTests
         Assert.AreEqual("data: replacements", await events.ReadLineAsync(ct));
         Assert.AreEqual("", await events.ReadLineAsync(ct));
 
-        using var publish = new HttpRequestMessage(HttpMethod.Patch, $"/assets/{asset.Id}")
-        {
-            Content = JsonContent.Create(new { IsPublic = true })
-        };
+        using var publish = new HttpRequestMessage(HttpMethod.Patch, $"/assets/{asset.Id}");
+        publish.Content = JsonContent.Create(new { IsPublic = true });
         publish.Headers.Authorization = new AuthenticationHeaderValue("Bearer", account.GetProperty("token").GetString());
         using var published = await http.SendAsync(publish, ct);
         Assert.AreEqual(HttpStatusCode.OK, published.StatusCode);
@@ -84,7 +82,8 @@ public class RaceAssetLeaseTests
         {
             const string route = "/assets/race-lease";
             var body = JsonSerializer.SerializeToUtf8Bytes(new { matchKey, hashes, release }, JsonSerializerOptions.Web);
-            using var request = new HttpRequestMessage(HttpMethod.Post, route) { Content = new ByteArrayContent(body) };
+            using var request = new HttpRequestMessage(HttpMethod.Post, route);
+            request.Content = new ByteArrayContent(body);
             var authorization = HmacAuth.SignWithNonce(
                 "POST",
                 route,

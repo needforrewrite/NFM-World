@@ -58,7 +58,7 @@ public class FixHoopTriggerTests
     }
 
     private static f64Euler Yaw(int degrees)
-        => new f64Euler(f64AngleSingle.FromDegrees(degrees), f64AngleSingle.ZeroAngle, f64AngleSingle.ZeroAngle);
+        => new(f64AngleSingle.FromDegrees(degrees), f64AngleSingle.ZeroAngle, f64AngleSingle.ZeroAngle);
 
     private static StageObject CreateHoop(f64Euler rotation)
         => StageObject.CreateDefaultObject(

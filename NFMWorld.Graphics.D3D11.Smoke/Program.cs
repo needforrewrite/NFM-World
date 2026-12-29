@@ -229,7 +229,7 @@ internal static unsafe class Program
 
         try
         {
-            cb2.UpdateBuffer(staticBuffer, payload, 0);
+            cb2.UpdateBuffer(staticBuffer, payload);
         }
         catch (NotSupportedException)
         {
@@ -290,7 +290,7 @@ internal static unsafe class Program
 
         try
         {
-            NFMWorld.Graphics.IGraphicsDevice abstraction = device;
+            IGraphicsDevice abstraction = device;
             var abandoned = abstraction.AcquireCommandBuffer();
             abstraction.AbandonCommandBuffer(abandoned);
             abstraction.Submit(abstraction.AcquireCommandBuffer());
@@ -339,7 +339,7 @@ internal static unsafe class Program
 
         Report(
             "TARGET",
-            $"a cleared off-screen target reads back its clear colour (got "
+            "a cleared off-screen target reads back its clear colour (got "
             + $"{pixel[0]},{pixel[1]},{pixel[2]},{pixel[3]}, want 255,0,255,255)",
             pixel[0] == 255 && pixel[1] == 0 && pixel[2] == 255 && pixel[3] == 255
         );
@@ -587,7 +587,7 @@ internal static unsafe class Program
         // columns, in the order they were uploaded.
         Report(
             "DRAW",
-            $"a textured quad samples its texture's two columns in order "
+            "a textured quad samples its texture's two columns in order "
             + $"(left {left[0]},{left[1]},{left[2]}, right {right[0]},{right[1]},{right[2]})",
             left[0] == 255 && left[1] == 0 && left[2] == 255 && right[0] == 255 && right[1] == 255 && right[2] == 0
         );
@@ -679,7 +679,7 @@ internal static unsafe class Program
 
         Report(
             "DRAW",
-            $"a +0.5 X translation moves the quad right rather than doubling it "
+            "a +0.5 X translation moves the quad right rather than doubling it "
             + $"(left quarter {left[0]}, right quarter {right[0]} - expected 0 then 128)",
             left[0] == 0 && right[0] == 128
         );
@@ -761,7 +761,7 @@ internal static unsafe class Program
         // thing that happened, and the pipeline is what the depth writes belong to.
         Report(
             "DEPTH",
-            $"a depth clear through a depth-write-disabled pipeline still clears "
+            "a depth clear through a depth-write-disabled pipeline still clears "
             + $"(centre pixel {pixel[0]},{pixel[1]},{pixel[2]},{pixel[3]})",
             pixel[3] == 255
         );
@@ -810,7 +810,7 @@ internal static unsafe class Program
         {
             Report(
                 "PRESENT",
-                $"a cleared frame reaches the swapchain (got "
+                "a cleared frame reaches the swapchain (got "
                 + $"{pixel[0]},{pixel[1]},{pixel[2]},{pixel[3]}, want 255,0,255,255)",
                 pixel[0] == 255 && pixel[1] == 0 && pixel[2] == 255 && pixel[3] == 255
             );
@@ -1719,7 +1719,7 @@ internal static unsafe class Program
                 unsafe
                 {
                     device.Context->ResolveSubresource(
-                        (ID3D11Resource*)((D3D11Texture)target.ColorTexture!).Texture,
+                        (ID3D11Resource*)((D3D11Texture)target.ColorTexture).Texture,
                         0,
                         (ID3D11Resource*)multisampled.ColorTexture.Texture,
                         0,
@@ -1729,7 +1729,7 @@ internal static unsafe class Program
             }
 
             var pixels = new byte[size * size * 4];
-            device.ReadTexture(target.ColorTexture!, 0, 0, size, size, pixels);
+            device.ReadTexture(target.ColorTexture, 0, 0, size, size, pixels);
 
             return pixels;
         }
@@ -1772,7 +1772,7 @@ internal static unsafe class Program
         // a smoothstep over a band instead is antisymmetric about its centre pixel, so its mean is
         // exactly 1/2 - the same letter drawn lighter and fading away slower on both sides.
         CheckFillEdgeProfile(Render(false, 48f, back: new ColorRgba(0f, 0f, 0f, 1f)), size);
-        var outlined = Render(true, fontSize, true, 10f, 1.5f, 1f);
+        var outlined = Render(true, fontSize, true, 10f);
 
         // The outline must not leave ink standing away from the glyph. A 1px band with its fade
         // reaches at most two pixels past the letter's own ink, so a dark pixel with no ink of the
@@ -1849,7 +1849,7 @@ internal static unsafe class Program
 
         Report(
             "MSDF",
-            $"the letter's edge stays antialiased against its outline "
+            "the letter's edge stays antialiased against its outline "
             + $"({stepped} of {edges} half-covered edge pixels off the letter-over-band value)",
             edges > 0 && stepped * 10 <= edges
         );
@@ -1865,7 +1865,7 @@ internal static unsafe class Program
             darkest = Math.Min(darkest, Value(outlined, size, x, y));
         Report(
             "MSDF",
-            $"the counter's outline is drawn opaquely, not as a translucent smear " + $"(darkest pixel {darkest})",
+            "the counter's outline is drawn opaquely, not as a translucent smear " + $"(darkest pixel {darkest})",
             darkest < 40
         );
     }
@@ -1937,7 +1937,7 @@ internal static unsafe class Program
         Console.WriteLine($"           {partial} edge pixels average {mean:0.0} of 255, {solid} solid, peak {deepest}");
         Report(
             "MSDF",
-            $"a glyph's edge fades under the fill's own profile, not a smoothstep "
+            "a glyph's edge fades under the fill's own profile, not a smoothstep "
             + $"({partial} edge pixels average {mean:0.0}, not 128) "
             + $"and its body is solid ({solid} pixels, peak {deepest})",
             partial > 40 && Math.Abs(mean - 128) > 12 && solid > 1000 && deepest == 255
@@ -1958,7 +1958,7 @@ internal static unsafe class Program
 
         Report(
             "MSDF",
-            $"the counter's outline meets its fill with no seam between them "
+            "the counter's outline meets its fill with no seam between them "
             + $"({gaps} seam pixels over four subpixel pens{(gaps > 0 ? ", at " + string.Join(" ", first) : "")})",
             gaps == 0
         );
@@ -2040,7 +2040,7 @@ internal static unsafe class Program
         Report(
             "MSDF",
             "the outline band stops at its own width rather than covering the whole quad "
-            + $"(left column and bottom row stay background)",
+            + "(left column and bottom row stay background)",
             leftClear && bottomClear
         );
         Console.WriteLine($"           ink spans x {minX}..{maxX}, y {minY}..{maxY} of {size}");
@@ -2100,7 +2100,7 @@ internal static unsafe class Program
         );
         Report(
             "MSDF",
-            $"an outline leaves the letter's body as the fill drew it " + $"({over} of {body} move by more than 20)",
+            "an outline leaves the letter's body as the fill drew it " + $"({over} of {body} move by more than 20)",
             over == 0 && body > 0
         );
     }
@@ -2247,7 +2247,7 @@ internal sealed unsafe class SmokeWindow : IDisposable
             (uint)WS.WS_EX_OVERLAPPEDWINDOW,
             className,
             className,
-            (uint)WS.WS_POPUP,
+            WS.WS_POPUP,
             0,
             0,
             width,

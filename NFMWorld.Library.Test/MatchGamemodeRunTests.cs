@@ -325,7 +325,7 @@ public class MatchGamemodeRunTests
         race.Car(0).CarPhysics.Power = 20;
         race.Waste(0);
         Assert.IsFalse(race.Car(0).CarPhysics.Wasted);
-        Assert.AreEqual(0, (int)race.Car(0).CarPhysics.DamagePoints);
+        Assert.AreEqual(0, race.Car(0).CarPhysics.DamagePoints);
         Assert.IsGreaterThan(97, (float)race.Car(0).CarPhysics.Power);
     }
 
@@ -335,7 +335,7 @@ public class MatchGamemodeRunTests
         using var race = new Race(DefaultGamemodes.RandomRaces, "nfm1/1_introductory", 2);
         race.Seconds(6);
         var before = race.Car(1);
-        before.CarPhysics.DamagePoints = (int)before.Stats.Maxmag / 2;
+        before.CarPhysics.DamagePoints = before.Stats.Maxmag / 2;
         var after = new BackendCar(
             new ClientSidePlayerInfo
             {

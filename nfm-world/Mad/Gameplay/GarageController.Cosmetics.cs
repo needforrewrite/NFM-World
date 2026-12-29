@@ -1,7 +1,6 @@
 ﻿using NFMWorld.Accounts;
 using NFMWorld.DriverInterface;
 using NFMWorld.Reactor;
-using NFMWorld.UI.Components;
 using NFMWorld.UI.Routes;
 using NFMWorld.UI.ViewModels;
 using NFMWorldLibrary.Backend;
@@ -1668,7 +1667,7 @@ internal sealed partial class GarageController
             _achievements = response.Entries;
             status = response.Entries.Length == 0 ? "There are no achievements yet." : "";
         }
-        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or OperationCanceledException
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException
                                        or System.Text.Json.JsonException)
         {
             await LoadingWork.NextFrame;
@@ -1741,7 +1740,7 @@ internal sealed partial class GarageController
         {
             shop = await GameSparker.AccountManager.GetShopAsync(CancellationToken.None);
         }
-        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or OperationCanceledException
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException
                                        or System.Text.Json.JsonException)
         {
             await LoadingWork.NextFrame;

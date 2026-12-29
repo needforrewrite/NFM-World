@@ -34,16 +34,16 @@ public class Dust : IDisposable, IImmediateRenderElement
     /// <summary>The car's cosmetic dust colour, used on every surface when set.</summary>
     public Color3? CustomColor { get; set; }
 
-    private float[] Sx = new float[PuffCapacity];
-    private float[] Sy = new float[PuffCapacity];
-    private float[] Sz = new float[PuffCapacity];
-    private float[] Osmag = new float[PuffCapacity];
-    private float[] Scx = new float[PuffCapacity];
-    private float[] Scz = new float[PuffCapacity];
-    private int[] Stg = new int[PuffCapacity];
-    private float[] _sbln = new float[PuffCapacity];
+    private readonly float[] Sx = new float[PuffCapacity];
+    private readonly float[] Sy = new float[PuffCapacity];
+    private readonly float[] Sz = new float[PuffCapacity];
+    private readonly float[] Osmag = new float[PuffCapacity];
+    private readonly float[] Scx = new float[PuffCapacity];
+    private readonly float[] Scz = new float[PuffCapacity];
+    private readonly int[] Stg = new int[PuffCapacity];
+    private readonly float[] _sbln = new float[PuffCapacity];
     private readonly SurfaceType?[] _surfaces = new SurfaceType?[PuffCapacity];
-    private float[,] _smag = new float[PuffCapacity, CornersPerPuff];
+    private readonly float[,] _smag = new float[PuffCapacity, CornersPerPuff];
     private readonly Puff[] _puffs = new Puff[PuffCapacity];
     private readonly float[] _puffRadii = new float[PuffCapacity * CornersPerPuff];
     private readonly PositionColorVertex[] _verts = new PositionColorVertex[PuffCapacity * CornersPerPuff];
@@ -77,12 +77,7 @@ public class Dust : IDisposable, IImmediateRenderElement
         SurfaceType? surface
     )
     {
-        var noDust = false;
-
-        if (tilt > 5 && wheelidx is 0 or 2)
-        {
-            noDust = true;
-        }
+        var noDust = tilt > 5 && wheelidx is 0 or 2;
 
         if (tilt < -5 && wheelidx is 1 or 3)
         {

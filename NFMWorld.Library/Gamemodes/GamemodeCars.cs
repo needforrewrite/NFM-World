@@ -60,7 +60,7 @@ public static class GamemodeCars
 
         return cars.Any(car => string.Equals(car.FileName, ownCar, StringComparison.OrdinalIgnoreCase))
             ? ownCar
-            : cars[System.Random.Shared.Next(cars.Length)].FileName;
+            : cars[Random.Shared.Next(cars.Length)].FileName;
     }
 
     /// <summary>Whether <see cref="Pick"/> lets a player keep this car when the game has no car list.</summary>

@@ -98,7 +98,8 @@ public static class ShaderBuild
 
         // One collector for the whole file: it holds the spirv-cross context, and reusing it across
         // the stages of one source is what the POC did.
-        using var spirvCompiler = new SpirvCompiler { IncludeResolver = ResolveInclude };
+        using var spirvCompiler = new SpirvCompiler();
+        spirvCompiler.IncludeResolver = ResolveInclude;
         using var collector = new SpirvCrossReflector();
 
         // Which uniforms the source declares `bool`. SPIR-V cannot say - HLSL promotes a bool to a

@@ -116,11 +116,11 @@ public sealed class DiscordPresenceService(
 
             var desired = _desired;
 
-            if (desired != sent && System.Environment.TickCount64 >= nextSend)
+            if (desired != sent && Environment.TickCount64 >= nextSend)
             {
                 await SendAsync(desired);
                 sent = desired;
-                nextSend = System.Environment.TickCount64 + sendIntervalMs;
+                nextSend = Environment.TickCount64 + sendIntervalMs;
             }
 
             await Task.WhenAny(connection.Closed, Task.Delay(PollMs, ct));
@@ -139,8 +139,8 @@ public sealed class DiscordPresenceService(
 
             return connection.SendAsync(
                 presence is null
-                    ? DiscordIpcProtocol.EncodeClearActivity(System.Environment.ProcessId, id)
-                    : DiscordIpcProtocol.EncodeSetActivity(System.Environment.ProcessId, presence, id),
+                    ? DiscordIpcProtocol.EncodeClearActivity(Environment.ProcessId, id)
+                    : DiscordIpcProtocol.EncodeSetActivity(Environment.ProcessId, presence, id),
                 ct
             );
         }

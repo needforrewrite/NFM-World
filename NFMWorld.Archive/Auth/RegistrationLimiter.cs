@@ -3,7 +3,7 @@ using System.Globalization;
 namespace NFMWorld.Archive.Auth;
 
 /// <summary>Per-IP sliding window of successful account creations.</summary>
-public sealed class RegistrationLimiter
+public sealed class RegistrationLimiter(TimeProvider clock)
 {
     public const int MaxAttempts = 5;
     public static readonly TimeSpan Window = TimeSpan.FromHours(1);
@@ -15,7 +15,7 @@ public sealed class RegistrationLimiter
         public int Users;
     }
 
-    private readonly TimeProvider _clock;
+    private readonly TimeProvider _clock = clock;
     private readonly Lock _lock = new();
     private readonly Dictionary<string, Bucket> _buckets = new(StringComparer.Ordinal);
     private int _callsSincePrune;
@@ -23,8 +23,6 @@ public sealed class RegistrationLimiter
     public RegistrationLimiter() : this(TimeProvider.System)
     {
     }
-
-    public RegistrationLimiter(TimeProvider clock) => _clock = clock;
 
     public async Task<Lease?> AcquireAsync(HttpContext context)
     {

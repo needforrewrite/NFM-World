@@ -82,7 +82,7 @@ internal sealed class PeerImpl : IEnetListLink<PeerImpl>
 
     public Host Host = null!;
     public int IncomingPeerId;
-    public ushort OutgoingPeerId = (ushort)MaximumPeerId;
+    public ushort OutgoingPeerId = MaximumPeerId;
     public uint ConnectId;
     public byte OutgoingSessionId = 0xFF;
     public byte IncomingSessionId = 0xFF;
@@ -235,7 +235,7 @@ internal sealed class PeerImpl : IEnetListLink<PeerImpl>
             }
             else
             {
-                commandNumber = (byte)((byte)CommandType.SendFragment | CommandFlagAcknowledge);
+                commandNumber = ((byte)CommandType.SendFragment | CommandFlagAcknowledge);
                 startSequenceNumber = unchecked((ushort)(channel.OutgoingReliableSequenceNumber + 1));
             }
 
@@ -626,7 +626,7 @@ internal sealed class PeerImpl : IEnetListLink<PeerImpl>
             OutgoingCommands.InsertEnd(outgoingCommand);
     }
 
-    public OutgoingCommand? QueueOutgoingCommand(
+    public OutgoingCommand QueueOutgoingCommand(
         in ProtocolCommand command,
         Packet.PacketData? packet,
         uint offset,
@@ -993,7 +993,7 @@ internal sealed class PeerImpl : IEnetListLink<PeerImpl>
 /// <summary>Managed <c>ENetPeer*</c> handle. The C API returns a pointer; this wraps the slot object.</summary>
 public struct Peer
 {
-    internal PeerImpl? Impl;
+    internal readonly PeerImpl? Impl;
 
     internal Peer(PeerImpl? impl)
     {

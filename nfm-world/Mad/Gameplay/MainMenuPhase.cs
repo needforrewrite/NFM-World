@@ -364,7 +364,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
         base.Dispose(disposing);
     }
 
-    private void OnActiveAccountChanged(Account? account)
+    private static void OnActiveAccountChanged(Account? account)
     {
         UiState.MainMenu.Set(account?.Username, account != null);
     }
@@ -405,7 +405,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
         );
     }
 
-    private void OnMultiplayerClicked()
+    private static void OnMultiplayerClicked()
     {
         if (!LobbyConnection.TryOpen(out var error))
         {
@@ -413,7 +413,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
         }
     }
 
-    private void OnFreePlayClicked()
+    private static void OnFreePlayClicked()
     {
         StageSelectPhase ssp;
 
@@ -538,7 +538,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
         }
     }
 
-    private void OnTTClicked()
+    private static void OnTTClicked()
     {
         try
         {
@@ -675,9 +675,9 @@ public class MainMenuPhase : BaseStageRenderingPhase
                     garageHeight: _garageCamera.Height,
                     garageFraming: MenuCameraDirector.GarageFraming + _garageCamera.PanelShift
                 );
-                _settingsCamera.Update(Camera, _menuCar, NFMWorld.UI.Components.SettingsView.CameraPreviewActive);
+                _settingsCamera.Update(Camera, _menuCar, SettingsView.CameraPreviewActive);
 
-                if (NFMWorld.UI.Components.SettingsView.MenuHudPreviewData is { } preview)
+                if (SettingsView.MenuHudPreviewData is { } preview)
                 {
                     preview.Power.Value = (float)_menuCar.CarPhysics.Power / 100f;
                     preview.Damage.Value = _menuCar.Stats.Maxmag > 0

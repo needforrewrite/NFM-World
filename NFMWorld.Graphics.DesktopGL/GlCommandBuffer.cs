@@ -16,11 +16,8 @@ using Silk.NET.OpenGL;
 
 namespace NFMWorld.Graphics.DesktopGL;
 
-internal sealed class GlCommandBuffer : ICommandBuffer
+internal sealed class GlCommandBuffer(GL gl, GlGraphicsDevice device, Action<GlObjectKind, uint>? delete) : ICommandBuffer
 {
-    private readonly GL _gl;
-    private readonly GlGraphicsDevice _device;
-
     private GlPipelineState? _pipeline;
 
     /// <summary>
@@ -33,7 +30,7 @@ internal sealed class GlCommandBuffer : ICommandBuffer
     private uint _uniformBuffer;
 
     /// <summary>The width/height of the current target, needed to flip Y for the viewport and scissor.</summary>
-    private int _targetHeight;
+    private int _targetHeight = device.Swapchain.Height;
 
     private readonly GlVertexStream[] _vertexStreams = new GlVertexStream[MaxVertexStreams];
     private GlBuffer? _indexBuffer;
@@ -85,22 +82,13 @@ internal sealed class GlCommandBuffer : ICommandBuffer
         internal int OffsetBytes { get; init; }
     }
 
-    private readonly Action<GlObjectKind, uint>? _delete;
-
-    internal GlCommandBuffer(GL gl, GlGraphicsDevice device, Action<GlObjectKind, uint>? delete)
-    {
-        _gl = gl;
-        _device = device;
-        _delete = delete;
-        _targetHeight = device.Swapchain.Height;
-    }
 
     /// <summary>Queues the uniform buffer for deletion on the context thread.</summary>
     public void Dispose()
     {
         if (_uniformBuffer != 0)
         {
-            _delete?.Invoke(GlObjectKind.Buffer, _uniformBuffer);
+            delete?.Invoke(GlObjectKind.Buffer, _uniformBuffer);
             _uniformBuffer = 0;
         }
     }
@@ -147,7 +135,7 @@ internal sealed class GlCommandBuffer : ICommandBuffer
 
         _pipeline = glPipeline;
         _pipelineStateLostToClear = false;
-        glPipeline.Apply(_gl);
+        glPipeline.Apply(gl);
     }
 
     /// <summary>
@@ -183,7 +171,7 @@ internal sealed class GlCommandBuffer : ICommandBuffer
             return;
 
         _pipelineStateLostToClear = false;
-        _pipeline.Apply(_gl);
+        _pipeline.Apply(gl);
     }
 
     /// <summary>
@@ -328,9 +316,9 @@ internal sealed class GlCommandBuffer : ICommandBuffer
         // TextureUnit's members are consecutive from GL_TEXTURE0, so the abstract slot is a
         // plain offset into the enum's range.
         var unit = (TextureUnit)((int)TextureUnit.Texture0 + slot);
-        _gl.ActiveTexture(unit);
-        _gl.BindTexture(TextureTarget.Texture2D, glTexture.Handle);
-        _gl.BindSampler((uint)slot, glSampler.Handle);
+        gl.ActiveTexture(unit);
+        gl.BindTexture(TextureTarget.Texture2D, glTexture.Handle);
+        gl.BindSampler((uint)slot, glSampler.Handle);
 
         // Point the shader's sampler uniform at the unit. The location comes from the reflection's
         // name, which only resolves because the shader compiler names the combined sampler after
@@ -340,18 +328,18 @@ internal sealed class GlCommandBuffer : ICommandBuffer
         {
             var location = pipeline.Program.TextureLocations[slot];
             if (location >= 0)
-                _gl.Uniform1(location, slot);
+                gl.Uniform1(location, slot);
         }
     }
 
     public void SetRenderTarget(IRenderTarget? target)
     {
         var glTarget = (GlRenderTarget?)target;
-        _gl.BindFramebuffer(FramebufferTarget.Framebuffer, glTarget?.Handle ?? 0);
+        gl.BindFramebuffer(FramebufferTarget.Framebuffer, glTarget?.Handle ?? 0);
 
         // Only the height is kept: the viewport and scissor both have to be flipped into GL's
         // bottom-left origin, which needs to know how tall the surface currently being drawn into.
-        _targetHeight = glTarget?.ColorTexture.Height ?? _device.Swapchain.Height;
+        _targetHeight = glTarget?.ColorTexture.Height ?? device.Swapchain.Height;
 
         // Without this a shader writing to attachment 0 of a non-zero FBO writes nowhere, which is
         // the single most common cause of a black off-screen target.
@@ -361,7 +349,7 @@ internal sealed class GlCommandBuffer : ICommandBuffer
         // GL_INVALID_OPERATION. The default framebuffer keeps its own draw buffer across a rebind,
         // so skipping the call is enough to restore it.
         if (glTarget is not null)
-            _gl.DrawBuffers([GLEnum.ColorAttachment0]);
+            gl.DrawBuffers([GLEnum.ColorAttachment0]);
     }
 
     /// <summary>
@@ -377,11 +365,11 @@ internal sealed class GlCommandBuffer : ICommandBuffer
     public void SetViewport(Viewport viewport)
     {
         var y = _targetHeight - (viewport.Y + viewport.Height);
-        _gl.Viewport((int)viewport.X, (int)y, (uint)viewport.Width, (uint)viewport.Height);
+        gl.Viewport((int)viewport.X, (int)y, (uint)viewport.Width, (uint)viewport.Height);
         // The abstraction's depth range is D3D's [0, 1] convention; GL's default is [-1, 1]. Since
         // the shader emits D3D-style clip space (spirv-cross does not rewrite Z), the range is set
         // to match rather than relied on.
-        _gl.DepthRange(viewport.MinDepth, viewport.MaxDepth);
+        gl.DepthRange(viewport.MinDepth, viewport.MaxDepth);
     }
 
     /// <summary>
@@ -391,7 +379,7 @@ internal sealed class GlCommandBuffer : ICommandBuffer
     public void SetScissorRect(ScissorRect rect)
     {
         var y = _targetHeight - (rect.Y + rect.Height);
-        _gl.Scissor(rect.X, y, (uint)rect.Width, (uint)rect.Height);
+        gl.Scissor(rect.X, y, (uint)rect.Width, (uint)rect.Height);
     }
 
     public void Clear(ClearOptions options, ColorRgba color, float depth = 1f, int stencil = 0)
@@ -402,20 +390,20 @@ internal sealed class GlCommandBuffer : ICommandBuffer
         // re-applies its own state on the next SetPipeline - which is why nothing is saved and
         // restored here. The alternative, reading back each mask with glGet*, is a synchronous
         // driver round trip on a path the renderer hits every frame.
-        _gl.ColorMask(true, true, true, true);
-        _gl.DepthMask(true);
-        _gl.StencilMask(uint.MaxValue);
+        gl.ColorMask(true, true, true, true);
+        gl.DepthMask(true);
+        gl.StencilMask(uint.MaxValue);
 
         // Those three are the pipeline's state, so the bind that would otherwise restore them has to
         // be told they moved. See _pipelineStateLostToClear.
         _pipelineStateLostToClear = true;
 
         if (options.HasFlag(ClearOptions.Color))
-            _gl.ClearColor(color.R, color.G, color.B, color.A);
+            gl.ClearColor(color.R, color.G, color.B, color.A);
         if (options.HasFlag(ClearOptions.Depth))
-            _gl.ClearDepth(depth);
+            gl.ClearDepth(depth);
         if (options.HasFlag(ClearOptions.Stencil))
-            _gl.ClearStencil(stencil);
+            gl.ClearStencil(stencil);
 
         var bits = ClearBufferMask.None;
         if (options.HasFlag(ClearOptions.Color))
@@ -425,14 +413,14 @@ internal sealed class GlCommandBuffer : ICommandBuffer
         if (options.HasFlag(ClearOptions.Stencil))
             bits |= ClearBufferMask.StencilBufferBit;
         if (bits != ClearBufferMask.None)
-            _gl.Clear(bits);
+            gl.Clear(bits);
     }
 
     public void UpdateBuffer(IBuffer buffer, ReadOnlySpan<byte> data, int offsetBytes = 0) =>
         ((GlBuffer)buffer).Update(data, offsetBytes);
 
     public void UpdateTexture(ITexture texture, int x, int y, int width, int height, ReadOnlySpan<byte> data) =>
-        ((GlTexture)texture).Update(_gl, x, y, width, height, data);
+        ((GlTexture)texture).Update(gl, x, y, width, height, data);
 
     public void Draw(int startVertex, int primitiveCount) =>
         DrawInternal(baseVertex: 0, startVertex, primitiveCount, 1, indexed: false);
@@ -464,9 +452,9 @@ internal sealed class GlCommandBuffer : ICommandBuffer
         if (!indexed)
         {
             if (instanceCount == 1)
-                _gl.DrawArrays(mode, firstIndex, count);
+                gl.DrawArrays(mode, firstIndex, count);
             else
-                _gl.DrawArraysInstanced(mode, firstIndex, count, (uint)instanceCount);
+                gl.DrawArraysInstanced(mode, firstIndex, count, (uint)instanceCount);
 
             return;
         }
@@ -476,7 +464,7 @@ internal sealed class GlCommandBuffer : ICommandBuffer
                               $"DrawIndexed requires {nameof(SetIndexBuffer)} to have been called."
                           );
 
-        _gl.BindBuffer(BufferTargetARB.ElementArrayBuffer, indexBuffer.Handle);
+        gl.BindBuffer(BufferTargetARB.ElementArrayBuffer, indexBuffer.Handle);
         var indexType = indexBuffer.IndexFormat.ToIndexType();
         var byteOffset = _indexOffsetBytes + firstIndex * IndexSize(indexBuffer.IndexFormat);
 
@@ -493,9 +481,9 @@ internal sealed class GlCommandBuffer : ICommandBuffer
             // backend needs no GlBaseVertexDraw equivalent: the call the ANGLE path had to look up
             // through GL_EXT_draw_elements_base_vertex is plain core API here.
             if (instanceCount == 1)
-                _gl.DrawElementsBaseVertex(mode, count, indexType, pointer, baseVertex);
+                gl.DrawElementsBaseVertex(mode, count, indexType, pointer, baseVertex);
             else
-                _gl.DrawElementsInstancedBaseVertex(mode, count, indexType, pointer, (uint)instanceCount, baseVertex);
+                gl.DrawElementsInstancedBaseVertex(mode, count, indexType, pointer, (uint)instanceCount, baseVertex);
         }
     }
 
@@ -523,7 +511,7 @@ internal sealed class GlCommandBuffer : ICommandBuffer
     /// </summary>
     private void BindVertexStreams(GlPipelineState pipeline)
     {
-        _gl.BindVertexArray(pipeline.VertexArray);
+        gl.BindVertexArray(pipeline.VertexArray);
 
         if (!_bindingCaches.TryGetValue(pipeline.VertexArray, out var cache))
         {
@@ -536,7 +524,6 @@ internal sealed class GlCommandBuffer : ICommandBuffer
 
         // Grouped by stream so each buffer is bound once for all of its attributes rather than once
         // per attribute - the common single-stream case is then a single glBindBuffer.
-        GlBuffer? boundBuffer = null;
         var boundSlot = -1;
 
         for (var i = 0; i < pipeline.Attributes.Count; i++)
@@ -557,20 +544,20 @@ internal sealed class GlCommandBuffer : ICommandBuffer
             if (attribute.VertexSlot != boundSlot)
             {
                 boundSlot = attribute.VertexSlot;
-                boundBuffer = buffer;
-                _gl.BindBuffer(BufferTargetARB.ArrayBuffer, boundBuffer.Handle);
+                GlBuffer boundBuffer = buffer;
+                gl.BindBuffer(BufferTargetARB.ArrayBuffer, boundBuffer.Handle);
             }
 
             // The divisor is per *attribute* in ES 3.0 rather than per stream, which is what the
             // abstraction's per-stream InstanceStepRate becomes once each attribute of a stream is
             // given it. Zero means "advance per vertex", one means "per instance".
-            _gl.VertexAttribDivisor(attribute.Location, (uint)attribute.InstanceStepRate);
+            gl.VertexAttribDivisor(attribute.Location, (uint)attribute.InstanceStepRate);
 
             // The offset is a byte offset into the bound buffer - not an index - which is why the
             // stream's own offset is added to the attribute's. The IntPtr overload is used rather
             // than the raw-pointer one so this stays in safe code: nothing is dereferenced here,
             // the value is just carried to the driver as the start of the attribute's data.
-            _gl.VertexAttribPointer(
+            gl.VertexAttribPointer(
                 attribute.Location,
                 attribute.Components,
                 attribute.Type,
@@ -578,7 +565,7 @@ internal sealed class GlCommandBuffer : ICommandBuffer
                 (uint)stream.StrideBytes,
                 (nint)(stream.OffsetBytes + attribute.OffsetInBytes)
             );
-            _gl.EnableVertexAttribArray(attribute.Location);
+            gl.EnableVertexAttribArray(attribute.Location);
 
             cache.Bindings[i] = current;
             cache.Count = Math.Max(cache.Count, i + 1);
@@ -612,18 +599,18 @@ internal sealed class GlCommandBuffer : ICommandBuffer
             return;
 
         if (_uniformBuffer == 0)
-            _uniformBuffer = _gl.GenBuffer();
+            _uniformBuffer = gl.GenBuffer();
 
-        _gl.BindBuffer(BufferTargetARB.UniformBuffer, _uniformBuffer);
-        _gl.BufferData(
+        gl.BindBuffer(BufferTargetARB.UniformBuffer, _uniformBuffer);
+        gl.BufferData(
             BufferTargetARB.UniformBuffer,
             (nuint)_uniforms.Length,
             ReadOnlySpan<byte>.Empty,
             BufferUsageARB.DynamicDraw
         );
-        _gl.BufferSubData(BufferTargetARB.UniformBuffer, 0, _uniforms);
-        _gl.BindBufferBase(BufferTargetARB.UniformBuffer, block.Binding, _uniformBuffer);
-        _gl.UseProgram(pipeline.Program.Handle);
+        gl.BufferSubData(BufferTargetARB.UniformBuffer, 0, _uniforms);
+        gl.BindBufferBase(BufferTargetARB.UniformBuffer, block.Binding, _uniformBuffer);
+        gl.UseProgram(pipeline.Program.Handle);
     }
 
     /// <summary>

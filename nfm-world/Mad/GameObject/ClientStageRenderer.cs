@@ -41,7 +41,7 @@ public partial class ClientStageRenderer : GameObject, IDisposable
     private readonly BackendStage backendStage;
 
     private readonly Dictionary<StageObject, StageObjectGameObject> _cachedObjects = new(StageObjectVisualComparer.Instance);
-    private List<GameObject> _mutableChildren = [];
+    private readonly List<GameObject> _mutableChildren = [];
 
     private (bool drawPolys, int sx, int ncx, int sz, int ncz) _polysKey;
     private (bool drawClouds, int maxl, int maxr, int maxb, int maxt) _cloudsKey;
@@ -453,8 +453,6 @@ public partial class ClientStageRenderer : GameObject, IDisposable
         var stageLoader = backendStage.StageLoader;
 
         (bool drawPolys, int sx, int ncx, int sz, int ncz) polysKey;
-        (bool drawClouds, int maxl, int maxr, int maxb, int maxt) cloudsKey;
-        (bool drawMountains, int maxl, int maxr, int maxb, int maxt) mountainsKey;
 
         if (stageLoader.DrawPolys)
         {
@@ -466,23 +464,11 @@ public partial class ClientStageRenderer : GameObject, IDisposable
             polysKey = (false, 0, 0, 0, 0);
         }
 
-        if (stageLoader.DrawClouds)
-        {
-            cloudsKey = (stageLoader.DrawClouds, stageLoader.maxl, stageLoader.maxr, stageLoader.maxb, stageLoader.maxt);
-        }
-        else
-        {
-            cloudsKey = (false, 0, 0, 0, 0);
-        }
+        (bool drawClouds, int maxl, int maxr, int maxb, int maxt) cloudsKey = stageLoader.DrawClouds ? (stageLoader.DrawClouds,
+            stageLoader.maxl, stageLoader.maxr, stageLoader.maxb, stageLoader.maxt) : (false, 0, 0, 0, 0);
 
-        if (stageLoader.DrawMountains)
-        {
-            mountainsKey = (stageLoader.DrawMountains, stageLoader.maxl, stageLoader.maxr, stageLoader.maxb, stageLoader.maxt);
-        }
-        else
-        {
-            mountainsKey = (false, 0, 0, 0, 0);
-        }
+        (bool drawMountains, int maxl, int maxr, int maxb, int maxt) mountainsKey = stageLoader.DrawMountains ? (stageLoader
+            .DrawMountains, stageLoader.maxl, stageLoader.maxr, stageLoader.maxb, stageLoader.maxt) : (false, 0, 0, 0, 0);
 
         if (_polysKey != polysKey)
         {
@@ -593,7 +579,11 @@ public partial class ClientStageRenderer : GameObject, IDisposable
             ResolveSurfaceOverlaps();
         if (!colorsOnly && (geometryChanged || objsToRemove.Count > 0))
             RebuildWaterFoam();
-        var neededModels = new HashSet<Rad3d>(_cachedObjects.Keys.Select(obj => obj.Rad), Rad3d.VisualEqualityComparer.Instance);
+        var neededModels = new HashSet<Rad3d>(
+            _cachedObjects.Keys.Select(obj2 => obj2.Rad),
+            Rad3d.VisualEqualityComparer
+                .Instance
+        );
 
         foreach (var model in _sharedMeshes.Keys.Where(model => !neededModels.Contains(model)).ToArray())
         {
@@ -737,8 +727,8 @@ public partial class ClientStageRenderer : GameObject, IDisposable
                     World.HasPolys = true;
 
                     break;
-                case SkyInstruction sky:
-                    World.SetSky(sky.Color);
+                case SkyInstruction sky2:
+                    World.SetSky(sky2.Color);
 
                     break;
                 case SnapInstruction snap:

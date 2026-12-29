@@ -68,7 +68,7 @@ public static class HlslSemantics
         var parameters = ParametersOf(text, entryPoint);
 
         if (parameters is null)
-            return Array.Empty<DeclaredInput>();
+            return [];
 
         var structs = ParseStructs(text);
         var inputs = new List<DeclaredInput>();

@@ -247,7 +247,7 @@ public sealed class RaceAnnouncer
         }
     }
 
-    private string WastedText(BackendCar car, BaseClientGamemode gamemode, bool spectating = false)
+    private static string WastedText(BackendCar car, BaseClientGamemode gamemode, bool spectating = false)
     {
         // Player names, not car names: in a race every car can be the same model.
         var name = NameOf(car, gamemode);
@@ -531,7 +531,7 @@ public sealed class RaceAnnouncer
             return null;
 
         var tier = physics.Powerup > SuperStarPowerup ? 3 : physics.Powerup > 40 ? 2 : physics.Powerup > 20 ? 1 : 0;
-        var adjective = Adjectives[tier][System.Random.Shared.Next(3)];
+        var adjective = Adjectives[tier][Random.Shared.Next(3)];
 
         return tier == 3 ? adjective : $"{adjective} {body}{Exclamations[tier]}";
     }

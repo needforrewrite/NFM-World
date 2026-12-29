@@ -28,7 +28,7 @@ public static class CrashDump
     /// this process is tens of megabytes.
     /// </summary>
     public static string Folder { get; } = Path.Combine(
-        System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "NFMWorld",
         "crashes"
     );
@@ -46,7 +46,7 @@ public static class CrashDump
         // write the dump - including for the fail-fasts this filter cannot see. Writing one here
         // as well would just duplicate it.
 
-        if (System.Environment.GetEnvironmentVariable("DOTNET_DbgEnableMiniDump") == "1")
+        if (Environment.GetEnvironmentVariable("DOTNET_DbgEnableMiniDump") == "1")
             return;
 
         _hooked = true;
@@ -66,14 +66,14 @@ public static class CrashDump
     {
         try
         {
-            System.IO.Directory.CreateDirectory(Folder);
+            Directory.CreateDirectory(Folder);
             var stamp = DateTime.UtcNow.ToString("yyyyMMdd'T'HHmmss'Z'");
 
             using (var file = File.Create(Path.Combine(Folder, $"{stamp}-{reason}.dmp")))
             {
                 MiniDumpWriteDump(
                     Process.GetCurrentProcess().Handle,
-                    (uint)System.Environment.ProcessId,
+                    (uint)Environment.ProcessId,
                     file.SafeFileHandle.DangerousGetHandle(),
                     MiniDumpWithFullMemory,
                     IntPtr.Zero,
@@ -95,7 +95,7 @@ public static class CrashDump
     {
         try
         {
-            System.IO.Directory.CreateDirectory(Folder);
+            Directory.CreateDirectory(Folder);
             File.WriteAllText(
                 Path.Combine(Folder, $"{DateTime.UtcNow:yyyyMMdd'T'HHmmss'Z'}-crash.txt"),
                 $"{release}\n{DateTimeOffset.UtcNow:O}\n\n{ex}"

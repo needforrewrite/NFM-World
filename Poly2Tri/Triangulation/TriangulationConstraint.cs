@@ -36,26 +36,24 @@
  * @author Thomas Åhlén, thahlen@gmail.com
  */
 
-using System;
-
 
 namespace Poly2Tri
 {
     public class Edge
     {
-        protected Point2D mP = null;
-        protected Point2D mQ = null;
+        protected Point2D mP;
+        protected Point2D mQ;
 
         public Point2D EdgeStart
         {
-            get { return mP; }
-            set { mP = value; }
+            get => mP;
+            set => mP = value;
         }
 
         public Point2D EdgeEnd
         {
-            get { return mQ; }
-            set { mQ = value; }
+            get => mQ;
+            set => mQ = value;
         }
 
         public Edge()
@@ -74,11 +72,11 @@ namespace Poly2Tri
 
     public class TriangulationConstraint : Edge
     {
-        private uint mContraintCode = 0;
+        private uint mContraintCode;
 
         public TriangulationPoint P
         {
-            get { return mP as TriangulationPoint; }
+            get => mP as TriangulationPoint;
             set
             {
                 // Note:  intentionally use != instead of !Equals() because we
@@ -94,7 +92,7 @@ namespace Poly2Tri
 
         public TriangulationPoint Q
         {
-            get { return mQ as TriangulationPoint; }
+            get => mQ as TriangulationPoint;
             set
             {
                 // Note:  intentionally use != instead of !Equals() because we
@@ -108,10 +106,7 @@ namespace Poly2Tri
             }
         }
 
-        public uint ConstraintCode
-        {
-            get { return mContraintCode; }
-        }
+        public uint ConstraintCode => mContraintCode;
 
 
         /// <summary>

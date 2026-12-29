@@ -118,7 +118,7 @@ public static unsafe class TrackerDecoder
                 }
 
                 var restartFrame = Math.Round(restartSeconds * DefaultSampleRate);
-                var loopStartFrame = restartFrame > 0 && restartFrame < (double)totalFramesRead ? (uint)restartFrame : 0;
+                var loopStartFrame = restartFrame > 0 && restartFrame < totalFramesRead ? (uint)restartFrame : 0;
 
                 return new DecodeResult(pcmData, DefaultSampleRate, AudioChannels.Stereo, true, loopStartFrame);
             }

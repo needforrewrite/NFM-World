@@ -81,7 +81,7 @@ internal sealed class RaceReplayColumn
 
     public void Repeat() => Add(_previous);
 
-    public byte[] ToArray() => _bytes.AsSpan(0, _length).ToArray();
+    public byte[] ToArray() => [.. _bytes.AsSpan(0, _length)];
 
     public static int[] Decode(ReadOnlySpan<byte> bytes, int count)
     {

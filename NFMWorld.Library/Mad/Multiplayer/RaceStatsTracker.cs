@@ -83,7 +83,7 @@ public sealed class RaceStatsTracker
 
     private Guid? Attacker(IEnumerable<KeyValuePair<byte, ServerSidePlayerInfo>> players, Guid victim, int damageSource)
     {
-        _roster ??= players.OrderBy(p => p.Key).Select(p => p.Value.Id).ToArray();
+        _roster ??= [.. players.OrderBy(p => p.Key).Select(p => p.Value.Id)];
         var index = damageSource - 1;
 
         return index >= 0 && index < _roster.Length && _roster[index] != victim ? _roster[index] : null;

@@ -163,23 +163,23 @@ public class MonotonicClockSyncTests
     public void PlayerStatePackets_CarryTimingFieldsThroughOpcodeDispatch()
     {
         var state = new PlayerState { CarFrame = default, Ticks = 42, CurrentTime = DateTimeOffset.UnixEpoch };
-        var c2s = new C2S_PlayerState
+        var c2S = new C2S_PlayerState
         {
             State = state, PlayerId = Guid.Empty, SenderCaptureMonotonicMs = 777, SenderCaptureServerTimeMs = 888,
             SenderStreamGeneration = 55
         };
-        var c2sBack = (C2S_PlayerState)MultiplayerUtils.TryDeserializeC2SPacket(7, TightPackSerializer.Serialize(c2s))!;
-        Assert.AreEqual(777L, c2sBack.SenderCaptureMonotonicMs);
-        Assert.AreEqual(888L, c2sBack.SenderCaptureServerTimeMs);
-        Assert.AreEqual(55UL, c2sBack.SenderStreamGeneration);
-        var s2c = new S2C_PlayerState
+        var c2SBack = (C2S_PlayerState)MultiplayerUtils.TryDeserializeC2SPacket(7, TightPackSerializer.Serialize(c2S))!;
+        Assert.AreEqual(777L, c2SBack.SenderCaptureMonotonicMs);
+        Assert.AreEqual(888L, c2SBack.SenderCaptureServerTimeMs);
+        Assert.AreEqual(55UL, c2SBack.SenderStreamGeneration);
+        var s2C = new S2C_PlayerState
         {
             PlayerId = Guid.NewGuid(), State = state, SenderCaptureMonotonicMs = 777, SenderCaptureServerTimeMs = 888,
             SenderStreamGeneration = 55, StreamGeneration = 3, ServerRelayMonotonicMs = 889
         };
-        var s2cBack = (S2C_PlayerState)MultiplayerUtils.TryDeserializeS2CPacket(-3, TightPackSerializer.Serialize(s2c))!;
-        Assert.AreEqual(777L, s2cBack.SenderCaptureMonotonicMs);
-        Assert.AreEqual(3UL, s2cBack.StreamGeneration);
-        Assert.AreEqual(889L, s2cBack.ServerRelayMonotonicMs);
+        var s2CBack = (S2C_PlayerState)MultiplayerUtils.TryDeserializeS2CPacket(-3, TightPackSerializer.Serialize(s2C))!;
+        Assert.AreEqual(777L, s2CBack.SenderCaptureMonotonicMs);
+        Assert.AreEqual(3UL, s2CBack.StreamGeneration);
+        Assert.AreEqual(889L, s2CBack.ServerRelayMonotonicMs);
     }
 }

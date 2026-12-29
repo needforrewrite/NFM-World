@@ -67,7 +67,7 @@ public class SecurityRegressionTests
 
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
-        var storage = scope.ServiceProvider.GetRequiredService<NFMWorld.Archive.FileStorage>();
+        var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
 
         var (hash, relative, _) = await storage.PutAsync((ReadOnlyMemory<byte>)shared, CancellationToken.None);
         db.Assets.Add(

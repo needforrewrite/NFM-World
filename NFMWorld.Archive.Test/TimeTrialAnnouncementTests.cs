@@ -132,11 +132,9 @@ public class TimeTrialAnnouncementTests
     public async Task Upload_Refused_PostsNoAnnouncement()
     {
         var handler = new RecordingHandler(HttpStatusCode.NoContent);
-        using var factory = new ArchiveAppFactory
-        {
-            DiscordTimeTrialWebhookUrl = "https://discord.test/webhook",
-            DiscordWebhookHandler = handler
-        };
+        using var factory = new ArchiveAppFactory();
+        factory.DiscordTimeTrialWebhookUrl = "https://discord.test/webhook";
+        factory.DiscordWebhookHandler = handler;
         using var client = factory.CreateClient();
         var registered = await client.PostAsJsonAsync("/auth/register", ArchiveAppFactory.Registration("racer"));
         var token = (await registered.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;

@@ -196,10 +196,9 @@ public sealed class DecorationSet
             result.Add(decoration);
         }
 
-        return result
+        return [.. result
             .OrderBy(decoration => decoration.Options.ZIndex)
-            .ThenBy(decoration => decoration.Range.Start)
-            .ToList();
+            .ThenBy(decoration => decoration.Range.Start)];
     }
 
     /// <summary>All decorations visible to <paramref name="editor"/>.</summary>

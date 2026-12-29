@@ -3,7 +3,6 @@ using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.DotNet;
-using NFMWorldLibrary.Gamemodes.Match;
 using NFMWorld.Gamemode.Sumo;
 
 [assembly: Gamemode(

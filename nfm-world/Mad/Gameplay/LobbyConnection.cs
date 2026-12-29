@@ -1,5 +1,4 @@
 using System.Net;
-using NFMWorldLibrary;
 using NFMWorldLibrary.Anticheat;
 using NFMWorldLibrary.Multiplayer;
 

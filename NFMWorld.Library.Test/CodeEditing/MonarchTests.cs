@@ -39,19 +39,19 @@ public class MonarchTests
     {
         var state = tokenizer.InitialState;
 
-        return lines.Select(line =>
+        return [.. lines.Select(line =>
             {
                 var result = tokenizer.TryTokenize(line, state, true, embedded ?? NoLanguages);
                 state = result.EndState;
 
-                return result.Tokens.Select(t => (t.Start, t.Type, t.Language)).ToArray();
+                return [.. result.Tokens.Select(t => (t.Start, t.Type, t.Language))];
             }
-        ).ToArray();
+        )];
     }
 
     private static (int, string)[] Types(MonarchTokenizer tokenizer, string line) =>
-        tokenizer.TryTokenize(line, tokenizer.InitialState, true, NoLanguages)
-            .Tokens.Select(t => (t.Start, t.Type)).ToArray();
+        [.. tokenizer.TryTokenize(line, tokenizer.InitialState, true, NoLanguages)
+            .Tokens.Select(t => (t.Start, t.Type))];
 
     private static void AssertLines<T>(T[][] expected, T[][] actual)
     {

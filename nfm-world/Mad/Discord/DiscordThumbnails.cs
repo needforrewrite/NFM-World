@@ -18,7 +18,7 @@ public sealed class DiscordThumbnails(Func<string, Task<bool>> isPublic)
         if (url is null)
             return null;
 
-        var now = System.Environment.TickCount64;
+        var now = Environment.TickCount64;
 
         if (_known.TryGetValue(url, out var known) && (known.Public || now - known.CheckedAt < RetryMs))
             return known.Public ? url : null;

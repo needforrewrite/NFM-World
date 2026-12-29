@@ -19,7 +19,7 @@ public class StagePhysicsTests
 
         try
         {
-            NFMWorldLibrary.TheVFS.VFS.MountDirectory(root);
+            TheVFS.VFS.MountDirectory(root);
             var physics = new StageLoader("props").Physics;
 
             Assert.AreEqual(2.5f, physics.Gravity);
@@ -49,7 +49,7 @@ public class StagePhysicsTests
 
         try
         {
-            NFMWorldLibrary.TheVFS.VFS.MountDirectory(root);
+            TheVFS.VFS.MountDirectory(root);
             var physics = new StageLoader("stock").Physics;
 
             Assert.AreEqual(1f, physics.Gravity);
@@ -81,7 +81,7 @@ public class StagePhysicsTests
     public void EffectiveStats_DamagedWithRage_ScalesShoveBothWays()
     {
         var stats = CarStats.Default;
-        var physics = new StagePhysics() with { Rage = 2f };
+        var physics = new StagePhysics() { Rage = 2f };
         var effective = EffectiveStats.From(stats, physics, damagePoints: stats.Maxmag);
 
         // phy-addons: damaged cars push harder and absorb less recoil.
@@ -93,7 +93,7 @@ public class StagePhysicsTests
     public void EffectiveStats_StageGrip_MultipliesGrip()
     {
         var stats = CarStats.Default;
-        var effective = EffectiveStats.From(stats, new StagePhysics() with { Grip = 1.5f }, damagePoints: 0);
+        var effective = EffectiveStats.From(stats, new StagePhysics() { Grip = 1.5f }, damagePoints: 0);
 
         Assert.AreEqual((double)(stats.Grip * (fix64)1.5f), (double)effective.Grip, 1e-4);
     }

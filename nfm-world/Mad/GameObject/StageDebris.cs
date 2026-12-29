@@ -2,7 +2,6 @@ using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Rad;
-using NFMWorldLibrary.Util;
 using NFMWorldLibrary.Rendering;
 
 namespace NFMWorld;
@@ -21,7 +20,7 @@ internal sealed class StageDebris : GameObject, IDisposable
 
     public StageDebris(StageObject obj, f64Vector3 impactVelocity)
     {
-        var random = new System.Random(obj.DestructionId);
+        var random = new Random(obj.DestructionId);
         var world = obj.LocalTransform * Matrix.CreateTranslation((Vector3)obj.Position);
         var speed = Math.Clamp((float)impactVelocity.LengthNoOverflow(), 20, 500);
         float Scatter() => (random.NextSingle() * 2 - 1) * speed * 0.25f;

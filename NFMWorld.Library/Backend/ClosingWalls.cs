@@ -1,6 +1,5 @@
 ﻿using NFMWorld.PluginSystem;
 using NFMWorldLibrary.Collision;
-using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Rad;
 
 namespace NFMWorldLibrary.Backend;

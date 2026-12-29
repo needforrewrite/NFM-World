@@ -173,12 +173,12 @@ public partial class WorldGame
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetConsoleWindow();
 
-    private static string[] RecoveryRetryArguments(string[] args) => args.Where(arg =>
+    private static string[] RecoveryRetryArguments(string[] args) => [.. args.Where(arg =>
         arg != GraphicsRecoveryArgument
         && !arg.StartsWith(RendererArgumentPrefix, StringComparison.OrdinalIgnoreCase)
         && !arg.StartsWith("--angle-backend=", StringComparison.OrdinalIgnoreCase)
         && !arg.StartsWith("--angle-device=", StringComparison.OrdinalIgnoreCase)
-    ).ToArray();
+    )];
 
     private static void Relaunch(IEnumerable<string> args)
     {

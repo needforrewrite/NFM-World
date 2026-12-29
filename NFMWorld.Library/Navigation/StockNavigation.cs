@@ -230,7 +230,7 @@ internal sealed partial class StockNavigationData
             (lastX, lastZ, lastSupports) = (cell.Cx, cell.Cz, supports);
         }
 
-        packed.Runs = runs.ToArray();
+        packed.Runs = [.. runs];
 
         return packed;
     }

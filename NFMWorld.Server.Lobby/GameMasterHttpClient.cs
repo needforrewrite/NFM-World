@@ -54,10 +54,8 @@ public class GameMasterHttpClient
     {
         var nonce = SecureHttpBody.NewNonce();
         var sealedBody = SecureHttpBody.SealRequest(_secretKey, path, nonce, body);
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, new Uri(master.HttpEndpoint, path))
-        {
-            Content = new ByteArrayContent(sealedBody)
-        };
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, new Uri(master.HttpEndpoint, path));
+        httpRequest.Content = new ByteArrayContent(sealedBody);
         httpRequest.Headers.Add("Authorization", HmacAuth.Sign("POST", path, sealedBody, _keyId, _secretKey));
         httpRequest.Headers.Add(Protocol.HeaderName, _protocolVersion);
         httpRequest.Headers.Add(SecureHttpBody.NonceHeader, Convert.ToBase64String(nonce));

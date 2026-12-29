@@ -131,7 +131,7 @@ public class EmbeddedStageModelTests
 
         // VFS mounts accumulate across the whole run and the first mount wins, so each test needs
         // its own stage name (the caller's) to land on its own unmounted directory.
-        NFMWorldLibrary.TheVFS.VFS.MountDirectory(root);
+        TheVFS.VFS.MountDirectory(root);
 
         return new StageLoader(testName);
     }

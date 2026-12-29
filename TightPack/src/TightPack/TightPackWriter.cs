@@ -322,10 +322,10 @@ public ref struct TightPackWriter<TBufferWriter>
     {
         switch (Unsafe.SizeOf<TEnum>())
         {
-            case 1: WriteByte((byte)Unsafe.As<TEnum, byte>(ref value)); break;
-            case 2: WriteUInt16((ushort)Unsafe.As<TEnum, ushort>(ref value)); break;
-            case 4: WriteUInt32((uint)Unsafe.As<TEnum, uint>(ref value)); break;
-            case 8: WriteUInt64((ulong)Unsafe.As<TEnum, ulong>(ref value)); break;
+            case 1: WriteByte(Unsafe.As<TEnum, byte>(ref value)); break;
+            case 2: WriteUInt16(Unsafe.As<TEnum, ushort>(ref value)); break;
+            case 4: WriteUInt32(Unsafe.As<TEnum, uint>(ref value)); break;
+            case 8: WriteUInt64(Unsafe.As<TEnum, ulong>(ref value)); break;
             default: TightPackSerializationException.ThrowMessage($"Unsupported enum size for {typeof(TEnum).Name}."); break;
         }
     }

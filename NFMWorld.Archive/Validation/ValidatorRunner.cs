@@ -166,7 +166,7 @@ public sealed class ValidatorRunner(ArchiveOptions options, ILogger<ValidatorRun
 
         try
         {
-            return JsonDocument.Parse(line).RootElement.Clone();
+            return JsonElement.Parse(line).Clone();
         }
         catch (JsonException)
         {

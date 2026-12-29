@@ -1,6 +1,5 @@
 using JetBrains.Annotations;
 using NFMWorld.Gamemode.Gauntlet;
-using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
@@ -109,9 +108,8 @@ public class GauntletGamemode(
     public override BotObjective BotObjectiveFor(ClientSidePlayer player)
         => Races(player.Index) ? BotObjective.Race : BotObjective.Attack;
 
-    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => new[]
-    {
+    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => [
         OwnReadout("YOU ARE", () => ClientPlayer is not { } player ? "WATCHING" : Races(player.Index) ? "A RACER" : "THE HUNTER"),
         CountReadout(Racers)
-    };
+    ];
 }

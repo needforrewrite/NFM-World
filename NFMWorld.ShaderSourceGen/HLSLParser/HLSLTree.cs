@@ -925,8 +925,7 @@ public class HLSLTree
 
 public static class HLSLTypeTables
 {
-    public static readonly HLSLTypeDimension[] BaseTypeDimension = new HLSLTypeDimension[(int)HLSLBaseType_Ext.Count]
-    {
+    public static readonly HLSLTypeDimension[] BaseTypeDimension = [
         HLSLTypeDimension.None, // Unknown
         HLSLTypeDimension.None, // Void
         HLSLTypeDimension.Scalar, // Float
@@ -957,10 +956,9 @@ public static class HLSLTypeTables
         HLSLTypeDimension.None, // SamplerCube
         HLSLTypeDimension.None, // UserDefined
         HLSLTypeDimension.None, // Auto
-    };
+    ];
 
-    public static readonly HLSLBaseType[] ScalarBaseType = new HLSLBaseType[(int)HLSLBaseType_Ext.Count]
-    {
+    public static readonly HLSLBaseType[] ScalarBaseType = [
         HLSLBaseType.Unknown, // Unknown
         HLSLBaseType.Void, // Void
         HLSLBaseType.Float, // Float
@@ -991,7 +989,7 @@ public static class HLSLTypeTables
         HLSLBaseType.Unknown, // SamplerCube
         HLSLBaseType.Unknown, // UserDefined
         HLSLBaseType.Unknown, // Auto
-    };
+    ];
 }
 
 // ─── Visitor ────────────────────────────────────────────────────────────────

@@ -59,7 +59,7 @@ public static class PluginUnloadVerifier
 
             // A plugin released during the frame that just ended is still reachable from
             // that frame's stack, so give it one more frame before believing it leaked.
-            ready = PendingUnloads.Where(pending => pending.Frame < _frame - 1).ToList();
+            ready = [.. PendingUnloads.Where(pending => pending.Frame < _frame - 1)];
 
             foreach (var pending in ready)
                 PendingUnloads.Remove(pending);

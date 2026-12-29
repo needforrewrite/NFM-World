@@ -58,7 +58,7 @@ public class RemotePhysicsSuppressionTests
         };
 
     private static BackendStage CreateStage()
-        => new BackendStage("remote-physics-test", new StageLoader());
+        => new("remote-physics-test", new StageLoader());
 
     // A car suspended high above the ground: one driven tick must move it
     // (gravity), an undriven car stays exactly where it was put.
@@ -233,12 +233,11 @@ public class RemotePhysicsSuppressionTests
             : base(
                 new ClientGamemodeParameters
                 {
-                    Players = new[]
-                    {
+                    Players = [
                         Info("me", isClient: true, id: LocalId),
                         Info("mine", isBot: true, owner: LocalId),
                         Info("them", id: OtherId)
-                    }
+                    ]
                 },
                 new BackendGamemodeContext { CurrentStage = stage, RaceState = RaceState.InProgress }
             )

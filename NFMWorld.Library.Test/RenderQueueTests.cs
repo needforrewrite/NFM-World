@@ -269,8 +269,14 @@ namespace NFMWorld.Library.Test
                 Assert.IsTrue(instanceCount * InstanceData.Stride <= buffer.SizeInBytes);
                 Counts.Add(instanceCount);
                 LastBuffer = buffer;
-                LastData = MemoryMarshal.Cast<byte, InstanceData>(buffer.Data.AsSpan(0, instanceCount * InstanceData.Stride))
-                    .ToArray();
+                LastData = [.. MemoryMarshal.Cast<byte, InstanceData>(
+                    buffer.Data.AsSpan(
+                        0,
+                        instanceCount
+                        * InstanceData
+                            .Stride
+                    )
+                )];
             }
         }
 

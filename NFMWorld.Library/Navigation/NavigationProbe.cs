@@ -1,6 +1,4 @@
-using FixedMathSharp;
 using NFMWorldLibrary.Backend;
-using NFMWorldLibrary.Util;
 using NFMWorldLibrary.FixedMath;
 using TightPack;
 
@@ -625,12 +623,12 @@ internal static class NavigationProbe
             // validates the reachable band, and high-energy arc trials overfly the elevated
             // deck in the ShortLanding negative control. Re-enable only with a lead-aligned
             // live follower and the full-approach scenarios from the navigation plan.
-            const bool RollingArcTrials = false;
+            const bool rollingArcTrials = false;
 
-            if (RollingArcTrials && prof.DispPerStat > 0.001 && prof.AccelStatPerTick > 0.001 && prof.LatAccelDisp > 0.01)
+            if (rollingArcTrials && prof.DispPerStat > 0.001 && prof.AccelStatPerTick > 0.001 && prof.LatAccelDisp > 0.01)
             {
-                var leftFX = -_dirZ;
-                var leftFZ = _dirX;
+                var leftFx = -_dirZ;
+                var leftFz = _dirX;
 
                 foreach (var side in new[] { 1.0, -1.0 })
                 {
@@ -649,12 +647,12 @@ internal static class NavigationProbe
                             var sgn = side * phi;
                             var hx = _dirX * Math.Cos(sgn) + _dirZ * Math.Sin(sgn);
                             var hz = -_dirX * Math.Sin(sgn) + _dirZ * Math.Cos(sgn);
-                            var leftHX = -hz;
-                            var leftHZ = hx;
-                            var sx = lip.Item1 + side * (leftFX - leftHX) * r;
-                            var sz = lip.Item3 + side * (leftFZ - leftHZ) * r;
-                            var cx = sx + side * leftHX * r;
-                            var cz = sz + side * leftHZ * r;
+                            var leftHx = -hz;
+                            var leftHz = hx;
+                            var sx = lip.Item1 + side * (leftFx - leftHx) * r;
+                            var sz = lip.Item3 + side * (leftFz - leftHz) * r;
+                            var cx = sx + side * leftHx * r;
+                            var cz = sz + side * leftHz * r;
 
                             if (!InBounds(sx, sz, 300) || !InBounds(lip.Item1, lip.Item3, 100))
                                 continue;
@@ -672,13 +670,11 @@ internal static class NavigationProbe
                                     continue;
                             }
 
-                            double ay;
 
-                            if (!SupportAt(lax, laz, (double)World.Ground, out ay))
+                            if (!SupportAt(lax, laz, (double)World.Ground, out double ay))
                                 continue;
-                            double sy2;
 
-                            if (!SupportAt(sx, sz, ay, out sy2) || Math.Abs(sy2 - ay) > 700)
+                            if (!SupportAt(sx, sz, ay, out double sy2) || Math.Abs(sy2 - ay) > 700)
                                 continue;
                             var trial = new Trial
                             {
@@ -736,13 +732,13 @@ internal static class NavigationProbe
                 return false;
             Trace
                 .Add(
-                    $"start {trial.Name} lead={(double)trial.Pts[0].X:0},{(double)trial.Pts[0].Z:0} tan={trial.TanX:0.00},{trial.TanZ:0.00} n={trial.Pts.Count}"
+                    $"start {trial.Name} lead={trial.Pts[0].X:0},{trial.Pts[0].Z:0} tan={trial.TanX:0.00},{trial.TanZ:0.00} n={trial.Pts.Count}"
                 );
             var s = trial.Pts[0];
             var car = new BackendCar(_template.Rad, 99, 0, 0, false);
             car.CarPhysics.Power = (fix64)_probePower;
             car.DamagesStageObjects = false;
-            car.Position = new f64Vector3((fix64)s.X, (fix64)(s.Y - (double)car.GroundAt), (fix64)s.Z);
+            car.Position = new f64Vector3((fix64)s.X, (fix64)(s.Y - car.GroundAt), (fix64)s.Z);
             var yawDeg = Math.Atan2(-trial.TanX, trial.TanZ) * 180 / Math.PI;
             car.Rotation = new f64Euler(
                 f64AngleSingle.FromDegrees((fix64)yawDeg),
@@ -782,7 +778,7 @@ internal static class NavigationProbe
             FrameTrace.ClearMessages();
             var sp = Math.Abs((double)mad.Speed);
             var profL = _profile ?? ProfileFor(car);
-            var look = Math.Clamp(sp * profL.DispPerStat * 25.0, (double)car.MaxRadius * 2.0, (double)car.MaxRadius * 8.0);
+            var look = Math.Clamp(sp * profL.DispPerStat * 25.0, car.MaxRadius * 2.0, car.MaxRadius * 8.0);
 
             // Advance progress to the nearest point ahead.
             while (_idx < trial.Pts.Count - 1)
@@ -901,7 +897,7 @@ internal static class NavigationProbe
                         car.CarPhysics.TurnYaw((fix64)(-3));
                     else if (offB < -3)
                         car.CarPhysics.TurnYaw((fix64)3);
-                    var supportY = (double)car.Position.Y + (double)car.GroundAt;
+                    var supportY = (double)car.Position.Y + car.GroundAt;
                     var needHeight = !_touchdownChecked
                                      && (gateAhead
                                          || trial.SustainBoost
@@ -1016,8 +1012,7 @@ internal static class NavigationProbe
                 {
                     _ticksSinceAir++;
                     var sy = car.Position.Y + car.GroundAt;
-                    NavSupport ls = default;
-                    var hasSup = nav.TryGetSupportNear(car.Position.X, car.Position.Z, sy, out ls);
+                    var hasSup = nav.TryGetSupportNear(car.Position.X, car.Position.Z, sy, out NavSupport ls);
                     var ownerOk = hasSup
                                   && !ls.Blocked
                                   && ls.OwnerIndex >= 0
@@ -1119,7 +1114,7 @@ internal static class NavigationProbe
 
             _wasGrounded = grounded;
             _tick++;
-            if (_tick >= 300 + (int)(trial.Pts.Count * 4))
+            if (_tick >= 300 + (trial.Pts.Count * 4))
                 NextTrial();
         }
 

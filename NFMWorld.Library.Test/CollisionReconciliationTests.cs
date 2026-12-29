@@ -62,7 +62,7 @@ public class CollisionReconciliationTests
         var ticks = Enumerable.Range(0, 21).Select(t => (uint)t).ToArray();
 
         if (reversed)
-            ticks = ticks.Reverse().ToArray();
+            ticks = [.. ticks.Reverse()];
 
         foreach (var tick in ticks)
         {

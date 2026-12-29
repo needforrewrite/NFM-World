@@ -1,8 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using FixedMathSharp;
 using Maxine.Extensions.Mathematics;
-using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
@@ -34,19 +32,19 @@ public sealed class RocketFx : IDisposable
     private sealed class CarVisualState
     {
         // Boost dust in world space. Stage 1 is the birth frame; 0 means dead.
-        public float[] DustX = new float[PuffCapacity];
-        public float[] DustY = new float[PuffCapacity];
-        public float[] DustZ = new float[PuffCapacity];
-        public int[] DustStage = new int[PuffCapacity];
-        public float[] DustScx = new float[PuffCapacity];
-        public float[] DustScz = new float[PuffCapacity];
-        public float[,] DustMag = new float[PuffCapacity, PuffVertices];
+        public readonly float[] DustX = new float[PuffCapacity];
+        public readonly float[] DustY = new float[PuffCapacity];
+        public readonly float[] DustZ = new float[PuffCapacity];
+        public readonly int[] DustStage = new int[PuffCapacity];
+        public readonly float[] DustScx = new float[PuffCapacity];
+        public readonly float[] DustScz = new float[PuffCapacity];
+        public readonly float[,] DustMag = new float[PuffCapacity, PuffVertices];
         public int DustCursor;
 
         // One-shot jump burst: the same fan, larger, at the car's contact point.
         public float BurstX, BurstZ;
         public int BurstStage;
-        public float[] BurstMag = new float[PuffVertices];
+        public readonly float[] BurstMag = new float[PuffVertices];
 
         public bool Boosting;
         public ISoundClip? BoostSoundInstance;
@@ -171,7 +169,7 @@ public sealed class RocketFx : IDisposable
             state.DustX[slot] = (float)car.Position.X + (float)world.X;
             state.DustZ[slot] = (float)car.Position.Z + (float)world.Z;
             // The puff hugs the ground: Y is clamped to the world floor (positive-down).
-            state.DustY[slot] = System.Math.Min((float)car.Position.Y + (float)world.Y, World.Ground);
+            state.DustY[slot] = Math.Min((float)car.Position.Y + (float)world.Y, World.Ground);
             state.DustStage[slot] = 1;
             // Puffs barely move from where they spawn: a small, fixed backward scatter, not the
             // car's own velocity. Inheriting it (even halved) threw each puff hundreds of units
@@ -220,9 +218,9 @@ public sealed class RocketFx : IDisposable
         }
     }
 
-    private List<Vector3> positions = [];
-    private List<Color> colors = [];
-    private List<int> indices = [];
+    private readonly List<Vector3> positions = [];
+    private readonly List<Color> colors = [];
+    private readonly List<int> indices = [];
 
     /// <summary>
     /// Draws the dust and jump burst. Call from the gamemode's Render() - the host flushes the
@@ -338,9 +336,9 @@ public sealed class RocketFx : IDisposable
             var angle = v * 3.14159265f / 4f;
             positions.Add(
                 new Vector3(
-                    cx + mag[v] * System.MathF.Cos(angle),
+                    cx + mag[v] * MathF.Cos(angle),
                     cy,
-                    cz + mag[v] * System.MathF.Sin(angle)
+                    cz + mag[v] * MathF.Sin(angle)
                 )
             );
             colors.Add(withAlpha);

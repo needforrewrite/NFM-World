@@ -170,8 +170,8 @@ internal sealed class GlassDamage
         }
 
         window.PointsInMesh = Array.ConvertAll(replacement, static poly => poly.Points);
-        _visual.Mesh.Polys = newPolys.ToArray();
-        _visual.Bfase = newBfase.ToArray();
+        _visual.Mesh.Polys = [.. newPolys];
+        _visual.Bfase = [.. newBfase];
     }
 
     private static bool Contains(Vector3[][] points, Vector3[] candidate)

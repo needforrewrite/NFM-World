@@ -1,5 +1,4 @@
 ﻿using Maxine.Extensions;
-using NFMWorldLibrary;
 using NFMWorldLibrary.Util;
 
 namespace NFMWorld.UI;
@@ -96,12 +95,11 @@ public partial class StageEditorPhase
     }
 
     private static List<StagePieceInstance> OrderedPieces(StageEditorTab tab, IReadOnlyList<int> ids)
-        => ids
+        => [.. ids
             .Select(id => tab.ScenePieces.GetValueOrDefault(id))
             .Where(piece => piece is not null)
             .Cast<StagePieceInstance>()
-            .OrderBy(piece => tab.ScenePieces.FindIndex(p => p.Id == piece.Id))
-            .ToList();
+            .OrderBy(piece => tab.ScenePieces.FindIndex(p => p.Id == piece.Id))];
 
     private static void SyncStagePieceOrder(StageEditorTab tab)
     {

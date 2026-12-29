@@ -1,6 +1,5 @@
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.FixedMath;
-using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Util;
 
@@ -127,7 +126,7 @@ public sealed class RaceReplayPlayback
                     car.Channels,
                     column => RaceReplayColumn.Decode(column, samples - car.FirstSample)
                 ),
-                Damage = body.Damage.Where(hit => hit.Car == index && hit.Wheel is >= 0 and < 4).ToArray(),
+                Damage = [.. body.Damage.Where(hit => hit.Car == index && hit.Wheel is >= 0 and < 4)],
                 Car = first
             };
         }

@@ -5,10 +5,4 @@
 /// just shows the main menu, and is kept so the <c>html_test</c> console command still
 /// resolves.
 /// </summary>
-public class XamlTestPhase : BasePhase
-{
-    public override void GameTick()
-    {
-        base.GameTick();
-    }
-}
+public class XamlTestPhase : BasePhase;

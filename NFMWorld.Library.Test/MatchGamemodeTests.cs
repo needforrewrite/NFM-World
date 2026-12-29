@@ -253,13 +253,11 @@ public class MatchGamemodeTests
             server.AssertWon(racers[1]);
         }
 
-        using (var server = new Server(DefaultGamemodes.Gauntlet, 3))
-        {
-            var hunter = server.Role(1).Single();
-            foreach (var racer in server.Role(0))
-                server.Waste(racer, hunter);
-            server.AssertWon(hunter);
-        }
+        using var server = new Server(DefaultGamemodes.Gauntlet, 3);
+        var hunter = server.Role(1).Single();
+        foreach (var racer in server.Role(0))
+            server.Waste(racer, hunter);
+        server.AssertWon(hunter);
     }
 
     [TestMethod]
@@ -297,15 +295,13 @@ public class MatchGamemodeTests
             server.AssertWon(weak[0], (weak[0] + 2) % 4);
         }
 
-        using (var server = new Server(DefaultGamemodes.Escort, 4, 2))
-        {
-            var weak = server.Role(1);
-            server.Leave(weak[0]);
-            var successor = server.Role(1).Single(slot => slot != weak[0] && slot != weak[1]);
-            Assert.AreEqual(weak[0] % 2, successor % 2, "a teammate takes over");
-            server.Waste(successor);
-            server.AssertWon(weak[1], (weak[1] + 2) % 4);
-        }
+        using var server = new Server(DefaultGamemodes.Escort, 4, 2);
+        var weak = server.Role(1);
+        server.Leave(weak[0]);
+        var successor = server.Role(1).Single(slot => slot != weak[0] && slot != weak[1]);
+        Assert.AreEqual(weak[0] % 2, successor % 2, "a teammate takes over");
+        server.Waste(successor);
+        server.AssertWon(weak[1], (weak[1] + 2) % 4);
     }
 
     [TestMethod]
@@ -363,11 +359,9 @@ public class MatchGamemodeTests
             server.AssertWon(zombie);
         }
 
-        using (var server = new Server(DefaultGamemodes.Zombie, 3))
-        {
-            server.Leave(server.Role(1).Single());
-            Assert.HasCount(1, server.Role(1).Where(slot => !server.State.Racers[slot].Out).ToArray(), "somebody else turns");
-        }
+        using var server = new Server(DefaultGamemodes.Zombie, 3);
+        server.Leave(server.Role(1).Single());
+        Assert.HasCount(1, server.Role(1).Where(slot => !server.State.Racers[slot].Out).ToArray(), "somebody else turns");
     }
 
     [TestMethod]
@@ -389,12 +383,10 @@ public class MatchGamemodeTests
             Assert.IsFalse(server.State.Racers[2].Out, "the last living player lives");
         }
 
-        using (var server = new Server(DefaultGamemodes.Undead, 3))
-        {
-            server.Waste(0);
-            server.Leave(1);
-            server.AssertWon(2);
-        }
+        using var server = new Server(DefaultGamemodes.Undead, 3);
+        server.Waste(0);
+        server.Leave(1);
+        server.AssertWon(2);
     }
 
     [TestMethod]

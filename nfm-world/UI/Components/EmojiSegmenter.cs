@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 
 namespace NFMWorld.UI.Components;
 
@@ -90,7 +89,7 @@ internal static class EmojiSegmenter
         foreach (var (first, codes) in byFirst)
         {
             codes.Sort((a, b) => b.Length.CompareTo(a.Length));
-            result[first] = codes.ToArray();
+            result[first] = [.. codes];
         }
 
         return result;

@@ -819,10 +819,10 @@ public class TimeTrialServerGamemode(
 public abstract partial record ClientToServerEvent;
 
 [TightPackable]
-public partial record FinishedEvent() : ClientToServerEvent;
+public partial record FinishedEvent : ClientToServerEvent;
 
 [TightPackable]
-public partial record ForfeitEvent() : ClientToServerEvent;
+public partial record ForfeitEvent : ClientToServerEvent;
 
 [TightPackable]
 public partial record RaceStateEvent(bool InProgress, int Countdown);

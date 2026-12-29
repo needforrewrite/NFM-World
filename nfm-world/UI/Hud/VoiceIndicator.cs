@@ -114,7 +114,7 @@ internal sealed class VoiceIndicator : Component
         }
     }
 
-    private void DrawSpeakerIcon(float left, float centerY, float scale, Color color)
+    private static void DrawSpeakerIcon(float left, float centerY, float scale, Color color)
     {
         G.SetColor(color);
         G.FillRect((int)left, (int)(centerY - 3 * scale), (int)(4 * scale), (int)(6 * scale));

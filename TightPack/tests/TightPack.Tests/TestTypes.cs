@@ -1,5 +1,3 @@
-using TightPack;
-
 namespace TightPack.Tests;
 
 /// <summary>A plain reference type with a parameterless constructor and settable members.</summary>
@@ -84,9 +82,7 @@ public partial class Node
 [TightPackable(GenerateType.Union)]
 [TightPackUnion(1, typeof(Circle))]
 [TightPackUnion(2, typeof(Square))]
-public partial interface IShape
-{
-}
+public partial interface IShape;
 
 [TightPackable]
 public partial class Circle : IShape

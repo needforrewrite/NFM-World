@@ -1,7 +1,6 @@
 using System.IO.Compression;
 using System.Text;
 using NFMWorldLibrary.LegacyAssets;
-using NFMWorldLibrary;
 
 namespace NFMWorld.Library.Test;
 
@@ -49,7 +48,7 @@ public class LegacyAssetImporterTests
     [TestMethod]
     public void DecodeRadq_NotZip_ReturnsNull()
     {
-        Assert.IsNull(LegacyAssetImporter.DecodeRadq(Encoding.UTF8.GetBytes("hello")));
+        Assert.IsNull(LegacyAssetImporter.DecodeRadq("hello"u8.ToArray()));
     }
 
     [TestMethod]

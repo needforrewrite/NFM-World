@@ -6,7 +6,6 @@ using NFMWorldLibrary.Files;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
-using NFMWorldLibrary.Util;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Multiplayer;
 
@@ -432,7 +431,7 @@ public static class Program
             if (CampaignValidator.Validate(campaign) is [var problem, ..])
                 return Fail(problem);
 
-            references = CampaignValidator.References(campaign).ToArray();
+            references = [.. CampaignValidator.References(campaign)];
 
             if (references.FirstOrDefault(r => !CampaignValidator.IsPublishableReference(r)) is { } local)
                 return Fail($"{local.Kind} '{local.Id}' must be published to the Archive first.");

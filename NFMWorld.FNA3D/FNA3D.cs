@@ -1069,14 +1069,14 @@ namespace NFMWorld.FNA3D
             return (stream.Position == stream.Length) ? 1 : 0;
         }
 
-        private static FNA3D_Image_ReadFunc readFunc = INTERNAL_Read;
-        private static FNA3D_Image_SkipFunc skipFunc = INTERNAL_Skip;
-        private static FNA3D_Image_EOFFunc eofFunc = INTERNAL_EOF;
+        private static readonly FNA3D_Image_ReadFunc readFunc = INTERNAL_Read;
+        private static readonly FNA3D_Image_SkipFunc skipFunc = INTERNAL_Skip;
+        private static readonly FNA3D_Image_EOFFunc eofFunc = INTERNAL_EOF;
 
-        private static int readGlobal = 0;
+        private static int readGlobal;
 
-        private static Dictionary<IntPtr, Stream> readStreams =
-            new Dictionary<IntPtr, Stream>();
+        private static readonly Dictionary<IntPtr, Stream> readStreams =
+            new();
 
         public static IntPtr ReadImageStream(
             Stream stream,
@@ -1092,7 +1092,7 @@ namespace NFMWorld.FNA3D
 
             lock (readStreams)
             {
-                context = (IntPtr)readGlobal++;
+                context = readGlobal++;
                 readStreams.Add(context, stream);
             }
 
@@ -1172,10 +1172,10 @@ namespace NFMWorld.FNA3D
             stream.Write(buf, 0, size);
         }
 
-        private static FNA3D_Image_WriteFunc writeFunc = INTERNAL_Write;
+        private static readonly FNA3D_Image_WriteFunc writeFunc = INTERNAL_Write;
 
-        private static int writeGlobal = 0;
-        private static Dictionary<IntPtr, Stream> writeStreams = new();
+        private static int writeGlobal;
+        private static readonly Dictionary<IntPtr, Stream> writeStreams = new();
 
         public static void WritePNGStream(
             Stream stream,
@@ -1190,7 +1190,7 @@ namespace NFMWorld.FNA3D
 
             lock (writeStreams)
             {
-                context = (IntPtr)writeGlobal++;
+                context = writeGlobal++;
                 writeStreams.Add(context, stream);
             }
 
@@ -1224,7 +1224,7 @@ namespace NFMWorld.FNA3D
 
             lock (writeStreams)
             {
-                context = (IntPtr)writeGlobal++;
+                context = writeGlobal++;
                 writeStreams.Add(context, stream);
             }
 

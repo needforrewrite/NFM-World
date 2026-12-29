@@ -38,34 +38,21 @@
 ///   We have a lot of Add/Clear methods -- we may prefer to just expose the container
 ///   Some self-explanatory methods may deserve commenting anyways
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-
 
 namespace Poly2Tri
 {
-    public class Polygon : Point2DList, ITriangulatable, IEnumerable<TriangulationPoint>, IList<TriangulationPoint>
+    public class Polygon : Point2DList, ITriangulatable, IList<TriangulationPoint>
     {
         // ITriangulatable Implementation
-        protected Dictionary<uint, TriangulationPoint> mPointMap = new Dictionary<uint, TriangulationPoint>();
+        protected Dictionary<uint, TriangulationPoint> mPointMap = new();
 
-        public IList<TriangulationPoint> Points
-        {
-            get { return this; }
-        }
+        public IList<TriangulationPoint> Points => this;
 
         protected List<DelaunayTriangle> mTriangles;
 
-        public IList<DelaunayTriangle> Triangles
-        {
-            get { return mTriangles; }
-        }
+        public IList<DelaunayTriangle> Triangles => mTriangles;
 
-        public TriangulationMode TriangulationMode
-        {
-            get { return TriangulationMode.Polygon; }
-        }
+        public TriangulationMode TriangulationMode => TriangulationMode.Polygon;
 
         public string FileName { get; set; }
         public bool DisplayFlipX { get; set; }
@@ -75,49 +62,31 @@ namespace Poly2Tri
 
         public double Precision
         {
-            get { return mPrecision; }
-            set { mPrecision = value; }
+            get => mPrecision;
+            set => mPrecision = value;
         }
 
-        public double MinX
-        {
-            get { return mBoundingBox.MinX; }
-        }
+        public double MinX => mBoundingBox.MinX;
 
-        public double MaxX
-        {
-            get { return mBoundingBox.MaxX; }
-        }
+        public double MaxX => mBoundingBox.MaxX;
 
-        public double MinY
-        {
-            get { return mBoundingBox.MinY; }
-        }
+        public double MinY => mBoundingBox.MinY;
 
-        public double MaxY
-        {
-            get { return mBoundingBox.MaxY; }
-        }
+        public double MaxY => mBoundingBox.MaxY;
 
-        public Rect2D Bounds
-        {
-            get { return mBoundingBox; }
-        }
+        public Rect2D Bounds => mBoundingBox;
 
         // Point2DList overrides
         public new TriangulationPoint this[int index]
         {
-            get { return mPoints[index] as TriangulationPoint; }
-            set { mPoints[index] = value; }
+            get => mPoints[index] as TriangulationPoint;
+            set => mPoints[index] = value;
         }
 
         // Polygon Implementation
         protected List<Polygon> mHoles;
 
-        public IList<Polygon> Holes
-        {
-            get { return mHoles; }
-        }
+        public IList<Polygon> Holes => mHoles;
 
         protected List<TriangulationPoint> mSteinerPoints;
         protected PolygonPoint _last;
@@ -131,7 +100,7 @@ namespace Poly2Tri
         {
             if (points.Count < 3)
             {
-                throw new ArgumentException("List has fewer than 3 points", "points");
+                throw new ArgumentException("List has fewer than 3 points", nameof(points));
             }
 
             AddRange(points, WindingOrderType.Unknown);
@@ -209,9 +178,8 @@ namespace Poly2Tri
 
             base.Add(p, idx, bCalcWindingOrderAndEpsilon);
 
-            PolygonPoint pp = p as PolygonPoint;
 
-            if (pp != null)
+            if (p is PolygonPoint pp)
             {
                 pp.Previous = _last;
 
@@ -223,19 +191,17 @@ namespace Poly2Tri
 
                 _last = pp;
             }
-
-            return;
         }
 
 
-        public void AddRange(IList<PolygonPoint> points, Point2DList.WindingOrderType windingOrder)
+        public void AddRange(IList<PolygonPoint> points, WindingOrderType windingOrder)
         {
             if (points == null || points.Count < 1)
             {
                 return;
             }
 
-            if (mWindingOrder == Point2DList.WindingOrderType.Unknown && Count == 0)
+            if (mWindingOrder == WindingOrderType.Unknown && Count == 0)
             {
                 mWindingOrder = windingOrder;
             }
@@ -266,14 +232,14 @@ namespace Poly2Tri
         }
 
 
-        public void AddRange(IList<TriangulationPoint> points, Point2DList.WindingOrderType windingOrder)
+        public void AddRange(IList<TriangulationPoint> points, WindingOrderType windingOrder)
         {
             if (points == null || points.Count < 1)
             {
                 return;
             }
 
-            if (mWindingOrder == Point2DList.WindingOrderType.Unknown && Count == 0)
+            if (mWindingOrder == WindingOrderType.Unknown && Count == 0)
             {
                 mWindingOrder = windingOrder;
             }
@@ -359,10 +325,7 @@ namespace Poly2Tri
 
         public void AddSteinerPoint(TriangulationPoint point)
         {
-            if (mSteinerPoints == null)
-            {
-                mSteinerPoints = new List<TriangulationPoint>();
-            }
+            mSteinerPoints ??= [];
 
             mSteinerPoints.Add(point);
         }
@@ -370,10 +333,7 @@ namespace Poly2Tri
 
         public void AddSteinerPoints(List<TriangulationPoint> points)
         {
-            if (mSteinerPoints == null)
-            {
-                mSteinerPoints = new List<TriangulationPoint>();
-            }
+            mSteinerPoints ??= [];
 
             mSteinerPoints.AddRange(points);
         }
@@ -394,10 +354,7 @@ namespace Poly2Tri
         /// <param name="poly">A subtraction polygon fully contained inside this polygon.</param>
         public void AddHole(Polygon poly)
         {
-            if (mHoles == null)
-            {
-                mHoles = new List<Polygon>();
-            }
+            mHoles ??= [];
 
             mHoles.Add(poly);
             // XXX: tests could be made here to be sure it is fully inside
@@ -469,7 +426,7 @@ namespace Poly2Tri
                         tcx.NewConstraint(p[i], p[i + 1]);
                     }
 
-                    tcx.NewConstraint(p[0], p[p.Count - 1]);
+                    tcx.NewConstraint(p[0], p[^1]);
                     tcx.Points.AddRange(p);
                 }
             }

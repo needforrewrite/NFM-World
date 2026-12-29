@@ -217,10 +217,10 @@ public sealed partial class ClassicAi
         if (Settings.RoadFollow is not { } cap)
             return;
 
-        if (car.Placement - RivalCar(car).Placement >= -1)
-            _driver.SkipLevel = FixedMath.Max(fix64.Zero, _driver.SkipLevel - (fix64)0.1f);
-        else
-            _driver.SkipLevel = FixedMath.Min(cap, _driver.SkipLevel + (fix64)0.2f);
+        _driver.SkipLevel = car.Placement - RivalCar(car).Placement >= -1 ? FixedMath.Max(
+            fix64.Zero,
+            _driver.SkipLevel - (fix64)0.1f
+        ) : FixedMath.Min(cap, _driver.SkipLevel + (fix64)0.2f);
 
         _driver.FollowsRoad = Sim() <= _driver.SkipLevel;
     }

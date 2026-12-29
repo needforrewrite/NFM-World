@@ -105,7 +105,7 @@ internal sealed class D3D11ShaderCache
         if (!string.IsNullOrWhiteSpace(local))
             directories.Add(Path.Combine(local, "NFMWorld", "cache", "shadercache"));
 
-        return directories.ToArray();
+        return [.. directories];
     }
 
     /// <summary>The first candidate that can be created and written to; null when none can.</summary>

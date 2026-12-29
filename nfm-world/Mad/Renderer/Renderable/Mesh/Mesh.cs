@@ -46,7 +46,7 @@ public class Mesh : IDisposable
     public bool Expand;
     public float Darken = 1.0f;
 
-    public byte PolyFixState = 0;
+    public byte PolyFixState;
     internal bool IsStagePiece;
 
     /// <summary>Paint finishes and outline style.</summary>
@@ -73,7 +73,7 @@ public class Mesh : IDisposable
     {
         // make a copy of points for damageable meshes
         OriginalPolys = rad.Polys;
-        Polys = rad.Polys.Select(static poly => poly.SafeClone()).ToArray();
+        Polys = [.. rad.Polys.Select(static poly => poly.SafeClone())];
         GroundAt = rad.Wheels.FirstOrDefault().Ground;
 
         ComputeBounds();
@@ -468,7 +468,7 @@ public class Mesh : IDisposable
         }
     }
 
-    private void ReleaseUnmanagedResources()
+    private static void ReleaseUnmanagedResources()
     {
     }
 

@@ -11,19 +11,19 @@ public readonly struct ContO
 
     public fix64 X
     {
-        get => (fix64)_car.Position.X;
+        get => _car.Position.X;
         set => _car.Position = _car.Position with { X = value };
     }
 
     public fix64 Y
     {
-        get => (fix64)_car.Position.Y;
+        get => _car.Position.Y;
         set => _car.Position = _car.Position with { Y = value };
     }
 
     public fix64 Z
     {
-        get => (fix64)_car.Position.Z;
+        get => _car.Position.Z;
         set => _car.Position = _car.Position with { Z = value };
     }
 
@@ -65,8 +65,8 @@ public readonly struct ContO
     }
 
     // wheel position
-    public readonly InlineArray4<int> Keyx;
-    public readonly InlineArray4<int> Keyz;
+    public readonly InlineArray4<int> Keyx = default;
+    public readonly InlineArray4<int> Keyz = default;
 
     public int MaxR => _car.MaxRadius;
 

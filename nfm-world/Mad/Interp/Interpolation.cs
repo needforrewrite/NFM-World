@@ -45,7 +45,6 @@ public class Interpolation
         var d = ((current - prev) % (MathF.PI * 2) + MathF.PI * 2) % (MathF.PI * 2);
         if (d > MathF.PI)
             d -= MathF.PI * 2;
-        ;
 
         return prev + d * alpha;
     }

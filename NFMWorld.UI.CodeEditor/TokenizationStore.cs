@@ -3,17 +3,11 @@ using System.Diagnostics;
 namespace NFMWorld.Reactor.CodeEditing;
 
 /// <summary>Tokens of one line and the lexer state after it.</summary>
-public sealed class TokenizedLine
+public sealed class TokenizedLine(IReadOnlyList<MonarchToken> tokens, MonarchState endState)
 {
-    public TokenizedLine(IReadOnlyList<MonarchToken> tokens, MonarchState endState)
-    {
-        Tokens = tokens;
-        EndState = endState;
-    }
+    public IReadOnlyList<MonarchToken> Tokens { get; } = tokens;
 
-    public IReadOnlyList<MonarchToken> Tokens { get; }
-
-    public MonarchState EndState { get; }
+    public MonarchState EndState { get; } = endState;
 }
 
 /// <summary>
@@ -23,7 +17,7 @@ public sealed class TokenizedLine
 /// lazy: <see cref="Advance"/> spends a time budget per frame and <see cref="EnsureRows"/> fills
 /// the rows about to be painted.
 /// </summary>
-public sealed class TokenizationStore
+public sealed class TokenizationStore(MonarchTokenizer tokenizer)
 {
     private sealed class LineEntry(MonarchToken[] tokens, MonarchState endState)
     {
@@ -31,7 +25,6 @@ public sealed class TokenizationStore
         public MonarchState EndState { get; } = endState;
     }
 
-    private readonly MonarchTokenizer _tokenizer;
     private List<LineEntry?> _lines = [];
 
     // Rows of the text before the last edit, for finding where tokenization converges.
@@ -45,12 +38,7 @@ public sealed class TokenizationStore
     private int _retokenizedStart;
     private int _retokenizedEnd;
 
-    public TokenizationStore(MonarchTokenizer tokenizer)
-    {
-        _tokenizer = tokenizer;
-    }
-
-    public MonarchTokenizer Tokenizer => _tokenizer;
+    public MonarchTokenizer Tokenizer => tokenizer;
 
     /// <summary>The version the tokenized text belongs to.</summary>
     public int Version => _version;
@@ -174,13 +162,13 @@ public sealed class TokenizationStore
             return false;
         var row = _nextDirtyRow;
         var state = row == 0
-            ? _tokenizer.InitialState
+            ? tokenizer.InitialState
             : _lines[row - 1]?.EndState;
 
         if (state is null)
             return false;
         var line = _rope.Line(row);
-        var result = _tokenizer.Tokenize(line, state, true, LanguageRegistry.Embedded);
+        var result = tokenizer.Tokenize(line, state, true, LanguageRegistry.Embedded);
         var entry = new LineEntry(result.Tokens as MonarchToken[] ?? result.Tokens.ToArray(), result.EndState);
         if (_lines[row] is null)
             _validCount++;

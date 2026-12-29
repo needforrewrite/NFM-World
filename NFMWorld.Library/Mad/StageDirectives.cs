@@ -2,7 +2,6 @@
 using TightPack;
 using NFMWorldLibrary.Radpack;
 using NFMWorld.PluginSystem;
-using NFMWorldLibrary.FixedMath;
 
 namespace NFMWorldLibrary;
 
@@ -150,7 +149,7 @@ public readonly partial record struct CampSpot(
         else if (RadpackReader.TryReadTrack(stage, out _) is { } track)
             spots = track.CampSpots;
 
-        return spots.Select(spot => spot.Id).Distinct().ToArray();
+        return [.. spots.Select(spot => spot.Id).Distinct()];
     }
 }
 

@@ -14,10 +14,8 @@ public class Submesh : IInstancedRenderElement, IDisposable
     private readonly IBuffer _vertexBuffer;
     private readonly IBuffer _indexBuffer;
 
-    private readonly int _vertexCount;
     private readonly int _triangleCount;
     private readonly Mesh _supermesh;
-    private readonly IGraphicsDevice _graphicsDevice;
 
     public Submesh(
         PolyType polyType,
@@ -27,8 +25,8 @@ public class Submesh : IInstancedRenderElement, IDisposable
         ReadOnlySpan<uint> indices
     )
     {
+        int vertexCount = default;
         _supermesh = supermesh;
-        _graphicsDevice = graphicsDevice;
         PolyType = polyType;
 
         var vertexBytes = MemoryMarshal.AsBytes(vertices);
@@ -43,7 +41,7 @@ public class Submesh : IInstancedRenderElement, IDisposable
             indexBytes
         );
 
-        _vertexCount = vertices.Length;
+        vertexCount = vertices.Length;
         _triangleCount = indices.Length / 3;
     }
 

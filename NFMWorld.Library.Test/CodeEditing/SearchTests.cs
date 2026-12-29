@@ -47,7 +47,7 @@ public class SearchTests
 
         var next = Search.FindNext(rope, data, 0) is { } nextRange
             ? ToMonaco(rope, nextRange)
-            : ((int, int, int, int))(-1, -1, -1, -1);
+            : (-1, -1, -1, -1);
         Assert.AreEqual(expected.Length > 0 ? expected[0] : (-1, -1, -1, -1), next, "findNextMatch from start");
 
         foreach (var e in expected)
@@ -55,13 +55,13 @@ public class SearchTests
             var from = FromMonaco(rope, e.Row, e.Col);
             var found = Search.FindNext(rope, data, from) is { } range
                 ? ToMonaco(rope, range)
-                : ((int, int, int, int))(-1, -1, -1, -1);
+                : (-1, -1, -1, -1);
             Assert.AreEqual(e, found, $"findNextMatch from {e}");
         }
 
         var previous = Search.FindPrevious(rope, data, rope.Length) is { } previousRange
             ? ToMonaco(rope, previousRange)
-            : ((int, int, int, int))(-1, -1, -1, -1);
+            : (-1, -1, -1, -1);
         Assert.AreEqual(expected.Length > 0 ? expected[^1] : (-1, -1, -1, -1), previous, "findPrevMatch from end");
 
         foreach (var e in expected)
@@ -69,7 +69,7 @@ public class SearchTests
             var before = FromMonaco(rope, e.EndRow, e.EndCol);
             var found = Search.FindPrevious(rope, data, before) is { } range
                 ? ToMonaco(rope, range)
-                : ((int, int, int, int))(-1, -1, -1, -1);
+                : (-1, -1, -1, -1);
             Assert.AreEqual(e, found, $"findPrevMatch from {e}");
         }
     }
@@ -231,7 +231,7 @@ public class SearchTests
         var actual = Search.FindMatches(rope, data, new OffsetRange(0, rope.Length), 100)
             .Select(match => ToMonaco(rope, match))
             .ToList();
-        var expected = new (int, int, int, int)[]
+        var expected = new[]
         {
             (1, 1, 1, 3),
             (1, 3, 1, 3),

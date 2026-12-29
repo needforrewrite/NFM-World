@@ -1,4 +1,3 @@
-using System.Numerics;
 using System.Runtime.CompilerServices;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorldLibrary.Hud;
@@ -77,17 +76,12 @@ internal static class RadarPolygons
         return true;
     }
 
-    private sealed class Batch
+    private sealed class Batch(IReadOnlyList<MinimapPolygon> polygons)
     {
-        public readonly RadarPolygonIndex Index;
+        public readonly RadarPolygonIndex Index = new(polygons);
 
         public Vector2[] Positions = [];
         public Color[] Colors = [];
-
-        public Batch(IReadOnlyList<MinimapPolygon> polygons)
-        {
-            Index = new RadarPolygonIndex(polygons);
-        }
 
         public void EnsureCapacity(int count)
         {

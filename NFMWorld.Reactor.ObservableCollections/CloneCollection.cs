@@ -10,7 +10,7 @@ namespace WorldXaml.ObservableCollections;
 internal struct CloneCollection<T> : IDisposable
 {
     T[]? array;
-    int length;
+    readonly int length = default;
 
     public ReadOnlySpan<T> Span => array.AsSpan(0, length);
 
@@ -27,11 +27,11 @@ internal struct CloneCollection<T> : IDisposable
     {
         if (source.TryGetNonEnumeratedCount(out var count))
         {
-            var array = ArrayPool<T>.Shared.Rent(count);
+            var array2 = ArrayPool<T>.Shared.Rent(count);
 
             if (source is ICollection<T> c)
             {
-                c.CopyTo(array, 0);
+                c.CopyTo(array2, 0);
             }
             else
             {
@@ -39,35 +39,35 @@ internal struct CloneCollection<T> : IDisposable
 
                 foreach (var item in source)
                 {
-                    array[i++] = item;
+                    array2[i++] = item;
                 }
             }
 
-            this.array = array;
+            this.array = array2;
             this.length = count;
         }
         else
         {
-            var array = ArrayPool<T>.Shared.Rent(16);
+            var array2 = ArrayPool<T>.Shared.Rent(16);
 
             var i = 0;
 
             foreach (var item in source)
             {
-                TryEnsureCapacity(ref array, i);
-                array[i++] = item;
+                TryEnsureCapacity(ref array2, i);
+                array2[i++] = item;
             }
 
-            this.array = array;
+            this.array = array2;
             this.length = i;
         }
     }
 
     public CloneCollection(ReadOnlySpan<T> source)
     {
-        var array = ArrayPool<T>.Shared.Rent(source.Length);
-        source.CopyTo(array);
-        this.array = array;
+        var array2 = ArrayPool<T>.Shared.Rent(source.Length);
+        source.CopyTo(array2);
+        this.array = array2;
         this.length = source.Length;
     }
 
@@ -94,14 +94,14 @@ internal struct CloneCollection<T> : IDisposable
     // Optimize to use Count and CopyTo
     class EnumerableCollection : ICollection<T>
     {
-        readonly T[] array;
-        readonly int count;
+        readonly T[] array = default;
+        readonly int count = default;
 
         public EnumerableCollection(T[]? array, int count)
         {
             if (array == null)
             {
-                this.array = Array.Empty<T>();
+                this.array = [];
                 this.count = 0;
             }
             else

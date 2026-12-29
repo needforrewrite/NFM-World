@@ -206,7 +206,7 @@ public sealed partial class CampaignEditorPhase : BasePhase
                 overflow: Overflow.Scroll,
                 paddingRight: 8
             ),
-            children: (Func<object?>)(() =>
+            children: (() =>
             {
                 var (_, tab, _) = (_revision.Value, _tab.Value, _stage.Value);
 
@@ -405,7 +405,7 @@ public sealed partial class CampaignEditorPhase : BasePhase
                             ListButton("Copy NFM 2", () => OpenCopy("nfm2")),
                             Label("YOUR CAMPAIGNS", 11, UiThemes.EditorBlue, bold: true),
                             .. CampaignDefinition.LocalFiles().Select(file => ListButton(file, () => OpenLocal(file))),
-                            CampaignDefinition.LocalFiles().Any() ? null : Paragraph("Nothing saved yet.")
+                            CampaignDefinition.LocalFiles().Count != 0 ? null : Paragraph("Nothing saved yet.")
                         ]
                     )
                 ),
@@ -450,7 +450,7 @@ public sealed partial class CampaignEditorPhase : BasePhase
         style: () => Sx.Styles(
             width: 100.Percent(),
             flexShrink: 0,
-            flexWrap: NFMWorld.Reactor.Wrap.Wrap,
+            flexWrap: Wrap.Wrap,
             gapColumn: 12,
             gapRow: 12
         ),
@@ -461,7 +461,7 @@ public sealed partial class CampaignEditorPhase : BasePhase
         style: () => Sx.Styles(
             width: 100.Percent(),
             flexShrink: 0,
-            flexWrap: NFMWorld.Reactor.Wrap.Wrap,
+            flexWrap: Wrap.Wrap,
             alignItems: Align.Center,
             gapColumn: gap,
             gapRow: gap

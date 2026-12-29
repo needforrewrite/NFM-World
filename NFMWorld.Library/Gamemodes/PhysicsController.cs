@@ -10,7 +10,7 @@ namespace NFMWorldLibrary.Backend.Gamemodes;
 [method: PluginVisible]
 public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, BackendStage stage)
 {
-    private int _newTick = 0;
+    private int _newTick;
     private HashSet<(int, int)>? _reportedPairs;
 
     private bool _applyingCorrection;
@@ -30,8 +30,7 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
     private void AddContact(ClientSidePlayer left, ClientSidePlayer right)
     {
         var pair = (Math.Min(left.Index, right.Index), Math.Max(left.Index, right.Index));
-        if (!_contacts.Contains(pair))
-            _contacts.Add(pair);
+        _contacts.Add(pair);
     }
 
     // Remote cars supply contact geometry but never take speculative damage or drive locally.

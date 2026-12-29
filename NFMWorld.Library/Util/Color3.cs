@@ -30,16 +30,13 @@ public partial record struct Color3(
     public short this[int index]
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        readonly get
-        {
-            return index switch
+        readonly get => index switch
             {
                 0 => R,
                 1 => G,
                 2 => B,
                 _ => ThrowIndexOutOfRangeException(index)
             };
-        }
         set
         {
             switch (index)
@@ -64,7 +61,6 @@ public partial record struct Color3(
         }
     }
 
-    [return: System.Diagnostics.CodeAnalysis.MaybeNull]
     private static short ThrowIndexOutOfRangeException(int index)
     {
         throw new IndexOutOfRangeException(

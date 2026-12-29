@@ -38,9 +38,7 @@
 ///     Bundling everything into an AoS mess?
 ///     Hardcode them all as ABC ?
 
-using System;
 using System.Diagnostics;
-using System.Collections.Generic;
 
 namespace Poly2Tri
 {
@@ -50,10 +48,7 @@ namespace Poly2Tri
         public FixedArray3<DelaunayTriangle> Neighbors;
         private FixedBitArray3 mEdgeIsConstrained;
 
-        public FixedBitArray3 EdgeIsConstrained
-        {
-            get { return mEdgeIsConstrained; }
-        }
+        public FixedBitArray3 EdgeIsConstrained => mEdgeIsConstrained;
 
         public FixedBitArray3 EdgeIsDelaunay;
         public bool IsInterior { get; set; }
@@ -175,11 +170,9 @@ namespace Poly2Tri
         /// </summary>
         public void Clear()
         {
-            DelaunayTriangle t;
-
             for (int i = 0; i < 3; i++)
             {
-                t = Neighbors[i];
+                DelaunayTriangle t = Neighbors[i];
 
                 if (t != null)
                 {

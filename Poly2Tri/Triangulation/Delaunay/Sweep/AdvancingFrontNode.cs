@@ -37,28 +37,16 @@
 
 namespace Poly2Tri
 {
-    public class AdvancingFrontNode
+    public class AdvancingFrontNode(TriangulationPoint point)
     {
         public AdvancingFrontNode Next;
         public AdvancingFrontNode Prev;
-        public double Value;
-        public TriangulationPoint Point;
+        public double Value = point.X;
+        public TriangulationPoint Point = point;
         public DelaunayTriangle Triangle;
 
-        public AdvancingFrontNode(TriangulationPoint point)
-        {
-            this.Point = point;
-            Value = point.X;
-        }
+        public bool HasNext => Next != null;
 
-        public bool HasNext
-        {
-            get { return Next != null; }
-        }
-
-        public bool HasPrev
-        {
-            get { return Prev != null; }
-        }
+        public bool HasPrev => Prev != null;
     }
 }

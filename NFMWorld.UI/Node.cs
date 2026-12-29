@@ -23,10 +23,6 @@ public abstract partial class Node
     [PluginVisible]
     public abstract IReadOnlyList<Node> VisualChildren { get; }
 
-    public Node()
-    {
-    }
-
     #endregion
 
     /// <summary>

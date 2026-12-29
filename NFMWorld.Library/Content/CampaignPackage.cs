@@ -24,6 +24,6 @@ public static class CampaignPackage
             package
         );
 
-        return package.WrittenSpan.ToArray();
+        return [.. package.WrittenSpan];
     }
 }

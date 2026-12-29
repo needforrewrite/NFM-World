@@ -36,7 +36,7 @@ public class WebSocketMultiplayerServerTransport : BaseMultiplayerServerTranspor
     {
         using var tokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts?.Token ?? CancellationToken.None);
 
-        HttpListenerWebSocketContext? wsCtx = null;
+        HttpListenerWebSocketContext? wsCtx;
 
         try
         {

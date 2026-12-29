@@ -296,20 +296,20 @@ public sealed partial class CodeEditor
                 var word = Word.WordAt(config, rope, position);
                 var start = word?.Start ?? position;
                 var end = word?.End ?? position;
-                if (position < origin.Start)
-                    selection = new Selection(origin.End, start);
-                else
-                    selection = new Selection(origin.Start, end > origin.End ? end : origin.End);
+                selection = position < origin.Start ? new Selection(origin.End, start) : new Selection(
+                    origin.Start,
+                    end > origin.End ? end : origin.End
+                );
 
                 break;
             }
             case MouseSelectMode.Line:
             {
                 var line = LineSelection(position.Row);
-                if (position.Row < origin.Start.Row)
-                    selection = new Selection(origin.End, line.Anchor);
-                else
-                    selection = new Selection(origin.Start, line.Head);
+                selection = position.Row < origin.Start.Row ? new Selection(origin.End, line.Anchor) : new Selection(
+                    origin.Start,
+                    line.Head
+                );
 
                 break;
             }

@@ -1,5 +1,4 @@
 using NFMWorld.UI.Components;
-using NFMWorld.UI.ViewModels;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Multiplayer;

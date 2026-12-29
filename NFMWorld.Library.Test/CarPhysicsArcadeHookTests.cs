@@ -244,14 +244,14 @@ public class CarPhysicsArcadeHookTests
         var nx = (float)nose.X;
         var ny = (float)nose.Y;
         var nz = (float)nose.Z;
-        var nlen = System.MathF.Sqrt(nx * nx + ny * ny + nz * nz);
+        var nlen = MathF.Sqrt(nx * nx + ny * ny + nz * nz);
         var tx = (float)transformed.X;
         var ty = (float)transformed.Y;
         var tz = (float)transformed.Z;
-        var tlen = System.MathF.Sqrt(tx * tx + ty * ty + tz * tz);
+        var tlen = MathF.Sqrt(tx * tx + ty * ty + tz * tz);
         var dot = (nx * tx + ny * ty + nz * tz) / (nlen * tlen);
         Assert.IsTrue(
-            System.MathF.Abs(dot - 1f) < 0.02f,
+            MathF.Abs(dot - 1f) < 0.02f,
             $"the model nose must follow the car heading: nose={nose} offset={transformed} dot={dot}"
         );
     }

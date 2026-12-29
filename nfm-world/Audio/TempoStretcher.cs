@@ -33,7 +33,8 @@ public static class TempoStretcher
         };
 
         using var inputFile = new RawSourceWaveStream(new MemoryStream2(pcmData), new WaveFormat(sampleRate, 16, channels));
-        using var inputStream = new WaveChannel32(inputFile) { PadWithZeroes = false };
+        using var inputStream = new WaveChannel32(inputFile);
+        inputStream.PadWithZeroes = false;
         using var processStream = new SoundTouchWaveStream(inputStream, processor);
         using var outputStream = new Wave32To16Stream(processStream);
         using var outputMemory = new RecyclableMemoryStream(MemoryManager.Manager, Guid.NewGuid(), "TempoStretcher Stream");

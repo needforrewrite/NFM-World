@@ -1,4 +1,3 @@
-using System.Net.Http;
 using NFMWorld.Discord;
 using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
@@ -38,7 +37,7 @@ public class StageSelectPhase : StageSelectionPhase
     private CancellationTokenSource? _onlineCancellation;
     private int _onlineGeneration;
 
-    public StageSelectPhase(bool freePlay = false, Action? back = null) : base()
+    public StageSelectPhase(bool freePlay = false, Action? back = null)
     {
         if (freePlay)
         {
@@ -252,7 +251,7 @@ public class StageSelectPhase : StageSelectionPhase
 
             _state.Stages.Value = options;
 
-            if (string.IsNullOrWhiteSpace(query) && !options.Any(option => option.Id == _state.Selected.Value))
+            if (string.IsNullOrWhiteSpace(query) && options.All(option => option.Id != _state.Selected.Value))
             {
                 _confirmAfterLoad = false;
                 _state.Selected.Value = "";

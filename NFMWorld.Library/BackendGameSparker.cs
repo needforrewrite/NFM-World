@@ -462,7 +462,6 @@ public static class BackendGameSparker
         string wordsize = (IntPtr.Size * 8).ToString();
 
 #if DEBUG
-        string debugLibrarySuffix = "d";
 #else
         string debugLibrarySuffix = System.Diagnostics.Debugger.IsAttached ? "d" : string.Empty;
 #endif

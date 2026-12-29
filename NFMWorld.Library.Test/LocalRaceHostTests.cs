@@ -76,9 +76,7 @@ public class LocalRaceHostTests
         }
     }
 
-    private sealed class EmptyStage : BackendStage
-    {
-    }
+    private sealed class EmptyStage : BackendStage;
 
     [TestMethod]
     public void ClientOnlyGamemode_StartsAndRestartsWithoutLoadingStageFiles()

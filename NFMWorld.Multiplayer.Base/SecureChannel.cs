@@ -19,7 +19,7 @@ public enum FrameStatus
 /// its own packets: a retransmitted reliable packet may arrive after hundreds of newer unreliable ones.
 /// <para>Frame: marker, channel, 8-byte sequence, ciphertext, 16-byte tag.</para>
 /// </summary>
-public sealed class SecureChannel : IDisposable
+public sealed class SecureChannel(byte[] key, bool isServer) : IDisposable
 {
     /// <summary>First byte of an encrypted frame. No opcode uses it.</summary>
     public const byte Marker = 0x7F;
@@ -28,20 +28,13 @@ public sealed class SecureChannel : IDisposable
     private const int TagSize = 16;
     private const int WindowBits = 1024;
 
-    private readonly AesGcm _send;
-    private readonly AesGcm _receive;
-    private readonly byte _sendDirection;
+    private readonly AesGcm _send = new(key, TagSize);
+    private readonly AesGcm _receive = new(key, TagSize);
+    private readonly byte _sendDirection = isServer ? (byte)1 : (byte)0;
     private readonly ulong[] _sent = new ulong[2];
     private ulong _nextReliable = 1;
     private ulong _newestUnreliable;
     private readonly ulong[] _window = new ulong[WindowBits / 64];
-
-    public SecureChannel(byte[] key, bool isServer)
-    {
-        _send = new AesGcm(key, TagSize);
-        _receive = new AesGcm(key, TagSize);
-        _sendDirection = isServer ? (byte)1 : (byte)0;
-    }
 
     /// <summary>
     /// Derives the key for one connection. The join token is what an eavesdropper lacks: every client
@@ -125,13 +118,13 @@ public sealed class SecureChannel : IDisposable
                 Array.Clear(_window);
             else
                 for (var i = _newestUnreliable + 1; i < sequence; i++)
-                    _window[i % WindowBits / 64] &= ~(1ul << (int)(i % 64));
+                    _window[i % WindowBits / 64] &= ~(1uL << (int)(i % 64));
 
             _newestUnreliable = sequence;
         }
         else if (_newestUnreliable - sequence >= WindowBits
                  || (_window[sequence % WindowBits / 64]
-                     & (1ul
+                     & (1uL
                         << (int)(sequence
                                  % 64)))
                  != 0)
@@ -139,7 +132,7 @@ public sealed class SecureChannel : IDisposable
             return false;
         }
 
-        _window[sequence % WindowBits / 64] |= 1ul << (int)(sequence % 64);
+        _window[sequence % WindowBits / 64] |= 1uL << (int)(sequence % 64);
 
         return true;
     }

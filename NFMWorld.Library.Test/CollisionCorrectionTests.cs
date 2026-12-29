@@ -61,7 +61,7 @@ public class CollisionCorrectionTests
         };
 
     private static BackendStage CreateStage()
-        => new BackendStage("collision-correction-test", new StageLoader());
+        => new("collision-correction-test", new StageLoader());
 
     private static BackendCar RealCar(int im, bool isClient, string name)
     {
@@ -94,11 +94,10 @@ public class CollisionCorrectionTests
             : base(
                 new ClientGamemodeParameters
                 {
-                    Players = new[]
-                    {
+                    Players = [
                         Info("me", isClient: true, id: LocalId),
                         Info("them", id: OtherId)
-                    }
+                    ]
                 },
                 new BackendGamemodeContext { CurrentStage = stage, RaceState = RaceState.InProgress }
             )

@@ -87,9 +87,9 @@ namespace NFMWorldLibrary.Collision
         /// </summary>
         private struct Face(int v0, int v1, int v2, int o0, int o1, int o2, f64Vector3 normal)
         {
-            public int Vertex0 = v0;
-            public int Vertex1 = v1;
-            public int Vertex2 = v2;
+            public readonly int Vertex0 = v0;
+            public readonly int Vertex1 = v1;
+            public readonly int Vertex2 = v2;
 
             public int Opposite0 = o0;
             public int Opposite1 = o1;
@@ -119,7 +119,7 @@ namespace NFMWorldLibrary.Collision
         /// </summary>
         private struct PointFace(int p, int f, fix64 d)
         {
-            public int Point = p;
+            public readonly int Point = p;
             public int Face = f;
             public fix64 Distance = d;
         }
@@ -222,7 +222,7 @@ namespace NFMWorldLibrary.Collision
         ///   When adding a new face to the faces Dictionary, use this for the
         ///   key and then increment it.
         /// </summary>
-        private int faceCount = 0;
+        private int faceCount;
 
         /// <summary>
         ///   Generate a convex hull from points in points array, and store the
@@ -449,7 +449,13 @@ namespace NFMWorldLibrary.Collision
         ///   Find four points in the point cloud that are not coplanar for the
         ///   seed hull
         /// </summary>
-        private void FindInitialHullIndices(ReadOnlySpan<f64Vector3> points, out int b0, out int b1, out int b2, out int b3)
+        private static void FindInitialHullIndices(
+            ReadOnlySpan<f64Vector3> points,
+            out int b0,
+            out int b1,
+            out int b2,
+            out int b3
+        )
         {
             var count = points.Length;
 
@@ -650,14 +656,20 @@ namespace NFMWorldLibrary.Collision
         /// <summary>
         ///   Recursively search to find the horizon or lit set.
         /// </summary>
-        private void SearchHorizon(ReadOnlySpan<f64Vector3> points, f64Vector3 point, int prevFaceIndex, int faceCount, Face face)
+        private void SearchHorizon(
+            ReadOnlySpan<f64Vector3> points,
+            f64Vector3 point,
+            int prevFaceIndex,
+            int faceCount2,
+            Face face
+        )
         {
             Debug.Assert(prevFaceIndex >= 0);
             Debug.Assert(litFaces!.Contains(prevFaceIndex));
-            Debug.Assert(!litFaces.Contains(faceCount));
-            Debug.Assert(faces![faceCount].Equals(face));
+            Debug.Assert(!litFaces.Contains(faceCount2));
+            Debug.Assert(faces![faceCount2].Equals(face));
 
-            litFaces.Add(faceCount);
+            litFaces.Add(faceCount2);
 
             // Use prevFaceIndex to determine what the next face to search will
             // be, and what edges we need to cross to get there. It's important
@@ -722,7 +734,7 @@ namespace NFMWorldLibrary.Collision
                 }
                 else
                 {
-                    SearchHorizon(points, point, faceCount, nextFaceIndex0, oppositeFace);
+                    SearchHorizon(points, point, faceCount2, nextFaceIndex0, oppositeFace);
                 }
             }
 
@@ -749,7 +761,7 @@ namespace NFMWorldLibrary.Collision
                 }
                 else
                 {
-                    SearchHorizon(points, point, faceCount, nextFaceIndex1, oppositeFace);
+                    SearchHorizon(points, point, faceCount2, nextFaceIndex1, oppositeFace);
                 }
             }
         }

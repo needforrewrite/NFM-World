@@ -1,11 +1,8 @@
 ﻿using TightPack;
-using System.Buffers;
 using System.Security.Cryptography;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Content;
-using NFMWorldLibrary.Rad;
-using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.Library.Test;
 
@@ -37,8 +34,7 @@ public class TimeTrialSubmissionsTests
         var recording = RandomBytes();
         var submission = TimeTrialSubmissions.Record(
             Completion(recording),
-            "racer",
-            "pending"
+            "racer"
         );
 
         Assert.IsNotNull(submission);
@@ -73,7 +69,7 @@ public class TimeTrialSubmissionsTests
         var firstBytes = RandomBytes();
         var secondBytes = RandomBytes();
         var first = TimeTrialSubmissions.Record(Completion(firstBytes), "racer", "uploaded");
-        var second = TimeTrialSubmissions.Record(Completion(secondBytes), "racer", "pending");
+        var second = TimeTrialSubmissions.Record(Completion(secondBytes), "racer");
         Assert.IsNotNull(first);
         Assert.IsNotNull(second);
 

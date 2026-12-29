@@ -233,7 +233,7 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
     }
 
     private bool IsVisible(Camera camera) =>
-        _islandSphere.Radius > 0f && camera.Frustum.Intersects(_islandSphere);
+        _islandSphere.Radius > 0f && camera.Frustum.Intersects(in _islandSphere);
 
     internal static Prepared Prepare(
         int groundHeight,
@@ -279,7 +279,7 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
 
         if (!child && stage is { IslandCount: > 0 })
         {
-            prepared.Regions = Enumerable.Range(0, stage.IslandCount).Select(stage.IslandAt).ToArray();
+            prepared.Regions = [.. Enumerable.Range(0, stage.IslandCount).Select(stage.IslandAt)];
             bounds = prepared.Regions[0];
             foreach (var region in prepared.Regions)
                 prepared.Additional.Add(
@@ -383,13 +383,13 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
 
             PositionColorVertex Shore(Vector3 p)
             {
-                byte sand = shore.SandWeight(p);
+                byte sand2 = shore.SandWeight(p);
                 foreach (var other in shores)
-                    sand = Math.Min(sand, other.SandWeight(p));
+                    sand2 = Math.Min(sand2, other.SandWeight(p));
                 if (paint != null)
-                    sand = paint.PaintAlpha(p, sand);
+                    sand2 = paint.PaintAlpha(p, sand2);
 
-                return new(p, color with { A = sand });
+                return new(p, color with { A = sand2 });
             }
 
             foreach (var (a, b, c, d) in shore.Quads(stage, seabedFloor))
@@ -412,16 +412,16 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
             void Edge(Vector3 start, Vector3 end)
             {
                 var count = Math.Clamp((int)MathF.Ceiling(Vector3.Distance(start, end) / 250), 1, 16000);
-                var a = start;
-                a.Y = terrain.SurfaceY(a.X, a.Z);
+                var a2 = start;
+                a2.Y = terrain.SurfaceY(a2.X, a2.Z);
 
                 for (int i = 1; i <= count; i++)
                 {
-                    var b = Vector3.Lerp(start, end, (float)i / count);
-                    b.Y = terrain.SurfaceY(b.X, b.Z);
-                    float floor = seabedFloor ?? Math.Max(sea + 500, Math.Max(a.Y, b.Y));
-                    Quad(a, b, a with { Y = floor }, b with { Y = floor }, new Color(0.76f, 0.53f, 0.28f, 1f));
-                    a = b;
+                    var b2 = Vector3.Lerp(start, end, (float)i / count);
+                    b2.Y = terrain.SurfaceY(b2.X, b2.Z);
+                    float floor = seabedFloor ?? Math.Max(sea + 500, Math.Max(a2.Y, b2.Y));
+                    Quad(a2, b2, a2 with { Y = floor }, b2 with { Y = floor }, new Color(0.76f, 0.53f, 0.28f, 1f));
+                    a2 = b2;
                 }
             }
 
@@ -479,7 +479,7 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
 
         prepared.SeabedTriangles = data.Count / 3 - seaEnd;
         prepared.HasLake = hasLake;
-        prepared.Vertices = data.ToArray();
+        prepared.Vertices = [.. data];
 
         return prepared;
     }
@@ -732,7 +732,7 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
                 island.RenderWater(cb, camera, lighting);
     }
 
-    private void ReleaseUnmanagedResources()
+    private static void ReleaseUnmanagedResources()
     {
     }
 

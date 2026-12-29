@@ -205,7 +205,7 @@ public sealed class AssetsModel(ArchiveDbContext db, FileStorage storage) : Arch
         if (asset is null)
             return NotFound();
 
-        await NFMWorld.Archive.Moderation.AssetModeration.SetTakedownAsync(
+        await AssetModeration.SetTakedownAsync(
             Db,
             id,
             isTakedown,

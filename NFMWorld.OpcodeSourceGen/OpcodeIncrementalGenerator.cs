@@ -21,37 +21,37 @@ public class OpcodeIncrementalGenerator : IIncrementalGenerator
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var c2sPackets = context.SyntaxProvider.ForAttributeWithMetadataName(
+        var c2SPackets = context.SyntaxProvider.ForAttributeWithMetadataName(
             "NFMWorldLibrary.Multiplayer.Packets.PacketClientToServerAttribute",
             (node, ct) => node is ClassDeclarationSyntax or StructDeclarationSyntax,
             (ctx, ct) => ReadPacket(ctx)
         );
-        var s2cPackets = context.SyntaxProvider.ForAttributeWithMetadataName(
+        var s2CPackets = context.SyntaxProvider.ForAttributeWithMetadataName(
             "NFMWorldLibrary.Multiplayer.Packets.PacketServerToClientAttribute",
             (node, ct) => node is ClassDeclarationSyntax or StructDeclarationSyntax,
             (ctx, ct) => ReadPacket(ctx)
         );
 
-        context.RegisterSourceOutput(c2sPackets, GeneratePacket);
-        context.RegisterSourceOutput(s2cPackets, GeneratePacket);
+        context.RegisterSourceOutput(c2SPackets, GeneratePacket);
+        context.RegisterSourceOutput(s2CPackets, GeneratePacket);
 
         context.RegisterSourceOutput(
-            c2sPackets.Collect().Combine(s2cPackets.Collect()),
+            c2SPackets.Collect().Combine(s2CPackets.Collect()),
             (ctx, pair) =>
             {
-                var (c2s, s2c) = pair;
+                var (c2S, s2C) = pair;
 
                 // Ordered, so the generated file is stable across incremental runs: the
                 // Collect() order is not guaranteed.
-                c2s = c2s.OrderBy(p => p.Opcode ?? int.MaxValue).ThenBy(p => p.FullName, StringComparer.Ordinal)
+                c2S = c2S.OrderBy(p => p.Opcode ?? int.MaxValue).ThenBy(p => p.FullName, StringComparer.Ordinal)
                     .ToImmutableArray();
-                s2c = s2c.OrderBy(p => p.Opcode ?? int.MaxValue).ThenBy(p => p.FullName, StringComparer.Ordinal)
+                s2C = s2C.OrderBy(p => p.Opcode ?? int.MaxValue).ThenBy(p => p.FullName, StringComparer.Ordinal)
                     .ToImmutableArray();
 
                 var sb = new IndentedStringBuilder();
 
                 sb.AppendJoin(
-                    c2s.Concat(s2c)
+                    c2S.Concat(s2C)
                         .Select(p => p.Namespace)
                         .Where(ns => ns is not null)
                         .Distinct(StringComparer.Ordinal)
@@ -91,7 +91,7 @@ public class OpcodeIncrementalGenerator : IIncrementalGenerator
 
                         using (sb.Indent())
                         {
-                            foreach (var (@namespace, name, _, opcode, isStruct, isRecord) in c2s)
+                            foreach (var (@namespace, name, _, opcode, _, _) in c2S)
                             {
                                 if (@namespace is null || name is null || opcode is null)
                                     continue;
@@ -119,7 +119,7 @@ public class OpcodeIncrementalGenerator : IIncrementalGenerator
 
                         using (sb.Indent())
                         {
-                            foreach (var (@namespace, name, _, opcode, isStruct, isRecord) in s2c)
+                            foreach (var (@namespace, name, _, opcode, _, _) in s2C)
                             {
                                 if (@namespace is null || name is null || opcode is null)
                                     continue;
@@ -138,7 +138,7 @@ public class OpcodeIncrementalGenerator : IIncrementalGenerator
 
                 sb.AppendLine("}");
 
-                ctx.AddSource($"MultiplayerUtils.g.cs", sb.ToString());
+                ctx.AddSource("MultiplayerUtils.g.cs", sb.ToString());
             }
         );
 

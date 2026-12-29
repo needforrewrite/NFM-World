@@ -29,19 +29,17 @@
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-using System;
-using System.Collections.Generic;
 
 namespace Poly2Tri
 {
     public class PointGenerator
     {
-        static readonly Random RNG = new Random();
+        static readonly Random RNG = new();
 
 
         public static List<TriangulationPoint> UniformDistribution(int n, double scale)
         {
-            List<TriangulationPoint> points = new List<TriangulationPoint>();
+            List<TriangulationPoint> points = [];
 
             for (int i = 0; i < n; i++)
             {
@@ -54,15 +52,14 @@ namespace Poly2Tri
 
         public static List<TriangulationPoint> UniformGrid(int n, double scale)
         {
-            double x = 0;
             double size = scale / n;
             double halfScale = 0.5 * scale;
 
-            List<TriangulationPoint> points = new List<TriangulationPoint>();
+            List<TriangulationPoint> points = [];
 
             for (int i = 0; i < n + 1; i++)
             {
-                x = halfScale - i * size;
+                double x = halfScale - i * size;
 
                 for (int j = 0; j < n + 1; j++)
                 {

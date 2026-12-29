@@ -93,8 +93,8 @@ public sealed class SearchData
         var first = range.IsEmpty ? null : RuneAt(text, range.Start);
         var after = RuneAt(text, range.End);
         var last = range.IsEmpty ? null : RuneBefore(text, range.End);
-        var left = before is not Rune b || _wordSeparators.IsBoundary(b) || (first is Rune f && _wordSeparators.IsBoundary(f));
-        var right = after is not Rune a || _wordSeparators.IsBoundary(a) || (last is Rune l && _wordSeparators.IsBoundary(l));
+        var left = before is not Rune b || _wordSeparators.IsBoundary(b) || (first is { } f && _wordSeparators.IsBoundary(f));
+        var right = after is not Rune a || _wordSeparators.IsBoundary(a) || (last is { } l && _wordSeparators.IsBoundary(l));
 
         return left && right;
     }

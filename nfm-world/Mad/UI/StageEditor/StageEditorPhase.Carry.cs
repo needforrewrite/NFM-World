@@ -67,7 +67,7 @@ public partial class StageEditorPhase
         PiecePlacement?[] placed;
 
         if (_carried is { } carried)
-            placed = carried.Pieces.Select(piece => (PiecePlacement?)PlaceCarried(piece.Placement, carried)).ToArray();
+            placed = [.. carried.Pieces.Select(piece => (PiecePlacement?)PlaceCarried(piece.Placement, carried))];
         else if (PendingPart is { } part)
             placed =
             [
@@ -208,7 +208,7 @@ public partial class StageEditorPhase
             if (source.NewGroupName is { } name)
             {
                 tab.HierarchyGroups.Add(
-                    new HierarchyGroup { Id = tab.GetNextGroupId(), Name = name, PieceIds = pastedIds.Values.ToList() }
+                    new HierarchyGroup { Id = tab.GetNextGroupId(), Name = name, PieceIds = [.. pastedIds.Values] }
                 );
 
                 continue;

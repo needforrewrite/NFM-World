@@ -46,7 +46,7 @@ public static class GamepadInputExtensions
 {
     /// <summary>Every bindable input, in enum order, excluding <see cref="GamepadInput.None"/>.</summary>
     public static readonly GamepadInput[] All =
-        Enum.GetValues<GamepadInput>().Where(i => i != GamepadInput.None).ToArray();
+        [.. Enum.GetValues<GamepadInput>().Where(i => i != GamepadInput.None)];
 
     public static bool IsButton(this GamepadInput input) =>
         input is >= GamepadInput.South and <= GamepadInput.Touchpad;

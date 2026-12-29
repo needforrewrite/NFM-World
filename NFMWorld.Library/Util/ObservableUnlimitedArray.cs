@@ -96,7 +96,6 @@ public class ObservableUnlimitedArray<T> : UnlimitedArray<T>,
     // Overridden mutators
     // ------------------------------------------------------------------
 
-    /// <inheritdoc />
     public override void Add(T item)
     {
         var index = Count; // capture before base.Add mutates _size
@@ -111,7 +110,6 @@ public class ObservableUnlimitedArray<T> : UnlimitedArray<T>,
         OnPropertyChanged(s_itemIndexChangedArgs);
     }
 
-    /// <inheritdoc />
     public override void Insert(int index, T item)
     {
         OnPropertyChanging(s_countChangingArgs);
@@ -124,7 +122,6 @@ public class ObservableUnlimitedArray<T> : UnlimitedArray<T>,
         OnPropertyChanged(s_itemIndexChangedArgs);
     }
 
-    /// <inheritdoc />
     /// <remarks>
     /// <see cref="Remove"/> is intentionally <em>not</em> overridden; the
     /// base implementation calls <see cref="RemoveAt"/> which dispatches
@@ -150,7 +147,6 @@ public class ObservableUnlimitedArray<T> : UnlimitedArray<T>,
         OnPropertyChanged(s_itemIndexChangedArgs);
     }
 
-    /// <inheritdoc />
     public override void Clear()
     {
         OnPropertyChanging(s_countChangingArgs);
@@ -163,7 +159,6 @@ public class ObservableUnlimitedArray<T> : UnlimitedArray<T>,
         OnPropertyChanged(s_itemIndexChangedArgs);
     }
 
-    /// <inheritdoc />
     public override T this[int index]
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

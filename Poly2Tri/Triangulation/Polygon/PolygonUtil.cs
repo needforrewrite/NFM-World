@@ -125,8 +125,6 @@
  * a particular purpose and non-infringement. 
  */
 
-using System;
-using System.Collections.Generic;
 using System.Text;
 
 
@@ -282,15 +280,14 @@ namespace Poly2Tri
 
             int numVerts = polygon.Count;
             Point2D p0 = polygon[numVerts - 1];
-            bool bYFlag0 = (p0.Y >= p.Y) ? true : false;
-            Point2D p1 = null;
+            bool bYFlag0 = p0.Y >= p.Y;
 
             bool bInside = false;
 
             for (int j = 0; j < numVerts; ++j)
             {
-                p1 = polygon[j];
-                bool bYFlag1 = (p1.Y >= p.Y) ? true : false;
+                Point2D p1 = polygon[j];
+                bool bYFlag1 = p1.Y >= p.Y;
 
                 if (bYFlag0 != bYFlag1)
                 {
@@ -496,7 +493,7 @@ namespace Poly2Tri
                 return;
             }
 
-            outPoly = new List<Point2D>();
+            outPoly = [];
             int lastVertex = poly.Count - 1;
             Point2D edgeRayVector = new Point2D(edgeEnd.X - edgeBegin.X, edgeEnd.Y - edgeBegin.Y);
             // Note: >= 0 as opposed to <= 0 is intentional. We are 
@@ -505,7 +502,7 @@ namespace Poly2Tri
             //bool bLastVertexIsToRight = TriangulationUtil.PointRelativeToLine2D(poly[lastVertex], edgeBegin, edgeEnd) >= 0;
             bool bLastVertexIsToRight = TriangulationUtil.Orient2d(edgeBegin, edgeEnd, poly[lastVertex])
                                         == Orientation
-                .CW ? true : false;
+                .CW;
             Point2D tempRay = new Point2D(0.0, 0.0);
 
             for (int curVertex = 0; curVertex < poly.Count; curVertex++)
@@ -513,7 +510,7 @@ namespace Poly2Tri
                 //bool bCurVertexIsToRight = TriangulationUtil.PointRelativeToLine2D(poly[curVertex], edgeBegin, edgeEnd) >= 0;
                 bool bCurVertexIsToRight = TriangulationUtil.Orient2d(edgeBegin, edgeEnd, poly[curVertex])
                                            == Orientation
-                    .CW ? true : false;
+                    .CW;
 
                 if (bCurVertexIsToRight)
                 {
@@ -581,10 +578,9 @@ namespace Poly2Tri
 
             for (int curVertex = 0; curVertex < numClipVertices; curVertex++)
             {
-                List<Point2D> clippedPoly = null;
                 Point2D edgeBegin = clipPoly[lastVertex];
                 Point2D edgeEnd = clipPoly[curVertex];
-                PolygonUtil.ClipPolygonToEdge2D(edgeBegin, edgeEnd, outPoly, out clippedPoly);
+                PolygonUtil.ClipPolygonToEdge2D(edgeBegin, edgeEnd, outPoly, out List<Point2D> clippedPoly);
                 outPoly.Clear();
                 outPoly.AddRange(clippedPoly);
 
@@ -599,10 +595,10 @@ namespace Poly2Tri
         /// <param name="polygon2">The second polygon.</param>
         /// <param name="union">The union of the two polygons</param>
         /// <returns>The error returned from union</returns>
-        public static PolygonUtil.PolyUnionError PolygonUnion(Point2DList polygon1, Point2DList polygon2, out Point2DList union)
+        public static PolyUnionError PolygonUnion(Point2DList polygon1, Point2DList polygon2, out Point2DList union)
         {
             PolygonOperationContext ctx = new PolygonOperationContext();
-            ctx.Init(PolygonUtil.PolyOperation.Union, polygon1, polygon2);
+            ctx.Init(PolyOperation.Union, polygon1, polygon2);
             PolygonUnionInternal(ctx);
             union = ctx.Union;
 
@@ -618,11 +614,11 @@ namespace Poly2Tri
             {
                 switch (ctx.mError)
                 {
-                    case PolygonUtil.PolyUnionError.NoIntersections:
-                    case PolygonUtil.PolyUnionError.InfiniteLoop:
+                    case PolyUnionError.NoIntersections:
+                    case PolyUnionError.InfiniteLoop:
 
                         return;
-                    case PolygonUtil.PolyUnionError.Poly1InsidePoly2:
+                    case PolyUnionError.Poly1InsidePoly2:
                         union.AddRange(ctx.mOriginalPolygon2);
 
                         return;
@@ -657,7 +653,7 @@ namespace Poly2Tri
                         // then its safe to swap, otherwise, just carry on with the current poly.
                         int comparePointIndex = otherPoly.NextIndex(otherIndex);
                         Point2D comparePoint = otherPoly[comparePointIndex];
-                        bool bPointInPolygonAngle = false;
+                        bool bPointInPolygonAngle;
 
                         if (currentPolyVectorAngles[comparePointIndex] == -1)
                         {
@@ -666,7 +662,7 @@ namespace Poly2Tri
                         }
                         else
                         {
-                            bPointInPolygonAngle = (currentPolyVectorAngles[comparePointIndex] == 1) ? true : false;
+                            bPointInPolygonAngle = currentPolyVectorAngles[comparePointIndex] == 1;
                         }
 
                         if (!bPointInPolygonAngle)
@@ -725,10 +721,8 @@ namespace Poly2Tri
 
             if (union.Count > (ctx.mPoly1.Count + ctx.mPoly2.Count))
             {
-                ctx.mError = PolygonUtil.PolyUnionError.InfiniteLoop;
+                ctx.mError = PolyUnionError.InfiniteLoop;
             }
-
-            return;
         }
 
 
@@ -739,14 +733,14 @@ namespace Poly2Tri
         /// <param name="polygon2">The second polygon.</param>
         /// <param name="intersectOut">The intersection of the two polygons</param>
         /// <returns>error code</returns>
-        public static PolygonUtil.PolyUnionError PolygonIntersect(
+        public static PolyUnionError PolygonIntersect(
             Point2DList polygon1,
             Point2DList polygon2,
             out Point2DList intersectOut
         )
         {
             PolygonOperationContext ctx = new PolygonOperationContext();
-            ctx.Init(PolygonUtil.PolyOperation.Intersect, polygon1, polygon2);
+            ctx.Init(PolyOperation.Intersect, polygon1, polygon2);
             PolygonIntersectInternal(ctx);
             intersectOut = ctx.Intersect;
 
@@ -762,11 +756,11 @@ namespace Poly2Tri
             {
                 switch (ctx.mError)
                 {
-                    case PolygonUtil.PolyUnionError.NoIntersections:
-                    case PolygonUtil.PolyUnionError.InfiniteLoop:
+                    case PolyUnionError.NoIntersections:
+                    case PolyUnionError.InfiniteLoop:
 
                         return;
-                    case PolygonUtil.PolyUnionError.Poly1InsidePoly2:
+                    case PolyUnionError.Poly1InsidePoly2:
                         intersectOut.AddRange(ctx.mOriginalPolygon2);
 
                         return;
@@ -809,7 +803,7 @@ namespace Poly2Tri
                         // then its safe to swap, otherwise, just carry on with the current poly.
                         int comparePointIndex = otherPoly.NextIndex(otherIndex);
                         Point2D comparePoint = otherPoly[comparePointIndex];
-                        bool bPointInPolygonAngle = false;
+                        bool bPointInPolygonAngle;
 
                         if (currentPolyVectorAngles[comparePointIndex] == -1)
                         {
@@ -818,7 +812,7 @@ namespace Poly2Tri
                         }
                         else
                         {
-                            bPointInPolygonAngle = (currentPolyVectorAngles[comparePointIndex] == 1) ? true : false;
+                            bPointInPolygonAngle = currentPolyVectorAngles[comparePointIndex] == 1;
                         }
 
                         if (bPointInPolygonAngle)
@@ -881,10 +875,8 @@ namespace Poly2Tri
 
             if (intersectOut.Count > (ctx.mPoly1.Count + ctx.mPoly2.Count))
             {
-                ctx.mError = PolygonUtil.PolyUnionError.InfiniteLoop;
+                ctx.mError = PolyUnionError.InfiniteLoop;
             }
-
-            return;
         }
 
 
@@ -895,14 +887,14 @@ namespace Poly2Tri
         /// <param name="polygon2">The polygon to subtract from the base.</param>
         /// <param name="subtract">The result of the polygon subtraction</param>
         /// <returns>error code</returns>
-        public static PolygonUtil.PolyUnionError PolygonSubtract(
+        public static PolyUnionError PolygonSubtract(
             Point2DList polygon1,
             Point2DList polygon2,
             out Point2DList subtract
         )
         {
             PolygonOperationContext ctx = new PolygonOperationContext();
-            ctx.Init(PolygonUtil.PolyOperation.Subtract, polygon1, polygon2);
+            ctx.Init(PolyOperation.Subtract, polygon1, polygon2);
             PolygonSubtractInternal(ctx);
             subtract = ctx.Subtract;
 
@@ -918,9 +910,9 @@ namespace Poly2Tri
             {
                 switch (ctx.mError)
                 {
-                    case PolygonUtil.PolyUnionError.NoIntersections:
-                    case PolygonUtil.PolyUnionError.InfiniteLoop:
-                    case PolygonUtil.PolyUnionError.Poly1InsidePoly2:
+                    case PolyUnionError.NoIntersections:
+                    case PolyUnionError.InfiniteLoop:
+                    case PolyUnionError.Poly1InsidePoly2:
 
                         return;
                 }
@@ -960,7 +952,7 @@ namespace Poly2Tri
                             // then its safe to swap, otherwise, just carry on with the current poly.
                             int compareIndex = otherPoly.PreviousIndex(otherIndex);
                             Point2D compareVertex = otherPoly[compareIndex];
-                            bool bPointInPolygonAngle = false;
+                            bool bPointInPolygonAngle;
 
                             if (currentPolyVectorAngles[compareIndex] == -1)
                             {
@@ -969,7 +961,7 @@ namespace Poly2Tri
                             }
                             else
                             {
-                                bPointInPolygonAngle = (currentPolyVectorAngles[compareIndex] == 1) ? true : false;
+                                bPointInPolygonAngle = currentPolyVectorAngles[compareIndex] == 1;
                             }
 
                             if (bPointInPolygonAngle)
@@ -1005,7 +997,7 @@ namespace Poly2Tri
                             // then its safe to swap, otherwise, just carry on with the current poly.
                             int compareIndex = otherPoly.NextIndex(otherIndex);
                             Point2D compareVertex = otherPoly[compareIndex];
-                            bool bPointInPolygonAngle = false;
+                            bool bPointInPolygonAngle;
 
                             if (currentPolyVectorAngles[compareIndex] == -1)
                             {
@@ -1014,7 +1006,7 @@ namespace Poly2Tri
                             }
                             else
                             {
-                                bPointInPolygonAngle = (currentPolyVectorAngles[compareIndex] == 1) ? true : false;
+                                bPointInPolygonAngle = currentPolyVectorAngles[compareIndex] == 1;
                             }
 
                             if (!bPointInPolygonAngle)
@@ -1065,10 +1057,8 @@ namespace Poly2Tri
 
             if (subtract.Count > (ctx.mPoly1.Count + ctx.mPoly2.Count))
             {
-                ctx.mError = PolygonUtil.PolyUnionError.InfiniteLoop;
+                ctx.mError = PolyUnionError.InfiniteLoop;
             }
-
-            return;
         }
 
 
@@ -1079,8 +1069,8 @@ namespace Poly2Tri
         /// <param name="polygon2">The second polygon</param>
         /// <param name="subtract">The result of the polygon subtraction</param>
         /// <returns>error code</returns>
-        public static PolygonUtil.PolyUnionError PolygonOperation(
-            PolygonUtil.PolyOperation operations,
+        public static PolyUnionError PolygonOperation(
+            PolyOperation operations,
             Point2DList polygon1,
             Point2DList polygon2,
             out Dictionary<uint, Point2DList> results
@@ -1094,19 +1084,19 @@ namespace Poly2Tri
         }
 
 
-        public static PolygonUtil.PolyUnionError PolygonOperation(PolygonOperationContext ctx)
+        public static PolyUnionError PolygonOperation(PolygonOperationContext ctx)
         {
-            if ((ctx.mOperations & PolygonUtil.PolyOperation.Union) == PolygonUtil.PolyOperation.Union)
+            if ((ctx.mOperations & PolyOperation.Union) == PolyOperation.Union)
             {
                 PolygonUtil.PolygonUnionInternal(ctx);
             }
 
-            if ((ctx.mOperations & PolygonUtil.PolyOperation.Intersect) == PolygonUtil.PolyOperation.Intersect)
+            if ((ctx.mOperations & PolyOperation.Intersect) == PolyOperation.Intersect)
             {
                 PolygonUtil.PolygonIntersectInternal(ctx);
             }
 
-            if ((ctx.mOperations & PolygonUtil.PolyOperation.Subtract) == PolygonUtil.PolyOperation.Subtract)
+            if ((ctx.mOperations & PolyOperation.Subtract) == PolyOperation.Subtract)
             {
                 PolygonUtil.PolygonSubtractInternal(ctx);
             }
@@ -1138,8 +1128,7 @@ namespace Poly2Tri
         public static List<Point2DList> SplitComplexPolygon(Point2DList verts, double epsilon)
         {
             int numVerts = verts.Count;
-            int nNodes = 0;
-            List<SplitComplexPolygonNode> nodes = new List<SplitComplexPolygonNode>();
+            List<SplitComplexPolygonNode> nodes = [];
 
             //Add base nodes (raw outline)
 
@@ -1157,7 +1146,7 @@ namespace Poly2Tri
                 nodes[i].AddConnection(nodes[iminus]);
             }
 
-            nNodes = nodes.Count;
+            int nNodes = nodes.Count;
 
             //Process intersection nodes - horribly inefficient
             bool dirty = true;
@@ -1393,7 +1382,7 @@ namespace Poly2Tri
             }
 
             Point2D origDir = new Point2D(1.0f, 0.0f);
-            List<Point2D> resultVecs = new List<Point2D>();
+            List<Point2D> resultVecs = [];
             SplitComplexPolygonNode currentNode = nodes[minYIndex];
             SplitComplexPolygonNode startNode = currentNode;
             //Debug.Assert(currentNode.nConnected > 0);
@@ -1465,9 +1454,9 @@ namespace Poly2Tri
 
         private static List<Point2DList> SplitComplexPolygonCleanup(IList<Point2D> orig)
         {
-            List<Point2DList> l = new List<Point2DList>();
-            Point2DList origP2DL = new Point2DList(orig);
-            l.Add(origP2DL);
+            List<Point2DList> l = [];
+            Point2DList origP2Dl = new Point2DList(orig);
+            l.Add(origP2Dl);
             int listIdx = 0;
             int numLists = l.Count;
 
@@ -1479,7 +1468,7 @@ namespace Poly2Tri
                 {
                     for (int j = i + 1; j < numPoints; ++j)
                     {
-                        if (l[listIdx][i].Equals(l[listIdx][j], origP2DL.Epsilon))
+                        if (l[listIdx][i].Equals(l[listIdx][j], origP2Dl.Epsilon))
                         {
                             // found a self-intersection loop - split it off into it's own list
                             int numToRemove = j - i;
@@ -1508,18 +1497,11 @@ namespace Poly2Tri
     }
 
 
-    public class EdgeIntersectInfo
+    public class EdgeIntersectInfo(Edge edgeOne, Edge edgeTwo, Point2D intersectionPoint)
     {
-        public EdgeIntersectInfo(Edge edgeOne, Edge edgeTwo, Point2D intersectionPoint)
-        {
-            EdgeOne = edgeOne;
-            EdgeTwo = edgeTwo;
-            IntersectionPoint = intersectionPoint;
-        }
-
-        public Edge EdgeOne { get; private set; }
-        public Edge EdgeTwo { get; private set; }
-        public Point2D IntersectionPoint { get; private set; }
+        public Edge EdgeOne { get; private set; } = edgeOne;
+        public Edge EdgeTwo { get; private set; } = edgeTwo;
+        public Point2D IntersectionPoint { get; private set; } = intersectionPoint;
     }
 
 
@@ -1529,24 +1511,18 @@ namespace Poly2Tri
          * Given sines and cosines, tells if A's angle is less than B's on -Pi, Pi
          * (in other words, is A "righter" than B)
          */
-        private List<SplitComplexPolygonNode> mConnected = new List<SplitComplexPolygonNode>();
-        private Point2D mPosition = null;
+        private readonly List<SplitComplexPolygonNode> mConnected = [];
+        private Point2D mPosition;
 
-        public int NumConnected
-        {
-            get { return mConnected.Count; }
-        }
+        public int NumConnected => mConnected.Count;
 
         public Point2D Position
         {
-            get { return mPosition; }
-            set { mPosition = value; }
+            get => mPosition;
+            set => mPosition = value;
         }
 
-        public SplitComplexPolygonNode this[int index]
-        {
-            get { return mConnected[index]; }
-        }
+        public SplitComplexPolygonNode this[int index] => mConnected[index];
 
 
         public SplitComplexPolygonNode()
@@ -1647,7 +1623,7 @@ namespace Poly2Tri
         }
 
 
-        private bool IsRighter(double sinA, double cosA, double sinB, double cosB)
+        private static bool IsRighter(double sinA, double cosA, double sinB, double cosB)
         {
             if (sinA < 0)
             {
@@ -1674,7 +1650,7 @@ namespace Poly2Tri
         }
 
         //Fix for obnoxious behavior for the % operator for negative numbers...
-        private int remainder(int x, int modulus)
+        private static int remainder(int x, int modulus)
         {
             int rem = x % modulus;
 
@@ -1830,15 +1806,13 @@ namespace Poly2Tri
         public PolygonUtil.PolyUnionError mError;
         public List<int> mPoly1VectorAngles;
         public List<int> mPoly2VectorAngles;
-        public Dictionary<uint, Point2DList> mOutput = new Dictionary<uint, Point2DList>();
+        public Dictionary<uint, Point2DList> mOutput = new();
 
         public Point2DList Union
         {
             get
             {
-                Point2DList l = null;
-
-                if (!mOutput.TryGetValue((uint)PolygonUtil.PolyOperation.Union, out l))
+                if (!mOutput.TryGetValue((uint)PolygonUtil.PolyOperation.Union, out Point2DList l))
                 {
                     l = new Point2DList();
                     mOutput.Add((uint)PolygonUtil.PolyOperation.Union, l);
@@ -1852,9 +1826,7 @@ namespace Poly2Tri
         {
             get
             {
-                Point2DList l = null;
-
-                if (!mOutput.TryGetValue((uint)PolygonUtil.PolyOperation.Intersect, out l))
+                if (!mOutput.TryGetValue((uint)PolygonUtil.PolyOperation.Intersect, out Point2DList l))
                 {
                     l = new Point2DList();
                     mOutput.Add((uint)PolygonUtil.PolyOperation.Intersect, l);
@@ -1868,9 +1840,7 @@ namespace Poly2Tri
         {
             get
             {
-                Point2DList l = null;
-
-                if (!mOutput.TryGetValue((uint)PolygonUtil.PolyOperation.Subtract, out l))
+                if (!mOutput.TryGetValue((uint)PolygonUtil.PolyOperation.Subtract, out Point2DList l))
                 {
                     l = new Point2DList();
                     mOutput.Add((uint)PolygonUtil.PolyOperation.Subtract, l);
@@ -1878,10 +1848,6 @@ namespace Poly2Tri
 
                 return l;
             }
-        }
-
-        public PolygonOperationContext()
-        {
         }
 
 
@@ -1962,14 +1928,14 @@ namespace Poly2Tri
                 }
             }
 
-            mPoly1VectorAngles = new List<int>();
+            mPoly1VectorAngles = [];
 
             for (int i = 0; i < mPoly2.Count; ++i)
             {
                 mPoly1VectorAngles.Add(-1);
             }
 
-            mPoly2VectorAngles = new List<int>();
+            mPoly2VectorAngles = [];
 
             for (int i = 0; i < mPoly1.Count; ++i)
             {
@@ -2017,9 +1983,13 @@ namespace Poly2Tri
         /// <param name="polygon2"></param>
         /// <param name="intersections"></param>
         /// <returns></returns>
-        private bool VerticesIntersect(Point2DList polygon1, Point2DList polygon2, out List<EdgeIntersectInfo> intersections)
+        private static bool VerticesIntersect(
+            Point2DList polygon1,
+            Point2DList polygon2,
+            out List<EdgeIntersectInfo> intersections
+        )
         {
-            intersections = new List<EdgeIntersectInfo>();
+            intersections = [];
             double epsilon = Math.Min(polygon1.Epsilon, polygon2.Epsilon);
 
             // Iterate through polygon1's edges

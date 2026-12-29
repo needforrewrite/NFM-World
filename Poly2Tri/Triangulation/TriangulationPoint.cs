@@ -29,9 +29,7 @@
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-using System;
 using System.Collections;
-using System.Collections.Generic;
 
 
 namespace Poly2Tri
@@ -42,7 +40,7 @@ namespace Poly2Tri
 
         public override double X
         {
-            get { return mX; }
+            get => mX;
             set
             {
                 if (value != mX)
@@ -63,7 +61,7 @@ namespace Poly2Tri
 
         public override double Y
         {
-            get { return mY; }
+            get => mY;
             set
             {
                 if (value != mY)
@@ -82,20 +80,14 @@ namespace Poly2Tri
             }
         }
 
-        protected uint mVertexCode = 0;
+        protected uint mVertexCode;
 
-        public uint VertexCode
-        {
-            get { return mVertexCode; }
-        }
+        public uint VertexCode => mVertexCode;
 
         // List of edges this point constitutes an upper ending point (CDT)
         public List<DTSweepConstraint> Edges { get; private set; }
 
-        public bool HasEdges
-        {
-            get { return Edges != null; }
-        }
+        public bool HasEdges => Edges != null;
 
 
         public TriangulationPoint(double x, double y)
@@ -125,9 +117,7 @@ namespace Poly2Tri
 
         public override bool Equals(object obj)
         {
-            TriangulationPoint p2 = obj as TriangulationPoint;
-
-            if (p2 != null)
+            if (obj is TriangulationPoint p2)
             {
                 return mVertexCode == p2.VertexCode;
             }
@@ -162,10 +152,7 @@ namespace Poly2Tri
 
         public void AddEdge(DTSweepConstraint e)
         {
-            if (Edges == null)
-            {
-                Edges = new List<DTSweepConstraint>();
-            }
+            Edges ??= [];
 
             Edges.Add(e);
         }
@@ -204,21 +191,16 @@ namespace Poly2Tri
 
         public static Point2D ToPoint2D(TriangulationPoint p)
         {
-            return p as Point2D;
+            return p;
         }
     }
 
 
-    public class TriangulationPointEnumerator : IEnumerator<TriangulationPoint>
+    public class TriangulationPointEnumerator(IList<Point2D> points) : IEnumerator<TriangulationPoint>
     {
-        protected IList<Point2D> mPoints;
+        protected IList<Point2D> mPoints = points;
         protected int position = -1; // Enumerators are positioned before the first element until the first MoveNext() call.
 
-
-        public TriangulationPointEnumerator(IList<Point2D> points)
-        {
-            mPoints = points;
-        }
 
         public bool MoveNext()
         {
@@ -236,10 +218,7 @@ namespace Poly2Tri
         {
         }
 
-        Object IEnumerator.Current
-        {
-            get { return Current; }
-        }
+        Object IEnumerator.Current => Current;
 
         public TriangulationPoint Current
         {
@@ -256,7 +235,5 @@ namespace Poly2Tri
     }
 
 
-    public class TriangulationPointList : Point2DList
-    {
-    }
+    public class TriangulationPointList : Point2DList;
 }

@@ -77,7 +77,6 @@ public partial record struct CarStats
         init => _airc = value;
     }
 
-    // ReSharper disable once InconsistentNaming
     [JsonIgnore, TightPackOrder(5), AffectsGameplay]
     public int _deprecated_Turn
     {
@@ -602,16 +601,13 @@ public partial struct Int3 : IEquatable<Int3>
 
     public int this[int index]
     {
-        get
-        {
-            return index switch
+        get => index switch
             {
                 0 => X,
                 1 => Y,
                 2 => Z,
                 _ => ThrowArgumentOutOfRangeException()
             };
-        }
         set
         {
             switch (index)

@@ -13,7 +13,8 @@ public class CosmeticPreviewPageTests
 {
     private static async Task<string> AdminPage(string previewUrl)
     {
-        using var factory = new ArchiveAppFactory { GamePreviewUrl = previewUrl };
+        using var factory = new ArchiveAppFactory();
+        factory.GamePreviewUrl = previewUrl;
         using var client = factory.CreateClient();
         var register = await client.PostAsJsonAsync("/auth/register", ArchiveAppFactory.Registration("boss"));
         var token = (await register.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();

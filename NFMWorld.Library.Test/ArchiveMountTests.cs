@@ -80,7 +80,8 @@ public class ArchiveMountTests
     [TestMethod]
     public void MissingAsset_IsNotRegisteredAndCanBeRetried()
     {
-        using var handler = new ArchiveHandler { Status = HttpStatusCode.NotFound };
+        using var handler = new ArchiveHandler();
+        handler.Status = HttpStatusCode.NotFound;
         using var http = new HttpClient(handler);
         var fs = ArchiveMount.Create(new Uri("https://archive.example/"), http);
 

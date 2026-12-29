@@ -29,12 +29,12 @@ internal sealed class MenuStagePicker : IDisposable
         _select = select;
         _close = close;
         var names = MenuPreferences.GetStageNames(TheVFS.VFS);
-        _local = MenuPreferences.GetStages(TheVFS.VFS).Select(id => new StageOption(
+        _local = [.. MenuPreferences.GetStages(TheVFS.VFS).Select(id => new StageOption(
                 id,
                 names.GetValueOrDefault(id) ?? id[(id.LastIndexOf('/') + 1)..],
                 Collection(id)
             )
-        ).ToArray();
+        )];
         _state.Collections.Value = ["All", .. _local.Select(stage => stage.Subtitle!)
             .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
         _state.Collection.Value = "All";
@@ -155,10 +155,8 @@ internal sealed class MenuStagePicker : IDisposable
     {
         var query = _state.Search.Value.Trim();
         IEnumerable<StageOption> stages = _local;
-        if (_state.Collection.Value != "All")
-            stages = stages.Where(stage => stage.Subtitle == _state.Collection.Value);
-        else
-            stages = stages.Prepend(new StageOption(MenuPreferences.LastPlayedStage, "Last played stage", "Automatic"));
+        stages = _state.Collection.Value != "All" ? stages.Where(stage => stage.Subtitle == _state.Collection.Value) : stages
+            .Prepend(new StageOption(MenuPreferences.LastPlayedStage, "Last played stage", "Automatic"));
         _state.Stages.Value = stages.Where(stage => query.Length == 0
                                                     || stage.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
                                                     || stage.Id.Contains(query, StringComparison.OrdinalIgnoreCase)

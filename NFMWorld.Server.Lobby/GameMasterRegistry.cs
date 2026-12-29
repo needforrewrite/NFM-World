@@ -35,7 +35,7 @@ public record ResolvedGameMaster
 /// </summary>
 public class GameMasterRegistry : IDisposable
 {
-    private readonly List<ResolvedGameMaster> _masters = new();
+    private readonly List<ResolvedGameMaster> _masters = [];
     private readonly IReadOnlyDictionary<string, (string Host, ushort? Port)>? _publicAddresses;
     private readonly int _maxConsecutiveFailures;
     private readonly Timer _refreshTimer;
@@ -196,7 +196,7 @@ public class GameMasterRegistry : IDisposable
 
         lock (_lock)
         {
-            domains = _masters.Select(m => m.Domain).ToArray();
+            domains = [.. _masters.Select(m => m.Domain)];
             anyUnhealthy = _masters.Any(m => !m.IsHealthy);
         }
 
@@ -242,13 +242,14 @@ public class GameMasterRegistry : IDisposable
     {
         ResolvedGameMaster[] unhealthy;
         lock (_lock)
-            unhealthy = _masters.Where(m => !m.IsHealthy).ToArray();
+            unhealthy = [.. _masters.Where(m => !m.IsHealthy)];
 
         foreach (var master in unhealthy)
         {
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+                using var http = new HttpClient();
+                http.Timeout = TimeSpan.FromSeconds(5);
                 using var response = await http.GetAsync(new Uri(master.HttpEndpoint, "/health"));
 
                 if (!response.IsSuccessStatusCode)

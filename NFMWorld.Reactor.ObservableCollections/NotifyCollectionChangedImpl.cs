@@ -10,7 +10,7 @@ internal sealed class NotifyCollectionChangedImpl<T> : INotifyCollectionChanged<
     private static readonly Action<NotifyCollectionChangedEventArgs> raiseChangedEventInvoke = RaiseChangedEvent;
     private readonly CollectionEventDispatcherEventArgs _resetArgs;
 
-    private readonly ICollectionEventDispatcher eventDispatcher;
+    private readonly ICollectionEventDispatcher eventDispatcher = default;
 
     public event NotifyCollectionChangedEventHandler? CollectionChanged;
     public event PropertyChangedEventHandler? PropertyChanged;

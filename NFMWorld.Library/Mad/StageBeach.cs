@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Util;
 using Vector4 = System.Numerics.Vector4;
 
@@ -40,8 +39,8 @@ public readonly struct StageBeach(StageTerrain terrain, Vector4 bounds, int sea,
     private (int, int) Interval(fix64 p, int low, int high, int sideA, int sideB)
     {
         int point = (int)fix64.Floor(p);
-        static int Grid(int value) => (value < 0 ? value - Step + 1 : value) / Step * Step;
-        int start = Grid(point);
+        static int Grid2(int value) => (value < 0 ? value - Step + 1 : value) / Step * Step;
+        int start = Grid2(point);
 
         if (p < low)
             return (Math.Max(low - Width, start), Math.Min(low, start + Step));
@@ -52,7 +51,7 @@ public readonly struct StageBeach(StageTerrain terrain, Vector4 bounds, int sea,
 
         void Split(int offset)
         {
-            int cut = Grid(point + offset) - offset;
+            int cut = Grid2(point + offset) - offset;
             l = Math.Max(l, cut);
             r = Math.Min(r, cut + Step);
         }
@@ -67,8 +66,8 @@ public readonly struct StageBeach(StageTerrain terrain, Vector4 bounds, int sea,
     private (int, int) IntervalF(float p, int low, int high, int sideA, int sideB)
     {
         int point = (int)MathF.Floor(p);
-        static int Grid(int value) => (value < 0 ? value - Step + 1 : value) / Step * Step;
-        int start = Grid(point);
+        static int Grid2(int value) => (value < 0 ? value - Step + 1 : value) / Step * Step;
+        int start = Grid2(point);
 
         if (p < low)
             return (Math.Max(low - Width, start), Math.Min(low, start + Step));
@@ -79,7 +78,7 @@ public readonly struct StageBeach(StageTerrain terrain, Vector4 bounds, int sea,
 
         void Split(int offset)
         {
-            int cut = Grid(point + offset) - offset;
+            int cut = Grid2(point + offset) - offset;
             l = Math.Max(l, cut);
             r = Math.Min(r, cut + Step);
         }

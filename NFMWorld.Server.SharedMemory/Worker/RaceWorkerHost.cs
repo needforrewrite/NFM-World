@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Reflection;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Multiplayer;
-using TightPack;
 
 namespace NFMWorld.Server.SharedMemory;
 

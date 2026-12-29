@@ -103,7 +103,7 @@ internal static class SignUi
                     flexShrink: 0
                 )
             ),
-            state => new object?[]
+            state => new[]
             {
                 Sx.Show(() => state.Selected && !disabled, () => Tail()),
                 Sx.Text(
@@ -119,7 +119,7 @@ internal static class SignUi
             selected,
             disabled ? static () => true : null,
             focusable: false
-            );
+        );
         row.MouseEntered += _ => onEnter();
 
         return row;

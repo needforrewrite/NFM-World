@@ -1,6 +1,5 @@
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Multiplayer;
-using NFMWorldLibrary.Multiplayer.Packets;
 using NFMWorldLibrary.Multiplayer.Packets.C2S;
 using NFMWorldLibrary.Multiplayer.Packets.S2C;
 using NFMWorldLibrary.Util;

@@ -28,7 +28,7 @@ public class ProtocolVersionTransportTests
         writer.Write(packet.Opcode);
         packet.Write(writer);
 
-        return writer.WrittenSpan.ToArray();
+        return [.. writer.WrittenSpan];
     }
 
     private sealed class Wire : IAsyncDisposable

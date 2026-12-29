@@ -208,7 +208,7 @@ public class RemotePosePredictorTests
     public void AngleJumpAndLongRemoteGapSnap()
     {
         var byAngle = new RemotePosePredictor();
-        byAngle.Push(Snap(Pose(0, 0), 0, 0));
+        byAngle.Push(Snap(Pose(0), 0, 0));
         Assert.AreEqual(RemotePosePushResult.Snapped, byAngle.Push(Snap(Pose(0, 90), 16, 16)));
 
         var byGap = new RemotePosePredictor();

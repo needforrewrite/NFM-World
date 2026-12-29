@@ -1,6 +1,5 @@
 using JetBrains.Annotations;
 using NFMWorld.Gamemode.Zombie;
-using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
@@ -197,8 +196,7 @@ public class ZombieGamemode(
     public override bool BotMayAttack(ClientSidePlayer player, ClientSidePlayer target)
         => IsZombie(player.Index) && !IsZombie(target.Index);
 
-    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => new[]
-    {
+    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => [
         OwnReadout(
             "YOU ARE",
             () => ClientPlayer is not { } player ? "WATCHING" : IsZombie(
@@ -214,5 +212,5 @@ public class ZombieGamemode(
                 ? $"{state.Racers.Max(racer => racer.HeldSeconds)} s"
                 : "-"
         )
-    };
+    ];
 }

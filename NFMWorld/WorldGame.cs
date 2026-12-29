@@ -120,7 +120,6 @@ public partial class WorldGame : IDisposable, IGameHost
     /// context somebody else made current and never creates or destroys one, which is why the
     /// destroy below is here rather than in the backend's own Dispose.
     /// </summary>
-#pragma warning disable CS0649 // only assigned on the two GL renderers; see the constructor
     private readonly IntPtr _glContext;
 #pragma warning restore CS0649
 
@@ -176,7 +175,7 @@ public partial class WorldGame : IDisposable, IGameHost
     /// or nothing at all, and because it is the same shape <c>SokolGlPlatform</c> already receives
     /// for this exact call (see the glcore arm below).
     /// </summary>
-    private Action<int>? _setSwapInterval;
+    private readonly Action<int>? _setSwapInterval;
 
     /// <summary>
     /// What the window's multisample request actually got, read back from SDL after the context was
@@ -520,7 +519,7 @@ public partial class WorldGame : IDisposable, IGameHost
     private bool _mouseDragging;
     private Int2 _mouseDragStart;
     private AposRenderer? _nvg;
-    private TimeStep _tickTimeStep = new((1000f / Physics.TargetTps) / 1000f);
+    private readonly TimeStep _tickTimeStep = new((1000f / Physics.TargetTps) / 1000f);
 
     private static bool _loaded;
     private const int FrameDelay = (int)(1000 / 21.3f);
@@ -531,7 +530,7 @@ public partial class WorldGame : IDisposable, IGameHost
     public bool IsActive => _ignoreFocus || Window.HasFocus;
 
     // Set by the harness, whose window is never focused.
-    private bool _ignoreFocus = false;
+    private bool _ignoreFocus;
 
     /// <summary>
     /// Pushes <see cref="GraphicsSettingsShim.SynchronizeWithVerticalRetrace"/> onto whichever
@@ -569,7 +568,7 @@ public partial class WorldGame : IDisposable, IGameHost
     public TimeSpan TargetElapsedTime { get; set; } = TimeSpan.FromMilliseconds(1000 / Physics.TargetTps);
 
     /// <summary>All real key codes in <see cref="Key"/> (excludes the <c>KeyCode</c>/<c>Modifiers</c>/<c>Shift</c>/<c>Control</c>/<c>Alt</c> bitmask sentinels), for <see cref="UpdateInput"/>'s per-frame diff. Replaces enumerating <c>Microsoft.Xna.Framework.Input.Keys</c>.</summary>
-    private static readonly Key[] AllKeys = Enum.GetValues<Key>().Where(k => (uint)k <= 0xFE).Distinct().ToArray();
+    private static readonly Key[] AllKeys = [.. Enum.GetValues<Key>().Where(k => (uint)k <= 0xFE).Distinct()];
 
     private bool _disposed;
     private const string ServerEnvironmentArgumentPrefix = "--server-environment=";
@@ -712,7 +711,7 @@ public partial class WorldGame : IDisposable, IGameHost
                 // than anywhere near the device.
                 Window = SdlWindow.Create("NFM World", 1280, 720);
 
-                var d3d11Device = D3D11GraphicsDevice.Create(
+                var d3D11Device = D3D11GraphicsDevice.Create(
                     new D3D11DeviceDescription(
                         WindowHandle: Window.NativeWindowHandle,
                         Width: Window.Width,
@@ -723,7 +722,7 @@ public partial class WorldGame : IDisposable, IGameHost
                         MultiSampleCount: SettingsMenu.RequestedMultiSampleCount
                     )
                 );
-                _device = d3d11Device;
+                _device = d3D11Device;
 
                 break;
             }
@@ -1787,7 +1786,7 @@ public partial class WorldGame : IDisposable, IGameHost
     private const int SleepTimeMask = PreviousSleepTimeCount - 1;
 
     private static readonly TimeSpan[] previousSleepTimes =
-        Enumerable.Repeat(TimeSpan.FromMilliseconds(1), PreviousSleepTimeCount).ToArray();
+        [.. Enumerable.Repeat(TimeSpan.FromMilliseconds(1), PreviousSleepTimeCount)];
 
     private static int sleepTimeIndex;
     private static TimeSpan worstCaseSleepPrecision = TimeSpan.FromMilliseconds(1);

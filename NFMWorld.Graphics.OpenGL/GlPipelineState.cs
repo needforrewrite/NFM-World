@@ -28,7 +28,6 @@ namespace NFMWorld.Graphics.OpenGL;
 /// </summary>
 internal sealed class GlPipelineState : IPipelineState
 {
-    private readonly GL _gl;
     private readonly GlDeletionQueue _deletions;
 
     public PipelineDesc Desc { get; }
@@ -65,7 +64,7 @@ internal sealed class GlPipelineState : IPipelineState
 
     internal GlPipelineState(GL gl, GlDeletionQueue deletions, GlShaderProgram program, PipelineDesc desc)
     {
-        _gl = gl;
+        GL _gl = gl;
         _deletions = deletions;
         Program = program;
         Desc = desc;

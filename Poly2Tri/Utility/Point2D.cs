@@ -29,40 +29,32 @@
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-using System;
 using System.Collections;
-using System.Collections.Generic;
 
 
 namespace Poly2Tri
 {
     public class Point2D : IComparable<Point2D>
     {
-        protected double mX = 0.0;
+        protected double mX;
 
         public virtual double X
         {
-            get { return mX; }
-            set { mX = value; }
+            get => mX;
+            set => mX = value;
         }
 
-        protected double mY = 0.0;
+        protected double mY;
 
         public virtual double Y
         {
-            get { return mY; }
-            set { mY = value; }
+            get => mY;
+            set => mY = value;
         }
 
-        public float Xf
-        {
-            get { return (float)X; }
-        }
+        public float Xf => (float)X;
 
-        public float Yf
-        {
-            get { return (float)Y; }
-        }
+        public float Yf => (float)Y;
 
 
         public Point2D()
@@ -88,7 +80,13 @@ namespace Poly2Tri
 
         public override string ToString()
         {
-            return "[" + X.ToString() + "," + Y.ToString() + "]";
+            return "["
+                   + X.ToString(System.Globalization.CultureInfo.CurrentCulture)
+                   + ","
+                   + Y.ToString(
+                       System.Globalization.CultureInfo.CurrentCulture
+                   )
+                   + "]";
         }
 
 
@@ -100,9 +98,7 @@ namespace Poly2Tri
 
         public override bool Equals(Object obj)
         {
-            Point2D p = obj as Point2D;
-
-            if (p != null)
+            if (obj is Point2D p)
             {
                 return Equals(p);
             }
@@ -473,36 +469,31 @@ namespace Poly2Tri
         //public static bool operator !=(Point2D lhs, Point2D rhs) { if ((object)lhs != null) { return !lhs.Equals(rhs, 0.0); } if ((object)rhs == null) { return false; } else { return true; } }
         public static bool operator <(Point2D lhs, Point2D rhs)
         {
-            return (lhs.CompareTo(rhs) == -1) ? true : false;
+            return lhs.CompareTo(rhs) == -1;
         }
 
         public static bool operator >(Point2D lhs, Point2D rhs)
         {
-            return (lhs.CompareTo(rhs) == 1) ? true : false;
+            return lhs.CompareTo(rhs) == 1;
         }
 
         public static bool operator <=(Point2D lhs, Point2D rhs)
         {
-            return (lhs.CompareTo(rhs) <= 0) ? true : false;
+            return lhs.CompareTo(rhs) <= 0;
         }
 
         public static bool operator >=(Point2D lhs, Point2D rhs)
         {
-            return (lhs.CompareTo(rhs) >= 0) ? true : false;
+            return lhs.CompareTo(rhs) >= 0;
         }
     }
 
 
-    public class Point2DEnumerator : IEnumerator<Point2D>
+    public class Point2DEnumerator(IList<Point2D> points) : IEnumerator<Point2D>
     {
-        protected IList<Point2D> mPoints;
+        protected IList<Point2D> mPoints = points;
         protected int position = -1; // Enumerators are positioned before the first element until the first MoveNext() call.
 
-
-        public Point2DEnumerator(IList<Point2D> points)
-        {
-            mPoints = points;
-        }
 
         public bool MoveNext()
         {
@@ -520,10 +511,7 @@ namespace Poly2Tri
         {
         }
 
-        Object IEnumerator.Current
-        {
-            get { return Current; }
-        }
+        Object IEnumerator.Current => Current;
 
         public Point2D Current
         {

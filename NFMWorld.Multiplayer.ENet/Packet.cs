@@ -105,7 +105,7 @@ public struct Packet : IDisposable
         }
     }
 
-    public readonly byte[] ToArray() => Data.ToArray();
+    public readonly byte[] ToArray() => [.. Data];
 
     public void Dispose()
     {

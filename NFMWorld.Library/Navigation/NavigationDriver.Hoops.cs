@@ -1,4 +1,3 @@
-using FixedMathSharp;
 using NFMWorldLibrary.Backend;
 
 namespace NFMWorldLibrary.Navigation;
@@ -143,7 +142,7 @@ public sealed partial class NavigationDriver
 
     private void ChooseDetour(BackendCar car)
     {
-        if (Nav.HoopRamps is not { Count: > 0 } lanes || (uint)car.CurrentCheckpoint >= (uint)_stage.Checkpoints.Count)
+        if (Nav.HoopRamps is not { Count: > 0 } lanes || car.CurrentCheckpoint >= (uint)_stage.Checkpoints.Count)
             return;
         var gate = _stage.Checkpoints[car.CurrentCheckpoint].Position;
         var direct = DistXZ(car.Position.X, car.Position.Z, gate.X, gate.Z);

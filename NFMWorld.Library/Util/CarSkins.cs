@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Text;
-using NFMWorld.PhysicsFS;
 using NFMWorld.PluginSystem;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Rad;
@@ -154,7 +153,7 @@ public static class CarSkins
                 skins.Add((name, path));
         }
 
-        return skins.ToArray();
+        return [.. skins];
     }
 
     private static (string Name, string Path)[] Declarations(string carId)

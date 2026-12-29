@@ -238,7 +238,7 @@ public sealed class TimeTrialPhase : StageSelectionPhase
         var files = typeof(StockCatalog).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .FirstOrDefault(attribute => attribute.Key == "NfmwTimeTrialStages")?.Value;
 
-        return (files ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries)
+        return [.. (files ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries)
             .Select(path => path.Replace('\\', '/'))
             .Where(VFS.FileExists)
             .Select(path => new StageOption(
@@ -250,8 +250,7 @@ public sealed class TimeTrialPhase : StageSelectionPhase
                 )
             )
             .DistinctBy(stage => stage.Id, StringComparer.OrdinalIgnoreCase)
-            .OrderBy(stage => stage.Id, Comparer<string>.Create(NaturalCompare.CompareNatural))
-            .ToArray();
+            .OrderBy(stage => stage.Id, Comparer<string>.Create(NaturalCompare.CompareNatural))];
     }
 
     private static bool IsStockCar(string id)
@@ -305,7 +304,7 @@ public sealed class TimeTrialPhase : StageSelectionPhase
         else
         {
             RefreshStageList();
-            if (!_state.Picker.Stages.Value.Any(stage => stage.Id == _state.Picker.Selected.Value)
+            if (_state.Picker.Stages.Value.All(stage => stage.Id != _state.Picker.Selected.Value)
                 && _state.Picker.Stages.Value.FirstOrDefault() is { } stage)
                 SelectStage(stage.Id);
         }
@@ -564,7 +563,7 @@ public sealed class TimeTrialPhase : StageSelectionPhase
 
     private void ToggleGhost(int id)
     {
-        if (_state.Working.Value || !_state.Ghosts.Value.Any(ghost => ghost.Id == id))
+        if (_state.Working.Value || _state.Ghosts.Value.All(ghost => ghost.Id != id))
             return;
 
         _state.Status.Value = "";
@@ -692,7 +691,7 @@ public sealed class TimeTrialPhase : StageSelectionPhase
 
     private async Task WatchAsync(int id)
     {
-        if (_state.Working.Value || !_state.Ghosts.Value.Any(ghost => ghost.Id == id))
+        if (_state.Working.Value || _state.Ghosts.Value.All(ghost => ghost.Id != id))
             return;
 
         using var loading = LoadingWork.Begin("Loading the replay…");

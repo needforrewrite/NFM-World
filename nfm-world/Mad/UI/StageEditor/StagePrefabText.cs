@@ -16,5 +16,5 @@ internal static class StagePrefabText
     }
 
     internal static PiecePlacement[] Read(string text)
-        => StageLoader.FromLines("prefab", text.Split('\n')).pieces.Where(piece => !piece.IsWall).ToArray();
+        => [.. StageLoader.FromLines("prefab", text.Split('\n')).pieces.Where(piece => !piece.IsWall)];
 }

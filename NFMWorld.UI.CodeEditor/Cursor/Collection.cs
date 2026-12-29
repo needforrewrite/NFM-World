@@ -95,9 +95,9 @@ public sealed record SingleCursorState
 }
 
 /// <summary>All cursors of an editor (Monaco <c>CursorCollection</c>). The first state is the primary cursor.</summary>
-public sealed class CursorCollection
+public sealed class CursorCollection(SingleCursorState state)
 {
-    private List<SingleCursorState> _states;
+    private List<SingleCursorState> _states = [state];
     private int _lastAddedCursorIndex;
     private ColumnSelectData? _columnSelectData;
     private readonly AutoClosedRanges _autoClosed = new();
@@ -107,12 +107,6 @@ public sealed class CursorCollection
     }
 
     /// <summary>A collection holding just <paramref name="state"/> as the primary cursor.</summary>
-    public CursorCollection(SingleCursorState state)
-    {
-        _states = [state];
-        _lastAddedCursorIndex = 0;
-    }
-
     /// <summary>The primary cursor.</summary>
     public SingleCursorState Primary => _states[0];
 
@@ -148,7 +142,7 @@ public sealed class CursorCollection
             }
         }
 
-        _states = states.ToList();
+        _states = [.. states];
         Normalize();
         ValidateAutoClosed();
     }

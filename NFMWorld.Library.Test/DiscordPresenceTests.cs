@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using NFMWorld.Discord;
-using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Multiplayer.Packets.S2C;
 
@@ -99,7 +98,7 @@ public class DiscordPresenceTests
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var connection = new FakeConnection(frames, closed);
         using var service = new DiscordPresenceService(
-            _ => Task.FromResult<string?>("123456789012345678"),
+            _ => Task.FromResult("123456789012345678"),
             _ => Task.FromResult<IDiscordIpcConnection?>(connection),
             sendIntervalMs: 0
         );
@@ -118,7 +117,7 @@ public class DiscordPresenceTests
         await WaitUntilAsync(() => frames.Count >= 3 + Subscriptions);
         Assert.AreEqual(
             "Garage",
-            JsonDocument.Parse(Payload(frames.ToArray()[2 + Subscriptions])).RootElement
+            JsonElement.Parse(Payload(frames.ToArray()[2 + Subscriptions]))
                 .GetProperty("args").GetProperty("activity").GetProperty("details").GetString()
         );
 
@@ -128,7 +127,7 @@ public class DiscordPresenceTests
                 var all = frames.ToArray();
 
                 return all.Length >= 4 + Subscriptions
-                       && !JsonDocument.Parse(Payload(all[^1])).RootElement
+                       && !JsonElement.Parse(Payload(all[^1]))
                     .GetProperty("args").TryGetProperty("activity", out _);
             }
         );
@@ -140,7 +139,7 @@ public class DiscordPresenceTests
         var frames = new ConcurrentQueue<byte[]>();
         var connection = new FakeConnection(frames, new TaskCompletionSource());
         using var service = new DiscordPresenceService(
-            _ => Task.FromResult<string?>("123456789012345678"),
+            _ => Task.FromResult("123456789012345678"),
             _ => Task.FromResult<IDiscordIpcConnection?>(connection),
             sendIntervalMs: 1500
         );
@@ -164,7 +163,7 @@ public class DiscordPresenceTests
     {
         var tried = new ManualResetEventSlim();
         var service = new DiscordPresenceService(
-            _ => Task.FromResult<string?>("123456789012345678"),
+            _ => Task.FromResult("123456789012345678"),
             _ =>
             {
                 tried.Set();
@@ -276,7 +275,7 @@ public class DiscordPresenceTests
         var frames = new ConcurrentQueue<byte[]>();
         var connection = new FakeConnection(frames, new TaskCompletionSource());
         using var service = new DiscordPresenceService(
-            _ => Task.FromResult<string?>("123456789012345678"),
+            _ => Task.FromResult("123456789012345678"),
             _ => Task.FromResult<IDiscordIpcConnection?>(connection)
         );
         service.SetEnabled(true);
@@ -284,7 +283,7 @@ public class DiscordPresenceTests
         await WaitUntilAsync(() => frames.Count == 1 + Subscriptions);
         CollectionAssert.AreEquivalent(
             new[] { "ACTIVITY_JOIN", "ACTIVITY_JOIN_REQUEST" },
-            frames.Skip(1).Select(f => JsonDocument.Parse(Payload(f)).RootElement.GetProperty("evt").GetString()).ToArray()
+            frames.Skip(1).Select(f => JsonElement.Parse(Payload(f)).GetProperty("evt").GetString()).ToArray()
         );
 
         Receive("""{"evt":"ACTIVITY_JOIN","data":{"secret":"abc"}}""");
@@ -297,7 +296,7 @@ public class DiscordPresenceTests
 
         service.AcceptJoinRequest("42");
         await WaitUntilAsync(() => frames.Count == 2 + Subscriptions);
-        var answer = JsonDocument.Parse(Payload(frames.Last())).RootElement;
+        var answer = JsonElement.Parse(Payload(frames.Last()));
         Assert.AreEqual("SEND_ACTIVITY_JOIN_INVITE", answer.GetProperty("cmd").GetString());
         Assert.AreEqual("42", answer.GetProperty("args").GetProperty("user_id").GetString());
 

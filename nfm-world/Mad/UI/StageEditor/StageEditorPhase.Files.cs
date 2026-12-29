@@ -731,7 +731,7 @@ public partial class StageEditorPhase
             var result = await NFMWorldLibrary.Content.ContentCache.PrepareAsync(
                 NFMWorld.Gameplay.GarageController.ContentClient,
                 reference,
-                NFMWorldLibrary.Radpack.AssetKind.StagePiece,
+                AssetKind.StagePiece,
                 token
             );
 
@@ -746,9 +746,9 @@ public partial class StageEditorPhase
 
             // Keep the part in the library so it can be placed again while the stage is open.
 
-            if (NFMWorldLibrary.Radpack.RadpackReader.TryReadModel(
+            if (RadpackReader.TryReadModel(
                 reference,
-                NFMWorldLibrary.Radpack.RadpackType.TrackPiece,
+                RadpackType.TrackPiece,
                 out _
             ) is { } part)
             {
@@ -1119,8 +1119,7 @@ public partial class StageEditorPhase
                     else if (int.TryParse(key, out int legacyIdx) && legacyIdx >= 0 && legacyIdx < tab.ScenePieces.Count)
                     {
                         var legacyPiece = tab.ScenePieces.ByIndex(legacyIdx);
-                        if (!resolved.Contains(legacyPiece.Id))
-                            resolved.Add(legacyPiece.Id);
+                        resolved.Add(legacyPiece.Id);
                     }
                 }
 
@@ -1189,7 +1188,7 @@ public partial class StageEditorPhase
             tab.DeathZones.Clear();
             foreach (var zone in stageLoader.DeathZones)
                 tab.DeathZones.Add(new EditorDeathZone(zone) { Id = tab.GetNextDeathZoneId() });
-            tab.CampSpots = stageLoader.CampSpots.Select(spot => new EditorCampSpot(spot)).ToList();
+            tab.CampSpots = [.. stageLoader.CampSpots.Select(spot => new EditorCampSpot(spot))];
             tab.ActiveDeathZoneId = -1;
 
             // Add tab and activate it

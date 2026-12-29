@@ -1,4 +1,3 @@
-using System.Numerics;
 using LibTessDotNet;
 
 namespace NFMWorld.UI.Hud.GadgetSkin;
@@ -147,7 +146,7 @@ internal sealed class ShapeRegion
             points.Add(new Vector2(cx + rx * MathF.Cos(a), cy - ry * MathF.Sin(a)));
         }
 
-        return points.ToArray();
+        return [.. points];
     }
 
     public static Vector2[] RoundRect(float x, float y, float w, float h, float radius)
@@ -169,6 +168,6 @@ internal sealed class ShapeRegion
         Corner(x + radius, y + h - radius, 90);
         Corner(x + radius, y + radius, 180);
 
-        return points.ToArray();
+        return [.. points];
     }
 }

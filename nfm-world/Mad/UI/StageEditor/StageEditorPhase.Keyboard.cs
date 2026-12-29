@@ -2,7 +2,6 @@ using Maxine.Extensions;
 using NFMWorld.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorldLibrary;
-using NFMWorldLibrary.Backend;
 
 namespace NFMWorld.UI;
 
@@ -269,15 +268,13 @@ public partial class StageEditorPhase
             CopySelectionAsCode();
         else if (key == Key.C && keys.ControlKey && ActiveTab is { } sourceTab && sourceTab.SelectedPieceIds.Count > 0)
         {
-            _clipboardPieces = sourceTab.ScenePieces
+            _clipboardPieces = [.. sourceTab.ScenePieces
                 .Where(piece => sourceTab.SelectedPieceIds.Contains(piece.Id))
-                .Select(piece => (piece.Id, piece.PiecePlacement, (WeakReference<StagePieceInstance>?)new(piece)))
-                .ToArray();
+                .Select(piece => (piece.Id, piece.PiecePlacement, new(piece)))];
             var copiedIds = _clipboardPieces.Select(piece => piece.Id).ToHashSet();
-            _clipboardGroups = sourceTab.HierarchyGroups
+            _clipboardGroups = [.. sourceTab.HierarchyGroups
                 .Where(group => group.PieceIds.Count > 0 && group.PieceIds.All(copiedIds.Contains))
-                .Select(group => new GroupSnapshot(group))
-                .ToArray();
+                .Select(group => new GroupSnapshot(group))];
         }
 
         if (key == Key.V && keys.ControlKey)

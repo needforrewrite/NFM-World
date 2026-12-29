@@ -31,7 +31,7 @@ public static class LobbyHeartbeat
             catch (Exception ex)
             {
                 // An unhandled exception on a thread ends the process.
-                Logging.Error($"[Lobby] Heartbeat failed", exception: ex);
+                Logging.Error("[Lobby] Heartbeat failed", exception: ex);
             }
 
             if (ct.WaitHandle.WaitOne(Interval))
@@ -43,7 +43,7 @@ public static class LobbyHeartbeat
     {
         using var ran = new ManualResetEventSlim();
         var started = Stopwatch.GetTimestamp();
-        ThreadPool.UnsafeQueueUserWorkItem(static state => ((ManualResetEventSlim)state!).Set(), ran, preferLocal: false);
+        ThreadPool.UnsafeQueueUserWorkItem(static state => (state!).Set(), ran, preferLocal: false);
         var poolRan = ran.Wait(PoolProbeTimeout);
         var poolLatency = Stopwatch.GetElapsedTime(started);
 

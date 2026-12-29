@@ -20,7 +20,7 @@ internal static class HelperProgram
                 || InstallLayout.Hash(helper) != old.Files[InstallLayout.Helper(options.Rid)])
                 throw new InvalidDataException("Run the verified updater from outside the game installation.");
             using var game = Attach(options.GamePid, executable);
-            using var launcher = options.LauncherPid is int pid ? Attach(pid, executable) : null;
+            using var launcher = options.LauncherPid is { } pid ? Attach(pid, executable) : null;
             using var input = new StreamReader(Console.OpenStandardInput());
             using var client = ReleaseChannel.CreateClient();
             using var downloadDeadline = new CancellationTokenSource(TimeSpan.FromMinutes(30));

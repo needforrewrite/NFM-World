@@ -32,7 +32,7 @@ public class RadpackCipherTests
             buffer
         );
 
-        return buffer.WrittenSpan.ToArray();
+        return [.. buffer.WrittenSpan];
     }
 
     [TestMethod]

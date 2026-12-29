@@ -13,9 +13,6 @@
 
 #endregion License
 
-#region Using Statements
-
-#endregion
 
 namespace NFMWorld.FNA3D
 {
@@ -24,10 +21,7 @@ namespace NFMWorld.FNA3D
     {
         #region Public Properties
 
-        public float AspectRatio
-        {
-            get { return (float)Width / (float)Height; }
-        }
+        public float AspectRatio => Width / Height;
 
         public SurfaceFormat Format { get; private set; }
 
@@ -35,10 +29,7 @@ namespace NFMWorld.FNA3D
 
         public int Width { get; private set; }
 
-        public Rectangle TitleSafeArea
-        {
-            get { return new Rectangle(0, 0, Width, Height); }
-        }
+        public Rectangle TitleSafeArea => new(0, 0, Width, Height);
 
         #endregion
 

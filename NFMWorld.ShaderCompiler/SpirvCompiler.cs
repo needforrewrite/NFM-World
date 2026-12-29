@@ -84,7 +84,7 @@ public sealed unsafe class SpirvCompiler : IDisposable
             // buffer as UTF-8, so any non-ASCII character in a comment (the repo's shaders
             // use ± and → in comments) makes source.Length too small and silently
             // truncates the last few bytes of the compilation unit.
-            var byteCount = System.Text.Encoding.UTF8.GetByteCount(source);
+            var byteCount = Encoding.UTF8.GetByteCount(source);
 
             var kind = stage == ShaderStage.Vertex ? ShaderKind.VertexShader : ShaderKind.FragmentShader;
             var result = _shaderc.CompileIntoSpv(
@@ -201,7 +201,7 @@ public sealed unsafe class SpirvCompiler : IDisposable
     /// Frees the buffers handed out by <see cref="ResolveInclude"/>. shaderc calls this
     /// once per include, when it is done reading that include's text.
     /// </summary>
-    private unsafe void ReleaseInclude(void* userData, IncludeResult* result)
+    private static unsafe void ReleaseInclude(void* userData, IncludeResult* result)
     {
         if (result is null)
             return;

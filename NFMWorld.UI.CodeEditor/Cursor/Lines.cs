@@ -27,7 +27,7 @@ public static class Lines
 
             if ((Down && Selection.End.Row == last) || (!Down && Selection.Start.Row == 0))
             {
-                _tracked = builder.TrackSelection(Selection, null);
+                _tracked = builder.TrackSelection(Selection);
 
                 return;
             }
@@ -90,7 +90,7 @@ public static class Lines
                 builder.AddEdit(new TextRange(end, end), "\n" + movingText);
             }
 
-            _tracked = builder.TrackSelection(s, null);
+            _tracked = builder.TrackSelection(s);
         }
 
         public Selection ComputeCursorState(CursorStateHelper helper)
@@ -169,7 +169,7 @@ public static class Lines
                 builder.AddEdit(new TextRange(start, start), sourceText + "\n");
             }
 
-            _tracked = builder.TrackSelection(s, null);
+            _tracked = builder.TrackSelection(s);
         }
 
         public Selection ComputeCursorState(CursorStateHelper helper)
@@ -303,7 +303,7 @@ public static class Lines
 
         return new EditOperation
         {
-            Edits = edits.Where(e => e.Range.Start != e.Range.End).ToList(),
+            Edits = [.. edits.Where(e => e.Range.Start != e.Range.End)],
             SelectionsAfter = cursorState,
             Kind = EditOperationType.Other,
             PushStackElementBefore = true,
@@ -320,7 +320,7 @@ public static class Lines
                 var row = s.Head.Row;
 
                 if (row == 0)
-                    return (IEditCommand?)new ReplaceCommandWithoutChangingPosition(
+                    return new ReplaceCommandWithoutChangingPosition(
                         new TextRange(TextPosition.Zero, TextPosition.Zero),
                         "\n"
                     );

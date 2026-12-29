@@ -3,7 +3,6 @@ using NFMWorldLibrary.Cosmetics;
 using NFMWorldLibrary.Multiplayer.Packets.C2S;
 using NFMWorldLibrary.Multiplayer.Packets.S2C;
 using NFMWorldLibrary.Gamemodes;
-using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Plugins;
 using NFMWorldLibrary.Util;
 
@@ -63,11 +62,11 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         {
             var open = _sessions.Values.Where(session => session.State == SessionState.NotStarted).ToArray();
 
-            return players.All.Select(entry => entry.Value)
+            return [.. players.All.Select(entry => entry.Value)
                 .Where(player => player.IsAuthenticated && !player.IsInGame).Select(player => player.Vehicle)
                 .Concat(open.Select(session => session.StageName))
                 .Concat(open.SelectMany(session => session.Bots.Values.Select(bot => bot.CarName)))
-                .Where(MultiplayerContentPolicy.IsCanonicalArchiveId).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                .Where(MultiplayerContentPolicy.IsCanonicalArchiveId).Distinct(StringComparer.OrdinalIgnoreCase)];
         }
     }
 

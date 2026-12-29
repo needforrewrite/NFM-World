@@ -250,7 +250,6 @@ public static class TimeTrialEndpoints
                 var standing = TimeTrialStanding.For(board, existing?.Id, totalTicks);
 
                 string? replaced = null;
-                TimeTrial saved;
                 int? previousTicks = null;
 
                 if (existing is not null)
@@ -271,7 +270,6 @@ public static class TimeTrialEndpoints
                     existing.CreatedAt = DateTimeOffset.UtcNow;
                     existing.IsValid = true;
                     existing.IsVerified = guard.Verifies;
-                    saved = existing;
                     await db.SaveChangesAsync(ct);
 
                     if (!string.Equals(previous, relative, StringComparison.Ordinal))
@@ -279,7 +277,7 @@ public static class TimeTrialEndpoints
                 }
                 else
                 {
-                    saved = new TimeTrial
+                    TimeTrial saved = new TimeTrial
                     {
                         UserId = user.Id,
                         StageHash = stageAsset.ContentHash,

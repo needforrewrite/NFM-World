@@ -24,6 +24,6 @@ public static class GraphicsRecoveryConfig
 
         lines.Add($"video_renderer3 {renderer}");
 
-        return string.Join(System.Environment.NewLine, lines) + System.Environment.NewLine;
+        return string.Join(Environment.NewLine, lines) + Environment.NewLine;
     }
 }

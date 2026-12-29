@@ -12,7 +12,7 @@ public interface IReadableWritable<[DynamicallyAccessedMembers(DynamicallyAccess
         TightPackSerializer.Serialize<TSelf, T>(ref writer, (TSelf)this);
     }
 
-    public static virtual TSelf Read(ReadOnlyMemory<byte> data)
+    public static TSelf Read(ReadOnlyMemory<byte> data)
     {
         return TightPackSerializer.Deserialize<TSelf>(data.Span)!;
     }

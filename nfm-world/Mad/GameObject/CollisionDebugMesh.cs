@@ -9,14 +9,15 @@ namespace NFMWorld;
 
 public sealed class CollisionDebugMesh : GameObject, IDisposable, IImmediateRenderElement
 {
-    private int lineTriangleCount;
-    private IBuffer? lineIndexBuffer;
-    private IBuffer? lineVertexBuffer;
-    private readonly int lineVertexCount;
-    private IBuffer? lineInstanceBuffer;
+    private readonly int lineTriangleCount;
+    private readonly IBuffer? lineIndexBuffer;
+    private readonly IBuffer? lineVertexBuffer;
+    private readonly IBuffer? lineInstanceBuffer;
 
     public CollisionDebugMesh(IReadOnlyList<Rad3dBoxDef> boxes)
     {
+        int lineVertexCount = default;
+
         if (boxes.Count < 1)
             return;
 
@@ -61,7 +62,7 @@ public sealed class CollisionDebugMesh : GameObject, IDisposable, IImmediateRend
             ];
 
             // Define the 12 edges as pairs of corner indices
-            Span<(int, int, bool isVertical)> edges = new (int, int, bool)[12]
+            Span<(int, int, bool isVertical)> edges = new[]
             {
                 // Bottom face
                 (0, 1, false), (1, 5, false), (5, 4, false), (4, 0, false),
@@ -164,7 +165,7 @@ public sealed class CollisionDebugMesh : GameObject, IDisposable, IImmediateRend
 
         lineInstanceBuffer = GameSparker.GraphicsDevice.CreateBuffer(
             new BufferDesc(BufferKind.Vertex, BufferUsage.Dynamic, InstanceData.Stride),
-            MemoryMarshal.AsBytes((ReadOnlySpan<InstanceData>)[new InstanceData(MatrixWorld)])
+            MemoryMarshal.AsBytes([new InstanceData(MatrixWorld)])
         );
 
         #endregion
@@ -185,7 +186,7 @@ public sealed class CollisionDebugMesh : GameObject, IDisposable, IImmediateRend
         if (lineInstanceBuffer == null || lineVertexBuffer == null || lineIndexBuffer == null)
             return;
 
-        cb.UpdateBuffer(lineInstanceBuffer, MemoryMarshal.AsBytes((ReadOnlySpan<InstanceData>)[new InstanceData(MatrixWorld)]));
+        cb.UpdateBuffer(lineInstanceBuffer, MemoryMarshal.AsBytes([new InstanceData(MatrixWorld)]));
 
         var p = Effects.LineParameters;
 

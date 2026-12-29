@@ -138,7 +138,7 @@ public class HierarchyGroup
 {
     public int Id { get; set; }
     public string Name { get; set; } = "Group";
-    public List<int> PieceIds { get; set; } = new(); // editor-assigned piece IDs
+    public List<int> PieceIds { get; set; } = []; // editor-assigned piece IDs
     public bool IsExpanded { get; set; } = true;
 }
 
@@ -164,7 +164,7 @@ public class StageEditorTab
     public KeyedCollection<int, HierarchyGroup> HierarchyGroups { get; set; } =
         KeyedCollection.From<int, HierarchyGroup>(g => g.Id);
 
-    private int _nextGroupId = 0;
+    private int _nextGroupId;
 
     public int GetNextGroupId() => _nextGroupId++;
 
@@ -172,7 +172,7 @@ public class StageEditorTab
     public int UngroupedOrderIndex { get; set; } = -1;
 
     // Camera/view controls
-    public Vector3 CameraPosition { get; set; } = new Vector3(0, -300, -1500);
+    public Vector3 CameraPosition { get; set; } = new(0, -300, -1500);
     public float CameraYaw { get; set; } = 0f;
     public float CameraPitch { get; set; } = -10f;
     public float CameraDistance { get; set; } = 1000f;
@@ -190,7 +190,7 @@ public class StageEditorTab
     // Selection state
     public int ActivePieceId { get; set; } = -1;
     public int SelectedWallId { get; set; } = -1;
-    public HashSet<int> SelectedPieceIds { get; set; } = new(); // multi-selection set
+    public HashSet<int> SelectedPieceIds { get; set; } = []; // multi-selection set
 
     // View mode
     public enum ViewModeEnum
@@ -393,17 +393,17 @@ public partial class StageEditorPhase : BasePhase
     private bool _editorDisposed;
     private readonly CancellationTokenSource _editorLoading = new();
     private readonly NFMWorld.Graphics.IGraphicsDevice _graphicsDevice;
-    private bool _isOpen = false;
+    private bool _isOpen;
 
     /// <summary>Set while a garage or race runs above the editor (test drive), so Exit keeps the tabs.</summary>
     private bool _preserveTabsOnExit;
 
     // Tab management
-    private List<StageEditorTab> _tabs = new();
+    private readonly List<StageEditorTab> _tabs = [];
     private int _activeTabIndex = -1;
 
     // Available stage parts
-    private KeyedCollection<string, Rad3d> _availableParts = KeyedCollection.From<string, Rad3d>(p => p.FileName);
+    private readonly KeyedCollection<string, Rad3d> _availableParts = KeyedCollection.From<string, Rad3d>(p => p.FileName);
 
     // Active tab property
     private StageEditorTab? ActiveTab => _activeTabIndex >= 0 && _activeTabIndex < _tabs.Count ? _tabs[_activeTabIndex] : null;
@@ -436,22 +436,22 @@ public partial class StageEditorPhase : BasePhase
     // Mouse state
     private int _mouseX;
     private int _mouseY;
-    private bool _isLeftButtonDown = false;
-    private bool _isRightButtonDown = false;
-    private bool _isShiftPressed = false;
-    private bool _isRightDragging = false;
-    private int _rightDragStartX = 0;
-    private int _rightDragStartY = 0;
-    private float _rightDragStartYaw = 0f;
-    private float _rightDragStartPitch = 0f;
+    private bool _isLeftButtonDown;
+    private bool _isRightButtonDown;
+    private bool _isShiftPressed;
+    private bool _isRightDragging;
+    private int _rightDragStartX;
+    private int _rightDragStartY;
+    private float _rightDragStartYaw;
+    private float _rightDragStartPitch;
 
     // Camera movement state
-    private bool _moveForward = false;
-    private bool _moveBackward = false;
-    private bool _moveLeft = false;
-    private bool _moveRight = false;
-    private bool _moveUp = false;
-    private bool _moveDown = false;
+    private bool _moveForward;
+    private bool _moveBackward;
+    private bool _moveLeft;
+    private bool _moveRight;
+    private bool _moveUp;
+    private bool _moveDown;
     private const float CAMERA_MOVE_SPEED = 50f;
 
     // 3D Camera
@@ -486,44 +486,44 @@ public partial class StageEditorPhase : BasePhase
     }
 
     private f64Vector3 _pendingPlacementPos = f64Vector3.Zero;
-    private bool _hasValidPlacementPos = false;
-    private float _pendingPlacementYaw = 0f; // degrees, modified by Q/E while in placement mode
-    private int _pendingPlacementYOff = 0;
+    private bool _hasValidPlacementPos;
+    private float _pendingPlacementYaw; // degrees, modified by Q/E while in placement mode
+    private int _pendingPlacementYOff;
 
     // Auto-update stage walls when pieces are placed/moved
-    private bool _autoUpdateWalls = false;
+    private bool _autoUpdateWalls;
 
     // Snapping
-    private bool _snapEnabled = false;
+    private bool _snapEnabled;
 
     // Grid Snapping
-    private bool _gridSnapEnabled = false;
+    private bool _gridSnapEnabled;
 
     private float _gridSnapSize = 100f; // world units; standard road spacing is 5600
 
     // Preset snap sizes (shown as labels in the UI)
     private static readonly float[] SnapPresets = [50f, 100f, 200f, 400f, 560f, 1000f, 2800f, 5600f];
-    private int _snapPresetIndex = 0;
+    private int _snapPresetIndex;
 
     // New stage dialog state
-    private bool _showNewStageDialog = false;
+    private bool _showNewStageDialog;
     private string _newStageName = "";
-    private int _newStageStartPartIndex = 0; // index into _newStageStartPartOptions
+    private int _newStageStartPartIndex; // index into _newStageStartPartOptions
 
     private static readonly string[] _newStageStartPartOptions =
-    {
+    [
         "(none)",
         "nfmm/road",
         "nfmm/offroad",
-    };
+    ];
 
     // Unsaved changes warning dialogs
-    private bool _showExitWarningDialog = false;
-    private bool _showCloseTabWarningDialog = false;
+    private bool _showExitWarningDialog;
+    private bool _showCloseTabWarningDialog;
     private int _tabToClose = -1;
 
     // Export top-down image
-    private bool _showExportDialog = false;
+    private bool _showExportDialog;
 
     // Stage publication; the snapshot is serialized from the live document, never reread
 
@@ -545,7 +545,7 @@ public partial class StageEditorPhase : BasePhase
     private const int PrefabsCategory = 6;
     private const int FavoritePartsCategory = 7;
     private string _partsSearch = "";
-    private int _partsCategory = 0; // 0=All, 1=nfmm, 2=vendor, 3=user, then the constants above
+    private int _partsCategory; // 0=All, 1=nfmm, 2=vendor, 3=user, then the constants above
     private readonly StageEditorPreferences _preferences = StageEditorPreferences.Load();
 
     // Online parts: archive search results, the parts they downloaded into, and their names.
@@ -560,7 +560,7 @@ public partial class StageEditorPhase : BasePhase
     private string? _onlinePartAccountToken;
 
     // Swap piece mode
-    private bool _isSwapMode = false;
+    private bool _isSwapMode;
 
     // Part preview thumbnails: FileName -> (RenderTarget, wrapped UI image)
     private readonly Dictionary<string, (NFMWorld.Graphics.IRenderTarget RT, NFMWorld.DriverInterface.DriverInterface
@@ -569,7 +569,7 @@ public partial class StageEditorPhase : BasePhase
     private readonly Dictionary<string, Signal<bool>> _partPreviewSignals = new();
 
     private readonly Queue<(string Name, Rad3d Rad)> _previewQueue = new();
-    private readonly HashSet<string> _previewQueued = new();
+    private readonly HashSet<string> _previewQueued = [];
 
     // Gizmo state
     private GizmoAxis _gizmoHovered = GizmoAxis.None;
@@ -613,7 +613,7 @@ public partial class StageEditorPhase : BasePhase
 
     private sealed record StartingGridSnapshot(StageStart[] Starts) : EditorSnapshot;
 
-    private bool _isCtrlPressed = false;
+    private bool _isCtrlPressed;
 
     // Inspector drag state tracking for undo/redo
     private bool _inspectorPosDragging = false;
@@ -621,14 +621,14 @@ public partial class StageEditorPhase : BasePhase
     private bool _inspectorWallDragging = false;
 
     // Rectangle selection state (viewport LMB drag)
-    private bool _isRectSelecting = false;
+    private bool _isRectSelecting;
     private int _rectSelectStartX, _rectSelectStartY;
     private int _rectSelectEndX, _rectSelectEndY;
 
     // Hierarchy group context menu state
     private int _groupContextMenuGroupId = -1;
     private string _renameGroupBuffer = "";
-    private bool _showRenameGroupDialog = false;
+    private bool _showRenameGroupDialog;
 
     // Directives the editor does not expose but must not drop on save. Everything the
     // properties tabs write is deliberately absent from this list.

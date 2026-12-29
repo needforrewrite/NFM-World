@@ -9,7 +9,6 @@ namespace NFMWorld;
 
 public class FixHoop : StageObjectGameObject, IImmediateRenderElement
 {
-    private readonly IGraphicsDevice _graphicsDevice;
     private readonly StageObject _obj;
     private ResourceLease<Mesh>? _disabledMesh;
 
@@ -19,9 +18,9 @@ public class FixHoop : StageObjectGameObject, IImmediateRenderElement
     private readonly int[] _edr = new int[CntLines];
     private readonly int[] _elc = new int[CntLines];
 
-    private PositionColorVertex[] _vertices = new PositionColorVertex[8 * CntLines];
+    private readonly PositionColorVertex[] _vertices = new PositionColorVertex[8 * CntLines];
 
-    private ushort[] _indices = new ushort[18 * CntLines];
+    private readonly ushort[] _indices = new ushort[18 * CntLines];
 
     // Upload happens in Render() rather than MakeElectrifiedMesh() - see Sparks.cs's identical
     // pattern for why.
@@ -35,17 +34,17 @@ public class FixHoop : StageObjectGameObject, IImmediateRenderElement
         // Mesh.GraphicsDevice is still FNA's XNA-typed GraphicsDevice (Mesh itself isn't fully
         // converted) - use the new static device directly, matching GameSparker.NewGraphicsDevice's
         // doc comment.
-        _graphicsDevice = GameSparker.GraphicsDevice;
+        IGraphicsDevice graphicsDevice = GameSparker.GraphicsDevice;
 
         try
         {
             var maxVertexBytes = _vertices.Length * PositionColorVertex.Stride;
             var maxIndexBytes = _indices.Length * sizeof(ushort);
-            _vertexBuffer = _graphicsDevice.CreateBuffer(
+            _vertexBuffer = graphicsDevice.CreateBuffer(
                 new BufferDesc(BufferKind.Vertex, BufferUsage.Dynamic, maxVertexBytes),
                 new byte[maxVertexBytes]
             );
-            _indexBuffer = _graphicsDevice.CreateBuffer(
+            _indexBuffer = graphicsDevice.CreateBuffer(
                 new BufferDesc(BufferKind.Index, BufferUsage.Dynamic, maxIndexBytes, IndexFormat.UInt16),
                 new byte[maxIndexBytes]
             );
@@ -128,8 +127,8 @@ public class FixHoop : StageObjectGameObject, IImmediateRenderElement
 
         var yl = (int)(_edl[idx] + (190.0F - URandom.Single() * 380.0F));
         var yr = (int)(_edr[idx] + (190.0F - URandom.Single() * 380.0F));
-        var x2nd = (int)(URandom.Single() * 126.0F);
-        var x1st = (int)(URandom.Single() * 126.0F);
+        var x2Nd = (int)(URandom.Single() * 126.0F);
+        var x1St = (int)(URandom.Single() * 126.0F);
 
         for (var i = 0; i < 8; i++)
         {
@@ -138,17 +137,17 @@ public class FixHoop : StageObjectGameObject, IImmediateRenderElement
 
         x[0] = -504;
         y[0] = -_edl[idx] - 5 - URandom.Int(0, 5);
-        x[1] = -252 + x1st;
+        x[1] = -252 + x1St;
         y[1] = -yl - 5 - URandom.Int(0, 5);
-        x[2] = +252 - x2nd;
+        x[2] = +252 - x2Nd;
         y[2] = -yr - 5 - URandom.Int(0, 5);
         x[3] = +504;
         y[3] = -_edr[idx] - 5 - URandom.Int(0, 5);
         x[4] = +504;
         y[4] = -_edr[idx] + 5 + URandom.Int(0, 5);
-        x[5] = +252 - x2nd;
+        x[5] = +252 - x2Nd;
         y[5] = -yr + 5 + URandom.Int(0, 5);
-        x[6] = -252 + x1st;
+        x[6] = -252 + x1St;
         y[6] = -yl + 5 + URandom.Int(0, 5);
         x[7] = -504;
         y[7] = -_edl[idx] + 5 + URandom.Int(0, 5);

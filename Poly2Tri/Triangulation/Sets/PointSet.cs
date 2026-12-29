@@ -29,20 +29,16 @@
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-using System;
-using System.Collections.Generic;
-using System.Text;
-
 
 namespace Poly2Tri
 {
-    public class PointSet : Point2DList, ITriangulatable, IEnumerable<TriangulationPoint>, IList<TriangulationPoint>
+    public class PointSet : Point2DList, ITriangulatable, IList<TriangulationPoint>
     {
-        protected Dictionary<uint, TriangulationPoint> mPointMap = new Dictionary<uint, TriangulationPoint>();
+        protected Dictionary<uint, TriangulationPoint> mPointMap = new();
 
         public IList<TriangulationPoint> Points
         {
-            get { return this; }
+            get => this;
             private set { }
         }
 
@@ -57,44 +53,26 @@ namespace Poly2Tri
 
         public double Precision
         {
-            get { return mPrecision; }
-            set { mPrecision = value; }
+            get => mPrecision;
+            set => mPrecision = value;
         }
 
-        public double MinX
-        {
-            get { return mBoundingBox.MinX; }
-        }
+        public double MinX => mBoundingBox.MinX;
 
-        public double MaxX
-        {
-            get { return mBoundingBox.MaxX; }
-        }
+        public double MaxX => mBoundingBox.MaxX;
 
-        public double MinY
-        {
-            get { return mBoundingBox.MinY; }
-        }
+        public double MinY => mBoundingBox.MinY;
 
-        public double MaxY
-        {
-            get { return mBoundingBox.MaxY; }
-        }
+        public double MaxY => mBoundingBox.MaxY;
 
-        public Rect2D Bounds
-        {
-            get { return mBoundingBox; }
-        }
+        public Rect2D Bounds => mBoundingBox;
 
-        public virtual TriangulationMode TriangulationMode
-        {
-            get { return TriangulationMode.Unconstrained; }
-        }
+        public virtual TriangulationMode TriangulationMode => TriangulationMode.Unconstrained;
 
         public new TriangulationPoint this[int index]
         {
-            get { return mPoints[index] as TriangulationPoint; }
-            set { mPoints[index] = value; }
+            get => mPoints[index] as TriangulationPoint;
+            set => mPoints[index] = value;
         }
 
 
@@ -199,14 +177,14 @@ namespace Poly2Tri
 
         public virtual bool AddRange(List<TriangulationPoint> points)
         {
-            bool bOK = true;
+            bool bOk = true;
 
             foreach (TriangulationPoint p in points)
             {
-                bOK = Add(p, -1, false) && bOK;
+                bOk = Add(p, -1, false) && bOk;
             }
 
-            return bOK;
+            return bOk;
         }
 
 

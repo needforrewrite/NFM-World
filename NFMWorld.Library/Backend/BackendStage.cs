@@ -266,7 +266,7 @@ public partial class BackendStage
     }
 
     private QuadTree<CollisionShapeRef> _collisionQuadTree = new(0, 0, 0, 0);
-    private int _quadTreeInsertionIndex = 0;
+    private int _quadTreeInsertionIndex;
 
     private void AddToQuadTree(ICollidable mesh)
     {
@@ -275,7 +275,7 @@ public partial class BackendStage
         fix64 z = 0;
         fix64 xz = 0;
 
-        if (mesh is ITransform transform)
+        if (mesh is { } transform)
         {
             x = transform.Position.X;
             y = transform.Position.Y;
@@ -344,8 +344,8 @@ public partial class BackendStage
         }
     }
 
-    private readonly List<CollisionShapeRef> _tempTrackers = new();
-    private readonly List<CollisionShapeRef> _halfpipeEndTrackers = new();
+    private readonly List<CollisionShapeRef> _tempTrackers = [];
+    private readonly List<CollisionShapeRef> _halfpipeEndTrackers = [];
 
     internal bool IsJoinedHalfpipeEnd(StageObject? owner, in ShapeWall wall)
     {
@@ -426,7 +426,7 @@ public partial class BackendStage
     public static StartTransform ResolveStartTransform(IReadOnlyList<StageStart> starts, int index, int playerCount)
     {
         var layoutCount = ResolveStartLayoutCount(starts, playerCount);
-        double x = 0, z = 0;
+        double x, z;
         var column = index % 3;
 
         if (column == 0)

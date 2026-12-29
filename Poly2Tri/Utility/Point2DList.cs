@@ -61,7 +61,7 @@ using System.Text;
 
 namespace Poly2Tri
 {
-    public class Point2DList : IEnumerable<Point2D>, IList<Point2D> // : List<Point2D>
+    public class Point2DList : IList<Point2D> // : List<Point2D>
     {
         public static readonly int kMaxPolygonVertices = 100000; // adjust to suit...
 
@@ -97,19 +97,16 @@ namespace Poly2Tri
         }
 
 
-        protected List<Point2D> mPoints = new List<Point2D>();
-        protected Rect2D mBoundingBox = new Rect2D();
+        protected List<Point2D> mPoints = [];
+        protected Rect2D mBoundingBox = new();
         protected WindingOrderType mWindingOrder = WindingOrderType.Unknown;
         protected double mEpsilon = MathUtil.EPSILON; // Epsilon is a function of the size of the bounds of the polygon
 
-        public Rect2D BoundingBox
-        {
-            get { return mBoundingBox; }
-        }
+        public Rect2D BoundingBox => mBoundingBox;
 
         public WindingOrderType WindingOrder
         {
-            get { return mWindingOrder; }
+            get => mWindingOrder;
             set
             {
                 if (mWindingOrder == WindingOrderType.Unknown)
@@ -125,26 +122,17 @@ namespace Poly2Tri
             }
         }
 
-        public double Epsilon
-        {
-            get { return mEpsilon; }
-        }
+        public double Epsilon => mEpsilon;
 
         public Point2D this[int index]
         {
-            get { return mPoints[index]; }
-            set { mPoints[index] = value; }
+            get => mPoints[index];
+            set => mPoints[index] = value;
         }
 
-        public int Count
-        {
-            get { return mPoints.Count; }
-        }
+        public int Count => mPoints.Count;
 
-        public virtual bool IsReadOnly
-        {
-            get { return false; }
-        }
+        public virtual bool IsReadOnly => false;
 
 
         public Point2DList()
@@ -189,7 +177,7 @@ namespace Poly2Tri
 
                 if (i < Count - 1)
                 {
-                    builder.Append(" ");
+                    builder.Append(' ');
                 }
             }
 
@@ -276,18 +264,12 @@ namespace Poly2Tri
             bool bReverseReadOrder = (WindingOrder != WindingOrderType.Unknown)
                                      && (windingOrder != WindingOrderType.Unknown)
                                      && (WindingOrder != windingOrder);
-            bool bAddedFirst = true;
             int startCount = mPoints.Count;
             iter.Reset();
 
             while (iter.MoveNext())
             {
-                if (!bAddedFirst)
-                {
-                    bAddedFirst = true;
-                    mPoints.Add(iter.Current);
-                }
-                else if (bReverseReadOrder)
+                if (bReverseReadOrder)
                 {
                     mPoints.Insert(startCount, iter.Current);
                 }
@@ -506,9 +488,9 @@ namespace Poly2Tri
                 Point2D e1 = p2 - p1;
                 Point2D e2 = p3 - p1;
 
-                double D = Point2D.Cross(e1, e2);
+                double d = Point2D.Cross(e1, e2);
 
-                double triangleArea = 0.5f * D;
+                double triangleArea = 0.5f * d;
                 area += triangleArea;
 
                 // Area weighted centroid
@@ -630,7 +612,7 @@ namespace Poly2Tri
 
                 // Cross product should have same sign
                 // for each vertex if poly is convex.
-                bool newIsP = (cross >= 0) ? true : false;
+                bool newIsP = cross >= 0;
 
                 if (i == 0)
                 {

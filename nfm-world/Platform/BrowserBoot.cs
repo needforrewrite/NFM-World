@@ -18,7 +18,7 @@
 // NFMWorld.Browser.csproj. Music is deliberately separate: it is ~90% of the data tree and is
 // fetched per track rather than up front.
 
-#nullable enable
+
 using NFMWorld.PhysicsFS;
 using NFMWorldLibrary;
 

@@ -1,4 +1,3 @@
-using FixedMathSharp;
 using TightPack;
 
 namespace NFMWorldLibrary.Navigation;

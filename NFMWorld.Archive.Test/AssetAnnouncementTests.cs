@@ -177,12 +177,10 @@ public class AssetAnnouncementTests
     public async Task ThumbnailWorker_AnnouncesStagePieceWithStoredThumbnailWhenApproved()
     {
         var handler = new RecordingHandler(HttpStatusCode.NoContent);
-        using var factory = new ArchiveAppFactory
-        {
-            GamePreviewUrl = "https://play.test/preview",
-            DiscordWebhookUrl = "https://discord.test/webhook",
-            DiscordWebhookHandler = handler
-        };
+        using var factory = new ArchiveAppFactory();
+        factory.GamePreviewUrl = "https://play.test/preview";
+        factory.DiscordWebhookUrl = "https://discord.test/webhook";
+        factory.DiscordWebhookHandler = handler;
         using var app = factory.WithWebHostBuilder(builder => builder.UseSetting("Archive:ThumbnailBrowserPath", "unused"));
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
@@ -238,11 +236,9 @@ public class AssetAnnouncementTests
             Assert.Inconclusive("The validator executable was not built beside the tests.");
 
         var handler = new RecordingHandler(HttpStatusCode.NoContent);
-        using var factory = new ArchiveAppFactory
-        {
-            DiscordWebhookUrl = "https://discord.test/webhook",
-            DiscordWebhookHandler = handler
-        };
+        using var factory = new ArchiveAppFactory();
+        factory.DiscordWebhookUrl = "https://discord.test/webhook";
+        factory.DiscordWebhookHandler = handler;
         using var client = factory.CreateClient();
         var registered = await client.PostAsJsonAsync("/auth/register", ArchiveAppFactory.Registration("artist"));
         var token = (await registered.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;

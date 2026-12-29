@@ -71,7 +71,7 @@ public partial class SavedTimeTrial
     [TightPackOrder(8), PluginVisible] public string? RunId;
 
     /// <summary>Stored after the recording itself, so files without it still load.</summary>
-    [TightPackIgnore, PluginVisible] public Util.CarCosmetics? Cosmetics;
+    [TightPackIgnore, PluginVisible] public CarCosmetics? Cosmetics;
 
     public static string GetDirName(string carName, string stageName)
     {
@@ -236,8 +236,8 @@ public partial class SavedTimeTrial
         SavedTimeTrial? replay = null;
         var read = TightPackSerializer.Deserialize(data, ref replay);
         if (replay is not null && read < data.Length)
-            replay.Cosmetics = Util.CarCosmetics.Normalize(
-                TightPackSerializer.Deserialize<Util.CarCosmetics>(data[read..])
+            replay.Cosmetics = CarCosmetics.Normalize(
+                TightPackSerializer.Deserialize<CarCosmetics>(data[read..])
             );
 
         return replay;

@@ -776,14 +776,13 @@ public class TimeTrialEndpointTests
         using var factory = new ArchiveAppFactory();
         using var client = factory.CreateClient();
         int stageId;
-        string oldHash;
 
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
             var stage = await AddUploadAsync(scope.ServiceProvider, AssetType.Stage, "Midnight Run", [1, 1, 1]);
             stageId = stage.Id;
-            oldHash = stage.ContentHash;
+            string oldHash = stage.ContentHash;
             AddKey(db, oldHash, AssetType.Stage, Hash('a'));
             AddKeyedStock(db, AssetType.Car, Hash('c'), Hash('b'), "Stock Car");
             db.TimeTrials.Add(new TimeTrial

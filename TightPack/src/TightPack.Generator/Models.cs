@@ -83,10 +83,10 @@ internal sealed class MemberModel
 internal sealed class CtorModel
 {
     /// <summary>Constructor parameter type names, in declaration order.</summary>
-    public List<string> ParameterTypes = new();
+    public readonly List<string> ParameterTypes = [];
 
     /// <summary>Member index bound to each parameter, or -1.</summary>
-    public List<int> ParameterMembers = new();
+    public readonly List<int> ParameterMembers = [];
 }
 
 internal sealed class TypeModel
@@ -100,7 +100,7 @@ internal sealed class TypeModel
     public string Namespace = "";
 
     /// <summary>Enclosing type declarations, outermost first, each already fully qualified.</summary>
-    public List<string> Containers = new();
+    public List<string> Containers = [];
 
     public GenerateKind Kind;
     public bool IsValueType;
@@ -117,23 +117,23 @@ internal sealed class TypeModel
     /// <summary>True when the type can be written as one raw memory block.</summary>
     public bool Blittable;
 
-    public List<MemberModel> Members = new();
+    public readonly List<MemberModel> Members = [];
     public CtorModel? Ctor;
 
     public int BlittableSize;
 
-    public List<UnionCaseModel> UnionCases = new();
+    public readonly List<UnionCaseModel> UnionCases = [];
 
     /// <summary>
     /// Registrations this type emits for formatters its wrapper members look up at runtime, so those
     /// types need no reflection-built formatter of their own.
     /// </summary>
-    public List<string> DependentFormatters = new();
+    public readonly List<string> DependentFormatters = [];
 
-    public List<string> OnSerializing = new();
-    public List<string> OnSerialized = new();
-    public List<string> OnDeserializing = new();
-    public List<string> OnDeserialized = new();
+    public readonly List<string> OnSerializing = [];
+    public readonly List<string> OnSerialized = [];
+    public readonly List<string> OnDeserializing = [];
+    public readonly List<string> OnDeserialized = [];
 
     public bool HasSerializationCallbacks =>
         OnSerializing.Count != 0

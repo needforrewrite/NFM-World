@@ -7,7 +7,7 @@ public class LoadingWorkTests
     [TestMethod]
     public void SceneUploadContinuationsResumeOnThePumpingThreadAndYieldBetweenFrames()
     {
-        var thread = System.Environment.CurrentManagedThreadId;
+        var thread = Environment.CurrentManagedThreadId;
         var steps = 0;
         var task = UploadAsync();
         Assert.AreEqual(0, steps);
@@ -27,10 +27,10 @@ public class LoadingWorkTests
         async Task UploadAsync()
         {
             await LoadingWork.NextFrame;
-            Assert.AreEqual(thread, System.Environment.CurrentManagedThreadId);
+            Assert.AreEqual(thread, Environment.CurrentManagedThreadId);
             steps++;
             await LoadingWork.NextFrame;
-            Assert.AreEqual(thread, System.Environment.CurrentManagedThreadId);
+            Assert.AreEqual(thread, Environment.CurrentManagedThreadId);
             steps++;
         }
     }

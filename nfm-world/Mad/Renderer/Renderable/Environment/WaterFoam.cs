@@ -335,10 +335,7 @@ internal sealed class WaterFoam : IImmediateRenderElement, IDisposable
             else
                 tangent = nodes[line[i + 1]].Position - nodes[line[i - 1]].Position;
 
-            if (tangent.LengthSquared() < 1e-6f)
-                tangent = Vector2.UnitX;
-            else
-                tangent = Vector2.Normalize(tangent);
+            tangent = tangent.LengthSquared() < 1e-6f ? Vector2.UnitX : Vector2.Normalize(tangent);
 
             var perpendicular = new Vector2(-tangent.Y, tangent.X) * HalfWidth;
             var bottom = plane - Raise;

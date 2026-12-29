@@ -47,7 +47,7 @@ public static class MeshDamage
 
     public static void NewCar(BackendCar car, CarVisual visual)
     {
-        visual.Mesh.Polys = visual.Mesh.OriginalPolys.Select(static poly => poly.SafeClone()).ToArray();
+        visual.Mesh.Polys = [.. visual.Mesh.OriginalPolys.Select(static poly => poly.SafeClone())];
         visual.Bfase = new float[visual.Mesh.Polys.Length];
         visual.GlassDamage.ResetAfterRepair();
         visual.Mesh.RebuildMesh();

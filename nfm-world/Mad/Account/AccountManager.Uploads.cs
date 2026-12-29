@@ -1,4 +1,3 @@
-using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -42,10 +41,8 @@ public sealed partial class AccountManager
             form.Add(new StringContent(AssetKinds.Name((byte)kind)), "type");
             form.Add(new StringContent(isPublic.ToString()), "isPublic");
 
-            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, route))
-            {
-                Content = form
-            };
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, route));
+            request.Content = form;
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", account.Token);
 
             return await _http.SendAsync(request);
@@ -123,10 +120,8 @@ public sealed partial class AccountManager
             form.Add(file, "file", "run.timetrial");
             form.Add(new StringContent(runId), "runId");
 
-            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, "tt/upload"))
-            {
-                Content = form
-            };
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, "tt/upload"));
+            request.Content = form;
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", account.Token);
 
             if (await AddGuardProofAsync(

@@ -8,17 +8,14 @@ namespace TightPack.Formatters;
 /// ordinary TightPack encoding, so a member type keeps its own formatter and this wrapper only
 /// changes how the bytes are carried.
 /// </summary>
-public sealed class BrotliFormatter<T> : TightPackFormatter<T>
+public sealed class BrotliFormatter<T>(CompressionLevel compressionLevel) : TightPackFormatter<T>
 {
     public static readonly BrotliFormatter<T> Default = new();
 
-    private readonly CompressionLevel _compressionLevel;
 
     public BrotliFormatter() : this(CompressionLevel.Fastest)
     {
     }
-
-    public BrotliFormatter(CompressionLevel compressionLevel) => _compressionLevel = compressionLevel;
 
     public override void Serialize<TBufferWriter>(ref TightPackWriter<TBufferWriter> writer, in T? value)
     {
@@ -30,7 +27,7 @@ public sealed class BrotliFormatter<T> : TightPackFormatter<T>
             TightPackFormatterProvider.GetFormatter<T>().Serialize(ref innerWriter, in value);
             innerWriter.Flush();
 
-            byte[] compressed = BrotliFormatter.Compress(inner.WrittenSpan.ToArray(), _compressionLevel);
+            byte[] compressed = BrotliFormatter.Compress(inner.WrittenSpan.ToArray(), compressionLevel);
             writer.WriteInt32(inner.WrittenCount);
             writer.WriteUtf8(compressed);
         }

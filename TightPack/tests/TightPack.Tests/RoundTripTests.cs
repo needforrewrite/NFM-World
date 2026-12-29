@@ -154,7 +154,7 @@ public sealed class RoundTripTests
         Assert.AreEqual(4f, structs[1].Y);
         Assert.AreEqual(9, result.Children![0].Value);
         CollectionAssert.AreEqual(new[] { 7, 8 }, result.Primitives!);
-        CollectionAssert.AreEqual(new string?[] { "a", null, "c" }, result.Strings!);
+        CollectionAssert.AreEqual(new[] { "a", null, "c" }, result.Strings!);
     }
 
     [TestMethod]

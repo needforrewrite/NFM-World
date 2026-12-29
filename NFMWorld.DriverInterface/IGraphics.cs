@@ -112,31 +112,31 @@ public interface IGraphics
         {
             var halfw = Math.Abs(width) * 0.5f;
             var halfh = Math.Abs(height) * 0.5f;
-            var rxBL = Math.Min(radBottomLeft, halfw) * Math.Sign(width);
-            var ryBL = Math.Min(radBottomLeft, halfh) * Math.Sign(height);
-            var rxBR = Math.Min(radBottomRight, halfw) * Math.Sign(width);
-            var ryBR = Math.Min(radBottomRight, halfh) * Math.Sign(height);
-            var rxTR = Math.Min(radTopRight, halfw) * Math.Sign(width);
-            var ryTR = Math.Min(radTopRight, halfh) * Math.Sign(height);
-            var rxTL = Math.Min(radTopLeft, halfw) * Math.Sign(width);
-            var ryTL = Math.Min(radTopLeft, halfh) * Math.Sign(height);
+            var rxBl = Math.Min(radBottomLeft, halfw) * Math.Sign(width);
+            var ryBl = Math.Min(radBottomLeft, halfh) * Math.Sign(height);
+            var rxBr = Math.Min(radBottomRight, halfw) * Math.Sign(width);
+            var ryBr = Math.Min(radBottomRight, halfh) * Math.Sign(height);
+            var rxTr = Math.Min(radTopRight, halfw) * Math.Sign(width);
+            var ryTr = Math.Min(radTopRight, halfh) * Math.Sign(height);
+            var rxTl = Math.Min(radTopLeft, halfw) * Math.Sign(width);
+            var ryTl = Math.Min(radTopLeft, halfh) * Math.Sign(height);
 
-            MoveTo(x, y + ryTL);
-            LineTo(x, y + height - ryBL);
-            BezierTo(x, y + height - ryBL * (1 - NVG_KAPPA90), x + rxBL * (1 - NVG_KAPPA90), y + height, x + rxBL, y + height);
-            LineTo(x + width - rxBR, y + height);
+            MoveTo(x, y + ryTl);
+            LineTo(x, y + height - ryBl);
+            BezierTo(x, y + height - ryBl * (1 - NVG_KAPPA90), x + rxBl * (1 - NVG_KAPPA90), y + height, x + rxBl, y + height);
+            LineTo(x + width - rxBr, y + height);
             BezierTo(
-                x + width - rxBR * (1 - NVG_KAPPA90),
+                x + width - rxBr * (1 - NVG_KAPPA90),
                 y + height,
                 x + width,
-                y + height - ryBR * (1 - NVG_KAPPA90),
+                y + height - ryBr * (1 - NVG_KAPPA90),
                 x + width,
-                y + height - ryBR
+                y + height - ryBr
             );
-            LineTo(x + width, y + ryTR);
-            BezierTo(x + width, y + ryTR * (1 - NVG_KAPPA90), x + width - rxTR * (1 - NVG_KAPPA90), y, x + width - rxTR, y);
-            LineTo(x + rxTL, y);
-            BezierTo(x + rxTL * (1 - NVG_KAPPA90), y, x, y + ryTL * (1 - NVG_KAPPA90), x, y + ryTL);
+            LineTo(x + width, y + ryTr);
+            BezierTo(x + width, y + ryTr * (1 - NVG_KAPPA90), x + width - rxTr * (1 - NVG_KAPPA90), y, x + width - rxTr, y);
+            LineTo(x + rxTl, y);
+            BezierTo(x + rxTl * (1 - NVG_KAPPA90), y, x, y + ryTl * (1 - NVG_KAPPA90), x, y + ryTl);
             ClosePath();
         }
     }
@@ -242,9 +242,9 @@ public interface IGraphics
         ref bool hasCurrentPoint
     )
     {
-        const float NVG_PI = 3.14159265358979323846f;
+        const float nvgPi = 3.14159265358979323846f;
 
-        const float TWO_PI = NVG_PI * 2.0f;
+        const float twoPi = nvgPi * 2.0f;
 
         // Normalize sweep direction/length the way Canvas2D's ellipse() does.
         float da = a1 - a0;
@@ -252,20 +252,20 @@ public interface IGraphics
         if (ccw)
         {
             if (da > 0.0f)
-                da -= TWO_PI;
-            if (da < -TWO_PI)
-                da = -TWO_PI;
+                da -= twoPi;
+            if (da < -twoPi)
+                da = -twoPi;
         }
         else
         {
             if (da < 0.0f)
-                da += TWO_PI;
-            if (da > TWO_PI)
-                da = TWO_PI;
+                da += twoPi;
+            if (da > twoPi)
+                da = twoPi;
         }
 
         // Split into <=90 degree segments for a good bezier approximation.
-        int nsegs = (int)MathF.Ceiling(MathF.Abs(da) / (NVG_PI * 0.5f));
+        int nsegs = (int)MathF.Ceiling(MathF.Abs(da) / (nvgPi * 0.5f));
         if (nsegs < 1)
             nsegs = 1;
         float delta = da / nsegs;
@@ -316,14 +316,14 @@ public interface IGraphics
 
             float kappa = (4.0f / 3.0f) * MathF.Tan(delta / 4.0f);
 
-            float c1x = ux0 + kappa * tx0, c1y = uy0 + kappa * ty0;
-            float c2x = ux1 - kappa * tx1, c2y = uy1 - kappa * ty1;
+            float c1X = ux0 + kappa * tx0, c1Y = uy0 + kappa * ty0;
+            float c2X = ux1 - kappa * tx1, c2Y = uy1 - kappa * ty1;
 
-            NVG_ELLIPSE_XF(c1x, c1y, out var p1x, out var p1y, cx, cy, rx, ry, cosr, sinr);
-            NVG_ELLIPSE_XF(c2x, c2y, out var p2x, out var p2y, cx, cy, rx, ry, cosr, sinr);
-            NVG_ELLIPSE_XF(ux1, uy1, out var p3x, out var p3y, cx, cy, rx, ry, cosr, sinr);
+            NVG_ELLIPSE_XF(c1X, c1Y, out var p1X, out var p1Y, cx, cy, rx, ry, cosr, sinr);
+            NVG_ELLIPSE_XF(c2X, c2Y, out var p2X, out var p2Y, cx, cy, rx, ry, cosr, sinr);
+            NVG_ELLIPSE_XF(ux1, uy1, out var p3X, out var p3Y, cx, cy, rx, ry, cosr, sinr);
 
-            BezierTo(p1x, p1y, p2x, p2y, p3x, p3y);
+            BezierTo(p1X, p1Y, p2X, p2Y, p3X, p3Y);
         }
     }
 
@@ -448,12 +448,12 @@ public interface IGraphics
         br = ClampRadius(br, w, h);
         bl = ClampRadius(bl, w, h);
 
-        void Corner(float cx, float cy, float rx, float ry, float a0, float a1, bool ccw, ref bool hasCurrentPoint)
+        void Corner(float cx, float cy, float rx, float ry, float a0, float a1, bool ccw, ref bool hasCurrentPoint2)
         {
             if (rx <= 0 || ry <= 0)
                 LineTo(cx, cy);
             else
-                Ellipse(cx, cy, rx, ry, 0, a0, a1, ccw, ref hasCurrentPoint);
+                Ellipse(cx, cy, rx, ry, 0, a0, a1, ccw, ref hasCurrentPoint2);
         }
 
         if (!reverse)
@@ -504,10 +504,10 @@ public interface IGraphics
         CornerRadius bl
     )
     {
-        var inner_tl = new CornerRadius(Math.Max(0, tl.Rx - left), Math.Max(0, tl.Ry - top));
-        var inner_tr = new CornerRadius(Math.Max(0, tr.Rx - right), Math.Max(0, tr.Ry - top));
-        var inner_br = new CornerRadius(Math.Max(0, br.Rx - right), Math.Max(0, br.Ry - bottom));
-        var inner_bl = new CornerRadius(Math.Max(0, bl.Rx - left), Math.Max(0, bl.Ry - bottom));
+        var innerTl = new CornerRadius(Math.Max(0, tl.Rx - left), Math.Max(0, tl.Ry - top));
+        var innerTr = new CornerRadius(Math.Max(0, tr.Rx - right), Math.Max(0, tr.Ry - top));
+        var innerBr = new CornerRadius(Math.Max(0, br.Rx - right), Math.Max(0, br.Ry - bottom));
+        var innerBl = new CornerRadius(Math.Max(0, bl.Rx - left), Math.Max(0, bl.Ry - bottom));
 
         BeginPath();
         RoundedRectPath(x, y, width, height, tl, tr, br, bl, false);
@@ -516,10 +516,10 @@ public interface IGraphics
             y + top,
             Math.Max(0, width - left - right),
             Math.Max(0, height - top - bottom),
-            inner_tl,
-            inner_tr,
-            inner_br,
-            inner_bl,
+            innerTl,
+            innerTr,
+            innerBr,
+            innerBl,
             true,
             true
         );
@@ -541,10 +541,10 @@ public interface IGraphics
         CornerRadius bl
     )
     {
-        var inner_tl = new CornerRadius(Math.Max(0, tl.Rx - left), Math.Max(0, tl.Ry - top));
-        var inner_tr = new CornerRadius(Math.Max(0, tr.Rx - right), Math.Max(0, tr.Ry - top));
-        var inner_br = new CornerRadius(Math.Max(0, br.Rx - right), Math.Max(0, br.Ry - bottom));
-        var inner_bl = new CornerRadius(Math.Max(0, bl.Rx - left), Math.Max(0, bl.Ry - bottom));
+        var innerTl = new CornerRadius(Math.Max(0, tl.Rx - left), Math.Max(0, tl.Ry - top));
+        var innerTr = new CornerRadius(Math.Max(0, tr.Rx - right), Math.Max(0, tr.Ry - top));
+        var innerBr = new CornerRadius(Math.Max(0, br.Rx - right), Math.Max(0, br.Ry - bottom));
+        var innerBl = new CornerRadius(Math.Max(0, bl.Rx - left), Math.Max(0, bl.Ry - bottom));
 
         BeginPath();
         RoundedRectPath(
@@ -552,10 +552,10 @@ public interface IGraphics
             y + top,
             Math.Max(0, width - left - right),
             Math.Max(0, height - top - bottom),
-            inner_tl,
-            inner_tr,
-            inner_br,
-            inner_bl,
+            innerTl,
+            innerTr,
+            innerBr,
+            innerBl,
             false // NOT reversed — we want a normal filled shape, not a hole
         );
         Fill();

@@ -128,7 +128,7 @@ internal static class CosmeticInventory
         {
             await account.MarkItemsSeenAsync(ids, CancellationToken.None);
         }
-        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or OperationCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
         {
             Logging.Warning($"Could not mark items as seen: {ex.Message}");
         }

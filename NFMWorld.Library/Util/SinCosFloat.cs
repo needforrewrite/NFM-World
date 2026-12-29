@@ -159,10 +159,7 @@ public readonly record struct SinCosFloat :
         return value.Value + 1f;
     }
 
-    public static SinCosFloat MultiplicativeIdentity
-    {
-        get { return 1f; }
-    }
+    public static SinCosFloat MultiplicativeIdentity => 1f;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static SinCosFloat operator *(SinCosFloat left, SinCosFloat right)
@@ -674,35 +671,17 @@ public readonly record struct SinCosFloat :
         return false;
     }
 
-    public static SinCosFloat One
-    {
-        get { return 1f; }
-    }
+    public static SinCosFloat One => 1f;
 
-    public static int Radix
-    {
-        get { return 2; }
-    }
+    public static int Radix => 2;
 
-    public static SinCosFloat Zero
-    {
-        get { return 0f; }
-    }
+    public static SinCosFloat Zero => 0f;
 
-    public static SinCosFloat E
-    {
-        get { return MathF.E; }
-    }
+    public static SinCosFloat E => MathF.E;
 
-    public static SinCosFloat Pi
-    {
-        get { return MathF.PI; }
-    }
+    public static SinCosFloat Pi => MathF.PI;
 
-    public static SinCosFloat Tau
-    {
-        get { return MathF.Tau; }
-    }
+    public static SinCosFloat Tau => MathF.Tau;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static SinCosFloat Exp(SinCosFloat x)
@@ -728,10 +707,7 @@ public readonly record struct SinCosFloat :
         return left.Value % right.Value;
     }
 
-    public static SinCosFloat NegativeOne
-    {
-        get { return -1f; }
-    }
+    public static SinCosFloat NegativeOne => -1f;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int GetExponentByteCount()
@@ -784,15 +760,9 @@ public readonly record struct SinCosFloat :
 
     internal const byte ExponentBias = 127;
 
-    internal sbyte Exponent
-    {
-        get { return (sbyte)(BiasedExponent - ExponentBias); }
-    }
+    internal sbyte Exponent => (sbyte)(BiasedExponent - ExponentBias);
 
-    internal uint Significand
-    {
-        get { return TrailingSignificand | ((BiasedExponent != 0) ? (1U << BiasedExponentShift) : 0U); }
-    }
+    internal uint Significand => TrailingSignificand | ((BiasedExponent != 0) ? (1U << BiasedExponentShift) : 0U);
 
     internal uint TrailingSignificand
     {
@@ -1106,31 +1076,31 @@ public readonly record struct SinCosFloat :
     public static SinCosFloat Epsilon
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get { return float.Epsilon; }
+        get => float.Epsilon;
     }
 
     public static SinCosFloat NaN
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get { return float.NaN; }
+        get => float.NaN;
     }
 
     public static SinCosFloat NegativeInfinity
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get { return float.NegativeInfinity; }
+        get => float.NegativeInfinity;
     }
 
     public static SinCosFloat NegativeZero
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get { return float.NegativeZero; }
+        get => float.NegativeZero;
     }
 
     public static SinCosFloat PositiveInfinity
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get { return float.PositiveInfinity; }
+        get => float.PositiveInfinity;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

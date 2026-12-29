@@ -15,7 +15,7 @@ public sealed class PrefixSum
 
     public PrefixSum(IEnumerable<int> values)
     {
-        _values = values.ToArray();
+        _values = [.. values];
         _tree = new long[_values.Length + 1];
         Rebuild();
     }
@@ -64,7 +64,7 @@ public sealed class PrefixSum
         var list = new List<int>(_values);
         list.RemoveRange(start, removeCount);
         list.InsertRange(start, newValues);
-        _values = list.ToArray();
+        _values = [.. list];
         Array.Resize(ref _tree, _values.Length + 1);
         Rebuild();
     }

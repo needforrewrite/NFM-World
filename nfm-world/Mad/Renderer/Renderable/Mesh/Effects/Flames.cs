@@ -21,7 +21,7 @@ public class Flames : IDisposable, IImmediateRenderElement
     private readonly IGraphicsDevice _graphicsDevice;
     private int[] _pa, _pb;
 
-    private PositionColorVertex[] _triangles;
+    private readonly PositionColorVertex[] _triangles;
     private readonly Vector3[] _sparkPoints;
 
     private int _vertexCount;

@@ -10,7 +10,7 @@ public partial class NonSynchronizedObservableList<T> : IList<T>, IReadOnlyNonSy
 
     public NonSynchronizedObservableList()
     {
-        list = new List<T>();
+        list = [];
     }
 
     public NonSynchronizedObservableList(int capacity)
@@ -20,7 +20,7 @@ public partial class NonSynchronizedObservableList<T> : IList<T>, IReadOnlyNonSy
 
     public NonSynchronizedObservableList(IEnumerable<T> collection)
     {
-        list = collection.ToList();
+        list = [.. collection];
     }
 
     public T this[int index]
@@ -51,12 +51,10 @@ public partial class NonSynchronizedObservableList<T> : IList<T>, IReadOnlyNonSy
     {
         var index = list.Count;
 
-        using (var xs = new CloneCollection<T>(items))
-        {
-            // to avoid iterate twice, require copy before insert.
-            list.AddRange(xs.Span);
-            CollectionChanged?.Invoke(NotifyCollectionChangedEventArgs<T>.Add(xs.Span, index));
-        }
+        using var xs = new CloneCollection<T>(items);
+        // to avoid iterate twice, require copy before insert.
+        list.AddRange(xs.Span);
+        CollectionChanged?.Invoke(NotifyCollectionChangedEventArgs<T>.Add(xs.Span, index));
     }
 
     public void AddRange(T[] items)
@@ -129,11 +127,9 @@ public partial class NonSynchronizedObservableList<T> : IList<T>, IReadOnlyNonSy
 
     public void InsertRange(int index, IEnumerable<T> items)
     {
-        using (var xs = new CloneCollection<T>(items))
-        {
-            list.InsertRange(index, xs.AsEnumerable());
-            CollectionChanged?.Invoke(NotifyCollectionChangedEventArgs<T>.Add(xs.Span, index));
-        }
+        using var xs = new CloneCollection<T>(items);
+        list.InsertRange(index, xs.AsEnumerable());
+        CollectionChanged?.Invoke(NotifyCollectionChangedEventArgs<T>.Add(xs.Span, index));
     }
 
     public void InsertRange(int index, ReadOnlySpan<T> items)
@@ -172,11 +168,9 @@ public partial class NonSynchronizedObservableList<T> : IList<T>, IReadOnlyNonSy
 
         // require copy before remove
 
-        using (var xs = new CloneCollection<T>(range))
-        {
-            list.RemoveRange(index, count);
-            CollectionChanged?.Invoke(NotifyCollectionChangedEventArgs<T>.Remove(xs.Span, index));
-        }
+        using var xs = new CloneCollection<T>(range);
+        list.RemoveRange(index, count);
+        CollectionChanged?.Invoke(NotifyCollectionChangedEventArgs<T>.Remove(xs.Span, index));
     }
 
     public void Move(int oldIndex, int newIndex)

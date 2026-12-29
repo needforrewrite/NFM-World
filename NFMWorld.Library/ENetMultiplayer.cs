@@ -7,7 +7,7 @@ public class ENetMultiplayer
         Init();
     }
 
-    private static bool _init = false;
+    private static bool _init;
 
     public static void Init()
     {

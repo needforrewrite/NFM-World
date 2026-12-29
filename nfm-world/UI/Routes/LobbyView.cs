@@ -442,13 +442,13 @@ public static class LobbyView
                             text: () => player.Name
                         ),
                         Sx.Show(
-                            () => player.Role >= NFMWorldLibrary.Multiplayer.UserRole.Moderator,
+                            () => player.Role >= UserRole.Moderator,
                             () => Sx.Text(
                                 style: () => Sx.TextStyles(
                                     fontSize: 11,
                                     foregroundColor: player.IsSelf ? SignPalette.Ink : Theme.MenuDim
                                 ),
-                                text: () => player.Role == NFMWorldLibrary.Multiplayer.UserRole.Admin
+                                text: () => player.Role == UserRole.Admin
                                     ? "[ADMIN]"
                                     : "[MOD]"
                             )
@@ -1371,7 +1371,7 @@ public static class LobbyView
                             )
                         )
                     }
-                    : new Node[]
+                    : new[]
                     {
                         StandingLabel(PositionLabel(standing.Position + 1), 16, TextBlue),
                         StandingLabel(

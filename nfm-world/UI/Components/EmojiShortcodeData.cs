@@ -6,7 +6,7 @@ namespace NFMWorld.UI.Components;
 
 internal static class EmojiShortcodeData
 {
-    public static readonly System.Collections.Generic.Dictionary<string, string> Map = new()
+    public static readonly Dictionary<string, string> Map = new()
     {
         ["+1"] = "\U0001F44D",
         ["-1"] = "\U0001F44E",

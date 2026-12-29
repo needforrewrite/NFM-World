@@ -54,7 +54,7 @@ public class FnaShaderIncrementalGenerator : IIncrementalGenerator
                 var pp = new HLSLPreprocessor(
                     predefined: [],
 #pragma warning disable RS1035
-                    includeResolver: path => File.ReadAllText(Path.Combine(shaderDir ?? "", path))
+                    includeResolver: path2 => File.ReadAllText(Path.Combine(shaderDir ?? "", path2))
 #pragma warning restore RS1035
                 );
                 var processedShader = pp.Process(sourceText?.ToString() ?? string.Empty, path);

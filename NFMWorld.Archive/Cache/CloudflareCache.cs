@@ -1,5 +1,4 @@
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace NFMWorld.Archive.Cache;
@@ -66,10 +65,8 @@ public sealed class CloudflareCache(HttpClient http, ArchiveOptions options, ILo
             using var request = new HttpRequestMessage(
                 HttpMethod.Post,
                 $"https://api.cloudflare.com/client/v4/zones/{options.CloudflareZoneId}/purge_cache"
-            )
-            {
-                Content = JsonContent.Create(new { files })
-            };
+            );
+            request.Content = JsonContent.Create(new { files });
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.CloudflareApiToken);
 
             using var response = await http.SendAsync(request, timeout.Token);

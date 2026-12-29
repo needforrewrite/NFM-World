@@ -17,7 +17,7 @@ public class FuzzyTests
     private static FuzzyScore? AggressiveFilter(string p, int pp, string w, int wp, FuzzyScoreOptions o) =>
         Fuzzy.FuzzyScoreGracefulAggressiveAt(p, pp, w, wp, o);
 
-    private static FuzzyScore? AnyFilter(string p, int pp, string w, int wp, FuzzyScoreOptions _) =>
+    private static FuzzyScore AnyFilter(string p, int pp, string w, int wp, FuzzyScoreOptions _) =>
         Fuzzy.AnyScore(p, pp, w, wp);
 
     private static readonly Filter FUZZY = FuzzyFilter;

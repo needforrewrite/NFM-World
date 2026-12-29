@@ -67,8 +67,8 @@ public abstract class BaseClientGamemode : IGamemode
     private readonly RaceAnnouncer Announcer = new();
     private int _raceNoticeTicks;
 
-    private int _lastClientCheckpoint = 0;
-    private int _lastCountdownTime = 0;
+    private int _lastClientCheckpoint;
+    private int _lastCountdownTime;
     private fix64 _lcarx;
     private fix64 _lcarz;
 
@@ -137,7 +137,7 @@ public abstract class BaseClientGamemode : IGamemode
 
     /// <summary>The side the HUD shows a player on, or null. The lobby's teams unless the gamemode has its own.</summary>
     [PluginVisible]
-    public virtual NFMWorldLibrary.Hud.HudTeam? TeamFor(ClientSidePlayer player) => GamemodeTeams.Hud(player.Info.Team);
+    public virtual HudTeam? TeamFor(ClientSidePlayer player) => GamemodeTeams.Hud(player.Info.Team);
 
     // Whether this client simulates the player's car itself, by the same rule
     // as PhysicsController.IsLocallySimulated: own car and owned (including
@@ -266,7 +266,7 @@ public abstract class BaseClientGamemode : IGamemode
     /// nothing; the widget is data (anchor, label, 0..1 accessor) and the host draws it, which
     /// keeps a plugin's custom UI within the sandbox.
     /// </summary>
-    public virtual IReadOnlyList<NFMWorldLibrary.Backend.GamemodeHudWidget>? GetHudWidgets() => null;
+    public virtual IReadOnlyList<GamemodeHudWidget>? GetHudWidgets() => null;
 
     /// <summary>
     /// Whether this gamemode is a scored race that uses the host's standard completion UI

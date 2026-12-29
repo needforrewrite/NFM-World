@@ -6,17 +6,16 @@ namespace NFMWorld.Sentry;
 public class SentryOptions
 {
     private DsnInfo? _dsnInfo;
-    private string? _dsn;
 
     /// <summary>
     /// The Data Source Name (DSN) for the Sentry project.
     /// </summary>
     public string? Dsn
     {
-        get => _dsn;
+        get;
         set
         {
-            _dsn = value;
+            field = value;
             _dsnInfo = value is not null ? DsnInfo.Parse(value) : null;
         }
     }

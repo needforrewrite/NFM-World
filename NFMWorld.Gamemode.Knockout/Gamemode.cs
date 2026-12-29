@@ -1,5 +1,4 @@
 using JetBrains.Annotations;
-using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
@@ -68,7 +67,7 @@ public class KnockoutGamemode(
 
     public override BotObjective BotObjectiveFor(ClientSidePlayer player) => BotObjective.Race;
 
-    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => new[] { Readout("LAST PLACE", LastPlace) };
+    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => [Readout("LAST PLACE", LastPlace)];
 
     private string LastPlace()
     {

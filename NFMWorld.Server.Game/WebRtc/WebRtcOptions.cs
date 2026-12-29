@@ -23,7 +23,7 @@ public sealed class WebRtcOptions
     public bool EnabledRequested { get; set; }
     public string? DisabledReason { get; set; }
     public string? NativePath { get; set; }
-    public string[] IceServers { get; set; } = Array.Empty<string>();
+    public string[] IceServers { get; set; } = [];
     public ushort Port { get; set; } = 7004;
     public int MaxPeers { get; set; } = 64;
     public int MaxPeersPerToken { get; set; } = 1;
@@ -106,7 +106,7 @@ public sealed class WebRtcOptions
     private static string[] ParseIceServers(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
-            return Array.Empty<string>();
+            return [];
         var servers = new List<string>();
         var dropped = 0;
 
@@ -126,6 +126,6 @@ public sealed class WebRtcOptions
                     $"[GameMaster] Ignoring {dropped} GM_WEBRTC_ICE_SERVERS entry(ies) that are not stun:/turn:/turns: URIs."
                 );
 
-        return servers.ToArray();
+        return [.. servers];
     }
 }

@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using NFMWorldLibrary.Util;
 
 namespace NFMWorldLibrary.Rad;
 
@@ -40,7 +39,7 @@ public static class GlassShatter
         var result = new List<Rad3dPoly> { source.SafeClone() };
 
         if (source.Triangles.Length < 3)
-            return result.ToArray();
+            return [.. result];
 
         var rng = new URandom(seed);
 
@@ -73,7 +72,7 @@ public static class GlassShatter
             AddLine(result, source, hub, c);
         }
 
-        return result.ToArray();
+        return [.. result];
     }
 
     private static Rad3dPoly[] BuildEdgeFragments(Rad3dPoly source, int stage, int seed)
@@ -100,10 +99,7 @@ public static class GlassShatter
         var centroid = source.Centroid;
         var normal = source.Normal;
 
-        if (normal.LengthSquared() < 0.000001f)
-            normal = Vector3.UnitY;
-        else
-            normal = Vector3.Normalize(normal);
+        normal = normal.LengthSquared() < 0.000001f ? Vector3.UnitY : Vector3.Normalize(normal);
 
         var rng = new URandom(seed);
         var dropRng = new URandom(seed ^ 0x51ED270B);

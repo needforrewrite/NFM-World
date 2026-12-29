@@ -30,7 +30,7 @@ public sealed record ModerationActionRequest(
         }
     }
 
-    public bool DurationInvalid => DurationSeconds is { } seconds && Duration is null;
+    public bool DurationInvalid => DurationSeconds is { } && Duration is null;
 }
 
 public sealed record ModerationRequest(

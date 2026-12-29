@@ -311,23 +311,14 @@ public static class FocusManager
         IEnumerator<Component> IEnumerable<Component>.GetEnumerator() => GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-        public struct Enumerator : IEnumerator<Component>
+        public struct Enumerator(IReadOnlyList<Node>? children, IEnumerable<Component>? sorted) : IEnumerator<Component>
         {
-            private readonly IReadOnlyList<Node>? _children;
-            private readonly IEnumerable<Component>? _sorted;
-            private IEnumerator<Component>? _inner;
-            private int _index;
+            private readonly IReadOnlyList<Node>? _children = children;
+            private readonly IEnumerable<Component>? _sorted = sorted;
+            private IEnumerator<Component>? _inner = null;
+            private int _index = children?.Count ?? 0;
 
-            public Enumerator(IReadOnlyList<Node>? children, IEnumerable<Component>? sorted)
-            {
-                _children = children;
-                _sorted = sorted;
-                _index = children?.Count ?? 0;
-                _inner = null;
-                Current = null!;
-            }
-
-            public Component Current { get; private set; }
+            public Component Current { get; private set; } = null!;
 
             readonly object IEnumerator.Current => Current;
 

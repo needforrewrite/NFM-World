@@ -1,5 +1,4 @@
 using System.Globalization;
-using FixedMathSharp;
 
 namespace NFMWorld.Ai.Classic;
 

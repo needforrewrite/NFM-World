@@ -58,9 +58,9 @@ public sealed class ParityFormatterTests
             Stack = new Stack<int>(new[] { 1, 2, 3 }),
             Queue = new Queue<int>(new[] { 4, 5, 6 }),
             Linked = new LinkedList<int>(new[] { 7, 8, 9 }),
-            Sorted = new SortedSet<int> { 12, 10, 11 },
-            Owned = new Collection<int> { 13, 14 },
-            Observable = new ObservableCollection<int> { 15, 16 },
+            Sorted = [12, 10, 11],
+            Owned = [13, 14],
+            Observable = [15, 16],
             ConcurrentQueue = new ConcurrentQueue<int>(new[] { 17, 18 }),
             ConcurrentStack = new ConcurrentStack<int>(new[] { 19, 20 }),
             ConcurrentBag = new ConcurrentBag<int>(new[] { 21, 22 }),
@@ -231,10 +231,11 @@ public sealed class ParityFormatterTests
             )!.Length
         );
 
-        Assert.IsNull(TightPackSerializer.Deserialize(
-            TightPackSerializer.Serialize((bool[]?)null, BitPackFormatter.Default),
-            BitPackFormatter.Default
-        )
+        Assert.IsNull(
+            TightPackSerializer.Deserialize(
+                TightPackSerializer.Serialize((bool[]?)null, BitPackFormatter.Default),
+                BitPackFormatter.Default
+            )
         );
     }
 
@@ -296,10 +297,11 @@ public sealed class ParityFormatterTests
             )!.Length
         );
 
-        Assert.IsNull(TightPackSerializer.Deserialize(
-            TightPackSerializer.Serialize((byte[]?)null, formatter),
-            formatter
-        )
+        Assert.IsNull(
+            TightPackSerializer.Deserialize(
+                TightPackSerializer.Serialize((byte[]?)null, formatter),
+                formatter
+            )
         );
     }
 

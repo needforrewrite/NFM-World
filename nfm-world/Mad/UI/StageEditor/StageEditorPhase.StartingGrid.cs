@@ -11,8 +11,8 @@ namespace NFMWorld.UI;
 
 public partial class StageEditorPhase
 {
-    private static readonly string[] StartingGridSizes = Enumerable.Range(1, MatchGameplayInfo.MaxPlayers)
-        .Select(count => count.ToString(CultureInfo.InvariantCulture)).ToArray();
+    private static readonly string[] StartingGridSizes = [.. Enumerable.Range(1, MatchGameplayInfo.MaxPlayers)
+        .Select(count => count.ToString(CultureInfo.InvariantCulture))];
 
     private static readonly (StartAxis Axis, string Label)[] StartingGridColumns =
     [
@@ -232,10 +232,10 @@ public partial class StageEditorPhase
     }
 
     private static StartTransform[] ReadStartingGrid(StageEditorTab tab, int count)
-        => Enumerable.Range(0, count).Select(index => BackendStage.ResolveStartTransform(tab.Starts, index, count)).ToArray();
+        => [.. Enumerable.Range(0, count).Select(index => BackendStage.ResolveStartTransform(tab.Starts, index, count))];
 
     private static float[] ReadStartingGridAxis(StartTransform[] grid, StartAxis axis)
-        => grid.Select(start => StartingGridValue(start, axis)).ToArray();
+        => [.. grid.Select(start => StartingGridValue(start, axis))];
 
     private static float StartingGridValue(StartTransform start, StartAxis axis) => axis switch
     {

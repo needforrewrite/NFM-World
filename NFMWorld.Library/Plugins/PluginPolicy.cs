@@ -5,13 +5,8 @@ using System.Runtime.InteropServices;
 using DouglasDwyer.CasCore;
 using NFMWorld.PluginSystem;
 using NFMWorldLibrary;
-using NFMWorldLibrary.Backend;
-using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.FixedMath;
-using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.DotNet;
-using NFMWorldLibrary.Multiplayer;
-using NFMWorldLibrary.Util;
 using NFMWorld.DriverInterface;
 
 namespace NFMWorldLibrary.Plugins;
@@ -261,11 +256,11 @@ internal static class PluginPolicy
     [
         // A running thread owns its entry point for as long as it runs, and a plugin's never
         // ends. Sleep/Yield/CurrentThread are not in the list: they root nothing.
-        (typeof(System.Threading.Thread), [".ctor", "Start"]),
-        (typeof(System.Threading.Timer), [".ctor", "Change"]),
-        (typeof(System.Threading.PeriodicTimer), [".ctor"]),
+        (typeof(Thread), [".ctor", "Start"]),
+        (typeof(Timer), [".ctor", "Change"]),
+        (typeof(PeriodicTimer), [".ctor"]),
         (typeof(System.Timers.Timer), [".ctor", "Start", "set_Enabled", "add_Elapsed"]),
-        (typeof(System.Threading.ThreadPool), [
+        (typeof(ThreadPool), [
             "QueueUserWorkItem", "UnsafeQueueUserWorkItem",
             "RegisterWaitForSingleObject", "UnsafeRegisterWaitForSingleObject", "BindHandle",
         ]),
@@ -278,7 +273,7 @@ internal static class PluginPolicy
         (typeof(Console), ["add_CancelKeyPress", "remove_CancelKeyPress"]),
         // Flows with the thread once installed, and a plugin's context would be on the host's
         // main thread for the life of the process.
-        (typeof(System.Threading.SynchronizationContext), ["SetSynchronizationContext"]),
+        (typeof(SynchronizationContext), ["SetSynchronizationContext"]),
     ];
 
     /// <summary>

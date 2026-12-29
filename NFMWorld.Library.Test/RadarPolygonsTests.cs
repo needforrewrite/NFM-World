@@ -52,8 +52,8 @@ public class RadarPolygonsTests
 
         public override void FillTriangles(ReadOnlySpan<Vector2> positions, ReadOnlySpan<Color> colors)
         {
-            Positions = positions.ToArray();
-            Colors = colors.ToArray();
+            Positions = [.. positions];
+            Colors = [.. colors];
         }
     }
 }

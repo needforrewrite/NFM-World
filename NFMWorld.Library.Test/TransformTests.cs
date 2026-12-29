@@ -4,7 +4,6 @@ using NFMWorld.Interp;
 using NFMWorldLibrary;
 using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Util;
-using NFMWorldMath;
 
 namespace NFMWorld.Library.Test;
 

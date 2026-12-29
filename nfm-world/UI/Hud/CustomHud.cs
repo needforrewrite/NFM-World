@@ -28,7 +28,7 @@ internal sealed class CustomHud : Component
     {
         _skin = package.Definition;
         _data = data;
-        _elements = _skin.Elements.Select(e => new Element(
+        _elements = [.. _skin.Elements.Select(e => new Element(
                 e,
                 ParseColor(e.Color),
                 ParseColor(e.Background),
@@ -37,7 +37,7 @@ internal sealed class CustomHud : Component
                 HudText.Compile(e.Text),
                 e.Type == "image" ? HudImages.TryLoad($"{package.Directory}/{e.Source}") : null
             )
-        ).ToArray();
+        )];
     }
 
     protected override void RenderContent(Vector2 position, Vector2 size)

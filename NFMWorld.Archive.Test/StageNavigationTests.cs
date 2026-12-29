@@ -14,7 +14,8 @@ public class StageNavigationTests
     {
         if (ArchiveAppFactory.ValidatorPath is null)
             Assert.Inconclusive("The validator is not built.");
-        using var app = new ArchiveAppFactory { BakeNavigation = true };
+        using var app = new ArchiveAppFactory();
+        app.BakeNavigation = true;
         using var http = app.CreateClient();
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();

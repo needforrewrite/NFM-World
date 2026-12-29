@@ -1,4 +1,3 @@
-using Maxine.Extensions.Mathematics;
 using NFMWorld.Reactor.CodeEditing;
 
 namespace NFMWorld.Library.Test.CodeEditing;

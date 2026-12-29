@@ -96,7 +96,7 @@ internal sealed unsafe class D3D11Swapchain : ISwapchain
     private int _requestedMultiSampleCount;
 
     /// <summary>The texture the current render target view covers: the multisampled one, or the back buffer.</summary>
-    internal ID3D11Texture2D* ColorTarget => _multisampledTexture is null ? _backBuffer : _multisampledTexture;
+    internal ID3D11Texture2D* ColorTarget => _multisampledTexture ?? _backBuffer;
 
     /// <summary>
     /// The swapchain's own back buffer, which is what a present hands to the compositor.
@@ -109,7 +109,7 @@ internal sealed unsafe class D3D11Swapchain : ISwapchain
     /// </summary>
     internal ID3D11Texture2D* BackBuffer => _backBuffer;
 
-    internal ID3D11RenderTargetView* ColorView => _multisampledView is null ? _backBufferView : _multisampledView;
+    internal ID3D11RenderTargetView* ColorView => _multisampledView ?? _backBufferView;
 
     internal ID3D11DepthStencilView* DepthView => _depthView;
 

@@ -32,7 +32,7 @@ public class LobbyStateBroadcaster(
         var accountId = players.Get(playerId)?.AccountId ?? 0;
         var playerList = new List<ServerSidePlayerInfo>();
 
-        foreach (var (id, client) in players.All)
+        foreach (var (_, client) in players.All)
         {
             // A connection that has not authenticated yet is not a player: listing it showed
             // the registry's placeholder name until the handshake finished.

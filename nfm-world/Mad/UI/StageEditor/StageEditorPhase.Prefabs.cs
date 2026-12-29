@@ -152,10 +152,9 @@ public partial class StageEditorPhase
 
         try
         {
-            return _prefabNames = VFS.EnumerateFiles(PrefabDirectory, "*.txt", SearchOption.TopDirectoryOnly)
+            return _prefabNames = [.. VFS.EnumerateFiles(PrefabDirectory, "*.txt")
                 .Select(file => Path.GetFileNameWithoutExtension(file))
-                .Order(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
+                .Order(StringComparer.OrdinalIgnoreCase)];
         }
         catch (DirectoryNotFoundException)
         {

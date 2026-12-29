@@ -374,7 +374,7 @@ internal static class EditExecutor
     {
         var result = new EditOperation
         {
-            SelectionsAfter = selectionsBefore.ToList(),
+            SelectionsAfter = [.. selectionsBefore],
             Kind = kind,
             PushStackElementBefore = pushStackElementBefore,
             PushStackElementAfter = pushStackElementAfter,
@@ -492,7 +492,7 @@ internal static class EditExecutor
                 selectionsAfter.RemoveAt(loser);
         }
 
-        result.Edits = ops.Where(op => !op.IsNoop).Select(op => (op.Range, op.Text)).ToList();
+        result.Edits = [.. ops.Where(op => !op.IsNoop).Select(op => (op.Range, op.Text))];
         result.SelectionsAfter = selectionsAfter;
         result.AutoClosed = autoClosed;
 
@@ -545,7 +545,7 @@ internal sealed class ReplaceCommand(TextRange range, string text) : IEditComman
     public TextRange Range { get; } = range;
     public string Text { get; } = text;
 
-    public static IEditCommand? Boxed(TextRange range, string text) => new ReplaceCommand(range, text);
+    public static IEditCommand Boxed(TextRange range, string text) => new ReplaceCommand(range, text);
 
     public void EditOperations(ICursorModel model, EditBuilder builder) => builder.AddEdit(Range, Text);
 
@@ -608,7 +608,7 @@ internal sealed class ReplaceCommandThatPreservesSelection(
     public void EditOperations(ICursorModel model, EditBuilder builder)
     {
         builder.AddEditWith(Range, Text, ForceMoveMarkers);
-        _tracked = builder.TrackSelection(Selection, null);
+        _tracked = builder.TrackSelection(Selection);
     }
 
     public Selection ComputeCursorState(CursorStateHelper helper) =>

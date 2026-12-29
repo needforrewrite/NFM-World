@@ -86,7 +86,7 @@ internal sealed unsafe class D3D11Buffer : IBuffer
         if (_mirror is not null)
             initialData[..Math.Min(initialData.Length, desc.SizeInBytes)].CopyTo(_mirror);
 
-        var d3dDesc = new D3D11_BUFFER_DESC
+        var d3DDesc = new D3D11_BUFFER_DESC
         {
             ByteWidth = (uint)desc.SizeInBytes,
             Usage = desc.Usage.ToUsage(),
@@ -113,7 +113,7 @@ internal sealed unsafe class D3D11Buffer : IBuffer
 
             ID3D11Buffer* buffer = null;
             D3D11Interop.Check(
-                device.Device->CreateBuffer(&d3dDesc, hasInitial ? &initial : null, &buffer),
+                device.Device->CreateBuffer(&d3DDesc, hasInitial ? &initial : null, &buffer),
                 $"CreateBuffer ({desc.Kind}, {desc.Usage}, {desc.SizeInBytes} byte(s))"
             );
             Handle = buffer;
@@ -364,7 +364,7 @@ internal sealed unsafe class D3D11Texture : ITexture
         if (x != 0 || width != Width)
         {
             throw new NotSupportedException(
-                $"UpdateSubresource cannot express a source row pitch, so a sub-rectangle is only "
+                "UpdateSubresource cannot express a source row pitch, so a sub-rectangle is only "
                 + $"uploadable when it spans the texture's full width: got x={x}, width={width} of {Width}. "
                 + "Update the whole row range instead."
             );
@@ -402,7 +402,7 @@ internal sealed unsafe class D3D11Sampler : ISampler
     {
         Desc = desc;
 
-        var d3dDesc = new D3D11_SAMPLER_DESC
+        var d3DDesc = new D3D11_SAMPLER_DESC
         {
             Filter = desc.Filter.ToFilter(),
             AddressU = desc.AddressU.ToAddressMode(),
@@ -423,11 +423,11 @@ internal sealed unsafe class D3D11Sampler : ISampler
             // exist reads as black - the same trap the GL backend's TextureMaxLevel guards against.
             MaxLOD = 0f,
         };
-        d3dDesc.BorderColor.e0 = 0f;
+        d3DDesc.BorderColor.e0 = 0f;
 
         ID3D11SamplerState* sampler = null;
         D3D11Interop.Check(
-            device.Device->CreateSamplerState(&d3dDesc, &sampler),
+            device.Device->CreateSamplerState(&d3DDesc, &sampler),
             $"CreateSamplerState ({desc.Filter}, U {desc.AddressU}, V {desc.AddressV})"
         );
         Handle = sampler;

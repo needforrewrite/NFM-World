@@ -159,11 +159,11 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
     /// </summary>
     public void SetPipeline(IPipelineState pipeline)
     {
-        var d3dPipeline = (D3D11PipelineState)pipeline;
+        var d3DPipeline = (D3D11PipelineState)pipeline;
 
-        if (!ReferenceEquals(_pipeline, d3dPipeline))
+        if (!ReferenceEquals(_pipeline, d3DPipeline))
         {
-            var size = d3dPipeline.UniformBlockSize;
+            var size = d3DPipeline.UniformBlockSize;
 
             if (_uniforms.Length != size)
             {
@@ -182,12 +182,12 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
             }
         }
 
-        if (ReferenceEquals(_pipeline, d3dPipeline) && !_pipelineStateLostToClear)
+        if (ReferenceEquals(_pipeline, d3DPipeline) && !_pipelineStateLostToClear)
             return;
 
-        _pipeline = d3dPipeline;
+        _pipeline = d3DPipeline;
         _pipelineStateLostToClear = false;
-        d3dPipeline.Apply(_device);
+        d3DPipeline.Apply(_device);
     }
 
     /// <summary>
@@ -353,10 +353,10 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
     ///
     /// Used for explicit target changes and when a new command buffer restores the back buffer.
     /// </summary>
-    private void ApplyTargetAndViewport(D3D11RenderTarget? d3dTarget)
+    private void ApplyTargetAndViewport(D3D11RenderTarget? d3DTarget)
     {
-        var colorView = d3dTarget is null ? _swapchain.ColorView : d3dTarget.ColorView;
-        var depthView = d3dTarget is null ? _swapchain.DepthView : d3dTarget.DepthView;
+        var colorView = d3DTarget is null ? _swapchain.ColorView : d3DTarget.ColorView;
+        var depthView = d3DTarget is null ? _swapchain.DepthView : d3DTarget.DepthView;
 
         if (colorView is null)
         {
@@ -371,9 +371,9 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
         views[0] = colorView;
         _device.Context->OMSetRenderTargets(1, views, depthView);
 
-        _target = d3dTarget;
-        _targetWidth = d3dTarget?.ColorTexture.Width ?? _swapchain.Width;
-        _targetHeight = d3dTarget?.ColorTexture.Height ?? _swapchain.Height;
+        _target = d3DTarget;
+        _targetWidth = d3DTarget?.ColorTexture.Width ?? _swapchain.Width;
+        _targetHeight = d3DTarget?.ColorTexture.Height ?? _swapchain.Height;
 
         // D3D11 rejects both calls with no target bound, so whatever was last set has to be re-applied
         // here. NanoVG depends on this: it binds a target, sets a uniform and draws, without ever
@@ -526,8 +526,7 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
             return;
         }
 
-        if (_depthClearState is null)
-            _depthClearState = CreateDepthClearState();
+        _depthClearState ??= CreateDepthClearState();
 
         context->OMSetDepthStencilState(_depthClearState, (uint)stencil);
         context->ClearDepthStencilView(depthView, flags, depth, (byte)stencil);

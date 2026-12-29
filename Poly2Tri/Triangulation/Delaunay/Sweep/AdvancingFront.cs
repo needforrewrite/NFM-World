@@ -36,7 +36,6 @@
 ///   Comments comments and more comments!
 
 using System.Text;
-using System;
 
 namespace Poly2Tri
 {

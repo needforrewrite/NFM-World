@@ -508,7 +508,7 @@ internal static class Emitter
             w.Open($"case {unionCase.Tag}:");
             w.Line($"{unionCase.TypeName} __case = default;");
             w.Line("reader.ReadPackable(ref __case);");
-            w.Line($"value = __case;");
+            w.Line("value = __case;");
             w.Line("return;");
             w.Close();
         }

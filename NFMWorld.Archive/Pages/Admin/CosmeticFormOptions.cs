@@ -27,10 +27,10 @@ public sealed record CosmeticFormOptions(
     {
         var values = new List<FormOption>();
 
-        AddNames<FinishPattern>(values, CosmeticKind.Pattern, FinishPattern.None);
-        AddNames<PaintCoat>(values, CosmeticKind.Coat, PaintCoat.Standard, PaintCoat.Shiny);
-        AddNames<TrailStyle>(values, CosmeticKind.Trail, TrailStyle.None, TrailStyle.Ribbon);
-        AddNames<WastedStyle>(values, CosmeticKind.Wasted, WastedStyle.Fire);
+        AddNames(values, CosmeticKind.Pattern, FinishPattern.None);
+        AddNames(values, CosmeticKind.Coat, PaintCoat.Standard, PaintCoat.Shiny);
+        AddNames(values, CosmeticKind.Trail, TrailStyle.None, TrailStyle.Ribbon);
+        AddNames(values, CosmeticKind.Wasted, WastedStyle.Fire);
 
         var wheels = await db.Assets.AsNoTracking()
             .Where(a => a.Type == AssetType.Wheel && a.IsValidated && !a.IsTakedown)

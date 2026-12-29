@@ -232,9 +232,8 @@ public class IndentedStringBuilder(byte indentSize = 4, int indent = 0)
         using (var reader = new StringReader(value))
         {
             var first = true;
-            string? line;
 
-            while ((line = reader.ReadLine()) != null)
+            while (reader.ReadLine() is { } line)
             {
                 if (first)
                 {
@@ -386,7 +385,7 @@ public class IndentedStringBuilder(byte indentSize = 4, int indent = 0)
     /// <summary>Provides a handler used by the language compiler to append interpolated strings into <see cref="StringBuilder"/> instances.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     [InterpolatedStringHandler]
-    public struct AppendInterpolatedStringHandler
+    public readonly struct AppendInterpolatedStringHandler
     {
         // Implementation note:
         // As this type is only intended to be targeted by the compiler, public APIs eschew argument validation logic
@@ -492,7 +491,7 @@ public class IndentedStringBuilder(byte indentSize = 4, int indent = 0)
                 return;
             }
 
-            if (value is IFormattable)
+            if (value is IFormattable formattable1)
             {
                 // Check first for IFormattable, even though we'll prefer to use ISpanFormattable, as the latter
                 // requires the former.  For value types, it won't matter as the type checks devolve into
@@ -516,7 +515,7 @@ public class IndentedStringBuilder(byte indentSize = 4, int indent = 0)
                 else
                 {
                     _stringBuilder.Append(
-                        ((IFormattable)value).ToString(format: null, _provider)
+                        formattable1.ToString(format: null, _provider)
                     ); // constrained call avoiding boxing for value types
                 }
             }
@@ -545,7 +544,7 @@ public class IndentedStringBuilder(byte indentSize = 4, int indent = 0)
                 return;
             }
 
-            if (value is IFormattable)
+            if (value is IFormattable formattable1)
             {
                 // Check first for IFormattable, even though we'll prefer to use ISpanFormattable, as the latter
                 // requires the former.  For value types, it won't matter as the type checks devolve into
@@ -569,7 +568,7 @@ public class IndentedStringBuilder(byte indentSize = 4, int indent = 0)
                 else
                 {
                     _stringBuilder.Append(
-                        ((IFormattable)value).ToString(format, _provider)
+                        formattable1.ToString(format, _provider)
                     ); // constrained call avoiding boxing for value types
                 }
             }
@@ -814,14 +813,14 @@ public class IndentedStringBuilder(byte indentSize = 4, int indent = 0)
     /// </summary>
     /// <returns>An indenter.</returns>
     public virtual Indenter Indent()
-        => new Indenter(this);
+        => new(this);
 
     /// <summary>
     ///     Temporarily disables all indentation. Restores the original indentation when the returned object is disposed.
     /// </summary>
     /// <returns>An object that restores the original indentation when disposed.</returns>
     public virtual IndentSuspender SuspendIndent()
-        => new IndentSuspender(this);
+        => new(this);
 
     /// <summary>
     ///     Clones this <see cref="IndentedStringBuilder" />, copying the built string and current indent level.

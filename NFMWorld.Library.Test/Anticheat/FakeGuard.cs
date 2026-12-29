@@ -24,7 +24,7 @@ public sealed class FakeGuard(string buildId = "v0.0.0-1", byte seed = 1, byte r
     public byte[] Prove(string purpose, ReadOnlySpan<byte> message)
         => HMACSHA256.HashData(
             HKDF.DeriveKey(HashAlgorithmName.SHA256, _buildKey, 32, info: "nfmw/proof/v1"u8.ToArray()),
-            (byte[])[.. Encoding.UTF8.GetBytes(purpose), 0, .. message]
+            [.. Encoding.UTF8.GetBytes(purpose), 0, .. message]
         );
 
     public bool Verify(string id, string purpose, ReadOnlySpan<byte> message, ReadOnlySpan<byte> proof)

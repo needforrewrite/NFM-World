@@ -1,5 +1,3 @@
-using System.Text;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NFMWorld.PhysicsFS;
 
 namespace NFMWorld.Library.Test;
@@ -45,7 +43,7 @@ public class VirtualFSAsyncTests
 
         try
         {
-            await vfs.WriteAllBytesAtomicAsync("data/note.txt", Encoding.UTF8.GetBytes("one\ntwo\nthree"));
+            await vfs.WriteAllBytesAtomicAsync("data/note.txt", "one\ntwo\nthree"u8.ToArray());
 
             Assert.AreEqual("one\ntwo\nthree", await vfs.ReadAllTextAsync("data/note.txt"));
 

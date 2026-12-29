@@ -88,7 +88,7 @@ public static class DevConsoleCommands
                             new ClientGamemodeParameters { Players = inRacePhase.Players }
                         )
                     );
-                    inRace.Exited += (sender, args) => { GameSparker.PopGroup(PhaseManager.Groups.Event); };
+                    inRace.Exited += (sender, args2) => { GameSparker.PopGroup(PhaseManager.Groups.Event); };
                     GameSparker.SetPhase(inRace);
                 }
             }
@@ -316,7 +316,7 @@ public static class DevConsoleCommands
         if (args.Length < 1)
         {
             Logging.Info(
-                $"Connect to a lobby. Usage: connect <host> [port] [ws|wss] "
+                "Connect to a lobby. Usage: connect <host> [port] [ws|wss] "
                 + $"(default {LobbyEndpoint.Host}:{LobbyEndpoint.Port}; remote hosts use wss)"
             );
 
@@ -680,7 +680,7 @@ public static class DevConsoleCommands
                 inRacePhase.Players,
                 LocalRaceHost.CreateDeferred(stageName, factory, new ClientGamemodeParameters { Players = inRacePhase.Players })
             );
-            inRace.Exited += (sender, args) => { GameSparker.PopGroup(PhaseManager.Groups.Event); };
+            inRace.Exited += (sender, args2) => { GameSparker.PopGroup(PhaseManager.Groups.Event); };
             GameSparker.SetPhase(inRace);
         }
     }
@@ -695,7 +695,7 @@ public static class DevConsoleCommands
         }
 
         var carId = string.Join(" ", args);
-        var (id, car) = BackendGameSparker.GetCar(carId);
+        var (_, car) = BackendGameSparker.GetCar(carId);
 
         if (car == null)
         {
@@ -737,7 +737,7 @@ public static class DevConsoleCommands
                     }
                 )
             );
-            inRace.Exited += (sender, args) => { GameSparker.PopGroup(PhaseManager.Groups.Event); };
+            inRace.Exited += (sender, args2) => { GameSparker.PopGroup(PhaseManager.Groups.Event); };
             GameSparker.SetPhase(inRace);
         }
 
@@ -838,14 +838,7 @@ public static class DevConsoleCommands
                     {
                         Logging.Info($"User clicked: {result}");
 
-                        if (result == MessageWindow.MessageResult.Yes)
-                        {
-                            Logging.Info("User confirmed!");
-                        }
-                        else
-                        {
-                            Logging.Info("User declined.");
-                        }
+                        Logging.Info(result == MessageWindow.MessageResult.Yes ? "User confirmed!" : "User declined.");
                     }
                 );
 

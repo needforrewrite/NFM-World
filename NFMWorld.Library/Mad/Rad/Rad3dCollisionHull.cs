@@ -52,7 +52,6 @@ public readonly partial record struct Rad3dCollisionHull(
         return Equals(other.Value);
     }
 
-    // ReSharper disable once ConditionalTernaryEqualBranch
     public Rad3dCollisionHull(ReadOnlySpan<f64Vector3> hullVerts) : this(
         Parse(hullVerts) is var v ? v.Vertices : v.Vertices,
         v.Indices

@@ -33,25 +33,23 @@ public sealed class FileStorage(string root, bool encryptAssets = false)
 
         try
         {
-            await using (var file = File.Create(temp))
+            await using var file = File.Create(temp);
+            using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = new byte[81920];
+            size = 0;
+            int read;
+
+            while ((read = await source.ReadAsync(buffer, ct)) > 0)
             {
-                using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                var buffer = new byte[81920];
-                size = 0;
-                int read;
+                size += read;
 
-                while ((read = await source.ReadAsync(buffer, ct)) > 0)
-                {
-                    size += read;
-
-                    if (size > maxBytes)
-                        throw new InvalidDataException($"Upload exceeds {maxBytes} bytes");
-                    hasher.AppendData(buffer, 0, read);
-                    await file.WriteAsync(buffer.AsMemory(0, read), ct);
-                }
-
-                hash = Convert.ToHexStringLower(hasher.GetHashAndReset());
+                if (size > maxBytes)
+                    throw new InvalidDataException($"Upload exceeds {maxBytes} bytes");
+                hasher.AppendData(buffer, 0, read);
+                await file.WriteAsync(buffer.AsMemory(0, read), ct);
             }
+
+            hash = Convert.ToHexStringLower(hasher.GetHashAndReset());
         }
         catch
         {

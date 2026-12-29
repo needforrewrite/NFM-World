@@ -209,20 +209,19 @@ public abstract class BaseMultiplayerClientTransport(TransportSecurity? security
         }
     }
 
-    private ConcurrentQueue<IPacketServerToClient> _receivedPacketQueue = new();
+    private readonly ConcurrentQueue<IPacketServerToClient> _receivedPacketQueue = new();
 
-    private ClientState _state = ClientState.Connecting;
 
     public ClientState State
     {
-        get => _state;
+        get;
         protected set
         {
             // The version goes first on every fresh connection. A peer that does not know it
             // would read every later packet with the wrong layout, so nothing else is sent
             // until it has been answered.
-            var isNewConnection = value == ClientState.Connected && _state != ClientState.Connected;
-            _state = value;
+            var isNewConnection = value == ClientState.Connected && field != ClientState.Connected;
+            field = value;
 
             // A dropped connection will never answer a signaling offer still in flight;
             // fail those waiters now instead of leaving them to run out their timeout.
@@ -235,7 +234,7 @@ public abstract class BaseMultiplayerClientTransport(TransportSecurity? security
             if (isNewConnection)
                 BeginHandshake();
         }
-    }
+    } = ClientState.Connecting;
 
     /// <summary>True once the server confirmed it reads this build's wire version.</summary>
     public bool HandshakeAccepted { get; private set; }
@@ -661,12 +660,7 @@ public abstract class BaseMultiplayerClientTransport(TransportSecurity? security
     private void HandleWebRtcAnswer(S2C_WebRtcAnswer answer)
     {
         if (answer.Sdp is { } answerSdp && Encoding.UTF8.GetByteCount(answerSdp) > MaxWebRtcSdpBytes)
-            answer = new S2C_WebRtcAnswer
-            {
-                RequestId = answer.RequestId,
-                Sdp = null,
-                Error = "The signaling answer exceeded the maximum SDP size."
-            };
+            answer = answer with { Sdp = null, Error = "The signaling answer exceeded the maximum SDP size." };
 
         if (_pendingWebRtcOffers.TryRemove(answer.RequestId, out var completion))
             completion.TrySetResult(answer);

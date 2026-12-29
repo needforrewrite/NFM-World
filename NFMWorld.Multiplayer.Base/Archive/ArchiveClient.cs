@@ -128,10 +128,8 @@ public sealed class ArchiveClient
         const string path = "assets/race-lease";
         var body = JsonSerializer.SerializeToUtf8Bytes(new { matchKey, hashes, release }, JsonSerializerOptions.Web);
         var auth = HmacAuth.SignWithNonce("POST", "/" + path, body, _keyId, _secret, Guid.NewGuid().ToString("N"));
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, path))
-        {
-            Content = new ByteArrayContent(body)
-        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, path));
+        request.Content = new ByteArrayContent(body);
         request.Headers.Authorization = AuthenticationHeaderValue.Parse(auth);
 
         try
@@ -231,10 +229,8 @@ public sealed class ArchiveClient
         var nonce = Guid.NewGuid().ToString("N");
         var authHeader = HmacAuth.SignWithNonce("POST", "/results/match", body, _keyId, _secret, nonce);
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, "results/match"))
-        {
-            Content = new ByteArrayContent(body)
-        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, "results/match"));
+        request.Content = new ByteArrayContent(body);
         request.Headers.Authorization = AuthenticationHeaderValue.Parse(authHeader);
 
         try
@@ -263,10 +259,8 @@ public sealed class ArchiveClient
         var nonce = Guid.NewGuid().ToString("N");
         var authHeader = HmacAuth.SignWithNonce("POST", "/moderation/events", body, _keyId, _secret, nonce);
 
-        using var http = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, "moderation/events"))
-        {
-            Content = new ByteArrayContent(body)
-        };
+        using var http = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, "moderation/events"));
+        http.Content = new ByteArrayContent(body);
         http.Headers.Authorization = AuthenticationHeaderValue.Parse(authHeader);
 
         try

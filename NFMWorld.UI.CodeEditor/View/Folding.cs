@@ -253,11 +253,11 @@ public sealed class FoldState
     private IEnumerable<FoldRange> ChainFrom(int end, int row)
     {
         int? index = end > 0 ? end - 1 : null;
-        while (index is int i && _ranges[i].EndRow < row)
+        while (index is { } i && _ranges[i].EndRow < row)
             index = _ranges[i].Parent;
         var current = index;
 
-        while (current is int ix)
+        while (current is { } ix)
         {
             yield return _ranges[ix];
             current = _ranges[ix].Parent;

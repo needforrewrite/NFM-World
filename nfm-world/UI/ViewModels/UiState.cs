@@ -244,14 +244,14 @@ public static class UiState
         /// archive search; the view only renders it, so LOCAL and ONLINE are the same list.
         /// </summary>
         public StageSelectState CreateStages { get; } = new();
-        public Signal<string> SelectedGamemode { get; } = new(NFMWorldLibrary.Multiplayer.DefaultGamemodes.PvP);
+        public Signal<string> SelectedGamemode { get; } = new(DefaultGamemodes.PvP);
         public Signal<int> MaxPlayers { get; } = new(4);
 
         /// <summary>
         /// The selected gamemode's config schema, read by the phase. The view renders these
         /// records rather than reading the plugin itself, which loads an assembly.
         /// </summary>
-        public Signal<IReadOnlyList<NFMWorldLibrary.Plugins.GamemodeConfigField>> GamemodeFields { get; } =
+        public Signal<IReadOnlyList<GamemodeConfigField>> GamemodeFields { get; } =
             new([]);
 
         /// <summary>Bots reserving slots within the lobby's total capacity.</summary>
@@ -299,7 +299,7 @@ public static class UiState
             NowUnixMs.Value = 0;
             CreateStages.Reset();
             BotCount.Value = 0;
-            SelectedGamemode.Value = NFMWorldLibrary.Multiplayer.DefaultGamemodes.PvP;
+            SelectedGamemode.Value = DefaultGamemodes.PvP;
             GamemodeFields.Value = [];
             GamemodeConfig.Value = new Dictionary<string, string>();
             SavedRulePresets.Value = [];
@@ -314,7 +314,7 @@ public static class UiState
         Color Color,
         bool IsSelf,
         IReadOnlyList<Color>? CarColors = null,
-        NFMWorldLibrary.Multiplayer.UserRole Role = NFMWorldLibrary.Multiplayer.UserRole.User,
+        UserRole Role = UserRole.User,
         int AccountId = 0);
 
     public sealed record LobbySession(
@@ -527,16 +527,11 @@ public static class UiState
     /// One editable colour slot. The values are signals rather than fields so a slider
     /// updates without remounting the slot's row.
     /// </summary>
-    public sealed class GarageColorSlot : HsbColorState
+    public sealed class GarageColorSlot(int slot, Color3 color, string? name = null)
+        : HsbColorState(color, CarPaint.MinimumChannel)
     {
-        public int Slot { get; }
-        public string Name { get; }
-
-        public GarageColorSlot(int slot, Color3 color, string? name = null) : base(color, CarPaint.MinimumChannel)
-        {
-            Slot = slot;
-            Name = name ?? CarPaint.SlotName(slot);
-        }
+        public int Slot { get; } = slot;
+        public string Name { get; } = name ?? CarPaint.SlotName(slot);
     }
 }
 

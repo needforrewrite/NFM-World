@@ -343,7 +343,7 @@ public class DeathmatchGamemode : PluginGamemode
 
         HudState.RespawnSeconds = -1;
 
-        if (ClientPlayer is { Car: { Wasted: true } } respawning)
+        if (ClientPlayer is { Car.Wasted: true } respawning)
         {
             var remaining = _respawnTicksRequired - _respawnTicks[respawning.Index];
             if (remaining > 0)

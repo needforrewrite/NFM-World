@@ -95,14 +95,13 @@ public sealed class StageNavigationBaker(
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
-            stages = (await db.Assets.AsNoTracking()
+            stages = [.. (await db.Assets.AsNoTracking()
                 .Where(asset => asset.Type == AssetType.Stage && asset.IsValidated && !asset.IsTakedown)
                 .OrderByDescending(asset => asset.DownloadCount)
                 .Select(asset => new { asset.ContentHash, asset.StoragePath })
                 .ToListAsync(ct))
                 .DistinctBy(stage => stage.ContentHash)
-                .Select(stage => (stage.ContentHash, stage.StoragePath))
-                .ToArray();
+                .Select(stage => (stage.ContentHash, stage.StoragePath))];
         }
 
         var hashes = stages.Select(stage => stage.Hash).ToHashSet();

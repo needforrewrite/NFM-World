@@ -29,11 +29,10 @@ internal static class NativeGuardLibrary
         var os = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux";
         var rid = $"{os}-{RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant()}";
 
-        foreach (var path in (ReadOnlySpan<string>)
-                 [
-                     Path.Combine(AppContext.BaseDirectory, "libs", "anticheat", rid, file),
-                     Path.Combine(AppContext.BaseDirectory, file)
-                 ])
+        foreach (var path in [
+            Path.Combine(AppContext.BaseDirectory, "libs", "anticheat", rid, file),
+            Path.Combine(AppContext.BaseDirectory, file)
+        ])
             if (NativeLibrary.TryLoad(path, out var handle))
                 return handle;
 

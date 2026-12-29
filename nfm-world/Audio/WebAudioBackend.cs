@@ -455,8 +455,7 @@ public sealed class WebAudioSoundClip : ISoundClip
             ApplySpatial();
             if (_paused)
                 WebAudioBackend.SetSourcePaused(source, true);
-            if (!Active.Contains(this))
-                Active.Add(this);
+            Active.Add(this);
         }
     }
 }

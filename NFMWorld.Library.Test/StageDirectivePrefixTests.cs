@@ -17,7 +17,7 @@ public class StageDirectivePrefixTests
         var dir = Path.Combine(root, "data", "stages");
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, name + ".txt"), body);
-        NFMWorldLibrary.TheVFS.VFS.MountDirectory(root);
+        TheVFS.VFS.MountDirectory(root);
 
         return new StageLoader(name);
     }

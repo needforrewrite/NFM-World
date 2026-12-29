@@ -51,7 +51,7 @@ public partial class Image : Component
     protected override void RenderContent(Vector2 position, Vector2 size)
     {
         var image = ImageData is IAnimatedImage animated
-            ? animated.FrameAt(System.Environment.TickCount64)
+            ? animated.FrameAt(Environment.TickCount64)
             : ImageData;
 
         if (image != null)

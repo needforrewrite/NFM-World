@@ -31,8 +31,8 @@ internal static class EditorFilePicker
                 {
                     var query = search.Value.Trim();
 
-                    return files().Where(file => file.Contains(query, StringComparison.OrdinalIgnoreCase))
-                        .Order(StringComparer.OrdinalIgnoreCase).ToArray();
+                    return [.. files().Where(file => file.Contains(query, StringComparison.OrdinalIgnoreCase))
+                        .Order(StringComparer.OrdinalIgnoreCase)];
                 }
             );
             var groups = Sx.Computed(() => matches.Value.ToLookup(group, StringComparer.OrdinalIgnoreCase));

@@ -205,7 +205,8 @@ public class WebPageTests
     [TestMethod]
     public async Task DownloadPage_LinksStableDevAndWebBuilds()
     {
-        using var factory = new ArchiveAppFactory { GamePreviewUrl = "https://play.example/preview" };
+        using var factory = new ArchiveAppFactory();
+        factory.GamePreviewUrl = "https://play.example/preview";
         using var client = Browser(factory);
 
         var page = await client.GetAsync("/download");
@@ -531,9 +532,9 @@ public class WebPageTests
     }
 
     [TestMethod]
-    [DataRow(NFMWorldLibrary.Multiplayer.UserRole.Moderator)]
-    [DataRow(NFMWorldLibrary.Multiplayer.UserRole.Admin)]
-    public async Task PublishedCarStats_RequireStaffAndPublishAValidatedVersion(NFMWorldLibrary.Multiplayer.UserRole role)
+    [DataRow(UserRole.Moderator)]
+    [DataRow(UserRole.Admin)]
+    public async Task PublishedCarStats_RequireStaffAndPublishAValidatedVersion(UserRole role)
     {
         if (ArchiveAppFactory.ValidatorPath is null)
             Assert.Inconclusive("The validator executable was not built beside the tests.");
@@ -598,7 +599,7 @@ public class WebPageTests
             var bytes = await owner.GetByteArrayAsync($"/assets/{asset.ContentHash}");
             var model = (RadpackRad3d)RadpackSerializer.Deserialize(bytes);
             Assert.AreEqual(4200000, model.Rad.Stats.Powerloss);
-            var original = NFMWorldLibrary.Rad.RadParser.ParseRad(await File.ReadAllTextAsync(source), "original");
+            var original = RadParser.ParseRad(await File.ReadAllTextAsync(source), "original");
             Assert.AreEqual(original.Stats with { Powerloss = 4200000 }, model.Rad.Stats);
             Assert.AreEqual(original.Polys.Length, model.Rad.Polys.Length);
         }
@@ -921,8 +922,8 @@ public class WebPageTests
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
-            db.Users.Single(user => user.UsernameNormalized == "adminuser").Role = NFMWorldLibrary.Multiplayer.UserRole.Admin;
-            db.Users.Single(user => user.UsernameNormalized == "moduser").Role = NFMWorldLibrary.Multiplayer.UserRole.Moderator;
+            db.Users.Single(user => user.UsernameNormalized == "adminuser").Role = UserRole.Admin;
+            db.Users.Single(user => user.UsernameNormalized == "moduser").Role = UserRole.Moderator;
             await db.SaveChangesAsync();
         }
 
@@ -994,7 +995,7 @@ public class WebPageTests
             asset.ReviewStatus = AssetReviewStatus.Pending;
             asset.StoragePath = stored.RelativePath;
             asset.ContentHash = hash = stored.Hash;
-            db.Users.Single(user => user.UsernameNormalized == "reviewer").Role = NFMWorldLibrary.Multiplayer.UserRole.Moderator;
+            db.Users.Single(user => user.UsernameNormalized == "reviewer").Role = UserRole.Moderator;
             await db.SaveChangesAsync();
         }
 
@@ -1068,7 +1069,7 @@ public class WebPageTests
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
-            db.Users.Single(u => u.UsernameNormalized == "reviewer").Role = NFMWorldLibrary.Multiplayer.UserRole.Moderator;
+            db.Users.Single(u => u.UsernameNormalized == "reviewer").Role = UserRole.Moderator;
             var match = db.Assets.Single(a => a.Id == matchingId);
             var otherOwner = db.Assets.Single(a => a.Id == otherOwnerId);
             match.ReviewStatus = otherOwner.ReviewStatus = AssetReviewStatus.Verified;
@@ -1156,7 +1157,7 @@ public class WebPageTests
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
-            db.Users.Single(u => u.UsernameNormalized == "reviewer").Role = NFMWorldLibrary.Multiplayer.UserRole.Moderator;
+            db.Users.Single(u => u.UsernameNormalized == "reviewer").Role = UserRole.Moderator;
             await db.SaveChangesAsync();
         }
 
@@ -1217,7 +1218,7 @@ public class WebPageTests
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
-            db.Users.Single(u => u.UsernameNormalized == "reviewer").Role = NFMWorldLibrary.Multiplayer.UserRole.Moderator;
+            db.Users.Single(u => u.UsernameNormalized == "reviewer").Role = UserRole.Moderator;
             db.Assets.Single(a => a.Id == rejectedId).ReviewStatus = AssetReviewStatus.Rejected;
             db.Assets.Single(a => a.Id == takenDownId).IsTakedown = true;
             var both = db.Assets.Single(a => a.Id == bothId);
@@ -1280,8 +1281,8 @@ public class WebPageTests
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
-            db.Users.Single(u => u.UsernameNormalized == "adminuser").Role = NFMWorldLibrary.Multiplayer.UserRole.Admin;
-            db.Users.Single(u => u.UsernameNormalized == "moduser").Role = NFMWorldLibrary.Multiplayer.UserRole.Moderator;
+            db.Users.Single(u => u.UsernameNormalized == "adminuser").Role = UserRole.Admin;
+            db.Users.Single(u => u.UsernameNormalized == "moduser").Role = UserRole.Moderator;
             id = db.Users.Single(u => u.UsernameNormalized == "artist").Id;
             await db.SaveChangesAsync();
         }
@@ -1378,7 +1379,8 @@ public class WebPageTests
     [TestMethod]
     public async Task StageThumbnail_OwnerAndAdminCanPublishAndResetAnAuthorizedCapture()
     {
-        using var factory = new ArchiveAppFactory { GamePreviewUrl = "https://game.example" };
+        using var factory = new ArchiveAppFactory();
+        factory.GamePreviewUrl = "https://game.example";
         using var owner = Browser(factory);
         using var moderator = Browser(factory);
         using var admin = Browser(factory);
@@ -1391,8 +1393,8 @@ public class WebPageTests
 
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
-        db.Users.Single(user => user.UsernameNormalized == "adminuser").Role = NFMWorldLibrary.Multiplayer.UserRole.Admin;
-        db.Users.Single(user => user.UsernameNormalized == "moduser").Role = NFMWorldLibrary.Multiplayer.UserRole.Moderator;
+        db.Users.Single(user => user.UsernameNormalized == "adminuser").Role = UserRole.Admin;
+        db.Users.Single(user => user.UsernameNormalized == "moduser").Role = UserRole.Moderator;
         db.Assets.Single(asset => asset.Id == carId).Type = AssetType.Car;
         await db.SaveChangesAsync();
 
@@ -1484,7 +1486,7 @@ public class WebPageTests
         {
             var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
             db.Users.Single(user => user.UsernameNormalized == "ttreviewer").Role =
-                NFMWorldLibrary.Multiplayer.UserRole.Moderator;
+                UserRole.Moderator;
             await db.SaveChangesAsync();
         }
 
@@ -1522,7 +1524,7 @@ public class WebPageTests
         {
             var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
             db.Users.Single(user => user.UsernameNormalized == "ttmod").Role =
-                NFMWorldLibrary.Multiplayer.UserRole.Moderator;
+                UserRole.Moderator;
             await db.SaveChangesAsync();
         }
 
@@ -1543,7 +1545,7 @@ public class WebPageTests
         {
             var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
             db.Users.Single(user => user.UsernameNormalized == "ttadmin").Role =
-                NFMWorldLibrary.Multiplayer.UserRole.Admin;
+                UserRole.Admin;
             await db.SaveChangesAsync();
         }
 
@@ -1560,11 +1562,9 @@ public class WebPageTests
         );
         Assert.AreEqual(HttpStatusCode.Redirect, clear.StatusCode);
 
-        using (var scope = factory.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
-            Assert.AreEqual(0, db.TimeTrials.Count());
-        }
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        Assert.AreEqual(0, db.TimeTrials.Count());
     }
 
     private static async Task<(int Id, string Path)> SeedTimeTrialAsync(

@@ -467,10 +467,9 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport, string ho
 
                 case S2C_LobbyState lobbyState:
                     _player.Id = lobbyState.ClientId;
-                    _players = lobbyState.Players.ToList();
-                    _activeSessions = lobbyState.ActiveSessions
-                        .Where(session => MultiplayerContentPolicy.IsAcceptedGamemode(session.Gamemode))
-                        .ToList();
+                    _players = [.. lobbyState.Players];
+                    _activeSessions = [.. lobbyState.ActiveSessions
+                        .Where(session => MultiplayerContentPolicy.IsAcceptedGamemode(session.Gamemode))];
                     _ = WheelPrefetch.PrepareAsync(_players.Select(p => p.Cosmetics).ToArray());
                     if (_carsActive && lobbyState.ArchiveReplacements is { Count: > 0 } replacements)
                         ApplyArchiveReplacements(replacements);
@@ -1195,7 +1194,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport, string ho
 
     private void OnOpenSession(uint id)
     {
-        if (!Lobby.Sessions.Value.Any(session => session.Id == id))
+        if (Lobby.Sessions.Value.All(session => session.Id != id))
             return;
 
         OpenSession(id);

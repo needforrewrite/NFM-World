@@ -7,24 +7,24 @@ namespace NFMWorld.Sfx;
 
 public class MadSfx : IDisposable
 {
-    private int bfcrash = 0;
-    private int bfskid = 0;
-    private bool skidup = false;
-    private int skflg = 0;
-    private int dskflg = 0;
-    private int crshturn = 0;
-    private bool crashup = false;
-    private int bfscrape = 0;
-    private int sturn0 = 0;
-    private int sturn1 = 0;
+    private int bfcrash;
+    private int bfskid;
+    private readonly bool skidup = false;
+    private int skflg;
+    private int dskflg;
+    private int crshturn;
+    private readonly bool crashup = false;
+    private int bfscrape;
+    private int sturn0;
+    private int sturn1;
     private int pwait = 7;
-    private int stopcnt = 0;
-    private bool grrd = false;
-    private bool aird = false;
-    private bool pwastd = false;
+    private int stopcnt;
+    private bool grrd;
+    private bool aird;
+    private bool pwastd;
     private CarDestructionStage _destructionStage;
-    private int lcn = 0;
-    private bool[] pengs = new bool[7];
+    private int lcn;
+    private readonly bool[] pengs = new bool[7];
     private int _engineSignature;
     private static readonly int DriftConfirmationTicks = Math.Max(1, (int)MathF.Ceiling(Physics.TargetTps * 0.1f));
     private int _driftTicks;
@@ -34,16 +34,16 @@ public class MadSfx : IDisposable
     private int _roofScrapeTicks;
     private ISoundClip? _roofScrapeOverlap;
 
-    private CarPhysics _carPhysics;
+    private readonly CarPhysics _carPhysics;
     private readonly BackendCar _car;
     private readonly Dictionary<(ISoundClip Sample, CrashSoundContact? Contact), ISoundClip> _sounds = [];
     private readonly CrashSoundQueue<MadSfx> _crashSounds;
     private readonly List<(ISoundClip Sample, CrashSoundContact? Contact)> _finishedSounds = [];
 
-    public bool Mute = false;
+    public bool Mute;
 
     /// <summary>Silences the engine only: an undead car still burns and crashes.</summary>
-    public bool MuteEngine = false;
+    public bool MuteEngine;
     public bool PlayPowerUp { get; set; }
 
     public MadSfx(BackendCar car, CrashSoundQueue<MadSfx> crashSounds)

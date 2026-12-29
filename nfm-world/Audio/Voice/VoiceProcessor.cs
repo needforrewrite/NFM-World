@@ -6,12 +6,11 @@ using Rnnoise;
 namespace NFMWorld.Audio.Voice;
 
 /// <summary>Capture thread: gain, RNNoise, activation gate, Opus encode. Never touches a transport.</summary>
-public sealed class VoiceProcessor : IDisposable
+public sealed class VoiceProcessor(IVoiceCapture capture) : IDisposable
 {
     public const int FrameSamples = 960;
     public const int SampleRate = 48000;
 
-    private readonly IVoiceCapture _capture;
     private readonly VoiceGate _gate = new();
     private readonly ConcurrentQueue<(ushort Sequence, byte[] Opus)> _outgoing = new();
     private readonly float[] _floatFrame = new float[FrameSamples];
@@ -29,11 +28,6 @@ public sealed class VoiceProcessor : IDisposable
     private volatile bool _pushToTalkHeld;
     private volatile bool _forceOpen;
     private volatile bool _serverMuted;
-
-    public VoiceProcessor(IVoiceCapture capture)
-    {
-        _capture = capture;
-    }
 
     public bool PushToTalkHeld
     {
@@ -70,7 +64,7 @@ public sealed class VoiceProcessor : IDisposable
             return;
         _started = true;
         _encoder = CreateEncoder();
-        CaptureStarted = _capture.Start(SettingsMenu.VoiceDevice);
+        CaptureStarted = capture.Start(SettingsMenu.VoiceDevice);
         if (!CaptureStarted)
             NFMWorldLibrary.Logging.Warning("[Voice] Microphone capture did not start; voice transmit disabled");
         _running = true;
@@ -86,7 +80,7 @@ public sealed class VoiceProcessor : IDisposable
     {
         if (UseThread || !_running)
             return;
-        while (_capture.TryReadFrame(_inlineFrame))
+        while (capture.TryReadFrame(_inlineFrame))
             ProcessFrame(_inlineFrame);
     }
 
@@ -97,7 +91,7 @@ public sealed class VoiceProcessor : IDisposable
         return _outgoing.TryDequeue(out frame);
     }
 
-    public string[] CaptureDevices() => _capture.Devices();
+    public string[] CaptureDevices() => capture.Devices();
 
     public void Dispose()
     {
@@ -109,8 +103,8 @@ public sealed class VoiceProcessor : IDisposable
         _denoiser = null;
         _encoder?.Dispose();
         _encoder = null;
-        _capture.Stop();
-        if (_capture is IDisposable disposable)
+        capture.Stop();
+        if (capture is IDisposable disposable)
             disposable.Dispose();
     }
 
@@ -120,7 +114,7 @@ public sealed class VoiceProcessor : IDisposable
 
         while (_running)
         {
-            if (!_capture.TryReadFrame(frame))
+            if (!capture.TryReadFrame(frame))
             {
                 Thread.Sleep(5);
 

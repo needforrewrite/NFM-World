@@ -106,7 +106,7 @@ public sealed class LocalRaceHost : IRaceHost
         }
 
         var host = new LocalRaceHost(stageName, parameters, ids[clientPlayerIndex], stageData);
-        host._serverPlayerIds = ids.Select(player => player.Id).ToArray();
+        host._serverPlayerIds = [.. ids.Select(player => player.Id)];
 
         host._pendingFactory = factory;
         host._pendingParameters = new ServerGamemodeParameters { Players = ids };

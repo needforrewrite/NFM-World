@@ -19,7 +19,8 @@ public class StageSoundtrackTests
     [DataRow(false)]
     public async Task StagePropertiesFollowTheSoundtrackAndPrecedeVotingWithOrWithoutTheViewer(bool hasViewer)
     {
-        using var factory = new ArchiveAppFactory { GamePreviewUrl = hasViewer ? "https://game.example" : "" };
+        using var factory = new ArchiveAppFactory();
+        factory.GamePreviewUrl = hasViewer ? "https://game.example" : "";
         using var client = factory.CreateClient();
         const string track = "test/tone.wav";
         var asset = await StoreAsync(

@@ -177,7 +177,7 @@ public partial class StageEditorPhase
 
         if (state is StartingGridSnapshot grid)
         {
-            ActiveTab.Starts = grid.Starts.ToList();
+            ActiveTab.Starts = [.. grid.Starts];
             if (ActiveTab.SelectedStartSlot.Value >= GetStartingGridSize(ActiveTab))
                 ActiveTab.SelectedStartSlot.Value = -1;
             ActiveTab.StartingGridRevision.Value++;
@@ -233,7 +233,7 @@ public partial class StageEditorPhase
         {
             Id = group.Id,
             Name = group.Name,
-            PieceIds = group.PieceIds.ToList(),
+            PieceIds = [.. group.PieceIds],
             IsExpanded = ActiveTab.HierarchyGroups.GetValueOrDefault(group.Id)?.IsExpanded ?? group.IsExpanded
         }).ToArray();
         ActiveTab.HierarchyGroups.Clear();
@@ -248,16 +248,15 @@ public partial class StageEditorPhase
             ActiveTab.StageWalls = rebuiltWalls;
         }
 
-        ActiveTab.DeathZones = snapshot.DeathZones
-            .Select(zone => new EditorDeathZone(zone.Zone) { Id = zone.Id })
-            .ToList();
+        ActiveTab.DeathZones = [.. snapshot.DeathZones
+            .Select(zone => new EditorDeathZone(zone.Zone) { Id = zone.Id })];
 
         var activeCamp = ActiveTab.ActiveCampSpot is { } camp ? ActiveTab.CampSpots.IndexOf(camp) : -1;
 
         if (ActiveTab.DeathZones.All(zone => zone.Id != ActiveTab.ActiveDeathZoneId))
             ActiveTab.ActiveDeathZoneId = -1;
 
-        ActiveTab.CampSpots = snapshot.CampSpots.Select(spot => new EditorCampSpot(spot)).ToList();
+        ActiveTab.CampSpots = [.. snapshot.CampSpots.Select(spot => new EditorCampSpot(spot))];
         SyncTriggers();
 
         ActiveTab.ActivePieceId = -1;

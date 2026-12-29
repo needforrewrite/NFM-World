@@ -18,7 +18,7 @@ public static partial class World
     // OpenNFMM's fogd (density(n) encodes it as 2n + 1); default 7 matches opennfmm's Medium.fogd.
     [PluginVisible] public static float FogDensity = 7;
 
-    [PluginVisible] public static Vector3 LightDirection = new Vector3(0, 1, 0);
+    [PluginVisible] public static Vector3 LightDirection = new(0, 1, 0);
     [PluginVisible] public static int FadeFrom;
     [PluginVisible] public static float BlackPoint = 0.37f;
     [PluginVisible] public static float WhitePoint = 0.63f;
@@ -58,7 +58,7 @@ public static partial class World
     // clouds (with sky applied)
     [PluginVisible] public static Color3 CloudColor;
 
-    private static int _tick = 0;
+    private static int _tick;
 
     public static bool ChargedPolyBlink;
     public static float ChargeAmount;
@@ -157,7 +157,7 @@ public static partial class World
             clouds[0], clouds[1], clouds[2], clouds[3], clouds.Count > 4 ? clouds[4] : DefaultCloudHeight
         };
         if (!values.SequenceEqual(Clouds))
-            Clouds = values.ToArray();
+            Clouds = [.. values];
 
         UpdateCloudColor();
     }

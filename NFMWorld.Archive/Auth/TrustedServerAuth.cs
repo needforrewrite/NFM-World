@@ -1,4 +1,3 @@
-using System.Buffers;
 using NFMWorldLibrary.Multiplayer;
 
 namespace NFMWorld.Archive.Auth;

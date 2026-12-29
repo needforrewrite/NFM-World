@@ -186,7 +186,7 @@ internal static class EmojiImages
         Loaded?.Invoke();
     }
 
-    private static IImage? DecodeStatic(byte[] bytes)
+    private static IImage DecodeStatic(byte[] bytes)
     {
         using var stream = new MemoryStream(bytes, writable: false);
         var result = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
@@ -195,7 +195,7 @@ internal static class EmojiImages
         return CreateTextureImage(result.Data, result.Width, result.Height);
     }
 
-    private static IImage? DecodeGif(byte[] bytes)
+    private static IImage DecodeGif(byte[] bytes)
     {
         if (!GifDecoder.TryDecode(bytes, out var width, out var height, out var frames) || frames.Count == 0)
             return DecodeStatic(bytes);
@@ -336,7 +336,7 @@ internal static class EmojiText
 
     private static Node EmojiNode(EmojiSegment segment, Func<TextStyles> style)
         => Sx.View(
-            children: (Func<object?>)(() =>
+            children: (() =>
             {
                 var entry = segment.IsSmilie ? EmojiImages.GetSmilie(segment.Text) : EmojiImages.Get(segment.Text);
                 var state = entry.State.Value;

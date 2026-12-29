@@ -469,8 +469,8 @@ public sealed class EditorTheme
     {
         public string? Name;
         public string? Kind;
-        public Dictionary<string, string> Colors = new(StringComparer.Ordinal);
-        public List<TokenColor> TokenColors = [];
+        public readonly Dictionary<string, string> Colors = new(StringComparer.Ordinal);
+        public readonly List<TokenColor> TokenColors = [];
     }
 
     private sealed record TokenColor(string? ScopeOne, List<string>? ScopeMany, string? Foreground, string? FontStyle);

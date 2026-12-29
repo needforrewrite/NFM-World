@@ -13,7 +13,6 @@ public class ENetMultiplayerClientTransport : BaseMultiplayerClientTransport
 
     private readonly Host _client;
     private readonly Address _address;
-    private readonly Thread _receiveThread;
     private Peer _peer;
 
     private volatile bool _isRunning = true;
@@ -34,8 +33,8 @@ public class ENetMultiplayerClientTransport : BaseMultiplayerClientTransport
 
         _peer = _client.Connect(_address);
 
-        _receiveThread = new Thread(ReceiveLoop) { IsBackground = true };
-        _receiveThread.Start();
+        Thread receiveThread = new Thread(ReceiveLoop) { IsBackground = true };
+        receiveThread.Start();
     }
 
     /// <summary>

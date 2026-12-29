@@ -461,7 +461,7 @@ public class LobbyPacketTests
         {
             MatchKey = Guid.NewGuid().ToString(),
             Results = new RaceResults { GamemodeId = DefaultGamemodes.PvP, RaceDuration = TimeSpan.Zero, Standings = [] },
-            FinalState = new RaceLiveState { Standings = sent.Standings.ToArray() }
+            FinalState = new RaceLiveState { Standings = [.. sent.Standings] }
         };
         var receivedReport = TightPack.TightPackSerializer.Deserialize<RaceServer2Lobby_RaceResults>(
             TightPack.TightPackSerializer.Serialize(report)

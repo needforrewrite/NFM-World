@@ -54,7 +54,7 @@ public abstract class Camera
         protected set
         {
             field = value;
-            Frustum = new BoundingFrustum(value);
+            Frustum = new BoundingFrustum(in value);
         }
     }
 
