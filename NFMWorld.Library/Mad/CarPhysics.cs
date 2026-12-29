@@ -689,6 +689,9 @@ public partial class CarPhysics
         Mtouch = previous.Mtouch;
         Wtouch = previous.Wtouch;
         Gtouch = previous.Gtouch;
+        LatestStunt = previous.LatestStunt;
+        if (!previous.Wasted)
+            TakeOverFlight(previous);
 
         if (repaired)
             return;
@@ -701,6 +704,38 @@ public partial class CarPhysics
         DamagePoints = Wasted || previous.Stat.Maxmag <= 0
             ? Wasted ? Stat.Maxmag : 0
             : (int)((double)previous.DamagePoints / previous.Stat.Maxmag * Stat.Maxmag);
+    }
+
+    /// <summary>
+    /// A stunt only starts when the handbrake is pressed in the air, so a car swapped in the middle of one
+    /// would have no air control until it lands.
+    /// </summary>
+    private void TakeOverFlight(CarPhysics previous)
+    {
+        StuntState = previous.StuntState;
+        Pushed = previous.Pushed;
+        PressUp = previous.PressUp;
+        PressDown = previous.PressDown;
+        PressLeft = previous.PressLeft;
+        PressRight = previous.PressRight;
+        UpComponent = previous.UpComponent;
+        DownComponent = previous.DownComponent;
+        LeftComponent = previous.LeftComponent;
+        RightComponent = previous.RightComponent;
+        TotalStuntXy = previous.TotalStuntXy;
+        TotalStuntZy = previous.TotalStuntZy;
+        TotalStuntXz = previous.TotalStuntXz;
+        _tabletopXyOrigin = previous._tabletopXyOrigin;
+        _tabletopZyOrigin = previous._tabletopZyOrigin;
+        ForwardTabletop = previous.ForwardTabletop;
+        BackwardsTabletop = previous.BackwardsTabletop;
+        RightTabletop = previous.RightTabletop;
+        TabletopCounter = previous.TabletopCounter;
+        CapsizedCounter = previous.CapsizedCounter;
+        BadLanding = previous.BadLanding;
+        Surfing = previous.Surfing;
+        _surfCount = previous._surfCount;
+        _lxz = previous._lxz;
     }
 
     public EffectiveStats Effective => _effective;

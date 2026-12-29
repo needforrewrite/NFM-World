@@ -129,10 +129,17 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
     }
 
     [PluginVisible]
-    public void PrepareAirchecks()
+    public void PrepareAirchecks() => PrepareAirchecks(allShippedCars: false);
+
+    /// <param name="allShippedCars">Bots may be given other cars during the race.</param>
+    internal void PrepareAirchecks(bool allShippedCars)
     {
-        if (players.Any(p => p.Bot is not null && p.Car is not null))
-            AircheckBank.Prepare(stage, players.Where(p => p.Bot is not null).Select(p => p.Car).OfType<BackendCar>());
+        if (!players.Any(p => p.Bot is not null && p.Car is not null))
+            return;
+
+        AircheckBank.Prepare(stage, players.Where(p => p.Bot is not null).Select(p => p.Car).OfType<BackendCar>());
+        if (allShippedCars)
+            AircheckBank.LoadBaked(stage);
     }
 
     [PluginVisible]

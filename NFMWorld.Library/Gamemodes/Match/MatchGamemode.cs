@@ -133,7 +133,7 @@ public abstract class MatchGamemode : PluginGamemode
         }
 
         if (Racing)
-            _physics.PrepareAirchecks();
+            _physics.PrepareAirchecks(allShippedCars: true);
         HudState.StateText = null;
         HudState.ResultTitle = null;
         HudState.StateTextEndsAt = null;
@@ -245,7 +245,6 @@ public abstract class MatchGamemode : PluginGamemode
         car.TakeOver(old, racer.Repaired);
         car.Undead = IsUndead(slot);
         ApplyHalt(car, slot);
-        _stunts[slot] = 0;
 
         if (racer.Repaired)
         {

@@ -112,6 +112,27 @@ internal sealed partial class AircheckBank
         }
     }
 
+    /// <summary>Loads the results a stage was packaged with for every shipped car, without simulating any.</summary>
+    internal static void LoadBaked(BackendStage stage)
+    {
+        var nav = stage.Navigation;
+
+        if (nav.BakedAirchecks is not { Count: > 0 } banks
+            || !BackendGameSparker.cars.TryGetValue(Collection.NFMM, out var models)
+            || Lanes(stage) is not { Count: > 0 } lanes)
+            return;
+        var stageKey = GameplayIdentity.Stage(stage.StageLoader);
+
+        foreach (var model in models)
+        {
+            if (model is null || !BackendCar.IsDrivable(model))
+                continue;
+            var key = Identity(stageKey, nav.AirModelKey(model));
+            if (banks.Find(bank => bank?.Key == key) is { Results: not null } known)
+                known.Fill(stage, new BackendCar(model, 99, 0, 0, false), lanes, simulate: false);
+        }
+    }
+
     private static AircheckBank? Read(VirtualFS storage, string path, string key)
     {
         try
@@ -128,7 +149,12 @@ internal sealed partial class AircheckBank
         }
     }
 
-    private bool Fill(BackendStage stage, BackendCar car, List<NavigationDriver.LaunchCandidate> lanes)
+    private bool Fill(
+        BackendStage stage,
+        BackendCar car,
+        List<NavigationDriver.LaunchCandidate> lanes,
+        bool simulate = true
+    )
     {
         var changed = false;
 
@@ -151,6 +177,9 @@ internal sealed partial class AircheckBank
 
                     continue;
                 }
+
+                if (!simulate)
+                    continue;
 
                 var session = new NavigationProbe.VJumpSession(stage, car, lane.Lip, lane, power);
                 session.Advance(int.MaxValue);

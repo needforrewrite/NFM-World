@@ -8,6 +8,7 @@ using NFMWorldLibrary.Gamemodes.RaceHost;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Plugins;
 using NFMWorldLibrary.Util;
+using f64Vector3 = FixedMathSharp.Vector3d;
 
 namespace NFMWorld.Library.Test;
 
@@ -348,5 +349,50 @@ public class MatchGamemodeRunTests
         Assert.AreEqual(before.Position.Y + before.GroundAt, after.Position.Y + after.GroundAt, "on the same ground");
         Assert.AreEqual((double)before.CarPhysics.ForwardSpeed, (double)after.CarPhysics.ForwardSpeed, 1);
         Assert.AreEqual(0.5, (double)after.CarPhysics.DamagePoints / after.Stats.Maxmag, 0.01);
+    }
+
+    [TestMethod]
+    public void SwappingCars_InTheAir_KeepsTheStuntAndItsControl()
+    {
+        using var race = new Race(DefaultGamemodes.Knockout, "nfm1/1_introductory", 2);
+        var before = race.Car(0);
+        before.Position = new f64Vector3(before.Position.X, before.Position.Y - 4000, before.Position.Z);
+
+        void Fly(BackendCar car, bool handbrake, int ticks)
+        {
+            for (var tick = 0; tick < ticks; tick++)
+            {
+                FrameTrace.ClearMessages();
+                car.Control.Handb = handbrake;
+                car.Control.Up = true;
+                car.Drive(race.CurrentStage);
+            }
+        }
+
+        Fly(before, handbrake: false, 3);
+        Fly(before, handbrake: true, 10);
+        var turned = before.CarPhysics.TotalStuntZy;
+        Assert.AreEqual(2, before.CarPhysics.StuntState);
+        Assert.IsGreaterThan(10, (double)turned);
+
+        var after = new BackendCar(before.Player, 0, 0, 0);
+        after.TakeOver(before, repaired: false);
+        Fly(after, handbrake: false, 10);
+        Assert.IsGreaterThan(
+            (double)turned + 10,
+            (double)after.CarPhysics.TotalStuntZy,
+            "the flip goes on without a new handbrake press"
+        );
+    }
+
+    [TestMethod]
+    public void HandedOutCars_StartWithTheStagesAirchecks()
+    {
+        using var race = new Race(DefaultGamemodes.RandomRaces, "mp/evil_clown", 2);
+        var navigation = race.CurrentStage.Navigation;
+        var known = navigation.AirCache.Keys.Select(key => key.Model).ToHashSet();
+
+        foreach (var car in BackendGameSparker.cars[Collection.NFMM].Where(BackendCar.IsDrivable))
+            Assert.Contains(navigation.AirModelKey(car), known, car.FileName);
     }
 }

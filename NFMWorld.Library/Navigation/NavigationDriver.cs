@@ -17,6 +17,10 @@ public sealed partial class NavigationDriver
     private readonly BackendStage _stage;
     private readonly bool _lapHasAircheck;
     private readonly ClientSidePlayer _player;
+
+    /// <summary>The car the plan was made for. A gamemode can swap it during the race.</summary>
+    private BackendCar? _plannedCar;
+    private bool _planOutdated;
     private StageNavigation Nav => _stage.Navigation;
 
     private enum GoalKind
@@ -183,7 +187,6 @@ public sealed partial class NavigationDriver
     private List<(fix64 X, fix64 Y, fix64 Z)>? _snapRouteFor;
     private long _snapRouteRevision = -1;
     private int _snapSupportTick = -1000;
-    private NavProfile? _profile;
     private long _upriseRevision = -1;
     private readonly List<(double X, double Z)> _uprisePoints = [];
 
@@ -289,6 +292,22 @@ public sealed partial class NavigationDriver
         }
 
         var grounded = mad.Mtouch || mad.Wtouch || mad.Gtouch || mad.OnGroundPlane;
+
+        if (!ReferenceEquals(_plannedCar, car))
+        {
+            _planOutdated = _plannedCar is not null;
+            _plannedCar = car;
+        }
+
+        // Launch speeds, run-ups and jumps are worked out for one car. A flight already under way is finished.
+        if (_planOutdated && grounded)
+        {
+            _planOutdated = false;
+            _entryActive = false;
+            _jumpValidated = false;
+            ClearState();
+        }
+
         if (!_jumpActive)
             _jumpTouched = false;
 

@@ -452,7 +452,8 @@ Knockout, Bomb, Stunts, Gauntlet, Escort, Sumo, TeamSumo, Zombie, Random, Jugger
 - **Cars** — `Assign` puts a player in another car mid-race (`BackendCar.TakeOver` keeps place, speed and share of
   damage). `CarModifiers` changes health, strength, knockback, invulnerability and power, and every client has to apply the
   same ones. `PluginServerGamemode.ReportPlayerCar` tells the game master, whose damage limits and collision checks need
-  it. Race replays record the swaps.
+  it. Race replays record the swaps. A swap in the air keeps the stunt state, because air control only starts on a
+  handbrake press; `NavigationDriver` drops the old car's plan once the new one is on the ground.
 - **Car roles** — a mode never refuses a pick. It hands a car out of a pool when the player's own does not fit
   (`GamemodeCars.Pick`): `any`, a built-in restriction id such as `nfmm-a`, or a list of shipped cars.
   `[assembly: GamemodeCarRole]` tells the menus (`GamemodeAbout`), read from metadata like `GamemodeInfo`.
