@@ -159,6 +159,29 @@ internal static class PieceGizmo
         return start with { Position = position, Rotation = rotation, LegacyModel = start.LegacyModel && axis == GizmoAxis.RotY };
     }
 
+    internal static bool TryEditField(
+        PiecePlacement start,
+        PiecePlacement primary,
+        Vector3d pivot,
+        GizmoAxis axis,
+        float value,
+        out PiecePlacement result
+    )
+    {
+        try
+        {
+            result = EditField(start, primary, pivot, axis, value);
+
+            return true;
+        }
+        catch (OverflowException)
+        {
+            result = start;
+
+            return false;
+        }
+    }
+
     internal static PiecePlacement EditField(
         PiecePlacement start,
         PiecePlacement primary,
