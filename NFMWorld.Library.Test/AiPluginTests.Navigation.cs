@@ -1331,14 +1331,14 @@ public partial class AiPluginTests
         var fresh = new BackendStage("uncached", Load()).Navigation;
         fresh.WarmUpBlocking();
         Assert.IsTrue(fresh.CellsBuilt > 0);
-        var imported = new BackendStage(id, loaded).Navigation;
+        var imported = new BackendStage("uncached", loaded).Navigation;
         Assert.IsNotNull(imported.GateRoutes, "routes come from the cache, before any warm-up");
         for (var g = 0; g < 4; g++)
             CollectionAssert.AreEqual(fresh.GateRoutes![g], imported.GateRoutes[g], $"gate {g} route differs from a fresh build");
 
         var moved = Load();
         moved.NavigationCache = cache;
-        var stage = new BackendStage(id, moved);
+        var stage = new BackendStage("uncached", moved);
         var node = stage.Nodes[5];
         node.Position = node.Position with { X = node.Position.X + 400 };
         Assert.IsNull(
@@ -1359,7 +1359,7 @@ public partial class AiPluginTests
         var fresh = new BackendStage("uncached", StageLoader.FromLines(id, text.Split('\n'))).Navigation;
         fresh.WarmUpBlocking();
         var expected = fresh.ExportCache()!;
-        var baked = StockNavigation.Read(file, text.Replace("\n", "\r\n"));
+        var baked = StockNavigation.Read(file, StockNavigation.HashText(text.Replace("\n", "\r\n")));
         Assert.IsNotNull(baked, "line endings must not invalidate a cache");
         Assert.AreEqual(expected.Key, baked.Key);
         static string[] Cells(NavCacheData data)
@@ -1371,12 +1371,18 @@ public partial class AiPluginTests
 
         CollectionAssert.AreEqual(Routes(expected), Routes(baked));
 
-        Assert.IsTrue(StockNavigation.IsCurrent(file, text, "cars"));
-        Assert.IsFalse(StockNavigation.IsCurrent(file, text, "other cars"));
-        Assert.IsFalse(StockNavigation.IsCurrent(file, text + "\n", "cars"));
-        Assert.IsNull(StockNavigation.Read(file, text + "\n"), "an edited stage must not use the old cache");
+        Assert.IsTrue(StockNavigation.IsCurrent(file, StockNavigation.HashText(text), "cars"));
+        Assert.IsFalse(StockNavigation.IsCurrent(file, StockNavigation.HashText(text), "other cars"));
+        Assert.IsFalse(StockNavigation.IsCurrent(file, StockNavigation.HashText(text + "\n"), "cars"));
+        Assert.IsNull(
+            StockNavigation.Read(file, StockNavigation.HashText(text + "\n")),
+            "an edited stage must not use the old cache"
+        );
         file["NFMWNAV1 ".Length] ^= 1;
-        Assert.IsNull(StockNavigation.Read(file, text), "a cache from other navigation code must not be used");
+        Assert.IsNull(
+            StockNavigation.Read(file, StockNavigation.HashText(text)),
+            "a cache from other navigation code must not be used"
+        );
     }
 
     [TestMethod]

@@ -29,7 +29,7 @@ public sealed class ValidatorRunner(ArchiveOptions options, ILogger<ValidatorRun
 
         try
         {
-            return await RunCoreAsync(command, args, ct);
+            return await RunCoreAsync(command, args, options.ValidationTimeout, background: false, ct);
         }
         finally
         {
@@ -37,9 +37,23 @@ public sealed class ValidatorRunner(ArchiveOptions options, ILogger<ValidatorRun
         }
     }
 
+    /// <summary>
+    /// Runs maintenance work at low priority beside uploads, without taking their turn. The caller
+    /// limits how many run at once.
+    /// </summary>
+    public Task<ValidatorResult> RunBackgroundAsync(
+        string command,
+        IReadOnlyList<string> args,
+        TimeSpan timeout,
+        CancellationToken ct
+    )
+        => RunCoreAsync(command, args, timeout, background: true, ct);
+
     private async Task<ValidatorResult> RunCoreAsync(
         string command,
         IReadOnlyList<string> args,
+        TimeSpan limit,
+        bool background,
         CancellationToken ct
     )
     {
@@ -75,6 +89,8 @@ public sealed class ValidatorRunner(ArchiveOptions options, ILogger<ValidatorRun
         {
             if (!process.Start())
                 return new ValidatorResult(false, null, "Validator could not be started.");
+            if (background)
+                LowerPriority(process);
 
             // Reading both pipes concurrently: a validator that writes more than a pipe buffer
             // would otherwise deadlock before it exits.
@@ -82,7 +98,7 @@ public sealed class ValidatorRunner(ArchiveOptions options, ILogger<ValidatorRun
             var stderrTask = process.StandardError.ReadToEndAsync(ct);
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(options.ValidationTimeout);
+            timeout.CancelAfter(limit);
             using var registration = timeout.Token.Register(() =>
                 {
                     try
@@ -125,6 +141,18 @@ public sealed class ValidatorRunner(ArchiveOptions options, ILogger<ValidatorRun
             logger.LogError(ex, "Validator failed to run {Command}", command);
 
             return new ValidatorResult(false, null, "Validation could not be completed.");
+        }
+    }
+
+    private static void LowerPriority(Process process)
+    {
+        try
+        {
+            process.PriorityClass = ProcessPriorityClass.BelowNormal;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // It has already exited, or the host does not allow it.
         }
     }
 

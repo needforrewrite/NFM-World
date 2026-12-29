@@ -205,7 +205,7 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
                 {
                     foreach (var asset in assets)
                     {
-                        db.EnqueueThumbnail(asset.Id);
+                        db.EnqueuePublishedWork(asset.Id);
                         await http.AnnouncePublishedAssetAsync(asset.Id, ct);
                     }
 

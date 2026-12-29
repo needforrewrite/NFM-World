@@ -24,13 +24,7 @@ public static class StockNavigationBaker
 
         var stages = Path.Combine(root, "data", "stages");
         var output = Path.Combine(root, "data", "navcache");
-        var cars = StockNavigation.HashText(
-            string.Concat(
-                Directory.EnumerateFiles(Path.Combine(root, "data", "models", "nfmm", "cars"), "*.rad")
-                    .Order(StringComparer.Ordinal)
-                    .Select(file => Path.GetFileName(file) + "\n" + File.ReadAllText(file))
-            )
-        );
+        var cars = StockNavigation.HashCars(root);
         var ids = Directory.EnumerateFiles(stages, "*.txt", SearchOption.AllDirectories)
             .Select(file => Id(stages, file))
             .Where(id => !id.StartsWith("user/", StringComparison.OrdinalIgnoreCase))
@@ -46,7 +40,7 @@ public static class StockNavigationBaker
         var stale = ids.Where(id => !File.Exists(CacheFile(root, id))
                                     || !StockNavigation.IsCurrent(
                                         File.ReadAllBytes(CacheFile(root, id)),
-                                        StageText(root, id),
+                                        StockNavigation.HashText(StageText(root, id)),
                                         cars
                                     )
         )

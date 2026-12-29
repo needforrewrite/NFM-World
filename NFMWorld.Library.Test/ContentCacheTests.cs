@@ -2,7 +2,9 @@
 using System.Net;
 using System.Security.Cryptography;
 using NFMWorldLibrary;
+using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Navigation;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
 
@@ -344,5 +346,51 @@ public class ContentCacheTests
         var (bytes, _) = CarRadpack();
 
         Assert.IsFalse(ContentCache.TryDecode(bytes, "not-a-hash", RadpackType.Car, out _));
+    }
+
+    [TestMethod, DoNotParallelize]
+    public async Task PrepareNavigation_PublishedStage_UsesTheArchivesFileAndFetchesItOnce()
+    {
+        CarPhysicsRampTests.Init(null!);
+        const string source = "nfm2/10_ghosts";
+        StageLoader Load() => StageLoader.FromLines(source, TheVFS.VFS.ReadAllText($"data/stages/{source}.txt").Split('\n'));
+        // A new hash per run: the cache folder outlives the test.
+        var hash = ContentHashes.Of(Guid.NewGuid().ToByteArray());
+        var stage = RadpackReader.ArchivePrefix + hash;
+        var file = StockNavigation.BakePublished(Load(), hash, "cars");
+        var damaged = file.AsSpan(0, file.Length / 2).ToArray();
+        var requested = "";
+        byte[]? answer = null;
+        var handler = new FakeHandler(
+            fingerprint =>
+            {
+                requested = fingerprint;
+
+                return answer;
+            }
+        );
+        using var client = new ArchiveContentClient("http://archive.test", new HttpClient(handler));
+
+        await ContentCache.PrepareNavigationAsync(client, source);
+        Assert.AreEqual(0, handler.Calls, "a shipped stage is never asked for");
+        await ContentCache.PrepareNavigationAsync(client, stage);
+        Assert.AreEqual(StockNavigation.Fingerprint, requested);
+        Assert.IsNull(new BackendStage(stage, Load()).Navigation.GateRoutes, "without a file the game builds its own");
+
+        answer = StockNavigation.BakePublished(Load(), new string('0', 64), "cars");
+        await ContentCache.PrepareNavigationAsync(client, stage);
+        Assert.IsNull(new BackendStage(stage, Load()).Navigation.GateRoutes, "another stage's file must not be used");
+
+        answer = damaged;
+        await ContentCache.PrepareNavigationAsync(client, stage);
+        Assert.IsNull(new BackendStage(stage, Load()).Navigation.GateRoutes, "a damaged file must not stop the race");
+        File.Delete(Path.Combine(ContentCache.Root!, "navigation", hash + StockNavigation.Extension));
+
+        answer = file;
+        await ContentCache.PrepareNavigationAsync(client, stage);
+        Assert.IsNotNull(new BackendStage(stage, Load()).Navigation.GateRoutes, "routes come from the archive's file");
+        var calls = handler.Calls;
+        await ContentCache.PrepareNavigationAsync(client, stage);
+        Assert.AreEqual(calls, handler.Calls, "a stored file is not fetched again");
     }
 }

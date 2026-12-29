@@ -92,7 +92,7 @@ public static class AssetModeration
             http.SignalPublishedAsset(asset);
             await http.AnnouncePublishedAssetAsync(asset.Id, ct);
             await storage.DeleteIfUnreferencedAsync(previousPath, db, ct);
-            db.EnqueueThumbnail(asset.Id);
+            db.EnqueuePublishedWork(asset.Id);
             await http.PurgeAssetsAsync([previousHash, asset.ContentHash]);
 
             return true;
@@ -120,7 +120,7 @@ public static class AssetModeration
         http.SignalPublishedAsset(asset);
         await http.AnnouncePublishedAssetAsync(asset.Id, ct);
         if (asset.IsListed)
-            db.EnqueueThumbnail(asset.Id);
+            db.EnqueuePublishedWork(asset.Id);
         await http.PurgeAssetsAsync([contentHash]);
 
         return true;
