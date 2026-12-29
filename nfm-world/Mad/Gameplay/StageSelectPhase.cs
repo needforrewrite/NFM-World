@@ -368,7 +368,8 @@ public class StageSelectPhase : StageSelectionPhase
         var request = new FreePlayRequest(
             setup.StageName.Value,
             setup.Gamemode.Value,
-            setup.BuildConfig()
+            setup.BuildConfig(),
+            setup.BotCount.Value
         );
         setup.Close();
         FreePlayRequested?.Invoke(this, request);

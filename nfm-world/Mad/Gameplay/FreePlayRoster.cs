@@ -14,9 +14,15 @@ public static class FreePlayRoster
 {
     public const int MaxOpponents = 6;
 
-    public static ClientSidePlayerInfo[] Create(string playerCar, bool withOpponents = true, bool rocket = false)
+    public static ClientSidePlayerInfo[] Create(
+        string playerCar,
+        bool withOpponents = true,
+        bool rocket = false,
+        int opponentCount = MaxOpponents
+    )
     {
-        var opponentCars = withOpponents && !rocket
+        var count = withOpponents && !rocket ? Math.Clamp(opponentCount, 0, MaxOpponents) : 0;
+        var opponentCars = count > 0
             ? BackendGameSparker.cars[Collection.NFMM]
                 .Where(car => !string.Equals(car.FileName, playerCar, StringComparison.OrdinalIgnoreCase))
                 .DistinctBy(car => car.FileName, StringComparer.OrdinalIgnoreCase)
@@ -25,9 +31,7 @@ public static class FreePlayRoster
 
         System.Random.Shared.Shuffle(opponentCars);
 
-        var players = rocket
-            ? new ClientSidePlayerInfo[1]
-            : new ClientSidePlayerInfo[1 + Math.Min(MaxOpponents, opponentCars.Length)];
+        var players = new ClientSidePlayerInfo[1 + Math.Min(count, opponentCars.Length)];
         players[0] = Player(playerCar);
 
         for (var i = 1; i < players.Length; i++)

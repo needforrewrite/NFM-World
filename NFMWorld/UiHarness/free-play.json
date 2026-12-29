@@ -5,6 +5,12 @@
   "output": "../../.git/sx-free-play-captures",
   "view": "free-play",
   "steps": [
-    { "action": "capture", "capture": "free-play" }
+    { "action": "capture", "capture": "free-play" },
+    { "action": "click", "target": "Free play bots", "capture": "bots-open" },
+    { "action": "click", "target": "None (solo)", "capture": "bots-solo" },
+    { "action": "click", "target": "Free play bots" },
+    { "action": "click", "target": "3", "capture": "bots-three" },
+    { "action": "click", "target": "Free play bots" },
+    { "action": "click", "target": "6", "capture": "bots-six" }
   ]
 }

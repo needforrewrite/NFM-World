@@ -15,7 +15,8 @@ namespace NFMWorld.UI.Routes;
 public sealed record FreePlayRequest(
     string StageName,
     string Gamemode,
-    IReadOnlyDictionary<string, string> Config
+    IReadOnlyDictionary<string, string> Config,
+    int BotCount
 );
 
 /// <summary>
@@ -29,6 +30,7 @@ public sealed class FreePlaySetupState
     public Signal<string> StageName { get; } = new("");
     public Signal<string> StageLabel { get; } = new("");
     public Signal<string> Gamemode { get; } = new(DefaultGamemodes.PvP);
+    public Signal<int> BotCount { get; } = new(Gameplay.FreePlayRoster.MaxOpponents);
     public Signal<IReadOnlyList<string>> Gamemodes { get; } =
         new([]);
 
@@ -53,6 +55,7 @@ public sealed class FreePlaySetupState
         if (!Gamemodes.Value.Contains(gamemode))
             Gamemodes.Value = [.. Gamemodes.Value, gamemode];
         Gamemode.Value = gamemode;
+        BotCount.Value = gamemode == DefaultGamemodes.Rocket ? 0 : Gameplay.FreePlayRoster.MaxOpponents;
         var fields = GamemodeCatalog.ConfigFields(gamemode)
             .Where(field => field.Name != MultiplayerCarRestriction.RuleName && field.Name != LagPredictionRule.RuleName)
             .ToArray();
@@ -151,6 +154,16 @@ public static class FreePlaySetupView
                                         size: ButtonSize.Sm,
                                         name: () => "Free play more gamemodes"
                                     )
+                                )
+                            ),
+                            Row(
+                                "Bots",
+                                Controls.Dropdown(
+                                    () => ["None (solo)", "1", "2", "3", "4", "5", "6"],
+                                    () => state.BotCount.Value,
+                                    index => state.BotCount.Value = index,
+                                    width: 320,
+                                    name: "Free play bots"
                                 )
                             ),
                             Sx.For(

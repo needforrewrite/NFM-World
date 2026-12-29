@@ -552,9 +552,8 @@ public class MainMenuPhase : BaseStageRenderingPhase
         picker.CarSelected += (_, _) =>
         {
             var identity = MenuHistory.LastPlayed.Car;
-            var rocket = request.Gamemode == DefaultGamemodes.Rocket;
             var factory = GamemodeFactory.Create(request.Gamemode, request.Config);
-            ClientSidePlayerInfo[] players = FreePlayRoster.Create(identity, withOpponents: !rocket, rocket: rocket);
+            ClientSidePlayerInfo[] players = FreePlayRoster.Create(identity, opponentCount: request.BotCount);
             LocalRaceHost host;
 
             try
