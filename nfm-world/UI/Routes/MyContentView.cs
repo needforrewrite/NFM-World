@@ -5,6 +5,7 @@ using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI.Components;
 using NFMWorld.UI.ViewModels;
+using NFMWorldLibrary.Radpack;
 using SignalsDotnet;
 
 namespace NFMWorld.UI.Routes;
@@ -326,6 +327,10 @@ public static class MyContentView
                                     "My content visibility"
                                 )
                             ),
+                            Sx.Show(
+                                when: () => UiState.MyContent.Selected is { IsTakedown: false },
+                                then: () => ActionButton(() => "COPY ARCHIVE ID", CopyArchiveId, "My content copy id")
+                            ),
                             ActionButton(
                                 () => "DELETE",
                                 () =>
@@ -342,6 +347,15 @@ public static class MyContentView
                 ]
             )
         );
+
+    private static void CopyArchiveId()
+    {
+        if (UiState.MyContent.Selected is not { } item)
+            return;
+
+        TextInput.DefaultSetClipboardText?.Invoke(RadpackReader.ArchivePrefix + item.ContentHash);
+        UiState.MyContent.Status.Value = $"Copied the archive ID of \"{item.Name}\".";
+    }
 
     private static View ActionButton(
         Func<string> label,
@@ -488,7 +502,7 @@ public static class MyContentView
             borderColor: focused.Value ? SignPalette.Selected : SignPalette.Board
         );
 
-        Node input = multiline
+        Component input = multiline
             ? Sx.TextArea(
                 style: () => fieldStyle.Over(Sx.Styles(minHeight: 76)),
                 text: () => value.Value,
@@ -501,8 +515,9 @@ public static class MyContentView
                 onchange: text => value.Value = text
             );
 
+        input.Name = "My content editor " + label.ToLowerInvariant();
         KeyboardNavigation.Bind(
-            (Component)input,
+            input,
             _ => false,
             isFocused => focused.Value = isFocused
         );

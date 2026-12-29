@@ -63,6 +63,39 @@
     },
     {
       "action": "click",
+      "target": "My content copy id",
+      "capture": "content-copied-id"
+    },
+    {
+      "action": "assert-text",
+      "target": "My content status",
+      "value": "Copied the archive ID"
+    },
+    {
+      "action": "click",
+      "target": "My content edit"
+    },
+    {
+      "action": "click",
+      "target": "My content editor name"
+    },
+    {
+      "action": "key",
+      "value": "A",
+      "ctrl": true
+    },
+    {
+      "action": "key",
+      "value": "V",
+      "ctrl": true,
+      "capture": "content-pasted-id"
+    },
+    {
+      "action": "click",
+      "target": "My content edit cancel"
+    },
+    {
+      "action": "click",
       "target": "My content visibility",
       "capture": "content-hidden"
     },
