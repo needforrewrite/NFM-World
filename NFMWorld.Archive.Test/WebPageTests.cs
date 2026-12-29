@@ -310,6 +310,7 @@ public class WebPageTests
         StringAssert.Contains(html, "artist");
         StringAssert.Contains(html, "54 KB");
         StringAssert.Contains(html, "<dd>3</dd>");
+        StringAssert.Contains(html, $"data-copy=\"archive/{hash}\"");
         Assert.IsFalse(
             html.Contains($"/assets/{hash}"),
             "a signed-out visitor should be offered the library save, not a direct download"

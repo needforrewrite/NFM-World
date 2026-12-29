@@ -443,6 +443,24 @@ document.addEventListener('submit', event => {
     if (prompt && !window.confirm(prompt)) event.preventDefault();
 });
 
+document.addEventListener('click', async event => {
+    const button = event.target.closest?.('[data-copy]');
+    if (!button) return;
+
+    button.dataset.label ??= button.textContent;
+
+    try {
+        await navigator.clipboard.writeText(button.dataset.copy);
+        button.textContent = 'Copied';
+    } catch {
+        // No clipboard permission, or a page not served over HTTPS.
+        button.textContent = 'Could not copy';
+    }
+
+    clearTimeout(button.copyTimer);
+    button.copyTimer = setTimeout(() => button.textContent = button.dataset.label, 2000);
+});
+
 addEventListener('click', event => {
     if (event.defaultPrevented || event.button !== 0) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

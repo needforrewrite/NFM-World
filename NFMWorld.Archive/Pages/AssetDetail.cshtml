@@ -119,6 +119,7 @@
     }
 
     <div class="asset-actions">
+        <button type="button" class="secondary outline" aria-live="polite" data-copy="archive/@Model.Asset.ContentHash">Copy archive ID</button>
         @if (Model.CanDownload)
         {
             <a href="/assets/@Model.Asset.ContentHash" role="button" data-spa="off">Download @Model.Asset.Type</a>

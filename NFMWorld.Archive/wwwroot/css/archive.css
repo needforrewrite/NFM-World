@@ -899,6 +899,7 @@ tbody tr:last-child :is(td, th) {
     width: auto;
 }
 
+.asset-actions > button,
 .asset-actions > form > button {
     margin: 0;
     width: auto;
