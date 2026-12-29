@@ -445,6 +445,7 @@ public sealed class AssetEditModel(
                         .SetProperty(row => row.StoragePath, stored.RelativePath)
                         .SetProperty(row => row.SizeBytes, stored.SizeBytes)
                         .SetProperty(row => row.UpdatedAt, updatedAt)
+                        .SetProperty(row => row.UpdatedAtUnixMs, updatedAt.ToUnixTimeMilliseconds())
                         .SetProperty(row => row.IsValidated, true),
                     HttpContext.RequestAborted
                 );
