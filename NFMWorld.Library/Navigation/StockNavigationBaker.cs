@@ -10,7 +10,7 @@ namespace NFMWorldLibrary.Navigation;
 public static class StockNavigationBaker
 {
     /// <param name="self">Arguments that make <c>dotnet</c> call this method again.</param>
-    /// <param name="args">The NFMWorld.Library directory; for a single stage also its id and the hash of the cars.</param>
+    /// <param name="args">The NFMWorld.Library directory; for a single stage also its id and the hash of the models.</param>
     public static int Run(string[] self, string[] args)
     {
         var root = Path.GetFullPath(args[0]);
@@ -24,7 +24,7 @@ public static class StockNavigationBaker
 
         var stages = Path.Combine(root, "data", "stages");
         var output = Path.Combine(root, "data", "navcache");
-        var cars = StockNavigation.HashCars(root);
+        var models = StockNavigation.HashModels(root);
         var ids = Directory.EnumerateFiles(stages, "*.txt", SearchOption.AllDirectories)
             .Select(file => Id(stages, file))
             .Where(id => !id.StartsWith("user/", StringComparison.OrdinalIgnoreCase))
@@ -41,7 +41,7 @@ public static class StockNavigationBaker
                                     || !StockNavigation.IsCurrent(
                                         File.ReadAllBytes(CacheFile(root, id)),
                                         StockNavigation.HashText(StageText(root, id)),
-                                        cars
+                                        models
                                     )
         )
             .ToArray();
@@ -54,7 +54,7 @@ public static class StockNavigationBaker
             {
                 var clock = Stopwatch.StartNew();
                 using var child = Process.Start(
-                    new ProcessStartInfo("dotnet", [..self, root, id, cars])
+                    new ProcessStartInfo("dotnet", [..self, root, id, models])
                     {
                         RedirectStandardOutput = true, RedirectStandardError = true
                     }
@@ -79,14 +79,14 @@ public static class StockNavigationBaker
         return failed == 0 ? 0 : 1;
     }
 
-    private static void BakeStage(string root, string id, string cars)
+    private static void BakeStage(string root, string id, string models)
     {
         IBackend.Backend = new ServerBackend();
         TheVFS.VFS.MountDirectory(root);
         BackendGameSparker.LoadStockModels();
 
         var file = CacheFile(root, id);
-        var bytes = StockNavigation.Bake(id, StageText(root, id), cars);
+        var bytes = StockNavigation.Bake(id, StageText(root, id), models);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllBytes(file + ".tmp", bytes);
         File.Move(file + ".tmp", file, true);

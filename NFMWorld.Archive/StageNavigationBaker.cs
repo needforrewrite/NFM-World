@@ -10,7 +10,7 @@ namespace NFMWorld.Archive;
 /// Bakes the bot navigation of published stages, at startup and when one is published, so players do
 /// not simulate it at load.
 /// It is stored beside the uploads instead of inside them, because a stage's address is the hash of
-/// its bytes. New navigation code or stock cars make every file outdated, and the next start redoes them.
+/// its bytes. A new navigation or physics version or changed stock models make every file outdated, and the next start redoes them.
 /// </summary>
 public sealed class StageNavigationBaker(
     ArchiveOptions options,
@@ -26,8 +26,8 @@ public sealed class StageNavigationBaker(
         ? options.NavigationWorkers ?? Math.Max(1, Environment.ProcessorCount / 2)
         : 0;
 
-    private readonly Lazy<string> _cars = new(
-        () => StockNavigation.HashCars(options.ValidatorWorkingDirectory ?? Path.GetDirectoryName(options.ValidatorPath)!)
+    private readonly Lazy<string> _models = new(
+        () => StockNavigation.HashModels(options.ValidatorWorkingDirectory ?? Path.GetDirectoryName(options.ValidatorPath)!)
     );
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
@@ -138,10 +138,10 @@ public sealed class StageNavigationBaker(
         return baked;
     }
 
-    /// <summary>A stage's baked navigation, or null when there is none a client with this fingerprint can use.</summary>
-    public async Task<byte[]?> ReadAsync(string hash, string fingerprint, CancellationToken ct)
+    /// <summary>A stage's baked navigation, or null when there is none a client of this version can use.</summary>
+    public async Task<byte[]?> ReadAsync(string hash, string version, CancellationToken ct)
     {
-        if (fingerprint != StockNavigation.Fingerprint || !File.Exists(PathFor(hash)))
+        if (version != StockNavigation.Version || !File.Exists(PathFor(hash)))
             return null;
 
         try
@@ -157,7 +157,7 @@ public sealed class StageNavigationBaker(
     }
 
     private bool IsStale(string hash)
-        => !File.Exists(PathFor(hash)) || !StockNavigation.IsCurrent(File.ReadAllBytes(PathFor(hash)), hash, _cars.Value);
+        => !File.Exists(PathFor(hash)) || !StockNavigation.IsCurrent(File.ReadAllBytes(PathFor(hash)), hash, _models.Value);
 
     private async Task<bool> BakeAsync(string hash, string storagePath, CancellationToken ct)
     {
@@ -172,7 +172,7 @@ public sealed class StageNavigationBaker(
         {
             var result = await validator.RunBackgroundAsync(
                 "navigation",
-                [Path.Combine(storage.Root, storagePath), temporary, hash, _cars.Value],
+                [Path.Combine(storage.Root, storagePath), temporary, hash, _models.Value],
                 options.NavigationTimeout,
                 ct
             );
@@ -186,7 +186,7 @@ public sealed class StageNavigationBaker(
                 // limit reached on a busy host is not the stage's fault, so the next start retries it.
                 if (!storage.Exists(storagePath) || result.Output is null)
                     return false;
-                await File.WriteAllBytesAsync(temporary, StockNavigation.Unbakeable(hash, _cars.Value), ct);
+                await File.WriteAllBytesAsync(temporary, StockNavigation.Unbakeable(hash, _models.Value), ct);
             }
 
             File.Move(temporary, PathFor(hash), overwrite: true);

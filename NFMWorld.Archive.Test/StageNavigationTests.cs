@@ -40,7 +40,7 @@ public class StageNavigationTests
     {
         for (var i = 0; i < 600; i++)
         {
-            using var response = await http.GetAsync($"/assets/{hash}/navigation/{StockNavigation.Fingerprint}");
+            using var response = await http.GetAsync($"/assets/{hash}/navigation/{StockNavigation.Version}");
 
             if (response.IsSuccessStatusCode)
             {
@@ -56,7 +56,7 @@ public class StageNavigationTests
     }
 
     [TestMethod]
-    public async Task StartupPass_BakesPublishedStagesOnceAndServesThemByFingerprint()
+    public async Task StartupPass_BakesPublishedStagesOnceAndServesThemByVersion()
     {
         if (ArchiveAppFactory.ValidatorPath is null)
             Assert.Inconclusive("The validator is not built.");
@@ -67,7 +67,7 @@ public class StageNavigationTests
         var stage = GameplayKeyFixtures.StageBytes(new StageLoader { nlaps = 3 });
         var good = await GameplayKeyFixtures.AddUploadAsync(scope.ServiceProvider, AssetType.Stage, "Good", stage);
         var broken = await GameplayKeyFixtures.AddUploadAsync(scope.ServiceProvider, AssetType.Stage, "Broken", [1, 2, 3]);
-        var url = $"/assets/{good.ContentHash}/navigation/{StockNavigation.Fingerprint}";
+        var url = $"/assets/{good.ContentHash}/navigation/{StockNavigation.Version}";
 
         using (var early = await http.GetAsync(url))
         {
@@ -87,9 +87,9 @@ public class StageNavigationTests
             "the stage itself is untouched"
         );
 
-        using var otherBuild = await http.GetAsync($"/assets/{good.ContentHash}/navigation/{new string('0', 64)}");
+        using var otherBuild = await http.GetAsync($"/assets/{good.ContentHash}/navigation/0-0");
         Assert.AreEqual(HttpStatusCode.NotFound, otherBuild.StatusCode);
-        using var unbakeable = await http.GetAsync($"/assets/{broken.ContentHash}/navigation/{StockNavigation.Fingerprint}");
+        using var unbakeable = await http.GetAsync($"/assets/{broken.ContentHash}/navigation/{StockNavigation.Version}");
         Assert.AreEqual(HttpStatusCode.NotFound, unbakeable.StatusCode);
 
         var folder = Path.Combine(app.Services.GetRequiredService<FileStorage>().Root, "navigation");

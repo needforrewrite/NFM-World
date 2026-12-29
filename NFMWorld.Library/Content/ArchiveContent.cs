@@ -369,7 +369,7 @@ public sealed class ArchiveContentClient : IDisposable
     public async Task<byte[]?> DownloadNavigationAsync(string hash, CancellationToken ct)
     {
         using var response = await _http.GetAsync(
-            new Uri(_baseUri, $"assets/{ContentHashes.Normalize(hash)}/navigation/{StockNavigation.Fingerprint}"),
+            new Uri(_baseUri, $"assets/{ContentHashes.Normalize(hash)}/navigation/{StockNavigation.Version}"),
             HttpCompletionOption.ResponseHeadersRead,
             ct
         );
