@@ -23,7 +23,7 @@ namespace NFMWorld.UI.Routes;
 /// editors, and the viewport control panel. The 3D viewport and picking stay in
 /// <see cref="ModelEditorPhase"/>.
 /// </summary>
-public sealed class ModelEditorView
+public sealed partial class ModelEditorView
 {
     private readonly ModelEditorPhase _phase;
 
@@ -92,10 +92,11 @@ public sealed class ModelEditorView
     public enum GizmoTarget
     {
         Wheel,
-        Box
+        Box,
+        Attachment
     }
 
-    private GizmoTarget _gizmoTarget;
+    private readonly Signal<GizmoTarget> _gizmoTarget = new(GizmoTarget.Wheel);
     private int _gizmoAxis = -1;
 
     /// <summary>The dragged box face, -1 or 1, or 0 while an arrow is dragged.</summary>
@@ -251,9 +252,9 @@ public sealed class ModelEditorView
     /// <summary>Screen-space gizmo update from the 3D pass. Axis vectors are per raw source unit.</summary>
     public void UpdateTransformGizmo(GizmoTarget target, Vector2 origin, Vector2 axisX, Vector2 axisY, Vector2 axisZ)
     {
-        if (_gizmoTarget != target)
+        if (_gizmoTarget.Value != target)
         {
-            _gizmoTarget = target;
+            _gizmoTarget.Value = target;
             _gizmoAxis = -1;
             HideGizmoFaces();
         }
@@ -704,7 +705,8 @@ public sealed class ModelEditorView
                                 text: () => "EDIT MODE"
                             ),
                             ModeButton("POLYGON", ModelEditorTab.EditModeEnum.Polygon),
-                            ModeButton("COLLISION", ModelEditorTab.EditModeEnum.Collision)
+                            ModeButton("COLLISION", ModelEditorTab.EditModeEnum.Collision),
+                            ModeButton("ATTACHMENTS", ModelEditorTab.EditModeEnum.Attachment)
                         ]
                     )
                 ),
@@ -718,12 +720,13 @@ public sealed class ModelEditorView
                     layout: () => Sx.Styles(width: "100%"),
                     text: SelectionText
                 ),
+                AttachmentControls(),
                 Sx.View(
                     style: () => Sx.Styles(flexDirection: FlexDirection.Row, flexWrap: Wrap.Wrap, gapColumn: 8, gapRow: 8),
                     children:
                     [
                         Sx.Show(
-                            () => HasSelection() && SelectedBodyCount() < 2,
+                            () => HasSelection() && SelectedBodyCount() < 2 && !AttachmentMode(),
                             then: () => Button.Create(
                                 () => _phase.ActiveTab?.EditMode == ModelEditorTab.EditModeEnum.Collision
                                     ? "EDIT COLLISION"
@@ -823,6 +826,9 @@ public sealed class ModelEditorView
         if (_phase.ActiveTab is not { } tab || tab.Object is null)
             return false;
 
+        if (tab.EditMode == ModelEditorTab.EditModeEnum.Attachment)
+            return SelectedAttachment() is not null;
+
         return tab.EditMode == ModelEditorTab.EditModeEnum.Collision
             ? tab.SelectedCollisionIndex >= 0
             : tab.SelectedPolygonIndex >= 0 || (tab.SelectedWheelIndex >= 0 && tab.SelectedWheelPolygonIndex >= 0);
@@ -848,6 +854,9 @@ public sealed class ModelEditorView
 
             return "Click a collision box in the 3D view to select it.";
         }
+
+        if (tab.EditMode == ModelEditorTab.EditModeEnum.Attachment)
+            return AttachmentText(tab);
 
         if (PaintModeActive)
             return "Paint mode: click a polygon to paint it. Ctrl+click picks its color.";
@@ -3375,7 +3384,7 @@ public sealed class ModelEditorView
         return edits;
     }
 
-    // ── Wheel and collision box gizmo ──────────────────────────────────
+    // ── Wheel, collision box and attachment gizmo ──────────────────────
 
     private const float GizmoAxisLength = 64f;
     private const float GizmoFaceSize = 10f;
@@ -3413,6 +3422,7 @@ public sealed class ModelEditorView
     ];
 
     private Node GizmoHandle(int axis, Signal<Vector2> vector, float along) => Sx.View(
+        name: () => along < 1 ? null : "Model gizmo handle " + GizmoAxisNames[axis],
         style: () => new Styles
         {
             Position = Position.Absolute,
@@ -3467,12 +3477,16 @@ public sealed class ModelEditorView
     private static float UiScale => Math.Max(G.Scale, 0.01f);
 
     private bool GizmoHandleVisible(Vector2 axisVector)
-        => _gizmoVisible.Value && axisVector.LengthSquared() > 0.25f;
+        // A stage piece is edited from far away, where a unit is a fraction of a pixel.
+        => _gizmoVisible.Value
+           && (_gizmoTarget.Value == GizmoTarget.Attachment
+               ? axisVector != Vector2.Zero
+               : axisVector.LengthSquared() > 0.25f);
 
     private Vector2 GizmoHandlePosition(Vector2 axisVector, float along)
     {
         var origin = _gizmoOrigin.Value;
-        var position = axisVector.LengthSquared() < 0.0001f
+        var position = axisVector == Vector2.Zero
             ? origin
             : origin + Vector2.Normalize(axisVector) * (GizmoAxisLength * along);
 
@@ -3491,12 +3505,19 @@ public sealed class ModelEditorView
 
         protected override void RenderContent(Vector2 position, Vector2 size)
         {
+            _view.DrawAttachments();
+
             if (!_view._gizmoVisible.Value)
                 return;
 
             var origin = _view._gizmoOrigin.Value;
+
             for (var axis = 0; axis < 3; axis++)
-                DrawAxis(origin, _view.GizmoAxisSignal(axis).Value, GizmoColors[axis]);
+            {
+                var vector = _view.GizmoAxisSignal(axis).Value;
+                if (_view.GizmoHandleVisible(vector))
+                    DrawAxis(origin, vector, GizmoColors[axis]);
+            }
 
             var left = (int)MathF.Round(origin.X - 7f);
             var top = (int)MathF.Round(origin.Y - 7f);
@@ -3527,9 +3548,6 @@ public sealed class ModelEditorView
 
         private static void DrawAxis(Vector2 origin, Vector2 axis, Color color)
         {
-            if (axis.LengthSquared() < 0.25f)
-                return;
-
             var direction = Vector2.Normalize(axis);
             var perpendicular = new Vector2(-direction.Y, direction.X);
             var start = origin + direction * 10f;
@@ -3568,7 +3586,20 @@ public sealed class ModelEditorView
         if (_phase.ActiveTab is not { } tab)
             return;
 
-        if (_gizmoTarget == GizmoTarget.Box)
+        if (_gizmoTarget.Value == GizmoTarget.Attachment)
+        {
+            if (SelectedAttachment() is not { } attachment || !ModelEditorPhase.AttachmentSourceMatches(tab))
+                return;
+
+            _gizmoAxis = axis;
+            _gizmoDragStart = position;
+            _gizmoAxisVector = axisVector;
+            _gizmoStartAttachment = attachment;
+
+            return;
+        }
+
+        if (_gizmoTarget.Value == GizmoTarget.Box)
         {
             var box = tab.SelectedCollisionIndex;
 
@@ -3600,7 +3631,9 @@ public sealed class ModelEditorView
 
     public void TransformGizmoMouseMoved(int x, int y, bool ctrl, bool shift)
     {
-        if (_gizmoTarget == GizmoTarget.Box)
+        if (_gizmoTarget.Value == GizmoTarget.Attachment)
+            UpdateAttachmentDrag(new Vector2(x, y), ctrl, shift);
+        else if (_gizmoTarget.Value == GizmoTarget.Box)
             UpdateBoxDrag(new Vector2(x, y), ctrl, shift);
         else
             UpdateWheelDrag(new Vector2(x, y));

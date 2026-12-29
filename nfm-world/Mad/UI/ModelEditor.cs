@@ -140,11 +140,15 @@ public class ModelEditorTab
     public enum EditModeEnum
     {
         Polygon,
-        Collision
+        Collision,
+        Attachment
     }
 
     public EditModeEnum EditMode { get; set; } = EditModeEnum.Polygon;
     public int SelectedCollisionIndex { get; set; } = -1;
+
+    /// <summary>Index into the model's attachment points followed by its attachment lines, or -1.</summary>
+    public int SelectedAttachmentIndex { get; set; } = -1;
 
     public string GetDisplayName()
     {
@@ -156,7 +160,7 @@ public class ModelEditorTab
     }
 }
 
-public class ModelEditorPhase : BasePhase
+public partial class ModelEditorPhase : BasePhase
 {
     private readonly NFMWorld.Graphics.IGraphicsDevice _graphicsDevice;
     private bool _isOpen = false;
@@ -558,6 +562,7 @@ public class ModelEditorPhase : BasePhase
             return "No model open.";
 
         var polygons = tab.Object?.Mesh.Polys.Length;
+        var attachments = tab.Object is { } previous ? RadAttachment.Count(previous.Rad) : 0;
 
         try
         {
@@ -576,6 +581,8 @@ public class ModelEditorPhase : BasePhase
         // Adding or removing polygons moves the ones behind them.
         if (tab.Object.Mesh.Polys.Length != polygons)
             tab.SelectedPolygonIndex = -1;
+        if (RadAttachment.Count(tab.Object.Rad) != attachments)
+            tab.SelectedAttachmentIndex = -1;
         RefreshPolygonEditorAfterTextChange(tab);
         _view?.OnContentChanged();
         _view?.Refresh();
@@ -1107,6 +1114,10 @@ public class ModelEditorPhase : BasePhase
         tab.TextEditorDirty = false;
 
         tab.ModelType = ModelTypeForPath(filePath);
+        tab.SelectedAttachmentIndex = -1;
+        // Only stage pieces have a mode switch to get back with.
+        if (tab.ModelType != ModelEditorTab.ModelTypeEnum.Stage)
+            tab.EditMode = ModelEditorTab.EditModeEnum.Polygon;
 
         // Try to parse the model, but keep the file loaded even if it fails
 
@@ -1236,11 +1247,12 @@ public class ModelEditorPhase : BasePhase
 
         tab.EditMode = mode;
 
-        if (mode == ModelEditorTab.EditModeEnum.Polygon)
-        {
+        if (mode != ModelEditorTab.EditModeEnum.Collision)
             tab.SelectedCollisionIndex = -1;
-        }
-        else
+        if (mode != ModelEditorTab.EditModeEnum.Attachment)
+            tab.SelectedAttachmentIndex = -1;
+
+        if (mode != ModelEditorTab.EditModeEnum.Polygon)
         {
             tab.SelectedPolygonIndex = -1;
             tab.SelectedWheelIndex = -1;
@@ -1259,6 +1271,7 @@ public class ModelEditorPhase : BasePhase
         tab.SelectedWheelIndex = -1;
         tab.SelectedWheelPolygonIndex = -1;
         tab.SelectedCollisionIndex = -1;
+        tab.SelectedAttachmentIndex = -1;
         _view?.Refresh();
     }
 
@@ -1837,6 +1850,9 @@ public class ModelEditorPhase : BasePhase
         );
     }
 
+    internal const string StaleSourceMessage =
+        "The code has changes that the 3D view does not show yet. Save the model first.";
+
     /// <summary>Block n is polygon n only while the text is what the 3D view was built from.</summary>
     private static string? StaleSourceError(ModelEditorTab tab)
         => tab.Object is { } model
@@ -1844,7 +1860,7 @@ public class ModelEditorPhase : BasePhase
            && blocks.Count == model.Mesh.Polys.Length
            && tab.SelectedPolygons.All(index => index < blocks.Count)
             ? null
-            : "The code has changes that the 3D view does not show yet. Save the model first.";
+            : StaleSourceMessage;
 
     internal string? DeleteSelectedPolygons()
         => ActiveTab is { SelectedPolygons.Count: > 0 } tab
@@ -2328,12 +2344,17 @@ public class ModelEditorPhase : BasePhase
         }
 
         var modelMatrix = tab.Object.MatrixWorld;
-        var wheel = _view.WheelsTabActive;
+        var attachment = SelectedAttachment(tab);
+        var wheel = tab.EditMode != ModelEditorTab.EditModeEnum.Attachment && _view.WheelsTabActive;
         var index = wheel ? _view.HighlightedWheelIndex : tab.SelectedCollisionIndex;
         Vector3 world;
         Rad3dBoxDef? box = null;
 
-        if (wheel && index >= 0 && index < tab.Object.Wheels.Count && index < tab.Object.WheelObjects.Count)
+        if (attachment is { } attached)
+        {
+            world = Vector3.Transform(attached.Position, modelMatrix);
+        }
+        else if (wheel && index >= 0 && index < tab.Object.Wheels.Count && index < tab.Object.WheelObjects.Count)
         {
             // The raw wheel data is in model space; the rendered wheel's world matrix
             // already carries the model transform, so project from that instead.
@@ -2358,17 +2379,12 @@ public class ModelEditorPhase : BasePhase
         var axisY = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitY, modelMatrix));
         var axisZ = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, modelMatrix));
 
-        var factors = GetWheelRawFactors(tab);
+        // Attachments are not affected by the model's scale lines.
+        var factors = attachment is null ? GetWheelRawFactors(tab) : (X: 1f, Y: 1f, Z: 1f);
         var mainWheel = wheel && index < 4 && tab.Object.Wheels.Count >= 4;
         var xScale = factors.X * (mainWheel ? 0.75f : 1f);
         var zScale = factors.Z * (mainWheel ? 0.75f : 1f);
-        var viewProjection = camera.ViewMatrix * camera.ProjectionMatrix;
-
-        // Projection gives NDC; it must be mapped through the drawable viewport, not
-        // camera.Width/Height (which are the projection aspect inputs and can be stale).
-        var viewport = G.Viewport;
-        var width = viewport.X > 1f ? (int)viewport.X : camera.Width;
-        var height = viewport.Y > 1f ? (int)viewport.Y : camera.Height;
+        var (viewProjection, width, height) = ScreenProjection();
 
         var origin = ProjectToScreen(world, viewProjection, width, height);
         var xEnd = ProjectToScreen(world + axisX * (xScale * 10f), viewProjection, width, height);
@@ -2382,12 +2398,29 @@ public class ModelEditorPhase : BasePhase
             return;
         }
 
+        var (screenX, screenY, screenZ) = ((ex - o) / 10f, (ey - o) / 10f, (ez - o) / 10f);
+
+        if (attachment is { } movable)
+        {
+            var shortest = MinAxisForeshortening
+                           * Math.Max(screenX.Length(), Math.Max(screenY.Length(), screenZ.Length()));
+            _view.UpdateTransformGizmo(
+                ModelEditorView.GizmoTarget.Attachment,
+                o,
+                movable.CanMove(0) && screenX.Length() >= shortest ? screenX : Vector2.Zero,
+                Vector2.Zero,
+                movable.CanMove(2) && screenZ.Length() >= shortest ? screenZ : Vector2.Zero
+            );
+
+            return;
+        }
+
         _view.UpdateTransformGizmo(
             wheel ? ModelEditorView.GizmoTarget.Wheel : ModelEditorView.GizmoTarget.Box,
             o,
-            (ex - o) / 10f,
-            (ey - o) / 10f,
-            (ez - o) / 10f
+            screenX,
+            screenY,
+            screenZ
         );
 
         if (box is not { } selected)
@@ -2403,6 +2436,19 @@ public class ModelEditorPhase : BasePhase
             _view.SetGizmoFace(axis, 1, ProjectToScreen(world + offset, viewProjection, width, height));
             _view.SetGizmoFace(axis, -1, ProjectToScreen(world - offset, viewProjection, width, height));
         }
+    }
+
+    private (Matrix ViewProjection, int Width, int Height) ScreenProjection()
+    {
+        // Projection gives NDC; it must be mapped through the drawable viewport, not
+        // camera.Width/Height (which are the projection aspect inputs and can be stale).
+        var viewport = G.Viewport;
+
+        return (
+            camera.ViewMatrix * camera.ProjectionMatrix,
+            viewport.X > 1f ? (int)viewport.X : camera.Width,
+            viewport.Y > 1f ? (int)viewport.Y : camera.Height
+        );
     }
 
     private static Vector2? ProjectToScreen(Vector3 world, Matrix viewProjection, int width, int height)
@@ -2769,7 +2815,7 @@ public class ModelEditorPhase : BasePhase
 
                 break;
             case Key.Delete:
-                _view?.DeleteSelectedPolygons();
+                _view?.DeleteSelection();
 
                 break;
         }
@@ -3088,6 +3134,10 @@ public class ModelEditorPhase : BasePhase
                         // Clicked on background, deselect
                         tab.SelectedCollisionIndex = -1;
                     }
+                }
+                else
+                {
+                    tab.SelectedAttachmentIndex = _view?.PickAttachment(x, y) ?? -1;
                 }
 
                 SyncPolygonEditorToSelection(tab);
@@ -4179,6 +4229,7 @@ public class ModelEditorPhase : BasePhase
         if (!_isOpen || tab == null || tab.Object == null)
         {
             _view?.HideTransformGizmo();
+            _view?.AttachmentMarkers.Clear();
 
             return;
         }
@@ -4212,6 +4263,7 @@ public class ModelEditorPhase : BasePhase
         // Render main model first
         scene.Render(cb, 1, false);
         UpdateTransformGizmo(tab);
+        UpdateAttachmentMarkers(tab);
 
         // Render reference car overlay with transparency (rendered separately after main model)
 
