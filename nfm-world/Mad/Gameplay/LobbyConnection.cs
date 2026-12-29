@@ -47,7 +47,7 @@ public static class LobbyConnection
             ENetMultiplayer.Init();
         // The release lobby always verifies its clients, so an official build does not accept one that does not ask.
         var security = new TransportSecurity(AnticheatRuntime.IsOfficialBuild && LobbyEndpoint.IsRelease(host));
-        GameSparker.PushPhase(new LobbyPhase(new WebSocketMultiplayerClientTransport(host, port, insecure, security)));
+        GameSparker.PushPhase(new LobbyPhase(new WebSocketMultiplayerClientTransport(host, port, insecure, security), host));
         error = "";
 
         return true;

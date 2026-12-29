@@ -1925,6 +1925,9 @@ public partial class WorldGame : IDisposable, IGameHost
     /// <summary>The desktop entry point. The browser head has its own in NFMWorld.Browser.</summary>
     public static void Main(string[] args)
     {
+        if (args.Contains(NFMWorld.Discord.DiscordLaunch.Argument))
+            System.Environment.CurrentDirectory = AppContext.BaseDirectory;
+
         // Before anything else: the runtime only reads its dump settings as it starts. Returns
         // the child's exit code when it relaunched us, -1 when it did not.
         if (RelaunchForCrashDumps(args) is var dumpExit and >= 0)

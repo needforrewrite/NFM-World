@@ -20,6 +20,15 @@ public sealed class DiscordPresenceHost : IDisposable
     public void Update(BasePhase phase, bool enabled)
     {
         _service.SetEnabled(enabled);
+
+        while (_service.TryGetEvent(out var received))
+        {
+            if (received is DiscordEvent.Join join)
+                DiscordInvites.Accept(join.Secret);
+            else if (received is DiscordEvent.JoinRequest request)
+                ShowJoinRequest(request);
+        }
+
         var now = System.Environment.TickCount64;
 
         if (!enabled || now < _nextUpdate)
@@ -37,8 +46,34 @@ public sealed class DiscordPresenceHost : IDisposable
         _service.SetPresence(presence is null ? null : presence with { StartTimestamp = _startedAt });
     }
 
-    /// <summary>The archive's own Discord application, so no id has to be baked into the build.</summary>
+    private void ShowJoinRequest(DiscordEvent.JoinRequest request)
+        => GameSparker.UiRenderer?.Notifications.Show(
+            this,
+            "Discord",
+            $"{request.UserName} wants to join your game.",
+            key: $"join-request-{request.UserId}",
+            // Discord gives up on an unanswered request after about this long.
+            expiresAtUnixMs: DateTimeOffset.UtcNow.AddSeconds(30).ToUnixTimeMilliseconds(),
+            action: new NFMWorld.UI.Components.NotificationCenter.NotificationAction(
+                "INVITE",
+                () => _service.AcceptJoinRequest(request.UserId),
+                () => GameSparker.CurrentPhase.Presence?.JoinSecret is not null,
+                "Your game is no longer open."
+            )
+        );
+
     private static async Task<string?> ResolveClientIdAsync(CancellationToken ct)
+    {
+        var id = await FindClientIdAsync(ct);
+
+        if (id is not null)
+            DiscordLaunch.Register(id);
+
+        return id;
+    }
+
+    /// <summary>The archive's own Discord application, so no id has to be baked into the build.</summary>
+    private static async Task<string?> FindClientIdAsync(CancellationToken ct)
     {
         var configured = System.Environment.GetEnvironmentVariable("NFMW_DISCORD_CLIENT_ID");
 

@@ -21,7 +21,8 @@
     { "action": "click", "target": "Remove bot" },
     { "action": "assert-visible", "target": "Lobby invite slot 4" },
     { "action": "click", "target": "Lobby invite slot 4" },
-    { "action": "assert-visible", "target": "Lobby invite players" },
+    { "action": "assert-visible", "target": "Lobby invite players", "capture": "invite" },
+    { "action": "assert-visible", "target": "Lobby invite Discord hint" },
     { "action": "click", "target": "Invite maxine", "capture": "invite-sent" }
   ]
 }

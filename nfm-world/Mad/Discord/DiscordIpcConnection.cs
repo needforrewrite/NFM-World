@@ -18,6 +18,7 @@ internal sealed class DiscordIpcConnection : IDiscordIpcConnection
         Closed = Task.Run(ReadLoopAsync);
     }
 
+    public Action<DiscordEvent>? EventReceived { get; set; }
     public Task Ready => _ready.Task;
     public Task Closed { get; }
 
@@ -78,6 +79,8 @@ internal sealed class DiscordIpcConnection : IDiscordIpcConnection
             _ready.TrySetResult();
         else if (evt.ValueEquals("ERROR"))
             Logging.Debug($"[Discord] Rejected: {document.RootElement}");
+        else if (DiscordIpcProtocol.DecodeEvent(document.RootElement) is { } received)
+            EventReceived?.Invoke(received);
     }
 
     public async ValueTask DisposeAsync()

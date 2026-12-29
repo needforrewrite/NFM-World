@@ -6,6 +6,17 @@ namespace NFMWorld.Discord;
 
 public sealed record DiscordPresenceButton(string Label, string Url);
 
+/// <summary>The game the player is in; everybody in it has to report the same <paramref name="Id"/>.</summary>
+public sealed record DiscordParty(string Id, int Size, int Max);
+
+/// <summary>Something a Discord user did: accepted our invite, or asked to join.</summary>
+public abstract record DiscordEvent
+{
+    public sealed record Join(string Secret) : DiscordEvent;
+
+    public sealed record JoinRequest(string UserId, string UserName) : DiscordEvent;
+}
+
 /// <summary>
 /// One Discord Rich Presence activity. <see cref="ActivityKey"/> groups updates that belong to the
 /// same activity so the elapsed timer is kept while its details change (laps, player counts).
@@ -20,7 +31,9 @@ public sealed record DiscordPresence(
     DiscordPresenceButton? Button1 = null,
     DiscordPresenceButton? Button2 = null,
     long? StartTimestamp = null,
-    string? ActivityKey = null
+    string? ActivityKey = null,
+    DiscordParty? Party = null,
+    string? JoinSecret = null
 )
 {
     public DiscordPresence Normalize()
@@ -40,8 +53,9 @@ public sealed record DiscordPresence(
             LargeImageText = largeImageText,
             SmallImage = smallImage,
             SmallImageText = smallImageText,
-            Button1 = CleanButton(Button1),
-            Button2 = CleanButton(Button2),
+            // Discord refuses an activity that has both buttons and a join secret.
+            Button1 = JoinSecret is null ? CleanButton(Button1) : null,
+            Button2 = JoinSecret is null ? CleanButton(Button2) : null,
             StartTimestamp = StartTimestamp is > 0 ? StartTimestamp : null
         };
     }
@@ -183,6 +197,24 @@ public static class DiscordIpcProtocol
                 writer.WriteEndObject();
             }
 
+            if (normalized.Party is { } party)
+            {
+                writer.WriteStartObject("party");
+                writer.WriteString("id", party.Id);
+                writer.WriteStartArray("size");
+                writer.WriteNumberValue(party.Size);
+                writer.WriteNumberValue(party.Max);
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+            }
+
+            if (normalized.JoinSecret is { } secret)
+            {
+                writer.WriteStartObject("secrets");
+                writer.WriteString("join", secret);
+                writer.WriteEndObject();
+            }
+
             if (normalized.Button1 is not null || normalized.Button2 is not null)
             {
                 writer.WriteStartArray("buttons");
@@ -209,6 +241,68 @@ public static class DiscordIpcProtocol
         }
 
         return EncodeFrame(FrameOpcode, buffer.WrittenSpan);
+    }
+
+    public static byte[] EncodeSubscribe(string evt, string nonce)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("cmd", "SUBSCRIBE");
+            writer.WriteString("evt", evt);
+            writer.WriteString("nonce", nonce);
+            writer.WriteEndObject();
+        }
+
+        return EncodeFrame(FrameOpcode, buffer.WrittenSpan);
+    }
+
+    /// <summary>Accepts a request to join: Discord then hands that user our join secret.</summary>
+    public static byte[] EncodeAcceptJoinRequest(string userId, string nonce)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("cmd", "SEND_ACTIVITY_JOIN_INVITE");
+            writer.WriteStartObject("args");
+            writer.WriteString("user_id", userId);
+            writer.WriteEndObject();
+            writer.WriteString("nonce", nonce);
+            writer.WriteEndObject();
+        }
+
+        return EncodeFrame(FrameOpcode, buffer.WrittenSpan);
+    }
+
+    public static DiscordEvent? DecodeEvent(JsonElement message)
+    {
+        if (!message.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
+            return null;
+
+        // A successful SUBSCRIBE is answered with the event's name too, but without its data.
+        switch (Text(message, "evt"))
+        {
+            case "ACTIVITY_JOIN" when Text(data, "secret") is { } secret:
+
+                return new DiscordEvent.Join(secret);
+            case "ACTIVITY_JOIN_REQUEST" when data.TryGetProperty("user", out var user)
+                                              && user.ValueKind == JsonValueKind.Object
+                                              && Text(user, "id") is { } id:
+
+                return new DiscordEvent.JoinRequest(id, Text(user, "global_name") ?? Text(user, "username") ?? "Someone");
+            default:
+
+                return null;
+        }
+
+        static string? Text(JsonElement element, string name)
+            => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
     }
 
     public static byte[] EncodeClearActivity(int pid, string nonce)

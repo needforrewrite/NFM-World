@@ -2,6 +2,9 @@ using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using NFMWorld.Discord;
+using NFMWorldLibrary.Gamemodes;
+using NFMWorldLibrary.Multiplayer;
+using NFMWorldLibrary.Multiplayer.Packets.S2C;
 
 namespace NFMWorld.Library.Test;
 
@@ -103,19 +106,19 @@ public class DiscordPresenceTests
         service.Start();
         service.SetEnabled(true);
         service.SetPresence(new DiscordPresence("Main Menu", "Ready"));
-        await WaitUntilAsync(() => frames.Count >= 2);
+        await WaitUntilAsync(() => frames.Count >= 2 + Subscriptions);
 
-        var sent = frames.ToArray();
+        var sent = frames.Where((_, index) => index is < 1 or > Subscriptions).ToArray();
         Assert.AreEqual(DiscordIpcProtocol.HandshakeOpcode, BitConverter.ToInt32(sent[0], 0));
         StringAssert.Contains(Encoding.UTF8.GetString(sent[0], 8, sent[0].Length - 8), "123456789012345678");
         Assert.AreEqual(DiscordIpcProtocol.FrameOpcode, BitConverter.ToInt32(sent[1], 0));
         StringAssert.Contains(Payload(sent[1]), "Main Menu");
 
         service.SetPresence(new DiscordPresence("Garage", "Evil Clown"));
-        await WaitUntilAsync(() => frames.Count >= 3);
+        await WaitUntilAsync(() => frames.Count >= 3 + Subscriptions);
         Assert.AreEqual(
             "Garage",
-            JsonDocument.Parse(Payload(frames.ToArray()[2])).RootElement
+            JsonDocument.Parse(Payload(frames.ToArray()[2 + Subscriptions])).RootElement
                 .GetProperty("args").GetProperty("activity").GetProperty("details").GetString()
         );
 
@@ -124,7 +127,7 @@ public class DiscordPresenceTests
             {
                 var all = frames.ToArray();
 
-                return all.Length >= 4
+                return all.Length >= 4 + Subscriptions
                        && !JsonDocument.Parse(Payload(all[^1])).RootElement
                     .GetProperty("args").TryGetProperty("activity", out _);
             }
@@ -144,7 +147,7 @@ public class DiscordPresenceTests
         service.SetPresence(new DiscordPresence("Lap 0"));
         service.SetEnabled(true);
         service.Start();
-        await WaitUntilAsync(() => frames.Count == 2);
+        await WaitUntilAsync(() => frames.Count == 2 + Subscriptions);
 
         for (var lap = 1; lap <= 4; lap++)
         {
@@ -152,7 +155,7 @@ public class DiscordPresenceTests
             await Task.Delay(100);
         }
 
-        await WaitUntilAsync(() => frames.Count == 3);
+        await WaitUntilAsync(() => frames.Count == 3 + Subscriptions);
         StringAssert.Contains(Payload(frames.Last()), "Lap 4");
     }
 
@@ -233,6 +236,131 @@ public class DiscordPresenceTests
         Assert.IsNull(thumbnails.Verified(null));
     }
 
+    [TestMethod]
+    public void EncodeSetActivity_WithAJoinSecret_SendsThePartyAndNoButtons()
+    {
+        var frame = DiscordIpcProtocol.EncodeSetActivity(
+            1,
+            new DiscordPresence(
+                "The Garden",
+                Button1: new DiscordPresenceButton("Discord", "https://discord.gg/test"),
+                Party: new DiscordParty("lobby:7", 3, 8),
+                JoinSecret: "secret"
+            ),
+            "n"
+        );
+        using var document = JsonDocument.Parse(Payload(frame));
+        var activity = document.RootElement.GetProperty("args").GetProperty("activity");
+
+        Assert.AreEqual("lobby:7", activity.GetProperty("party").GetProperty("id").GetString());
+        Assert.AreEqual("[3,8]", activity.GetProperty("party").GetProperty("size").GetRawText());
+        Assert.AreEqual("secret", activity.GetProperty("secrets").GetProperty("join").GetString());
+        Assert.IsFalse(activity.TryGetProperty("buttons", out _), "Discord refuses buttons beside a secret.");
+    }
+
+    [TestMethod]
+    [DataRow("""{"cmd":"SUBSCRIBE","evt":null,"data":{"evt":"ACTIVITY_JOIN"}}""")]
+    [DataRow("""{"cmd":"DISPATCH","evt":"ACTIVITY_JOIN","data":{}}""")]
+    [DataRow("""{"cmd":"DISPATCH","evt":"ACTIVITY_JOIN","data":{"secret":5}}""")]
+    [DataRow("""{"cmd":"DISPATCH","evt":"ACTIVITY_JOIN_REQUEST","data":{"user":null}}""")]
+    [DataRow("""{"cmd":"DISPATCH","evt":"READY"}""")]
+    public void DecodeEvent_IgnoresOtherMessages(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        Assert.IsNull(DiscordIpcProtocol.DecodeEvent(document.RootElement));
+    }
+
+    [TestMethod]
+    public async Task Service_SubscribesReportsEventsAndAcceptsRequests()
+    {
+        var frames = new ConcurrentQueue<byte[]>();
+        var connection = new FakeConnection(frames, new TaskCompletionSource());
+        using var service = new DiscordPresenceService(
+            _ => Task.FromResult<string?>("123456789012345678"),
+            _ => Task.FromResult<IDiscordIpcConnection?>(connection)
+        );
+        service.SetEnabled(true);
+        service.Start();
+        await WaitUntilAsync(() => frames.Count == 1 + Subscriptions);
+        CollectionAssert.AreEquivalent(
+            new[] { "ACTIVITY_JOIN", "ACTIVITY_JOIN_REQUEST" },
+            frames.Skip(1).Select(f => JsonDocument.Parse(Payload(f)).RootElement.GetProperty("evt").GetString()).ToArray()
+        );
+
+        Receive("""{"evt":"ACTIVITY_JOIN","data":{"secret":"abc"}}""");
+        Receive("""{"evt":"ACTIVITY_JOIN_REQUEST","data":{"user":{"id":"42","username":"max","global_name":null}}}""");
+        Assert.IsTrue(service.TryGetEvent(out var join));
+        Assert.AreEqual(new DiscordEvent.Join("abc"), join);
+        Assert.IsTrue(service.TryGetEvent(out var request));
+        Assert.AreEqual(new DiscordEvent.JoinRequest("42", "max"), request);
+        Assert.IsFalse(service.TryGetEvent(out _));
+
+        service.AcceptJoinRequest("42");
+        await WaitUntilAsync(() => frames.Count == 2 + Subscriptions);
+        var answer = JsonDocument.Parse(Payload(frames.Last())).RootElement;
+        Assert.AreEqual("SEND_ACTIVITY_JOIN_INVITE", answer.GetProperty("cmd").GetString());
+        Assert.AreEqual("42", answer.GetProperty("args").GetProperty("user_id").GetString());
+
+        void Receive(string json)
+        {
+            using var document = JsonDocument.Parse(json);
+            connection.EventReceived!(DiscordIpcProtocol.DecodeEvent(document.RootElement)!);
+        }
+    }
+
+    [TestMethod]
+    public void Invite_SurvivesTheSecretAndRejectsAnythingElse()
+    {
+        var invite = new DiscordInvite("lobby.nfmw.net", uint.MaxValue, Guid.NewGuid());
+        var secret = invite.ToSecret();
+
+        Assert.IsLessThan(128, secret.Length);
+        Assert.IsTrue(DiscordInvite.TryParse(secret, out var parsed));
+        Assert.AreEqual(invite, parsed);
+
+        foreach (var bad in new[]
+        {
+            null, "", "nfmw1", "nfmw2" + secret[5..], secret + "|x", secret[..^1], secret.Replace("lobby.nfmw.net", "")
+        })
+            Assert.IsFalse(DiscordInvite.TryParse(bad, out _), bad);
+    }
+
+    [TestMethod]
+    public void Invite_OnlyFindsAnOpenGameThatStillHoldsTheInviter()
+    {
+        var inviter = Guid.NewGuid();
+        var invite = new DiscordInvite("lobby", 7, inviter);
+
+        Assert.AreEqual(7u, invite.FindOpenSession([Session(8, inviter), Session(7, inviter)])!.Value.Id);
+        Assert.IsNull(invite.FindOpenSession([]));
+        Assert.IsNull(invite.FindOpenSession([Session(7, Guid.NewGuid())]), "The ID was reused by another game.");
+        Assert.IsNull(invite.FindOpenSession([Session(7, inviter, SessionState.Started)]));
+        Assert.IsNull(invite.FindOpenSession([Session(7, inviter, maxPlayers: 1)]));
+
+        static S2C_LobbyState.GameSession Session(
+            uint id,
+            Guid player,
+            SessionState state = SessionState.NotStarted,
+            int maxPlayers = 4
+        ) => new()
+        {
+            Id = id,
+            CreatorId = player,
+            CreatorName = "host",
+            StageName = "nfm1/1_introductory",
+            MaxPlayers = maxPlayers,
+            Players = new Dictionary<byte, Guid> { [0] = player },
+            State = state,
+            Gamemode = DefaultGamemodes.PvP,
+            GamemodeParameters = new Dictionary<string, string>(),
+            Bots = new Dictionary<byte, ServerSidePlayerInfo>(),
+            FinalStandings = []
+        };
+    }
+
+    /// <summary>Frames sent between the handshake and the first presence.</summary>
+    private const int Subscriptions = 2;
+
     private static string Payload(byte[] frame)
         => Encoding.UTF8.GetString(frame, 8, BitConverter.ToInt32(frame, 4));
 
@@ -251,6 +379,7 @@ public class DiscordPresenceTests
 
     private sealed class FakeConnection(ConcurrentQueue<byte[]> frames, TaskCompletionSource closed) : IDiscordIpcConnection
     {
+        public Action<DiscordEvent>? EventReceived { get; set; }
         public Task Ready => Task.CompletedTask;
         public Task Closed => closed.Task;
 

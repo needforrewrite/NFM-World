@@ -1,7 +1,12 @@
+using System.Collections.Concurrent;
+
 namespace NFMWorld.Discord;
 
 public interface IDiscordIpcConnection : IAsyncDisposable
 {
+    /// <summary>Called off the game thread.</summary>
+    Action<DiscordEvent>? EventReceived { get; set; }
+
     /// <summary>Completes once Discord accepted the handshake.</summary>
     Task Ready { get; }
 
@@ -29,6 +34,8 @@ public sealed class DiscordPresenceService(
     private const int ClientIdRetryMs = 60_000;
 
     private readonly CancellationTokenSource _cancellation = new();
+    private readonly ConcurrentQueue<DiscordEvent> _events = new();
+    private readonly ConcurrentQueue<string> _acceptedUsers = new();
     private volatile DiscordPresence? _desired;
     private volatile bool _enabled;
     private Task? _loop;
@@ -38,6 +45,11 @@ public sealed class DiscordPresenceService(
     public void SetEnabled(bool enabled) => _enabled = enabled;
 
     public void SetPresence(DiscordPresence? presence) => _desired = presence?.Normalize();
+
+    public bool TryGetEvent([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out DiscordEvent? received)
+        => _events.TryDequeue(out received);
+
+    public void AcceptJoinRequest(string userId) => _acceptedUsers.Enqueue(userId);
 
     private async Task RunAsync(CancellationToken ct)
     {
@@ -83,6 +95,7 @@ public sealed class DiscordPresenceService(
 
     private async Task PumpAsync(IDiscordIpcConnection connection, string clientId, CancellationToken ct)
     {
+        connection.EventReceived = _events.Enqueue;
         await connection.SendAsync(DiscordIpcProtocol.EncodeHandshake(clientId), ct);
         await Task.WhenAny(connection.Ready, connection.Closed, Task.Delay(ReadyTimeoutMs, ct));
 
@@ -92,9 +105,15 @@ public sealed class DiscordPresenceService(
         DiscordPresence? sent = null;
         var nonce = 0;
         var nextSend = 0L;
+        _acceptedUsers.Clear();
+        await connection.SendAsync(DiscordIpcProtocol.EncodeSubscribe("ACTIVITY_JOIN", NextNonce()), ct);
+        await connection.SendAsync(DiscordIpcProtocol.EncodeSubscribe("ACTIVITY_JOIN_REQUEST", NextNonce()), ct);
 
         while (_enabled && !connection.Closed.IsCompleted)
         {
+            while (_acceptedUsers.TryDequeue(out var userId))
+                await connection.SendAsync(DiscordIpcProtocol.EncodeAcceptJoinRequest(userId, NextNonce()), ct);
+
             var desired = _desired;
 
             if (desired != sent && System.Environment.TickCount64 >= nextSend)
@@ -112,9 +131,11 @@ public sealed class DiscordPresenceService(
         if (sent is not null && !connection.Closed.IsCompleted)
             await SendAsync(null);
 
+        string NextNonce() => (++nonce).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
         Task SendAsync(DiscordPresence? presence)
         {
-            var id = (++nonce).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var id = NextNonce();
 
             return connection.SendAsync(
                 presence is null

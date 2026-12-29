@@ -19,7 +19,7 @@ namespace NFMWorld.Gameplay;
 /// The multiplayer lobby. All state lives here and is published into <see cref="UiState.Lobby"/>;
 /// <see cref="LobbyView"/> only reads it.
 /// </summary>
-public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePhase
+public partial class LobbyPhase(IMultiplayerClientTransport transport, string host) : BasePhase
 {
     private readonly Player _player = new();
     private List<ServerSidePlayerInfo> _players = [];
@@ -97,8 +97,9 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         get
         {
             var page = Lobby.Page.Value;
+            var current = Lobby.CurrentSession.Value;
 
-            if (page == UiState.LobbyPage.Create)
+            if (page == UiState.LobbyPage.Create && current is null)
             {
                 var stageId = Lobby.SelectedStage.Value;
                 var stageName = Lobby.CreateStages.PreviewName.Value;
@@ -115,23 +116,11 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                 );
             }
 
-            if (page == UiState.LobbyPage.Match)
+            if (current is not null || page == UiState.LobbyPage.Match)
             {
-                UiState.LobbySession? session = null;
-                var target = Lobby.ViewedSessionId.Value ?? Lobby.CurrentSession.Value?.Id;
-
-                if (target is { } id)
-                {
-                    foreach (var candidate in Lobby.Sessions.Value)
-                    {
-                        if (candidate.Id != id)
-                            continue;
-
-                        session = candidate;
-
-                        break;
-                    }
-                }
+                // The player's own game wins over one they are only looking at.
+                var session = current
+                              ?? Lobby.Sessions.Value.FirstOrDefault(s => s.Id == Lobby.ViewedSessionId.Value);
 
                 if (session is not null)
                 {
@@ -154,15 +143,20 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
                     {
                         NFMWorldLibrary.Multiplayer.SessionState.Started => $"{session.GamemodeLabel} · Live",
                         NFMWorldLibrary.Multiplayer.SessionState.Finished => $"{session.GamemodeLabel} · Finished",
+                        // Discord adds the party's size to this line itself.
+                        _ when session.IsMember => session.GamemodeLabel,
                         _ => $"{session.GamemodeLabel} · {session.PlayerCount}/{session.MaxPlayers} players"
                     };
 
-                    return DiscordPresenceBuilder.Stage(
-                        $"lobby-match:{session.Id}",
-                        stageName,
-                        state,
-                        stageId,
-                        stageName
+                    return WithInvite(
+                        DiscordPresenceBuilder.Stage(
+                            $"lobby-match:{session.Id}",
+                            stageName,
+                            state,
+                            stageId,
+                            stageName
+                        ),
+                        session
                     );
                 }
             }
@@ -550,6 +544,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
             }
         }
 
+        AcceptDiscordInvite();
         RetryUnavailableCars();
         _stagePreview.Value?.Tick();
     }

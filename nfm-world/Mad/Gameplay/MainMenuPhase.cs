@@ -627,6 +627,13 @@ public class MainMenuPhase : BaseStageRenderingPhase
             && !_account.IsOpen
             && !MainMenuView.HasBlockingOverlay)
         {
+            if (DiscordInvites.TakeLobbyRequest())
+            {
+                OnMultiplayerClicked();
+
+                return;
+            }
+
             WarnIfDeletionPending();
             WarnIfEarlyBuild();
             GameSparker.PumpDesktopUpdates?.Invoke();

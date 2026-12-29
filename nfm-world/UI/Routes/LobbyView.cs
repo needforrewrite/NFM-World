@@ -1132,22 +1132,36 @@ public static class LobbyView
         return Sx.View(
             name: () => "Lobby invite players",
             style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0, gapRow: 6),
-            children: Sx.Show(
-                () => Invitees().Count > 0,
-                () => Sx.For(
-                    Invitees,
-                    (player, _) => ActionButton(
-                        player.Name,
-                        () => invite(player.Id),
-                        small: true,
-                        name: () => $"Invite {player.Name}"
+            children:
+            [
+                Sx.Show(
+                    () => Invitees().Count > 0,
+                    () => Sx.For(
+                        Invitees,
+                        (player, _) => ActionButton(
+                            player.Name,
+                            () => invite(player.Id),
+                            small: true,
+                            name: () => $"Invite {player.Name}"
+                        )
+                    ),
+                    () => Sx.Text(
+                        style: () => Sx.WrappingText(fontSize: 12, foregroundColor: TextBlue),
+                        text: () => "No room players are available to invite."
                     )
                 ),
-                () => Sx.Text(
-                    style: () => Sx.WrappingText(fontSize: 12, foregroundColor: TextBlue),
-                    text: () => "No room players are available to invite."
+                Sx.Show(
+                    () => !OperatingSystem.IsBrowser() && SettingsMenu.DiscordRichPresence,
+                    () => Sx.View(
+                        name: () => "Lobby invite Discord hint",
+                        style: () => Sx.Styles(flexShrink: 0, marginTop: 6),
+                        children: Sx.Text(
+                            style: () => Sx.WrappingText(fontSize: 12, foregroundColor: TextBlue),
+                            text: () => "To invite Discord friends, press + in a Discord chat and choose to invite them to NFM World."
+                        )
+                    )
                 )
-            )
+            ]
         );
     }
 

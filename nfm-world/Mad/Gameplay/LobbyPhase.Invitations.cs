@@ -1,3 +1,5 @@
+using NFMWorld.Discord;
+using NFMWorld.UI.ViewModels;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Multiplayer.Packets.C2S;
 using NFMWorldLibrary.Multiplayer.Packets.S2C;
@@ -58,6 +60,39 @@ public partial class LobbyPhase
 
                 return false;
         }
+    }
+
+    /// <summary>
+    /// Lets Discord invite people to the player's own game while it can be joined. Only on the lobby this
+    /// build connects to by default, because that is where an invited client goes.
+    /// </summary>
+    private DiscordPresence WithInvite(DiscordPresence presence, UiState.LobbySession session)
+        => session is { IsMember: true, State: SessionState.NotStarted }
+           && _player.Id != Guid.Empty
+           && host.Equals(LobbyEndpoint.Host, StringComparison.OrdinalIgnoreCase)
+            ? presence with
+            {
+                Party = new DiscordParty($"{host}:{session.Id}", session.PlayerCount, session.MaxPlayers),
+                JoinSecret = session.PlayerCount < session.MaxPlayers
+                    ? new DiscordInvite(host, session.Id, _player.Id).ToSecret()
+                    : null
+            }
+            : presence;
+
+    /// <summary>Joins the game accepted in Discord, once this connection knows which games there are.</summary>
+    private void AcceptDiscordInvite()
+    {
+        if (!_carsActive || !CanAct || _player.Id == Guid.Empty || DiscordInvites.Take() is not { } invite)
+            return;
+
+        if (!host.Equals(invite.Host, StringComparison.OrdinalIgnoreCase))
+            DiscordInvites.Notify("That game is on a different server.");
+        else if (Lobby.CurrentSession.Value?.Id == invite.SessionId)
+            OpenSession(invite.SessionId);
+        else if (invite.FindOpenSession(_activeSessions) is { } session)
+            JoinGame(session.Id, Guid.Empty);
+        else
+            DiscordInvites.Notify("That game has started, is full or was closed.");
     }
 
     private bool CanManageGame(uint sessionId) => CanAct

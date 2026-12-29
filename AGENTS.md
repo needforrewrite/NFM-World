@@ -383,6 +383,10 @@ details change. `DiscordPresenceService` sends the latest presence at most every
 - Pictures are URLs Discord fetches. Archive stages use `/assets/{hash}/thumbnail.webp`, which serves listed stages only.
   `DiscordThumbnails` checks a URL before using it: never send an unverified one, since the hash of an unlisted stage
   is what grants access to it.
+- **Invites** — a member of an open lobby game advertises a party and a join secret (`LobbyPhase.WithInvite`), which
+  enables Discord's Invite and Ask to Join. `DiscordInvites` keeps an accepted one through start-up and sign-in until
+  the lobby has its game list. Never connect to the host in a secret: the client presents its session token there. An
+  activity with a secret cannot have buttons. `DiscordLaunch` registers the `discord-<app id>` link that starts the game.
 - Shipped stages use `NFMWorld.Archive/wwwroot/stock-thumbnails/<stage id>.webp`, which are checked in. A new shipped
   stage needs one (480x270); without it the logo is shown.
 
