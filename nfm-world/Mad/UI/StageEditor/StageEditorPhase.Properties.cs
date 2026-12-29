@@ -1361,7 +1361,7 @@ public partial class StageEditorPhase
             var extension = Path.GetExtension(fileName);
             var stem = Path.GetFileNameWithoutExtension(fileName);
             for (var n = 2; VFS.FileExists("data/music/" + entry); n++)
-                entry = $"custom/{stem} ({n}){extension}";
+                entry = $"custom/{stem} _{n}{extension}";
 
             using (var input = File.OpenRead(source))
             using (var output = VFS.OpenWrite("data/music/" + entry))
