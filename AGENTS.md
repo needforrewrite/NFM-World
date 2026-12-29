@@ -896,7 +896,8 @@ from `PhysicsController.GameTick`. Two ship:
 - **Shipped stages' navigation is baked** into `NFMWorld.Library/data/navcache/*.nav` (cells, gate routes, launches,
   stock-car airchecks) by `NFMWorld.NavCache.targets`, so web does not simulate it at load. The files are checked in:
   commit them with the change that rebaked them, and rebuild to resolve a merge conflict. A bake runs only when the
-  stage, a stock model, `NavigationVersion.CURRENT_VERSION` or `SavedTimeTrial.CURRENT_VERSION` changed. **Bump
+  stage, a part it uses (listed in the file's header), a stock car, `NavigationVersion.CURRENT_VERSION` or
+  `SavedTimeTrial.CURRENT_VERSION` changed. **Bump
   `NavigationVersion.CURRENT_VERSION` with any change to what cells, gate routes, launches or jump probes come out as**;
   nothing hashes the code. `StockNavigation_ShippedCache_IsWhatTheCurrentCodeBuilds` fails when it was forgotten.
   `-p:NfmwBakeNavigation=false` skips baking.

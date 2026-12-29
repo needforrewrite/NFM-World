@@ -35,25 +35,42 @@ public static class StockNavigation
     public static string HashText(string text)
         => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.Replace("\r", ""))));
 
-    /// <summary>Identifies the shipped cars and stage parts, which a stage file only names.</summary>
+    /// <summary>Identifies the shipped cars and the given shipped stage parts, whose names follow the hash.</summary>
     /// <param name="root">The folder holding <c>data</c>.</param>
-    public static string HashModels(string root)
+    /// <param name="parts">The parts a stage file names. A published stage holds its own.</param>
+    public static string HashModels(string root, params IEnumerable<string> parts)
     {
         var folder = Path.Combine(root, "data", "models", "nfmm");
-
-        return HashText(
+        var used = parts.Distinct(StringComparer.Ordinal)
+            .Where(part => File.Exists(Path.Combine(folder, "stage", part + ".rad")))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        var hash = HashText(
             string.Concat(
-                new[] { "cars", "stage" }.SelectMany(kind => Directory.EnumerateFiles(Path.Combine(folder, kind), "*.rad"))
+                Directory.EnumerateFiles(Path.Combine(folder, "cars"), "*.rad")
+                    .Concat(used.Select(part => Path.Combine(folder, "stage", part + ".rad")))
                     .Select(file => (Name: Path.GetRelativePath(folder, file).Replace('\\', '/'), File: file))
                     .OrderBy(model => model.Name, StringComparer.Ordinal)
                     .Select(model => model.Name + "\n" + File.ReadAllText(model.File))
             )
         );
+
+        return used.Length == 0 ? hash : $"{hash}:{string.Join(',', used)}";
     }
 
     /// <summary>Whether a cache file is what a bake would produce now, without loading any content.</summary>
     public static bool IsCurrent(ReadOnlySpan<byte> file, string stageHash, string modelsHash)
         => TryReadHeader(file, out var header, out _) && header == new Header(Version, stageHash, modelsHash);
+
+    /// <summary>The same for a shipped stage, going by the parts its cache was baked with.</summary>
+    public static bool IsStockCurrent(ReadOnlySpan<byte> file, string stageHash, string root)
+        => TryReadHeader(file, out var header, out _)
+           && header
+           == new Header(
+               Version,
+               stageHash,
+               HashModels(root, header.Models.Split(':') is [_, var parts] ? parts.Split(',') : [])
+           );
 
     /// <summary>Whether this build can use a cache file for the given stage.</summary>
     public static bool IsUsable(ReadOnlySpan<byte> file, string stageHash)
@@ -110,13 +127,22 @@ public static class StockNavigation
     /// <summary>
     /// Builds a shipped stage's cache file from the loaded stage parts and cars.
     /// </summary>
-    public static byte[] Bake(string id, string stageText, string modelsHash)
-        => Bake(
+    /// <param name="root">The folder holding the <c>data</c> they were loaded from.</param>
+    public static byte[] BakeStock(string id, string stageText, string root)
+    {
+        const string prefix = "nfmm/";
+        var loader = StageLoader.FromLines(id, stageText.Split('\n'));
+        var parts = loader.pieces.Select(piece => piece.Object.FileName)
+            .Where(name => name.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(name => name[prefix.Length..]);
+
+        return Bake(
             // Not under its own path, which would load the cache being replaced.
-            new BackendStage("baking", StageLoader.FromLines(id, stageText.Split('\n')), throwOnError: true),
+            new BackendStage("baking", loader, throwOnError: true),
             HashText(stageText),
-            modelsHash
+            HashModels(root, parts)
         );
+    }
 
     /// <summary>Builds the cache file of a published stage, whose own cache is ignored because an uploader wrote it.</summary>
     public static byte[] BakePublished(StageLoader loader, string contentHash, string modelsHash)
@@ -145,7 +171,7 @@ public static class StockNavigation
     private static bool TryReadHeader(ReadOnlySpan<byte> file, out Header header, out int length)
     {
         header = default;
-        length = file[..Math.Min(file.Length, 512)].IndexOf((byte)'\n') + 1;
+        length = file[..Math.Min(file.Length, 4096)].IndexOf((byte)'\n') + 1;
 
         if (length == 0
             || Encoding.ASCII.GetString(file[..(length - 1)]).Split(' ') is not [Magic, var version, var stage,

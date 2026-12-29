@@ -1405,7 +1405,20 @@ public partial class AiPluginTests
         CarPhysicsRampTests.Init(null!);
         const string id = "nfm2/10_ghosts";
         var text = TheVFS.VFS.ReadAllText($"data/stages/{id}.txt").Replace("\r", "");
-        var file = StockNavigation.Bake("uncached", text, "models");
+        var root = Directory.CreateTempSubdirectory("nfmw-nav").FullName;
+        var parts = Path.Combine(root, "data", "models", "nfmm", "stage");
+
+        foreach (var kind in new[] { "cars", "stage" })
+        {
+            var target = Directory.CreateDirectory(Path.Combine(root, "data", "models", "nfmm", kind)).FullName;
+            foreach (var model in Directory.GetFiles(
+                Path.Combine(AppContext.BaseDirectory, "data", "models", "nfmm", kind),
+                "*.rad"
+            ))
+                File.Copy(model, Path.Combine(target, Path.GetFileName(model)));
+        }
+
+        var file = StockNavigation.BakeStock("uncached", text, root);
 
         var fresh = new BackendStage("uncached", StageLoader.FromLines(id, text.Split('\n'))).Navigation;
         fresh.WarmUpBlocking();
@@ -1422,9 +1435,33 @@ public partial class AiPluginTests
 
         CollectionAssert.AreEqual(Routes(expected), Routes(baked));
 
-        Assert.IsTrue(StockNavigation.IsCurrent(file, StockNavigation.HashText(text), "models"));
-        Assert.IsFalse(StockNavigation.IsCurrent(file, StockNavigation.HashText(text), "other models"));
-        Assert.IsFalse(StockNavigation.IsCurrent(file, StockNavigation.HashText(text + "\n"), "models"));
+        bool IsCurrent(string stage) => StockNavigation.IsStockCurrent(file, StockNavigation.HashText(stage), root);
+
+        try
+        {
+            Assert.IsTrue(IsCurrent(text));
+            Assert.IsFalse(IsCurrent(text + "\n"));
+            File.WriteAllText(Path.Combine(parts, "brandnew.rad"), "new");
+            File.AppendAllText(Path.Combine(parts, "sumotile.rad"), "\n// changed");
+            Assert.IsTrue(IsCurrent(text), "parts the stage does not use");
+
+            var wall = Path.Combine(parts, "thewall.rad");
+            var original = File.ReadAllText(wall);
+            File.AppendAllText(wall, "\n// changed");
+            Assert.IsFalse(IsCurrent(text), "a part it uses");
+            File.Delete(wall);
+            Assert.IsFalse(IsCurrent(text), "a part it uses is gone");
+            File.WriteAllText(wall, original);
+            Assert.IsTrue(IsCurrent(text));
+
+            File.AppendAllText(Path.Combine(root, "data", "models", "nfmm", "cars", "king.rad"), "\n// changed");
+            Assert.IsFalse(IsCurrent(text), "a car");
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+
         Assert.IsNull(
             StockNavigation.Read(file, StockNavigation.HashText(text + "\n")),
             "an edited stage must not use the old cache"

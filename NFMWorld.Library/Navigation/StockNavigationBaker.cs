@@ -10,21 +10,20 @@ namespace NFMWorldLibrary.Navigation;
 public static class StockNavigationBaker
 {
     /// <param name="self">Arguments that make <c>dotnet</c> call this method again.</param>
-    /// <param name="args">The NFMWorld.Library directory; for a single stage also its id and the hash of the models.</param>
+    /// <param name="args">The NFMWorld.Library directory; for a single stage also its id.</param>
     public static int Run(string[] self, string[] args)
     {
         var root = Path.GetFullPath(args[0]);
 
-        if (args.Length == 3)
+        if (args.Length == 2)
         {
-            BakeStage(root, args[1], args[2]);
+            BakeStage(root, args[1]);
 
             return 0;
         }
 
         var stages = Path.Combine(root, "data", "stages");
         var output = Path.Combine(root, "data", "navcache");
-        var models = StockNavigation.HashModels(root);
         var ids = Directory.EnumerateFiles(stages, "*.txt", SearchOption.AllDirectories)
             .Select(file => Id(stages, file))
             .Where(id => !id.StartsWith("user/", StringComparison.OrdinalIgnoreCase))
@@ -38,10 +37,10 @@ public static class StockNavigationBaker
         }
 
         var stale = ids.Where(id => !File.Exists(CacheFile(root, id))
-                                    || !StockNavigation.IsCurrent(
+                                    || !StockNavigation.IsStockCurrent(
                                         File.ReadAllBytes(CacheFile(root, id)),
                                         StockNavigation.HashText(StageText(root, id)),
-                                        models
+                                        root
                                     )
         )
             .ToArray();
@@ -54,7 +53,7 @@ public static class StockNavigationBaker
             {
                 var clock = Stopwatch.StartNew();
                 using var child = Process.Start(
-                    new ProcessStartInfo("dotnet", [..self, root, id, models])
+                    new ProcessStartInfo("dotnet", [..self, root, id])
                     {
                         RedirectStandardOutput = true, RedirectStandardError = true
                     }
@@ -79,14 +78,14 @@ public static class StockNavigationBaker
         return failed == 0 ? 0 : 1;
     }
 
-    private static void BakeStage(string root, string id, string models)
+    private static void BakeStage(string root, string id)
     {
         IBackend.Backend = new ServerBackend();
         TheVFS.VFS.MountDirectory(root);
         BackendGameSparker.LoadStockModels();
 
         var file = CacheFile(root, id);
-        var bytes = StockNavigation.Bake(id, StageText(root, id), models);
+        var bytes = StockNavigation.BakeStock(id, StageText(root, id), root);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllBytes(file + ".tmp", bytes);
         File.Move(file + ".tmp", file, true);
