@@ -859,7 +859,7 @@ public static class AssetEndpoints
                 // Not baked yet is a temporary answer.
                 http.Response.Headers.CacheControl = "no-store";
 
-                if (!await db.Assets.Listed().AnyAsync(a => a.ContentHash == hash && a.Type == AssetType.Stage, ct)
+                if (!await db.Assets.Servable().AnyAsync(a => a.ContentHash == hash && a.Type == AssetType.Stage, ct)
                     || await navigation.ReadAsync(hash, fingerprint, ct) is not { } file)
                     return Results.NotFound();
                 // A day, not forever: a changed stock car rebakes the file under the same address.

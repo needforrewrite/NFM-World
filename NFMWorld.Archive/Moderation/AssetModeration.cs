@@ -119,7 +119,7 @@ public static class AssetModeration
         await transaction.CommitAsync(ct);
         http.SignalPublishedAsset(asset);
         await http.AnnouncePublishedAssetAsync(asset.Id, ct);
-        if (asset.IsListed)
+        if (asset.IsServable)
             db.EnqueuePublishedWork(asset.Id);
         await http.PurgeAssetsAsync([contentHash]);
 

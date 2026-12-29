@@ -856,7 +856,8 @@ from `PhysicsController.GameTick`. Two ship:
   every start, and a stage when it is published, through `validator navigation` in low-priority processes, into
   `navigation/` under the storage root. It must stay outside the radpack, because a stage's id is the hash of its bytes. `RacePhase` fetches it with
   `ContentCache.PrepareNavigationAsync` from `/assets/{hash}/navigation/{fingerprint}`; a game with another fingerprint
-  gets a 404 and builds its own. `ArchiveDbContext` queues a newly public asset on save; code that saves inside a
+  gets a 404 and builds its own. Unlisted stages are baked and served too. `ArchiveDbContext` queues an asset that became
+  downloadable on save; code that saves inside a
   transaction must call `EnqueuePublishedWork` after the commit.
 - **Lift above an air gate** — boosted flights hold AB while an air gate is owed, but only while the car
   is below the gate (`belowAirGate`). A Radical One whose angles had flipped after a capsize recovery

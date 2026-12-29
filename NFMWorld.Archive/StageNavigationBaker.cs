@@ -51,7 +51,7 @@ public sealed class StageNavigationBaker(
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
-                var stage = await scope.ServiceProvider.GetRequiredService<ArchiveDbContext>().Assets.Listed().AsNoTracking()
+                var stage = await scope.ServiceProvider.GetRequiredService<ArchiveDbContext>().Assets.Servable().AsNoTracking()
                     .Where(asset => asset.Id == id && asset.Type == AssetType.Stage && asset.IsValidated)
                     .Select(asset => new { asset.ContentHash, asset.StoragePath })
                     .FirstOrDefaultAsync(stoppingToken);

@@ -34,6 +34,14 @@ public class StageNavigationTests
         (asset.ContentHash, asset.StoragePath) = (replacement.Hash, replacement.RelativePath);
         await db.SaveChangesAsync();
         await WaitForFileAsync(http, replacement.Hash);
+
+        var unlisted = await storage.PutAsync(
+            GameplayKeyFixtures.StageBytes(new StageLoader { nlaps = 5 }),
+            CancellationToken.None
+        );
+        (asset.ContentHash, asset.StoragePath, asset.IsPublic) = (unlisted.Hash, unlisted.RelativePath, false);
+        await db.SaveChangesAsync();
+        await WaitForFileAsync(http, unlisted.Hash);
     }
 
     internal static async Task WaitForFileAsync(HttpClient http, string hash)
@@ -105,7 +113,11 @@ public class StageNavigationTests
         await db.SaveChangesAsync();
         await baker.RunAsync(CancellationToken.None);
         Assert.AreEqual(1, Directory.GetFiles(folder).Length, "files of deleted stages are removed");
-        using var hidden = await http.GetAsync(url);
-        Assert.AreEqual(HttpStatusCode.NotFound, hidden.StatusCode);
+        using var unlisted = await http.GetAsync(url);
+        Assert.AreEqual(HttpStatusCode.OK, unlisted.StatusCode);
+        good.IsTakedown = true;
+        await db.SaveChangesAsync();
+        using var takenDown = await http.GetAsync(url);
+        Assert.AreEqual(HttpStatusCode.NotFound, takenDown.StatusCode);
     }
 }
