@@ -73,6 +73,17 @@ public static class LobbyView
         Action BrowseGamemodes
     );
 
+    /// <summary>The game being created or joined gives everybody a car, so there is none to choose.</summary>
+    internal static bool GamemodePicksCars()
+    {
+        var lobby = UiState.Lobby;
+        var gamemode = lobby.Page.Value == LobbyPage.Create
+            ? lobby.SelectedGamemode.Value
+            : lobby.CurrentSession.Value?.Gamemode;
+
+        return !string.IsNullOrEmpty(gamemode) && GamemodeCatalog.Info(gamemode)?.PicksCars == true;
+    }
+
     private static readonly Color Blue = Theme.MenuBlue;
     private static readonly Color TextBlue = Theme.MenuTextBlue;
     private static readonly Color Border = Theme.MenuBorder;
@@ -317,7 +328,10 @@ public static class LobbyView
                         )
                     ]
                 ),
-                SmallButton("CHANGE CAR", actions.ChangeCar, () => "Lobby change car"),
+                Sx.Show(
+                    () => !GamemodePicksCars(),
+                    () => SmallButton("CHANGE CAR", actions.ChangeCar, () => "Lobby change car")
+                ),
                 SmallButton("REFRESH", actions.Refresh, () => "Lobby refresh"),
                 SmallButton("BACK", actions.Back, () => "Lobby back")
             ]
@@ -1663,7 +1677,11 @@ public static class LobbyView
             children:
             [
                 DetailRow("Gamemode", () => session()?.GamemodeLabel ?? "—"),
-                GamemodeAbout.Build(() => session()?.Gamemode ?? ""),
+                GamemodeAbout.Build(
+                    () => session()?.Gamemode ?? "",
+                    () => session()?.Settings
+                        .FirstOrDefault(setting => setting.Field?.Name == MultiplayerCarRestriction.RuleName)?.RawValue
+                ),
                 DetailRow("Host", () => session()?.CreatorName ?? "—"),
                 DetailRow("Players", () => session() is { } s ? $"{s.PlayerCount}/{s.MaxPlayers}" : "—"),
                 DetailRow("Bots", () => session()?.Slots.Count(slot => slot.IsBot).ToString() ?? "0"),
@@ -1935,7 +1953,10 @@ public static class LobbyView
                                     width: 380,
                                     name: "Create gamemode"
                                 ),
-                                GamemodeAbout.Build(() => lobby.SelectedGamemode.Value),
+                                GamemodeAbout.Build(
+                                    () => lobby.SelectedGamemode.Value,
+                                    () => lobby.GamemodeConfig.Value.GetValueOrDefault(MultiplayerCarRestriction.RuleName)
+                                ),
                                 Sx.Show(
                                     () => GamemodeNeeds(lobby.SelectedGamemode.Value).Length > 0,
                                     () => Sx.Text(

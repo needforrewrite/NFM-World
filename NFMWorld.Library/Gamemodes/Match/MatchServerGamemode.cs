@@ -166,9 +166,17 @@ public abstract class MatchServerGamemode(
         => int.TryParse(Option(name), out var value) && value >= minimum && value <= maximum ? value : fallback;
 
     /// <summary>
+    /// A car for a role: the player's own when it suits the pool, otherwise one from the game's car list
+    /// or the pool.
+    /// </summary>
+    /// <param name="pool">A <see cref="GamemodeCars"/> pool.</param>
+    public string PickCar(string pool, MatchRacer racer)
+        => GamemodeCars.Pick(pool, racer.Info.CarName, Option(CarPoolRule.RuleName));
+
+    /// <summary>
     /// Gives a player a car and role. The car takes over where the old one is.
     /// </summary>
-    /// <param name="car">A shipped car, or the player's own <c>Info.CarName</c>.</param>
+    /// <param name="car">From <see cref="PickCar"/>, a shipped car, or the player's own <c>Info.CarName</c>.</param>
     /// <param name="paint">Covers the player's own paint, or null to keep it.</param>
     /// <param name="repaired">Start whole, even from a wreck. Otherwise the damage carries over.</param>
     public void Assign(

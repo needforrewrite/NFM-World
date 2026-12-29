@@ -176,7 +176,7 @@ public static partial class GarageView
                 actions.CategorySelected(UiState.Garage.Categories.Value[index]);
                 FocusManager.ClearFocus();
             },
-            width: 120
+            width: 190
         );
         picker.Name = "Quick car category";
 

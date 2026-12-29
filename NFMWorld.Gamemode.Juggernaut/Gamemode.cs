@@ -63,7 +63,7 @@ public class JuggernautServerGamemode(
     {
         Assign(
             racer,
-            GamemodeCars.Pick(JuggernautRules.Cars, racer.Info.CarName),
+            PickCar(JuggernautRules.Cars, racer),
             new CarModifiers(Health: 10, FullPower: true),
             role: 1,
             JuggernautRules.Gold,

@@ -21,6 +21,14 @@ public class MatchGamemodeTests
     [ClassInitialize]
     public static void Load(TestContext context) => StockModels.EnsureLoaded(context);
 
+    /// <summary>What everyone drives once a match has started.</summary>
+    internal static string[] AssignedCars(string gamemode, int players, string ownCar, params (string, string)[] options)
+    {
+        using var server = new Server(gamemode, players, gamemode == DefaultGamemodes.Escort ? 2 : 0, options, ownCar);
+
+        return [.. Enumerable.Range(0, players).Select(server.CarOf)];
+    }
+
     private sealed class Server : IServerGamemodeContext, IDisposable
     {
         private readonly BaseGamemodeFactory _factory;
@@ -34,6 +42,11 @@ public class MatchGamemodeTests
         public Dictionary<Guid, string> Cars { get; } = [];
 
         public Server(string gamemode, int players, int teams = 0, params (string, string)[] options)
+            : this(gamemode, players, teams, options, "nfmm/radicalone")
+        {
+        }
+
+        public Server(string gamemode, int players, int teams, (string, string)[] options, string ownCar)
         {
             CurrentStage = new BackendStage("match-test", new StageLoader { nlaps = 2 });
             var rad = new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], "match-test");
@@ -53,7 +66,7 @@ public class MatchGamemodeTests
                 _players.Add(
                     new ServerSidePlayerInfo
                     {
-                        Id = Guid.NewGuid(), PlayerName = $"P{i}", CarName = "nfmm/radicalone", Color = default,
+                        Id = Guid.NewGuid(), PlayerName = $"P{i}", CarName = ownCar, Color = default,
                         Team = (byte)(teams > 0 ? i % teams + 1 : 0)
                     }
                 );
@@ -228,7 +241,7 @@ public class MatchGamemodeTests
             var racers = server.Role(0);
             Assert.AreEqual(5, server.State.Racers[hunter].RespawnSeconds);
             Assert.AreEqual(server.CarOf(hunter), server.Cars[server.IdOf(hunter)]);
-            CollectionAssert.Contains(new[] { "nfmm/drmonster", "nfmm/king", "nfmm/policecops" }, server.CarOf(hunter));
+            CollectionAssert.Contains(new[] { "nfmm/drmonster", "nfmm/policecops" }, server.CarOf(hunter));
             server.Lap(hunter, 1);
             server.Lap(hunter, 2);
             server.Waste(hunter);
@@ -247,6 +260,20 @@ public class MatchGamemodeTests
                 server.Waste(racer, hunter);
             server.AssertWon(hunter);
         }
+    }
+
+    [TestMethod]
+    public void Escort_EscortsWaitForTheHeadStart()
+    {
+        using var server = new Server(DefaultGamemodes.Escort, 4, 2);
+        var weak = server.Role(1);
+        var strong = server.Role(2);
+        Assert.IsTrue(weak.All(slot => server.State.Racers[slot].HeldSeconds == 0), "the escorted cars may go");
+        Assert.IsTrue(strong.All(slot => server.State.Racers[slot].HeldSeconds == 5), "the escorts are held");
+        server.Seconds(3);
+        Assert.IsTrue(strong.All(slot => server.State.Racers[slot].HeldSeconds > 0), "still held");
+        server.Seconds(3);
+        Assert.IsTrue(strong.All(slot => server.State.Racers[slot].HeldSeconds == 0), "let go");
     }
 
     [TestMethod]

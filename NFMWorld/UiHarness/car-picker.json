@@ -1,0 +1,17 @@
+{
+  "width": 1280,
+  "height": 720,
+  "scale": 1,
+  "output": "../../.git/sx-car-picker-captures",
+  "view": "car-picker",
+  "gamemode": "nfmm/gauntlet",
+  "steps": [
+    { "action": "frames", "value": 20, "capture": "all" },
+    { "action": "assert-count", "prefix": "Garage car nfmm/", "count": 16 },
+    { "action": "click", "target": "Quick car category" },
+    { "action": "frames", "value": 2, "capture": "categories" },
+    { "action": "click", "label": "Suits Hunter" },
+    { "action": "frames", "value": 20, "capture": "hunter" },
+    { "action": "assert-count", "prefix": "Garage car nfmm/", "count": 2 }
+  ]
+}

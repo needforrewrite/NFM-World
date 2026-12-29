@@ -29,7 +29,7 @@ namespace NFMWorld.Gamemode.Gauntlet;
 
 internal static class GauntletRules
 {
-    public const string HunterCars = "nfmm/drmonster,nfmm/king,nfmm/policecops";
+    public const string HunterCars = "nfmm/drmonster,nfmm/policecops";
     public const int Hunter = 1;
 }
 
@@ -55,7 +55,7 @@ public class GauntletServerGamemode(
             return;
         Assign(
             hunter,
-            GamemodeCars.Pick(GauntletRules.HunterCars, hunter.Info.CarName),
+            PickCar(GauntletRules.HunterCars, hunter),
             new CarModifiers(Health: 3, Strength: 2.5f, FullPower: true),
             GauntletRules.Hunter,
             new Color3(120, 0, 0),

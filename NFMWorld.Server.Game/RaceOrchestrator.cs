@@ -1605,8 +1605,8 @@ public class RaceOrchestrator : IDisposable
     /// <summary>
     /// The stage this race will read must already be in the prepared cache or be genuine shipped
     /// content: constructing a <see cref="BackendStage"/> from an unprepared archive id would do
-    /// synchronous HTTP on the server's request thread. Cars are not checked here - the game
-    /// master relays car state and never constructs one, so downloading them would be dead weight.
+    /// synchronous HTTP on the server's request thread. Players' cars are not checked: the game master
+    /// relays car state and never constructs one. The cars a gamemode may hand out are.
     /// </summary>
     private static void EnsureContentPrepared(MatchGameplayInfo info)
     {
@@ -1615,6 +1615,9 @@ public class RaceOrchestrator : IDisposable
 
         if (RadpackReader.IsArchiveId(info.Gamemode) && !ContentCache.IsPrepared(info.Gamemode))
             throw new RaceRequestRefusedException($"Gamemode '{info.Gamemode}' has not been prepared.");
+
+        if (CarPoolRule.Read(info.Parameters).Any(car => RadpackReader.IsArchiveId(car) && !ContentCache.IsPrepared(car)))
+            throw new RaceRequestRefusedException("The game's car list has not been prepared.");
 
         if (!RadpackReader.IsArchiveId(info.StageName)
             && !VFS.FileExists($"data/stages/{info.StageName}.txt")

@@ -11,13 +11,19 @@
     { "action": "scroll", "x": 1060, "y": 350, "delta": -120, "capture": "gamemodes" },
     { "action": "click", "label": "Escort", "capture": "escort" },
     { "action": "click", "target": "Create gamemode" },
+    { "action": "scroll", "x": 1060, "y": 350, "delta": -400 },
     { "action": "scroll", "x": 1060, "y": 350, "delta": -400, "capture": "gamemodes-end" },
     { "action": "click", "label": "Team Sumo", "capture": "team-sumo" },
     { "action": "assert-count", "prefix": "Stage row ", "count": 0 },
     { "action": "click", "target": "Create gamemode" },
     { "action": "scroll", "x": 1060, "y": 350, "delta": 400 },
     { "action": "scroll", "x": 1060, "y": 350, "delta": 400 },
+    { "action": "click", "label": "Random Races", "capture": "random-races" },
+    { "action": "assert-count", "prefix": "Lobby change car", "count": 0 },
+    { "action": "click", "target": "Create gamemode" },
+    { "action": "scroll", "x": 1060, "y": 350, "delta": 400 },
     { "action": "click", "label": "Knockout Race" },
+    { "action": "assert-visible", "target": "Lobby change car" },
     { "action": "assert-visible", "target": "Stage select list" }
   ]
 }

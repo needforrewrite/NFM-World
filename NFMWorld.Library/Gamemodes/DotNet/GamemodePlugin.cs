@@ -30,7 +30,14 @@ public sealed class GamemodePlugin
     private GamemodePlugin(string id, GamemodeAttribute attribute, PluginAssembly assembly)
     {
         Id = id;
-        Info = GamemodeInfo.Create(attribute.Name, attribute.MinPlayers, attribute.Teams, attribute.Arena);
+        Info = GamemodeInfo.Create(
+            attribute.Name,
+            attribute.MinPlayers,
+            attribute.Teams,
+            attribute.Arena,
+            assembly.Assembly.GetCustomAttributes<GamemodeCarRoleAttribute>().Any(role => role.Cars != GamemodeCars.Any),
+            attribute.PicksCars
+        );
         Description = attribute.Description;
         _assembly = assembly;
         ConfigProperties = ReadConfigProperties(assembly.Assembly);

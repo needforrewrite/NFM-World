@@ -25,6 +25,12 @@ using NFMWorldLibrary.Util;
 [assembly: GamemodeConfigPropertyOption("laps", Label = "0", Value = "0")]
 [assembly: GamemodeConfigPropertyOption("laps", Label = "0", Value = "0")]
 [assembly: GamemodeConfigPropertyOption("laps", Label = "20", Value = "20")]
+[assembly: GamemodeConfigProperty(Name = "headstart", Type = typeof(int), Label = "Escorted head start (seconds)", Description =
+    "How long the escorts are held at the start.")]
+[assembly: GamemodeConfigPropertyOption("headstart", Label = "5", Value = "5")]
+[assembly: GamemodeConfigPropertyOption("headstart", Label = "3", Value = "3")]
+[assembly: GamemodeConfigPropertyOption("headstart", Label = "10", Value = "10")]
+[assembly: GamemodeConfigPropertyOption("headstart", Label = "0", Value = "0")]
 
 namespace NFMWorld.Gamemode.Escort;
 
@@ -46,6 +52,10 @@ public class EscortServerGamemode(
 {
     public override bool Racing => true;
     public override int Laps => Option("laps", 0, 1, 20) is > 0 and var laps ? laps : base.Laps;
+
+    private int _holdEndsAt = -1;
+    private int _heldShown;
+    private MatchRacer[] _held = [];
 
     public override void OnPrepare()
     {
@@ -70,7 +80,7 @@ public class EscortServerGamemode(
     {
         Assign(
             racer,
-            GamemodeCars.Pick(EscortRules.WeakCars, racer.Info.CarName),
+            PickCar(EscortRules.WeakCars, racer),
             new CarModifiers(Strength: 0.6f),
             EscortRules.Escorted,
             repaired: true
@@ -82,7 +92,7 @@ public class EscortServerGamemode(
     {
         Assign(
             racer,
-            GamemodeCars.Pick(EscortRules.StrongCars, racer.Info.CarName),
+            PickCar(EscortRules.StrongCars, racer),
             new CarModifiers(Health: 1.5f, Strength: 1.5f),
             EscortRules.Escort,
             repaired: true
@@ -92,6 +102,17 @@ public class EscortServerGamemode(
 
     public override void OnStart()
     {
+        var headStart = Option("headstart", 5, 0, 10);
+        _held = [.. Racers.Where(racer => racer.Role == EscortRules.Escort)];
+
+        if (headStart > 0 && _held.Length > 0)
+        {
+            _holdEndsAt = Tick + headStart * TicksInSecond;
+            _heldShown = headStart;
+            foreach (var racer in _held)
+                Hold(racer, headStart);
+        }
+
         foreach (var racer in Racers)
             if (racer.Role == EscortRules.Escorted)
                 Notice(
@@ -100,6 +121,24 @@ public class EscortServerGamemode(
                     racer: racer,
                     ownText: "Your team needs you at the finish. Stay alive!"
                 );
+    }
+
+    public override void OnTick()
+    {
+        if (_holdEndsAt < 0)
+            return;
+        var remaining = Math.Max(0, (int)Math.Ceiling((_holdEndsAt - Tick) / (double)TicksInSecond));
+
+        if (remaining == _heldShown)
+            return;
+        _heldShown = remaining;
+        foreach (var racer in _held)
+            Hold(racer, remaining);
+
+        if (remaining > 0)
+            return;
+        _holdEndsAt = -1;
+        Notice("The escorts are off!", HudMessageKind.Warning, alarm: true);
     }
 
     public override void OnWasted(MatchRacer victim, MatchRacer? killer, int[] damageBy)
@@ -154,7 +193,13 @@ public class EscortGamemode(
         OwnReadout("YOUR TEAM", () => GamemodeTeams.Name(ClientPlayer?.Info.Team ?? 0).ToUpperInvariant()),
         Readout("YOU ARE", () => ClientPlayer is not { } player ? "WATCHING"
             : RoleOf(player.Index) == EscortRules.Escorted ? "ESCORTED" : "AN ESCORT"),
-        Readout("BRING HOME", BringHome)
+        Readout("BRING HOME", BringHome),
+        Readout(
+            "HEAD START",
+            () => State is { } state && state.Racers.Any(racer => racer.HeldSeconds > 0)
+                ? $"{state.Racers.Max(racer => racer.HeldSeconds)} s"
+                : "-"
+        )
     };
 
     private string BringHome()

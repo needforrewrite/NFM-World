@@ -67,7 +67,7 @@ public class ZombieServerGamemode(
             else
                 Assign(
                     racer,
-                    GamemodeCars.Pick(ZombieRules.SurvivorCars, racer.Info.CarName),
+                    PickCar(ZombieRules.SurvivorCars, racer),
                     new CarModifiers(Strength: 0.5f),
                     repaired: true
                 );
@@ -77,7 +77,7 @@ public class ZombieServerGamemode(
     private void Infect(MatchRacer racer)
         => Assign(
             racer,
-            GamemodeCars.Pick(ZombieRules.ZombieCars, racer.Info.CarName),
+            PickCar(ZombieRules.ZombieCars, racer),
             new CarModifiers(Health: 2, Strength: 1.5f, FullPower: true),
             ZombieRules.Zombie,
             new Color3(90, 170, 40),

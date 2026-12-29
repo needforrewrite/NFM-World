@@ -5,6 +5,7 @@ using NFMWorld.Reactor.Sx;
 using NFMWorld.UI.Hud;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Gamemodes;
+using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Plugins;
 using NFMWorldLibrary.Util;
 
@@ -25,14 +26,15 @@ public static class GamemodeAbout
             : null;
 
     /// <param name="gamemode">Read reactively; the node follows it.</param>
-    public static Node Build(Func<string> gamemode)
+    /// <param name="carRestriction">The game's car restriction, read the same way.</param>
+    public static Node Build(Func<string> gamemode, Func<string?>? carRestriction = null)
         => Sx.View(
             name: () => "Gamemode about",
             style: () => Sx.Styles(flexDirection: FlexDirection.Column, flexShrink: 0, gapRow: 3, width: 100.Percent()),
             children:
             [
                 Sx.For(
-                    each: () => Lines(gamemode()),
+                    each: () => Lines(gamemode(), MultiplayerCarRestriction.Find(carRestriction?.Invoke())),
                     row: (line, _) => Sx.Text(
                         style: () => Sx.WrappingText(
                             fontSize: 12,
@@ -45,23 +47,29 @@ public static class GamemodeAbout
             ]
         );
 
-    private static IReadOnlyList<Line> Lines(string gamemode)
+    private static IReadOnlyList<Line> Lines(string gamemode, MultiplayerCarRestriction? restriction)
     {
         var summary = GamemodeCatalog.Summary(gamemode);
         var lines = new List<Line>();
         if (summary.Description.Length > 0)
             lines.Add(new Line("", summary.Description));
         foreach (var role in summary.CarRoles)
-            lines.Add(new Line(role.Name, Describe(role)));
+            lines.Add(new Line(role.Name, Describe(role, restriction)));
         if (ArenaName(gamemode) is { } arena)
             lines.Add(new Line("Stage", arena));
 
         return lines;
     }
 
-    private static string Describe(GamemodeCarRole role)
+    private static string Describe(GamemodeCarRole role, MultiplayerCarRestriction? restriction)
     {
         var cars = GamemodeCars.Describe(role.Cars);
+        var named = role.Cars.Contains('/');
+
+        if (role.Cars != GamemodeCars.Any && restriction is { Cars: not null })
+            cars = named && cars.Length > 0 ? $"{restriction.Label} cars most like {cars}" : $"{restriction.Label} cars";
+        else if (named && cars.Length > 0)
+            cars += " or a similar published car";
 
         if (role.Description.Length == 0)
             return cars;

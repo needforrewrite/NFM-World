@@ -61,12 +61,15 @@ public static class GamemodeCatalog
     private static readonly ConcurrentDictionary<string, GamemodeSummary> KnownSummaries = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Name, minimum players, teams and arena of a shipped gamemode, for a server that has no plugin files.
+    /// What a shipped gamemode declares, for a server that has no plugin files.
     /// </summary>
     public static GamemodeInfo StockInfo(string id) => new(
         DisplayName(id),
         Teams: id is DefaultGamemodes.Escort or DefaultGamemodes.TeamSumo ? 2 : 0,
-        Arena: id is DefaultGamemodes.Sumo or DefaultGamemodes.TeamSumo ? "arenas/sumo" : null
+        Arena: id is DefaultGamemodes.Sumo or DefaultGamemodes.TeamSumo ? "arenas/sumo" : null,
+        HandsOutCars: id is DefaultGamemodes.Gauntlet or DefaultGamemodes.Escort or DefaultGamemodes.Zombie
+            or DefaultGamemodes.Juggernaut or DefaultGamemodes.RandomRaces,
+        PicksCars: id is DefaultGamemodes.RandomRaces
     );
 
     /// <summary>The description and car roles of an installed or downloaded gamemode; empty when it is neither.</summary>

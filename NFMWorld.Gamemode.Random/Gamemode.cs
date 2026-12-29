@@ -9,7 +9,8 @@ using NFMWorldLibrary.Hud;
 
 [assembly: Gamemode(
     Name = "Random Races",
-    Description = "Everyone starts in the same car and gets another one at every checkpoint. The draw keeps the race close."
+    Description = "Everyone starts in the same car and gets another one at every checkpoint. The draw keeps the race close.",
+    PicksCars = true
 )]
 
 [assembly: GamemodeCarRole("Everyone", Cars = "nfmm", Description = "Drawn at random. Car restrictions narrow down the draw")]
@@ -46,7 +47,7 @@ public class RandomServerGamemode(
 
     public override void OnPrepare()
     {
-        _cars = GamemodeCars.Rated(Option("car_restriction") ?? "nfmm");
+        _cars = GamemodeCars.Rated(Option("car_pool") ?? Option("car_restriction") ?? "nfmm");
         if (_cars.Length < 2)
             _cars = GamemodeCars.Rated("nfmm");
         _ratings = new float[Racers.Length];

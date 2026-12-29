@@ -96,7 +96,8 @@ public static class MultiplayerContentPolicy
 
     /// <summary>
     /// The canonical archive assets every participant has to hold before the race can load: the
-    /// stage, the gamemode and each distinct car. Shipped ids need no preparation; they are already on disk.
+    /// stage, the gamemode and each distinct car, including those the gamemode may hand out. Shipped ids
+    /// need no preparation; they are already on disk.
     /// </summary>
     public static PreparedContent[] RequiredArchiveContent(MatchGameplayInfo info)
     {
@@ -109,10 +110,10 @@ public static class MultiplayerContentPolicy
         if (IsCanonicalArchiveId(info.Gamemode) && seen.Add(info.Gamemode))
             required.Add(new PreparedContent { Id = info.Gamemode, Kind = (byte)AssetKind.Gamemode });
 
-        foreach (var player in info.Players.Values)
+        foreach (var car in info.Players.Values.Select(player => player.CarName).Concat(CarPoolRule.Read(info.Parameters)))
         {
-            if (IsCanonicalArchiveId(player.CarName) && seen.Add(player.CarName))
-                required.Add(new PreparedContent { Id = player.CarName, Kind = (byte)AssetKind.Car });
+            if (IsCanonicalArchiveId(car) && seen.Add(car))
+                required.Add(new PreparedContent { Id = car, Kind = (byte)AssetKind.Car });
         }
 
         return required.ToArray();
@@ -134,6 +135,11 @@ public static class MultiplayerContentPolicy
 
         if (restriction is null)
             return "This game has an invalid car restriction.";
+
+        var pool = CarPoolRule.Read(info.Parameters);
+
+        if (pool.Length > CarPoolRule.MaxCars || pool.Length > 0 && (restriction.Cars is null || !pool.All(restriction.Allows)))
+            return "This game has an invalid car pool.";
 
         foreach (var player in info.Players.Values)
         {

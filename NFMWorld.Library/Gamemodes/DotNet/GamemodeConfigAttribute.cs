@@ -30,6 +30,11 @@ public class GamemodeAttribute : Attribute
     /// The shipped stage this gamemode is always played on, or null when the players choose one.
     /// </summary>
     public string? Arena { get; set; }
+
+    /// <summary>
+    /// The gamemode gives every player a car, so nobody chooses one before the race.
+    /// </summary>
+    public bool PicksCars { get; set; }
 }
 
 /// <summary>

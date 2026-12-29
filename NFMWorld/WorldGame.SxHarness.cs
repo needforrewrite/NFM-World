@@ -102,6 +102,7 @@ public partial class WorldGame
             "garage" => new FixturePhase(GarageFixture),
             "garage-inventory-live" => new GarageInventoryPhase(achievements: false),
             "garage-achievements" => new GarageInventoryPhase(achievements: true),
+            "car-picker" => new GarageInventoryPhase(achievements: false, gamemode: config.GetProperty("gamemode").GetString()),
             "garage-unlocks" => new GarageInventoryPhase(achievements: false, unlocks: true),
             "campaign" => new FixturePhase(CampaignFixture),
             "stage-select" => new FixturePhase(StageSelectFixture),
@@ -1006,7 +1007,7 @@ public partial class WorldGame
         private readonly GarageController _garage;
         private readonly bool _unlocks;
 
-        public GarageInventoryPhase(bool achievements, bool unlocks = false)
+        public GarageInventoryPhase(bool achievements, bool unlocks = false, string? gamemode = null)
         {
             var backend = NFMWorld.DriverInterface.DriverInterface.IBackend.Backend;
             BackendGameSparker.Load();
@@ -1040,7 +1041,27 @@ public partial class WorldGame
             CarCosmeticsStore.Set(car, new CarCosmetics());
 
             var backendCar = new NFMWorldLibrary.Backend.BackendCar(BackendGameSparker.GetCar(car).Rad!, 0, 0, 0, true);
-            _garage = new GarageController([backendCar], backendCar);
+
+            if (gamemode is null)
+                _garage = new GarageController([backendCar], backendCar);
+            else
+            {
+                // The lobby's picker for a gamemode.
+                var summary = NFMWorldLibrary.Plugins.GamemodeCatalog.Summary(gamemode);
+                static Task<NFMWorldLibrary.Rad.Rad3d?> Read(string id, CancellationToken ct)
+                    => Task.FromResult<NFMWorldLibrary.Rad.Rad3d?>(null);
+
+                _garage = new GarageController(
+                    [backendCar],
+                    backendCar,
+                    quickSelect: true,
+                    confirmLabel: "Select car",
+                    roleFilter: NFMWorldLibrary.Gamemodes.RoleCarFilter.Create(summary, null, Read),
+                    gamemodeName: NFMWorldLibrary.Plugins.GamemodeCatalog.DisplayName(gamemode),
+                    roles: NFMWorldLibrary.Gamemodes.RoleCarFilter.ForRoles(summary, null, Read)
+                );
+            }
+
             typeof(GarageController)
                 .GetField("_achievements", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
                 .SetValue(

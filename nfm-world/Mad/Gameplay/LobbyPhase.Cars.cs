@@ -6,7 +6,9 @@ using NFMWorldLibrary;
 using TightPack;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Multiplayer;
+using NFMWorldLibrary.Plugins;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Util;
@@ -32,7 +34,7 @@ public partial class LobbyPhase
     private long _nextCarRetryCheck;
     private long _carAction;
     private GarageController? _carPicker;
-    private MultiplayerCarRestriction? _pickerRestriction;
+    private (string? Gamemode, string? Restriction) _pickerRules;
 
     private Node BuildLobbyUi() => Sx.View(
         style: () => Sx.Styles(position: Position.Absolute, left: 0, top: 0, right: 0, bottom: 0),
@@ -101,7 +103,11 @@ public partial class LobbyPhase
     }
 
     internal override Action<NFMWorldLibrary.Cosmetics.CosmeticItem>? CustomizeItem
-        => _carsActive && Lobby.Connected.Value && _stagePreview.Value is null && !_gamemodePicker.IsOpen
+        => _carsActive
+           && Lobby.Connected.Value
+           && _stagePreview.Value is null
+           && !_gamemodePicker.IsOpen
+           && !UI.Routes.LobbyView.GamemodePicksCars()
             ? item =>
             {
                 if (_carPicker is { } picker)
@@ -115,7 +121,7 @@ public partial class LobbyPhase
 
     private async void OpenCarPicker(NFMWorldLibrary.Cosmetics.CosmeticItem? customize = null)
     {
-        if (!_carsActive || _carPicker is not null)
+        if (!_carsActive || _carPicker is not null || UI.Routes.LobbyView.GamemodePicksCars())
             return;
         OnSetReady(false);
 
@@ -123,6 +129,8 @@ public partial class LobbyPhase
         var action = _carAction;
         var cancellation = _carCancellation.Token;
         var restriction = CarPickerRestriction();
+        var rules = CarPickerRules();
+        var gamemode = rules.Gamemode;
         var savedIdentity = MenuHistory.LastPlayed.Car;
         var identity = restriction?.ResolveSavedCar(savedIdentity) ?? savedIdentity;
         var originalColors = CarPaint.SavedColors(identity);
@@ -139,12 +147,37 @@ public partial class LobbyPhase
         }
 
         Rad3d? rad;
+        RoleCarFilter? filter = null;
+        IReadOnlyList<(string Role, RoleCarFilter Filter)> roles = [];
         using var loading = LoadingWork.Begin("Loading car picker...");
 
         try
         {
+            // Its roles are in the plugin. Nothing is filtered when it cannot be downloaded.
+            if (gamemode is not null && RadpackReader.IsArchiveId(gamemode))
+            {
+                await Task.Run(
+                    () => ContentCache.PrepareAsync(GarageController.ContentClient, gamemode, AssetKind.Gamemode, cancellation),
+                    cancellation
+                );
+                await LoadingWork.NextFrame;
+            }
+
+            if (gamemode is not null)
+            {
+                var summary = GamemodeCatalog.Summary(gamemode);
+                filter = RoleCarFilter.Create(summary, restriction, ReadCarAsync);
+                roles = RoleCarFilter.ForRoles(summary, restriction, ReadCarAsync);
+            }
+
             rad = await ReadLobbyCarAsync(previewIdentity, cancellation);
             await LoadingWork.NextFrame;
+
+            if (filter is not null && !filter.Allows(previewIdentity, rad) && filter.FirstShipped() is { } suitable)
+            {
+                rad = await ReadLobbyCarAsync(suitable, cancellation);
+                await LoadingWork.NextFrame;
+            }
         }
         catch (OperationCanceledException)
         {
@@ -161,7 +194,7 @@ public partial class LobbyPhase
         if (cancellation.IsCancellationRequested || action != _carAction)
             return;
 
-        if (CarPickerRestriction()?.Id != restriction?.Id)
+        if (CarPickerRules() != rules)
         {
             OpenCarPicker(customize);
 
@@ -184,9 +217,12 @@ public partial class LobbyPhase
             quickSelect: true,
             confirmLabel: "Select car",
             getSelectionError: CarSelectionError,
-            carRestriction: restriction
+            carRestriction: restriction,
+            roleFilter: filter,
+            gamemodeName: gamemode is null ? "" : GamemodeCatalog.DisplayName(gamemode),
+            roles: roles
         );
-        _pickerRestriction = restriction;
+        _pickerRules = rules;
         _carPicker.CarSelected += (_, _) =>
         {
             CloseCarPicker();
@@ -213,21 +249,27 @@ public partial class LobbyPhase
         _showCarPicker.Value = false;
         _carPicker?.End();
         _carPicker = null;
-        _pickerRestriction = null;
+        _pickerRules = default;
     }
 
     private void RefreshCarPickerRestriction()
     {
-        // Compare by id: a list restriction carries a HashSet, so record equality cannot see two
-        // resolutions of the same list as equal and would reopen the picker on every state packet.
-        var current = CarPickerRestriction();
-
-        if (_carPicker is null || _pickerRestriction?.Id == current?.Id)
+        if (_carPicker is null || _pickerRules == CarPickerRules())
             return;
 
         CloseCarPicker();
         OpenCarPicker();
     }
+
+    /// <summary>
+    /// What the picker's choice depends on. By id: a list restriction carries a HashSet, so record equality
+    /// cannot see two resolutions of the same list as equal and would reopen the picker on every state packet.
+    /// </summary>
+    private static (string? Gamemode, string? Restriction) CarPickerRules()
+        => (Lobby.Page.Value == UiState.LobbyPage.Create
+            ? Lobby.SelectedGamemode.Value
+                : Lobby.CurrentSession.Value?.Gamemode,
+            CarPickerRestriction()?.Id);
 
     private static MultiplayerCarRestriction? CarPickerRestriction()
     {
@@ -407,39 +449,39 @@ public partial class LobbyPhase
     {
         var loaded = BackendGameSparker.FindLoadedCar(identity);
 
-        return Task.Run(
-            async () =>
-            {
-                cancellation.ThrowIfCancellationRequested();
+        return loaded is not null
+            ? Task.FromResult<Rad3d?>(loaded)
+            : Task.Run(() => ReadCarAsync(identity, cancellation), cancellation);
+    }
 
-                if (loaded is not null)
-                    return loaded;
-                if (!MultiplayerContentPolicy.IsAcceptedCar(identity))
-                    return null;
+    /// <summary>Downloads a car when needed and decodes it, on the calling thread.</summary>
+    private static async Task<Rad3d?> ReadCarAsync(string identity, CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
 
-                if (RadpackReader.IsArchiveId(identity))
-                {
-                    var prepared = await ContentCache.PrepareAsync(
-                        GarageController.ContentClient,
-                        identity,
-                        AssetKind.Car,
-                        cancellation
-                    );
+        if (!MultiplayerContentPolicy.IsAcceptedCar(identity))
+            return null;
 
-                    if (!prepared.Ok)
-                        throw new InvalidDataException(prepared.Error);
-                }
+        if (RadpackReader.IsArchiveId(identity))
+        {
+            var prepared = await ContentCache.PrepareAsync(
+                GarageController.ContentClient,
+                identity,
+                AssetKind.Car,
+                cancellation
+            );
 
-                cancellation.ThrowIfCancellationRequested();
-                var rad = RadpackReader.TryReadModel(identity, RadpackType.Car, out var error);
+            if (!prepared.Ok)
+                throw new InvalidDataException(prepared.Error);
+        }
 
-                if (error is not null)
-                    throw new InvalidDataException(error);
+        cancellation.ThrowIfCancellationRequested();
+        var rad = RadpackReader.TryReadModel(identity, RadpackType.Car, out var error);
 
-                return rad;
-            },
-            cancellation
-        );
+        if (error is not null)
+            throw new InvalidDataException(error);
+
+        return rad;
     }
 
     private async void CopyPlayerCar(Guid playerId, bool colorsOnly)
@@ -450,6 +492,14 @@ public partial class LobbyPhase
 
         if (source.Id != playerId)
             return;
+
+        if (!colorsOnly && UI.Routes.LobbyView.GamemodePicksCars())
+        {
+            SetStatus("This gamemode picks everyone's car.");
+
+            return;
+        }
+
         CancelCarAction();
         var action = _carAction;
         var destination = MenuHistory.LastPlayed.Car;

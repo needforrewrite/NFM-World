@@ -565,6 +565,13 @@ public class MainMenuPhase : BaseStageRenderingPhase
             return;
         }
 
+        if (GamemodeCatalog.Info(request.Gamemode)?.PicksCars == true)
+        {
+            StartFreePlay(source, request);
+
+            return;
+        }
+
         var picker = new GaragePhase(source, quickSelect: true);
         picker.CarSelectionCancelled += (_, _) =>
         {
@@ -572,38 +579,41 @@ public class MainMenuPhase : BaseStageRenderingPhase
             source.CurrentStage!.FadeFromOverride = 9999999;
             GameSparker.PopPhase();
         };
-        picker.CarSelected += (_, _) =>
-        {
-            var identity = MenuHistory.LastPlayed.Car;
-            var factory = GamemodeFactory.Create(request.Gamemode, request.Config);
-            ClientSidePlayerInfo[] players = FreePlayRoster.Create(identity, opponentCount: request.BotCount);
-            LocalRaceHost host;
-
-            try
-            {
-                host = LocalRaceHost.CreateDeferred(
-                    request.StageName,
-                    factory,
-                    new ClientGamemodeParameters { Players = players }
-                );
-            }
-            catch
-            {
-                factory.End();
-
-                throw;
-            }
-
-            // A gamemode with its own arena is not raced on the stage behind the picker.
-            var arena = GamemodeCatalog.Info(request.Gamemode)?.Arena is not null;
-            var race = new RacePhase(request.StageName, factory, players, host, stageSource: arena ? null : picker)
-            {
-                RememberStage = !arena
-            };
-            race.Exited += (_, _) => GameSparker.PopGroup(PhaseManager.Groups.Event);
-            GameSparker.Phases.ReplaceGroup(race, PhaseManager.Groups.Event);
-        };
+        picker.CarSelected += (_, _) => StartFreePlay(picker, request);
         GameSparker.PushPhase(picker, PhaseManager.Groups.Event);
+    }
+
+    /// <param name="stage">The phase showing the request's stage; the race takes it over.</param>
+    private static void StartFreePlay(BaseStageRenderingPhase stage, FreePlayRequest request)
+    {
+        var identity = MenuHistory.LastPlayed.Car;
+        var factory = GamemodeFactory.Create(request.Gamemode, request.Config);
+        ClientSidePlayerInfo[] players = FreePlayRoster.Create(identity, opponentCount: request.BotCount);
+        LocalRaceHost host;
+
+        try
+        {
+            host = LocalRaceHost.CreateDeferred(
+                request.StageName,
+                factory,
+                new ClientGamemodeParameters { Players = players }
+            );
+        }
+        catch
+        {
+            factory.End();
+
+            throw;
+        }
+
+        // A gamemode with its own arena is not raced on the stage already shown.
+        var arena = GamemodeCatalog.Info(request.Gamemode)?.Arena is not null;
+        var race = new RacePhase(request.StageName, factory, players, host, stageSource: arena ? null : stage)
+        {
+            RememberStage = !arena
+        };
+        race.Exited += (_, _) => GameSparker.PopGroup(PhaseManager.Groups.Event);
+        GameSparker.Phases.ReplaceGroup(race, PhaseManager.Groups.Event);
     }
 
     public override void GameTick()

@@ -89,6 +89,9 @@ public class GameOrchestrator
         public required Guid MatchKey { get; init; }
         public required MatchGameplayInfo Match { get; init; }
         public required PreparedContent[] Content { get; init; }
+
+        /// <summary>The gamemode compares car stats, so the game master needs the cars too.</summary>
+        public required bool HandsOutCars { get; init; }
         public required ResolvedGameMaster GameMaster { get; init; }
 
         /// <summary>The roster the requests were built from; the race is sent to exactly these.</summary>
@@ -1811,20 +1814,7 @@ public class GameOrchestrator
 
             if (p is null)
                 return;
-            playerInfos[index] = new ServerSidePlayerInfo
-            {
-                Id = p.Id,
-                PlayerName = p.Name,
-                CarName = p.Vehicle,
-                Color = p.Color,
-                CarColors = p.CarColors,
-                Wheels = p.Wheels,
-                Cosmetics = p.Cosmetics,
-                AccountId = p.AccountId,
-                Banned = p.Banned,
-                Muted = p.Muted,
-                Team = session.SlotTeams.GetValueOrDefault(index)
-            };
+            playerInfos[index] = SessionManager.RosterEntry(session, index, p);
         }
 
         // Bots occupy real slots in the match, so they are in the roster the clients build -
@@ -1839,6 +1829,9 @@ public class GameOrchestrator
             Parameters = new(session.GamemodeParameters),
             Players = playerInfos
         };
+
+        if (session.GamemodeInfo.HandsOutCars)
+            CarPoolRule.Draw(matchInfo);
 
         // A ban that lands mid-preparation must not hand out a join token to a banned slot.
 
@@ -1902,6 +1895,7 @@ public class GameOrchestrator
             MatchKey = Guid.NewGuid(),
             Match = matchInfo,
             Content = required,
+            HandsOutCars = session.GamemodeInfo.HandsOutCars,
             GameMaster = gm,
             Participants = participants.ToArray()
         };
@@ -1998,14 +1992,14 @@ public class GameOrchestrator
             });
         }
 
-        // The game master builds only the stage and the gamemode; cars are the clients' problem.
+        // The game master builds no cars; it only reads their stats for a gamemode that hands them out.
         var gmTask = _gmClient.PrepareContentAsync(
             preparation.GameMaster,
             new Lobby2RaceServer_PrepareContent
             {
                 MatchKey = preparation.MatchKey,
                 Content = preparation.Content
-                    .Where(item => item.Kind is (byte)AssetKind.Stage or (byte)AssetKind.Gamemode).ToArray()
+                    .Where(item => preparation.HandsOutCars || item.Kind is not (byte)AssetKind.Car).ToArray()
             }
         );
 

@@ -735,6 +735,11 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport, string ho
 #endif
 
         var session = raceStarted.MatchGameplayInfo;
+
+        // Decoded now, so a car handed out mid-race does not stall a frame.
+        foreach (var car in CarPoolRule.Read(session.Parameters))
+            BackendGameSparker.GetCar(car);
+
         // Slot order, not dictionary enumeration order: the gamemode indexes players by array
         // position and relayed state arrives in an order that has to agree with it.
         var players = session.InSlotOrder()
@@ -1295,7 +1300,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport, string ho
         if (!CanAct || Lobby.CurrentSession.Value is not { State: SessionState.NotStarted } session)
             return;
 
-        if (ready && CarSelectionError(MenuHistory.LastPlayed.Car) is { } error)
+        if (ready && !UI.Routes.LobbyView.GamemodePicksCars() && CarSelectionError(MenuHistory.LastPlayed.Car) is { } error)
         {
             SetStatus(error);
 

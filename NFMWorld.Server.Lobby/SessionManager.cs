@@ -172,6 +172,7 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
             return null;
 
         parameters[MultiplayerCarRestriction.RuleName] = restriction.Id;
+        parameters.Remove(CarPoolRule.RuleName);
         parameters[LagPredictionRule.RuleName] = LagPredictionRule.Normalize(
             parameters.GetValueOrDefault(LagPredictionRule.RuleName, LagPredictionRule.EnabledValue)
         );
@@ -676,9 +677,41 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
                 session.GamemodeParameters.GetValueOrDefault(MultiplayerCarRestriction.RuleName)
             );
 
-            return session.ReadyRevision == readyRevision && restriction?.Allows(player.Vehicle) == true
+            return session.ReadyRevision == readyRevision
+                   && (session.GamemodeInfo.PicksCars || restriction?.Allows(player.Vehicle) == true)
                    && session.ReadyPlayers.Add(player.Id);
         }
+    }
+
+    /// <summary>
+    /// A player's entry in the race. In a gamemode that picks the cars theirs is never driven, but it still has
+    /// to be one the game allows.
+    /// </summary>
+    internal static ServerSidePlayerInfo RosterEntry(GameSession session, byte slot, PlayerRegistry.ClientInfo player)
+    {
+        var entry = new ServerSidePlayerInfo
+        {
+            Id = player.Id,
+            PlayerName = player.Name,
+            CarName = player.Vehicle,
+            Color = player.Color,
+            CarColors = player.CarColors,
+            Wheels = player.Wheels,
+            Cosmetics = player.Cosmetics,
+            AccountId = player.AccountId,
+            Banned = player.Banned,
+            Muted = player.Muted,
+            Team = session.SlotTeams.GetValueOrDefault(slot)
+        };
+
+        return session.GamemodeInfo.PicksCars
+               && MultiplayerCarRestriction.Find(
+                   session.GamemodeParameters.GetValueOrDefault(MultiplayerCarRestriction.RuleName)
+               ) is { } restriction
+               && !restriction.Allows(player.Vehicle)
+               && restriction.PickBotCar() is { } allowed
+            ? entry with { CarName = allowed, CarColors = [], Wheels = null, Cosmetics = null }
+            : entry;
     }
 
     internal void UpdatePlayerCar(PlayerRegistry.ClientInfo player, C2S_PlayerIdentity identity)

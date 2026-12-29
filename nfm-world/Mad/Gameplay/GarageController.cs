@@ -9,6 +9,7 @@ using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Cosmetics;
+using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
@@ -62,6 +63,9 @@ internal sealed partial class GarageController
     private readonly Func<string, string?>? _getSelectionError;
     private readonly MultiplayerCarRestriction? _carRestriction;
     private readonly Func<string, bool>? _carFilter;
+    private readonly RoleCarFilter? _roleFilter;
+    private readonly string _filterNote = "";
+    private readonly Dictionary<string, RoleCarFilter> _roleViews = [];
     private readonly IReadOnlyList<Rad3d>? _pool;
     private bool _painting;
     private long _lastPaintChange;
@@ -83,7 +87,10 @@ internal sealed partial class GarageController
         Func<string, string?>? getSelectionError = null,
         MultiplayerCarRestriction? carRestriction = null,
         Func<string, bool>? carFilter = null,
-        IReadOnlyList<Rad3d>? pool = null
+        IReadOnlyList<Rad3d>? pool = null,
+        RoleCarFilter? roleFilter = null,
+        string gamemodeName = "",
+        IReadOnlyList<(string Role, RoleCarFilter Filter)>? roles = null
     )
     {
         _sceneCars = sceneCars;
@@ -93,7 +100,12 @@ internal sealed partial class GarageController
         _confirmLabel = confirmLabel;
         _getSelectionError = getSelectionError;
         _carRestriction = carRestriction;
-        _carFilter = carFilter;
+        _carFilter = carFilter ?? (roleFilter is null ? null : roleFilter.Allows);
+        _roleFilter = roleFilter;
+        if (roleFilter is not null)
+            _filterNote = $"Only showing cars that suit {gamemodeName}.";
+        foreach (var (role, filter) in roles ?? [])
+            _roleViews.TryAdd("Suits " + role, filter);
         _pool = pool;
 
         if (currentCar == null)
@@ -451,7 +463,7 @@ internal sealed partial class GarageController
                 AssetKind.Car,
                 () =>
                 {
-                    if (UiState.Garage.Category.Value is GarageView.SavedCategory or GarageView.AllCategory)
+                    if (UiState.Garage.Category.Value == GarageView.SavedCategory || ShowsAll(UiState.Garage.Category.Value))
                         _ = LoadSavedCarsAsync();
                 }
             ),
@@ -725,9 +737,9 @@ internal sealed partial class GarageController
             return;
         }
 
-        if (category is GarageView.SavedCategory or GarageView.PoolCategory)
+        if (category == GarageView.SavedCategory || ShowsPool(category))
         {
-            UiState.Garage.OnlineSource.Value = category == GarageView.PoolCategory;
+            UiState.Garage.OnlineSource.Value = ShowsPool(category);
             UiState.Garage.Collections.Value = [];
 
             if (category == GarageView.SavedCategory)
@@ -747,7 +759,7 @@ internal sealed partial class GarageController
     /// <summary>Publishes one local category's drivable cars and queues their card images.</summary>
     private void FillCategory(string category)
     {
-        if (category == GarageView.AllCategory)
+        if (ShowsAll(category))
         {
             UiState.Garage.OnlineSource.Value = false;
             UiState.Garage.OnlineStatus.Value = "";
@@ -760,6 +772,7 @@ internal sealed partial class GarageController
                 .Where(collection => collection.Cars.Count > 0)
                 .ToArray();
             if (_quickSelect
+                && RoleView is null
                 && UiState.Garage.CurrentCar.Value is { } selected
                 && AllowsCar(selected.FileName)
                 && !RadpackReader.IsArchiveId(selected.FileName)
@@ -798,7 +811,35 @@ internal sealed partial class GarageController
     /// Every installed collection with at least one car the physics can build, then the
     /// archive. An unfinished editor model has no wheels, so it can never be a car here.
     /// </summary>
-    private IReadOnlyList<string> CategoryIds()
+    private IReadOnlyList<string> CategoryIds() => [.. CarCategoryIds(), .. _roleViews.Keys];
+
+    /// <summary>The filter of the role whose cars are shown, or null in any other category.</summary>
+    private RoleCarFilter? RoleView => _roleViews.GetValueOrDefault(UiState.Garage.Category.Value);
+
+    // A role view covers whatever the game lets a player bring: its car list, or installed and saved cars.
+    private bool ShowsPool(string category)
+        => category == GarageView.PoolCategory || _roleViews.ContainsKey(category) && _carRestriction?.ListPublicId is not null;
+
+    private bool ShowsAll(string category)
+        => category == GarageView.AllCategory || _roleViews.ContainsKey(category) && _carRestriction?.ListPublicId is null;
+
+    private string FilterNote => RoleView is null ? _filterNote : "You keep these cars when you get this role.";
+
+    /// <summary>Asks the gamemode about archive cars; <see cref="IsShown"/> reads the answers.</summary>
+    private async Task CheckRolesAsync(IReadOnlyCollection<string> cars, RoleCarFilter? roleView, CancellationToken ct)
+    {
+        if (_roleFilter is not null)
+            await _roleFilter.FilterAsync(cars, ct);
+
+        await LoadingWork.NextFrame;
+
+        if (roleView is not null)
+            await roleView.FilterAsync(cars, ct);
+    }
+
+    private bool IsShown(string fileName) => AllowsCar(fileName) && RoleView?.Allows(fileName) != false;
+
+    private IReadOnlyList<string> CarCategoryIds()
     {
         if (_pool is not null)
             return [GarageView.PoolCategory];
@@ -831,7 +872,7 @@ internal sealed partial class GarageController
 
     private CarStatsViewModel[] DrivableViews(IEnumerable<Rad3d> cars, string collection)
         => cars
-            .Where(IsBrowsableCar)
+            .Where(car => IsBrowsableCar(car) && IsShown(car.FileName))
             .Select(car => new CarStatsViewModel(
                     car.FileName,
                     car.Stats.Name,
@@ -921,7 +962,7 @@ internal sealed partial class GarageController
 
         UiState.Garage.Category.Value = category;
 
-        if (category is GarageView.SavedCategory or GarageView.PoolCategory)
+        if (category == GarageView.SavedCategory || ShowsPool(category))
         {
             SetCategory(category);
 
@@ -1375,7 +1416,7 @@ internal sealed partial class GarageController
         _savedCarsCancellation = new CancellationTokenSource();
         var ct = _savedCarsCancellation.Token;
         var selectionGeneration = _onlineGeneration;
-        var all = UiState.Garage.Category.Value == GarageView.AllCategory;
+        var all = ShowsAll(UiState.Garage.Category.Value);
         CarCollectionViewModel[] local = all
             ? UiState.Garage.Collections.Value.Where(group => group.Cars.All(car => !car.SavedAssetId.HasValue)).ToArray()
             : [];
@@ -1408,8 +1449,39 @@ internal sealed partial class GarageController
         if (ct.IsCancellationRequested)
             return;
 
+        if ((_roleFilter ?? RoleView) is not null && saved.Length > 0)
+        {
+            using var loading = LoadingWork.Begin("Checking saved cars...");
+            UiState.Garage.OnlineStatus.Value = "Checking which saved cars suit this gamemode...";
+
+            try
+            {
+                await CheckRolesAsync(
+                    [
+                        .. saved.Where(entry => ContentHashes.IsCanonical(entry.Asset.ContentHash))
+                        .Select(entry => entry.Reference)
+                        .Where(AllowsCar)
+                    ],
+                    RoleView,
+                    ct
+                );
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            await LoadingWork.NextFrame;
+
+            if (ct.IsCancellationRequested)
+                return;
+        }
+
+        if (status.Length == 0)
+            status = FilterNote;
+
         var cars = saved
-            .Where(entry => ContentHashes.IsCanonical(entry.Asset.ContentHash) && AllowsCar(entry.Reference))
+            .Where(entry => ContentHashes.IsCanonical(entry.Asset.ContentHash) && IsShown(entry.Reference))
             .DistinctBy(entry => entry.Reference, StringComparer.OrdinalIgnoreCase)
             .Select(entry => ArchiveCarView(entry.Asset, entry.Reference) with
             {
@@ -1479,7 +1551,7 @@ internal sealed partial class GarageController
         if (_savedCarSession != session || account.ActiveAccount?.Token != token)
             return null;
 
-        if (UiState.Garage.Category.Value == GarageView.AllCategory)
+        if (ShowsAll(UiState.Garage.Category.Value))
         {
             _ = LoadSavedCarsAsync();
 
@@ -1543,6 +1615,30 @@ internal sealed partial class GarageController
         try
         {
             var members = await Content.Value.ListAssetsAsync(publicId, cancellation.Token);
+
+            await LoadingWork.NextFrame;
+
+            if (generation != _onlineGeneration)
+                return;
+
+            if ((_roleFilter ?? RoleView) is not null)
+            {
+                UiState.Garage.OnlineStatus.Value = "Checking which cars suit this gamemode...";
+                await CheckRolesAsync(
+                    [
+                        .. members.Select(item => MultiplayerCarLists.MemberIdentity(item.ContentHash, item.StockGameId))
+                        .OfType<string>()
+                        .Where(identity => _carRestriction.Allows(identity))
+                    ],
+                    RoleView,
+                    cancellation.Token
+                );
+                await LoadingWork.NextFrame;
+
+                if (generation != _onlineGeneration)
+                    return;
+            }
+
             var nameQuery = query.Trim();
             var creator = ArchiveUsername.FromSearchQuery(nameQuery);
             var normalizedCreator = creator is null ? null : ArchiveUsername.Normalize(creator);
@@ -1550,7 +1646,7 @@ internal sealed partial class GarageController
                 .Select(
                     item => (Asset: item, Identity: MultiplayerCarLists.MemberIdentity(item.ContentHash, item.StockGameId))
                 )
-                .Where(pair => pair.Identity is { } identity && AllowsCar(identity))
+                .Where(pair => pair.Identity is { } identity && IsShown(identity))
                 .Where(pair => normalizedCreator is not null
                     ? ArchiveUsername.Matches(pair.Asset.Author, normalizedCreator)
                     : pair.Asset.Name.Contains(nameQuery, StringComparison.OrdinalIgnoreCase))
@@ -1572,9 +1668,9 @@ internal sealed partial class GarageController
                 _selectionReady = true;
             UiState.Garage.OnlineStatus.Value = cars.Length == 0
                 ? "This pool has no cars to show."
-                : $"{cars.Length} car(s) in this pool. Select one to preview it.";
+                : $"{cars.Length} car(s) in this pool. Select one to preview it. {FilterNote}".TrimEnd();
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
         {
             await LoadingWork.NextFrame;
             if (generation == _onlineGeneration)
@@ -1642,7 +1738,7 @@ internal sealed partial class GarageController
             RadpackReader.IsArchiveId(hashOrIdentity) ? hashOrIdentity : RadpackReader.ArchivePrefix + hashOrIdentity
         );
 
-        if (UiState.Garage.Category.Value is GarageView.SavedCategory or GarageView.AllCategory
+        if ((UiState.Garage.Category.Value == GarageView.SavedCategory || ShowsAll(UiState.Garage.Category.Value))
             && !UiState.Garage.Collections.Value.SelectMany(group => group.Cars).Any(car => car.FileName == identity))
             return;
         var (_, rad) = BackendGameSparker.GetCar(identity);

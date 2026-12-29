@@ -18,14 +18,32 @@ public sealed record GamemodeSummary(string Description, IReadOnlyList<GamemodeC
 /// <param name="MinPlayers">People needed to start, not counting bots. Above one the mode is online only.</param>
 /// <param name="Teams">Zero without teams, else 2 to <see cref="GamemodeTeams.Max"/>.</param>
 /// <param name="Arena">The shipped stage it is always played on, or null when the players choose.</param>
-public sealed record GamemodeInfo(string Name, int MinPlayers = 1, int Teams = 0, string? Arena = null)
+/// <param name="HandsOutCars">It gives players other cars than their own, so a car list has to be downloaded.</param>
+/// <param name="PicksCars">It gives everybody a car, so players do not choose one.</param>
+public sealed record GamemodeInfo(
+    string Name,
+    int MinPlayers = 1,
+    int Teams = 0,
+    string? Arena = null,
+    bool HandsOutCars = false,
+    bool PicksCars = false
+)
 {
-    public static GamemodeInfo Create(string name, int minPlayers, int teams, string? arena = null)
+    public static GamemodeInfo Create(
+        string name,
+        int minPlayers,
+        int teams,
+        string? arena = null,
+        bool handsOutCars = false,
+        bool picksCars = false
+    )
         => new(
             name,
             Math.Clamp(minPlayers, 1, MatchGameplayInfo.MaxPlayers),
             teams < 2 ? 0 : Math.Min(teams, GamemodeTeams.Max),
-            MultiplayerContentPolicy.IsStockStage(arena) ? arena : null
+            MultiplayerContentPolicy.IsStockStage(arena) ? arena : null,
+            handsOutCars,
+            picksCars
         );
 
     /// <summary>
@@ -39,7 +57,9 @@ public sealed record GamemodeInfo(string Name, int MinPlayers = 1, int Teams = 0
                 values.GetValueOrDefault(nameof(GamemodeAttribute.Name)) as string ?? "",
                 values.GetValueOrDefault(nameof(GamemodeAttribute.MinPlayers)) as int? ?? 1,
                 values.GetValueOrDefault(nameof(GamemodeAttribute.Teams)) as int? ?? 0,
-                values.GetValueOrDefault(nameof(GamemodeAttribute.Arena)) as string
+                values.GetValueOrDefault(nameof(GamemodeAttribute.Arena)) as string,
+                ReadSummary(assembly).CarRoles.Any(role => role.Cars != GamemodeCars.Any),
+                values.GetValueOrDefault(nameof(GamemodeAttribute.PicksCars)) as bool? ?? false
             );
 
         return null;

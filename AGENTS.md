@@ -456,6 +456,16 @@ Knockout, Bomb, Stunts, Gauntlet, Escort, Sumo, TeamSumo, Zombie, Random, Jugger
 - **Car roles** — a mode never refuses a pick. It hands a car out of a pool when the player's own does not fit
   (`GamemodeCars.Pick`): `any`, a built-in restriction id such as `nfmm-a`, or a list of shipped cars.
   `[assembly: GamemodeCarRole]` tells the menus (`GamemodeAbout`), read from metadata like `GamemodeInfo`.
+- **Archive cars in roles** — a role's cars are also its examples: an archive car suits it when its top speed,
+  acceleration, toughness and `Moment` are within `GamemodeCars.Alike` of one of them. With a car list as the game's
+  restriction, `MatchServerGamemode.PickCar` takes the list's cars that are most like the examples, each side measured
+  against its own field. `CarPoolRule.Draw` picks up to 16 list cars at the start (the lobby's `car_pool` parameter, never
+  a client's) so everyone, including the game master, downloads them first. `GamemodeInfo.HandsOutCars` turns this on.
+  The lobby's car picker hides cars that suit none of the gamemode's roles (`RoleCarFilter`), unless a role takes any
+  car. It has to download saved and list cars to compare them. The server refuses none of this; a car that does not
+  suit is swapped at the start. A mode with several roles also gets a "Suits <role>" category for each role that only
+  takes certain cars. Harness: `car-picker.json` (`"gamemode"` picks the mode). `Gamemode(PicksCars = true)` (Random
+  Races) removes the choice: no CHANGE CAR in the lobby, no car step in free play, and any car may ready up.
 - **Team colours** — `ClientSidePlayerInfo.Dressed` paints a car in its team or role colour and drops finishes, skin and
   outline gradient. `BaseClientGamemode` does this for every mode with teams.
 - **Teams in the HUD** — `BaseClientGamemode.TeamFor` gives a player's `HudTeam` (name, colour, word for one member). It
@@ -477,7 +487,7 @@ Knockout, Bomb, Stunts, Gauntlet, Escort, Sumo, TeamSumo, Zombie, Random, Jugger
   match when one living racer is left, eliminating the undead first.
 - **Head start** — `MatchRacerState.HeldSeconds` holds a car in place (`CarPhysics.Halted`, speed dropped each tick)
   until the server lets it go. Zombie's `headstart` option (default 5 s) holds the initial zombie so survivors leave
-  the grid first; the HUD shows the countdown.
+  the grid first, and Escort's holds the escorts so the escorted cars leave first; the HUD shows the countdown.
 - `MatchGamemodeTests` plays the rules by reporting events; `MatchGamemodeRunTests` drives real cars and bots through both
   sides in the sandbox. Harness: `local-race.json` (`"gamemode"` picks the mode) and `gamemode-about.json`.
 
@@ -2434,7 +2444,8 @@ Added with the archive/content work; read this before touching content loading, 
   game master's `/prepare-content` with the stage at the same time; members answer `C2S_ContentReady`
   and only then is the race created. A stale nonce, a selection change, a leave/disconnect, a refusal
   or the two-minute deadline calls the start off and restores the session. The game master builds no
-  cars, so it is never asked for them; its download has its own HTTP timeout and never consumes the
+  cars, so it is asked for them only when the gamemode hands cars out and has to compare their stats;
+  its download has its own HTTP timeout and never consumes the
   create-race window. Bots never acknowledge. A late spectator is not in that handshake: it downloads
   any missing asset itself and the race phase is pushed when the download finishes, so it never delays
   the racers.
