@@ -21,6 +21,8 @@ public sealed class ReplayViewerPhase : ReplayPlaybackPhase
 
     protected override BackendCar? WatchedCar => _car;
 
+    protected override string PresenceMode => "Watching a time trial replay";
+
     public ReplayViewerPhase(SavedTimeTrial replay, Action? onBack = null) : base(onBack)
     {
         _replay = replay;

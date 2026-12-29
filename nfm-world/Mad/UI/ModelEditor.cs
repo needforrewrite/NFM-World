@@ -2,6 +2,7 @@
 using System.Text;
 using Maxine.Extensions.Mathematics;
 using NFMWorld.Accounts;
+using NFMWorld.Discord;
 using NFMWorld.DriverInterface;
 using NFMWorld.Gameplay;
 using NFMWorld.Platform.SDL3;
@@ -259,6 +260,13 @@ public partial class ModelEditorPhase : BasePhase
     }
 
     public bool IsOpen => _isOpen;
+
+    public override DiscordPresence? Presence
+        => DiscordPresenceBuilder.Simple(
+            "model-editor:" + (ActiveTab?.ModelPath ?? ""),
+            "Model Editor",
+            ActiveTab?.GetDisplayName()
+        );
 
     internal IReadOnlyList<ModelEditorTab> Tabs => _tabs;
     internal string[] UserModelNames => _userModelNames;

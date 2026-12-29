@@ -1,4 +1,5 @@
 using System.Net.Http;
+using NFMWorld.Discord;
 using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
@@ -88,6 +89,25 @@ public class StageSelectPhase : StageSelectionPhase
         var collection = collections[new System.Random().Next(0, collections.Length)];
         _state.Collection.Value = collection;
         RefreshStages(loadPreview: true);
+    }
+
+    public override DiscordPresence? Presence
+    {
+        get
+        {
+            var stageId = _state.Selected.Value.Length > 0 ? _state.Selected.Value : StageName ?? "";
+            var stageName = _state.PreviewName.Value.Length > 0
+                ? _state.PreviewName.Value
+                : DiscordPresenceBuilder.StageName(this);
+
+            return DiscordPresenceBuilder.Stage(
+                "stage-select:" + stageId,
+                stageName,
+                "Free Play",
+                stageId,
+                stageName
+            );
+        }
     }
 
     public override Node? BuildUi()

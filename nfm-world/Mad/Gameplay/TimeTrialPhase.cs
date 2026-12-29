@@ -1,5 +1,6 @@
 using System.Reflection;
 using NFMWorld.Accounts;
+using NFMWorld.Discord;
 using NFMWorld.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
@@ -102,6 +103,27 @@ public sealed class TimeTrialPhase : StageSelectionPhase
         }
         else
             SelectSource(true);
+    }
+
+    public override DiscordPresence? Presence
+    {
+        get
+        {
+            var stageId = _state.Picker.Selected.Value;
+            var stageName = _state.StageName.Value.Length > 0
+                ? _state.StageName.Value
+                : DiscordPresenceBuilder.DisplayName(stageId);
+            var car = _state.CarName.Value;
+            var state = string.IsNullOrWhiteSpace(car) ? "Time Trial" : $"Time Trial · {car}";
+
+            return DiscordPresenceBuilder.Stage(
+                $"time-trials:{stageId}:{car}",
+                stageName,
+                state,
+                stageId,
+                stageName
+            );
+        }
     }
 
     public override Node BuildUi() => Sx.View(

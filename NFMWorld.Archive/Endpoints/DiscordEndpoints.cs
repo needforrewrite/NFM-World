@@ -33,6 +33,12 @@ public static class DiscordEndpoints
 
     public static void MapDiscordEndpoints(this WebApplication app)
     {
+        app.MapGet(
+            "/auth/discord/client-id",
+            (ArchiveOptions options) => string.IsNullOrEmpty(options.DiscordClientId)
+                ? Results.NotFound()
+                : Results.Ok(new { clientId = options.DiscordClientId })
+        ).RequireCors(CorsPolicies.CrossOrigin);
         app.MapGet("/auth/discord/start", () => Results.Redirect("/account/login?flow=discord"));
         app.MapPost(
             "/auth/discord/start",

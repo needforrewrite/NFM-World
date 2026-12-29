@@ -109,6 +109,41 @@ public class AssetPreviewTests
     }
 
     [TestMethod]
+    public async Task StockStageThumbnail_IsServedAsWebp()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var client = factory.CreateClient();
+        using var response = await client.GetAsync("/stock-thumbnails/nfm1/1_introductory.webp");
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.AreEqual("image/webp", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [TestMethod]
+    public async Task StageThumbnailByHash_ServesStoredThumbnailOnlyForListedStage()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var client = factory.CreateClient();
+        var stage = NewAsset("Road & Track", AssetType.Stage, Hash('d'));
+        var hidden = NewAsset("Hidden Stage", AssetType.Stage, Hash('e'));
+        hidden.IsPublic = false;
+        await SeedAsync(factory, stage, hidden);
+
+        var storage = factory.Services.GetRequiredService<FileStorage>();
+        var source = Path.Combine(storage.Root, stage.StoragePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        var image = Convert.FromBase64String("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA");
+        await File.WriteAllBytesAsync(source + ".thumb-2.webp", image);
+
+        using var served = await client.GetAsync($"/assets/{stage.ContentHash}/thumbnail.webp");
+        Assert.AreEqual(HttpStatusCode.OK, served.StatusCode);
+        Assert.AreEqual("image/webp", served.Content.Headers.ContentType?.MediaType);
+        CollectionAssert.AreEqual(image, await served.Content.ReadAsByteArrayAsync());
+
+        using var missing = await client.GetAsync($"/assets/{hidden.ContentHash}/thumbnail.webp");
+        Assert.AreEqual(HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
+    [TestMethod]
     public async Task AssetPage_SharesTheArchiveIconWhileAnAssetHasNoThumbnail()
     {
         using var factory = new ArchiveAppFactory();

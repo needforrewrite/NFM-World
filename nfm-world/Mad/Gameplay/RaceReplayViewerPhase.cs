@@ -21,6 +21,8 @@ public sealed class RaceReplayViewerPhase : ReplayPlaybackPhase
     protected override BackendCar? WatchedCar => _playback?.Racers[_watched].Car;
     protected override Action<int>? Watch => index => _watched = index;
 
+    protected override string PresenceMode => "Watching a race replay";
+
     public RaceReplayViewerPhase(RaceReplay replay, Action? onBack = null) : base(onBack)
     {
         StageName = replay.Header.Stage;

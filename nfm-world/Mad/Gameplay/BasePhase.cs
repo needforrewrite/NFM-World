@@ -1,3 +1,4 @@
+using NFMWorld.Discord;
 using NFMWorld.DriverInterface;
 
 
@@ -10,6 +11,9 @@ public abstract class BasePhase : IDisposable
     /// return true; race phases forward input only while paused.
     /// </summary>
     public virtual bool EnableUiInput => true;
+
+    /// <summary>Discord Rich Presence for the current screen, or null for no activity.</summary>
+    public virtual DiscordPresence? Presence => null;
 
     /// <summary>
     /// The UI this phase shows, or null for a phase with no UI (the editors, which draw

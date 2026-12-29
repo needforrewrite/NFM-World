@@ -1,6 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using Maxine.Extensions;
 using Maxine.Extensions.Collections;
+using NFMWorld.Discord;
 using NFMWorld.Gameplay;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
@@ -407,6 +408,26 @@ public partial class StageEditorPhase : BasePhase
     // Active tab property
     private StageEditorTab? ActiveTab => _activeTabIndex >= 0 && _activeTabIndex < _tabs.Count ? _tabs[_activeTabIndex] : null;
     private bool HasActiveStage => ActiveTab?.Stage is not null;
+
+    public override DiscordPresence? Presence
+    {
+        get
+        {
+            var path = ActiveTab?.StageFileName;
+            var name = ActiveTab?.Stage?.Name;
+
+            if (string.IsNullOrWhiteSpace(name))
+                name = string.IsNullOrWhiteSpace(path) ? "New stage" : DiscordPresenceBuilder.DisplayName(path);
+
+            return DiscordPresenceBuilder.Stage(
+                "stage-editor:" + (path ?? ""),
+                "Stage Editor",
+                name,
+                path,
+                name
+            );
+        }
+    }
 
     // Viewport bounds for scissor testing
     private Vector2 _viewportMin;

@@ -1,5 +1,6 @@
 using System.Net.Http;
 using System.Text.Json;
+using NFMWorld.Discord;
 using NFMWorld.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.UI.Routes;
@@ -22,6 +23,9 @@ public sealed class CommunityCampaignsPhase : BasePhase
     private bool _disposed;
 
     public CommunityCampaignsPhase() => SelectTab(CommunityTab.Local);
+
+    public override DiscordPresence? Presence
+        => DiscordPresenceBuilder.Simple("community-campaigns", "Community Campaigns", "Browsing campaigns");
 
     public override Node BuildUi() => CommunityCampaignsView.Build(
         _state,

@@ -1,3 +1,4 @@
+using NFMWorld.Discord;
 using NFMWorld.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorldLibrary.Backend;
@@ -60,6 +61,21 @@ public class GaragePhase : BaseStageRenderingPhase
         );
         _garage.CarSelected += (_, car) => CarSelected?.Invoke(this, car);
         _garage.CarSelectionCancelled += (_, args) => CarSelectionCancelled?.Invoke(this, args);
+    }
+
+    public override DiscordPresence? Presence
+    {
+        get
+        {
+            var car = UiState.Garage.CurrentCar.Value?.Name
+                      ?? CarsInRace.FirstOrDefault()?.Rad.Stats.Name;
+
+            return DiscordPresenceBuilder.Simple(
+                "garage",
+                "Garage",
+                string.IsNullOrWhiteSpace(car) ? null : car
+            );
+        }
     }
 
     public override Node BuildUi() => _garage.BuildUi();

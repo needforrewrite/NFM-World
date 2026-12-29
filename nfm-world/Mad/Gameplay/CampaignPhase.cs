@@ -1,3 +1,4 @@
+using NFMWorld.Discord;
 using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
@@ -80,6 +81,23 @@ public sealed class CampaignPhase : StageSelectionPhase
     {
         if (!_testDrive)
             _progress.Save();
+    }
+
+    public override DiscordPresence? Presence
+    {
+        get
+        {
+            var stageId = _state.Selected.Value.Length > 0 ? _state.Selected.Value : StageName ?? "";
+            var stageName = DiscordPresenceBuilder.StageName(this);
+
+            return DiscordPresenceBuilder.Stage(
+                $"campaign:{_campaign.Id}:{stageId}",
+                stageName,
+                $"Campaign · {_campaign.Name}",
+                stageId,
+                stageName
+            );
+        }
     }
 
     public override Node BuildUi() => Sx.View(

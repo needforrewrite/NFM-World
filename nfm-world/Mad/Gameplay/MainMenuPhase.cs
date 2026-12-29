@@ -1,4 +1,5 @@
 ﻿using NFMWorld.Accounts;
+using NFMWorld.Discord;
 using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
@@ -57,6 +58,27 @@ public class MainMenuPhase : BaseStageRenderingPhase
     private readonly AccountDialog _account = new();
     private bool _warnedDeletion;
     private bool _shownEarlyBuildWarning;
+
+    public override DiscordPresence? Presence
+    {
+        get
+        {
+            if (_myContentOpen.Value)
+                return DiscordPresenceBuilder.Simple("my-content", "My Content", "Managing uploads");
+
+            if (_replaysOpen.Value)
+                return DiscordPresenceBuilder.Simple("replays", "Replays", "Browsing recordings");
+
+            if (_garage is not null || UiState.MainMenu.GarageOpen.Value)
+            {
+                var car = UiState.Garage.CurrentCar.Value?.Name;
+
+                return DiscordPresenceBuilder.Simple("garage", "Garage", string.IsNullOrWhiteSpace(car) ? null : car);
+            }
+
+            return DiscordPresenceBuilder.Simple("main-menu", "Main Menu", _menuVisible ? "Ready to play" : "Loading...");
+        }
+    }
 
     public override bool EnableUiInput => !GameSparker.AttractOnly
                                           && CurrentStage is not null

@@ -106,6 +106,10 @@
         <Compile Include="..\nfm-world\Mad\Renderer\Renderable\Mesh\RenderElements\IInstancedRenderElement.cs" Link="Rendering\IInstancedRenderElement.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\Renderable\Mesh\RenderElements\IImmediateRenderElement.cs" Link="Rendering\IImmediateRenderElement.cs"/>
         <Compile Include="..\nfm-world\Platform\BrowserBoot.cs" Link="BrowserBoot.cs"/>
+        <Compile Include="..\nfm-world\Mad\Discord\DiscordPresence.cs" Link="Discord\DiscordPresence.cs"/>
+        <Compile Include="..\nfm-world\Mad\Discord\DiscordPresenceService.cs" Link="Discord\DiscordPresenceService.cs"/>
+        <Compile Include="..\nfm-world\Mad\Discord\DiscordThumbnails.cs" Link="Discord\DiscordThumbnails.cs"/>
+        <Compile Include="..\nfm-world\Mad\Discord\DiscordIpcConnection.cs" Link="Discord\DiscordIpcConnection.cs"/>
         <Using Include="System.Numerics.Matrix4x4" Alias="Matrix"/>
         <Using Include="System.Numerics.Vector3" Alias="Vector3"/>
         <Using Include="System.Numerics.Vector4" Alias="Vector4"/>

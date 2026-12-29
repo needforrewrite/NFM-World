@@ -78,6 +78,9 @@ public partial class WorldGame : IDisposable, IGameHost
     partial void InitializeUpdates(string[] args);
     partial void FinishUpdates(bool cleanShutdown, ref bool updaterOwnsRestart);
     partial void SetDesktopIcon();
+    partial void InitializeDiscordPresence();
+    partial void UpdateDiscordPresence();
+    partial void DisposeDiscordPresence();
 
 #if NFMW_PREVIEW
     // The asset preview ships no telemetry client.
@@ -1060,6 +1063,7 @@ public partial class WorldGame : IDisposable, IGameHost
 #if !NFMW_PREVIEW
         PluginUnloadVerifier.Verify();
 #endif
+        UpdateDiscordPresence();
         UpdateMouseCursor();
     }
 
@@ -1098,6 +1102,7 @@ public partial class WorldGame : IDisposable, IGameHost
         _oldMouseState = mouseButtons;
         _oldMousePosition = new Int2(mouseX, mouseY);
         _oldScrollValue = 0;
+        InitializeDiscordPresence();
     }
 
     public void Dispose()
@@ -1105,6 +1110,7 @@ public partial class WorldGame : IDisposable, IGameHost
         if (_disposed)
             return;
         _disposed = true;
+        DisposeDiscordPresence();
 
         // Dispose all phases before tearing down CEF and graphics.
         GameSparker.Phases.Shutdown();

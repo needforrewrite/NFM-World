@@ -869,6 +869,29 @@ public static class AssetEndpoints
             }
         );
 
+        // External image proxy (Discord Rich Presence) needs a stable public URL per stage hash.
+        assets.MapGet(
+            "/{hash}/thumbnail.webp",
+            async (
+                string hash, ArchiveDbContext db, AssetThumbnails thumbnails, HttpContext http, CancellationToken ct
+            ) =>
+            {
+                if (!ContentHashes.TryResolve(hash, out var normalized))
+                    return Results.BadRequest();
+
+                var asset = await db.Assets.Listed().AsNoTracking()
+                    .FirstOrDefaultAsync(a => a.ContentHash == normalized && a.Type == AssetType.Stage, ct);
+
+                if (asset is null || thumbnails.OpenStored(asset) is not { } stream)
+                    return Results.NotFound();
+
+                http.Response.Headers.CacheControl = "public, max-age=300";
+                http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+
+                return Results.File(stream, "image/webp");
+            }
+        );
+
         // Fetched by hash so a client can verify what it got and cache immutably. Unlisted uploads
         // are served too: knowing the hash is what grants access to them.
         assets.MapGet(

@@ -373,6 +373,19 @@ the affected function against upstream before debugging the tree. Two that were 
   The prompt PNGs it loads (`wwwroot/touch/`) are copied at publish from
   `data/images/prompts/touch/` — one source copy. The preview head has no overlay.
 
+## Discord Rich Presence
+
+Desktop only (`nfm-world/Mad/Discord/`, `WorldGame.DiscordPresence.cs`), on by default, Settings → Game. A phase
+overrides `BasePhase.Presence`; a new phase without one shows nothing. `ActivityKey` keeps the timer running while the
+details change. `DiscordPresenceService` sends the latest presence at most every 4 s, because Discord drops faster ones.
+
+- The application id comes from the archive (`/auth/discord/client-id`, the sign-in application) or `NFMW_DISCORD_CLIENT_ID`.
+- Pictures are URLs Discord fetches. Archive stages use `/assets/{hash}/thumbnail.webp`, which serves listed stages only.
+  `DiscordThumbnails` checks a URL before using it: never send an unverified one, since the hash of an unlisted stage
+  is what grants access to it.
+- Shipped stages use `NFMWorld.Archive/wwwroot/stock-thumbnails/<stage id>.webp`, which are checked in. A new shipped
+  stage needs one (480x270); without it the logo is shown.
+
 ## Campaigns
 
 `data/campaigns/{id}.txt` are the bundled ones (`CampaignDefinition.Load`); the player's are

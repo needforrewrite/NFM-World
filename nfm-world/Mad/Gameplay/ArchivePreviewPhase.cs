@@ -7,6 +7,7 @@ using Maxine.Extensions.Mathematics;
 using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.DriverInterface.UI;
+using NFMWorld.Discord;
 using NFMWorld.Graphics;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
@@ -84,6 +85,10 @@ public sealed partial class ArchivePreviewPhase : BaseStageRenderingPhase
     private int _thumbnailFrames;
 
     public bool ThumbnailReady => _thumbnailFrames >= 4;
+
+    public override DiscordPresence? Presence
+        => DiscordPresenceBuilder.Simple("archive-preview", "Archive", "Previewing an upload");
+
     public bool ThumbnailFailed { get; private set; }
 
     public ArchivePreviewPhase(ArchivePreviewRequest request) : this(request, null, null)

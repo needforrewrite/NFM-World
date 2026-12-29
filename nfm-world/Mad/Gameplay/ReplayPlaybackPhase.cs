@@ -1,3 +1,4 @@
+using NFMWorld.Discord;
 using NFMWorld.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.UI.Routes;
@@ -43,6 +44,25 @@ public abstract class ReplayPlaybackPhase(Action? onBack) : BaseStageRenderingPh
 
     /// <summary>Chooses the car to watch, where there is more than one.</summary>
     protected virtual Action<int>? Watch => null;
+
+    protected virtual string PresenceMode => "Replay";
+
+    public override DiscordPresence? Presence
+    {
+        get
+        {
+            var stageId = StageName ?? CurrentStage?.Backend.Path ?? "";
+            var stageName = DiscordPresenceBuilder.StageName(this);
+
+            return DiscordPresenceBuilder.Stage(
+                $"replay:{PresenceMode}:{stageId}",
+                stageName,
+                PresenceMode,
+                stageId,
+                stageName
+            );
+        }
+    }
 
     private bool Ready => !State.MissingContent.Value && CurrentStage is not null && _totalFrames > 0;
 

@@ -1219,6 +1219,8 @@ public static class SettingsView
 
         Action onToggle7 = () => set("recordOnlineRaces", !(config.Value?.RecordOnlineRaces ?? true), null);
 
+        Action onToggle8 = () => set("discordRichPresence", !(config.Value?.DiscordRichPresence ?? true), null);
+
         return Content(
             Section("Mouse"),
             Row(
@@ -1275,6 +1277,13 @@ public static class SettingsView
             ),
             Description(
                 () => "Saves a replay of every online race you drive or watch. Find them in Replays. They stay on this device."
+            ),
+            Row(
+                "Discord Rich Presence",
+                Controls.Checkbox(() => config.Value?.DiscordRichPresence ?? true, onToggle8, null)
+            ),
+            Description(
+                () => "Shows what you are playing or editing on your Discord profile. Desktop only."
             ),
             Divider(),
             Section("Camera"),

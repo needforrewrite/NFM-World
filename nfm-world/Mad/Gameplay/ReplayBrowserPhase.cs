@@ -1,3 +1,4 @@
+using NFMWorld.Discord;
 using NFMWorld.Reactor;
 using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
@@ -7,6 +8,9 @@ namespace NFMWorld.Gameplay;
 public sealed class ReplayBrowserPhase : BasePhase
 {
     private readonly ReplayBrowserController _browser = new(GameSparker.PopPhase);
+
+    public override DiscordPresence? Presence
+        => DiscordPresenceBuilder.Simple("replays", "Replays", "Browsing recordings");
 
     public override Node BuildUi() => _browser.BuildUi();
 

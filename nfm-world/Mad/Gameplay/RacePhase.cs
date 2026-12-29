@@ -3,6 +3,7 @@ using NFMWorldLibrary.Navigation;
 using NFMWorldLibrary.Content;
 using NFMWorld.Accounts;
 using NFMWorld.Interp;
+using NFMWorld.Discord;
 using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Audio;
@@ -20,6 +21,7 @@ using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.RaceHost;
+using NFMWorldLibrary.Plugins;
 using NFMWorldLibrary.Helpers;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.FixedMath;
@@ -37,6 +39,48 @@ namespace NFMWorld.Gameplay;
 /// </summary>
 public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, IClientCallbacks
 {
+    public override DiscordPresence? Presence
+    {
+        get
+        {
+            var stageId = StageName ?? CurrentStage?.Backend.Path ?? "";
+            var stageName = DiscordPresenceBuilder.StageName(this);
+            var modeId = Gamemode.GamemodeId;
+            var mode = GamemodeCatalog.DisplayName(modeId);
+            var online = _host is NetworkRaceHost;
+            string state;
+
+            if (RaceState == NFMWorldLibrary.RaceState.Finished)
+                state = $"{mode} · Finished";
+            else if (RaceState == NFMWorldLibrary.RaceState.WaitingToStart)
+                state = $"{mode} · Starting";
+            else if (modeId == "nfmm/timetrial")
+                state = "Time Trial";
+            else
+            {
+                state = online ? $"{mode} · {Players.Count} players" : $"{mode} · {Players.Count} cars";
+
+                if (online
+                    && RaceState == NFMWorldLibrary.RaceState.InProgress
+                    && UiState.Race.TotalRacers.Value > 1)
+                    state += $" · {UiState.Race.Position.Value}/{UiState.Race.TotalRacers.Value}";
+
+                var laps = UiState.Race.TotalLaps.Value;
+
+                if (laps > 1)
+                    state += $" · Lap {UiState.Race.Lap.Value}/{laps}";
+            }
+
+            return DiscordPresenceBuilder.Stage(
+                $"race:{stageId}:{modeId}:{(online ? "online" : "local")}",
+                stageName,
+                state,
+                stageId,
+                stageName
+            );
+        }
+    }
+
     /// <summary>The in-race HUD, with its pause menu wired to this phase.</summary>
     public override Node BuildUi() => RaceHudView.Build(
         new RaceHudView.Actions(

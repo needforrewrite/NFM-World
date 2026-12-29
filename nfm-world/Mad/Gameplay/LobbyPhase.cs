@@ -1,4 +1,5 @@
-﻿using NFMWorld.Gameplay.RaceHost;
+﻿using NFMWorld.Discord;
+using NFMWorld.Gameplay.RaceHost;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI.Routes;
@@ -88,6 +89,89 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport) : BasePha
         {
             // A stage tree that failed to load must not take the lobby down with it.
             return [];
+        }
+    }
+
+    public override DiscordPresence? Presence
+    {
+        get
+        {
+            var page = Lobby.Page.Value;
+
+            if (page == UiState.LobbyPage.Create)
+            {
+                var stageId = Lobby.SelectedStage.Value;
+                var stageName = Lobby.CreateStages.PreviewName.Value;
+
+                if (string.IsNullOrWhiteSpace(stageName))
+                    stageName = DiscordPresenceBuilder.DisplayName(stageId);
+
+                return DiscordPresenceBuilder.Stage(
+                    "lobby-create:" + stageId,
+                    stageName,
+                    $"Creating a game · {GamemodeCatalog.DisplayName(Lobby.SelectedGamemode.Value)}",
+                    stageId,
+                    stageName
+                );
+            }
+
+            if (page == UiState.LobbyPage.Match)
+            {
+                UiState.LobbySession? session = null;
+                var target = Lobby.ViewedSessionId.Value ?? Lobby.CurrentSession.Value?.Id;
+
+                if (target is { } id)
+                {
+                    foreach (var candidate in Lobby.Sessions.Value)
+                    {
+                        if (candidate.Id != id)
+                            continue;
+
+                        session = candidate;
+
+                        break;
+                    }
+                }
+
+                if (session is not null)
+                {
+                    var stageId = session.StageName;
+
+                    foreach (var raw in _activeSessions)
+                    {
+                        if (raw.Id != session.Id)
+                            continue;
+
+                        stageId = raw.StageName;
+
+                        break;
+                    }
+
+                    var stageName = session.StageName.Length > 0
+                        ? session.StageName
+                        : DiscordPresenceBuilder.DisplayName(stageId);
+                    var state = session.State switch
+                    {
+                        NFMWorldLibrary.Multiplayer.SessionState.Started => $"{session.GamemodeLabel} · Live",
+                        NFMWorldLibrary.Multiplayer.SessionState.Finished => $"{session.GamemodeLabel} · Finished",
+                        _ => $"{session.GamemodeLabel} · {session.PlayerCount}/{session.MaxPlayers} players"
+                    };
+
+                    return DiscordPresenceBuilder.Stage(
+                        $"lobby-match:{session.Id}",
+                        stageName,
+                        state,
+                        stageId,
+                        stageName
+                    );
+                }
+            }
+
+            return DiscordPresenceBuilder.Simple(
+                "lobby",
+                "Multiplayer Lobby",
+                Lobby.Connected.Value ? $"{Lobby.Players.Value.Count} online" : "Connecting..."
+            );
         }
     }
 

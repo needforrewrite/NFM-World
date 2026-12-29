@@ -479,6 +479,9 @@ public class SettingsMenu()
     /// <summary>Keeps a replay of every online race on this device.</summary>
     public static bool RecordOnlineRaces { get; private set; } = true;
 
+    /// <summary>Shows the current stage and screen on the player's Discord profile.</summary>
+    public static bool DiscordRichPresence { get; private set; } = true;
+
     /// <summary>Blinking HUD text and warning flashes; off for motion/photosensitivity safety.</summary>
     public static bool HudFlash { get; private set; } = true;
 
@@ -1015,6 +1018,7 @@ public class SettingsMenu()
         sw.WriteLine($"hud_nametags {(HudNameTags ? 1 : 0)}");
         sw.WriteLine($"show_other_cosmetics {(ShowOtherCosmetics ? 1 : 0)}");
         sw.WriteLine($"record_online_races {(RecordOnlineRaces ? 1 : 0)}");
+        sw.WriteLine($"discord_rich_presence {(DiscordRichPresence ? 1 : 0)}");
         sw.WriteLine($"hud_flash {(HudFlash ? 1 : 0)}");
         sw.WriteLine($"hud_world_meters {(WorldMeters == WorldMeterStyle.Radial ? "radial" : "bars")}");
         sw.WriteLine($"menu_stage {MenuStage}");
@@ -1099,6 +1103,7 @@ public class SettingsMenu()
         HudNameTags = true;
         HudFlash = true;
         RecordOnlineRaces = true;
+        DiscordRichPresence = true;
         WorldMeters = WorldMeterStyle.Bars;
         MenuStage = MenuPreferences.LastPlayedStage;
         MenuMusic = MenuPreferences.StageSoundtrack;
@@ -1305,6 +1310,10 @@ public class SettingsMenu()
                     break;
                 case "record_online_races":
                     RecordOnlineRaces = int.Parse(value) != 0;
+
+                    break;
+                case "discord_rich_presence":
+                    DiscordRichPresence = int.Parse(value) != 0;
 
                     break;
                 case "hud_flash":
@@ -1686,6 +1695,7 @@ public class SettingsMenu()
         HudNameTags = true;
         HudFlash = true;
         RecordOnlineRaces = true;
+        DiscordRichPresence = true;
         WorldMeters = WorldMeterStyle.Bars;
         MenuStage = MenuPreferences.LastPlayedStage;
         MenuMusic = MenuPreferences.StageSoundtrack;
@@ -1879,6 +1889,7 @@ public class SettingsMenu()
             ShowOtherCosmetics = ShowOtherCosmetics,
             HudFlash = HudFlash,
             RecordOnlineRaces = RecordOnlineRaces,
+            DiscordRichPresence = DiscordRichPresence,
             WorldMeters = WorldMeters,
             MenuMusic = MenuMusic,
             KeyBindings = keyBindings
@@ -2130,6 +2141,11 @@ public class SettingsMenu()
             case "recordOnlineRaces":
                 if (value is bool record)
                     RecordOnlineRaces = record;
+
+                break;
+            case "discordRichPresence":
+                if (value is bool presence)
+                    DiscordRichPresence = presence;
 
                 break;
             case "hudFlash":

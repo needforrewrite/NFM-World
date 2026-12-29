@@ -1,4 +1,5 @@
 using NFMWorld.Accounts;
+using NFMWorld.Discord;
 using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
@@ -41,6 +42,13 @@ public sealed partial class CampaignEditorPhase : BasePhase
     private bool _disposed;
 
     public override UiTheme UiTheme => UiThemes.Editor;
+
+    public override DiscordPresence? Presence
+        => DiscordPresenceBuilder.Simple(
+            "campaign-editor",
+            "Campaign Editor",
+            string.IsNullOrWhiteSpace(_draft.Name) ? null : _draft.Name
+        );
 
     public override Node BuildUi() => Sx.View(
         name: () => "Campaign editor",

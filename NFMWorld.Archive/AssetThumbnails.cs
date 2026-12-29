@@ -34,6 +34,16 @@ public sealed class AssetThumbnails(FileStorage storage)
         ? $"/browse/thumbnails/{asset.Id}/{asset.ContentHash}/{revision}.webp"
         : null;
 
+    public Stream? OpenStored(Asset asset)
+    {
+        if (StoredRevision(asset) is not { } revision)
+            return null;
+
+        return storage.OpenThumbnail(revision == CustomStageRevision
+            ? CustomPath(asset)
+            : PathFor(asset.StoragePath, revision));
+    }
+
     internal Task SaveAsync(Asset asset, byte[] webp, int stageRevision, CancellationToken ct)
     {
         if (webp.Length is < 12 or > MaxBytes
