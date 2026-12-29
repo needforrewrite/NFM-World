@@ -97,6 +97,7 @@ public partial class WorldGame
             "garage" => new FixturePhase(GarageFixture),
             "garage-inventory-live" => new GarageInventoryPhase(achievements: false),
             "garage-achievements" => new GarageInventoryPhase(achievements: true),
+            "garage-unlocks" => new GarageInventoryPhase(achievements: false, unlocks: true),
             "campaign" => new FixturePhase(CampaignFixture),
             "stage-select" => new FixturePhase(StageSelectFixture),
             "stage-select-preview" => new FixturePhase(StageSelectPreviewFixture),
@@ -983,8 +984,9 @@ public partial class WorldGame
     private sealed class GarageInventoryPhase : NFMWorld.Gameplay.BasePhase
     {
         private readonly GarageController _garage;
+        private readonly bool _unlocks;
 
-        public GarageInventoryPhase(bool achievements)
+        public GarageInventoryPhase(bool achievements, bool unlocks = false)
         {
             var backend = NFMWorld.DriverInterface.DriverInterface.IBackend.Backend;
             BackendGameSparker.Load();
@@ -1014,6 +1016,7 @@ public partial class WorldGame
                     null,
                     new InventoryResponse(items, 340, false, "", [new OwnedItemInfo(9, "Achievement (Cars wasted: 50)", true)])
                 );
+            _unlocks = unlocks;
             CarCosmeticsStore.Set(car, new CarCosmetics());
 
             var backendCar = new NFMWorldLibrary.Backend.BackendCar(BackendGameSparker.GetCar(car).Rad!, 0, 0, 0, true);
@@ -1046,11 +1049,36 @@ public partial class WorldGame
         {
             base.Enter();
             var items = NFMWorld.Accounts.CosmeticInventory.Items;
+
+            if (_unlocks)
+            {
+                // Through the real comparison: one achievement, a drop, and several items at once.
+                var none = new InventoryResponse([], 0, false, "", []);
+                var one = none with
+                {
+                    Items = [items[8], items[3]],
+                    Owned =
+                    [
+                        new OwnedItemInfo(4, "Race drop", true),
+                        new OwnedItemInfo(9, "", true, new AchievementInfo("Scrapper", "Cars wasted: 50"))
+                    ]
+                };
+                var many = none with
+                {
+                    Items = [.. items], Owned = [.. items.Take(4).Select(i => new OwnedItemInfo(i.Id, "", true))]
+                };
+
+                foreach (var notice in InventoryRewards.Between(none, many).Concat(InventoryRewards.Between(none, one)))
+                    NFMWorld.Accounts.CosmeticInventory.Show(notice);
+
+                return;
+            }
+
             NFMWorld.Accounts.CosmeticInventory.Show(
                 new InventoryNotice("Duplicate drop: Cold Fire", "You already own it, so you got 25 Madness Points.", items[8])
             );
             NFMWorld.Accounts.CosmeticInventory.Show(
-                new InventoryNotice("New item: Crimson Checker", "Race drop", items[0], IsNew: true)
+                new InventoryNotice("Crimson Checker", "Race drop", items[0], IsNew: true, Unlocked: "New item")
             );
         }
 

@@ -60,7 +60,11 @@ public sealed record InventoryResponse(
 public sealed record DuplicateDrop(CosmeticItem Item, int Points);
 
 /// <summary>How an owned item was obtained, and whether its owner has yet to see it.</summary>
-public sealed record OwnedItemInfo(int Id, string From, bool New);
+/// <param name="Achievement">Set for the reward of an achievement; older archives leave it out.</param>
+public sealed record OwnedItemInfo(int Id, string From, bool New, AchievementInfo? Achievement = null);
+
+/// <param name="Goal">What it takes, in words.</param>
+public sealed record AchievementInfo(string Name, string Goal);
 
 /// <summary>Body of <c>POST /inventory/seen</c>.</summary>
 public sealed record SeenItemsRequest(int[] Ids);

@@ -57,8 +57,15 @@ internal static class CosmeticInventory
     public static Task<string?> RefreshAsync(AccountManager account)
         => FetchAsync(account, account.GetInventoryAsync);
 
-    public static Task<string?> BuyAsync(AccountManager account, int itemId)
-        => FetchAsync(account, ct => account.BuyItemAsync(itemId, ct));
+    public static async Task<string?> BuyAsync(AccountManager account, int itemId)
+    {
+        var error = await FetchAsync(account, ct => account.BuyItemAsync(itemId, ct));
+
+        if (error is null)
+            GameSparker.UiRenderer?.Notifications.PlayUnlockSound();
+
+        return error;
+    }
 
     private static async Task<string?> FetchAsync(
         AccountManager account,
@@ -170,12 +177,20 @@ internal static class CosmeticInventory
 
         if (notice.Item is not { } item)
         {
-            notifications.Show(NoticeOwner, notice.Title, notice.Message);
+            notifications.Show(
+                NoticeOwner,
+                notice.Title,
+                notice.Message,
+                unlock: notice.Unlocked is { } several
+                    ? new Unlock(several.ToUpperInvariant(), UI.Routes.GarageView.RarityColor(ItemRarity.UltraRare), 0)
+                    : null
+            );
 
             return;
         }
 
         CarThumbnails.RequestForNotice(item);
+        var color = UI.Routes.GarageView.RarityColor(notice.IsAchievement ? ItemRarity.UltraRare : item.Rarity);
         notifications.Show(
             NoticeOwner,
             notice.Title,
@@ -188,8 +203,15 @@ internal static class CosmeticInventory
                     "Wear it in the garage, under CUSTOMIZE CAR."
                 )
                 : null,
-            accent: UI.Routes.GarageView.RarityColor(item.Rarity),
-            picture: () => UI.Routes.GarageView.ItemPicture(item)
+            accent: color,
+            picture: () => UI.Routes.GarageView.ItemPicture(item),
+            unlock: notice.Unlocked is { } unlocked
+                ? new Unlock(
+                    unlocked.ToUpperInvariant(),
+                    color,
+                    notice.IsAchievement ? 48 : 14 + 11 * (int)item.Rarity
+                )
+                : null
         );
     }
 

@@ -2,7 +2,16 @@ namespace NFMWorldLibrary.Cosmetics;
 
 /// <param name="Item">Shown with the notice when it is about a single item.</param>
 /// <param name="IsNew">False for an item the player had already.</param>
-public sealed record InventoryNotice(string Title, string Message, CosmeticItem? Item = null, bool IsNew = false);
+/// <param name="Unlocked">Says what was unlocked, for a notice worth celebrating.</param>
+/// <param name="IsAchievement">The item is the reward of an achievement, which the title names.</param>
+public sealed record InventoryNotice(
+    string Title,
+    string Message,
+    CosmeticItem? Item = null,
+    bool IsNew = false,
+    string? Unlocked = null,
+    bool IsAchievement = false
+);
 
 /// <summary>What to tell a player about when their inventory changes.</summary>
 public static class InventoryRewards
@@ -20,13 +29,23 @@ public static class InventoryRewards
 
         if (earned.Length > maxSeparate || previous is null && earned.Length > 0)
             yield return new InventoryNotice(
-                "New items",
-                $"{earned.Length} new item{(earned.Length == 1 ? "" : "s")} in your garage inventory."
+                $"{earned.Length} new item{(earned.Length == 1 ? "" : "s")}",
+                "They are in your garage inventory.",
+                Unlocked: "New items"
             );
         else
             foreach (var info in earned)
                 if (items.TryGetValue(info.Id, out var item))
-                    yield return new InventoryNotice("New item: " + item.Name, info.From, item, IsNew: true);
+                    yield return info.Achievement is { } achievement
+                        ? new InventoryNotice(
+                            achievement.Name,
+                            $"{achievement.Goal}\nYour reward: {item.Name}",
+                            item,
+                            IsNew: true,
+                            Unlocked: "Achievement unlocked",
+                            IsAchievement: true
+                        )
+                        : new InventoryNotice(item.Name, info.From, item, IsNew: true, Unlocked: "New item");
 
         // Points only ever rise through duplicate drops.
         if (previous is null || current.MadnessPoints <= previous.MadnessPoints)

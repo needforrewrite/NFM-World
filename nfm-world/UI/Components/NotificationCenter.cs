@@ -8,7 +8,6 @@ namespace NFMWorld.UI.Components;
 
 internal sealed class NotificationCenter(Action? requestAttention = null, TimeProvider? clock = null) : IDisposable
 {
-    private const string SoundPath = "data/sound/ui/notif.wav";
     private const int MaxVisible = 3;
     private const float FlashDurationMs = 300f;
     private const float FadeDurationMs = 1000f;
@@ -17,8 +16,8 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly Signal<IReadOnlyList<Notification>> _visible = new([]);
     private readonly List<Notification> _pending = [];
-    private ISoundClip? _sound;
-    private bool _soundChecked;
+    private readonly Sound _sound = new("data/sound/ui/notif.wav");
+    private readonly Sound _unlockSound = new("data/sound/ui/unlock.wav");
 
     public sealed record NotificationAction(string Label, Action Invoke, Func<bool> IsAvailable, string UnavailableMessage);
 
@@ -31,7 +30,8 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
         long? expiresAtUnixMs,
         NotificationAction? action,
         Color? accent,
-        Func<Node>? picture)
+        Func<Node>? picture,
+        Unlock? unlock)
     {
         public object Owner { get; } = owner;
         public string Title { get; } = title;
@@ -41,12 +41,16 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
         public NotificationAction? Action { get; } = action;
         public Color? Accent { get; } = accent;
         public Func<Node>? Picture { get; } = picture;
+        public Unlock? Unlock { get; } = unlock;
 
         /// <summary>Polled, because what makes an action available is not always a signal.</summary>
         public Signal<bool> ActionAvailable { get; } = new(action?.IsAvailable() == true);
         public long ShownAt { get; set; }
         public long? FadeStartedAt { get; set; }
-        public Signal<float> Flash { get; } = new(1f);
+        public Signal<float> Flash { get; } = new(unlock is null ? 1f : 0f);
+
+        /// <summary>Seconds on screen. Stops once an unlock card has settled.</summary>
+        public Signal<float> Age { get; } = new(0f);
         public Signal<float> Opacity { get; } = new(1f);
     }
 
@@ -58,13 +62,14 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
         long? expiresAtUnixMs = null,
         NotificationAction? action = null,
         Color? accent = null,
-        Func<Node>? picture = null
+        Func<Node>? picture = null,
+        Unlock? unlock = null
     )
     {
         if (expiresAtUnixMs <= _clock.GetUtcNow().ToUnixTimeMilliseconds())
             return;
 
-        var notice = new Notification(owner, title, message, key, expiresAtUnixMs, action, accent, picture);
+        var notice = new Notification(owner, title, message, key, expiresAtUnixMs, action, accent, picture, unlock);
 
         if (key is not null)
         {
@@ -74,7 +79,7 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
             {
                 notice.ShownAt = _clock.GetTimestamp();
                 _visible.Value = _visible.Value.Select(item => Matches(item) ? notice : item).ToArray();
-                Alert();
+                Alert(unlock is not null);
 
                 return;
             }
@@ -102,6 +107,7 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
         var visible = _visible.Value.ToList();
         var consumed = 0;
         var shown = 0;
+        var unlocked = false;
 
         while (consumed < _pending.Count && visible.Count < MaxVisible)
         {
@@ -112,6 +118,7 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
 
             notice.ShownAt = _clock.GetTimestamp();
             visible.Insert(0, notice);
+            unlocked |= notice.Unlock is not null;
             shown++;
         }
 
@@ -120,29 +127,51 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
         if (shown == 0)
             return;
         _visible.Value = visible;
-        Alert();
+        Alert(unlocked);
     }
 
-    private void Alert()
+    private void Alert(bool unlocked)
     {
         requestAttention?.Invoke();
 
-        if (!_soundChecked)
-        {
-            _soundChecked = true;
+        if (unlocked)
+            PlayUnlockSound();
+        // A notice right behind an unlock does not talk over it.
+        else if (!_unlockSound.IsPlaying)
+            _sound.Play();
+    }
 
-            try
+    public void PlayUnlockSound() => _unlockSound.Play();
+
+    /// <summary>Loaded when first played, and silent when it cannot be.</summary>
+    private sealed class Sound(string path) : IDisposable
+    {
+        private ISoundClip? _clip;
+        private bool _checked;
+
+        public bool IsPlaying => _clip?.IsActive == true;
+
+        public void Play()
+        {
+            if (!_checked)
             {
-                if (TheVFS.VFS.FileExists(SoundPath))
-                    _sound = IBackend.Backend.GetSound(SoundPath);
+                _checked = true;
+
+                try
+                {
+                    if (TheVFS.VFS.FileExists(path))
+                        _clip = IBackend.Backend.GetSound(path);
+                }
+                catch (Exception error)
+                {
+                    Logging.Warning($"Could not load {path}: {error.Message}");
+                }
             }
-            catch (Exception error)
-            {
-                Logging.Warning($"Could not load the notification sound: {error.Message}");
-            }
+
+            _clip?.Play();
         }
 
-        _sound?.Play();
+        public void Dispose() => _clip?.Dispose();
     }
 
     public void Clear(object owner)
@@ -163,6 +192,8 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
         {
             var elapsed = _clock.GetElapsedTime(notice.ShownAt, tick);
             notice.ActionAvailable.Value = notice.Action?.IsAvailable() == true;
+            if (notice.Unlock is not null)
+                notice.Age.Value = Math.Min((float)elapsed.TotalSeconds, UnlockFlourish.Settled);
             if (notice.Flash.Value > 0f)
                 notice.Flash.Value = Math.Max(0f, 1f - (float)elapsed.TotalMilliseconds / FlashDurationMs);
 
@@ -200,7 +231,10 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
     );
 
     private Node Card(Notification notice)
-        => Sx.View(
+    {
+        var unlock = notice.Unlock;
+
+        return Sx.View(
             name: () => $"Notification {notice.Title}",
             style: () => Sx.Styles(
                 flexDirection: FlexDirection.Column,
@@ -210,6 +244,8 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
                 paddingBottom: 12,
                 paddingLeft: 14,
                 paddingRight: 14,
+                position: Position.Relative,
+                left: unlock is null ? 0 : UnlockFlourish.Slide(notice.Age.Value),
                 opacity: notice.Opacity.Value,
                 pointerEvents: notice.Opacity.Value >= 1f,
                 backgroundColor: Color.Lerp(CardFill, Color.White, notice.Flash.Value),
@@ -219,10 +255,15 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
                 borderBottom: 1,
                 borderLeft: 1,
                 borderColor: Color.Lerp(notice.Accent ?? UiTheme.Current.Border, Color.White, notice.Flash.Value)
+            ).Over(
+                unlock is null
+                    ? default
+                    : SignUi.PanelStyle.Over(Sx.Styles(borderRadius: 0, cutTopRight: 8))
             ),
             onmousedown: e => e.StopPropagation(),
             children:
             [
+                unlock is null ? null : UnlockFlourish.Heading(unlock, Age),
                 Sx.View(
                     style: () => Sx.Styles(
                         width: 100.Percent(),
@@ -235,6 +276,8 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
                     [
                         notice.Picture is not { } picture
                             ? null
+                        : unlock is not null
+                            ? UnlockFlourish.Picture(unlock, picture, Age, () => notice.Age.Value)
                         : Sx.View(
                             name: () => "Notification picture",
                             style: () => Sx.Styles(
@@ -259,7 +302,8 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
                             [
                                 Sx.Text(
                                     style: () => Sx.WrappingText(
-                                        fontSize: 14,
+                                        fontSize: unlock is null ? 14 : 18,
+                                        fontFamily: unlock is null ? null : FontFamily.Adventure,
                                         fontStyle: FontStyle.Bold,
                                         foregroundColor: notice.Flash.Value > 0.45f ? CardFill : notice.Accent
                                                                                                  ?? UiTheme.Current
@@ -312,6 +356,9 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
             ]
         );
 
+        float Age() => (float)_clock.GetElapsedTime(notice.ShownAt).TotalSeconds;
+    }
+
     private void Complete(Notification notice)
     {
         if (notice.FadeStartedAt.HasValue
@@ -330,6 +377,7 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
     {
         _pending.Clear();
         _visible.Value = [];
-        _sound?.Dispose();
+        _sound.Dispose();
+        _unlockSound.Dispose();
     }
 }

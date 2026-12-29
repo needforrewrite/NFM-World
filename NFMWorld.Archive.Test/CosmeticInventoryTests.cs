@@ -205,7 +205,12 @@ public class CosmeticInventoryTests
         var inventory = await InventoryAsync(alice);
         var item = inventory.Items.Single(i => i.Name == "Cold Fire");
         Assert.AreEqual(
-            new OwnedItemInfo(item.Id, "Scrapper (Cars wasted: 50)", true),
+            new OwnedItemInfo(
+                item.Id,
+                "Scrapper (Cars wasted: 50)",
+                true,
+                new AchievementInfo("Scrapper", "Cars wasted: 50")
+            ),
             inventory.Owned!.Single(owned => owned.Id == item.Id)
         );
 
