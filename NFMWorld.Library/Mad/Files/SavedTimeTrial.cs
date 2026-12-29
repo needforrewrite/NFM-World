@@ -244,7 +244,18 @@ public partial class SavedTimeTrial
 
     private byte[] SerializeBody()
     {
-        var body = TightPackSerializer.Serialize(this);
+        var recording = this;
+
+        // The running stage shares this loader, so packaged data is dropped from a copy.
+        if (StageData is { } stage && (stage.EmbeddedMusic is not null || stage.NavigationCache is not null))
+        {
+            recording = (SavedTimeTrial)MemberwiseClone();
+            recording.StageData = stage.CopyForPackaging();
+            recording.StageData.EmbeddedMusic = null;
+            recording.StageData.NavigationCache = null;
+        }
+
+        var body = TightPackSerializer.Serialize(recording);
 
         return Cosmetics is null ? body : [.. body, .. TightPackSerializer.Serialize(Cosmetics)];
     }

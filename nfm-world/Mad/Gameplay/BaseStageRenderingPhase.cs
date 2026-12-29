@@ -260,22 +260,29 @@ public abstract class BaseStageRenderingPhase : BasePhase
             return;
         }
 
-        byte[]? embedded = null;
-        CurrentStage?.Backend.StageLoader.EmbeddedMusic?.TryGetValue(track.Path["data/music/".Length..], out embedded);
         var request = _musicRequest = new MusicRequest(this);
-        _ = CompleteMusicLoadAsync(request, track, embedded);
+        _ = CompleteMusicLoadAsync(request, track, GetPackagedMusicAsync(track.Path["data/music/".Length..]));
     }
+
+    /// <summary>The bytes of a soundtrack the stage carries itself, or null to read it from the game's music.</summary>
+    protected virtual Task<byte[]?> GetPackagedMusicAsync(string path)
+        => Task.FromResult(CurrentStage?.Backend.StageLoader.EmbeddedMusic?.GetValueOrDefault(path));
 
     private static async Task CompleteMusicLoadAsync(
         MusicRequest request,
         (string Path, double Tempo, double Frequency, MusicLoop? Loop) track,
-        byte[]? embedded
+        Task<byte[]?> packaged
     )
     {
         IRadicalMusic? music = null;
 
         try
         {
+            var embedded = await packaged;
+
+            if (request.Owner._disposed || !ReferenceEquals(request.Owner._musicRequest, request))
+                return;
+
             music = await MusicLoader.LoadAsync(track.Path, track.Tempo, embedded, track.Loop);
             await LoadingWork.NextFrame;
             var owner = request.Owner;

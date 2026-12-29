@@ -3,7 +3,9 @@ using NFMWorld.Reactor;
 using NFMWorld.UI.Routes;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Files;
+using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.Gameplay;
 
@@ -114,6 +116,41 @@ public sealed class ReplayViewerPhase : BaseStageRenderingPhase
 
     protected override void OnStageLoadFailed(Exception error)
         => SetMissing($"This recording's stage could not be loaded: {error.Message}");
+
+#if !NFMW_PREVIEW
+    /// <summary>A recording names its soundtrack without carrying it, so a packaged stage's comes from its package.</summary>
+    protected override async Task<byte[]?> GetPackagedMusicAsync(string path)
+    {
+        if (await base.GetPackagedMusicAsync(path) is { } embedded)
+            return embedded;
+
+        var stage = _replay.StageName;
+
+        var archived = RadpackReader.IsArchiveId(stage);
+
+        if (!archived && !VFS.FileExists($"data/stages/{stage}.radpack"))
+            return null;
+
+        using var loading = LoadingWork.Begin(archived ? "Downloading music..." : "Loading music...");
+        var prepared = archived
+            ? await ContentCache.PrepareAsync(
+                GarageController.ContentClient,
+                stage,
+                AssetKind.Stage,
+                CancellationToken.None
+            )
+            : ContentPrepareResult.Success;
+        var error = prepared.Error;
+        var package = prepared.Ok ? await Task.Run(() => RadpackReader.TryReadTrack(stage, out error)) : null;
+
+        await LoadingWork.NextFrame;
+
+        if (package is null)
+            Logging.Warning($"Could not get the soundtrack of '{stage}': {error}");
+
+        return package?.EmbeddedMusic?.GetValueOrDefault(path);
+    }
+#endif
 
     private void SetMissing(string message)
     {
