@@ -1568,6 +1568,30 @@ public partial class CarPhysics
         } //
     }
 
+    // One tick of pitch, yaw and roll from the stunt keys, truncated to steps like the original's whole degrees.
+    private void TurnInAir(ContO conto, bool zyinv)
+    {
+        var turn = DownComponent - UpComponent;
+        var yaw = turn * UMath.Sin(AdvanceRoll(Pxy, 0)) * _tickRate;
+
+        Pzy = UMath.QuantizeTowardsZero(Pzy + turn * UMath.Cos(Pxy) * _tickRate, _tickRate);
+
+        // Truncating an unchanged heading would turn the car a step off its axis.
+        if (yaw != 0)
+            conto.Xz = UMath.QuantizeTowardsZero(zyinv ? conto.Xz + yaw : conto.Xz - yaw, _tickRate);
+
+        Pxy = AdvanceRoll(Pxy, (RightComponent - LeftComponent) * _tickRate);
+    }
+
+    // A roll of less than a step truncates towards the nearest level, 0 or 180. Towards zero, the plane
+    // fit's rounding would tilt a car that is level at 180 by a step every tick.
+    private static fix64 AdvanceRoll(fix64 roll, fix64 delta)
+    {
+        var level = fix64.Abs(delta) < _tickRate ? fix64.Round(roll / 180) * 180 : fix64.Zero;
+
+        return level + UMath.QuantizeTowardsZero(roll + delta - level, _tickRate);
+    }
+
     public void Drive(Control control, BackendCar car, BackendStage stage)
     {
         if (DepartureReason.HasValue)
@@ -1885,24 +1909,7 @@ public partial class CarPhysics
                     RightComponent -= 2 * Stat.Airs * _tickRate;
                 }
 
-                Pzy = UMath.QuantizeTowardsZero((Pzy + (DownComponent - UpComponent) * UMath.Cos(Pxy) * _tickRate), _tickRate); //
-
-                if (zyinv)
-                {
-                    conto.Xz = UMath.QuantizeTowardsZero(
-                        conto.Xz + ((DownComponent - UpComponent) * UMath.Sin(Pxy) * _tickRate),
-                        _tickRate
-                    );
-                }
-                else
-                {
-                    conto.Xz = UMath.QuantizeTowardsZero(
-                        conto.Xz - ((DownComponent - UpComponent) * UMath.Sin(Pxy) * _tickRate),
-                        _tickRate
-                    );
-                }
-
-                Pxy = UMath.QuantizeTowardsZero((Pxy + (RightComponent - LeftComponent) * _tickRate), _tickRate);
+                TurnInAir(conto, zyinv);
             }
             else
             {
@@ -2087,27 +2094,7 @@ public partial class CarPhysics
                         PressDown = false;
                     }
 
-                    Pzy = UMath.QuantizeTowardsZero(
-                        (Pzy + ((DownComponent - UpComponent) * UMath.Cos(Pxy)) * _tickRate),
-                        _tickRate
-                    );
-
-                    if (zyinv)
-                    {
-                        conto.Xz = UMath.QuantizeTowardsZero(
-                            conto.Xz + (((DownComponent - UpComponent) * UMath.Sin(Pxy)) * _tickRate),
-                            _tickRate
-                        );
-                    }
-                    else
-                    {
-                        conto.Xz = UMath.QuantizeTowardsZero(
-                            conto.Xz - (((DownComponent - UpComponent) * UMath.Sin(Pxy)) * _tickRate),
-                            _tickRate
-                        );
-                    }
-
-                    Pxy = UMath.QuantizeTowardsZero((Pxy + (RightComponent - LeftComponent) * _tickRate), _tickRate);
+                    TurnInAir(conto, zyinv);
                 }
             }
         }

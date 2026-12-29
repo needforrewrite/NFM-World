@@ -166,7 +166,7 @@ public class TimeTrialRecordingTests
         var rewritten = Deflate.Decompress(TheVFS.VFS.ReadAllBytes(path));
         Assert.IsNull(TimeTrialFormatMigration.ConvertIfNeeded(rewritten));
         Assert.AreEqual(17, loaded.Version);
-        Assert.IsTrue(SavedTimeTrial.IsRanked(17));
+        Assert.IsTrue(SavedTimeTrial.IsOutdated(17));
     }
 
     [TestMethod]

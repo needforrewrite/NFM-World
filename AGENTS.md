@@ -2099,7 +2099,7 @@ here builds and tests without it, using `NFMWorld.Library.Test/Anticheat/FakeGua
   shifts the car's `[AffectsGameplay] fix64` stats by up to ±0.01% from that seed, so inputs recorded on one run do not
   finish another (999 of 1000 measured playbacks failed). Apply it wherever a run is simulated: the player's car, the
   validator, and each ghost from *its own* replay's seed. Never apply it to the `Rad3d`; that would move its gameplay
-  key. Replays 17..18 rank (`SavedTimeTrial.IsRanked`); boards mark runs without a verified run "Before anticheat".
+  key. Replays from version 19 rank (`SavedTimeTrial.IsRanked`), so times from before anticheat are only listed as outdated.
 - **Saved recordings** are sealed on disk by official builds. `Digest()` covers the plain bytes; the archive stores and
   serves them plain.
 - **Masked stats** — `CarStats` numbers and `CarPhysics.Power`/`DamagePoints`/`Speed` are backed by `Masked<T>`. They are
