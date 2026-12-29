@@ -165,6 +165,8 @@ Key characteristics:
   dominates a cold boot is the runtime, not the archive: prod sends the R2R composite wasm at ~17.6 MB / ~2.1 s, so
   measure any boot change against `https://play.nfmw.net`, never a local `serve.py` — that server negotiates no
   compression and reports wasm ~112 MB instead of the ~40 MB the deployed site's gzip actually costs.
+- **Loading screen.** `#boot` in `index.html`, driven by `bootStep`/`dismissBoot` in `main.js`; its logo and font are
+  copied from the game data at publish. `Main` blocks the page, so animate only `transform`/`opacity` there.
 - **Browser saves.** The write root (`/tmp/nfmw`, MEMFS) would die with the page, so the browser head
   snapshot-syncs it to IndexedDB (`nfmw-save-v1`): `main.js` preloads every record into the write root
   (`Program.RestoreWriteFile` → `BrowserBoot.RestoreWriteFile`) after `MountAssets` and before `Main`,
