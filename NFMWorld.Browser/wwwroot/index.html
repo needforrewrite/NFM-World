@@ -7,10 +7,35 @@
   <!-- There is no icon to serve; without this the browser requests /favicon.ico and logs a 404. -->
   <link rel="icon" href="data:,">
   <style>
-    html, body { margin: 0; height: 100%; background: #101014; overflow: hidden; }
+    @font-face { font-family: Adventure; src: url("./Adventure.otf") format("opentype"); }
+    html, body { margin: 0; height: 100%; background: #0c1c3d; overflow: hidden; }
     #canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-    #boot { position: fixed; inset: 0; display: grid; place-items: center; color: #cfd2dc;
-            font: 14px system-ui, sans-serif; pointer-events: none; }
+    /* Colours are SignPalette's. Only transform and opacity are animated: those keep moving while
+       the game's boot blocks the main thread. */
+    #boot { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; gap: clamp(10px, 3vh, 28px);
+            overflow: hidden; pointer-events: none; color: #c9dcff; transition: opacity .35s;
+            background: radial-gradient(ellipse at 50% 42%, #3c6cb2 0%, #1c3159 45%, #0c1c3d 100%); }
+    #boot.done { opacity: 0; }
+    #boot::after { content: ""; position: absolute; inset: auto 0 0; height: clamp(24px, 9vh, 72px);
+                   background: repeating-conic-gradient(#1a3566 0 25%, #16294f 0 50%) 50% 0 / 48px 48px;
+                   opacity: .6; }
+    #boot-logo { width: min(560px, 78vw, 90vh); aspect-ratio: 733.17 / 409.6; }
+    #boot-bar { width: min(420px, 70vw); height: 22px; box-sizing: border-box; padding: 3px; background: #0c1c4a; }
+    #boot-bar, #boot-track { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%); }
+    #boot-track { height: 100%; overflow: hidden;
+                  background: repeating-conic-gradient(#1a3566 0 25%, #16294f 0 50%) 0 0 / 16px 16px; }
+    #boot-fill { height: 100%; overflow: hidden; transform: translateX(-100%); }
+    #boot-fill::before { content: ""; display: block; height: 100%; width: calc(100% + 16px);
+                         background: repeating-conic-gradient(#9cc3ff 0 25%, #4f8cff 0 50%) 0 0 / 16px 16px;
+                         animation: boot-roll .6s linear infinite; }
+    @keyframes boot-roll { from { transform: translateX(-16px); } to { transform: none; } }
+    #boot-status { min-height: 1.3em; max-width: 80vw; text-align: center; text-transform: uppercase;
+                   font: 20px/1.3 Adventure, system-ui, sans-serif; letter-spacing: .04em; }
+    #boot.failed #boot-bar { display: none; }
+    #boot.failed #boot-status { color: #ff8a5c; font: 15px/1.4 system-ui, sans-serif;
+                                text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
+    @media (prefers-reduced-motion: reduce) { #boot-fill::before { animation: none; } }
     #touch-controls { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 10; }
     #touch-controls.on { display: block; }
     .touch-btn { position: relative; pointer-events: auto; touch-action: none; user-select: none;
@@ -31,7 +56,11 @@
 </head>
 <body>
   <canvas id="canvas" width="1280" height="720"></canvas>
-  <div id="boot">loading…</div>
+  <div id="boot">
+    <img id="boot-logo" src="./logo.svg" alt="NFM World">
+    <div id="boot-bar" aria-hidden="true"><div id="boot-track"><div id="boot-fill"></div></div></div>
+    <div id="boot-status" role="status">Loading</div>
+  </div>
   <!-- Touch driving controls (shown by main.js on coarse-pointer devices). Each button names
        a SettingsMenu.KeyBindings action; prompts are Xelu's CC0 set (see data/images/prompts). -->
   <div id="touch-controls" aria-hidden="true">

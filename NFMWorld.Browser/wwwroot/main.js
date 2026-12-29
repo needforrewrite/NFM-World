@@ -5,6 +5,8 @@ import { dotnet } from './_framework/dotnet.js';
 
 const canvas = document.getElementById('canvas');
 const boot = document.getElementById('boot');
+const bootStatus = document.getElementById('boot-status');
+const bootFill = document.getElementById('boot-fill');
 const query = new URLSearchParams(location.search);
 const previewHash = query.get('hash') ?? '';
 const reviewMode = previewHash && query.get('review') === '1';
@@ -13,6 +15,37 @@ const editorMode = previewHash && query.get('preview') === 'stage' && query.get(
     && query.has('archive') && window.parent !== window;
 const replayMode = ['timetrial', 'replay'].includes((query.get('preview') ?? '').toLowerCase())
     && /^[1-9]\d*$/.test(query.get('replay') ?? '');
+
+// The bar eases towards the end of the current step: compressed downloads give no usable byte
+// total, and the last step blocks the page, where only a CSS transition can still move.
+function bootStep(label, percent, seconds) {
+    bootStatus.textContent = label;
+    bootFill.style.transition = `transform ${seconds}s cubic-bezier(.1, .7, .3, 1)`;
+    bootFill.style.transform = `translateX(${percent - 100}%)`;
+}
+
+function bootFailed(message) {
+    boot.classList.add('failed');
+    bootStatus.textContent = message;
+}
+
+// Lets the page paint before a blocking call. The timeout covers hidden pages, which get no frames.
+function painted() {
+    return new Promise(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+        setTimeout(resolve, 100);
+    });
+}
+
+function dismissBoot() {
+    if (boot.classList.contains('done')) return;
+    boot.classList.add('done');
+    setTimeout(() => boot.remove(), 400);
+}
+
+// Anything that throws at the top level of this module ends the boot.
+const onBootError = event => bootFailed(`Could not start the game: ${event.error?.message ?? event.message}`);
+addEventListener('error', onBootError);
 
 // Started before the runtime rather than after it: the archive is ~15 MB and the runtime's
 // hundreds of wasm modules take longer, so fetching it here makes the download overlap the
@@ -26,7 +59,7 @@ const reviewSource = reviewMode
     ? (await import('./review-preview.js')).receiveReviewPreview(query.get('archive'), previewHash)
     : null;
 
- boot.textContent = 'loading runtime…';
+bootStep('Loading engine', 70, 30);
 
 // The WebGPU device is requested here, before the game boots, because a request answers through a
 // promise and the game's boot is synchronous: it can await nothing. The device is parked on the
@@ -158,16 +191,13 @@ voice.setHandlers({
 });
 
 
-boot.textContent = 'loading assets…';
+bootStep('Loading game data', 85, 10);
 
 // The browser has no install directory, so the game's data comes from this archive. Music is
 // deliberately not in it - it is most of the tree and is fetched per track instead.
 // Already in flight from the top of the file.
 const assets = await bootAssets;
-if (!assets.ok) {
-    boot.textContent = `could not load data.boot.zip (${assets.status})`;
-    throw new Error(`data.boot.zip: ${assets.status}`);
-}
+if (!assets.ok) throw new Error(`data.boot.zip did not load (${assets.status})`);
 // The music archive is read on demand over range requests, so the head only needs its URL.
 const musicUrl = new URL('./data.music.zip', document.baseURI).toString();
 exports.NFMWorld.Browser.Program.MountAssets(new Uint8Array(await assets.arrayBuffer()), musicUrl);
@@ -178,44 +208,42 @@ if (!thumbnailMode) {
         exports.NFMWorld.Browser.Program.RestoreWriteFile(path, bytes);
 }
 
-boot.textContent = 'starting…';
+bootStep('Starting game', 97, 15);
+await painted();
 
 // `?hash=<sha256>` boots a single archive asset instead of the game: `preview=stage|model` picks
 // the view, otherwise the radpack's own kind decides, and `archive=<url>` names another host.
-try {
-    // The size is handed over before boot rather than applied afterwards: the first phase sizes its
-    // camera from the window when it is entered, so a window created at the default 1280x720 and
-    // resized a moment later leaves the camera with a 1280x720 aspect until something resizes the
-    // page again. Main itself stays parameterless - it is the assembly entry point, and the runtime
-    // calls it with no arguments.
-    exports.NFMWorld.Browser.Program.SetBootSize(innerWidth, innerHeight);
-    // The renderer list and the renderer itself both come from this, so it lands before Main.
-    exports.NFMWorld.Browser.Program.SetWebGpuAvailable(webgpu !== null);
-    if (thumbnailMode || stageEditor) exports.NFMWorld.Browser.Program.SetThumbnailMode(true);
-    if (stageEditor) {
-        const source = await stageEditor.source;
-        if (!source) throw new Error('The Archive could not provide the stage file.');
-        exports.NFMWorld.Browser.Program.SetPreviewSource(source, true);
-    } else if (reviewSource) {
-        const source = await reviewSource;
-        if (!source) throw new Error('Open this review preview from the moderation queue.');
-        exports.NFMWorld.Browser.Program.SetPreviewSource(source, false);
-    }
-    exports.NFMWorld.Browser.Program.SetPreview(
-        query.get('preview'), previewHash, query.get('archive'), query.get('replay'), query.get('item')
-    );
-    // `?attract=1` boots the full game into its menu attract shots and never advances: the archive
-    // landing page frames it as a living hero behind a pointer-events-none iframe.
-    if (query.get('attract') === '1') exports.NFMWorld.Browser.Program.SetAttractMode(true);
-    exports.NFMWorld.Browser.Program.Main();
-} catch (e) {
-    boot.textContent = `boot failed: ${e}`;
-    throw e;
+//
+// The size is handed over before boot rather than applied afterwards: the first phase sizes its
+// camera from the window when it is entered, so a window created at the default 1280x720 and
+// resized a moment later leaves the camera with a 1280x720 aspect until something resizes the
+// page again. Main itself stays parameterless - it is the assembly entry point, and the runtime
+// calls it with no arguments.
+exports.NFMWorld.Browser.Program.SetBootSize(innerWidth, innerHeight);
+// The renderer list and the renderer itself both come from this, so it lands before Main.
+exports.NFMWorld.Browser.Program.SetWebGpuAvailable(webgpu !== null);
+if (thumbnailMode || stageEditor) exports.NFMWorld.Browser.Program.SetThumbnailMode(true);
+if (stageEditor) {
+    const source = await stageEditor.source;
+    if (!source) throw new Error('The Archive could not provide the stage file.');
+    exports.NFMWorld.Browser.Program.SetPreviewSource(source, true);
+} else if (reviewSource) {
+    const source = await reviewSource;
+    if (!source) throw new Error('Open this review preview from the moderation queue.');
+    exports.NFMWorld.Browser.Program.SetPreviewSource(source, false);
 }
+exports.NFMWorld.Browser.Program.SetPreview(
+    query.get('preview'), previewHash, query.get('archive'), query.get('replay'), query.get('item')
+);
+// `?attract=1` boots the full game into its menu attract shots and never advances: the archive
+// landing page frames it as a living hero behind a pointer-events-none iframe.
+if (query.get('attract') === '1') exports.NFMWorld.Browser.Program.SetAttractMode(true);
+exports.NFMWorld.Browser.Program.Main();
+removeEventListener('error', onBootError);
 
 // From here the game's own loading pill reports progress, which is what a preview needs while its
-// asset is still downloading.
-boot.remove();
+// asset is still downloading. Otherwise the screen stays until the game has drawn a frame.
+if (thumbnailMode || stageEditor) boot.remove();
 
 // A preview frame can be kept alive by the page that embeds it: the archive swaps assets in place
 // instead of navigating the frame, which is what saves this whole boot. Only the parent may ask,
@@ -338,6 +366,7 @@ if (query.has('profile')) {
 }
 
 let last = 0;
+let ticked = false;
 let thumbnailHash = thumbnailMode ? previewHash : '';
 let framePending = false;
 const capture = thumbnailMode ? (await import('./preview-thumbnail.js')).captureThumbnail : null;
@@ -363,6 +392,8 @@ function frame(now) {
         return;
     }
     last = now;
+    if (ticked) dismissBoot();
+    ticked = true;
     const game = exports.NFMWorld.Browser.Program;
     if (stageEditor) {
         stageEditor.tick(game, now);

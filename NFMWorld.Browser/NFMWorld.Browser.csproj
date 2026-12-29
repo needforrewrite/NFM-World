@@ -395,9 +395,17 @@
         <TouchPrompt Include="..\nfm-world\data\images\prompts\touch\*.png" />
     </ItemGroup>
 
-    <Target Name="CopyTouchPromptsToPublish" AfterTargets="Publish">
+    <!-- Same for the loading screen's logo and font. -->
+    <ItemGroup>
+        <BootScreenAsset Include="..\nfm-world\data\images\logo.svg" />
+        <BootScreenAsset Include="..\nfm-world\data\fonts\Adventure.otf" />
+    </ItemGroup>
+
+    <Target Name="CopyPageArtToPublish" AfterTargets="Publish">
         <Copy SourceFiles="@(TouchPrompt)"
               DestinationFolder="$(PublishDir)wwwroot\touch" />
+        <Copy SourceFiles="@(BootScreenAsset)"
+              DestinationFolder="$(PublishDir)wwwroot" />
     </Target>
 
     <Import Project="..\BuildMetadata.targets" />
