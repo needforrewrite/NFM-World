@@ -568,6 +568,14 @@ public partial class CarPhysics
         }
     }
 
+    internal void ReplayCrashSound(CrashSoundEvent crash) => SfxPlayCrash?.Invoke(this, crash);
+
+    internal void SetReplayContact(bool grounded, bool groundScraping)
+    {
+        Grounded = grounded;
+        IsGroundScraping = groundScraping;
+    }
+
     private void EmitCrashSound(int point, float strength, int kind, ContO car, int surface = -1, Vector3? position = null)
     {
         if (_replayingPrediction)

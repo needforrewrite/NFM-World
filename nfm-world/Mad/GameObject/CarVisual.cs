@@ -243,6 +243,36 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
 
     #endregion
 
+    /// <summary>
+    /// Replay seeking: an undamaged car with no effects running, bent again by <paramref name="hits"/>.
+    /// </summary>
+    internal void Rebuild(Action hits)
+    {
+        _fixing = false;
+        _fixTick = _fixTimer = 0;
+        SetPolyFixState(0);
+        FixFlare.DeleteFixFx();
+        VisuallyWasted = false;
+        Flames.Reset();
+        _trail?.Reset();
+        _wreck?.Reset();
+        Bubbles.Reset();
+        Mesh.HoldRebuilds = true;
+
+        try
+        {
+            MeshDamage.NewCar(Car, this);
+            hits();
+        }
+        finally
+        {
+            Mesh.HoldRebuilds = false;
+        }
+
+        Mesh.RebuildMesh();
+        Chips.Reset();
+    }
+
     public void Chip(int polyIdx, float breakFactor)
     {
         Chips.AddChip(polyIdx, breakFactor);

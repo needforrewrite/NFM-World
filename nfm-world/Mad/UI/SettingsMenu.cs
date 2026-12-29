@@ -476,6 +476,9 @@ public class SettingsMenu()
     public static bool HudNameTags { get; private set; } = true;
     public static bool ShowOtherCosmetics { get; private set; } = true;
 
+    /// <summary>Keeps a replay of every online race on this device.</summary>
+    public static bool RecordOnlineRaces { get; private set; } = true;
+
     /// <summary>Blinking HUD text and warning flashes; off for motion/photosensitivity safety.</summary>
     public static bool HudFlash { get; private set; } = true;
 
@@ -1011,6 +1014,7 @@ public class SettingsMenu()
         sw.WriteLine($"hud_opponents {(HudOpponents ? 1 : 0)}");
         sw.WriteLine($"hud_nametags {(HudNameTags ? 1 : 0)}");
         sw.WriteLine($"show_other_cosmetics {(ShowOtherCosmetics ? 1 : 0)}");
+        sw.WriteLine($"record_online_races {(RecordOnlineRaces ? 1 : 0)}");
         sw.WriteLine($"hud_flash {(HudFlash ? 1 : 0)}");
         sw.WriteLine($"hud_world_meters {(WorldMeters == WorldMeterStyle.Radial ? "radial" : "bars")}");
         sw.WriteLine($"menu_stage {MenuStage}");
@@ -1094,6 +1098,7 @@ public class SettingsMenu()
         HudOpponents = true;
         HudNameTags = true;
         HudFlash = true;
+        RecordOnlineRaces = true;
         WorldMeters = WorldMeterStyle.Bars;
         MenuStage = MenuPreferences.LastPlayedStage;
         MenuMusic = MenuPreferences.StageSoundtrack;
@@ -1296,6 +1301,10 @@ public class SettingsMenu()
                     break;
                 case "show_other_cosmetics":
                     ShowOtherCosmetics = int.Parse(value) != 0;
+
+                    break;
+                case "record_online_races":
+                    RecordOnlineRaces = int.Parse(value) != 0;
 
                     break;
                 case "hud_flash":
@@ -1676,6 +1685,7 @@ public class SettingsMenu()
         HudOpponents = true;
         HudNameTags = true;
         HudFlash = true;
+        RecordOnlineRaces = true;
         WorldMeters = WorldMeterStyle.Bars;
         MenuStage = MenuPreferences.LastPlayedStage;
         MenuMusic = MenuPreferences.StageSoundtrack;
@@ -1868,6 +1878,7 @@ public class SettingsMenu()
             HudNameTags = HudNameTags,
             ShowOtherCosmetics = ShowOtherCosmetics,
             HudFlash = HudFlash,
+            RecordOnlineRaces = RecordOnlineRaces,
             WorldMeters = WorldMeters,
             MenuMusic = MenuMusic,
             KeyBindings = keyBindings
@@ -2114,6 +2125,11 @@ public class SettingsMenu()
             case "showOtherCosmetics":
                 if (value is bool otherCosmetics)
                     ShowOtherCosmetics = otherCosmetics;
+
+                break;
+            case "recordOnlineRaces":
+                if (value is bool record)
+                    RecordOnlineRaces = record;
 
                 break;
             case "hudFlash":

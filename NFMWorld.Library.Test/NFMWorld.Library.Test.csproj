@@ -56,6 +56,7 @@
         <Compile Include="..\nfm-world\Audio\Voice\VoiceCodec.cs" Link="VoiceCodec.cs"/>
         <Compile Include="..\nfm-world\UI\Routes\AccountView.cs" Link="AccountView.cs"/>
         <Compile Include="..\nfm-world\UI\Routes\ReplayBrowserView.cs" Link="ReplayBrowserView.cs"/>
+        <Compile Include="..\nfm-world\UI\Routes\ReplayView.cs" Link="ReplayView.cs"/>
         <Compile Include="..\nfm-world\UI\Routes\StageSelectView.cs" Link="StageSelectView.cs"/>
         <Compile Include="..\nfm-world\UI\Routes\TimeTrialView.cs" Link="TimeTrialView.cs"/>
         <Compile Include="..\nfm-world\UI\ViewModels\HsbColorState.cs" Link="HsbColorState.cs"/>

@@ -4,6 +4,7 @@ using NFMWorld.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.UI.Routes;
 using NFMWorldLibrary;
+using NFMWorldLibrary.Anticheat;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Files;
 using NFMWorldLibrary.Radpack;
@@ -190,6 +191,8 @@ internal sealed class ReplayBrowserController : IDisposable
 
         try
         {
+            // The race just left may still be on its way to the disk.
+            await RaceReplayStore.WhenIdle();
             var result = await Task.Run(ReadLocal);
             await LoadingWork.NextFrame;
 
@@ -222,8 +225,8 @@ internal sealed class ReplayBrowserController : IDisposable
     private static (IReadOnlyList<ReplayBrowserEntry> Entries, int Malformed) ReadLocal()
     {
         var pending = TimeTrialSubmissions.List();
-        var entries = new List<ReplayBrowserEntry>();
-        var malformed = 0;
+        var (races, malformed) = RaceReplayStore.List(MaxListed);
+        var entries = races.Select(ToRaceEntry).ToList();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var writable = VFS.EnumerateWriteFiles("data/tts", "*.timetrial", SearchOption.AllDirectories)
             .ToHashSet(StringComparer.Ordinal);
@@ -318,6 +321,23 @@ internal sealed class ReplayBrowserController : IDisposable
         return (entries, malformed);
     }
 
+    private static ReplayBrowserEntry ToRaceEntry(RaceReplayStore.Entry race)
+    {
+        var header = race.Header;
+        var locked = race.Sealed && !AnticheatRuntime.Client.Available;
+
+        return new ReplayBrowserEntry(
+            Id: race.Path,
+            Stage: header.StageTitle,
+            Car: string.Join(", ", header.Racers),
+            Time: FormatTime(header.Ticks),
+            Detail: locked ? SavedTimeTrial.SealedError : "Online race",
+            Compatible: !locked && RaceReplay.IsPlayable(header.Version),
+            Uploadable: false,
+            SavedAt: DateTimeOffset.FromUnixTimeMilliseconds(header.RecordedAtUnixMs)
+        );
+    }
+
     private void ApplyLocalFilter()
     {
         if (_query.Length == 0)
@@ -366,6 +386,16 @@ internal sealed class ReplayBrowserController : IDisposable
 
         try
         {
+            if (RaceReplayStore.IsRaceReplay(id))
+            {
+                var race = await Task.Run(() => RaceReplayStore.Load(id));
+                await LoadingWork.NextFrame;
+                if (!_disposed && generation == _onlineGeneration)
+                    GameSparker.PushPhase(new RaceReplayViewerPhase(race));
+
+                return;
+            }
+
             var replay = await Task.Run(() => SavedTimeTrial.Load(id));
             await LoadingWork.NextFrame;
 
@@ -471,7 +501,10 @@ internal sealed class ReplayBrowserController : IDisposable
 
         try
         {
-            await TimeTrialUploader.DeleteAsync(id);
+            if (RaceReplayStore.IsRaceReplay(id))
+                await RaceReplayStore.Delete(id);
+            else
+                await TimeTrialUploader.DeleteAsync(id);
 
             if (_disposed || generation != _onlineGeneration)
                 return;

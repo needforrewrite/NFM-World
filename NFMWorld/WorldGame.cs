@@ -1111,7 +1111,10 @@ public partial class WorldGame : IDisposable, IGameHost
         ContentCacheMaintenance.Shutdown();
 
         if (!OperatingSystem.IsBrowser())
+        {
             NFMWorld.Accounts.TimeTrialUploader.FlushPendingSaves();
+            NFMWorldLibrary.Files.RaceReplayStore.WhenIdle().GetAwaiter().GetResult();
+        }
 
         _uiRenderer?.Dispose();
         ShadowMapDebugView.Dispose();

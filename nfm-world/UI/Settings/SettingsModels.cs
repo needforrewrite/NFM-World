@@ -55,6 +55,7 @@ public sealed class SettingsSnapshot
     public bool HudNameTags { get; set; } = true;
     public bool ShowOtherCosmetics { get; set; } = true;
     public bool HudFlash { get; set; } = true;
+    public bool RecordOnlineRaces { get; set; } = true;
     public WorldMeterStyle WorldMeters { get; set; }
     public float Fov { get; set; }
     public int FollowY { get; set; }

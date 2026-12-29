@@ -1217,6 +1217,8 @@ public static class SettingsView
 
         Action onToggle6 = () => set("showOtherCosmetics", !(config.Value?.ShowOtherCosmetics ?? true), null);
 
+        Action onToggle7 = () => set("recordOnlineRaces", !(config.Value?.RecordOnlineRaces ?? true), null);
+
         return Content(
             Section("Mouse"),
             Row(
@@ -1266,6 +1268,13 @@ public static class SettingsView
             Row(
                 "Show other players' cosmetics",
                 Controls.Checkbox(() => config.Value?.ShowOtherCosmetics ?? true, onToggle6, null)
+            ),
+            Row(
+                "Record online races",
+                Controls.Checkbox(() => config.Value?.RecordOnlineRaces ?? true, onToggle7, null)
+            ),
+            Description(
+                () => "Saves a replay of every online race you drive or watch. Find them in Replays. They stay on this device."
             ),
             Divider(),
             Section("Camera"),

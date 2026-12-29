@@ -280,7 +280,7 @@ public static class ReplayBrowserView
                                 style: () => Sx.WrappingText(fontSize: 13, foregroundColor: Theme.TextFaint),
                                 text: () => state.Online.Value
                                     ? "No public replays yet. Search the archive, or press LOCAL to see your own."
-                                    : "No replays yet. Finish a time trial to record one."
+                                    : "No replays yet. Finish a time trial to record one, or turn on Record online races in Settings > Game."
                             )
                         )
                     ]

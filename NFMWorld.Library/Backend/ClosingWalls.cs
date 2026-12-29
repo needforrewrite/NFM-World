@@ -33,6 +33,12 @@ public sealed class ClosingWalls
 
     [PluginVisible] public bool Enabled { get; private set; }
 
+    /// <summary>What <see cref="Begin"/> was given, or null before it.</summary>
+    public double? MinutesToGo { get; private set; }
+
+    /// <summary>What <see cref="Update"/> was last given.</summary>
+    public double ElapsedMinutes { get; private set; }
+
     /// <summary>True once the counting-down phase is over and the walls are moving.</summary>
     [PluginVisible]
     public bool Closing { get; private set; }
@@ -111,7 +117,8 @@ public sealed class ClosingWalls
         if (!Enabled)
             return;
 
-        _minutesToGo = Math.Max(0, minutesToGo);
+        MinutesToGo = _minutesToGo = Math.Max(0, minutesToGo);
+        ElapsedMinutes = 0;
         Closing = false;
 
         if (loader.WallCentres.Count > 0)
@@ -137,6 +144,7 @@ public sealed class ClosingWalls
         if (!Enabled)
             return;
 
+        ElapsedMinutes = elapsedMinutes;
         var closing = elapsedMinutes >= _minutesToGo;
         Closing = closing;
 

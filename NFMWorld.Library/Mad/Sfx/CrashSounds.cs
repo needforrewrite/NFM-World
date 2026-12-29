@@ -10,7 +10,10 @@ public readonly record struct CrashSoundContact(int FirstCar, int FirstPoint, in
     public bool Involves(int car) => FirstCar == car || SecondCar == car;
 }
 
-public readonly record struct CrashSoundEvent(CrashSoundContact Contact, Vector3 Position, float Strength, int Kind);
+public readonly record struct CrashSoundEvent(CrashSoundContact Contact, Vector3 Position, float Strength, int Kind)
+{
+    public bool IsAudible => Kind == 1 || MathF.Abs(Strength / Physics.PHYSICS_MULTIPLIER) > 25;
+}
 
 public sealed class CrashSoundQueue<TSource> where TSource : class
 {

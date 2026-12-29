@@ -7,6 +7,9 @@ using SignalsDotnet;
 
 namespace NFMWorld.UI.Routes;
 
+/// <summary>One line of the list of racers, in race order.</summary>
+public readonly record struct ReplayRacer(int Index, string Name, string Lap, int Damage, bool Wasted, bool Watched);
+
 /// <summary>Playback state the replay viewer renders.</summary>
 public sealed class ReplayViewState
 {
@@ -17,6 +20,9 @@ public sealed class ReplayViewState
     public Signal<string> TimeText { get; } = new("0:00.000");
     public Signal<string> Info { get; } = new("");
     public Signal<bool> MissingContent { get; } = new(false);
+
+    /// <summary>Everybody in a race replay; empty for a single-car recording.</summary>
+    public Signal<ReplayRacer[]> Racers { get; } = new([]);
 
     /// <summary>Recorded under older physics, so the playback may not match the original run.</summary>
     public Signal<bool> Outdated { get; } = new(false);
@@ -39,7 +45,8 @@ public static class ReplayView
         Action<double> Seek,
         Action<double> SetSpeed,
         Action CycleCamera,
-        Action Back
+        Action Back,
+        Action<int>? Watch = null
     );
 
     public static Node Build(ReplayViewState state, Actions actions)
@@ -54,8 +61,61 @@ public static class ReplayView
                 alignItems: Align.Center,
                 paddingTop: 12
             ),
-            children: [Band(state, actions)]
+            children:
+            [
+                Band(state, actions),
+                Sx.Show(when: () => state.Racers.Value.Length > 0, then: () => Racers(state, actions))
+            ]
         );
+
+    private static Node Racers(ReplayViewState state, Actions actions)
+        => Sx.View(
+            name: () => "Replay racers",
+            style: () => Sx.Styles(
+                alignSelf: Align.FlexStart,
+                width: 250,
+                marginTop: 12,
+                marginLeft: 12,
+                flexDirection: FlexDirection.Column,
+                gapRow: 3
+            ),
+            // Keyed by racer, so a row outlives the changes to its numbers.
+            children: Sx.For(
+                each: () => state.Racers.Value.Select(static racer => racer.Index).ToArray(),
+                row: (index, _) => RacerRow(index, state, actions)
+            )
+        );
+
+    private static Node RacerRow(int index, ReplayViewState state, Actions actions)
+    {
+        ReplayRacer Racer() => state.Racers.Value.FirstOrDefault(racer => racer.Index == index);
+        Color Text() => Racer().Watched ? SignPalette.Ink : Racer().Wasted ? Theme.TextFaint : Theme.MenuTextBlue;
+
+        return Sx.Pressable(
+            onPress: () => actions.Watch?.Invoke(index),
+            name: () => "Replay racer " + index,
+            style: control => SignUi.RowBoard(Racer().Watched, control.Hovered).Over(
+                Sx.Styles(flexShrink: 0, alignItems: Align.Center, gapColumn: 8, padding: (4, 10))
+            ),
+            content: _ => new Node[]
+            {
+                Sx.Text(
+                    style: () => Sx.TextStyles(fontSize: 13, foregroundColor: Text()),
+                    text: () => $"{Array.FindIndex(state.Racers.Value, racer => racer.Index == index) + 1}"
+                ),
+                Sx.Text(
+                    layout: () => Sx.Styles(flexGrow: 1, flexShrink: 1, minWidth: 0),
+                    style: () => Sx.TextStyles(fontSize: 13, fontStyle: FontStyle.Bold, foregroundColor: Text()),
+                    text: () => Racer().Name ?? ""
+                ),
+                Sx.Text(
+                    layout: () => Sx.Styles(flexShrink: 0),
+                    style: () => Sx.TextStyles(fontSize: 11, foregroundColor: Text()),
+                    text: () => Racer().Wasted ? "WASTED" : $"{Racer().Lap}  {Racer().Damage}% DMG"
+                )
+            }
+        );
+    }
 
     private static Node Band(ReplayViewState state, Actions actions)
         => Sx.View(
@@ -168,6 +228,7 @@ public static class ReplayView
             style: () => Sx.WrappingText(fontSize: 10, foregroundColor: Theme.TextFaint),
             text: () => $"Frame {state.Frame.Value + 1} / {state.TotalFrames.Value}   ·   "
                         + "Space play/pause · ←/→ scrub · ,/. frame · 1-4 speed · C camera"
+                        + (state.Racers.Value.Length > 1 ? " · ↑/↓ racer" : "")
         );
 
     private static double NextSpeed(double current)
