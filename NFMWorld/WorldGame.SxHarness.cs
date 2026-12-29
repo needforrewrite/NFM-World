@@ -18,6 +18,8 @@ using NFMWorld.UI.ViewModels;
 using NFMWorld.Util;
 using NFMWorldLibrary.Cosmetics;
 using NFMWorldLibrary;
+using NFMWorldLibrary.Backend.Gamemodes;
+using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Hud;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Multiplayer.Packets.C2S;
@@ -716,6 +718,15 @@ public partial class WorldGame
                         || (step.TryGetProperty("changed", out var changed)
                             && remembered[changed.GetString()!] == DescribeHarnessState(actual)))
                         throw new InvalidOperationException($"Unexpected state {DescribeHarnessState(actual)}: {step}");
+
+                    break;
+                case "waste":
+
+                    if (!sceneMode
+                        || GameSparker.CurrentPhase is not RacePhase { GamemodeInstance: BaseClientGamemode gamemode }
+                        || gamemode.Players[step.GetProperty("slot").GetInt32()].Car is not { } wrecked)
+                        throw new InvalidOperationException("waste requires the local-race view with \"scene\": true.");
+                    wrecked.CarPhysics.DamagePoints = wrecked.Stats.Maxmag + 1;
 
                     break;
                 case "wait-phase":

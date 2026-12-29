@@ -625,6 +625,8 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             var damage = car.Stats.Maxmag > 0 ? (float)car.CarPhysics.DamagePoints / car.Stats.Maxmag : 0;
             // Opponents are numbered in listing order; that is what the lock keys address.
             var slot = player.Info.IsClientPlayer ? 0 : ++lockSlot;
+            // An undead car cannot be locked on, so it has no digit to press.
+            var shownSlot = car.Undead ? 0 : slot;
             // The player's name, not the car's: every car in a race can be the same model.
             var name = player.Info.PlayerName;
             var team = gm.TeamFor(player);
@@ -638,7 +640,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
                     damage,
                     isViewed,
                     car.Wasted,
-                    slot,
+                    shownSlot,
                     racerFrags,
                     PlayerId: player.Info.Id,
                     AccountId: player.Info.AccountId,
@@ -666,7 +668,8 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
                     ),
                     bodyColors.First,
                     bodyColors.Second,
-                    team
+                    team,
+                    car.Undead
                 )
             );
 
@@ -714,7 +717,9 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             client.Control.Arrace = false;
         if (client is not null
             && client.Control.ArrowLock >= 0
-            && !OrderedOpponents(gm).Any(p => p.Index == client.Control.ArrowLock && p.Car is { Wasted: false }))
+            && !OrderedOpponents(gm).Any(
+                p => p.Index == client.Control.ArrowLock && p.Car is { Wasted: false, Undead: false }
+            ))
             client.Control.ArrowLock = -1;
         hud.ArrowAtCars = client?.Control.Arrace ?? false;
         hud.ArrowLocked = hud.ArrowAtCars && (client?.Control.ArrowLock ?? -1) >= 0;
@@ -906,7 +911,9 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             return -1;
         var players = _spectating ? OrderedPlayers(gm) : OrderedOpponents(gm);
 
-        return slot >= 0 && slot < players.Length && players[slot].Car is { Wasted: false } ? players[slot].Index : -1;
+        return slot >= 0 && slot < players.Length && players[slot].Car is { Wasted: false, Undead: false }
+            ? players[slot].Index
+            : -1;
     }
 
     /// <summary>
@@ -926,7 +933,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
 
         foreach (var player in players)
         {
-            if (player.Car is { Wasted: false } car)
+            if (player.Car is { Wasted: false, Undead: false } car)
             {
                 _spectateTarget = player.Index;
 
@@ -948,7 +955,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             return -1;
         var opponents = OrderedOpponents(gm);
 
-        return slot >= 0 && slot < opponents.Length && opponents[slot].Car is { Wasted: false }
+        return slot >= 0 && slot < opponents.Length && opponents[slot].Car is { Wasted: false, Undead: false }
             ? opponents[slot].Index
             : -1;
     }

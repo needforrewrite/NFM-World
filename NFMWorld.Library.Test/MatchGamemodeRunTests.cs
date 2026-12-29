@@ -127,6 +127,7 @@ public class MatchGamemodeRunTests
     [DataRow(DefaultGamemodes.Sumo)]
     [DataRow(DefaultGamemodes.TeamSumo)]
     [DataRow(DefaultGamemodes.Zombie)]
+    [DataRow(DefaultGamemodes.Undead)]
     [DataRow(DefaultGamemodes.RandomRaces)]
     [DataRow(DefaultGamemodes.Juggernaut)]
     public void EveryMode_RunsWithBots(string id)
@@ -240,6 +241,38 @@ public class MatchGamemodeRunTests
     }
 
     [TestMethod]
+    public void Undead_DeadCarDrivesOnAndUndeadAreHiddenFromTargets()
+    {
+        using var race = new Race(DefaultGamemodes.Undead, "nfm1/1_introductory", 3);
+        var victim = 1;
+        Assert.IsFalse(race.Car(victim).Undead);
+        race.Waste(victim);
+        Assert.IsFalse(race.Car(victim).CarPhysics.Wasted, "back at once");
+        Assert.IsTrue(race.Car(victim).Undead, "on fire");
+        Assert.AreEqual(1, race.Gamemode.RoleOf(victim));
+        Assert.AreEqual("Undead", race.Gamemode.TeamFor(race.Gamemode.Players[victim])!.Name);
+        Assert.AreEqual(BotObjective.Attack, race.Gamemode.BotObjectiveFor(race.Gamemode.Players[victim]));
+        Assert.AreEqual(BotObjective.Flee, race.Gamemode.BotObjectiveFor(race.Gamemode.Players[2]));
+        var widgets = race.Gamemode.GetHudWidgets();
+        Assert.AreEqual("LIVING", widgets.Single(widget => widget.Label == "YOU ARE").Readout!());
+        Assert.AreEqual(
+            ("2", "1"),
+            (widgets.Single(w => w.Label == "LIVING").Readout!(), widgets.Single(w => w.Label == "UNDEAD").Readout!())
+        );
+        var start = race.Car(victim).Position;
+        race.Seconds(1);
+        Assert.IsGreaterThan(100, (race.Car(victim).Position - start).Magnitude, "keeps driving");
+
+        using var end = new Race(DefaultGamemodes.Undead, "nfm1/1_introductory", 3);
+        end.Waste(1);
+        end.Waste(2);
+        Assert.IsNotNull(end.Results);
+        Assert.AreEqual(0, end.Results.Value.Standings[0].FinishPosition);
+        Assert.IsFalse(end.Gamemode.StateOf(0)!.Out, "the last living player wins");
+        Assert.IsTrue(end.Gamemode.StateOf(1)!.Out && end.Gamemode.StateOf(2)!.Out, "the undead die");
+    }
+
+    [TestMethod]
     public void Zombie_BotsOnlyTheZombiesHunt()
     {
         using var race = new Race(DefaultGamemodes.Zombie, "nfm1/1_introductory", 3);
@@ -257,17 +290,18 @@ public class MatchGamemodeRunTests
     {
         using var race = new Race(DefaultGamemodes.Juggernaut, "nfm1/1_introductory", 3);
         var focus = race.Gamemode.State!.Focus;
-        Assert.AreEqual(BotObjective.Flee, race.Gamemode.BotObjectiveFor(race.Gamemode.Players[focus]));
+        var juggernaut = race.Gamemode.Players[focus];
+        var others = race.Gamemode.Players.Where(player => player.Index != focus).ToArray();
+        var challenger = others[0];
+        Assert.AreEqual(BotObjective.Flee, race.Gamemode.BotObjectiveFor(juggernaut));
         Assert.IsTrue(
             race.Gamemode.Players.All(
                 player => player.Index == focus || race.Gamemode.BotObjectiveFor(player) == BotObjective.Attack
             )
         );
-        race.Seconds(20);
-        Assert.IsTrue(
-            Enumerable.Range(0, 3).Any(slot => race.Car(slot).CarPhysics.DamagePoints > 0),
-            "the juggernaut rams the cars chasing it"
-        );
+        Assert.IsTrue(race.Gamemode.BotMayAttack(juggernaut, challenger), "the juggernaut may ram");
+        Assert.IsTrue(race.Gamemode.BotMayAttack(challenger, juggernaut), "challengers go for the juggernaut");
+        Assert.IsFalse(race.Gamemode.BotMayAttack(challenger, others[1]), "challengers do not hunt each other");
     }
 
     [TestMethod]

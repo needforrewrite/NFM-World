@@ -62,6 +62,10 @@ public partial class BackendCar : BackendGameObject
     [PluginVisible] public Rad3d Rad { get; }
     [PluginVisible] public CarStats Stats { get; internal set; }
     [PluginVisible] public bool Wasted => CarPhysics.Wasted;
+
+    /// <summary>A dead car still driving: on fire, silent, invisible on the minimap and impossible to lock on.</summary>
+    [PluginVisible]
+    public bool Undead { get; set; }
     [PluginVisible] public bool DamagesStageObjects { get; set; } = true;
     [PluginVisible] public bool HasLeftRace => CarPhysics.DepartureReason.HasValue;
     public PlayerDepartureReason? DepartureReason => CarPhysics.DepartureReason;

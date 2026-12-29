@@ -23,7 +23,7 @@ public static class LockTargetHelper
             if (player.Index != lockIndex)
                 continue;
 
-            return player.Car is { Wasted: false } car ? car : null;
+            return player.Car is { Wasted: false, Undead: false } car ? car : null;
         }
 
         return null;
@@ -37,7 +37,7 @@ public static class LockTargetHelper
 
         foreach (var player in players)
         {
-            if (player.Car is not { Wasted: false } car || ReferenceEquals(car, from))
+            if (player.Car is not { Wasted: false, Undead: false } car || ReferenceEquals(car, from))
                 continue;
             var dx = (double)(car.Position.X - from.Position.X);
             var dz = (double)(car.Position.Z - from.Position.Z);

@@ -344,6 +344,33 @@ public class MatchGamemodeTests
     }
 
     [TestMethod]
+    public void Undead_DeadCarsKeepDrivingAndLastLivingWins()
+    {
+        using (var server = new Server(DefaultGamemodes.Undead, 3))
+        {
+            server.Waste(0);
+            Assert.IsFalse(server.State.Racers[0].Out, "dead cars stay in");
+            Assert.AreEqual(1, server.State.Racers[0].Role);
+            Assert.IsTrue(server.State.Racers[0].Repaired);
+            Assert.IsNotNull(server.State.Racers[0].Paint);
+            server.Waste(0);
+            Assert.IsFalse(server.State.Racers[0].Out, "undead do not die again");
+            Assert.AreEqual(1, server.State.Racers[0].Role);
+            server.Waste(1);
+            server.AssertWon(2);
+            Assert.IsTrue(server.State.Racers[0].Out && server.State.Racers[1].Out, "the undead die");
+            Assert.IsFalse(server.State.Racers[2].Out, "the last living player lives");
+        }
+
+        using (var server = new Server(DefaultGamemodes.Undead, 3))
+        {
+            server.Waste(0);
+            server.Leave(1);
+            server.AssertWon(2);
+        }
+    }
+
+    [TestMethod]
     public void RandomRaces_SwapCarsAtEveryCheckpointAndStayFair()
     {
         using var server = new Server(DefaultGamemodes.RandomRaces, 3, 0, ("laps", "15"));

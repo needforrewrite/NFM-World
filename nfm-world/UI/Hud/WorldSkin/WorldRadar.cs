@@ -97,7 +97,7 @@ internal sealed class WorldRadar(IHudData race) : WorldGadget(race)
 
         foreach (var marker in Race.Markers)
         {
-            if (marker.Wasted || marker.IsClient)
+            if (marker.Wasted || marker.IsClient || marker.Undead)
                 continue;
             var at = ToRadar(marker.X, marker.Z);
             canvas.FillEllipse(at.X, at.Y, 7, 7, SignPalette.Ink);

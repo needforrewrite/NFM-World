@@ -49,6 +49,7 @@ public static class GamemodeCatalog
         DefaultGamemodes.Sumo => "Sumo",
         DefaultGamemodes.TeamSumo => "Team Sumo",
         DefaultGamemodes.Zombie => "Zombie",
+        DefaultGamemodes.Undead => "Undead Uprising",
         DefaultGamemodes.RandomRaces => "Random Races",
         DefaultGamemodes.Juggernaut => "Juggernaut",
         _ when RadpackReader.IsArchiveId(id) => Info(id)?.Name ?? "Archive gamemode",

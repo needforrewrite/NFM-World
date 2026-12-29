@@ -158,7 +158,8 @@ public readonly record struct HudRacerMarker(
     float Heading = 0,
     Color3? FirstColor = null,
     Color3? SecondColor = null,
-    HudTeam? Team = null
+    HudTeam? Team = null,
+    bool Undead = false
 );
 
 /// <summary>

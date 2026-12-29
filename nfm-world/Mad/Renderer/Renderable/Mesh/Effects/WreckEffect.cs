@@ -27,7 +27,8 @@ internal abstract class WreckEffect(CarVisual visual, IGraphicsDevice device) : 
 
     public override bool ReplacesFlames => true;
 
-    internal static CarEffect? Create(CarVisual visual, IGraphicsDevice device) => visual.Car.Cosmetics.Wasted switch
+    internal static CarEffect? Create(CarVisual visual, IGraphicsDevice device) => visual.Car.Undead ? null : visual.Car.Cosmetics
+        .Wasted switch
     {
         WastedStyle.Confetti => new WreckConfetti(visual, device),
         WastedStyle.Explosion => new WreckExplosion(visual, device),

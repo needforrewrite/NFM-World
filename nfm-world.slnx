@@ -94,6 +94,7 @@
   <Project Path="NFMWorld.Gamemode.Sumo/NFMWorld.Gamemode.Sumo.csproj" />
   <Project Path="NFMWorld.Gamemode.TeamSumo/NFMWorld.Gamemode.TeamSumo.csproj" />
   <Project Path="NFMWorld.Gamemode.Zombie/NFMWorld.Gamemode.Zombie.csproj" />
+  <Project Path="NFMWorld.Gamemode.Undead/NFMWorld.Gamemode.Undead.csproj" />
   <Project Path="NFMWorld.Gamemode.Random/NFMWorld.Gamemode.Random.csproj" />
   <Project Path="NFMWorld.Gamemode.Juggernaut/NFMWorld.Gamemode.Juggernaut.csproj" />
   <Project Path="NFMWorld.Gamemode.TimeTrial/NFMWorld.Gamemode.TimeTrial.csproj" />

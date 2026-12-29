@@ -285,6 +285,7 @@ public partial class AiPluginTests
     [DataRow("nfmm/sumo")]
     [DataRow("nfmm/teamsumo")]
     [DataRow("nfmm/zombie")]
+    [DataRow("nfmm/undead")]
     [DataRow("nfmm/random")]
     [DataRow("nfmm/juggernaut")]
     public void CreateClient_PassesTheSandbox(string id)

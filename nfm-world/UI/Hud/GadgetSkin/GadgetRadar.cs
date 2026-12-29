@@ -54,7 +54,7 @@ internal static class GadgetRadar
 
         foreach (var marker in race.Markers)
         {
-            if (marker.Wasted || marker.IsClient)
+            if (marker.Wasted || marker.IsClient || marker.Undead)
                 continue;
             var p = ToRadar(marker.X, marker.Z);
             hud.ScreenIcon(

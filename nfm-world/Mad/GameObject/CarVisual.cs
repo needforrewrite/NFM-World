@@ -220,7 +220,7 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         // Damage keeps re-emitting Distruct until the fix finishes (FinishedFix zeroes
         // DamagePoints), so a car fixed mid-animation would restart the animation it cancelled.
 
-        if (Car.CarPhysics.Wasted || PreviewWasted)
+        if (Car.CarPhysics.Wasted || Car.Undead || PreviewWasted)
         {
             if (!_fixing)
                 VisuallyWasted = true;

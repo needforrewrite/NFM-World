@@ -344,7 +344,7 @@ public class Flames : IDisposable, IImmediateRenderElement
     {
         var cosmetics = _car.Car.Cosmetics;
 
-        return cosmetics.Wasted == WastedStyle.TintedFire
+        return cosmetics.Wasted == WastedStyle.TintedFire && !_car.Car.Undead
             ? (Color3)Vector3.Lerp(cosmetics.WastedColor, Vector3.One, whiten)
             : stage;
     }

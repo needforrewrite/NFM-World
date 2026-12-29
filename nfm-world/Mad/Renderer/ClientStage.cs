@@ -467,9 +467,10 @@ public class ClientStage : IDisposable
     {
         foreach (var obj in _scene.Objects)
         {
-            if (obj is CarVisual { Sfx: { } sfx })
+            if (obj is CarVisual { Sfx: { } sfx } visual)
             {
                 sfx.Mute = !CarSoundsEnabled;
+                sfx.MuteEngine = visual.Car.Undead;
                 if (!CarSoundsEnabled)
                     sfx.Stop();
             }

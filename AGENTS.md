@@ -439,7 +439,7 @@ Deathmatch uses its configured delay.
 
 ### Match gamemodes
 
-Knockout, Bomb, Stunts, Gauntlet, Escort, Sumo, TeamSumo, Zombie, Random and Juggernaut are thin plugins over
+Knockout, Bomb, Stunts, Gauntlet, Escort, Sumo, TeamSumo, Zombie, Random, Juggernaut and Undead Uprising are thin plugins over
 `NFMWorld.Library/Gamemodes/Match/`. Start a new mode there unless it needs its own physics.
 
 - `MatchServerGamemode` holds every rule. A plugin overrides hooks (`OnPrepare`, `OnTick`, `OnWasted`, `OnContact`,
@@ -471,6 +471,10 @@ Knockout, Bomb, Stunts, Gauntlet, Escort, Sumo, TeamSumo, Zombie, Random and Jug
   `DodgeWidth` in the next `DodgeTicks`, and rams at speed when `MayAttack` allows it (`ClassicAi.Flee.cs`). `IsHuntedBy`
   is `BotMayAttack` the other way round. Leaving the course for open ground or a power ramp was measured worse than
   staying on it. In Zombie only zombies hunt: `BotMayAttack` requires a zombie attacker and a survivor target.
+- **Undead Uprising** — `BackendCar.Undead` marks a dead car still driving: `CarVisual` burns it, `MadSfx.MuteEngine`
+  silences its engine, radar markers skip it and `LockTargetHelper` never targets it. `MatchGamemode.IsUndead(slot)` sets
+  it from the racer's role; the server revives wasted cars as undead with `Assign(..., repaired: true)` and ends the
+  match when one living racer is left, eliminating the undead first.
 - **Head start** — `MatchRacerState.HeldSeconds` holds a car in place (`CarPhysics.Halted`, speed dropped each tick)
   until the server lets it go. Zombie's `headstart` option (default 5 s) holds the initial zombie so survivors leave
   the grid first; the HUD shows the countdown.
@@ -2541,6 +2545,7 @@ Added with the archive/content work; read this before touching content loading, 
   - A step points with `target`, `label` (visible text; fails when it cannot be clicked), `piece` (a spot that picks
     it), `polygon`, `world`, or `screen` (a `Vector2` field), plus `shiftBy`. `drag` takes `to` or `by`; `button` is
     `primary`, `secondary` or `middle`.
+  - `waste` (scene only) sets a slot's car to full damage, e.g. to see a gamemode's wasted or undead state.
   - `assert-state`/`wait-state` read private members by path (`ActiveTab.ScenePieces[^1].Position.X`) and check
     `value`, `not`, `contains`, `min`, `max`; `remember` with `same`/`changed` compares two moments, and `print-state`
     shows a value while writing a script. `assert-diff` counts pixels changed since a named capture, `assert-file`

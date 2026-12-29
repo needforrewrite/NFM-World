@@ -77,8 +77,8 @@ public class LobbyCreateTests
             {
                 DefaultGamemodes.PvP, DefaultGamemodes.Deathmatch, DefaultGamemodes.Rocket, DefaultGamemodes.Knockout,
                 DefaultGamemodes.RandomRaces, DefaultGamemodes.Gauntlet, DefaultGamemodes.Escort, DefaultGamemodes.Juggernaut,
-                DefaultGamemodes.Zombie, DefaultGamemodes.Bomb, DefaultGamemodes.Sumo, DefaultGamemodes.TeamSumo,
-                DefaultGamemodes.Stunts
+                DefaultGamemodes.Zombie, DefaultGamemodes.Undead, DefaultGamemodes.Bomb, DefaultGamemodes.Sumo,
+                DefaultGamemodes.TeamSumo, DefaultGamemodes.Stunts
             },
             MultiplayerContentPolicy.Gamemodes.ToArray()
         );

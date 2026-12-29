@@ -56,6 +56,9 @@ public abstract class MatchGamemode : PluginGamemode
 
     public virtual bool FixHoopsEnabled => true;
 
+    /// <summary>Whether a racer is a dead car still driving: on fire, silent, off the radar and untargetable.</summary>
+    public virtual bool IsUndead(int slot) => false;
+
     public MatchRacerState? StateOf(int slot)
         => State is { } state && (uint)slot < (uint)state.Racers.Length ? state.Racers[slot] : null;
 
@@ -224,6 +227,7 @@ public abstract class MatchGamemode : PluginGamemode
         if (_carRevisions[slot] == racer.CarRevision)
         {
             old.SetModifiers(modifiers);
+            old.Undead = IsUndead(slot);
             ApplyHalt(old, slot);
             Highlight(old, slot, created: false);
 
@@ -239,6 +243,7 @@ public abstract class MatchGamemode : PluginGamemode
         );
         car.SetModifiers(modifiers);
         car.TakeOver(old, racer.Repaired);
+        car.Undead = IsUndead(slot);
         ApplyHalt(car, slot);
         _stunts[slot] = 0;
 

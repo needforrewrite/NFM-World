@@ -41,6 +41,9 @@ public class MadSfx : IDisposable
     private readonly List<(ISoundClip Sample, CrashSoundContact? Contact)> _finishedSounds = [];
 
     public bool Mute = false;
+
+    /// <summary>Silences the engine only: an undead car still burns and crashes.</summary>
+    public bool MuteEngine = false;
     public bool PlayPowerUp { get; set; }
 
     public MadSfx(BackendCar car, CrashSoundQueue<MadSfx> crashSounds)
@@ -137,7 +140,18 @@ public class MadSfx : IDisposable
 
     private void SparkEng(int cgear, int cn, CarStats stats)
     {
-        if (!Mute)
+        if (MuteEngine)
+        {
+            for (var gear = 0; gear < 5; gear++)
+            {
+                if (!pengs[gear])
+                    continue;
+                Sound(SfxLibrary.engs[_engineSignature, gear]).Stop();
+                pengs[gear] = false;
+            }
+        }
+
+        if (!Mute && !MuteEngine)
         {
             if (_engineSignature != stats.Enginsignature)
                 Stop();

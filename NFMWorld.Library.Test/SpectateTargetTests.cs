@@ -62,6 +62,17 @@ public class LockTargetTests
     }
 
     [TestMethod]
+    public void LockedCar_IgnoresAnUndeadCar()
+    {
+        var undead = CreateCar();
+        undead.Undead = true;
+        var opponents = new[] { Player(1, undead) };
+
+        Assert.IsNull(LockTargetHelper.LockedCar(opponents, 1), "an undead car cannot be locked on");
+        Assert.IsNull(LockTargetHelper.NearestCar(opponents, CreateCar()), "and is never the automatic target");
+    }
+
+    [TestMethod]
     public void NearestCar_SkipsTheWatchedCarAndWastedCars()
     {
         var watched = CreateCar();

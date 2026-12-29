@@ -150,7 +150,7 @@ public sealed class RaceOverlays : Component
 
         foreach (var marker in _race.Markers)
         {
-            if (marker.Wasted)
+            if (marker.Wasted || marker.Undead)
                 continue;
             var p = ToRadar(marker.X, marker.Z, client.X, client.Z, sin, cos, centerX, centerY, w);
 
