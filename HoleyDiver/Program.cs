@@ -140,16 +140,11 @@ public class PolygonTriangulator
 
             var uniqueIndices = new HashSet<int>(initialPoly);
 
-            List<List<int>> polyLines;
 
-            if (uniqueIndices.Count == initialPoly.Count)
-            {
-                polyLines = [initialPoly];
-            }
-            else
-            {
-                polyLines = ExtractRegions(initialPoly, uniqueVertices);
-            }
+            List<List<int>> polyLines = uniqueIndices.Count == initialPoly.Count ? [initialPoly] : ExtractRegions(
+                initialPoly,
+                uniqueVertices
+            );
 
             // WORKAROUND: ExtractRegions sometimes produces incomplete outer boundaries
             // The outer boundary should include all vertices not in holes, in path order
@@ -217,7 +212,7 @@ public class PolygonTriangulator
 
                 for (int h = 0; h < holePolys.Count; h++)
                 {
-                    holePolys[h] = holePolys[h].Where(idx => !outerSet.Contains(idx)).ToList();
+                    holePolys[h] = [.. holePolys[h].Where(idx => !outerSet.Contains(idx))];
                 }
 
                 // Remove any holes that became too small
@@ -228,7 +223,7 @@ public class PolygonTriangulator
             {
                 return new TriangulationResult
                 {
-                    Triangles = Array.Empty<uint>(),
+                    Triangles = [],
                     PlaneNormal = normal,
                     Centroid = centroid,
                     RegionCount = 0
@@ -339,7 +334,7 @@ public class PolygonTriangulator
 
                     return new TriangulationResult
                     {
-                        Triangles = allTriangles.ToArray(),
+                        Triangles = [.. allTriangles],
                         PlaneNormal = normal,
                         Centroid = centroid,
                         RegionCount = 1 + holePolys.Count
@@ -411,7 +406,7 @@ public class PolygonTriangulator
 
                 return new TriangulationResult
                 {
-                    Triangles = allTriangles.ToArray(),
+                    Triangles = [.. allTriangles],
                     PlaneNormal = normal,
                     Centroid = centroid,
                     RegionCount = 1 + holePolys.Count
@@ -449,7 +444,7 @@ public class PolygonTriangulator
 
             return new TriangulationResult
             {
-                Triangles = allTriangles.ToArray(),
+                Triangles = [.. allTriangles],
                 PlaneNormal = normal,
                 Centroid = centroid,
                 RegionCount = 1
@@ -473,7 +468,7 @@ public class PolygonTriangulator
                 tris.AddRange((uint)0, i, i + 1);
             result = new TriangulationResult
             {
-                Triangles = tris.ToArray(),
+                Triangles = [.. tris],
                 PlaneNormal = normal,
                 Centroid = centroid,
                 RegionCount = 1
@@ -582,7 +577,7 @@ public class PolygonTriangulator
             (ProjectToXY(vertices), "XY")
         };
 
-        foreach (var (proj, name) in projections)
+        foreach (var (proj, _) in projections)
         {
             if (IsValidProjection(vertices, proj))
             {
@@ -593,7 +588,7 @@ public class PolygonTriangulator
         float bestArea = 0;
         List<Vector2> bestProj = projected;
 
-        foreach (var (proj, name) in projections)
+        foreach (var (proj, _) in projections)
         {
             float area = Math.Abs(ComputeSignedArea(proj));
 
@@ -791,9 +786,7 @@ public class PolygonTriangulator
 
                     if (poly0InsideNew && !newInsidePoly0)
                     {
-                        var temp = polyLines[0];
-                        polyLines[0] = newRegion;
-                        newRegion = temp;
+                        (polyLines[0], newRegion) = (newRegion, polyLines[0]);
                     }
 
                     polyLines.Add(newRegion);
@@ -880,7 +873,7 @@ public class PolygonTriangulator
 
         if (polyLines.Count == 0)
         {
-            return new List<List<int>>();
+            return [];
         }
 
         int outerIdx = 0;
@@ -903,9 +896,7 @@ public class PolygonTriangulator
 
         if (outerIdx != 0)
         {
-            var temp = polyLines[0];
-            polyLines[0] = polyLines[outerIdx];
-            polyLines[outerIdx] = temp;
+            (polyLines[0], polyLines[outerIdx]) = (polyLines[outerIdx], polyLines[0]);
         }
 
         var holes = new List<List<int>>();
@@ -950,7 +941,7 @@ public class PolygonTriangulator
         {
             int idx = polyIndices[i];
             if (!posMap.ContainsKey(idx))
-                posMap[idx] = new List<int>();
+                posMap[idx] = [];
             posMap[idx].Add(i);
         }
 
@@ -1125,7 +1116,7 @@ public class PolygonTriangulator
         {
             int idx = polyIndices[i];
             if (!occurrenceMap.ContainsKey(idx))
-                occurrenceMap[idx] = new List<int>();
+                occurrenceMap[idx] = [];
             occurrenceMap[idx].Add(i);
         }
 
@@ -1224,7 +1215,7 @@ public class PolygonTriangulator
         }
 
         if (cycles.Count <= 1)
-            return new List<List<int>> { new(polyIndices) };
+            return [new(polyIndices)];
 
         // Remove consecutive duplicates from each cycle
         for (int i = 0; i < cycles.Count; i++)
@@ -1233,7 +1224,7 @@ public class PolygonTriangulator
         cycles.RemoveAll(c => c.Count < 3);
 
         if (cycles.Count <= 1)
-            return new List<List<int>> { new(polyIndices) };
+            return [new(polyIndices)];
 
         // Find the largest-area cycle — this is the outer boundary
         int outerIdx = 0;
@@ -1287,7 +1278,7 @@ public class PolygonTriangulator
         }
 
         if (holes.Count == 0)
-            return new List<List<int>> { outerPoly };
+            return [outerPoly];
 
         // Mark holes with -1 prefix
         var result = new List<List<int>> { outerPoly };
@@ -1318,7 +1309,7 @@ public class PolygonTriangulator
                 // Only add if not a duplicate of the next, or if it's the last element
                 // But also check if last element equals first
 
-                if (result.Count == 0 || indices[i] != result[result.Count - 1])
+                if (result.Count == 0 || indices[i] != result[^1])
                 {
                     result.Add(indices[i]);
                 }
@@ -1327,7 +1318,7 @@ public class PolygonTriangulator
 
         // Check if first and last are the same
 
-        if (result.Count > 1 && result[0] == result[result.Count - 1])
+        if (result.Count > 1 && result[0] == result[^1])
         {
             result.RemoveAt(result.Count - 1);
         }
@@ -1558,7 +1549,7 @@ public class PolygonTriangulator
     private static List<int> ComputeConvexHull(List<Vector2> vertices)
     {
         if (vertices.Count < 3)
-            return Enumerable.Range(0, vertices.Count).ToList();
+            return [.. Enumerable.Range(0, vertices.Count)];
 
         // Use Graham scan algorithm to compute convex hull
         // Find the point with lowest Y (and leftmost if tie)
@@ -1606,8 +1597,8 @@ public class PolygonTriangulator
 
             while (hull.Count >= 2)
             {
-                Vector2 p1 = vertices[hull[hull.Count - 2]];
-                Vector2 p2 = vertices[hull[hull.Count - 1]];
+                Vector2 p1 = vertices[hull[^2]];
+                Vector2 p2 = vertices[hull[^1]];
                 Vector2 p3 = vertices[idx];
 
                 float cross = (p2.X - p1.X) * (p3.Y - p1.Y) - (p2.Y - p1.Y) * (p3.X - p1.X);
