@@ -28,4 +28,27 @@ public static class LockTargetHelper
 
         return null;
     }
+
+    /// <summary>The live car closest to <paramref name="from"/>, never that car itself.</summary>
+    public static BackendCar? NearestCar(ClientSidePlayer[] players, BackendCar from)
+    {
+        BackendCar? best = null;
+        var nearest = double.PositiveInfinity;
+
+        foreach (var player in players)
+        {
+            if (player.Car is not { Wasted: false } car || ReferenceEquals(car, from))
+                continue;
+            var dx = (double)(car.Position.X - from.Position.X);
+            var dz = (double)(car.Position.Z - from.Position.Z);
+            var distance = dx * dx + dz * dz;
+
+            if (distance >= nearest)
+                continue;
+            nearest = distance;
+            best = car;
+        }
+
+        return best;
+    }
 }
