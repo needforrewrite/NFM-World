@@ -10,7 +10,7 @@ public static class MeshDamage
 {
     // Kept close to the original 100/20 (100/15 for roof) scale; the clamp only stops extreme
     // impacts from turning a panel inside out.
-    private const float BreakThreshold = 100.0f;
+    private const float BreakThreshold = NFMWorldLibrary.Files.RaceReplayRecorder.VisibleDamage;
     private const float BreakScaleXz = 19.0f;
     private const float BreakScaleY = 14.0f;
     private const float MaxBreak = 24.0f;

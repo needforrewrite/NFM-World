@@ -575,7 +575,7 @@ public class MadSfx : IDisposable
 
     private void SfxPlayCrash(object? sender, CrashSoundEvent crash)
     {
-        if (!Mute && (crash.Kind == 1 || MathF.Abs(crash.Strength / Physics.PHYSICS_MULTIPLIER) > 25))
+        if (!Mute && crash.IsAudible)
             _crashSounds.Enqueue(this, crash);
     }
 

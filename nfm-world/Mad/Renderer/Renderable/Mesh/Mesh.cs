@@ -402,9 +402,13 @@ public class Mesh : IDisposable
         );
     }
 
+    /// <summary>Set while many changes are made at once; call <see cref="RebuildMesh"/> after clearing it.</summary>
+    internal bool HoldRebuilds { get; set; }
+
     public void RebuildMesh()
     {
-        BuildMesh();
+        if (!HoldRebuilds)
+            BuildMesh();
     }
 
     public void SubmitRenderables(

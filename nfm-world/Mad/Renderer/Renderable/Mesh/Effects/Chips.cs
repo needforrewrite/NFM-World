@@ -185,6 +185,13 @@ public class Chips : IDisposable, IImmediateRenderElement
         _chips[polyIdx].Ctmag = breakFactor;
     }
 
+    public void Reset()
+    {
+        Array.Clear(_chips);
+        _triangleCount = 0;
+        _dirty = false;
+    }
+
     public void ChipWasted()
     {
         for (var i = 0; i < _chips.Length; i++)

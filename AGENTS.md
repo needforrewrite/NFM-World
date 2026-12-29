@@ -2435,6 +2435,16 @@ Added with the archive/content work; read this before touching content loading, 
   rows already stored at an older `ReplayVersion` stay in `/tt/replays` and `/tt/replay/{id}` but
   are excluded from `/tt/leaderboard`, listed under "Outdated replays" on `/leaderboards`, and
   replaced by the player's next current-version upload regardless of time.
+- **Online race replays** — Settings → Game → Record online races is on by default.
+  Driving or watching an online race saves a local `data/replays/*.racereplay`, shown beside time trials
+  under REPLAYS → LOCAL. Race replays never enter the submission queue or upload to the Archive.
+  Click a racer or use Up/Down in playback to switch perspective; the usual scrub, speed and camera
+  controls apply. `RaceReplayRecorder` records the client's presented positions every three ticks,
+  along with damage, repairs, crashes, destructible pieces and the closing-wall clock. Published
+  stages retain their immutable archive reference; other stages and the cars are embedded. Official
+  builds seal the body like time trials. Recordings shorter than five seconds are discarded; an hour
+  ends recording. The `race-replay.json` scene harness exercises an online race through saving,
+  browsing and playback; its `lagPrediction` flag selects either presentation path.
 - **Sx visual harness** — run `dotnet run --project NFMWorld -- --backend=d3d11 --sx-harness=NFMWorld/UiHarness/stage-editor-menu.json`
   from the repo root. It mounts the actual editor Sx tree with the real Apos/font renderer, sends
   direct UI events (never OS input), renders offscreen, and writes PNGs plus measured node/hover JSON

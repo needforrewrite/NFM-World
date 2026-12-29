@@ -349,6 +349,8 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             }
         };
 
+        StartReplayRecording();
+
         // Singleplayer has no loading sync — start immediately.
         if (host is LocalRaceHost localHost)
             localHost.Start();
@@ -1006,6 +1008,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         if (!_spectating && _host is NetworkRaceHost && RaceState == RaceState.InProgress)
             GamemodeInstance?.Forfeit();
 
+        SaveReplay();
         Exited?.Invoke(this, EventArgs.Empty);
     }
 
@@ -1038,6 +1041,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
 
     internal void ExitForMenu(bool keepMusicPlaying)
     {
+        SaveReplay();
         ExitRace(keepMusicPlaying);
         var stage = CurrentStage!;
         _transferredStage = stage.Backend;
@@ -1063,6 +1067,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         if (disposing)
         {
             _raceDisposed = true;
+            SaveReplay();
             _finish.Reset();
 
             if (_host is NetworkRaceHost network)
@@ -1802,6 +1807,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
 
         if (_host is not NetworkRaceHost { LagPredictionEnabled: true })
             base.GameTick();
+        RecordReplayTick();
     }
 
     private void SendCarState(uint tick, BackendCar car, Guid? playerId = null)

@@ -19,6 +19,9 @@ using NFMWorld.Util;
 using NFMWorldLibrary.Cosmetics;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Hud;
+using NFMWorldLibrary.Multiplayer;
+using NFMWorldLibrary.Multiplayer.Packets.C2S;
+using NFMWorldLibrary.Multiplayer.Packets.S2C;
 using NFMWorldLibrary.Plugins;
 using NFMWorldLibrary.Util;
 using SignalsDotnet;
@@ -130,6 +133,7 @@ public partial class WorldGame
             "community" => new FixturePhase(CommunityFixture),
             "replay-viewer" => new FixturePhase(ReplayViewerFixture),
             "replay-camera" => new FixturePhase(ReplayCameraFixture),
+            "race-replay" => OnlineRaceFixture(config.TryGetProperty("lagPrediction", out var lag) && lag.GetBoolean()),
             "race-hud" => new FixturePhase(() => RaceHudFixture(config)),
             "race-results" => new FixturePhase(RaceResultsFixture),
             "time-trial" => new FixturePhase(TimeTrialFixture),
@@ -711,6 +715,10 @@ public partial class WorldGame
                         || (step.TryGetProperty("changed", out var changed)
                             && remembered[changed.GetString()!] == DescribeHarnessState(actual)))
                         throw new InvalidOperationException($"Unexpected state {DescribeHarnessState(actual)}: {step}");
+
+                    break;
+                case "wait-phase":
+                    WaitUntil(() => GameSparker.CurrentPhase.GetType().Name == step.GetProperty("value").GetString());
 
                     break;
                 case "wait-state":
@@ -2887,6 +2895,101 @@ public partial class WorldGame
             ),
             children: lines.Select(line => (Node)Sx.Text(style: () => Sx.TextStyles(fontSize: 16), text: () => line)).ToList()
         );
+    }
+
+    /// <summary>
+    /// An online race with one other player and a bot, against a game master that repeats the bot's state as the
+    /// other player's. Leaving it opens the replay browser. Needs <c>"scene": true</c>.
+    /// </summary>
+    private static NFMWorld.Gameplay.RacePhase OnlineRaceFixture(bool lagPrediction)
+    {
+        // Cars play sounds; these make none.
+        var backend = IBackend.Backend;
+        IBackend.Backend = new DummyBackend();
+        NFMWorld.Sfx.SfxLibrary.LoadSounds();
+        IBackend.Backend = backend;
+        SettingsMenu.ApplySetting("recordOnlineRaces", true);
+
+        var (me, other, bot) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var session = new MatchGameplayInfo
+        {
+            StageName = "nfm1/1_introductory",
+            Gamemode = DefaultGamemodes.PvP,
+            Players = new Dictionary<byte, ServerSidePlayerInfo>
+            {
+                [0] = new() { Id = me, PlayerName = "Me", CarName = "nfmm/2000tornados", Color = default },
+                [1] = new() { Id = other, PlayerName = "Other player", CarName = "nfmm/drmonster", Color = default },
+                [2] = new()
+                {
+                    Id = bot, PlayerName = "Bot", CarName = "nfmm/radicalone", Color = default, IsBot = true, OwnerId = me
+                }
+            },
+            Parameters = new()
+            {
+                [LagPredictionRule.RuleName] = lagPrediction ? LagPredictionRule.EnabledValue : LagPredictionRule.DisabledValue
+            }
+        };
+        var players = session.InSlotOrder().Select(player =>
+                new NFMWorldLibrary.Gamemodes.ClientSidePlayerInfo
+                {
+                    PlayerName = player.PlayerName, CarName = player.CarName, Color = player.Color, IsBot = player.IsBot,
+                    IsClientPlayer = player.Id == me, Id = player.Id, OwnerId = player.OwnerId
+                }
+            )
+            .ToArray();
+        var race = new NFMWorld.Gameplay.RacePhase(
+            session.StageName,
+            GamemodeFactory.Create(session.Gamemode, session.Parameters),
+            players,
+            new NFMWorld.Gameplay.RaceHost.NetworkRaceHost(new EchoTransport(bot, other), session, Guid.NewGuid())
+        );
+        race.Exited += (_, _) => GameSparker.Phases.SetRoot(new ReplayBrowserPhase());
+
+        return race;
+    }
+
+    private sealed class EchoTransport(Guid source, Guid target) : IMultiplayerClientTransport
+    {
+        private readonly List<IPacketServerToClient> _packets = [];
+
+        public ClientState State => ClientState.Connected;
+
+        public IPacketServerToClient[] GetNewPackets()
+        {
+            var packets = _packets.ToArray();
+            _packets.Clear();
+
+            return packets;
+        }
+
+        public void SendPacketToServer<T>(T packet, bool reliable = true) where T : IPacketClientToServer<T>
+        {
+            switch (packet)
+            {
+                case C2S_RaceLoaded:
+                    _packets.Add(new S2C_RaceCanStart());
+
+                    break;
+                case C2S_PlayerState state when state.PlayerId == source:
+                    var shifted = state.State;
+                    shifted.CarFrame.CarPosition.X += 400;
+                    _packets.Add(
+                        new S2C_PlayerState
+                        {
+                            PlayerId = target, State = shifted, StreamGeneration = 1,
+                            SenderStreamGeneration = state.SenderStreamGeneration,
+                            SenderCaptureMonotonicMs = state.SenderCaptureMonotonicMs,
+                            SenderResetSequence = state.SenderResetSequence
+                        }
+                    );
+
+                    break;
+            }
+        }
+
+        public void Stop()
+        {
+        }
     }
 
     private static Node ReplayViewerFixture()
