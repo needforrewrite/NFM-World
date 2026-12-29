@@ -594,6 +594,7 @@ public class WebPageTests
             Assert.AreNotEqual(previousHash, asset.ContentHash);
             Assert.AreEqual(AssetReviewStatus.Verified, asset.ReviewStatus);
             Assert.IsTrue(asset.UpdatedAt >= beforeSave);
+            Assert.AreEqual(asset.UpdatedAt!.Value.ToUnixTimeMilliseconds(), asset.UpdatedAtUnixMs);
             var bytes = await owner.GetByteArrayAsync($"/assets/{asset.ContentHash}");
             var model = (RadpackRad3d)RadpackSerializer.Deserialize(bytes);
             Assert.AreEqual(4200000, model.Rad.Stats.Powerloss);
