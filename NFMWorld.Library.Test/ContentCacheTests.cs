@@ -362,9 +362,9 @@ public class ContentCacheTests
         var requested = "";
         byte[]? answer = null;
         var handler = new FakeHandler(
-            fingerprint =>
+            version =>
             {
-                requested = fingerprint;
+                requested = version;
 
                 return answer;
             }
@@ -374,7 +374,7 @@ public class ContentCacheTests
         await ContentCache.PrepareNavigationAsync(client, source);
         Assert.AreEqual(0, handler.Calls, "a shipped stage is never asked for");
         await ContentCache.PrepareNavigationAsync(client, stage);
-        Assert.AreEqual(StockNavigation.Fingerprint, requested);
+        Assert.AreEqual(StockNavigation.Version, requested);
         Assert.IsNull(new BackendStage(stage, Load()).Navigation.GateRoutes, "without a file the game builds its own");
 
         answer = StockNavigation.BakePublished(Load(), new string('0', 64), "cars");

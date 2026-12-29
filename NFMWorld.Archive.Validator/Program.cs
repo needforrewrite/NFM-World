@@ -26,7 +26,7 @@ namespace NFMWorld.Archive.Validator;
 ///        validator radpack &lt;radpack-file&gt; [asset-kind]
 ///        validator rad &lt;legacy-rad-file&gt; &lt;asset-kind&gt;
 ///        validator stock-catalog &lt;output-directory&gt;
-///        validator navigation &lt;stage-radpack&gt; &lt;output-file&gt; &lt;content-hash&gt; &lt;cars-hash&gt;
+///        validator navigation &lt;stage-radpack&gt; &lt;output-file&gt; &lt;content-hash&gt; &lt;models-hash&gt;
 ///
 /// Every command prints one JSON object to stdout and exits non-zero on refusal.
 /// </summary>
@@ -75,7 +75,7 @@ public static class Program
         }
     }
 
-    private static int BakeNavigation(string path, string output, string contentHash, string carsHash)
+    private static int BakeNavigation(string path, string output, string contentHash, string modelsHash)
     {
         var asset = RadpackReader.Read(
             File.ReadAllBytes(path),
@@ -88,7 +88,14 @@ public static class Program
         if (asset is not RadpackStage track)
             return Fail("not a stage");
 
-        File.WriteAllBytes(output, NFMWorldLibrary.Navigation.StockNavigation.BakePublished(track.Stage, contentHash, carsHash));
+        File.WriteAllBytes(
+            output,
+            NFMWorldLibrary.Navigation.StockNavigation.BakePublished(
+                track.Stage,
+                contentHash,
+                modelsHash
+            )
+        );
         Console.WriteLine(JsonSerializer.Serialize(new { ok = true }));
 
         return 0;

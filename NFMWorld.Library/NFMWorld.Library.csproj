@@ -30,23 +30,6 @@
         <AssemblyMetadata Include="NfmwTimeTrialStages" Value="@(TimeTrialStockStage, '|')"/>
     </ItemGroup>
 
-    <Import Project="..\NFMWorld.NavCache.props"/>
-
-    <!-- Carriage returns are dropped because they depend on the checkout. -->
-    <Target Name="ComputeNavigationFingerprint" BeforeTargets="GetAssemblyAttributes">
-        <ItemGroup>
-            <NavigationFingerprintSource>
-                <TextHash>$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('%(FullPath)').Replace('&#xD;', '')), 'Sha256'))</TextHash>
-            </NavigationFingerprintSource>
-        </ItemGroup>
-        <PropertyGroup>
-            <_NavigationFingerprint>@(NavigationFingerprintSource->'%(Filename)%(Extension)=%(TextHash)', '|')</_NavigationFingerprint>
-        </PropertyGroup>
-        <ItemGroup>
-            <AssemblyMetadata Include="NfmwNavigationFingerprint" Value="$(_NavigationFingerprint)"/>
-        </ItemGroup>
-    </Target>
-
     <ItemGroup>
         <InternalsVisibleTo Include="NFMWorld.Library.Test"/>
         <InternalsVisibleTo Include="NFMWorld.Archive.Test"/>

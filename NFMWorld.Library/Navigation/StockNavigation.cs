@@ -1,5 +1,4 @@
 using System.IO.Compression;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using NFMWorldLibrary.Backend;
@@ -24,55 +23,48 @@ public static class StockNavigation
     public const int MaxFileBytes = 16 * 1024 * 1024;
     private const int MaxDataBytes = 128 * 1024 * 1024;
 
-    // Hashed by NFMWorld.Library.csproj, so a cache baked by other navigation code is never used.
-    // Sorted here because the order of the files differs between build systems.
-    public static readonly string Fingerprint = HashText(
-        string.Join(
-            '\n',
-            (typeof(StockNavigation).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                .FirstOrDefault(a => a.Key == "NfmwNavigationFingerprint")
-                ?.Value
-             ?? "").Split('|')
-                .Append(AircheckBank.ProbeVersion)
-                .Append(SavedTimeTrial.CURRENT_VERSION.ToString())
-                .Order(StringComparer.Ordinal)
-        )
-    );
+    /// <summary>What a cache has to be baked by for this build to use it.</summary>
+    public static string Version { get; } = $"{NavigationVersion.CURRENT_VERSION}-{SavedTimeTrial.CURRENT_VERSION}";
 
-    private readonly record struct Header(string Fingerprint, string Stage, string Cars)
+    private readonly record struct Header(string Version, string Stage, string Models)
     {
-        public override string ToString() => $"{Magic} {Fingerprint} {Stage} {Cars}\n";
+        public override string ToString() => $"{Magic} {Version} {Stage} {Models}\n";
     }
 
     /// <summary>Hashes text without its carriage returns, which depend on the checkout.</summary>
     public static string HashText(string text)
         => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.Replace("\r", ""))));
 
-    /// <summary>Identifies the shipped cars a cache holds jump results for.</summary>
+    /// <summary>Identifies the shipped cars and stage parts, which a stage file only names.</summary>
     /// <param name="root">The folder holding <c>data</c>.</param>
-    public static string HashCars(string root)
-        => HashText(
+    public static string HashModels(string root)
+    {
+        var folder = Path.Combine(root, "data", "models", "nfmm");
+
+        return HashText(
             string.Concat(
-                Directory.EnumerateFiles(Path.Combine(root, "data", "models", "nfmm", "cars"), "*.rad")
-                    .OrderBy(Path.GetFileName, StringComparer.Ordinal)
-                    .Select(file => Path.GetFileName(file) + "\n" + File.ReadAllText(file))
+                new[] { "cars", "stage" }.SelectMany(kind => Directory.EnumerateFiles(Path.Combine(folder, kind), "*.rad"))
+                    .Select(file => (Name: Path.GetRelativePath(folder, file).Replace('\\', '/'), File: file))
+                    .OrderBy(model => model.Name, StringComparer.Ordinal)
+                    .Select(model => model.Name + "\n" + File.ReadAllText(model.File))
             )
         );
+    }
 
     /// <summary>Whether a cache file is what a bake would produce now, without loading any content.</summary>
-    public static bool IsCurrent(ReadOnlySpan<byte> file, string stageHash, string carsHash)
-        => TryReadHeader(file, out var header, out _) && header == new Header(Fingerprint, stageHash, carsHash);
+    public static bool IsCurrent(ReadOnlySpan<byte> file, string stageHash, string modelsHash)
+        => TryReadHeader(file, out var header, out _) && header == new Header(Version, stageHash, modelsHash);
 
     /// <summary>Whether this build can use a cache file for the given stage.</summary>
     public static bool IsUsable(ReadOnlySpan<byte> file, string stageHash)
         => TryReadHeader(file, out var header, out var start)
-           && header.Fingerprint == Fingerprint
+           && header.Version == Version
            && header.Stage == stageHash
            && file.Length > start;
 
     /// <summary>A file recording that this build cannot bake the stage, so it is not tried again.</summary>
-    public static byte[] Unbakeable(string stageHash, string carsHash)
-        => Encoding.ASCII.GetBytes(new Header(Fingerprint, stageHash, carsHash).ToString());
+    public static byte[] Unbakeable(string stageHash, string modelsHash)
+        => Encoding.ASCII.GetBytes(new Header(Version, stageHash, modelsHash).ToString());
 
     internal static NavCacheData? Find(string stagePath)
     {
@@ -104,7 +96,7 @@ public static class StockNavigation
         }
     }
 
-    /// <summary>The contents of a cache file, or null when it was baked from another stage or other code.</summary>
+    /// <summary>The contents of a cache file, or null when it was baked from another stage or another version.</summary>
     internal static NavCacheData? Read(byte[] file, string stageHash)
     {
         if (!IsUsable(file, stageHash))
@@ -116,34 +108,34 @@ public static class StockNavigation
     }
 
     /// <summary>
-    /// Builds a stage's cache file from the loaded stage parts and cars. Anything in the mounted cache
-    /// that is still valid is kept, so a changed car only costs its own jump simulations.
+    /// Builds a shipped stage's cache file from the loaded stage parts and cars.
     /// </summary>
-    public static byte[] Bake(string id, string stageText, string carsHash)
+    public static byte[] Bake(string id, string stageText, string modelsHash)
         => Bake(
-            new BackendStage(id, StageLoader.FromLines(id, stageText.Split('\n')), throwOnError: true),
+            // Not under its own path, which would load the cache being replaced.
+            new BackendStage("baking", StageLoader.FromLines(id, stageText.Split('\n')), throwOnError: true),
             HashText(stageText),
-            carsHash
+            modelsHash
         );
 
     /// <summary>Builds the cache file of a published stage, whose own cache is ignored because an uploader wrote it.</summary>
-    public static byte[] BakePublished(StageLoader loader, string contentHash, string carsHash)
+    public static byte[] BakePublished(StageLoader loader, string contentHash, string modelsHash)
     {
         loader.NavigationCache = null;
 
-        return Bake(new BackendStage("published", loader, throwOnError: true), contentHash, carsHash);
+        return Bake(new BackendStage("published", loader, throwOnError: true), contentHash, modelsHash);
     }
 
-    private static byte[] Bake(BackendStage stage, string stageHash, string carsHash)
+    private static byte[] Bake(BackendStage stage, string stageHash, string modelsHash)
     {
         var navigation = stage.Navigation;
         navigation.WarmUpBlocking();
         var data = navigation.ExportCache()
                    ?? throw new InvalidDataException($"Stage '{stage.Path}' has too many navigation cells to cache.");
-        data.Airchecks = AircheckBank.Bake(stage, navigation.BakedAirchecks);
+        data.Airchecks = AircheckBank.Bake(stage);
 
         using var file = new MemoryStream();
-        file.Write(Encoding.ASCII.GetBytes(new Header(Fingerprint, stageHash, carsHash).ToString()));
+        file.Write(Encoding.ASCII.GetBytes(new Header(Version, stageHash, modelsHash).ToString()));
         using (var deflate = new DeflateStream(file, CompressionLevel.SmallestSize, leaveOpen: true))
             deflate.Write(TightPackSerializer.Serialize(StockNavigationData.Pack(data)));
 
@@ -156,10 +148,10 @@ public static class StockNavigation
         length = file[..Math.Min(file.Length, 512)].IndexOf((byte)'\n') + 1;
 
         if (length == 0
-            || Encoding.ASCII.GetString(file[..(length - 1)]).Split(' ') is not [Magic, var code, var stage,
-            var cars])
+            || Encoding.ASCII.GetString(file[..(length - 1)]).Split(' ') is not [Magic, var version, var stage,
+            var models])
             return false;
-        header = new Header(code, stage, cars);
+        header = new Header(version, stage, models);
 
         return true;
     }

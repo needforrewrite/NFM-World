@@ -1322,9 +1322,6 @@ public sealed class StageNavigation
         return false;
     }
 
-    // Bump when the support probe or gate-route build changes what a cache would contain.
-    private const int CacheFormat = 8;
-
     // Covers everything the map and the gate routes are derived from: piece placements, AI nodes, checkpoints and laps.
     private string CacheKey()
     {
@@ -1381,7 +1378,7 @@ public sealed class StageNavigation
                 Mix(c);
         }
 
-        return $"{CacheFormat}|{MinX},{MaxX},{MinZ},{MaxZ}|{_stage.Pieces.Count},{_stage.Nodes.Count},{_stage.Checkpoints.Count}|{h:x16}";
+        return $"{NavigationVersion.CURRENT_VERSION}|{MinX},{MaxX},{MinZ},{MaxZ}|{_stage.Pieces.Count},{_stage.Nodes.Count},{_stage.Checkpoints.Count}|{h:x16}";
     }
 
     public NavCacheData? ExportCache()

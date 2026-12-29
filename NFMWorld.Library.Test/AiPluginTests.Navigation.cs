@@ -1276,7 +1276,7 @@ public partial class AiPluginTests
             Assert.AreEqual(0, results.Count % 8);
             var path = storage.EnumerateFiles("cache/airchecks").Single();
             Assert.IsTrue(
-                Path.GetFileName(path).StartsWith($"{AircheckBank.ProbeVersion}-{SavedTimeTrial.CURRENT_VERSION}-"),
+                Path.GetFileName(path).StartsWith($"{StockNavigation.Version}-"),
                 $"Unexpected aircheck cache name: {path}"
             );
             var bank = TightPackSerializer.Deserialize<AircheckBank>(storage.ReadAllBytes(path))!;
@@ -1347,6 +1347,57 @@ public partial class AiPluginTests
         );
     }
 
+    // The version is bumped by hand; this is what notices a forgotten bump.
+    [TestMethod, DoNotParallelize]
+    [DataRow("nfm2/10_ghosts")]
+    [DataRow("mp/space_walk")]
+    [DataRow("mp/evil_clown")]
+    public void StockNavigation_ShippedCache_IsWhatTheCurrentCodeBuilds(string id)
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        CarPhysicsRampTests.Init(null!);
+        const string bump =
+            "Navigation results changed: bump NavigationVersion.CURRENT_VERSION (or the replay physics version) and build the game.";
+        var text = TheVFS.VFS.ReadAllText($"data/stages/{id}.txt");
+        var shipped = StockNavigation.Read(
+            TheVFS.VFS.ReadAllBytes($"data/navcache/{id}{StockNavigation.Extension}"),
+            StockNavigation.HashText(text)
+        );
+        Assert.IsNotNull(shipped, "The shipped cache is for another version or stage text: build the game to rebake it.");
+
+        var stage = new BackendStage("uncached", StageLoader.FromLines(id, text.Split('\n')));
+        stage.Navigation.WarmUpBlocking();
+        var fresh = stage.Navigation.ExportCache()!;
+
+        static string Pack(NavCacheData data)
+            => Convert.ToBase64String(
+                TightPackSerializer.Serialize(
+                    new NavCacheData
+                    {
+                        Key = data.Key, GateRoutes = data.GateRoutes, Launches = data.Launches,
+                        Cells = data.Cells.OrderBy(c => c.Cz).ThenBy(c => c.Cx).ToList()
+                    }
+                )
+            );
+
+        Assert.IsTrue(Pack(fresh) == Pack(shipped), bump);
+
+        var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/radicalone.rad"), "nfmm/radicalone");
+        AircheckBank.Prepare(stage, [new BackendCar(rad, 0, 0, 0, false)], new NFMWorld.PhysicsFS.VirtualFS());
+        var banks = shipped.Airchecks ?? [];
+
+        foreach (var (key, result) in stage.Navigation.AirCache)
+        {
+            var baked = banks.Select(bank => bank.Results.GetValueOrDefault(key.ToString())).FirstOrDefault(r => r is not null);
+            Assert.IsNotNull(baked, bump);
+            Assert.AreEqual(
+                (result.Success, result.Lo, result.Hi, result.Altitude),
+                (baked.Success, baked.Lo, baked.Hi, baked.Altitude),
+                bump
+            );
+        }
+    }
+
     [TestMethod, DoNotParallelize]
     public void StockNavigation_BakedFileMatchesFreshBuildAndRejectsOtherStageText()
     {
@@ -1354,7 +1405,7 @@ public partial class AiPluginTests
         CarPhysicsRampTests.Init(null!);
         const string id = "nfm2/10_ghosts";
         var text = TheVFS.VFS.ReadAllText($"data/stages/{id}.txt").Replace("\r", "");
-        var file = StockNavigation.Bake("uncached", text, "cars");
+        var file = StockNavigation.Bake("uncached", text, "models");
 
         var fresh = new BackendStage("uncached", StageLoader.FromLines(id, text.Split('\n'))).Navigation;
         fresh.WarmUpBlocking();
@@ -1371,17 +1422,17 @@ public partial class AiPluginTests
 
         CollectionAssert.AreEqual(Routes(expected), Routes(baked));
 
-        Assert.IsTrue(StockNavigation.IsCurrent(file, StockNavigation.HashText(text), "cars"));
-        Assert.IsFalse(StockNavigation.IsCurrent(file, StockNavigation.HashText(text), "other cars"));
-        Assert.IsFalse(StockNavigation.IsCurrent(file, StockNavigation.HashText(text + "\n"), "cars"));
+        Assert.IsTrue(StockNavigation.IsCurrent(file, StockNavigation.HashText(text), "models"));
+        Assert.IsFalse(StockNavigation.IsCurrent(file, StockNavigation.HashText(text), "other models"));
+        Assert.IsFalse(StockNavigation.IsCurrent(file, StockNavigation.HashText(text + "\n"), "models"));
         Assert.IsNull(
             StockNavigation.Read(file, StockNavigation.HashText(text + "\n")),
             "an edited stage must not use the old cache"
         );
-        file["NFMWNAV1 ".Length] ^= 1;
+        file["NFMWNAV1 ".Length] = (byte)'0';
         Assert.IsNull(
             StockNavigation.Read(file, StockNavigation.HashText(text)),
-            "a cache from other navigation code must not be used"
+            "a cache of another version must not be used"
         );
     }
 
