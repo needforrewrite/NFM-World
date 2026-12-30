@@ -111,8 +111,8 @@ internal class QuadNode<T>(int level, f64Bounds bounds) : List<T>
     // Each object's extents, index for index, so a point query scans them without touching the objects.
     private readonly List<(fix64 Left, fix64 Right, fix64 Top, fix64 Bottom)> _extents = [];
 
-    private fix64 verticalMidpoint = bounds.X + (bounds.Width * fix64.Half);
-    private fix64 horizontalMidpoint = bounds.Y + (bounds.Height * fix64.Half);
+    private readonly fix64 verticalMidpoint = bounds.X + (bounds.Width * fix64.Half);
+    private readonly fix64 horizontalMidpoint = bounds.Y + (bounds.Height * fix64.Half);
 
     public new void Clear()
     {
@@ -302,19 +302,18 @@ internal class QuadNode<T>(int level, f64Bounds bounds) : List<T>
     {
         if (_nodes is { } nodes)
         {
-            int index = GetIndex(new f64Bounds(x, y, 0, 0));
-
-            if (index != -1)
+            if (x == verticalMidpoint || y == horizontalMidpoint)
             {
-                nodes[index].RetrievePoint(returnObjects, x, y);
+                // Both children include their shared edge.
+                foreach (var child in nodes)
+                    if (child._bounds.Contains(x, y))
+                        child.RetrievePoint(returnObjects, x, y);
             }
             else
             {
-                foreach (var t in nodes)
-                {
-                    if (t._bounds.Contains(x, y))
-                        t.RetrievePoint(returnObjects, x, y);
-                }
+                var west = x < verticalMidpoint;
+                var index = y < horizontalMidpoint ? (west ? 1 : 0) : (west ? 2 : 3);
+                nodes[index].RetrievePoint(returnObjects, x, y);
             }
         }
 
@@ -325,6 +324,47 @@ internal class QuadNode<T>(int level, f64Bounds bounds) : List<T>
             ref readonly var e = ref extents[i];
             if (x >= e.Left && x <= e.Right && y >= e.Top && y <= e.Bottom)
                 returnObjects.Add(this[i]);
+        }
+    }
+
+    internal void RetrieveFour(
+        List<T>[] hits,
+        ReadOnlySpan<fix64> x,
+        ReadOnlySpan<fix64> y,
+        fix64 left,
+        fix64 right,
+        fix64 top,
+        fix64 bottom
+    )
+    {
+        if (_nodes is { } nodes)
+        {
+            if ((left <= verticalMidpoint && right >= verticalMidpoint)
+                || (top <= horizontalMidpoint && bottom >= horizontalMidpoint))
+            {
+                // From the first split, preserve each point's inclusive edge traversal.
+                for (int k = 0; k < 4; k++)
+                    RetrievePoint(hits[k], x[k], y[k]);
+
+                return;
+            }
+
+            var west = right < verticalMidpoint;
+            var index = bottom < horizontalMidpoint ? (west ? 1 : 0) : (west ? 2 : 3);
+            nodes[index].RetrieveFour(hits, x, y, left, right, top, bottom);
+        }
+
+        var extents = CollectionsMarshal.AsSpan(_extents);
+
+        for (int i = 0; i < extents.Length; i++)
+        {
+            ref readonly var e = ref extents[i];
+
+            if (right < e.Left || left > e.Right || bottom < e.Top || top > e.Bottom)
+                continue;
+            for (int k = 0; k < 4; k++)
+                if (x[k] >= e.Left && x[k] <= e.Right && y[k] >= e.Top && y[k] <= e.Bottom)
+                    hits[k].Add(this[i]);
         }
     }
 
@@ -409,7 +449,7 @@ internal class QuadNode<T>(int level, f64Bounds bounds) : List<T>
 /// </summary>
 public class QuadTree<T> where T : IQuadObject
 {
-    private QuadNode<T> _root;
+    private readonly QuadNode<T> _root;
     private f64Bounds _bounds;
 
     public QuadTree(fix64 x, fix64 y, fix64 width, fix64 height)
@@ -458,6 +498,25 @@ public class QuadTree<T> where T : IQuadObject
     public void RetrievePoint(List<T> returnObjects, fix64 x, fix64 y)
     {
         _root.RetrievePoint(returnObjects, x, y);
+    }
+
+    internal void RetrieveFour(List<T>[] hits, ReadOnlySpan<fix64> x, ReadOnlySpan<fix64> y)
+    {
+        var left = x[0];
+        var right = left;
+        var top = y[0];
+        var bottom = top;
+
+        for (int k = 0; k < 4; k++)
+        {
+            hits[k].Clear();
+            left = fix64.Min(left, x[k]);
+            right = fix64.Max(right, x[k]);
+            top = fix64.Min(top, y[k]);
+            bottom = fix64.Max(bottom, y[k]);
+        }
+
+        _root.RetrieveFour(hits, x, y, left, right, top, bottom);
     }
 
     public int CountObjects()

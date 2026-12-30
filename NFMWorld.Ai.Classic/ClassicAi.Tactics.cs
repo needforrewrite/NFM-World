@@ -1,8 +1,6 @@
 using FixedMathSharp;
-using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Gamemodes;
-using NFMWorldLibrary.Util;
 
 namespace NFMWorld.Ai.Classic;
 
@@ -28,25 +26,19 @@ public sealed partial class ClassicAi
     }
 
     private RankEntry[] _rank = [];
-    private ObservableUnlimitedArray<ClientSidePlayer>? _playersSource;
     private ClientSidePlayer[] _playersCache = [];
     private BackendStage? _checkpointStage;
     private StageObject[] _checkpointCache = [];
     private BackendStage? _fixHoopStage;
     private StageObject[] _fixHoopCache = [];
 
-    private ClientSidePlayer[] CachedPlayers()
+    private ClientSidePlayer[] RefreshPlayers()
     {
         var players = gamemode.Players;
-        var count = players.Count;
-
-        if (!ReferenceEquals(_playersSource, players) || _playersCache.Length != count)
-        {
-            _playersSource = players;
-            _playersCache = new ClientSidePlayer[count];
-            for (var i = 0; i < count; i++)
-                _playersCache[i] = players[i];
-        }
+        if (_playersCache.Length != players.Count)
+            _playersCache = new ClientSidePlayer[players.Count];
+        // One bulk read per tick also sees replacements that keep the same roster size.
+        players.CopyTo(_playersCache, 0);
 
         return _playersCache;
     }
@@ -197,11 +189,11 @@ public sealed partial class ClassicAi
             var nose = car.CarPhysics.NoseDirection;
             var nl = Math.Sqrt((double)(nose.X * nose.X + nose.Z * nose.Z));
 
-            for (var i = 0; i < Players.Count; i++)
+            foreach (var racer in _playersCache)
             {
-                if (Players[i].Car is not { } other || ReferenceEquals(other, car))
+                if (racer.Car is not { } other || ReferenceEquals(other, car))
                     continue;
-                if (Players[i].IsFake || other.Wasted || other.HasLeftRace || !MayChase(Players[i]))
+                if (racer.IsFake || other.Wasted || other.HasLeftRace || !MayChase(racer))
                     continue;
 
                 var dx = (double)(other.Position.X - car.Position.X);
@@ -237,11 +229,11 @@ public sealed partial class ClassicAi
         if (_driver.AttackTicks != 0)
             return;
 
-        for (var i = 0; i < Players.Count; i++)
+        foreach (var racer in _playersCache)
         {
-            if (Players[i].Car is not { } other || ReferenceEquals(other, car))
+            if (racer.Car is not { } other || ReferenceEquals(other, car))
                 continue;
-            if (Players[i].IsFake || other.Wasted || !MayChase(Players[i]))
+            if (racer.IsFake || other.Wasted || !MayChase(racer))
                 continue;
 
             ConsiderAttacking(car, other);
@@ -314,10 +306,10 @@ public sealed partial class ClassicAi
 
     private bool AttackTargetGone()
     {
-        for (var i = 0; i < Players.Count; i++)
+        foreach (var racer in _playersCache)
         {
-            if (Players[i].Car is { } pc && pc.CarPhysics.Im == _driver.AttackedCar && !ReferenceEquals(Players[i], Player))
-                return pc.Wasted || pc.HasLeftRace || !MayChase(Players[i]);
+            if (racer.Car is { } pc && pc.CarPhysics.Im == _driver.AttackedCar && !ReferenceEquals(racer, Player))
+                return pc.Wasted || pc.HasLeftRace || !MayChase(racer);
         }
 
         return true;

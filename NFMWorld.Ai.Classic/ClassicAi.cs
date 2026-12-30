@@ -1,6 +1,5 @@
 using FixedMathSharp;
 using JetBrains.Annotations;
-using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.AI;
 using NFMWorldLibrary.Backend.Gamemodes;
@@ -58,11 +57,9 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
 
     private BackendCar RivalCar(BackendCar car)
     {
-        for (var i = 0; i < Players.Count; i++)
+        foreach (var racer in _playersCache)
         {
-            var candidate = Players[i];
-
-            if (!candidate.Info.IsBot && !candidate.IsFake && candidate.Car is { } rivalCar)
+            if (!racer.Info.IsBot && !racer.IsFake && racer.Car is { } rivalCar)
                 return rivalCar;
         }
 
@@ -72,8 +69,8 @@ public sealed partial class ClassicAi(ClientSidePlayer player, string aiId, Base
     private int RacersWithCars()
     {
         var count = 0;
-        for (var i = 0; i < Players.Count; i++)
-            if (Players[i].Car is { })
+        foreach (var racer in _playersCache)
+            if (racer.Car is { })
                 count++;
 
         return count;

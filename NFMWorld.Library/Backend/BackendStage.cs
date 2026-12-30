@@ -345,6 +345,7 @@ public partial class BackendStage
     }
 
     private readonly List<CollisionShapeRef> _tempTrackers = [];
+    private readonly List<CollisionShapeRef>[] _wheelTrackers = [[], [], [], []];
     private readonly List<CollisionShapeRef> _halfpipeEndTrackers = [];
 
     internal bool IsJoinedHalfpipeEnd(StageObject? owner, in ShapeWall wall)
@@ -388,18 +389,40 @@ public partial class BackendStage
     public ReadOnlySpan<CollisionShapeRef> RetrievePointCollidables(fix64 x, fix64 z)
     {
         _tempTrackers.Clear();
-        RetrieveStaticCollidables(_tempTrackers, x, z);
-        // The walls' indices follow every static one, so the list stays in order.
-        Walls.AppendCollidables(_tempTrackers, 0);
+        _collisionQuadTree.RetrievePoint(_tempTrackers, x, z);
 
-        return CollectionsMarshal.AsSpan(_tempTrackers);
+        return ActiveCollidables(_tempTrackers);
+    }
+
+    internal void QueryWheels(ReadOnlySpan<fix64> x, ReadOnlySpan<fix64> z)
+        => _collisionQuadTree.RetrieveFour(_wheelTrackers, x, z);
+
+    internal ReadOnlySpan<CollisionShapeRef> WheelCollidables(int wheel)
+        => ActiveCollidables(_wheelTrackers[wheel]);
+
+    private ReadOnlySpan<CollisionShapeRef> ActiveCollidables(List<CollisionShapeRef> target)
+    {
+        FilterAndSort(target);
+        // The walls' indices follow every static one, so the list stays in order.
+        Walls.AppendCollidables(target, 0);
+
+        return CollectionsMarshal.AsSpan(target);
     }
 
     internal void RetrieveStaticCollidables(List<CollisionShapeRef> target, fix64 x, fix64 z)
     {
         _collisionQuadTree.RetrievePoint(target, x, z);
+        FilterAndSort(target);
+    }
+
+    private static void FilterAndSort(List<CollisionShapeRef> target)
+    {
+        if (target.Count == 0)
+            return;
+
         target.RemoveAll(static shape => shape.Owner is { IsDestroyed: true } or { IsFixHoopActive: false });
-        CollectionsMarshal.AsSpan(target).Sort(static (a, b) => a.Index.CompareTo(b.Index));
+        if (target.Count > 1)
+            CollectionsMarshal.AsSpan(target).Sort(static (a, b) => a.Index.CompareTo(b.Index));
     }
 
     /// <summary>

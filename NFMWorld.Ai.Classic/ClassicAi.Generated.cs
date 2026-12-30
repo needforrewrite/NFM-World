@@ -52,7 +52,7 @@ public sealed partial class ClassicAi
         if (Car is not { } car)
             return;
         var stage = CurrentStage;
-        var players = CachedPlayers();
+        var players = RefreshPlayers();
         var control = car.Control;
         control.Up = false;
         control.Down = false;

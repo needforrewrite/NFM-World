@@ -1,6 +1,4 @@
-using FixedMathSharp;
 using NFMWorldLibrary.Backend;
-using NFMWorldLibrary.Util;
 using NFMWorldLibrary.FixedMath;
 using TightPack;
 
@@ -235,6 +233,8 @@ internal static class NavigationProbe
         private readonly JumpCacheKey _key;
         private readonly double _probePower;
         private readonly List<Trial> _trials = [];
+        private double[] _segmentLengths = [];
+        private readonly double _landingSpan;
         private int _trialIndex = -1;
         private BackendCar? _car;
         private NavProfile? _profile;
@@ -304,6 +304,7 @@ internal static class NavigationProbe
 
             _dirX = (double)landing.DX / dl;
             _dirZ = (double)landing.DZ / dl;
+            _landingSpan = Math.Max(1200, dl * 0.35);
             _airGate = FindAirGate(stage, lip, landing, _dirX, _dirZ);
             _rollGate = _airGate is null ? FindRollGate(stage, lip, landing, _dirX, _dirZ) : null;
 
@@ -625,12 +626,12 @@ internal static class NavigationProbe
             // validates the reachable band, and high-energy arc trials overfly the elevated
             // deck in the ShortLanding negative control. Re-enable only with a lead-aligned
             // live follower and the full-approach scenarios from the navigation plan.
-            const bool RollingArcTrials = false;
+            const bool rollingArcTrials = false;
 
-            if (RollingArcTrials && prof.DispPerStat > 0.001 && prof.AccelStatPerTick > 0.001 && prof.LatAccelDisp > 0.01)
+            if (rollingArcTrials && prof.DispPerStat > 0.001 && prof.AccelStatPerTick > 0.001 && prof.LatAccelDisp > 0.01)
             {
-                var leftFX = -_dirZ;
-                var leftFZ = _dirX;
+                var leftFx = -_dirZ;
+                var leftFz = _dirX;
 
                 foreach (var side in new[] { 1.0, -1.0 })
                 {
@@ -649,12 +650,12 @@ internal static class NavigationProbe
                             var sgn = side * phi;
                             var hx = _dirX * Math.Cos(sgn) + _dirZ * Math.Sin(sgn);
                             var hz = -_dirX * Math.Sin(sgn) + _dirZ * Math.Cos(sgn);
-                            var leftHX = -hz;
-                            var leftHZ = hx;
-                            var sx = lip.Item1 + side * (leftFX - leftHX) * r;
-                            var sz = lip.Item3 + side * (leftFZ - leftHZ) * r;
-                            var cx = sx + side * leftHX * r;
-                            var cz = sz + side * leftHZ * r;
+                            var leftHx = -hz;
+                            var leftHz = hx;
+                            var sx = lip.Item1 + side * (leftFx - leftHx) * r;
+                            var sz = lip.Item3 + side * (leftFz - leftHz) * r;
+                            var cx = sx + side * leftHx * r;
+                            var cz = sz + side * leftHz * r;
 
                             if (!InBounds(sx, sz, 300) || !InBounds(lip.Item1, lip.Item3, 100))
                                 continue;
@@ -672,13 +673,11 @@ internal static class NavigationProbe
                                     continue;
                             }
 
-                            double ay;
 
-                            if (!SupportAt(lax, laz, (double)World.Ground, out ay))
+                            if (!SupportAt(lax, laz, (double)World.Ground, out double ay))
                                 continue;
-                            double sy2;
 
-                            if (!SupportAt(sx, sz, ay, out sy2) || Math.Abs(sy2 - ay) > 700)
+                            if (!SupportAt(sx, sz, ay, out double sy2) || Math.Abs(sy2 - ay) > 700)
                                 continue;
                             var trial = new Trial
                             {
@@ -736,13 +735,23 @@ internal static class NavigationProbe
                 return false;
             Trace
                 .Add(
-                    $"start {trial.Name} lead={(double)trial.Pts[0].X:0},{(double)trial.Pts[0].Z:0} tan={trial.TanX:0.00},{trial.TanZ:0.00} n={trial.Pts.Count}"
+                    $"start {trial.Name} lead={trial.Pts[0].X:0},{trial.Pts[0].Z:0} tan={trial.TanX:0.00},{trial.TanZ:0.00} n={trial.Pts.Count}"
                 );
+            var count = trial.Pts.Count - 1;
+            if (_segmentLengths.Length < count)
+                _segmentLengths = new double[count];
+
+            for (var i = 0; i < count; i++)
+            {
+                var next = trial.Pts[i + 1];
+                _segmentLengths[i] = Distance(next.X, next.Z, trial.Pts[i]);
+            }
+
             var s = trial.Pts[0];
             var car = new BackendCar(_template.Rad, 99, 0, 0, false);
             car.CarPhysics.Power = (fix64)_probePower;
             car.DamagesStageObjects = false;
-            car.Position = new f64Vector3((fix64)s.X, (fix64)(s.Y - (double)car.GroundAt), (fix64)s.Z);
+            car.Position = new f64Vector3((fix64)s.X, (fix64)(s.Y - car.GroundAt), (fix64)s.Z);
             var yawDeg = Math.Atan2(-trial.TanX, trial.TanZ) * 180 / Math.PI;
             car.Rotation = new f64Euler(
                 f64AngleSingle.FromDegrees((fix64)yawDeg),
@@ -773,6 +782,28 @@ internal static class NavigationProbe
             return true;
         }
 
+        private static double Distance(double x, double z, (double X, double Y, double Z) point)
+            => Math.Sqrt(Math.Pow(x - point.X, 2) + Math.Pow(z - point.Z, 2));
+
+        private double AdvanceApproach(BackendCar car, Trial trial)
+        {
+            var x = (double)car.Position.X;
+            var z = (double)car.Position.Z;
+            var distance = Distance(x, z, trial.Pts[_idx]);
+
+            while (_idx + 1 < trial.Pts.Count)
+            {
+                var next = Distance(x, z, trial.Pts[_idx + 1]);
+
+                if (!(next < distance || distance < 120))
+                    break;
+                _idx++;
+                distance = next;
+            }
+
+            return distance;
+        }
+
         private void TickTrial()
         {
             var car = _car!;
@@ -780,91 +811,16 @@ internal static class NavigationProbe
             var mad = car.CarPhysics;
             var nav = _stage.Navigation;
             FrameTrace.ClearMessages();
-            var sp = Math.Abs((double)mad.Speed);
-            var profL = _profile ?? ProfileFor(car);
-            var look = Math.Clamp(sp * profL.DispPerStat * 25.0, (double)car.MaxRadius * 2.0, (double)car.MaxRadius * 8.0);
-
-            // Advance progress to the nearest point ahead.
-            while (_idx < trial.Pts.Count - 1)
-            {
-                var d0 = Math.Sqrt(
-                    Math.Pow((double)car.Position.X - trial.Pts[_idx].X, 2)
-                    + Math.Pow(
-                        (double)car.Position.Z - trial.Pts[_idx].Z,
-                        2
-                    )
-                );
-                var d1 = Math.Sqrt(
-                    Math.Pow((double)car.Position.X - trial.Pts[_idx + 1].X, 2)
-                    + Math.Pow(
-                        (double)car.Position.Z - trial.Pts[_idx + 1].Z,
-                        2
-                    )
-                );
-
-                if (d1 < d0 || d0 < 120)
-                    _idx++;
-                else
-                    break;
-            }
-
-            var tgtIdx = _idx;
-            var dCur = Math.Sqrt(
-                Math.Pow((double)car.Position.X - trial.Pts[_idx].X, 2)
-                + Math.Pow(
-                    (double)car.Position.Z - trial.Pts[_idx].Z,
-                    2
-                )
-            );
-            var rem = Math.Max(0, look - dCur);
-            var acc = 0.0;
-
-            while (tgtIdx < trial.Pts.Count - 1 && acc < rem)
-            {
-                acc += Math.Sqrt(
-                    Math.Pow(trial.Pts[tgtIdx + 1].X - trial.Pts[tgtIdx].X, 2)
-                    + Math.Pow(
-                        trial.Pts[tgtIdx + 1].Z - trial.Pts[tgtIdx].Z,
-                        2
-                    )
-                );
-                tgtIdx++;
-            }
-
-            var alongNow = (double)(car.Position.X - _lip.X) * _dirX + (double)(car.Position.Z - _lip.Z) * _dirZ;
-            var groundedNow = mad.Mtouch || mad.Wtouch || mad.OnGroundPlane;
-            double tgtX = trial.Pts[Math.Min(tgtIdx, trial.Pts.Count - 1)].X;
-            double tgtZ = trial.Pts[Math.Min(tgtIdx, trial.Pts.Count - 1)].Z;
-            var want = trial.Want[Math.Min(_idx + 1, trial.Want.Count - 1)];
-            var flying = !groundedNow && _tick > 2;
-
-            // With an air gate still ahead the flight aims through it rather than at the deck.
-            var gateAhead = _airGate is not null && !_gateCrossed;
+            var distance = AdvanceApproach(car, trial);
+            var flying = !(mad.Mtouch || mad.Wtouch || mad.OnGroundPlane) && _tick > 2;
+            bool up, down, left, right, handb;
 
             if (flying && trial.Boost)
             {
-                tgtX = (double)(gateAhead ? _airGate!.Position.X : _landing.Point.X);
-                tgtZ = (double)(gateAhead ? _airGate!.Position.Z : _landing.Point.Z);
-                want = _top;
-            }
-            else if (flying || alongNow > -150)
-            {
-                tgtX = (double)_lip.X + _dirX * (alongNow + 5000);
-                tgtZ = (double)_lip.Z + _dirZ * (alongNow + 5000);
-                want = _top;
-            }
+                var gateAhead = _airGate is not null && !_gateCrossed;
+                var tgtX = (double)(gateAhead ? _airGate!.Position.X : _landing.Point.X);
+                var tgtZ = (double)(gateAhead ? _airGate!.Position.Z : _landing.Point.Z);
 
-            if (trial.Cap > 0)
-                want = Math.Min(want, trial.Cap);
-            var ctl = TrackSample(car, (fix64)tgtX, (fix64)tgtZ, want, flying, profL);
-            var up = ctl.Up;
-            var down = ctl.Down;
-            var left = ctl.Left;
-            var right = ctl.Right;
-            var handb = false;
-
-            if (flying && trial.Boost)
-            {
                 if (trial.AltitudeHold)
                 {
                     if (_gateCrossed || _touchdownChecked)
@@ -901,7 +857,7 @@ internal static class NavigationProbe
                         car.CarPhysics.TurnYaw((fix64)(-3));
                     else if (offB < -3)
                         car.CarPhysics.TurnYaw((fix64)3);
-                    var supportY = (double)car.Position.Y + (double)car.GroundAt;
+                    var supportY = (double)car.Position.Y + car.GroundAt;
                     var needHeight = !_touchdownChecked
                                      && (gateAhead
                                          || trial.SustainBoost
@@ -914,6 +870,35 @@ internal static class NavigationProbe
                     right = false;
                     handb = needHeight && mad.StuntState != 2;
                 }
+            }
+            else
+            {
+                var profile = _profile ?? ProfileFor(car);
+                var along = (double)(car.Position.X - _lip.X) * _dirX + (double)(car.Position.Z - _lip.Z) * _dirZ;
+                double x, z, want;
+
+                if (flying || along > -150)
+                {
+                    x = (double)_lip.X + _dirX * (along + 5000);
+                    z = (double)_lip.Z + _dirZ * (along + 5000);
+                    want = _top;
+                }
+                else
+                {
+                    var radius = (double)car.MaxRadius;
+                    var look = Math.Clamp(Math.Abs((double)mad.Speed) * profile.DispPerStat * 25.0, radius * 2, radius * 8);
+                    var remaining = Math.Max(0, look - distance);
+                    double covered = 0;
+                    var target = _idx;
+                    while (target + 1 < trial.Pts.Count && covered < remaining)
+                        covered += _segmentLengths[target++];
+                    (x, _, z) = trial.Pts[target];
+                    want = trial.Want[Math.Min(_idx + 1, trial.Want.Count - 1)];
+                }
+
+                if (trial.Cap > 0)
+                    want = Math.Min(want, trial.Cap);
+                (up, down, left, right, handb) = TrackSample(car, (fix64)x, (fix64)z, want, flying, profile);
             }
 
             car.Control.Up = up;
@@ -993,10 +978,7 @@ internal static class NavigationProbe
             {
                 var surfaceGrounded = grounded;
                 var pastLip = alongT > 0;
-                var landingSpan = Math.Max(
-                    1200,
-                    Math.Sqrt((double)_landing.DX * (double)_landing.DX + (double)_landing.DZ * (double)_landing.DZ) * 0.35
-                );
+                var landingSpan = _landingSpan;
                 var beyondLanding = (double)(car.Position.X - _landing.Point.X) * _dirX
                                     + (double)(car.Position.Z
                                                - _landing.Point
@@ -1016,8 +998,7 @@ internal static class NavigationProbe
                 {
                     _ticksSinceAir++;
                     var sy = car.Position.Y + car.GroundAt;
-                    NavSupport ls = default;
-                    var hasSup = nav.TryGetSupportNear(car.Position.X, car.Position.Z, sy, out ls);
+                    var hasSup = nav.TryGetSupportNear(car.Position.X, car.Position.Z, sy, out NavSupport ls);
                     var ownerOk = hasSup
                                   && !ls.Blocked
                                   && ls.OwnerIndex >= 0
@@ -1119,7 +1100,7 @@ internal static class NavigationProbe
 
             _wasGrounded = grounded;
             _tick++;
-            if (_tick >= 300 + (int)(trial.Pts.Count * 4))
+            if (_tick >= 300 + (trial.Pts.Count * 4))
                 NextTrial();
         }
 

@@ -1,8 +1,4 @@
-using FixedMathSharp;
-using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
-using NFMWorldLibrary.Gamemodes;
-using NFMWorldLibrary.Navigation;
 
 namespace NFMWorld.Ai.Classic;
 
@@ -51,7 +47,7 @@ public sealed partial class ClassicAi
         var nearest = RamRange;
         var crowd = 0;
 
-        foreach (var player in CachedPlayers())
+        foreach (var player in _playersCache)
         {
             if (ReferenceEquals(player, Player)
                 || player.Car is not { Wasted: false, HasLeftRace: false } other
@@ -100,7 +96,7 @@ public sealed partial class ClassicAi
         var soonest = DodgeTicks;
         var turn = 0;
 
-        foreach (var player in CachedPlayers())
+        foreach (var player in _playersCache)
         {
             if (ReferenceEquals(player, Player)
                 || player.Car is not { Wasted: false, HasLeftRace: false } other
@@ -148,7 +144,7 @@ public sealed partial class ClassicAi
 
     private bool Ahead(BackendCar car, int slot, double degrees)
     {
-        foreach (var player in CachedPlayers())
+        foreach (var player in _playersCache)
             if (player.Car is { } other && other.CarPhysics.Im == slot)
                 return Math.Abs((double)Normalize((fix64)HeadingTo(car, other.Position.X, other.Position.Z) - Heading(car)))
                        <= degrees;
