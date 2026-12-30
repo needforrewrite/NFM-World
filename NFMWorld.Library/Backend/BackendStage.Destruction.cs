@@ -40,10 +40,19 @@ public partial class BackendStage
     {
         foreach (var (id, obj) in _destructibles)
 
-            if (obj is { Durability: int.MaxValue, IsDestroyed: false }
-                && fix64.Max(fix64.Abs(obj.Position.X), fix64.Abs(obj.Position.Z)) > (fix64)radius)
+            if (obj is { Durability: int.MaxValue, IsDestroyed: false } && IsBeyond(obj, radius))
                 ApplyPieceState(new StagePieceState { PieceId = id, Damage = int.MaxValue });
     }
+
+    /// <summary>Marks the tiles <see cref="CollapseArena"/> would break at this radius; 0 clears every mark.</summary>
+    public void WarnArena(int radius)
+    {
+        foreach (var obj in _destructibles.Values)
+            obj.AboutToCollapse = radius > 0 && obj.Durability == int.MaxValue && IsBeyond(obj, radius);
+    }
+
+    private static bool IsBeyond(StageObject tile, int radius)
+        => fix64.Max(fix64.Abs(tile.Position.X), fix64.Abs(tile.Position.Z)) > (fix64)radius;
 
     public void ReportObjectHit(int carIndex, StageImpact impact)
     {
@@ -120,6 +129,7 @@ public partial class BackendStage
                 Pieces.Insert(Math.Min(id, Pieces.Count), obj);
             obj.Damage = 0;
             obj.Deformation = default;
+            obj.AboutToCollapse = false;
         }
 
         _breakVelocities.Clear();

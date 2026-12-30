@@ -43,14 +43,19 @@ public abstract class SumoServerRules(
 
     public override void OnTick()
     {
+        // The middle tile stays, so there is always something to fight over.
+        var next = Math.Max(1, _radius - SumoRules.Tile);
+
         if (FuseEndsAt - Tick == 5 * TicksInSecond)
+        {
+            WarnArena(next);
             Notice("The platform is about to shrink!", HudMessageKind.Warning, alarm: true);
+        }
 
         if (!TakeBurntFuse())
             return;
         _radius -= SumoRules.Tile;
-        // The middle tile stays, so there is always something to fight over.
-        ShrinkArena(Math.Max(1, _radius));
+        ShrinkArena(next);
         if (_radius > 0)
             SetFuse(Interval);
     }

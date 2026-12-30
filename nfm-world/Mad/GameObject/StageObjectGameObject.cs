@@ -19,6 +19,11 @@ public class StageObjectGameObject : MeshedGameObject, IDisposable
     private Mesh? _undamagedMesh;
     private int _visibleDamage;
 
+    private const int BlinkTicks = 16;
+    private ResourceLease<Mesh>? _warningMesh;
+    private Mesh? _plainMesh;
+    private int _warnedTicks;
+
     private static readonly Rad3d CheckpointBoundsModel = new(
         [
             new Rad3dPoly(
@@ -91,6 +96,7 @@ public class StageObjectGameObject : MeshedGameObject, IDisposable
         base.GameTick(stage);
         Position = _obj.Position;
         Rotation = _obj.Rotation;
+        TickWarning();
 
         if (_visibleDamage == _obj.Damage)
             return;
@@ -124,6 +130,46 @@ public class StageObjectGameObject : MeshedGameObject, IDisposable
         Mesh = _damageMesh;
     }
 
+    /// <summary>Blinks red while the piece is about to fall away.</summary>
+    private void TickWarning()
+    {
+        if (!_obj.AboutToCollapse)
+            _warnedTicks = 0;
+        var red = _obj.AboutToCollapse && _warnedTicks++ / BlinkTicks % 2 == 0;
+
+        if (red == _plainMesh is not null)
+            return;
+
+        if (!red)
+        {
+            Mesh = _plainMesh!;
+            _plainMesh = null;
+
+            return;
+        }
+
+        if (_warningMesh is null)
+        {
+            _warningMesh = StageMeshCache.Acquire(
+                new Rad3d(
+                    [
+                        .. _obj.Rad.Polys.Select(poly => poly with
+                            {
+                                Color = new Color3(235, (short)(poly.Color.G / 4), (short)(poly.Color.B / 4))
+                            }
+                        )
+                    ],
+                    _obj.Rad.CastsShadow,
+                    _obj.Rad.FileName
+                )
+            );
+            _warningMesh.Value.IsStagePiece = true;
+        }
+
+        _plainMesh = Mesh;
+        Mesh = _warningMesh.Value;
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -138,5 +184,6 @@ public class StageObjectGameObject : MeshedGameObject, IDisposable
         _collisionDebug?.Dispose();
         _checkpointBoundsLease?.Dispose();
         _damageMesh?.Dispose();
+        _warningMesh?.Dispose();
     }
 }

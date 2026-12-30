@@ -1,6 +1,5 @@
 using JetBrains.Annotations;
 using NFMWorld.Gamemode.Zombie;
-using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
@@ -48,10 +47,6 @@ public class ZombieServerGamemode(
     Dictionary<string, object>? config = null
 ) : MatchServerGamemode(parameters, context, gamemodeId, config)
 {
-    private int _holdEndsAt = -1;
-    private int _heldShown;
-    private MatchRacer[] _held = [];
-
     public override int DurationSeconds => Option("minutes", 5, 1, 15) * 60;
 
     public override void OnPrepare()
@@ -88,16 +83,7 @@ public class ZombieServerGamemode(
 
     public override void OnStart()
     {
-        var headStart = Option("headstart", 5, 0, 10);
-        _held = [.. Racers.Where(IsZombie)];
-
-        if (headStart > 0 && _held.Length > 0)
-        {
-            _holdEndsAt = Tick + headStart * TicksInSecond;
-            _heldShown = headStart;
-            foreach (var racer in _held)
-                Hold(racer, headStart);
-        }
+        Hold([.. Racers.Where(IsZombie)], Option("headstart", 5, 0, 10));
 
         if (Racers.FirstOrDefault(IsZombie) is { } zombie)
             Notice(
@@ -125,27 +111,10 @@ public class ZombieServerGamemode(
         );
     }
 
-    private void TickHold()
-    {
-        if (_holdEndsAt < 0)
-            return;
-        var remaining = Math.Max(0, (int)Math.Ceiling((_holdEndsAt - Tick) / (double)TicksInSecond));
-
-        if (remaining == _heldShown)
-            return;
-        _heldShown = remaining;
-        foreach (var racer in _held)
-            Hold(racer, remaining);
-
-        if (remaining > 0)
-            return;
-        _holdEndsAt = -1;
-        Notice("The zombies are loose!", HudMessageKind.Warning, alarm: true);
-    }
+    public override void OnReleased() => Notice("The zombies are loose!", HudMessageKind.Warning, alarm: true);
 
     public override void OnTick()
     {
-        TickHold();
         var left = StillIn();
 
         if (left.Length < 2 || !left.All(IsZombie))
@@ -197,8 +166,7 @@ public class ZombieGamemode(
     public override bool BotMayAttack(ClientSidePlayer player, ClientSidePlayer target)
         => IsZombie(player.Index) && !IsZombie(target.Index);
 
-    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => new[]
-    {
+    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => [
         OwnReadout(
             "YOU ARE",
             () => ClientPlayer is not { } player ? "WATCHING" : IsZombie(
@@ -208,11 +176,6 @@ public class ZombieGamemode(
         ),
         CountReadout(Survivors),
         CountReadout(Zombies),
-        Readout(
-            "HEAD START",
-            () => State is { } state && state.Racers.Any(racer => racer.HeldSeconds > 0)
-                ? $"{state.Racers.Max(racer => racer.HeldSeconds)} s"
-                : "-"
-        )
-    };
+        HeadStartReadout()
+    ];
 }

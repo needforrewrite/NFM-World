@@ -95,6 +95,10 @@ public sealed partial class MatchState
     public int[] Winners { get; set; } = [];
 
     [TightPackOrder(9)] public string? Result { get; set; }
+
+    /// <summary>Tiles farther out than this are about to fall and blink, or 0 for none.</summary>
+    [TightPackOrder(10)]
+    public int ArenaWarningRadius { get; set; }
 }
 
 [TightPackable]

@@ -203,6 +203,44 @@ public class MatchGamemodeRunTests
     }
 
     [TestMethod]
+    public void SumoArena_MarksTheTilesThatFallNext()
+    {
+        // Alone, because a bot could end the match before the platform shrinks.
+        using var race = new Race(DefaultGamemodes.Sumo, "arenas/sumo", 1, ("interval", "10"));
+        int Marked() => race.CurrentStage.Pieces.Count(piece => piece is StageObject { AboutToCollapse: true });
+        var tiles = race.CurrentStage.Pieces.Count;
+        race.Seconds(4);
+        Assert.AreEqual(0, Marked());
+        race.Seconds(3);
+        Assert.AreEqual(56, Marked(), "the outer ring of 15 x 15");
+        race.Seconds(3.5);
+        Assert.AreEqual(tiles - 56, race.CurrentStage.Pieces.Count);
+        Assert.AreEqual(0, Marked());
+    }
+
+    [TestMethod]
+    [DataRow(4)]
+    [DataRow(7)]
+    public void Escort_EscortedCarsStartAtTheFront(int players)
+    {
+        using var race = new Race(DefaultGamemodes.Escort, "nfm1/1_introductory", players);
+        var escorted = Enumerable.Range(0, players).Where(slot => race.Gamemode.RoleOf(slot) == 1).ToArray();
+        var escorts = Enumerable.Range(0, players).Except(escorted).ToArray();
+        Assert.HasCount(2, escorted);
+        // This stage's grid faces +Z.
+        Assert.IsGreaterThanOrEqualTo(
+            escorts.Max(slot => (double)race.Car(slot).Position.Z),
+            escorted.Min(slot => (double)race.Car(slot).Position.Z)
+        );
+        Assert.AreEqual(
+            players,
+            Enumerable.Range(0, players).Select(slot => (race.Car(slot).Position.X, race.Car(slot).Position.Z)).Distinct()
+                .Count(),
+            "everyone has a place of their own"
+        );
+    }
+
+    [TestMethod]
     public void Zombie_VictimsComeBackAsZombiesInTheirCar()
     {
         using var race = new Race(DefaultGamemodes.Zombie, "nfm1/1_introductory", 3);
@@ -325,7 +363,7 @@ public class MatchGamemodeRunTests
         race.Car(0).CarPhysics.Power = 20;
         race.Waste(0);
         Assert.IsFalse(race.Car(0).CarPhysics.Wasted);
-        Assert.AreEqual(0, (int)race.Car(0).CarPhysics.DamagePoints);
+        Assert.AreEqual(0, race.Car(0).CarPhysics.DamagePoints);
         Assert.IsGreaterThan(97, (float)race.Car(0).CarPhysics.Power);
     }
 
@@ -335,7 +373,7 @@ public class MatchGamemodeRunTests
         using var race = new Race(DefaultGamemodes.RandomRaces, "nfm1/1_introductory", 2);
         race.Seconds(6);
         var before = race.Car(1);
-        before.CarPhysics.DamagePoints = (int)before.Stats.Maxmag / 2;
+        before.CarPhysics.DamagePoints = before.Stats.Maxmag / 2;
         var after = new BackendCar(
             new ClientSidePlayerInfo
             {

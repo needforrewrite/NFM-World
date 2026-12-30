@@ -1,6 +1,5 @@
 using JetBrains.Annotations;
 using NFMWorld.Gamemode.Escort;
-using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
@@ -53,10 +52,6 @@ public class EscortServerGamemode(
     public override bool Racing => true;
     public override int Laps => Option("laps", 0, 1, 20) is > 0 and var laps ? laps : base.Laps;
 
-    private int _holdEndsAt = -1;
-    private int _heldShown;
-    private MatchRacer[] _held = [];
-
     public override void OnPrepare()
     {
         for (var team = 1; team <= 2; team++)
@@ -102,16 +97,7 @@ public class EscortServerGamemode(
 
     public override void OnStart()
     {
-        var headStart = Option("headstart", 5, 0, 10);
-        _held = [.. Racers.Where(racer => racer.Role == EscortRules.Escort)];
-
-        if (headStart > 0 && _held.Length > 0)
-        {
-            _holdEndsAt = Tick + headStart * TicksInSecond;
-            _heldShown = headStart;
-            foreach (var racer in _held)
-                Hold(racer, headStart);
-        }
+        Hold([.. Racers.Where(racer => racer.Role == EscortRules.Escort)], Option("headstart", 5, 0, 10));
 
         foreach (var racer in Racers)
             if (racer.Role == EscortRules.Escorted)
@@ -123,23 +109,7 @@ public class EscortServerGamemode(
                 );
     }
 
-    public override void OnTick()
-    {
-        if (_holdEndsAt < 0)
-            return;
-        var remaining = Math.Max(0, (int)Math.Ceiling((_holdEndsAt - Tick) / (double)TicksInSecond));
-
-        if (remaining == _heldShown)
-            return;
-        _heldShown = remaining;
-        foreach (var racer in _held)
-            Hold(racer, remaining);
-
-        if (remaining > 0)
-            return;
-        _holdEndsAt = -1;
-        Notice("The escorts are off!", HudMessageKind.Warning, alarm: true);
-    }
+    public override void OnReleased() => Notice("The escorts are off!", HudMessageKind.Warning, alarm: true);
 
     public override void OnWasted(MatchRacer victim, MatchRacer? killer, int[] damageBy)
     {
@@ -182,25 +152,21 @@ public class EscortGamemode(
 {
     public override bool Racing => true;
 
+    public override bool StartsInFront(int slot) => RoleOf(slot) == EscortRules.Escorted;
+
     public override Color3? HighlightFor(int slot)
         => RoleOf(slot) == EscortRules.Escorted ? GamemodeTeams.Color(Players[slot].Info.Team) : null;
 
     public override BotObjective BotObjectiveFor(ClientSidePlayer player)
         => RoleOf(player.Index) == EscortRules.Escort ? BotObjective.Attack : BotObjective.Race;
 
-    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => new[]
-    {
+    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => [
         OwnReadout("YOUR TEAM", () => GamemodeTeams.Name(ClientPlayer?.Info.Team ?? 0).ToUpperInvariant()),
         Readout("YOU ARE", () => ClientPlayer is not { } player ? "WATCHING"
             : RoleOf(player.Index) == EscortRules.Escorted ? "ESCORTED" : "AN ESCORT"),
         Readout("BRING HOME", BringHome),
-        Readout(
-            "HEAD START",
-            () => State is { } state && state.Racers.Any(racer => racer.HeldSeconds > 0)
-                ? $"{state.Racers.Max(racer => racer.HeldSeconds)} s"
-                : "-"
-        )
-    };
+        HeadStartReadout()
+    ];
 
     private string BringHome()
     {

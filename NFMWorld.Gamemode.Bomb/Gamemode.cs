@@ -1,5 +1,4 @@
 using JetBrains.Annotations;
-using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
@@ -19,6 +18,12 @@ using NFMWorldLibrary.Util;
 [assembly: GamemodeConfigPropertyOption("fuse", Label = "30", Value = "30")]
 [assembly: GamemodeConfigPropertyOption("fuse", Label = "10", Value = "10")]
 [assembly: GamemodeConfigPropertyOption("fuse", Label = "60", Value = "60")]
+[assembly: GamemodeConfigProperty(Name = "headstart", Type = typeof(int), Label = "Head start (seconds)", Description =
+    "How long whoever is handed a new bomb is held, so the others can get away.")]
+[assembly: GamemodeConfigPropertyOption("headstart", Label = "5", Value = "5")]
+[assembly: GamemodeConfigPropertyOption("headstart", Label = "3", Value = "3")]
+[assembly: GamemodeConfigPropertyOption("headstart", Label = "10", Value = "10")]
+[assembly: GamemodeConfigPropertyOption("headstart", Label = "0", Value = "0")]
 
 namespace NFMWorld.Gamemode.Bomb;
 
@@ -71,14 +76,26 @@ public class BombServerGamemode(
     {
         if (StillIn().Length < 2 || PickRandom(racer => !racer.Out) is not { } carrier)
             return;
-        SetFocus(carrier, Option("fuse", 30, 10, 60));
+        SetFocus(carrier);
         Announce(carrier);
+        Hold(new[] { carrier }, Option("headstart", 5, 0, 10));
+        if (!Holding)
+            LightFuse();
+    }
+
+    // The fuse waits for the head start, or the carrier would lose part of it.
+    private void LightFuse() => SetFuse(Option("fuse", 30, 10, 60));
+
+    public override void OnReleased()
+    {
+        LightFuse();
+        Notice("The bomb is ticking!", HudMessageKind.Warning, alarm: true);
     }
 
     public override void OnContact(MatchRacer first, MatchRacer second)
     {
         // Cars stay in touch for a moment, which must not throw the bomb back and forth.
-        if (first.Slot != Focus && second.Slot != Focus || Tick - _passedAt < TicksInSecond)
+        if (Holding || first.Slot != Focus && second.Slot != Focus || Tick - _passedAt < TicksInSecond)
             return;
         var receiver = first.Slot == Focus ? second : first;
         _passedAt = Tick;
@@ -124,10 +141,10 @@ public class BombGamemode(
     public override BotObjective BotObjectiveFor(ClientSidePlayer player)
         => State?.Focus == player.Index ? BotObjective.Attack : BotObjective.Race;
 
-    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => new[]
-    {
+    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => [
         Readout("BOMB", () => State is not { Focus: >= 0 } state ? "-"
             : state.Focus == ClientPlayer?.Index ? "YOU!" : NameOf(state.Focus)),
-        Readout("GOES OFF IN", () => State is { FuseSeconds: >= 0 } state ? $"{state.FuseSeconds} s" : "-")
-    };
+        Readout("GOES OFF IN", () => State is { FuseSeconds: >= 0 } state ? $"{state.FuseSeconds} s" : "-"),
+        HeadStartReadout()
+    ];
 }

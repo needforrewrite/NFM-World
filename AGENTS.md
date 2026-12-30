@@ -475,7 +475,8 @@ Knockout, Bomb, Stunts, Gauntlet, Escort, Sumo, TeamSumo, Zombie, Random, Jugger
   coloured readouts.
 - **Arenas** — `Gamemode(Arena = "arenas/…")` locks a mode to a shipped stage. The lobby server enforces it and stage
   pickers do not list `data/stages/arenas`. Sumo's tiles are pieces with `maxmag(2147483647)`, which cars cannot break;
-  `BackendStage.CollapseArena(radius)` breaks those further out.
+  `BackendStage.CollapseArena(radius)` breaks those further out. `WarnArena(radius)` marks them (`AboutToCollapse`) and
+  they blink red; Sumo does so five seconds ahead.
 - **Bots** — `BotObjectiveFor` (race, attack, stunt, flee) and `BotMayAttack` steer the Classic AI. `Default` leaves it
   as it was. With an objective it also brakes before driving into the sea (`ClassicAi.Edges.cs`). `Flee` (Zombie's
   survivors, the Juggernaut) drives the course, since that keeps speed and power up, dodges a car that will pass within
@@ -486,11 +487,15 @@ Knockout, Bomb, Stunts, Gauntlet, Escort, Sumo, TeamSumo, Zombie, Random, Jugger
   silences its engine, radar markers skip it and `LockTargetHelper` never targets it. `MatchGamemode.IsUndead(slot)` sets
   it from the racer's role; the server revives wasted cars as undead with `Assign(..., repaired: true)` and ends the
   match when one living racer is left, eliminating the undead first.
-- **Head start** — `MatchRacerState.HeldSeconds` holds a car in place (`CarPhysics.Halted`, speed dropped each tick)
-  until the server lets it go. Zombie's `headstart` option (default 5 s) holds the initial zombie so survivors leave
-  the grid first, and Escort's holds the escorts so the escorted cars leave first; the HUD shows the countdown.
+- **Head start** — `MatchServerGamemode.Hold(racers, seconds)` holds cars in place (`MatchRacerState.HeldSeconds`,
+  `CarPhysics.Halted`) and calls `OnReleased`; clients show it with `HeadStartReadout()`. The `headstart` option (default
+  5 s) of Zombie holds the first zombie, Escort's the escorts, and Pass the Bomb's whoever is handed a new bomb, whose
+  fuse is lit at the release.
+- **Grid order** — `MatchGamemode.StartsInFront(slot)` gives players the places furthest ahead on the stage's grid.
+  The stock grid's front is its highest index, and Escort puts the escorted cars there.
 - `MatchGamemodeTests` plays the rules by reporting events; `MatchGamemodeRunTests` drives real cars and bots through both
-  sides in the sandbox. Harness: `local-race.json` (`"gamemode"` picks the mode) and `gamemode-about.json`.
+  sides in the sandbox. Harness: `local-race.json` (`"gamemode"` picks the mode, `"options"` its rules) and
+  `gamemode-about.json`.
 
 ### Gamemode facilities in the host
 

@@ -178,7 +178,7 @@ public class MatchGamemodeTests
     [TestMethod]
     public void Bomb_MovesOnContactAndTakesItsCarrier()
     {
-        using var server = new Server(DefaultGamemodes.Bomb, 3, 0, ("fuse", "10"));
+        using var server = new Server(DefaultGamemodes.Bomb, 3, 0, ("fuse", "10"), ("headstart", "0"));
         server.Seconds(1);
         var carrier = server.State.Focus;
         var other = (carrier + 1) % 3;
@@ -206,13 +206,38 @@ public class MatchGamemodeTests
     [TestMethod]
     public void Bomb_IsHandedOutAgainWhenItsCarrierLeaves()
     {
-        using var server = new Server(DefaultGamemodes.Bomb, 3);
+        using var server = new Server(DefaultGamemodes.Bomb, 3, 0, ("headstart", "0"));
         server.Seconds(1);
         var carrier = server.State.Focus;
         server.Leave(carrier);
         server.Seconds(1);
         Assert.AreNotEqual(carrier, server.State.Focus);
         Assert.IsGreaterThan(28, server.State.FuseSeconds, "a whole new fuse");
+    }
+
+    [TestMethod]
+    public void Bomb_CarrierWaitsWhileTheOthersGetAway()
+    {
+        using var server = new Server(DefaultGamemodes.Bomb, 3, 0, ("fuse", "10"));
+        server.Seconds(1);
+        var carrier = server.State.Focus;
+        var other = (carrier + 1) % 3;
+        Assert.IsGreaterThan(0, server.State.Racers[carrier].HeldSeconds);
+        Assert.AreEqual(0, server.State.Racers[other].HeldSeconds);
+        Assert.AreEqual(-1, server.State.FuseSeconds, "not lit yet");
+        server.Send(carrier, new MatchContactReport(carrier, other));
+        Assert.AreEqual(carrier, server.State.Focus, "no passing it on before the release");
+
+        // The first one leaves, and the next is held for a full head start of their own.
+        server.Leave(carrier);
+        server.Seconds(1);
+        carrier = server.State.Focus;
+        Assert.IsGreaterThan(3, server.State.Racers[carrier].HeldSeconds);
+        server.Seconds(5);
+        Assert.AreEqual(0, server.State.Racers[carrier].HeldSeconds);
+        Assert.IsGreaterThan(8, server.State.FuseSeconds, "the fuse starts at the release");
+        server.Seconds(11);
+        Assert.IsTrue(server.State.Racers[carrier].Out);
     }
 
     [TestMethod]
@@ -253,13 +278,11 @@ public class MatchGamemodeTests
             server.AssertWon(racers[1]);
         }
 
-        using (var server = new Server(DefaultGamemodes.Gauntlet, 3))
-        {
-            var hunter = server.Role(1).Single();
-            foreach (var racer in server.Role(0))
-                server.Waste(racer, hunter);
-            server.AssertWon(hunter);
-        }
+        using var server = new Server(DefaultGamemodes.Gauntlet, 3);
+        var hunter = server.Role(1).Single();
+        foreach (var racer in server.Role(0))
+            server.Waste(racer, hunter);
+        server.AssertWon(hunter);
     }
 
     [TestMethod]
@@ -297,15 +320,13 @@ public class MatchGamemodeTests
             server.AssertWon(weak[0], (weak[0] + 2) % 4);
         }
 
-        using (var server = new Server(DefaultGamemodes.Escort, 4, 2))
-        {
-            var weak = server.Role(1);
-            server.Leave(weak[0]);
-            var successor = server.Role(1).Single(slot => slot != weak[0] && slot != weak[1]);
-            Assert.AreEqual(weak[0] % 2, successor % 2, "a teammate takes over");
-            server.Waste(successor);
-            server.AssertWon(weak[1], (weak[1] + 2) % 4);
-        }
+        using var server = new Server(DefaultGamemodes.Escort, 4, 2);
+        var weak = server.Role(1);
+        server.Leave(weak[0]);
+        var successor = server.Role(1).Single(slot => slot != weak[0] && slot != weak[1]);
+        Assert.AreEqual(weak[0] % 2, successor % 2, "a teammate takes over");
+        server.Waste(successor);
+        server.AssertWon(weak[1], (weak[1] + 2) % 4);
     }
 
     [TestMethod]
@@ -316,8 +337,14 @@ public class MatchGamemodeTests
         using var server = new Server(gamemode, 4, teams, ("interval", "10"));
         Assert.AreEqual(0, server.State.ArenaRadius);
         Assert.IsTrue(server.State.Racers.All(racer => racer.Modifiers!.Health > 1));
-        server.Seconds(10);
+        server.Seconds(4);
+        Assert.AreEqual(0, server.State.ArenaWarningRadius);
+        server.Seconds(3);
+        var warned = server.State.ArenaWarningRadius;
+        server.Seconds(3);
         var first = server.State.ArenaRadius;
+        Assert.AreEqual(first, warned, "what blinked is what fell");
+        Assert.AreEqual(0, server.State.ArenaWarningRadius);
         server.Seconds(10);
         Assert.IsLessThan(first, server.State.ArenaRadius);
         server.Seconds(100);
@@ -363,11 +390,9 @@ public class MatchGamemodeTests
             server.AssertWon(zombie);
         }
 
-        using (var server = new Server(DefaultGamemodes.Zombie, 3))
-        {
-            server.Leave(server.Role(1).Single());
-            Assert.HasCount(1, server.Role(1).Where(slot => !server.State.Racers[slot].Out).ToArray(), "somebody else turns");
-        }
+        using var server = new Server(DefaultGamemodes.Zombie, 3);
+        server.Leave(server.Role(1).Single());
+        Assert.HasCount(1, server.Role(1).Where(slot => !server.State.Racers[slot].Out).ToArray(), "somebody else turns");
     }
 
     [TestMethod]
@@ -389,12 +414,10 @@ public class MatchGamemodeTests
             Assert.IsFalse(server.State.Racers[2].Out, "the last living player lives");
         }
 
-        using (var server = new Server(DefaultGamemodes.Undead, 3))
-        {
-            server.Waste(0);
-            server.Leave(1);
-            server.AssertWon(2);
-        }
+        using var server = new Server(DefaultGamemodes.Undead, 3);
+        server.Waste(0);
+        server.Leave(1);
+        server.AssertWon(2);
     }
 
     [TestMethod]

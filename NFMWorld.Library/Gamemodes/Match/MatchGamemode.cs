@@ -19,6 +19,7 @@ public abstract class MatchGamemode : PluginGamemode
 {
     private readonly PhysicsController _physics;
     private int[] _carRevisions = [];
+    private int[] _grid = [];
     private bool[] _wasWasted = [];
     private int[] _respawnTicks = [];
     private uint[] _stunts = [];
@@ -53,6 +54,9 @@ public abstract class MatchGamemode : PluginGamemode
 
     /// <summary>The colour that sets a car apart from the rest, or null.</summary>
     public virtual Color3? HighlightFor(int slot) => null;
+
+    /// <summary>Whether this player lines up ahead of the others at the start.</summary>
+    public virtual bool StartsInFront(int slot) => false;
 
     public virtual bool FixHoopsEnabled => true;
 
@@ -95,6 +99,15 @@ public abstract class MatchGamemode : PluginGamemode
     public GamemodeHudWidget OwnReadout(string label, Func<string> text)
         => Readout(label, text, () => ClientPlayer is { } player ? TeamFor(player)?.Color : null);
 
+    /// <summary>Counts down while the server side holds cars back.</summary>
+    public GamemodeHudWidget HeadStartReadout()
+        => Readout(
+            "HEAD START",
+            () => State is { } state && state.Racers.Any(racer => racer.HeldSeconds > 0)
+                ? $"{state.Racers.Max(racer => racer.HeldSeconds)} s"
+                : "-"
+        );
+
     /// <summary>How many of a side are still in, in its colour.</summary>
     public GamemodeHudWidget CountReadout(HudTeam team)
         => Readout(
@@ -110,6 +123,7 @@ public abstract class MatchGamemode : PluginGamemode
         base.Begin();
         var count = Players.Count;
         _carRevisions = new int[count];
+        _grid = [.. Enumerable.Range(0, count)];
         _wasWasted = new bool[count];
         _respawnTicks = new int[count];
         _stunts = new uint[count];
@@ -207,13 +221,46 @@ public abstract class MatchGamemode : PluginGamemode
 
         for (var slot = 0; slot < Math.Min(Players.Count, state.Racers.Length); slot++)
             ApplyRacer(Players[slot], state.Racers[slot]);
+        if (state.Phase is MatchPhase.Waiting or MatchPhase.Countdown)
+            LineUp();
 
         if (state.ArenaRadius > 0)
             CurrentStage.CollapseArena(state.ArenaRadius);
+        CurrentStage.WarnArena(state.ArenaWarningRadius);
 
         HudState.CountdownTimer = state.Phase is MatchPhase.Waiting or MatchPhase.Countdown ? state.Countdown : 0;
         if (state.Phase == MatchPhase.Finished)
             Finish(state);
+    }
+
+    /// <summary>Gives the front of the grid to whoever <see cref="StartsInFront"/>.</summary>
+    private void LineUp()
+    {
+        var count = Players.Count;
+
+        if (_grid.Length != count || !Enumerable.Range(0, count).Any(StartsInFront))
+            return;
+
+        var starts = Enumerable.Range(0, count).Select(place => CurrentStage.GetStartTransform(place, count)).ToArray();
+        // How far ahead a place is depends on where the stage's grid faces, not on its number.
+        var yaw = (double)starts[0].Rotation.Yaw.Radians;
+        var (x, z) = (-Math.Sin(yaw), Math.Cos(yaw));
+        int[] places =
+        [
+            .. Enumerable.Range(0, count)
+            .OrderByDescending(place => (double)starts[place].Position.X * x + (double)starts[place].Position.Z * z)
+        ];
+        var next = 0;
+
+        foreach (var slot in places.OrderByDescending(StartsInFront))
+        {
+            var place = places[next++];
+
+            if (_grid[slot] == place || Players[slot].Car is not { } car)
+                continue;
+            _grid[slot] = place;
+            car.PlaceAt(starts[place]);
+        }
     }
 
     private void ApplyRacer(ClientSidePlayer player, MatchRacerState racer)

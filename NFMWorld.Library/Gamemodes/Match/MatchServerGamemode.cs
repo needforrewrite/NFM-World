@@ -1,5 +1,4 @@
 using NFMWorld.PluginSystem;
-using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes.DotNet;
 using NFMWorldLibrary.Hud;
@@ -36,6 +35,8 @@ public abstract class MatchServerGamemode(
     private bool _changed;
     private int[] _winners = [];
     private string? _result;
+    private MatchRacer[] _held = [];
+    private int _holdEndsAt = -1;
 
     /// <summary>Everyone who started, in slot order.</summary>
     public MatchRacer[] Racers { get; private set; } = [];
@@ -54,6 +55,12 @@ public abstract class MatchServerGamemode(
     public int FuseEndsAt { get; private set; } = -1;
 
     public int ArenaRadius { get; private set; }
+
+    /// <summary>See <see cref="MatchState.ArenaWarningRadius"/>.</summary>
+    public int ArenaWarningRadius { get; private set; }
+
+    /// <summary>Somebody is still waiting for a <see cref="Hold"/> to end.</summary>
+    public bool Holding => _holdEndsAt >= 0;
 
     /// <summary>Checkpoints count, and completing <see cref="Laps"/> wins.</summary>
     public virtual bool Racing => false;
@@ -82,6 +89,11 @@ public abstract class MatchServerGamemode(
     }
 
     public virtual void OnTick()
+    {
+    }
+
+    /// <summary>The cars held by <see cref="Hold"/> may drive again.</summary>
+    public virtual void OnReleased()
     {
     }
 
@@ -206,11 +218,47 @@ public abstract class MatchServerGamemode(
         Changed();
     }
 
-    /// <summary>Holds a player's car in place for this many seconds; 0 lets it drive again.</summary>
-    public void Hold(MatchRacer racer, int seconds)
+    /// <summary>
+    /// Holds these cars in place to give everybody else a head start, then calls <see cref="OnReleased"/>.
+    /// It replaces an earlier hold; 0 seconds or no cars holds nobody.
+    /// </summary>
+    public void Hold(MatchRacer[] racers, int seconds)
     {
-        racer.HeldSeconds = seconds;
+        foreach (var racer in _held)
+            racer.HeldSeconds = 0;
+        _held = seconds > 0 ? racers : [];
+        _holdEndsAt = _held.Length > 0 ? Tick + seconds * TicksInSecond : -1;
+        foreach (var racer in _held)
+            racer.HeldSeconds = seconds;
         Changed();
+    }
+
+    private void TickHold()
+    {
+        if (!Holding)
+            return;
+
+        if (_held.All(racer => racer.Out))
+        {
+            Hold([], 0);
+
+            return;
+        }
+
+        var remaining = Math.Max(0, SecondsUntil(_holdEndsAt));
+
+        foreach (var racer in _held)
+        {
+            if (racer.Out || racer.HeldSeconds == remaining)
+                continue;
+            racer.HeldSeconds = remaining;
+            Changed();
+        }
+
+        if (remaining > 0)
+            return;
+        Hold([], 0);
+        OnReleased();
     }
 
     /// <summary>Puts a player out of the match and wrecks their car.</summary>
@@ -220,6 +268,7 @@ public abstract class MatchServerGamemode(
             return;
         racer.Out = true;
         racer.OutAt = Tick;
+        racer.HeldSeconds = 0;
         if (Focus == racer.Slot)
             Focus = -1;
         Changed();
@@ -256,6 +305,14 @@ public abstract class MatchServerGamemode(
     public void ShrinkArena(int radius)
     {
         ArenaRadius = radius;
+        ArenaWarningRadius = 0;
+        Changed();
+    }
+
+    /// <summary>Blinks every arena tile beyond this distance, until <see cref="ShrinkArena"/> drops them.</summary>
+    public void WarnArena(int radius)
+    {
+        ArenaWarningRadius = radius;
         Changed();
     }
 
@@ -279,7 +336,7 @@ public abstract class MatchServerGamemode(
     {
         var candidates = Racers.Where(from).ToArray();
 
-        return candidates.Length == 0 ? null : candidates[System.Random.Shared.Next(candidates.Length)];
+        return candidates.Length == 0 ? null : candidates[Random.Shared.Next(candidates.Length)];
     }
 
     public MatchRacer[] StillIn() => [.. Racers.Where(racer => !racer.Out)];
@@ -334,6 +391,9 @@ public abstract class MatchServerGamemode(
         Focus = -1;
         FuseEndsAt = -1;
         ArenaRadius = 0;
+        ArenaWarningRadius = 0;
+        _held = [];
+        _holdEndsAt = -1;
         _countdown = 3;
         _countdownTicks = CountdownInterval;
         _winners = [];
@@ -378,6 +438,7 @@ public abstract class MatchServerGamemode(
                 break;
             case MatchPhase.InProgress:
                 Tick++;
+                TickHold();
                 OnTick();
                 if (DurationSeconds > 0 && Tick >= DurationSeconds * TicksInSecond && Phase == MatchPhase.InProgress)
                     OnTimeUp();
@@ -571,6 +632,7 @@ public abstract class MatchServerGamemode(
             Focus = Focus,
             FuseSeconds = FuseEndsAt < 0 ? -1 : Math.Max(0, SecondsUntil(FuseEndsAt)),
             ArenaRadius = ArenaRadius,
+            ArenaWarningRadius = ArenaWarningRadius,
             Laps = Racing ? (ushort)Laps : (ushort)0,
             Winners = _winners,
             Result = _result
