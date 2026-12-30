@@ -258,26 +258,28 @@ public class MatchGamemodeTests
     }
 
     [TestMethod]
-    public void Gauntlet_IsWonAtTheFinishOrByTheHunter()
+    public void Gauntlet_IsWonAtTheFinish()
     {
-        using (var server = new Server(DefaultGamemodes.Gauntlet, 3))
-        {
-            var hunter = server.Role(1).Single();
-            var racers = server.Role(0);
-            Assert.AreEqual(5, server.State.Racers[hunter].RespawnSeconds);
-            Assert.AreEqual(server.CarOf(hunter), server.Cars[server.IdOf(hunter)]);
-            CollectionAssert.Contains(new[] { "nfmm/drmonster", "nfmm/policecops" }, server.CarOf(hunter));
-            server.Lap(hunter, 1);
-            server.Lap(hunter, 2);
-            server.Waste(hunter);
-            Assert.IsFalse(server.State.Racers[hunter].Out, "always comes back");
-            server.Waste(racers[0], hunter);
-            Assert.AreEqual(MatchPhase.InProgress, server.State.Phase, "one racer can still make it");
-            server.Lap(racers[1], 1);
-            server.Lap(racers[1], 2);
-            server.AssertWon(racers[1]);
-        }
+        using var server = new Server(DefaultGamemodes.Gauntlet, 3);
+        var hunter = server.Role(1).Single();
+        var racers = server.Role(0);
+        Assert.AreEqual(5, server.State.Racers[hunter].RespawnSeconds);
+        Assert.AreEqual(server.CarOf(hunter), server.Cars[server.IdOf(hunter)]);
+        CollectionAssert.Contains(new[] { "nfmm/drmonster", "nfmm/policecops" }, server.CarOf(hunter));
+        server.Lap(hunter, 1);
+        server.Lap(hunter, 2);
+        server.Waste(hunter);
+        Assert.IsFalse(server.State.Racers[hunter].Out, "always comes back");
+        server.Waste(racers[0], hunter);
+        Assert.AreEqual(MatchPhase.InProgress, server.State.Phase, "one racer can still make it");
+        server.Lap(racers[1], 1);
+        server.Lap(racers[1], 2);
+        server.AssertWon(racers[1]);
+    }
 
+    [TestMethod]
+    public void Gauntlet_IsWonByTheHunterWhenNoRacerIsLeft()
+    {
         using var server = new Server(DefaultGamemodes.Gauntlet, 3);
         var hunter = server.Role(1).Single();
         foreach (var racer in server.Role(0))
@@ -302,24 +304,26 @@ public class MatchGamemodeTests
     [TestMethod]
     public void Escort_DependsOnTheWeakCar()
     {
-        using (var server = new Server(DefaultGamemodes.Escort, 4, 2))
-        {
-            var weak = server.Role(1);
-            var strong = server.Role(2);
-            Assert.HasCount(2, weak);
-            Assert.AreNotEqual(weak[0] % 2, weak[1] % 2, "one for each team");
-            Assert.IsLessThan(1, server.State.Racers[weak[0]].Modifiers!.Strength);
-            Assert.IsGreaterThan(1, server.State.Racers[strong[0]].Modifiers!.Strength);
+        using var server = new Server(DefaultGamemodes.Escort, 4, 2);
+        var weak = server.Role(1);
+        var strong = server.Role(2);
+        Assert.HasCount(2, weak);
+        Assert.AreNotEqual(weak[0] % 2, weak[1] % 2, "one for each team");
+        Assert.IsLessThan(1, server.State.Racers[weak[0]].Modifiers!.Strength);
+        Assert.IsGreaterThan(1, server.State.Racers[strong[0]].Modifiers!.Strength);
 
-            server.Lap(strong[0], 1);
-            server.Lap(strong[0], 2);
-            Assert.AreEqual(MatchPhase.InProgress, server.State.Phase, "an escort's finish is worth nothing");
-            server.Waste(strong[0]);
-            server.Lap(weak[0], 1);
-            server.Lap(weak[0], 2);
-            server.AssertWon(weak[0], (weak[0] + 2) % 4);
-        }
+        server.Lap(strong[0], 1);
+        server.Lap(strong[0], 2);
+        Assert.AreEqual(MatchPhase.InProgress, server.State.Phase, "an escort's finish is worth nothing");
+        server.Waste(strong[0]);
+        server.Lap(weak[0], 1);
+        server.Lap(weak[0], 2);
+        server.AssertWon(weak[0], (weak[0] + 2) % 4);
+    }
 
+    [TestMethod]
+    public void Escort_TeammateTakesOverWhenTheWeakCarsDriverLeaves()
+    {
         using var server = new Server(DefaultGamemodes.Escort, 4, 2);
         var weak = server.Role(1);
         server.Leave(weak[0]);
@@ -366,30 +370,34 @@ public class MatchGamemodeTests
     [TestMethod]
     public void Zombie_SpreadsAndLosesToTheClock()
     {
-        using (var server = new Server(DefaultGamemodes.Zombie, 3, 0, ("minutes", "1")))
-        {
-            var zombie = server.Role(1).Single();
-            var victims = server.Role(0);
-            var before = server.State.Racers[victims[0]].CarRevision;
-            server.Waste(victims[0], zombie);
-            CollectionAssert.AreEquivalent(new[] { zombie, victims[0] }, server.Role(1));
-            Assert.AreEqual(1, server.State.Racers[zombie].Score);
-            Assert.AreNotEqual(before, server.State.Racers[victims[0]].CarRevision);
-            Assert.IsTrue(server.State.Racers[victims[0]].Repaired);
-            server.Waste(zombie);
-            Assert.IsFalse(server.State.Racers[zombie].Out);
-            server.Seconds(60);
-            server.AssertWon(victims[1]);
-        }
+        using var server = new Server(DefaultGamemodes.Zombie, 3, 0, ("minutes", "1"));
+        var zombie = server.Role(1).Single();
+        var victims = server.Role(0);
+        var before = server.State.Racers[victims[0]].CarRevision;
+        server.Waste(victims[0], zombie);
+        CollectionAssert.AreEquivalent(new[] { zombie, victims[0] }, server.Role(1));
+        Assert.AreEqual(1, server.State.Racers[zombie].Score);
+        Assert.AreNotEqual(before, server.State.Racers[victims[0]].CarRevision);
+        Assert.IsTrue(server.State.Racers[victims[0]].Repaired);
+        server.Waste(zombie);
+        Assert.IsFalse(server.State.Racers[zombie].Out);
+        server.Seconds(60);
+        server.AssertWon(victims[1]);
+    }
 
-        using (var server = new Server(DefaultGamemodes.Zombie, 3))
-        {
-            var zombie = server.Role(1).Single();
-            foreach (var victim in server.Role(0))
-                server.Waste(victim, zombie);
-            server.AssertWon(zombie);
-        }
+    [TestMethod]
+    public void Zombie_WinsByTurningEveryone()
+    {
+        using var server = new Server(DefaultGamemodes.Zombie, 3);
+        var zombie = server.Role(1).Single();
+        foreach (var victim in server.Role(0))
+            server.Waste(victim, zombie);
+        server.AssertWon(zombie);
+    }
 
+    [TestMethod]
+    public void Zombie_SomebodyElseTurnsWhenTheZombieLeaves()
+    {
         using var server = new Server(DefaultGamemodes.Zombie, 3);
         server.Leave(server.Role(1).Single());
         Assert.HasCount(1, server.Role(1).Where(slot => !server.State.Racers[slot].Out).ToArray(), "somebody else turns");
@@ -398,22 +406,24 @@ public class MatchGamemodeTests
     [TestMethod]
     public void Undead_DeadCarsKeepDrivingAndLastLivingWins()
     {
-        using (var server = new Server(DefaultGamemodes.Undead, 3))
-        {
-            server.Waste(0);
-            Assert.IsFalse(server.State.Racers[0].Out, "dead cars stay in");
-            Assert.AreEqual(1, server.State.Racers[0].Role);
-            Assert.IsTrue(server.State.Racers[0].Repaired);
-            Assert.IsNotNull(server.State.Racers[0].Paint);
-            server.Waste(0);
-            Assert.IsFalse(server.State.Racers[0].Out, "undead do not die again");
-            Assert.AreEqual(1, server.State.Racers[0].Role);
-            server.Waste(1);
-            server.AssertWon(2);
-            Assert.IsTrue(server.State.Racers[0].Out && server.State.Racers[1].Out, "the undead die");
-            Assert.IsFalse(server.State.Racers[2].Out, "the last living player lives");
-        }
+        using var server = new Server(DefaultGamemodes.Undead, 3);
+        server.Waste(0);
+        Assert.IsFalse(server.State.Racers[0].Out, "dead cars stay in");
+        Assert.AreEqual(1, server.State.Racers[0].Role);
+        Assert.IsTrue(server.State.Racers[0].Repaired);
+        Assert.IsNotNull(server.State.Racers[0].Paint);
+        server.Waste(0);
+        Assert.IsFalse(server.State.Racers[0].Out, "undead do not die again");
+        Assert.AreEqual(1, server.State.Racers[0].Role);
+        server.Waste(1);
+        server.AssertWon(2);
+        Assert.IsTrue(server.State.Racers[0].Out && server.State.Racers[1].Out, "the undead die");
+        Assert.IsFalse(server.State.Racers[2].Out, "the last living player lives");
+    }
 
+    [TestMethod]
+    public void Undead_LastLivingWinsWhenAnotherLeaves()
+    {
         using var server = new Server(DefaultGamemodes.Undead, 3);
         server.Waste(0);
         server.Leave(1);
