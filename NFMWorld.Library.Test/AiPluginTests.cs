@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NFMWorld.DriverInterface;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.AI;
@@ -40,7 +39,7 @@ public partial class AiPluginTests
 
     private static AiPlugin? Load(string id)
     {
-        NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
         return AiPlugin.Load(id, $"data/ais/{id}/ai.dll");
     }
 
@@ -233,7 +232,7 @@ public partial class AiPluginTests
     public void Load_UnmarkedAssembly_ReturnsNull()
     {
         // The gamemode assembly is a valid plugin, just not an AI one.
-        NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
 
         Assert.IsNull(AiPlugin.Load("nfmm/pvp", "data/gamemodes/nfmm/pvp/gamemode.dll"));
     }
@@ -286,11 +285,12 @@ public partial class AiPluginTests
     [DataRow("nfmm/teamsumo")]
     [DataRow("nfmm/zombie")]
     [DataRow("nfmm/undead")]
+    [DataRow("nfmm/cargame")]
     [DataRow("nfmm/random")]
     [DataRow("nfmm/juggernaut")]
     public void CreateClient_PassesTheSandbox(string id)
     {
-        NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
         var plugin = NFMWorldLibrary.Gamemodes.DotNet.GamemodePlugin.Load(id, $"data/gamemodes/{id}/gamemode.dll")!;
 
         var gamemode = plugin.CreateClient(
@@ -316,7 +316,7 @@ public partial class AiPluginTests
     [DataRow(true)]
     public void Deathmatch_UsesStageFixHoops(bool customBounds)
     {
-        NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
         var plugin = NFMWorldLibrary.Gamemodes.DotNet.GamemodePlugin.Load(
             "nfmm/deathmatch",
             "data/gamemodes/nfmm/deathmatch/gamemode.dll"
@@ -1884,7 +1884,7 @@ public partial class AiPluginTests
                     }
                 );
             }
-            return players.ToArray();
+            return [.. players];
         }
 
         public override void Begin()
@@ -1936,9 +1936,7 @@ public partial class AiPluginTests
         public override string GamemodeId => "test/stub";
     }
 
-    private sealed class EmptyStage : BackendStage
-    {
-    }
+    private sealed class EmptyStage : BackendStage;
 
     private sealed class StubContext(string stageName = "test_stage", BackendStage? initialStage = null) : IGamemodeContext
     {

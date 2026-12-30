@@ -50,6 +50,7 @@ public static class GamemodeCatalog
         DefaultGamemodes.TeamSumo => "Team Sumo",
         DefaultGamemodes.Zombie => "Zombie",
         DefaultGamemodes.Undead => "Undead Uprising",
+        DefaultGamemodes.CarGame => "Car Game",
         DefaultGamemodes.RandomRaces => "Random Races",
         DefaultGamemodes.Juggernaut => "Juggernaut",
         _ when RadpackReader.IsArchiveId(id) => Info(id)?.Name ?? "Archive gamemode",
@@ -69,7 +70,7 @@ public static class GamemodeCatalog
         Arena: id is DefaultGamemodes.Sumo or DefaultGamemodes.TeamSumo ? "arenas/sumo" : null,
         HandsOutCars: id is DefaultGamemodes.Gauntlet or DefaultGamemodes.Escort or DefaultGamemodes.Zombie
             or DefaultGamemodes.Juggernaut or DefaultGamemodes.RandomRaces,
-        PicksCars: id is DefaultGamemodes.RandomRaces
+        PicksCars: id is DefaultGamemodes.RandomRaces or DefaultGamemodes.CarGame
     );
 
     /// <summary>The description and car roles of an installed or downloaded gamemode; empty when it is neither.</summary>

@@ -431,6 +431,55 @@ public class MatchGamemodeTests
     }
 
     [TestMethod]
+    public void CarGame_EveryWasteBringsAWeakerCarUntilFormula7Wins()
+    {
+        using var server = new Server(DefaultGamemodes.CarGame, 3, 0, ("cars", "16"));
+        Assert.IsTrue(Enumerable.Range(0, 3).All(slot => server.CarOf(slot) == "nfmm/masheen"));
+
+        server.Waste(1);
+        Assert.AreEqual("nfmm/masheen", server.CarOf(0), "nobody gets credit for a car that wrecked itself");
+
+        var cars = new List<string> { server.CarOf(0) };
+
+        for (var i = 1; i < 16; i++)
+        {
+            server.Waste(1, 0);
+            Assert.IsTrue(server.State.Racers[0].Repaired, "the next car is whole");
+            cars.Add(server.CarOf(0));
+        }
+
+        Assert.HasCount(16, cars.Distinct().ToArray());
+        Assert.AreEqual("nfmm/formula7", cars[^1]);
+        Assert.AreEqual(MatchPhase.InProgress, server.State.Phase, "reaching the last car is not enough");
+        Assert.AreEqual("nfmm/masheen", server.CarOf(1), "being wasted keeps the car");
+        server.Waste(2, 0);
+        server.AssertWon(0);
+    }
+
+    [TestMethod]
+    [DataRow("2", 2)]
+    [DataRow("", 7)]
+    [DataRow("99", 7)]
+    public void CarGame_AnyLengthStartsAsMasheenAndEndsAsFormula7(string option, int wastes)
+    {
+        using var server = new Server(DefaultGamemodes.CarGame, 2, 0, ("cars", option));
+        Assert.AreEqual("nfmm/masheen", server.CarOf(0));
+        for (var i = 1; i < wastes; i++)
+            server.Waste(1, 0);
+        Assert.AreEqual("nfmm/formula7", server.CarOf(0));
+        server.Waste(1, 0);
+        server.AssertWon(0);
+    }
+
+    [TestMethod]
+    public void CarGame_IsWonByWhoeverStaysWhenTheRestLeave()
+    {
+        using var server = new Server(DefaultGamemodes.CarGame, 2);
+        server.Leave(0);
+        server.AssertWon(1);
+    }
+
+    [TestMethod]
     public void RandomRaces_SwapCarsAtEveryCheckpointAndStayFair()
     {
         using var server = new Server(DefaultGamemodes.RandomRaces, 3, 0, ("laps", "15"));

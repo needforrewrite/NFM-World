@@ -439,7 +439,7 @@ Deathmatch uses its configured delay.
 
 ### Match gamemodes
 
-Knockout, Bomb, Stunts, Gauntlet, Escort, Sumo, TeamSumo, Zombie, Random, Juggernaut and Undead Uprising are thin plugins over
+Knockout, Bomb, Stunts, Gauntlet, Escort, Sumo, TeamSumo, Zombie, Random, Juggernaut, Undead Uprising and Car Game are thin plugins over
 `NFMWorld.Library/Gamemodes/Match/`. Start a new mode there unless it needs its own physics.
 
 - `MatchServerGamemode` holds every rule. A plugin overrides hooks (`OnPrepare`, `OnTick`, `OnWasted`, `OnContact`,
@@ -483,6 +483,8 @@ Knockout, Bomb, Stunts, Gauntlet, Escort, Sumo, TeamSumo, Zombie, Random, Jugger
   `DodgeWidth` in the next `DodgeTicks`, and rams at speed when `MayAttack` allows it (`ClassicAi.Flee.cs`). `IsHuntedBy`
   is `BotMayAttack` the other way round. Leaving the course for open ground or a power ramp was measured worse than
   staying on it. In Zombie only zombies hunt: `BotMayAttack` requires a zombie attacker and a survivor target.
+- **Car Game** — `CarGameRules` holds the ladder of cars, strongest first; a racer's `Score` is their place on it. The
+  `cars` option spreads that many over it, always from M A S H E E N to Formula 7. It ignores car restrictions.
 - **Undead Uprising** — `BackendCar.Undead` marks a dead car still driving: `CarVisual` burns it, `MadSfx.MuteEngine`
   silences its engine, radar markers skip it and `LockTargetHelper` never targets it. `MatchGamemode.IsUndead(slot)` sets
   it from the racer's role; the server revives wasted cars as undead with `Assign(..., repaired: true)` and ends the

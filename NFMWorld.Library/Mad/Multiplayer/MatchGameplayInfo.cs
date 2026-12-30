@@ -60,6 +60,7 @@ public static class DefaultGamemodes
     public const string TeamSumo = "nfmm/teamsumo";
     public const string Zombie = "nfmm/zombie";
     public const string Undead = "nfmm/undead";
+    public const string CarGame = "nfmm/cargame";
     public const string RandomRaces = "nfmm/random";
     public const string Juggernaut = "nfmm/juggernaut";
 }

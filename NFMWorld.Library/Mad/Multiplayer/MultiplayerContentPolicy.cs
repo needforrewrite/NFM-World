@@ -21,8 +21,8 @@ public static class MultiplayerContentPolicy
     [
         DefaultGamemodes.PvP, DefaultGamemodes.Deathmatch, DefaultGamemodes.Rocket, DefaultGamemodes.Knockout,
         DefaultGamemodes.RandomRaces, DefaultGamemodes.Gauntlet, DefaultGamemodes.Escort, DefaultGamemodes.Juggernaut,
-        DefaultGamemodes.Zombie, DefaultGamemodes.Undead, DefaultGamemodes.Bomb, DefaultGamemodes.Sumo,
-        DefaultGamemodes.TeamSumo, DefaultGamemodes.Stunts
+        DefaultGamemodes.Zombie, DefaultGamemodes.Undead, DefaultGamemodes.CarGame, DefaultGamemodes.Bomb,
+        DefaultGamemodes.Sumo, DefaultGamemodes.TeamSumo, DefaultGamemodes.Stunts
     ];
 
     // Only NFMM cars ship locally now; the other collections are published archive content, so a
@@ -116,7 +116,7 @@ public static class MultiplayerContentPolicy
                 required.Add(new PreparedContent { Id = car, Kind = (byte)AssetKind.Car });
         }
 
-        return required.ToArray();
+        return [.. required];
     }
 
     /// <summary>

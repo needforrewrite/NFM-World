@@ -129,6 +129,7 @@ public class MatchGamemodeRunTests
     [DataRow(DefaultGamemodes.TeamSumo)]
     [DataRow(DefaultGamemodes.Zombie)]
     [DataRow(DefaultGamemodes.Undead)]
+    [DataRow(DefaultGamemodes.CarGame)]
     [DataRow(DefaultGamemodes.RandomRaces)]
     [DataRow(DefaultGamemodes.Juggernaut)]
     public void EveryMode_RunsWithBots(string id)
@@ -309,6 +310,33 @@ public class MatchGamemodeRunTests
         Assert.AreEqual(0, end.Results.Value.Standings[0].FinishPosition);
         Assert.IsFalse(end.Gamemode.StateOf(0)!.Out, "the last living player wins");
         Assert.IsTrue(end.Gamemode.StateOf(1)!.Out && end.Gamemode.StateOf(2)!.Out, "the undead die");
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void CarGame_KillerDrivesOnInTheNextCar(bool bothWasted)
+    {
+        using var race = new Race(DefaultGamemodes.CarGame, "nfm1/1_introductory", 3, ("cars", "2"));
+        Assert.AreEqual("Formula 7", race.Gamemode.GetHudWidgets().Single(widget => widget.Label == "NEXT CAR").Readout!());
+
+        if (bothWasted)
+        {
+            race.Waste(0);
+            Assert.IsTrue(race.Car(0).CarPhysics.Wasted);
+        }
+
+        race.Car(1).CarPhysics.LastDamageFrom = 0;
+        race.Waste(1);
+        Assert.AreEqual("Formula 7", race.Car(0).Stats.Name);
+        Assert.AreEqual("M A S H E E N", race.Car(1).Stats.Name);
+        Assert.AreEqual(bothWasted, race.Car(0).CarPhysics.Wasted, "a wreck waits for its respawn");
+        Assert.AreEqual("WIN!", race.Gamemode.GetHudWidgets().Single(widget => widget.Label == "NEXT CAR").Readout!());
+
+        race.Seconds(3.5);
+        Assert.IsFalse(race.Car(0).CarPhysics.Wasted);
+        Assert.IsFalse(race.Car(1).CarPhysics.Wasted);
+        Assert.AreEqual("Formula 7", race.Car(0).Stats.Name, "a respawn keeps the car");
     }
 
     [TestMethod]

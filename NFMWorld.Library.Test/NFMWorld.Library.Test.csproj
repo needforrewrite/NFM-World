@@ -191,6 +191,12 @@
             <PluginDirectory>gamemodes</PluginDirectory>
             <PluginFileName>gamemode</PluginFileName>
         </Plugin>
+        <Plugin Include="CarGame">
+            <Project>$(MSBuildThisFileDirectory)..\NFMWorld.Gamemode.CarGame\NFMWorld.Gamemode.CarGame.csproj</Project>
+            <PluginId>nfmm/cargame</PluginId>
+            <PluginDirectory>gamemodes</PluginDirectory>
+            <PluginFileName>gamemode</PluginFileName>
+        </Plugin>
         <Plugin Include="Undead">
             <Project>$(MSBuildThisFileDirectory)..\NFMWorld.Gamemode.Undead\NFMWorld.Gamemode.Undead.csproj</Project>
             <PluginId>nfmm/undead</PluginId>
